@@ -4,7 +4,8 @@
   "places": {
     "ashford":   { "name": "Ashford", "x": 0, "y": 0, "kind": "village",
                    "description": "A small human village of thatched roofs around a muddy square.",
-                   "resources": [ { "item": "water", "stock": 30, "max": 30, "regen_per_day": 20, "hours_per_unit": 0.25, "skill": "foraging", "source": "village well" } ],
+                   "resources": [ { "item": "water", "stock": 30, "max": 30, "regen_per_day": 20, "hours_per_unit": 0.25, "skill": "foraging", "source": "village well" },
+                                  { "item": "bones", "stock": 14, "max": 20, "regen_per_day": 0.5, "hours_per_unit": 1, "skill": "digging", "source": "old churchyard (Ashford's dead)" } ],
                    "buildings": ["hearth", "house"] },
     "fields":    { "name": "Ashford Fields", "x": 2, "y": -2, "kind": "fields",
                    "description": "Wild wheat and old furrows south of the village.",

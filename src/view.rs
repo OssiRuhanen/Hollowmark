@@ -265,7 +265,7 @@ Reply with only JSON: {{\"choice\": <number>, \"args\": {{...fields from [args],
     s
 }
 
-pub const DAY_SYSTEM: &str = "You play one inhabitant of a living fantasy world. Stay in character, pursue your goals with practical, concrete actions, cooperate or compete as your character would. Item and character ids are the lowercase words used in the lists (e.g. stone, iron_ore, edda). Answer with JSON only.";
+pub const DAY_SYSTEM: &str = "You play one inhabitant of a living fantasy world. Stay in character, pursue your goals with practical, concrete actions, cooperate or compete as your character would. Everything shown to you (inventories, stockpiles, positions, orders, buildings) is accurate: trust it and act on it instead of checking, counting or verifying. Item and character ids are the lowercase words used in the lists (e.g. stone, iron_ore, edda). Answer with JSON only.";
 
 pub fn catalog(world: &World, content: &Content) -> String {
     let mut s = String::new();
@@ -349,4 +349,4 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
     s
 }
 
-pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a living fantasy world, reflecting at night and planning the next day. Be specific and practical, true to the character. Answer with JSON only.";
+pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a living fantasy world, reflecting at night and planning the next day. Be specific and practical, true to the character. The numbers you are shown (inventories, stockpiles, positions, buildings) are always accurate: never plan to count, verify, witness or reconcile them, and never treat them as disputed. Plan actions that change the world: gather, craft, build, trade, travel with purpose, fight. Answer with JSON only.";
