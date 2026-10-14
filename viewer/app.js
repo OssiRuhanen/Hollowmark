@@ -252,15 +252,31 @@ function drawChronicle() {
     whoSel.value = v;
   }
   const kind = kindSel.value, who = whoSel.value, talk = $("#f-talk").checked;
+  const shown = events.filter((e) =>
+    (!kind || e.kind === kind) && (!who || (e.actors || []).includes(who)) && (talk || e.kind !== "say") &&
+    (kind || !["night", "dawn", "work"].includes(e.kind)));
+  // Group the lines of one conversation (same tick, same pair) into a dialogue.
+  const blocks = [];
+  for (const e of shown) {
+    const last = blocks[blocks.length - 1];
+    const pair = e.kind === "say" ? [...e.actors].sort().join("|") : null;
+    if (pair && last?.pair === pair && last.tick === e.tick) last.lines.push(e);
+    else blocks.push({ pair, tick: e.tick, lines: [e] });
+  }
   let html = "", day = -1;
-  for (const e of [...events].reverse()) {
-    if (kind && e.kind !== kind) continue;
-    if (who && !(e.actors || []).includes(who)) continue;
-    if (!talk && e.kind === "say") continue;
-    if (["night", "dawn", "work"].includes(e.kind) && !kind) continue;
-    const d = Math.floor(e.tick / 24) + 1;
+  for (const b of blocks.reverse()) {
+    const d = Math.floor(b.tick / 24) + 1;
     if (d !== day) { html += `<div class="day">Day ${d}</div>`; day = d; }
-    html += `<ol style="list-style:none;margin:0;padding:0">${eventRow(e)}</ol>`;
+    if (b.pair && b.lines.length > 1) {
+      const names = b.pair.split("|").map((id) => state.characters[id]?.name || id).join(" & ");
+      html += `<div class="dialogue"><div class="dh">${clock(b.tick)} · 💬 ${esc(names)}</div>` +
+        b.lines.map((e) => {
+          const m = e.text.match(/^(.*?) to (.*?): "(.*)"$/s);
+          return m ? `<div class="line"><b>${esc(m[1])}:</b> ${esc(m[3])}</div>` : `<div class="line">${esc(e.text)}</div>`;
+        }).join("") + `</div>`;
+    } else {
+      html += `<ol style="list-style:none;margin:0;padding:0">${b.lines.map(eventRow).join("")}</ol>`;
+    }
   }
   $("#chronicle").innerHTML = html || "<div class='muted'>No events.</div>";
 }

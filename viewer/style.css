@@ -99,3 +99,8 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
 .notice { background: #e9dcbc; color: #2b2116; padding: 8px 10px; border-radius: 4px; margin: 6px 0; font-family: var(--serif); transform: rotate(-.4deg); }
 .reports pre { white-space: pre-wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; font: 13px/1.5 ui-monospace, monospace; }
 .muted { color: var(--muted); }
+
+.dialogue { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.dialogue .dh { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+.dialogue .line { padding: 2px 0; color: #d8cdb5; }
+.dialogue .line b { color: var(--ink); font-weight: 600; }
