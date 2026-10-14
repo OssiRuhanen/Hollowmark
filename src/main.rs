@@ -48,6 +48,16 @@ enum Cmd {
         #[arg(long)]
         night: bool,
     },
+    /// Ask a character for its decision N times on the current snapshot
+    /// without changing the world (prompt tuning).
+    Lab {
+        world: PathBuf,
+        character: String,
+        #[arg(long, default_value_t = 5)]
+        n: usize,
+        #[arg(long, default_value = "gpt-6-luna")]
+        model: String,
+    },
     /// Copy a world to try something without touching the original.
     Branch { from: PathBuf, to: PathBuf },
     /// Summarise a session (or the latest) into reports/.
@@ -106,6 +116,24 @@ fn main() -> anyhow::Result<()> {
             } else {
                 let ch = actions::choices(&w, &content, &character);
                 println!("{}", view::day_prompt(&w, &content, c, &ch));
+            }
+        }
+        Cmd::Lab { world, character, n, model } => {
+            let w = state::World::load(&world)?;
+            let c = w.characters.get(&character).ok_or_else(|| anyhow::anyhow!("no character '{character}'"))?;
+            let ch = actions::choices(&w, &content, &character);
+            let prompt = view::day_prompt(&w, &content, c, &ch);
+            let hermes = brain::Hermes { day_model: model.clone(), night_model: model, reasoning_day: "low".into(), reasoning_night: "low".into(), timeout_secs: 180 };
+            let runs: Vec<_> = std::thread::scope(|s| {
+                let hs: Vec<_> = (0..n).map(|_| s.spawn(|| brain::Brain::decide(&hermes, &w, c, &ch, view::DAY_SYSTEM, &prompt))).collect();
+                hs.into_iter().map(|h| h.join().unwrap()).collect()
+            });
+            println!("{} options, prompt {} chars\n", ch.len(), prompt.len());
+            for r in runs {
+                match r {
+                    Ok((d, _)) => println!("- {} {}\n  \"{}\"", ch[d.choice].label, d.args, d.why),
+                    Err(e) => println!("- error: {e}"),
+                }
             }
         }
         Cmd::Branch { from, to } => {

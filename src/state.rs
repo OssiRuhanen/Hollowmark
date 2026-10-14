@@ -136,6 +136,9 @@ pub struct Mind {
     pub plan: String,
     /// What happened to or around the character since the last night.
     pub today: VecDeque<String>,
+    /// When the character last talked with each person.
+    #[serde(default)]
+    pub last_talk: BTreeMap<String, u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

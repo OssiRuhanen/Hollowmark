@@ -246,6 +246,12 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     let others = present(world, cid);
     for o in &others {
+        // Talking again within a few hours mostly repeats itself (seen in session 1).
+        let recent = c.mind.last_talk.get(&o.id).is_some_and(|t| world.tick < t + 4)
+            || o.mind.last_talk.get(cid).is_some_and(|t| world.tick < t + 4);
+        if recent {
+            continue;
+        }
         out.push(Choice {
             label: format!("talk with {}", o.name),
             template: json!({"verb":"talk","to":o.id,"about":""}),
@@ -711,14 +717,21 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
                 _ => return Err("order must be gather, guard, raid or idle".into()),
             };
-            let mut n = 0;
-            for m in world.creatures.iter_mut().filter(|m| m.faction.as_deref() == Some(&c.faction)) {
-                if count > 0 && n >= count {
-                    break;
-                }
+            // Idle minions take new orders first, so "1 to gather bones, 1 to gather
+            // stone" assigns two different skeletons (bug seen in session 1).
+            let mut ids: Vec<(bool, u64)> = world
+                .creatures
+                .iter()
+                .filter(|m| m.faction.as_deref() == Some(&c.faction))
+                .map(|m| (m.order != Order::Idle, m.id))
+                .collect();
+            ids.sort();
+            let take = if count == 0 { ids.len() } else { count as usize };
+            let chosen: Vec<u64> = ids.into_iter().take(take).map(|(_, id)| id).collect();
+            for m in world.creatures.iter_mut().filter(|m| chosen.contains(&m.id)) {
                 m.order = new.clone();
-                n += 1;
             }
+            let n = chosen.len();
             log.push(tick, "command", Some(&here), &[cid], format!("{me} orders {n} minions: {}.", order_text(world, content, &new)));
             start(world, cid, action, "giving orders".into(), 1, why, Bag::new());
         }

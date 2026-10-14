@@ -261,6 +261,9 @@ impl<'a> Sim<'a> {
                             if r.is_ok() {
                                 if let Action::Talk { to, about } = &action {
                                     talks.push((id.clone(), to.clone(), about.clone()));
+                                    let tick = self.world.tick;
+                                    self.world.characters.get_mut(&id).unwrap().mind.last_talk.insert(to.clone(), tick);
+                                    self.world.characters.get_mut(to).unwrap().mind.last_talk.insert(id.clone(), tick);
                                 }
                             }
                             (r, format!("{label} {}", d.args), d.why.clone(), raw)
