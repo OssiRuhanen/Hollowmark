@@ -74,6 +74,8 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
         .filter(|d| d["failed"].is_null() && !unproductive.contains(&d["verb"].as_str().unwrap_or("?")))
         .count() as u32;
 
+    let physical = ["gather", "craft", "build", "work", "give", "accept", "deposit", "withdraw", "raid", "attack", "command"];
+    let world_changing: u32 = decisions.iter().filter(|d| d["failed"].is_null() && physical.contains(&d["verb"].as_str().unwrap_or("?"))).count() as u32;
     // A -> B -> A travel bounces per character.
     let mut arrivals: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for e in events.iter().filter(|e| e.kind == "arrive") {
@@ -89,6 +91,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let _ = writeln!(s, "Ticks {} .. {} (now {}).\n", start, world.tick.min(end), clock(world.tick));
     let _ = writeln!(s, "## Decisions\n");
     let _ = writeln!(s, "- {total} decisions, {failed} failed ({:.0}%), {productive} productive and successful ({:.0}%).", pct(failed), pct(productive));
+    let _ = writeln!(s, "- {world_changing} changed the physical world ({:.0}%: gather, craft, build, trade, raid...).", pct(world_changing));
     if !prompt_sizes.is_empty() {
         prompt_sizes.sort();
         let _ = writeln!(s, "- Prompt size: median {} chars, max {}.", prompt_sizes[prompt_sizes.len() / 2], prompt_sizes.last().unwrap());
@@ -143,7 +146,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let _ = writeln!(s, "\n## Codebase size\n\n- Rust {src} lines, viewer {viewer} lines.");
 
     let summary = json!({
-        "session": session, "decisions": total, "failed": failed, "productive": productive,
+        "session": session, "decisions": total, "failed": failed, "productive": productive, "world_changing": world_changing,
         "by_verb": by_verb, "events": by_kind, "bounces": bounces, "rust_lines": src, "viewer_lines": viewer,
     });
     std::fs::create_dir_all(dir.join("reports"))?;
