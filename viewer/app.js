@@ -295,3 +295,10 @@ async function loadReports() {
     $("#reports").innerHTML = r.reverse().map((x) => `<h3>${esc(x.name)}</h3><pre>${esc(x.text)}</pre>`).join("") || "<div class='muted'>No reports yet.</div>";
   } catch { $("#reports").textContent = "Could not load reports."; }
 }
+
+// Open a tab from the URL hash (#people, #chronicle, ...).
+window.addEventListener("load", () => {
+  const t = location.hash.slice(1);
+  document.querySelector(`#tabs button[data-tab="${t}"]`)?.click();
+});
+document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => history.replaceState(null, "", `#${b.dataset.tab}`)));

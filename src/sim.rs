@@ -113,6 +113,19 @@ impl<'a> Sim<'a> {
                 c.hunger = (c.hunger + h).min(100.0);
                 c.thirst = (c.thirst + t).min(100.0);
                 auto_consume(c, self.content);
+                // At home, people eat from the shared stockpile when their own pack is empty.
+                let c = self.world.characters.get_mut(&id).unwrap();
+                if (c.hunger >= 50.0 || c.thirst >= 50.0) && !actions::travelling(c) {
+                    if let Some(f) = self.world.factions.get_mut(&c.faction).filter(|f| f.home == c.place) {
+                        let mut pack = std::mem::take(&mut c.inventory);
+                        let mut shared = std::mem::take(&mut f.stockpile);
+                        std::mem::swap(&mut c.inventory, &mut shared);
+                        auto_consume(c, self.content);
+                        std::mem::swap(&mut c.inventory, &mut shared);
+                        f.stockpile = shared;
+                        std::mem::swap(&mut c.inventory, &mut pack);
+                    }
+                }
             }
             let c = self.world.characters.get_mut(&id).unwrap();
             if c.health < 60.0 && c.inventory.get("salve").copied().unwrap_or(0) > 0 {
