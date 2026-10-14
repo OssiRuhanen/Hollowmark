@@ -976,8 +976,14 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             log.push(tick, "arrive", Some(to), &[cid], format!("{name} arrives at {}.", world.place_name(to)));
         }
         Action::Gather { item, .. } => {
-            let got = act.pending.get(item).copied().unwrap_or(0);
-            char_give(world.characters.get_mut(cid).unwrap(), &act.pending);
+            // Gathering cut short yields a share; the rest stays in the ground.
+            let planned = act.pending.get(item).copied().unwrap_or(0);
+            let share = (act.ends.min(tick) - act.started) as f32 / (act.ends - act.started).max(1) as f32;
+            let got = ((planned as f32 * share).round() as u32).min(planned);
+            if let Some(r) = world.places.get_mut(&here).and_then(|p| p.resources.iter_mut().find(|r| &r.def.item == item)) {
+                r.def.stock += (planned - got) as f32;
+            }
+            bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, item, got);
             log.push(tick, "gathered", Some(&here), &[cid], format!("{name} gathers {got} {}.", content.item_name(item)));
         }
         Action::Craft { recipe, times } => {
@@ -1005,7 +1011,8 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             }
         }
         Action::Work { site, .. } => {
-            let hours = (act.ends - act.started) as f32;
+            // Work cut short (e.g. by nightfall) counts only the hours actually spent.
+            let hours = (act.ends.min(tick) - act.started).max(1) as f32;
             let c = world.characters.get_mut(cid).unwrap();
             let speed = 1.0 + 0.2 * skill_level(c, "building") as f32;
             practice(c, "building", hours);

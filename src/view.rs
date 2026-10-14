@@ -193,6 +193,10 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
 pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Choice]) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "{}. You are {} [{}].", clock(world.tick), c.name, c.id);
+    let left = 22u64.saturating_sub(hour_of(world.tick));
+    if left <= 5 {
+        let _ = writeln!(s, "Night falls at 22:00, in {left}h; then everyone sleeps and unfinished work stops.");
+    }
     let _ = writeln!(s, "Who you are: {}", c.persona);
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c));
     let _ = writeln!(s, "== YOUR GOALS ==");
