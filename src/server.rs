@@ -28,21 +28,9 @@ pub fn serve(world: &Path, viewer: &Path, port: u16) -> anyhow::Result<()> {
                 let text = std::fs::read_to_string(world.join("events.jsonl")).unwrap_or_default();
                 let lines: Vec<&str> = text.lines().collect();
                 let tail = lines.get(since.min(lines.len())..).unwrap_or(&[]).join(",");
-                Some((format!("{{\"total\":{},\"events\":[{tail}]}}", lines.len()).into_bytes(), "application/json"))
+                Some((format!("{{\"from\":{},\"total\":{},\"events\":[{tail}]}}", since.min(lines.len()), lines.len()).into_bytes(), "application/json"))
             }
-            "/api/reports" => {
-                let mut out = vec![];
-                if let Ok(rd) = std::fs::read_dir(world.join("reports")) {
-                    for e in rd.flatten() {
-                        let name = e.file_name().to_string_lossy().to_string();
-                        if name.ends_with(".md") {
-                            out.push(serde_json::json!({"name": name, "text": std::fs::read_to_string(e.path()).unwrap_or_default()}));
-                        }
-                    }
-                }
-                out.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
-                Some((serde_json::to_vec(&out)?, "application/json"))
-            }
+            "/api/reports" => Some((serde_json::to_vec(&reports(world))?, "application/json")),
             _ => {
                 let rel = if path == "/" { "index.html" } else { path.trim_start_matches('/') };
                 if rel.contains("..") {
@@ -61,5 +49,33 @@ pub fn serve(world: &Path, viewer: &Path, port: u16) -> anyhow::Result<()> {
         };
         let _ = req.respond(resp);
     }
+    Ok(())
+}
+
+fn reports(world: &Path) -> Vec<serde_json::Value> {
+    let mut out = vec![];
+    if let Ok(rd) = std::fs::read_dir(world.join("reports")) {
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if name.ends_with(".md") {
+                out.push(serde_json::json!({"name": name, "text": std::fs::read_to_string(e.path()).unwrap_or_default()}));
+            }
+        }
+    }
+    out.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+    out
+}
+
+/// Write the viewer and a snapshot of the world as static files (GitHub Pages).
+pub fn export(world: &Path, viewer: &Path, out: &Path) -> anyhow::Result<()> {
+    std::fs::create_dir_all(out.join("api"))?;
+    for f in ["index.html", "app.js", "style.css"] {
+        std::fs::copy(viewer.join(f), out.join(f))?;
+    }
+    std::fs::copy(world.join("state.json"), out.join("api/state"))?;
+    let text = std::fs::read_to_string(world.join("events.jsonl")).unwrap_or_default();
+    let lines: Vec<&str> = text.lines().collect();
+    std::fs::write(out.join("api/events"), format!("{{\"from\":0,\"total\":{},\"events\":[{}]}}", lines.len(), lines.join(",")))?;
+    std::fs::write(out.join("api/reports"), serde_json::to_vec(&reports(world))?)?;
     Ok(())
 }

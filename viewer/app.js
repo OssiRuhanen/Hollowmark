@@ -39,8 +39,9 @@ async function poll() {
     const s = await fetch(API.state, { cache: "no-store" }).then((r) => r.json());
     const e = await fetch(`${API.events}?since=${eventTotal}`, { cache: "no-store" }).then((r) => r.json());
     state = s;
-    if (e.total < eventTotal) { events = []; }
-    events.push(...e.events);
+    // A static export ignores ?since= and always sends everything from 0.
+    if (e.from === 0) events = e.events;
+    else events.push(...e.events);
     eventTotal = e.total;
     Object.keys(state.factions).forEach((f, i) => (factionColor[f] = FACTION_COLORS[i % FACTION_COLORS.length]));
     $("#live").classList.remove("stale");

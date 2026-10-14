@@ -68,6 +68,13 @@ enum Cmd {
         #[arg(long)]
         session: Option<u64>,
     },
+    /// Write the viewer plus a snapshot of the world as static files (for GitHub Pages).
+    Export {
+        world: PathBuf,
+        out: PathBuf,
+        #[arg(long, default_value = "viewer")]
+        viewer: PathBuf,
+    },
     /// Serve the viewer and the world's state over HTTP.
     Serve {
         world: PathBuf,
@@ -159,6 +166,10 @@ fn main() -> anyhow::Result<()> {
         }
         Cmd::Health { world, session } => {
             println!("{}", health::report(&world, &content, session)?);
+        }
+        Cmd::Export { world, out, viewer } => {
+            server::export(&world, &viewer, &out)?;
+            println!("Exported to {}", out.display());
         }
         Cmd::Serve { world, port, viewer } => server::serve(&world, &viewer, port)?,
     }
