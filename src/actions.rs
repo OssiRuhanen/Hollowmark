@@ -245,7 +245,11 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         });
     }
     let others = present(world, cid);
-    for o in &others {
+    // At most three conversations started per day; in session 2 half of all
+    // decisions were talk and plans stalled in coordination.
+    let day_start = world.tick - hour_of(world.tick);
+    let talks_today = c.thoughts.iter().filter(|t| t.tick >= day_start && t.action.starts_with("talk with") && t.failed.is_none()).count();
+    for o in others.iter().filter(|_| talks_today < 3) {
         // Talking again within a few hours mostly repeats itself (seen in session 1).
         let recent = c.mind.last_talk.get(&o.id).is_some_and(|t| world.tick < t + 4)
             || o.mind.last_talk.get(cid).is_some_and(|t| world.tick < t + 4);
