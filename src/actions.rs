@@ -226,8 +226,11 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     if !hostile_home {
         for (bid, b) in &content.buildings {
             if bag_has(&usable, &b.cost) {
+                // Session 2 built a second oven right after the first was finished.
+                let existing = place.buildings.iter().filter(|x| &x.kind == bid).count();
+                let note = if existing > 0 { format!(" - NOTE: {existing} already stand here") } else { String::new() };
                 out.push(Choice {
-                    label: format!("start building a {} here (uses {}; {} work hours)", b.name, content.bag_text(&b.cost), b.work),
+                    label: format!("start building a {} here (uses {}; {} work hours){note}", b.name, content.bag_text(&b.cost), b.work),
                     template: json!({"verb":"build","building":bid}),
                     args: "",
                 });
@@ -426,6 +429,9 @@ pub fn find_item(content: &Content, s: &str) -> String {
         if content.items.contains_key(stem) {
             return stem.to_string();
         }
+    }
+    if content.items.contains_key(&format!("{n}s")) {
+        return format!("{n}s");
     }
     content.items.iter().find(|(_, d)| norm(&d.name) == n).map(|(k, _)| k.clone()).unwrap_or(n)
 }
@@ -1069,5 +1075,6 @@ mod tests {
         assert_eq!(find_item(&c, "iron ore"), "iron_ore");
         assert_eq!(find_item(&c, "planks"), "plank");
         assert_eq!(find_item(&c, "coins"), COINS);
+        assert_eq!(find_item(&c, "bone"), "bones");
     }
 }

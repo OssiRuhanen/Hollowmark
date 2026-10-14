@@ -60,6 +60,21 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
         for t in &g.targets {
             if let Some(b) = &t.build {
                 let Some(def) = content.buildings.get(b) else { continue };
+                let built: Vec<String> = world
+                    .places
+                    .values()
+                    .filter(|p| p.buildings.iter().any(|x| &x.kind == b && x.faction.as_deref() == Some(&c.faction)))
+                    .map(|p| p.name.clone())
+                    .collect();
+                // A second oven is pointless; a second ossuary or house adds capacity.
+                let stacks = def.minion_capacity > 0 || def.housing > 0 || def.storage > 0 || def.defense > 0 || def.resource.is_some();
+                if !built.is_empty() && !stacks {
+                    let _ = writeln!(out, "  - {}: already built at {} - this target is done; use it.", def.name, built.join(", "));
+                    continue;
+                }
+                if !built.is_empty() {
+                    let _ = writeln!(out, "  - (your people already have {} {}: {})", built.len(), def.name, built.join(", "));
+                }
                 if world.places.values().flat_map(|p| p.sites.iter()).any(|s| &s.kind == b && s.faction.as_deref() == Some(&c.faction)) {
                     let _ = writeln!(out, "  - {}: construction already started; work on it at its site.", def.name);
                     continue;
