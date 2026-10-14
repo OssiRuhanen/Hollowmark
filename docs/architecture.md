@@ -1,0 +1,100 @@
+# Hollowmark architecture
+
+Hollowmark is a small game engine. The only slow part is the language model;
+everything else should be cheap enough to forget about.
+
+```
+content/*.json ──► Content (items, recipes, buildings)        static rules
+content/world.json ──► World::from_def ──► state.json          the world
+                                             │
+                    ┌────────────────────────┘
+                    ▼
+   Sim::step (one hour) ─ needs → finish activities → creatures → daily regen
+                          → contracts/offers → night or decisions → witness
+                          → append events.jsonl → save state.json
+                    │
+        idle characters (parallel)
+                    ▼
+   actions::choices ──► view::day_prompt ──► Brain::decide ──► actions::begin
+   (what can succeed)   (compact view)       (Luna)            (validate + apply)
+                    │
+        22:00 night (parallel)
+                    ▼
+   view::night_prompt ──► Brain::reflect (Astra) ──► memories, relations,
+                                                     knowledge, lessons,
+                                                     goals+targets, plan
+```
+
+## Core ideas
+
+**Actions take time.** A character with an activity is busy until it ends.
+Gathering, crafting and building pay out when the activity completes; travel
+moves the character on arrival. Only idle characters cost a model call.
+
+**Only possible actions are offered.** `actions::choices` lists what can
+succeed right now, with concrete numbers ("gather stone, about 5 per 2h").
+The model picks a number and fills a few arguments. Nothing is hidden behind
+extra menus.
+
+**Goals become directions.** At night a character writes goals with
+machine-readable targets (`{"build": "oven"}`, `{"craft": "bake_bread"}`,
+`{"have": {"stone": 6}}`). The day view turns them into "need 6 stone: gather
+at Grey Quarry (4h away), Ashford stockpile has 2". This is the main defence
+against characters wandering aimlessly.
+
+**Failures teach.** A rejected action comes back immediately with a reason,
+and the character gets one retry in the same tick. The reason stays in the
+view as "your last attempt failed". Night reflection can turn it into a
+lesson.
+
+**Everything social is real.** Offers, trades, debts (contracts with a due
+tick), notices, faction goals and raids are engine objects. Breaking a debt
+is allowed; it costs reputation and trust and everyone involved remembers.
+
+**Validation only at the edge.** `actions::begin` checks the model's action
+against the world. Nothing else in the loop re-checks history or state.
+
+**Names are forgiving.** Models often write "Old Barrow" or "iron ore";
+`actions::normalize` maps names, plurals and first names to ids before
+validation.
+
+## State and history
+
+- `state.json` is the whole world: places (resources, buildings, sites,
+  notices), factions (stockpile, treasury, goals), characters (needs,
+  inventory, skills as practice hours, activity, mind, recent thoughts),
+  creatures, offers, contracts, inventions. Written atomically after each
+  tick.
+- `events.jsonl` is history: appended each tick, never read during play.
+  The viewer and the health report read it.
+- `decisions.jsonl` keeps every prompt and reply for tuning.
+- When the format changes, add serde defaults or a one-off migration of
+  `state.json`. Old events are never rewritten.
+
+## Characters' minds
+
+`Mind` holds memories (capped at 40), relations (trust, feeling, note),
+knowledge, lessons, goals, the plan and `today` (lines witnessed since last
+night). The day view shows a small slice; the night view shows everything
+and rewrites the summaries. Memory is part of the world state, so branching
+a world branches minds too.
+
+## Controllers
+
+`Brain` has three calls: `decide`, `reflect`, `say`. `Hermes` calls the
+Hermes CLI (`gpt-6-luna` by day, `gpt-6-astra` at night). `Scripted` makes
+the engine runnable without models. A remote player's agent would be another
+`Brain`.
+
+## Creatures
+
+Skeletons and similar minions have no model. Characters with authority give
+standing orders (gather, guard, raid, idle). Ossuaries limit how many a
+faction can raise.
+
+## What is deliberately missing (for now)
+
+- Logos (the autonomous coding loop) and reviewers
+- DM / world events between sessions
+- Friend groups via a mailbox, remote players
+- A lab: `hollowmark branch` + `hollowmark prompt` are the starting point

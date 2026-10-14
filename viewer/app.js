@@ -116,8 +116,7 @@ function drawMap() {
   for (const [pid, ms] of Object.entries(minionsAt)) {
     const [x, y] = proj(state.places[pid].x, state.places[pid].y);
     ms.forEach((m, i) => {
-      const ang = Math.PI * 0.75 + i * 0.45;
-      out += `<circle class="minion" cx="${x + Math.cos(ang) * 44}" cy="${y + Math.sin(ang) * 44}" r="5"><title>${esc(m.kind)} #${m.id}</title></circle>`;
+      out += `<circle class="minion" cx="${x + 38 + i * 11}" cy="${y + 22}" r="5"><title>${esc(m.kind)} #${m.id}</title></circle>`;
     });
   }
   // characters: spread around their place
@@ -129,8 +128,10 @@ function drawMap() {
   }
   for (const group of Object.values(byPlace)) {
     group.forEach(([c, x, y], i) => {
-      const ang = -Math.PI / 2 + (i / Math.max(1, group.length)) * Math.PI * 2;
-      const r = group.length > 1 ? 40 : 38;
+      // Fan tokens over the top of the place so labels below stay readable.
+      const n = group.length;
+      const ang = n === 1 ? -Math.PI / 2 : Math.PI * (1.05 + (0.9 * i) / (n - 1));
+      const r = 46;
       const cx = x + Math.cos(ang) * r, cy = y + Math.sin(ang) * r;
       const col = factionColor[c.faction] || "#ccc";
       out += `<g class="token ${c.alive ? "" : "dead"}" data-person="${c.id}">

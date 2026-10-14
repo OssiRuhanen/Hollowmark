@@ -1022,3 +1022,28 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
         _ => {}
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn world() -> (World, Content) {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let def = crate::content::load_world_def(&dir).unwrap();
+        (World::from_def(&def, &content), content)
+    }
+
+    // Bug seen in the first live session: Luna wrote "Old Barrow" for a place id.
+    #[test]
+    fn names_resolve_to_ids() {
+        let (w, c) = world();
+        assert_eq!(find_place(&w, "Old Barrow"), "barrow");
+        assert_eq!(find_place(&w, "the crossroads"), "crossroads");
+        assert_eq!(find_char(&w, "Mordekai"), "mordekai");
+        assert_eq!(find_char(&w, "Sister Ysolde"), "ysolde");
+        assert_eq!(find_item(&c, "iron ore"), "iron_ore");
+        assert_eq!(find_item(&c, "planks"), "plank");
+        assert_eq!(find_item(&c, "coins"), COINS);
+    }
+}
