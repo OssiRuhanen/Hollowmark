@@ -1,0 +1,65 @@
+//! Minimal HTTP server: the viewer's static files plus read-only world data.
+
+use std::path::Path;
+use tiny_http::{Header, Response, Server};
+
+fn mime(path: &str) -> &'static str {
+    match path.rsplit('.').next() {
+        Some("html") => "text/html; charset=utf-8",
+        Some("js") => "text/javascript; charset=utf-8",
+        Some("css") => "text/css; charset=utf-8",
+        Some("json") => "application/json",
+        Some("svg") => "image/svg+xml",
+        _ => "text/plain; charset=utf-8",
+    }
+}
+
+pub fn serve(world: &Path, viewer: &Path, port: u16) -> anyhow::Result<()> {
+    let server = Server::http(("127.0.0.1", port)).map_err(|e| anyhow::anyhow!("{e}"))?;
+    eprintln!("Viewer at http://127.0.0.1:{port}/");
+    for req in server.incoming_requests() {
+        let url = req.url().to_string();
+        let (path, query) = url.split_once('?').unwrap_or((&url, ""));
+        let body: Option<(Vec<u8>, &str)> = match path {
+            "/api/state" => std::fs::read(world.join("state.json")).ok().map(|b| (b, "application/json")),
+            "/api/events" => {
+                // ?since=<line number>: events appended after that many lines.
+                let since: usize = query.strip_prefix("since=").and_then(|s| s.parse().ok()).unwrap_or(0);
+                let text = std::fs::read_to_string(world.join("events.jsonl")).unwrap_or_default();
+                let lines: Vec<&str> = text.lines().collect();
+                let tail = lines.get(since.min(lines.len())..).unwrap_or(&[]).join(",");
+                Some((format!("{{\"total\":{},\"events\":[{tail}]}}", lines.len()).into_bytes(), "application/json"))
+            }
+            "/api/reports" => {
+                let mut out = vec![];
+                if let Ok(rd) = std::fs::read_dir(world.join("reports")) {
+                    for e in rd.flatten() {
+                        let name = e.file_name().to_string_lossy().to_string();
+                        if name.ends_with(".md") {
+                            out.push(serde_json::json!({"name": name, "text": std::fs::read_to_string(e.path()).unwrap_or_default()}));
+                        }
+                    }
+                }
+                out.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+                Some((serde_json::to_vec(&out)?, "application/json"))
+            }
+            _ => {
+                let rel = if path == "/" { "index.html" } else { path.trim_start_matches('/') };
+                if rel.contains("..") {
+                    None
+                } else {
+                    std::fs::read(viewer.join(rel)).ok().map(|b| (b, mime(rel)))
+                }
+            }
+        };
+        let resp = match body {
+            Some((b, ct)) => Response::from_data(b)
+                .with_header(Header::from_bytes("Content-Type", ct).unwrap())
+                .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap())
+                .boxed(),
+            None => Response::from_string("not found").with_status_code(404).boxed(),
+        };
+        let _ = req.respond(resp);
+    }
+    Ok(())
+}

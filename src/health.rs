@@ -1,0 +1,153 @@
+//! World health: what happened in a session, in numbers. Read after the
+//! session, never during play.
+
+use crate::content::Content;
+use crate::events::Event;
+use crate::state::*;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::io::Write;
+use std::path::Path;
+
+pub fn mark_session(dir: &Path, session: u64, start_tick: u64) -> anyhow::Result<()> {
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("sessions.jsonl"))?;
+    writeln!(f, "{}", json!({"session": session, "start_tick": start_tick}))?;
+    Ok(())
+}
+
+fn read_jsonl(path: &Path) -> Vec<Value> {
+    std::fs::read_to_string(path)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect()
+}
+
+fn count_lines(dir: &Path, exts: &[&str]) -> usize {
+    let mut n = 0;
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                n += count_lines(&p, exts);
+            } else if p.extension().and_then(|x| x.to_str()).is_some_and(|x| exts.contains(&x)) {
+                n += std::fs::read_to_string(&p).map(|s| s.lines().count()).unwrap_or(0);
+            }
+        }
+    }
+    n
+}
+
+pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Result<String> {
+    let world = World::load(dir)?;
+    let sessions = read_jsonl(&dir.join("sessions.jsonl"));
+    let session = session.unwrap_or(world.session);
+    let start = sessions.iter().find(|s| s["session"] == session).and_then(|s| s["start_tick"].as_u64()).unwrap_or(0);
+    let end = sessions.iter().find(|s| s["session"] == session + 1).and_then(|s| s["start_tick"].as_u64()).unwrap_or(u64::MAX);
+    let in_range = |t: u64| t > start && t <= end;
+
+    let events: Vec<Event> = read_jsonl(&dir.join("events.jsonl")).into_iter().filter_map(|v| serde_json::from_value(v).ok()).filter(|e: &Event| in_range(e.tick)).collect();
+    let decisions: Vec<Value> = read_jsonl(&dir.join("decisions.jsonl")).into_iter().filter(|d| d.get("who").is_some() && in_range(d["tick"].as_u64().unwrap_or(0))).collect();
+
+    let mut by_kind: BTreeMap<String, u32> = BTreeMap::new();
+    for e in &events {
+        *by_kind.entry(e.kind.clone()).or_default() += 1;
+    }
+    let mut by_verb: BTreeMap<String, u32> = BTreeMap::new();
+    let mut failures: BTreeMap<String, u32> = BTreeMap::new();
+    let mut prompt_sizes = vec![];
+    for d in &decisions {
+        let verb = d["verb"].as_str().unwrap_or("?").to_string();
+        *by_verb.entry(verb).or_default() += 1;
+        if let Some(f) = d["failed"].as_str() {
+            let key: String = f.split(['\'', '(', ':']).next().unwrap_or(f).chars().take(60).collect();
+            *failures.entry(key).or_default() += 1;
+        }
+        prompt_sizes.push(d["prompt_chars"].as_u64().unwrap_or(0));
+    }
+    let total = decisions.len() as u32;
+    let failed: u32 = decisions.iter().filter(|d| d["failed"].is_string()).count() as u32;
+    let unproductive = ["move", "rest", "decline", "?"];
+    let productive: u32 = decisions
+        .iter()
+        .filter(|d| d["failed"].is_null() && !unproductive.contains(&d["verb"].as_str().unwrap_or("?")))
+        .count() as u32;
+
+    // A -> B -> A travel bounces per character.
+    let mut arrivals: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for e in events.iter().filter(|e| e.kind == "arrive") {
+        if let (Some(who), Some(p)) = (e.actors.first(), &e.place) {
+            arrivals.entry(who.clone()).or_default().push(p.clone());
+        }
+    }
+    let bounces: u32 = arrivals.values().map(|v| v.windows(3).filter(|w| w[0] == w[2]).count() as u32).sum();
+
+    let pct = |a: u32| if total == 0 { 0.0 } else { 100.0 * a as f32 / total as f32 };
+    let mut s = String::new();
+    let _ = writeln!(s, "# {} - session {session} health\n", world.name);
+    let _ = writeln!(s, "Ticks {} .. {} (now {}).\n", start, world.tick.min(end), clock(world.tick));
+    let _ = writeln!(s, "## Decisions\n");
+    let _ = writeln!(s, "- {total} decisions, {failed} failed ({:.0}%), {productive} productive and successful ({:.0}%).", pct(failed), pct(productive));
+    if !prompt_sizes.is_empty() {
+        prompt_sizes.sort();
+        let _ = writeln!(s, "- Prompt size: median {} chars, max {}.", prompt_sizes[prompt_sizes.len() / 2], prompt_sizes.last().unwrap());
+    }
+    let _ = writeln!(s, "- By verb: {}", by_verb.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", "));
+    let _ = writeln!(s, "- Travel bounces (A->B->A): {bounces}");
+    if !failures.is_empty() {
+        let mut f: Vec<_> = failures.iter().collect();
+        f.sort_by_key(|(_, v)| std::cmp::Reverse(**v));
+        let _ = writeln!(s, "- Top failure reasons: {}", f.iter().take(6).map(|(k, v)| format!("\"{k}\" x{v}")).collect::<Vec<_>>().join("; "));
+    }
+    let _ = writeln!(s, "\n## What happened\n");
+    let _ = writeln!(s, "- Events: {}", by_kind.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", "));
+    for e in events.iter().filter(|e| ["built", "build_start", "trade", "raid", "death", "debt_paid", "debt_broken", "raised", "invent", "combat"].contains(&e.kind.as_str())) {
+        let _ = writeln!(s, "- {} {}", clock(e.tick), e.text);
+    }
+    let _ = writeln!(s, "\n## Characters\n");
+    for c in world.characters.values() {
+        let skills: Vec<String> = c.skills.iter().filter(|(_, x)| level(**x) > 0).map(|(k, x)| format!("{k} {}", level(*x))).collect();
+        let _ = writeln!(
+            s,
+            "- **{}** at {} {}: hunger {:.0}, thirst {:.0}, health {:.0}; carries {}; skills {}; goal: {}",
+            c.name,
+            world.place_name(&c.place),
+            if c.alive { c.activity.as_ref().map_or("(idle)".into(), |a| format!("({})", a.label)) } else { "(DEAD)".into() },
+            c.hunger,
+            c.thirst,
+            c.health,
+            content.bag_text(&c.inventory),
+            skills.join(", "),
+            c.mind.goals.first().map_or("-", |g| g.text.as_str())
+        );
+    }
+    let _ = writeln!(s, "\n## Economy\n");
+    for (_, f) in &world.factions {
+        let _ = writeln!(s, "- {}: stockpile {}; treasury {}; minions {}", f.name, content.bag_text(&f.stockpile), f.treasury, world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&f.home) || world.factions.get(m.faction.as_deref().unwrap_or("")).is_some_and(|x| x.name == f.name)).count());
+    }
+    for (_, p) in &world.places {
+        for r in p.resources.iter().filter(|r| r.def.stock < 1.0) {
+            let _ = writeln!(s, "- DEPLETED: {} at {}", r.def.item, p.name);
+        }
+        for b in &p.buildings {
+            let _ = writeln!(s, "- Building: {} at {}", b.kind, p.name);
+        }
+    }
+    let stuck: Vec<String> = world.characters.values().filter(|c| c.alive && (c.hunger > 80.0 || c.thirst > 80.0)).map(|c| c.name.clone()).collect();
+    if !stuck.is_empty() {
+        let _ = writeln!(s, "- In need (hunger or thirst > 80): {}", stuck.join(", "));
+    }
+    let src = count_lines(Path::new("src"), &["rs"]);
+    let viewer = count_lines(Path::new("viewer"), &["js", "html", "css"]);
+    let _ = writeln!(s, "\n## Codebase size\n\n- Rust {src} lines, viewer {viewer} lines.");
+
+    let summary = json!({
+        "session": session, "decisions": total, "failed": failed, "productive": productive,
+        "by_verb": by_verb, "events": by_kind, "bounces": bounces, "rust_lines": src, "viewer_lines": viewer,
+    });
+    std::fs::create_dir_all(dir.join("reports"))?;
+    std::fs::write(dir.join(format!("reports/session-{session}.md")), &s)?;
+    std::fs::write(dir.join(format!("reports/session-{session}.json")), serde_json::to_vec_pretty(&summary)?)?;
+    Ok(s)
+}

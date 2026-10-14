@@ -1,0 +1,514 @@
+//! The tick loop. One tick is one hour. Characters decide only when idle;
+//! actions have durations. Nights are for sleep, reflection and planning.
+
+use crate::actions::{self, Action};
+use crate::brain::{Brain, Decision};
+use crate::content::{Bag, Content};
+use crate::events::Log;
+use crate::state::*;
+use crate::view;
+use rand::seq::SliceRandom;
+use serde_json::{Value, json};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+pub const SLEEP_HOUR: u64 = 22;
+pub const WAKE_HOUR: u64 = 6;
+
+pub struct Sim<'a> {
+    pub world: World,
+    pub content: &'a Content,
+    pub dir: PathBuf,
+    pub brain: &'a dyn Brain,
+    pub log: Log,
+    pub parallel: usize,
+    trace: Vec<Value>,
+}
+
+fn is_night(tick: u64) -> bool {
+    let h = hour_of(tick);
+    h >= SLEEP_HOUR || h < WAKE_HOUR
+}
+
+/// Run closures on up to `n` threads and keep their order.
+fn par_map<T: Sync, R: Send>(items: &[T], n: usize, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let n = n.max(1);
+    let mut out: Vec<Option<R>> = (0..items.len()).map(|_| None).collect();
+    for (chunk_items, chunk_out) in items.chunks(n).zip(out.chunks_mut(n)) {
+        std::thread::scope(|s| {
+            let handles: Vec<_> = chunk_items.iter().map(|it| s.spawn(|| f(it))).collect();
+            for (h, slot) in handles.into_iter().zip(chunk_out.iter_mut()) {
+                *slot = Some(h.join().expect("worker panicked"));
+            }
+        });
+    }
+    out.into_iter().map(|o| o.unwrap()).collect()
+}
+
+impl<'a> Sim<'a> {
+    pub fn new(world: World, content: &'a Content, dir: &Path, brain: &'a dyn Brain, parallel: usize) -> Self {
+        Sim { world, content, dir: dir.to_path_buf(), brain, log: Log::default(), parallel, trace: vec![] }
+    }
+
+    pub fn run(&mut self, ticks: u64) -> anyhow::Result<()> {
+        for _ in 0..ticks {
+            let t0 = std::time::Instant::now();
+            self.step()?;
+            eprintln!("[{}] tick done in {:.1}s", clock(self.world.tick), t0.elapsed().as_secs_f32());
+        }
+        Ok(())
+    }
+
+    pub fn step(&mut self) -> anyhow::Result<()> {
+        self.world.tick += 1;
+        let tick = self.world.tick;
+        let first_event = self.log.events.len();
+
+        self.needs();
+        self.finish_activities();
+        crate::creatures::step(&mut self.world, self.content, &mut self.log);
+        if hour_of(tick) == 0 {
+            self.daily();
+        }
+        self.contracts();
+        self.world.offers.retain(|o| o.expires > tick);
+
+        if hour_of(tick) == SLEEP_HOUR {
+            self.nightfall();
+        }
+        if hour_of(tick) == WAKE_HOUR {
+            for c in self.world.characters.values_mut().filter(|c| c.alive) {
+                c.asleep = false;
+            }
+            self.log.push(tick, "dawn", None, &[], format!("Dawn of day {}.", day_of(tick)));
+        }
+        if !is_night(tick) {
+            self.decide_all()?;
+        }
+        self.witness(first_event);
+        self.log.flush(&self.dir)?;
+        self.flush_trace()?;
+        self.world.save(&self.dir)?;
+        Ok(())
+    }
+
+    fn needs(&mut self) {
+        let tick = self.world.tick;
+        let ids: Vec<String> = self.world.characters.keys().cloned().collect();
+        for id in ids {
+            let has_needs = self.world.has_needs(&self.world.characters[&id]);
+            let c = self.world.characters.get_mut(&id).unwrap();
+            if !c.alive {
+                continue;
+            }
+            if has_needs {
+                let (h, t) = if c.asleep { (1.0, 1.0) } else { (2.5, 3.0) };
+                c.hunger = (c.hunger + h).min(100.0);
+                c.thirst = (c.thirst + t).min(100.0);
+                auto_consume(c, self.content);
+            }
+            let c = self.world.characters.get_mut(&id).unwrap();
+            if c.health < 60.0 && c.inventory.get("salve").copied().unwrap_or(0) > 0 {
+                bag_take(&mut c.inventory, "salve", 1);
+                c.health = (c.health + 30.0).min(100.0);
+            }
+            let starving = c.hunger >= 100.0 || c.thirst >= 100.0;
+            if starving {
+                actions::hurt(&mut self.world, self.content, &id, 4.0, "hunger and thirst", &mut self.log);
+            } else {
+                let c = self.world.characters.get_mut(&id).unwrap();
+                if c.hunger < 70.0 && c.thirst < 70.0 {
+                    c.health = (c.health + if c.asleep { 2.0 } else { 0.5 }).min(100.0);
+                }
+            }
+        }
+        let _ = tick;
+    }
+
+    fn finish_activities(&mut self) {
+        let tick = self.world.tick;
+        let done: Vec<String> = self
+            .world
+            .characters
+            .values()
+            .filter(|c| c.alive && c.activity.as_ref().is_some_and(|a| a.ends <= tick))
+            .map(|c| c.id.clone())
+            .collect();
+        for id in done {
+            actions::complete(&mut self.world, self.content, &id, &mut self.log);
+        }
+    }
+
+    fn daily(&mut self) {
+        for p in self.world.places.values_mut() {
+            for r in &mut p.resources {
+                r.def.stock = (r.def.stock + r.def.regen_per_day).min(r.def.max);
+            }
+        }
+    }
+
+    fn contracts(&mut self) {
+        let tick = self.world.tick;
+        let mut broken = vec![];
+        for k in self.world.contracts.iter_mut().filter(|k| k.status == "open" && k.due <= tick) {
+            k.status = "broken".into();
+            broken.push(k.clone());
+        }
+        for k in broken {
+            if let Some(d) = self.world.characters.get_mut(&k.debtor) {
+                d.reputation -= 3;
+            }
+            if let Some(c) = self.world.characters.get_mut(&k.creditor) {
+                let r = c.mind.relations.entry(k.debtor.clone()).or_default();
+                r.trust = (r.trust - 3).max(-5);
+                r.note = format!("broke their promise to pay {}", actions::bag_text_coins(self.content, &k.owed));
+            }
+            let text = format!(
+                "{} failed to repay {} what was owed ({}). The debt is broken.",
+                self.world.char_name(&k.debtor), self.world.char_name(&k.creditor), actions::bag_text_coins(self.content, &k.owed)
+            );
+            self.log.push(tick, "debt_broken", None, &[&k.debtor, &k.creditor], text);
+        }
+    }
+
+    /// Show this tick's events to everyone who saw them.
+    fn witness(&mut self, from: usize) {
+        let tick = self.world.tick;
+        let events = self.log.events[from..].to_vec();
+        for e in events {
+            let line = format!("{:02}:00 {}", hour_of(tick), e.text);
+            for c in self.world.characters.values_mut().filter(|c| c.alive) {
+                let saw = e.actors.iter().any(|a| a == &c.id)
+                    || (e.place.as_deref() == Some(c.place.as_str()) && !actions::travelling(c) && !c.asleep);
+                if saw {
+                    c.mind.today.push_back(line.clone());
+                    while c.mind.today.len() > 60 {
+                        c.mind.today.pop_front();
+                    }
+                }
+            }
+        }
+    }
+
+    fn decide_all(&mut self) -> anyhow::Result<()> {
+        let mut idle: Vec<String> = self
+            .world
+            .characters
+            .values()
+            .filter(|c| c.alive && !c.asleep && c.activity.is_none())
+            .map(|c| c.id.clone())
+            .collect();
+        idle.shuffle(&mut rand::thread_rng());
+        let mut retry = vec![];
+        self.decide_batch(&idle, &mut retry)?;
+        if !retry.is_empty() {
+            let mut again = vec![];
+            self.decide_batch(&retry, &mut again)?;
+            for id in again {
+                // Two failures in a row: the character pauses for an hour.
+                let tick = self.world.tick;
+                if let Some(c) = self.world.characters.get_mut(&id) {
+                    c.activity = Some(Activity { action: Action::Rest { hours: 1 }, label: "hesitating".into(), started: tick, ends: tick + 1, why: String::new(), pending: Bag::new() });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Ask every character in `ids` in parallel, then apply in order.
+    fn decide_batch(&mut self, ids: &[String], failed: &mut Vec<String>) -> anyhow::Result<()> {
+        let world = &self.world;
+        let content = self.content;
+        let brain = self.brain;
+        let asks: Vec<(String, Vec<actions::Choice>, String)> = ids
+            .iter()
+            .map(|id| {
+                let choices = actions::choices(world, content, id);
+                let prompt = view::day_prompt(world, content, &world.characters[id], &choices);
+                (id.clone(), choices, prompt)
+            })
+            .collect();
+        let replies: Vec<anyhow::Result<(Decision, String)>> = par_map(&asks, self.parallel, |(id, choices, prompt)| {
+            let t0 = std::time::Instant::now();
+            let r = brain.decide(world, &world.characters[id], choices, view::DAY_SYSTEM, prompt);
+            if t0.elapsed().as_secs() > 60 {
+                eprintln!("slow decision for {id}: {:.0}s", t0.elapsed().as_secs_f32());
+            }
+            r
+        });
+        for ((id, choices, prompt), reply) in asks.into_iter().zip(replies) {
+            let tick = self.world.tick;
+            let mut verb = String::from("?");
+            let (outcome, action_text, why, raw) = match reply {
+                Err(e) => (Err(format!("{e}")), String::new(), String::new(), String::new()),
+                Ok((d, raw)) => {
+                    let ch = &choices[d.choice];
+                    verb = ch.template["verb"].as_str().unwrap_or("?").to_string();
+                    match actions::resolve(ch, &d.args) {
+                        Err(e) => (Err(e), ch.label.clone(), d.why.clone(), raw),
+                        Ok(action) => {
+                            let label = ch.label.clone();
+                            let r = actions::begin(&mut self.world, self.content, &id, action.clone(), &d.why, &mut self.log);
+                            if r.is_ok() {
+                                if let Action::Talk { to, about } = &action {
+                                    self.converse(&id, to, about);
+                                }
+                            }
+                            (r, format!("{label} {}", d.args), d.why.clone(), raw)
+                        }
+                    }
+                }
+            };
+            let c = self.world.characters.get_mut(&id).unwrap();
+            let failed_reason = outcome.as_ref().err().cloned();
+            c.thoughts.push_back(Thought { tick, action: action_text.clone(), why: why.clone(), failed: failed_reason.clone() });
+            while c.thoughts.len() > 40 {
+                c.thoughts.pop_front();
+            }
+            match &failed_reason {
+                Some(f) => {
+                    c.last_failure = Some(format!("{action_text} -> {f}"));
+                    failed.push(id.clone());
+                    self.log.push(tick, "failed", None, &[&id], format!("{} tried: {} - but {f}", c.name, action_text));
+                }
+                None => c.last_failure = None,
+            }
+            self.trace.push(json!({"tick": tick, "who": id, "verb": verb, "prompt_chars": prompt.len(), "prompt": prompt, "reply": raw, "why": why, "failed": failed_reason}));
+        }
+        Ok(())
+    }
+
+    /// A short conversation run inside one tick.
+    fn converse(&mut self, a: &str, b: &str, about: &str) {
+        let tick = self.world.tick;
+        let place = self.world.characters[a].place.clone();
+        let mut transcript: Vec<String> = vec![];
+        let speakers = [a.to_string(), b.to_string()];
+        let mut ended = 0;
+        for turn in 0..6 {
+            let who = &speakers[turn % 2];
+            let other = &speakers[(turn + 1) % 2];
+            let c = self.world.characters[who].clone();
+            let prompt = talk_prompt(&self.world, self.content, &c, other, about, &transcript, turn == 0);
+            let reply = self.brain.say(&c, TALK_SYSTEM, &prompt);
+            let (line, end) = match reply {
+                Ok(v) => (
+                    v.get("say").and_then(|s| s.as_str()).unwrap_or("").chars().take(300).collect::<String>(),
+                    v.get("end").and_then(|e| e.as_bool()).unwrap_or(false),
+                ),
+                Err(e) => {
+                    eprintln!("talk failed for {who}: {e}");
+                    break;
+                }
+            };
+            if !line.is_empty() {
+                transcript.push(format!("{}: {line}", c.name));
+                self.log.push(tick, "say", Some(&place), &[who, other], format!("{} to {}: \"{line}\"", c.name, self.world.char_name(other)));
+            }
+            if end {
+                ended += 1;
+                if ended >= 1 && turn >= 1 {
+                    break;
+                }
+            }
+        }
+        self.trace.push(json!({"tick": tick, "talk": [a, b], "about": about, "transcript": transcript}));
+    }
+
+    fn nightfall(&mut self) {
+        let tick = self.world.tick;
+        let ids: Vec<String> = self.world.characters.values().filter(|c| c.alive).map(|c| c.id.clone()).collect();
+        for id in &ids {
+            let travelling = actions::travelling(&self.world.characters[id]);
+            if !travelling && self.world.characters[id].activity.is_some() {
+                // Work in progress wraps up at nightfall.
+                actions::complete(&mut self.world, self.content, id, &mut self.log);
+            }
+            let c = self.world.characters.get_mut(id).unwrap();
+            if !travelling {
+                c.activity = None;
+            }
+            c.asleep = true;
+        }
+        self.log.push(tick, "night", None, &[], "Night falls over the valley.".into());
+        let world = &self.world;
+        let content = self.content;
+        let brain = self.brain;
+        let prompts: Vec<(String, String)> = ids.iter().map(|id| (id.clone(), view::night_prompt(world, content, &world.characters[id]))).collect();
+        let replies = par_map(&prompts, self.parallel, |(id, p)| brain.reflect(&world.characters[id], view::NIGHT_SYSTEM, p));
+        for ((id, prompt), reply) in prompts.into_iter().zip(replies) {
+            match reply {
+                Ok(v) => {
+                    apply_reflection(&mut self.world, self.content, &id, &v);
+                    self.trace.push(json!({"tick": tick, "night": id, "prompt": prompt, "reply": v}));
+                }
+                Err(e) => {
+                    eprintln!("reflection failed for {id}: {e}");
+                    self.trace.push(json!({"tick": tick, "night": id, "error": e.to_string()}));
+                }
+            }
+            if let Some(c) = self.world.characters.get_mut(&id) {
+                c.mind.today.clear();
+            }
+        }
+    }
+
+    fn flush_trace(&mut self) -> anyhow::Result<()> {
+        if self.trace.is_empty() {
+            return Ok(());
+        }
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(self.dir.join("decisions.jsonl"))?;
+        for t in self.trace.drain(..) {
+            serde_json::to_writer(&mut f, &t)?;
+            f.write_all(b"\n")?;
+        }
+        Ok(())
+    }
+}
+
+/// Eat and drink automatically from what one carries.
+fn auto_consume(c: &mut Character, content: &Content) {
+    if c.thirst >= 50.0 {
+        if let Some(item) = best(c, content, |d| d.thirst) {
+            bag_take(&mut c.inventory, &item, 1);
+            c.thirst = (c.thirst - content.items[&item].thirst as f32).max(0.0);
+        }
+    }
+    if c.hunger >= 50.0 {
+        if let Some(item) = best(c, content, |d| d.hunger) {
+            bag_take(&mut c.inventory, &item, 1);
+            c.hunger = (c.hunger - content.items[&item].hunger as f32).max(0.0);
+        }
+    }
+}
+
+fn best(c: &Character, content: &Content, f: impl Fn(&crate::content::ItemDef) -> i32) -> Option<String> {
+    c.inventory
+        .keys()
+        .filter_map(|k| content.items.get(k).map(|d| (k, f(d))))
+        .filter(|(_, v)| *v > 0)
+        .min_by_key(|(_, v)| *v)
+        .map(|(k, _)| k.clone())
+}
+
+const TALK_SYSTEM: &str = "You speak as one inhabitant of a living fantasy world, in character, briefly (one to three sentences). You can propose deals, ask for help, threaten, gossip or make promises. Answer with JSON only.";
+
+fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, about: &str, transcript: &[String], opening: bool) -> String {
+    let o = &world.characters[other];
+    let rel = c.mind.relations.get(other).map(|r| format!("You feel {} about them (trust {}): {}", r.feeling, r.trust, r.note)).unwrap_or_else(|| "You don't know them well.".into());
+    let mut s = format!(
+        "{}. You are {} [{}]: {}\nYour goals: {}\nYour plan: {}\n{}You are at {}. You are talking with {} [{}] of {} ({}).\n{rel}\n",
+        clock(world.tick),
+        c.name,
+        c.id,
+        c.persona,
+        c.mind.goals.iter().map(|g| g.text.clone()).collect::<Vec<_>>().join(" | "),
+        if c.mind.plan.is_empty() { "-" } else { &c.mind.plan },
+        view::status_block(world, content, c),
+        world.place_name(&c.place),
+        o.name,
+        o.id,
+        world.factions.get(&o.faction).map_or("", |f| &f.name),
+        if world.is_hostile(&o.faction, &c.faction) { "an enemy faction" } else { "not an enemy" },
+    );
+    if opening {
+        s += &format!("You start the conversation. You wanted to talk about: {about}\n");
+    } else {
+        s += "Conversation so far:\n";
+        for l in transcript {
+            s += &format!("{l}\n");
+        }
+    }
+    s += "Any deal you agree on must afterwards be made with real actions (give or offer). Reply with only JSON: {\"say\": \"your words\", \"end\": true|false (true when you are done talking)}";
+    s
+}
+
+fn str_list(v: &Value, key: &str, max: usize) -> Option<Vec<String>> {
+    v.get(key)?.as_array().map(|a| a.iter().filter_map(|x| x.as_str()).map(|s| s.chars().take(300).collect()).take(max).collect())
+}
+
+pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Value) {
+    let tick = world.tick;
+    let others: Vec<String> = world.characters.keys().cloned().collect();
+    let faction = world.characters[id].faction.clone();
+    let leader = world.characters[id].leader;
+    let c = world.characters.get_mut(id).unwrap();
+    if let Some(mems) = str_list(v, "memories", 4) {
+        for m in mems {
+            c.mind.memories.push(Memory { tick, text: m });
+        }
+        let n = c.mind.memories.len();
+        if n > 40 {
+            c.mind.memories.drain(0..n - 40);
+        }
+    }
+    if let Some(rel) = v.get("relations").and_then(|r| r.as_object()) {
+        for (who, r) in rel {
+            if !others.contains(who) || who == id {
+                continue;
+            }
+            let e = c.mind.relations.entry(who.clone()).or_default();
+            if let Some(t) = r.get("trust").and_then(|t| t.as_i64()) {
+                e.trust = t.clamp(-5, 5) as i32;
+            }
+            if let Some(f) = r.get("feeling").and_then(|t| t.as_str()) {
+                e.feeling = f.chars().take(40).collect();
+            }
+            if let Some(n) = r.get("note").and_then(|t| t.as_str()) {
+                e.note = n.chars().take(200).collect();
+            }
+        }
+    }
+    if let Some(k) = str_list(v, "knowledge", 8) {
+        c.mind.knowledge = k;
+    }
+    if let Some(l) = str_list(v, "lessons", 6) {
+        c.mind.lessons = l;
+    }
+    if let Some(goals) = v.get("goals").and_then(|g| g.as_array()) {
+        let mut out = vec![];
+        for g in goals.iter().take(3) {
+            let Some(text) = g.get("text").and_then(|t| t.as_str()) else { continue };
+            let targets = g
+                .get("targets")
+                .and_then(|t| t.as_array())
+                .map(|ts| {
+                    ts.iter()
+                        .filter_map(|t| serde_json::from_value::<Target>(t.clone()).ok())
+                        .filter(|t| {
+                            t.build.as_ref().is_none_or(|b| content.buildings.contains_key(b))
+                                && t.craft.as_ref().is_none_or(|r| content.recipes.contains_key(r))
+                                && t.have.as_ref().is_none_or(|h| h.keys().all(|k| content.items.contains_key(k)))
+                                && (t.build.is_some() || t.craft.is_some() || t.have.is_some())
+                        })
+                        .take(4)
+                        .collect()
+                })
+                .unwrap_or_default();
+            out.push(Goal { text: text.chars().take(300).collect(), targets });
+        }
+        if !out.is_empty() {
+            c.mind.goals = out;
+        }
+    }
+    if let Some(p) = v.get("plan").and_then(|p| p.as_str()) {
+        c.mind.plan = p.chars().take(800).collect();
+    }
+    if let Some(fg) = str_list(v, "faction_goals", 3) {
+        let allowed = match world.factions.get(&faction).map(|f| f.governance.as_str()) {
+            Some("despot") => leader,
+            Some(_) => true,
+            None => false,
+        };
+        if allowed && !fg.is_empty() {
+            let f = world.factions.get_mut(&faction).unwrap();
+            f.goals.retain(|g| g.by != id);
+            for g in fg {
+                f.goals.push(FactionGoal { text: g, by: id.to_string(), tick });
+            }
+            while f.goals.len() > 6 {
+                f.goals.remove(0);
+            }
+        }
+    }
+}

@@ -1,0 +1,329 @@
+//! What a character sees. Day view: compact, concrete options plus hints for
+//! what their goals still need. Night view: the day's events for reflection
+//! and planning.
+
+use crate::actions::{self, Choice, bag_text_coins, skill_level};
+use crate::content::{Bag, Content};
+use crate::state::*;
+use std::fmt::Write;
+
+fn need_word(v: f32) -> &'static str {
+    match v as i32 {
+        0..=39 => "fine",
+        40..=64 => "noticeable",
+        65..=84 => "strong",
+        _ => "desperate",
+    }
+}
+
+/// Where can an item be obtained? Used for "missing X" hints.
+pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> Vec<String> {
+    let mut out = vec![];
+    for (pid, p) in &world.places {
+        for r in p.resources.iter().filter(|r| r.def.item == item) {
+            let dist = world.route(&c.place, pid).map_or(0, |(h, _)| h);
+            let here = if *pid == c.place { "here".to_string() } else { format!("{dist}h away") };
+            out.push(format!("gather at {} ({}, {} left)", p.name, here, r.def.stock.floor()));
+        }
+    }
+    for (rid, r) in &content.recipes {
+        if r.outputs.contains_key(item) {
+            let st = r.station.as_ref().map(|s| format!(" at a {s}")).unwrap_or_default();
+            out.push(format!("craft {rid} from {}{st}", content.bag_text(&r.inputs)));
+        }
+    }
+    if let Some(f) = world.factions.get(&c.faction) {
+        if let Some(n) = f.stockpile.get(item) {
+            out.push(format!("{} stockpile at {} has {n}", f.name, world.place_name(&f.home)));
+        }
+    }
+    for o in actions::present(world, &c.id) {
+        if let Some(n) = o.inventory.get(item) {
+            out.push(format!("{} (here) carries {n}", o.name));
+        }
+    }
+    out
+}
+
+fn missing_lines(world: &World, content: &Content, c: &Character, missing: &Bag, out: &mut String) {
+    for (item, n) in missing {
+        let src = sources(world, content, c, item);
+        let src = if src.is_empty() { "no known source".to_string() } else { src.join("; ") };
+        let _ = writeln!(out, "    - need {n} more {}: {src}", content.item_name(item));
+    }
+}
+
+pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
+    let mut out = String::new();
+    let usable = actions::usable_bag(world, c);
+    for g in &c.mind.goals {
+        for t in &g.targets {
+            if let Some(b) = &t.build {
+                let Some(def) = content.buildings.get(b) else { continue };
+                if world.places.values().flat_map(|p| p.sites.iter()).any(|s| &s.kind == b && s.faction.as_deref() == Some(&c.faction)) {
+                    let _ = writeln!(out, "  - {}: construction already started; work on it at its site.", def.name);
+                    continue;
+                }
+                let missing = bag_missing(&usable, &def.cost);
+                if missing.is_empty() {
+                    let _ = writeln!(out, "  - {}: you have everything; you can start building it.", def.name);
+                } else {
+                    let _ = writeln!(out, "  - build a {} (costs {}):", def.name, content.bag_text(&def.cost));
+                    missing_lines(world, content, c, &missing, &mut out);
+                }
+            }
+            if let Some(rid) = &t.craft {
+                let Some(r) = content.recipes.get(rid) else { continue };
+                let mut line = format!("  - {rid} ({} -> {})", content.bag_text(&r.inputs), if r.creature.is_some() { "a minion".into() } else { content.bag_text(&r.outputs) });
+                if let Some(st) = &r.station {
+                    let at: Vec<String> = world.places.iter().filter(|(pid, _)| world.faction_buildings(pid, st, content)).map(|(_, p)| p.name.clone()).collect();
+                    if at.is_empty() {
+                        let _ = write!(line, "; needs a {st} and none exists yet - build one");
+                    } else {
+                        let _ = write!(line, "; {st} at {}", at.join(", "));
+                    }
+                }
+                if skill_level(c, &r.skill) < r.min_skill {
+                    let _ = write!(line, "; needs {} level {}", r.skill, r.min_skill);
+                }
+                let _ = writeln!(out, "{line}");
+                missing_lines(world, content, c, &bag_missing(&usable, &r.inputs), &mut out);
+            }
+            if let Some(have) = &t.have {
+                let missing = bag_missing(&usable, have);
+                if !missing.is_empty() {
+                    let _ = writeln!(out, "  - collect {}:", content.bag_text(have));
+                    missing_lines(world, content, c, &missing, &mut out);
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
+    let mut s = String::new();
+    if world.has_needs(c) {
+        let _ = writeln!(s, "Hunger {:.0}/100 ({}), thirst {:.0}/100 ({}), health {:.0}/100.", c.hunger, need_word(c.hunger), c.thirst, need_word(c.thirst), c.health);
+    } else {
+        let _ = writeln!(s, "You are undead: no hunger or thirst. Health {:.0}/100.", c.health);
+    }
+    let _ = writeln!(s, "Carrying: {}; {} coins.", content.bag_text(&c.inventory), c.coins);
+    let skills: Vec<String> = c.skills.iter().filter(|(_, x)| level(**x) > 0).map(|(k, x)| format!("{k} {}", level(*x))).collect();
+    let _ = writeln!(s, "Skills: {}.", if skills.is_empty() { "none yet".into() } else { skills.join(", ") });
+    let _ = writeln!(s, "Reputation: {}.", c.reputation);
+    s
+}
+
+fn place_block(world: &World, content: &Content, c: &Character) -> String {
+    let p = &world.places[&c.place];
+    let mut s = String::new();
+    let _ = writeln!(s, "{} - {}", p.name, p.description);
+    if !p.buildings.is_empty() {
+        let b: Vec<String> = p.buildings.iter().map(|b| content.buildings.get(&b.kind).map_or(b.kind.clone(), |d| d.name.clone())).collect();
+        let _ = writeln!(s, "Buildings: {}.", b.join(", "));
+    }
+    for site in &p.sites {
+        let _ = writeln!(s, "Under construction: {} ({:.0}/{:.0} work).", site.kind, site.work_done, site.work_needed);
+    }
+    if !p.ground.is_empty() {
+        let _ = writeln!(s, "Lying on the ground: {}.", bag_text_coins(content, &p.ground));
+    }
+    for (_, f) in world.factions.iter().filter(|(_, f)| f.home == c.place) {
+        let _ = writeln!(s, "{} stockpile: {}; treasury {} coins.", f.name, content.bag_text(&f.stockpile), f.treasury);
+    }
+    let others = actions::present(world, &c.id);
+    if others.is_empty() {
+        let _ = writeln!(s, "Nobody else is here.");
+    }
+    for o in others {
+        let doing = o.activity.as_ref().map_or("idle".to_string(), |a| a.label.clone());
+        let rel = c.mind.relations.get(&o.id).map(|r| format!("; you feel: {} (trust {})", r.feeling, r.trust)).unwrap_or_default();
+        let enemy = if world.is_hostile(&o.faction, &c.faction) { " ENEMY" } else { "" };
+        let _ = writeln!(s, "- {} [{}] of {}{enemy}: {}{}{rel}", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name), doing, if o.asleep { " (asleep)" } else { "" });
+    }
+    let minions: Vec<String> = world
+        .creatures
+        .iter()
+        .filter(|m| m.place == c.place && m.busy_until <= world.tick)
+        .map(|m| format!("{} #{} ({})", m.kind, m.id, m.faction.as_deref().map_or("wild".into(), |f| world.factions.get(f).map_or(f.to_string(), |x| x.name.clone()))))
+        .collect();
+    if !minions.is_empty() {
+        let _ = writeln!(s, "Creatures here: {}.", minions.join(", "));
+    }
+    for n in p.notices.iter().rev().take(4) {
+        let _ = writeln!(s, "Notice by {} ({}): \"{}\"", world.char_name(&n.by), clock(n.tick), n.text);
+    }
+    s
+}
+
+fn social_block(world: &World, content: &Content, c: &Character) -> String {
+    let mut s = String::new();
+    for o in world.offers.iter().filter(|o| o.to == c.id) {
+        let _ = writeln!(s, "Offer to you: {}", o.note);
+    }
+    for o in world.offers.iter().filter(|o| o.from == c.id) {
+        let _ = writeln!(s, "Your open offer #{} to {} (waiting for an answer).", o.id, world.char_name(&o.to));
+    }
+    for k in world.contracts.iter().filter(|k| k.status == "open") {
+        if k.debtor == c.id {
+            let _ = writeln!(s, "You OWE {} {} by {} (give it to them to repay).", world.char_name(&k.creditor), bag_text_coins(content, &k.owed), clock(k.due));
+        } else if k.creditor == c.id {
+            let _ = writeln!(s, "{} owes you {} by {}.", world.char_name(&k.debtor), bag_text_coins(content, &k.owed), clock(k.due));
+        }
+    }
+    if let Some(f) = world.factions.get(&c.faction) {
+        let _ = writeln!(s, "{} ({}) goals:", f.name, f.governance);
+        for g in &f.goals {
+            let _ = writeln!(s, "  * {} (set by {})", g.text, world.char_name(&g.by));
+        }
+        let mine: Vec<String> = world
+            .creatures
+            .iter()
+            .filter(|m| m.faction.as_deref() == Some(&c.faction))
+            .map(|m| format!("{} #{} at {}: {}", m.kind, m.id, world.place_name(&m.place), actions::order_text(world, content, &m.order)))
+            .collect();
+        if !mine.is_empty() {
+            let _ = writeln!(s, "Your faction's minions ({}/{} capacity): {}", mine.len(), world.minion_capacity(&c.faction, content), mine.join("; "));
+        }
+    }
+    s
+}
+
+pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Choice]) -> String {
+    let mut s = String::new();
+    let _ = writeln!(s, "{}. You are {} [{}].", clock(world.tick), c.name, c.id);
+    let _ = writeln!(s, "Who you are: {}", c.persona);
+    let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c));
+    let _ = writeln!(s, "== YOUR GOALS ==");
+    for g in &c.mind.goals {
+        let _ = writeln!(s, "- {}", g.text);
+    }
+    if !c.mind.plan.is_empty() {
+        let _ = writeln!(s, "Your plan for today (written last night): {}", c.mind.plan);
+    }
+    let hints = goal_hints(world, content, c);
+    if !hints.is_empty() {
+        let _ = writeln!(s, "What your goals still need:\n{hints}");
+    }
+    let _ = writeln!(s, "\n== HERE ==\n{}", place_block(world, content, c));
+    let social = social_block(world, content, c);
+    if !social.is_empty() {
+        let _ = writeln!(s, "== DEALS AND YOUR PEOPLE ==\n{social}");
+    }
+    if !c.mind.lessons.is_empty() || !c.mind.memories.is_empty() {
+        let _ = writeln!(s, "== YOU REMEMBER ==");
+        for l in &c.mind.lessons {
+            let _ = writeln!(s, "- (lesson) {l}");
+        }
+        for k in c.mind.knowledge.iter().take(6) {
+            let _ = writeln!(s, "- (known) {k}");
+        }
+        for m in c.mind.memories.iter().rev().take(6) {
+            let _ = writeln!(s, "- ({}) {}", clock(m.tick), m.text);
+        }
+    }
+    if !c.mind.today.is_empty() {
+        let _ = writeln!(s, "\n== EARLIER TODAY ==");
+        let n = c.mind.today.len();
+        for line in c.mind.today.iter().skip(n.saturating_sub(12)) {
+            let _ = writeln!(s, "{line}");
+        }
+    }
+    if let Some(f) = &c.last_failure {
+        let _ = writeln!(s, "\nYOUR LAST ATTEMPT FAILED: {f}");
+    }
+    let _ = writeln!(s, "\n== WHAT YOU CAN DO NOW ==");
+    for (i, ch) in choices.iter().enumerate() {
+        let args = if ch.args.is_empty() { String::new() } else { format!("   [args: {}]", ch.args) };
+        let _ = writeln!(s, "{}. {}{}", i + 1, ch.label, args);
+    }
+    let _ = writeln!(
+        s,
+        "\nChoose ONE action that moves your goals forward. Prefer productive work over idle travel. \
+Reply with only JSON: {{\"choice\": <number>, \"args\": {{...fields from [args], if any}}, \"why\": \"<one or two sentences, in character>\"}}"
+    );
+    s
+}
+
+pub const DAY_SYSTEM: &str = "You play one inhabitant of a living fantasy world. Stay in character, pursue your goals with practical, concrete actions, cooperate or compete as your character would. Item and character ids are the lowercase words used in the lists (e.g. stone, iron_ore, edda). Answer with JSON only.";
+
+pub fn catalog(world: &World, content: &Content) -> String {
+    let mut s = String::new();
+    let _ = writeln!(s, "Places (travel hours from roads; resources):");
+    for (pid, p) in &world.places {
+        let res: Vec<String> = p.resources.iter().map(|r| format!("{} ({})", r.def.item, r.def.stock.floor())).collect();
+        let _ = writeln!(s, "- {} [{pid}] {}: {}", p.name, p.kind, if res.is_empty() { "-".into() } else { res.join(", ") });
+    }
+    let _ = writeln!(s, "Buildings anyone can build (cost; work hours):");
+    for (bid, b) in &content.buildings {
+        let _ = writeln!(s, "- {bid}: {} ; {}h ; {}", content.bag_text(&b.cost), b.work, b.note);
+    }
+    let _ = writeln!(s, "Recipes (inputs -> outputs; station):");
+    for (rid, r) in &content.recipes {
+        let outp = r.creature.as_ref().map(|k| format!("a {k}")).unwrap_or_else(|| content.bag_text(&r.outputs));
+        let _ = writeln!(s, "- {rid}: {} -> {} ; {}", content.bag_text(&r.inputs), outp, r.station.as_deref().unwrap_or("anywhere"));
+    }
+    let _ = writeln!(s, "Food: bread, cooked meat, cooked fish and berries feed you; water quenches thirst. People eat and drink automatically from what they carry.");
+    s
+}
+
+pub fn night_prompt(world: &World, content: &Content, c: &Character) -> String {
+    let mut s = String::new();
+    let _ = writeln!(s, "It is night ({}). You are {} [{}], lying down to sleep.", clock(world.tick), c.name, c.id);
+    let _ = writeln!(s, "Who you are: {}", c.persona);
+    let _ = writeln!(s, "Your original ambition: {}", c.seed_goal);
+    let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c));
+    let _ = writeln!(s, "You are at {}.", world.place_name(&c.place));
+    let _ = writeln!(s, "\n== TODAY ==");
+    if c.mind.today.is_empty() {
+        let _ = writeln!(s, "(nothing of note)");
+    }
+    for line in &c.mind.today {
+        let _ = writeln!(s, "{line}");
+    }
+    let _ = writeln!(s, "\n== YOUR MIND SO FAR ==");
+    let _ = writeln!(s, "Goals: {}", c.mind.goals.iter().map(|g| g.text.clone()).collect::<Vec<_>>().join(" | "));
+    let _ = writeln!(s, "Plan you had: {}", if c.mind.plan.is_empty() { "(none)" } else { &c.mind.plan });
+    for m in &c.mind.memories {
+        let _ = writeln!(s, "Memory ({}): {}", clock(m.tick), m.text);
+    }
+    for (who, r) in &c.mind.relations {
+        let _ = writeln!(s, "About {} [{who}]: trust {}, {}; {}", world.char_name(who), r.trust, r.feeling, r.note);
+    }
+    for k in &c.mind.knowledge {
+        let _ = writeln!(s, "Known: {k}");
+    }
+    for l in &c.mind.lessons {
+        let _ = writeln!(s, "Lesson: {l}");
+    }
+    let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c));
+    let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();
+    let _ = writeln!(s, "People of the valley: {}", people.join(", "));
+    let _ = writeln!(s, "\n== HOW THE WORLD WORKS ==\n{}", catalog(world, content));
+    let can_set = match world.factions.get(&c.faction).map(|f| f.governance.as_str()) {
+        Some("despot") => c.leader,
+        Some(_) => true,
+        None => false,
+    };
+    let _ = writeln!(
+        s,
+        "\nReflect on the day as {name}, then plan tomorrow. Think like a person with ambitions: \
+what do you want in the long run, what is the next concrete step, who could help or trade with you, \
+whom do you trust? A good plan names places, items and people. Reply with only JSON:
+{{
+  \"memories\": [\"1-4 short first-person memories worth keeping from today\"],
+  \"relations\": {{\"<character id>\": {{\"trust\": -5..5, \"feeling\": \"one or two words\", \"note\": \"why\"}}}},
+  \"knowledge\": [\"up to 8 facts you believe about the world (replaces the old list)\"],
+  \"lessons\": [\"up to 6 lessons from experience, e.g. what failed and why (replaces the old list)\"],
+  \"goals\": [{{\"text\": \"a goal in your own words\", \"targets\": [{{\"build\": \"<building id>\"}}, {{\"craft\": \"<recipe id>\"}}, {{\"have\": {{\"<item id>\": <n>}}}}]}}],
+  \"plan\": \"tomorrow's concrete steps in order\"{faction}
+}}
+Keep 1-3 goals; long-term goals may last many days. Targets must use ids from the lists above.",
+        name = c.name,
+        faction = if can_set { ",\n  \"faction_goals\": [\"optional: shared goals you propose for your faction (replaces your own earlier proposals)\"]" } else { "" }
+    );
+    s
+}
+
+pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a living fantasy world, reflecting at night and planning the next day. Be specific and practical, true to the character. Answer with JSON only.";

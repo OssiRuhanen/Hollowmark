@@ -1,0 +1,13 @@
+{
+  "cook_meat":     { "inputs": { "raw_meat": 1 }, "outputs": { "cooked_meat": 1 }, "hours": 1, "skill": "cooking", "station": "hearth" },
+  "cook_fish":     { "inputs": { "fish": 1 }, "outputs": { "cooked_fish": 1 }, "hours": 1, "skill": "cooking", "station": "hearth" },
+  "grind_flour":   { "inputs": { "wheat": 3 }, "outputs": { "flour": 2 }, "hours": 2, "skill": "milling" },
+  "mill_flour":    { "inputs": { "wheat": 4 }, "outputs": { "flour": 4 }, "hours": 1, "skill": "milling", "station": "mill" },
+  "bake_bread":    { "inputs": { "flour": 2, "water": 1 }, "outputs": { "bread": 3 }, "hours": 2, "skill": "baking", "station": "oven" },
+  "saw_planks":    { "inputs": { "wood": 2 }, "outputs": { "plank": 2 }, "hours": 2, "skill": "carpentry" },
+  "smelt_iron":    { "inputs": { "iron_ore": 2, "wood": 1 }, "outputs": { "iron_ingot": 1 }, "hours": 2, "skill": "smithing", "station": "forge" },
+  "forge_tools":   { "inputs": { "iron_ingot": 1, "plank": 1 }, "outputs": { "tools": 1 }, "hours": 3, "skill": "smithing", "station": "forge" },
+  "forge_sword":   { "inputs": { "iron_ingot": 2 }, "outputs": { "sword": 1 }, "hours": 4, "skill": "smithing", "station": "forge", "min_skill": 2 },
+  "brew_salve":    { "inputs": { "herbs": 3, "water": 1 }, "outputs": { "salve": 1 }, "hours": 2, "skill": "herbalism" },
+  "raise_skeleton":{ "inputs": { "bones": 6 }, "outputs": {}, "creature": "skeleton", "hours": 3, "skill": "necromancy", "station": "ossuary", "min_skill": 1 }
+}

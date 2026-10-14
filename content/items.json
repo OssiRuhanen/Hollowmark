@@ -1,0 +1,21 @@
+{
+  "water":        { "name": "water",        "kind": "drink",    "thirst": 40, "value": 1 },
+  "berries":      { "name": "berries",      "kind": "food",     "hunger": 10, "value": 1 },
+  "wheat":        { "name": "wheat",        "kind": "material", "value": 1 },
+  "flour":        { "name": "flour",        "kind": "material", "value": 2 },
+  "bread":        { "name": "bread",        "kind": "food",     "hunger": 35, "value": 4 },
+  "raw_meat":     { "name": "raw meat",     "kind": "material", "value": 2 },
+  "cooked_meat":  { "name": "cooked meat",  "kind": "food",     "hunger": 40, "value": 5 },
+  "fish":         { "name": "fish",         "kind": "material", "value": 2 },
+  "cooked_fish":  { "name": "cooked fish",  "kind": "food",     "hunger": 30, "value": 4 },
+  "wood":         { "name": "wood",         "kind": "material", "value": 1 },
+  "plank":        { "name": "plank",        "kind": "material", "value": 3 },
+  "stone":        { "name": "stone",        "kind": "material", "value": 2 },
+  "iron_ore":     { "name": "iron ore",     "kind": "material", "value": 3 },
+  "iron_ingot":   { "name": "iron ingot",   "kind": "material", "value": 8 },
+  "tools":        { "name": "iron tools",   "kind": "tool",     "value": 15 },
+  "sword":        { "name": "sword",        "kind": "weapon",   "value": 25 },
+  "bones":        { "name": "bones",        "kind": "material", "value": 3 },
+  "herbs":        { "name": "herbs",        "kind": "material", "value": 2 },
+  "salve":        { "name": "healing salve","kind": "medicine", "heal": 30, "value": 8 }
+}

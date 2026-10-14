@@ -1,0 +1,123 @@
+//! Controllers: whoever decides for a character. The engine gives a view and
+//! a list of choices and gets back a choice. Hermes (Luna by day, Astra by
+//! night) for real play; a scripted brain for fast offline runs.
+
+use crate::actions::Choice;
+use crate::state::{Character, World};
+use rand::Rng;
+use serde_json::{Value, json};
+use std::process::Command;
+
+#[derive(Debug, Clone)]
+pub struct Decision {
+    pub choice: usize,
+    pub args: Value,
+    pub why: String,
+}
+
+pub trait Brain: Sync {
+    /// Day decision. Returns the decision and the raw model reply.
+    fn decide(&self, world: &World, c: &Character, choices: &[Choice], system: &str, prompt: &str) -> anyhow::Result<(Decision, String)>;
+    /// Night reflection: free JSON (see view::night_prompt).
+    fn reflect(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value>;
+    /// One line of conversation: {"say": "...", "end": bool}.
+    fn say(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value>;
+}
+
+/// Pull the first JSON object out of a model reply.
+pub fn extract_json(text: &str) -> anyhow::Result<Value> {
+    let start = text.find('{').ok_or_else(|| anyhow::anyhow!("no JSON object in reply"))?;
+    let end = text.rfind('}').ok_or_else(|| anyhow::anyhow!("no JSON object in reply"))?;
+    if end < start {
+        anyhow::bail!("no JSON object in reply");
+    }
+    Ok(serde_json::from_str(&text[start..=end])?)
+}
+
+pub fn parse_decision(raw: &str, n: usize) -> anyhow::Result<Decision> {
+    let v = extract_json(raw)?;
+    let choice = v.get("choice").and_then(|c| c.as_u64().or_else(|| c.as_str().and_then(|s| s.trim().parse().ok()))).ok_or_else(|| anyhow::anyhow!("reply has no numeric \"choice\""))? as usize;
+    if choice == 0 || choice > n {
+        anyhow::bail!("choice {choice} is not between 1 and {n}");
+    }
+    Ok(Decision {
+        choice: choice - 1,
+        args: v.get("args").cloned().unwrap_or(json!({})),
+        why: v.get("why").and_then(|w| w.as_str()).unwrap_or("").chars().take(400).collect(),
+    })
+}
+
+pub struct Hermes {
+    pub day_model: String,
+    pub night_model: String,
+    pub reasoning_day: String,
+    pub reasoning_night: String,
+    pub timeout_secs: u64,
+}
+
+impl Hermes {
+    pub fn call(&self, model: &str, reasoning: &str, system: &str, prompt: &str) -> anyhow::Result<String> {
+        let tmp = std::env::temp_dir().join(format!("hollowmark-{}-{}", std::process::id(), rand::thread_rng().r#gen::<u64>()));
+        std::fs::create_dir_all(&tmp)?;
+        let full = format!("{system}\n\n{prompt}");
+        let out = Command::new("timeout")
+            .arg(self.timeout_secs.to_string())
+            .arg("hermes")
+            .args(["-z", &full, "--model", model, "--provider", "openai-codex", "--reasoning", reasoning])
+            .args(["--toolsets", "", "--safe-mode", "--ignore-rules", "--ignore-user-config"])
+            .current_dir(&tmp)
+            .output();
+        let _ = std::fs::remove_dir_all(&tmp);
+        let out = out?;
+        if !out.status.success() {
+            anyhow::bail!("hermes failed ({}): {}", out.status, String::from_utf8_lossy(&out.stderr).chars().take(300).collect::<String>());
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).to_string())
+    }
+}
+
+impl Brain for Hermes {
+    fn decide(&self, _w: &World, _c: &Character, choices: &[Choice], system: &str, prompt: &str) -> anyhow::Result<(Decision, String)> {
+        let raw = self.call(&self.day_model, &self.reasoning_day, system, prompt)?;
+        let d = parse_decision(&raw, choices.len()).map_err(|e| anyhow::anyhow!("{e}; reply was: {}", raw.chars().take(200).collect::<String>()))?;
+        Ok((d, raw))
+    }
+    fn reflect(&self, _c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
+        extract_json(&self.call(&self.night_model, &self.reasoning_night, system, prompt)?)
+    }
+    fn say(&self, _c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
+        extract_json(&self.call(&self.day_model, &self.reasoning_day, system, prompt)?)
+    }
+}
+
+/// Offline brain: prefers productive options, never calls a model.
+pub struct Scripted;
+
+impl Brain for Scripted {
+    fn decide(&self, _w: &World, _c: &Character, choices: &[Choice], _s: &str, _p: &str) -> anyhow::Result<(Decision, String)> {
+        let mut rng = rand::thread_rng();
+        let pick = |verb: &str| choices.iter().position(|c| c.template["verb"] == verb);
+        let order = ["accept", "work", "build", "craft", "gather"];
+        let choice = order
+            .iter()
+            .filter_map(|v| pick(v))
+            .next()
+            .filter(|_| rng.gen_bool(0.8))
+            .unwrap_or_else(|| {
+                let moves: Vec<usize> = choices.iter().enumerate().filter(|(_, c)| c.template["verb"] == "move").map(|(i, _)| i).collect();
+                if moves.is_empty() { 0 } else { moves[rng.gen_range(0..moves.len())] }
+            });
+        let args = match choices[choice].template["verb"].as_str() {
+            Some("craft") => json!({"times": 1}),
+            Some("gather") => json!({"hours": 3}),
+            _ => json!({}),
+        };
+        Ok((Decision { choice, args, why: "scripted".into() }, String::new()))
+    }
+    fn reflect(&self, c: &Character, _s: &str, _p: &str) -> anyhow::Result<Value> {
+        Ok(json!({"memories": [format!("{} slept.", c.name)], "plan": "keep working"}))
+    }
+    fn say(&self, _c: &Character, _s: &str, _p: &str) -> anyhow::Result<Value> {
+        Ok(json!({"say": "Good day.", "end": true}))
+    }
+}
