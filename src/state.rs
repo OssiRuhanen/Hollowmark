@@ -538,3 +538,114 @@ pub fn bag_missing(bag: &Bag, need: &Bag) -> Bag {
         })
         .collect()
 }
+
+/// A group of new characters arriving together (e.g. created by a player).
+#[derive(Debug, Clone, Deserialize)]
+pub struct GroupDef {
+    pub faction: String,
+    pub name: String,
+    pub home: String,
+    #[serde(default = "default_governance")]
+    pub governance: String,
+    #[serde(default)]
+    pub hostile: Vec<String>,
+    pub characters: Vec<NewCharacter>,
+}
+
+fn default_governance() -> String {
+    "council".into()
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct NewCharacter {
+    pub name: String,
+    pub persona: String,
+    pub seed_goal: String,
+    #[serde(default = "default_species")]
+    pub species: String,
+}
+
+fn default_species() -> String {
+    "human".into()
+}
+
+pub const MAX_CHARACTERS: usize = 24;
+
+impl World {
+    /// Add a group as a new faction (or into an existing one with the same id).
+    /// Returns the new character ids.
+    pub fn add_group(&mut self, g: &GroupDef) -> anyhow::Result<Vec<String>> {
+        let alive = self.characters.values().filter(|c| c.alive).count();
+        if alive + g.characters.len() > MAX_CHARACTERS {
+            anyhow::bail!("the valley is full ({alive}/{MAX_CHARACTERS} living characters)");
+        }
+        if !self.places.contains_key(&g.home) {
+            anyhow::bail!("unknown home place '{}'", g.home);
+        }
+        if g.characters.is_empty() || g.characters.len() > 3 {
+            anyhow::bail!("a group has 1-3 characters");
+        }
+        let fid = crate::actions::norm(&g.faction);
+        if !self.factions.contains_key(&fid) {
+            for h in &g.hostile {
+                if let Some(other) = self.factions.get_mut(h) {
+                    other.hostile.push(fid.clone());
+                }
+            }
+            self.factions.insert(
+                fid.clone(),
+                Faction {
+                    name: g.name.clone(),
+                    home: g.home.clone(),
+                    governance: g.governance.clone(),
+                    governance_note: if g.governance == "despot" { "The leader alone sets shared goals.".into() } else { "Any member may propose a shared goal.".into() },
+                    hostile: g.hostile.clone(),
+                    treasury: 10,
+                    stockpile: [("bread".to_string(), 3), ("water".to_string(), 3)].into_iter().collect(),
+                    goals: vec![],
+                },
+            );
+        }
+        let mut ids = vec![];
+        for (i, nc) in g.characters.iter().enumerate() {
+            const TITLES: [&str; 9] = ["old", "young", "sister", "brother", "lord", "lady", "sir", "the", "master"];
+            let first = nc.name.split_whitespace().find(|w| !TITLES.contains(&w.to_lowercase().as_str())).unwrap_or("newcomer");
+            let mut id: String = crate::actions::norm(first).chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+            if id.is_empty() {
+                id = "newcomer".into();
+            }
+            while self.characters.contains_key(&id) {
+                id.push('_');
+            }
+            let text = |s: &str, n: usize| s.chars().filter(|c| !c.is_control()).take(n).collect::<String>();
+            self.characters.insert(
+                id.clone(),
+                Character {
+                    id: id.clone(),
+                    name: text(&nc.name, 60),
+                    faction: fid.clone(),
+                    species: if self.species_needs.contains_key(&nc.species) { nc.species.clone() } else { "human".into() },
+                    place: g.home.clone(),
+                    persona: text(&nc.persona, 500),
+                    seed_goal: text(&nc.seed_goal, 300),
+                    leader: i == 0 && g.governance == "despot",
+                    skills: BTreeMap::new(),
+                    inventory: [("bread".to_string(), 2), ("water".to_string(), 2)].into_iter().collect(),
+                    coins: 5,
+                    hunger: 20.0,
+                    thirst: 20.0,
+                    health: 100.0,
+                    alive: true,
+                    asleep: false,
+                    reputation: 0,
+                    activity: None,
+                    last_failure: None,
+                    mind: Mind { goals: vec![Goal { text: text(&nc.seed_goal, 300), targets: vec![] }], ..Default::default() },
+                    thoughts: VecDeque::new(),
+                },
+            );
+            ids.push(id);
+        }
+        Ok(ids)
+    }
+}

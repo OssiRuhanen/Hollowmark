@@ -58,6 +58,8 @@ enum Cmd {
         #[arg(long, default_value = "gpt-6-luna")]
         model: String,
     },
+    /// Add a group of 1-3 new characters (JSON, see docs/groups.md).
+    Join { world: PathBuf, group: PathBuf },
     /// Copy a world to try something without touching the original.
     Branch { from: PathBuf, to: PathBuf },
     /// Summarise a session (or the latest) into reports/.
@@ -135,6 +137,13 @@ fn main() -> anyhow::Result<()> {
                     Err(e) => println!("- error: {e}"),
                 }
             }
+        }
+        Cmd::Join { world, group } => {
+            let mut w = state::World::load(&world)?;
+            let g: state::GroupDef = serde_json::from_str(&std::fs::read_to_string(&group)?)?;
+            let ids = w.add_group(&g)?;
+            w.save(&world)?;
+            println!("{} arrive at {}: {}", g.name, w.place_name(&g.home), ids.join(", "));
         }
         Cmd::Branch { from, to } => {
             if to.exists() {

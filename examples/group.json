@@ -1,0 +1,12 @@
+{
+  "faction": "greywardens",
+  "name": "The Grey Wardens",
+  "home": "crossroads",
+  "governance": "council",
+  "hostile": ["vel"],
+  "characters": [
+    { "name": "Tobias Reed", "persona": "A retired soldier turned innkeeper who wants a roof over the crossroads and travellers' coin in his pocket.", "seed_goal": "Build a house at the Crossroads and turn it into an inn for travellers." },
+    { "name": "Mira Vane", "persona": "A sharp-eyed hunter who hates the dead and keeps watch on the roads.", "seed_goal": "Keep the roads safe from skeletons and sell meat to both villages." },
+    { "name": "Old Hesk", "persona": "A wandering herbalist, gentle and nosy, who trades salves for stories.", "seed_goal": "Become the valley's healer by brewing salves and selling them." }
+  ]
+}
