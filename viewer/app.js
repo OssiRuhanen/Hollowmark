@@ -1,0 +1,296 @@
+// Hollowmark viewer: polls the world state and event log, draws a map,
+// people, a chronicle and settlements. No build step.
+
+const API = { state: "api/state", events: "api/events", reports: "api/reports" };
+const FACTION_COLORS = ["#d9a441", "#9b7fd6", "#5b9bd5", "#7fae5b", "#c9573f", "#d27fb0"];
+const PLACE_ICONS = { village: "🏘️", fields: "🌾", forest: "🌲", quarry: "⛏️", lake: "🌊", crossroads: "✦", barrow: "⚱️", necropolis: "💀" };
+const EVENT_ICONS = {
+  say: "💬", arrive: "👣", depart: "🚶", gathered: "🧺", crafted: "🔨", build_start: "📐", work: "🪚", built: "🏛️",
+  trade: "🤝", offer: "📜", decline: "✋", give: "🎁", notice: "📌", raid: "⚔️", combat: "🗡️", death: "☠️",
+  raised: "🦴", command: "📯", invent: "💡", failed: "✗", debt_paid: "🪙", debt_broken: "💔", deposit: "📦",
+  withdraw: "📤", night: "🌙", dawn: "🌅",
+};
+
+let state = null;
+let events = [];
+let eventTotal = 0;
+let selectedPerson = null;
+const factionColor = {};
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const clock = (t) => `Day ${Math.floor(t / 24) + 1} ${String(t % 24).padStart(2, "0")}:00`;
+const level = (xp) => Math.floor(Math.sqrt(Math.max(0, xp)));
+const bag = (b) => Object.entries(b || {}).map(([k, v]) => `${v} ${k.replace(/_/g, " ")}`).join(", ") || "nothing";
+
+// ---------- tabs ----------
+document.querySelectorAll("#tabs button").forEach((b) =>
+  b.addEventListener("click", () => {
+    document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("active", x === b));
+    document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === `tab-${b.dataset.tab}`));
+    if (b.dataset.tab === "reports") loadReports();
+    render();
+  }),
+);
+
+// ---------- data ----------
+async function poll() {
+  try {
+    const s = await fetch(API.state, { cache: "no-store" }).then((r) => r.json());
+    const e = await fetch(`${API.events}?since=${eventTotal}`, { cache: "no-store" }).then((r) => r.json());
+    state = s;
+    if (e.total < eventTotal) { events = []; }
+    events.push(...e.events);
+    eventTotal = e.total;
+    Object.keys(state.factions).forEach((f, i) => (factionColor[f] = FACTION_COLORS[i % FACTION_COLORS.length]));
+    $("#live").classList.remove("stale");
+    render();
+  } catch (err) {
+    $("#live").classList.add("stale");
+  }
+}
+setInterval(poll, 4000);
+poll();
+
+function render() {
+  if (!state) return;
+  $("#world-name").textContent = state.name;
+  $("#clock").textContent = clock(state.tick);
+  const active = document.querySelector(".tab.active").id;
+  if (active === "tab-map") { drawMap(); drawFeed(); }
+  if (active === "tab-people") drawPeople();
+  if (active === "tab-chronicle") drawChronicle();
+  if (active === "tab-realms") drawRealms();
+}
+
+// ---------- map ----------
+function projector() {
+  const ps = Object.values(state.places);
+  const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const W = 1000, H = 640, pad = 90;
+  const sx = (W - 2 * pad) / Math.max(1, x1 - x0), sy = (H - 2 * pad) / Math.max(1, y1 - y0);
+  return (x, y) => [pad + (x - x0) * sx, H - pad - (y - y0) * sy];
+}
+
+function homeOf(pid) {
+  return Object.entries(state.factions).find(([, f]) => f.home === pid)?.[0];
+}
+
+function charPosition(c, proj) {
+  const here = state.places[c.place];
+  let [x, y] = proj(here.x, here.y);
+  const a = c.activity;
+  if (a && a.action.verb === "move") {
+    const to = state.places[a.action.to];
+    const [tx, ty] = proj(to.x, to.y);
+    const f = Math.min(1, Math.max(0, (state.tick - a.started) / Math.max(1, a.ends - a.started)));
+    return [x + (tx - x) * f, y + (ty - y) * f, true];
+  }
+  return [x, y, false];
+}
+
+function drawMap() {
+  const proj = projector();
+  const svg = $("#map");
+  let out = "";
+  for (const [a, b] of state.routes) {
+    const [x1, y1] = proj(state.places[a].x, state.places[a].y);
+    const [x2, y2] = proj(state.places[b].x, state.places[b].y);
+    out += `<line class="road" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+  }
+  for (const [pid, p] of Object.entries(state.places)) {
+    const [x, y] = proj(p.x, p.y);
+    const home = homeOf(pid);
+    const nb = p.buildings.length, ns = p.sites.length;
+    const sub = [nb ? `${nb} building${nb > 1 ? "s" : ""}` : "", ns ? `${ns} under construction` : ""].filter(Boolean).join(" · ");
+    out += `<g class="place ${home ? "home-" + home : ""}" data-place="${pid}">
+      <circle class="ring" cx="${x}" cy="${y}" r="30"/>
+      <text class="icon" x="${x}" y="${y}">${PLACE_ICONS[p.kind] || "◆"}</text>
+      <text class="label" x="${x}" y="${y + 48}">${esc(p.name)}</text>
+      <text class="sub" x="${x}" y="${y + 63}">${esc(sub)}</text></g>`;
+  }
+  // minions as small bones around their place
+  const minionsAt = {};
+  for (const m of state.creatures) (minionsAt[m.place] ||= []).push(m);
+  for (const [pid, ms] of Object.entries(minionsAt)) {
+    const [x, y] = proj(state.places[pid].x, state.places[pid].y);
+    ms.forEach((m, i) => {
+      const ang = Math.PI * 0.75 + i * 0.45;
+      out += `<circle class="minion" cx="${x + Math.cos(ang) * 44}" cy="${y + Math.sin(ang) * 44}" r="5"><title>${esc(m.kind)} #${m.id}</title></circle>`;
+    });
+  }
+  // characters: spread around their place
+  const byPlace = {};
+  for (const c of Object.values(state.characters)) {
+    const [x, y, moving] = charPosition(c, proj);
+    const key = moving ? `${x},${y}` : c.place;
+    (byPlace[key] ||= []).push([c, x, y]);
+  }
+  for (const group of Object.values(byPlace)) {
+    group.forEach(([c, x, y], i) => {
+      const ang = -Math.PI / 2 + (i / Math.max(1, group.length)) * Math.PI * 2;
+      const r = group.length > 1 ? 40 : 38;
+      const cx = x + Math.cos(ang) * r, cy = y + Math.sin(ang) * r;
+      const col = factionColor[c.faction] || "#ccc";
+      out += `<g class="token ${c.alive ? "" : "dead"}" data-person="${c.id}">
+        <circle cx="${cx}" cy="${cy}" r="12" fill="${col}"/>
+        <text x="${cx}" y="${cy}">${esc(c.name[0])}</text>
+        <title>${esc(c.name)} — ${esc(c.activity?.label || (c.asleep ? "asleep" : "idle"))}</title></g>`;
+    });
+  }
+  svg.innerHTML = out;
+  svg.querySelectorAll(".place").forEach((g) => g.addEventListener("click", () => showPlace(g.dataset.place)));
+  svg.querySelectorAll(".token").forEach((g) => g.addEventListener("click", () => openPerson(g.dataset.person)));
+}
+
+function showPlace(pid) {
+  const p = state.places[pid];
+  const card = $("#place-card");
+  const people = Object.values(state.characters).filter((c) => c.place === pid && c.alive);
+  const res = p.resources.map((r) => `${r.item} ${Math.floor(r.stock)}/${r.max}`).join(", ") || "none";
+  const blds = p.buildings.map((b) => b.kind).join(", ") || "none";
+  const home = homeOf(pid);
+  card.innerHTML = `<button class="close" onclick="this.parentElement.hidden=true">×</button>
+    <h4>${PLACE_ICONS[p.kind] || ""} ${esc(p.name)}</h4><div class="muted">${esc(p.description)}</div>
+    <div><b>Resources:</b> ${esc(res)}</div><div><b>Buildings:</b> ${esc(blds)}</div>
+    ${p.sites.map((s) => `<div><b>Building:</b> ${esc(s.kind)} ${Math.round(s.work_done)}/${s.work_needed}</div>`).join("")}
+    ${home ? `<div><b>Stockpile:</b> ${esc(bag(state.factions[home].stockpile))}</div>` : ""}
+    <div><b>Here:</b> ${people.map((c) => esc(c.name)).join(", ") || "nobody"}</div>`;
+  card.hidden = false;
+}
+
+function eventRow(e) {
+  const who = (e.actors || []).map((a) => state.characters[a]?.name).filter(Boolean);
+  return `<li class="ev ${e.kind}"><span class="t">${clock(e.tick)}</span><span class="i">${EVENT_ICONS[e.kind] || "·"}</span><span class="x">${esc(e.text)}</span></li>`;
+}
+
+function drawFeed() {
+  const shown = events.filter((e) => !["night", "dawn", "depart", "work"].includes(e.kind)).slice(-60).reverse();
+  $("#feed").innerHTML = shown.map(eventRow).join("") || `<li class="muted">Nothing yet.</li>`;
+}
+
+// ---------- people ----------
+function needBars(c) {
+  const bar = (label, v, col, invert) => `<span>${label}</span><div class="bar"><i style="width:${invert ? 100 - v : v}%;background:${col}"></i></div>`;
+  return `<div class="bars">${bar("health", c.health, "#7fae5b")}${state.species_needs[c.species] ? bar("fed", c.hunger, "#d9a441", true) + bar("water", c.thirst, "#5b9bd5", true) : ""}</div>`;
+}
+
+function drawPeople() {
+  const list = Object.values(state.characters).sort((a, b) => a.faction.localeCompare(b.faction) || a.name.localeCompare(b.name));
+  $("#people").innerHTML = list.map((c) => {
+    const last = c.thoughts[c.thoughts.length - 1];
+    return `<div class="card" data-person="${c.id}" style="border-top-color:${factionColor[c.faction]}">
+      <h4>${esc(c.name)} ${c.alive ? "" : "☠️"}</h4>
+      <div class="meta">${esc(state.factions[c.faction]?.name)} · ${esc(state.places[c.place]?.name)}</div>
+      ${needBars(c)}
+      <div class="doing">${esc(c.alive ? c.activity?.label || (c.asleep ? "asleep" : "idle") : "dead")}</div>
+      ${last?.why ? `<div class="why">“${esc(last.why)}”</div>` : ""}
+    </div>`;
+  }).join("");
+  document.querySelectorAll("#people .card").forEach((el) => el.addEventListener("click", () => openPerson(el.dataset.person)));
+  if (selectedPerson) drawPerson();
+}
+
+function openPerson(id) {
+  selectedPerson = id;
+  document.querySelector('#tabs button[data-tab="people"]').click();
+  drawPerson();
+  $("#person").scrollIntoView({ behavior: "smooth" });
+}
+
+function drawPerson() {
+  const c = state.characters[selectedPerson];
+  if (!c) return;
+  const el = $("#person");
+  el.hidden = false;
+  const skills = Object.entries(c.skills).filter(([, x]) => level(x) > 0).map(([k, x]) => `<span class="chip">${esc(k)} ${level(x)}</span>`).join("") || "<span class='muted'>none</span>";
+  const rel = Object.entries(c.mind.relations).map(([k, r]) => `<li><b>${esc(state.characters[k]?.name || k)}</b> — ${esc(r.feeling)} (trust ${r.trust}) <span class="muted">${esc(r.note)}</span></li>`).join("");
+  const goals = c.mind.goals.map((g) => `<li>${esc(g.text)}${g.targets?.length ? `<div class="muted">${g.targets.map((t) => esc(t.build ? "build " + t.build : t.craft ? "craft " + t.craft : "have " + bag(t.have))).join(" · ")}</div>` : ""}</li>`).join("");
+  const thoughts = [...c.thoughts].reverse().map((t) => `<div class="thought ${t.failed ? "fail" : ""}"><div class="a">${clock(t.tick)} · ${esc(t.action)}</div>${t.why ? `<div>“${esc(t.why)}”</div>` : ""}${t.failed ? `<div class="muted">✗ ${esc(t.failed)}</div>` : ""}</div>`).join("");
+  const mems = [...c.mind.memories].reverse().map((m) => `<li><span class="muted">${clock(m.tick)}</span> ${esc(m.text)}</li>`).join("");
+  el.innerHTML = `<button class="close" onclick="document.getElementById('person').hidden=true">×</button>
+    <h2 style="color:${factionColor[c.faction]}">${esc(c.name)}</h2>
+    <div class="muted">${esc(state.factions[c.faction]?.name)} · ${esc(c.species)} · at ${esc(state.places[c.place]?.name)} · reputation ${c.reputation}${c.leader ? " · leader" : ""}</div>
+    <p>${esc(c.persona)}</p>
+    <div class="cols">
+      <div>
+        <h3>Now</h3>
+        ${needBars(c)}
+        <div><b>Doing:</b> ${esc(c.activity?.label || (c.asleep ? "asleep" : "idle"))}</div>
+        <div><b>Carrying:</b> ${esc(bag(c.inventory))}; ${c.coins} coins</div>
+        <div><b>Skills:</b> ${skills}</div>
+        <h3 style="margin-top:12px">Goals</h3><ul class="plain">${goals}</ul>
+        <h3>Plan</h3><div class="plan">${esc(c.mind.plan || "—")}</div>
+      </div>
+      <div>
+        <h3>Thoughts & decisions</h3>${thoughts || "<div class='muted'>none yet</div>"}
+      </div>
+      <div>
+        <h3>Relations</h3><ul class="plain">${rel || "<li class='muted'>none yet</li>"}</ul>
+        <h3>Memories</h3><ul class="plain">${mems || "<li class='muted'>none yet</li>"}</ul>
+        <h3>Lessons</h3><ul class="plain">${c.mind.lessons.map((l) => `<li>${esc(l)}</li>`).join("") || "<li class='muted'>none yet</li>"}</ul>
+        <h3>Believes</h3><ul class="plain">${c.mind.knowledge.map((l) => `<li>${esc(l)}</li>`).join("") || "<li class='muted'>—</li>"}</ul>
+      </div>
+    </div>`;
+}
+
+// ---------- chronicle ----------
+function drawChronicle() {
+  const kindSel = $("#f-kind"), whoSel = $("#f-who");
+  const kinds = [...new Set(events.map((e) => e.kind))].sort();
+  if (kindSel.options.length !== kinds.length + 1) {
+    const v = kindSel.value;
+    kindSel.innerHTML = `<option value="">All events</option>` + kinds.map((k) => `<option>${k}</option>`).join("");
+    kindSel.value = v;
+  }
+  const people = Object.values(state.characters);
+  if (whoSel.options.length !== people.length + 1) {
+    const v = whoSel.value;
+    whoSel.innerHTML = `<option value="">Everyone</option>` + people.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+    whoSel.value = v;
+  }
+  const kind = kindSel.value, who = whoSel.value, talk = $("#f-talk").checked;
+  let html = "", day = -1;
+  for (const e of [...events].reverse()) {
+    if (kind && e.kind !== kind) continue;
+    if (who && !(e.actors || []).includes(who)) continue;
+    if (!talk && e.kind === "say") continue;
+    if (["night", "dawn", "work"].includes(e.kind) && !kind) continue;
+    const d = Math.floor(e.tick / 24) + 1;
+    if (d !== day) { html += `<div class="day">Day ${d}</div>`; day = d; }
+    html += `<ol style="list-style:none;margin:0;padding:0">${eventRow(e)}</ol>`;
+  }
+  $("#chronicle").innerHTML = html || "<div class='muted'>No events.</div>";
+}
+["#f-kind", "#f-who", "#f-talk"].forEach((s) => $(s).addEventListener("change", drawChronicle));
+
+// ---------- settlements ----------
+function drawRealms() {
+  $("#realms").innerHTML = Object.entries(state.factions).map(([fid, f]) => {
+    const members = Object.values(state.characters).filter((c) => c.faction === fid);
+    const home = state.places[f.home];
+    const minions = state.creatures.filter((m) => m.faction === fid);
+    const sites = Object.values(state.places).flatMap((p) => p.sites.filter((s) => s.faction === fid).map((s) => ({ ...s, at: p.name })));
+    const blds = Object.values(state.places).flatMap((p) => p.buildings.filter((b) => b.faction === fid).map((b) => `${b.kind} (${p.name})`));
+    return `<div class="realm" style="border-top-color:${factionColor[fid]}">
+      <h2>${esc(f.name)}</h2>
+      <div class="muted">${esc(f.governance)} · home ${esc(home?.name)} · ${esc(f.governance_note)}</div>
+      <h3 style="margin-top:10px">Goals</h3><ul class="plain">${f.goals.map((g) => `<li>${esc(g.text)} <span class="muted">— ${esc(state.characters[g.by]?.name || g.by)}</span></li>`).join("")}</ul>
+      <div><b>Members:</b> ${members.map((c) => esc(c.name) + (c.alive ? "" : " ☠️")).join(", ")}</div>
+      <div><b>Stockpile:</b> ${esc(bag(f.stockpile))}; treasury ${f.treasury} coins</div>
+      <div><b>Buildings:</b> ${esc(blds.join(", ") || "none")}</div>
+      ${sites.map((s) => `<div class="site">🚧 ${esc(s.kind)} at ${esc(s.at)} <div class="bar"><i style="width:${(100 * s.work_done) / s.work_needed}%;background:var(--gold)"></i></div></div>`).join("")}
+      ${minions.length ? `<div><b>Minions:</b> ${minions.length} — ${minions.map((m) => `${m.kind} #${m.id} at ${esc(state.places[m.place]?.name)} (${esc(m.order.order)})`).join("; ")}</div>` : ""}
+      ${home?.notices?.length ? `<h3 style="margin-top:10px">Notice board</h3>` + home.notices.slice().reverse().map((n) => `<div class="notice">${esc(n.text)}<div style="font-size:11px;opacity:.7">— ${esc(state.characters[n.by]?.name)}, ${clock(n.tick)}</div></div>`).join("") : ""}
+    </div>`;
+  }).join("");
+}
+
+// ---------- reports ----------
+async function loadReports() {
+  try {
+    const r = await fetch(API.reports, { cache: "no-store" }).then((x) => x.json());
+    $("#reports").innerHTML = r.reverse().map((x) => `<h3>${esc(x.name)}</h3><pre>${esc(x.text)}</pre>`).join("") || "<div class='muted'>No reports yet.</div>";
+  } catch { $("#reports").textContent = "Could not load reports."; }
+}

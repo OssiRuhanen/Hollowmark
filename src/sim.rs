@@ -51,6 +51,13 @@ impl<'a> Sim<'a> {
     }
 
     pub fn run(&mut self, ticks: u64) -> anyhow::Result<()> {
+        // Characters without a plan (new arrivals, a fresh world) plan before acting.
+        let unplanned: Vec<String> = self.world.characters.values().filter(|c| c.alive && c.mind.plan.is_empty()).map(|c| c.id.clone()).collect();
+        if !unplanned.is_empty() && !is_night(self.world.tick + 1) {
+            self.reflect(&unplanned, true);
+            self.flush_trace()?;
+            self.world.save(&self.dir)?;
+        }
         for _ in 0..ticks {
             let t0 = std::time::Instant::now();
             self.step()?;
@@ -236,6 +243,7 @@ impl<'a> Sim<'a> {
             }
             r
         });
+        let mut talks: Vec<(String, String, String)> = vec![];
         for ((id, choices, prompt), reply) in asks.into_iter().zip(replies) {
             let tick = self.world.tick;
             let mut verb = String::from("?");
@@ -247,11 +255,12 @@ impl<'a> Sim<'a> {
                     match actions::resolve(ch, &d.args) {
                         Err(e) => (Err(e), ch.label.clone(), d.why.clone(), raw),
                         Ok(action) => {
+                            let action = actions::normalize(&self.world, self.content, action);
                             let label = ch.label.clone();
                             let r = actions::begin(&mut self.world, self.content, &id, action.clone(), &d.why, &mut self.log);
                             if r.is_ok() {
                                 if let Action::Talk { to, about } = &action {
-                                    self.converse(&id, to, about);
+                                    talks.push((id.clone(), to.clone(), about.clone()));
                                 }
                             }
                             (r, format!("{label} {}", d.args), d.why.clone(), raw)
@@ -275,44 +284,22 @@ impl<'a> Sim<'a> {
             }
             self.trace.push(json!({"tick": tick, "who": id, "verb": verb, "prompt_chars": prompt.len(), "prompt": prompt, "reply": raw, "why": why, "failed": failed_reason}));
         }
-        Ok(())
-    }
-
-    /// A short conversation run inside one tick.
-    fn converse(&mut self, a: &str, b: &str, about: &str) {
+        // Conversations run in parallel; each is a short exchange of lines.
+        let world = &self.world;
+        let content = self.content;
+        let brain = self.brain;
+        let results = par_map(&talks, self.parallel, |(a, b, about)| converse(world, content, brain, a, b, about));
         let tick = self.world.tick;
-        let place = self.world.characters[a].place.clone();
-        let mut transcript: Vec<String> = vec![];
-        let speakers = [a.to_string(), b.to_string()];
-        let mut ended = 0;
-        for turn in 0..6 {
-            let who = &speakers[turn % 2];
-            let other = &speakers[(turn + 1) % 2];
-            let c = self.world.characters[who].clone();
-            let prompt = talk_prompt(&self.world, self.content, &c, other, about, &transcript, turn == 0);
-            let reply = self.brain.say(&c, TALK_SYSTEM, &prompt);
-            let (line, end) = match reply {
-                Ok(v) => (
-                    v.get("say").and_then(|s| s.as_str()).unwrap_or("").chars().take(300).collect::<String>(),
-                    v.get("end").and_then(|e| e.as_bool()).unwrap_or(false),
-                ),
-                Err(e) => {
-                    eprintln!("talk failed for {who}: {e}");
-                    break;
-                }
-            };
-            if !line.is_empty() {
-                transcript.push(format!("{}: {line}", c.name));
-                self.log.push(tick, "say", Some(&place), &[who, other], format!("{} to {}: \"{line}\"", c.name, self.world.char_name(other)));
+        for ((a, b, about), lines) in talks.iter().zip(results) {
+            let place = self.world.characters[a].place.clone();
+            for (who, other, line) in &lines {
+                let text = format!("{} to {}: \"{line}\"", self.world.char_name(who), self.world.char_name(other));
+                self.log.push(tick, "say", Some(&place), &[who, other], text);
             }
-            if end {
-                ended += 1;
-                if ended >= 1 && turn >= 1 {
-                    break;
-                }
-            }
+            let transcript: Vec<String> = lines.iter().map(|(w, _, l)| format!("{}: {l}", self.world.char_name(w))).collect();
+            self.trace.push(json!({"tick": tick, "talk": [a, b], "about": about, "transcript": transcript}));
         }
-        self.trace.push(json!({"tick": tick, "talk": [a, b], "about": about, "transcript": transcript}));
+        Ok(())
     }
 
     fn nightfall(&mut self) {
@@ -331,10 +318,15 @@ impl<'a> Sim<'a> {
             c.asleep = true;
         }
         self.log.push(tick, "night", None, &[], "Night falls over the valley.".into());
+        self.reflect(&ids, false);
+    }
+
+    fn reflect(&mut self, ids: &[String], morning: bool) {
+        let tick = self.world.tick;
         let world = &self.world;
         let content = self.content;
         let brain = self.brain;
-        let prompts: Vec<(String, String)> = ids.iter().map(|id| (id.clone(), view::night_prompt(world, content, &world.characters[id]))).collect();
+        let prompts: Vec<(String, String)> = ids.iter().map(|id| (id.clone(), view::night_prompt(world, content, &world.characters[id], morning))).collect();
         let replies = par_map(&prompts, self.parallel, |(id, p)| brain.reflect(&world.characters[id], view::NIGHT_SYSTEM, p));
         for ((id, prompt), reply) in prompts.into_iter().zip(replies) {
             match reply {
@@ -348,7 +340,9 @@ impl<'a> Sim<'a> {
                 }
             }
             if let Some(c) = self.world.characters.get_mut(&id) {
-                c.mind.today.clear();
+                if !morning {
+                    c.mind.today.clear();
+                }
             }
         }
     }
@@ -364,6 +358,36 @@ impl<'a> Sim<'a> {
         }
         Ok(())
     }
+}
+
+/// A short conversation (up to six lines) between `a` and `b`.
+fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &str, about: &str) -> Vec<(String, String, String)> {
+    let mut lines: Vec<(String, String, String)> = vec![];
+    let speakers = [a.to_string(), b.to_string()];
+    for turn in 0..6 {
+        let who = &speakers[turn % 2];
+        let other = &speakers[(turn + 1) % 2];
+        let c = &world.characters[who];
+        let transcript: Vec<String> = lines.iter().map(|(w, _, l)| format!("{}: {l}", world.char_name(w))).collect();
+        let prompt = talk_prompt(world, content, c, other, about, &transcript, turn == 0);
+        let (line, end) = match brain.say(c, TALK_SYSTEM, &prompt) {
+            Ok(v) => (
+                v.get("say").and_then(|s| s.as_str()).unwrap_or("").chars().take(300).collect::<String>(),
+                v.get("end").and_then(|e| e.as_bool()).unwrap_or(false),
+            ),
+            Err(e) => {
+                eprintln!("talk failed for {who}: {e}");
+                break;
+            }
+        };
+        if !line.is_empty() {
+            lines.push((who.clone(), other.clone(), line));
+        }
+        if end && turn >= 1 {
+            break;
+        }
+    }
+    lines
 }
 
 /// Eat and drink automatically from what one carries.
@@ -391,7 +415,7 @@ fn best(c: &Character, content: &Content, f: impl Fn(&crate::content::ItemDef) -
         .map(|(k, _)| k.clone())
 }
 
-const TALK_SYSTEM: &str = "You speak as one inhabitant of a living fantasy world, in character, briefly (one to three sentences). You can propose deals, ask for help, threaten, gossip or make promises. Answer with JSON only.";
+const TALK_SYSTEM: &str = "You speak as one inhabitant of a living fantasy world, in character, briefly (one to three sentences). You can propose deals, ask for help, threaten, gossip or make promises. This is only talk: you act (travel, gather, build, trade) on your own turns after the conversation, so never ask for controls or say you cannot act. Answer with JSON only.";
 
 fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, about: &str, transcript: &[String], opening: bool) -> String {
     let o = &world.characters[other];
@@ -419,7 +443,7 @@ fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, abo
             s += &format!("{l}\n");
         }
     }
-    s += "Any deal you agree on must afterwards be made with real actions (give or offer). Reply with only JSON: {\"say\": \"your words\", \"end\": true|false (true when you are done talking)}";
+    s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, offer/accept). End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"end\": true|false (true when you are done talking)}";
     s
 }
 

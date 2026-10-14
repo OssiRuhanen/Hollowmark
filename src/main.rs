@@ -102,7 +102,7 @@ fn main() -> anyhow::Result<()> {
             let w = state::World::load(&world)?;
             let c = w.characters.get(&character).ok_or_else(|| anyhow::anyhow!("no character '{character}'"))?;
             if night {
-                println!("{}", view::night_prompt(&w, &content, c));
+                println!("{}", view::night_prompt(&w, &content, c, false));
             } else {
                 let ch = actions::choices(&w, &content, &character);
                 println!("{}", view::day_prompt(&w, &content, c, &ch));

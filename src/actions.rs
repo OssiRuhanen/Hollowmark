@@ -375,9 +375,82 @@ fn start(world: &mut World, cid: &str, action: Action, label: String, hours: u64
     c.activity = Some(Activity { action, label, started: tick, ends: tick + hours.max(1), why: why.to_string(), pending });
 }
 
+pub fn norm(s: &str) -> String {
+    s.trim().to_lowercase().replace([' ', '-'], "_")
+}
+
+/// Accept ids, display names, "the X" or a first name.
+pub fn find_place(world: &World, s: &str) -> String {
+    let n = norm(s);
+    let n2 = n.trim_start_matches("the_").to_string();
+    world
+        .places
+        .iter()
+        .find(|(id, p)| **id == n || norm(&p.name) == n || norm(&p.name).trim_start_matches("the_") == n2)
+        .map(|(id, _)| id.clone())
+        .unwrap_or(n)
+}
+
+pub fn find_char(world: &World, s: &str) -> String {
+    if s.starts_with("creature:") {
+        return s.to_string();
+    }
+    let n = norm(s);
+    world
+        .characters
+        .iter()
+        .find(|(id, c)| **id == n || norm(&c.name) == n || c.name.split_whitespace().any(|w| norm(w) == n))
+        .map(|(id, _)| id.clone())
+        .unwrap_or(n)
+}
+
+pub fn find_item(content: &Content, s: &str) -> String {
+    let n = norm(s);
+    if n == "coin" || n == "coins" || n == "gold" {
+        return COINS.into();
+    }
+    if content.items.contains_key(&n) {
+        return n;
+    }
+    if let Some(stem) = n.strip_suffix('s') {
+        if content.items.contains_key(stem) {
+            return stem.to_string();
+        }
+    }
+    content.items.iter().find(|(_, d)| norm(&d.name) == n).map(|(k, _)| k.clone()).unwrap_or(n)
+}
+
+fn norm_bag(content: &Content, b: &Bag) -> Bag {
+    let mut out = Bag::new();
+    for (k, v) in b {
+        bag_add(&mut out, &find_item(content, k), *v);
+    }
+    out
+}
+
+/// Models often use names instead of ids; map them before validation.
+pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
+    match a {
+        Action::Move { to } => Action::Move { to: find_place(world, &to) },
+        Action::Gather { item, hours } => Action::Gather { item: find_item(content, &item), hours },
+        Action::Craft { recipe, times } => Action::Craft { recipe: norm(&recipe), times },
+        Action::Build { building } => Action::Build { building: norm(&building) },
+        Action::Talk { to, about } => Action::Talk { to: find_char(world, &to), about },
+        Action::Give { to, items } => Action::Give { to: find_char(world, &to), items: norm_bag(content, &items) },
+        Action::Offer { to, give, want, pay_later_hours } => Action::Offer { to: find_char(world, &to), give: norm_bag(content, &give), want: norm_bag(content, &want), pay_later_hours },
+        Action::Deposit { items } => Action::Deposit { items: norm_bag(content, &items) },
+        Action::Withdraw { items } => Action::Withdraw { items: norm_bag(content, &items) },
+        Action::Attack { target } => Action::Attack { target: find_char(world, &target) },
+        Action::Raid { want } => Action::Raid { want: norm_bag(content, &want) },
+        Action::Command { order, place, item, count } => Action::Command { order: norm(&order), place: find_place(world, &place), item: find_item(content, &item), count },
+        other => other,
+    }
+}
+
 /// Validate and begin an action. Instant effects happen now; timed outputs
 /// are delivered by `complete`. Talk is run by the simulation (it needs minds).
 pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, why: &str, log: &mut Log) -> Result<(), String> {
+    let action = normalize(world, content, action);
     let tick = world.tick;
     let c = world.characters[cid].clone();
     let here = c.place.clone();

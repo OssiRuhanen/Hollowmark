@@ -1,0 +1,59 @@
+# Hollowmark – rules for coding agents
+
+Hollowmark is a game engine for a persistent fantasy world whose inhabitants
+are LLM characters. Treat it like a game engine, not like a bank.
+
+## What matters
+
+1. **Characters doing interesting things.** Building, crafting, trading,
+   cooperating, specialising, raiding, keeping and breaking promises. A
+   character that only walks, waits or reflects is a bug, not a neutral
+   outcome.
+2. **A light engine.** The simulation step should take milliseconds. Model
+   calls are the only slow part.
+3. **A small codebase.** Every line must earn its place.
+
+## Engine rules
+
+- Validate only what comes from outside: a model's proposed action (in
+  `actions::begin`) and, later, external inputs. Trust the engine's own state.
+- Never read event history back during play. `events.jsonl` is an
+  append-only archive; the world state is `state.json`.
+- No hashes, receipts, provenance chains, replay validators or "evidence"
+  checks in the game loop.
+- World-specific nouns (items, recipes, buildings, places, characters) live in
+  `content/*.json`. Engine code implements generic verbs.
+- When the state format changes, migrate `state.json` forward (serde
+  defaults are usually enough). History is never rewritten.
+
+## Adding code
+
+- Add a test only for a bug you saw or a rule that is easy to break silently.
+  Name the bug or rule in the test.
+- Do not add checks "just in case". Do not add abstractions for hypothetical
+  needs.
+- Prefer fixing why a character fails (view, options, feedback, content) over
+  adding rules about it.
+- Keep prompts compact. The day view should stay around a few thousand
+  characters. If you add something to it, remove something less useful.
+
+## Layout
+
+- `src/content.rs`  data definitions loaded from `content/`
+- `src/state.rs`    world state and small helpers
+- `src/actions.rs`  verbs: options, validation, effects
+- `src/view.rs`     what a character sees (day prompt, night prompt)
+- `src/brain.rs`    controllers (Hermes models, scripted)
+- `src/sim.rs`      the tick loop, conversations, night reflection
+- `src/creatures.rs` rule-based minions
+- `src/health.rs`   session report (read after play)
+- `src/server.rs`   HTTP for the viewer
+- `viewer/`         static web viewer (no build step)
+
+## Checking your work
+
+- `cargo build --release`
+- `./target/release/hollowmark new worlds/t && ./target/release/hollowmark run worlds/t --brain scripted --ticks 48`
+  runs the engine with no model calls in under a second.
+- `hollowmark prompt <world> <character>` shows exactly what a character sees.
+- `hollowmark health <world>` summarises the last session.

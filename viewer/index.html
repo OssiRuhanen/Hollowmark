@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hollowmark</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="sigil">✦</span> <span id="world-name">Hollowmark</span></div>
+  <div id="clock" class="clock">—</div>
+  <nav id="tabs">
+    <button data-tab="map" class="active">Map</button>
+    <button data-tab="people">People</button>
+    <button data-tab="chronicle">Chronicle</button>
+    <button data-tab="realms">Settlements</button>
+    <button data-tab="reports">Reports</button>
+  </nav>
+  <div id="live" class="live" title="Refreshes every few seconds">● live</div>
+</header>
+
+<main>
+  <section id="tab-map" class="tab active">
+    <div class="map-wrap">
+      <svg id="map" viewBox="0 0 1000 640" preserveAspectRatio="xMidYMid meet"></svg>
+      <div id="place-card" class="place-card" hidden></div>
+    </div>
+    <aside class="feed">
+      <h3>Latest in the valley</h3>
+      <ol id="feed"></ol>
+    </aside>
+  </section>
+
+  <section id="tab-people" class="tab">
+    <div id="people" class="people"></div>
+    <div id="person" class="person" hidden></div>
+  </section>
+
+  <section id="tab-chronicle" class="tab">
+    <div class="filters">
+      <select id="f-kind"><option value="">All events</option></select>
+      <select id="f-who"><option value="">Everyone</option></select>
+      <label><input type="checkbox" id="f-talk" checked> speech</label>
+    </div>
+    <div id="chronicle" class="chronicle"></div>
+  </section>
+
+  <section id="tab-realms" class="tab">
+    <div id="realms" class="realms"></div>
+  </section>
+
+  <section id="tab-reports" class="tab">
+    <div id="reports" class="reports"></div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

@@ -423,11 +423,11 @@ impl World {
             .collect()
     }
 
-    /// Travel hours along one road: one hour per map unit, at least one.
+    /// Travel hours along one road: half an hour per map unit, at least one.
     pub fn road_hours(&self, a: &str, b: &str) -> u64 {
         let (pa, pb) = (&self.places[a], &self.places[b]);
         let d = ((pa.x - pb.x).powi(2) + (pa.y - pb.y).powi(2)).sqrt();
-        (d.ceil() as u64).max(1)
+        ((d * 0.5).ceil() as u64).max(1)
     }
 
     /// Shortest path (Dijkstra over the small road graph). Returns (hours, path without start).

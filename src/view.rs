@@ -268,9 +268,13 @@ pub fn catalog(world: &World, content: &Content) -> String {
     s
 }
 
-pub fn night_prompt(world: &World, content: &Content, c: &Character) -> String {
+pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bool) -> String {
     let mut s = String::new();
-    let _ = writeln!(s, "It is night ({}). You are {} [{}], lying down to sleep.", clock(world.tick), c.name, c.id);
+    if morning {
+        let _ = writeln!(s, "It is early morning ({}), before your day begins. You are {} [{}], thinking over your life and making a plan.", clock(world.tick), c.name, c.id);
+    } else {
+        let _ = writeln!(s, "It is night ({}). You are {} [{}], lying down to sleep.", clock(world.tick), c.name, c.id);
+    }
     let _ = writeln!(s, "Who you are: {}", c.persona);
     let _ = writeln!(s, "Your original ambition: {}", c.seed_goal);
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c));
@@ -308,7 +312,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character) -> String {
     };
     let _ = writeln!(
         s,
-        "\nReflect on the day as {name}, then plan tomorrow. Think like a person with ambitions: \
+        "\nReflect as {name}, then plan the coming day. Think like a person with ambitions: \
 what do you want in the long run, what is the next concrete step, who could help or trade with you, \
 whom do you trust? A good plan names places, items and people. Reply with only JSON:
 {{
