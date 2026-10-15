@@ -27,16 +27,26 @@ while [ ! -e "$world/STOP" ]; do
   n=$(tail -1 "$world/sessions.jsonl" | jq .session)
   start=$(tail -1 "$world/sessions.jsonl" | jq .start_tick)
   report=$world/reports/logos-$n.md
+  # The sandbox needs bubblewrap and socat; without it Logos does not wake.
+  if [ ! -e "$report" ] && ! command -v socat > /dev/null; then
+    printf '# Logos after session %s\n\nLogos slept: its sandbox needs socat (sudo apt-get install socat).\n' "$n" > "$report"
+  fi
   if [ ! -e "$report" ]; then
     before=$(git rev-parse HEAD)
     echo "[$(date +%H:%M)] Logos after session $n"
     note logos_wake "Logos wakes to look at session $n."
     sed "s|{WORLD}|$world|g; s|{N}|$n|g; s|{START}|$start|g" logos/PROMPT.md |
       claude -p --model claude-opus-5-5 --add-dir "$world" \
-        --allowedTools "Read Edit Write Glob Grep Bash(cargo:*) Bash(git:*) Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(ls:*) Bash(wc:*) Bash(./target/release/hollowmark prompt:*) Bash(./target/release/hollowmark event:*) Bash(./target/release/hollowmark region:*) Bash(./target/release/hollowmark health:*) Bash(scripts/gate.sh:*)" \
+        --settings logos/sandbox.json --permission-mode dontAsk --disallowedTools "WebFetch WebSearch" \
+        --allowedTools "Read Edit Write Glob Grep Bash(cargo:*) Bash(git status:*) Bash(git diff:*) Bash(git log:*) Bash(git show:*) Bash(git add:*) Bash(git commit:*) Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(ls:*) Bash(wc:*) Bash(./target/release/hollowmark prompt:*) Bash(./target/release/hollowmark event:*) Bash(./target/release/hollowmark region:*) Bash(./target/release/hollowmark health:*) Bash(scripts/gate.sh:*)" \
         > "$world/logos-$n.log" 2>&1
     [ -s "$report" ] || printf '# Logos after session %s\n\nNo report written.\n' "$n" > "$report"
     done_note="Logos looked at session $n and left the world as it was."
+    # Logos may not touch its own leash: the loop, its prompt and sandbox, the mirror.
+    if git diff --name-only "$before" HEAD | grep -qE '^(scripts|logos|worker|\.github)/'; then
+      printf '\n**Not applied:** the change touched scripts/, logos/, worker/ or .github/.\n' >> "$report"
+      git reset -q --hard "$before"
+    fi
     if [ "$(git rev-parse HEAD)" != "$before" ]; then
       # main may have moved while Logos worked: rebase onto it once.
       if git pull -q --rebase origin main && scripts/gate.sh "$world" && git push -q origin HEAD:main; then
