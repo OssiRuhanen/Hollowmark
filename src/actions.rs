@@ -9,6 +9,7 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::fmt::Write;
 
 fn one() -> u32 {
     1
@@ -118,6 +119,26 @@ fn stock_room(world: &World, content: &Content, fid: &str, items: &Bag) -> Resul
 
 /// The council meets every evening at its home; motions wait until then.
 pub const COUNCIL_HOUR: u64 = 20;
+/// Councils meet once a week: daily meetings turned into politicking (session 33).
+pub const COUNCIL_EVERY: u64 = 7;
+
+/// Does this faction's council meet now? Weekly, or the first evening its
+/// people have no building plan (none yet, or all of it built).
+pub fn council_now(world: &World, fid: &str) -> bool {
+    hour_of(world.tick) == COUNCIL_HOUR && (day_of(world.tick) % COUNCIL_EVERY == 0 || world.factions[fid].plan.is_empty())
+}
+
+/// When a faction's next council meets, as the characters read it.
+pub fn next_council(world: &World, fid: &str) -> String {
+    let mut day = day_of(world.tick);
+    if hour_of(world.tick) >= COUNCIL_HOUR {
+        day += 1;
+    }
+    if !world.factions.get(fid).is_some_and(|f| f.plan.is_empty()) {
+        day = day.div_ceil(COUNCIL_EVERY) * COUNCIL_EVERY;
+    }
+    format!("Day {day} {COUNCIL_HOUR}:00")
+}
 
 pub fn find_faction(world: &World, s: &str) -> String {
     let n = norm(s);
@@ -335,6 +356,21 @@ fn bag_parse_check(content: &Content, bag: &Bag) -> Result<(), String> {
 /// but the materials stops them. Shared by options, validation and goal hints.
 pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, bid: &str) -> Option<String> {
     let b = &content.buildings[bid];
+    if let Some(f) = world.factions.get(&c.faction).filter(|f| !f.plan.is_empty()) {
+        if !f.plan.iter().any(|p| p.upgrade.is_none() && p.building == bid && p.place == at) {
+            return Some(format!("a {} at {} is not in your people's building plan; build what the plan names", b.name, world.place_name(at)));
+        }
+    }
+    let lvl = skill_level(c, "building");
+    if lvl < b.min_skill {
+        return Some(format!("laying the foundations of a {} needs building level {} (yours {lvl}); a skilled builder must start it, then anyone can help", b.name, b.min_skill));
+    }
+    site_blocker(world, content, at, bid)
+}
+
+/// What about the place itself stops a `bid` going up there.
+pub fn site_blocker(world: &World, content: &Content, at: &str, bid: &str) -> Option<String> {
+    let b = &content.buildings[bid];
     let place = &world.places[at];
     if !b.stacks() && world.has_building(at, bid, content) {
         return Some(format!("{} already has a {}; use it, or upgrade it for more", place.name, b.name));
@@ -344,10 +380,6 @@ pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, 
     }
     if let Some(r) = b.requires.iter().find(|r| !world.has_building(at, r, content)) {
         return Some(format!("a {} needs a {} at {} first", b.name, content.buildings[r].name, place.name));
-    }
-    let lvl = skill_level(c, "building");
-    if lvl < b.min_skill {
-        return Some(format!("laying the foundations of a {} needs building level {} (yours {lvl}); a skilled builder must start it, then anyone can help", b.name, b.min_skill));
     }
     if b.plots == 0 && world.free_plots(at, content) < 1 {
         // Name the walls that could go up here next: nobody guessed them.
@@ -366,6 +398,66 @@ pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, 
         return Some(format!("no free building plot at {}; {grow}{next}", place.name));
     }
     None
+}
+
+/// What a faction could put in its building plan, numbered for the model.
+/// Land-bound buildings go to the nearest place whose land fits; one upgrade
+/// a kind, the lowest level first.
+pub fn plan_menu(world: &World, content: &Content, fid: &str) -> Vec<(Planned, String)> {
+    let home = &world.factions[fid].home;
+    let mut out = vec![];
+    for (bid, def) in &content.buildings {
+        let at = if def.needs_land.is_some() {
+            world.places.keys()
+                .filter(|p| site_blocker(world, content, p, bid).is_none())
+                .filter_map(|p| if p == home { Some((0, p.clone())) } else { world.route(home, p).map(|(h, _)| (h, p.clone())) })
+                .min()
+                .map(|(_, p)| p)
+        } else {
+            Some(home.clone()).filter(|h| site_blocker(world, content, h, bid).is_none())
+        };
+        if let Some(at) = at {
+            let cost = world.build_cost(&at, def);
+            out.push((Planned { building: bid.clone(), place: at.clone(), upgrade: None }, format!("build a {} at {} ({}; {} work hours): {}", def.name, world.place_name(&at), content.bag_text(&cost), def.work, def.note)));
+        }
+    }
+    let mut mine: Vec<(&String, &Building)> = world.places.iter().flat_map(|(pid, p)| p.buildings.iter().map(move |b| (pid, b))).filter(|(_, b)| b.faction.as_deref() == Some(fid) && b.level < MAX_LEVEL).collect();
+    mine.sort_by_key(|(_, b)| b.level);
+    let mut seen = std::collections::BTreeSet::new();
+    for (pid, b) in mine {
+        let Some(def) = content.buildings.get(&b.kind).filter(|_| seen.insert(b.kind.clone())) else { continue };
+        let cost = World::upgrade_cost(def, b.level);
+        out.push((Planned { building: b.kind.clone(), place: pid.clone(), upgrade: Some(b.id) }, format!("upgrade the {} #{} at {} to level {} ({}; {} work hours)", def.name, b.id, world.place_name(pid), b.level + 1, content.bag_text(&cost), def.work * b.level)));
+    }
+    out
+}
+
+/// The faction's plan as its members read it: what each item still needs.
+pub fn plan_text(world: &World, content: &Content, fid: &str) -> String {
+    let f = &world.factions[fid];
+    let mut s = String::new();
+    for (i, p) in f.plan.iter().enumerate() {
+        let Some(def) = content.buildings.get(&p.building) else { continue };
+        let what = match p.upgrade {
+            Some(id) => format!("upgrade the {} #{id} at {}", def.name, world.place_name(&p.place)),
+            None => format!("a {} at {}", def.name, world.place_name(&p.place)),
+        };
+        let site = world.places.get(&p.place).and_then(|pl| pl.sites.iter().find(|x| x.kind == p.building && x.upgrade == p.upgrade && x.faction.as_deref() == Some(fid)));
+        let state = match site {
+            Some(x) => format!("under construction #{}, {:.0}/{:.0} work hours: go and work on it", x.id, x.work_done, x.work_needed),
+            None => {
+                let cost = match p.upgrade.and_then(|id| world.places[&p.place].buildings.iter().find(|b| b.id == id)) {
+                    Some(b) => World::upgrade_cost(def, b.level),
+                    None => world.build_cost(&p.place, def),
+                };
+                let short = if p.place == f.home { bag_missing(&f.stockpile, &cost) } else { cost.clone() };
+                let bring = if short.is_empty() { "the stockpile holds it all: start it".to_string() } else if p.place == f.home { format!("the stockpile still lacks {}", content.bag_text(&short)) } else { format!("bring {} there", content.bag_text(&short)) };
+                format!("not started; costs {}; {bring}", content.bag_text(&cost))
+            }
+        };
+        let _ = writeln!(s, "  {}. {what}: {state}", i + 1);
+    }
+    s
 }
 
 pub fn can_command(world: &World, c: &Character) -> bool {
@@ -456,7 +548,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         }
         if place.buildings.iter().any(|b| b.faction.as_deref() == Some(&c.faction) && b.level < MAX_LEVEL) {
             out.push(Choice {
-                label: format!("upgrade one of your faction's buildings here instead of building another: it takes no new plot, and level 2 gives twice what it gives now (room, beds, defense, yield, crafting speed), level {MAX_LEVEL} three times; costs its build cost and work times its current level"),
+                label: format!("upgrade one of your faction's buildings here instead of building another: it takes no new plot, and level 2 gives twice what it gives now (room, beds, defense, yield, crafting speed), level {MAX_LEVEL} three times; costs its base cost and work times its current level, however crowded the place"),
                 template: json!({"verb":"upgrade","building":0}),
                 args: "building (its #id from the Buildings list)",
             });
@@ -476,7 +568,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance != "despot" && f.home == c.place) {
         if !f.proposals.iter().any(|p| p.by == cid) {
             out.push(Choice {
-                label: format!("propose a motion to your council (it votes at {COUNCIL_HOUR}:00 here): tear down a building, pay coins from the treasury ({} coins), declare war on a faction, or make peace", f.treasury),
+                label: format!("propose a motion to your council (it votes at {} here): tear down a building, pay coins from the treasury ({} coins), declare war on a faction, or make peace", next_council(world, &c.faction), f.treasury),
                 template: json!({"verb":"propose","motion":"","why":""}),
                 args: "motion (demolish | pay | war | peace); building #id, or to + coins, or faction; why",
             });
@@ -887,11 +979,14 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if b.level >= MAX_LEVEL {
                 return Err(format!("the {} is already at the highest level ({MAX_LEVEL})", def.name));
             }
+            if !world.factions.get(&c.faction).is_none_or(|f| f.plan.is_empty() || f.plan.iter().any(|p| p.upgrade == Some(building))) {
+                return Err(format!("upgrading the {} #{building} is not in your people's building plan; build what the plan names", def.name));
+            }
             let lvl = skill_level(&c, "building");
             if lvl < def.min_skill {
                 return Err(format!("upgrading a {} needs building level {} (yours {lvl})", def.name, def.min_skill));
             }
-            let cost: Bag = world.build_cost(&here, &def).into_iter().map(|(k, v)| (k, v * b.level)).collect();
+            let cost = World::upgrade_cost(&def, b.level);
             if !consume(world, cid, &cost) {
                 let missing = bag_missing(&usable_bag(world, &c), &cost);
                 return Err(format!("upgrading the {} to level {} needs {}; missing {}", def.name, b.level + 1, content.bag_text(&cost), content.bag_text(&missing)));
@@ -937,7 +1032,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Err("only your leader decides what is torn down".into());
             }
             if !despot {
-                return Err(format!("in your council a building comes down only by vote: propose it (motion demolish, building {building}) and the council decides at {COUNCIL_HOUR}:00"));
+                return Err(format!("in your council a building comes down only by vote: propose it (motion demolish, building {building}) and the council decides at {}", next_council(world, &c.faction)));
             }
             let back = tear_down(world, content, &here, building);
             log.push_data(tick, "demolished", Some(&here), &[cid], format!("{me} tears down the {} at {}; {} is salvaged.", def.name, world.place_name(&here), content.bag_text(&back)), json!({"building": b.kind}));
@@ -1077,7 +1172,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             let coins = items.get(COINS).copied().unwrap_or(0);
             if coins > 0 && f.governance != "despot" {
-                return Err(format!("the treasury is spent only by council vote: propose a payment (motion pay, to, coins); the council meets at {COUNCIL_HOUR}:00"));
+                return Err(format!("the treasury is spent only by council vote: propose a payment (motion pay, to, coins); the council meets at {}", next_council(world, &c.faction)));
             }
             let goods: Bag = items.iter().filter(|(k, _)| *k != COINS).map(|(k, v)| (k.clone(), *v)).collect();
             if f.treasury < coins || !bag_has(&f.stockpile, &goods) {
@@ -1212,7 +1307,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let council = f.name.clone();
             let id = world.new_id();
             let reason: String = reason.trim().chars().take(200).collect();
-            let text = format!("{me} puts a motion #{id} to the {council} council: {} - \"{reason}\". The council votes at {COUNCIL_HOUR}:00.", motion_text(world, content, &motion));
+            let text = format!("{me} puts a motion #{id} to the {council} council: {} - \"{reason}\". The council votes at {}.", motion_text(world, content, &motion), next_council(world, &c.faction));
             let fid = c.faction.clone();
             world.factions.get_mut(&fid).unwrap().proposals.push(Proposal { id, by: cid.into(), motion, why: reason, tick });
             log.push_data(tick, "council", Some(&here), &[cid], text, json!({"news_for": fid}));
@@ -1646,6 +1741,13 @@ pub fn steal(world: &mut World, fid: &str, want: &Bag, carry: u32) -> Bag {
     out
 }
 
+/// A finished building leaves its faction's plan.
+fn plan_done(world: &mut World, s: &Site, at: &str) {
+    if let Some(f) = s.faction.as_ref().and_then(|f| world.factions.get_mut(f)) {
+        f.plan.retain(|p| !(p.place == at && p.building == s.kind && p.upgrade == s.upgrade));
+    }
+}
+
 /// Finish an activity whose time is up.
 pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
     let tick = world.tick;
@@ -1726,6 +1828,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                             r.def.regen_per_day *= scale;
                         }
                         log.push_data(tick, "built", Some(&here), &[cid], format!("The {} at {} is upgraded to level {lvl}! ({name} completed the work.)", def.name, world.place_name(&here)), json!({"building": s.kind}));
+                        plan_done(world, &s, &here);
                         return;
                     }
                     if let Some(old) = &def.replaces {
@@ -1738,6 +1841,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                         place.resources.push(Resource { def: r, building: Some(s.id) });
                     }
                     log.push_data(tick, "built", Some(&here), &[cid], format!("The {} at {} is finished! ({name} completed the work.)", def.name, world.place_name(&here)), json!({"building": s.kind}));
+                    plan_done(world, &s, &here);
                 } else {
                     log.push(tick, "work", Some(&here), &[cid], format!("{name} works on the {} ({:.0}/{:.0}).", s.kind, s.work_done, s.work_needed));
                 }
@@ -1871,6 +1975,20 @@ mod tests {
         let free = w.free_plots("ashford", &c);
         w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 999, kind: "palisade".into(), faction: Some("ashford".into()), built_tick: 0, level: 1 });
         assert_eq!(w.free_plots("ashford", &c), free + 4);
+    }
+
+    // Rule: with a building plan, only what it names may be started (session 33
+    // spent every day negotiating permissions instead of building).
+    #[test]
+    fn only_planned_buildings_start() {
+        let (mut w, c) = world();
+        let menu = plan_menu(&w, &c, "ashford");
+        let (well, _) = menu.iter().find(|(p, _)| p.building == "well" || p.building == "house").unwrap().clone();
+        let other = menu.iter().find(|(p, _)| p.building != well.building && p.upgrade.is_none() && p.place == well.place).unwrap().0.clone();
+        w.factions.get_mut("ashford").unwrap().plan = vec![well.clone()];
+        let edda = w.characters["edda"].clone();
+        assert!(build_blocker(&w, &c, &edda, &well.place, &well.building).is_none_or(|e| !e.contains("plan")));
+        assert!(build_blocker(&w, &c, &edda, &other.place, &other.building).is_some_and(|e| e.contains("plan")));
     }
 
     // Rule: wild beasts wound but never kill, so people can always flee.

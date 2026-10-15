@@ -450,13 +450,15 @@ impl<'a> Sim<'a> {
         Ok(())
     }
 
-    /// The evening council: members at home speak on the waiting motions and
-    /// vote. Proposers speak first; the rest answer together, having heard
-    /// them. The meeting is not one of the day's conversations.
+    /// The weekly council: members at home speak, vote on the waiting motions
+    /// and each names one thing to build; the three most named become the
+    /// building plan. Proposers speak first; the rest answer together, having
+    /// heard them. The meeting is not one of the day's conversations.
     fn council(&mut self) {
-        let fids: Vec<String> = self.world.factions.iter().filter(|(_, f)| f.governance != "despot" && !f.proposals.is_empty()).map(|(k, _)| k.clone()).collect();
+        let fids: Vec<String> = self.world.factions.iter().filter(|(k, f)| f.governance != "despot" && actions::council_now(&self.world, k)).map(|(k, _)| k.clone()).collect();
         for fid in fids {
             let (home, props) = (self.world.factions[&fid].home.clone(), self.world.factions[&fid].proposals.clone());
+            let menu = actions::plan_menu(&self.world, self.content, &fid);
             let members = self.world.characters.values().filter(|c| c.alive && c.faction == fid).count();
             let present: Vec<String> = self.world.characters.values().filter(|c| c.alive && c.faction == fid && c.place == home && !c.asleep && !actions::travelling(c)).map(|c| c.id.clone()).collect();
             if present.len() < 2.min(members) {
@@ -467,13 +469,13 @@ impl<'a> Sim<'a> {
             for id in &first {
                 let heard = heard_lines(&self.world, &said);
                 let c = &self.world.characters[id];
-                if let Ok(v) = self.brain.say(c, view::COUNCIL_SYSTEM, &view::council_prompt(&self.world, self.content, c, &props, &heard)) {
+                if let Ok(v) = self.brain.say(c, view::COUNCIL_SYSTEM, &view::council_prompt(&self.world, self.content, c, &props, &menu, &heard)) {
                     said.push((id.clone(), v));
                 }
             }
             let heard = heard_lines(&self.world, &said);
             let (world, content, brain) = (&self.world, self.content, self.brain);
-            let replies = par_map(&rest, self.parallel, |id| brain.say(&world.characters[id], view::COUNCIL_SYSTEM, &view::council_prompt(world, content, &world.characters[id], &props, &heard)));
+            let replies = par_map(&rest, self.parallel, |id| brain.say(&world.characters[id], view::COUNCIL_SYSTEM, &view::council_prompt(world, content, &world.characters[id], &props, &menu, &heard)));
             said.extend(rest.into_iter().zip(replies).filter_map(|(id, r)| r.ok().map(|v| (id, v))));
             let tick = self.world.tick;
             let mut votes: std::collections::BTreeMap<u64, (u32, u32)> = props.iter().map(|p| (p.id, (0, 0))).collect();
@@ -497,6 +499,27 @@ impl<'a> Sim<'a> {
                         None => {}
                     }
                 }
+            }
+            // Each member names one thing; ties go to the first named.
+            let mut named: Vec<(usize, u32)> = vec![];
+            for (_, v) in &said {
+                let n = v.get("build").and_then(|b| b.as_u64().or_else(|| b.as_str().and_then(|s| s.trim().trim_start_matches('#').parse().ok())));
+                if let Some(n) = n.map(|n| n as usize).filter(|n| (1..=menu.len()).contains(n)) {
+                    match named.iter_mut().find(|(i, _)| *i == n) {
+                        Some(x) => x.1 += 1,
+                        None => named.push((n, 1)),
+                    }
+                }
+            }
+            named.sort_by_key(|(_, k)| std::cmp::Reverse(*k));
+            if !named.is_empty() {
+                let plan: Vec<Planned> = named.iter().take(3).map(|(n, _)| menu[n - 1].0.clone()).collect();
+                let text = named.iter().take(3).map(|(n, k)| format!("{} ({k} for)", menu[n - 1].1.split(" (").next().unwrap_or(""))).collect::<Vec<_>>().join("; ");
+                let f = self.world.factions.get_mut(&fid).unwrap();
+                f.plan = plan;
+                f.plan_by = format!("the council, {}", clock(tick));
+                let name = f.name.clone();
+                self.log.push_data(tick, "council", Some(&home), &[], format!("The {name} council sets its building plan: {text}."), json!({"news_for": fid}));
             }
             self.trace.push(json!({"tick": tick, "council": fid, "said": said}));
             actions::settle_motions(&mut self.world, self.content, &fid, &votes, &mut self.log);
@@ -731,21 +754,14 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     if let Some(p) = v.get("plan").and_then(|p| p.as_str()) {
         c.mind.plan = p.chars().take(800).collect();
     }
-    if let Some(fg) = str_list(v, "faction_goals", 3) {
-        let allowed = match world.factions.get(&faction).map(|f| f.governance.as_str()) {
-            Some("despot") => leader,
-            Some(_) => true,
-            None => false,
-        };
-        if allowed && !fg.is_empty() {
+    let plan = v.get("building_plan").and_then(|p| p.as_array()).filter(|p| !p.is_empty());
+    if let Some(picks) = plan.filter(|_| leader && world.factions.get(&faction).is_some_and(|f| f.governance == "despot")) {
+        let menu = actions::plan_menu(world, content, &faction);
+        let plan: Vec<Planned> = picks.iter().filter_map(|n| n.as_u64().or_else(|| n.as_str().and_then(|s| s.trim().trim_start_matches('#').parse().ok()))).filter_map(|n| menu.get((n as usize).wrapping_sub(1))).map(|(p, _)| p.clone()).take(3).collect();
+        if !plan.is_empty() {
             let f = world.factions.get_mut(&faction).unwrap();
-            f.goals.retain(|g| g.by != id);
-            for g in fg {
-                f.goals.push(FactionGoal { text: g, by: id.to_string(), tick });
-            }
-            while f.goals.len() > 6 {
-                f.goals.remove(0);
-            }
+            f.plan = plan;
+            f.plan_by = format!("your leader, {}", clock(tick));
         }
     }
 }

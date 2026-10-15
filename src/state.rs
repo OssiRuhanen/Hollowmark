@@ -126,6 +126,11 @@ pub struct Faction {
     /// Motions waiting for the council's evening meeting.
     #[serde(default)]
     pub proposals: Vec<Proposal>,
+    /// What the faction builds next; only these may be started (empty: anything).
+    #[serde(default)]
+    pub plan: Vec<Planned>,
+    #[serde(default)]
+    pub plan_by: String,
 }
 
 /// What a council votes on; everything else needs nobody's leave.
@@ -136,6 +141,14 @@ pub enum Motion {
     Pay { to: String, coins: u32 },
     War { faction: String },
     Peace { faction: String },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Planned {
+    pub building: String,
+    pub place: String,
+    #[serde(default)]
+    pub upgrade: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -422,6 +435,8 @@ impl World {
                         treasury: f.treasury,
                         stockpile: f.stockpile.clone(),
                         goals: f.goals.iter().map(|g| FactionGoal { text: g.clone(), by: "founders".into(), tick: 0 }).collect(),
+                        plan: vec![],
+                        plan_by: String::new(),
                         newcomers: 0,
                         proposals: vec![],
                     },
@@ -784,6 +799,12 @@ impl World {
         def.cost.iter().map(|(k, v)| (k.clone(), ((*v as f32 * mult).round() as u32).max(1))).collect()
     }
 
+    /// An upgrade takes no plot, so a crowded place does not make it dearer:
+    /// the base cost times the building's current level.
+    pub fn upgrade_cost(def: &crate::content::BuildingDef, level: u32) -> Bag {
+        def.cost.iter().map(|(k, v)| (k.clone(), v * level)).collect()
+    }
+
     pub fn defense_at(&self, place: &str, content: &crate::content::Content) -> i32 {
         self.places[place]
             .buildings
@@ -910,6 +931,8 @@ impl World {
                     treasury: 10,
                     stockpile: [("bread".to_string(), 3), ("water".to_string(), 3)].into_iter().collect(),
                     goals: vec![],
+                    plan: vec![],
+                    plan_by: String::new(),
                     newcomers: 0,
                     proposals: vec![],
                 },

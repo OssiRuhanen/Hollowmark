@@ -263,18 +263,19 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
         if f.governance != "despot" {
             let _ = writeln!(
                 s,
-                "Your council meets at {}:00 at {}. Only tearing down a building, paying from the treasury, war and peace go to its vote; building with your own materials, trading and crafting need nobody's leave.",
-                actions::COUNCIL_HOUR,
+                "Your council meets once a week, next at {} at {}: it votes the building plan and motions (tearing down, the treasury, war, peace). Nothing else needs anyone's leave.",
+                actions::next_council(world, &c.faction),
                 world.place_name(&f.home)
             );
             for p in &f.proposals {
                 let _ = writeln!(s, "  Motion #{} by {}: {} - \"{}\"", p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why);
             }
         }
-        let _ = writeln!(s, "{} ({}) goals:", f.name, f.governance);
-        for g in &f.goals {
-            let dead = if world.characters.get(&g.by).is_some_and(|o| !o.alive) { ", who is dead and can settle nothing" } else { "" };
-            let _ = writeln!(s, "  * {} (set by {}{dead})", g.text, world.char_name(&g.by));
+        if f.plan.is_empty() {
+            let who = if f.governance == "despot" { "your leader" } else { "the council" };
+            let _ = writeln!(s, "{} has no building plan yet ({who} sets it); until then anyone may build anything.", f.name);
+        } else {
+            let _ = writeln!(s, "{} building plan (set by {}). Only these may be started; anyone of you may start one, bring materials or work on it, without asking:\n{}", f.name, f.plan_by, actions::plan_text(world, content, &c.faction));
         }
         let mine: Vec<String> = world
             .creatures
@@ -437,11 +438,13 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && world.route(&c.place, &o.place).is_some()).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();
     let _ = writeln!(s, "People of the valley: {}", people.join(", "));
     let _ = writeln!(s, "\n== HOW THE WORLD WORKS ==\n{}", catalog(world, content, c));
-    let can_set = match world.factions.get(&c.faction).map(|f| f.governance.as_str()) {
-        Some("despot") => c.leader,
-        Some(_) => true,
-        None => false,
-    };
+    let can_set = c.leader && world.factions.get(&c.faction).is_some_and(|f| f.governance == "despot");
+    if can_set {
+        let _ = writeln!(s, "\nAs leader you set your people's building plan (only these may be built). Choices:");
+        for (i, (_, label)) in actions::plan_menu(world, content, &c.faction).iter().enumerate() {
+            let _ = writeln!(s, "  {}. {label}", i + 1);
+        }
+    }
     let _ = writeln!(
         s,
         "\nReflect as {name}, then plan the coming day. Think like a person with ambitions: \
@@ -457,7 +460,7 @@ whom do you trust, and who may be lying to you or stealing? A good plan names pl
 }}
 Keep 1-3 goals; long-term goals may last many days. Targets must use ids from the lists above.",
         name = c.name,
-        faction = if can_set { ",\n  \"faction_goals\": [\"optional: shared goals you propose for your faction (replaces your own earlier proposals)\"]" } else { "" }
+        faction = if can_set { ",\n  \"building_plan\": [<optional: up to 3 choice numbers from the list above, most urgent first; replaces the plan>]" } else { "" }
     );
     s
 }
@@ -466,21 +469,29 @@ pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a l
 
 pub const COUNCIL_SYSTEM: &str = "You speak as one member of a council in a living fantasy world, in character, briefly (one to three sentences). Weigh each motion for your people and for yourself, then vote. Write all text in English. Answer with JSON only.";
 
-pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: &[Proposal], heard: &[String]) -> String {
+pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: &[Proposal], menu: &[(Planned, String)], heard: &[String]) -> String {
     let f = &world.factions[&c.faction];
     let mut s = String::new();
     let _ = writeln!(s, "{}. You are {} [{}]: {}", clock(world.tick), c.name, c.id, c.persona);
     let _ = writeln!(s, "Your goals: {}", c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" | "));
     let enemies: Vec<&str> = f.hostile.iter().filter_map(|h| world.factions.get(h)).map(|o| o.name.as_str()).collect();
     let _ = writeln!(s, "The {} council meets at {}. Treasury: {} coins. At war with: {}.", f.name, world.place_name(&f.home), f.treasury, if enemies.is_empty() { "nobody".into() } else { enemies.join(", ") });
-    let _ = writeln!(s, "Motions:");
+    let _ = writeln!(s, "Stockpile: {}.", content.bag_text(&f.stockpile));
+    let _ = writeln!(s, "Building plan until today:\n{}", if f.plan.is_empty() { "  (none)\n".to_string() } else { actions::plan_text(world, content, &c.faction) });
+    let _ = writeln!(s, "What you could build next (name ONE by its number; the three most named become the plan for the coming week, and only they may be built):");
+    for (i, (_, label)) in menu.iter().enumerate() {
+        let _ = writeln!(s, "  {}. {label}", i + 1);
+    }
+    if !motions.is_empty() {
+        let _ = writeln!(s, "Motions:");
+    }
     for p in motions {
         let _ = writeln!(s, "#{} by {}: {} - \"{}\"", p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why);
     }
     if !heard.is_empty() {
         let _ = writeln!(s, "Said so far:\n{}", heard.join("\n"));
     }
-    let _ = writeln!(s, "Speak once, then vote on every motion. Reply with only JSON: {{\"say\": \"your words\", \"votes\": {{\"<motion number>\": \"yes\" or \"no\"}}}}");
+    let _ = writeln!(s, "Speak once, name what to build, and vote on every motion. Reply with only JSON: {{\"say\": \"your words\", \"build\": <number>, \"votes\": {{\"<motion number>\": \"yes\" or \"no\"}}}}");
     s
 }
 
