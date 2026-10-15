@@ -217,6 +217,9 @@ pub struct Activity {
     /// Items delivered when the activity completes (gathered or crafted goods).
     #[serde(default)]
     pub pending: Bag,
+    /// What the work already used up (a craft's inputs), returned in part if it is cut short.
+    #[serde(default, skip_serializing_if = "Bag::is_empty")]
+    pub spent: Bag,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -770,6 +773,15 @@ impl World {
 
     pub fn minion_count(&self, faction: &str) -> u32 {
         self.creatures.iter().filter(|c| c.faction.as_deref() == Some(faction)).count() as u32
+    }
+
+    /// Minions the faction may still raise, counting those being raised now.
+    pub fn minion_room(&self, faction: &str, content: &crate::content::Content) -> u32 {
+        let raising: u32 = self.characters.values().filter(|c| c.faction == faction).filter_map(|c| match c.activity.as_ref().map(|a| &a.action) {
+            Some(crate::actions::Action::Craft { recipe, times }) if content.recipes.get(recipe).is_some_and(|r| r.creature.is_some()) => Some(*times),
+            _ => None,
+        }).sum();
+        self.minion_capacity(faction, content).saturating_sub(self.minion_count(faction) + raising)
     }
 
     pub fn is_hostile(&self, a: &str, b: &str) -> bool {

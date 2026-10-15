@@ -22,7 +22,8 @@ fn two() -> u32 {
 #[serde(tag = "verb", rename_all = "snake_case")]
 pub enum Action {
     Move { to: String },
-    Gather { item: String, #[serde(default = "two")] hours: u32 },
+    /// `at` is the building a resource comes from (a farm, a coppice); none for the land's own.
+    Gather { item: String, #[serde(default = "two")] hours: u32, #[serde(default, skip_serializing_if = "Option::is_none")] at: Option<u64> },
     Craft { recipe: String, #[serde(default = "one")] times: u32 },
     Build { building: String },
     Upgrade { building: u64 },
@@ -462,6 +463,26 @@ pub fn plan_text(world: &World, content: &Content, fid: &str) -> String {
     s
 }
 
+/// Why a recipe cannot be made here by this character, if it cannot. The
+/// options and `begin` both ask this, so an offered craft does not fail.
+pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str) -> Option<String> {
+    let Some(r) = content.recipes.get(rid) else { return Some(format!("no recipe '{rid}'")) };
+    if let Some(st) = r.station.as_ref().filter(|st| world.station_level(&c.place, st, content) == 0) {
+        return Some(format!("{rid} needs a {st}, and there is none here"));
+    }
+    if skill_level(c, &r.skill) < r.min_skill {
+        return Some(format!("{rid} needs {} level {}", r.skill, r.min_skill));
+    }
+    if r.creature.is_some() && world.minion_room(&c.faction, content) == 0 {
+        return Some("no room for more minions; build another ossuary".into());
+    }
+    None
+}
+
+fn in_enemy_home(world: &World, c: &Character) -> bool {
+    world.factions.iter().any(|(fid, f)| f.home == c.place && world.is_hostile(fid, &c.faction))
+}
+
 pub fn can_command(world: &World, c: &Character) -> bool {
     (c.leader || skill_level(c, "necromancy") >= 1) && world.minion_count(&c.faction) > 0
 }
@@ -503,25 +524,14 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
                     "gather {} from {} ({} left; {} per 2h)",
                     content.item_name(&r.def.item), from, r.def.stock.floor(), y
                 ),
-                template: json!({"verb":"gather","item":r.def.item,"hours":2}),
+                template: json!({"verb":"gather","item":r.def.item,"hours":2,"at":r.building}),
                 args: "hours 1-6",
             });
         }
     }
     for (rid, r) in &content.recipes {
-        if let Some(st) = &r.station {
-            if world.station_level(&c.place, st, content) == 0 {
-                continue;
-            }
-        }
-        if skill_level(c, &r.skill) < r.min_skill {
+        if craft_blocker(world, content, c, rid).is_some() {
             continue;
-        }
-        if let Some(kind) = &r.creature {
-            if world.minion_count(&c.faction) >= world.minion_capacity(&c.faction, content) {
-                continue;
-            }
-            let _ = kind;
         }
         let max = r.inputs.iter().map(|(k, v)| usable.get(k).copied().unwrap_or(0) / v).min().unwrap_or(0);
         if max == 0 {
@@ -541,7 +551,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "times",
         });
     }
-    let hostile_home = world.factions.iter().any(|(fid, f)| f.home == c.place && world.is_hostile(fid, &c.faction));
+    let hostile_home = in_enemy_home(world, c);
     if !hostile_home {
         for (bid, b) in &content.buildings {
             let cost = world.build_cost(&c.place, b);
@@ -775,7 +785,7 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
 fn start(world: &mut World, cid: &str, action: Action, label: String, hours: u64, why: &str, pending: Bag) {
     let tick = world.tick;
     let c = world.characters.get_mut(cid).unwrap();
-    c.activity = Some(Activity { action, label, started: tick, ends: tick + hours.max(1), why: why.to_string(), pending });
+    c.activity = Some(Activity { action, label, started: tick, ends: tick + hours.max(1), why: why.to_string(), pending, spent: Bag::new() });
 }
 
 pub fn norm(s: &str) -> String {
@@ -842,7 +852,7 @@ fn norm_bag(content: &Content, b: &Bag) -> Bag {
 pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
     match a {
         Action::Move { to } => Action::Move { to: find_place(world, &to) },
-        Action::Gather { item, hours } => Action::Gather { item: find_item(content, &item), hours },
+        Action::Gather { item, hours, at } => Action::Gather { item: find_item(content, &item), hours, at },
         Action::Craft { recipe, times } => Action::Craft { recipe: norm(&recipe), times },
         Action::Build { building } => Action::Build { building: norm(&building) },
         Action::Talk { to, about } => Action::Talk { to: find_char(world, &to), about },
@@ -891,10 +901,15 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             log.push(tick, "depart", Some(&here), &[cid], format!("{me} sets off for {} ({hours}h).", world.place_name(&to)));
             start(world, cid, action, format!("travelling to {}", world.place_name(&to)), hours, why, Bag::new());
         }
-        Action::Gather { item, hours } => {
+        Action::Gather { item, hours, at } => {
             let hours = hours.clamp(1, 6);
             let place = world.places.get_mut(&here).unwrap();
-            let r = place.resources.iter_mut().filter(|r| r.def.item == item && r.def.stock >= 1.0).max_by(|a, b| a.def.stock.total_cmp(&b.def.stock)).ok_or(format!("there is no {item} to gather here"))?;
+            // The source the option named; the richest other one if it is gone.
+            let i = place.resources.iter().position(|r| r.def.item == item && r.building == at && r.def.stock >= 1.0)
+                .or_else(|| place.resources.iter().enumerate().filter(|(_, r)| r.def.item == item && r.def.stock >= 1.0).max_by(|a, b| a.1.def.stock.total_cmp(&b.1.def.stock)).map(|(i, _)| i))
+                .ok_or(format!("there is no {item} to gather here"))?;
+            let r = &mut place.resources[i];
+            let at = r.building;
             let got = gather_yield(&c, r, hours);
             if got == 0 {
                 return Err(format!("{hours}h is too little time to gather any {item} at your skill; try more hours"));
@@ -904,25 +919,20 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let mut pending = Bag::new();
             bag_add(&mut pending, &item, got);
             practice(world.characters.get_mut(cid).unwrap(), &skill, hours as f32);
-            start(world, cid, action, format!("gathering {}", content.item_name(&item)), hours as u64, why, pending);
+            start(world, cid, Action::Gather { item: item.clone(), hours, at }, format!("gathering {}", content.item_name(&item)), hours as u64, why, pending);
         }
         Action::Craft { recipe, times } => {
-            let r = content.recipes.get(&recipe).ok_or(format!("no recipe '{recipe}'"))?.clone();
+            if let Some(why) = craft_blocker(world, content, &c, &recipe) {
+                return Err(why);
+            }
+            let r = content.recipes[&recipe].clone();
             let times = times.clamp(1, 5);
-            if let Some(st) = &r.station {
-                if world.station_level(&here, st, content) == 0 {
-                    return Err(format!("{recipe} needs a {st}, and there is none here"));
-                }
-            }
-            if skill_level(&c, &r.skill) < r.min_skill {
-                return Err(format!("{recipe} needs {} level {}", r.skill, r.min_skill));
-            }
             let mut need = Bag::new();
             for (k, v) in &r.inputs {
                 bag_add(&mut need, k, v * times);
             }
             if r.creature.is_some() {
-                let room = world.minion_capacity(&c.faction, content).saturating_sub(world.minion_count(&c.faction));
+                let room = world.minion_room(&c.faction, content);
                 if room < times {
                     return Err(format!("only room for {room} more minions; build another ossuary"));
                 }
@@ -940,10 +950,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let hours = ((r.hours * times) as f32 / speed).ceil() as u64;
             practice(world.characters.get_mut(cid).unwrap(), &r.skill, hours as f32);
             start(world, cid, Action::Craft { recipe: recipe.clone(), times }, format!("crafting {recipe} x{times}"), hours, why, pending);
+            // What was paid is kept with the work, so a recipe changed meanwhile cannot change it.
+            world.characters.get_mut(cid).unwrap().activity.as_mut().unwrap().spent = need;
         }
         Action::Build { building } => {
             let b = content.buildings.get(&building).ok_or(format!("no building type '{building}'"))?.clone();
-            if world.factions.iter().any(|(fid, f)| f.home == here && world.is_hostile(fid, &c.faction)) {
+            if in_enemy_home(world, &c) {
                 return Err("you cannot build in an enemy settlement".into());
             }
             // Two people deciding in the same hour would otherwise lay two foundations.
@@ -976,7 +988,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, Action::Work { site: id, hours: hours as u32 }, format!("building a {}", b.name), hours, why, Bag::new());
         }
         Action::Upgrade { building } => {
-            if world.factions.iter().any(|(fid, f)| f.home == here && world.is_hostile(fid, &c.faction)) {
+            if in_enemy_home(world, &c) {
                 return Err("you cannot build in an enemy settlement".into());
             }
             let b = world.places[&here].buildings.iter().find(|b| b.id == building).cloned().ok_or(format!("there is no building #{building} here"))?;
@@ -1162,7 +1174,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             log.push(tick, "decline", Some(&here), &[cid, &o.from], format!("{me} declines {}'s offer #{offer}.", world.char_name(&o.from)));
             // Declining is instant: no activity, the character decides again next hour.
             let c = world.characters.get_mut(cid).unwrap();
-            c.activity = Some(Activity { action, label: "declining".into(), started: tick, ends: tick + 1, why: why.into(), pending: Bag::new() });
+            c.activity = Some(Activity { action, label: "declining".into(), started: tick, ends: tick + 1, why: why.into(), pending: Bag::new(), spent: Bag::new() });
         }
         Action::Deposit { items } => {
             bag_parse_check(content, &items)?;
@@ -1799,27 +1811,28 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             world.characters.get_mut(cid).unwrap().place = to.clone();
             log.push(tick, "arrive", Some(to), &[cid], format!("{name} arrives at {}.", world.place_name(to)));
         }
-        Action::Gather { item, .. } => {
+        Action::Gather { item, at, .. } => {
             // Gathering cut short yields a share; the rest stays in the ground.
             let planned = act.pending.get(item).copied().unwrap_or(0);
             let share = (act.ends.min(tick) - act.started) as f32 / (act.ends - act.started).max(1) as f32;
             let got = ((planned as f32 * share).round() as u32).min(planned);
-            if let Some(r) = world.places.get_mut(&here).and_then(|p| p.resources.iter_mut().find(|r| &r.def.item == item)) {
+            if let Some(r) = world.places.get_mut(&here).and_then(|p| p.resources.iter_mut().find(|r| &r.def.item == item && r.building == *at)) {
                 r.def.stock += (planned - got) as f32;
             }
             bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, item, got);
             log.push(tick, "gathered", Some(&here), &[cid], format!("{name} gathers {got} {}.", content.item_name(item)));
         }
         Action::Craft { recipe, times } => {
-            let r = &content.recipes[recipe];
             // Crafting cut short (e.g. by nightfall) makes only the finished batches; the rest's inputs come back.
             let share = (act.ends.min(tick) - act.started) as f32 / (act.ends - act.started).max(1) as f32;
             let done = ((*times as f32 * share + 0.01).floor() as u32).min(*times);
+            // Work begun before `spent` was kept falls back to the recipe.
+            let spent = if act.spent.is_empty() { content.recipes.get(recipe).map(|r| r.inputs.iter().map(|(k, v)| (k.clone(), v * times)).collect()).unwrap_or_default() } else { act.spent.clone() };
             let c = world.characters.get_mut(cid).unwrap();
-            for (k, v) in &r.inputs {
-                bag_add(&mut c.inventory, k, v * (times - done));
+            for (k, v) in &spent {
+                bag_add(&mut c.inventory, k, v / times * (times - done));
             }
-            if let Some(kind) = &r.creature {
+            if let Some(kind) = content.recipes.get(recipe).and_then(|r| r.creature.as_ref()) {
                 let faction = world.characters[cid].faction.clone();
                 for _ in 0..done {
                     let id = world.new_id();
@@ -1838,8 +1851,8 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 log.push(tick, "raised", Some(&here), &[cid], format!("{name} raises {done} {kind}(s) from the bones."));
             } else if done > 0 {
                 let mut made = Bag::new();
-                for (k, v) in &r.outputs {
-                    bag_add(&mut made, k, v * done);
+                for (k, v) in &act.pending {
+                    bag_add(&mut made, k, v / times * done);
                 }
                 char_give(world.characters.get_mut(cid).unwrap(), &made);
                 log.push(tick, "crafted", Some(&here), &[cid], format!("{name} makes {}.", content.bag_text(&made)));

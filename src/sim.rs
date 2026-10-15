@@ -351,7 +351,7 @@ impl<'a> Sim<'a> {
                 // Two failures in a row: the character pauses for an hour.
                 let tick = self.world.tick;
                 if let Some(c) = self.world.characters.get_mut(&id) {
-                    c.activity = Some(Activity { action: Action::Rest { hours: 1 }, label: "hesitating".into(), started: tick, ends: tick + 1, why: String::new(), pending: Bag::new() });
+                    c.activity = Some(Activity { action: Action::Rest { hours: 1 }, label: "hesitating".into(), started: tick, ends: tick + 1, why: String::new(), pending: Bag::new(), spent: Bag::new() });
                 }
             }
         }
