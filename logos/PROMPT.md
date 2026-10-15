@@ -73,7 +73,8 @@ Rules:
 - The live state.json must keep loading. Never rename or remove an item,
   building or place it uses; give new fields serde defaults.
 - `scripts/gate.sh {WORLD}` must pass before you commit.
-- Commit message: one line starting with "Logos: ". Do not push.
+- Commit message: one line starting with "Logos: ". Do not push, and do not
+  write a "Live" line in your report: the loop adds it once the change is live.
 
 Last, write {WORLD}/reports/logos-{N}.md, at most 30 lines:
 
