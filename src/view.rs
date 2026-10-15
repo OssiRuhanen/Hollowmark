@@ -87,7 +87,16 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     let _ = writeln!(out, "  - {}: construction already started; work on it at its site.", def.name);
                     continue;
                 }
-                let home = world.factions.get(&c.faction).map(|f| f.home.clone()).filter(|h| !h.is_empty()).unwrap_or(c.place.clone());
+                let mut home = world.factions.get(&c.faction).map(|f| f.home.clone()).filter(|h| !h.is_empty()).unwrap_or(c.place.clone());
+                // Wren stood in Greenwood three days with planks for a coppice, told
+                // "not at Ashford", never that she lacked a second tool: land-bound
+                // buildings are planned at the nearest place whose land fits.
+                if def.needs_land.is_some() {
+                    if let Some((_, p)) = world.places.keys()
+                        .filter(|p| actions::build_blocker(world, content, c, p, b).is_none())
+                        .filter_map(|p| world.route(&c.place, p).map(|(h, _)| (h, p.clone())))
+                        .min() { home = p; }
+                }
                 if let Some(why) = actions::build_blocker(world, content, c, &home, b) {
                     let _ = writeln!(out, "  - {}: not yet - {why}.", def.name);
                     continue;
