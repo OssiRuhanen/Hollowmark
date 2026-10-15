@@ -12,8 +12,8 @@
 
   "mill":       { "name": "mill",       "cost": { "plank": 6, "stone": 4 }, "work": 10, "station": "mill", "requires": ["farm", "oven"], "min_skill": 3, "note": "fast flour" },
   "watchtower": { "name": "watchtower", "cost": { "stone": 12, "plank": 6 }, "work": 14, "defense": 3, "requires": ["palisade"], "min_skill": 3, "note": "sees raiders coming; adds to the settlement's defense" },
-  "inn":        { "name": "inn",        "cost": { "plank": 16, "stone": 10 }, "work": 20, "housing": 4, "requires": ["house", "well", "oven"], "min_skill": 4, "note": "rooms for 4 newcomers; they arrive at dawn when the stockpile holds 10+ food" },
+  "inn":        { "name": "inn",        "cost": { "plank": 16, "stone": 10 }, "work": 20, "housing": 4, "requires": ["house", "well", "oven"], "min_skill": 4, "note": "rooms for 4 people; newcomers arrive at dawn only when the valley has fewer than 10 people and the stockpile holds 10+ food" },
 
   "stone_wall": { "name": "stone wall", "cost": { "stone": 40, "plank": 10, "iron_ingot": 2 }, "work": 30, "defense": 10, "plots": 10, "requires": ["watchtower"], "replaces": "palisade", "min_skill": 5, "note": "replaces the palisade: +10 building plots, strong defense" },
-  "keep":       { "name": "keep",       "cost": { "stone": 50, "plank": 20, "iron_ingot": 6 }, "work": 40, "defense": 6, "housing": 6, "requires": ["stone_wall", "inn"], "min_skill": 7, "note": "a stone hall and seat of power; room for 6 newcomers" }
+  "keep":       { "name": "keep",       "cost": { "stone": 50, "plank": 20, "iron_ingot": 6 }, "work": 40, "defense": 6, "housing": 6, "requires": ["stone_wall", "inn"], "min_skill": 7, "note": "a stone hall and seat of power; room for 6 people" }
 }
