@@ -105,7 +105,8 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     continue;
                 }
                 let cost = world.build_cost(&home, def);
-                let missing = bag_missing(&usable, &cost);
+                // Building elsewhere takes only what is carried there, not the stockpile here.
+                let missing = bag_missing(if c.place == home { &usable } else { &c.inventory }, &cost);
                 if missing.is_empty() {
                     if c.place == home {
                         let _ = writeln!(out, "  - {}: you have everything (costs {}); BUILD IT NOW, no more gathering needed.", def.name, content.bag_text(&cost));
