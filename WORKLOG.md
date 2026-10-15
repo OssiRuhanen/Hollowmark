@@ -77,3 +77,16 @@ Night of 2026-10-14/15. Built from scratch following `docs/decisions.md`.
 ### World w2, session 1 (fresh, Days 1-2, 40 ticks)
 - 102 decisions, 4% failed, 81% productive, 64% world-changing. By Day 2:
   palisade, oven and ossuary finished, a skeleton raised.
+
+### World w1, session 6 (Days 10-11) and w2, session 2 (Days 3-4)
+- w1: 194 decisions, 9% failed, 81% productive. Built: storehouse (Ashford),
+  two more ossuaries and a palisade (Vel), Tobias's house at the Crossroads.
+  Ashford stockpile holds 47 bread. Vel's skeletons emptied Ashford's
+  churchyard of bones (no one in Ashford reacted).
+- w2: 119 decisions, 6% failed, 79% productive; Mordekai and Ysolde hungry
+  again by Day 4 (Vel has no food source of its own).
+- Most failures were "you don't have X": the model trusted its plan or
+  memory ("I still carry the meat") over the Carrying line. Give, offer and
+  deposit choices now repeat exactly what you carry; accept shows what the
+  offer costs and warns when you lack it.
+- New content: grave mushrooms in the Necropolis crypts (new worlds only).
