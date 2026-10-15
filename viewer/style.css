@@ -55,6 +55,7 @@ main { padding: 16px 18px; }
 .token text { font-size: 10px; font-weight: 700; fill: #16130f; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .token.dead circle { fill: #555 !important; }
 .minion { fill: #cfc6b4; stroke: #16130f; }
+.wild { fill: #8a5a3c; stroke: #16130f; }
 .place-card { position: absolute; left: 12px; bottom: 12px; max-width: 360px; background: rgba(33,28,22,.96); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
 .place-card h4 { margin: 0 0 4px; font-family: var(--serif); font-size: 17px; }
 

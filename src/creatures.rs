@@ -72,7 +72,7 @@ pub fn fight_wild(world: &mut World, content: &Content, mid: u64, cid: &str, amb
     let text = if ours >= theirs {
         world.creatures.retain(|x| x.id != mid);
         actions::char_give(world.characters.get_mut(cid).unwrap(), &def.loot);
-        let loot = content.bag_text(&def.loot.iter().map(|(k, v)| (if k == COINS { "coins".into() } else { k.clone() }, *v)).collect());
+        let loot = content.bag_text(&def.loot);
         if ambush {
             format!("A {} falls on {me}{with} at {here} and dies for it. {me} takes {loot}.", def.name)
         } else {
@@ -121,7 +121,8 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
     } else {
         let f = &world.factions[fid];
         let food: Bag = f.stockpile.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.kind.contains("food"))).map(|(k, v)| (k.clone(), *v)).collect();
-        let lost = actions::steal(world, fid, &food, 4 * pack.len() as u32);
+        // Beasts take only food; with none in store they leave empty-mouthed.
+        let lost = actions::steal(world, fid, &food, (4 * pack.len() as u32).min(food.values().sum()));
         if let Some(v) = defenders.choose(&mut rng) {
             maul(world, content, v, 15.0, "beasts from the wilds", log);
         }

@@ -335,7 +335,7 @@ pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, 
     let b = &content.buildings[bid];
     let place = &world.places[at];
     if !b.stacks() && world.has_building(at, bid, content) {
-        return Some(format!("{} already has a {}; use it", place.name, b.name));
+        return Some(format!("{} already has a {}; use it, or upgrade it for more", place.name, b.name));
     }
     if let Some(item) = b.needs_land.as_ref().filter(|i| !place.resources.iter().any(|r| r.building.is_none() && &r.def.item == *i)) {
         return Some(format!("a {} goes only where the land itself yields {item}, not at {}", b.name, place.name));
@@ -427,10 +427,11 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             Some(k) => format!("a {k}"),
             None => content.bag_text(&r.outputs),
         };
+        let hours = r.hours as f32 / r.station.as_ref().map_or(1, |st| world.station_level(&c.place, st, content)) as f32;
         out.push(Choice {
             label: format!(
-                "craft {rid}: {} -> {} ({}h each; you can do it {} times)",
-                content.bag_text(&r.inputs), out_text, r.hours, max.min(5)
+                "craft {rid}: {} -> {} ({hours}h each; you can do it {} times)",
+                content.bag_text(&r.inputs), out_text, max.min(5)
             ),
             template: json!({"verb":"craft","recipe":rid,"times":1}),
             args: "times",
@@ -703,6 +704,11 @@ pub fn find_item(content: &Content, s: &str) -> String {
         .find(|f| content.items.contains_key(*f))
         .cloned()
         .or_else(|| content.items.iter().find(|(_, d)| forms.contains(&norm(&d.name))).map(|(k, _)| k.clone()))
+        // Session 33: "healing_sal_ve" failed 11 times; a stray break is not a new item.
+        .or_else(|| {
+            let bare = |s: &str| s.replace('_', "");
+            content.items.iter().find(|(k, d)| bare(k) == bare(&n) || bare(&norm(&d.name)) == bare(&n)).map(|(k, _)| k.clone())
+        })
         .unwrap_or(n)
 }
 
@@ -1677,6 +1683,7 @@ mod tests {
         assert_eq!(find_item(&c, "iron_tool"), "tools");
         assert_eq!(find_item(&c, "healing salves"), "salve");
         assert_eq!(find_item(&c, "healing_sal\u{200b}ve"), "salve");
+        assert_eq!(find_item(&c, "healing_sal_ve"), "salve");
     }
 
     // Bugs seen in review: "times": 1000 made 1000 batches for the price of

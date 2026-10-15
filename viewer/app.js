@@ -140,7 +140,7 @@ function drawMap() {
   for (const [pid, ms] of Object.entries(minionsAt)) {
     const [x, y] = proj(state.places[pid].x, state.places[pid].y);
     ms.forEach((m, i) => {
-      out += `<circle class="minion" cx="${x + 38 + i * 11}" cy="${y + 22}" r="5"><title>${esc(m.kind)} #${m.id}</title></circle>`;
+      out += `<circle class="${m.faction ? "minion" : "wild"}" cx="${x + 38 + i * 11}" cy="${y + 22}" r="5"><title>${esc(m.kind)} #${m.id}</title></circle>`;
     });
   }
   // characters: spread around their place

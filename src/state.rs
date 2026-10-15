@@ -775,7 +775,8 @@ impl World {
     /// the first few go up fast, a crowded town builds slowly.
     pub fn build_cost(&self, place: &str, def: &crate::content::BuildingDef) -> Bag {
         let mult = 1.0 + COST_GROWTH * self.places[place].buildings.len() as f32;
-        def.cost.iter().map(|(k, v)| (k.clone(), (*v as f32 * mult).ceil() as u32)).collect()
+        // Rounded, not ceiled: 10% more must not turn one tool into two (session 33).
+        def.cost.iter().map(|(k, v)| (k.clone(), ((*v as f32 * mult).round() as u32).max(1))).collect()
     }
 
     pub fn defense_at(&self, place: &str, content: &crate::content::Content) -> i32 {
