@@ -31,6 +31,9 @@ pub struct World {
     #[serde(default)]
     pub departed: Vec<String>,
     pub creature_kinds: BTreeMap<String, crate::content::CreatureDef>,
+    /// What a newcomer carries on arrival (from the world file).
+    #[serde(default)]
+    pub provisions: Bag,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -349,6 +352,14 @@ pub struct Offer {
     pub note: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Deal {
+    Open,
+    Broken,
+    Fulfilled,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Contract {
     pub id: u64,
@@ -356,7 +367,7 @@ pub struct Contract {
     pub creditor: String,
     pub owed: Bag,
     pub due: u64,
-    pub status: String,
+    pub status: Deal,
     pub created: u64,
 }
 
@@ -510,6 +521,7 @@ impl World {
             region_requests: vec![],
             departed: vec![],
             creature_kinds: def.creatures.clone(),
+            provisions: def.provisions.clone(),
         }
     }
 
@@ -535,6 +547,7 @@ impl World {
         }
         self.species_needs = def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect();
         self.creature_kinds = def.creatures.clone();
+        self.provisions = def.provisions.clone();
         // A region's resources follow the first world-file place that yields the same item.
         let template = |item: &str| def.places.values().flat_map(|p| &p.resources).find(|r| r.item == item);
         for (pid, place) in &mut self.places {
@@ -968,7 +981,7 @@ impl World {
                     governance_note: if g.governance == "despot" { "The leader alone sets shared goals.".into() } else { "Any member may propose a shared goal.".into() },
                     hostile: g.hostile.clone(),
                     treasury: 10,
-                    stockpile: [("bread".to_string(), 3), ("water".to_string(), 3)].into_iter().collect(),
+                    stockpile: self.provisions.iter().map(|(k, v)| (k.clone(), v + 1)).collect(),
                     goals: vec![],
                     plan: vec![],
                     plan_by: String::new(),
@@ -1002,7 +1015,7 @@ impl World {
                     seed_goal: text(&nc.seed_goal, 300),
                     leader: i == 0 && g.governance == "despot",
                     skills: BTreeMap::new(),
-                    inventory: [("bread".to_string(), 2), ("water".to_string(), 2)].into_iter().collect(),
+                    inventory: self.provisions.clone(),
                     coins: 5,
                     hunger: 20.0,
                     thirst: 20.0,

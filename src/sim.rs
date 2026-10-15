@@ -169,9 +169,11 @@ impl<'a> Sim<'a> {
                 }
             }
             let c = self.world.characters.get_mut(&id).unwrap();
-            if c.health < 60.0 && c.inventory.get("salve").copied().unwrap_or(0) > 0 {
-                bag_take(&mut c.inventory, "salve", 1);
-                c.health = (c.health + 30.0).min(100.0);
+            if c.health < 60.0 {
+                if let Some(cure) = best(c, self.content, |d| d.heal) {
+                    bag_take(&mut c.inventory, &cure, 1);
+                    c.health = (c.health + self.content.items[&cure].heal as f32).min(100.0);
+                }
             }
             let starving = c.hunger >= 100.0 || c.thirst >= 100.0;
             if starving {
@@ -290,10 +292,12 @@ impl<'a> Sim<'a> {
     fn contracts(&mut self) {
         let tick = self.world.tick;
         let mut broken = vec![];
-        for k in self.world.contracts.iter_mut().filter(|k| k.status == "open" && k.due <= tick) {
-            k.status = "broken".into();
+        for k in self.world.contracts.iter_mut().filter(|k| k.status == Deal::Open && k.due <= tick) {
+            k.status = Deal::Broken;
             broken.push(k.clone());
         }
+        // Settled debts live on in the archive only.
+        self.world.contracts.retain(|k| k.status == Deal::Open);
         for k in broken {
             if let Some(d) = self.world.characters.get_mut(&k.debtor) {
                 d.reputation -= 3;

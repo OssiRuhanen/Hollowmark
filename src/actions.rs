@@ -1155,7 +1155,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     creditor: cid.into(),
                     owed: o.give.clone(),
                     due: tick + o.pay_later_hours as u64,
-                    status: "open".into(),
+                    status: Deal::Open,
                     created: tick,
                 });
             }
@@ -1431,7 +1431,7 @@ fn settle_debts(world: &mut World, content: &Content, from: &str, to: &str, item
     let tick = world.tick;
     let mut left = items.clone();
     let mut done = vec![];
-    for k in world.contracts.iter_mut().filter(|k| k.status == "open" && k.debtor == from && k.creditor == to) {
+    for k in world.contracts.iter_mut().filter(|k| k.status == Deal::Open && k.debtor == from && k.creditor == to) {
         for (item, owed) in k.owed.iter_mut() {
             let pay = left.get(item).copied().unwrap_or(0).min(*owed);
             *owed -= pay;
@@ -1441,7 +1441,7 @@ fn settle_debts(world: &mut World, content: &Content, from: &str, to: &str, item
         }
         k.owed.retain(|_, v| *v > 0);
         if k.owed.is_empty() {
-            k.status = "fulfilled".into();
+            k.status = Deal::Fulfilled;
             done.push(k.id);
         }
     }

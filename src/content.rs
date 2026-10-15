@@ -187,6 +187,9 @@ pub struct WorldDef {
     pub creatures: BTreeMap<String, CreatureDef>,
     #[serde(default)]
     pub start_creatures: Vec<StartCreature>,
+    /// What a newcomer carries on arrival; a new faction's stockpile starts with one more of each.
+    #[serde(default)]
+    pub provisions: Bag,
 }
 
 /// Static rules shared by every world: items, recipes, buildings.

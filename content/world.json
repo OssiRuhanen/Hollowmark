@@ -126,5 +126,6 @@
   "start_creatures": [
     { "kind": "skeleton", "faction": "vel", "place": "necropolis" },
     { "kind": "skeleton", "faction": "vel", "place": "necropolis" }
-  ]
+  ],
+  "provisions": { "bread": 2, "water": 2 }
 }
