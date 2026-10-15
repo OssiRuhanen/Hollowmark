@@ -335,7 +335,14 @@ pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, 
             .map(|(_, d)| format!("build a {} (+{} plots; {})", d.name, d.plots, content.bag_text(&world.build_cost(at, d))))
             .collect();
         let grow = if walls.is_empty() { "a wall would enlarge it".to_string() } else { format!("{} to enlarge it", walls.join(" or ")) };
-        return Some(format!("no free building plot at {}; {grow}, or tear something down", place.name));
+        // Not "tear something down": Vel razed 13 of its own buildings over
+        // two sessions hunting for one plot. Point at room next door instead.
+        let room: Vec<String> = world.roads_from(at).iter()
+            .filter(|n| world.free_plots(n, content) > 0)
+            .map(|n| format!("{} ({} free)", world.places[n].name, world.free_plots(n, content)))
+            .collect();
+        let next = if room.is_empty() { String::new() } else { format!(", or build next door: {}", room.join(", ")) };
+        return Some(format!("no free building plot at {}; {grow}{next}", place.name));
     }
     None
 }
