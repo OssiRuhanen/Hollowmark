@@ -288,8 +288,20 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     }
     if !c.mind.today.is_empty() {
         let _ = writeln!(s, "\n== EARLIER TODAY ==");
-        let n = c.mind.today.len();
-        for line in c.mind.today.iter().skip(n.saturating_sub(12)) {
+        // The latest lines about you, and the six latest about others.
+        let mut keep = Vec::new();
+        let mut others = 0;
+        for line in c.mind.today.iter().rev() {
+            let mine = line.contains(&c.name);
+            if mine || others < 6 {
+                others += !mine as usize;
+                keep.push(line);
+            }
+            if keep.len() == 12 {
+                break;
+            }
+        }
+        for line in keep.iter().rev() {
             let _ = writeln!(s, "{line}");
         }
     }

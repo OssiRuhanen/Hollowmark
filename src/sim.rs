@@ -309,8 +309,10 @@ impl<'a> Sim<'a> {
                     || e.data.get("news_for").and_then(|f| f.as_str()) == Some(c.faction.as_str());
                 if saw {
                     c.mind.today.push_back(line.clone());
-                    while c.mind.today.len() > 60 {
-                        c.mind.today.pop_front();
+                    if c.mind.today.len() > 60 {
+                        // Busy towns flood the day with others' chatter; drop that before the character's own deeds.
+                        let i = c.mind.today.iter().position(|l| !l.contains(&c.name)).unwrap_or(0);
+                        c.mind.today.remove(i);
                     }
                 }
             }
