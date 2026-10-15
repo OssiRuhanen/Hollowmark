@@ -90,3 +90,16 @@ Night of 2026-10-14/15. Built from scratch following `docs/decisions.md`.
   deposit choices now repeat exactly what you carry; accept shows what the
   offer costs and warns when you lack it.
 - New content: grave mushrooms in the Necropolis crypts (new worlds only).
+
+### w1 session 7 (Days 12-13), w2 session 3 (Days 5-6), w3 session 1 (fresh)
+- w1: 197 decisions, 9% failed, 79% productive, 66% world-changing. Two
+  wheat farms (Ashford), wells at Vel and the Crossroads, a hearth for
+  Tobias's inn. Minion stock cap working (Vel fish settled at 30).
+- w2: 104 decisions, 3% failed, 80% productive; forge and storehouse.
+- w3 (with mushrooms and carry hints): 87 decisions, 1% failed, 76%
+  productive; palisade and ossuary on Day 2, no hunger.
+- Remaining failures are mostly "X is not here": both decided in the same
+  hour and the other left first. The retry covers it.
+- Notices older than three days no longer show on the board.
+- Open question for Ossi: in 13 days there were no raids or fights. Hostile
+  factions trade and help each other; the combat engine is unused.
