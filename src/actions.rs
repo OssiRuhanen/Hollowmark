@@ -1722,7 +1722,9 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         }
     };
     let watchers: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && o.id != from).map(|o| o.id.clone()).collect();
-    let risk = (0.1 + 0.15 * watchers.len() as f64 + if victim_awake { 0.35 } else { 0.0 }).min(0.9);
+    // Nobody awake, nobody to catch the thief: picking a catcher from no
+    // watchers crashed session 37.
+    let risk = if watchers.is_empty() && !victim_awake { 0.0 } else { (0.1 + 0.15 * watchers.len() as f64 + if victim_awake { 0.35 } else { 0.0 }).min(0.9) };
     let mut rng = rand::thread_rng();
     if rng.gen_bool(risk) {
         let catcher = if victim_awake && (watchers.is_empty() || rng.gen_bool(0.5)) { from.to_string() } else { watchers[rng.gen_range(0..watchers.len())].clone() };

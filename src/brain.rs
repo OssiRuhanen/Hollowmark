@@ -146,7 +146,7 @@ impl Brain for Scripted {
             Some("gather") => json!({"hours": 3}),
             Some("move") => {
                 let to: Vec<&String> = w.places.keys().filter(|p| **p != c.place && w.route(&c.place, p).is_some()).collect();
-                json!({"to": to[rng.gen_range(0..to.len())]})
+                json!({"to": to.get(rng.gen_range(0..to.len().max(1))).map(|s| s.as_str()).unwrap_or_default()})
             }
             _ => json!({}),
         };
