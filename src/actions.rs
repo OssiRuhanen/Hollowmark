@@ -1391,8 +1391,6 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if text.is_empty() {
                 return Err("describe what you try to invent".into());
             }
-            let id = world.new_id();
-            world.inventions.push(Invention { id, by: cid.into(), tick, text: text.clone() });
             log.push(tick, "invent", Some(&here), &[cid], format!("{me} tinkers with an idea: \"{text}\""));
             start(world, cid, action, "thinking up something new".into(), 2, why, Bag::new());
         }

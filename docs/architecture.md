@@ -71,7 +71,7 @@ validation.
 - `state.json` is the whole world: places (resources, buildings, sites,
   notices), factions (stockpile, treasury, goals), characters (needs,
   inventory, skills as practice hours, activity, mind, recent thoughts),
-  creatures, offers, contracts, inventions. Written atomically after each
+  creatures, offers, contracts. Written atomically after each
   tick.
 - `events.jsonl` is history: appended each tick, never read during play.
   The viewer and the health report read it.

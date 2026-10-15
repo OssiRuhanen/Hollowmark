@@ -20,7 +20,6 @@ pub struct World {
     pub creatures: Vec<Creature>,
     pub offers: Vec<Offer>,
     pub contracts: Vec<Contract>,
-    pub inventions: Vec<Invention>,
     pub species_needs: BTreeMap<String, bool>,
     #[serde(default)]
     pub news: Vec<News>,
@@ -358,14 +357,6 @@ pub struct Contract {
     pub created: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Invention {
-    pub id: u64,
-    pub by: String,
-    pub tick: u64,
-    pub text: String,
-}
-
 pub fn hour_of(tick: u64) -> u64 {
     tick % 24
 }
@@ -511,7 +502,6 @@ impl World {
             creatures,
             offers: vec![],
             contracts: vec![],
-            inventions: vec![],
             species_needs: def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect(),
             news: vec![],
             region_requests: vec![],
@@ -520,9 +510,12 @@ impl World {
         }
     }
 
-    /// Places and roads added to the world file after this world began
-    /// (a new region) join it unowned.
-    pub fn add_new_places(&mut self, def: &WorldDef, content: &crate::content::Content) {
+    /// Bring a running world up to the content files: places and roads added
+    /// to the world file join it unowned, and every rule copied into state
+    /// (resource rates and caps, species needs, minion kinds) is read afresh.
+    /// Only amounts (stock) are the world's own. Without this a changed farm
+    /// yield reached new farms only.
+    pub fn sync_rules(&mut self, def: &WorldDef, content: &crate::content::Content) {
         for (pid, p) in &def.places {
             if !self.places.contains_key(pid) {
                 let place = new_place(p, None, content, &mut || {
@@ -535,6 +528,39 @@ impl World {
         for r in &def.routes {
             if !self.routes.contains(r) {
                 self.routes.push(r.clone());
+            }
+        }
+        self.species_needs = def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect();
+        self.creature_kinds = def.creatures.clone();
+        // A region's resources follow the first world-file place that yields the same item.
+        let template = |item: &str| def.places.values().flat_map(|p| &p.resources).find(|r| r.item == item);
+        for (pid, place) in &mut self.places {
+            let levels: BTreeMap<u64, (String, u32)> = place.buildings.iter().map(|b| (b.id, (b.kind.clone(), b.level))).collect();
+            for r in &mut place.resources {
+                let rule = match r.building {
+                    Some(bid) => levels.get(&bid).and_then(|(kind, lvl)| {
+                        let mut d = content.buildings.get(kind)?.resource.clone()?;
+                        d.max *= *lvl as f32;
+                        d.regen_per_day *= *lvl as f32;
+                        Some(d)
+                    }),
+                    None => def.places.get(pid).and_then(|p| p.resources.iter().find(|x| x.item == r.def.item)).or_else(|| template(&r.def.item)).cloned(),
+                };
+                if let Some(d) = rule {
+                    r.def.max = d.max;
+                    r.def.regen_per_day = d.regen_per_day;
+                    r.def.hours_per_unit = d.hours_per_unit;
+                    r.def.skill = d.skill;
+                    r.def.stock = r.def.stock.min(d.max);
+                }
+            }
+            // A resource the world file has since given a place appears there.
+            if let Some(p) = def.places.get(pid) {
+                let new: Vec<ResourceDef> = p.resources.iter().filter(|d| !place.resources.iter().any(|r| r.building.is_none() && r.def.item == d.item)).cloned().collect();
+                for mut d in new {
+                    d.stock = d.max;
+                    place.resources.push(Resource { def: d, building: None });
+                }
             }
         }
     }
