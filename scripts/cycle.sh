@@ -38,7 +38,8 @@ while [ ! -e "$world/STOP" ]; do
     [ -s "$report" ] || printf '# Logos after session %s\n\nNo report written.\n' "$n" > "$report"
     done_note="Logos looked at session $n and left the world as it was."
     if [ "$(git rev-parse HEAD)" != "$before" ]; then
-      if scripts/gate.sh "$world" && git push -q origin HEAD:main; then
+      # main may have moved while Logos worked: rebase onto it once.
+      if git pull -q --rebase origin main && scripts/gate.sh "$world" && git push -q origin HEAD:main; then
         printf '\n**Live:** %s\n' "$(git log --oneline -1)" >> "$report"
         done_note="Logos changed the world: $(git log -1 --format=%s | sed 's/^Logos: //')"
       else
