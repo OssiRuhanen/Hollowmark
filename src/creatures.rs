@@ -24,6 +24,10 @@ const WILD_FLOOR: f32 = 10.0;
 const WILD_PER_PLACE: usize = 3;
 /// Chance an hour that a dangerous creature falls on someone at its place.
 const AMBUSH: f64 = 0.08;
+/// Chance a day that a beast moves into a place that has none. At 1.0 the
+/// quarry, lake, crossroads and barrow always held one and killing it bought
+/// a single night's peace (balance study, docs/research/balance.md).
+const LAIR: f64 = 0.3;
 /// Chance a day that a pack sets off for the nearest settlement.
 const PACK_RAID: f64 = 0.25;
 
@@ -148,10 +152,12 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         if world.creatures.iter().filter(|m| m.faction.is_none() && &m.place == pid).count() >= WILD_PER_PLACE {
             continue;
         }
-        // One dangerous creature a place at most, so gathering is not a brawl.
+        // One dangerous creature a place at most, so gathering is not a brawl,
+        // and a cleared lair stays quiet for a few days.
         let fierce = world.creatures.iter().any(|m| m.faction.is_none() && &m.place == pid && content.wild.get(&m.kind).is_some_and(|d| d.aggressive));
+        let lair = !fierce && rng.gen_bool(LAIR);
         let kind = &world.places[pid].kind;
-        let kinds: Vec<&String> = content.wild.iter().filter(|(_, d)| d.haunts.contains(kind) && !(fierce && d.aggressive)).map(|(k, _)| k).collect();
+        let kinds: Vec<&String> = content.wild.iter().filter(|(_, d)| d.haunts.contains(kind) && (lair || !d.aggressive)).map(|(k, _)| k).collect();
         if let Some(k) = kinds.choose(&mut rng) {
             let id = world.new_id();
             world.creatures.push(Creature { id, kind: (*k).clone(), faction: None, place: pid.clone(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None });
