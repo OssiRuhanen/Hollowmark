@@ -6,8 +6,12 @@ it went and make ONE change so the next session is more interesting.
 
 ## What this wake is for
 
-A buildable player proposal (below) comes first. Otherwise the wake number
-decides, so the valley grows instead of only being repaired:
+First, always: a game-breaking bug (a crash or panic, a session that stops
+early, a state that will not load, a verb that always fails, people dying of
+something they cannot escape). The game must keep running; fix that before
+anything else, a proposal included. Then a buildable player proposal (below).
+Otherwise the wake number decides, so the valley grows instead of only being
+repaired:
 - {N} divisible by 3, a **fix** wake: what characters keep failing at, a bug.
 - {N} one more than that, a **craft** wake: give the valley a new trade. A
   craft line (items, recipes, maybe a station) that someone here could take
@@ -22,8 +26,7 @@ decides, so the valley grows instead of only being repaired:
 - {N} two more, a **world** wake: be the game master. A new beast, place,
   resource, danger or opportunity, or an event that gives people something
   to react to, plot over or fight for.
-A wake whose kind has nothing worth doing may do another kind; a crash or a
-broken verb is always worth fixing first.
+A wake whose kind has nothing worth doing may do another kind.
 
 The current directory is a git worktree reset to origin/main. Read AGENTS.md
 first: its rules bind you.
