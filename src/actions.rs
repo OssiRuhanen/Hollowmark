@@ -603,11 +603,13 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "to, about",
         });
     }
+    let stockpile_here = world.factions.values().any(|f| f.home == c.place);
     if !others.is_empty() {
         out.push(Choice {
             label: "give items or coins to someone here (gifts, payments, repaying debts)".into(),
             template: json!({"verb":"give","to":"","items":{}}),
-            args: "to (character id, or a faction id here for its stockpile), items {item: n, \"coins\": n}",
+            // Away from home, Mordekai gave planks to "house_of_vel" 6 times in 8 (lab, Day 98).
+            args: if stockpile_here { "to (character id, or a faction id here for its stockpile), items {item: n, \"coins\": n}" } else { "to (character id), items {item: n, \"coins\": n}" },
         });
         out.push(Choice {
             label: "offer a trade to someone here (pay_later_hours > 0: you get yours now and owe your side later)".into(),
@@ -696,10 +698,9 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     // Once a day: in the first lab run Wren emptied a treasury in five straight hours.
     let stole_today = c.thoughts.iter().any(|t| t.tick >= world.tick - hour_of(world.tick) && t.action.starts_with("steal") && t.failed.is_none());
-    let stockpile_here = world.factions.values().any(|f| f.home == c.place);
     if !stole_today && (!others.is_empty() || stockpile_here) {
         out.push(Choice {
-            label: format!("steal up to {PILFER_ITEMS} items or {PILFER_COINS} coins from someone or a stockpile here (once a day; unseen, the victim just finds it gone; more people awake, likelier caught)"),
+            label: format!("steal up to {PILFER_ITEMS} items or {PILFER_COINS} coins here, once a day (if unseen, the victim just finds it gone; more people awake, likelier caught)"),
             template: json!({"verb":"steal","from":"","items":{}}),
             args: "from (character or faction id), items {item: n, \"coins\": n}",
         });
@@ -726,7 +727,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         .collect();
     dests.sort();
     if !dests.is_empty() {
-        let list: Vec<String> = dests.iter().map(|(h, p)| format!("{} [{p}] {h}h", world.place_name(p))).collect();
+        let list: Vec<String> = dests.iter().map(|(h, p)| format!("{} {h}h", world.place_name(p))).collect();
         out.push(Choice {
             label: format!("travel to {}", list.join(", ")),
             template: json!({"verb":"move","to":""}),
@@ -1149,8 +1150,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             char_take(world.characters.get_mut(cid).unwrap(), &o.want);
             char_give(world.characters.get_mut(&o.from).unwrap(), &o.want);
             world.offers.retain(|x| x.id != offer);
-            let debt = if o.pay_later_hours > 0 { format!(" {from_name} now owes {me} {} within {}h.", bag_text_coins(content, &o.give), o.pay_later_hours) } else { String::new() };
-            log.push(tick, "trade", Some(&here), &[cid, &o.from], format!("{me} accepts {from_name}'s offer #{offer}: {} for {}.{debt}", bag_text_coins(content, &o.give), bag_text_coins(content, &o.want)));
+            // "accepts offer #2142: 4 bread for 2 wheat" left Edda handing Petra the bread again (lab, Day 98).
+            let (give, want) = (bag_text_coins(content, &o.give), bag_text_coins(content, &o.want));
+            let done = if o.pay_later_hours > 0 { format!("{from_name} gets {want} now and owes {me} {give} within {}h", o.pay_later_hours) } else { format!("the trade is done: {me} got {give}, {from_name} got {want}") };
+            log.push(tick, "trade", Some(&here), &[cid, &o.from], format!("{me} accepts {from_name}'s offer #{offer}; {done}."));
             start(world, cid, action, "trading".into(), 1, why, Bag::new());
         }
         Action::Decline { offer } => {
