@@ -136,3 +136,13 @@ Night of 2026-10-14/15. Built from scratch following `docs/decisions.md`.
 - Grist built three palisades at the Necropolis in a row. Now only
   buildings that add capacity (housing, ossuary, storehouse) stack.
 - w3: Vel trades mushrooms for Ashford bread.
+
+### w1 session 11 (Days 20-21), w2 session 7 (Days 13-14), w3 session 5 (Days 9-10)
+- w1 267 decisions 2% failed 86%; w2 184 / 5% / 85%; w3 126 / 2% / 84%.
+- News works: Mordekai learned that Mira destroyed his skeleton. His
+  relation to her is now "cold hostility" (trust -4): he refuses her trade
+  and keeps his servants out of Ashford. Ysolde decided the same.
+- The Grey Wardens got two newcomers at the Crossroads (Nella Flint, a
+  wheelwright; Sabine Voss, a tally clerk) once Tobias's house had food.
+- Newcomer names and traits repeated (two Oswins, two stiff knees); the
+  prompt now asks for fresh names and traits.

@@ -380,7 +380,7 @@ pub fn newcomer_prompt(world: &World, content: &Content, fid: &str) -> String {
         let _ = write!(all, "{}, ", c.name);
     }
     format!(
-        "A newcomer arrives to settle at {} ({}) with {} ({} governance), drawn by free housing and food.\nBuildings there: {}.\nPeople already there:\n{}\nNames already used in the valley: {all}\n\nInvent ONE newcomer who would add something the settlement lacks.\nReply with JSON: {{\"name\": \"First Last\", \"persona\": \"one or two sentences: who they are and how they behave\", \"seed_goal\": \"one concrete ambition in this world\", \"species\": \"human\"}}",
+        "A newcomer arrives to settle at {} ({}) with {} ({} governance), drawn by free housing and food.\nBuildings there: {}.\nPeople already there:\n{}\nNames already used in the valley: {all}\n\nInvent ONE newcomer who would add something the settlement lacks. Give them a fresh name and traits unlike anyone already listed (no limps or stiff knees unless it truly matters).\nReply with JSON: {{\"name\": \"First Last\", \"persona\": \"one or two sentences: who they are and how they behave\", \"seed_goal\": \"one concrete ambition in this world\", \"species\": \"human\"}}",
         p.name, p.description, f.name, f.governance, buildings.join(", "), members.join("\n")
     )
 }
