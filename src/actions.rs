@@ -26,7 +26,8 @@ pub enum Action {
     Work { site: u64, #[serde(default = "two")] hours: u32 },
     Demolish { building: u64 },
     Talk { to: String, #[serde(default)] about: String },
-    Give { to: String, items: Bag },
+    // Models often put "coins" beside items instead of inside; normalize folds it in.
+    Give { to: String, items: Bag, #[serde(default)] coins: u32 },
     Offer { to: String, give: Bag, want: Bag, #[serde(default)] pay_later_hours: u32 },
     Accept { offer: u64 },
     Decline { offer: u64 },
@@ -504,7 +505,12 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Craft { recipe, times } => Action::Craft { recipe: norm(&recipe), times },
         Action::Build { building } => Action::Build { building: norm(&building) },
         Action::Talk { to, about } => Action::Talk { to: find_char(world, &to), about },
-        Action::Give { to, items } => Action::Give { to: find_char(world, &to), items: norm_bag(content, &items) },
+        Action::Give { to, mut items, coins } => {
+            if coins > 0 {
+                *items.entry(COINS.into()).or_default() += coins;
+            }
+            Action::Give { to: find_char(world, &to), items: norm_bag(content, &items), coins: 0 }
+        }
         Action::Offer { to, give, want, pay_later_hours } => Action::Offer { to: find_char(world, &to), give: norm_bag(content, &give), want: norm_bag(content, &want), pay_later_hours },
         Action::Deposit { items } => Action::Deposit { items: norm_bag(content, &items) },
         Action::Withdraw { items } => Action::Withdraw { items: norm_bag(content, &items) },
@@ -661,7 +667,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             start(world, cid, action, format!("talking with {}", world.char_name(&to)), 1, why, Bag::new());
         }
-        Action::Give { to, items } => {
+        Action::Give { to, items, .. } => {
             bag_parse_check(content, &items)?;
             // Giving to a settlement (any faction, at its home) fills its stockpile.
             let fid = world.factions.iter().find(|(k, f)| (**k == to || norm(&f.name) == to) && f.home == here).map(|(k, _)| k.clone());
@@ -1227,5 +1233,14 @@ mod tests {
         let free = w.free_plots("ashford", &c);
         w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 999, kind: "palisade".into(), faction: Some("ashford".into()), built_tick: 0, demolish_by: None });
         assert_eq!(w.free_plots("ashford", &c), free + 4);
+    }
+
+    // Bug seen in session 22: payments sent as {"to":..,"items":{},"coins":1} failed "no items given".
+    #[test]
+    fn give_takes_coins_beside_items() {
+        let (w, c) = world();
+        let a: Action = serde_json::from_str(r#"{"verb":"give","to":"brann","items":{},"coins":1}"#).unwrap();
+        let Action::Give { items, .. } = normalize(&w, &c, a) else { panic!() };
+        assert_eq!(items[COINS], 1);
     }
 }
