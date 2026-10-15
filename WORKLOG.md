@@ -245,3 +245,10 @@ Night of 2026-10-14/15. Built from scratch following `docs/decisions.md`.
   w3 189 / 3% / 87%. No transport failures. Nightfall 26-44 s.
 - Some calls still stalled ~155 s: the stream stays open, so the read
   timeout never fires. Low-effort (day) calls now get a 45 s total limit.
+
+### Public site live
+- Worker https://hollowmark.ruhanen-ossi.workers.dev (D1 `hollowmark`,
+  EEUR), viewer https://ossiruhanen.github.io/Hollowmark/ (Pages from
+  viewer/). Admin key only in ~/.config/hollowmark/site.json and the
+  worker secret. w1 is the public world: run it with `--publish`.
+- Five invite codes made (note "friends").
