@@ -103,3 +103,15 @@ Night of 2026-10-14/15. Built from scratch following `docs/decisions.md`.
 - Notices older than three days no longer show on the board.
 - Open question for Ossi: in 13 days there were no raids or fights. Hostile
   factions trade and help each other; the combat engine is unused.
+
+### w1 session 8 (Days 14-15), w2 session 4 (Days 7-8), w3 session 2 (Days 3-4)
+- w1: 214 decisions, 3% failed, 89% productive, 76% world-changing.
+  First conflict, emerged on its own: Mira (Grey Wardens, "hates the dead")
+  paid Brann in planks for a sword from his forge, then destroyed five Vel
+  skeletons digging Ashford's churchyard (Day 14, 17:00-21:00).
+  Tobias finished a well and a storehouse at the Crossroads.
+- Bug: Grist built four wells at the Necropolis in a row. Wells and farms
+  no longer stack at the same place (not offered, and refused).
+- w2: 120 decisions, 4% failed, 82% productive; a mill in Ashford, Ysolde
+  built a hearth at Mirelake.
+- w3: 104 decisions, 2% failed, 83% productive; oven, forge, two ossuaries.
