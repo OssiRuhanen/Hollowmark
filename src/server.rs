@@ -22,7 +22,8 @@ pub fn serve(world: &Path, viewer: &Path, port: u16) -> anyhow::Result<()> {
         let (path, query) = url.split_once('?').unwrap_or((&url, ""));
         let body: Option<(Vec<u8>, &str)> = match path {
             "/api/state" => std::fs::read(world.join("state.json")).ok().map(|b| (b, "application/json")),
-            "/api/events" => {
+            // /api/log: content blockers drop paths like /api/events as analytics.
+            "/api/log" | "/api/events" => {
                 // ?since=<line number>: events appended after that many lines.
                 let since: usize = query.strip_prefix("since=").and_then(|s| s.parse().ok()).unwrap_or(0);
                 let text = std::fs::read_to_string(world.join("events.jsonl")).unwrap_or_default();
@@ -75,7 +76,7 @@ pub fn export(world: &Path, viewer: &Path, out: &Path) -> anyhow::Result<()> {
     std::fs::copy(world.join("state.json"), out.join("api/state"))?;
     let text = std::fs::read_to_string(world.join("events.jsonl")).unwrap_or_default();
     let lines: Vec<&str> = text.lines().collect();
-    std::fs::write(out.join("api/events"), format!("{{\"from\":0,\"total\":{},\"events\":[{}]}}", lines.len(), lines.join(",")))?;
+    std::fs::write(out.join("api/log"), format!("{{\"from\":0,\"total\":{},\"events\":[{}]}}", lines.len(), lines.join(",")))?;
     std::fs::write(out.join("api/reports"), serde_json::to_vec(&reports(world))?)?;
     Ok(())
 }

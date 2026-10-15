@@ -2,7 +2,7 @@
 // people, a chronicle and settlements. No build step.
 
 const BASE = window.HOLLOWMARK_API || "";
-const API = { state: `${BASE}api/state`, events: `${BASE}api/events`, reports: `${BASE}api/reports`, groups: `${BASE}api/groups` };
+const API = { state: `${BASE}api/state`, events: `${BASE}api/log`, reports: `${BASE}api/reports`, groups: `${BASE}api/groups` };
 const FACTION_COLORS = ["#d9a441", "#9b7fd6", "#5b9bd5", "#7fae5b", "#c9573f", "#d27fb0"];
 const PLACE_ICONS = { village: "🏘️", fields: "🌾", forest: "🌲", quarry: "⛏️", lake: "🌊", crossroads: "✦", barrow: "⚱️", necropolis: "💀" };
 const EVENT_ICONS = {

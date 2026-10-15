@@ -149,7 +149,8 @@ export default {
       if (path.startsWith("/admin/")) return await admin(env, req, path);
       if (req.method === "GET" && path === "/api/state") return raw((await blob(env, "state")) ?? "null", 10);
       if (req.method === "GET" && path === "/api/reports") return raw((await blob(env, "reports")) ?? "[]", 60);
-      if (req.method === "GET" && path === "/api/events") {
+      // /api/log: content blockers drop paths like /api/events as analytics.
+      if (req.method === "GET" && (path === "/api/log" || path === "/api/events")) {
         return raw(await events(env, Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0)), 5);
       }
       if (req.method === "POST" && path === "/api/groups") return await submit(env, req);
