@@ -42,3 +42,12 @@ Night of 2026-10-14/15. Built from scratch following `docs/decisions.md`.
   the view is accurate; Old Barrow ran out of bones - added Ashford's
   churchyard as a contested bone source; hungry people at home now eat from
   the stockpile.
+
+### World w1, session 3 (Days 4-5, 48 ticks)
+- 141 decisions, 9% failed, 81% productive; gather 43, craft 18, give 14, talk 19.
+- Aldric built a well at Ashford; Mordekai raised 2 skeletons (Vel has 5 minions).
+- Problems: Lord Mordekai reached hunger 100 (Vel has no food chain; 51 stone
+  in the stockpile but no bread); failures "you don't have..." x5 and
+  "X is not here" x3; Ysolde wandered to Ashford carrying bones.
+- Note: the session ended at 01:07 but the overnight waiter hung (its pgrep
+  matched its own command line), so no work happened 01:07-08:07.
