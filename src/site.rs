@@ -5,7 +5,7 @@
 //! Config: ~/.config/hollowmark/site.json {"url": "https://...", "key": "<ADMIN_KEY>"}.
 
 use crate::events::Log;
-use crate::state::{GroupDef, World};
+use crate::state::{GroupDef, Whisper, World};
 use rand::Rng;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -102,6 +102,28 @@ impl Site {
             });
         }
         Ok(out)
+    }
+
+    /// Take the whispers and proposals players sent: a whisper reaches its
+    /// character, a proposal waits in the log for Logos.
+    pub fn messages(&self, world: &mut World, log: &mut Log) -> anyhow::Result<()> {
+        let msgs: Vec<Value> = self.req("POST", "/admin/messages/take").call()?.into_json()?;
+        let tick = world.tick;
+        for m in msgs {
+            let text: String = m["text"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(400).collect();
+            let to = m["to"].as_str().unwrap_or("");
+            match m["kind"].as_str() {
+                Some("whisper") => {
+                    if let Some(c) = world.characters.get_mut(to) {
+                        c.whisper = Some(Whisper { tick, text: text.clone() });
+                        log.push(tick, "whisper", Some(&c.place), &[to], format!("A whisper reaches {}: \"{text}\"", c.name));
+                    }
+                }
+                Some("proposal") => log.push(tick, "proposal", None, &[], format!("{} propose: {text}", m["group"].as_str().unwrap_or("A player"))),
+                _ => {}
+            }
+        }
+        Ok(())
     }
 
     pub fn new_codes(&self, n: usize, note: Option<&str>) -> anyhow::Result<Vec<String>> {

@@ -151,10 +151,23 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
     s
 }
 
+/// What reaches a character from beyond: their player's whisper, the news.
+fn heard(world: &World, c: &Character) -> String {
+    let mut s = String::new();
+    if let Some(w) = c.whisper.as_ref().filter(|w| world.tick < w.tick + 24) {
+        let _ = writeln!(s, "A whisper you cannot place, from somewhere beyond yourself (heed it or not, as you would): \"{}\"", w.text);
+    }
+    for n in world.news.iter().filter(|n| world.tick < n.tick + 24 && n.place.as_ref().is_none_or(|p| world.route(&c.place, p).is_some())) {
+        let _ = writeln!(s, "News: {}", n.text);
+    }
+    s
+}
+
 fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let p = &world.places[&c.place];
     let mut s = String::new();
     let _ = writeln!(s, "{} - {}", p.name, p.description);
+    s.push_str(&heard(world, c));
     let b: Vec<String> = p
         .buildings
         .iter()
@@ -335,6 +348,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let _ = writeln!(s, "Your original ambition: {}", c.seed_goal);
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c));
     let _ = writeln!(s, "You are at {}.", world.place_name(&c.place));
+    s.push_str(&heard(world, c));
     let _ = writeln!(s, "\n== TODAY ==");
     if c.mind.today.is_empty() {
         let _ = writeln!(s, "(nothing of note)");

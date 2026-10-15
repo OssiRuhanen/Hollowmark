@@ -1,7 +1,8 @@
 // Hollowmark mailbox and public mirror.
 //
 // Public: the viewer reads the world (state, events, reports) and friends
-// submit a group with an invite code. Admin (Bearer ADMIN_KEY): the world
+// submit a group with an invite code; with the same code they whisper to
+// their own characters and propose world events. Admin (Bearer ADMIN_KEY): the world
 // host pushes the world and pulls pending groups. The engine is the only
 // authority over the world; this worker just holds copies and a queue.
 
@@ -89,6 +90,36 @@ async function submit(env, req) {
   return json({ status: "pending" });
 }
 
+// A whisper reaches only the code's own characters; a proposal is open to any
+// player. The engine takes both in while it plays.
+async function message(env, req) {
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "send JSON" }, 400);
+  }
+  const code = String(body.code || "").trim().toLowerCase();
+  const g = await env.DB.prepare("SELECT ids FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first();
+  if (!g) return json({ error: "this code has no group in the world" }, 403);
+  const text = String(body.text || "").trim();
+  const kind = body.kind;
+  if (kind === "whisper") {
+    if (!text || text.length > 200) return json({ error: "a whisper is 1-200 characters" }, 400);
+    if (!JSON.parse(g.ids || "[]").includes(body.to)) return json({ error: "you can whisper only to your own characters" }, 403);
+    const recent = await env.DB.prepare("SELECT 1 FROM messages WHERE kind = 'whisper' AND target = ? AND created > ?").bind(body.to, now() - 3600).first();
+    if (recent) return json({ error: "one whisper an hour per character" }, 429);
+  } else if (kind === "proposal") {
+    if (!text || text.length > 400) return json({ error: "a proposal is 1-400 characters" }, 400);
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE kind = 'proposal' AND code = ? AND created > ?").bind(code, now() - 86400).first();
+    if (n.n >= 3) return json({ error: "three proposals a day per group" }, 429);
+  } else return json({ error: "kind is whisper or proposal" }, 400);
+  await env.DB.prepare("INSERT INTO messages (kind, code, target, text, created) VALUES (?, ?, ?, ?, ?)")
+    .bind(kind, code, kind === "whisper" ? body.to : null, text, now())
+    .run();
+  return json({ ok: true });
+}
+
 async function admin(env, req, path) {
   if (!sameKey(req.headers.get("Authorization") || "", `Bearer ${env.ADMIN_KEY}`)) return json({ error: "forbidden" }, 403);
   const m = req.method;
@@ -127,6 +158,14 @@ async function admin(env, req, path) {
       .run();
     return json({ ok: true });
   }
+  // New whispers and proposals, each handed out once.
+  if (m === "POST" && path === "/admin/messages/take") {
+    const { results } = await env.DB.prepare(
+      "SELECT m.id, m.kind, m.target, m.text, g.body FROM messages m LEFT JOIN groups g ON g.code = m.code WHERE m.taken = 0 ORDER BY m.id",
+    ).all();
+    if (results.length) await env.DB.prepare(`UPDATE messages SET taken = 1 WHERE id IN (${results.map((r) => r.id).join(",")})`).run();
+    return json(results.map((r) => ({ kind: r.kind, to: r.target, text: r.text, group: r.body ? JSON.parse(r.body).name : "" })));
+  }
   if (m === "POST" && path === "/admin/codes") {
     const { codes } = await req.json();
     const ins = env.DB.prepare("INSERT OR IGNORE INTO codes (code, note, created) VALUES (?, ?, ?)");
@@ -154,6 +193,7 @@ export default {
         return raw(await events(env, Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0)), 5);
       }
       if (req.method === "POST" && path === "/api/groups") return await submit(env, req);
+      if (req.method === "POST" && path === "/api/messages") return await message(env, req);
       if (req.method === "GET" && path.startsWith("/api/groups/")) {
         const code = decodeURIComponent(path.slice("/api/groups/".length)).trim().toLowerCase();
         const r = await env.DB.prepare("SELECT body, status, reason, ids FROM groups WHERE code = ?").bind(code).first();

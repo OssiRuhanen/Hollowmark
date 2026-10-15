@@ -6,3 +6,8 @@ CREATE TABLE IF NOT EXISTS groups (
   code TEXT PRIMARY KEY, body TEXT NOT NULL, status TEXT NOT NULL,
   reason TEXT, ids TEXT, submitted INTEGER NOT NULL, updated INTEGER NOT NULL
 );
+-- Whispers to a player's own characters and world event proposals, by invite code.
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, code TEXT NOT NULL,
+  target TEXT, text TEXT NOT NULL, created INTEGER NOT NULL, taken INTEGER NOT NULL DEFAULT 0
+);

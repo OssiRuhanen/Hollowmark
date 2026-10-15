@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hollowmark</title>
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <header>
@@ -17,7 +17,7 @@
     <button data-tab="realms">Settlements</button>
     <button data-tab="reports">Reports</button>
     <button data-tab="logos">Logos</button>
-    <button data-tab="join" id="join-button" hidden>Join</button>
+    <button data-tab="join" id="join-button" hidden>Players</button>
   </nav>
   <div id="logos-light" class="logos-light" title="Logos is reviewing the last session and may change the game" hidden>● Logos coding</div>
   <div id="live" class="live" title="Refreshes every few seconds">● live</div>
@@ -60,7 +60,10 @@
   <section id="tab-logos" class="tab">
     <div class="cols">
       <div><h3>What Logos changed</h3><div id="logos" class="reports"></div></div>
-      <div><h3>Ideas from the valley</h3><ul id="ideas" class="plain"></ul></div>
+      <div>
+        <h3>Proposals from players</h3><ul id="proposals" class="plain"></ul>
+        <h3>Ideas from the valley</h3><ul id="ideas" class="plain"></ul>
+      </div>
     </div>
   </section>
 
@@ -80,6 +83,23 @@
       <button type="submit">Send group</button>
       <div id="join-result" class="muted"></div>
     </form>
+    <form id="whisper-form" class="join">
+      <h3>Whisper to your character</h3>
+      <p class="muted">Your character hears it for a day as a voice from somewhere beyond, and heeds it or not as they would. One whisper an hour per character. Everything here is public.</p>
+      <label>Invite code <input name="code" required maxlength="40" autocomplete="off"></label>
+      <label>Character <select name="to" required><option value="">(enter your code first)</option></select></label>
+      <label>Whisper <textarea name="text" required maxlength="200" rows="2"></textarea></label>
+      <button type="submit">Whisper</button>
+      <div id="whisper-result" class="muted"></div>
+    </form>
+    <form id="propose-form" class="join">
+      <h3>Propose a world event</h3>
+      <p class="muted">A storm, a plague, a caravan, a find... Logos reads proposals after each session and may make one happen, kind or cruel. Three a day per group.</p>
+      <label>Invite code <input name="code" required maxlength="40" autocomplete="off"></label>
+      <label>What happens <textarea name="text" required maxlength="400" rows="3"></textarea></label>
+      <button type="submit">Propose</button>
+      <div id="propose-result" class="muted"></div>
+    </form>
     <form id="join-check" class="join">
       <h3>Check a group</h3>
       <label>Invite code <input name="code" required maxlength="40" autocomplete="off"></label>
@@ -88,7 +108,7 @@
     </form>
   </section>
 </main>
-<script src="config.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="config.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

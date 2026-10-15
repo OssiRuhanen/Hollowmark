@@ -73,6 +73,11 @@ impl<'a> Sim<'a> {
         }
         for _ in 0..ticks {
             let t0 = std::time::Instant::now();
+            if let Some(site) = self.site.as_ref() {
+                if let Err(e) = site.messages(&mut self.world, &mut self.log) {
+                    eprintln!("messages failed: {e}");
+                }
+            }
             self.step()?;
             eprintln!("[{}] tick done in {:.1}s", clock(self.world.tick), t0.elapsed().as_secs_f32());
             if let Some(site) = self.site.as_mut() {

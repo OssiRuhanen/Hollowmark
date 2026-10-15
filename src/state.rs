@@ -22,6 +22,8 @@ pub struct World {
     pub contracts: Vec<Contract>,
     pub inventions: Vec<Invention>,
     pub species_needs: BTreeMap<String, bool>,
+    #[serde(default)]
+    pub news: Vec<News>,
     pub creature_kinds: BTreeMap<String, crate::content::CreatureDef>,
 }
 
@@ -192,6 +194,24 @@ pub struct Character {
     pub mind: Mind,
     /// Every decision's reasoning, newest last (trimmed).
     pub thoughts: VecDeque<Thought>,
+    /// The player's last whisper; heard for a day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whisper: Option<Whisper>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Whisper {
+    pub tick: u64,
+    pub text: String,
+}
+
+/// A world event's news: heard for a day by everyone who can reach the place.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct News {
+    pub tick: u64,
+    #[serde(default)]
+    pub place: Option<String>,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -368,6 +388,7 @@ impl World {
                         last_failure: None,
                         mind,
                         thoughts: VecDeque::new(),
+                        whisper: None,
                     },
                 )
             })
@@ -401,6 +422,7 @@ impl World {
             contracts: vec![],
             inventions: vec![],
             species_needs: def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect(),
+            news: vec![],
             creature_kinds: def.creatures.clone(),
         }
     }
@@ -745,6 +767,7 @@ impl World {
                     last_failure: None,
                     mind: Mind { goals: vec![Goal { text: text(&nc.seed_goal, 300), targets: vec![] }], ..Default::default() },
                     thoughts: VecDeque::new(),
+                    whisper: None,
                 },
             );
             ids.push(id);

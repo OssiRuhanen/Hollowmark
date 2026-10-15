@@ -8,6 +8,7 @@ use crate::state::*;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 fn one() -> u32 {
     1
@@ -1021,6 +1022,89 @@ fn attack(world: &mut World, content: &Content, cid: &str, target: &str, log: &m
             t.mind.relations.entry(cid.to_string()).or_default().trust -= 3;
         }
     }
+    Ok(())
+}
+
+/// A happening the game master (Logos) sets off between sessions, often from
+/// a player's proposal: news heard nearby for a day, plus optional effects.
+#[derive(Deserialize)]
+pub struct WorldEvent {
+    pub text: String,
+    #[serde(default)]
+    pub place: Option<String>,
+    /// Change a resource's stock at the place.
+    #[serde(default)]
+    pub resource: Option<ResourceChange>,
+    /// Add to or take from a faction's stockpile (coins: its treasury).
+    #[serde(default)]
+    pub stockpile: Option<StockpileChange>,
+    /// Health everyone at the place loses (a sickness, an attack); at most 40.
+    #[serde(default)]
+    pub harm: f32,
+}
+
+#[derive(Deserialize)]
+pub struct ResourceChange {
+    pub item: String,
+    pub delta: f32,
+}
+
+#[derive(Deserialize)]
+pub struct StockpileChange {
+    pub faction: String,
+    pub items: BTreeMap<String, i64>,
+}
+
+pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &mut Log) -> Result<(), String> {
+    let text = ev.text.trim();
+    if text.is_empty() {
+        return Err("the event needs a text".into());
+    }
+    let place = match &ev.place {
+        Some(p) if !world.places.contains_key(p) => return Err(format!("unknown place {p}")),
+        p => p.clone(),
+    };
+    let needs_place = || place.clone().ok_or_else(|| "this effect needs a place".to_string());
+    if let Some(r) = &ev.resource {
+        let p = needs_place()?;
+        if !world.places[&p].resources.iter().any(|x| x.def.item == r.item) {
+            return Err(format!("no {} at {p}", r.item));
+        }
+    }
+    if let Some(sc) = &ev.stockpile {
+        if !world.factions.contains_key(&sc.faction) {
+            return Err(format!("unknown faction {}", sc.faction));
+        }
+        if let Some(k) = sc.items.keys().find(|k| *k != COINS && !content.items.contains_key(*k)) {
+            return Err(format!("unknown item {k}"));
+        }
+    }
+    if ev.harm > 0.0 {
+        needs_place()?;
+    }
+    let tick = world.tick;
+    if let Some(r) = &ev.resource {
+        let res = world.places.get_mut(place.as_ref().unwrap()).unwrap().resources.iter_mut().find(|x| x.def.item == r.item).unwrap();
+        res.def.stock = (res.def.stock + r.delta).max(0.0);
+    }
+    if let Some(sc) = &ev.stockpile {
+        let f = world.factions.get_mut(&sc.faction).unwrap();
+        for (k, v) in &sc.items {
+            let held = if k == COINS { &mut f.treasury } else { f.stockpile.entry(k.clone()).or_default() };
+            *held = (*held as i64 + v).max(0) as u32;
+        }
+        f.stockpile.retain(|_, v| *v > 0);
+    }
+    log.push(tick, "world_event", place.as_deref(), &[], text.to_string());
+    if ev.harm > 0.0 {
+        let p = place.as_ref().unwrap();
+        let here: Vec<String> = world.characters.values().filter(|c| c.alive && &c.place == p).map(|c| c.id.clone()).collect();
+        for id in here {
+            hurt(world, content, &id, ev.harm.min(40.0), "hard times", log);
+        }
+    }
+    world.news.push(News { tick, place, text: text.to_string() });
+    world.news.retain(|n| tick < n.tick + 24);
     Ok(())
 }
 

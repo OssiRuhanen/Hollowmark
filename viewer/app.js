@@ -9,7 +9,7 @@ const EVENT_ICONS = {
   say: "💬", arrive: "👣", depart: "🚶", gathered: "🧺", crafted: "🔨", build_start: "📐", work: "🪚", built: "🏛️",
   trade: "🤝", offer: "📜", decline: "✋", give: "🎁", notice: "📌", raid: "⚔️", combat: "🗡️", death: "☠️",
   raised: "🦴", command: "📯", invent: "💡", failed: "✗", debt_paid: "🪙", debt_broken: "💔", deposit: "📦",
-  withdraw: "📤", night: "🌙", dawn: "🌅", logos_wake: "⚙️", logos: "⚙️", explore: "🧭", discovered: "🗺️",
+  withdraw: "📤", night: "🌙", dawn: "🌅", logos_wake: "⚙️", logos: "⚙️", explore: "🧭", discovered: "🗺️", whisper: "🤫", proposal: "📨", world_event: "⚡", leave: "🧳", arrival: "🎒",
 };
 
 let state = null;
@@ -332,6 +332,8 @@ async function loadReports() {
 }
 
 function drawIdeas() {
+  const props = events.filter((e) => e.kind === "proposal").slice(-30).reverse();
+  $("#proposals").innerHTML = props.map((e) => `<li><span class="muted">${clock(e.tick)}</span> ${esc(e.text)}</li>`).join("") || "<li class='muted'>No proposals yet. Players propose under Players.</li>";
   const ideas = events.filter((e) => e.kind === "invent").slice(-40).reverse();
   $("#ideas").innerHTML = ideas.map((e) => `<li><span class="muted">${clock(e.tick)}</span> ${esc(e.text)}</li>`).join("") || "<li class='muted'>No ideas yet.</li>";
 }
@@ -405,4 +407,42 @@ $("#join-check").addEventListener("submit", async (ev) => {
   } catch {
     $("#check-result").textContent = "Could not reach the mailbox.";
   }
+});
+
+// ---------- whispers and proposals (public mirror only) ----------
+async function sendMessage(body, out) {
+  $(out).textContent = "Sending...";
+  try {
+    const r = await fetch(`${BASE}api/messages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const v = await r.json();
+    $(out).textContent = r.ok ? "Sent. It reaches the valley within a minute while the world plays." : `Not sent: ${v.error}`;
+    return r.ok;
+  } catch {
+    $(out).textContent = "Could not reach the mailbox.";
+  }
+}
+
+// The code tells which characters are yours.
+$("#whisper-form input[name=code]").addEventListener("change", async (ev) => {
+  const sel = $("#whisper-form select[name=to]");
+  try {
+    const v = await fetch(`${API.groups}/${encodeURIComponent(ev.target.value.trim())}`).then((r) => r.json());
+    const ids = v.status === "accepted" ? v.ids || [] : [];
+    sel.innerHTML = ids.map((id) => `<option value="${esc(id)}">${esc(state?.characters[id]?.name || id)}</option>`).join("") ||
+      `<option value="">(this code has no characters in the valley)</option>`;
+  } catch {
+    sel.innerHTML = `<option value="">(could not check the code)</option>`;
+  }
+});
+
+$("#whisper-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  if (await sendMessage({ kind: "whisper", code: f.elements.code.value.trim(), to: f.elements.to.value, text: f.elements.text.value }, "#whisper-result")) f.elements.text.value = "";
+});
+
+$("#propose-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  if (await sendMessage({ kind: "proposal", code: f.elements.code.value.trim(), text: f.elements.text.value }, "#propose-result")) f.elements.text.value = "";
 });

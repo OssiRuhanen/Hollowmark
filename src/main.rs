@@ -71,6 +71,8 @@ enum Cmd {
     },
     /// Sign in to the Codex API once (device code) so hollowmark has its own token.
     Login,
+    /// Set off a world event between sessions (JSON: text, place, resource, stockpile, harm).
+    Event { world: PathBuf, event: String },
     /// Add a group of 1-3 new characters (JSON, see docs/groups.md).
     Join { world: PathBuf, group: PathBuf },
     /// Copy a world to try something without touching the original.
@@ -192,6 +194,15 @@ fn main() -> anyhow::Result<()> {
                     Err(e) => println!("- error: {e}"),
                 }
             }
+        }
+        Cmd::Event { world, event } => {
+            let mut w = state::World::load(&world)?;
+            let ev: actions::WorldEvent = serde_json::from_str(&event)?;
+            let mut log = events::Log::default();
+            actions::world_event(&mut w, &content, &ev, &mut log).map_err(|e| anyhow::anyhow!(e))?;
+            log.flush(&world)?;
+            w.save(&world)?;
+            println!("{}", ev.text);
         }
         Cmd::Join { world, group } => {
             let mut w = state::World::load(&world)?;
