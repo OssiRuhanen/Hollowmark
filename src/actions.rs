@@ -568,9 +568,17 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
                 });
             }
         }
-        if place.buildings.iter().any(|b| b.faction.as_deref() == Some(&c.faction) && b.level < MAX_LEVEL) {
+        // Session 42: twelve upgrades of houses and hearths the council never
+        // approved failed; offer only the ones the plan allows.
+        let plan = world.factions.get(&c.faction).map(|f| &f.plan).filter(|p| !p.is_empty());
+        let ups: Vec<String> = place.buildings.iter()
+            .filter(|b| b.faction.as_deref() == Some(&c.faction) && b.level < MAX_LEVEL)
+            .filter(|b| plan.is_none_or(|p| p.iter().any(|x| x.upgrade == Some(b.id))))
+            .map(|b| format!("{} #{}", content.buildings[&b.kind].name, b.id))
+            .collect();
+        if !ups.is_empty() {
             out.push(Choice {
-                label: format!("upgrade one of your buildings here (no new plot; level n gives n times as much, up to {MAX_LEVEL}; cost and work times its level)"),
+                label: format!("upgrade one of your buildings here: {} (no new plot; level n gives n times as much, up to {MAX_LEVEL}; cost and work times its level)", ups.join(", ")),
                 template: json!({"verb":"upgrade","building":0}),
                 args: "building #id",
             });
