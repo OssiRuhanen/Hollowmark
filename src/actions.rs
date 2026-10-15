@@ -45,6 +45,8 @@ pub enum Action {
     Rest { #[serde(default = "one")] hours: u32 },
     Invent { text: String },
     Explore,
+    /// Take what lies on the ground here (all of it when items is empty).
+    Pickup { #[serde(default)] items: Bag },
     /// A motion for the council's evening vote (see state::Motion).
     Propose { motion: String, #[serde(default)] building: u64, #[serde(default)] to: String, #[serde(default)] coins: u32, #[serde(default)] faction: String, #[serde(default)] why: String },
 }
@@ -642,6 +644,14 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
                 });
             }
         }
+    }
+    if !place.ground.is_empty() {
+        // Dead characters' belongings lay on the ground for good: nothing could lift them (balance study).
+        out.push(Choice {
+            label: format!("pick up what lies on the ground here ({})", bag_text_coins(content, &place.ground)),
+            template: json!({"verb":"pickup","items":{}}),
+            args: "items {item: n} (optional; everything if left empty)",
+        });
     }
     if !posted_today(world, cid) {
         out.push(Choice {
@@ -1316,6 +1326,23 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             world.factions.get_mut(&fid).unwrap().proposals.push(Proposal { id, by: cid.into(), motion, why: reason, tick });
             log.push_data(tick, "council", Some(&here), &[cid], text, json!({"news_for": fid}));
             start(world, cid, action, "putting a motion to the council".into(), 1, why, Bag::new());
+        }
+        Action::Pickup { items } => {
+            let ground = &mut world.places.get_mut(&here).unwrap().ground;
+            let want = if items.is_empty() { ground.clone() } else { norm_bag(content, &items) };
+            let mut got = Bag::new();
+            for (k, v) in &want {
+                let n = ground.get(k).copied().unwrap_or(0).min(*v);
+                bag_take(ground, k, n);
+                bag_add(&mut got, k, n);
+            }
+            got.retain(|_, v| *v > 0);
+            if got.is_empty() {
+                return Err("nothing of that lies on the ground here".into());
+            }
+            char_give(world.characters.get_mut(cid).unwrap(), &got);
+            log.push(tick, "gathered", Some(&here), &[cid], format!("{me} picks up {} from the ground.", bag_text_coins(content, &got)));
+            start(world, cid, action, "picking things up".into(), 1, why, Bag::new());
         }
         Action::Explore => {
             let unknown: Vec<String> = world.roads_from(&here).into_iter().filter(|p| world.places[p].hidden).collect();

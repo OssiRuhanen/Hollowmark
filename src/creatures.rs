@@ -30,6 +30,8 @@ const AMBUSH: f64 = 0.08;
 const LAIR: f64 = 0.3;
 /// Chance a day that a pack sets off for the nearest settlement.
 const PACK_RAID: f64 = 0.25;
+/// Hour a pack sets off for a settlement.
+const DUSK: u64 = 17;
 
 /// The characters of a faction at a place and not on the road: they fight
 /// a beast together.
@@ -50,11 +52,13 @@ pub fn odds(ours: i32, theirs: i32) -> &'static str {
     }
 }
 
-fn maul(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str, log: &mut Log) {
+/// Wound someone, never below WILD_FLOOR; false when there was nothing left to take.
+fn maul(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str, log: &mut Log) -> bool {
     let dmg = dmg.min((world.characters[cid].health - WILD_FLOOR).max(0.0));
     if dmg > 0.0 {
         actions::hurt(world, content, cid, dmg, by, log);
     }
+    dmg > 0.0
 }
 
 /// `cid` and their band fight wild creature `mid`, hunting it or set upon by it.
@@ -83,8 +87,11 @@ pub fn fight_wild(world: &mut World, content: &Content, mid: u64, cid: &str, amb
             format!("{me}{with} kills a {} at {here} and takes {loot}.", def.name)
         }
     } else if def.aggressive || def.strength >= 8 {
-        maul(world, content, cid, def.strength as f32 + 4.0, &format!("a {}", def.name), log);
-        format!("A {} wounds {me}{with} at {here}.", def.name)
+        if maul(world, content, cid, def.strength as f32 + 4.0, &format!("a {}", def.name), log) {
+            format!("A {} wounds {me}{with} at {here}.", def.name)
+        } else {
+            format!("A {} gets the better of {me}{with} at {here}, but {me}, already battered, gets away.", def.name)
+        }
     } else {
         format!("{me}{with} hunts a {} at {here}, but it gets away.", def.name)
     };
@@ -174,11 +181,14 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         .collect();
     let Some((lair, home, fid, hours)) = lairs.choose(&mut rng).cloned() else { return };
     let tick = world.tick;
+    // They set off at dusk and arrive when people are home and awake; at
+    // midnight arrival everyone slept through the warning (balance study).
+    let at = tick + DUSK + hours.max(1);
     for m in world.creatures.iter_mut().filter(|m| dangerous(m) && m.place == lair) {
-        m.busy_until = tick + hours.max(1);
+        m.busy_until = at;
         m.heading = Some(home.clone());
     }
-    log.push_data(tick, "beasts", Some(&lair), &[], format!("Beasts leave {} and head for {}: they will be there in about {hours} hours.", world.place_name(&lair), world.place_name(&home)), serde_json::json!({"news_for": fid}));
+    log.push_data(tick, "beasts", Some(&lair), &[], format!("Beasts stir at {}: tonight around {}:00 they will come for {}.", world.place_name(&lair), hour_of(at), world.place_name(&home)), serde_json::json!({"news_for": fid}));
 }
 
 pub fn step(world: &mut World, content: &Content, log: &mut Log) {

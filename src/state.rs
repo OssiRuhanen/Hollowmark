@@ -796,7 +796,8 @@ impl World {
     pub fn build_cost(&self, place: &str, def: &crate::content::BuildingDef) -> Bag {
         let mult = 1.0 + COST_GROWTH * self.places[place].buildings.len() as f32;
         // Rounded, not ceiled: 10% more must not turn one tool into two (session 33).
-        def.cost.iter().map(|(k, v)| (k.clone(), ((*v as f32 * mult).round() as u32).max(1))).collect()
+        // Small counts (a tool, two ingots) do not grow: 1 tool became 3 at 19 buildings.
+        def.cost.iter().map(|(k, v)| (k.clone(), if *v <= 2 { *v } else { (*v as f32 * mult).round() as u32 })).collect()
     }
 
     /// An upgrade takes no plot, so a crowded place does not make it dearer:
