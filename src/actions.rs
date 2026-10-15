@@ -328,7 +328,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     if place.buildings.iter().any(|b| b.faction.as_deref() == Some(&c.faction)) {
         let label = match world.factions.get(&c.faction).map(|f| f.governance.as_str()) {
-            Some("despot") if c.leader => Some("tear down one of your faction's buildings here (half its cost comes back; frees its plot), or abandon an unfinished foundation by its #id"),
+            Some("despot") if c.leader => Some("tear down one of your faction's buildings here (half its cost comes back; frees its plot, but a wall takes its plots with it), or abandon an unfinished foundation by its #id"),
             Some("despot") => None,
             _ => Some("propose or agree to tearing down one of your faction's buildings here (it comes down when a second member agrees; half its cost comes back), or abandon a foundation you laid by its #id"),
         };
@@ -486,7 +486,10 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
     if let (Some(obj), Some(a)) = (v.as_object_mut(), args.as_object()) {
         for (k, val) in a {
             if k != "verb" && !val.is_null() {
-                obj.insert(k.clone(), val.clone());
+                // Ids and counts sent as "1653" or "#1653" (seen in session 29) are numbers.
+                let num = val.as_str().and_then(|s| s.trim().trim_start_matches('#').parse::<u64>().ok());
+                let numeric = matches!(k.as_str(), "site" | "building" | "offer" | "hours" | "times" | "count" | "coins" | "pay_later_hours");
+                obj.insert(k.clone(), num.filter(|_| numeric).map_or_else(|| val.clone(), Value::from));
             }
         }
     }
@@ -1528,6 +1531,14 @@ mod tests {
         let a: Action = serde_json::from_str(r#"{"verb":"give","to":"brann","items":{},"coins":1}"#).unwrap();
         let Action::Give { items, .. } = normalize(&w, &c, a) else { panic!() };
         assert_eq!(items[COINS], 1);
+    }
+
+    // Bug seen in session 29: Mordekai's {"building": "#1056"} could not be understood.
+    #[test]
+    fn ids_sent_as_strings_are_numbers() {
+        let ch = Choice { label: String::new(), template: json!({"verb":"demolish","building":0}), args: "" };
+        let Ok(Action::Demolish { building }) = resolve(&ch, &json!({"building":"#1056"})) else { panic!() };
+        assert_eq!(building, 1056);
     }
 
     // Bug found in review: "vel" (the faction) resolved to Lord Mordekai Vel.
