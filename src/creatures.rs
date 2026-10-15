@@ -7,6 +7,9 @@ use crate::events::Log;
 use crate::state::*;
 use rand::Rng;
 
+/// Stockpile amount at which gathering minions stop.
+pub const STOCK_ENOUGH: u32 = 30;
+
 fn travel(world: &World, m: &mut Creature, to: &str) {
     if let Some((h, _)) = world.route(&m.place, to) {
         m.busy_until = world.tick + h.max(1);
@@ -59,7 +62,12 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 }
             }
             Order::Gather { place, item } => {
-                if m.place != place {
+                // Minions stop when the stockpile already holds plenty; the leader re-tasks them.
+                let enough = m.faction.as_ref().and_then(|f| world.factions.get(f)).is_some_and(|f| f.stockpile.get(&item).copied().unwrap_or(0) >= STOCK_ENOUGH);
+                if enough {
+                    m.order = Order::Idle;
+                    log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: the stockpile holds plenty.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
+                } else if m.place != place {
                     travel(world, &mut m, &place);
                 } else if let Some(r) = world.places.get_mut(&place).and_then(|p| p.resources.iter_mut().find(|r| r.def.item == item)) {
                     let rate = kind.as_ref().map_or(0.5, |k| k.gather_rate) / r.def.hours_per_unit;

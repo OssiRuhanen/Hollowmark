@@ -537,6 +537,13 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if world.factions.iter().any(|(fid, f)| f.home == here && world.is_hostile(fid, &c.faction)) {
                 return Err("you cannot build in an enemy settlement".into());
             }
+            // Two people deciding in the same hour would otherwise lay two foundations.
+            if let Some(site) = world.places[&here].sites.iter().find(|s| s.kind == building && s.faction.as_deref() == Some(&c.faction)).map(|s| s.id) {
+                let hours = (b.work as u64).min(4);
+                log.push(tick, "work", Some(&here), &[cid], format!("{me} joins the work on the {} already begun here.", b.name));
+                start(world, cid, Action::Work { site, hours: hours as u32 }, format!("building a {}", b.name), hours, why, Bag::new());
+                return Ok(());
+            }
             if !consume(world, cid, &b.cost) {
                 let missing = bag_missing(&usable_bag(world, &c), &b.cost);
                 return Err(format!("missing {}", content.bag_text(&missing)));
