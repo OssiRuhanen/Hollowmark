@@ -40,6 +40,12 @@ async function poll() {
     const s = await fetch(API.state, { cache: "no-store" }).then((r) => r.json());
     if (!s) throw new Error("no world published yet");
     const e = await fetch(`${API.events}?since=${eventTotal}`, { cache: "no-store" }).then((r) => r.json());
+    // The mirror now shows another, shorter world: start over.
+    if (e.total < eventTotal) {
+      events = [];
+      eventTotal = 0;
+      return poll();
+    }
     state = s;
     // A static export ignores ?since= and always sends everything from 0.
     if (e.from === 0) events = e.events;

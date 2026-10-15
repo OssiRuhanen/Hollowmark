@@ -161,6 +161,16 @@ async function admin(env, req, path) {
       .run();
     return json({ ok: true });
   }
+  // Whispers and proposals after the last one the engine took in; it keeps
+  // that id with the world, so nothing is lost or taken twice. Older ones
+  // were marked taken by /take, which engines before this used.
+  if (m === "GET" && path === "/admin/messages") {
+    const after = parseInt(new URL(req.url).searchParams.get("after") || "0", 10) || 0;
+    const { results } = await env.DB.prepare(
+      "SELECT m.id, m.kind, m.target, m.text, g.body FROM messages m LEFT JOIN groups g ON g.code = m.code WHERE m.taken = 0 AND m.id > ? ORDER BY m.id",
+    ).bind(after).all();
+    return json(results.map((r) => ({ id: r.id, kind: r.kind, to: r.target, text: r.text, group: r.body ? JSON.parse(r.body).name : "" })));
+  }
   // New whispers and proposals, each handed out once.
   if (m === "POST" && path === "/admin/messages/take") {
     const { results } = await env.DB.prepare(

@@ -73,7 +73,7 @@ pub fn export(world: &Path, viewer: &Path, out: &Path) -> anyhow::Result<()> {
     for f in ["index.html", "app.js", "terrain.js", "style.css", "config.js"] {
         std::fs::copy(viewer.join(f), out.join(f))?;
     }
-    std::fs::copy(world.join("state.json"), out.join("api/state"))?;
+    std::fs::write(out.join("api/state"), crate::site::public_state(world)?)?;
     let text = std::fs::read_to_string(world.join("events.jsonl")).unwrap_or_default();
     let lines: Vec<&str> = text.lines().collect();
     std::fs::write(out.join("api/log"), format!("{{\"from\":0,\"total\":{},\"events\":[{}]}}", lines.len(), lines.join(",")))?;

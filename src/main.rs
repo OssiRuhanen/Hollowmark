@@ -163,6 +163,8 @@ fn main() -> anyhow::Result<()> {
                 }
                 log.flush(&world)?;
                 w.save(&world)?;
+                site.send_verdicts(&mut w);
+                w.save(&world)?;
                 Some(site)
             } else {
                 None
@@ -220,11 +222,9 @@ fn main() -> anyhow::Result<()> {
             let mut g = w2.region_requests.remove(i).group;
             let home = w2.add_region(&spec, &content::load_world_def(&cli.content, &content)?)?;
             g["home"] = home.clone().into();
-            let result = site::admit(&mut w2, &g, &mut log);
-            if let Ok(site) = site::Site::load() {
-                site.verdict(&code, &result)?;
-            }
-            let ids = result?;
+            // Logos runs this without network: the verdict goes out with the next session.
+            let ids = site::admit(&mut w2, &g, &mut log)?;
+            w2.verdicts.insert(code.clone(), site::verdict(&Ok(ids.clone())));
             let names: Vec<&str> = spec.places.iter().map(|p| p.name.trim()).collect();
             log.push(w2.tick, "region", Some(&home), &[], format!("Far beyond the known roads, {} settle a land of their own: {}.", g["name"].as_str().unwrap_or("newcomers"), names.join(", ")));
             w = w2;
@@ -295,6 +295,8 @@ fn main() -> anyhow::Result<()> {
                         println!("{line}");
                     }
                     log.flush(&world)?;
+                    w.save(&world)?;
+                    site.send_verdicts(&mut w);
                     w.save(&world)?;
                 }
                 SiteCmd::Push { world } => site.push(&world, true)?,

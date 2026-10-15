@@ -23,8 +23,9 @@ pub struct Site {
     url: String,
     key: String,
     agent: ureq::Agent,
-    /// Event lines the mirror already holds (None until asked).
-    pushed: Option<usize>,
+    /// Event lines the mirror already holds and where they end in
+    /// events.jsonl (None until asked), so a push reads only what is new.
+    pushed: Option<(usize, u64)>,
     last_push: Option<Instant>,
 }
 
@@ -35,7 +36,7 @@ impl Site {
         Ok(Site {
             url: v["url"].as_str().unwrap_or("").trim_end_matches('/').to_string(),
             key: v["key"].as_str().unwrap_or("").to_string(),
-            agent: ureq::AgentBuilder::new().timeout(Duration::from_secs(60)).build(),
+            agent: ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).build(),
             pushed: None,
             last_push: None,
         })
@@ -52,23 +53,33 @@ impl Site {
             return Ok(());
         }
         self.last_push = Some(Instant::now());
-        let text = std::fs::read_to_string(dir.join("events.jsonl")).unwrap_or_default();
-        let lines: Vec<&str> = text.lines().collect();
-        let mut from = match self.pushed {
-            Some(n) => n,
-            None => self.req("GET", "/admin/events/count").call()?.into_json::<Value>()?["n"].as_u64().unwrap_or(0) as usize,
+        let (mut from, offset) = match self.pushed {
+            Some(p) => p,
+            None => {
+                let n = self.req("GET", "/admin/events/count").call()?.into_json::<Value>()?["n"].as_u64().unwrap_or(0) as usize;
+                let text = std::fs::read_to_string(dir.join("events.jsonl")).unwrap_or_default();
+                // The mirror holds more than this world has: it shows another world.
+                if n > text.lines().count() {
+                    self.req("POST", "/admin/reset").call()?;
+                    (0, 0)
+                } else {
+                    (n, text.split_inclusive('\n').take(n).map(|l| l.len() as u64).sum())
+                }
+            }
         };
-        // The mirror holds more than this world has: it shows another world.
-        if from > lines.len() {
-            self.req("POST", "/admin/reset").call()?;
-            from = 0;
-        }
-        for chunk in lines[from..].chunks(EVENT_BATCH) {
+        let mut f = std::fs::File::open(dir.join("events.jsonl"))?;
+        std::io::Seek::seek(&mut f, std::io::SeekFrom::Start(offset))?;
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut f, &mut text)?;
+        // A line still being written waits for the next push.
+        let whole = text.rfind('\n').map_or(0, |i| i + 1);
+        let lines: Vec<&str> = text[..whole].lines().collect();
+        for chunk in lines.chunks(EVENT_BATCH) {
             self.req("POST", "/admin/events").send_json(json!({"from": from, "lines": chunk}))?;
             from += chunk.len();
         }
-        self.pushed = Some(from);
-        self.req("PUT", "/admin/state").set("Content-Type", "application/json").send_bytes(&std::fs::read(dir.join("state.json"))?)?;
+        self.pushed = Some((from, offset + whole as u64));
+        self.req("PUT", "/admin/state").set("Content-Type", "application/json").send_bytes(&public_state(dir)?)?;
         if force {
             self.req("PUT", "/admin/reports").set("Content-Type", "application/json").send_bytes(&serde_json::to_vec(&crate::server::reports(dir))?)?;
         }
@@ -84,33 +95,33 @@ impl Site {
     /// Mirror a world from scratch (after switching which world is public).
     pub fn sync(&mut self, dir: &Path) -> anyhow::Result<()> {
         self.req("POST", "/admin/reset").call()?;
-        self.pushed = Some(0);
+        self.pushed = Some((0, 0));
         self.push(dir, true)
     }
 
     /// Take submitted groups into the world. Only between sessions of that
-    /// world. Returns one line per group for the log.
+    /// world. The verdicts wait in the world until `send_verdicts`, after the
+    /// world is saved. Returns one line per group for the log.
     pub fn intake(&self, world: &mut World, log: &mut Log) -> anyhow::Result<Vec<String>> {
         let pending: Vec<Value> = self.req("GET", "/admin/groups").call()?.into_json()?;
         let mut out = vec![];
         for p in pending {
             let code = p["code"].as_str().unwrap_or("").to_string();
+            if world.verdicts.contains_key(&code) {
+                continue;
+            }
             let g = &p["group"];
             // A region of their own: Logos shapes it from the description first.
             if g["home"] == "new" {
                 let text = g["region"].as_str().unwrap_or("").trim().to_string();
                 world.region_requests.retain(|r| r.code != code);
                 world.region_requests.push(RegionRequest { code: code.clone(), group: g.clone(), text, tick: world.tick });
-                self.req("POST", &format!("/admin/groups/{code}")).send_json(json!({"status": "building"}))?;
+                world.verdicts.insert(code.clone(), json!({"status": "building"}));
                 out.push(format!("{} asks for a region of their own (code {code})", g["name"].as_str().unwrap_or("?")));
                 continue;
             }
             let result = admit(world, g, log);
-            let verdict = match &result {
-                Ok(ids) => json!({"status": "accepted", "ids": ids}),
-                Err(e) => json!({"status": "rejected", "reason": e.to_string()}),
-            };
-            self.req("POST", &format!("/admin/groups/{code}")).send_json(verdict)?;
+            world.verdicts.insert(code.clone(), verdict(&result));
             out.push(match result {
                 Ok(ids) => format!("{} joined at {} ({}; code {code})", g["name"].as_str().unwrap_or("?"), g["home"].as_str().unwrap_or("?"), ids.join(", ")),
                 Err(e) => format!("rejected {} (code {code}): {e}", g["name"].as_str().unwrap_or("?")),
@@ -119,12 +130,27 @@ impl Site {
         Ok(out)
     }
 
-    /// Take the whispers and proposals players sent: a whisper reaches its
-    /// character, a proposal waits in the log for Logos.
+    /// Tell the mailbox how the groups fared. Call after saving the world, and
+    /// save again after: a verdict leaves the world only once it is delivered.
+    pub fn send_verdicts(&self, world: &mut World) {
+        for (code, v) in world.verdicts.clone() {
+            match self.req("POST", &format!("/admin/groups/{code}")).send_json(v) {
+                Ok(_) => {
+                    world.verdicts.remove(&code);
+                }
+                Err(e) => eprintln!("verdict for {code} not delivered: {e}"),
+            }
+        }
+    }
+
+    /// Take the whispers and proposals players sent since the last one taken:
+    /// a whisper reaches its character, a proposal waits in the log for Logos.
+    /// The last id is saved with the world, so a crash neither loses nor repeats one.
     pub fn messages(&self, world: &mut World, log: &mut Log) -> anyhow::Result<()> {
-        let msgs: Vec<Value> = self.req("POST", "/admin/messages/take").call()?.into_json()?;
+        let msgs: Vec<Value> = self.req("GET", &format!("/admin/messages?after={}", world.mailbox_seen)).call()?.into_json()?;
         let tick = world.tick;
         for m in msgs {
+            world.mailbox_seen = world.mailbox_seen.max(m["id"].as_u64().unwrap_or(0));
             let text: String = m["text"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(400).collect();
             let to = m["to"].as_str().unwrap_or("");
             match m["kind"].as_str() {
@@ -141,16 +167,6 @@ impl Site {
         Ok(())
     }
 
-    /// Tell the mailbox how a group fared.
-    pub fn verdict(&self, code: &str, result: &anyhow::Result<Vec<String>>) -> anyhow::Result<()> {
-        let v = match result {
-            Ok(ids) => json!({"status": "accepted", "ids": ids}),
-            Err(e) => json!({"status": "rejected", "reason": e.to_string()}),
-        };
-        self.req("POST", &format!("/admin/groups/{code}")).send_json(v)?;
-        Ok(())
-    }
-
     pub fn new_codes(&self, n: usize, note: Option<&str>) -> anyhow::Result<Vec<String>> {
         const WORDS: [&str; 16] = ["ash", "bone", "crow", "dusk", "ember", "fen", "grave", "hollow", "iron", "lantern", "mire", "oak", "raven", "salt", "thorn", "wren"];
         let mut rng = rand::thread_rng();
@@ -162,6 +178,24 @@ impl Site {
     pub fn codes(&self) -> anyhow::Result<Vec<Value>> {
         Ok(self.req("GET", "/admin/codes").call()?.into_json()?)
     }
+}
+
+pub fn verdict(result: &anyhow::Result<Vec<String>>) -> Value {
+    match result {
+        Ok(ids) => json!({"status": "accepted", "ids": ids}),
+        Err(e) => json!({"status": "rejected", "reason": e.to_string()}),
+    }
+}
+
+/// The world as the public sees it: everything but the invite codes (waiting
+/// regions and undelivered verdicts are keyed by them).
+pub fn public_state(dir: &Path) -> anyhow::Result<Vec<u8>> {
+    let mut v: Value = serde_json::from_slice(&std::fs::read(dir.join("state.json"))?)?;
+    if let Some(o) = v.as_object_mut() {
+        o.remove("region_requests");
+        o.remove("verdicts");
+    }
+    Ok(serde_json::to_vec(&v)?)
 }
 
 /// A submitted group founds a new faction; it cannot join an existing one.

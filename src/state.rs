@@ -31,6 +31,14 @@ pub struct World {
     #[serde(default)]
     pub departed: Vec<String>,
     pub creature_kinds: BTreeMap<String, crate::content::CreatureDef>,
+    /// Answers for the mailbox about submitted groups (invite code -> verdict),
+    /// kept until the mailbox has them: saved with the admission itself, so a
+    /// failed send is retried and a group is never taken in twice.
+    #[serde(default)]
+    pub verdicts: BTreeMap<String, serde_json::Value>,
+    /// The last player message taken in, so none is lost or taken twice.
+    #[serde(default)]
+    pub mailbox_seen: u64,
     /// What a newcomer carries on arrival (from the world file).
     #[serde(default)]
     pub provisions: Bag,
@@ -522,6 +530,8 @@ impl World {
             departed: vec![],
             creature_kinds: def.creatures.clone(),
             provisions: def.provisions.clone(),
+            verdicts: BTreeMap::new(),
+            mailbox_seen: 0,
         }
     }
 
