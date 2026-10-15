@@ -216,10 +216,15 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     for r in &place.resources {
         let y = gather_yield(c, r, 2);
         if r.def.stock >= 1.0 && y > 0 {
+            // Wells and farms carry no source text; name the building instead.
+            let from = match r.building.and_then(|id| place.buildings.iter().find(|b| b.id == id)) {
+                Some(b) => format!("{} #{}", content.buildings[&b.kind].name, b.id),
+                None => r.def.source.clone(),
+            };
             out.push(Choice {
                 label: format!(
                     "gather {} from {} ({} left; about {} per 2h for you)",
-                    content.item_name(&r.def.item), r.def.source, r.def.stock.floor(), y
+                    content.item_name(&r.def.item), from, r.def.stock.floor(), y
                 ),
                 template: json!({"verb":"gather","item":r.def.item,"hours":2}),
                 args: "hours 1-6",
