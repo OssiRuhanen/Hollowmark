@@ -32,19 +32,26 @@ fn is_night(tick: u64) -> bool {
     h >= SLEEP_HOUR || h < WAKE_HOUR
 }
 
-/// Run closures on up to `n` threads and keep their order.
+/// Run closures on a pool of up to `n` threads and keep their order. A new
+/// call starts as soon as any worker is free, so one slow model reply does
+/// not hold up a whole batch.
 fn par_map<T: Sync, R: Send>(items: &[T], n: usize, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
-    let n = n.max(1);
-    let mut out: Vec<Option<R>> = (0..items.len()).map(|_| None).collect();
-    for (chunk_items, chunk_out) in items.chunks(n).zip(out.chunks_mut(n)) {
-        std::thread::scope(|s| {
-            let handles: Vec<_> = chunk_items.iter().map(|it| s.spawn(|| f(it))).collect();
-            for (h, slot) in handles.into_iter().zip(chunk_out.iter_mut()) {
-                *slot = Some(h.join().expect("worker panicked"));
-            }
-        });
-    }
-    out.into_iter().map(|o| o.unwrap()).collect()
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let next = AtomicUsize::new(0);
+    let out: Vec<Mutex<Option<R>>> = (0..items.len()).map(|_| Mutex::new(None)).collect();
+    std::thread::scope(|s| {
+        for _ in 0..n.max(1).min(items.len()) {
+            s.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(item) = items.get(i) else { break };
+                    *out[i].lock().unwrap() = Some(f(item));
+                }
+            });
+        }
+    });
+    out.into_iter().map(|m| m.into_inner().unwrap().expect("worker panicked")).collect()
 }
 
 impl<'a> Sim<'a> {

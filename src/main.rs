@@ -38,7 +38,7 @@ enum Cmd {
         day_model: String,
         #[arg(long, default_value = "gpt-6-astra")]
         night_model: String,
-        #[arg(long, default_value_t = 8)]
+        #[arg(long, default_value_t = 16)]
         parallel: usize,
     },
     /// Print the prompt a character would see now (for tuning).

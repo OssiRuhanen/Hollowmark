@@ -34,3 +34,13 @@ Uusi repo: `/home/ossi/projects/hollowmark` (paikallinen, ei GitHubia vielä).
 
 ## Paisumisen esto (kirjataan repon AGENTS.md:hen)
 23. Testejä ja tarkistuksia vain havaitun bugin tai keskeisen säännön perusteella. Ohjeet lyhyitä ja pelikeskeisiä. Passiivisuus on vika. Koko näkyy world healthissa.
+
+## Myöhemmin: paikkashardit (2026-10-15)
+
+Hahmot vaikuttavat toisiinsa vain samassa paikassa (puhe, anto, kauppa,
+varasto). Tick voidaan jakaa paikan mukaan shardeihin: jokainen shard ajaa
+oman ketjunsa (päätös → toteutus → uusinta → keskustelu) muista riippumatta,
+shardin sisällä toteutus on peräkkäinen. Matkalla olevat eivät päätä;
+luurangot ja ryöstöt pysyvät yhteisessä sääntövaiheessa tickin alussa.
+Ensimmäinen askel tehty: mallikutsut ajetaan työjonossa (16 rinnakkain)
+erien sijaan.
