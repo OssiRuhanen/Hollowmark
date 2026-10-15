@@ -247,7 +247,7 @@ impl<'a> Sim<'a> {
                 .buildings
                 .iter()
                 .filter(|b| b.faction.as_deref() == Some(&fid))
-                .map(|b| self.content.buildings.get(&b.kind).map_or(0, |d| d.housing))
+                .map(|b| self.content.buildings.get(&b.kind).map_or(0, |d| d.housing) * b.level)
                 .sum();
             let food: u32 = f.stockpile.iter().filter(|(k, _)| self.content.items.get(*k).is_some_and(|d| d.kind == "food")).map(|(_, v)| v).sum();
             if housing <= f.newcomers || food < NEWCOMER_FOOD {

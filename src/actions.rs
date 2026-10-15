@@ -24,6 +24,7 @@ pub enum Action {
     Gather { item: String, #[serde(default = "two")] hours: u32 },
     Craft { recipe: String, #[serde(default = "one")] times: u32 },
     Build { building: String },
+    Upgrade { building: u64 },
     Work { site: u64, #[serde(default = "two")] hours: u32 },
     Demolish { building: u64 },
     Talk { to: String, #[serde(default)] about: String },
@@ -405,7 +406,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     for (rid, r) in &content.recipes {
         if let Some(st) = &r.station {
-            if !world.faction_buildings(&c.place, st, content) {
+            if world.station_level(&c.place, st, content) == 0 {
                 continue;
             }
         }
@@ -449,6 +450,13 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
                     args: "",
                 });
             }
+        }
+        if place.buildings.iter().any(|b| b.faction.as_deref() == Some(&c.faction) && b.level < MAX_LEVEL) {
+            out.push(Choice {
+                label: format!("upgrade one of your faction's buildings here instead of building another: it takes no new plot, and level 2 gives twice what it gives now (room, beds, defense, yield, crafting speed), level {MAX_LEVEL} three times; costs its build cost and work times its current level"),
+                template: json!({"verb":"upgrade","building":0}),
+                args: "building (its #id from the Buildings list)",
+            });
         }
     }
     if place.buildings.iter().any(|b| b.faction.as_deref() == Some(&c.faction)) {
@@ -759,7 +767,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let r = content.recipes.get(&recipe).ok_or(format!("no recipe '{recipe}'"))?.clone();
             let times = times.clamp(1, 5);
             if let Some(st) = &r.station {
-                if !world.faction_buildings(&here, st, content) {
+                if world.station_level(&here, st, content) == 0 {
                     return Err(format!("{recipe} needs a {st}, and there is none here"));
                 }
             }
@@ -784,7 +792,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             for (k, v) in &r.outputs {
                 bag_add(&mut pending, k, v * times);
             }
-            let speed = skill_mult(&c, &r.skill);
+            // An upgraded station works faster: a level 2 oven bakes twice as fast.
+            let speed = skill_mult(&c, &r.skill) * r.station.as_ref().map_or(1, |st| world.station_level(&here, st, content)) as f32;
             let hours = ((r.hours * times) as f32 / speed).ceil() as u64;
             practice(world.characters.get_mut(cid).unwrap(), &r.skill, hours as f32);
             start(world, cid, Action::Craft { recipe: recipe.clone(), times }, format!("crafting {recipe} x{times}"), hours, why, pending);
@@ -795,7 +804,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Err("you cannot build in an enemy settlement".into());
             }
             // Two people deciding in the same hour would otherwise lay two foundations.
-            if let Some(site) = world.places[&here].sites.iter().find(|s| s.kind == building && s.faction.as_deref() == Some(&c.faction)).map(|s| s.id) {
+            if let Some(site) = world.places[&here].sites.iter().find(|s| s.kind == building && s.upgrade.is_none() && s.faction.as_deref() == Some(&c.faction)).map(|s| s.id) {
                 let hours = (b.work as u64).min(4);
                 log.push(tick, "work", Some(&here), &[cid], format!("{me} joins the work on the {} already begun here.", b.name));
                 start(world, cid, Action::Work { site, hours: hours as u32 }, format!("building a {}", b.name), hours, why, Bag::new());
@@ -817,10 +826,52 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 started_by: cid.to_string(),
                 work_done: 0.0,
                 work_needed: b.work as f32,
+                upgrade: None,
             });
             log.push(tick, "build_start", Some(&here), &[cid], format!("{me} lays the foundations of a {} at {}.", b.name, world.place_name(&here)));
             let hours = (b.work as u64).min(4);
             start(world, cid, Action::Work { site: id, hours: hours as u32 }, format!("building a {}", b.name), hours, why, Bag::new());
+        }
+        Action::Upgrade { building } => {
+            if world.factions.iter().any(|(fid, f)| f.home == here && world.is_hostile(fid, &c.faction)) {
+                return Err("you cannot build in an enemy settlement".into());
+            }
+            let b = world.places[&here].buildings.iter().find(|b| b.id == building).cloned().ok_or(format!("there is no building #{building} here"))?;
+            let def = content.buildings[&b.kind].clone();
+            if b.faction.as_deref() != Some(&c.faction) {
+                return Err(format!("the {} #{building} is not your faction's", def.name));
+            }
+            if let Some(site) = world.places[&here].sites.iter().find(|s| s.upgrade == Some(building)).map(|s| s.id) {
+                let hours = (def.work as u64).min(4);
+                log.push(tick, "work", Some(&here), &[cid], format!("{me} joins the work on upgrading the {}.", def.name));
+                start(world, cid, Action::Work { site, hours: hours as u32 }, format!("upgrading the {}", def.name), hours, why, Bag::new());
+                return Ok(());
+            }
+            if b.level >= MAX_LEVEL {
+                return Err(format!("the {} is already at the highest level ({MAX_LEVEL})", def.name));
+            }
+            let lvl = skill_level(&c, "building");
+            if lvl < def.min_skill {
+                return Err(format!("upgrading a {} needs building level {} (yours {lvl})", def.name, def.min_skill));
+            }
+            let cost: Bag = world.build_cost(&here, &def).into_iter().map(|(k, v)| (k, v * b.level)).collect();
+            if !consume(world, cid, &cost) {
+                let missing = bag_missing(&usable_bag(world, &c), &cost);
+                return Err(format!("upgrading the {} to level {} needs {}; missing {}", def.name, b.level + 1, content.bag_text(&cost), content.bag_text(&missing)));
+            }
+            let id = world.new_id();
+            world.places.get_mut(&here).unwrap().sites.push(Site {
+                id,
+                kind: b.kind.clone(),
+                faction: Some(c.faction.clone()),
+                started_by: cid.to_string(),
+                work_done: 0.0,
+                work_needed: (def.work * b.level) as f32,
+                upgrade: Some(building),
+            });
+            log.push(tick, "build_start", Some(&here), &[cid], format!("{me} begins upgrading the {} #{building} at {} to level {}.", def.name, world.place_name(&here), b.level + 1));
+            let hours = (def.work as u64).min(4);
+            start(world, cid, Action::Work { site: id, hours: hours as u32 }, format!("upgrading the {}", def.name), hours, why, Bag::new());
         }
         Action::Work { site, hours } => {
             let hours = hours.clamp(1, 6);
@@ -1545,10 +1596,22 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                     let s = s.clone();
                     place.sites.retain(|x| x.id != s.id);
                     let def = &content.buildings[&s.kind];
+                    if let Some(bid) = s.upgrade {
+                        let Some(b) = place.buildings.iter_mut().find(|b| b.id == bid) else { return };
+                        let scale = (b.level + 1) as f32 / b.level as f32;
+                        b.level += 1;
+                        let lvl = b.level;
+                        if let Some(r) = place.resources.iter_mut().find(|r| r.building == Some(bid)) {
+                            r.def.max *= scale;
+                            r.def.regen_per_day *= scale;
+                        }
+                        log.push_data(tick, "built", Some(&here), &[cid], format!("The {} at {} is upgraded to level {lvl}! ({name} completed the work.)", def.name, world.place_name(&here)), json!({"building": s.kind}));
+                        return;
+                    }
                     if let Some(old) = &def.replaces {
                         place.buildings.retain(|b| &b.kind != old);
                     }
-                    place.buildings.push(Building { id: s.id, kind: s.kind.clone(), faction: s.faction.clone(), built_tick: tick });
+                    place.buildings.push(Building { id: s.id, kind: s.kind.clone(), faction: s.faction.clone(), built_tick: tick, level: 1 });
                     if let Some(r) = &def.resource {
                         let mut r = r.clone();
                         r.stock = r.max / 2.0;
@@ -1685,8 +1748,25 @@ mod tests {
     fn walls_add_plots() {
         let (mut w, c) = world();
         let free = w.free_plots("ashford", &c);
-        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 999, kind: "palisade".into(), faction: Some("ashford".into()), built_tick: 0 });
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 999, kind: "palisade".into(), faction: Some("ashford".into()), built_tick: 0, level: 1 });
         assert_eq!(w.free_plots("ashford", &c), free + 4);
+    }
+
+    // Rule: an upgrade takes no plot and multiplies what the building gives.
+    #[test]
+    fn upgrades_take_no_plot() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "storehouse".into(), faction: Some("ashford".into()), built_tick: 0, level: 1 });
+        let (free, room) = (w.free_plots("ashford", &c), w.stock_capacity("ashford", &c));
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.skills.insert("building".into(), 100.0);
+        edda.inventory.extend([("plank".to_string(), 99), ("stone".to_string(), 99)]);
+        begin(&mut w, &c, "edda", Action::Upgrade { building: 998 }, "", &mut log).unwrap();
+        assert_eq!(w.free_plots("ashford", &c), free);
+        w.places.get_mut("ashford").unwrap().sites[0].work_done = 99.0;
+        complete(&mut w, &c, "edda", &mut log);
+        assert_eq!(w.stock_capacity("ashford", &c), room + 200);
     }
 
     // Bug seen in session 22: payments sent as {"to":..,"items":{},"coins":1} failed "no items given".

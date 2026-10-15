@@ -70,7 +70,17 @@ pub struct Building {
     pub kind: String,
     pub faction: Option<String>,
     pub built_tick: u64,
+    /// Upgrades multiply what the building gives (1-3).
+    #[serde(default = "first_level")]
+    pub level: u32,
 }
+
+fn first_level() -> u32 {
+    1
+}
+
+/// Highest level a building can be upgraded to.
+pub const MAX_LEVEL: u32 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Site {
@@ -80,6 +90,9 @@ pub struct Site {
     pub started_by: String,
     pub work_done: f32,
     pub work_needed: f32,
+    /// The building this work upgrades, if it is not a new one.
+    #[serde(default)]
+    pub upgrade: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -368,7 +381,7 @@ fn new_place(p: &crate::content::PlaceDef, owner: Option<String>, content: &crat
     };
     for b in &p.buildings {
         let bid = id();
-        place.buildings.push(Building { id: bid, kind: b.clone(), faction: owner.clone(), built_tick: 0 });
+        place.buildings.push(Building { id: bid, kind: b.clone(), faction: owner.clone(), built_tick: 0, level: 1 });
         if let Some(r) = content.buildings.get(b).and_then(|d| d.resource.clone()) {
             let mut r = r;
             r.stock = r.max;
@@ -689,11 +702,15 @@ impl World {
         Some((total, path))
     }
 
-    pub fn faction_buildings(&self, place: &str, station: &str, content: &crate::content::Content) -> bool {
+    /// The level of the best station of this kind here; 0 when there is none.
+    pub fn station_level(&self, place: &str, station: &str, content: &crate::content::Content) -> u32 {
         self.places[place]
             .buildings
             .iter()
-            .any(|b| content.buildings.get(&b.kind).and_then(|d| d.station.as_deref()) == Some(station))
+            .filter(|b| content.buildings.get(&b.kind).and_then(|d| d.station.as_deref()) == Some(station))
+            .map(|b| b.level)
+            .max()
+            .unwrap_or(0)
     }
 
     pub fn minion_capacity(&self, faction: &str, content: &crate::content::Content) -> u32 {
@@ -701,7 +718,7 @@ impl World {
             .values()
             .flat_map(|p| p.buildings.iter())
             .filter(|b| b.faction.as_deref() == Some(faction))
-            .map(|b| content.buildings.get(&b.kind).map_or(0, |d| d.minion_capacity))
+            .map(|b| content.buildings.get(&b.kind).map_or(0, |d| d.minion_capacity) * b.level)
             .sum()
     }
 
@@ -734,18 +751,18 @@ impl World {
                 .buildings
                 .iter()
                 .filter(|b| b.faction.as_deref() == Some(fid))
-                .map(|b| content.buildings.get(&b.kind).map_or(0, |d| d.storage))
+                .map(|b| content.buildings.get(&b.kind).map_or(0, |d| d.storage) * b.level)
                 .sum::<u32>()
     }
 
     /// Plots still free at a place. Walls add plots and take none; every
-    /// other building or construction site takes one.
+    /// other building or construction site takes one; upgrades take none.
     pub fn free_plots(&self, place: &str, content: &crate::content::Content) -> i32 {
         let p = &self.places[place];
         let wall = |kind: &str| content.buildings.get(kind).map_or(0, |d| d.plots) as i32;
         let built: i32 = p.buildings.iter().map(|b| if wall(&b.kind) > 0 { wall(&b.kind) } else { -1 }).sum();
         // An unfinished wall adds nothing yet.
-        let sites = p.sites.iter().filter(|s| wall(&s.kind) == 0).count() as i32;
+        let sites = p.sites.iter().filter(|s| wall(&s.kind) == 0 && s.upgrade.is_none()).count() as i32;
         p.plots as i32 + built - sites
     }
 
@@ -765,7 +782,7 @@ impl World {
         self.places[place]
             .buildings
             .iter()
-            .map(|b| content.buildings.get(&b.kind).map_or(0, |d| d.defense))
+            .map(|b| content.buildings.get(&b.kind).map_or(0, |d| d.defense) * b.level as i32)
             .sum()
     }
 }

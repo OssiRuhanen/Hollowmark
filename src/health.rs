@@ -74,7 +74,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
         .filter(|d| d["failed"].is_null() && !unproductive.contains(&d["verb"].as_str().unwrap_or("?")))
         .count() as u32;
 
-    let physical = ["gather", "craft", "build", "work", "give", "accept", "deposit", "withdraw", "raid", "attack", "command"];
+    let physical = ["gather", "craft", "build", "upgrade", "work", "give", "accept", "deposit", "withdraw", "raid", "attack", "command"];
     let world_changing: u32 = decisions.iter().filter(|d| d["failed"].is_null() && physical.contains(&d["verb"].as_str().unwrap_or("?"))).count() as u32;
     // A -> B -> A travel bounces per character.
     let mut arrivals: BTreeMap<String, Vec<String>> = BTreeMap::new();

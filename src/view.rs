@@ -110,7 +110,7 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 let Some(r) = content.recipes.get(rid) else { continue };
                 let mut line = format!("  - {rid} ({} -> {})", content.bag_text(&r.inputs), if r.creature.is_some() { "a minion".into() } else { content.bag_text(&r.outputs) });
                 if let Some(st) = &r.station {
-                    let at: Vec<String> = world.places.iter().filter(|(pid, _)| world.faction_buildings(pid, st, content)).map(|(_, p)| p.name.clone()).collect();
+                    let at: Vec<String> = world.places.iter().filter(|(pid, _)| world.station_level(pid, st, content) > 0).map(|(_, p)| p.name.clone()).collect();
                     if at.is_empty() {
                         let _ = write!(line, "; needs a {st} and none exists yet - build one");
                     } else {
@@ -185,6 +185,9 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
             if let Some(d) = content.buildings.get(&b.kind).filter(|d| d.plots > 0) {
                 name += &format!(" (holds {} plot{})", d.plots, if d.plots == 1 { "" } else { "s" });
             }
+            if b.level > 1 {
+                name += &format!(" level {}", b.level);
+            }
             format!("{name} #{}", b.id)
         })
         .collect();
@@ -192,7 +195,8 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "Buildings ({} plots free): {}.", world.free_plots(&c.place, content).max(0), b.join(", "));
     }
     for site in &p.sites {
-        let _ = writeln!(s, "Under construction: {} #{} ({:.0}/{:.0} work).", site.kind, site.id, site.work_done, site.work_needed);
+        let what = site.upgrade.map_or(String::new(), |b| format!(" (upgrade of #{b})"));
+        let _ = writeln!(s, "Under construction: {}{what} #{} ({:.0}/{:.0} work).", site.kind, site.id, site.work_done, site.work_needed);
     }
     if !p.ground.is_empty() {
         let _ = writeln!(s, "Lying on the ground: {}.", bag_text_coins(content, &p.ground));
