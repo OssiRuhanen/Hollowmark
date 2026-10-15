@@ -51,3 +51,15 @@ Night of 2026-10-14/15. Built from scratch following `docs/decisions.md`.
   "X is not here" x3; Ysolde wandered to Ashford carrying bones.
 - Note: the session ended at 01:07 but the overnight waiter hung (its pgrep
   matched its own command line), so no work happened 01:07-08:07.
+
+### World w1, session 4 (Days 6-7, 48 ticks)
+- After the hunger fix: 132 decisions, 5% failed, 82% productive, 64% changed
+  the physical world (crafted 29, gathered 36).
+- Mordekai survived (health 63, eating raw meat and berries); Vel built a
+  hearth and stocks 50 fish; Ysolde raised a skeleton and visits Ashford to
+  learn salve-making; Ashford stockpile has 18 bread.
+- Problem: Aldric gathered wood for two days "until I have twelve" while
+  carrying 42. The build hint now says when you carry the full cost: stop
+  gathering, go home and build.
+- Session 5: the Grey Wardens (examples/group.json) joined w1 at the
+  Crossroads; a fresh world w2 runs in parallel to test a clean start.
