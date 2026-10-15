@@ -47,7 +47,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     }
     for o in actions::present(world, &c.id) {
         if let Some(n) = o.inventory.get(item) {
-            out.push(format!("{} (here) carries {n}", o.name));
+            out.push(format!("trade with {} (here, carries {n})", o.name));
         }
     }
     out

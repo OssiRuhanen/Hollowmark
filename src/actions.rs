@@ -864,6 +864,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 start(world, cid, action, "giving".into(), 1, why, Bag::new());
                 return Ok(());
             }
+            // In session 31 Sabine starved beside bread, "giving" it to herself 14 times.
+            if to == cid {
+                return Err("you cannot give to yourself; to get what someone carries, offer them a trade for it".into());
+            }
             if !is_present(world, cid, &to) {
                 return Err(not_here(world, &to));
             }
