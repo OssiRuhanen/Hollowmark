@@ -1,5 +1,6 @@
 mod actions;
 mod brain;
+mod codex;
 mod content;
 mod creatures;
 mod events;
@@ -31,8 +32,9 @@ enum Cmd {
         world: PathBuf,
         #[arg(long, default_value_t = 30)]
         ticks: u64,
-        /// hermes (real models) or scripted (offline, no model calls)
-        #[arg(long, default_value = "hermes")]
+        /// codex (models on the Codex API), hermes (models via Hermes CLI)
+        /// or scripted (offline, no model calls)
+        #[arg(long, default_value = "codex")]
         brain: String,
         #[arg(long, default_value = "gpt-6-luna")]
         day_model: String,
@@ -40,6 +42,9 @@ enum Cmd {
         night_model: String,
         #[arg(long, default_value_t = 16)]
         parallel: usize,
+        /// Codex service tier, e.g. "priority" (Fast).
+        #[arg(long)]
+        tier: Option<String>,
     },
     /// Print the prompt a character would see now (for tuning).
     Prompt {
@@ -57,7 +62,11 @@ enum Cmd {
         n: usize,
         #[arg(long, default_value = "gpt-6-luna")]
         model: String,
+        #[arg(long, default_value = "codex")]
+        brain: String,
     },
+    /// Sign in to the Codex API once (device code) so hollowmark has its own token.
+    Login,
     /// Add a group of 1-3 new characters (JSON, see docs/groups.md).
     Join { world: PathBuf, group: PathBuf },
     /// Copy a world to try something without touching the original.
@@ -99,15 +108,10 @@ fn main() -> anyhow::Result<()> {
             w.save(&world)?;
             println!("Created {} at {}", w.name, world.display());
         }
-        Cmd::Run { world, ticks, brain, day_model, night_model, parallel } => {
+        Cmd::Run { world, ticks, brain, day_model, night_model, parallel, tier } => {
             let w = state::World::load(&world)?;
-            let hermes = brain::Hermes { day_model, night_model, reasoning_day: "low".into(), reasoning_night: "medium".into(), timeout_secs: 180 };
-            let b: &dyn brain::Brain = match brain.as_str() {
-                "hermes" => &hermes,
-                "scripted" => &brain::Scripted,
-                other => anyhow::bail!("unknown brain '{other}'"),
-            };
-            let mut s = sim::Sim::new(w, &content, &world, b, parallel);
+            let b = brain::make(&brain, &day_model, &night_model, "medium", tier)?;
+            let mut s = sim::Sim::new(w, &content, &world, b.as_ref(), parallel);
             s.world.session += 1;
             let session = s.world.session;
             let start_tick = s.world.tick;
@@ -127,14 +131,14 @@ fn main() -> anyhow::Result<()> {
                 println!("{}", view::day_prompt(&w, &content, c, &ch));
             }
         }
-        Cmd::Lab { world, character, n, model } => {
+        Cmd::Lab { world, character, n, model, brain } => {
             let w = state::World::load(&world)?;
             let c = w.characters.get(&character).ok_or_else(|| anyhow::anyhow!("no character '{character}'"))?;
             let ch = actions::choices(&w, &content, &character);
             let prompt = view::day_prompt(&w, &content, c, &ch);
-            let hermes = brain::Hermes { day_model: model.clone(), night_model: model, reasoning_day: "low".into(), reasoning_night: "low".into(), timeout_secs: 180 };
+            let b = brain::make(&brain, &model, &model, "low", None)?;
             let runs: Vec<_> = std::thread::scope(|s| {
-                let hs: Vec<_> = (0..n).map(|_| s.spawn(|| brain::Brain::decide(&hermes, &w, c, &ch, view::DAY_SYSTEM, &prompt))).collect();
+                let hs: Vec<_> = (0..n).map(|_| s.spawn(|| b.decide(&w, c, &ch, view::DAY_SYSTEM, &prompt))).collect();
                 hs.into_iter().map(|h| h.join().unwrap()).collect()
             });
             println!("{} options, prompt {} chars\n", ch.len(), prompt.len());
@@ -172,6 +176,7 @@ fn main() -> anyhow::Result<()> {
             println!("Exported to {}", out.display());
         }
         Cmd::Serve { world, port, viewer } => server::serve(&world, &viewer, port)?,
+        Cmd::Login => codex::login()?,
     }
     Ok(())
 }

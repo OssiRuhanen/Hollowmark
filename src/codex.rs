@@ -1,0 +1,246 @@
+//! Direct calls to the Codex backend on a ChatGPT subscription.
+//!
+//! Tokens come from hollowmark's own store (~/.config/hollowmark/codex-auth.json,
+//! made by `hollowmark login`), refreshed under a file lock because refresh
+//! tokens are single use. Without it, a still-valid access token from
+//! ~/.codex/auth.json is borrowed read-only and never refreshed: that store
+//! belongs to the Codex CLI.
+
+use base64::Engine;
+use serde_json::{Value, json};
+use std::io::BufRead;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+const ISSUER: &str = "https://auth.openai.com";
+const CLIENT_ID: &str = "app_EMoamEEZ73f0CkXaXp7hrann";
+const RESPONSES: &str = "https://chatgpt.com/backend-api/codex/responses";
+/// Refresh this many seconds before the access token expires.
+const MARGIN: u64 = 300;
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+fn home() -> PathBuf {
+    PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into()))
+}
+
+pub fn store_path() -> PathBuf {
+    home().join(".config/hollowmark/codex-auth.json")
+}
+
+fn claims(token: &str) -> Value {
+    token
+        .split('.')
+        .nth(1)
+        .and_then(|p| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(p.trim_end_matches('=')).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or(Value::Null)
+}
+
+fn expires(token: &str) -> u64 {
+    claims(token)["exp"].as_u64().unwrap_or(0)
+}
+
+fn agent() -> ureq::Agent {
+    // A stalled stream is cut and retried rather than waited out.
+    ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(15)).timeout_read(Duration::from_secs(60)).timeout(Duration::from_secs(150)).build()
+}
+
+fn write_store(v: &Value) -> anyhow::Result<()> {
+    let path = store_path();
+    std::fs::create_dir_all(path.parent().unwrap())?;
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec_pretty(v)?)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+    }
+    std::fs::rename(&tmp, &path)?;
+    Ok(())
+}
+
+/// Access token from our own store, refreshing it if it is about to expire.
+/// The lock file makes concurrent runs take turns, so a rotated refresh
+/// token is never sent twice.
+fn own_token(agent: &ureq::Agent) -> anyhow::Result<String> {
+    let path = store_path();
+    let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(path.with_extension("lock"))?;
+    lock.lock()?;
+    let mut store: Value = serde_json::from_slice(&std::fs::read(&path)?)?;
+    let access = store["access_token"].as_str().unwrap_or("").to_string();
+    if expires(&access) > now() + MARGIN {
+        return Ok(access);
+    }
+    let refresh = store["refresh_token"].as_str().ok_or_else(|| anyhow::anyhow!("store has no refresh_token; run `hollowmark login`"))?.to_string();
+    let resp = agent
+        .post(&format!("{ISSUER}/oauth/token"))
+        .send_form(&[("grant_type", "refresh_token"), ("refresh_token", &refresh), ("client_id", CLIENT_ID)]);
+    let body: Value = match resp {
+        Ok(r) => r.into_json()?,
+        Err(ureq::Error::Status(code, r)) => anyhow::bail!("token refresh {code}: {}; run `hollowmark login`", r.into_string().unwrap_or_default().chars().take(300).collect::<String>()),
+        Err(e) => anyhow::bail!("token refresh: {e}"),
+    };
+    let access = body["access_token"].as_str().ok_or_else(|| anyhow::anyhow!("refresh gave no access_token"))?.to_string();
+    store["access_token"] = json!(access);
+    if let Some(r) = body["refresh_token"].as_str() {
+        store["refresh_token"] = json!(r);
+    }
+    if let Some(i) = body["id_token"].as_str() {
+        store["id_token"] = json!(i);
+    }
+    store["last_refresh"] = json!(now());
+    write_store(&store)?;
+    Ok(access)
+}
+
+/// Borrow the Codex CLI's access token while it is valid. Never refreshed here.
+fn cli_token() -> anyhow::Result<String> {
+    let v: Value = serde_json::from_slice(&std::fs::read(home().join(".codex/auth.json"))?)?;
+    let access = v["tokens"]["access_token"].as_str().unwrap_or("").to_string();
+    if expires(&access) <= now() + 60 {
+        anyhow::bail!("no valid token; run `hollowmark login`");
+    }
+    Ok(access)
+}
+
+/// One-time device-code login that gives hollowmark its own token family.
+pub fn login() -> anyhow::Result<()> {
+    let agent = agent();
+    let dev: Value = agent.post(&format!("{ISSUER}/api/accounts/deviceauth/usercode")).send_json(json!({"client_id": CLIENT_ID}))?.into_json()?;
+    let (id, code) = (dev["device_auth_id"].as_str().unwrap_or(""), dev["user_code"].as_str().unwrap_or(""));
+    if id.is_empty() || code.is_empty() {
+        anyhow::bail!("device code response missing fields: {dev}");
+    }
+    let interval = dev["interval"].as_u64().or_else(|| dev["interval"].as_str().and_then(|s| s.parse().ok())).unwrap_or(5).max(3);
+    println!("Open {ISSUER}/codex/device and enter the code:\n\n    {code}\n\nWaiting for sign-in...");
+    let start = now();
+    let grant: Value = loop {
+        if now() - start > 15 * 60 {
+            anyhow::bail!("sign-in timed out");
+        }
+        std::thread::sleep(Duration::from_secs(interval));
+        match agent.post(&format!("{ISSUER}/api/accounts/deviceauth/token")).send_json(json!({"device_auth_id": id, "user_code": code})) {
+            Ok(r) => break r.into_json()?,
+            Err(ureq::Error::Status(403 | 404, _)) => continue,
+            Err(ureq::Error::Status(c, r)) => anyhow::bail!("device auth poll {c}: {}", r.into_string().unwrap_or_default()),
+            Err(e) => eprintln!("network blip while waiting: {e}"),
+        }
+    };
+    let tokens: Value = agent
+        .post(&format!("{ISSUER}/oauth/token"))
+        .send_form(&[
+            ("grant_type", "authorization_code"),
+            ("code", grant["authorization_code"].as_str().unwrap_or("")),
+            ("redirect_uri", &format!("{ISSUER}/deviceauth/callback")),
+            ("client_id", CLIENT_ID),
+            ("code_verifier", grant["code_verifier"].as_str().unwrap_or("")),
+        ])?
+        .into_json()?;
+    if tokens["access_token"].as_str().is_none() || tokens["refresh_token"].as_str().is_none() {
+        anyhow::bail!("token exchange returned no tokens");
+    }
+    write_store(&json!({
+        "access_token": tokens["access_token"], "refresh_token": tokens["refresh_token"],
+        "id_token": tokens["id_token"], "last_refresh": now(),
+    }))?;
+    println!("Logged in. Token stored at {}.", store_path().display());
+    Ok(())
+}
+
+pub struct Codex {
+    agent: ureq::Agent,
+    token: Mutex<Option<String>>,
+    /// Optional service tier ("priority" is Codex's Fast mode).
+    pub tier: Option<String>,
+}
+
+impl Codex {
+    pub fn new(tier: Option<String>) -> Self {
+        Codex { agent: agent(), token: Mutex::new(None), tier }
+    }
+
+    fn access_token(&self) -> anyhow::Result<String> {
+        let mut cached = self.token.lock().unwrap();
+        if let Some(t) = cached.as_ref().filter(|t| expires(t) > now() + MARGIN) {
+            return Ok(t.clone());
+        }
+        let t = if store_path().exists() { own_token(&self.agent)? } else { cli_token()? };
+        *cached = Some(t.clone());
+        Ok(t)
+    }
+
+    fn post(&self, body: &Value) -> Result<String, (bool, String)> {
+        let token = self.access_token().map_err(|e| (false, e.to_string()))?;
+        let auth = &claims(&token)["https://api.openai.com/auth"];
+        let mut req = self
+            .agent
+            .post(RESPONSES)
+            .set("Authorization", &format!("Bearer {token}"))
+            .set("Accept", "text/event-stream")
+            .set("originator", "hollowmark")
+            .set("User-Agent", concat!("hollowmark/", env!("CARGO_PKG_VERSION")));
+        if let Some(a) = auth["chatgpt_account_id"].as_str() {
+            req = req.set("ChatGPT-Account-ID", a);
+        }
+        if let Some(r) = auth["chatgpt_data_residency"].as_str().or(auth["chatgpt_compute_residency"].as_str()) {
+            req = req.set("x-openai-internal-codex-residency", r);
+        }
+        let resp = match req.send_json(body) {
+            Ok(r) => r,
+            Err(ureq::Error::Status(code, r)) => {
+                if code == 401 {
+                    *self.token.lock().unwrap() = None;
+                }
+                let retry = code == 401 || code == 429 || code >= 500;
+                return Err((retry, format!("HTTP {code}: {}", r.into_string().unwrap_or_default().chars().take(300).collect::<String>())));
+            }
+            Err(e) => return Err((true, e.to_string())),
+        };
+        let mut out = String::new();
+        for line in std::io::BufReader::new(resp.into_reader()).lines() {
+            let line = line.map_err(|e| (true, format!("stream: {e}")))?;
+            let Some(data) = line.strip_prefix("data: ") else { continue };
+            let Ok(ev) = serde_json::from_str::<Value>(data) else { continue };
+            match ev["type"].as_str().unwrap_or("") {
+                "response.output_text.delta" => out.push_str(ev["delta"].as_str().unwrap_or("")),
+                "response.failed" | "error" => return Err((true, format!("stream error: {}", ev.to_string().chars().take(300).collect::<String>()))),
+                "response.completed" => break,
+                _ => {}
+            }
+        }
+        Ok(out)
+    }
+}
+
+impl crate::brain::Call for Codex {
+    fn call(&self, model: &str, reasoning: &str, system: &str, prompt: &str) -> anyhow::Result<String> {
+        let mut body = json!({
+            "model": model, "instructions": system, "store": false, "stream": true,
+            "input": [{"role": "user", "content": [{"type": "input_text", "text": prompt}]}],
+            "reasoning": {"effort": reasoning},
+        });
+        if let Some(t) = &self.tier {
+            body["service_tier"] = json!(t);
+        }
+        let mut last = String::new();
+        for attempt in 0..4u32 {
+            if attempt > 0 {
+                std::thread::sleep(Duration::from_secs(2u64.pow(attempt)));
+            }
+            match self.post(&body) {
+                Ok(text) => return Ok(text),
+                Err((retry, e)) => {
+                    last = e;
+                    if !retry {
+                        break;
+                    }
+                }
+            }
+        }
+        anyhow::bail!("codex failed: {last}")
+    }
+}

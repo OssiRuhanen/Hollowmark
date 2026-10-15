@@ -81,8 +81,15 @@ a world branches minds too.
 
 ## Controllers
 
-`Brain` has three calls: `decide`, `reflect`, `say`. `Hermes` calls the
-Hermes CLI (`gpt-6-luna` by day, `gpt-6-sol` at night (medium reasoning; about twice as fast as Astra with similar plans)). `Scripted` makes
+`Brain` has three calls: `decide`, `reflect`, `say`. `Llm` answers them
+with models (`gpt-6-luna` by day at low reasoning, `gpt-6-sol` at night at
+medium) over a transport: `Codex` (default, `src/codex.rs`) posts straight
+to the Codex Responses API on the ChatGPT subscription; `Hermes` goes
+through the Hermes CLI (~4 s extra per call plus its own agent framing).
+`hollowmark login` gives the engine its own OAuth token family
+(`~/.config/hollowmark/codex-auth.json`, refreshed under a file lock since
+refresh tokens are single use); without it a still-valid Codex CLI access
+token is borrowed read-only and never refreshed. `Scripted` makes
 the engine runnable without models. A remote player's agent would be another
 `Brain`.
 

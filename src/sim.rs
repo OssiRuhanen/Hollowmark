@@ -81,7 +81,7 @@ impl<'a> Sim<'a> {
     /// (not a bad reply) means the service is down: stop instead of playing on.
     fn check_brain(&mut self, errors: impl Iterator<Item = Option<String>>) {
         let errors: Vec<Option<String>> = errors.collect();
-        let down = errors.len() >= 3 && errors.iter().all(|e| e.as_deref().is_some_and(|e| e.starts_with("hermes failed")));
+        let down = errors.len() >= 3 && errors.iter().all(|e| e.as_deref().is_some_and(|e| e.starts_with("hermes failed") || e.starts_with("codex failed")));
         if down {
             self.brain_down = errors[0].clone();
         }

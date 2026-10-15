@@ -1,6 +1,7 @@
 //! Controllers: whoever decides for a character. The engine gives a view and
-//! a list of choices and gets back a choice. Hermes (Luna by day, Sol by
-//! night) for real play; a scripted brain for fast offline runs.
+//! a list of choices and gets back a choice. Real play calls models (Luna by
+//! day, Sol by night) directly on the Codex API or through Hermes; a scripted
+//! brain makes fast offline runs.
 
 use crate::actions::Choice;
 use crate::state::{Character, World};
@@ -58,16 +59,42 @@ pub fn parse_decision(raw: &str, n: usize) -> anyhow::Result<Decision> {
     })
 }
 
-pub struct Hermes {
+/// One model call: system prompt plus user prompt in, reply text out.
+pub trait Call: Sync {
+    fn call(&self, model: &str, reasoning: &str, system: &str, prompt: &str) -> anyhow::Result<String>;
+}
+
+/// A model-backed brain: a day model for decisions and talk, a night model
+/// for reflection, over any transport.
+pub struct Llm<C: Call> {
+    pub transport: C,
     pub day_model: String,
     pub night_model: String,
     pub reasoning_day: String,
     pub reasoning_night: String,
+}
+
+impl<C: Call> Brain for Llm<C> {
+    fn decide(&self, _w: &World, _c: &Character, choices: &[Choice], system: &str, prompt: &str) -> anyhow::Result<(Decision, String)> {
+        let raw = self.transport.call(&self.day_model, &self.reasoning_day, system, prompt)?;
+        let d = parse_decision(&raw, choices.len()).map_err(|e| anyhow::anyhow!("{e}; reply was ({} chars): {}", raw.chars().count(), raw.chars().take(2000).collect::<String>()))?;
+        Ok((d, raw))
+    }
+    fn reflect(&self, _c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
+        extract_json(&self.transport.call(&self.night_model, &self.reasoning_night, system, prompt)?)
+    }
+    fn say(&self, _c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
+        extract_json(&self.transport.call(&self.day_model, &self.reasoning_day, system, prompt)?)
+    }
+}
+
+/// The Hermes CLI as a transport (adds its own agent framing, ~4 s a call).
+pub struct Hermes {
     pub timeout_secs: u64,
 }
 
-impl Hermes {
-    pub fn call(&self, model: &str, reasoning: &str, system: &str, prompt: &str) -> anyhow::Result<String> {
+impl Call for Hermes {
+    fn call(&self, model: &str, reasoning: &str, system: &str, prompt: &str) -> anyhow::Result<String> {
         let tmp = std::env::temp_dir().join(format!("hollowmark-{}-{}", std::process::id(), rand::thread_rng().r#gen::<u64>()));
         std::fs::create_dir_all(&tmp)?;
         let full = format!("{system}\n\n{prompt}");
@@ -87,18 +114,17 @@ impl Hermes {
     }
 }
 
-impl Brain for Hermes {
-    fn decide(&self, _w: &World, _c: &Character, choices: &[Choice], system: &str, prompt: &str) -> anyhow::Result<(Decision, String)> {
-        let raw = self.call(&self.day_model, &self.reasoning_day, system, prompt)?;
-        let d = parse_decision(&raw, choices.len()).map_err(|e| anyhow::anyhow!("{e}; reply was ({} chars): {}", raw.chars().count(), raw.chars().take(2000).collect::<String>()))?;
-        Ok((d, raw))
+/// Build the named brain: codex (direct API), hermes, or scripted.
+pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_night: &str, tier: Option<String>) -> anyhow::Result<Box<dyn Brain>> {
+    fn llm<C: Call + 'static>(transport: C, day: &str, night: &str, rn: &str) -> Box<dyn Brain> {
+        Box::new(Llm { transport, day_model: day.into(), night_model: night.into(), reasoning_day: "low".into(), reasoning_night: rn.into() })
     }
-    fn reflect(&self, _c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
-        extract_json(&self.call(&self.night_model, &self.reasoning_night, system, prompt)?)
-    }
-    fn say(&self, _c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
-        extract_json(&self.call(&self.day_model, &self.reasoning_day, system, prompt)?)
-    }
+    Ok(match name {
+        "codex" => llm(crate::codex::Codex::new(tier), day_model, night_model, reasoning_night),
+        "hermes" => llm(Hermes { timeout_secs: 180 }, day_model, night_model, reasoning_night),
+        "scripted" => Box::new(Scripted),
+        other => anyhow::bail!("unknown brain '{other}'"),
+    })
 }
 
 /// Offline brain: prefers productive options, never calls a model.

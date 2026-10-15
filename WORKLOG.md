@@ -225,3 +225,17 @@ Night of 2026-10-14/15. Built from scratch following `docs/decisions.md`.
   (w1 Day 32-33, w2 Day 25-26, w3 Day 21-22). Runs stopped by hand.
 - The engine now stops a run when every model call in a batch of 3+ fails
   at the service (not a bad reply), after saving the tick.
+
+### Direct Codex API brain
+- `--brain codex` (now the default): POST to
+  chatgpt.com/backend-api/codex/responses with our own system prompt as
+  `instructions`, SSE stream, `originator: hollowmark`. Retries 401/429/5xx
+  and stalled streams (60 s read, 150 s total). `--tier priority` is
+  accepted but measured no faster.
+- `hollowmark login`: device-code sign-in into hollowmark's own token store.
+  Until then the Codex CLI's access token is borrowed read-only.
+- Lab: 3 parallel Luna decisions in 2.0 s (Hermes ~10 s). Test run on a
+  copy of w1, 24 ticks: 222 decisions, 0 transport failures, 10% game
+  failures ("X is not here", "you don't have 1 bread"), 81% productive;
+  day ticks 5-15 s, nightfall 42 s. One stream hung 189 s - hence the
+  shorter read timeout.
