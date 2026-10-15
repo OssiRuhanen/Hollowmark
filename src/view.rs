@@ -67,7 +67,7 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     .map(|p| p.name.clone())
                     .collect();
                 // A second oven is pointless; a second ossuary or house adds capacity.
-                let stacks = def.minion_capacity > 0 || def.housing > 0 || def.storage > 0 || def.defense > 0;
+                let stacks = def.stacks();
                 if !built.is_empty() && !stacks {
                     let _ = writeln!(out, "  - {}: already built at {} - this target is done; use it.", def.name, built.join(", "));
                     continue;

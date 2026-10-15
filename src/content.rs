@@ -69,6 +69,14 @@ pub struct BuildingDef {
     pub note: String,
 }
 
+impl BuildingDef {
+    /// Housing, minion space and storage add up; a second oven, well,
+    /// palisade or watchtower at the same place adds nothing.
+    pub fn stacks(&self) -> bool {
+        self.housing > 0 || self.minion_capacity > 0 || self.storage > 0
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct PlaceDef {
     pub name: String,
