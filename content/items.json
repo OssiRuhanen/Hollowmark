@@ -1,5 +1,6 @@
 {
   "water":        { "name": "water",        "kind": "drink",    "thirst": 40, "value": 1 },
+  "mushrooms":    { "name": "grave mushrooms", "kind": "food", "hunger": 12, "value": 1 },
   "berries":      { "name": "berries",      "kind": "food",     "hunger": 10, "value": 1 },
   "wheat":        { "name": "wheat",        "kind": "material", "value": 1 },
   "flour":        { "name": "flour",        "kind": "material", "value": 2 },

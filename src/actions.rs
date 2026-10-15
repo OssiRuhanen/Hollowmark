@@ -265,14 +265,15 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "about (what you want to discuss)",
         });
     }
+    let carry = format!("you carry exactly: {}; {} coins", content.bag_text(&c.inventory), c.coins);
     if !others.is_empty() {
         out.push(Choice {
-            label: "give items or coins to someone here (gifts, payments, repaying debts)".into(),
+            label: format!("give items or coins to someone here (gifts, payments, repaying debts) - {carry}"),
             template: json!({"verb":"give","to":"","items":{}}),
             args: "to (character id), items {item_id: amount, \"coins\": n}",
         });
         out.push(Choice {
-            label: "offer a trade to someone here (they accept or decline). With pay_later_hours > 0 you get what you want now and owe your side later (a debt).".into(),
+            label: format!("offer a trade to someone here (they accept or decline). With pay_later_hours > 0 you get what you want now and owe your side later (a debt) - {carry}"),
             template: json!({"verb":"offer","to":"","give":{},"want":{},"pay_later_hours":0}),
             args: "to, give {item: n}, want {item: n}, pay_later_hours",
         });
@@ -280,7 +281,13 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     for o in world.offers.iter().filter(|o| o.to == cid) {
         if is_present(world, cid, &o.from) {
             out.push(Choice {
-                label: format!("accept offer #{} from {}", o.id, world.char_name(&o.from)),
+                label: {
+                    let mut have = c.inventory.clone();
+                    bag_add(&mut have, "coins", c.coins);
+                    let lacking = bag_missing(&have, &o.want);
+                    let note = if lacking.is_empty() { String::new() } else { format!(" - you lack {}, so accepting will fail", bag_text_coins(content, &lacking)) };
+                    format!("accept offer #{} from {}: you get {}, you give {}{note}", o.id, world.char_name(&o.from), bag_text_coins(content, &o.give), bag_text_coins(content, &o.want))
+                },
                 template: json!({"verb":"accept","offer":o.id}),
                 args: "",
             });
@@ -295,7 +302,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         if f.home == c.place {
             if !c.inventory.is_empty() {
                 out.push(Choice {
-                    label: format!("deposit items into the {} stockpile", f.name),
+                    label: format!("deposit items into the {} stockpile - {carry}", f.name),
                     template: json!({"verb":"deposit","items":{}}),
                     args: "items {item: n}",
                 });

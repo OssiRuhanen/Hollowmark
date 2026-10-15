@@ -299,7 +299,7 @@ pub fn catalog(world: &World, content: &Content) -> String {
         let outp = r.creature.as_ref().map(|k| format!("a {k}")).unwrap_or_else(|| content.bag_text(&r.outputs));
         let _ = writeln!(s, "- {rid}: {} -> {} ; {}", content.bag_text(&r.inputs), outp, r.station.as_deref().unwrap_or("anywhere"));
     }
-    let _ = writeln!(s, "Food: bread, cooked meat, cooked fish and berries feed you; water quenches thirst. People eat and drink automatically from what they carry; raw meat and fish are eaten raw only when starving (hunger 85+).");
+    let _ = writeln!(s, "Food: bread, cooked meat, cooked fish, berries and mushrooms feed you; water quenches thirst. People eat and drink automatically from what they carry; raw meat and fish are eaten raw only when starving (hunger 85+).");
     s
 }
 

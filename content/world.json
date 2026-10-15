@@ -32,7 +32,8 @@
                    "resources": [ { "item": "bones", "stock": 18, "max": 30, "regen_per_day": 1, "hours_per_unit": 1, "skill": "digging", "source": "burial mounds" } ] },
     "necropolis":{ "name": "Necropolis of Vel", "x": 10, "y": 0, "kind": "necropolis",
                    "description": "Black stone halls of the dead, half ruin and half reborn.",
-                   "resources": [ { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "cistern" } ],
+                   "resources": [ { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "cistern" },
+                                  { "item": "mushrooms", "stock": 15, "max": 20, "regen_per_day": 8, "hours_per_unit": 0.5, "skill": "foraging", "source": "pale mushrooms in the crypts" } ],
                    "buildings": ["ossuary", "hearth"] }
   },
   "routes": [
