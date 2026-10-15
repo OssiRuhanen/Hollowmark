@@ -146,3 +146,10 @@ Night of 2026-10-14/15. Built from scratch following `docs/decisions.md`.
   wheelwright; Sabine Voss, a tally clerk) once Tobias's house had food.
 - Newcomer names and traits repeated (two Oswins, two stiff knees); the
   prompt now asks for fresh names and traits.
+
+### w1 session 12 (Days 22-23), w2 session 8 (Days 15-16), w3 session 6 (Days 11-12)
+- w1 333 decisions 3% failed 89%; w2 169 / 6% / 74% (10 travel bounces);
+  w3 168 / 2% / 86%. Old batch code: w1 average tick 37 s (14 characters).
+- Tobias "invented" an inn the day before the inn existed in content; he
+  now plans it with real costs. Aldric invented planting wheat seed.
+- Model calls now run on a 16-worker pool (was batches of 8).
