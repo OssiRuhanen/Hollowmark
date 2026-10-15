@@ -50,6 +50,9 @@ async function poll() {
     render();
   } catch (err) {
     $("#live").classList.add("stale");
+    $("#live").title = `Could not load the world from ${API.state}: ${err}`;
+    const home = $("#join-form select[name=home]");
+    if (!state && home && !home.options[0]?.value) home.options[0].textContent = `(could not load the valley: ${err})`;
   }
 }
 // The public mirror refreshes every 30 s at most; no need to ask it often.
