@@ -46,6 +46,12 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         if let Some(n) = f.stockpile.get(item) {
             out.push(format!("{} stockpile at {} has {n}", f.name, world.place_name(&f.home)));
         }
+        // The House of Vel starved for bones beside Ashford's 24 and never thought to take them.
+        for (fid, o) in world.factions.iter().filter(|(fid, o)| f.hostile.contains(fid) || o.hostile.contains(&c.faction)) {
+            if let Some(n) = o.stockpile.get(item).filter(|n| **n > 0) {
+                out.push(format!("your enemy {} [{fid}] holds {n} at {}: steal or raid", o.name, world.place_name(&o.home)));
+            }
+        }
     }
     for o in actions::present(world, &c.id) {
         if let Some(n) = o.inventory.get(item) {
