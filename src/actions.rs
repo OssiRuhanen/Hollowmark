@@ -437,10 +437,12 @@ pub fn plan_menu(world: &World, content: &Content, fid: &str) -> Vec<(Planned, S
     out
 }
 
-/// The faction's plan as its members read it: what each item still needs.
-pub fn plan_text(world: &World, content: &Content, fid: &str) -> String {
+/// The faction's plan as its members read it: what each item still needs,
+/// and all that the unstarted items still lack.
+pub fn plan_text(world: &World, content: &Content, fid: &str) -> (String, Bag) {
     let f = &world.factions[fid];
     let mut s = String::new();
+    let mut lacks = Bag::new();
     for (i, p) in f.plan.iter().enumerate() {
         let Some(def) = content.buildings.get(&p.building) else { continue };
         let what = match p.upgrade {
@@ -456,13 +458,14 @@ pub fn plan_text(world: &World, content: &Content, fid: &str) -> String {
                     None => world.build_cost(&p.place, def),
                 };
                 let short = if p.place == f.home { bag_missing(&f.stockpile, &cost) } else { cost.clone() };
+                for (k, n) in &short { *lacks.entry(k.clone()).or_default() += n }
                 let bring = if short.is_empty() { "the stockpile holds it all: start it".to_string() } else if p.place == f.home { format!("the stockpile still lacks {}", content.bag_text(&short)) } else { format!("bring {} there", content.bag_text(&short)) };
                 format!("not started; costs {}; {bring}", content.bag_text(&cost))
             }
         };
         let _ = writeln!(s, "  {}. {what}: {state}", i + 1);
     }
-    s
+    (s, lacks)
 }
 
 /// Why a recipe cannot be made here by this character, if it cannot. The

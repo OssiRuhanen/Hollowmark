@@ -303,7 +303,10 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
             let who = if f.governance == "despot" { "your leader" } else { "the council" };
             let _ = writeln!(s, "{} has no building plan yet ({who} sets it); until then anyone may build anything.", f.name);
         } else {
-            let _ = writeln!(s, "{} building plan (set by {}; only these may be started, by any of you):\n{}", f.name, f.plan_by, actions::plan_text(world, content, &c.faction));
+            // The plan lacked 16 stone for sessions and never said where stone was; nobody explored for more.
+            let (plan, lacks) = actions::plan_text(world, content, &c.faction);
+            let _ = write!(s, "{} building plan (set by {}; only these may be started, by any of you):\n{plan}", f.name, f.plan_by);
+            missing_lines(world, content, c, &lacks, &mut s);
         }
         let mut mine: BTreeMap<String, u32> = BTreeMap::new();
         for m in world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction)) {
@@ -537,7 +540,7 @@ pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: 
     let enemies: Vec<&str> = f.hostile.iter().filter_map(|h| world.factions.get(h)).map(|o| o.name.as_str()).collect();
     let _ = writeln!(s, "The {} council meets at {}. Treasury: {} coins. At war with: {}.", f.name, world.place_name(&f.home), f.treasury, if enemies.is_empty() { "nobody".into() } else { enemies.join(", ") });
     let _ = writeln!(s, "Stockpile: {}.", content.bag_text(&f.stockpile));
-    let _ = writeln!(s, "Building plan until today:\n{}", if f.plan.is_empty() { "  (none)\n".to_string() } else { actions::plan_text(world, content, &c.faction) });
+    let _ = writeln!(s, "Building plan until today:\n{}", if f.plan.is_empty() { "  (none)\n".to_string() } else { actions::plan_text(world, content, &c.faction).0 });
     let _ = writeln!(s, "What you could build next (name ONE by its number; the three most named become the plan for the coming week, and only they may be built):");
     for (i, (_, label)) in menu.iter().enumerate() {
         let _ = writeln!(s, "  {}. {label}", i + 1);
