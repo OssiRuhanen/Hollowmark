@@ -185,8 +185,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
             if let Some(d) = content.buildings.get(&b.kind).filter(|d| d.plots > 0) {
                 name += &format!(" (holds {} plot{})", d.plots, if d.plots == 1 { "" } else { "s" });
             }
-            let doomed = b.demolish_by.as_ref().map(|by| format!(" ({} proposes tearing it down)", world.char_name(by))).unwrap_or_default();
-            format!("{name} #{}{doomed}", b.id)
+            format!("{name} #{}", b.id)
         })
         .collect();
     if !b.is_empty() {
@@ -245,6 +244,17 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
         }
     }
     if let Some(f) = world.factions.get(&c.faction) {
+        if f.governance != "despot" {
+            let _ = writeln!(
+                s,
+                "Your council meets at {}:00 at {}. Only tearing down a building, paying from the treasury, war and peace go to its vote; building with your own materials, trading and crafting need nobody's leave.",
+                actions::COUNCIL_HOUR,
+                world.place_name(&f.home)
+            );
+            for p in &f.proposals {
+                let _ = writeln!(s, "  Motion #{} by {}: {} - \"{}\"", p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why);
+            }
+        }
         let _ = writeln!(s, "{} ({}) goals:", f.name, f.governance);
         for g in &f.goals {
             let _ = writeln!(s, "  * {} (set by {})", g.text, world.char_name(&g.by));
@@ -429,6 +439,26 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
 }
 
 pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a living fantasy world, reflecting at night and planning the next day. Be specific and practical, true to the character. The numbers you are shown (inventories, stockpiles, positions, buildings) are always accurate: never plan to count, verify, witness or reconcile them, and never treat them as disputed. Plan actions that change the world: gather, craft, build, trade, travel with purpose, fight. Write all text in English. Answer with JSON only.";
+
+pub const COUNCIL_SYSTEM: &str = "You speak as one member of a council in a living fantasy world, in character, briefly (one to three sentences). Weigh each motion for your people and for yourself, then vote. Write all text in English. Answer with JSON only.";
+
+pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: &[Proposal], heard: &[String]) -> String {
+    let f = &world.factions[&c.faction];
+    let mut s = String::new();
+    let _ = writeln!(s, "{}. You are {} [{}]: {}", clock(world.tick), c.name, c.id, c.persona);
+    let _ = writeln!(s, "Your goals: {}", c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" | "));
+    let enemies: Vec<&str> = f.hostile.iter().filter_map(|h| world.factions.get(h)).map(|o| o.name.as_str()).collect();
+    let _ = writeln!(s, "The {} council meets at {}. Treasury: {} coins. At war with: {}.", f.name, world.place_name(&f.home), f.treasury, if enemies.is_empty() { "nobody".into() } else { enemies.join(", ") });
+    let _ = writeln!(s, "Motions:");
+    for p in motions {
+        let _ = writeln!(s, "#{} by {}: {} - \"{}\"", p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why);
+    }
+    if !heard.is_empty() {
+        let _ = writeln!(s, "Said so far:\n{}", heard.join("\n"));
+    }
+    let _ = writeln!(s, "Speak once, then vote on every motion. Reply with only JSON: {{\"say\": \"your words\", \"votes\": {{\"<motion number>\": \"yes\" or \"no\"}}}}");
+    s
+}
 
 pub const NEWCOMER_SYSTEM: &str = "You invent new inhabitants for a living fantasy world (D&D / Lord of the Rings tone). Make them distinct, with a concrete ambition that fits the place. Write all text in English. Answer with JSON only.";
 

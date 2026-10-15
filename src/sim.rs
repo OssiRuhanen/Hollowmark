@@ -124,6 +124,9 @@ impl<'a> Sim<'a> {
             self.log.push(tick, "dawn", None, &[], format!("Dawn of day {}.", day_of(tick)));
             self.newcomers();
         }
+        if hour_of(tick) == actions::COUNCIL_HOUR {
+            self.council();
+        }
         if !is_night(tick) {
             self.decide_all()?;
         }
@@ -429,6 +432,59 @@ impl<'a> Sim<'a> {
         Ok(())
     }
 
+    /// The evening council: members at home speak on the waiting motions and
+    /// vote. Proposers speak first; the rest answer together, having heard
+    /// them. The meeting is not one of the day's conversations.
+    fn council(&mut self) {
+        let fids: Vec<String> = self.world.factions.iter().filter(|(_, f)| f.governance != "despot" && !f.proposals.is_empty()).map(|(k, _)| k.clone()).collect();
+        for fid in fids {
+            let (home, props) = (self.world.factions[&fid].home.clone(), self.world.factions[&fid].proposals.clone());
+            let members = self.world.characters.values().filter(|c| c.alive && c.faction == fid).count();
+            let present: Vec<String> = self.world.characters.values().filter(|c| c.alive && c.faction == fid && c.place == home && !c.asleep && !actions::travelling(c)).map(|c| c.id.clone()).collect();
+            if present.len() < 2.min(members) {
+                continue;
+            }
+            let (first, rest): (Vec<String>, Vec<String>) = present.into_iter().partition(|id| props.iter().any(|p| &p.by == id));
+            let mut said: Vec<(String, Value)> = vec![];
+            for id in &first {
+                let heard = heard_lines(&self.world, &said);
+                let c = &self.world.characters[id];
+                if let Ok(v) = self.brain.say(c, view::COUNCIL_SYSTEM, &view::council_prompt(&self.world, self.content, c, &props, &heard)) {
+                    said.push((id.clone(), v));
+                }
+            }
+            let heard = heard_lines(&self.world, &said);
+            let (world, content, brain) = (&self.world, self.content, self.brain);
+            let replies = par_map(&rest, self.parallel, |id| brain.say(&world.characters[id], view::COUNCIL_SYSTEM, &view::council_prompt(world, content, &world.characters[id], &props, &heard)));
+            said.extend(rest.into_iter().zip(replies).filter_map(|(id, r)| r.ok().map(|v| (id, v))));
+            let tick = self.world.tick;
+            let mut votes: std::collections::BTreeMap<u64, (u32, u32)> = props.iter().map(|p| (p.id, (0, 0))).collect();
+            for (id, v) in &said {
+                if let Some(line) = v.get("say").and_then(|x| x.as_str()).filter(|l| !l.is_empty()) {
+                    let line: String = line.chars().take(300).collect();
+                    self.log.push(tick, "say", Some(&home), &[id], format!("{} at the council: \"{line}\"", self.world.char_name(id)));
+                }
+                for p in &props {
+                    let vote = v.get("votes").and_then(|vs| vs.get(p.id.to_string()).or_else(|| vs.get(format!("#{}", p.id))));
+                    let yes = match vote {
+                        Some(Value::Bool(b)) => Some(*b),
+                        Some(Value::String(x)) => Some(x.to_lowercase().starts_with('y')).filter(|_| !x.is_empty()),
+                        _ => None,
+                    }
+                    .or((p.by == *id).then_some(true));
+                    let tally = votes.get_mut(&p.id).unwrap();
+                    match yes {
+                        Some(true) => tally.0 += 1,
+                        Some(false) => tally.1 += 1,
+                        None => {}
+                    }
+                }
+            }
+            self.trace.push(json!({"tick": tick, "council": fid, "said": said}));
+            actions::settle_motions(&mut self.world, self.content, &fid, &votes, &mut self.log);
+        }
+    }
+
     fn nightfall(&mut self, first_event: usize) {
         let tick = self.world.tick;
         let ids: Vec<String> = self.world.characters.values().filter(|c| c.alive).map(|c| c.id.clone()).collect();
@@ -492,6 +548,10 @@ impl<'a> Sim<'a> {
 }
 
 /// A short conversation (up to six lines) between `a` and `b`.
+fn heard_lines(world: &World, said: &[(String, Value)]) -> Vec<String> {
+    said.iter().filter_map(|(id, v)| v.get("say").and_then(|x| x.as_str()).map(|l| format!("{}: {l}", world.char_name(id)))).collect()
+}
+
 fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &str, about: &str) -> Vec<(String, String, String)> {
     let mut lines: Vec<(String, String, String)> = vec![];
     let speakers = [a.to_string(), b.to_string()];

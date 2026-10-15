@@ -41,6 +41,8 @@ pub enum Action {
     Rest { #[serde(default = "one")] hours: u32 },
     Invent { text: String },
     Explore,
+    /// A motion for the council's evening vote (see state::Motion).
+    Propose { motion: String, #[serde(default)] building: u64, #[serde(default)] to: String, #[serde(default)] coins: u32, #[serde(default)] faction: String, #[serde(default)] why: String },
 }
 
 /// One numbered option shown to the model. `template` is the action JSON; the
@@ -109,6 +111,89 @@ fn stock_room(world: &World, content: &Content, fid: &str, items: &Bag) -> Resul
         return Err(format!("the stockpile is full ({held} items, room for {room} more); build a storehouse or use what is stored"));
     }
     Ok(())
+}
+
+/// The council meets every evening at its home; motions wait until then.
+pub const COUNCIL_HOUR: u64 = 20;
+
+pub fn find_faction(world: &World, s: &str) -> String {
+    let n = norm(s);
+    world.factions.iter().find(|(k, f)| **k == n || norm(&f.name) == n || norm(&f.name) == format!("the_{n}")).map(|(k, _)| k.clone()).unwrap_or(n)
+}
+
+pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
+    match m {
+        Motion::Demolish { building } => {
+            let kind = world.places.values().flat_map(|p| &p.buildings).find(|b| b.id == *building).map_or("building".to_string(), |b| content.buildings.get(&b.kind).map_or(b.kind.clone(), |d| d.name.clone()));
+            format!("tear down the {kind} #{building}")
+        }
+        Motion::Pay { to, coins } => format!("pay {coins} coins from the treasury to {}", world.char_name(to)),
+        Motion::War { faction } => format!("declare war on {}", world.factions.get(faction).map_or(faction.as_str(), |f| &f.name)),
+        Motion::Peace { faction } => format!("make peace with {}", world.factions.get(faction).map_or(faction.as_str(), |f| &f.name)),
+    }
+}
+
+/// Take a building down; half its cost comes back to its owner's stockpile
+/// (or the ground when that is elsewhere).
+pub fn tear_down(world: &mut World, content: &Content, here: &str, building: u64) -> Bag {
+    let place = world.places.get_mut(here).unwrap();
+    let Some(b) = place.buildings.iter().find(|x| x.id == building).cloned() else { return Bag::new() };
+    place.buildings.retain(|x| x.id != building);
+    place.resources.retain(|r| r.building != Some(building));
+    let back: Bag = content.buildings[&b.kind].cost.iter().map(|(k, v)| (k.clone(), v / 2)).filter(|(_, v)| *v > 0).collect();
+    match b.faction.as_ref().and_then(|fid| world.factions.get_mut(fid)).filter(|f| f.home == here) {
+        Some(f) => back.iter().for_each(|(k, v)| bag_add(&mut f.stockpile, k, *v)),
+        None => back.iter().for_each(|(k, v)| bag_add(&mut world.places.get_mut(here).unwrap().ground, k, *v)),
+    }
+    back
+}
+
+/// Count a meeting's votes and carry out what passed. A motion passes with
+/// more yes than no and at least two yes (one in a faction of one).
+pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &BTreeMap<u64, (u32, u32)>, log: &mut Log) {
+    let tick = world.tick;
+    let members = world.characters.values().filter(|c| c.alive && c.faction == fid).count() as u32;
+    let f = world.factions.get_mut(fid).unwrap();
+    let (decided, waiting): (Vec<Proposal>, Vec<Proposal>) = std::mem::take(&mut f.proposals).into_iter().partition(|p| votes.contains_key(&p.id));
+    f.proposals = waiting;
+    let (name, home) = (f.name.clone(), f.home.clone());
+    for p in decided {
+        let (yes, no) = votes[&p.id];
+        let what = motion_text(world, content, &p.motion);
+        if yes <= no || yes < 2.min(members) {
+            log.push_data(tick, "council", Some(&home), &[&p.by], format!("The {name} council rejects motion #{} to {what} ({yes} for, {no} against).", p.id), json!({"news_for": fid}));
+            continue;
+        }
+        let mut done = format!("The {name} council passes motion #{} to {what} ({yes} for, {no} against).", p.id);
+        match &p.motion {
+            Motion::Demolish { building } => {
+                let back = tear_down(world, content, &home, *building);
+                done += &format!(" {} is salvaged.", content.bag_text(&back));
+            }
+            Motion::Pay { to, coins } => {
+                let f = world.factions.get_mut(fid).unwrap();
+                match world.characters.get_mut(to).filter(|o| o.alive) {
+                    Some(o) if f.treasury >= *coins => {
+                        f.treasury -= coins;
+                        o.coins += coins;
+                    }
+                    _ => done += " But it cannot be paid now.",
+                }
+            }
+            Motion::War { faction } => {
+                world.factions.get_mut(fid).unwrap().hostile.push(faction.clone());
+                log.push_data(tick, "council", None, &[], format!("The {name} have declared war on you."), json!({"news_for": faction}));
+            }
+            Motion::Peace { faction } => {
+                world.factions.get_mut(fid).unwrap().hostile.retain(|h| h != faction);
+                if world.is_hostile(fid, faction) {
+                    done += &format!(" The {} must make peace too.", world.factions[faction].name);
+                }
+                log.push_data(tick, "council", None, &[], format!("The {name} offer peace."), json!({"news_for": faction}));
+            }
+        }
+        log.push_data(tick, "council", Some(&home), &[&p.by], done, json!({"news_for": fid}));
+    }
 }
 
 pub fn present<'a>(world: &'a World, cid: &str) -> Vec<&'a Character> {
@@ -345,10 +430,20 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         let label = match world.factions.get(&c.faction).map(|f| f.governance.as_str()) {
             Some("despot") if c.leader => Some("tear down one of your faction's buildings here (half its cost comes back; frees its plot, but a wall takes its plots with it), or abandon an unfinished foundation by its #id"),
             Some("despot") => None,
-            _ => Some("propose or agree to tearing down one of your faction's buildings here (it comes down when a second member agrees; half its cost comes back), or abandon a foundation you laid by its #id"),
+            _ if place.sites.iter().any(|s| s.faction.as_deref() == Some(&c.faction)) => Some("abandon an unfinished foundation you laid by its #id"),
+            _ => None,
         };
         if let Some(label) = label {
             out.push(Choice { label: label.into(), template: json!({"verb":"demolish","building":0}), args: "building (its #id from the Buildings list)" });
+        }
+    }
+    if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance != "despot" && f.home == c.place) {
+        if !f.proposals.iter().any(|p| p.by == cid) {
+            out.push(Choice {
+                label: format!("propose a motion to your council (it votes at {COUNCIL_HOUR}:00 here): tear down a building, pay coins from the treasury ({} coins), declare war on a faction, or make peace", f.treasury),
+                template: json!({"verb":"propose","motion":"","why":""}),
+                args: "motion (demolish | pay | war | peace); building #id, or to + coins, or faction; why",
+            });
         }
     }
     for s in &place.sites {
@@ -592,6 +687,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Offer { to, give, want, pay_later_hours } => Action::Offer { to: find_char(world, &to), give: norm_bag(content, &give), want: norm_bag(content, &want), pay_later_hours },
         Action::Deposit { items } => Action::Deposit { items: norm_bag(content, &items) },
         Action::Withdraw { items } => Action::Withdraw { items: norm_bag(content, &items) },
+        Action::Propose { motion, building, to, coins, faction, why } => Action::Propose { motion: norm(&motion), building, to: find_char(world, &to), coins, faction: find_faction(world, &faction), why },
         Action::Attack { target } => Action::Attack { target: find_char(world, &target) },
         Action::Raid { want } => Action::Raid { want: norm_bag(content, &want) },
         Action::Command { order, place, item, count } => Action::Command { order: norm(&order), place: find_place(world, &place), item: find_item(content, &item), count },
@@ -727,26 +823,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if despot && !c.leader {
                 return Err("only your leader decides what is torn down".into());
             }
-            if !despot && b.demolish_by.is_none() {
-                let bm = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|x| x.id == building).unwrap();
-                bm.demolish_by = Some(cid.to_string());
-                log.push(tick, "demolish_proposed", Some(&here), &[cid], format!("{me} proposes tearing down the {} #{building} at {}; it comes down when another member agrees.", def.name, world.place_name(&here)));
-                start(world, cid, action, format!("proposing to tear down the {}", def.name), 1, why, Bag::new());
-                return Ok(());
+            if !despot {
+                return Err(format!("in your council a building comes down only by vote: propose it (motion demolish, building {building}) and the council decides at {COUNCIL_HOUR}:00"));
             }
-            if b.demolish_by.as_deref() == Some(cid) {
-                return Err("you already proposed this; another member must agree".into());
-            }
-            let place = world.places.get_mut(&here).unwrap();
-            place.buildings.retain(|x| x.id != building);
-            place.resources.retain(|r| r.building != Some(building));
-            let back: Bag = def.cost.iter().map(|(k, v)| (k.clone(), v / 2)).filter(|(_, v)| *v > 0).collect();
-            match world.factions.get_mut(&c.faction).filter(|f| f.home == here) {
-                Some(f) => back.iter().for_each(|(k, v)| bag_add(&mut f.stockpile, k, *v)),
-                None => back.iter().for_each(|(k, v)| bag_add(&mut world.places.get_mut(&here).unwrap().ground, k, *v)),
-            }
-            let agreed = b.demolish_by.map(|p| format!(" as {} proposed", world.char_name(&p))).unwrap_or_default();
-            log.push_data(tick, "demolished", Some(&here), &[cid], format!("{me} tears down the {} at {}{agreed}; {} is salvaged.", def.name, world.place_name(&here), content.bag_text(&back)), json!({"building": b.kind}));
+            let back = tear_down(world, content, &here, building);
+            log.push_data(tick, "demolished", Some(&here), &[cid], format!("{me} tears down the {} at {}; {} is salvaged.", def.name, world.place_name(&here), content.bag_text(&back)), json!({"building": b.kind}));
             start(world, cid, action, format!("tearing down the {}", def.name), 2, why, Bag::new());
         }
         Action::Talk { to, .. } => {
@@ -886,6 +967,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Err("the stockpile is at your home settlement".into());
             }
             let coins = items.get(COINS).copied().unwrap_or(0);
+            if coins > 0 && f.governance != "despot" {
+                return Err(format!("the treasury is spent only by council vote: propose a payment (motion pay, to, coins); the council meets at {COUNCIL_HOUR}:00"));
+            }
             let goods: Bag = items.iter().filter(|(k, _)| *k != COINS).map(|(k, v)| (k.clone(), *v)).collect();
             if f.treasury < coins || !bag_has(&f.stockpile, &goods) {
                 return Err(format!("the stockpile does not hold {}", bag_text_coins(content, &items)));
@@ -971,6 +1055,54 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Rest { hours } => {
             let hours = hours.clamp(1, 4);
             start(world, cid, Action::Rest { hours }, "resting".into(), hours as u64, why, Bag::new());
+        }
+        Action::Propose { motion, building, to, coins, faction, why: reason } => {
+            let f = world.factions.get(&c.faction).ok_or("you have no faction")?;
+            if f.governance == "despot" {
+                return Err("your leader decides alone; there is no council to propose to".into());
+            }
+            if f.home != here {
+                return Err(format!("motions are made at {}, where the council meets", world.place_name(&f.home)));
+            }
+            if let Some(p) = f.proposals.iter().find(|p| p.by == cid) {
+                return Err(format!("your motion #{} is still waiting for the council", p.id));
+            }
+            let motion = match motion.as_str() {
+                "demolish" => {
+                    world.places[&here].buildings.iter().find(|b| b.id == building && b.faction.as_deref() == Some(&c.faction)).ok_or(format!("your faction has no building #{building} here"))?;
+                    Motion::Demolish { building }
+                }
+                "pay" => {
+                    if coins == 0 || coins > f.treasury {
+                        return Err(format!("the treasury holds {} coins; name 1-{} coins", f.treasury, f.treasury));
+                    }
+                    if !world.characters.get(&to).is_some_and(|o| o.alive) {
+                        return Err(not_here(world, &to));
+                    }
+                    Motion::Pay { to, coins }
+                }
+                "war" | "peace" => {
+                    if !world.factions.contains_key(&faction) || faction == c.faction {
+                        return Err(format!("'{faction}' is not another faction"));
+                    }
+                    let at_war = f.hostile.contains(&faction);
+                    match (motion.as_str(), at_war) {
+                        ("war", false) => Motion::War { faction },
+                        ("peace", true) => Motion::Peace { faction },
+                        ("war", true) => return Err(format!("you are already at war with {}", world.factions[&faction].name)),
+                        _ => return Err(format!("you are not at war with {}", world.factions[&faction].name)),
+                    }
+                }
+                _ => return Err("motion must be demolish, pay, war or peace; nothing else needs a vote".into()),
+            };
+            let council = f.name.clone();
+            let id = world.new_id();
+            let reason: String = reason.trim().chars().take(200).collect();
+            let text = format!("{me} puts a motion #{id} to the {council} council: {} - \"{reason}\". The council votes at {COUNCIL_HOUR}:00.", motion_text(world, content, &motion));
+            let fid = c.faction.clone();
+            world.factions.get_mut(&fid).unwrap().proposals.push(Proposal { id, by: cid.into(), motion, why: reason, tick });
+            log.push_data(tick, "proposal", Some(&here), &[cid], text, json!({"news_for": fid}));
+            start(world, cid, action, "putting a motion to the council".into(), 1, why, Bag::new());
         }
         Action::Explore => {
             let unknown: Vec<String> = world.roads_from(&here).into_iter().filter(|p| world.places[p].hidden).collect();
@@ -1395,7 +1527,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                     if let Some(old) = &def.replaces {
                         place.buildings.retain(|b| &b.kind != old);
                     }
-                    place.buildings.push(Building { id: s.id, kind: s.kind.clone(), faction: s.faction.clone(), built_tick: tick, demolish_by: None });
+                    place.buildings.push(Building { id: s.id, kind: s.kind.clone(), faction: s.faction.clone(), built_tick: tick });
                     if let Some(r) = &def.resource {
                         let mut r = r.clone();
                         r.stock = r.max / 2.0;
@@ -1506,17 +1638,24 @@ mod tests {
         assert_eq!(w.characters.values().filter(|c| c.alive).count(), MAX_CHARACTERS);
     }
 
-    // Rule: in a council one member cannot tear a building down alone.
+    // Rule: in a council a building comes down only by the evening vote, and
+    // one voice is not enough.
     #[test]
-    fn council_demolition_needs_a_second_member() {
+    fn council_demolition_needs_a_vote() {
         let (mut w, c) = world();
         let mut log = Log::default();
         let house = w.places["ashford"].buildings.iter().find(|b| b.kind == "house").unwrap().id;
-        let demolish = Action::Demolish { building: house };
-        begin(&mut w, &c, "edda", demolish.clone(), "", &mut log).unwrap();
+        assert!(begin(&mut w, &c, "edda", Action::Demolish { building: house }, "", &mut log).is_err());
+        let propose = Action::Propose { motion: "demolish".into(), building: house, to: String::new(), coins: 0, faction: String::new(), why: "x".into() };
+        begin(&mut w, &c, "edda", propose.clone(), "", &mut log).unwrap();
+        assert!(begin(&mut w, &c, "edda", propose.clone(), "", &mut log).is_err());
+        let id = w.factions["ashford"].proposals[0].id;
+        settle_motions(&mut w, &c, "ashford", &BTreeMap::from([(id, (1, 0))]), &mut log);
         assert!(w.places["ashford"].buildings.iter().any(|b| b.id == house));
-        assert!(begin(&mut w, &c, "edda", demolish.clone(), "", &mut log).is_err());
-        begin(&mut w, &c, "brann", demolish, "", &mut log).unwrap();
+        assert!(w.factions["ashford"].proposals.is_empty());
+        begin(&mut w, &c, "edda", propose, "", &mut log).unwrap();
+        let id = w.factions["ashford"].proposals[0].id;
+        settle_motions(&mut w, &c, "ashford", &BTreeMap::from([(id, (2, 1))]), &mut log);
         assert!(!w.places["ashford"].buildings.iter().any(|b| b.id == house));
     }
 
@@ -1525,7 +1664,7 @@ mod tests {
     fn walls_add_plots() {
         let (mut w, c) = world();
         let free = w.free_plots("ashford", &c);
-        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 999, kind: "palisade".into(), faction: Some("ashford".into()), built_tick: 0, demolish_by: None });
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 999, kind: "palisade".into(), faction: Some("ashford".into()), built_tick: 0 });
         assert_eq!(w.free_plots("ashford", &c), free + 4);
     }
 

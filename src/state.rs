@@ -66,9 +66,6 @@ pub struct Building {
     pub kind: String,
     pub faction: Option<String>,
     pub built_tick: u64,
-    /// A council member who has proposed tearing it down; a second one agrees.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub demolish_by: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -109,6 +106,29 @@ pub struct Faction {
     /// Newcomers who have settled in the faction's housing so far.
     #[serde(default)]
     pub newcomers: u32,
+    /// Motions waiting for the council's evening meeting.
+    #[serde(default)]
+    pub proposals: Vec<Proposal>,
+}
+
+/// What a council votes on; everything else needs nobody's leave.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "motion", rename_all = "snake_case")]
+pub enum Motion {
+    Demolish { building: u64 },
+    Pay { to: String, coins: u32 },
+    War { faction: String },
+    Peace { faction: String },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Proposal {
+    pub id: u64,
+    pub by: String,
+    #[serde(flatten)]
+    pub motion: Motion,
+    pub why: String,
+    pub tick: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -344,7 +364,7 @@ fn new_place(p: &crate::content::PlaceDef, owner: Option<String>, content: &crat
     };
     for b in &p.buildings {
         let bid = id();
-        place.buildings.push(Building { id: bid, kind: b.clone(), faction: owner.clone(), built_tick: 0, demolish_by: None });
+        place.buildings.push(Building { id: bid, kind: b.clone(), faction: owner.clone(), built_tick: 0 });
         if let Some(r) = content.buildings.get(b).and_then(|d| d.resource.clone()) {
             let mut r = r;
             r.stock = r.max;
@@ -382,6 +402,7 @@ impl World {
                         stockpile: f.stockpile.clone(),
                         goals: f.goals.iter().map(|g| FactionGoal { text: g.clone(), by: "founders".into(), tick: 0 }).collect(),
                         newcomers: 0,
+                        proposals: vec![],
                     },
                 )
             })
@@ -860,6 +881,7 @@ impl World {
                     stockpile: [("bread".to_string(), 3), ("water".to_string(), 3)].into_iter().collect(),
                     goals: vec![],
                     newcomers: 0,
+                    proposals: vec![],
                 },
             );
         }
