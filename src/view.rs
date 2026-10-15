@@ -25,6 +25,14 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             let here = if *pid == c.place { "here".to_string() } else { format!("{dist}h away") };
             out.push(format!("gather at {} ({}, {} left)", p.name, here, r.def.stock.floor()));
         }
+        // Nobody thought of a stone pit while the quarry sat empty: name it where it could go.
+        if !p.resources.iter().any(|r| r.building.is_none() && r.def.item == item) { continue }
+        for (bid, d) in content.buildings.iter().filter(|(_, d)| d.needs_land.as_deref() == Some(item)) {
+            if actions::build_blocker(world, content, c, pid, bid).is_none() {
+                let regen = d.resource.as_ref().map(|r| r.regen_per_day).unwrap_or_default();
+                out.push(format!("build a {} at {} ({}; +{regen} {item} a day)", d.name, p.name, content.bag_text(&world.build_cost(pid, d))));
+            }
+        }
     }
     for (rid, r) in &content.recipes {
         if r.outputs.contains_key(item) {
