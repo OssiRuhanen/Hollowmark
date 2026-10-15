@@ -80,6 +80,9 @@ enum Cmd {
         model: String,
         #[arg(long)]
         publish: bool,
+        /// Which session (default: the last).
+        #[arg(long)]
+        session: Option<u64>,
     },
     /// Build the region a player group asked for (JSON: places, see logos/PROMPT.md) and admit the group.
     Region { world: PathBuf, code: String, spec: String },
@@ -266,8 +269,8 @@ fn main() -> anyhow::Result<()> {
         }
         Cmd::Serve { world, port, viewer } => server::serve(&world, &viewer, port)?,
         Cmd::Login => codex::login()?,
-        Cmd::Chronicle { world, model, publish } => {
-            chronicle::write(&world, &model)?;
+        Cmd::Chronicle { world, model, publish, session } => {
+            chronicle::write(&world, &model, session)?;
             if publish {
                 site::Site::load()?.push_reports(&world)?;
             }

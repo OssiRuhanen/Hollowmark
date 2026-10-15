@@ -11,16 +11,18 @@ use std::path::Path;
 
 const SYSTEM: &str = "You are the chronicler of Hollowmark, a living fantasy valley. You turn a log of what really happened into one chapter of a chronicle about a few of its people: vivid, warm or grim as the events demand, in plain English prose, past tense, third person. Never invent outcomes the log does not show; small sensory detail and inner life are yours to add. Write 300-500 words. Start with one line: '# <chapter title>'.";
 
-/// Write the chapters of the last session that are still missing.
-pub fn write(dir: &Path, model: &str) -> anyhow::Result<()> {
+/// Write the missing chapters of a session (the last one by default).
+pub fn write(dir: &Path, model: &str, session: Option<u64>) -> anyhow::Result<()> {
     let world = World::load(dir)?;
-    let sessions = std::fs::read_to_string(dir.join("sessions.jsonl"))?;
-    let last: serde_json::Value = serde_json::from_str(sessions.lines().last().unwrap_or("{}"))?;
-    let (session, start) = (last["session"].as_u64().unwrap_or(0), last["start_tick"].as_u64().unwrap_or(0));
+    let sessions: Vec<serde_json::Value> = std::fs::read_to_string(dir.join("sessions.jsonl"))?.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+    let start_of = |n: u64| sessions.iter().find(|s| s["session"] == n).and_then(|s| s["start_tick"].as_u64());
+    let session = session.or_else(|| sessions.last().and_then(|s| s["session"].as_u64())).unwrap_or(0);
+    let start = start_of(session).ok_or_else(|| anyhow::anyhow!("no session {session}"))?;
+    let end = start_of(session + 1).unwrap_or(world.tick);
     let events: Vec<Event> = std::fs::read_to_string(dir.join("events.jsonl"))?
         .lines()
         .filter_map(|l| serde_json::from_str::<Event>(l).ok())
-        .filter(|e| e.tick > start)
+        .filter(|e| e.tick > start && e.tick <= end)
         .collect();
     // A player's group, or the one character they sent.
     let mut groups: BTreeMap<&str, Vec<&Character>> = BTreeMap::new();
@@ -54,7 +56,7 @@ pub fn write(dir: &Path, model: &str) -> anyhow::Result<()> {
             "The chronicle follows these people of {faction}:\n{}\n\n{before}What happened from {} to {}:\n{}\n\nWrite the next chapter.",
             who.join("\n"),
             clock(start),
-            clock(world.tick),
+            clock(end),
             lines.join("\n")
         );
         match codex.call(model, "high", SYSTEM, &prompt) {
