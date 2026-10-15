@@ -129,6 +129,15 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 if skill_level(c, &r.skill) < r.min_skill {
                     let _ = write!(line, "; needs {} level {}", r.skill, r.min_skill);
                 }
+                // Session 35: 108 of 158 crafts were flour and bread while Ashford's
+                // stockpile sat on 408 loaves; the hint kept sending bakers for wheat.
+                let glut = world.factions.get(&c.faction).and_then(|f| {
+                    r.outputs.keys().find_map(|k| f.stockpile.get(k).filter(|n| **n >= 50).map(|n| (k, *n, &f.name)))
+                });
+                if let Some((item, n, fname)) = glut {
+                    let _ = writeln!(out, "{line}; {fname} stockpile already holds {n} {} - more is waste: trade the surplus to other folk for what you lack, or turn to other work", content.item_name(item));
+                    continue;
+                }
                 let _ = writeln!(out, "{line}");
                 missing_lines(world, content, c, &bag_missing(&usable, &r.inputs), &mut out);
             }
