@@ -415,7 +415,9 @@ fn auto_consume(c: &mut Character, content: &Content) {
         }
     }
     if c.hunger >= 50.0 {
-        if let Some(item) = best(c, content, |d| d.hunger) {
+        // Raw meat and fish are kept for cooking unless someone is starving.
+        let desperate = c.hunger >= 85.0;
+        if let Some(item) = best(c, content, |d| if d.kind == "raw_food" && !desperate { 0 } else { d.hunger }) {
             bag_take(&mut c.inventory, &item, 1);
             c.hunger = (c.hunger - content.items[&item].hunger as f32).max(0.0);
         }
@@ -431,7 +433,7 @@ fn best(c: &Character, content: &Content, f: impl Fn(&crate::content::ItemDef) -
         .map(|(k, _)| k.clone())
 }
 
-const TALK_SYSTEM: &str = "You speak as one inhabitant of a living fantasy world, in character, briefly (one to three sentences). You can propose deals, ask for help, threaten, gossip or make promises. This is only talk: you act (travel, gather, build, trade) on your own turns after the conversation, so never ask for controls or say you cannot act. Answer with JSON only.";
+const TALK_SYSTEM: &str = "You speak as one inhabitant of a living fantasy world, in character, briefly (one to three sentences). You can propose deals, ask for help, threaten, gossip or make promises. This is only talk: you act (travel, gather, build, trade) on your own turns after the conversation, so never ask for controls or say you cannot act. Write all text in English. Answer with JSON only.";
 
 fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, about: &str, transcript: &[String], opening: bool) -> String {
     let o = &world.characters[other];

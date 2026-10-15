@@ -124,6 +124,16 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "You are undead: no hunger or thirst. Health {:.0}/100.", c.health);
     }
     let _ = writeln!(s, "Carrying: {}; {} coins.", content.bag_text(&c.inventory), c.coins);
+    let has_food = c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.kind == "food"));
+    if world.has_needs(c) && c.hunger >= 60.0 && !has_food {
+        let mut ways = vec![];
+        for (id, d) in &content.items {
+            if d.kind == "food" || d.kind == "raw_food" {
+                ways.extend(sources(world, content, c, id).into_iter().map(|w| format!("{}: {w}", d.name)));
+            }
+        }
+        let _ = writeln!(s, "HUNGRY AND NO FOOD: at hunger 100 you lose health and can die. Food first. Ways to get food:\n  - {}", ways.iter().take(10).cloned().collect::<Vec<_>>().join("\n  - "));
+    }
     let skills: Vec<String> = c.skills.iter().filter(|(_, x)| level(**x) > 0).map(|(k, x)| format!("{k} {}", level(*x))).collect();
     let _ = writeln!(s, "Skills: {}.", if skills.is_empty() { "none yet".into() } else { skills.join(", ") });
     let _ = writeln!(s, "Reputation: {}.", c.reputation);
@@ -265,7 +275,7 @@ Reply with only JSON: {{\"choice\": <number>, \"args\": {{...fields from [args],
     s
 }
 
-pub const DAY_SYSTEM: &str = "You play one inhabitant of a living fantasy world. Stay in character, pursue your goals with practical, concrete actions, cooperate or compete as your character would. Everything shown to you (inventories, stockpiles, positions, orders, buildings) is accurate: trust it and act on it instead of checking, counting or verifying. Item and character ids are the lowercase words used in the lists (e.g. stone, iron_ore, edda). Answer with JSON only.";
+pub const DAY_SYSTEM: &str = "You play one inhabitant of a living fantasy world. Stay in character, pursue your goals with practical, concrete actions, cooperate or compete as your character would. Everything shown to you (inventories, stockpiles, positions, orders, buildings) is accurate: trust it and act on it instead of checking, counting or verifying. Item and character ids are the lowercase words used in the lists (e.g. stone, iron_ore, edda). Write all text in English. Answer with JSON only.";
 
 pub fn catalog(world: &World, content: &Content) -> String {
     let mut s = String::new();
@@ -283,7 +293,7 @@ pub fn catalog(world: &World, content: &Content) -> String {
         let outp = r.creature.as_ref().map(|k| format!("a {k}")).unwrap_or_else(|| content.bag_text(&r.outputs));
         let _ = writeln!(s, "- {rid}: {} -> {} ; {}", content.bag_text(&r.inputs), outp, r.station.as_deref().unwrap_or("anywhere"));
     }
-    let _ = writeln!(s, "Food: bread, cooked meat, cooked fish and berries feed you; water quenches thirst. People eat and drink automatically from what they carry.");
+    let _ = writeln!(s, "Food: bread, cooked meat, cooked fish and berries feed you; water quenches thirst. People eat and drink automatically from what they carry; raw meat and fish are eaten raw only when starving (hunger 85+).");
     s
 }
 
@@ -349,4 +359,4 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
     s
 }
 
-pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a living fantasy world, reflecting at night and planning the next day. Be specific and practical, true to the character. The numbers you are shown (inventories, stockpiles, positions, buildings) are always accurate: never plan to count, verify, witness or reconcile them, and never treat them as disputed. Plan actions that change the world: gather, craft, build, trade, travel with purpose, fight. Answer with JSON only.";
+pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a living fantasy world, reflecting at night and planning the next day. Be specific and practical, true to the character. The numbers you are shown (inventories, stockpiles, positions, buildings) are always accurate: never plan to count, verify, witness or reconcile them, and never treat them as disputed. Plan actions that change the world: gather, craft, build, trade, travel with purpose, fight. Write all text in English. Answer with JSON only.";
