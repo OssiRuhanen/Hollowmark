@@ -63,7 +63,9 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
             }
             Order::Gather { place, item } => {
                 // Minions stop when the stockpile already holds plenty; the leader re-tasks them.
-                let enough = m.faction.as_ref().and_then(|f| world.factions.get(f)).is_some_and(|f| f.stockpile.get(&item).copied().unwrap_or(0) >= STOCK_ENOUGH);
+                let enough = m.faction.as_ref().and_then(|f| world.factions.get(f).map(|d| (f, d))).is_some_and(|(fid, f)| {
+                    f.stockpile.get(&item).copied().unwrap_or(0) >= STOCK_ENOUGH || f.stockpile.values().sum::<u32>() >= world.stock_capacity(fid, content)
+                });
                 if enough {
                     m.order = Order::Idle;
                     log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: the stockpile holds plenty.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));

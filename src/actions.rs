@@ -535,7 +535,10 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
             if coins > 0 {
                 *items.entry(COINS.into()).or_default() += coins;
             }
-            Action::Give { to: find_char(world, &to), items: norm_bag(content, &items), coins: 0 }
+            // A faction's id or name means its stockpile, even when it is also a word of someone's name ("vel").
+            let n = norm(&to);
+            let to = if world.factions.iter().any(|(k, f)| *k == n || norm(&f.name) == n) { n } else { find_char(world, &to) };
+            Action::Give { to, items: norm_bag(content, &items), coins: 0 }
         }
         Action::Offer { to, give, want, pay_later_hours } => Action::Offer { to: find_char(world, &to), give: norm_bag(content, &give), want: norm_bag(content, &want), pay_later_hours },
         Action::Deposit { items } => Action::Deposit { items: norm_bag(content, &items) },
@@ -708,6 +711,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // Giving to a settlement (any faction, at its home) fills its stockpile.
             let fid = world.factions.iter().find(|(k, f)| (**k == to || norm(&f.name) == to) && f.home == here).map(|(k, _)| k.clone());
             if let Some(fid) = fid {
+                let adding: u32 = items.iter().filter(|(k, _)| *k != COINS).map(|(_, v)| v).sum();
+                let held: u32 = world.factions[&fid].stockpile.values().sum();
+                let room = world.stock_capacity(&fid, content).saturating_sub(held);
+                if adding > room {
+                    return Err(format!("that stockpile is full ({held} items, room for {room} more)"));
+                }
                 if !char_take(world.characters.get_mut(cid).unwrap(), &items) {
                     return Err(format!("you don't have {}", bag_text_coins(content, &items)));
                 }
@@ -872,6 +881,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Command { order, place, item, count } => {
             if !can_command(world, &c) {
                 return Err("you cannot command any minions".into());
+            }
+            if world.places.contains_key(&place) && matches!(order.as_str(), "gather" | "raid") && world.route(&here, &place).is_none() {
+                return Err(format!("no known road leads to {}", world.place_name(&place)));
             }
             let new = match order.as_str() {
                 "gather" => {
@@ -1169,7 +1181,13 @@ pub fn hurt(world: &mut World, _content: &Content, cid: &str, dmg: f32, by: &str
             bag_add(ground, &k, v);
         }
         bag_add(ground, COINS, coins);
+        let (leader, faction) = (c.leader, c.faction.clone());
+        c.leader = false;
         world.offers.retain(|o| o.from != cid && o.to != cid);
+        world.contracts.retain(|k| k.debtor != cid && k.creditor != cid);
+        if leader {
+            world.pass_leadership(&faction);
+        }
         log.push(tick, "death", Some(&place), &[cid], format!("{name} dies, killed by {by}. Their belongings lie on the ground at {}.", world.place_name(&place)));
     }
 }
@@ -1469,5 +1487,14 @@ mod tests {
         let a: Action = serde_json::from_str(r#"{"verb":"give","to":"brann","items":{},"coins":1}"#).unwrap();
         let Action::Give { items, .. } = normalize(&w, &c, a) else { panic!() };
         assert_eq!(items[COINS], 1);
+    }
+
+    // Bug found in review: "vel" (the faction) resolved to Lord Mordekai Vel.
+    #[test]
+    fn faction_id_means_the_stockpile() {
+        let (w, c) = world();
+        let a: Action = serde_json::from_str(r#"{"verb":"give","to":"vel","items":{"bones":1}}"#).unwrap();
+        let Action::Give { to, .. } = normalize(&w, &c, a) else { panic!() };
+        assert_eq!(to, "vel");
     }
 }

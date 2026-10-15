@@ -911,6 +911,13 @@ impl World {
             .map(|c| c.id.clone())
     }
 
+    /// A faction whose leader is gone follows its first living member.
+    pub fn pass_leadership(&mut self, fid: &str) {
+        if let Some(next) = self.characters.values_mut().find(|o| o.alive && o.faction == fid) {
+            next.leader = true;
+        }
+    }
+
     /// A character leaves the valley for good. Their history stays in the
     /// log; the world forgets them. Returns (name, place).
     pub fn depart(&mut self, id: &str) -> (String, String) {
@@ -926,9 +933,7 @@ impl World {
         self.contracts.retain(|k| k.debtor != id && k.creditor != id);
         let fid = c.faction.clone();
         if c.leader {
-            if let Some(next) = self.characters.values_mut().find(|o| o.alive && o.faction == fid) {
-                next.leader = true;
-            }
+            self.pass_leadership(&fid);
         }
         // The last one out: the faction ends, its buildings stand unowned.
         if !self.characters.values().any(|o| o.faction == fid) {
