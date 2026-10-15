@@ -237,6 +237,10 @@ pub struct Character {
     /// The player's last whisper; heard for a day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub whisper: Option<Whisper>,
+    /// A private aim nobody else is told; it can set the character against
+    /// friends. Shown only in their own prompts.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub secret: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -460,6 +464,7 @@ impl World {
                         mind,
                         thoughts: VecDeque::new(),
                         whisper: None,
+                        secret: String::new(),
                     },
                 )
             })
@@ -845,6 +850,8 @@ pub struct NewCharacter {
     pub name: String,
     pub persona: String,
     pub seed_goal: String,
+    #[serde(default)]
+    pub secret: String,
     #[serde(default = "default_species")]
     pub species: String,
 }
@@ -946,6 +953,7 @@ impl World {
                     mind: Mind { goals: vec![Goal { text: text(&nc.seed_goal, 300), targets: vec![] }], ..Default::default() },
                     thoughts: VecDeque::new(),
                     whisper: None,
+                    secret: text(&nc.secret, 300),
                 },
             );
             ids.push(id);

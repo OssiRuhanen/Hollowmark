@@ -6,7 +6,8 @@ are LLM characters. Treat it like a game engine, not like a bank.
 ## What matters
 
 1. **Characters doing interesting things.** Building, crafting, trading,
-   cooperating, specialising, raiding, keeping and breaking promises. A
+   cooperating, specialising, raiding, keeping and breaking promises, lying,
+   stealing and scheming toward a secret aim. A
    character that only walks, waits or reflects is a bug, not a neutral
    outcome.
 2. **A light engine.** The simulation step should take milliseconds. Model

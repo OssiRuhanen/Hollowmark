@@ -238,6 +238,7 @@ function drawPerson() {
     <h2 style="color:${factionColor[c.faction]}">${esc(c.name)}</h2>
     <div class="muted">${esc(state.factions[c.faction]?.name)} · ${esc(c.species)} · at ${esc(state.places[c.place]?.name)} · reputation ${c.reputation}${c.leader ? " · leader" : ""}</div>
     <p>${esc(c.persona)}</p>
+    ${c.secret ? `<p><b>Secret:</b> <i>${esc(c.secret)}</i> <span class="muted">(only they know)</span></p>` : ""}
     <div class="cols">
       <div>
         <h3>Now</h3>
@@ -364,6 +365,7 @@ function charBlock(i) {
     <label>Species <select name="c-species"><option>human</option><option>undead</option></select></label>
     <label>Who they are <textarea name="c-persona" required maxlength="500" rows="3" placeholder="Personality, past, manner of speech..."></textarea></label>
     <label>What they want <textarea name="c-goal" required maxlength="300" rows="2" placeholder="Their first big goal in the valley"></textarea></label>
+    <label>Their secret (optional) <textarea name="c-secret" maxlength="300" rows="2" placeholder="What they hide from everyone: whom they deceive, what they would steal"></textarea></label>
   </fieldset>`;
 }
 function addChar() {
@@ -391,12 +393,12 @@ $("#join-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target;
   const all = (n) => [...f.querySelectorAll(`[name=${n}]`)].map((x) => x.value);
-  const names = all("c-name"), species = all("c-species"), personas = all("c-persona"), goals = all("c-goal");
+  const names = all("c-name"), species = all("c-species"), personas = all("c-persona"), goals = all("c-goal"), secrets = all("c-secret");
   const group = {
     name: f.elements.name.value, home: f.elements.home.value, governance: f.elements.governance.value,
     ...(f.elements.home.value === "new" ? { region: f.elements.region.value } : {}),
     hostile: [...$("#join-hostile").querySelectorAll("input:checked")].map((x) => x.value),
-    characters: names.map((n, i) => ({ name: n, species: species[i], persona: personas[i], seed_goal: goals[i] })),
+    characters: names.map((n, i) => ({ name: n, species: species[i], persona: personas[i], seed_goal: goals[i], secret: secrets[i] })),
   };
   $("#join-result").textContent = "Sending...";
   try {

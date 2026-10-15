@@ -266,6 +266,7 @@ impl<'a> Sim<'a> {
                 name: format!("Settler {}", f.newcomers + 1),
                 persona: "A hard-working settler who came for a roof and a full table.".into(),
                 seed_goal: format!("Make a good life in {} and be useful to {}.", self.world.place_name(&f.home), f.name),
+                secret: String::new(),
                 species: "human".into(),
             });
             let g = GroupDef { faction: fid.clone(), name: f.name.clone(), home: f.home.clone(), governance: f.governance.clone(), hostile: f.hostile.clone(), characters: vec![nc], player: false };
@@ -431,9 +432,13 @@ impl<'a> Sim<'a> {
         let tick = self.world.tick;
         for ((a, b, about), lines) in talks.iter().zip(results) {
             let place = self.world.characters[a].place.clone();
+            // Talk is private: only the two hear the words, the others see them talk.
+            if !lines.is_empty() {
+                self.log.push(tick, "talk", Some(&place), &[], format!("{} and {} talk quietly.", self.world.char_name(a), self.world.char_name(b)));
+            }
             for (who, other, line, give) in &lines {
                 let text = format!("{} to {}: \"{line}\"", self.world.char_name(who), self.world.char_name(other));
-                self.log.push(tick, "say", Some(&place), &[who, other], text);
+                self.log.push(tick, "say", None, &[who, other], text);
                 // In session 32 Jory said "here's a loaf" four times and Sabine starved; a gift in talk now changes hands.
                 if let Some(g) = give {
                     let _ = actions::hand_over(&mut self.world, self.content, who, other, g, &mut self.log);
@@ -622,19 +627,20 @@ fn best(c: &Character, content: &Content, f: impl Fn(&crate::content::ItemDef) -
         .map(|(k, _)| k.clone())
 }
 
-const TALK_SYSTEM: &str = "You speak as one inhabitant of a living fantasy world, in character, briefly (one to three sentences). You can propose deals, ask for help, threaten, gossip or make promises. Besides handing over what you carry, this is only talk: you act (travel, gather, build, trade) on your own turns after the conversation, so never ask for controls or say you cannot act. Write all text in English. Answer with JSON only.";
+const TALK_SYSTEM: &str = "You speak as one inhabitant of a living fantasy world, in character, briefly (one to three sentences). You can propose deals, ask for help, threaten, gossip, make promises, or lie and break them when it serves you. Only the two of you hear this. What others tell you may be false. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. Besides handing over what you carry, this is only talk: you act (travel, gather, build, trade) on your own turns after the conversation, so never ask for controls or say you cannot act. Write all text in English. Answer with JSON only.";
 
 fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, about: &str, transcript: &[String], opening: bool) -> String {
     let o = &world.characters[other];
     let rel = c.mind.relations.get(other).map(|r| format!("You feel {} about them (trust {}): {}", r.feeling, r.trust, r.note)).unwrap_or_else(|| "You don't know them well.".into());
     let mut s = format!(
-        "{}. You are {} [{}]: {}\nYour goals: {}\nYour plan: {}\n{}You are at {}. You are talking with {} [{}] of {} ({}).\n{rel}\n",
+        "{}. You are {} [{}]: {}\nYour goals: {}\nYour plan: {}\n{}{}You are at {}. You are talking with {} [{}] of {} ({}).\n{rel}\n",
         clock(world.tick),
         c.name,
         c.id,
         c.persona,
         c.mind.goals.iter().map(|g| g.text.clone()).collect::<Vec<_>>().join(" | "),
         if c.mind.plan.is_empty() { "-" } else { &c.mind.plan },
+        view::secret_line(c),
         view::status_block(world, content, c),
         world.place_name(&c.place),
         o.name,

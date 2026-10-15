@@ -58,6 +58,7 @@ function checkGroup(g) {
     if (!str(c.name, LIMITS.name)) return "a character name is missing or too long";
     if (!str(c.persona, LIMITS.persona)) return `${c.name}: persona is missing or over ${LIMITS.persona} characters`;
     if (!str(c.seed_goal, LIMITS.goal)) return `${c.name}: goal is missing or over ${LIMITS.goal} characters`;
+    if (c.secret !== undefined && (typeof c.secret !== "string" || c.secret.length > LIMITS.goal)) return `${c.name}: secret is over ${LIMITS.goal} characters`;
     if (!["human", "undead"].includes(c.species)) return `${c.name}: species is human or undead`;
   }
   return null;
@@ -80,7 +81,7 @@ async function submit(env, req) {
   const group = {
     name: g.name.trim(), home: g.home, governance: g.governance, hostile: g.hostile,
     ...(g.home === "new" ? { region: g.region.trim() } : {}),
-    characters: g.characters.map((c) => ({ name: c.name.trim(), persona: c.persona.trim(), seed_goal: c.seed_goal.trim(), species: c.species })),
+    characters: g.characters.map((c) => ({ name: c.name.trim(), persona: c.persona.trim(), seed_goal: c.seed_goal.trim(), secret: (c.secret || "").trim(), species: c.species })),
   };
   const t = now();
   await env.DB.prepare(

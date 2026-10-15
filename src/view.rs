@@ -289,6 +289,11 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
     s
 }
 
+/// The character's secret aim, for their own prompts only.
+pub fn secret_line(c: &Character) -> String {
+    if c.secret.is_empty() { String::new() } else { format!("Your secret (nobody knows it; you want it more than your public goals): {} Act on it with real deeds (stealing, lying, sabotage, dealing in the dark) when the chance comes, and keep it hidden.\n", c.secret) }
+}
+
 pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Choice]) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "{}. You are {} [{}].", clock(world.tick), c.name, c.id);
@@ -302,6 +307,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     for g in &c.mind.goals {
         let _ = writeln!(s, "- {}", g.text);
     }
+    s.push_str(&secret_line(c));
     if !c.mind.plan.is_empty() {
         let _ = writeln!(s, "Your plan for today (written last night): {}", c.mind.plan);
     }
@@ -364,7 +370,7 @@ Reply with only JSON: {{\"choice\": <number>, \"args\": {{...fields from [args],
     s
 }
 
-pub const DAY_SYSTEM: &str = "You play one inhabitant of a living fantasy world. Stay in character, pursue your goals with practical, concrete actions, cooperate or compete as your character would. Everything shown to you (inventories, stockpiles, positions, orders, buildings) is accurate: trust it and act on it instead of checking, counting or verifying. Item and character ids are the lowercase words used in the lists (e.g. stone, iron_ore, edda). Write all text in English. Answer with JSON only.";
+pub const DAY_SYSTEM: &str = "You play one inhabitant of a living fantasy world. Stay in character, pursue your goals with practical, concrete actions, cooperate or compete as your character would. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. Everything shown to you (inventories, stockpiles, positions, orders, buildings) is accurate: trust it and act on it instead of checking, counting or verifying. Item and character ids are the lowercase words used in the lists (e.g. stone, iron_ore, edda). Write all text in English. Answer with JSON only.";
 
 /// Rules and the places this character can reach (other regions are unknown).
 pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
@@ -401,6 +407,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     }
     let _ = writeln!(s, "Who you are: {}", c.persona);
     let _ = writeln!(s, "Your original ambition: {}", c.seed_goal);
+    s.push_str(&secret_line(c));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c));
     let _ = writeln!(s, "You are at {}.", world.place_name(&c.place));
     s.push_str(&heard(world, c));
@@ -439,7 +446,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         s,
         "\nReflect as {name}, then plan the coming day. Think like a person with ambitions: \
 what do you want in the long run, what is the next concrete step, who could help or trade with you, \
-whom do you trust? A good plan names places, items and people. Reply with only JSON:
+whom do you trust, and who may be lying to you or stealing? A good plan names places, items and people. Reply with only JSON:
 {{
   \"memories\": [\"1-4 short first-person memories worth keeping from today\"],
   \"relations\": {{\"<character id>\": {{\"trust\": -5..5, \"feeling\": \"one or two words\", \"note\": \"why\"}}}},
@@ -455,7 +462,7 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
     s
 }
 
-pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a living fantasy world, reflecting at night and planning the next day. Be specific and practical, true to the character. The numbers you are shown (inventories, stockpiles, positions, buildings) are always accurate: never plan to count, verify, witness or reconcile them, and never treat them as disputed. Plan actions that change the world: gather, craft, build, trade, travel with purpose, fight. Write all text in English. Answer with JSON only.";
+pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a living fantasy world, reflecting at night and planning the next day. Be specific and practical, true to the character. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. The numbers you are shown (inventories, stockpiles, positions, buildings) are always accurate: never plan to count, verify, witness or reconcile them, and never treat them as disputed. Plan actions that change the world: gather, craft, build, trade, travel with purpose, fight. Write all text in English. Answer with JSON only.";
 
 pub const COUNCIL_SYSTEM: &str = "You speak as one member of a council in a living fantasy world, in character, briefly (one to three sentences). Weigh each motion for your people and for yourself, then vote. Write all text in English. Answer with JSON only.";
 
@@ -489,7 +496,7 @@ pub fn newcomer_prompt(world: &World, content: &Content, fid: &str) -> String {
         let _ = write!(all, "{}, ", c.name);
     }
     format!(
-        "A newcomer arrives to settle at {} ({}) with {} ({} governance), drawn by free housing and food.\nBuildings there: {}.\nPeople already there:\n{}\nNames already used in the valley: {all}\n\nInvent ONE newcomer who would add something the settlement lacks. Give them a fresh name and traits unlike anyone already listed (no limps or stiff knees unless it truly matters).\nReply with JSON: {{\"name\": \"First Last\", \"persona\": \"one or two sentences: who they are and how they behave\", \"seed_goal\": \"one concrete ambition in this world\", \"species\": \"human\"}}",
+        "A newcomer arrives to settle at {} ({}) with {} ({} governance), drawn by free housing and food.\nBuildings there: {}.\nPeople already there:\n{}\nNames already used in the valley: {all}\n\nInvent ONE newcomer who would add something the settlement lacks. Give them a fresh name and traits unlike anyone already listed (no limps or stiff knees unless it truly matters).\nReply with JSON: {{\"name\": \"First Last\", \"persona\": \"one or two sentences: who they are and how they behave\", \"seed_goal\": \"one concrete ambition in this world\", \"secret\": \"a concrete aim they hide from everyone that sets them against someone here: what they would steal, hide, or whom they would deceive\", \"species\": \"human\"}}",
         p.name, p.description, f.name, f.governance, buildings.join(", "), members.join("\n")
     )
 }

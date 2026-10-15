@@ -74,7 +74,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
         .filter(|d| d["failed"].is_null() && !unproductive.contains(&d["verb"].as_str().unwrap_or("?")))
         .count() as u32;
 
-    let physical = ["gather", "craft", "build", "upgrade", "work", "give", "accept", "deposit", "withdraw", "raid", "attack", "command"];
+    let physical = ["gather", "craft", "build", "upgrade", "work", "give", "accept", "deposit", "withdraw", "raid", "attack", "command", "steal"];
     let world_changing: u32 = decisions.iter().filter(|d| d["failed"].is_null() && physical.contains(&d["verb"].as_str().unwrap_or("?"))).count() as u32;
     // A -> B -> A travel bounces per character.
     let mut arrivals: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -116,7 +116,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
         let _ = writeln!(s, "- Day {day}: {}", places.iter().map(|(p, b)| format!("{p}: {}", b.join(", "))).collect::<Vec<_>>().join("; "));
     }
     let _ = writeln!(s);
-    for e in events.iter().filter(|e| ["demolish_proposed", "trade", "raid", "death", "debt_paid", "debt_broken", "raised", "invent", "combat"].contains(&e.kind.as_str())) {
+    for e in events.iter().filter(|e| ["demolish_proposed", "trade", "raid", "death", "debt_paid", "debt_broken", "raised", "invent", "combat", "steal"].contains(&e.kind.as_str())) {
         let _ = writeln!(s, "- {} {}", clock(e.tick), e.text);
     }
     let _ = writeln!(s, "\n## Characters\n");

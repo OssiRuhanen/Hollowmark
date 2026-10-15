@@ -57,7 +57,9 @@ the known world. The group arrives at once.
 Look for: characters failing at the same thing again and again; characters
 walking, waiting or posting instead of building, crafting, trading or
 raiding; ideas they invented that would enrich the world; resources that run
-dry; things nobody uses.
+dry; things nobody uses. Theft, lies and secret aims (`secret` in
+state.json, seen only by its owner) are part of the game, not bugs: help
+schemers and their victims act on them, never make people more honest.
 
 You may change:
 - `content/*.json`: items, recipes, buildings, places, species
