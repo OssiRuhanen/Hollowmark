@@ -430,11 +430,15 @@ impl<'a> Sim<'a> {
         let tick = self.world.tick;
         for ((a, b, about), lines) in talks.iter().zip(results) {
             let place = self.world.characters[a].place.clone();
-            for (who, other, line) in &lines {
+            for (who, other, line, give) in &lines {
                 let text = format!("{} to {}: \"{line}\"", self.world.char_name(who), self.world.char_name(other));
                 self.log.push(tick, "say", Some(&place), &[who, other], text);
+                // In session 32 Jory said "here's a loaf" four times and Sabine starved; a gift in talk now changes hands.
+                if let Some(g) = give {
+                    let _ = actions::hand_over(&mut self.world, self.content, who, other, g, &mut self.log);
+                }
             }
-            let transcript: Vec<String> = lines.iter().map(|(w, _, l)| format!("{}: {l}", self.world.char_name(w))).collect();
+            let transcript: Vec<String> = lines.iter().map(|(w, _, l, _)| format!("{}: {l}", self.world.char_name(w))).collect();
             self.trace.push(json!({"tick": tick, "talk": [a, b], "about": about, "transcript": transcript}));
         }
         Ok(())
@@ -560,19 +564,20 @@ fn heard_lines(world: &World, said: &[(String, Value)]) -> Vec<String> {
     said.iter().filter_map(|(id, v)| v.get("say").and_then(|x| x.as_str()).map(|l| format!("{}: {l}", world.char_name(id)))).collect()
 }
 
-fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &str, about: &str) -> Vec<(String, String, String)> {
-    let mut lines: Vec<(String, String, String)> = vec![];
+fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &str, about: &str) -> Vec<(String, String, String, Option<Bag>)> {
+    let mut lines: Vec<(String, String, String, Option<Bag>)> = vec![];
     let speakers = [a.to_string(), b.to_string()];
     for turn in 0..6 {
         let who = &speakers[turn % 2];
         let other = &speakers[(turn + 1) % 2];
         let c = &world.characters[who];
-        let transcript: Vec<String> = lines.iter().map(|(w, _, l)| format!("{}: {l}", world.char_name(w))).collect();
+        let transcript: Vec<String> = lines.iter().map(|(w, _, l, _)| format!("{}: {l}", world.char_name(w))).collect();
         let prompt = talk_prompt(world, content, c, other, about, &transcript, turn == 0);
-        let (line, end) = match brain.say(c, TALK_SYSTEM, &prompt) {
+        let (line, end, give) = match brain.say(c, TALK_SYSTEM, &prompt) {
             Ok(v) => (
                 v.get("say").and_then(|s| s.as_str()).unwrap_or("").chars().take(300).collect::<String>(),
                 v.get("end").and_then(|e| e.as_bool()).unwrap_or(false),
+                v.get("give").and_then(|g| serde_json::from_value::<Bag>(g.clone()).ok()).filter(|g| !g.is_empty()),
             ),
             Err(e) => {
                 eprintln!("talk failed for {who}: {e}");
@@ -580,7 +585,7 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
             }
         };
         if !line.is_empty() {
-            lines.push((who.clone(), other.clone(), line));
+            lines.push((who.clone(), other.clone(), line, give));
         }
         if end && turn >= 1 {
             break;
@@ -616,7 +621,7 @@ fn best(c: &Character, content: &Content, f: impl Fn(&crate::content::ItemDef) -
         .map(|(k, _)| k.clone())
 }
 
-const TALK_SYSTEM: &str = "You speak as one inhabitant of a living fantasy world, in character, briefly (one to three sentences). You can propose deals, ask for help, threaten, gossip or make promises. This is only talk: you act (travel, gather, build, trade) on your own turns after the conversation, so never ask for controls or say you cannot act. Write all text in English. Answer with JSON only.";
+const TALK_SYSTEM: &str = "You speak as one inhabitant of a living fantasy world, in character, briefly (one to three sentences). You can propose deals, ask for help, threaten, gossip or make promises. Besides handing over what you carry, this is only talk: you act (travel, gather, build, trade) on your own turns after the conversation, so never ask for controls or say you cannot act. Write all text in English. Answer with JSON only.";
 
 fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, about: &str, transcript: &[String], opening: bool) -> String {
     let o = &world.characters[other];
@@ -644,7 +649,7 @@ fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, abo
             s += &format!("{l}\n");
         }
     }
-    s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, offer/accept). End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"end\": true|false (true when you are done talking)}";
+    s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, offer/accept), but you can hand over what you carry right now with \"give\". End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"end\": true|false (true when you are done talking)}";
     s
 }
 

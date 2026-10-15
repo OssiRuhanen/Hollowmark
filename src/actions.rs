@@ -209,6 +209,24 @@ fn is_present(world: &World, cid: &str, other: &str) -> bool {
     present(world, cid).iter().any(|c| c.id == other)
 }
 
+/// Move goods or coins from one person to another beside them, at once. Used
+/// by the give verb and by a gift made while talking.
+pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, items: &Bag, log: &mut Log) -> Result<(), String> {
+    let items = norm_bag(content, items);
+    bag_parse_check(content, &items)?;
+    if !is_present(world, from, to) {
+        return Err(not_here(world, to));
+    }
+    if !char_take(world.characters.get_mut(from).unwrap(), &items) {
+        return Err(format!("you don't have {}", bag_text_coins(content, &items)));
+    }
+    char_give(world.characters.get_mut(to).unwrap(), &items);
+    let text = format!("{} gives {} to {}.", world.char_name(from), bag_text_coins(content, &items), world.char_name(to));
+    log.push(world.tick, "give", Some(&world.characters[from].place.clone()), &[from, to], text);
+    settle_debts(world, content, from, to, &items, log);
+    Ok(())
+}
+
 pub fn skill_level(c: &Character, skill: &str) -> u32 {
     level(c.skills.get(skill).copied().unwrap_or(0.0))
 }
@@ -868,15 +886,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if to == cid {
                 return Err("you cannot give to yourself; to get what someone carries, offer them a trade for it".into());
             }
-            if !is_present(world, cid, &to) {
-                return Err(not_here(world, &to));
-            }
-            if !char_take(world.characters.get_mut(cid).unwrap(), &items) {
-                return Err(format!("you don't have {}", bag_text_coins(content, &items)));
-            }
-            char_give(world.characters.get_mut(&to).unwrap(), &items);
-            log.push(tick, "give", Some(&here), &[cid, &to], format!("{me} gives {} to {}.", bag_text_coins(content, &items), world.char_name(&to)));
-            settle_debts(world, content, cid, &to, &items, log);
+            hand_over(world, content, cid, &to, &items, log)?;
             start(world, cid, action, "giving".into(), 1, why, Bag::new());
         }
         Action::Offer { to, give, want, pay_later_hours } => {
