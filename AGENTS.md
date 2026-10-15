@@ -43,12 +43,17 @@ are LLM characters. Treat it like a game engine, not like a bank.
 - `src/state.rs`    world state and small helpers
 - `src/actions.rs`  verbs: options, validation, effects
 - `src/view.rs`     what a character sees (day prompt, night prompt)
-- `src/brain.rs`    controllers (Hermes models, scripted)
+- `src/brain.rs`    controllers (Codex and Hermes models, scripted)
 - `src/sim.rs`      the tick loop, conversations, night reflection
 - `src/creatures.rs` rule-based minions
 - `src/health.rs`   session report (read after play)
 - `src/server.rs`   HTTP for the viewer
+- `src/site.rs`     the public mirror: push the world, take in groups, whispers, proposals
 - `viewer/`         static web viewer (no build step)
+- `worker/`         Cloudflare worker: public mirror and mailbox (invite codes)
+- `scripts/cycle.sh` the play loop: Logos, then a session, forever
+- `scripts/gate.sh` what every change must pass before it goes live
+- `logos/`          Logos's prompt and sandbox
 
 ## Checking your work
 

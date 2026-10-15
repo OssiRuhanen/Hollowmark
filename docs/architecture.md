@@ -99,9 +99,37 @@ Skeletons and similar minions have no model. Characters with authority give
 standing orders (gather, guard, raid, idle). Ossuaries limit how many a
 faction can raise.
 
+## Players
+
+Friends join through the public site with an invite code: a group of 1-3
+characters, at a known place or in a region of their own that Logos shapes from
+their description. Player characters never leave; when the valley is full
+(24), the least busy non-player characters set off on a journey to make room.
+With the same code a player whispers to their own characters (heard for a day)
+and proposes world events. The worker only holds copies and a queue; the
+engine takes groups in at the start of a session and messages every tick.
+
+## Regions and exploring
+
+A place can be hidden. Roads into hidden places are unknown until someone
+explores from a neighbouring place (`explore`, 4h, 3 food, exploring skill);
+characters see only places and people they can reach. The southern coast and
+every player region lie behind four hidden places. New places in
+`content/world.json` join existing worlds at the next run.
+
+## Logos and the play loop
+
+`scripts/cycle.sh` runs forever: Logos (Opus, `claude -p`) reads the last
+session's health report, the characters' ideas and the players' proposals,
+then makes at most one small change (content, view, bug fix), sets off at most
+one world event (`hollowmark event`) and builds any requested regions
+(`hollowmark region`). The change must pass `scripts/gate.sh` and is pushed to
+main; then the next session plays. Logos works in its own worktree inside
+Claude Code's sandbox (no network, no credentials) and may not change
+`scripts/`, `logos/`, `worker/` or `.github/`. Stop the loop with
+`touch <world>/STOP`; it stops after the current step.
+
 ## What is deliberately missing (for now)
 
-- Logos (the autonomous coding loop) and reviewers
-- DM / world events between sessions
-- Friend groups via a mailbox, remote players
+- Reviewers beyond the gate
 - A lab: `hollowmark branch` + `hollowmark prompt` are the starting point
