@@ -219,12 +219,13 @@ impl<'a> Sim<'a> {
         }
     }
 
-    /// Free housing and food in the stockpile draw one newcomer per faction per day.
+    /// Free housing and food in the stockpile draw one newcomer per faction per day,
+    /// but only while the valley is nearly empty.
     fn newcomers(&mut self) {
         let alive = self.world.characters.values().filter(|c| c.alive).count();
         let mut arrived = vec![];
         for (fid, f) in self.world.factions.clone() {
-            if alive + arrived.len() >= MAX_CHARACTERS {
+            if alive + arrived.len() >= NEWCOMER_LIMIT {
                 break;
             }
             let housing: u32 = self.world.places[&f.home]

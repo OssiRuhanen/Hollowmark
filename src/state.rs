@@ -616,6 +616,8 @@ fn default_species() -> String {
 }
 
 pub const MAX_CHARACTERS: usize = 24;
+/// Houses draw newcomers only while the valley is this empty; players fill it otherwise.
+pub const NEWCOMER_LIMIT: usize = 10;
 /// Stockpile room without any storehouse.
 pub const BASE_STOCK: u32 = 60;
 /// Extra share of a building's cost per building already at the place.
