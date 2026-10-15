@@ -203,9 +203,13 @@ pub struct Content {
 pub struct WildDef {
     pub name: String,
     pub strength: i32,
-    /// Attacks people nearby and, now and then, a settlement; otherwise shy game.
+    /// Attacks people nearby; otherwise shy game.
     #[serde(default)]
     pub aggressive: bool,
+    /// A raiding band: comes three together, roams anywhere and falls on
+    /// settlements it reaches. Other creatures keep to their country.
+    #[serde(default)]
+    pub roams: bool,
     /// Place kinds it lives in.
     pub haunts: Vec<String>,
     /// What the one who kills it takes (coins too).

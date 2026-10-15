@@ -28,10 +28,12 @@ const AMBUSH: f64 = 0.08;
 /// quarry, lake, crossroads and barrow always held one and killing it bought
 /// a single night's peace (balance study, docs/research/balance.md).
 const LAIR: f64 = 0.3;
-/// Chance a day that a pack sets off for the nearest settlement.
-const PACK_RAID: f64 = 0.25;
-/// Hour a pack sets off for a settlement.
-const DUSK: u64 = 17;
+/// Chance an hour that a wild creature moves on to a neighbouring place.
+const WANDER: f64 = 0.03;
+/// Chance an hour that a raiding band moves on; bands roam more.
+const ROAM: f64 = 0.06;
+/// Raiders in the whole valley at most (two or three bands).
+const RAIDERS: usize = 8;
 
 /// The characters of a faction at a place and not on the road: they fight
 /// a beast together.
@@ -108,7 +110,9 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
         .filter(|x| content.wild.get(&x.kind).is_some_and(|d| d.aggressive))
         .cloned()
         .collect();
-    world.creatures.retain(|x| !pack.iter().any(|p| p.id == x.id));
+    if pack.is_empty() {
+        return;
+    }
     let kin = |x: &Creature| world.creature_kinds.get(&x.kind).map_or(3, |k| k.strength);
     let defenders = band(world, fid, place);
     let def = band_strength(world, &defenders)
@@ -120,6 +124,7 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
     let fname = world.factions[fid].name.clone();
     let actors: Vec<&str> = defenders.iter().map(|b| b.as_str()).collect();
     let text = if def >= atk {
+        world.creatures.retain(|x| !pack.iter().any(|p| p.id == x.id));
         // Into the stockpile: nobody can pick things up from the ground, so
         // a wight's coins lay unclaimed at the Crossroads (w1, day 95).
         let mut loot = Bag::new();
@@ -135,60 +140,84 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
         for b in &defenders {
             actions::practice(world.characters.get_mut(b).unwrap(), "combat", 2.0);
         }
-        format!("Beasts from the wilds ({names}) fall on {} and are slain, leaving {} for the settlement's stores.", world.place_name(place), actions::bag_text_coins(content, &loot))
+        format!("Raiders ({names}) fall on {} and are slain, leaving {} for the settlement's stores.", world.place_name(place), actions::bag_text_coins(content, &loot))
     } else {
         let f = &world.factions[fid];
         let food: Bag = f.stockpile.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.kind.contains("food"))).map(|(k, v)| (k.clone(), *v)).collect();
         // Beasts take only food; with none in store they leave empty-mouthed.
         let lost = actions::steal(world, fid, &food, (4 * pack.len() as u32).min(food.values().sum()));
         if let Some(v) = defenders.choose(&mut rng) {
-            maul(world, content, v, 15.0, "beasts from the wilds", log);
+            maul(world, content, v, 15.0, "raiders", log);
         }
-        format!("Beasts from the wilds ({names}) break into {}, carry off {} and slink back to the wilds.", world.place_name(place), content.bag_text(&lost))
+        // Fed, they move on rather than sack the place every hour.
+        if let Some(first) = pack.first() {
+            wander(world, content, first.id, &mut rng);
+        }
+        let took = if lost.is_empty() { "find no food to take".to_string() } else { format!("carry off {}", content.bag_text(&lost)) };
+        format!("Raiders ({names}) break into {} and {took}.", world.place_name(place))
     };
     log.push_data(tick, "combat", Some(place), &actors, format!("{text} ({fname})"), serde_json::json!({"news_for": fid}));
 }
 
-/// Dawn in the wilds: beasts breed where there are few, and now and then a
-/// pack sets off for the nearest settlement.
-pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
+/// Wild creatures at a place or on their way there.
+fn wild_bound(world: &World, place: &str) -> usize {
+    world.creatures.iter().filter(|m| m.faction.is_none() && m.heading.as_deref().unwrap_or(&m.place) == place).count()
+}
+
+/// Dawn in the wilds: beasts breed where there are few. Raiders come as a
+/// band of three, while the valley holds few of them.
+pub fn daily(world: &mut World, content: &Content, _log: &mut Log) {
     let mut rng = rand::thread_rng();
-    let homes: Vec<(String, String)> = world.factions.iter().map(|(k, f)| (f.home.clone(), k.clone())).collect();
-    let wilds: Vec<String> = world.places.iter().filter(|(id, p)| !p.hidden && !homes.iter().any(|(h, _)| h == *id)).map(|(id, _)| id.clone()).collect();
+    let homes: Vec<String> = world.factions.values().map(|f| f.home.clone()).collect();
+    let wilds: Vec<String> = world.places.iter().filter(|(id, p)| !p.hidden && !homes.contains(id)).map(|(id, _)| id.clone()).collect();
     for pid in &wilds {
-        if world.creatures.iter().filter(|m| m.faction.is_none() && &m.place == pid).count() >= WILD_PER_PLACE {
+        if wild_bound(world, pid) >= WILD_PER_PLACE {
             continue;
         }
         // One dangerous creature a place at most, so gathering is not a brawl,
         // and a cleared lair stays quiet for a few days.
         let fierce = world.creatures.iter().any(|m| m.faction.is_none() && &m.place == pid && content.wild.get(&m.kind).is_some_and(|d| d.aggressive));
         let lair = !fierce && rng.gen_bool(LAIR);
+        let raiders = world.creatures.iter().filter(|m| m.faction.is_none() && content.wild.get(&m.kind).is_some_and(|d| d.roams)).count();
         let kind = &world.places[pid].kind;
-        let kinds: Vec<&String> = content.wild.iter().filter(|(_, d)| d.haunts.contains(kind) && (lair || !d.aggressive)).map(|(k, _)| k).collect();
+        let kinds: Vec<&String> = content.wild.iter().filter(|(_, d)| d.haunts.contains(kind) && (lair || !d.aggressive) && (!d.roams || raiders + 3 <= RAIDERS)).map(|(k, _)| k).collect();
         if let Some(k) = kinds.choose(&mut rng) {
-            let id = world.new_id();
-            world.creatures.push(Creature { id, kind: (*k).clone(), faction: None, place: pid.clone(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None });
+            for _ in 0..if content.wild[*k].roams { 3 } else { 1 } {
+                let id = world.new_id();
+                world.creatures.push(Creature { id, kind: (*k).clone(), faction: None, place: pid.clone(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None });
+            }
         }
     }
-    if !rng.gen_bool(PACK_RAID) {
-        return;
-    }
-    let dangerous = |m: &Creature| m.faction.is_none() && m.heading.is_none() && content.wild.get(&m.kind).is_some_and(|d| d.aggressive);
-    let lairs: Vec<(String, String, String, u64)> = wilds
-        .iter()
-        .filter(|p| world.creatures.iter().any(|m| dangerous(m) && &m.place == *p))
-        .filter_map(|p| homes.iter().filter_map(|(h, f)| world.route(p, h).map(|(t, _)| (p.clone(), h.clone(), f.clone(), t))).filter(|x| x.3 <= 8).min_by_key(|x| x.3))
-        .collect();
-    let Some((lair, home, fid, hours)) = lairs.choose(&mut rng).cloned() else { return };
+}
+
+/// A wild creature moves on along a road. Beasts keep to their kind of
+/// country and shun settlements; a raiding band takes everyone at its place
+/// along and goes anywhere, and a settlement with food in store draws it.
+fn wander(world: &mut World, content: &Content, id: u64, rng: &mut impl Rng) {
+    let m = world.creatures.iter().find(|m| m.id == id).unwrap().clone();
+    let def = &content.wild[&m.kind];
+    let homes: Vec<&String> = world.factions.values().map(|f| &f.home).collect();
+    let crowded = |p: &str| wild_bound(world, p) >= WILD_PER_PLACE;
+    let roads: Vec<String> = world.roads_from(&m.place).into_iter().filter(|p| !world.places[p].hidden).collect();
+    let to = if def.roams {
+        let fed: Vec<&String> = roads.iter().filter(|p| world.factions.values().any(|f| &f.home == *p && f.stockpile.iter().any(|(k, v)| *v > 0 && content.items.get(k).is_some_and(|d| d.kind.contains("food"))))).collect();
+        if !fed.is_empty() && rng.gen_bool(0.5) { fed.choose(rng).map(|p| (*p).clone()) } else { roads.choose(rng).cloned() }
+    } else {
+        let fits: Vec<&String> = roads.iter().filter(|p| !homes.contains(p) && def.haunts.contains(&world.places[*p].kind) && !crowded(p)).collect();
+        fits.choose(rng).map(|p| (*p).clone())
+    };
+    let Some(to) = to else { return };
+    let Some((hours, _)) = world.route(&m.place, &to) else { return };
     let tick = world.tick;
-    // They set off at dusk and arrive when people are home and awake; at
-    // midnight arrival everyone slept through the warning (balance study).
-    let at = tick + DUSK + hours.max(1);
-    for m in world.creatures.iter_mut().filter(|m| dangerous(m) && m.place == lair) {
-        m.busy_until = at;
-        m.heading = Some(home.clone());
+    let band: Vec<u64> = if def.roams {
+        world.creatures.iter().filter(|x| x.faction.is_none() && x.place == m.place && x.kind == m.kind && x.busy_until <= tick).map(|x| x.id).collect()
+    } else {
+        vec![id]
+    };
+    for x in world.creatures.iter_mut().filter(|x| band.contains(&x.id)) {
+        x.busy_until = tick + hours.max(1);
+        x.heading = Some(to.clone());
     }
-    log.push_data(tick, "beasts", Some(&lair), &[], format!("Beasts stir at {}: tonight around {}:00 they will come for {}.", world.place_name(&lair), hour_of(at), world.place_name(&home)), serde_json::json!({"news_for": fid}));
 }
 
 pub fn step(world: &mut World, content: &Content, log: &mut Log) {
@@ -208,12 +237,11 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
             if let Some(def) = content.wild.get(&m.kind) {
                 let place = m.place.clone();
                 world.creatures[idx] = m;
-                if !def.aggressive {
-                    continue;
-                }
-                if let Some(fid) = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone()) {
+                if let Some(fid) = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone()).filter(|_| def.aggressive) {
                     beasts_attack(world, content, &fid, &place, log);
-                } else if rng.gen_bool(AMBUSH) {
+                } else if rng.gen_bool(if def.roams { ROAM } else { WANDER }) {
+                    wander(world, content, id, &mut rng);
+                } else if def.aggressive && rng.gen_bool(AMBUSH) {
                     let near: Vec<String> = world.characters.values().filter(|c| c.alive && c.place == place && !actions::travelling(c)).map(|c| c.id.clone()).collect();
                     if let Some(v) = near.choose(&mut rng) {
                         fight_wild(world, content, id, v, true, log);
