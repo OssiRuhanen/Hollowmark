@@ -105,6 +105,9 @@ pub struct PlaceDef {
     pub buildings: Vec<String>,
     #[serde(default = "default_plots")]
     pub plots: u32,
+    /// Unknown until someone explores into it from a neighbouring place.
+    #[serde(default)]
+    pub hidden: bool,
 }
 
 pub fn default_plots() -> u32 {

@@ -41,6 +41,9 @@ pub struct Place {
     /// Building plots before walls; walls add more.
     #[serde(default = "crate::content::default_plots")]
     pub plots: u32,
+    /// Roads into a hidden place are unknown until someone explores them.
+    #[serde(default)]
+    pub hidden: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -268,6 +271,33 @@ pub fn level(xp: f32) -> u32 {
     xp.max(0.0).sqrt().floor() as u32
 }
 
+fn new_place(p: &crate::content::PlaceDef, owner: Option<String>, content: &crate::content::Content, id: &mut dyn FnMut() -> u64) -> Place {
+    let mut place = Place {
+        name: p.name.clone(),
+        x: p.x,
+        y: p.y,
+        kind: p.kind.clone(),
+        description: p.description.clone(),
+        resources: p.resources.iter().map(|r| Resource { def: r.clone(), building: None }).collect(),
+        buildings: vec![],
+        sites: vec![],
+        notices: vec![],
+        ground: Bag::new(),
+        plots: p.plots,
+        hidden: p.hidden,
+    };
+    for b in &p.buildings {
+        let bid = id();
+        place.buildings.push(Building { id: bid, kind: b.clone(), faction: owner.clone(), built_tick: 0, demolish_by: None });
+        if let Some(r) = content.buildings.get(b).and_then(|d| d.resource.clone()) {
+            let mut r = r;
+            r.stock = r.max;
+            place.resources.push(Resource { def: r, building: Some(bid) });
+        }
+    }
+    place
+}
+
 impl World {
     pub fn from_def(def: &WorldDef, content: &crate::content::Content) -> World {
         let mut next_id = 1;
@@ -277,30 +307,8 @@ impl World {
         };
         let mut places = BTreeMap::new();
         for (pid, p) in &def.places {
-            let mut place = Place {
-                name: p.name.clone(),
-                x: p.x,
-                y: p.y,
-                kind: p.kind.clone(),
-                description: p.description.clone(),
-                resources: p.resources.iter().map(|r| Resource { def: r.clone(), building: None }).collect(),
-                buildings: vec![],
-                sites: vec![],
-                notices: vec![],
-                ground: Bag::new(),
-                plots: p.plots,
-            };
             let owner = def.factions.iter().find(|(_, f)| &f.home == pid).map(|(k, _)| k.clone());
-            for b in &p.buildings {
-                let bid = id();
-                place.buildings.push(Building { id: bid, kind: b.clone(), faction: owner.clone(), built_tick: 0, demolish_by: None });
-                if let Some(r) = content.buildings.get(b).and_then(|d| d.resource.clone()) {
-                    let mut r = r;
-                    r.stock = r.max;
-                    place.resources.push(Resource { def: r, building: Some(bid) });
-                }
-            }
-            places.insert(pid.clone(), place);
+            places.insert(pid.clone(), new_place(p, owner, content, &mut id));
         }
         let factions = def
             .factions
@@ -393,6 +401,25 @@ impl World {
         }
     }
 
+    /// Places and roads added to the world file after this world began
+    /// (a new region) join it unowned.
+    pub fn add_new_places(&mut self, def: &WorldDef, content: &crate::content::Content) {
+        for (pid, p) in &def.places {
+            if !self.places.contains_key(pid) {
+                let place = new_place(p, None, content, &mut || {
+                    self.next_id += 1;
+                    self.next_id - 1
+                });
+                self.places.insert(pid.clone(), place);
+            }
+        }
+        for r in &def.routes {
+            if !self.routes.contains(r) {
+                self.routes.push(r.clone());
+            }
+        }
+    }
+
     pub fn new_id(&mut self) -> u64 {
         self.next_id += 1;
         self.next_id - 1
@@ -422,7 +449,12 @@ impl World {
         *self.species_needs.get(&c.species).unwrap_or(&true)
     }
 
+    /// Known roads only: a hidden place is not a neighbour until explored.
     pub fn neighbors(&self, place: &str) -> Vec<String> {
+        self.roads_from(place).into_iter().filter(|p| !self.places[p].hidden).collect()
+    }
+
+    pub fn roads_from(&self, place: &str) -> Vec<String> {
         self.routes
             .iter()
             .filter_map(|(a, b)| {
@@ -631,7 +663,7 @@ impl World {
         if alive + g.characters.len() > MAX_CHARACTERS {
             anyhow::bail!("the valley is full ({alive}/{MAX_CHARACTERS} living characters)");
         }
-        if !self.places.contains_key(&g.home) {
+        if !self.places.get(&g.home).is_some_and(|p| !p.hidden) {
             anyhow::bail!("unknown home place '{}'", g.home);
         }
         if g.characters.is_empty() || g.characters.len() > 3 {

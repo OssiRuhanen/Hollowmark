@@ -137,6 +137,7 @@ fn main() -> anyhow::Result<()> {
         }
         Cmd::Run { world, ticks, brain, day_model, night_model, parallel, tier, publish } => {
             let mut w = state::World::load(&world)?;
+            w.add_new_places(&content::load_world_def(&cli.content)?, &content);
             let site = if publish {
                 let site = site::Site::load()?;
                 for line in site.intake(&mut w)? {

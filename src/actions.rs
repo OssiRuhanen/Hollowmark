@@ -39,6 +39,7 @@ pub enum Action {
     Command { order: String, #[serde(default)] place: String, #[serde(default)] item: String, #[serde(default)] count: u32 },
     Rest { #[serde(default = "one")] hours: u32 },
     Invent { text: String },
+    Explore,
 }
 
 /// One numbered option shown to the model. `template` is the action JSON; the
@@ -405,6 +406,13 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         out.push(Choice {
             label: format!("travel to {} ({}h)", world.place_name(&p), h),
             template: json!({"verb":"move","to":p}),
+            args: "",
+        });
+    }
+    if world.roads_from(&c.place).iter().any(|p| world.places[p].hidden) {
+        out.push(Choice {
+            label: format!("explore the wild country beyond {} (4h; overgrown tracks lead somewhere unknown; exploring skill {})", place.name, skill_level(c, "exploring")),
+            template: json!({"verb":"explore"}),
             args: "",
         });
     }
@@ -877,6 +885,23 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Rest { hours } => {
             start(world, cid, action, "resting".into(), hours.clamp(1, 4) as u64, why, Bag::new());
         }
+        Action::Explore => {
+            let unknown: Vec<String> = world.roads_from(&here).into_iter().filter(|p| world.places[p].hidden).collect();
+            if unknown.is_empty() {
+                return Err("every track from here is already known".into());
+            }
+            practice(world.characters.get_mut(cid).unwrap(), "exploring", 4.0);
+            let chance = 0.25 + 0.1 * skill_level(&c, "exploring") as f64;
+            if rand::thread_rng().gen_bool(chance.min(0.8)) {
+                let found = &unknown[0];
+                world.places.get_mut(found).unwrap().hidden = false;
+                let p = &world.places[found];
+                log.push(tick, "discovered", Some(&here), &[cid], format!("{me} finds a way from {} to a place no one knew: {}. {}", world.place_name(&here), p.name, p.description));
+            } else {
+                log.push(tick, "explore", Some(&here), &[cid], format!("{me} searches the wild country beyond {} and finds only old tracks.", world.place_name(&here)));
+            }
+            start(world, cid, action, "exploring".into(), 4, why, Bag::new());
+        }
         Action::Invent { text } => {
             let text: String = text.trim().chars().take(400).collect();
             if text.is_empty() {
@@ -1210,6 +1235,24 @@ mod tests {
         assert_eq!(find_item(&c, "planks"), "plank");
         assert_eq!(find_item(&c, "coins"), COINS);
         assert_eq!(find_item(&c, "bone"), "bones");
+    }
+
+    // Rule: a region behind hidden places stays out of reach; exploring
+    // reveals one place at a time.
+    #[test]
+    fn hidden_places_open_one_at_a_time() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        assert!(w.route("quarry", "saltmere").is_none());
+        w.characters.get_mut("grist").unwrap().place = "quarry".into();
+        for _ in 0..40 {
+            if !w.places["rustwater"].hidden {
+                break;
+            }
+            begin(&mut w, &c, "grist", Action::Explore, "", &mut log).unwrap();
+        }
+        assert!(w.route("quarry", "rustwater").is_some());
+        assert!(w.route("quarry", "saltmere").is_none());
     }
 
     // Rule: in a council one member cannot tear a building down alone.

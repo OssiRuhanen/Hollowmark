@@ -4,12 +4,12 @@
 const BASE = window.HOLLOWMARK_API || "";
 const API = { state: `${BASE}api/state`, events: `${BASE}api/log`, reports: `${BASE}api/reports`, groups: `${BASE}api/groups` };
 const FACTION_COLORS = ["#d9a441", "#9b7fd6", "#5b9bd5", "#7fae5b", "#c9573f", "#d27fb0"];
-const PLACE_ICONS = { village: "🏘️", fields: "🌾", forest: "🌲", quarry: "⛏️", lake: "🌊", crossroads: "✦", barrow: "⚱️", necropolis: "💀" };
+const PLACE_ICONS = { village: "🏘️", fields: "🌾", forest: "🌲", quarry: "⛏️", lake: "🌊", crossroads: "✦", barrow: "⚱️", necropolis: "💀", coast: "⚓", wilds: "🌫️" };
 const EVENT_ICONS = {
   say: "💬", arrive: "👣", depart: "🚶", gathered: "🧺", crafted: "🔨", build_start: "📐", work: "🪚", built: "🏛️",
   trade: "🤝", offer: "📜", decline: "✋", give: "🎁", notice: "📌", raid: "⚔️", combat: "🗡️", death: "☠️",
   raised: "🦴", command: "📯", invent: "💡", failed: "✗", debt_paid: "🪙", debt_broken: "💔", deposit: "📦",
-  withdraw: "📤", night: "🌙", dawn: "🌅", logos_wake: "⚙️", logos: "⚙️",
+  withdraw: "📤", night: "🌙", dawn: "🌅", logos_wake: "⚙️", logos: "⚙️", explore: "🧭", discovered: "🗺️",
 };
 
 let state = null;
@@ -74,8 +74,11 @@ function render() {
 }
 
 // ---------- map ----------
+// Hidden places stay off the map (and out of the join form) until explored.
+const known = () => Object.entries(state.places).filter(([, p]) => !p.hidden);
+
 function projector() {
-  const ps = Object.values(state.places);
+  const ps = known().map(([, p]) => p);
   const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const W = 1000, H = 640, pad = 90;
@@ -105,11 +108,12 @@ function drawMap() {
   const svg = $("#map");
   let out = "";
   for (const [a, b] of state.routes) {
+    if (state.places[a].hidden || state.places[b].hidden) continue;
     const [x1, y1] = proj(state.places[a].x, state.places[a].y);
     const [x2, y2] = proj(state.places[b].x, state.places[b].y);
     out += `<line class="road" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
   }
-  for (const [pid, p] of Object.entries(state.places)) {
+  for (const [pid, p] of known()) {
     const [x, y] = proj(p.x, p.y);
     const home = homeOf(pid);
     const nb = p.buildings.length, ns = p.sites.length;
@@ -362,7 +366,7 @@ $("#join-add").addEventListener("click", addChar);
 function fillJoin() {
   if (!state) return setTimeout(fillJoin, 1000);
   const home = $("#join-form select[name=home]");
-  if (!home.options[0]?.value) home.innerHTML = Object.entries(state.places).map(([id, p]) => `<option value="${esc(id)}">${esc(p.name)}</option>`).join("");
+  if (!home.options[0]?.value) home.innerHTML = known().map(([id, p]) => `<option value="${esc(id)}">${esc(p.name)}</option>`).join("");
   $("#join-hostile").innerHTML = Object.entries(state.factions).map(([id, f]) => `<label class="inline"><input type="checkbox" value="${esc(id)}"> ${esc(f.name)}</label>`).join("");
 }
 fillJoin();

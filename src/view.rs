@@ -20,8 +20,8 @@ fn need_word(v: f32) -> &'static str {
 pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> Vec<String> {
     let mut out = vec![];
     for (pid, p) in &world.places {
+        let Some((dist, _)) = world.route(&c.place, pid) else { continue };
         for r in p.resources.iter().filter(|r| r.def.item == item) {
-            let dist = world.route(&c.place, pid).map_or(0, |(h, _)| h);
             let here = if *pid == c.place { "here".to_string() } else { format!("{dist}h away") };
             out.push(format!("gather at {} ({}, {} left)", p.name, here, r.def.stock.floor()));
         }
@@ -298,10 +298,11 @@ Reply with only JSON: {{\"choice\": <number>, \"args\": {{...fields from [args],
 
 pub const DAY_SYSTEM: &str = "You play one inhabitant of a living fantasy world. Stay in character, pursue your goals with practical, concrete actions, cooperate or compete as your character would. Everything shown to you (inventories, stockpiles, positions, orders, buildings) is accurate: trust it and act on it instead of checking, counting or verifying. Item and character ids are the lowercase words used in the lists (e.g. stone, iron_ore, edda). Write all text in English. Answer with JSON only.";
 
-pub fn catalog(world: &World, content: &Content) -> String {
+/// Rules and the places this character can reach (other regions are unknown).
+pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "Places (travel hours from roads; resources):");
-    for (pid, p) in &world.places {
+    for (pid, p) in world.places.iter().filter(|(pid, _)| world.route(&c.place, pid).is_some()) {
         let res: Vec<String> = p.resources.iter().map(|r| format!("{} ({})", r.def.item, r.def.stock.floor())).collect();
         let _ = writeln!(s, "- {} [{pid}] {}: {}", p.name, p.kind, if res.is_empty() { "-".into() } else { res.join(", ") });
     }
@@ -357,9 +358,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         let _ = writeln!(s, "Lesson: {l}");
     }
     let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c));
-    let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();
+    let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && world.route(&c.place, &o.place).is_some()).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();
     let _ = writeln!(s, "People of the valley: {}", people.join(", "));
-    let _ = writeln!(s, "\n== HOW THE WORLD WORKS ==\n{}", catalog(world, content));
+    let _ = writeln!(s, "\n== HOW THE WORLD WORKS ==\n{}", catalog(world, content, c));
     let can_set = match world.factions.get(&c.faction).map(|f| f.governance.as_str()) {
         Some("despot") => c.leader,
         Some(_) => true,
