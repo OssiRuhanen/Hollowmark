@@ -9,7 +9,7 @@ const EVENT_ICONS = {
   say: "💬", arrive: "👣", depart: "🚶", gathered: "🧺", crafted: "🔨", build_start: "📐", work: "🪚", built: "🏛️",
   trade: "🤝", offer: "📜", decline: "✋", give: "🎁", notice: "📌", raid: "⚔️", combat: "🗡️", death: "☠️",
   raised: "🦴", command: "📯", invent: "💡", failed: "✗", debt_paid: "🪙", debt_broken: "💔", deposit: "📦",
-  withdraw: "📤", night: "🌙", dawn: "🌅",
+  withdraw: "📤", night: "🌙", dawn: "🌅", logos_wake: "⚙️", logos: "⚙️",
 };
 
 let state = null;
@@ -45,6 +45,8 @@ async function poll() {
     if (e.from === 0) events = e.events;
     else events.push(...e.events);
     eventTotal = e.total;
+    // Logos works between sessions; its wake line stays last until it is done.
+    $("#logos-light").hidden = events[events.length - 1]?.kind !== "logos_wake";
     Object.keys(state.factions).forEach((f, i) => (factionColor[f] = FACTION_COLORS[i % FACTION_COLORS.length]));
     $("#live").classList.remove("stale");
     render();

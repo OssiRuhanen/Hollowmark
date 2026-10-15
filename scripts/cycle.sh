@@ -14,6 +14,11 @@ git -C "$repo" fetch -q origin
 cd "$tree"
 
 fresh() { git fetch -q origin && git reset -q --hard origin/main && git clean -qfd; }
+# A line in the world's log, shown on the site: logos_wake lights "Logos coding".
+note() {
+  jq -nc --argjson t "$(jq .tick "$world/state.json")" --arg k "$1" --arg x "$2" '{tick: $t, kind: $k, text: $x}' >> "$world/events.jsonl"
+  ./target/release/hollowmark site push "$world" > /dev/null 2>&1 || echo "mirror push failed"
+}
 
 while [ ! -e "$world/STOP" ]; do
   fresh
@@ -25,20 +30,22 @@ while [ ! -e "$world/STOP" ]; do
   if [ ! -e "$report" ]; then
     before=$(git rev-parse HEAD)
     echo "[$(date +%H:%M)] Logos after session $n"
+    note logos_wake "Logos wakes to look at session $n."
     sed "s|{WORLD}|$world|g; s|{N}|$n|g; s|{START}|$start|g" logos/PROMPT.md |
       claude -p --model claude-opus-5-5 --add-dir "$world" \
         --allowedTools "Read Edit Write Glob Grep Bash(cargo:*) Bash(git:*) Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(ls:*) Bash(wc:*) Bash(./target/release/hollowmark:*) Bash(scripts/gate.sh:*)" \
         > "$world/logos-$n.log" 2>&1
     [ -s "$report" ] || printf '# Logos after session %s\n\nNo report written.\n' "$n" > "$report"
+    done_note="Logos looked at session $n and left the world as it was."
     if [ "$(git rev-parse HEAD)" != "$before" ]; then
       if scripts/gate.sh "$world" && git push -q origin HEAD:main; then
         printf '\n**Live:** %s\n' "$(git log --oneline -1)" >> "$report"
+        done_note="Logos changed the world: $(git log -1 --format=%s | sed 's/^Logos: //')"
       else
         printf '\n**Not applied:** the change failed the gate or could not be pushed.\n' >> "$report"
       fi
     fi
-    # Sessions push reports only at their end; show this one on the site now.
-    ./target/release/hollowmark site sync "$world" > /dev/null 2>&1 || echo "mirror sync failed"
+    note logos "$done_note"
     fresh
     scripts/gate.sh "$world" || { echo "origin/main fails the gate; stopping"; exit 1; }
   fi

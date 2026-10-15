@@ -117,6 +117,8 @@ enum SiteCmd {
     Groups { world: PathBuf },
     /// Make this world the public one: replace the mirror with it.
     Sync { world: PathBuf },
+    /// Send the mirror what changed since its last update, reports included.
+    Push { world: PathBuf },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -236,6 +238,7 @@ fn main() -> anyhow::Result<()> {
                     }
                     w.save(&world)?;
                 }
+                SiteCmd::Push { world } => site.push(&world, true)?,
                 SiteCmd::Sync { world } => {
                     site.sync(&world)?;
                     println!("Mirror now shows {}", world.display());

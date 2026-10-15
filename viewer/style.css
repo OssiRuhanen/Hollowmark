@@ -31,6 +31,9 @@ nav button:hover { color: var(--ink); }
 nav button.active { color: var(--ink); border-color: var(--line); background: var(--panel2); }
 .live { margin-left: auto; color: var(--green); font-size: 12px; }
 .live.stale { color: var(--muted); }
+.logos-light { margin-left: auto; color: #e0523f; font-size: 12px; animation: pulse 1.6s ease-in-out infinite; }
+.logos-light:not([hidden]) + .live { margin-left: 12px; }
+@keyframes pulse { 50% { opacity: .45; } }
 main { padding: 16px 18px; }
 .tab { display: none; }
 .tab.active { display: block; }
