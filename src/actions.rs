@@ -1122,7 +1122,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let text = format!("{me} puts a motion #{id} to the {council} council: {} - \"{reason}\". The council votes at {COUNCIL_HOUR}:00.", motion_text(world, content, &motion));
             let fid = c.faction.clone();
             world.factions.get_mut(&fid).unwrap().proposals.push(Proposal { id, by: cid.into(), motion, why: reason, tick });
-            log.push_data(tick, "proposal", Some(&here), &[cid], text, json!({"news_for": fid}));
+            log.push_data(tick, "council", Some(&here), &[cid], text, json!({"news_for": fid}));
             start(world, cid, action, "putting a motion to the council".into(), 1, why, Bag::new());
         }
         Action::Explore => {

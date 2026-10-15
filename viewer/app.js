@@ -9,7 +9,7 @@ const EVENT_ICONS = {
   say: "💬", arrive: "👣", depart: "🚶", gathered: "🧺", crafted: "🔨", build_start: "📐", work: "🪚", built: "🏛️",
   trade: "🤝", offer: "📜", decline: "✋", give: "🎁", notice: "📌", raid: "⚔️", combat: "🗡️", death: "☠️",
   raised: "🦴", command: "📯", invent: "💡", failed: "✗", debt_paid: "🪙", debt_broken: "💔", deposit: "📦",
-  withdraw: "📤", night: "🌙", dawn: "🌅", logos_wake: "⚙️", logos: "⚙️", explore: "🧭", discovered: "🗺️", whisper: "🤫", proposal: "📨", world_event: "⚡", leave: "🧳", arrival: "🎒",
+  withdraw: "📤", council: "🏛️", night: "🌙", dawn: "🌅", logos_wake: "⚙️", logos: "⚙️", explore: "🧭", discovered: "🗺️", whisper: "🤫", proposal: "📨", world_event: "⚡", leave: "🧳", arrival: "🎒",
 };
 
 let state = null;
@@ -336,7 +336,7 @@ async function loadReports() {
 }
 
 function drawIdeas() {
-  const props = events.filter((e) => e.kind === "proposal").slice(-30).reverse();
+  const props = events.filter((e) => e.kind === "proposal" && !e.place).slice(-30).reverse();
   $("#proposals").innerHTML = props.map((e) => `<li><span class="muted">${clock(e.tick)}</span> ${esc(e.text)}</li>`).join("") || "<li class='muted'>No proposals yet. Players propose under Players.</li>";
   const ideas = events.filter((e) => e.kind === "invent").slice(-40).reverse();
   $("#ideas").innerHTML = ideas.map((e) => `<li><span class="muted">${clock(e.tick)}</span> ${esc(e.text)}</li>`).join("") || "<li class='muted'>No ideas yet.</li>";
