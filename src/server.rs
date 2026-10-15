@@ -70,7 +70,7 @@ pub fn reports(world: &Path) -> Vec<serde_json::Value> {
 /// Write the viewer and a snapshot of the world as static files (GitHub Pages).
 pub fn export(world: &Path, viewer: &Path, out: &Path) -> anyhow::Result<()> {
     std::fs::create_dir_all(out.join("api"))?;
-    for f in ["index.html", "app.js", "style.css", "config.js"] {
+    for f in ["index.html", "app.js", "terrain.js", "style.css", "config.js"] {
         std::fs::copy(viewer.join(f), out.join(f))?;
     }
     std::fs::copy(world.join("state.json"), out.join("api/state"))?;

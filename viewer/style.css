@@ -40,15 +40,15 @@ main { padding: 16px 18px; }
 #tab-map.active { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; }
 @media (max-width: 900px) { #tab-map.active { grid-template-columns: 1fr; } }
 
-.map-wrap { position: relative; background: radial-gradient(ellipse at center, #2b261d 0%, #1a1611 75%); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-#map { width: 100%; height: auto; display: block; }
-.road { stroke: #5a4c38; stroke-width: 3; stroke-dasharray: 6 6; }
-.place circle.ring { fill: #2f281f; stroke: #6b5a40; stroke-width: 2; }
+.map-wrap { position: relative; background: #a8946c; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+#terrain { position: absolute; inset: 0; width: 100%; height: 100%; }
+#map { position: relative; width: 100%; height: auto; display: block; }
+.place circle.ring { fill: rgba(232,216,178,.85); stroke: #3c2a19; stroke-width: 2; }
 .place.home-ashford circle.ring { stroke: var(--gold); }
 .place.home-vel circle.ring { stroke: var(--violet); }
 .place text.icon { font-size: 26px; text-anchor: middle; dominant-baseline: central; }
-.place text.label { font-family: var(--serif); font-size: 15px; fill: var(--ink); text-anchor: middle; paint-order: stroke; stroke: #16130f; stroke-width: 4px; }
-.place text.sub { font-size: 11px; fill: var(--muted); text-anchor: middle; paint-order: stroke; stroke: #16130f; stroke-width: 3px; }
+.place text.label { font-family: var(--serif); font-size: 16px; font-weight: 700; fill: #2a1c0f; text-anchor: middle; paint-order: stroke; stroke: rgba(236,222,188,.9); stroke-width: 4px; }
+.place text.sub { font-size: 11px; fill: #5a4228; text-anchor: middle; paint-order: stroke; stroke: rgba(236,222,188,.9); stroke-width: 3px; }
 .place { cursor: pointer; }
 .token { cursor: pointer; transition: transform 1.2s ease; }
 .token circle { stroke: #16130f; stroke-width: 2; }

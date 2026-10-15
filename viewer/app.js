@@ -107,16 +107,22 @@ function charPosition(c, proj) {
   return [x, y, false];
 }
 
+// The land behind the map is redrawn only when places or roads change.
+let landKey = "";
+function drawLand(proj) {
+  const ids = known().map(([id]) => id);
+  const places = known().map(([, p]) => { const [x, y] = proj(p.x, p.y); return { x, y, kind: p.kind }; });
+  const roads = state.routes.map(([a, b]) => [ids.indexOf(a), ids.indexOf(b)]).filter(([a, b]) => a >= 0 && b >= 0);
+  const key = JSON.stringify([places, roads]);
+  if (key !== landKey) drawTerrain($("#terrain"), places, roads, state.name);
+  landKey = key;
+}
+
 function drawMap() {
   const proj = projector();
   const svg = $("#map");
+  drawLand(proj);
   let out = "";
-  for (const [a, b] of state.routes) {
-    if (state.places[a].hidden || state.places[b].hidden) continue;
-    const [x1, y1] = proj(state.places[a].x, state.places[a].y);
-    const [x2, y2] = proj(state.places[b].x, state.places[b].y);
-    out += `<line class="road" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
-  }
   for (const [pid, p] of known()) {
     const [x, y] = proj(p.x, p.y);
     const home = homeOf(pid);

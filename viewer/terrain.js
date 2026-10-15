@@ -1,0 +1,232 @@
+// A hand-drawn fantasy map behind the live SVG, guessed from place kinds:
+// every spot of land takes the look of its nearest place, lakes pool around
+// lakes, and the sea lies beyond the coast, away from the rest of the land.
+// Drawn once per set of places, in the SVG's 1000x640 coordinates.
+
+const INK = "#3c2a19";
+// [tint r,g,b, symbol, spacing px, reach px]
+const BIOMES = {
+  forest: [128, 146, 88, "tree", 11, 170],
+  fields: [222, 196, 112, "furrow", 17, 140],
+  village: [204, 176, 128, "house", 20, 70],
+  quarry: [164, 156, 140, "mountain", 26, 130],
+  wilds: [160, 150, 102, "marsh", 18, 150],
+  necropolis: [140, 124, 132, "tomb", 18, 110],
+  barrow: [150, 134, 120, "mound", 26, 100],
+  lake: [168, 178, 140, "reed", 9, 90],
+  coast: [206, 192, 150, "tuft", 32, 90],
+  crossroads: [204, 184, 138, "tuft", 34, 80],
+};
+const PLAIN = [208, 188, 144, "tuft", 36, 90];
+
+function makeNoise(seed) {
+  const h = (x, y) => {
+    let n = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ seed;
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  };
+  const s = (t) => t * t * (3 - 2 * t);
+  const v = (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = s(x - xi), yf = s(y - yi);
+    const a = h(xi, yi), b = h(xi + 1, yi), c = h(xi, yi + 1), d = h(xi + 1, yi + 1);
+    return a + (b - a) * xf + (c - a) * yf + (a - b - c + d) * xf * yf;
+  };
+  const fbm = (x, y) => v(x, y) * 0.55 + v(x * 2 + 17, y * 2 + 5) * 0.3 + v(x * 4 + 3, y * 4 + 29) * 0.15;
+  return { fbm, hash: h };
+}
+
+// Chamfer distance (in cells) from every cell to the nearest cell where `from` is set.
+function distance(from, W, H) {
+  const d = new Float32Array(W * H).map((_, i) => (from[i] ? 0 : 1e9));
+  const pass = (i, j, w) => { if (d[j] + w < d[i]) d[i] = d[j] + w; };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    if (x > 0) pass(i, i - 1, 1);
+    if (y > 0) { pass(i, i - W, 1); if (x > 0) pass(i, i - W - 1, 1.4); if (x < W - 1) pass(i, i - W + 1, 1.4); }
+  }
+  for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) {
+    const i = y * W + x;
+    if (x < W - 1) pass(i, i + 1, 1);
+    if (y < H - 1) { pass(i, i + W, 1); if (x < W - 1) pass(i, i + W + 1, 1.4); if (x > 0) pass(i, i + W - 1, 1.4); }
+  }
+  return d;
+}
+
+// places: [{x, y, kind}] in map pixels; roads: [[a, b]] indexes into places.
+function drawTerrain(canvas, places, roads, seedText) {
+  let seed = 7;
+  for (const ch of seedText) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
+  const { fbm, hash } = makeNoise(seed);
+  const C = 2, W = 500, H = 320; // the field is computed in 2px cells
+  const biome = (p) => BIOMES[p.kind] || PLAIN;
+
+  // The sea lies past the coast places, on the side away from the other places.
+  const coast = places.filter((p) => p.kind === "coast");
+  const inland = places.filter((p) => p.kind !== "coast");
+  const mean = (ps) => [ps.reduce((s, p) => s + p.x, 0) / ps.length, ps.reduce((s, p) => s + p.y, 0) / ps.length];
+  let sea = null;
+  if (coast.length) {
+    const [cx, cy] = mean(coast), [ox, oy] = inland.length ? mean(inland) : [500, 320];
+    const len = Math.hypot(cx - ox, cy - oy) || 1;
+    const dx = (cx - ox) / len, dy = (cy - oy) / len;
+    sea = { dx, dy, edge: Math.max(...coast.map((p) => p.x * dx + p.y * dy)) + 25 };
+  }
+
+  // Roads wander a little; their points keep symbols off them.
+  const roadPts = roads.map(([a, b]) => {
+    const A = places[a], B = places[b], len = Math.hypot(B.x - A.x, B.y - A.y);
+    const bend = (hash(a * 31 + b, b * 17 + a) - 0.5) * 0.3 * len;
+    const mx = (A.x + B.x) / 2 - ((B.y - A.y) / len) * bend, my = (A.y + B.y) / 2 + ((B.x - A.x) / len) * bend;
+    const pts = [];
+    for (let t = 0; t <= 1.0001; t += 6 / len) {
+      const u = 1 - t;
+      pts.push([u * u * A.x + 2 * u * t * mx + t * t * B.x, u * u * A.y + 2 * u * t * my + t * t * B.y]);
+    }
+    return pts;
+  });
+
+  const owner = new Int16Array(W * H), near = new Float32Array(W * H), water = new Uint8Array(W * H);
+  for (let gy = 0; gy < H; gy++) for (let gx = 0; gx < W; gx++) {
+    const i = gy * W + gx, x = gx * C + 1, y = gy * C + 1;
+    const wx = x + (fbm(x / 90, y / 90) - 0.5) * 110, wy = y + (fbm(x / 90 + 40, y / 90 + 40) - 0.5) * 110;
+    let best = 1e9, bi = 0, guard = 0, lake = false;
+    places.forEach((p, k) => {
+      const d = Math.hypot(wx - p.x, wy - p.y);
+      if (d < best) { best = d; bi = k; }
+      const r = Math.hypot(x - p.x, y - p.y);
+      if (p.kind === "lake") lake ||= Math.hypot(x - p.x + 14, y - p.y - 8) < 62 + (fbm(x / 25, y / 25) - 0.5) * 40;
+      else guard += p.kind === "coast" ? Math.max(0, 30 - r) * 4 : Math.max(0, 110 - r) * 1.6;
+    });
+    owner[i] = bi; near[i] = best;
+    let w = lake && guard < 100;
+    if (sea) {
+      let s = -guard + x * sea.dx + y * sea.dy - sea.edge + (fbm(x / 70, y / 70) - 0.5) * 90;
+      for (const c of coast) s += 75 * Math.exp(-((x - c.x - sea.dx * 30) ** 2 + (y - c.y - sea.dy * 30) ** 2) / 2500);
+      w ||= s > 0;
+    }
+    water[i] = w ? 1 : 0;
+  }
+  const toLand = distance(water.map((w) => 1 - w), W, H), toWater = distance(water, W, H);
+
+  // Paint: parchment tinted by biome, mottled, with an engraved sea.
+  const img = new ImageData(W, H);
+  for (let i = 0; i < W * H; i++) {
+    const x = (i % W) * C, y = Math.floor(i / W) * C;
+    const mottle = 0.86 + 0.14 * fbm(x / 35 + 9, y / 35 + 3);
+    const edge = Math.min(x, y, 1000 - x, 640 - y);
+    const vignette = 0.62 + 0.38 * Math.min(1, edge / 90);
+    let r, g, b;
+    if (water[i]) {
+      const deep = Math.min(1, toLand[i] / 30);
+      [r, g, b] = [146 - 40 * deep, 166 - 36 * deep, 158 - 22 * deep];
+      const d = toLand[i];
+      if (d < 1.5 || Math.abs(d - 4) < 0.6 || Math.abs(d - 8) < 0.6) {
+        const a = d < 1.5 ? 0.9 : d < 6 ? 0.45 : 0.25;
+        [r, g, b] = [r + (60 - r) * a, g + (42 - g) * a, b + (25 - b) * a];
+      }
+    } else {
+      const t = biome(places[owner[i]]), k = 0.7 * Math.max(0, 1 - near[i] / 260);
+      [r, g, b] = [214 + (t[0] - 214) * k, 196 + (t[1] - 196) * k, 152 + (t[2] - 152) * k];
+      if (toWater[i] < 3 && hash(i, 3) < 0.35) [r, g, b] = [r * 0.7, g * 0.7, b * 0.7]; // sand stipple
+    }
+    const m = mottle * vignette;
+    img.data.set([r * m, g * m, b * m, 255], i * 4);
+  }
+  const field = document.createElement("canvas");
+  field.width = W; field.height = H;
+  field.getContext("2d").putImageData(img, 0, 0);
+
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(canvas.width / 1000, 0, 0, canvas.height / 640, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(field, 0, 0, 1000, 640);
+
+  // Keep symbols off places, their labels, roads and water.
+  const busy = new Uint8Array(W * H);
+  const mark = (x, y, rad) => {
+    for (let gy = Math.max(0, Math.floor((y - rad) / C)); gy <= Math.min(H - 1, (y + rad) / C); gy++)
+      for (let gx = Math.max(0, Math.floor((x - rad) / C)); gx <= Math.min(W - 1, (x + rad) / C); gx++)
+        if (Math.hypot(gx * C - x, gy * C - y) <= rad) busy[gy * W + gx] = 1;
+  };
+  for (const p of places) { mark(p.x, p.y, 62); for (let dx = -60; dx <= 60; dx += 12) mark(p.x + dx, p.y + 55, 16); }
+  for (const pts of roadPts) for (const [x, y] of pts) mark(x, y, 9);
+  for (let i = 0; i < W * H; i++) if (Math.min(i % W, Math.floor(i / W), W - 1 - (i % W), H - 1 - Math.floor(i / W)) < 12) busy[i] = 1;
+
+  const marks = [];
+  for (const kind of new Set(places.map((p) => p.kind))) {
+    const [, , , sym, step, reach] = BIOMES[kind] || PLAIN;
+    for (let y = step / 2; y < 640; y += step) for (let x = step / 2; x < 1000; x += step) {
+      const jx = x + (hash(x * 7, y * 13) - 0.5) * step, jy = y + (hash(x * 11, y * 5) - 0.5) * step;
+      const gx = Math.floor(jx / C), gy = Math.floor(jy / C);
+      if (gx < 0 || gy < 0 || gx >= W || gy >= H) continue;
+      const i = gy * W + gx, owned = places[owner[i]];
+      if (water[i] || busy[i] || owned.kind !== kind) continue;
+      if (sym === "reed" && toWater[i] > 6) continue;
+      if (hash(gx, gy + 99) > Math.pow(Math.max(0, 1 - near[i] / reach), 0.6)) continue;
+      marks.push([jy, jx, sym, hash(gx + 5, gy)]);
+    }
+  }
+  for (let y = 15; y < 640; y += 30) for (let x = 15; x < 1000; x += 30) {
+    const jx = x + (hash(x, y * 3) - 0.5) * 30, jy = y + (hash(x * 3, y) - 0.5) * 30;
+    const i = Math.floor(jy / C) * W + Math.floor(jx / C);
+    if (!water[i] && !busy[i] && hash(x + 1, y + 1) < 0.25) marks.push([jy, jx, "grass", 0]);
+  }
+  marks.sort((a, b) => a[0] - b[0]);
+  ctx.lineCap = ctx.lineJoin = "round";
+  ctx.strokeStyle = INK;
+  for (const [y, x, sym, h] of marks) symbol(ctx, sym, x, y, h);
+
+  ctx.setLineDash([5, 4]);
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = "rgba(60,42,25,.75)";
+  for (const pts of roadPts) {
+    ctx.beginPath();
+    pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2; ctx.strokeRect(8, 8, 984, 624);
+  ctx.lineWidth = 0.8; ctx.strokeRect(14, 14, 972, 612);
+}
+
+function symbol(ctx, sym, x, y, h) {
+  const path = (pts, fill) => {
+    ctx.beginPath();
+    pts.forEach(([a, b], k) => (k ? ctx.lineTo(x + a, y + b) : ctx.moveTo(x + a, y + b)));
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    ctx.stroke();
+  };
+  ctx.lineWidth = 1;
+  if (sym === "tree") {
+    const s = 5 + h * 3;
+    path([[0, 0], [0, s * 0.5]]);
+    if (h < 0.5) path([[0, -s * 1.5], [s * 0.7, 0], [-s * 0.7, 0], [0, -s * 1.5]], "#6f7f4a");
+    else { ctx.beginPath(); ctx.arc(x, y - s * 0.55, s * 0.65, 0, 7); ctx.fillStyle = "#7d8a52"; ctx.fill(); ctx.stroke(); }
+  } else if (sym === "mountain") {
+    const s = 10 + h * 9;
+    path([[-s, 0], [-s * 0.1, -s * 1.1], [s, 0]], "#cbbf9f");
+    path([[-s * 0.1, -s * 1.1], [s, 0], [s * 0.15, 0]], "#9c8f74");
+    path([[-s, 0], [-s * 0.1, -s * 1.1], [s, 0]]);
+  } else if (sym === "tuft") {
+    path([[-4, -4], [-1, 0]]); path([[0, -6], [0, 0]]); path([[4, -4], [1, 0]]);
+  } else if (sym === "grass") {
+    ctx.lineWidth = 0.7; path([[-3, -1], [-1, 0], [1, -2]]); path([[2, 0], [4, -1.5]]);
+  } else if (sym === "marsh") {
+    path([[-6, 0], [6, 0]]); path([[-3, 0], [-4, -5]]); path([[0, 0], [0, -6]]); path([[3, 0], [4, -5]]);
+  } else if (sym === "furrow") {
+    for (let k = -1; k <= 1; k++) path([[-6 + k * 2, k * 3], [6 + k * 2, k * 3 - 2]]);
+  } else if (sym === "house") {
+    path([[-4, 0], [-4, -5], [4, -5], [4, 0], [-4, 0]], "#c9ad7c");
+    path([[-5.5, -5], [0, -9.5], [5.5, -5]], "#8f6a44");
+  } else if (sym === "tomb") {
+    if (h < 0.4) { path([[0, 0], [0, -8]]); path([[-3, -5.5], [3, -5.5]]); }
+    else { ctx.beginPath(); ctx.moveTo(x - 3, y); ctx.lineTo(x - 3, y - 5); ctx.arc(x, y - 5, 3, Math.PI, 0); ctx.lineTo(x + 3, y); ctx.fillStyle = "#a99a8c"; ctx.fill(); ctx.stroke(); }
+  } else if (sym === "mound") {
+    const s = 7 + h * 5;
+    ctx.beginPath(); ctx.arc(x, y, s, Math.PI, 0); ctx.fillStyle = "#a99b80"; ctx.fill(); ctx.stroke();
+    path([[-s - 3, 0], [s + 3, 0]]);
+  } else if (sym === "reed") {
+    path([[0, 0], [-1, -6]]); path([[2, 0], [3, -5]]);
+  }
+}
