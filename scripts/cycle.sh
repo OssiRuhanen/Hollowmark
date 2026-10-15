@@ -64,6 +64,6 @@ while [ ! -e "$world/STOP" ]; do
   [ -e "$world/STOP" ] && break
 
   echo "[$(date +%H:%M)] session $((n + 1))"
-  ./target/release/hollowmark run "$world" --ticks "$ticks" --publish || { echo "session failed; stopping"; exit 1; }
+  ./target/release/hollowmark run "$world" --ticks "$ticks" --tier priority --publish || { echo "session failed; stopping"; exit 1; }
 done
 rm -f "$world/STOP"
