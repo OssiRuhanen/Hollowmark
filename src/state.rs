@@ -931,6 +931,7 @@ impl World {
         }
         self.offers.retain(|o| o.from != id && o.to != id);
         self.contracts.retain(|k| k.debtor != id && k.creditor != id);
+        self.news.push(News { tick: self.tick, place: Some(c.place.clone()), text: format!("{} has left the valley for good.", c.name) });
         let fid = c.faction.clone();
         if c.leader {
             self.pass_leadership(&fid);

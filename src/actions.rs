@@ -86,6 +86,16 @@ pub fn talk_note(world: &World, cid: &str) -> Option<String> {
     (!waiting.is_empty()).then(|| format!("You talked with {} in the last few hours; act on what you agreed first.", waiting.join(", ")))
 }
 
+/// Someone who left or died is not merely elsewhere; in session 29 two
+/// characters spent days carrying planks to a man who had left a month before.
+fn not_here(world: &World, id: &str) -> String {
+    match world.characters.get(id) {
+        None => format!("no one called {id} lives in the valley now"),
+        Some(o) if !o.alive => format!("{} is dead", o.name),
+        Some(o) => format!("{} is not here", o.name),
+    }
+}
+
 pub fn present<'a>(world: &'a World, cid: &str) -> Vec<&'a Character> {
     let me = &world.characters[cid];
     world
@@ -724,7 +734,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Talk { to, .. } => {
             if !is_present(world, cid, &to) {
-                return Err(format!("{} is not here", world.char_name(&to)));
+                return Err(not_here(world, &to));
             }
             start(world, cid, action, format!("talking with {}", world.char_name(&to)), 1, why, Bag::new());
         }
@@ -755,7 +765,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Ok(());
             }
             if !is_present(world, cid, &to) {
-                return Err(format!("{} is not here", world.char_name(&to)));
+                return Err(not_here(world, &to));
             }
             if !char_take(world.characters.get_mut(cid).unwrap(), &items) {
                 return Err(format!("you don't have {}", bag_text_coins(content, &items)));
@@ -769,7 +779,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             bag_parse_check(content, &give)?;
             bag_parse_check(content, &want)?;
             if !is_present(world, cid, &to) {
-                return Err(format!("{} is not here", world.char_name(&to)));
+                return Err(not_here(world, &to));
             }
             if pay_later_hours == 0 && !char_has(&c, &give) {
                 return Err(format!("you don't have {} to offer", bag_text_coins(content, &give)));
@@ -1072,7 +1082,7 @@ fn attack(world: &mut World, content: &Content, cid: &str, target: &str, log: &m
         return Ok(());
     }
     if !is_present(world, cid, target) {
-        return Err(format!("{} is not here", world.char_name(target)));
+        return Err(not_here(world, target));
     }
     let them = world.characters[target].clone();
     let theirs = strength(&them) + rng.gen_range(1..=20);
