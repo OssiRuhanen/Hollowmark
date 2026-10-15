@@ -528,23 +528,22 @@ pub fn find_char(world: &World, s: &str) -> String {
         .unwrap_or(n)
 }
 
+/// Ids, display names and their plurals ("iron_tool" for "iron tools",
+/// "healing_salves"); stray characters such as zero-width spaces are dropped
+/// (all seen in session 29).
 pub fn find_item(content: &Content, s: &str) -> String {
-    let n = norm(s);
+    let mut n = norm(s);
+    n.retain(|ch| ch.is_alphanumeric() || ch == '_');
     if n == "coin" || n == "coins" || n == "gold" {
         return COINS.into();
     }
-    if content.items.contains_key(&n) {
-        return n;
-    }
-    if let Some(stem) = n.strip_suffix('s') {
-        if content.items.contains_key(stem) {
-            return stem.to_string();
-        }
-    }
-    if content.items.contains_key(&format!("{n}s")) {
-        return format!("{n}s");
-    }
-    content.items.iter().find(|(_, d)| norm(&d.name) == n).map(|(k, _)| k.clone()).unwrap_or(n)
+    let forms = [n.clone(), n.strip_suffix('s').unwrap_or(&n).to_string(), format!("{n}s")];
+    forms
+        .iter()
+        .find(|f| content.items.contains_key(*f))
+        .cloned()
+        .or_else(|| content.items.iter().find(|(_, d)| forms.contains(&norm(&d.name))).map(|(k, _)| k.clone()))
+        .unwrap_or(n)
 }
 
 fn norm_bag(content: &Content, b: &Bag) -> Bag {
@@ -784,13 +783,20 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if pay_later_hours == 0 && !char_has(&c, &give) {
                 return Err(format!("you don't have {} to offer", bag_text_coins(content, &give)));
             }
+            // One standing offer per person: the same terms again are refused, new terms replace the old
+            // (in session 29 Hesk made Jaquki eight near-identical offers in a day).
+            if let Some(o) = world.offers.iter().find(|o| o.from == cid && o.to == to && o.give == give && o.want == want) {
+                return Err(format!("your offer #{} with these terms is still waiting for {}", o.id, world.char_name(&to)));
+            }
+            world.offers.retain(|o| !(o.from == cid && o.to == to));
+            let pay_later_hours = pay_later_hours.min(96);
             let id = world.new_id();
             let later = if pay_later_hours > 0 { format!(" (paid within {pay_later_hours}h)") } else { String::new() };
             let text = format!(
                 "{me} offers {} {} in exchange for {}{later}. [offer #{id}]",
                 world.char_name(&to), bag_text_coins(content, &give), bag_text_coins(content, &want)
             );
-            world.offers.push(Offer { id, from: cid.into(), to: to.clone(), give, want, pay_later_hours: pay_later_hours.min(96), created: tick, expires: tick + 6, note: text.clone() });
+            world.offers.push(Offer { id, from: cid.into(), to: to.clone(), give, want, pay_later_hours, created: tick, expires: tick + 6, note: text.clone() });
             log.push(tick, "offer", Some(&here), &[cid, &to], text);
             start(world, cid, action, "making an offer".into(), 1, why, Bag::new());
         }
@@ -1425,6 +1431,9 @@ mod tests {
         assert_eq!(find_item(&c, "planks"), "plank");
         assert_eq!(find_item(&c, "coins"), COINS);
         assert_eq!(find_item(&c, "bone"), "bones");
+        assert_eq!(find_item(&c, "iron_tool"), "tools");
+        assert_eq!(find_item(&c, "healing salves"), "salve");
+        assert_eq!(find_item(&c, "healing_sal\u{200b}ve"), "salve");
     }
 
     // Bugs seen in review: "times": 1000 made 1000 batches for the price of
