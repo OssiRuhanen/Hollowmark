@@ -97,13 +97,13 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                         let fname = world.factions[&fid].name.clone();
                         if atk > def {
                             let stolen = actions::steal(world, &fid, &Default::default(), carry);
-                            log.push(tick, "raid", Some(&place), &[], format!("A {} of {} raids {} and makes off with {}!", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or("nobody".into(), |f| f.name.clone()), fname, if stolen.is_empty() { "nothing".into() } else { content.bag_text(&stolen) }));
+                            log.push_data(tick, "raid", Some(&place), &[], format!("A {} of {} raids {} and makes off with {}!", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or("nobody".into(), |f| f.name.clone()), fname, if stolen.is_empty() { "nothing".into() } else { content.bag_text(&stolen) }), serde_json::json!({"news_for": fid}));
                             m.carrying = stolen;
                             if m.carrying.is_empty() {
                                 m.order = Order::Idle;
                             }
                         } else {
-                            log.push(tick, "raid", Some(&place), &[], format!("A raiding {} is beaten back at {} and crumbles to dust.", m.kind, fname));
+                            log.push_data(tick, "raid", Some(&place), &[], format!("A raiding {} is beaten back at {} and crumbles to dust.", m.kind, fname), serde_json::json!({"news_for": m.faction}));
                             world.creatures.remove(idx);
                             continue;
                         }

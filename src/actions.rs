@@ -847,7 +847,9 @@ fn attack(world: &mut World, content: &Content, cid: &str, target: &str, log: &m
             for (k, v) in &m.carrying {
                 bag_add(&mut world.places.get_mut(&here).unwrap().ground, k, *v);
             }
-            log.push(tick, "combat", Some(&here), &[cid], format!("{} destroys a {} at {}.", me.name, m.kind, world.place_name(&here)));
+            // The minion's masters feel the loss even far away.
+            let news = m.faction.as_ref().map_or(serde_json::Value::Null, |f| serde_json::json!({"news_for": f}));
+            log.push_data(tick, "combat", Some(&here), &[cid], format!("{} destroys a {} of {} at {}.", me.name, m.kind, m.faction.as_ref().and_then(|f| world.factions.get(f)).map_or("nobody".into(), |f| f.name.clone()), world.place_name(&here)), news);
         } else {
             hurt(world, content, cid, 12.0, &format!("a {}", m.kind), log);
             log.push(tick, "combat", Some(&here), &[cid], format!("{} fights a {} and is wounded.", me.name, m.kind));

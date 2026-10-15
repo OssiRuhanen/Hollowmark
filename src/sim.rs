@@ -199,7 +199,8 @@ impl<'a> Sim<'a> {
             let line = format!("{:02}:00 {}", hour_of(tick), e.text);
             for c in self.world.characters.values_mut().filter(|c| c.alive) {
                 let saw = e.actors.iter().any(|a| a == &c.id)
-                    || (e.place.as_deref() == Some(c.place.as_str()) && !actions::travelling(c) && !c.asleep);
+                    || (e.place.as_deref() == Some(c.place.as_str()) && !actions::travelling(c) && !c.asleep)
+                    || e.data.get("news_for").and_then(|f| f.as_str()) == Some(c.faction.as_str());
                 if saw {
                     c.mind.today.push_back(line.clone());
                     while c.mind.today.len() > 60 {
