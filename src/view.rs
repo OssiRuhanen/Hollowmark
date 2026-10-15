@@ -81,7 +81,13 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 }
                 let missing = bag_missing(&usable, &def.cost);
                 if missing.is_empty() {
-                    let _ = writeln!(out, "  - {}: you have everything; you can start building it.", def.name);
+                    let home = world.factions.get(&c.faction).map(|f| f.home.clone()).unwrap_or_default();
+                    if c.place == home || home.is_empty() {
+                        let _ = writeln!(out, "  - {}: you have everything (costs {}); BUILD IT NOW, no more gathering needed.", def.name, content.bag_text(&def.cost));
+                    } else {
+                        let h = world.route(&c.place, &home).map_or(0, |(h, _)| h);
+                        let _ = writeln!(out, "  - {}: you carry everything it costs ({}); stop gathering, travel to {} ({h}h) and build it there.", def.name, content.bag_text(&def.cost), world.place_name(&home));
+                    }
                 } else {
                     let _ = writeln!(out, "  - build a {} (costs {}):", def.name, content.bag_text(&def.cost));
                     missing_lines(world, content, c, &missing, &mut out);
