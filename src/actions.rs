@@ -225,7 +225,8 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let hostile_home = world.factions.iter().any(|(fid, f)| f.home == c.place && world.is_hostile(fid, &c.faction));
     if !hostile_home {
         for (bid, b) in &content.buildings {
-            if bag_has(&usable, &b.cost) {
+            let pointless = b.resource.is_some() && place.buildings.iter().any(|x| &x.kind == bid);
+            if bag_has(&usable, &b.cost) && !pointless {
                 // Session 2 built a second oven right after the first was finished.
                 let existing = place.buildings.iter().filter(|x| &x.kind == bid).count();
                 let note = if existing > 0 { format!(" - NOTE: {existing} already stand here") } else { String::new() };
@@ -543,6 +544,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let b = content.buildings.get(&building).ok_or(format!("no building type '{building}'"))?.clone();
             if world.factions.iter().any(|(fid, f)| f.home == here && world.is_hostile(fid, &c.faction)) {
                 return Err("you cannot build in an enemy settlement".into());
+            }
+            // A second well or farm at the same place adds nothing.
+            if b.resource.is_some() && world.places[&here].buildings.iter().any(|x| x.kind == building) {
+                return Err(format!("this place already has a {}; build it somewhere else or use the one here", b.name));
             }
             // Two people deciding in the same hour would otherwise lay two foundations.
             if let Some(site) = world.places[&here].sites.iter().find(|s| s.kind == building && s.faction.as_deref() == Some(&c.faction)).map(|s| s.id) {
