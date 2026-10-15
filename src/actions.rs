@@ -55,6 +55,37 @@ pub fn travelling(c: &Character) -> bool {
     matches!(c.activity.as_ref().map(|a| &a.action), Some(Action::Move { .. }))
 }
 
+// At most three conversations started per day; in session 2 half of all
+// decisions were talk and plans stalled in coordination.
+fn talks_today(world: &World, c: &Character) -> usize {
+    let day_start = world.tick - hour_of(world.tick);
+    c.thoughts.iter().filter(|t| t.tick >= day_start && t.action.starts_with("talk with") && t.failed.is_none()).count()
+}
+
+// Talking again within a few hours mostly repeats itself (seen in session 1).
+fn talked_lately(world: &World, c: &Character, o: &Character) -> bool {
+    c.mind.last_talk.get(&o.id).is_some_and(|t| world.tick < t + 4) || o.mind.last_talk.get(&c.id).is_some_and(|t| world.tick < t + 4)
+}
+
+fn can_talk(world: &World, c: &Character, o: &Character) -> bool {
+    talks_today(world, c) < 3 && !talked_lately(world, c, o)
+}
+
+/// Why someone here has no "talk with" option. Without it, models tried to
+/// speak through empty gives (seen in session 29).
+pub fn talk_note(world: &World, cid: &str) -> Option<String> {
+    let c = &world.characters[cid];
+    let others = present(world, cid);
+    if others.is_empty() {
+        return None;
+    }
+    if talks_today(world, c) >= 3 {
+        return Some("You have started three conversations today; talk again tomorrow, or post a notice.".into());
+    }
+    let waiting: Vec<&str> = others.iter().filter(|o| talked_lately(world, c, o)).map(|o| o.name.as_str()).collect();
+    (!waiting.is_empty()).then(|| format!("You talked with {} in the last few hours; act on what you agreed first.", waiting.join(", ")))
+}
+
 pub fn present<'a>(world: &'a World, cid: &str) -> Vec<&'a Character> {
     let me = &world.characters[cid];
     world
@@ -164,7 +195,7 @@ fn bag_parse_check(content: &Content, bag: &Bag) -> Result<(), String> {
         }
     }
     if bag.is_empty() {
-        return Err("no items given".into());
+        return Err("no items named; this moves goods or coins, it is not a way to speak".into());
     }
     Ok(())
 }
@@ -306,17 +337,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         });
     }
     let others = present(world, cid);
-    // At most three conversations started per day; in session 2 half of all
-    // decisions were talk and plans stalled in coordination.
-    let day_start = world.tick - hour_of(world.tick);
-    let talks_today = c.thoughts.iter().filter(|t| t.tick >= day_start && t.action.starts_with("talk with") && t.failed.is_none()).count();
-    for o in others.iter().filter(|_| talks_today < 3) {
-        // Talking again within a few hours mostly repeats itself (seen in session 1).
-        let recent = c.mind.last_talk.get(&o.id).is_some_and(|t| world.tick < t + 4)
-            || o.mind.last_talk.get(cid).is_some_and(|t| world.tick < t + 4);
-        if recent {
-            continue;
-        }
+    for o in others.iter().filter(|o| can_talk(world, c, o)) {
         out.push(Choice {
             label: format!("talk with {}", o.name),
             template: json!({"verb":"talk","to":o.id,"about":""}),
@@ -437,6 +458,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     out.push(Choice { label: "rest".into(), template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
     // Inventing repeats itself when the wanted action does not exist (seen
     // with drainage work): once a day is enough for the makers to hear it.
+    let day_start = world.tick - hour_of(world.tick);
     let invented_today = c.thoughts.iter().any(|t| t.tick >= day_start && t.action.starts_with("try to invent") && t.failed.is_none());
     if !invented_today {
     out.push(Choice {

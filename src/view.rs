@@ -313,6 +313,9 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         let args = if ch.args.is_empty() { String::new() } else { format!("   [args: {}]", ch.args) };
         let _ = writeln!(s, "{}. {}{}", i + 1, ch.label, args);
     }
+    if let Some(note) = crate::actions::talk_note(world, &c.id) {
+        let _ = writeln!(s, "({note})");
+    }
     let _ = writeln!(
         s,
         "\nChoose ONE action that moves your goals forward. Prefer productive work over idle travel. \
