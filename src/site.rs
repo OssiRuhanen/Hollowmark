@@ -4,6 +4,7 @@
 //!
 //! Config: ~/.config/hollowmark/site.json {"url": "https://...", "key": "<ADMIN_KEY>"}.
 
+use crate::events::Log;
 use crate::state::{GroupDef, World};
 use rand::Rng;
 use serde_json::{Value, json};
@@ -83,13 +84,13 @@ impl Site {
 
     /// Take submitted groups into the world. Only between sessions of that
     /// world. Returns one line per group for the log.
-    pub fn intake(&self, world: &mut World) -> anyhow::Result<Vec<String>> {
+    pub fn intake(&self, world: &mut World, log: &mut Log) -> anyhow::Result<Vec<String>> {
         let pending: Vec<Value> = self.req("GET", "/admin/groups").call()?.into_json()?;
         let mut out = vec![];
         for p in pending {
             let code = p["code"].as_str().unwrap_or("").to_string();
             let g = &p["group"];
-            let result = admit(world, g);
+            let result = admit(world, g, log);
             let verdict = match &result {
                 Ok(ids) => json!({"status": "accepted", "ids": ids}),
                 Err(e) => json!({"status": "rejected", "reason": e.to_string()}),
@@ -117,7 +118,7 @@ impl Site {
 }
 
 /// A submitted group founds a new faction; it cannot join an existing one.
-fn admit(world: &mut World, g: &Value) -> anyhow::Result<Vec<String>> {
+fn admit(world: &mut World, g: &Value, log: &mut Log) -> anyhow::Result<Vec<String>> {
     let name = g["name"].as_str().unwrap_or("").trim();
     let faction: String = crate::actions::norm(name).chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect::<String>().trim_matches('_').to_string();
     if faction.is_empty() {
@@ -132,7 +133,14 @@ fn admit(world: &mut World, g: &Value) -> anyhow::Result<Vec<String>> {
     }
     let def: GroupDef = serde_json::from_value(json!({
         "faction": faction, "name": name, "home": g["home"], "governance": g["governance"],
-        "hostile": hostile, "characters": g["characters"],
+        "hostile": hostile, "characters": g["characters"], "player": true,
     }))?;
-    world.add_group(&def)
+    let (ids, left) = world.add_group(&def)?;
+    let tick = world.tick;
+    for (id, who, place) in &left {
+        log.push(tick, "leave", Some(place), &[id], format!("{who} sets off on a long journey beyond the valley and does not return."));
+    }
+    let names: Vec<String> = ids.iter().map(|id| world.char_name(id)).collect();
+    log.push(tick, "arrival", Some(&def.home), &ids.iter().map(String::as_str).collect::<Vec<_>>(), format!("{} arrive at {} as {name}.", names.join(", "), world.place_name(&def.home)));
+    Ok(ids)
 }

@@ -168,6 +168,9 @@ pub struct Activity {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Character {
     pub id: String,
+    /// Made by a person through the site; the others make room for them.
+    #[serde(default)]
+    pub player: bool,
     pub name: String,
     pub faction: String,
     pub species: String,
@@ -343,6 +346,7 @@ impl World {
                     cid.clone(),
                     Character {
                         id: cid.clone(),
+                        player: false,
                         name: c.name.clone(),
                         faction: c.faction.clone(),
                         species: c.species.clone(),
@@ -628,6 +632,9 @@ pub struct GroupDef {
     #[serde(default)]
     pub hostile: Vec<String>,
     pub characters: Vec<NewCharacter>,
+    /// A player group: when the valley is full, non-player characters leave for it.
+    #[serde(default)]
+    pub player: bool,
 }
 
 fn default_governance() -> String {
@@ -657,17 +664,27 @@ pub const COST_GROWTH: f32 = 0.1;
 
 impl World {
     /// Add a group as a new faction (or into an existing one with the same id).
-    /// Returns the new character ids.
-    pub fn add_group(&mut self, g: &GroupDef) -> anyhow::Result<Vec<String>> {
-        let alive = self.characters.values().filter(|c| c.alive).count();
-        if alive + g.characters.len() > MAX_CHARACTERS {
-            anyhow::bail!("the valley is full ({alive}/{MAX_CHARACTERS} living characters)");
-        }
+    /// Returns the new character ids and, for a player group in a full
+    /// valley, the (id, name, place) of those who left to make room.
+    pub fn add_group(&mut self, g: &GroupDef) -> anyhow::Result<(Vec<String>, Vec<(String, String, String)>)> {
         if !self.places.get(&g.home).is_some_and(|p| !p.hidden) {
             anyhow::bail!("unknown home place '{}'", g.home);
         }
         if g.characters.is_empty() || g.characters.len() > 3 {
             anyhow::bail!("a group has 1-3 characters");
+        }
+        let alive = self.characters.values().filter(|c| c.alive).count();
+        let mut left = vec![];
+        if g.player {
+            for _ in 0..(alive + g.characters.len()).saturating_sub(MAX_CHARACTERS) {
+                let Some(id) = self.least_busy_npc() else { break };
+                let (name, place) = self.depart(&id);
+                left.push((id, name, place));
+            }
+        }
+        let alive = self.characters.values().filter(|c| c.alive).count();
+        if alive + g.characters.len() > MAX_CHARACTERS {
+            anyhow::bail!("the valley is full ({alive}/{MAX_CHARACTERS} living characters)");
         }
         let fid = crate::actions::norm(&g.faction);
         if !self.factions.contains_key(&fid) {
@@ -707,6 +724,7 @@ impl World {
                 id.clone(),
                 Character {
                     id: id.clone(),
+                    player: g.player,
                     name: text(&nc.name, 60),
                     faction: fid.clone(),
                     species: if self.species_needs.contains_key(&nc.species) { nc.species.clone() } else { "human".into() },
@@ -731,6 +749,59 @@ impl World {
             );
             ids.push(id);
         }
-        Ok(ids)
+        Ok((ids, left))
+    }
+
+    /// The non-player character who got least done lately (talk, travel,
+    /// notices and rest do not count); ties go to the largest faction.
+    fn least_busy_npc(&self) -> Option<String> {
+        const IDLE: [&str; 7] = ["talk", "travel", "post", "rest", "try to", "take", "decline"];
+        let members = |f: &str| self.characters.values().filter(|c| c.alive && c.faction == f).count();
+        self.characters
+            .values()
+            .filter(|c| c.alive && !c.player)
+            .min_by_key(|c| {
+                let done = c.thoughts.iter().filter(|t| t.failed.is_none() && !IDLE.iter().any(|w| t.action.starts_with(w))).count();
+                (done, std::cmp::Reverse(members(&c.faction)))
+            })
+            .map(|c| c.id.clone())
+    }
+
+    /// A character leaves the valley for good. Their history stays in the
+    /// log; the world forgets them. Returns (name, place).
+    pub fn depart(&mut self, id: &str) -> (String, String) {
+        let c = self.characters.remove(id).unwrap();
+        for o in self.characters.values_mut() {
+            o.mind.relations.remove(id);
+            o.mind.last_talk.remove(id);
+        }
+        for p in self.places.values_mut() {
+            p.notices.retain(|n| n.by != id);
+        }
+        self.offers.retain(|o| o.from != id && o.to != id);
+        self.contracts.retain(|k| k.debtor != id && k.creditor != id);
+        let fid = c.faction.clone();
+        if c.leader {
+            if let Some(next) = self.characters.values_mut().find(|o| o.alive && o.faction == fid) {
+                next.leader = true;
+            }
+        }
+        // The last one out: the faction ends, its buildings stand unowned.
+        if !self.characters.values().any(|o| o.faction == fid) {
+            self.factions.remove(&fid);
+            for f in self.factions.values_mut() {
+                f.hostile.retain(|h| *h != fid);
+            }
+            for p in self.places.values_mut() {
+                for b in p.buildings.iter_mut().filter(|b| b.faction.as_deref() == Some(&fid)) {
+                    b.faction = None;
+                }
+                for s in p.sites.iter_mut().filter(|s| s.faction.as_deref() == Some(&fid)) {
+                    s.faction = None;
+                }
+            }
+            self.creatures.retain(|m| m.faction.as_deref() != Some(&fid));
+        }
+        (c.name, c.place)
     }
 }

@@ -140,9 +140,11 @@ fn main() -> anyhow::Result<()> {
             w.add_new_places(&content::load_world_def(&cli.content)?, &content);
             let site = if publish {
                 let site = site::Site::load()?;
-                for line in site.intake(&mut w)? {
+                let mut log = events::Log::default();
+                for line in site.intake(&mut w, &mut log)? {
                     eprintln!("groups: {line}");
                 }
+                log.flush(&world)?;
                 w.save(&world)?;
                 Some(site)
             } else {
@@ -194,7 +196,7 @@ fn main() -> anyhow::Result<()> {
         Cmd::Join { world, group } => {
             let mut w = state::World::load(&world)?;
             let g: state::GroupDef = serde_json::from_str(&std::fs::read_to_string(&group)?)?;
-            let ids = w.add_group(&g)?;
+            let (ids, _) = w.add_group(&g)?;
             w.save(&world)?;
             println!("{} arrive at {}: {}", g.name, w.place_name(&g.home), ids.join(", "));
         }
@@ -234,9 +236,11 @@ fn main() -> anyhow::Result<()> {
                 }
                 SiteCmd::Groups { world } => {
                     let mut w = state::World::load(&world)?;
-                    for line in site.intake(&mut w)? {
+                    let mut log = events::Log::default();
+                    for line in site.intake(&mut w, &mut log)? {
                         println!("{line}");
                     }
+                    log.flush(&world)?;
                     w.save(&world)?;
                 }
                 SiteCmd::Push { world } => site.push(&world, true)?,

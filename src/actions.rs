@@ -1255,6 +1255,30 @@ mod tests {
         assert!(w.route("quarry", "saltmere").is_none());
     }
 
+    // Rule: a player group always fits; non-player characters leave for it,
+    // players never do.
+    #[test]
+    fn players_join_a_full_valley() {
+        let (mut w, _) = world();
+        let group = |name: &str, n: usize, player: bool| GroupDef {
+            faction: name.into(),
+            name: name.into(),
+            home: "ashford".into(),
+            governance: "council".into(),
+            hostile: vec![],
+            characters: (0..n).map(|i| NewCharacter { name: format!("{name} {i}"), persona: "p".into(), seed_goal: "g".into(), species: "human".into() }).collect(),
+            player,
+        };
+        w.add_group(&group("first", 3, true)).unwrap();
+        while w.characters.values().filter(|c| c.alive).count() < MAX_CHARACTERS {
+            w.add_group(&group("filler", 1, false)).unwrap();
+        }
+        let (ids, left) = w.add_group(&group("second", 3, true)).unwrap();
+        assert_eq!((ids.len(), left.len()), (3, 3));
+        assert_eq!(w.characters.values().filter(|c| c.player).count(), 6);
+        assert_eq!(w.characters.values().filter(|c| c.alive).count(), MAX_CHARACTERS);
+    }
+
     // Rule: in a council one member cannot tear a building down alone.
     #[test]
     fn council_demolition_needs_a_second_member() {

@@ -252,8 +252,8 @@ impl<'a> Sim<'a> {
                 seed_goal: format!("Make a good life in {} and be useful to {}.", self.world.place_name(&f.home), f.name),
                 species: "human".into(),
             });
-            let g = GroupDef { faction: fid.clone(), name: f.name.clone(), home: f.home.clone(), governance: f.governance.clone(), hostile: f.hostile.clone(), characters: vec![nc] };
-            if let Ok(ids) = self.world.add_group(&g) {
+            let g = GroupDef { faction: fid.clone(), name: f.name.clone(), home: f.home.clone(), governance: f.governance.clone(), hostile: f.hostile.clone(), characters: vec![nc], player: false };
+            if let Ok((ids, _)) = self.world.add_group(&g) {
                 self.world.factions.get_mut(&fid).unwrap().newcomers += 1;
                 for id in &ids {
                     let c = &self.world.characters[id];
