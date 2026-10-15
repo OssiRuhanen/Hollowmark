@@ -5,6 +5,6 @@ compatibility_date = "2026-09-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "hollowmark"
-database_id = "REPLACE_AFTER_CREATE"
+database_id = "34821572-d69e-46f6-a93c-60ca2d72c074"
 
 # Secret: ADMIN_KEY (wrangler secret put ADMIN_KEY) - the world host's key.
