@@ -10,5 +10,7 @@
   "forge_sword":   { "inputs": { "iron_ingot": 2 }, "outputs": { "sword": 1 }, "hours": 4, "skill": "smithing", "station": "forge", "min_skill": 2 },
   "stitch_armor":  { "inputs": { "hide": 4 }, "outputs": { "leather_armor": 1 }, "hours": 3, "skill": "leatherwork" },
   "brew_salve":    { "inputs": { "herbs": 3, "water": 1 }, "outputs": { "salve": 1 }, "hours": 2, "skill": "herbalism" },
+  "brew_tonic":    { "inputs": { "mirewort": 2, "water": 1 }, "outputs": { "tonic": 1 }, "hours": 2, "skill": "herbalism" },
+  "brew_poison":   { "inputs": { "mirewort": 3 }, "outputs": { "poison": 1 }, "hours": 2, "skill": "herbalism", "min_skill": 2 },
   "raise_skeleton":{ "inputs": { "bones": 6 }, "outputs": {}, "creature": "skeleton", "hours": 3, "skill": "necromancy", "station": "ossuary", "min_skill": 1 }
 }

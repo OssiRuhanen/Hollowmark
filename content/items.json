@@ -20,5 +20,8 @@
   "leather_armor":{ "name": "leather armor","kind": "armor",    "value": 12 },
   "bones":        { "name": "bones",        "kind": "material", "value": 3 },
   "herbs":        { "name": "herbs",        "kind": "material", "value": 2 },
-  "salve":        { "name": "healing salve","kind": "medicine", "heal": 30, "value": 8 }
+  "salve":        { "name": "healing salve","kind": "medicine", "heal": 30, "value": 8 },
+  "mirewort":     { "name": "mirewort",     "kind": "material", "value": 3 },
+  "tonic":        { "name": "mirewort tonic", "kind": "medicine", "heal": 50, "value": 12 },
+  "poison":       { "name": "mirewort poison", "kind": "poison", "harm": 35, "value": 15 }
 }

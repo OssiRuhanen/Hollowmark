@@ -42,6 +42,8 @@ pub enum Action {
     Raid { #[serde(default)] want: Bag },
     /// Take a handful from someone or a stockpile here, hoping nobody sees.
     Steal { from: String, items: Bag },
+    /// Slip a dose of poison into the food of someone here.
+    Poison { target: String },
     Command { order: String, #[serde(default)] place: String, #[serde(default)] item: String, #[serde(default)] count: u32 },
     Rest { #[serde(default = "one")] hours: u32 },
     Invent { text: String },
@@ -715,6 +717,13 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "from (character or faction id), items {item: n, \"coins\": n}",
         });
     }
+    if !others.is_empty() && c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.harm > 0)) {
+        out.push(Choice {
+            label: "slip poison into the food of someone here (if unseen, they only fall sick; each onlooker awake may catch you)".into(),
+            template: json!({"verb":"poison","target":""}),
+            args: "target (character id)",
+        });
+    }
     if hostile_home {
         out.push(Choice {
             label: "raid this settlement's stockpile (fight the defenders present, carry off goods)".into(),
@@ -876,6 +885,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
             let from = if world.factions.iter().any(|(k, f)| *k == n || norm(&f.name) == n) { find_faction(world, &from) } else { find_char(world, &from) };
             Action::Steal { from, items: norm_bag(content, &items) }
         }
+        Action::Poison { target } => Action::Poison { target: find_char(world, &target) },
         Action::Command { order, place, item, count } => Action::Command { order: norm(&order), place: find_place(world, &place), item: find_item(content, &item), count },
         other => other,
     }
@@ -1250,6 +1260,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Steal { from, items } => {
             pilfer(world, content, cid, &from, &items, log)?;
             // Onlookers see only this.
+            start(world, cid, action, "lingering".into(), 1, why, Bag::new());
+        }
+        Action::Poison { target } => {
+            slip_poison(world, content, cid, &target, log)?;
             start(world, cid, action, "lingering".into(), 1, why, Bag::new());
         }
         Action::Command { order, place, item, count } => {
@@ -1766,6 +1780,34 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     }
     char_give(world.characters.get_mut(cid).unwrap(), items);
     log.push(tick, "steal", None, &[cid], format!("{me} quietly takes {} from {victim_name}, unseen.", bag_text_coins(content, items)));
+    Ok(())
+}
+
+/// Unseen, the victim only falls sick and the death, if it comes, names the
+/// poison, not the poisoner; seen, the victim and the onlooker learn who.
+fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, log: &mut Log) -> Result<(), String> {
+    let c = &world.characters[cid];
+    let dose = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0)).map(|(k, _)| k.clone()).next().ok_or("you carry no poison")?;
+    if !is_present(world, cid, target) {
+        return Err(format!("'{target}' is not here"));
+    }
+    let (tick, me, here) = (world.tick, c.name.clone(), c.place.clone());
+    let (what, harm) = (content.items[&dose].name.clone(), content.items[&dose].harm);
+    bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &dose, 1);
+    let victim = world.characters[target].name.clone();
+    let watchers: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && o.id != target).map(|o| o.id.clone()).collect();
+    let mut rng = rand::thread_rng();
+    if !watchers.is_empty() && rng.gen_bool((0.1 * watchers.len() as f64).min(0.6)) {
+        let catcher = watchers[rng.gen_range(0..watchers.len())].clone();
+        log.push(tick, "poison", Some(&here), &[cid, &catcher], format!("{} catches {me} slipping {what} into {victim}'s food!", world.char_name(&catcher)));
+        for id in [target, catcher.as_str()] {
+            world.characters.get_mut(id).unwrap().mind.relations.entry(cid.to_string()).or_default().trust -= 3;
+        }
+        return Ok(());
+    }
+    log.push(tick, "poison", None, &[target], format!("{victim} turns pale and sick after eating."));
+    log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen."));
+    hurt(world, content, target, harm as f32, "poison", log);
     Ok(())
 }
 
