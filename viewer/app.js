@@ -209,17 +209,23 @@ function needBars(c) {
 
 function drawPeople() {
   const list = Object.values(state.characters).sort((a, b) => a.faction.localeCompare(b.faction) || a.name.localeCompare(b.name));
-  $("#people").innerHTML = list.map((c) => {
+  const card = (c) => {
     const last = c.thoughts[c.thoughts.length - 1];
     return `<div class="card" data-person="${c.id}" style="border-top-color:${factionColor[c.faction]}">
       <h4>${esc(c.name)} ${c.alive ? "" : "☠️"}</h4>
-      <div class="meta">${esc(state.factions[c.faction]?.name)} · ${esc(state.places[c.place]?.name)}</div>
-      ${needBars(c)}
+      <div class="meta">${esc(state.factions[c.faction]?.name || "")} · ${c.alive ? "" : "died at "}${esc(state.places[c.place]?.name)}</div>
+      ${c.alive ? needBars(c) : ""}
       <div class="doing">${esc(c.alive ? c.activity?.label || (c.asleep ? "asleep" : "idle") : "dead")}</div>
       ${last?.why ? `<div class="why">“${esc(last.why)}”</div>` : ""}
     </div>`;
-  }).join("");
-  document.querySelectorAll("#people .card").forEach((el) => el.addEventListener("click", () => openPerson(el.dataset.person)));
+  };
+  // The dead rest in a closed graveyard at the bottom, out of the living's way.
+  const dead = list.filter((c) => !c.alive);
+  $("#people").innerHTML = list.filter((c) => c.alive).map(card).join("");
+  $("#dead").innerHTML = dead.map(card).join("");
+  $("#graveyard").hidden = !dead.length;
+  $("#graveyard summary").textContent = `🪦 Graveyard (${dead.length})`;
+  document.querySelectorAll("#people .card, #dead .card").forEach((el) => el.addEventListener("click", () => openPerson(el.dataset.person)));
   if (selectedPerson) drawPerson();
 }
 
