@@ -90,7 +90,7 @@ impl Hermes {
 impl Brain for Hermes {
     fn decide(&self, _w: &World, _c: &Character, choices: &[Choice], system: &str, prompt: &str) -> anyhow::Result<(Decision, String)> {
         let raw = self.call(&self.day_model, &self.reasoning_day, system, prompt)?;
-        let d = parse_decision(&raw, choices.len()).map_err(|e| anyhow::anyhow!("{e}; reply was: {}", raw.chars().take(200).collect::<String>()))?;
+        let d = parse_decision(&raw, choices.len()).map_err(|e| anyhow::anyhow!("{e}; reply was ({} chars): {}", raw.chars().count(), raw.chars().take(2000).collect::<String>()))?;
         Ok((d, raw))
     }
     fn reflect(&self, _c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
