@@ -2,7 +2,7 @@
   "hearth":     { "name": "hearth",     "cost": { "stone": 3, "wood": 2 }, "work": 3,  "station": "hearth",  "note": "cook meat and fish" },
   "well":       { "name": "well",       "cost": { "stone": 6 }, "work": 6, "resource": { "item": "water", "max": 40, "regen_per_day": 30, "hours_per_unit": 0.25, "skill": "foraging" }, "note": "a reliable water source" },
   "house":      { "name": "house",      "cost": { "plank": 8, "stone": 4 }, "work": 12, "housing": 2,        "note": "room for 2 people; newcomers arrive at dawn only when the valley has fewer than 10 people and the stockpile holds 10+ food" },
-  "palisade":   { "name": "palisade",   "cost": { "wood": 12 }, "work": 10, "defense": 4, "plots": 4,      "note": "a wooden wall: +4 building plots, defends against raids" },
+  "palisade":   { "name": "palisade",   "cost": { "plank": 12 }, "work": 10, "defense": 4, "plots": 4,     "note": "a plank wall: +4 building plots, defends against raids" },
 
   "oven":       { "name": "bread oven", "cost": { "stone": 6, "wood": 2 }, "work": 6, "station": "oven", "requires": ["hearth"], "min_skill": 1, "note": "bake bread" },
   "forge":      { "name": "forge",      "cost": { "stone": 8, "wood": 4, "iron_ore": 2 }, "work": 8, "station": "forge", "requires": ["hearth"], "min_skill": 2, "note": "smelt iron, make tools and swords" },
