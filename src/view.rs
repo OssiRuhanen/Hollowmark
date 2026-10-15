@@ -191,8 +191,9 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "Lying on the ground: {}.", bag_text_coins(content, &p.ground));
     }
     for (_, f) in world.factions.iter().filter(|(_, f)| f.home == c.place) {
-        let held: u32 = f.stockpile.values().sum();
-        let _ = writeln!(s, "{} stockpile ({held}/{} items): {}; treasury {} coins.", f.name, world.stock_capacity(&fid_of(world, f), content), content.bag_text(&f.stockpile), f.treasury);
+        let fid = fid_of(world, f);
+        let held = world.stock_held(&fid, content);
+        let _ = writeln!(s, "{} stockpile ({held}/{} items): {}; treasury {} coins.", f.name, world.stock_capacity(&fid, content), content.bag_text(&f.stockpile), f.treasury);
     }
     let others = actions::present(world, &c.id);
     if others.is_empty() {

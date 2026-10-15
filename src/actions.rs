@@ -96,6 +96,21 @@ fn not_here(world: &World, id: &str) -> String {
     }
 }
 
+/// Whether a stockpile takes these items. Water by a well need not be stored:
+/// in session 29 it filled Grey Wardens' stockpile and bread no longer fit.
+fn stock_room(world: &World, content: &Content, fid: &str, items: &Bag) -> Result<(), String> {
+    if let Some(k) = items.keys().find(|k| world.drawn_at_home(fid, k, content)) {
+        return Err(format!("{} is drawn fresh here whenever it is needed; it need not be stored", content.item_name(k)));
+    }
+    let adding: u32 = items.iter().filter(|(k, _)| *k != COINS).map(|(_, v)| v).sum();
+    let held = world.stock_held(fid, content);
+    let room = world.stock_capacity(fid, content).saturating_sub(held);
+    if adding > room {
+        return Err(format!("the stockpile is full ({held} items, room for {room} more); build a storehouse or use what is stored"));
+    }
+    Ok(())
+}
+
 pub fn present<'a>(world: &'a World, cid: &str) -> Vec<&'a Character> {
     let me = &world.characters[cid];
     world
@@ -745,12 +760,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // Giving to a settlement (any faction, at its home) fills its stockpile.
             let fid = world.factions.iter().find(|(k, f)| (**k == to || norm(&f.name) == to) && f.home == here).map(|(k, _)| k.clone());
             if let Some(fid) = fid {
-                let adding: u32 = items.iter().filter(|(k, _)| *k != COINS).map(|(_, v)| v).sum();
-                let held: u32 = world.factions[&fid].stockpile.values().sum();
-                let room = world.stock_capacity(&fid, content).saturating_sub(held);
-                if adding > room {
-                    return Err(format!("that stockpile is full ({held} items, room for {room} more)"));
-                }
+                stock_room(world, content, &fid, &items)?;
                 if !char_take(world.characters.get_mut(cid).unwrap(), &items) {
                     return Err(format!("you don't have {}", bag_text_coins(content, &items)));
                 }
@@ -858,12 +868,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     return Err("you don't have that many coins".into());
                 }
             }
-            let adding: u32 = items.iter().filter(|(k, _)| *k != COINS).map(|(_, v)| v).sum();
-            let held: u32 = f.stockpile.values().sum();
-            let room = world.stock_capacity(&c.faction, content).saturating_sub(held);
-            if adding > room {
-                return Err(format!("the stockpile is full ({held} items, room for {room} more); build a storehouse or use what is stored"));
-            }
+            stock_room(world, content, &c.faction, &items)?;
             if !char_take(world.characters.get_mut(cid).unwrap(), &items) {
                 return Err(format!("you don't have {}", bag_text_coins(content, &items)));
             }

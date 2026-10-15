@@ -689,6 +689,18 @@ impl World {
     }
 
     /// How many items a faction's stockpile can hold: a base plus storehouses.
+    /// Items a faction's home has a source of and so need not store (water by a well).
+    pub fn drawn_at_home(&self, fid: &str, item: &str, content: &crate::content::Content) -> bool {
+        content.items.get(item).is_some_and(|d| d.drawn)
+            && self.factions.get(fid).is_some_and(|f| self.places[&f.home].resources.iter().any(|r| r.def.item == item))
+    }
+
+    /// What fills a stockpile's room; drawn items kept from before take none.
+    pub fn stock_held(&self, fid: &str, content: &crate::content::Content) -> u32 {
+        let Some(f) = self.factions.get(fid) else { return 0 };
+        f.stockpile.iter().filter(|(k, _)| !self.drawn_at_home(fid, k, content)).map(|(_, v)| v).sum()
+    }
+
     pub fn stock_capacity(&self, fid: &str, content: &crate::content::Content) -> u32 {
         let Some(f) = self.factions.get(fid) else { return 0 };
         BASE_STOCK

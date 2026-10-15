@@ -22,6 +22,10 @@ pub struct ItemDef {
     /// Share of a stack that rots each day (food).
     #[serde(default)]
     pub spoils: f32,
+    /// Drawn fresh where it is found (water from a well): a settlement with a
+    /// source of it does not store it.
+    #[serde(default)]
+    pub drawn: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
