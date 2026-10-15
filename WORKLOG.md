@@ -127,3 +127,12 @@ Night of 2026-10-14/15. Built from scratch following `docs/decisions.md`.
   food in its stockpile draws one newcomer at dawn (max 24 characters).
   The night model invents name, persona and goal; the newcomer plans the
   morning it arrives. Added a watchtower and an inn (data only).
+
+### w1 session 10 (Days 18-19), w2 session 6 (Days 11-12), w3 session 4 (Days 7-8)
+- w1 223 decisions 4% failed 84%; w2 159 / 4% / 84%; w3 131 / 4% / 89%.
+- Newcomers work: w1 got Oswin Rusk (ditch-digger) and Cerys Thatch (granary
+  keeper); w2 got Merrit Rusk, who laid a well on his first evening, and
+  Oswin Reed (a mill clerk who teaches letters).
+- Grist built three palisades at the Necropolis in a row. Now only
+  buildings that add capacity (housing, ossuary, storehouse) stack.
+- w3: Vel trades mushrooms for Ashford bread.
