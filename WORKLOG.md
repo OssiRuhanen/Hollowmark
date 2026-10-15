@@ -203,3 +203,17 @@ Night of 2026-10-14/15. Built from scratch following `docs/decisions.md`.
   user config we bypass. Hermes startup alone costs ~4 s per call
   ("Reply with just: ok" took 4.0 s); a direct API client would remove that
   but needs the Codex OAuth token outside Hermes - not done without asking.
+
+### w1 session 16 (Days 30-31), w2 session 12, w3 session 10 (last Astra nights)
+- w1 370 decisions 4% failed 86%; w2 163 / 4% / 80%; w3 181 / 3% / 86%.
+- Nella (newcomer, Grey Wardens) destroyed a Vel skeleton - the Wardens as
+  a whole now hunt the dead. Vel built a watchtower in w3.
+- Hoarding: Ashford's stockpile reached 501 bread, Vel's 69 cooked fish.
+  `storage` did nothing (like `housing` before), yet Ashford built three
+  storehouses in two days. Now:
+  - stockpile capacity = 60 + 200 per storehouse (shown in the view);
+    deposits beyond it are refused with a hint;
+  - food spoils daily (bread and cooked food 10%, berries and mushrooms 15%,
+    raw meat and fish 20%), in stockpiles and packs.
+- Wren tried to sell planks "to ashford_folk" (a settlement as buyer). An
+  idea for later: factions buying from their treasury.
