@@ -239,3 +239,9 @@ Night of 2026-10-14/15. Built from scratch following `docs/decisions.md`.
   failures ("X is not here", "you don't have 1 bread"), 81% productive;
   day ticks 5-15 s, nightfall 42 s. One stream hung 189 s - hence the
   shorter read timeout.
+
+### First Codex rounds (w1/18, w2/14, w3/12, 48 ticks each)
+- w1 448 decisions, 7% failed, 83% productive; w2 221 / 4% / 90%;
+  w3 189 / 3% / 87%. No transport failures. Nightfall 26-44 s.
+- Some calls still stalled ~155 s: the stream stays open, so the read
+  timeout never fires. Low-effort (day) calls now get a 45 s total limit.

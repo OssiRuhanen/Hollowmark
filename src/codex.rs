@@ -176,9 +176,13 @@ impl Codex {
     fn post(&self, body: &Value) -> Result<String, (bool, String)> {
         let token = self.access_token().map_err(|e| (false, e.to_string()))?;
         let auth = &claims(&token)["https://api.openai.com/auth"];
+        // Day calls take seconds; a stream that keeps a low-effort call open
+        // longer has stalled server-side.
+        let limit = if body["reasoning"]["effort"] == "low" { 45 } else { 150 };
         let mut req = self
             .agent
             .post(RESPONSES)
+            .timeout(Duration::from_secs(limit))
             .set("Authorization", &format!("Bearer {token}"))
             .set("Accept", "text/event-stream")
             .set("originator", "hollowmark")
