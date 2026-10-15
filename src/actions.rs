@@ -369,11 +369,16 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         });
     }
     out.push(Choice { label: "rest".into(), template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
+    // Inventing repeats itself when the wanted action does not exist (seen
+    // with drainage work): once a day is enough for the makers to hear it.
+    let invented_today = c.thoughts.iter().any(|t| t.tick >= day_start && t.action.starts_with("try to invent") && t.failed.is_none());
+    if !invented_today {
     out.push(Choice {
         label: "try to invent something new the world doesn't have yet (describe it; the world's makers may add it later)".into(),
         template: json!({"verb":"invent","text":""}),
         args: "text",
     });
+    }
     out
 }
 
