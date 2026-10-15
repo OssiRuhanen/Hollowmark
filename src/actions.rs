@@ -1279,6 +1279,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     if !p.resources.iter().any(|r| r.def.item == item) {
                         return Err(format!("there is no {item} at {}", p.name));
                     }
+                    if p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock).sum::<f32>() < 1.0 {
+                        return Err(format!("{} has no {item} left to gather; an enemy stockpile may hold some", p.name));
+                    }
                     Order::Gather { place: place.clone(), item: item.clone() }
                 }
                 "guard" => Order::Guard,

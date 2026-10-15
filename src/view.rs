@@ -23,7 +23,8 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     for (pid, p) in &world.places {
         let Some((dist, _)) = world.route(&c.place, pid) else { continue };
         let left: Vec<f32> = p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock.floor()).collect();
-        if !left.is_empty() {
+        // Mordekai sent skeletons to "gather at Ashford (0 left)" five times in a session.
+        if left.iter().sum::<f32>() >= 1.0 {
             let here = if *pid == c.place { "here".to_string() } else { format!("{dist}h away") };
             out.push(format!("gather at {} ({}, {} left)", p.name, here, left.iter().sum::<f32>()));
         }
@@ -49,7 +50,8 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         // The House of Vel starved for bones beside Ashford's 24 and never thought to take them.
         for (fid, o) in world.factions.iter().filter(|(fid, o)| f.hostile.contains(fid) || o.hostile.contains(&c.faction)) {
             if let Some(n) = o.stockpile.get(item).filter(|n| **n > 0) {
-                out.push(format!("your enemy {} [{fid}] holds {n} at {}: steal or raid", o.name, world.place_name(&o.home)));
+                let raid = if actions::can_command(world, c) { format!("order your minions to raid place {}", o.home) } else { "raid".into() };
+                out.push(format!("your enemy {} [{fid}] holds {n} at {}: steal or {raid}", o.name, world.place_name(&o.home)));
             }
         }
     }
