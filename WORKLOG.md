@@ -164,3 +164,19 @@ Night of 2026-10-14/15. Built from scratch following `docs/decisions.md`.
 - w3 had 13 "travel bounces", but they are commutes (Fields wheat <-> Ashford
   oven, Grist trading in Ashford), not confusion.
 - Mordekai built a wheat farm at the Necropolis in both w1 and w3.
+
+### w1 session 14 (Days 26-27), w2 session 10 (Days 19-20), w3 session 8 (Days 15-16)
+- w1 280 decisions 2% failed 83%; w2 200 / 6% / 82%; w3 173 / 1% / 90%.
+- Tobias finished his inn at the Crossroads (Day 27), a goal he has carried
+  since joining on Day 8. Oswin (newcomer) started Ashford's mill. Mira
+  destroyed another Vel skeleton, this time at Old Barrow.
+- Vel built a bread oven and a mill in w3 (Mordekai is farming now).
+- Invent loop: Sabine, Wren and Tessa re-invented the same missing action
+  (fence clearing, drain digging) 3-4 times a day. Invent is now offered
+  once a day. The ideas themselves point to a missing generic "labour on
+  a shared project" action - a candidate for the feature designer.
+- Truncated replies: not a timeout (a timeout fails with exit 124). 24
+  identical test calls gave no truncation; the full raw reply is now kept
+  in the failure record for the next one.
+- w2: Brann and Wren swapped 1 wood <-> 1 iron tools back and forth five
+  times on Day 20 (a pointless trade loop; watching).
