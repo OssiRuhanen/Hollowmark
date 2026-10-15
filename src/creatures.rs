@@ -109,15 +109,22 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
     let fname = world.factions[fid].name.clone();
     let actors: Vec<&str> = defenders.iter().map(|b| b.as_str()).collect();
     let text = if def >= atk {
+        // Into the stockpile: nobody can pick things up from the ground, so
+        // a wight's coins lay unclaimed at the Crossroads (w1, day 95).
+        let mut loot = Bag::new();
         for x in &pack {
             for (k, v) in &content.wild[&x.kind].loot {
-                bag_add(&mut world.places.get_mut(place).unwrap().ground, k, *v);
+                bag_add(&mut loot, k, *v);
             }
+        }
+        let f = world.factions.get_mut(fid).unwrap();
+        for (k, v) in &loot {
+            if k == COINS { f.treasury += v } else { bag_add(&mut f.stockpile, k, *v) }
         }
         for b in &defenders {
             actions::practice(world.characters.get_mut(b).unwrap(), "combat", 2.0);
         }
-        format!("Beasts from the wilds ({names}) fall on {} and are slain; what they leave lies on the ground there.", world.place_name(place))
+        format!("Beasts from the wilds ({names}) fall on {} and are slain, leaving {} for the settlement's stores.", world.place_name(place), actions::bag_text_coins(content, &loot))
     } else {
         let f = &world.factions[fid];
         let food: Bag = f.stockpile.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.kind.contains("food"))).map(|(k, v)| (k.clone(), *v)).collect();
