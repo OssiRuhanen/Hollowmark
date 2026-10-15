@@ -37,6 +37,14 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             }
         }
     }
+    // Grey Quarry sat empty while nobody explored past Rustwater Gully for 1400 ticks; the cliffs of stone lie beyond.
+    if !out.iter().any(|s| s.starts_with("gather at")) && world.places.values().any(|p| p.resources.iter().any(|r| r.def.item == item)) {
+        for (pid, p) in world.places.iter().filter(|(pid, p)| !p.hidden && world.roads_from(pid).iter().any(|q| world.places[q].hidden)) {
+            let Some((dist, _)) = world.route(&c.place, pid) else { continue };
+            let here = if dist == 0 { "here".to_string() } else { format!("{dist}h away") };
+            out.push(format!("explore the wild country beyond {} ({here}): unknown land may hold some", p.name));
+        }
+    }
     for (rid, r) in &content.recipes {
         if r.outputs.contains_key(item) {
             let st = r.station.as_ref().map(|s| format!(" at a {s}")).unwrap_or_default();
