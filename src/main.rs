@@ -7,6 +7,7 @@ mod events;
 mod health;
 mod server;
 mod sim;
+mod site;
 mod state;
 mod view;
 
@@ -45,6 +46,9 @@ enum Cmd {
         /// Codex service tier, e.g. "priority" (Fast).
         #[arg(long)]
         tier: Option<String>,
+        /// Take in groups from the public mirror, then keep the mirror up to date.
+        #[arg(long)]
+        publish: bool,
     },
     /// Print the prompt a character would see now (for tuning).
     Prompt {
@@ -92,6 +96,27 @@ enum Cmd {
         #[arg(long, default_value = "viewer")]
         viewer: PathBuf,
     },
+    /// The public mirror (worker/): invite codes, groups, syncing a world.
+    Site {
+        #[command(subcommand)]
+        cmd: SiteCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum SiteCmd {
+    /// List invite codes, or make new ones with --new N.
+    Codes {
+        #[arg(long)]
+        new: Option<usize>,
+        /// Who the new codes are for.
+        #[arg(long)]
+        note: Option<String>,
+    },
+    /// Take submitted groups into a world now (not while it runs).
+    Groups { world: PathBuf },
+    /// Make this world the public one: replace the mirror with it.
+    Sync { world: PathBuf },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -108,10 +133,21 @@ fn main() -> anyhow::Result<()> {
             w.save(&world)?;
             println!("Created {} at {}", w.name, world.display());
         }
-        Cmd::Run { world, ticks, brain, day_model, night_model, parallel, tier } => {
-            let w = state::World::load(&world)?;
+        Cmd::Run { world, ticks, brain, day_model, night_model, parallel, tier, publish } => {
+            let mut w = state::World::load(&world)?;
+            let site = if publish {
+                let site = site::Site::load()?;
+                for line in site.intake(&mut w)? {
+                    eprintln!("groups: {line}");
+                }
+                w.save(&world)?;
+                Some(site)
+            } else {
+                None
+            };
             let b = brain::make(&brain, &day_model, &night_model, "medium", tier)?;
             let mut s = sim::Sim::new(w, &content, &world, b.as_ref(), parallel);
+            s.site = site;
             s.world.session += 1;
             let session = s.world.session;
             let start_tick = s.world.tick;
@@ -120,6 +156,9 @@ fn main() -> anyhow::Result<()> {
             s.run(ticks)?;
             let report = health::report(&world, &content, Some(session))?;
             println!("{report}");
+            if let Some(site) = s.site.as_mut() {
+                site.push(&world, true)?;
+            }
         }
         Cmd::Prompt { world, character, night } => {
             let w = state::World::load(&world)?;
@@ -177,6 +216,32 @@ fn main() -> anyhow::Result<()> {
         }
         Cmd::Serve { world, port, viewer } => server::serve(&world, &viewer, port)?,
         Cmd::Login => codex::login()?,
+        Cmd::Site { cmd } => {
+            let mut site = site::Site::load()?;
+            match cmd {
+                SiteCmd::Codes { new: Some(n), note } => {
+                    for c in site.new_codes(n, note.as_deref())? {
+                        println!("{c}");
+                    }
+                }
+                SiteCmd::Codes { new: None, .. } => {
+                    for c in site.codes()? {
+                        println!("{}  {}  {}  {}", c["code"].as_str().unwrap_or(""), c["note"].as_str().unwrap_or("-"), c["status"].as_str().unwrap_or("unused"), c["reason"].as_str().unwrap_or(""));
+                    }
+                }
+                SiteCmd::Groups { world } => {
+                    let mut w = state::World::load(&world)?;
+                    for line in site.intake(&mut w)? {
+                        println!("{line}");
+                    }
+                    w.save(&world)?;
+                }
+                SiteCmd::Sync { world } => {
+                    site.sync(&world)?;
+                    println!("Mirror now shows {}", world.display());
+                }
+            }
+        }
     }
     Ok(())
 }

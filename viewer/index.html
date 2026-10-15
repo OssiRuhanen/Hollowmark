@@ -16,6 +16,7 @@
     <button data-tab="chronicle">Chronicle</button>
     <button data-tab="realms">Settlements</button>
     <button data-tab="reports">Reports</button>
+    <button data-tab="join" id="join-button" hidden>Join</button>
   </nav>
   <div id="live" class="live" title="Refreshes every few seconds">● live</div>
 </header>
@@ -53,7 +54,32 @@
   <section id="tab-reports" class="tab">
     <div id="reports" class="reports"></div>
   </section>
+
+  <section id="tab-join" class="tab">
+    <form id="join-form" class="join">
+      <h3>Bring a group into the valley</h3>
+      <p class="muted">Your group arrives as a new faction of 1-3 characters. Models play them; you write who they are.
+        The world host takes new groups in between sessions. One group per invite code; a rejected group can be fixed and sent again.</p>
+      <label>Invite code <input name="code" required maxlength="40" autocomplete="off"></label>
+      <label>Group name <input name="name" required maxlength="60" placeholder="The Grey Wardens"></label>
+      <label>Home <select name="home" required></select></label>
+      <label>Governance
+        <select name="governance"><option value="council">council - any member may set shared goals</option><option value="despot">despot - the first character leads</option></select></label>
+      <fieldset><legend>Hostile to</legend><div id="join-hostile"></div></fieldset>
+      <div id="join-chars"></div>
+      <button type="button" id="join-add">+ character</button>
+      <button type="submit">Send group</button>
+      <div id="join-result" class="muted"></div>
+    </form>
+    <form id="join-check" class="join">
+      <h3>Check a group</h3>
+      <label>Invite code <input name="code" required maxlength="40" autocomplete="off"></label>
+      <button type="submit">Check</button>
+      <div id="check-result"></div>
+    </form>
+  </section>
 </main>
+<script src="config.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

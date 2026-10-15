@@ -1,0 +1,8 @@
+-- Hollowmark mailbox and public mirror (Cloudflare D1).
+CREATE TABLE IF NOT EXISTS blobs (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS events (idx INTEGER PRIMARY KEY, line TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS codes (code TEXT PRIMARY KEY, note TEXT, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS groups (
+  code TEXT PRIMARY KEY, body TEXT NOT NULL, status TEXT NOT NULL,
+  reason TEXT, ids TEXT, submitted INTEGER NOT NULL, updated INTEGER NOT NULL
+);

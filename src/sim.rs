@@ -27,6 +27,8 @@ pub struct Sim<'a> {
     trace: Vec<Value>,
     /// Set when every model call in a batch failed (model service down).
     brain_down: Option<String>,
+    /// Public mirror to push to after ticks (run --publish).
+    pub site: Option<crate::site::Site>,
 }
 
 fn is_night(tick: u64) -> bool {
@@ -58,7 +60,7 @@ fn par_map<T: Sync, R: Send>(items: &[T], n: usize, f: impl Fn(&T) -> R + Sync) 
 
 impl<'a> Sim<'a> {
     pub fn new(world: World, content: &'a Content, dir: &Path, brain: &'a dyn Brain, parallel: usize) -> Self {
-        Sim { world, content, dir: dir.to_path_buf(), brain, log: Log::default(), parallel, trace: vec![], brain_down: None }
+        Sim { world, content, dir: dir.to_path_buf(), brain, log: Log::default(), parallel, trace: vec![], brain_down: None, site: None }
     }
 
     pub fn run(&mut self, ticks: u64) -> anyhow::Result<()> {
@@ -73,6 +75,11 @@ impl<'a> Sim<'a> {
             let t0 = std::time::Instant::now();
             self.step()?;
             eprintln!("[{}] tick done in {:.1}s", clock(self.world.tick), t0.elapsed().as_secs_f32());
+            if let Some(site) = self.site.as_mut() {
+                if let Err(e) = site.push(&self.dir, false) {
+                    eprintln!("publish failed: {e}");
+                }
+            }
         }
         Ok(())
     }

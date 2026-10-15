@@ -1,7 +1,8 @@
 // Hollowmark viewer: polls the world state and event log, draws a map,
 // people, a chronicle and settlements. No build step.
 
-const API = { state: "api/state", events: "api/events", reports: "api/reports" };
+const BASE = window.HOLLOWMARK_API || "";
+const API = { state: `${BASE}api/state`, events: `${BASE}api/events`, reports: `${BASE}api/reports`, groups: `${BASE}api/groups` };
 const FACTION_COLORS = ["#d9a441", "#9b7fd6", "#5b9bd5", "#7fae5b", "#c9573f", "#d27fb0"];
 const PLACE_ICONS = { village: "🏘️", fields: "🌾", forest: "🌲", quarry: "⛏️", lake: "🌊", crossroads: "✦", barrow: "⚱️", necropolis: "💀" };
 const EVENT_ICONS = {
@@ -37,6 +38,7 @@ document.querySelectorAll("#tabs button").forEach((b) =>
 async function poll() {
   try {
     const s = await fetch(API.state, { cache: "no-store" }).then((r) => r.json());
+    if (!s) throw new Error("no world published yet");
     const e = await fetch(`${API.events}?since=${eventTotal}`, { cache: "no-store" }).then((r) => r.json());
     state = s;
     // A static export ignores ?since= and always sends everything from 0.
@@ -50,7 +52,8 @@ async function poll() {
     $("#live").classList.add("stale");
   }
 }
-setInterval(poll, 4000);
+// The public mirror refreshes every 30 s at most; no need to ask it often.
+setInterval(poll, BASE ? 15000 : 4000);
 poll();
 
 function render() {
@@ -319,3 +322,67 @@ window.addEventListener("load", () => {
   document.querySelector(`#tabs button[data-tab="${t}"]`)?.click();
 });
 document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => history.replaceState(null, "", `#${b.dataset.tab}`)));
+
+// ---------- join (public mirror only) ----------
+if (BASE) $("#join-button").hidden = false;
+
+function charBlock(i) {
+  return `<fieldset class="char"><legend>Character ${i + 1}</legend>
+    <label>Name <input name="c-name" required maxlength="60"></label>
+    <label>Species <select name="c-species"><option>human</option><option>undead</option></select></label>
+    <label>Who they are <textarea name="c-persona" required maxlength="500" rows="3" placeholder="Personality, past, manner of speech..."></textarea></label>
+    <label>What they want <textarea name="c-goal" required maxlength="300" rows="2" placeholder="Their first big goal in the valley"></textarea></label>
+  </fieldset>`;
+}
+function addChar() {
+  const n = $("#join-chars").children.length;
+  if (n < 3) $("#join-chars").insertAdjacentHTML("beforeend", charBlock(n));
+  $("#join-add").hidden = n + 1 >= 3;
+}
+addChar();
+$("#join-add").addEventListener("click", addChar);
+
+// Fill homes and factions from the world once it has loaded.
+function fillJoin() {
+  if (!state) return setTimeout(fillJoin, 1000);
+  const home = $("#join-form select[name=home]");
+  if (!home.options.length) home.innerHTML = Object.entries(state.places).map(([id, p]) => `<option value="${esc(id)}">${esc(p.name)}</option>`).join("");
+  $("#join-hostile").innerHTML = Object.entries(state.factions).map(([id, f]) => `<label class="inline"><input type="checkbox" value="${esc(id)}"> ${esc(f.name)}</label>`).join("");
+}
+fillJoin();
+
+$("#join-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  const all = (n) => [...f.querySelectorAll(`[name=${n}]`)].map((x) => x.value);
+  const names = all("c-name"), species = all("c-species"), personas = all("c-persona"), goals = all("c-goal");
+  const group = {
+    name: f.elements.name.value, home: f.elements.home.value, governance: f.elements.governance.value,
+    hostile: [...$("#join-hostile").querySelectorAll("input:checked")].map((x) => x.value),
+    characters: names.map((n, i) => ({ name: n, species: species[i], persona: personas[i], seed_goal: goals[i] })),
+  };
+  $("#join-result").textContent = "Sending...";
+  try {
+    const r = await fetch(API.groups, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: f.elements.code.value, group }) });
+    const v = await r.json();
+    $("#join-result").textContent = r.ok ? "Received. Your group joins at the start of the next session; check it below with your code." : `Not sent: ${v.error}`;
+  } catch {
+    $("#join-result").textContent = "Could not reach the mailbox.";
+  }
+});
+
+$("#join-check").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  try {
+    const v = await fetch(`${API.groups}/${encodeURIComponent(ev.target.elements.code.value.trim())}`).then((r) => r.json());
+    const text = {
+      none: "No group sent with this code yet.",
+      pending: `${v.group?.name} is waiting for the next session.`,
+      accepted: `${v.group?.name} is in the valley: ${(v.ids || []).join(", ")}. Find them under People.`,
+      rejected: `${v.group?.name} was not taken in: ${v.reason}. Fix it and send again.`,
+    }[v.status] || v.error || "Unknown code.";
+    $("#check-result").textContent = text;
+  } catch {
+    $("#check-result").textContent = "Could not reach the mailbox.";
+  }
+});

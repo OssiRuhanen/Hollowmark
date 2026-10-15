@@ -1,0 +1,138 @@
+//! The public mirror (worker/): push a world's state, events and reports
+//! there, and take in the groups friends submit with invite codes. The
+//! engine stays the only authority: the worker holds copies and a queue.
+//!
+//! Config: ~/.config/hollowmark/site.json {"url": "https://...", "key": "<ADMIN_KEY>"}.
+
+use crate::state::{GroupDef, World};
+use rand::Rng;
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+/// Push at most this often during a run; the end of a session always pushes.
+const PUSH_EVERY: Duration = Duration::from_secs(30);
+const EVENT_BATCH: usize = 1000;
+
+pub fn config_path() -> PathBuf {
+    PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into())).join(".config/hollowmark/site.json")
+}
+
+pub struct Site {
+    url: String,
+    key: String,
+    agent: ureq::Agent,
+    /// Event lines the mirror already holds (None until asked).
+    pushed: Option<usize>,
+    last_push: Option<Instant>,
+}
+
+impl Site {
+    pub fn load() -> anyhow::Result<Site> {
+        let path = config_path();
+        let v: Value = serde_json::from_slice(&std::fs::read(&path).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?)?;
+        Ok(Site {
+            url: v["url"].as_str().unwrap_or("").trim_end_matches('/').to_string(),
+            key: v["key"].as_str().unwrap_or("").to_string(),
+            agent: ureq::AgentBuilder::new().timeout(Duration::from_secs(60)).build(),
+            pushed: None,
+            last_push: None,
+        })
+    }
+
+    fn req(&self, method: &str, path: &str) -> ureq::Request {
+        self.agent.request(method, &format!("{}{path}", self.url)).set("Authorization", &format!("Bearer {}", self.key))
+    }
+
+    /// Bring the mirror up to date with the world directory. Throttled
+    /// unless `force`; reports go up only when forced (end of session).
+    pub fn push(&mut self, dir: &Path, force: bool) -> anyhow::Result<()> {
+        if !force && self.last_push.is_some_and(|t| t.elapsed() < PUSH_EVERY) {
+            return Ok(());
+        }
+        self.last_push = Some(Instant::now());
+        let text = std::fs::read_to_string(dir.join("events.jsonl")).unwrap_or_default();
+        let lines: Vec<&str> = text.lines().collect();
+        let mut from = match self.pushed {
+            Some(n) => n,
+            None => self.req("GET", "/admin/events/count").call()?.into_json::<Value>()?["n"].as_u64().unwrap_or(0) as usize,
+        };
+        // The mirror holds more than this world has: it shows another world.
+        if from > lines.len() {
+            self.req("POST", "/admin/reset").call()?;
+            from = 0;
+        }
+        for chunk in lines[from..].chunks(EVENT_BATCH) {
+            self.req("POST", "/admin/events").send_json(json!({"from": from, "lines": chunk}))?;
+            from += chunk.len();
+        }
+        self.pushed = Some(from);
+        self.req("PUT", "/admin/state").set("Content-Type", "application/json").send_bytes(&std::fs::read(dir.join("state.json"))?)?;
+        if force {
+            self.req("PUT", "/admin/reports").set("Content-Type", "application/json").send_bytes(&serde_json::to_vec(&crate::server::reports(dir))?)?;
+        }
+        Ok(())
+    }
+
+    /// Mirror a world from scratch (after switching which world is public).
+    pub fn sync(&mut self, dir: &Path) -> anyhow::Result<()> {
+        self.req("POST", "/admin/reset").call()?;
+        self.pushed = Some(0);
+        self.push(dir, true)
+    }
+
+    /// Take submitted groups into the world. Only between sessions of that
+    /// world. Returns one line per group for the log.
+    pub fn intake(&self, world: &mut World) -> anyhow::Result<Vec<String>> {
+        let pending: Vec<Value> = self.req("GET", "/admin/groups").call()?.into_json()?;
+        let mut out = vec![];
+        for p in pending {
+            let code = p["code"].as_str().unwrap_or("").to_string();
+            let g = &p["group"];
+            let result = admit(world, g);
+            let verdict = match &result {
+                Ok(ids) => json!({"status": "accepted", "ids": ids}),
+                Err(e) => json!({"status": "rejected", "reason": e.to_string()}),
+            };
+            self.req("POST", &format!("/admin/groups/{code}")).send_json(verdict)?;
+            out.push(match result {
+                Ok(ids) => format!("{} joined at {} ({}; code {code})", g["name"].as_str().unwrap_or("?"), g["home"].as_str().unwrap_or("?"), ids.join(", ")),
+                Err(e) => format!("rejected {} (code {code}): {e}", g["name"].as_str().unwrap_or("?")),
+            });
+        }
+        Ok(out)
+    }
+
+    pub fn new_codes(&self, n: usize, note: Option<&str>) -> anyhow::Result<Vec<String>> {
+        const WORDS: [&str; 16] = ["ash", "bone", "crow", "dusk", "ember", "fen", "grave", "hollow", "iron", "lantern", "mire", "oak", "raven", "salt", "thorn", "wren"];
+        let mut rng = rand::thread_rng();
+        let codes: Vec<String> = (0..n).map(|_| format!("{}-{:04}", WORDS[rng.gen_range(0..WORDS.len())], rng.gen_range(0..10000))).collect();
+        self.req("POST", "/admin/codes").send_json(json!({"codes": codes.iter().map(|c| json!({"code": c, "note": note})).collect::<Vec<_>>()}))?;
+        Ok(codes)
+    }
+
+    pub fn codes(&self) -> anyhow::Result<Vec<Value>> {
+        Ok(self.req("GET", "/admin/codes").call()?.into_json()?)
+    }
+}
+
+/// A submitted group founds a new faction; it cannot join an existing one.
+fn admit(world: &mut World, g: &Value) -> anyhow::Result<Vec<String>> {
+    let name = g["name"].as_str().unwrap_or("").trim();
+    let faction: String = crate::actions::norm(name).chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect::<String>().trim_matches('_').to_string();
+    if faction.is_empty() {
+        anyhow::bail!("the group name needs some letters");
+    }
+    if world.factions.contains_key(&faction) || world.factions.values().any(|f| f.name.eq_ignore_ascii_case(name)) {
+        anyhow::bail!("a faction called {name} already exists");
+    }
+    let hostile: Vec<&str> = g["hostile"].as_array().map(|a| a.iter().filter_map(|h| h.as_str()).collect()).unwrap_or_default();
+    if let Some(h) = hostile.iter().find(|h| !world.factions.contains_key(**h)) {
+        anyhow::bail!("unknown faction to be hostile to: {h}");
+    }
+    let def: GroupDef = serde_json::from_value(json!({
+        "faction": faction, "name": name, "home": g["home"], "governance": g["governance"],
+        "hostile": hostile, "characters": g["characters"],
+    }))?;
+    world.add_group(&def)
+}

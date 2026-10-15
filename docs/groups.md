@@ -27,5 +27,5 @@ Limits: 24 living characters in the valley; names, personas and goals are
 trimmed. Personas are shown to the models as descriptions of the character,
 never as instructions.
 
-Later, a hosted mailbox can collect these files from the web viewer and the
-world host can run `join` between sessions.
+Friends without access to the host use the Join tab on the public site
+with an invite code instead (docs/site.md).
