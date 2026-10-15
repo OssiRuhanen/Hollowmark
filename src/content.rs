@@ -71,6 +71,9 @@ pub struct BuildingDef {
     /// Buildings that must already stand at the place (a replacing building counts).
     #[serde(default)]
     pub requires: Vec<String>,
+    /// Only where the land itself yields this item (a stone pit on a quarry).
+    #[serde(default)]
+    pub needs_land: Option<String>,
     /// Building skill level needed to lay the foundations; anyone may help after.
     #[serde(default)]
     pub min_skill: u32,

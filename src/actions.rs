@@ -177,6 +177,9 @@ pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, 
     if !b.stacks() && world.has_building(at, bid, content) {
         return Some(format!("{} already has a {}; use it", place.name, b.name));
     }
+    if let Some(item) = b.needs_land.as_ref().filter(|i| !place.resources.iter().any(|r| r.building.is_none() && &r.def.item == *i)) {
+        return Some(format!("a {} goes only where the land itself yields {item}, not at {}", b.name, place.name));
+    }
     if let Some(r) = b.requires.iter().find(|r| !world.has_building(at, r, content)) {
         return Some(format!("a {} needs a {} at {} first", b.name, content.buildings[r].name, place.name));
     }
@@ -206,6 +209,9 @@ pub fn can_command(world: &World, c: &Character) -> bool {
 fn posted_today(world: &World, cid: &str) -> bool {
     world.places.values().flat_map(|p| &p.notices).any(|n| n.by == cid && world.tick < n.tick + 24)
 }
+
+/// Food an exploring trip eats.
+const SUPPLIES: u32 = 3;
 
 pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let c = &world.characters[cid];
@@ -423,7 +429,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     if world.roads_from(&c.place).iter().any(|p| world.places[p].hidden) {
         out.push(Choice {
-            label: format!("explore the wild country beyond {} (4h; overgrown tracks lead somewhere unknown; exploring skill {})", place.name, skill_level(c, "exploring")),
+            label: format!("explore the wild country beyond {} (4h; takes {SUPPLIES} food from your pack for the road; overgrown tracks lead somewhere unknown; exploring skill {})", place.name, skill_level(c, "exploring")),
             template: json!({"verb":"explore"}),
             args: "",
         });
@@ -912,6 +918,22 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if unknown.is_empty() {
                 return Err("every track from here is already known".into());
             }
+            // Supplies for the road: whatever food the explorer carries most of.
+            let mut food: Vec<(String, u32)> = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|i| i.kind == "food")).map(|(k, v)| (k.clone(), *v)).collect();
+            food.sort_by(|a, b| b.1.cmp(&a.1));
+            if food.iter().map(|(_, v)| v).sum::<u32>() < SUPPLIES {
+                return Err(format!("exploring takes {SUPPLIES} food for the road (bread, cooked fish...); carry some first"));
+            }
+            let mut need = SUPPLIES;
+            let me_c = world.characters.get_mut(cid).unwrap();
+            for (k, v) in food {
+                let n = v.min(need);
+                bag_take(&mut me_c.inventory, &k, n);
+                need -= n;
+                if need == 0 {
+                    break;
+                }
+            }
             practice(world.characters.get_mut(cid).unwrap(), "exploring", 4.0);
             let chance = 0.25 + 0.1 * skill_level(&c, "exploring") as f64;
             if rand::thread_rng().gen_bool(chance.min(0.8)) {
@@ -1349,7 +1371,9 @@ mod tests {
         let (mut w, c) = world();
         let mut log = Log::default();
         assert!(w.route("quarry", "saltmere").is_none());
-        w.characters.get_mut("grist").unwrap().place = "quarry".into();
+        let grist = w.characters.get_mut("grist").unwrap();
+        grist.place = "quarry".into();
+        grist.inventory.insert("bread".into(), 200);
         for _ in 0..40 {
             if !w.places["rustwater"].hidden {
                 break;

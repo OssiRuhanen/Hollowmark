@@ -7,6 +7,8 @@
   "oven":       { "name": "bread oven", "cost": { "stone": 6, "wood": 2 }, "work": 6, "station": "oven", "requires": ["hearth"], "min_skill": 1, "note": "bake bread" },
   "forge":      { "name": "forge",      "cost": { "stone": 8, "wood": 4, "iron_ore": 2 }, "work": 8, "station": "forge", "requires": ["hearth"], "min_skill": 2, "note": "smelt iron, make tools and swords" },
   "storehouse": { "name": "storehouse", "cost": { "plank": 6, "stone": 2 }, "work": 6, "storage": 200, "requires": ["house"], "min_skill": 1, "note": "stockpile room +200 (base 60 items)" },
+  "stone_pit":  { "name": "stone pit",  "cost": { "plank": 8, "tools": 1 }, "work": 8, "needs_land": "stone", "min_skill": 1, "resource": { "item": "stone", "max": 40, "regen_per_day": 10, "hours_per_unit": 0.75, "skill": "mining" }, "note": "shored-up workings that keep giving stone; only on land that yields stone" },
+  "coppice":    { "name": "coppice",    "cost": { "plank": 4, "tools": 1 }, "work": 6, "needs_land": "wood", "resource": { "item": "wood", "max": 40, "regen_per_day": 10, "hours_per_unit": 0.5, "skill": "woodcutting" }, "note": "a managed stand of young trees that regrows wood; only in woodland" },
   "farm":       { "name": "wheat farm", "cost": { "plank": 4, "tools": 1 }, "work": 8, "requires": ["well"], "min_skill": 1, "resource": { "item": "wheat", "max": 30, "regen_per_day": 12, "hours_per_unit": 0.5, "skill": "farming" }, "note": "a field of wheat to harvest" },
   "ossuary":    { "name": "ossuary",    "cost": { "stone": 10, "bones": 4 }, "work": 8, "station": "ossuary", "minion_capacity": 3, "requires": ["hearth"], "min_skill": 1, "note": "raise and house up to 3 skeletons" },
 
