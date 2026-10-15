@@ -79,17 +79,22 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     let _ = writeln!(out, "  - {}: construction already started; work on it at its site.", def.name);
                     continue;
                 }
-                let missing = bag_missing(&usable, &def.cost);
+                let home = world.factions.get(&c.faction).map(|f| f.home.clone()).filter(|h| !h.is_empty()).unwrap_or(c.place.clone());
+                if let Some(why) = actions::build_blocker(world, content, c, &home, b) {
+                    let _ = writeln!(out, "  - {}: not yet - {why}.", def.name);
+                    continue;
+                }
+                let cost = world.build_cost(&home, def);
+                let missing = bag_missing(&usable, &cost);
                 if missing.is_empty() {
-                    let home = world.factions.get(&c.faction).map(|f| f.home.clone()).unwrap_or_default();
-                    if c.place == home || home.is_empty() {
-                        let _ = writeln!(out, "  - {}: you have everything (costs {}); BUILD IT NOW, no more gathering needed.", def.name, content.bag_text(&def.cost));
+                    if c.place == home {
+                        let _ = writeln!(out, "  - {}: you have everything (costs {}); BUILD IT NOW, no more gathering needed.", def.name, content.bag_text(&cost));
                     } else {
                         let h = world.route(&c.place, &home).map_or(0, |(h, _)| h);
-                        let _ = writeln!(out, "  - {}: you carry everything it costs ({}); stop gathering, travel to {} ({h}h) and build it there.", def.name, content.bag_text(&def.cost), world.place_name(&home));
+                        let _ = writeln!(out, "  - {}: you carry everything it costs ({}); stop gathering, travel to {} ({h}h) and build it there.", def.name, content.bag_text(&cost), world.place_name(&home));
                     }
                 } else {
-                    let _ = writeln!(out, "  - build a {} (costs {}):", def.name, content.bag_text(&def.cost));
+                    let _ = writeln!(out, "  - build a {} (costs {}):", def.name, content.bag_text(&cost));
                     missing_lines(world, content, c, &missing, &mut out);
                 }
             }
@@ -150,9 +155,17 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let p = &world.places[&c.place];
     let mut s = String::new();
     let _ = writeln!(s, "{} - {}", p.name, p.description);
-    if !p.buildings.is_empty() {
-        let b: Vec<String> = p.buildings.iter().map(|b| content.buildings.get(&b.kind).map_or(b.kind.clone(), |d| d.name.clone())).collect();
-        let _ = writeln!(s, "Buildings: {}.", b.join(", "));
+    let b: Vec<String> = p
+        .buildings
+        .iter()
+        .map(|b| {
+            let name = content.buildings.get(&b.kind).map_or(b.kind.clone(), |d| d.name.clone());
+            let doomed = b.demolish_by.as_ref().map(|by| format!(" ({} proposes tearing it down)", world.char_name(by))).unwrap_or_default();
+            format!("{name} #{}{doomed}", b.id)
+        })
+        .collect();
+    if !b.is_empty() {
+        let _ = writeln!(s, "Buildings ({} plots free): {}.", world.free_plots(&c.place, content).max(0), b.join(", "));
     }
     for site in &p.sites {
         let _ = writeln!(s, "Under construction: {} ({:.0}/{:.0} work).", site.kind, site.work_done, site.work_needed);
@@ -292,9 +305,14 @@ pub fn catalog(world: &World, content: &Content) -> String {
         let res: Vec<String> = p.resources.iter().map(|r| format!("{} ({})", r.def.item, r.def.stock.floor())).collect();
         let _ = writeln!(s, "- {} [{pid}] {}: {}", p.name, p.kind, if res.is_empty() { "-".into() } else { res.join(", ") });
     }
-    let _ = writeln!(s, "Buildings anyone can build (cost; work hours):");
+    let _ = writeln!(s, "Buildings (base cost; work hours; what must stand there first; building skill to start it). Every building takes one plot of its place; walls add plots. Costs rise {:.0}% for each building already at a place.", COST_GROWTH * 100.0);
     for (bid, b) in &content.buildings {
-        let _ = writeln!(s, "- {bid}: {} ; {}h ; {}", content.bag_text(&b.cost), b.work, b.note);
+        let mut req: Vec<String> = b.requires.clone();
+        if b.min_skill > 0 {
+            req.push(format!("building {}", b.min_skill));
+        }
+        let req = if req.is_empty() { String::new() } else { format!(" ; needs {}", req.join(", ")) };
+        let _ = writeln!(s, "- {bid}: {} ; {}h{req} ; {}", content.bag_text(&b.cost), b.work, b.note);
     }
     let _ = writeln!(s, "Recipes (inputs -> outputs; station):");
     for (rid, r) in &content.recipes {

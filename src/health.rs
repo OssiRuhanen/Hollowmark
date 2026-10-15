@@ -105,7 +105,18 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     }
     let _ = writeln!(s, "\n## What happened\n");
     let _ = writeln!(s, "- Events: {}", by_kind.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", "));
-    for e in events.iter().filter(|e| ["built", "build_start", "trade", "raid", "death", "debt_paid", "debt_broken", "raised", "invent", "combat"].contains(&e.kind.as_str())) {
+    let _ = writeln!(s, "\n### Buildings by day\n");
+    let mut by_day: BTreeMap<u64, BTreeMap<String, Vec<String>>> = BTreeMap::new();
+    for e in events.iter().filter(|e| e.kind == "built" || e.kind == "demolished") {
+        let kind = e.data["building"].as_str().unwrap_or("?");
+        let what = if e.kind == "built" { kind.to_string() } else { format!("-{kind}") };
+        by_day.entry(day_of(e.tick)).or_default().entry(world.place_name(e.place.as_deref().unwrap_or(""))).or_default().push(what);
+    }
+    for (day, places) in &by_day {
+        let _ = writeln!(s, "- Day {day}: {}", places.iter().map(|(p, b)| format!("{p}: {}", b.join(", "))).collect::<Vec<_>>().join("; "));
+    }
+    let _ = writeln!(s);
+    for e in events.iter().filter(|e| ["demolish_proposed", "trade", "raid", "death", "debt_paid", "debt_broken", "raised", "invent", "combat"].contains(&e.kind.as_str())) {
         let _ = writeln!(s, "- {} {}", clock(e.tick), e.text);
     }
     let _ = writeln!(s, "\n## Characters\n");
@@ -129,12 +140,17 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     for (_, f) in &world.factions {
         let _ = writeln!(s, "- {}: stockpile {}; treasury {}; minions {}", f.name, content.bag_text(&f.stockpile), f.treasury, world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&f.home) || world.factions.get(m.faction.as_deref().unwrap_or("")).is_some_and(|x| x.name == f.name)).count());
     }
-    for (_, p) in &world.places {
+    for (pid, p) in &world.places {
         for r in p.resources.iter().filter(|r| r.def.stock < 1.0) {
             let _ = writeln!(s, "- DEPLETED: {} at {}", r.def.item, p.name);
         }
-        for b in &p.buildings {
-            let _ = writeln!(s, "- Building: {} at {}", b.kind, p.name);
+        if !p.buildings.is_empty() {
+            let mut kinds: BTreeMap<&str, u32> = BTreeMap::new();
+            for b in &p.buildings {
+                *kinds.entry(&b.kind).or_default() += 1;
+            }
+            let list: Vec<String> = kinds.iter().map(|(k, n)| if *n > 1 { format!("{k} x{n}") } else { k.to_string() }).collect();
+            let _ = writeln!(s, "- {} ({} plots free): {}", p.name, world.free_plots(pid, content), list.join(", "));
         }
     }
     let stuck: Vec<String> = world.characters.values().filter(|c| c.alive && (c.hunger > 80.0 || c.thirst > 80.0)).map(|c| c.name.clone()).collect();

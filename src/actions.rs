@@ -24,6 +24,7 @@ pub enum Action {
     Craft { recipe: String, #[serde(default = "one")] times: u32 },
     Build { building: String },
     Work { site: u64, #[serde(default = "two")] hours: u32 },
+    Demolish { building: u64 },
     Talk { to: String, #[serde(default)] about: String },
     Give { to: String, items: Bag },
     Offer { to: String, give: Bag, want: Bag, #[serde(default)] pay_later_hours: u32 },
@@ -165,12 +166,38 @@ fn bag_parse_check(content: &Content, bag: &Bag) -> Result<(), String> {
     Ok(())
 }
 
+/// Why this character cannot lay the foundations of `bid` here, if anything
+/// but the materials stops them. Shared by options, validation and goal hints.
+pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, bid: &str) -> Option<String> {
+    let b = &content.buildings[bid];
+    let place = &world.places[at];
+    if !b.stacks() && world.has_building(at, bid, content) {
+        return Some(format!("{} already has a {}; use it", place.name, b.name));
+    }
+    if let Some(r) = b.requires.iter().find(|r| !world.has_building(at, r, content)) {
+        return Some(format!("a {} needs a {} at {} first", b.name, content.buildings[r].name, place.name));
+    }
+    let lvl = skill_level(c, "building");
+    if lvl < b.min_skill {
+        return Some(format!("laying the foundations of a {} needs building level {} (yours {lvl}); a skilled builder must start it, then anyone can help", b.name, b.min_skill));
+    }
+    if b.plots == 0 && world.free_plots(at, content) < 1 {
+        return Some(format!("no free building plot at {}; a wall would enlarge it, or tear something down", place.name));
+    }
+    None
+}
+
 pub fn can_command(world: &World, c: &Character) -> bool {
     (c.leader || skill_level(c, "necromancy") >= 1) && world.minion_count(&c.faction) > 0
 }
 
 /// The options shown to a character this turn. Only things that can succeed
 /// right now are listed; plan hints (view.rs) cover what is missing.
+/// One notice a day: boards were a quarter of all decisions.
+fn posted_today(world: &World, cid: &str) -> bool {
+    world.places.values().flat_map(|p| &p.notices).any(|n| n.by == cid && world.tick < n.tick + 24)
+}
+
 pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let c = &world.characters[cid];
     let place = &world.places[&c.place];
@@ -225,17 +252,27 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let hostile_home = world.factions.iter().any(|(fid, f)| f.home == c.place && world.is_hostile(fid, &c.faction));
     if !hostile_home {
         for (bid, b) in &content.buildings {
-            let pointless = !b.stacks() && place.buildings.iter().any(|x| &x.kind == bid);
-            if bag_has(&usable, &b.cost) && !pointless {
+            let cost = world.build_cost(&c.place, b);
+            if bag_has(&usable, &cost) && build_blocker(world, content, c, &c.place, bid).is_none() {
                 // Session 2 built a second oven right after the first was finished.
                 let existing = place.buildings.iter().filter(|x| &x.kind == bid).count();
                 let note = if existing > 0 { format!(" - NOTE: {existing} already stand here") } else { String::new() };
                 out.push(Choice {
-                    label: format!("start building a {} here (uses {}; {} work hours){note}", b.name, content.bag_text(&b.cost), b.work),
+                    label: format!("start building a {} here (uses {}; {} work hours){note}", b.name, content.bag_text(&cost), b.work),
                     template: json!({"verb":"build","building":bid}),
                     args: "",
                 });
             }
+        }
+    }
+    if place.buildings.iter().any(|b| b.faction.as_deref() == Some(&c.faction)) {
+        let label = match world.factions.get(&c.faction).map(|f| f.governance.as_str()) {
+            Some("despot") if c.leader => Some("tear down one of your faction's buildings here (half its cost comes back; frees its plot)"),
+            Some("despot") => None,
+            _ => Some("propose or agree to tearing down one of your faction's buildings here (it comes down when a second member agrees; half its cost comes back)"),
+        };
+        if let Some(label) = label {
+            out.push(Choice { label: label.into(), template: json!({"verb":"demolish","building":0}), args: "building (its #id from the Buildings list)" });
         }
     }
     for s in &place.sites {
@@ -317,11 +354,13 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             }
         }
     }
-    out.push(Choice {
-        label: format!("post a notice on the {} board", place.name),
-        template: json!({"verb":"post","text":""}),
-        args: "text",
-    });
+    if !posted_today(world, cid) {
+        out.push(Choice {
+            label: format!("post a notice on the {} board (one a day)", place.name),
+            template: json!({"verb":"post","text":""}),
+            args: "text",
+        });
+    }
     for o in &others {
         if world.is_hostile(&o.faction, &c.faction) {
             out.push(Choice {
@@ -550,10 +589,6 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if world.factions.iter().any(|(fid, f)| f.home == here && world.is_hostile(fid, &c.faction)) {
                 return Err("you cannot build in an enemy settlement".into());
             }
-            // A second oven, well or palisade at the same place adds nothing.
-            if !b.stacks() && world.places[&here].buildings.iter().any(|x| x.kind == building) {
-                return Err(format!("this place already has a {}; build it somewhere else or use the one here", b.name));
-            }
             // Two people deciding in the same hour would otherwise lay two foundations.
             if let Some(site) = world.places[&here].sites.iter().find(|s| s.kind == building && s.faction.as_deref() == Some(&c.faction)).map(|s| s.id) {
                 let hours = (b.work as u64).min(4);
@@ -561,8 +596,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 start(world, cid, Action::Work { site, hours: hours as u32 }, format!("building a {}", b.name), hours, why, Bag::new());
                 return Ok(());
             }
-            if !consume(world, cid, &b.cost) {
-                let missing = bag_missing(&usable_bag(world, &c), &b.cost);
+            if let Some(why) = build_blocker(world, content, &c, &here, &building) {
+                return Err(why);
+            }
+            let cost = world.build_cost(&here, &b);
+            if !consume(world, cid, &cost) {
+                let missing = bag_missing(&usable_bag(world, &c), &cost);
                 return Err(format!("missing {}", content.bag_text(&missing)));
             }
             let id = world.new_id();
@@ -583,6 +622,38 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let s = world.places[&here].sites.iter().find(|s| s.id == site).ok_or("there is no such construction here")?;
             let name = content.buildings.get(&s.kind).map_or(s.kind.clone(), |b| b.name.clone());
             start(world, cid, action, format!("building a {name}"), hours as u64, why, Bag::new());
+        }
+        Action::Demolish { building } => {
+            let b = world.places[&here].buildings.iter().find(|b| b.id == building).ok_or(format!("there is no building #{building} here"))?.clone();
+            if b.faction.as_deref() != Some(&c.faction) {
+                return Err("you can only tear down your own faction's buildings".into());
+            }
+            let def = content.buildings[&b.kind].clone();
+            let despot = world.factions.get(&c.faction).is_some_and(|f| f.governance == "despot");
+            if despot && !c.leader {
+                return Err("only your leader decides what is torn down".into());
+            }
+            if !despot && b.demolish_by.is_none() {
+                let bm = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|x| x.id == building).unwrap();
+                bm.demolish_by = Some(cid.to_string());
+                log.push(tick, "demolish_proposed", Some(&here), &[cid], format!("{me} proposes tearing down the {} #{building} at {}; it comes down when another member agrees.", def.name, world.place_name(&here)));
+                start(world, cid, action, format!("proposing to tear down the {}", def.name), 1, why, Bag::new());
+                return Ok(());
+            }
+            if b.demolish_by.as_deref() == Some(cid) {
+                return Err("you already proposed this; another member must agree".into());
+            }
+            let place = world.places.get_mut(&here).unwrap();
+            place.buildings.retain(|x| x.id != building);
+            place.resources.retain(|r| r.building != Some(building));
+            let back: Bag = def.cost.iter().map(|(k, v)| (k.clone(), v / 2)).filter(|(_, v)| *v > 0).collect();
+            match world.factions.get_mut(&c.faction).filter(|f| f.home == here) {
+                Some(f) => back.iter().for_each(|(k, v)| bag_add(&mut f.stockpile, k, *v)),
+                None => back.iter().for_each(|(k, v)| bag_add(&mut world.places.get_mut(&here).unwrap().ground, k, *v)),
+            }
+            let agreed = b.demolish_by.map(|p| format!(" as {} proposed", world.char_name(&p))).unwrap_or_default();
+            log.push_data(tick, "demolished", Some(&here), &[cid], format!("{me} tears down the {} at {}{agreed}; {} is salvaged.", def.name, world.place_name(&here), content.bag_text(&back)), json!({"building": b.kind}));
+            start(world, cid, action, format!("tearing down the {}", def.name), 2, why, Bag::new());
         }
         Action::Talk { to, .. } => {
             if !is_present(world, cid, &to) {
@@ -735,8 +806,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if text.is_empty() {
                 return Err("the notice is empty".into());
             }
+            if posted_today(world, cid) {
+                return Err("you already posted a notice today; talk to people instead".into());
+            }
             let id = world.new_id();
             let place = world.places.get_mut(&here).unwrap();
+            place.notices.retain(|n| n.by != cid);
             place.notices.push(Notice { id, by: cid.into(), tick, text: text.clone() });
             if place.notices.len() > 8 {
                 place.notices.remove(0);
@@ -1082,14 +1157,17 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 if s.work_done >= s.work_needed {
                     let s = s.clone();
                     place.sites.retain(|x| x.id != s.id);
-                    place.buildings.push(Building { id: s.id, kind: s.kind.clone(), faction: s.faction.clone(), built_tick: tick });
                     let def = &content.buildings[&s.kind];
+                    if let Some(old) = &def.replaces {
+                        place.buildings.retain(|b| &b.kind != old);
+                    }
+                    place.buildings.push(Building { id: s.id, kind: s.kind.clone(), faction: s.faction.clone(), built_tick: tick, demolish_by: None });
                     if let Some(r) = &def.resource {
                         let mut r = r.clone();
                         r.stock = r.max / 2.0;
                         place.resources.push(Resource { def: r, building: Some(s.id) });
                     }
-                    log.push(tick, "built", Some(&here), &[cid], format!("The {} at {} is finished! ({name} completed the work.)", def.name, world.place_name(&here)));
+                    log.push_data(tick, "built", Some(&here), &[cid], format!("The {} at {} is finished! ({name} completed the work.)", def.name, world.place_name(&here)), json!({"building": s.kind}));
                 } else {
                     log.push(tick, "work", Some(&here), &[cid], format!("{name} works on the {} ({:.0}/{:.0}).", s.kind, s.work_done, s.work_needed));
                 }
@@ -1126,5 +1204,28 @@ mod tests {
         assert_eq!(find_item(&c, "planks"), "plank");
         assert_eq!(find_item(&c, "coins"), COINS);
         assert_eq!(find_item(&c, "bone"), "bones");
+    }
+
+    // Rule: in a council one member cannot tear a building down alone.
+    #[test]
+    fn council_demolition_needs_a_second_member() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let house = w.places["ashford"].buildings.iter().find(|b| b.kind == "house").unwrap().id;
+        let demolish = Action::Demolish { building: house };
+        begin(&mut w, &c, "edda", demolish.clone(), "", &mut log).unwrap();
+        assert!(w.places["ashford"].buildings.iter().any(|b| b.id == house));
+        assert!(begin(&mut w, &c, "edda", demolish.clone(), "", &mut log).is_err());
+        begin(&mut w, &c, "brann", demolish, "", &mut log).unwrap();
+        assert!(!w.places["ashford"].buildings.iter().any(|b| b.id == house));
+    }
+
+    // Rule: walls add plots without taking one; everything else takes one.
+    #[test]
+    fn walls_add_plots() {
+        let (mut w, c) = world();
+        let free = w.free_plots("ashford", &c);
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 999, kind: "palisade".into(), faction: Some("ashford".into()), built_tick: 0, demolish_by: None });
+        assert_eq!(w.free_plots("ashford", &c), free + 4);
     }
 }

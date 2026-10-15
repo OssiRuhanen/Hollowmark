@@ -38,6 +38,9 @@ pub struct Place {
     pub notices: Vec<Notice>,
     #[serde(default)]
     pub ground: Bag,
+    /// Building plots before walls; walls add more.
+    #[serde(default = "crate::content::default_plots")]
+    pub plots: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -55,6 +58,9 @@ pub struct Building {
     pub kind: String,
     pub faction: Option<String>,
     pub built_tick: u64,
+    /// A council member who has proposed tearing it down; a second one agrees.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub demolish_by: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -282,11 +288,12 @@ impl World {
                 sites: vec![],
                 notices: vec![],
                 ground: Bag::new(),
+                plots: p.plots,
             };
             let owner = def.factions.iter().find(|(_, f)| &f.home == pid).map(|(k, _)| k.clone());
             for b in &p.buildings {
                 let bid = id();
-                place.buildings.push(Building { id: bid, kind: b.clone(), faction: owner.clone(), built_tick: 0 });
+                place.buildings.push(Building { id: bid, kind: b.clone(), faction: owner.clone(), built_tick: 0, demolish_by: None });
                 if let Some(r) = content.buildings.get(b).and_then(|d| d.resource.clone()) {
                     let mut r = r;
                     r.stock = r.max;
@@ -514,6 +521,29 @@ impl World {
                 .sum::<u32>()
     }
 
+    /// Plots still free at a place. Walls add plots and take none; every
+    /// other building or construction site takes one.
+    pub fn free_plots(&self, place: &str, content: &crate::content::Content) -> i32 {
+        let p = &self.places[place];
+        let wall = |kind: &str| content.buildings.get(kind).map_or(0, |d| d.plots) as i32;
+        let built: i32 = p.buildings.iter().map(|b| if wall(&b.kind) > 0 { wall(&b.kind) } else { -1 }).sum();
+        // An unfinished wall adds nothing yet.
+        let sites = p.sites.iter().filter(|s| wall(&s.kind) == 0).count() as i32;
+        p.plots as i32 + built - sites
+    }
+
+    /// Does a building of this kind (or one that replaced it) stand here?
+    pub fn has_building(&self, place: &str, kind: &str, content: &crate::content::Content) -> bool {
+        self.places[place].buildings.iter().any(|b| b.kind == kind || content.buildings.get(&b.kind).and_then(|d| d.replaces.as_deref()) == Some(kind))
+    }
+
+    /// Building costs grow with every building already standing at the place:
+    /// the first few go up fast, a crowded town builds slowly.
+    pub fn build_cost(&self, place: &str, def: &crate::content::BuildingDef) -> Bag {
+        let mult = 1.0 + COST_GROWTH * self.places[place].buildings.len() as f32;
+        def.cost.iter().map(|(k, v)| (k.clone(), (*v as f32 * mult).ceil() as u32)).collect()
+    }
+
     pub fn defense_at(&self, place: &str, content: &crate::content::Content) -> i32 {
         self.places[place]
             .buildings
@@ -588,6 +618,8 @@ fn default_species() -> String {
 pub const MAX_CHARACTERS: usize = 24;
 /// Stockpile room without any storehouse.
 pub const BASE_STOCK: u32 = 60;
+/// Extra share of a building's cost per building already at the place.
+pub const COST_GROWTH: f32 = 0.1;
 
 impl World {
     /// Add a group as a new faction (or into an existing one with the same id).

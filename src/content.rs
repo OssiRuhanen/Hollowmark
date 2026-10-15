@@ -68,6 +68,18 @@ pub struct BuildingDef {
     pub minion_capacity: u32,
     #[serde(default)]
     pub resource: Option<ResourceDef>,
+    /// Buildings that must already stand at the place (a replacing building counts).
+    #[serde(default)]
+    pub requires: Vec<String>,
+    /// Building skill level needed to lay the foundations; anyone may help after.
+    #[serde(default)]
+    pub min_skill: u32,
+    /// Plots a wall adds to its place. Walls take no plot; every other building takes one.
+    #[serde(default)]
+    pub plots: u32,
+    /// The building this one replaces when finished (stone wall -> palisade).
+    #[serde(default)]
+    pub replaces: Option<String>,
     #[serde(default)]
     pub note: String,
 }
@@ -91,6 +103,12 @@ pub struct PlaceDef {
     pub resources: Vec<ResourceDef>,
     #[serde(default)]
     pub buildings: Vec<String>,
+    #[serde(default = "default_plots")]
+    pub plots: u32,
+}
+
+pub fn default_plots() -> u32 {
+    6
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -206,6 +224,11 @@ impl Content {
             }
             if let Some(r) = &b.resource {
                 item(&r.item, &format!("building {id}"))?;
+            }
+            for r in b.requires.iter().chain(&b.replaces) {
+                if !self.buildings.contains_key(r) {
+                    anyhow::bail!("building {id}: unknown building '{r}'");
+                }
             }
         }
         Ok(())
