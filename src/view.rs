@@ -5,6 +5,7 @@
 use crate::actions::{self, Choice, bag_text_coins, skill_level};
 use crate::content::{Bag, Content};
 use crate::state::*;
+use std::collections::BTreeMap;
 use std::fmt::Write;
 
 fn need_word(v: f32) -> &'static str {
@@ -21,9 +22,10 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     let mut out = vec![];
     for (pid, p) in &world.places {
         let Some((dist, _)) = world.route(&c.place, pid) else { continue };
-        for r in p.resources.iter().filter(|r| r.def.item == item) {
+        let left: f32 = p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock.floor()).sum();
+        if p.resources.iter().any(|r| r.def.item == item) {
             let here = if *pid == c.place { "here".to_string() } else { format!("{dist}h away") };
-            out.push(format!("gather at {} ({}, {} left)", p.name, here, r.def.stock.floor()));
+            out.push(format!("gather at {} ({}, {} left)", p.name, here, left));
         }
         // Nobody thought of a stone pit while the quarry sat empty: name it where it could go.
         if !p.resources.iter().any(|r| r.building.is_none() && r.def.item == item) { continue }
@@ -56,7 +58,8 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
 fn missing_lines(world: &World, content: &Content, c: &Character, missing: &Bag, out: &mut String) {
     for (item, n) in missing {
         let src = sources(world, content, c, item);
-        let src = if src.is_empty() { "no known source".to_string() } else { src.join("; ") };
+        let src = if out.contains(&format!("more {}: ", content.item_name(item))) { "see above".to_string() }
+            else if src.is_empty() { "no known source".to_string() } else { src.join("; ") };
         let _ = writeln!(out, "    - need {n} more {}: {src}", content.item_name(item));
     }
 }
@@ -173,7 +176,9 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
     }
     let skills: Vec<String> = c.skills.iter().filter(|(_, x)| level(**x) > 0).map(|(k, x)| format!("{k} {}", level(*x))).collect();
     let _ = writeln!(s, "Skills: {}.", if skills.is_empty() { "none yet".into() } else { skills.join(", ") });
-    let _ = writeln!(s, "Reputation: {}.", c.reputation);
+    if c.reputation != 0 {
+        let _ = writeln!(s, "Reputation: {}.", c.reputation);
+    }
     s
 }
 
@@ -194,10 +199,9 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "{} - {}", p.name, p.description);
     s.push_str(&heard(world, c));
-    let b: Vec<String> = p
-        .buildings
-        .iter()
-        .map(|b| {
+    // Alike buildings share one entry: "storehouse #87 #314".
+    let mut b: Vec<(String, String)> = vec![];
+    for x in p.buildings.iter().map(|b| {
             let mut name = content.buildings.get(&b.kind).map_or(b.kind.clone(), |d| d.name.clone());
             // Mordekai tore down his stone wall to free a plot and lost ten (session 29).
             if let Some(d) = content.buildings.get(&b.kind).filter(|d| d.plots > 0) {
@@ -206,18 +210,20 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
             if b.level > 1 {
                 name += &format!(" level {}", b.level);
             }
-            format!("{name} #{}", b.id)
-        })
-        .collect();
+            (name, b.id)
+        }) {
+        match b.iter_mut().find(|(n, _)| *n == x.0) {
+            Some((_, ids)) => *ids += &format!(" #{}", x.1),
+            None => b.push((x.0, format!("#{}", x.1))),
+        }
+    }
     if !b.is_empty() {
+        let b: Vec<String> = b.iter().map(|(n, ids)| format!("{n} {ids}")).collect();
         let _ = writeln!(s, "Buildings ({} plots free): {}.", world.free_plots(&c.place, content).max(0), b.join(", "));
     }
     for site in &p.sites {
         let what = site.upgrade.map_or(String::new(), |b| format!(" (upgrade of #{b})"));
         let _ = writeln!(s, "Under construction: {}{what} #{} ({:.0}/{:.0} work).", site.kind, site.id, site.work_done, site.work_needed);
-    }
-    if !p.ground.is_empty() {
-        let _ = writeln!(s, "Lying on the ground: {}.", bag_text_coins(content, &p.ground));
     }
     for (_, f) in world.factions.iter().filter(|(_, f)| f.home == c.place) {
         let fid = fid_of(world, f);
@@ -229,10 +235,11 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "Nobody else is here.");
     }
     for o in others {
-        let doing = o.activity.as_ref().map_or("idle".to_string(), |a| a.label.clone());
-        let rel = c.mind.relations.get(&o.id).map(|r| format!("; you feel: {} (trust {})", r.feeling, r.trust)).unwrap_or_default();
+        let doing = if o.asleep { "asleep".to_string() } else { o.activity.as_ref().map_or("idle".to_string(), |a| a.label.clone()) };
+        let rel = c.mind.relations.get(&o.id).map(|r| format!("; trust {}", r.trust)).unwrap_or_default();
         let enemy = if world.is_hostile(&o.faction, &c.faction) { " ENEMY" } else { "" };
-        let _ = writeln!(s, "- {} [{}] of {}{enemy}: {}{}{rel}", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name), doing, if o.asleep { " (asleep)" } else { "" });
+        let of = if o.faction == c.faction { String::new() } else { format!(" of {}", world.factions.get(&o.faction).map_or("", |f| &f.name)) };
+        let _ = writeln!(s, "- {} [{}]{of}{enemy}: {doing}{rel}", o.name, o.id);
     }
     let minions: Vec<String> = world
         .creatures
@@ -246,9 +253,9 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     if !minions.is_empty() {
         let _ = writeln!(s, "Creatures here: {}.", minions.join(", "));
     }
-    // Old notices fade from the board after three days (they stay in the archive).
-    for n in p.notices.iter().rev().filter(|n| world.tick < n.tick + 72).take(4) {
-        let _ = writeln!(s, "Notice by {} ({}): \"{}\"", world.char_name(&n.by), clock(n.tick), n.text);
+    // Old notices fade from the board after a day (they stay in the archive).
+    for n in p.notices.iter().rev().filter(|n| world.tick < n.tick + 24).take(2) {
+        let _ = writeln!(s, "Notice by {} ({}): \"{}\"", world.char_name(&n.by), clock(n.tick), clip(&n.text, 160));
     }
     s
 }
@@ -272,7 +279,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
         if f.governance != "despot" {
             let _ = writeln!(
                 s,
-                "Your council meets once a week, next at {} at {}: it votes the building plan and motions (tearing down, the treasury, war, peace). Nothing else needs anyone's leave.",
+                "Your council meets weekly, next at {} at {}, to vote the building plan and motions. Nothing else needs leave.",
                 actions::next_council(world, &c.faction),
                 world.place_name(&f.home)
             );
@@ -284,16 +291,15 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
             let who = if f.governance == "despot" { "your leader" } else { "the council" };
             let _ = writeln!(s, "{} has no building plan yet ({who} sets it); until then anyone may build anything.", f.name);
         } else {
-            let _ = writeln!(s, "{} building plan (set by {}). Only these may be started; anyone of you may start one, bring materials or work on it, without asking:\n{}", f.name, f.plan_by, actions::plan_text(world, content, &c.faction));
+            let _ = writeln!(s, "{} building plan (set by {}; only these may be started, by any of you):\n{}", f.name, f.plan_by, actions::plan_text(world, content, &c.faction));
         }
-        let mine: Vec<String> = world
-            .creatures
-            .iter()
-            .filter(|m| m.faction.as_deref() == Some(&c.faction))
-            .map(|m| format!("{} #{} at {}: {}", m.kind, m.id, world.place_name(&m.place), actions::order_text(world, content, &m.order)))
-            .collect();
+        let mut mine: BTreeMap<String, u32> = BTreeMap::new();
+        for m in world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction)) {
+            *mine.entry(format!("{} at {}: {}", m.kind, world.place_name(&m.place), actions::order_text(world, content, &m.order))).or_default() += 1;
+        }
         if !mine.is_empty() {
-            let _ = writeln!(s, "Your faction's minions ({}/{} capacity): {}", mine.len(), world.minion_capacity(&c.faction, content), mine.join("; "));
+            let list: Vec<String> = mine.iter().map(|(k, n)| format!("{n} {k}")).collect();
+            let _ = writeln!(s, "Your faction's minions ({}/{} capacity): {}", world.minion_count(&c.faction), world.minion_capacity(&c.faction, content), list.join("; "));
         }
     }
     s
@@ -335,30 +341,27 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         for l in &c.mind.lessons {
             let _ = writeln!(s, "- (lesson) {l}");
         }
-        for k in c.mind.knowledge.iter().take(6) {
-            let _ = writeln!(s, "- (known) {k}");
-        }
-        for m in c.mind.memories.iter().rev().take(6) {
+        for m in c.mind.memories.iter().rev().take(4) {
             let _ = writeln!(s, "- ({}) {}", clock(m.tick), m.text);
         }
     }
     if !c.mind.today.is_empty() {
         let _ = writeln!(s, "\n== EARLIER TODAY ==");
-        // The latest lines about you, and the six latest about others.
+        // The latest lines about you, and the four latest about others.
         let mut keep = Vec::new();
         let mut others = 0;
         for line in c.mind.today.iter().rev() {
             let mine = line.contains(&c.name);
-            if mine || others < 6 {
+            if mine || others < 3 {
                 others += !mine as usize;
                 keep.push(line);
             }
-            if keep.len() == 12 {
+            if keep.len() == 8 {
                 break;
             }
         }
         for line in keep.iter().rev() {
-            let _ = writeln!(s, "{line}");
+            let _ = writeln!(s, "{}", clip(line, 160));
         }
     }
     if let Some(f) = &c.last_failure {
@@ -519,6 +522,11 @@ pub fn newcomer_prompt(world: &World, content: &Content, fid: &str) -> String {
         "A newcomer arrives to settle at {} ({}) with {} ({} governance), drawn by free housing and food.\nBuildings there: {}.\nPeople already there:\n{}\nNames already used in the valley: {all}\n\nInvent ONE newcomer who would add something the settlement lacks. Give them a fresh name and traits unlike anyone already listed (no limps or stiff knees unless it truly matters).\nReply with JSON: {{\"name\": \"First Last\", \"persona\": \"one or two sentences: who they are and how they behave\", \"seed_goal\": \"one concrete ambition in this world\", \"secret\": \"a concrete aim they hide from everyone that sets them against someone here: what they would steal, hide, or whom they would deceive\", \"species\": \"human\"}}",
         p.name, p.description, f.name, f.governance, buildings.join(", "), members.join("\n")
     )
+}
+
+/// The first `n` characters of a long line, marked as cut.
+fn clip(text: &str, n: usize) -> String {
+    if text.chars().count() <= n { text.to_string() } else { text.chars().take(n).collect::<String>() + "..." }
 }
 
 fn fid_of(world: &World, f: &Faction) -> String {
