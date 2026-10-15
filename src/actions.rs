@@ -185,7 +185,13 @@ pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, 
         return Some(format!("laying the foundations of a {} needs building level {} (yours {lvl}); a skilled builder must start it, then anyone can help", b.name, b.min_skill));
     }
     if b.plots == 0 && world.free_plots(at, content) < 1 {
-        return Some(format!("no free building plot at {}; a wall would enlarge it, or tear something down", place.name));
+        // Name the walls that could go up here next: nobody guessed them.
+        let walls: Vec<String> = content.buildings.iter()
+            .filter(|(id, d)| d.plots > 0 && !world.has_building(at, id, content) && d.requires.iter().all(|r| world.has_building(at, r, content)))
+            .map(|(_, d)| format!("build a {} (+{} plots; {})", d.name, d.plots, content.bag_text(&world.build_cost(at, d))))
+            .collect();
+        let grow = if walls.is_empty() { "a wall would enlarge it".to_string() } else { format!("{} to enlarge it", walls.join(" or ")) };
+        return Some(format!("no free building plot at {}; {grow}, or tear something down", place.name));
     }
     None
 }
