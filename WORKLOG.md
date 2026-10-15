@@ -180,3 +180,14 @@ Night of 2026-10-14/15. Built from scratch following `docs/decisions.md`.
   in the failure record for the next one.
 - w2: Brann and Wren swapped 1 wood <-> 1 iron tools back and forth five
   times on Day 20 (a pointless trade loop; watching).
+
+### w1 session 15 (Days 28-29), w2 session 11 (Days 21-22), w3 session 9 (Days 17-18)
+- w1 324 decisions 5% failed 82%; w2 160 / 4% / 82%; w3 174 / 1% / 89%.
+- w1: Petra Bellweather (newcomer, Grey Wardens) built a bread oven at the
+  Crossroads; Cerys built a storehouse at the quarry; Mira destroyed a third
+  skeleton (Greenwood). w2: Aldric and Brann built a watchtower; Vel farms.
+- Sabine (Grey Wardens) tried to give a loaf to "ashford_folk" as thanks for
+  hospitality. Give now accepts a faction id at its home and fills that
+  stockpile (coins go to its treasury).
+- First fully logged bad reply: Petra broke character ("I don't have a
+  world-action tool in this session"). Not truncation; the retry covered it.
