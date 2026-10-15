@@ -217,3 +217,11 @@ Night of 2026-10-14/15. Built from scratch following `docs/decisions.md`.
     raw meat and fish 20%), in stockpiles and packs.
 - Wren tried to sell planks "to ashford_folk" (a settlement as buyer). An
   idea for later: factions buying from their treasury.
+
+### Hermes update broke the runs (w1/17, w2/13, w3/11)
+- Ossi updated Hermes mid-run. Every call then failed fast ("an update is
+  still running", later "Gateway starting: deadline"), and the worlds kept
+  ticking with no decisions and no night reflections for about a game day
+  (w1 Day 32-33, w2 Day 25-26, w3 Day 21-22). Runs stopped by hand.
+- The engine now stops a run when every model call in a batch of 3+ fails
+  at the service (not a bad reply), after saving the tick.
