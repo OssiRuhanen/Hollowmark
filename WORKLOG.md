@@ -115,3 +115,15 @@ Night of 2026-10-14/15. Built from scratch following `docs/decisions.md`.
 - w2: 120 decisions, 4% failed, 82% productive; a mill in Ashford, Ysolde
   built a hearth at Mirelake.
 - w3: 104 decisions, 2% failed, 83% productive; oven, forge, two ossuaries.
+
+### w1 session 9 (Days 16-17), w2 session 5 (Days 9-10), w3 session 3 (Days 5-6)
+- w1 211 decisions 3% failed 85% productive; w2 5% / 82%; w3 4% / 84%.
+- w1 late game saturates: Ashford hoards 119 bread and 28 planks, the
+  Wardens 88 water; nothing new was built in w1 this session.
+- Mordekai never learned that Mira destroyed five of his skeletons (he only
+  noticed "three skeletons"). Events can now carry `news_for: <faction>`:
+  a faction hears when its minions are destroyed or its home is raided.
+- `housing` did nothing. Now: a faction with free housing at home and 10+
+  food in its stockpile draws one newcomer at dawn (max 24 characters).
+  The night model invents name, persona and goal; the newcomer plans the
+  morning it arrives. Added a watchtower and an inn (data only).
