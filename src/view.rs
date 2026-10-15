@@ -181,7 +181,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "Buildings ({} plots free): {}.", world.free_plots(&c.place, content).max(0), b.join(", "));
     }
     for site in &p.sites {
-        let _ = writeln!(s, "Under construction: {} ({:.0}/{:.0} work).", site.kind, site.work_done, site.work_needed);
+        let _ = writeln!(s, "Under construction: {} #{} ({:.0}/{:.0} work).", site.kind, site.id, site.work_done, site.work_needed);
     }
     if !p.ground.is_empty() {
         let _ = writeln!(s, "Lying on the ground: {}.", bag_text_coins(content, &p.ground));

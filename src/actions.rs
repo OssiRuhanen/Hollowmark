@@ -281,9 +281,9 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     if place.buildings.iter().any(|b| b.faction.as_deref() == Some(&c.faction)) {
         let label = match world.factions.get(&c.faction).map(|f| f.governance.as_str()) {
-            Some("despot") if c.leader => Some("tear down one of your faction's buildings here (half its cost comes back; frees its plot)"),
+            Some("despot") if c.leader => Some("tear down one of your faction's buildings here (half its cost comes back; frees its plot), or abandon an unfinished foundation by its #id"),
             Some("despot") => None,
-            _ => Some("propose or agree to tearing down one of your faction's buildings here (it comes down when a second member agrees; half its cost comes back)"),
+            _ => Some("propose or agree to tearing down one of your faction's buildings here (it comes down when a second member agrees; half its cost comes back), or abandon a foundation you laid by its #id"),
         };
         if let Some(label) = label {
             out.push(Choice { label: label.into(), template: json!({"verb":"demolish","building":0}), args: "building (its #id from the Buildings list)" });
@@ -650,7 +650,17 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, format!("building a {name}"), hours as u64, why, Bag::new());
         }
         Action::Demolish { building } => {
-            let b = world.places[&here].buildings.iter().find(|b| b.id == building).ok_or(format!("there is no building #{building} here"))?.clone();
+            if let Some(s) = world.places[&here].sites.iter().find(|s| s.id == building && s.faction.as_deref() == Some(&c.faction)).cloned() {
+                if s.started_by != cid && !c.leader {
+                    return Err(format!("only {} or your leader can abandon this foundation", world.char_name(&s.started_by)));
+                }
+                world.places.get_mut(&here).unwrap().sites.retain(|x| x.id != building);
+                let name = content.buildings.get(&s.kind).map_or(s.kind.clone(), |b| b.name.clone());
+                log.push(tick, "abandoned", Some(&here), &[cid], format!("{me} abandons the unfinished {name} at {}.", world.place_name(&here)));
+                start(world, cid, action, format!("clearing the {name} foundations"), 1, why, Bag::new());
+                return Ok(());
+            }
+            let b =world.places[&here].buildings.iter().find(|b| b.id == building).ok_or(format!("there is no building #{building} here"))?.clone();
             if b.faction.as_deref() != Some(&c.faction) {
                 return Err("you can only tear down your own faction's buildings".into());
             }
