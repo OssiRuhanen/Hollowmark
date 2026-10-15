@@ -198,8 +198,16 @@ pub fn public_state(dir: &Path) -> anyhow::Result<Vec<u8>> {
     Ok(serde_json::to_vec(&v)?)
 }
 
-/// A submitted group founds a new faction; it cannot join an existing one.
+/// A submitted group founds a new faction, or with `join` arrives at an
+/// existing faction's home as its new members.
 pub fn admit(world: &mut World, g: &Value, log: &mut Log) -> anyhow::Result<Vec<String>> {
+    if let Some(join) = g["join"].as_str() {
+        let Some(f) = world.factions.get(join) else { anyhow::bail!("no faction {join} in the valley") };
+        let def: GroupDef = serde_json::from_value(json!({
+            "faction": join, "name": f.name, "home": f.home, "characters": g["characters"], "player": true,
+        }))?;
+        return arrive(world, &def, log);
+    }
     let name = g["name"].as_str().unwrap_or("").trim();
     let faction: String = crate::actions::norm(name).chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect::<String>().trim_matches('_').to_string();
     if faction.is_empty() {
@@ -216,12 +224,16 @@ pub fn admit(world: &mut World, g: &Value, log: &mut Log) -> anyhow::Result<Vec<
         "faction": faction, "name": name, "home": g["home"], "governance": g["governance"],
         "hostile": hostile, "characters": g["characters"], "player": true,
     }))?;
-    let (ids, left) = world.add_group(&def)?;
+    arrive(world, &def, log)
+}
+
+fn arrive(world: &mut World, def: &GroupDef, log: &mut Log) -> anyhow::Result<Vec<String>> {
+    let (ids, left) = world.add_group(def)?;
     let tick = world.tick;
     for (id, who, place) in &left {
         log.push(tick, "leave", Some(place), &[id], format!("{who} sets off on a long journey beyond the valley and does not return."));
     }
     let names: Vec<String> = ids.iter().map(|id| world.char_name(id)).collect();
-    log.push(tick, "arrival", Some(&def.home), &ids.iter().map(String::as_str).collect::<Vec<_>>(), format!("{} arrive at {} as {name}.", names.join(", "), world.place_name(&def.home)));
+    log.push(tick, "arrival", Some(&def.home), &ids.iter().map(String::as_str).collect::<Vec<_>>(), format!("{} arrive at {} as {}.", names.join(", "), world.place_name(&def.home), def.name));
     Ok(ids)
 }

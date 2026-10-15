@@ -403,6 +403,12 @@ function fillJoin() {
       `<option value="new">✦ A new region of our own</option>`;
     home.addEventListener("change", () => ($("#join-region").hidden = home.value !== "new"));
   }
+  const join = $("#join-form select[name=join]");
+  if (join.options.length === 1) {
+    join.innerHTML += Object.entries(state.factions).map(([id, f]) => `<option value="${esc(id)}">Join ${esc(f.name)}</option>`).join("");
+    // A disabled fieldset is neither shown nor required.
+    join.addEventListener("change", () => ($("#join-new").disabled = $("#join-new").hidden = !!join.value));
+  }
   $("#join-hostile").innerHTML = Object.entries(state.factions).map(([id, f]) => `<label class="inline"><input type="checkbox" value="${esc(id)}"> ${esc(f.name)}</label>`).join("");
 }
 fillJoin();
@@ -412,10 +418,13 @@ $("#join-form").addEventListener("submit", async (ev) => {
   const f = ev.target;
   const all = (n) => [...f.querySelectorAll(`[name=${n}]`)].map((x) => x.value);
   const names = all("c-name"), species = all("c-species"), personas = all("c-persona"), goals = all("c-goal"), secrets = all("c-secret");
+  const join = f.elements.join.value;
   const group = {
-    name: f.elements.name.value, home: f.elements.home.value, governance: f.elements.governance.value,
-    ...(f.elements.home.value === "new" ? { region: f.elements.region.value } : {}),
-    hostile: [...$("#join-hostile").querySelectorAll("input:checked")].map((x) => x.value),
+    ...(join ? { name: state.factions[join].name, join } : {
+      name: f.elements.name.value, home: f.elements.home.value, governance: f.elements.governance.value,
+      ...(f.elements.home.value === "new" ? { region: f.elements.region.value } : {}),
+      hostile: [...$("#join-hostile").querySelectorAll("input:checked")].map((x) => x.value),
+    }),
     characters: names.map((n, i) => ({ name: n, species: species[i], persona: personas[i], seed_goal: goals[i], secret: secrets[i] })),
   };
   $("#join-result").textContent = "Sending...";

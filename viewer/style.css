@@ -117,6 +117,7 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
 .join label.inline { display: inline-block; margin-right: 14px; color: var(--ink); }
 .join input:not([type=checkbox]), .join textarea, .join select { display: block; width: 100%; margin-top: 3px; background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
 .join fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 10px 0; }
+.join fieldset.plain { border: 0; margin: 0; padding: 0; }
 .join legend { color: var(--gold); font-family: var(--serif); }
 .join button { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; margin: 6px 6px 6px 0; }
 .join button[type=submit] { border-color: var(--gold); }

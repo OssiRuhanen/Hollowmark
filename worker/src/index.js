@@ -49,10 +49,14 @@ function checkGroup(g) {
   const str = (v, max) => typeof v === "string" && v.trim().length > 0 && v.length <= max;
   if (!g || typeof g !== "object") return "no group";
   if (!str(g.name, LIMITS.groupName)) return "group name is missing or too long";
-  if (!str(g.home, 40)) return "pick a home place";
-  if (g.home === "new" && !str(g.region, 800)) return "describe your region (up to 800 characters)";
-  if (!["council", "despot"].includes(g.governance)) return "governance is council or despot";
-  if (!Array.isArray(g.hostile) || g.hostile.length > 8 || !g.hostile.every((h) => str(h, 40))) return "bad hostile list";
+  if (g.join !== undefined) {
+    if (!str(g.join, 40)) return "pick a faction to join";
+  } else {
+    if (!str(g.home, 40)) return "pick a home place";
+    if (g.home === "new" && !str(g.region, 800)) return "describe your region (up to 800 characters)";
+    if (!["council", "despot"].includes(g.governance)) return "governance is council or despot";
+    if (!Array.isArray(g.hostile) || g.hostile.length > 8 || !g.hostile.every((h) => str(h, 40))) return "bad hostile list";
+  }
   if (!Array.isArray(g.characters) || g.characters.length < 1 || g.characters.length > 3) return "a group has 1-3 characters";
   for (const c of g.characters) {
     if (!str(c.name, LIMITS.name)) return "a character name is missing or too long";
@@ -79,8 +83,9 @@ async function submit(env, req) {
   if (err) return json({ error: err }, 400);
   const g = body.group;
   const group = {
-    name: g.name.trim(), home: g.home, governance: g.governance, hostile: g.hostile,
-    ...(g.home === "new" ? { region: g.region.trim() } : {}),
+    name: g.name.trim(),
+    ...(g.join !== undefined ? { join: g.join } : { home: g.home, governance: g.governance, hostile: g.hostile }),
+    ...(g.join === undefined && g.home === "new" ? { region: g.region.trim() } : {}),
     characters: g.characters.map((c) => ({ name: c.name.trim(), persona: c.persona.trim(), seed_goal: c.seed_goal.trim(), secret: (c.secret || "").trim(), species: c.species })),
   };
   const t = now();
