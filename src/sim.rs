@@ -27,6 +27,7 @@ pub struct Sim<'a> {
     trace: Vec<Value>,
     /// Set when every model call in a batch failed (model service down).
     brain_down: Option<String>,
+    service_failures: usize,
     /// Public mirror to push to after ticks (run --publish).
     pub site: Option<crate::site::Site>,
 }
@@ -60,7 +61,7 @@ fn par_map<T: Sync, R: Send>(items: &[T], n: usize, f: impl Fn(&T) -> R + Sync) 
 
 impl<'a> Sim<'a> {
     pub fn new(world: World, content: &'a Content, dir: &Path, brain: &'a dyn Brain, parallel: usize) -> Self {
-        Sim { world, content, dir: dir.to_path_buf(), brain, log: Log::default(), parallel, trace: vec![], brain_down: None, site: None }
+        Sim { world, content, dir: dir.to_path_buf(), brain, log: Log::default(), parallel, trace: vec![], brain_down: None, service_failures: 0, site: None }
     }
 
     pub fn run(&mut self, ticks: u64) -> anyhow::Result<()> {
@@ -89,13 +90,19 @@ impl<'a> Sim<'a> {
         Ok(())
     }
 
-    /// Every call in a batch of three or more failing at the model service
-    /// (not a bad reply) means the service is down: stop instead of playing on.
-    fn check_brain(&mut self, errors: impl Iterator<Item = Option<String>>) {
-        let errors: Vec<Option<String>> = errors.collect();
-        let down = errors.len() >= 3 && errors.iter().all(|e| e.as_deref().is_some_and(|e| e.starts_with("hermes failed") || e.starts_with("codex failed")));
-        if down {
-            self.brain_down = errors[0].clone();
+    /// Five calls in a row failing at the model service (not a bad reply)
+    /// mean it is down: stop instead of playing on.
+    fn check_brain<T>(&mut self, replies: &[anyhow::Result<T>]) {
+        for r in replies {
+            match r {
+                Err(e) if crate::brain::service_down(e) => {
+                    self.service_failures += 1;
+                    if self.service_failures >= 5 {
+                        self.brain_down = Some(e.to_string());
+                    }
+                }
+                _ => self.service_failures = 0,
+            }
         }
     }
 
@@ -383,12 +390,17 @@ impl<'a> Sim<'a> {
             }
             r
         });
-        self.check_brain(replies.iter().map(|r| r.as_ref().err().map(|e| e.to_string())));
+        self.check_brain(&replies);
         let mut talks: Vec<(String, String, String)> = vec![];
         for ((id, choices, prompt), reply) in asks.into_iter().zip(replies) {
             let tick = self.world.tick;
             let mut verb = String::from("?");
             let (outcome, action_text, why, raw) = match reply {
+                // The service failing is not the character hesitating: it asks again next hour.
+                Err(e) if crate::brain::service_down(&e) => {
+                    self.trace.push(json!({"tick": tick, "service_error": id, "error": e.to_string()}));
+                    continue;
+                }
                 Err(e) => (Err(format!("{e}")), String::new(), String::new(), String::new()),
                 Ok((d, raw)) => {
                     let ch = &choices[d.choice];
@@ -559,8 +571,9 @@ impl<'a> Sim<'a> {
         let brain = self.brain;
         let prompts: Vec<(String, String)> = ids.iter().map(|id| (id.clone(), view::night_prompt(world, content, &world.characters[id], morning))).collect();
         let replies = par_map(&prompts, self.parallel, |(id, p)| brain.reflect(&world.characters[id], view::NIGHT_SYSTEM, p));
-        self.check_brain(replies.iter().map(|r| r.as_ref().err().map(|e| e.to_string())));
+        self.check_brain(&replies);
         for ((id, prompt), reply) in prompts.into_iter().zip(replies) {
+            let ok = reply.is_ok();
             match reply {
                 Ok(v) => {
                     apply_reflection(&mut self.world, self.content, &id, &v);
@@ -571,10 +584,9 @@ impl<'a> Sim<'a> {
                     self.trace.push(json!({"tick": tick, "night": id, "error": e.to_string()}));
                 }
             }
-            if let Some(c) = self.world.characters.get_mut(&id) {
-                if !morning {
-                    c.mind.today.clear();
-                }
+            // A failed reflection keeps the day for the next night instead of losing it.
+            if let Some(c) = self.world.characters.get_mut(&id).filter(|_| ok && !morning) {
+                c.mind.today.clear();
             }
         }
     }

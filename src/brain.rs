@@ -25,6 +25,23 @@ pub trait Brain: Sync {
     fn say(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value>;
 }
 
+/// The model service failed (network, HTTP, a broken stream), as opposed to
+/// a reply the engine could not use. Never the character's fault.
+#[derive(Debug)]
+pub struct ServiceDown(pub String);
+
+impl std::fmt::Display for ServiceDown {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ServiceDown {}
+
+pub fn service_down(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<ServiceDown>().is_some()
+}
+
 /// Pull the first JSON object out of a model reply.
 pub fn extract_json(text: &str) -> anyhow::Result<Value> {
     let start = text.find('{').ok_or_else(|| anyhow::anyhow!("no JSON object in reply"))?;
@@ -105,7 +122,7 @@ impl Call for Hermes {
         let _ = std::fs::remove_dir_all(&tmp);
         let out = out?;
         if !out.status.success() {
-            anyhow::bail!("hermes failed ({}): {}", out.status, String::from_utf8_lossy(&out.stderr).chars().take(300).collect::<String>());
+            return Err(ServiceDown(format!("hermes failed ({}): {}", out.status, String::from_utf8_lossy(&out.stderr).chars().take(300).collect::<String>())).into());
         }
         Ok(String::from_utf8_lossy(&out.stdout).to_string())
     }

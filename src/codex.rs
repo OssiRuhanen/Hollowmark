@@ -235,7 +235,14 @@ impl crate::brain::Call for Codex {
             body["service_tier"] = json!(t);
         }
         let mut last = String::new();
+        // Retries stop once the call has taken twice its own limit: a stuck
+        // service should not hold a whole tick for minutes.
+        let budget = Duration::from_secs(if reasoning == "low" { 90 } else { 300 });
+        let t0 = std::time::Instant::now();
         for attempt in 0..4u32 {
+            if attempt > 0 && t0.elapsed() > budget {
+                break;
+            }
             if attempt > 0 {
                 std::thread::sleep(Duration::from_secs(2u64.pow(attempt)));
             }
@@ -249,6 +256,6 @@ impl crate::brain::Call for Codex {
                 }
             }
         }
-        anyhow::bail!("codex failed: {last}")
+        Err(crate::brain::ServiceDown(format!("codex failed: {last}")).into())
     }
 }
