@@ -502,6 +502,18 @@ impl World {
             || self.factions.get(b).is_some_and(|f| f.hostile.iter().any(|h| h == a))
     }
 
+    /// How many items a faction's stockpile can hold: a base plus storehouses.
+    pub fn stock_capacity(&self, fid: &str, content: &crate::content::Content) -> u32 {
+        let Some(f) = self.factions.get(fid) else { return 0 };
+        BASE_STOCK
+            + self.places[&f.home]
+                .buildings
+                .iter()
+                .filter(|b| b.faction.as_deref() == Some(fid))
+                .map(|b| content.buildings.get(&b.kind).map_or(0, |d| d.storage))
+                .sum::<u32>()
+    }
+
     pub fn defense_at(&self, place: &str, content: &crate::content::Content) -> i32 {
         self.places[place]
             .buildings
@@ -574,6 +586,8 @@ fn default_species() -> String {
 }
 
 pub const MAX_CHARACTERS: usize = 24;
+/// Stockpile room without any storehouse.
+pub const BASE_STOCK: u32 = 60;
 
 impl World {
     /// Add a group as a new faction (or into an existing one with the same id).

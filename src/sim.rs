@@ -175,6 +175,26 @@ impl<'a> Sim<'a> {
                 r.def.stock = (r.def.stock + r.def.regen_per_day).min(r.def.max);
             }
         }
+        // Food rots: hoarding hundreds of loaves is pointless.
+        let mut rng = rand::thread_rng();
+        let content = self.content;
+        let mut rot = |bag: &mut Bag| {
+            for (k, v) in bag.iter_mut() {
+                let rate = content.items.get(k).map_or(0.0, |d| d.spoils);
+                if rate > 0.0 && *v > 0 {
+                    let lost = *v as f32 * rate;
+                    let lost = lost.floor() as u32 + u32::from(rand::Rng::gen_bool(&mut rng, lost.fract() as f64));
+                    *v -= lost.min(*v);
+                }
+            }
+            bag.retain(|_, v| *v > 0);
+        };
+        for f in self.world.factions.values_mut() {
+            rot(&mut f.stockpile);
+        }
+        for c in self.world.characters.values_mut() {
+            rot(&mut c.inventory);
+        }
     }
 
     /// Free housing and food in the stockpile draw one newcomer per faction per day.

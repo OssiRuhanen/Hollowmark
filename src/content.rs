@@ -19,6 +19,9 @@ pub struct ItemDef {
     pub heal: i32,
     #[serde(default)]
     pub value: u32,
+    /// Share of a stack that rots each day (food).
+    #[serde(default)]
+    pub spoils: f32,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

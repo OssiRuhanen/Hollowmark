@@ -695,6 +695,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     return Err("you don't have that many coins".into());
                 }
             }
+            let adding: u32 = items.iter().filter(|(k, _)| *k != COINS).map(|(_, v)| v).sum();
+            let held: u32 = f.stockpile.values().sum();
+            let room = world.stock_capacity(&c.faction, content).saturating_sub(held);
+            if adding > room {
+                return Err(format!("the stockpile is full ({held} items, room for {room} more); build a storehouse or use what is stored"));
+            }
             if !char_take(world.characters.get_mut(cid).unwrap(), &items) {
                 return Err(format!("you don't have {}", bag_text_coins(content, &items)));
             }

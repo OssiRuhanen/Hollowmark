@@ -161,7 +161,8 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "Lying on the ground: {}.", bag_text_coins(content, &p.ground));
     }
     for (_, f) in world.factions.iter().filter(|(_, f)| f.home == c.place) {
-        let _ = writeln!(s, "{} stockpile: {}; treasury {} coins.", f.name, content.bag_text(&f.stockpile), f.treasury);
+        let held: u32 = f.stockpile.values().sum();
+        let _ = writeln!(s, "{} stockpile ({held}/{} items): {}; treasury {} coins.", f.name, world.stock_capacity(&fid_of(world, f), content), content.bag_text(&f.stockpile), f.treasury);
     }
     let others = actions::present(world, &c.id);
     if others.is_empty() {
@@ -300,7 +301,7 @@ pub fn catalog(world: &World, content: &Content) -> String {
         let outp = r.creature.as_ref().map(|k| format!("a {k}")).unwrap_or_else(|| content.bag_text(&r.outputs));
         let _ = writeln!(s, "- {rid}: {} -> {} ; {}", content.bag_text(&r.inputs), outp, r.station.as_deref().unwrap_or("anywhere"));
     }
-    let _ = writeln!(s, "Food: bread, cooked meat, cooked fish, berries and mushrooms feed you; water quenches thirst. People eat and drink automatically from what they carry; raw meat and fish are eaten raw only when starving (hunger 85+).");
+    let _ = writeln!(s, "Food: bread, cooked meat, cooked fish, berries and mushrooms feed you; water quenches thirst. People eat and drink automatically from what they carry; raw meat and fish are eaten raw only when starving (hunger 85+). Food spoils: each day 10-20% of every stack of food rots, so store only what will be eaten soon.");
     s
 }
 
@@ -383,4 +384,8 @@ pub fn newcomer_prompt(world: &World, content: &Content, fid: &str) -> String {
         "A newcomer arrives to settle at {} ({}) with {} ({} governance), drawn by free housing and food.\nBuildings there: {}.\nPeople already there:\n{}\nNames already used in the valley: {all}\n\nInvent ONE newcomer who would add something the settlement lacks. Give them a fresh name and traits unlike anyone already listed (no limps or stiff knees unless it truly matters).\nReply with JSON: {{\"name\": \"First Last\", \"persona\": \"one or two sentences: who they are and how they behave\", \"seed_goal\": \"one concrete ambition in this world\", \"species\": \"human\"}}",
         p.name, p.description, f.name, f.governance, buildings.join(", "), members.join("\n")
     )
+}
+
+fn fid_of(world: &World, f: &Faction) -> String {
+    world.factions.iter().find(|(_, x)| x.name == f.name).map(|(k, _)| k.clone()).unwrap_or_default()
 }
