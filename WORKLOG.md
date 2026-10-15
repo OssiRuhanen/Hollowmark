@@ -153,3 +153,14 @@ Night of 2026-10-14/15. Built from scratch following `docs/decisions.md`.
 - Tobias "invented" an inn the day before the inn existed in content; he
   now plans it with real costs. Aldric invented planting wheat seed.
 - Model calls now run on a 16-worker pool (was batches of 8).
+
+### w1 session 13 (Days 24-25), w2 session 9, w3 session 7 - worker pool
+- w1 305 decisions 4% failed 86%; w2 186 / 5% / 82%; w3 162 / 4% / 78%.
+- Worker pool: w1 average tick 37 s -> 27 s with 14 characters (about 30%
+  faster). The remaining time is the serial phases (retries, conversations);
+  place shards would address that (docs/decisions.md).
+- Replies cut off inside "why" (3 in w1) are now salvaged: choice and args
+  still parse.
+- w3 had 13 "travel bounces", but they are commutes (Fields wheat <-> Ashford
+  oven, Grist trading in Ashford), not confusion.
+- Mordekai built a wheat farm at the Necropolis in both w1 and w3.
