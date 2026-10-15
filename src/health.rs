@@ -61,7 +61,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
         let verb = d["verb"].as_str().unwrap_or("?").to_string();
         *by_verb.entry(verb).or_default() += 1;
         if let Some(f) = d["failed"].as_str() {
-            let key: String = f.split(['\'', '(', ':']).next().unwrap_or(f).chars().take(60).collect();
+            let key: String = f.split(['(', ':']).next().unwrap_or(f).chars().take(50).collect();
             *failures.entry(key).or_default() += 1;
         }
         prompt_sizes.push(d["prompt_chars"].as_u64().unwrap_or(0));

@@ -271,7 +271,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         out.push(Choice {
             label: format!("give items or coins to someone here (gifts, payments, repaying debts) - {carry}"),
             template: json!({"verb":"give","to":"","items":{}}),
-            args: "to (character id), items {item_id: amount, \"coins\": n}",
+            args: "to (character id, or a settlement's faction id here to fill its stockpile), items {item_id: amount, \"coins\": n}",
         });
         out.push(Choice {
             label: format!("offer a trade to someone here (they accept or decline). With pay_later_hours > 0 you get what you want now and owe your side later (a debt) - {carry}"),
@@ -592,6 +592,24 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Give { to, items } => {
             bag_parse_check(content, &items)?;
+            // Giving to a settlement (any faction, at its home) fills its stockpile.
+            let fid = world.factions.iter().find(|(k, f)| (**k == to || norm(&f.name) == to) && f.home == here).map(|(k, _)| k.clone());
+            if let Some(fid) = fid {
+                if !char_take(world.characters.get_mut(cid).unwrap(), &items) {
+                    return Err(format!("you don't have {}", bag_text_coins(content, &items)));
+                }
+                let f = world.factions.get_mut(&fid).unwrap();
+                for (k, v) in &items {
+                    if k == COINS {
+                        f.treasury += v;
+                    } else {
+                        bag_add(&mut f.stockpile, k, *v);
+                    }
+                }
+                log.push(tick, "give", Some(&here), &[cid], format!("{me} gives {} to the {} stockpile.", bag_text_coins(content, &items), f.name));
+                start(world, cid, action, "giving".into(), 1, why, Bag::new());
+                return Ok(());
+            }
             if !is_present(world, cid, &to) {
                 return Err(format!("{} is not here", world.char_name(&to)));
             }
