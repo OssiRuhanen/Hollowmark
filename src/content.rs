@@ -223,6 +223,9 @@ impl Content {
             for k in r.inputs.keys().chain(r.outputs.keys()) {
                 item(k, &format!("recipe {id}"))?;
             }
+            if let Some(st) = r.station.as_ref().filter(|st| !self.buildings.values().any(|b| b.station.as_ref() == Some(*st))) {
+                anyhow::bail!("recipe {id}: no building is a '{st}'");
+            }
         }
         for (id, b) in &self.buildings {
             for k in b.cost.keys() {
@@ -255,6 +258,51 @@ impl Content {
     }
 }
 
-pub fn load_world_def(dir: &Path) -> anyhow::Result<WorldDef> {
-    read(&dir.join("world.json"))
+/// Loads world.json and checks that every name in it is known; Logos edits it
+/// between sessions, and a typo would otherwise panic mid-play.
+pub fn load_world_def(dir: &Path, content: &Content) -> anyhow::Result<WorldDef> {
+    let def: WorldDef = read(&dir.join("world.json"))?;
+    let place = |p: &str, ctx: &str| if def.places.contains_key(p) { Ok(()) } else { Err(anyhow::anyhow!("world.json {ctx}: unknown place '{p}'")) };
+    let item = |i: &str, ctx: &str| if content.items.contains_key(i) || i == crate::state::COINS { Ok(()) } else { Err(anyhow::anyhow!("world.json {ctx}: unknown item '{i}'")) };
+    for (a, b) in &def.routes {
+        place(a, "route")?;
+        place(b, "route")?;
+    }
+    for (id, p) in &def.places {
+        for b in &p.buildings {
+            if !content.buildings.contains_key(b) {
+                anyhow::bail!("world.json place {id}: unknown building '{b}'");
+            }
+        }
+        for r in &p.resources {
+            item(&r.item, &format!("place {id}"))?;
+        }
+    }
+    for (id, f) in &def.factions {
+        place(&f.home, &format!("faction {id}"))?;
+        for i in f.stockpile.keys() {
+            item(i, &format!("faction {id}"))?;
+        }
+    }
+    for (id, c) in &def.characters {
+        place(&c.place, &format!("character {id}"))?;
+        if !def.factions.contains_key(&c.faction) || !def.species.contains_key(&c.species) {
+            anyhow::bail!("world.json character {id}: unknown faction '{}' or species '{}'", c.faction, c.species);
+        }
+        for i in c.inventory.keys() {
+            item(i, &format!("character {id}"))?;
+        }
+    }
+    for (id, r) in &content.recipes {
+        if let Some(k) = r.creature.as_ref().filter(|k| !def.creatures.contains_key(*k)) {
+            anyhow::bail!("recipe {id}: unknown creature '{k}'");
+        }
+    }
+    for m in &def.start_creatures {
+        place(&m.place, "start creature")?;
+        if !def.creatures.contains_key(&m.kind) || !def.factions.contains_key(&m.faction) {
+            anyhow::bail!("world.json start creature: unknown kind '{}' or faction '{}'", m.kind, m.faction);
+        }
+    }
+    Ok(def)
 }

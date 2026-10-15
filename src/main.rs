@@ -134,14 +134,14 @@ fn main() -> anyhow::Result<()> {
                 anyhow::bail!("{} already has a world", world.display());
             }
             std::fs::create_dir_all(&world)?;
-            let def = content::load_world_def(&cli.content)?;
+            let def = content::load_world_def(&cli.content, &content)?;
             let w = state::World::from_def(&def, &content);
             w.save(&world)?;
             println!("Created {} at {}", w.name, world.display());
         }
         Cmd::Run { world, ticks, brain, day_model, night_model, parallel, tier, publish } => {
             let mut w = state::World::load(&world)?;
-            w.add_new_places(&content::load_world_def(&cli.content)?, &content);
+            w.add_new_places(&content::load_world_def(&cli.content, &content)?, &content);
             let site = if publish {
                 let site = site::Site::load()?;
                 let mut log = events::Log::default();
@@ -205,7 +205,7 @@ fn main() -> anyhow::Result<()> {
             let mut w2 = w.clone();
             let mut log = events::Log::default();
             let mut g = w2.region_requests.remove(i).group;
-            let home = w2.add_region(&spec, &content::load_world_def(&cli.content)?)?;
+            let home = w2.add_region(&spec, &content::load_world_def(&cli.content, &content)?)?;
             g["home"] = home.clone().into();
             let result = site::admit(&mut w2, &g, &mut log);
             if let Ok(site) = site::Site::load() {

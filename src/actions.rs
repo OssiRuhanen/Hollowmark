@@ -1377,7 +1377,7 @@ mod tests {
     fn world() -> (World, Content) {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
         let content = Content::load(&dir).unwrap();
-        let def = crate::content::load_world_def(&dir).unwrap();
+        let def = crate::content::load_world_def(&dir, &content).unwrap();
         (World::from_def(&def, &content), content)
     }
 
