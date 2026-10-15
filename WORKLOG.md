@@ -191,3 +191,15 @@ Night of 2026-10-14/15. Built from scratch following `docs/decisions.md`.
   stockpile (coins go to its treasury).
 - First fully logged bad reply: Petra broke character ("I don't have a
   world-action tool in this session"). Not truncation; the retry covered it.
+
+### Night model: Astra -> Sol (Ossi's request)
+- Same night prompt (Davin, 6.4k chars), 3 calls each: gpt-6-astra medium
+  46 s; gpt-6-sol medium 23 s; gpt-6-sol low 22 s; gpt-6-luna medium 9 s.
+  Sol's plans and goals are as concrete as Astra's (Luna's are thinner).
+  The night tick was the slowest tick (100+ s); default night model is now
+  gpt-6-sol with medium reasoning.
+- "Fast" (OpenAI priority tier) cannot be switched on through `hermes -z`:
+  the one-shot path builds its agent without a service tier and ignores the
+  user config we bypass. Hermes startup alone costs ~4 s per call
+  ("Reply with just: ok" took 4.0 s); a direct API client would remove that
+  but needs the Codex OAuth token outside Hermes - not done without asking.

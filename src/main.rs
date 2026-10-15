@@ -36,7 +36,7 @@ enum Cmd {
         brain: String,
         #[arg(long, default_value = "gpt-6-luna")]
         day_model: String,
-        #[arg(long, default_value = "gpt-6-astra")]
+        #[arg(long, default_value = "gpt-6-sol")]
         night_model: String,
         #[arg(long, default_value_t = 16)]
         parallel: usize,

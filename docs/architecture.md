@@ -82,7 +82,7 @@ a world branches minds too.
 ## Controllers
 
 `Brain` has three calls: `decide`, `reflect`, `say`. `Hermes` calls the
-Hermes CLI (`gpt-6-luna` by day, `gpt-6-astra` at night). `Scripted` makes
+Hermes CLI (`gpt-6-luna` by day, `gpt-6-sol` at night (medium reasoning; about twice as fast as Astra with similar plans)). `Scripted` makes
 the engine runnable without models. A remote player's agent would be another
 `Brain`.
 

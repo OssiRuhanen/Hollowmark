@@ -1,5 +1,5 @@
 //! Controllers: whoever decides for a character. The engine gives a view and
-//! a list of choices and gets back a choice. Hermes (Luna by day, Astra by
+//! a list of choices and gets back a choice. Hermes (Luna by day, Sol by
 //! night) for real play; a scripted brain for fast offline runs.
 
 use crate::actions::Choice;
