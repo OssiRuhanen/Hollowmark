@@ -63,3 +63,17 @@ Night of 2026-10-14/15. Built from scratch following `docs/decisions.md`.
   gathering, go home and build.
 - Session 5: the Grey Wardens (examples/group.json) joined w1 at the
   Crossroads; a fresh world w2 runs in parallel to test a clean start.
+
+### World w1, session 5 (Days 8-9, 48 ticks, Grey Wardens joined)
+- 187 decisions, 3% failed, 81% productive. Built: well, palisade, two forges
+  (Vel and Ashford). Ysolde (Vel) finished Ashford's well - cross-faction help.
+  Ysolde used "invent" twice (a herb-table lesson with Edda).
+- Newcomers settled in: Tobias gathers for an inn, Hesk sells salves.
+- Problem: Vel's skeletons emptied the valley (74 fish, Greenwood wood and
+  meat depleted). Minions now stop gathering when the stockpile holds 30.
+- Problem: two people started the same building in the same hour (w2: two
+  ossuaries, two ovens). A second build now joins the existing site.
+
+### World w2, session 1 (fresh, Days 1-2, 40 ticks)
+- 102 decisions, 4% failed, 81% productive, 64% world-changing. By Day 2:
+  palisade, oven and ossuary finished, a skeleton raised.
