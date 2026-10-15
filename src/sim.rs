@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 
 pub const SLEEP_HOUR: u64 = 22;
 pub const WAKE_HOUR: u64 = 6;
+/// Food a faction must have stored before newcomers settle in its housing.
+pub const NEWCOMER_FOOD: u32 = 10;
 
 pub struct Sim<'a> {
     pub world: World,
@@ -88,6 +90,7 @@ impl<'a> Sim<'a> {
                 c.asleep = false;
             }
             self.log.push(tick, "dawn", None, &[], format!("Dawn of day {}.", day_of(tick)));
+            self.newcomers();
         }
         if !is_night(tick) {
             self.decide_all()?;
@@ -164,6 +167,54 @@ impl<'a> Sim<'a> {
             for r in &mut p.resources {
                 r.def.stock = (r.def.stock + r.def.regen_per_day).min(r.def.max);
             }
+        }
+    }
+
+    /// Free housing and food in the stockpile draw one newcomer per faction per day.
+    fn newcomers(&mut self) {
+        let alive = self.world.characters.values().filter(|c| c.alive).count();
+        let mut arrived = vec![];
+        for (fid, f) in self.world.factions.clone() {
+            if alive + arrived.len() >= MAX_CHARACTERS {
+                break;
+            }
+            let housing: u32 = self.world.places[&f.home]
+                .buildings
+                .iter()
+                .filter(|b| b.faction.as_deref() == Some(&fid))
+                .map(|b| self.content.buildings.get(&b.kind).map_or(0, |d| d.housing))
+                .sum();
+            let food: u32 = f.stockpile.iter().filter(|(k, _)| self.content.items.get(*k).is_some_and(|d| d.kind == "food")).map(|(_, v)| v).sum();
+            if housing <= f.newcomers || food < NEWCOMER_FOOD {
+                continue;
+            }
+            let Some(host) = self.world.characters.values().find(|c| c.alive && c.faction == fid).cloned() else { continue };
+            let prompt = view::newcomer_prompt(&self.world, self.content, &fid);
+            let nc = self
+                .brain
+                .reflect(&host, view::NEWCOMER_SYSTEM, &prompt)
+                .ok()
+                .and_then(|v| serde_json::from_value::<NewCharacter>(v).ok())
+                .filter(|n| !n.name.trim().is_empty() && !n.persona.trim().is_empty());
+            let nc = nc.unwrap_or_else(|| NewCharacter {
+                name: format!("Settler {}", f.newcomers + 1),
+                persona: "A hard-working settler who came for a roof and a full table.".into(),
+                seed_goal: format!("Make a good life in {} and be useful to {}.", self.world.place_name(&f.home), f.name),
+                species: "human".into(),
+            });
+            let g = GroupDef { faction: fid.clone(), name: f.name.clone(), home: f.home.clone(), governance: f.governance.clone(), hostile: f.hostile.clone(), characters: vec![nc] };
+            if let Ok(ids) = self.world.add_group(&g) {
+                self.world.factions.get_mut(&fid).unwrap().newcomers += 1;
+                for id in &ids {
+                    let c = &self.world.characters[id];
+                    let text = format!("{} arrives at {} to settle with {}: {}", c.name, self.world.place_name(&f.home), f.name, c.persona);
+                    self.log.push_data(self.world.tick, "arrival", Some(&f.home), &[id], text, json!({"news_for": fid}));
+                }
+                arrived.extend(ids);
+            }
+        }
+        if !arrived.is_empty() {
+            self.reflect(&arrived, true);
         }
     }
 

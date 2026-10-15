@@ -92,6 +92,9 @@ pub struct Faction {
     pub treasury: u32,
     pub stockpile: Bag,
     pub goals: Vec<FactionGoal>,
+    /// Newcomers who have settled in the faction's housing so far.
+    #[serde(default)]
+    pub newcomers: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -307,6 +310,7 @@ impl World {
                         treasury: f.treasury,
                         stockpile: f.stockpile.clone(),
                         goals: f.goals.iter().map(|g| FactionGoal { text: g.clone(), by: "founders".into(), tick: 0 }).collect(),
+                        newcomers: 0,
                     },
                 )
             })
@@ -603,6 +607,7 @@ impl World {
                     treasury: 10,
                     stockpile: [("bread".to_string(), 3), ("water".to_string(), 3)].into_iter().collect(),
                     goals: vec![],
+                    newcomers: 0,
                 },
             );
         }

@@ -3,10 +3,12 @@
   "oven":       { "name": "bread oven", "cost": { "stone": 6, "wood": 2 }, "work": 6,  "station": "oven",    "note": "bake bread" },
   "forge":      { "name": "forge",      "cost": { "stone": 8, "wood": 4, "iron_ore": 2 }, "work": 8, "station": "forge", "note": "smelt iron, make tools and swords" },
   "mill":       { "name": "mill",       "cost": { "plank": 6, "stone": 4 }, "work": 10, "station": "mill",   "note": "fast flour" },
-  "house":      { "name": "house",      "cost": { "plank": 8, "stone": 4 }, "work": 12, "housing": 2,        "note": "room for 2 newcomers to settle" },
+  "house":      { "name": "house",      "cost": { "plank": 8, "stone": 4 }, "work": 12, "housing": 2,        "note": "room for 2 newcomers; they arrive at dawn when the stockpile holds 10+ food" },
   "storehouse": { "name": "storehouse", "cost": { "plank": 6, "stone": 2 }, "work": 6,  "storage": 200,      "note": "raises the faction stockpile limit" },
   "palisade":   { "name": "palisade",   "cost": { "wood": 12 }, "work": 10, "defense": 4,                    "note": "defends the settlement against raids" },
   "ossuary":    { "name": "ossuary",    "cost": { "stone": 10, "bones": 4 }, "work": 8, "station": "ossuary", "minion_capacity": 3, "note": "raise and house up to 3 skeletons" },
   "farm":       { "name": "wheat farm", "cost": { "plank": 4, "tools": 1 }, "work": 8, "resource": { "item": "wheat", "max": 30, "regen_per_day": 12, "hours_per_unit": 0.5, "skill": "farming" }, "note": "a field of wheat to harvest" },
+  "watchtower": { "name": "watchtower", "cost": { "stone": 12, "plank": 6 }, "work": 14, "defense": 3,                  "note": "sees raiders coming; adds to the settlement's defense" },
+  "inn":        { "name": "inn",        "cost": { "plank": 16, "stone": 10 }, "work": 20, "housing": 4, "note": "rooms for 4 newcomers; they arrive at dawn when the stockpile holds 10+ food" },
   "well":       { "name": "well",       "cost": { "stone": 6 }, "work": 6, "resource": { "item": "water", "max": 40, "regen_per_day": 30, "hours_per_unit": 0.25, "skill": "foraging" }, "note": "a reliable water source" }
 }

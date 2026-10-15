@@ -367,3 +367,20 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
 }
 
 pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a living fantasy world, reflecting at night and planning the next day. Be specific and practical, true to the character. The numbers you are shown (inventories, stockpiles, positions, buildings) are always accurate: never plan to count, verify, witness or reconcile them, and never treat them as disputed. Plan actions that change the world: gather, craft, build, trade, travel with purpose, fight. Write all text in English. Answer with JSON only.";
+
+pub const NEWCOMER_SYSTEM: &str = "You invent new inhabitants for a living fantasy world (D&D / Lord of the Rings tone). Make them distinct, with a concrete ambition that fits the place. Write all text in English. Answer with JSON only.";
+
+pub fn newcomer_prompt(world: &World, content: &Content, fid: &str) -> String {
+    let f = &world.factions[fid];
+    let p = &world.places[&f.home];
+    let members: Vec<String> = world.characters.values().filter(|c| c.alive && c.faction == fid).map(|c| format!("- {}: {}", c.name, c.persona)).collect();
+    let buildings: Vec<String> = p.buildings.iter().map(|b| content.buildings.get(&b.kind).map_or(b.kind.clone(), |d| d.name.clone())).collect();
+    let mut all = String::new();
+    for c in world.characters.values() {
+        let _ = write!(all, "{}, ", c.name);
+    }
+    format!(
+        "A newcomer arrives to settle at {} ({}) with {} ({} governance), drawn by free housing and food.\nBuildings there: {}.\nPeople already there:\n{}\nNames already used in the valley: {all}\n\nInvent ONE newcomer who would add something the settlement lacks.\nReply with JSON: {{\"name\": \"First Last\", \"persona\": \"one or two sentences: who they are and how they behave\", \"seed_goal\": \"one concrete ambition in this world\", \"species\": \"human\"}}",
+        p.name, p.description, f.name, f.governance, buildings.join(", "), members.join("\n")
+    )
+}
