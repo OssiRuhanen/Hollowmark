@@ -53,7 +53,7 @@ Files in a world directory:
 | --- | --- |
 | `state.json` | The authoritative world state |
 | `events.jsonl` | Append-only history (never read during play) |
-| `decisions.jsonl` | Every prompt and reply, for tuning |
+| `decisions-N.jsonl` | Every prompt and reply of session N, for tuning |
 | `sessions.jsonl` | Session start ticks |
 | `reports/` | Health reports |
 

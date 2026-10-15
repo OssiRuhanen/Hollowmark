@@ -595,7 +595,7 @@ impl<'a> Sim<'a> {
         if self.trace.is_empty() {
             return Ok(());
         }
-        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(self.dir.join("decisions.jsonl"))?;
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(self.dir.join(format!("decisions-{}.jsonl", self.world.session)))?;
         for t in self.trace.drain(..) {
             serde_json::to_writer(&mut f, &t)?;
             f.write_all(b"\n")?;

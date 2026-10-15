@@ -48,7 +48,12 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let in_range = |t: u64| t > start && t <= end;
 
     let events: Vec<Event> = read_jsonl(&dir.join("events.jsonl")).into_iter().filter_map(|v| serde_json::from_value(v).ok()).filter(|e: &Event| in_range(e.tick)).collect();
-    let decisions: Vec<Value> = read_jsonl(&dir.join("decisions.jsonl")).into_iter().filter(|d| d.get("who").is_some() && in_range(d["tick"].as_u64().unwrap_or(0))).collect();
+    // One file a session; worlds older than that keep everything in decisions.jsonl.
+    let own = dir.join(format!("decisions-{session}.jsonl"));
+    let (decisions, nights): (Vec<Value>, Vec<Value>) = read_jsonl(&if own.exists() { own } else { dir.join("decisions.jsonl") })
+        .into_iter()
+        .filter(|d| (d.get("who").is_some() || d["night"].is_string()) && in_range(d["tick"].as_u64().unwrap_or(0)))
+        .partition(|d| d.get("who").is_some());
 
     let mut by_kind: BTreeMap<String, u32> = BTreeMap::new();
     for e in &events {
@@ -95,6 +100,28 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     if !prompt_sizes.is_empty() {
         prompt_sizes.sort();
         let _ = writeln!(s, "- Prompt size: median {} chars, max {}.", prompt_sizes[prompt_sizes.len() / 2], prompt_sizes.last().unwrap());
+    }
+    // What actually came out of the work, not what was started.
+    let done = |k: &str| by_kind.get(k).copied().unwrap_or(0);
+    let _ = writeln!(s, "- Finished: {} gathers, {} crafts, {} buildings, {} trades, {} debts repaid, {} raids.", done("gathered"), done("crafted"), done("built"), done("trade"), done("debt_paid"), done("raid"));
+    // A building planned night after night and never finished (crafts recur by nature).
+    let mut carried: BTreeMap<(String, String), u32> = BTreeMap::new();
+    for n in &nights {
+        let who = n["night"].as_str().unwrap_or("?");
+        let mut seen = std::collections::BTreeSet::new();
+        for t in n["reply"]["goals"].as_array().into_iter().flatten().flat_map(|g| g["targets"].as_array().into_iter().flatten()) {
+            if let Some(x) = t["build"].as_str() {
+                seen.insert(x.to_string());
+            }
+        }
+        for t in seen {
+            *carried.entry((who.to_string(), t)).or_default() += 1;
+        }
+    }
+    let built_by = |who: &str, what: &str| events.iter().any(|e| e.kind == "built" && e.actors.iter().any(|a| a == who) && e.data["building"].as_str() == Some(what));
+    let stuck_goals: Vec<String> = carried.iter().filter(|((who, t), n)| **n >= 2 && !built_by(who, t)).map(|((who, t), n)| format!("{} {t} ({n} nights)", world.char_name(who))).collect();
+    if !stuck_goals.is_empty() {
+        let _ = writeln!(s, "- Buildings planned night after night, never finished: {}", stuck_goals.join("; "));
     }
     let _ = writeln!(s, "- By verb: {}", by_verb.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", "));
     let _ = writeln!(s, "- Travel bounces (A->B->A): {bounces}");
@@ -163,7 +190,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
 
     let summary = json!({
         "session": session, "decisions": total, "failed": failed, "productive": productive, "world_changing": world_changing,
-        "by_verb": by_verb, "events": by_kind, "bounces": bounces, "rust_lines": src, "viewer_lines": viewer,
+        "by_verb": by_verb, "events": by_kind, "stuck_goals": stuck_goals.len(), "bounces": bounces, "rust_lines": src, "viewer_lines": viewer,
     });
     std::fs::create_dir_all(dir.join("reports"))?;
     std::fs::write(dir.join(format!("reports/session-{session}.md")), &s)?;

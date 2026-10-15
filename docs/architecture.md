@@ -75,7 +75,8 @@ validation.
   tick.
 - `events.jsonl` is history: appended each tick, never read during play.
   The viewer and the health report read it.
-- `decisions.jsonl` keeps every prompt and reply for tuning.
+- `decisions-N.jsonl` keeps every prompt and reply of session N for tuning;
+  old sessions' files can be deleted or compressed.
 - When the format changes, add serde defaults or a one-off migration of
   `state.json`. Old events are never rewritten.
 
