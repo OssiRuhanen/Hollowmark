@@ -306,6 +306,42 @@ pub fn secret_line(c: &Character) -> String {
     if c.secret.is_empty() { String::new() } else { format!("Your secret (nobody knows it; you want it more than your public goals): {} Act on it with real deeds (stealing, lying, sabotage, dealing in the dark) when the chance comes, and keep it hidden.\n", c.secret) }
 }
 
+/// What the character keeps doing today, said plainly: a model that does not
+/// notice it is repeating itself loops (asking a stockpile for wood it lacks,
+/// walking back and forth). The label up to its parenthesis plus the args
+/// names the attempt; numbers in parentheses change hour to hour.
+fn repeats(world: &World, c: &Character) -> String {
+    let day_start = world.tick - hour_of(world.tick);
+    let mut seen: Vec<(String, u32, u32, Option<String>)> = vec![];
+    for t in c.thoughts.iter().filter(|t| t.tick >= day_start) {
+        let key = match t.action.find(" (") {
+            Some(i) => format!("{}{}", &t.action[..i], t.action.rfind(')').map_or("", |j| &t.action[j + 1..])),
+            None => t.action.clone(),
+        };
+        let key = clip(key.trim(), 120);
+        match seen.iter_mut().find(|x| x.0 == key) {
+            Some(x) => {
+                x.1 += 1;
+                if t.failed.is_some() {
+                    x.2 += 1;
+                    x.3 = t.failed.clone();
+                }
+            }
+            None => seen.push((key, 1, t.failed.is_some() as u32, t.failed.clone())),
+        }
+    }
+    let work = ["gather", "craft", "work", "start building", "upgrade", "deposit"];
+    let mut s = String::new();
+    for (key, n, failed, why) in seen {
+        if failed >= 2 {
+            let _ = writeln!(s, "YOU KEEP FAILING: \"{key}\" failed {failed} times today ({}). It will not work this way; do something else.", why.unwrap_or_default());
+        } else if n >= 3 && !work.iter().any(|w| key.starts_with(w)) {
+            let _ = writeln!(s, "You have done \"{key}\" {n} times today; once more will not change anything.");
+        }
+    }
+    s
+}
+
 pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Choice]) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "{}. You are {} [{}].", clock(world.tick), c.name, c.id);
@@ -320,13 +356,6 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         let _ = writeln!(s, "- {}", g.text);
     }
     s.push_str(&secret_line(c));
-    if !c.mind.plan.is_empty() {
-        let _ = writeln!(s, "Your plan for today (written last night): {}", clip(&c.mind.plan, 400));
-    }
-    let hints = goal_hints(world, content, c);
-    if !hints.is_empty() {
-        let _ = writeln!(s, "What your goals still need:\n{hints}");
-    }
     let _ = writeln!(s, "\n== HERE ==\n{}", place_block(world, content, c));
     let social = social_block(world, content, c);
     if !social.is_empty() {
@@ -356,9 +385,20 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
             let _ = writeln!(s, "{}", clip(line, 160));
         }
     }
-    if let Some(f) = &c.last_failure {
-        let _ = writeln!(s, "\nYOUR LAST ATTEMPT FAILED: {f}");
+    // What decides the next step sits right above the options: models weigh
+    // the end of a prompt most.
+    let _ = writeln!(s, "\n== NOW ==");
+    if !c.mind.plan.is_empty() {
+        let _ = writeln!(s, "Your plan for today (written last night): {}", clip(&c.mind.plan, 400));
     }
+    let hints = goal_hints(world, content, c);
+    if !hints.is_empty() {
+        let _ = writeln!(s, "What your goals still need:\n{hints}");
+    }
+    if let Some(f) = &c.last_failure {
+        let _ = writeln!(s, "YOUR LAST ATTEMPT FAILED: {f}");
+    }
+    s.push_str(&repeats(world, c));
     let _ = writeln!(s, "\n== WHAT YOU CAN DO NOW ==");
     for (i, ch) in choices.iter().enumerate() {
         let args = if ch.args.is_empty() { String::new() } else { format!(" [args: {}]", ch.args) };
