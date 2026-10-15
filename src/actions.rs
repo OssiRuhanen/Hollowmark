@@ -837,8 +837,8 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
                 *items.entry(COINS.into()).or_default() += coins;
             }
             // A faction's id or name means its stockpile, even when it is also a word of someone's name ("vel").
-            let n = norm(&to);
-            let to = if world.factions.iter().any(|(k, f)| *k == n || norm(&f.name) == n) { n } else { find_char(world, &to) };
+            let f = find_faction(world, &to);
+            let to = if world.factions.contains_key(&f) { f } else { find_char(world, &to) };
             Action::Give { to, items: norm_bag(content, &items), coins: 0 }
         }
         Action::Offer { to, give, want, pay_later_hours } => Action::Offer { to: find_char(world, &to), give: norm_bag(content, &give), want: norm_bag(content, &want), pay_later_hours },
@@ -1046,9 +1046,13 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Give { to, items, .. } => {
             bag_parse_check(content, &items)?;
-            // Giving to a settlement (any faction, at its home) fills its stockpile.
-            let fid = world.factions.iter().find(|(k, f)| (**k == to || norm(&f.name) == to) && f.home == here).map(|(k, _)| k.clone());
-            if let Some(fid) = fid {
+            // Giving to a settlement (any faction, at its home) fills its stockpile. In session 36
+            // gifts to "grey_wardens" away from the Crossroads were told no such people lived.
+            if let Some(f) = world.factions.get(&to).filter(|f| f.home != here) {
+                return Err(format!("the {} stockpile is at {}; give it there, or to someone here", f.name, world.place_name(&f.home)));
+            }
+            if world.factions.contains_key(&to) {
+                let fid = to.clone();
                 stock_room(world, content, &fid, &items)?;
                 if !char_take(world.characters.get_mut(cid).unwrap(), &items) {
                     return Err(format!("you don't have {}", bag_text_coins(content, &items)));
