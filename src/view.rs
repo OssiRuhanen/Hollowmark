@@ -182,7 +182,8 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     if !minions.is_empty() {
         let _ = writeln!(s, "Creatures here: {}.", minions.join(", "));
     }
-    for n in p.notices.iter().rev().take(4) {
+    // Old notices fade from the board after three days (they stay in the archive).
+    for n in p.notices.iter().rev().filter(|n| world.tick < n.tick + 72).take(4) {
         let _ = writeln!(s, "Notice by {} ({}): \"{}\"", world.char_name(&n.by), clock(n.tick), n.text);
     }
     s
