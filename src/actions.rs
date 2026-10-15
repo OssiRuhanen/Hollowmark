@@ -264,8 +264,54 @@ fn skill_mult(c: &Character, skill: &str) -> f32 {
     1.0 + 0.2 * skill_level(c, skill) as f32
 }
 
-fn tool_mult(c: &Character) -> f32 {
-    if c.inventory.get("tools").copied().unwrap_or(0) > 0 { 1.5 } else { 1.0 }
+/// The best tool held for a skill.
+fn tool<'a>(c: &Character, content: &'a Content, skill: &str) -> Option<(&'a str, f32)> {
+    c.inventory
+        .iter()
+        .filter(|(_, n)| **n > 0)
+        .filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
+        .filter(|(_, i)| i.work > 0.0 && (i.skills.is_empty() || i.skills.iter().any(|s| s == skill)))
+        .map(|(id, i)| (id.as_str(), i.work))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+fn tool_mult(c: &Character, content: &Content, skill: &str) -> f32 {
+    tool(c, content, skill).map_or(1.0, |t| t.1)
+}
+
+/// The best weapon and the best armor held.
+fn gear<'a>(c: &Character, content: &'a Content) -> Vec<(&'a str, i32)> {
+    ["weapon", "armor"]
+        .iter()
+        .filter_map(|kind| {
+            c.inventory
+                .iter()
+                .filter(|(_, n)| **n > 0)
+                .filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
+                .filter(|(_, i)| i.kind == *kind && i.power > 0)
+                .map(|(id, i)| (id.as_str(), i.power))
+                .max_by_key(|g| g.1)
+        })
+        .collect()
+}
+
+/// Tools and gear wear out: a job may break the tool used for `skill`, a
+/// fight (no skill) the weapon or armor. Smiths and leatherworkers stay busy.
+pub fn wear(world: &mut World, content: &Content, cid: &str, skill: Option<&str>, log: &mut Log) {
+    let c = &world.characters[cid];
+    let used: Vec<&str> = match skill {
+        Some(s) => tool(c, content, s).map(|t| t.0).into_iter().collect(),
+        None => gear(c, content).into_iter().map(|g| g.0).collect(),
+    };
+    let mut rng = rand::thread_rng();
+    for id in used {
+        if rng.gen_bool(content.items[id].wear.clamp(0.0, 1.0) as f64) {
+            let c = world.characters.get_mut(cid).unwrap();
+            bag_take(&mut c.inventory, id, 1);
+            let place = c.place.clone();
+            log.push(world.tick, "broke", Some(&place), &[cid], format!("{}'s {} breaks.", world.char_name(cid), content.item_name(id)));
+        }
+    }
 }
 
 pub fn practice(c: &mut Character, skill: &str, hours: f32) {
@@ -273,8 +319,8 @@ pub fn practice(c: &mut Character, skill: &str, hours: f32) {
 }
 
 /// Expected units from gathering `hours` at a resource.
-pub fn gather_yield(c: &Character, r: &Resource, hours: u32) -> u32 {
-    let rate = skill_mult(c, &r.def.skill) * tool_mult(c) / r.def.hours_per_unit;
+pub fn gather_yield(c: &Character, content: &Content, r: &Resource, hours: u32) -> u32 {
+    let rate = skill_mult(c, &r.def.skill) * tool_mult(c, content, &r.def.skill) / r.def.hours_per_unit;
     ((rate * hours as f32).floor() as u32).min(r.def.stock.floor() as u32)
 }
 
@@ -517,7 +563,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             continue;
         }
         listed.push(&r.def.item);
-        let y = gather_yield(c, r, 2);
+        let y = gather_yield(c, content, r, 2);
         if y > 0 {
             // Wells and farms carry no source text; name the building instead.
             let from = match r.building.and_then(|id| place.buildings.iter().find(|b| b.id == id)) {
@@ -550,7 +596,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         out.push(Choice {
             label: format!(
                 "craft {rid}: {} -> {} ({hours}h each; up to {} times)",
-                content.bag_text(&r.inputs), out_text, max.min(5)
+                content.bag_text(&r.inputs), out_text + &r.outputs.keys().map(|k| content.item_use(k)).collect::<String>(), max.min(5)
             ),
             template: json!({"verb":"craft","recipe":rid,"times":1}),
             args: "times",
@@ -697,7 +743,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         }
     }
     let band = crate::creatures::band(world, &c.faction, &c.place);
-    let ours = crate::creatures::band_strength(world, &band);
+    let ours = crate::creatures::band_strength(world, content, &band);
     let company = match band.len() {
         0 | 1 => "alone".to_string(),
         n => format!("with {} of yours here", n - 1),
@@ -931,7 +977,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 .ok_or(format!("there is no {item} to gather here"))?;
             let r = &mut place.resources[i];
             let at = r.building;
-            let got = gather_yield(&c, r, hours);
+            let got = gather_yield(&c, content, r, hours);
             if got == 0 {
                 return Err(format!("{hours}h is too little time to gather any {item} at your skill; try more hours"));
             }
@@ -940,6 +986,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let mut pending = Bag::new();
             bag_add(&mut pending, &item, got);
             practice(world.characters.get_mut(cid).unwrap(), &skill, hours as f32);
+            wear(world, content, cid, Some(&skill), log);
             start(world, cid, Action::Gather { item: item.clone(), hours, at }, format!("gathering {}", content.item_name(&item)), hours as u64, why, pending);
         }
         Action::Craft { recipe, times } => {
@@ -967,9 +1014,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 bag_add(&mut pending, k, v * times);
             }
             // An upgraded station works faster: a level 2 oven bakes twice as fast.
-            let speed = skill_mult(&c, &r.skill) * r.station.as_ref().map_or(1, |st| world.station_level(&here, st, content)) as f32;
+            let speed = skill_mult(&c, &r.skill) * tool_mult(&c, content, &r.skill) * r.station.as_ref().map_or(1, |st| world.station_level(&here, st, content)) as f32;
             let hours = ((r.hours * times) as f32 / speed).ceil() as u64;
             practice(world.characters.get_mut(cid).unwrap(), &r.skill, hours as f32);
+            wear(world, content, cid, Some(&r.skill), log);
             start(world, cid, Action::Craft { recipe: recipe.clone(), times }, format!("crafting {recipe} x{times}"), hours, why, pending);
             // What was paid is kept with the work, so a recipe changed meanwhile cannot change it.
             world.characters.get_mut(cid).unwrap().activity.as_mut().unwrap().spent = need;
@@ -1483,11 +1531,8 @@ fn settle_debts(world: &mut World, content: &Content, from: &str, to: &str, item
     let _ = content;
 }
 
-pub fn strength(c: &Character) -> i32 {
-    5 + 2 * skill_level(c, "combat") as i32
-        + if c.inventory.get("sword").copied().unwrap_or(0) > 0 { 6 } else { 0 }
-        + if c.inventory.get("leather_armor").copied().unwrap_or(0) > 0 { 3 } else { 0 }
-        + (c.health / 25.0) as i32
+pub fn strength(c: &Character, content: &Content) -> i32 {
+    5 + 2 * skill_level(c, "combat") as i32 + gear(c, content).iter().map(|g| g.1).sum::<i32>() + (c.health / 25.0) as i32
 }
 
 fn attack(world: &mut World, content: &Content, cid: &str, target: &str, log: &mut Log) -> Result<(), String> {
@@ -1495,7 +1540,7 @@ fn attack(world: &mut World, content: &Content, cid: &str, target: &str, log: &m
     let mut rng = rand::thread_rng();
     let me = world.characters[cid].clone();
     let here = me.place.clone();
-    let mine = strength(&me) + rng.gen_range(1..=20);
+    let mine = strength(&me, content) + rng.gen_range(1..=20);
     if let Some(mid) = target.strip_prefix("creature:") {
         let mid: u64 = mid.parse().map_err(|_| "bad creature id")?;
         let m = world.creatures.iter().find(|m| m.id == mid && m.place == here).cloned().ok_or("that creature is not here")?;
@@ -1523,7 +1568,7 @@ fn attack(world: &mut World, content: &Content, cid: &str, target: &str, log: &m
         return Err(not_here(world, target));
     }
     let them = world.characters[target].clone();
-    let theirs = strength(&them) + rng.gen_range(1..=20);
+    let theirs = strength(&them, content) + rng.gen_range(1..=20);
     let hostile = world.is_hostile(&me.faction, &them.faction);
     if !hostile {
         world.characters.get_mut(cid).unwrap().reputation -= 5;
@@ -1543,6 +1588,8 @@ fn attack(world: &mut World, content: &Content, cid: &str, target: &str, log: &m
     hurt(world, content, loser, dmg, &world.char_name(winner), log);
     practice(world.characters.get_mut(cid).unwrap(), "combat", 1.0);
     practice(world.characters.get_mut(target).unwrap(), "combat", 1.0);
+    wear(world, content, cid, None, log);
+    wear(world, content, target, None, log);
     if let Some(t) = world.characters.get_mut(target) {
         if t.alive {
             t.mind.relations.entry(cid.to_string()).or_default().trust -= 3;
@@ -1680,7 +1727,7 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
         .map(|m| m.id)
         .collect();
     let kind_str = |w: &World, m: &Creature| w.creature_kinds.get(&m.kind).map_or(3, |k| k.strength);
-    let atk: i32 = strength(&me)
+    let atk: i32 = strength(&me, content)
         + my_minions.iter().map(|id| kind_str(world, world.creatures.iter().find(|m| m.id == *id).unwrap())).sum::<i32>()
         + rng.gen_range(1..=20);
     let defenders: Vec<String> = world
@@ -1695,7 +1742,7 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
         .filter(|m| m.place == here && m.faction.as_deref() == Some(&fid))
         .map(|m| kind_str(world, m))
         .sum();
-    let def: i32 = defenders.iter().map(|d| strength(&world.characters[d])).sum::<i32>() + guards + world.defense_at(&here, content) * 3 + rng.gen_range(1..=20);
+    let def: i32 = defenders.iter().map(|d| strength(&world.characters[d], content)).sum::<i32>() + guards + world.defense_at(&here, content) * 3 + rng.gen_range(1..=20);
     let fname = world.factions[&fid].name.clone();
     if atk > def {
         let carry = 8 + my_minions.len() as u32 * 6;

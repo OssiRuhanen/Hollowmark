@@ -22,6 +22,17 @@ pub struct ItemDef {
     pub harm: i32,
     #[serde(default)]
     pub value: u32,
+    /// Strength a weapon or an armor adds; the best of each kind counts.
+    #[serde(default)]
+    pub power: i32,
+    /// Work speed a tool gives at its skills (all skills when none are named).
+    #[serde(default)]
+    pub work: f32,
+    #[serde(default)]
+    pub skills: Vec<String>,
+    /// Chance that a use (a job for a tool, a fight for gear) breaks it.
+    #[serde(default)]
+    pub wear: f32,
     /// Share of a stack that rots each day (food).
     #[serde(default)]
     pub spoils: f32,
@@ -280,6 +291,19 @@ impl Content {
 
     pub fn item_name(&self, id: &str) -> String {
         self.items.get(id).map(|i| i.name.clone()).unwrap_or_else(|| id.to_string())
+    }
+
+    /// What a tool, weapon or armor does, for craft options: " (woodcutting x2)".
+    pub fn item_use(&self, id: &str) -> String {
+        let Some(i) = self.items.get(id) else { return String::new() };
+        if i.work > 0.0 {
+            let at = if i.skills.is_empty() { "all work".to_string() } else { i.skills.join("/") };
+            format!(" ({at} x{})", i.work)
+        } else if i.power > 0 {
+            format!(" (+{} strength)", i.power)
+        } else {
+            String::new()
+        }
     }
 
     pub fn bag_text(&self, bag: &Bag) -> String {

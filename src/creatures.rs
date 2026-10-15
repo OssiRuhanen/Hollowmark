@@ -41,8 +41,8 @@ pub fn band(world: &World, faction: &str, place: &str) -> Vec<String> {
     world.characters.values().filter(|c| c.alive && c.place == place && c.faction == faction && !actions::travelling(c)).map(|c| c.id.clone()).collect()
 }
 
-pub fn band_strength(world: &World, band: &[String]) -> i32 {
-    band.iter().map(|b| actions::strength(&world.characters[b])).sum()
+pub fn band_strength(world: &World, content: &Content, band: &[String]) -> i32 {
+    band.iter().map(|b| actions::strength(&world.characters[b], content)).sum()
 }
 
 /// How a fight looks before it starts, in words a model weighs well.
@@ -70,10 +70,11 @@ pub fn fight_wild(world: &mut World, content: &Content, mid: u64, cid: &str, amb
     let def = &content.wild[&m.kind];
     let me = world.characters[cid].name.clone();
     let band = band(world, &world.characters[cid].faction, &m.place);
-    let ours = band_strength(world, &band) + rng.gen_range(1..=20);
+    let ours = band_strength(world, content, &band) + rng.gen_range(1..=20);
     let theirs = def.strength + rng.gen_range(1..=20);
     for b in &band {
         actions::practice(world.characters.get_mut(b).unwrap(), "combat", def.strength as f32 / 4.0);
+        actions::wear(world, content, b, None, log);
     }
     let others: Vec<String> = band.iter().filter(|b| *b != cid).map(|b| world.char_name(b)).collect();
     let with = if others.is_empty() { String::new() } else { format!(" (with {})", others.join(", ")) };
@@ -115,7 +116,7 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
     }
     let kin = |x: &Creature| world.creature_kinds.get(&x.kind).map_or(3, |k| k.strength);
     let defenders = band(world, fid, place);
-    let def = band_strength(world, &defenders)
+    let def = band_strength(world, content, &defenders)
         + world.creatures.iter().filter(|x| x.place == place && x.heading.is_none() && x.faction.as_deref() == Some(fid)).map(kin).sum::<i32>()
         + world.defense_at(place, content) * 3
         + rng.gen_range(1..=20);
@@ -139,6 +140,7 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
         }
         for b in &defenders {
             actions::practice(world.characters.get_mut(b).unwrap(), "combat", 2.0);
+            actions::wear(world, content, b, None, log);
         }
         format!("Raiders ({names}) fall on {} and are slain, leaving {} for the settlement's stores.", world.place_name(place), actions::bag_text_coins(content, &loot))
     } else {
@@ -313,7 +315,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                             .characters
                             .values()
                             .filter(|c| c.alive && c.place == place && c.faction == fid && !actions::travelling(c))
-                            .map(actions::strength)
+                            .map(|c| actions::strength(c, content))
                             .sum::<i32>()
                             + world.creatures.iter().filter(|x| x.place == place && x.heading.is_none() && x.faction.as_deref() == Some(&fid)).map(kin).sum::<i32>()
                             + world.defense_at(&place, content) * 3;
