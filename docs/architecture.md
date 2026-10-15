@@ -99,6 +99,12 @@ Skeletons and similar minions have no model. Characters with authority give
 standing orders (gather, guard, raid, idle). Ossuaries limit how many a
 faction can raise.
 
+Wild creatures (`content/creatures.json`) breed at dawn outside the
+settlements, by place kind: shy game to hunt and dangerous beasts that fall on
+people nearby and now and then on a settlement. A faction's people at the
+place fight together and learn combat; a beast never takes anyone below 10
+health, so fleeing always works.
+
 ## Players
 
 Friends join through the public site with an invite code: a group of 1-3

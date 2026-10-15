@@ -2,9 +2,10 @@
 //! standing orders given by characters.
 
 use crate::actions;
-use crate::content::Content;
+use crate::content::{Bag, Content};
 use crate::events::Log;
 use crate::state::*;
+use rand::seq::SliceRandom;
 use rand::Rng;
 
 /// Stockpile amount at which gathering minions stop.
@@ -15,6 +16,155 @@ fn travel(world: &World, m: &mut Creature, to: &str) {
         m.busy_until = world.tick + h.max(1);
         m.heading = Some(to.to_string());
     }
+}
+
+/// A wild beast leaves a character this much health: people can always flee.
+const WILD_FLOOR: f32 = 10.0;
+/// At most this many wild creatures live at a place.
+const WILD_PER_PLACE: usize = 3;
+/// Chance an hour that a dangerous creature falls on someone at its place.
+const AMBUSH: f64 = 0.08;
+/// Chance a day that a pack sets off for the nearest settlement.
+const PACK_RAID: f64 = 0.25;
+
+/// The characters of a faction at a place and not on the road: they fight
+/// a beast together.
+pub fn band(world: &World, faction: &str, place: &str) -> Vec<String> {
+    world.characters.values().filter(|c| c.alive && c.place == place && c.faction == faction && !actions::travelling(c)).map(|c| c.id.clone()).collect()
+}
+
+pub fn band_strength(world: &World, band: &[String]) -> i32 {
+    band.iter().map(|b| actions::strength(&world.characters[b])).sum()
+}
+
+/// How a fight looks before it starts, in words a model weighs well.
+pub fn odds(ours: i32, theirs: i32) -> &'static str {
+    match ours - theirs {
+        d if d >= 6 => "likely win",
+        d if d >= -5 => "even fight",
+        _ => "risky",
+    }
+}
+
+fn maul(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str, log: &mut Log) {
+    let dmg = dmg.min((world.characters[cid].health - WILD_FLOOR).max(0.0));
+    if dmg > 0.0 {
+        actions::hurt(world, content, cid, dmg, by, log);
+    }
+}
+
+/// `cid` and their band fight wild creature `mid`, hunting it or set upon by it.
+pub fn fight_wild(world: &mut World, content: &Content, mid: u64, cid: &str, ambush: bool, log: &mut Log) {
+    let mut rng = rand::thread_rng();
+    let Some(m) = world.creatures.iter().find(|m| m.id == mid).cloned() else { return };
+    let def = &content.wild[&m.kind];
+    let me = world.characters[cid].name.clone();
+    let band = band(world, &world.characters[cid].faction, &m.place);
+    let ours = band_strength(world, &band) + rng.gen_range(1..=20);
+    let theirs = def.strength + rng.gen_range(1..=20);
+    for b in &band {
+        actions::practice(world.characters.get_mut(b).unwrap(), "combat", def.strength as f32 / 4.0);
+    }
+    let others: Vec<String> = band.iter().filter(|b| *b != cid).map(|b| world.char_name(b)).collect();
+    let with = if others.is_empty() { String::new() } else { format!(" (with {})", others.join(", ")) };
+    let here = world.place_name(&m.place);
+    let actors: Vec<&str> = band.iter().map(|b| b.as_str()).collect();
+    let text = if ours >= theirs {
+        world.creatures.retain(|x| x.id != mid);
+        actions::char_give(world.characters.get_mut(cid).unwrap(), &def.loot);
+        let loot = content.bag_text(&def.loot.iter().map(|(k, v)| (if k == COINS { "coins".into() } else { k.clone() }, *v)).collect());
+        if ambush {
+            format!("A {} falls on {me}{with} at {here} and dies for it. {me} takes {loot}.", def.name)
+        } else {
+            format!("{me}{with} kills a {} at {here} and takes {loot}.", def.name)
+        }
+    } else if def.aggressive || def.strength >= 8 {
+        maul(world, content, cid, def.strength as f32 + 4.0, &format!("a {}", def.name), log);
+        format!("A {} wounds {me}{with} at {here}.", def.name)
+    } else {
+        format!("{me}{with} hunts a {} at {here}, but it gets away.", def.name)
+    };
+    log.push(world.tick, "combat", Some(&m.place), &actors, text);
+}
+
+/// Dangerous beasts at a settlement fight its people, walls and minions.
+fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, log: &mut Log) {
+    let (tick, mut rng) = (world.tick, rand::thread_rng());
+    let pack: Vec<Creature> = world
+        .creatures
+        .iter()
+        .filter(|x| x.faction.is_none() && x.busy_until <= tick && (x.heading.as_deref() == Some(place) || (x.place == place && x.heading.is_none())))
+        .filter(|x| content.wild.get(&x.kind).is_some_and(|d| d.aggressive))
+        .cloned()
+        .collect();
+    world.creatures.retain(|x| !pack.iter().any(|p| p.id == x.id));
+    let kin = |x: &Creature| world.creature_kinds.get(&x.kind).map_or(3, |k| k.strength);
+    let defenders = band(world, fid, place);
+    let def = band_strength(world, &defenders)
+        + world.creatures.iter().filter(|x| x.place == place && x.heading.is_none() && x.faction.as_deref() == Some(fid)).map(kin).sum::<i32>()
+        + world.defense_at(place, content) * 3
+        + rng.gen_range(1..=20);
+    let atk = pack.iter().map(|x| content.wild[&x.kind].strength).sum::<i32>() + rng.gen_range(1..=20);
+    let names = pack.iter().map(|x| content.wild[&x.kind].name.clone()).collect::<Vec<_>>().join(", ");
+    let fname = world.factions[fid].name.clone();
+    let actors: Vec<&str> = defenders.iter().map(|b| b.as_str()).collect();
+    let text = if def >= atk {
+        for x in &pack {
+            for (k, v) in &content.wild[&x.kind].loot {
+                bag_add(&mut world.places.get_mut(place).unwrap().ground, k, *v);
+            }
+        }
+        for b in &defenders {
+            actions::practice(world.characters.get_mut(b).unwrap(), "combat", 2.0);
+        }
+        format!("Beasts from the wilds ({names}) fall on {} and are slain; what they leave lies on the ground there.", world.place_name(place))
+    } else {
+        let f = &world.factions[fid];
+        let food: Bag = f.stockpile.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.kind.contains("food"))).map(|(k, v)| (k.clone(), *v)).collect();
+        let lost = actions::steal(world, fid, &food, 4 * pack.len() as u32);
+        if let Some(v) = defenders.choose(&mut rng) {
+            maul(world, content, v, 15.0, "beasts from the wilds", log);
+        }
+        format!("Beasts from the wilds ({names}) break into {}, carry off {} and slink back to the wilds.", world.place_name(place), content.bag_text(&lost))
+    };
+    log.push_data(tick, "combat", Some(place), &actors, format!("{text} ({fname})"), serde_json::json!({"news_for": fid}));
+}
+
+/// Dawn in the wilds: beasts breed where there are few, and now and then a
+/// pack sets off for the nearest settlement.
+pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
+    let mut rng = rand::thread_rng();
+    let homes: Vec<(String, String)> = world.factions.iter().map(|(k, f)| (f.home.clone(), k.clone())).collect();
+    let wilds: Vec<String> = world.places.iter().filter(|(id, p)| !p.hidden && !homes.iter().any(|(h, _)| h == *id)).map(|(id, _)| id.clone()).collect();
+    for pid in &wilds {
+        if world.creatures.iter().filter(|m| m.faction.is_none() && &m.place == pid).count() >= WILD_PER_PLACE {
+            continue;
+        }
+        // One dangerous creature a place at most, so gathering is not a brawl.
+        let fierce = world.creatures.iter().any(|m| m.faction.is_none() && &m.place == pid && content.wild.get(&m.kind).is_some_and(|d| d.aggressive));
+        let kind = &world.places[pid].kind;
+        let kinds: Vec<&String> = content.wild.iter().filter(|(_, d)| d.haunts.contains(kind) && !(fierce && d.aggressive)).map(|(k, _)| k).collect();
+        if let Some(k) = kinds.choose(&mut rng) {
+            let id = world.new_id();
+            world.creatures.push(Creature { id, kind: (*k).clone(), faction: None, place: pid.clone(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None });
+        }
+    }
+    if !rng.gen_bool(PACK_RAID) {
+        return;
+    }
+    let dangerous = |m: &Creature| m.faction.is_none() && m.heading.is_none() && content.wild.get(&m.kind).is_some_and(|d| d.aggressive);
+    let lairs: Vec<(String, String, String, u64)> = wilds
+        .iter()
+        .filter(|p| world.creatures.iter().any(|m| dangerous(m) && &m.place == *p))
+        .filter_map(|p| homes.iter().filter_map(|(h, f)| world.route(p, h).map(|(t, _)| (p.clone(), h.clone(), f.clone(), t))).filter(|x| x.3 <= 8).min_by_key(|x| x.3))
+        .collect();
+    let Some((lair, home, fid, hours)) = lairs.choose(&mut rng).cloned() else { return };
+    let tick = world.tick;
+    for m in world.creatures.iter_mut().filter(|m| dangerous(m) && m.place == lair) {
+        m.busy_until = tick + hours.max(1);
+        m.heading = Some(home.clone());
+    }
+    log.push_data(tick, "beasts", Some(&lair), &[], format!("Beasts leave {} and head for {}: they will be there in about {hours} hours.", world.place_name(&lair), world.place_name(&home)), serde_json::json!({"news_for": fid}));
 }
 
 pub fn step(world: &mut World, content: &Content, log: &mut Log) {
@@ -29,6 +179,24 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
         }
         if let Some(h) = m.heading.take() {
             m.place = h;
+        }
+        if m.faction.is_none() {
+            if let Some(def) = content.wild.get(&m.kind) {
+                let place = m.place.clone();
+                world.creatures[idx] = m;
+                if !def.aggressive {
+                    continue;
+                }
+                if let Some(fid) = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone()) {
+                    beasts_attack(world, content, &fid, &place, log);
+                } else if rng.gen_bool(AMBUSH) {
+                    let near: Vec<String> = world.characters.values().filter(|c| c.alive && c.place == place && !actions::travelling(c)).map(|c| c.id.clone()).collect();
+                    if let Some(v) = near.choose(&mut rng) {
+                        fight_wild(world, content, id, v, true, log);
+                    }
+                }
+                continue;
+            }
         }
         let kind = world.creature_kinds.get(&m.kind).cloned();
         let carry = kind.as_ref().map_or(4, |k| k.carry);

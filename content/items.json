@@ -16,6 +16,8 @@
   "iron_ingot":   { "name": "iron ingot",   "kind": "material", "value": 8 },
   "tools":        { "name": "iron tools",   "kind": "tool",     "value": 15 },
   "sword":        { "name": "sword",        "kind": "weapon",   "value": 25 },
+  "hide":         { "name": "hide",         "kind": "material", "value": 2 },
+  "leather_armor":{ "name": "leather armor","kind": "armor",    "value": 12 },
   "bones":        { "name": "bones",        "kind": "material", "value": 3 },
   "herbs":        { "name": "herbs",        "kind": "material", "value": 2 },
   "salve":        { "name": "healing salve","kind": "medicine", "heal": 30, "value": 8 }

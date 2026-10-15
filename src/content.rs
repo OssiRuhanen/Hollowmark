@@ -195,6 +195,21 @@ pub struct Content {
     pub items: BTreeMap<String, ItemDef>,
     pub recipes: BTreeMap<String, RecipeDef>,
     pub buildings: BTreeMap<String, BuildingDef>,
+    /// Wild beasts and foes that roam outside the settlements.
+    pub wild: BTreeMap<String, WildDef>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct WildDef {
+    pub name: String,
+    pub strength: i32,
+    /// Attacks people nearby and, now and then, a settlement; otherwise shy game.
+    #[serde(default)]
+    pub aggressive: bool,
+    /// Place kinds it lives in.
+    pub haunts: Vec<String>,
+    /// What the one who kills it takes (coins too).
+    pub loot: Bag,
 }
 
 fn read<T: for<'de> Deserialize<'de>>(path: &Path) -> anyhow::Result<T> {
@@ -209,6 +224,7 @@ impl Content {
             items: read(&dir.join("items.json"))?,
             recipes: read(&dir.join("recipes.json"))?,
             buildings: read(&dir.join("buildings.json"))?,
+            wild: read(&dir.join("creatures.json"))?,
         };
         content.check()?;
         Ok(content)
@@ -229,6 +245,11 @@ impl Content {
             }
             if let Some(st) = r.station.as_ref().filter(|st| !self.buildings.values().any(|b| b.station.as_ref() == Some(*st))) {
                 anyhow::bail!("recipe {id}: no building is a '{st}'");
+            }
+        }
+        for (id, w) in &self.wild {
+            for k in w.loot.keys().filter(|k| *k != crate::state::COINS) {
+                item(k, &format!("creature {id}"))?;
             }
         }
         for (id, b) in &self.buildings {

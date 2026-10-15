@@ -229,7 +229,10 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         .creatures
         .iter()
         .filter(|m| m.place == c.place && m.busy_until <= world.tick)
-        .map(|m| format!("{} #{} ({})", m.kind, m.id, m.faction.as_deref().map_or("wild".into(), |f| world.factions.get(f).map_or(f.to_string(), |x| x.name.clone()))))
+        .map(|m| match content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
+            Some(d) => format!("{} #{} ({})", d.name, m.id, if d.aggressive { "wild, attacks people" } else { "wild game" }),
+            None => format!("{} #{} ({})", m.kind, m.id, m.faction.as_deref().map_or("wild".into(), |f| world.factions.get(f).map_or(f.to_string(), |x| x.name.clone()))),
+        })
         .collect();
     if !minions.is_empty() {
         let _ = writeln!(s, "Creatures here: {}.", minions.join(", "));

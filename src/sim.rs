@@ -201,6 +201,7 @@ impl<'a> Sim<'a> {
     }
 
     fn daily(&mut self) {
+        crate::creatures::daily(&mut self.world, self.content, &mut self.log);
         for p in self.world.places.values_mut() {
             for r in &mut p.resources {
                 r.def.stock = (r.def.stock + r.def.regen_per_day).min(r.def.max);

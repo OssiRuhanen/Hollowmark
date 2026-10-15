@@ -1,0 +1,10 @@
+{
+  "hare":   { "name": "hare",          "strength": 2,  "haunts": ["fields", "forest", "wilds", "marsh"], "loot": { "raw_meat": 1, "hide": 1 } },
+  "deer":   { "name": "deer",          "strength": 4,  "haunts": ["forest", "fields"], "loot": { "raw_meat": 3, "hide": 2 } },
+  "boar":   { "name": "boar",          "strength": 9,  "haunts": ["forest", "marsh"], "loot": { "raw_meat": 5, "hide": 2 } },
+  "wolf":   { "name": "wolf",          "strength": 8,  "aggressive": true, "haunts": ["forest", "wilds"], "loot": { "hide": 2 } },
+  "bear":   { "name": "bear",          "strength": 14, "aggressive": true, "haunts": ["forest", "wilds"], "loot": { "raw_meat": 6, "hide": 3 } },
+  "bandit": { "name": "bandit",        "strength": 11, "aggressive": true, "haunts": ["wilds", "quarry", "crossroads"], "loot": { "coins": 6 } },
+  "drowned":{ "name": "drowned one",   "strength": 12, "aggressive": true, "haunts": ["coast", "lake"], "loot": { "coins": 4, "bones": 2 } },
+  "wight":  { "name": "barrow wight",  "strength": 15, "aggressive": true, "haunts": ["barrow"], "loot": { "bones": 4, "coins": 8 } }
+}

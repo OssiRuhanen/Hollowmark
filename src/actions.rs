@@ -240,7 +240,7 @@ fn tool_mult(c: &Character) -> f32 {
     if c.inventory.get("tools").copied().unwrap_or(0) > 0 { 1.5 } else { 1.0 }
 }
 
-fn practice(c: &mut Character, skill: &str, hours: f32) {
+pub fn practice(c: &mut Character, skill: &str, hours: f32) {
     *c.skills.entry(skill.to_string()).or_insert(0.0) += hours;
 }
 
@@ -284,7 +284,7 @@ fn char_take(c: &mut Character, bag: &Bag) -> bool {
     true
 }
 
-fn char_give(c: &mut Character, bag: &Bag) {
+pub fn char_give(c: &mut Character, bag: &Bag) {
     for (k, v) in bag {
         if k == COINS {
             c.coins += v;
@@ -564,7 +564,21 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             });
         }
     }
+    let band = crate::creatures::band(world, &c.faction, &c.place);
+    let ours = crate::creatures::band_strength(world, &band);
+    let company = match band.len() {
+        0 | 1 => "alone".to_string(),
+        n => format!("with {} of yours here", n - 1),
+    };
     for m in world.creatures.iter().filter(|m| m.place == c.place && m.busy_until <= world.tick) {
+        if let Some(d) = content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
+            let (verb, what) = if d.aggressive { ("fight", "dangerous") } else { ("hunt", "game") };
+            out.push(Choice {
+                label: format!("{verb} the {} #{} ({what}; {company}: {}; it drops {})", d.name, m.id, crate::creatures::odds(ours, d.strength), content.bag_text(&d.loot)),
+                template: json!({"verb":"attack","target":format!("creature:{}", m.id)}),
+                args: "",
+            });
+        }
         if m.faction.as_deref().is_some_and(|f| world.is_hostile(f, &c.faction)) {
             out.push(Choice {
                 label: format!("attack the enemy {} #{}", m.kind, m.id),
@@ -1271,6 +1285,7 @@ fn settle_debts(world: &mut World, content: &Content, from: &str, to: &str, item
 pub fn strength(c: &Character) -> i32 {
     5 + 2 * skill_level(c, "combat") as i32
         + if c.inventory.get("sword").copied().unwrap_or(0) > 0 { 6 } else { 0 }
+        + if c.inventory.get("leather_armor").copied().unwrap_or(0) > 0 { 3 } else { 0 }
         + (c.health / 25.0) as i32
 }
 
@@ -1283,6 +1298,10 @@ fn attack(world: &mut World, content: &Content, cid: &str, target: &str, log: &m
     if let Some(mid) = target.strip_prefix("creature:") {
         let mid: u64 = mid.parse().map_err(|_| "bad creature id")?;
         let m = world.creatures.iter().find(|m| m.id == mid && m.place == here).cloned().ok_or("that creature is not here")?;
+        if m.faction.is_none() && content.wild.contains_key(&m.kind) {
+            crate::creatures::fight_wild(world, content, mid, cid, false, log);
+            return Ok(());
+        }
         let theirs = world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength) + rng.gen_range(1..=20);
         if mine >= theirs {
             world.creatures.retain(|x| x.id != mid);
@@ -1750,6 +1769,20 @@ mod tests {
         let free = w.free_plots("ashford", &c);
         w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 999, kind: "palisade".into(), faction: Some("ashford".into()), built_tick: 0, level: 1 });
         assert_eq!(w.free_plots("ashford", &c), free + 4);
+    }
+
+    // Rule: wild beasts wound but never kill, so people can always flee.
+    #[test]
+    fn beasts_never_kill() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        for _ in 0..50 {
+            let id = w.new_id();
+            w.creatures.push(Creature { id, kind: "wight".into(), faction: None, place: "ashford".into(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None });
+            w.characters.get_mut("edda").unwrap().health = 12.0;
+            crate::creatures::fight_wild(&mut w, &c, id, "edda", true, &mut log);
+            assert!(w.characters["edda"].alive);
+        }
     }
 
     // Rule: an upgrade takes no plot and multiplies what the building gives.

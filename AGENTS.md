@@ -45,7 +45,7 @@ are LLM characters. Treat it like a game engine, not like a bank.
 - `src/view.rs`     what a character sees (day prompt, night prompt)
 - `src/brain.rs`    controllers (Codex and Hermes models, scripted)
 - `src/sim.rs`      the tick loop, conversations, night reflection
-- `src/creatures.rs` rule-based minions
+- `src/creatures.rs` rule-based minions and wild beasts
 - `src/health.rs`   session report (read after play)
 - `src/server.rs`   HTTP for the viewer
 - `src/site.rs`     the public mirror: push the world, take in groups, whispers, proposals
