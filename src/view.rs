@@ -273,7 +273,8 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
         }
         let _ = writeln!(s, "{} ({}) goals:", f.name, f.governance);
         for g in &f.goals {
-            let _ = writeln!(s, "  * {} (set by {})", g.text, world.char_name(&g.by));
+            let dead = if world.characters.get(&g.by).is_some_and(|o| !o.alive) { ", who is dead and can settle nothing" } else { "" };
+            let _ = writeln!(s, "  * {} (set by {}{dead})", g.text, world.char_name(&g.by));
         }
         let mine: Vec<String> = world
             .creatures
