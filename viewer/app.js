@@ -346,7 +346,7 @@ $("#join-add").addEventListener("click", addChar);
 function fillJoin() {
   if (!state) return setTimeout(fillJoin, 1000);
   const home = $("#join-form select[name=home]");
-  if (!home.options.length) home.innerHTML = Object.entries(state.places).map(([id, p]) => `<option value="${esc(id)}">${esc(p.name)}</option>`).join("");
+  if (!home.options[0]?.value) home.innerHTML = Object.entries(state.places).map(([id, p]) => `<option value="${esc(id)}">${esc(p.name)}</option>`).join("");
   $("#join-hostile").innerHTML = Object.entries(state.factions).map(([id, f]) => `<label class="inline"><input type="checkbox" value="${esc(id)}"> ${esc(f.name)}</label>`).join("");
 }
 fillJoin();
