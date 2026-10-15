@@ -11,7 +11,7 @@
   "ossuary":    { "name": "ossuary",    "cost": { "stone": 10, "bones": 4 }, "work": 8, "station": "ossuary", "minion_capacity": 3, "requires": ["hearth"], "min_skill": 1, "note": "raise and house up to 3 skeletons" },
 
   "mill":       { "name": "mill",       "cost": { "plank": 6, "stone": 4 }, "work": 10, "station": "mill", "requires": ["farm", "oven"], "min_skill": 3, "note": "fast flour" },
-  "watchtower": { "name": "watchtower", "cost": { "stone": 12, "plank": 6 }, "work": 14, "defense": 3, "requires": ["palisade"], "min_skill": 3, "note": "sees raiders coming; adds to the settlement's defense" },
+  "watchtower": { "name": "watchtower", "cost": { "stone": 12, "plank": 6 }, "work": 14, "defense": 3, "plots": 1, "requires": ["palisade"], "min_skill": 3, "note": "stands on the palisade, so it needs no free plot (+1 plot); sees raiders coming; adds to the settlement's defense" },
   "inn":        { "name": "inn",        "cost": { "plank": 16, "stone": 10 }, "work": 20, "housing": 4, "requires": ["house", "well", "oven"], "min_skill": 4, "note": "rooms for 4 people; newcomers arrive at dawn only when the valley has fewer than 10 people and the stockpile holds 10+ food" },
 
   "stone_wall": { "name": "stone wall", "cost": { "stone": 40, "plank": 10, "iron_ingot": 2 }, "work": 30, "defense": 10, "plots": 10, "requires": ["watchtower"], "replaces": "palisade", "min_skill": 5, "note": "replaces the palisade: +10 building plots, strong defense" },
