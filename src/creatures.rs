@@ -85,14 +85,17 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 } else {
                     let target = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone());
                     if let Some(fid) = target {
-                        let strength = kind.as_ref().map_or(3, |k| k.strength);
+                        // Raiders at the target fight together; alone a skeleton almost always fell (review).
+                        let kin = |x: &Creature| world.creature_kinds.get(&x.kind).map_or(3, |k| k.strength);
+                        let strength = kind.as_ref().map_or(3, |k| k.strength)
+                            + world.creatures.iter().filter(|x| x.id != m.id && x.place == place && x.heading.is_none() && x.faction == m.faction && x.order == m.order).map(kin).sum::<i32>();
                         let defenders: i32 = world
                             .characters
                             .values()
                             .filter(|c| c.alive && c.place == place && c.faction == fid && !actions::travelling(c))
                             .map(actions::strength)
                             .sum::<i32>()
-                            + world.creatures.iter().filter(|x| x.place == place && x.faction.as_deref() == Some(&fid)).map(|x| world.creature_kinds.get(&x.kind).map_or(3, |k| k.strength)).sum::<i32>()
+                            + world.creatures.iter().filter(|x| x.place == place && x.heading.is_none() && x.faction.as_deref() == Some(&fid)).map(kin).sum::<i32>()
                             + world.defense_at(&place, content) * 3;
                         let atk = strength + rng.gen_range(1..=20);
                         let def = defenders + rng.gen_range(1..=20);

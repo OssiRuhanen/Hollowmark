@@ -58,8 +58,12 @@ async function poll() {
   }
 }
 // The public mirror refreshes every 30 s at most; no need to ask it often.
-setInterval(poll, BASE ? 15000 : 4000);
-poll();
+// The next poll waits for this one, so a slow reply cannot add events twice.
+async function loop() {
+  await poll();
+  setTimeout(loop, BASE ? 15000 : 4000);
+}
+loop();
 
 function render() {
   if (!state) return;

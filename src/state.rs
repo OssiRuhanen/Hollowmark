@@ -27,6 +27,10 @@ pub struct World {
     /// Player groups waiting for Logos to shape the region they described.
     #[serde(default)]
     pub region_requests: Vec<RegionRequest>,
+    /// Ids of those who left the valley; never given to a newcomer, so the
+    /// archive keeps one person per id.
+    #[serde(default)]
+    pub departed: Vec<String>,
     pub creature_kinds: BTreeMap<String, crate::content::CreatureDef>,
 }
 
@@ -478,6 +482,7 @@ impl World {
             species_needs: def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect(),
             news: vec![],
             region_requests: vec![],
+            departed: vec![],
             creature_kinds: def.creatures.clone(),
         }
     }
@@ -893,7 +898,7 @@ impl World {
             if id.is_empty() {
                 id = "newcomer".into();
             }
-            while self.characters.contains_key(&id) {
+            while self.characters.contains_key(&id) || self.departed.contains(&id) {
                 id.push('_');
             }
             let text = |s: &str, n: usize| s.chars().filter(|c| !c.is_control()).take(n).collect::<String>();
@@ -916,7 +921,7 @@ impl World {
                     thirst: 20.0,
                     health: 100.0,
                     alive: true,
-                    asleep: false,
+                    asleep: crate::sim::is_night(self.tick),
                     reputation: 0,
                     activity: None,
                     last_failure: None,
@@ -956,6 +961,7 @@ impl World {
     /// log; the world forgets them. Returns (name, place).
     pub fn depart(&mut self, id: &str) -> (String, String) {
         let c = self.characters.remove(id).unwrap();
+        self.departed.push(id.to_string());
         for o in self.characters.values_mut() {
             o.mind.relations.remove(id);
             o.mind.last_talk.remove(id);

@@ -31,7 +31,7 @@ pub struct Sim<'a> {
     pub site: Option<crate::site::Site>,
 }
 
-fn is_night(tick: u64) -> bool {
+pub fn is_night(tick: u64) -> bool {
     let h = hour_of(tick);
     h >= SLEEP_HOUR || h < WAKE_HOUR
 }
@@ -226,6 +226,12 @@ impl<'a> Sim<'a> {
         for c in self.world.characters.values_mut() {
             rot(&mut c.inventory);
         }
+        for p in self.world.places.values_mut() {
+            rot(&mut p.ground);
+        }
+        for m in &mut self.world.creatures {
+            rot(&mut m.carrying);
+        }
     }
 
     /// Free housing and food in the stockpile draw one newcomer per faction per day,
@@ -272,8 +278,10 @@ impl<'a> Sim<'a> {
                 arrived.extend(ids);
             }
         }
-        if !arrived.is_empty() {
-            self.reflect(&arrived, true);
+        // Arrivals, and anyone who joined during the night, plan before their first day.
+        let unplanned: Vec<String> = self.world.characters.values().filter(|c| c.alive && c.mind.plan.is_empty()).map(|c| c.id.clone()).collect();
+        if !unplanned.is_empty() {
+            self.reflect(&unplanned, true);
         }
     }
 
