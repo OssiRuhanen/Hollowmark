@@ -22,10 +22,10 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     let mut out = vec![];
     for (pid, p) in &world.places {
         let Some((dist, _)) = world.route(&c.place, pid) else { continue };
-        let left: f32 = p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock.floor()).sum();
-        if p.resources.iter().any(|r| r.def.item == item) {
+        let left: Vec<f32> = p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock.floor()).collect();
+        if !left.is_empty() {
             let here = if *pid == c.place { "here".to_string() } else { format!("{dist}h away") };
-            out.push(format!("gather at {} ({}, {} left)", p.name, here, left));
+            out.push(format!("gather at {} ({}, {} left)", p.name, here, left.iter().sum::<f32>()));
         }
         // Nobody thought of a stone pit while the quarry sat empty: name it where it could go.
         if !p.resources.iter().any(|r| r.building.is_none() && r.def.item == item) { continue }
@@ -200,25 +200,20 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let _ = writeln!(s, "You are at {}.", p.name);
     s.push_str(&heard(world, c));
     // Alike buildings share one entry: "storehouse #87 #314".
-    let mut b: Vec<(String, String)> = vec![];
-    for x in p.buildings.iter().map(|b| {
-            let mut name = content.buildings.get(&b.kind).map_or(b.kind.clone(), |d| d.name.clone());
-            // Mordekai tore down his stone wall to free a plot and lost ten (session 29).
-            if let Some(d) = content.buildings.get(&b.kind).filter(|d| d.plots > 0) {
-                name += &format!(" (holds {} plot{})", d.plots, if d.plots == 1 { "" } else { "s" });
-            }
-            if b.level > 1 {
-                name += &format!(" level {}", b.level);
-            }
-            (name, b.id)
-        }) {
-        match b.iter_mut().find(|(n, _)| *n == x.0) {
-            Some((_, ids)) => *ids += &format!(" #{}", x.1),
-            None => b.push((x.0, format!("#{}", x.1))),
+    let mut b: BTreeMap<String, String> = BTreeMap::new();
+    for x in &p.buildings {
+        let mut name = content.buildings.get(&x.kind).map_or(x.kind.clone(), |d| d.name.clone());
+        // Mordekai tore down his stone wall to free a plot and lost ten (session 29).
+        if let Some(d) = content.buildings.get(&x.kind).filter(|d| d.plots > 0) {
+            name += &format!(" (holds {} plot{})", d.plots, if d.plots == 1 { "" } else { "s" });
         }
+        if x.level > 1 {
+            name += &format!(" level {}", x.level);
+        }
+        *b.entry(name).or_default() += &format!(" #{}", x.id);
     }
     if !b.is_empty() {
-        let b: Vec<String> = b.iter().map(|(n, ids)| format!("{n} {ids}")).collect();
+        let b: Vec<String> = b.iter().map(|(n, ids)| format!("{n}{ids}")).collect();
         let _ = writeln!(s, "Buildings ({} plots free): {}.", world.free_plots(&c.place, content).max(0), b.join(", "));
     }
     for site in &p.sites {
