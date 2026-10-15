@@ -25,6 +25,8 @@ pub struct Sim<'a> {
     pub log: Log,
     pub parallel: usize,
     trace: Vec<Value>,
+    /// Set when every model call in a batch failed (model service down).
+    brain_down: Option<String>,
 }
 
 fn is_night(tick: u64) -> bool {
@@ -56,7 +58,7 @@ fn par_map<T: Sync, R: Send>(items: &[T], n: usize, f: impl Fn(&T) -> R + Sync) 
 
 impl<'a> Sim<'a> {
     pub fn new(world: World, content: &'a Content, dir: &Path, brain: &'a dyn Brain, parallel: usize) -> Self {
-        Sim { world, content, dir: dir.to_path_buf(), brain, log: Log::default(), parallel, trace: vec![] }
+        Sim { world, content, dir: dir.to_path_buf(), brain, log: Log::default(), parallel, trace: vec![], brain_down: None }
     }
 
     pub fn run(&mut self, ticks: u64) -> anyhow::Result<()> {
@@ -73,6 +75,16 @@ impl<'a> Sim<'a> {
             eprintln!("[{}] tick done in {:.1}s", clock(self.world.tick), t0.elapsed().as_secs_f32());
         }
         Ok(())
+    }
+
+    /// Every call in a batch of three or more failing at the model service
+    /// (not a bad reply) means the service is down: stop instead of playing on.
+    fn check_brain(&mut self, errors: impl Iterator<Item = Option<String>>) {
+        let errors: Vec<Option<String>> = errors.collect();
+        let down = errors.len() >= 3 && errors.iter().all(|e| e.as_deref().is_some_and(|e| e.starts_with("hermes failed")));
+        if down {
+            self.brain_down = errors[0].clone();
+        }
     }
 
     pub fn step(&mut self) -> anyhow::Result<()> {
@@ -106,6 +118,9 @@ impl<'a> Sim<'a> {
         self.log.flush(&self.dir)?;
         self.flush_trace()?;
         self.world.save(&self.dir)?;
+        if let Some(e) = self.brain_down.take() {
+            anyhow::bail!("stopping: the model service is failing ({})", e.chars().take(300).collect::<String>());
+        }
         Ok(())
     }
 
@@ -335,6 +350,7 @@ impl<'a> Sim<'a> {
             }
             r
         });
+        self.check_brain(replies.iter().map(|r| r.as_ref().err().map(|e| e.to_string())));
         let mut talks: Vec<(String, String, String)> = vec![];
         for ((id, choices, prompt), reply) in asks.into_iter().zip(replies) {
             let tick = self.world.tick;
@@ -423,6 +439,7 @@ impl<'a> Sim<'a> {
         let brain = self.brain;
         let prompts: Vec<(String, String)> = ids.iter().map(|id| (id.clone(), view::night_prompt(world, content, &world.characters[id], morning))).collect();
         let replies = par_map(&prompts, self.parallel, |(id, p)| brain.reflect(&world.characters[id], view::NIGHT_SYSTEM, p));
+        self.check_brain(replies.iter().map(|r| r.as_ref().err().map(|e| e.to_string())));
         for ((id, prompt), reply) in prompts.into_iter().zip(replies) {
             match reply {
                 Ok(v) => {
