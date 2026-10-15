@@ -15,6 +15,11 @@ cd "$tree"
 
 # A rebase left half-done by a conflict would block every later pull.
 fresh() { git rebase --abort 2>/dev/null; git fetch -q origin && git reset -q --hard origin/main && git clean -qfd; }
+# Logos reads the world and writes only to $out; the loop applies what it hands back.
+out=$tree.out
+leash() {
+  jq --arg w "$world" '.sandbox.filesystem.denyWrite += [$w] | .permissions.deny += ["Edit(/" + $w + "/**)"]' logos/sandbox.json
+}
 # A line in the world's log, shown on the site: logos_wake lights "Logos coding".
 note() {
   jq -nc --argjson t "$(jq .tick "$world/state.json")" --arg k "$1" --arg x "$2" '{tick: $t, kind: $k, text: $x}' >> "$world/events.jsonl"
@@ -22,7 +27,7 @@ note() {
 }
 
 while [ ! -e "$world/STOP" ]; do
-  fresh
+  fresh || { echo "cannot reset to origin/main; stopping"; exit 1; }
   scripts/gate.sh "$world" || { echo "origin/main fails the gate; stopping"; exit 1; }
 
   n=$(tail -1 "$world/sessions.jsonl" | jq .session)
@@ -36,12 +41,16 @@ while [ ! -e "$world/STOP" ]; do
     before=$(git rev-parse HEAD)
     echo "[$(date +%H:%M)] Logos after session $n"
     note logos_wake "Logos wakes to look at session $n."
-    sed "s|{WORLD}|$world|g; s|{N}|$n|g; s|{START}|$start|g" logos/PROMPT.md |
-      claude -p --model claude-opus-5-5 --add-dir "$world" \
-        --settings logos/sandbox.json --permission-mode dontAsk --disallowedTools "WebFetch WebSearch" \
-        --allowedTools "Read Edit Write Glob Grep Bash(cargo:*) Bash(git status:*) Bash(git diff:*) Bash(git log:*) Bash(git show:*) Bash(git add:*) Bash(git commit:*) Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(ls:*) Bash(wc:*) Bash(./target/release/hollowmark prompt:*) Bash(./target/release/hollowmark event:*) Bash(./target/release/hollowmark region:*) Bash(./target/release/hollowmark health:*) Bash(scripts/gate.sh:*)" \
+    rm -rf "$out"; mkdir -p "$out"
+    leash > "$out.settings.json"
+    sed "s|{WORLD}|$world|g; s|{OUT}|$out|g; s|{N}|$n|g; s|{START}|$start|g" logos/PROMPT.md |
+      claude -p --model claude-opus-5-5 --add-dir "$world" --add-dir "$out" \
+        --settings "$out.settings.json" --permission-mode dontAsk --disallowedTools "WebFetch WebSearch" \
+        --allowedTools "Read Edit Write Glob Grep Bash(cargo:*) Bash(git status:*) Bash(git diff:*) Bash(git log:*) Bash(git show:*) Bash(git add:*) Bash(git commit:*) Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(ls:*) Bash(wc:*) Bash(./target/release/hollowmark prompt:*) Bash(./target/release/hollowmark event:*) Bash(./target/release/hollowmark region:*) Bash(scripts/gate.sh:*)" \
         > "$world/logos-$n.log" 2>&1
-    [ -s "$report" ] || printf '# Logos after session %s\n\nNo report written.\n' "$n" > "$report"
+    if [ -s "$out/report.md" ]; then cp "$out/report.md" "$report"; else printf '# Logos after session %s\n\nNo report written.\n' "$n" > "$report"; fi
+    # Only what Logos committed counts; anything it left uncommitted is dropped before the gate runs.
+    git reset -q --hard HEAD && git clean -qfd
     done_note="Logos looked at session $n and left the world as it was."
     # Logos may not touch its own leash: the loop, its prompt and sandbox, the mirror.
     if git diff --name-only "$before" HEAD | grep -qE '^(scripts|logos|worker|\.github)/'; then
@@ -57,9 +66,20 @@ while [ ! -e "$world/STOP" ]; do
         printf '\n**Not applied:** the change failed the gate or could not be pushed.\n' >> "$report"
       fi
     fi
-    note logos "$done_note"
-    fresh
+    fresh || { echo "cannot reset to origin/main; stopping"; exit 1; }
     scripts/gate.sh "$world" || { echo "origin/main fails the gate; stopping"; exit 1; }
+    # The event and regions Logos handed back, applied with the code now live.
+    if [ -s "$out/event.json" ]; then
+      if r=$(./target/release/hollowmark event "$world" "$(cat "$out/event.json")" 2>&1); then printf '\n**Event set off:** %s\n' "$r" >> "$report"
+      else printf '\n**Event failed:** %s\n' "$r" >> "$report"; fi
+    fi
+    for f in "$out"/region-*.json; do
+      [ -e "$f" ] || continue
+      code=$(basename "$f" .json); code=${code#region-}
+      if r=$(./target/release/hollowmark region "$world" "$code" "$(cat "$f")" 2>&1); then printf '\n**Region built:** %s\n' "$r" >> "$report"
+      else printf '\n**Region %s failed:** %s\n' "$code" "$r" >> "$report"; fi
+    done
+    note logos "$done_note"
   fi
   [ -e "$world/STOP" ] && break
 

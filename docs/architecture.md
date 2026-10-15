@@ -147,12 +147,17 @@ every player region lie behind four hidden places. New places in
 
 `scripts/cycle.sh` runs forever: Logos (Opus, `claude -p`) reads the last
 session's health report, the characters' ideas and the players' proposals,
-then makes at most one small change (content, view, bug fix), sets off at most
-one world event (`hollowmark event`) and builds any requested regions
-(`hollowmark region`). The change must pass `scripts/gate.sh` and is pushed to
-main; then the next session plays. Logos works in its own worktree inside
-Claude Code's sandbox (no network, no credentials) and may not change
-`scripts/`, `logos/`, `worker/` or `.github/`. Stop the loop with
+then makes at most one small change (content, view, bug fix), picks at most
+one world event and shapes any requested regions. It reads the live world but
+cannot write it: the event and regions go as JSON into an out directory
+(tried first with `--check`), and the loop applies them with the code that is
+live after Logos's turn. Only committed changes count; what Logos leaves
+uncommitted is dropped before the gate. The change must pass `scripts/gate.sh`
+and is pushed to main; then the next session plays. Logos works in its own
+worktree inside Claude Code's sandbox (no network, no credentials) and may not
+change `scripts/`, `logos/`, `worker/` or `.github/`. The engine it changes
+still runs outside the sandbox, so the gate and the review of its commits are
+the real check on its code. Stop the loop with
 `touch <world>/STOP`; it stops after the current step.
 
 ## What is deliberately missing (for now)

@@ -85,9 +85,22 @@ enum Cmd {
         session: Option<u64>,
     },
     /// Build the region a player group asked for (JSON: places, see logos/PROMPT.md) and admit the group.
-    Region { world: PathBuf, code: String, spec: String },
+    /// With --check only says whether it would work and changes nothing.
+    Region {
+        world: PathBuf,
+        code: String,
+        spec: String,
+        #[arg(long)]
+        check: bool,
+    },
     /// Set off a world event between sessions (JSON: text, place, resource, stockpile, harm).
-    Event { world: PathBuf, event: String },
+    /// With --check only says whether it would work and changes nothing.
+    Event {
+        world: PathBuf,
+        event: String,
+        #[arg(long)]
+        check: bool,
+    },
     /// Add a group of 1-3 new characters (JSON, see docs/groups.md).
     Join { world: PathBuf, group: PathBuf },
     /// Copy a world to try something without touching the original.
@@ -212,7 +225,7 @@ fn main() -> anyhow::Result<()> {
                 }
             }
         }
-        Cmd::Region { world, code, spec } => {
+        Cmd::Region { world, code, spec, check } => {
             let mut w = state::World::load(&world)?;
             let i = w.region_requests.iter().position(|r| r.code == code).ok_or_else(|| anyhow::anyhow!("no region request with code {code}"))?;
             let spec: state::RegionSpec = serde_json::from_str(&spec)?;
@@ -222,9 +235,13 @@ fn main() -> anyhow::Result<()> {
             let mut g = w2.region_requests.remove(i).group;
             let home = w2.add_region(&spec, &content::load_world_def(&cli.content, &content)?)?;
             g["home"] = home.clone().into();
-            // Logos runs this without network: the verdict goes out with the next session.
+            // The verdict reaches the mailbox with the next published session.
             let ids = site::admit(&mut w2, &g, &mut log)?;
             w2.verdicts.insert(code.clone(), site::verdict(&Ok(ids.clone())));
+            if check {
+                println!("would work: {} at {home}", g["name"].as_str().unwrap_or("?"));
+                return Ok(());
+            }
             let names: Vec<&str> = spec.places.iter().map(|p| p.name.trim()).collect();
             log.push(w2.tick, "region", Some(&home), &[], format!("Far beyond the known roads, {} settle a land of their own: {}.", g["name"].as_str().unwrap_or("newcomers"), names.join(", ")));
             w = w2;
@@ -232,11 +249,15 @@ fn main() -> anyhow::Result<()> {
             w.save(&world)?;
             println!("{} at {home}: {}", g["name"].as_str().unwrap_or("?"), ids.join(", "));
         }
-        Cmd::Event { world, event } => {
+        Cmd::Event { world, event, check } => {
             let mut w = state::World::load(&world)?;
             let ev: actions::WorldEvent = serde_json::from_str(&event)?;
             let mut log = events::Log::default();
             actions::world_event(&mut w, &content, &ev, &mut log).map_err(|e| anyhow::anyhow!(e))?;
+            if check {
+                println!("would work: {}", ev.text);
+                return Ok(());
+            }
             log.flush(&world)?;
             w.save(&world)?;
             println!("{}", ev.text);

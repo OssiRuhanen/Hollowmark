@@ -44,3 +44,9 @@ shardin sisällä toteutus on peräkkäinen. Matkalla olevat eivät päätä;
 luurangot ja ryöstöt pysyvät yhteisessä sääntövaiheessa tickin alussa.
 Ensimmäinen askel tehty: mallikutsut ajetaan työjonossa (16 rinnakkain)
 erien sijaan.
+
+Tarkennus (katselmointi 2026-10-15): paikat eivät ole täysin riippumattomia.
+Minionikomennot, neuvoston maksut ja factionin suhteet vaikuttavat muihin
+paikkoihin. Pidetään malli "rinnakkaiset mallikutsut, sitten muutokset
+sarjassa yhdessä vaiheessa"; jos viive joskus vaatii, ajastetaan vain
+keskustelut ja uusinnat erikseen, ei maailman muutoksia.
