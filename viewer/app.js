@@ -368,7 +368,11 @@ $("#join-add").addEventListener("click", addChar);
 function fillJoin() {
   if (!state) return setTimeout(fillJoin, 1000);
   const home = $("#join-form select[name=home]");
-  if (!home.options[0]?.value) home.innerHTML = known().map(([id, p]) => `<option value="${esc(id)}">${esc(p.name)}</option>`).join("");
+  if (!home.options[0]?.value) {
+    home.innerHTML = known().map(([id, p]) => `<option value="${esc(id)}">${esc(p.name)}</option>`).join("") +
+      `<option value="new">✦ A new region of our own</option>`;
+    home.addEventListener("change", () => ($("#join-region").hidden = home.value !== "new"));
+  }
   $("#join-hostile").innerHTML = Object.entries(state.factions).map(([id, f]) => `<label class="inline"><input type="checkbox" value="${esc(id)}"> ${esc(f.name)}</label>`).join("");
 }
 fillJoin();
@@ -380,6 +384,7 @@ $("#join-form").addEventListener("submit", async (ev) => {
   const names = all("c-name"), species = all("c-species"), personas = all("c-persona"), goals = all("c-goal");
   const group = {
     name: f.elements.name.value, home: f.elements.home.value, governance: f.elements.governance.value,
+    ...(f.elements.home.value === "new" ? { region: f.elements.region.value } : {}),
     hostile: [...$("#join-hostile").querySelectorAll("input:checked")].map((x) => x.value),
     characters: names.map((n, i) => ({ name: n, species: species[i], persona: personas[i], seed_goal: goals[i] })),
   };
@@ -400,6 +405,7 @@ $("#join-check").addEventListener("submit", async (ev) => {
     const text = {
       none: "No group sent with this code yet.",
       pending: `${v.group?.name} is waiting for the next session.`,
+      building: `Logos is shaping the region of ${v.group?.name}; the group arrives once it stands, usually after the next session.`,
       accepted: `${v.group?.name} is in the valley: ${(v.ids || []).join(", ")}. Find them under People.`,
       rejected: `${v.group?.name} was not taken in: ${v.reason}. Fix it and send again.`,
     }[v.status] || v.error || "Unknown code.";

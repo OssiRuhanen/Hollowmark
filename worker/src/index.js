@@ -50,6 +50,7 @@ function checkGroup(g) {
   if (!g || typeof g !== "object") return "no group";
   if (!str(g.name, LIMITS.groupName)) return "group name is missing or too long";
   if (!str(g.home, 40)) return "pick a home place";
+  if (g.home === "new" && !str(g.region, 800)) return "describe your region (up to 800 characters)";
   if (!["council", "despot"].includes(g.governance)) return "governance is council or despot";
   if (!Array.isArray(g.hostile) || g.hostile.length > 8 || !g.hostile.every((h) => str(h, 40))) return "bad hostile list";
   if (!Array.isArray(g.characters) || g.characters.length < 1 || g.characters.length > 3) return "a group has 1-3 characters";
@@ -78,6 +79,7 @@ async function submit(env, req) {
   const g = body.group;
   const group = {
     name: g.name.trim(), home: g.home, governance: g.governance, hostile: g.hostile,
+    ...(g.home === "new" ? { region: g.region.trim() } : {}),
     characters: g.characters.map((c) => ({ name: c.name.trim(), persona: c.persona.trim(), seed_goal: c.seed_goal.trim(), species: c.species })),
   };
   const t = now();

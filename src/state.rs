@@ -24,6 +24,9 @@ pub struct World {
     pub species_needs: BTreeMap<String, bool>,
     #[serde(default)]
     pub news: Vec<News>,
+    /// Player groups waiting for Logos to shape the region they described.
+    #[serde(default)]
+    pub region_requests: Vec<RegionRequest>,
     pub creature_kinds: BTreeMap<String, crate::content::CreatureDef>,
 }
 
@@ -203,6 +206,36 @@ pub struct Character {
 pub struct Whisper {
     pub tick: u64,
     pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegionRequest {
+    pub code: String,
+    pub group: serde_json::Value,
+    pub text: String,
+    pub tick: u64,
+}
+
+/// A region as Logos reads a player's description: four places, the first
+/// is the group's home. Amounts and the map come from the engine.
+#[derive(Debug, Deserialize)]
+pub struct RegionSpec {
+    pub places: Vec<RegionPlace>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RegionPlace {
+    pub name: String,
+    pub kind: String,
+    pub description: String,
+    #[serde(default)]
+    pub resources: Vec<RegionResource>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RegionResource {
+    pub item: String,
+    pub source: String,
 }
 
 /// A world event's news: heard for a day by everyone who can reach the place.
@@ -423,6 +456,7 @@ impl World {
             inventions: vec![],
             species_needs: def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect(),
             news: vec![],
+            region_requests: vec![],
             creature_kinds: def.creatures.clone(),
         }
     }
@@ -444,6 +478,93 @@ impl World {
                 self.routes.push(r.clone());
             }
         }
+    }
+
+    /// Build a player's region off the edge of the map, joined to a random
+    /// edge place by four hidden places. Resource amounts copy the world
+    /// file's for the same item. Returns the home place id.
+    pub fn add_region(&mut self, spec: &RegionSpec, def: &WorldDef) -> anyhow::Result<String> {
+        use rand::seq::SliceRandom;
+        if spec.places.len() != 4 {
+            anyhow::bail!("a region has exactly 4 places");
+        }
+        let template = |item: &str| def.places.values().flat_map(|p| &p.resources).find(|r| r.item == item).cloned();
+        for p in &spec.places {
+            let name = p.name.trim();
+            if name.is_empty() || name.len() > 40 || p.kind.trim().is_empty() || p.kind.len() > 20 || p.description.len() > 300 || p.resources.len() > 3 {
+                anyhow::bail!("{name}: a place needs a name (40), a kind (20), a description (300) and at most 3 resources");
+            }
+            if self.places.values().any(|q| q.name.eq_ignore_ascii_case(name)) {
+                anyhow::bail!("a place called {name} already exists");
+            }
+            if let Some(r) = p.resources.iter().find(|r| template(&r.item).is_none()) {
+                anyhow::bail!("{name}: no resource {} in this world", r.item);
+            }
+        }
+        // Outward from the centre, past a randomly chosen edge place.
+        let n = self.places.len() as f32;
+        let (cx, cy) = self.places.values().fold((0.0, 0.0), |(x, y), p| (x + p.x / n, y + p.y / n));
+        let dist = |p: &Place| ((p.x - cx).powi(2) + (p.y - cy).powi(2)).sqrt();
+        let mut edge: Vec<&String> = self.places.keys().collect();
+        edge.sort_by(|a, b| dist(&self.places[*b]).total_cmp(&dist(&self.places[*a])));
+        let anchor = (*edge[..3.min(edge.len())].choose(&mut rand::thread_rng()).unwrap()).clone();
+        let (ax, ay) = (self.places[&anchor].x, self.places[&anchor].y);
+        let len = ((ax - cx).powi(2) + (ay - cy).powi(2)).sqrt().max(0.01);
+        let (dx, dy) = if len < 0.1 { (0.0, -1.0) } else { ((ax - cx) / len, (ay - cy) / len) };
+        let (px, py) = (-dy, dx);
+        let fresh_id = |w: &World, name: &str| {
+            let mut id: String = crate::actions::norm(name).chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect::<String>().trim_matches('_').to_string();
+            if id.is_empty() {
+                id = "place".into();
+            }
+            while w.places.contains_key(&id) {
+                id.push('_');
+            }
+            id
+        };
+        let blank = |name: String, x: f32, y: f32, kind: &str, description: String, plots: u32, hidden: bool| Place {
+            name, x, y, kind: kind.into(), description, resources: vec![], buildings: vec![], sites: vec![], notices: vec![], ground: Bag::new(), plots, hidden,
+        };
+        // The hidden road: four wild places named from a word list.
+        const FIRST: [&str; 10] = ["Mist", "Briar", "Raven", "Hollow", "Ash", "Fern", "Wolf", "Cinder", "Thorn", "Grey"];
+        const SECOND: [&str; 10] = ["Gully", "Moor", "Ridge", "Stair", "Ford", "Fen", "Pass", "Brake", "Hollow", "Scar"];
+        let mut rng = rand::thread_rng();
+        let mut prev = anchor.clone();
+        for k in 1..=4 {
+            let name = loop {
+                let n = format!("{} {}", FIRST.choose(&mut rng).unwrap(), SECOND.choose(&mut rng).unwrap());
+                if !self.places.values().any(|q| q.name == n) {
+                    break n;
+                }
+            };
+            let side = if k % 2 == 1 { 1.0 } else { -1.0 };
+            let (x, y) = (ax + dx * 2.6 * k as f32 + px * side, ay + dy * 2.6 * k as f32 + py * side);
+            let id = fresh_id(self, &name);
+            self.places.insert(id.clone(), blank(name, x, y, "wilds", "Overgrown country few have ever walked.".into(), 1, true));
+            self.routes.push((prev, id.clone()));
+            prev = id;
+        }
+        // The region itself: home in the middle, three places around it.
+        let (hx, hy) = (ax + dx * 14.0, ay + dy * 14.0);
+        let spots = [(hx, hy), (hx + px * 3.5, hy + py * 3.5), (hx - px * 3.5, hy - py * 3.5), (hx + dx * 3.5, hy + dy * 3.5)];
+        let mut ids = vec![];
+        for (p, (x, y)) in spec.places.iter().zip(spots) {
+            let id = fresh_id(self, &p.name);
+            let mut place = blank(p.name.trim().into(), x, y, p.kind.trim(), p.description.trim().into(), if ids.is_empty() { 8 } else { 3 }, false);
+            for r in &p.resources {
+                let mut def = template(&r.item).unwrap();
+                def.stock = def.max;
+                def.source = r.source.chars().take(60).collect();
+                place.resources.push(Resource { def, building: None });
+            }
+            self.places.insert(id.clone(), place);
+            ids.push(id);
+        }
+        for (a, b) in [(0, 1), (0, 2), (0, 3), (1, 3)] {
+            self.routes.push((ids[a].clone(), ids[b].clone()));
+        }
+        self.routes.push((prev, ids[0].clone()));
+        Ok(ids[0].clone())
     }
 
     pub fn new_id(&mut self) -> u64 {

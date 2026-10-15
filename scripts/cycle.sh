@@ -33,7 +33,7 @@ while [ ! -e "$world/STOP" ]; do
     note logos_wake "Logos wakes to look at session $n."
     sed "s|{WORLD}|$world|g; s|{N}|$n|g; s|{START}|$start|g" logos/PROMPT.md |
       claude -p --model claude-opus-5-5 --add-dir "$world" \
-        --allowedTools "Read Edit Write Glob Grep Bash(cargo:*) Bash(git:*) Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(ls:*) Bash(wc:*) Bash(./target/release/hollowmark prompt:*) Bash(./target/release/hollowmark event:*) Bash(./target/release/hollowmark health:*) Bash(scripts/gate.sh:*)" \
+        --allowedTools "Read Edit Write Glob Grep Bash(cargo:*) Bash(git:*) Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(ls:*) Bash(wc:*) Bash(./target/release/hollowmark prompt:*) Bash(./target/release/hollowmark event:*) Bash(./target/release/hollowmark region:*) Bash(./target/release/hollowmark health:*) Bash(scripts/gate.sh:*)" \
         > "$world/logos-$n.log" 2>&1
     [ -s "$report" ] || printf '# Logos after session %s\n\nNo report written.\n' "$n" > "$report"
     done_note="Logos looked at session $n and left the world as it was."

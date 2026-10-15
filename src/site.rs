@@ -5,7 +5,7 @@
 //! Config: ~/.config/hollowmark/site.json {"url": "https://...", "key": "<ADMIN_KEY>"}.
 
 use crate::events::Log;
-use crate::state::{GroupDef, Whisper, World};
+use crate::state::{GroupDef, RegionRequest, Whisper, World};
 use rand::Rng;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -90,6 +90,15 @@ impl Site {
         for p in pending {
             let code = p["code"].as_str().unwrap_or("").to_string();
             let g = &p["group"];
+            // A region of their own: Logos shapes it from the description first.
+            if g["home"] == "new" {
+                let text = g["region"].as_str().unwrap_or("").trim().to_string();
+                world.region_requests.retain(|r| r.code != code);
+                world.region_requests.push(RegionRequest { code: code.clone(), group: g.clone(), text, tick: world.tick });
+                self.req("POST", &format!("/admin/groups/{code}")).send_json(json!({"status": "building"}))?;
+                out.push(format!("{} asks for a region of their own (code {code})", g["name"].as_str().unwrap_or("?")));
+                continue;
+            }
             let result = admit(world, g, log);
             let verdict = match &result {
                 Ok(ids) => json!({"status": "accepted", "ids": ids}),
@@ -126,6 +135,16 @@ impl Site {
         Ok(())
     }
 
+    /// Tell the mailbox how a group fared.
+    pub fn verdict(&self, code: &str, result: &anyhow::Result<Vec<String>>) -> anyhow::Result<()> {
+        let v = match result {
+            Ok(ids) => json!({"status": "accepted", "ids": ids}),
+            Err(e) => json!({"status": "rejected", "reason": e.to_string()}),
+        };
+        self.req("POST", &format!("/admin/groups/{code}")).send_json(v)?;
+        Ok(())
+    }
+
     pub fn new_codes(&self, n: usize, note: Option<&str>) -> anyhow::Result<Vec<String>> {
         const WORDS: [&str; 16] = ["ash", "bone", "crow", "dusk", "ember", "fen", "grave", "hollow", "iron", "lantern", "mire", "oak", "raven", "salt", "thorn", "wren"];
         let mut rng = rand::thread_rng();
@@ -140,7 +159,7 @@ impl Site {
 }
 
 /// A submitted group founds a new faction; it cannot join an existing one.
-fn admit(world: &mut World, g: &Value, log: &mut Log) -> anyhow::Result<Vec<String>> {
+pub fn admit(world: &mut World, g: &Value, log: &mut Log) -> anyhow::Result<Vec<String>> {
     let name = g["name"].as_str().unwrap_or("").trim();
     let faction: String = crate::actions::norm(name).chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect::<String>().trim_matches('_').to_string();
     if faction.is_empty() {

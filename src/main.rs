@@ -71,6 +71,8 @@ enum Cmd {
     },
     /// Sign in to the Codex API once (device code) so hollowmark has its own token.
     Login,
+    /// Build the region a player group asked for (JSON: places, see logos/PROMPT.md) and admit the group.
+    Region { world: PathBuf, code: String, spec: String },
     /// Set off a world event between sessions (JSON: text, place, resource, stockpile, harm).
     Event { world: PathBuf, event: String },
     /// Add a group of 1-3 new characters (JSON, see docs/groups.md).
@@ -194,6 +196,28 @@ fn main() -> anyhow::Result<()> {
                     Err(e) => println!("- error: {e}"),
                 }
             }
+        }
+        Cmd::Region { world, code, spec } => {
+            let mut w = state::World::load(&world)?;
+            let i = w.region_requests.iter().position(|r| r.code == code).ok_or_else(|| anyhow::anyhow!("no region request with code {code}"))?;
+            let spec: state::RegionSpec = serde_json::from_str(&spec)?;
+            // Built on a copy: a group that cannot join leaves no region behind.
+            let mut w2 = w.clone();
+            let mut log = events::Log::default();
+            let mut g = w2.region_requests.remove(i).group;
+            let home = w2.add_region(&spec, &content::load_world_def(&cli.content)?)?;
+            g["home"] = home.clone().into();
+            let result = site::admit(&mut w2, &g, &mut log);
+            if let Ok(site) = site::Site::load() {
+                site.verdict(&code, &result)?;
+            }
+            let ids = result?;
+            let names: Vec<&str> = spec.places.iter().map(|p| p.name.trim()).collect();
+            log.push(w2.tick, "region", Some(&home), &[], format!("Far beyond the known roads, {} settle a land of their own: {}.", g["name"].as_str().unwrap_or("newcomers"), names.join(", ")));
+            w = w2;
+            log.flush(&world)?;
+            w.save(&world)?;
+            println!("{} at {home}: {}", g["name"].as_str().unwrap_or("?"), ids.join(", "));
         }
         Cmd::Event { world, event } => {
             let mut w = state::World::load(&world)?;
