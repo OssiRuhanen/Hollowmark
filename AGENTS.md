@@ -54,6 +54,7 @@ are LLM characters. Treat it like a game engine, not like a bank.
 - `worker/`         Cloudflare worker: public mirror and mailbox (invite codes)
 - `scripts/cycle.sh` the play loop: Logos, then a session, forever
 - `scripts/gate.sh` what every change must pass before it goes live
+- `scripts/lab.sh`  a copy of the live world played with new code, for experiments
 - `logos/`          Logos's prompt and sandbox
 
 ## Checking your work
@@ -63,3 +64,7 @@ are LLM characters. Treat it like a game engine, not like a bank.
   runs the engine with no model calls in under a second.
 - `hollowmark prompt <world> <character>` shows exactly what a character sees.
 - `hollowmark health <world>` summarises the last session.
+- `scripts/lab.sh <name> [ticks] [from] [filter.jq]` plays a copy of w1 (or another
+  world) with your checkout's code and real models, unpublished, in
+  `worlds/lab/<name>`. Try a change there before it goes live; work in the
+  `../hollowmark-lab` worktree when someone else is using the main checkout.
