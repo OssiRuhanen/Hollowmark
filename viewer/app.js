@@ -29,7 +29,7 @@ document.querySelectorAll("#tabs button").forEach((b) =>
   b.addEventListener("click", () => {
     document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("active", x === b));
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === `tab-${b.dataset.tab}`));
-    if (b.dataset.tab === "reports") loadReports();
+    if (b.dataset.tab === "reports" || b.dataset.tab === "logos") loadReports();
     render();
   }),
 );
@@ -68,6 +68,7 @@ function render() {
   if (active === "tab-people") drawPeople();
   if (active === "tab-chronicle") drawChronicle();
   if (active === "tab-realms") drawRealms();
+  if (active === "tab-logos") drawIdeas();
 }
 
 // ---------- map ----------
@@ -311,12 +312,22 @@ function drawRealms() {
   }).join("");
 }
 
-// ---------- reports ----------
+// ---------- reports and Logos ----------
+// Session numbers sort as numbers: session-10 after session-9.
+const reportNum = (x) => +(x.name.match(/\d+/)?.[0] || 0);
 async function loadReports() {
   try {
-    const r = await fetch(API.reports, { cache: "no-store" }).then((x) => x.json());
-    $("#reports").innerHTML = r.reverse().map((x) => `<h3>${esc(x.name)}</h3><pre>${esc(x.text)}</pre>`).join("") || "<div class='muted'>No reports yet.</div>";
-  } catch { $("#reports").textContent = "Could not load reports."; }
+    const r = (await fetch(API.reports, { cache: "no-store" }).then((x) => x.json())).sort((a, b) => reportNum(b) - reportNum(a));
+    const show = (list) => list.map((x) => `<h3>${esc(x.name)}</h3><pre>${esc(x.text)}</pre>`).join("");
+    $("#reports").innerHTML = show(r.filter((x) => !x.name.startsWith("logos-"))) || "<div class='muted'>No reports yet.</div>";
+    $("#logos").innerHTML = show(r.filter((x) => x.name.startsWith("logos-")).map((x) => ({ name: "", text: x.text }))) ||
+      "<div class='muted'>Logos has not looked at the valley yet. It wakes when a session ends.</div>";
+  } catch { $("#reports").textContent = $("#logos").textContent = "Could not load reports."; }
+}
+
+function drawIdeas() {
+  const ideas = events.filter((e) => e.kind === "invent").slice(-40).reverse();
+  $("#ideas").innerHTML = ideas.map((e) => `<li><span class="muted">${clock(e.tick)}</span> ${esc(e.text)}</li>`).join("") || "<li class='muted'>No ideas yet.</li>";
 }
 
 // Open a tab from the URL hash (#people, #chronicle, ...).

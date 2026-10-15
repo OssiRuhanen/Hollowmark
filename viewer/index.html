@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hollowmark</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header>
@@ -16,6 +16,7 @@
     <button data-tab="chronicle">Chronicle</button>
     <button data-tab="realms">Settlements</button>
     <button data-tab="reports">Reports</button>
+    <button data-tab="logos">Logos</button>
     <button data-tab="join" id="join-button" hidden>Join</button>
   </nav>
   <div id="live" class="live" title="Refreshes every few seconds">● live</div>
@@ -55,6 +56,13 @@
     <div id="reports" class="reports"></div>
   </section>
 
+  <section id="tab-logos" class="tab">
+    <div class="cols">
+      <div><h3>What Logos changed</h3><div id="logos" class="reports"></div></div>
+      <div><h3>Ideas from the valley</h3><ul id="ideas" class="plain"></ul></div>
+    </div>
+  </section>
+
   <section id="tab-join" class="tab">
     <form id="join-form" class="join">
       <h3>Bring a group into the valley</h3>
@@ -79,7 +87,7 @@
     </form>
   </section>
 </main>
-<script src="config.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="config.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
