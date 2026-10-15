@@ -838,8 +838,8 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
     if let (Some(obj), Some(a)) = (v.as_object_mut(), args.as_object()) {
         for (k, val) in a {
             if k != "verb" && !val.is_null() {
-                // Ids and counts sent as "1653" or "#1653" (seen in session 29) are numbers.
-                let num = val.as_str().and_then(|s| s.trim().trim_start_matches('#').parse::<u64>().ok());
+                // Ids and counts sent as "1653", "#1653" (session 29) or "mill #304" (session 45) are numbers.
+                let num = val.as_str().and_then(|s| s.rsplit('#').next()?.trim().parse::<u64>().ok());
                 let numeric = matches!(k.as_str(), "site" | "building" | "offer" | "hours" | "times" | "count" | "coins" | "pay_later_hours");
                 obj.insert(k.clone(), num.filter(|_| numeric).map_or_else(|| val.clone(), Value::from));
             }
@@ -2193,6 +2193,9 @@ mod tests {
         let ch = Choice { label: String::new(), template: json!({"verb":"demolish","building":0}), args: "" };
         let Ok(Action::Demolish { building }) = resolve(&ch, &json!({"building":"#1056"})) else { panic!() };
         assert_eq!(building, 1056);
+        // Session 45: the upgrade option lists "mill #304", and models sent that whole label.
+        let Ok(Action::Demolish { building }) = resolve(&ch, &json!({"building":"mill #304"})) else { panic!() };
+        assert_eq!(building, 304);
     }
 
     // Bug found in review: "vel" (the faction) resolved to Lord Mordekai Vel.
