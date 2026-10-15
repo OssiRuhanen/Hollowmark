@@ -34,8 +34,19 @@ pub fn extract_json(text: &str) -> anyhow::Result<Value> {
     Ok(serde_json::from_str(&text[start..=end])?)
 }
 
+/// A reply cut off inside "why" still carries a usable choice and args.
+fn salvage(raw: &str) -> Option<Value> {
+    let after = |key: &str| raw.find(key).map(|i| raw[i + key.len()..].trim_start().trim_start_matches(':').trim_start());
+    let choice: u64 = after("\"choice\"")?.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().ok()?;
+    let args = after("\"args\"").and_then(|rest| serde_json::Deserializer::from_str(rest).into_iter::<Value>().next()?.ok()).unwrap_or(json!({}));
+    Some(json!({"choice": choice, "args": args, "why": ""}))
+}
+
 pub fn parse_decision(raw: &str, n: usize) -> anyhow::Result<Decision> {
-    let v = extract_json(raw)?;
+    let v = match extract_json(raw) {
+        Ok(v) => v,
+        Err(e) => salvage(raw).ok_or(e)?,
+    };
     let choice = v.get("choice").and_then(|c| c.as_u64().or_else(|| c.as_str().and_then(|s| s.trim().parse().ok()))).ok_or_else(|| anyhow::anyhow!("reply has no numeric \"choice\""))? as usize;
     if choice == 0 || choice > n {
         anyhow::bail!("choice {choice} is not between 1 and {n}");
@@ -119,5 +130,17 @@ impl Brain for Scripted {
     }
     fn say(&self, _c: &Character, _s: &str, _p: &str) -> anyhow::Result<Value> {
         Ok(json!({"say": "Good day.", "end": true}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truncated_reply_keeps_choice_and_args() {
+        let d = parse_decision(r#"{"choice":5,"args":{"hours":1},"why":"I'll gather wheat here while there is still time, bringing"#, 10).unwrap();
+        assert_eq!(d.choice, 4);
+        assert_eq!(d.args["hours"], 1);
     }
 }
