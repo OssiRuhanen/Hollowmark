@@ -102,7 +102,7 @@ impl<'a> Sim<'a> {
     pub fn step(&mut self) -> anyhow::Result<()> {
         self.world.tick += 1;
         let tick = self.world.tick;
-        let first_event = self.log.events.len();
+        let mut first_event = self.log.events.len();
 
         self.needs();
         self.finish_activities();
@@ -114,7 +114,8 @@ impl<'a> Sim<'a> {
         self.world.offers.retain(|o| o.expires > tick);
 
         if hour_of(tick) == SLEEP_HOUR {
-            self.nightfall();
+            self.nightfall(first_event);
+            first_event = self.log.events.len();
         }
         if hour_of(tick) == WAKE_HOUR {
             for c in self.world.characters.values_mut().filter(|c| c.alive) {
@@ -428,7 +429,7 @@ impl<'a> Sim<'a> {
         Ok(())
     }
 
-    fn nightfall(&mut self) {
+    fn nightfall(&mut self, first_event: usize) {
         let tick = self.world.tick;
         let ids: Vec<String> = self.world.characters.values().filter(|c| c.alive).map(|c| c.id.clone()).collect();
         for id in &ids {
@@ -437,13 +438,16 @@ impl<'a> Sim<'a> {
                 // Work in progress wraps up at nightfall.
                 actions::complete(&mut self.world, self.content, id, &mut self.log);
             }
-            let c = self.world.characters.get_mut(id).unwrap();
             if !travelling {
-                c.activity = None;
+                self.world.characters.get_mut(id).unwrap().activity = None;
             }
-            c.asleep = true;
         }
         self.log.push(tick, "night", None, &[], "Night falls over the valley.".into());
+        // This hour's events belong to today's reflection, not tomorrow's.
+        self.witness(first_event);
+        for id in &ids {
+            self.world.characters.get_mut(id).unwrap().asleep = true;
+        }
         self.reflect(&ids, false);
     }
 

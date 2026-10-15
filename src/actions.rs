@@ -614,7 +614,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let speed = skill_mult(&c, &r.skill);
             let hours = ((r.hours * times) as f32 / speed).ceil() as u64;
             practice(world.characters.get_mut(cid).unwrap(), &r.skill, hours as f32);
-            start(world, cid, action, format!("crafting {recipe} x{times}"), hours, why, pending);
+            start(world, cid, Action::Craft { recipe: recipe.clone(), times }, format!("crafting {recipe} x{times}"), hours, why, pending);
         }
         Action::Build { building } => {
             let b = content.buildings.get(&building).ok_or(format!("no building type '{building}'"))?.clone();
@@ -911,7 +911,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "giving orders".into(), 1, why, Bag::new());
         }
         Action::Rest { hours } => {
-            start(world, cid, action, "resting".into(), hours.clamp(1, 4) as u64, why, Bag::new());
+            let hours = hours.clamp(1, 4);
+            start(world, cid, Action::Rest { hours }, "resting".into(), hours as u64, why, Bag::new());
         }
         Action::Explore => {
             let unknown: Vec<String> = world.roads_from(&here).into_iter().filter(|p| world.places[p].hidden).collect();
@@ -1281,9 +1282,16 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
         }
         Action::Craft { recipe, times } => {
             let r = &content.recipes[recipe];
+            // Crafting cut short (e.g. by nightfall) makes only the finished batches; the rest's inputs come back.
+            let share = (act.ends.min(tick) - act.started) as f32 / (act.ends - act.started).max(1) as f32;
+            let done = ((*times as f32 * share + 0.01).floor() as u32).min(*times);
+            let c = world.characters.get_mut(cid).unwrap();
+            for (k, v) in &r.inputs {
+                bag_add(&mut c.inventory, k, v * (times - done));
+            }
             if let Some(kind) = &r.creature {
                 let faction = world.characters[cid].faction.clone();
-                for _ in 0..*times {
+                for _ in 0..done {
                     let id = world.new_id();
                     world.creatures.push(Creature {
                         id,
@@ -1297,10 +1305,14 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                         heading: None,
                     });
                 }
-                log.push(tick, "raised", Some(&here), &[cid], format!("{name} raises {times} {kind}(s) from the bones."));
-            } else {
-                char_give(world.characters.get_mut(cid).unwrap(), &act.pending);
-                log.push(tick, "crafted", Some(&here), &[cid], format!("{name} makes {}.", content.bag_text(&act.pending)));
+                log.push(tick, "raised", Some(&here), &[cid], format!("{name} raises {done} {kind}(s) from the bones."));
+            } else if done > 0 {
+                let mut made = Bag::new();
+                for (k, v) in &r.outputs {
+                    bag_add(&mut made, k, v * done);
+                }
+                char_give(world.characters.get_mut(cid).unwrap(), &made);
+                log.push(tick, "crafted", Some(&here), &[cid], format!("{name} makes {}.", content.bag_text(&made)));
             }
         }
         Action::Work { site, .. } => {
@@ -1331,9 +1343,10 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 }
             }
         }
-        Action::Rest { hours } => {
+        Action::Rest { .. } => {
+            let hours = act.ends.min(tick) - act.started;
             let c = world.characters.get_mut(cid).unwrap();
-            c.health = (c.health + 3.0 * *hours as f32).min(100.0);
+            c.health = (c.health + 3.0 * hours as f32).min(100.0);
         }
         _ => {}
     }
@@ -1362,6 +1375,24 @@ mod tests {
         assert_eq!(find_item(&c, "planks"), "plank");
         assert_eq!(find_item(&c, "coins"), COINS);
         assert_eq!(find_item(&c, "bone"), "bones");
+    }
+
+    // Bugs seen in review: "times": 1000 made 1000 batches for the price of
+    // five, and a craft cut short at nightfall still gave every batch.
+    #[test]
+    fn craft_is_clamped_and_cut_short() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.inventory.insert("wood".into(), 20);
+        edda.inventory.remove("plank");
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "saw_planks".into(), times: 1000 }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory["wood"], 10);
+        let act = w.characters["edda"].activity.as_ref().unwrap();
+        w.tick = act.started + (act.ends - act.started) / 2;
+        complete(&mut w, &c, "edda", &mut log);
+        let inv = &w.characters["edda"].inventory;
+        assert!(inv["plank"] < 10 && inv["wood"] + inv["plank"] == 20, "{inv:?}");
     }
 
     // Rule: a region behind hidden places stays out of reach; exploring
