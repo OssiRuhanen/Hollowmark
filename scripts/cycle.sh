@@ -13,7 +13,8 @@ git -C "$repo" fetch -q origin
 [ -d "$tree" ] || git -C "$repo" worktree add -q --detach "$tree" origin/main
 cd "$tree"
 
-fresh() { git fetch -q origin && git reset -q --hard origin/main && git clean -qfd; }
+# A rebase left half-done by a conflict would block every later pull.
+fresh() { git rebase --abort 2>/dev/null; git fetch -q origin && git reset -q --hard origin/main && git clean -qfd; }
 # A line in the world's log, shown on the site: logos_wake lights "Logos coding".
 note() {
   jq -nc --argjson t "$(jq .tick "$world/state.json")" --arg k "$1" --arg x "$2" '{tick: $t, kind: $k, text: $x}' >> "$world/events.jsonl"

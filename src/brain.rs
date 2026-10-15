@@ -28,11 +28,8 @@ pub trait Brain: Sync {
 /// Pull the first JSON object out of a model reply.
 pub fn extract_json(text: &str) -> anyhow::Result<Value> {
     let start = text.find('{').ok_or_else(|| anyhow::anyhow!("no JSON object in reply"))?;
-    let end = text.rfind('}').ok_or_else(|| anyhow::anyhow!("no JSON object in reply"))?;
-    if end < start {
-        anyhow::bail!("no JSON object in reply");
-    }
-    Ok(serde_json::from_str(&text[start..=end])?)
+    // Read one value and ignore what follows; prose after it may contain braces.
+    Ok(serde_json::Deserializer::from_str(&text[start..]).into_iter::<Value>().next().ok_or_else(|| anyhow::anyhow!("no JSON object in reply"))??)
 }
 
 /// A reply cut off inside "why" still carries a usable choice and args.
@@ -168,5 +165,12 @@ mod tests {
         let d = parse_decision(r#"{"choice":5,"args":{"hours":1},"why":"I'll gather wheat here while there is still time, bringing"#, 10).unwrap();
         assert_eq!(d.choice, 4);
         assert_eq!(d.args["hours"], 1);
+    }
+
+    // Rule: prose after the JSON may contain braces; a reflection must not be lost to them.
+    #[test]
+    fn text_after_json_is_ignored() {
+        let v = extract_json(r#"Here: {"plan": "fish"} (that's my {plan})"#).unwrap();
+        assert_eq!(v["plan"], "fish");
     }
 }
