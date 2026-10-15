@@ -174,7 +174,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
         }
         let _ = writeln!(s, "HUNGRY AND NO FOOD: at hunger 100 you lose health and can die. Food first. Ways to get food:\n  - {}", ways.iter().take(10).cloned().collect::<Vec<_>>().join("\n  - "));
     }
-    let skills: Vec<String> = c.skills.iter().filter(|(_, x)| level(**x) > 0).map(|(k, x)| format!("{k} {}", level(*x))).collect();
+    let skills: Vec<String> = c.skills.iter().filter(|(_, x)| level(**x) > 1).map(|(k, x)| format!("{k} {}", level(*x))).collect();
     let _ = writeln!(s, "Skills: {}.", if skills.is_empty() { "none yet".into() } else { skills.join(", ") });
     if c.reputation != 0 {
         let _ = writeln!(s, "Reputation: {}.", c.reputation);
@@ -197,7 +197,7 @@ fn heard(world: &World, c: &Character) -> String {
 fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let p = &world.places[&c.place];
     let mut s = String::new();
-    let _ = writeln!(s, "{} - {}", p.name, p.description);
+    let _ = writeln!(s, "You are at {}.", p.name);
     s.push_str(&heard(world, c));
     // Alike buildings share one entry: "storehouse #87 #314".
     let mut b: Vec<(String, String)> = vec![];
@@ -325,7 +325,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     }
     s.push_str(&secret_line(c));
     if !c.mind.plan.is_empty() {
-        let _ = writeln!(s, "Your plan for today (written last night): {}", c.mind.plan);
+        let _ = writeln!(s, "Your plan for today (written last night): {}", clip(&c.mind.plan, 400));
     }
     let hints = goal_hints(world, content, c);
     if !hints.is_empty() {
@@ -338,29 +338,25 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     }
     if !c.mind.lessons.is_empty() || !c.mind.memories.is_empty() {
         let _ = writeln!(s, "== YOU REMEMBER ==");
-        for l in &c.mind.lessons {
+        for l in c.mind.lessons.iter().take(4) {
             let _ = writeln!(s, "- (lesson) {l}");
         }
-        for m in c.mind.memories.iter().rev().take(4) {
+        for m in c.mind.memories.iter().rev().take(3) {
             let _ = writeln!(s, "- ({}) {}", clock(m.tick), m.text);
         }
     }
     if !c.mind.today.is_empty() {
         let _ = writeln!(s, "\n== EARLIER TODAY ==");
-        // The latest lines about you, and the four latest about others.
-        let mut keep = Vec::new();
-        let mut others = 0;
-        for line in c.mind.today.iter().rev() {
-            let mine = line.contains(&c.name);
-            if mine || others < 3 {
-                others += !mine as usize;
-                keep.push(line);
-            }
-            if keep.len() == 8 {
-                break;
-            }
-        }
-        for line in keep.iter().rev() {
+        // The six latest lines about you and the three latest about others. A cap
+        // on both hid "Cerys catches Edda stealing" from Edda (lab, Day 98).
+        let mut seen = [0, 0];
+        let mut keep: Vec<&String> = c.mind.today.iter().rev().filter(|line| {
+            let mine = line.contains(&c.name) as usize;
+            seen[mine] += 1;
+            seen[mine] <= [3, 6][mine]
+        }).collect();
+        keep.reverse();
+        for line in keep {
             let _ = writeln!(s, "{}", clip(line, 160));
         }
     }
@@ -369,7 +365,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     }
     let _ = writeln!(s, "\n== WHAT YOU CAN DO NOW ==");
     for (i, ch) in choices.iter().enumerate() {
-        let args = if ch.args.is_empty() { String::new() } else { format!("   [args: {}]", ch.args) };
+        let args = if ch.args.is_empty() { String::new() } else { format!(" [args: {}]", ch.args) };
         let _ = writeln!(s, "{}. {}{}", i + 1, ch.label, args);
     }
     if let Some(note) = crate::actions::talk_note(world, &c.id) {
@@ -466,9 +462,9 @@ whom do you trust, and who may be lying to you or stealing? A good plan names pl
   \"memories\": [\"1-4 short first-person memories worth keeping from today\"],
   \"relations\": {{\"<character id>\": {{\"trust\": -5..5, \"feeling\": \"one or two words\", \"note\": \"why\"}}}},
   \"knowledge\": [\"up to 8 facts you believe about the world (replaces the old list)\"],
-  \"lessons\": [\"up to 6 lessons from experience, e.g. what failed and why (replaces the old list)\"],
+  \"lessons\": [\"up to 4 lessons from experience, e.g. what failed and why (replaces the old list)\"],
   \"goals\": [{{\"text\": \"a goal in your own words\", \"targets\": [{{\"build\": \"<building id>\"}}, {{\"craft\": \"<recipe id>\"}}, {{\"have\": {{\"<item id>\": <n>}}}}]}}],
-  \"plan\": \"tomorrow's concrete steps in order\"{faction}
+  \"plan\": \"tomorrow's concrete steps in order, under 400 characters\"{faction}
 }}
 Keep 1-3 goals; long-term goals may last many days. Targets must use ids from the lists above.",
         name = c.name,

@@ -722,7 +722,7 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     if let Some(k) = str_list(v, "knowledge", 8) {
         c.mind.knowledge = k;
     }
-    if let Some(l) = str_list(v, "lessons", 6) {
+    if let Some(l) = str_list(v, "lessons", 4) {
         c.mind.lessons = l;
     }
     if let Some(goals) = v.get("goals").and_then(|g| g.as_array()) {
