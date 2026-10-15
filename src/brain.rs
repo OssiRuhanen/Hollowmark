@@ -128,7 +128,7 @@ pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_night: &st
 pub struct Scripted;
 
 impl Brain for Scripted {
-    fn decide(&self, _w: &World, _c: &Character, choices: &[Choice], _s: &str, _p: &str) -> anyhow::Result<(Decision, String)> {
+    fn decide(&self, w: &World, c: &Character, choices: &[Choice], _s: &str, _p: &str) -> anyhow::Result<(Decision, String)> {
         let mut rng = rand::thread_rng();
         let pick = |verb: &str| choices.iter().position(|c| c.template["verb"] == verb);
         let order = ["accept", "work", "build", "craft", "gather"];
@@ -144,6 +144,10 @@ impl Brain for Scripted {
         let args = match choices[choice].template["verb"].as_str() {
             Some("craft") => json!({"times": 1}),
             Some("gather") => json!({"hours": 3}),
+            Some("move") => {
+                let to: Vec<&String> = w.places.keys().filter(|p| **p != c.place && w.route(&c.place, p).is_some()).collect();
+                json!({"to": to[rng.gen_range(0..to.len())]})
+            }
             _ => json!({}),
         };
         Ok((Decision { choice, args, why: "scripted".into() }, String::new()))

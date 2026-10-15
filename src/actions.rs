@@ -482,9 +482,17 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let mut out = vec![];
     let usable = usable_bag(world, c);
 
-    for r in &place.resources {
+    // Gathering takes from the fullest source of an item here, so one option per item.
+    let mut listed = vec![];
+    let mut fullest: Vec<&Resource> = place.resources.iter().filter(|r| r.def.stock >= 1.0).collect();
+    fullest.sort_by(|a, b| b.def.stock.total_cmp(&a.def.stock));
+    for r in fullest {
+        if listed.contains(&&r.def.item) {
+            continue;
+        }
+        listed.push(&r.def.item);
         let y = gather_yield(c, r, 2);
-        if r.def.stock >= 1.0 && y > 0 {
+        if y > 0 {
             // Wells and farms carry no source text; name the building instead.
             let from = match r.building.and_then(|id| place.buildings.iter().find(|b| b.id == id)) {
                 Some(b) => format!("{} #{}", content.buildings[&b.kind].name, b.id),
@@ -492,7 +500,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             };
             out.push(Choice {
                 label: format!(
-                    "gather {} from {} ({} left; about {} per 2h for you)",
+                    "gather {} from {} ({} left; {} per 2h)",
                     content.item_name(&r.def.item), from, r.def.stock.floor(), y
                 ),
                 template: json!({"verb":"gather","item":r.def.item,"hours":2}),
@@ -526,7 +534,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         let hours = r.hours as f32 / r.station.as_ref().map_or(1, |st| world.station_level(&c.place, st, content)) as f32;
         out.push(Choice {
             label: format!(
-                "craft {rid}: {} -> {} ({hours}h each; you can do it {} times)",
+                "craft {rid}: {} -> {} ({hours}h each; up to {} times)",
                 content.bag_text(&r.inputs), out_text, max.min(5)
             ),
             template: json!({"verb":"craft","recipe":rid,"times":1}),
@@ -550,9 +558,9 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         }
         if place.buildings.iter().any(|b| b.faction.as_deref() == Some(&c.faction) && b.level < MAX_LEVEL) {
             out.push(Choice {
-                label: format!("upgrade one of your faction's buildings here instead of building another: it takes no new plot, and level 2 gives twice what it gives now (room, beds, defense, yield, crafting speed), level {MAX_LEVEL} three times; costs its base cost and work times its current level, however crowded the place"),
+                label: format!("upgrade one of your buildings here (no new plot; level n gives n times as much, up to {MAX_LEVEL}; cost and work times its level)"),
                 template: json!({"verb":"upgrade","building":0}),
-                args: "building (its #id from the Buildings list)",
+                args: "building #id",
             });
         }
     }
@@ -564,15 +572,15 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             _ => None,
         };
         if let Some(label) = label {
-            out.push(Choice { label: label.into(), template: json!({"verb":"demolish","building":0}), args: "building (its #id from the Buildings list)" });
+            out.push(Choice { label: label.into(), template: json!({"verb":"demolish","building":0}), args: "building #id" });
         }
     }
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance != "despot" && f.home == c.place) {
         if !f.proposals.iter().any(|p| p.by == cid) {
             out.push(Choice {
-                label: format!("propose a motion to your council (it votes at {} here): tear down a building, pay coins from the treasury ({} coins), declare war on a faction, or make peace", next_council(world, &c.faction), f.treasury),
+                label: format!("propose a council motion (vote at {}): tear down, pay from the treasury ({} coins), war or peace", next_council(world, &c.faction), f.treasury),
                 template: json!({"verb":"propose","motion":"","why":""}),
-                args: "motion (demolish | pay | war | peace); building #id, or to + coins, or faction; why",
+                args: "motion (demolish|pay|war|peace), building #id or to + coins or faction, why",
             });
         }
     }
@@ -587,51 +595,45 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         });
     }
     let others = present(world, cid);
-    for o in others.iter().filter(|o| can_talk(world, c, o)) {
+    let talkable: Vec<&str> = others.iter().filter(|o| can_talk(world, c, o)).map(|o| o.id.as_str()).collect();
+    if !talkable.is_empty() {
         out.push(Choice {
-            label: format!("talk with {}", o.name),
-            template: json!({"verb":"talk","to":o.id,"about":""}),
-            args: "about (what you want to discuss)",
+            label: format!("talk with someone here: {}", talkable.join(", ")),
+            template: json!({"verb":"talk","to":talkable[0],"about":""}),
+            args: "to, about",
         });
     }
-    let carry = format!("you carry exactly: {}; {} coins", content.bag_text(&c.inventory), c.coins);
     if !others.is_empty() {
         out.push(Choice {
-            label: format!("give items or coins to someone here (gifts, payments, repaying debts) - {carry}"),
+            label: "give items or coins to someone here (gifts, payments, repaying debts)".into(),
             template: json!({"verb":"give","to":"","items":{}}),
-            args: "to (character id, or a settlement's faction id here to fill its stockpile), items {item_id: amount, \"coins\": n}",
+            args: "to (character id, or a faction id here for its stockpile), items {item: n, \"coins\": n}",
         });
         out.push(Choice {
-            label: format!("offer a trade to someone here (they accept or decline). With pay_later_hours > 0 you get what you want now and owe your side later (a debt) - {carry}"),
+            label: "offer a trade to someone here (pay_later_hours > 0: you get yours now and owe your side later)".into(),
             template: json!({"verb":"offer","to":"","give":{},"want":{},"pay_later_hours":0}),
             args: "to, give {item: n}, want {item: n}, pay_later_hours",
         });
     }
     for o in world.offers.iter().filter(|o| o.to == cid) {
         if is_present(world, cid, &o.from) {
-            out.push(Choice {
-                label: {
-                    let mut have = c.inventory.clone();
-                    bag_add(&mut have, "coins", c.coins);
-                    let lacking = bag_missing(&have, &o.want);
-                    let note = if lacking.is_empty() { String::new() } else { format!(" - you lack {}, so accepting will fail", bag_text_coins(content, &lacking)) };
-                    format!("accept offer #{} from {}: you get {}, you give {}{note}", o.id, world.char_name(&o.from), bag_text_coins(content, &o.give), bag_text_coins(content, &o.want))
-                },
-                template: json!({"verb":"accept","offer":o.id}),
-                args: "",
-            });
-            out.push(Choice {
-                label: format!("decline offer #{}", o.id),
-                template: json!({"verb":"decline","offer":o.id}),
-                args: "",
-            });
+            let mut have = c.inventory.clone();
+            bag_add(&mut have, "coins", c.coins);
+            let lacking = bag_missing(&have, &o.want);
+            let terms = format!("offer #{} from {}: you get {}, you give {}", o.id, world.char_name(&o.from), bag_text_coins(content, &o.give), bag_text_coins(content, &o.want));
+            // Grist accepted an offer marked "will fail" five times in six (lab, Day 98): only offer what can succeed.
+            if lacking.is_empty() {
+                out.push(Choice { label: format!("accept {terms}"), template: json!({"verb":"accept","offer":o.id}), args: "" });
+            }
+            let label = if lacking.is_empty() { format!("decline offer #{}", o.id) } else { format!("decline {terms} (you lack {} to accept)", bag_text_coins(content, &lacking)) };
+            out.push(Choice { label, template: json!({"verb":"decline","offer":o.id}), args: "" });
         }
     }
     if let Some(f) = world.factions.get(&c.faction) {
         if f.home == c.place {
             if !c.inventory.is_empty() {
                 out.push(Choice {
-                    label: format!("deposit items into the {} stockpile - {carry}", f.name),
+                    label: format!("deposit items into the {} stockpile", f.name),
                     template: json!({"verb":"deposit","items":{}}),
                     args: "items {item: n}",
                 });
@@ -697,9 +699,9 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let stockpile_here = world.factions.values().any(|f| f.home == c.place);
     if !stole_today && (!others.is_empty() || stockpile_here) {
         out.push(Choice {
-            label: format!("steal a handful once a day (up to {PILFER_ITEMS} items or {PILFER_COINS} coins) from someone here or a stockpile here. If nobody sees, the victim only finds it gone; the more people awake here, the likelier you are caught"),
+            label: format!("steal up to {PILFER_ITEMS} items or {PILFER_COINS} coins from someone or a stockpile here (once a day; unseen, the victim just finds it gone; more people awake, likelier caught)"),
             template: json!({"verb":"steal","from":"","items":{}}),
-            args: "from (character id, or a faction id for its stockpile), items {item: n, \"coins\": n}",
+            args: "from (character or faction id), items {item: n, \"coins\": n}",
         });
     }
     if hostile_home {
@@ -723,11 +725,12 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         .filter_map(|p| world.route(&c.place, p).map(|(h, _)| (h, p.clone())))
         .collect();
     dests.sort();
-    for (h, p) in dests {
+    if !dests.is_empty() {
+        let list: Vec<String> = dests.iter().map(|(h, p)| format!("{} [{p}] {h}h", world.place_name(p))).collect();
         out.push(Choice {
-            label: format!("travel to {} ({}h)", world.place_name(&p), h),
-            template: json!({"verb":"move","to":p}),
-            args: "",
+            label: format!("travel to {}", list.join(", ")),
+            template: json!({"verb":"move","to":""}),
+            args: "to",
         });
     }
     if world.roads_from(&c.place).iter().any(|p| world.places[p].hidden) {
@@ -744,7 +747,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let invented_today = c.thoughts.iter().any(|t| t.tick >= day_start && t.action.starts_with("try to invent") && t.failed.is_none());
     if !invented_today {
     out.push(Choice {
-        label: "try to invent something new the world doesn't have yet (describe it; the world's makers may add it later)".into(),
+        label: "try to invent something the world lacks (the makers may add it)".into(),
         template: json!({"verb":"invent","text":""}),
         args: "text",
     });
@@ -890,7 +893,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Gather { item, hours } => {
             let hours = hours.clamp(1, 6);
             let place = world.places.get_mut(&here).unwrap();
-            let r = place.resources.iter_mut().find(|r| r.def.item == item && r.def.stock >= 1.0).ok_or(format!("there is no {item} to gather here"))?;
+            let r = place.resources.iter_mut().filter(|r| r.def.item == item && r.def.stock >= 1.0).max_by(|a, b| a.def.stock.total_cmp(&b.def.stock)).ok_or(format!("there is no {item} to gather here"))?;
             let got = gather_yield(&c, r, hours);
             if got == 0 {
                 return Err(format!("{hours}h is too little time to gather any {item} at your skill; try more hours"));
@@ -1051,6 +1054,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Talk { to, .. } => {
             if !is_present(world, cid, &to) {
                 return Err(not_here(world, &to));
+            }
+            if !can_talk(world, &c, &world.characters[&to]) {
+                return Err(talk_note(world, cid).unwrap_or_default());
             }
             start(world, cid, action, format!("talking with {}", world.char_name(&to)), 1, why, Bag::new());
         }
