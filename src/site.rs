@@ -75,6 +75,12 @@ impl Site {
         Ok(())
     }
 
+    /// Send only the reports (the chronicler runs beside play, which owns the rest).
+    pub fn push_reports(&self, dir: &Path) -> anyhow::Result<()> {
+        self.req("PUT", "/admin/reports").set("Content-Type", "application/json").send_bytes(&serde_json::to_vec(&crate::server::reports(dir))?)?;
+        Ok(())
+    }
+
     /// Mirror a world from scratch (after switching which world is public).
     pub fn sync(&mut self, dir: &Path) -> anyhow::Result<()> {
         self.req("POST", "/admin/reset").call()?;

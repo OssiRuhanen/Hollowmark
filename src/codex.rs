@@ -178,7 +178,11 @@ impl Codex {
         let auth = &claims(&token)["https://api.openai.com/auth"];
         // Day calls take seconds; a stream that keeps a low-effort call open
         // longer has stalled server-side.
-        let limit = if body["reasoning"]["effort"] == "low" { 45 } else { 150 };
+        let limit = match body["reasoning"]["effort"].as_str() {
+            Some("low") => 45,
+            Some("high") => 900,
+            _ => 150,
+        };
         let mut req = self
             .agent
             .post(RESPONSES)

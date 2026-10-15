@@ -113,6 +113,14 @@ people nearby and now and then on a settlement. A faction's people at the
 place fight together and learn combat; a beast never takes anyone below 10
 health, so fleeing always works.
 
+## Chronicle
+
+After each session, `hollowmark chronicle` (started by the loop in the
+background, so play never waits) has a slow model (Astra) write one chapter per
+player group about its own characters, from the event archive. Chapters are
+reports named `chronicle-<faction>-<session>.md` and show in the viewer's
+Stories tab.
+
 ## Players
 
 Friends join through the public site with an invite code: a group of 1-3

@@ -49,6 +49,7 @@ are LLM characters. Treat it like a game engine, not like a bank.
 - `src/creatures.rs` rule-based minions and wild beasts
 - `src/health.rs`   session report (read after play)
 - `src/server.rs`   HTTP for the viewer
+- `src/chronicle.rs` the chronicler: a chapter per player group after each session
 - `src/site.rs`     the public mirror: push the world, take in groups, whispers, proposals
 - `viewer/`         static web viewer (no build step)
 - `worker/`         Cloudflare worker: public mirror and mailbox (invite codes)

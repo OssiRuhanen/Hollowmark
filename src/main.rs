@@ -1,5 +1,6 @@
 mod actions;
 mod brain;
+mod chronicle;
 mod codex;
 mod content;
 mod creatures;
@@ -71,6 +72,15 @@ enum Cmd {
     },
     /// Sign in to the Codex API once (device code) so hollowmark has its own token.
     Login,
+    /// Write the last session's chronicle chapters for the player groups
+    /// (a slow model is fine: it runs beside play), then send them to the mirror.
+    Chronicle {
+        world: PathBuf,
+        #[arg(long, default_value = "gpt-6-astra")]
+        model: String,
+        #[arg(long)]
+        publish: bool,
+    },
     /// Build the region a player group asked for (JSON: places, see logos/PROMPT.md) and admit the group.
     Region { world: PathBuf, code: String, spec: String },
     /// Set off a world event between sessions (JSON: text, place, resource, stockpile, harm).
@@ -256,6 +266,12 @@ fn main() -> anyhow::Result<()> {
         }
         Cmd::Serve { world, port, viewer } => server::serve(&world, &viewer, port)?,
         Cmd::Login => codex::login()?,
+        Cmd::Chronicle { world, model, publish } => {
+            chronicle::write(&world, &model)?;
+            if publish {
+                site::Site::load()?.push_reports(&world)?;
+            }
+        }
         Cmd::Site { cmd } => {
             let mut site = site::Site::load()?;
             match cmd {

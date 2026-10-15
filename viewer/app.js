@@ -29,7 +29,7 @@ document.querySelectorAll("#tabs button").forEach((b) =>
   b.addEventListener("click", () => {
     document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("active", x === b));
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === `tab-${b.dataset.tab}`));
-    if (b.dataset.tab === "reports" || b.dataset.tab === "logos") loadReports();
+    if (["reports", "logos", "stories"].includes(b.dataset.tab)) loadReports();
     render();
   }),
 );
@@ -331,12 +331,18 @@ function drawRealms() {
 
 // ---------- reports and Logos ----------
 // Session numbers sort as numbers: session-10 after session-9.
-const reportNum = (x) => +(x.name.match(/\d+/)?.[0] || 0);
+const reportNum = (x) => +(x.name.match(/(\d+)\.md$/)?.[1] || 0);
 async function loadReports() {
   try {
     const r = (await fetch(API.reports, { cache: "no-store" }).then((x) => x.json())).sort((a, b) => reportNum(b) - reportNum(a));
     const show = (list) => list.map((x) => `<h3>${esc(x.name)}</h3><pre>${esc(x.text)}</pre>`).join("");
-    $("#reports").innerHTML = show(r.filter((x) => !x.name.startsWith("logos-"))) || "<div class='muted'>No reports yet.</div>";
+    $("#reports").innerHTML = show(r.filter((x) => !/^(logos|chronicle)-/.test(x.name))) || "<div class='muted'>No reports yet.</div>";
+    // Chapters are named chronicle-<faction>-<session>.md and start with "# title".
+    $("#stories").innerHTML = r.filter((x) => x.name.startsWith("chronicle-")).map((x) => {
+      const fid = x.name.replace(/^chronicle-/, "").replace(/-\d+\.md$/, "");
+      const [title, ...rest] = x.text.split("\n");
+      return `<h3>${esc(title.replace(/^#\s*/, ""))}</h3><div class="muted">${esc(state?.factions?.[fid]?.name || fid)}, session ${reportNum(x)}</div>${rest.join("\n").split(/\n\s*\n/).filter((p) => p.trim()).map((p) => `<p>${esc(p.trim())}</p>`).join("")}`;
+    }).join("") || "<div class='muted'>No chapters yet. They appear after a session in which a player's group took part.</div>";
     $("#logos").innerHTML = show(r.filter((x) => x.name.startsWith("logos-")).map((x) => ({ name: "", text: x.text }))) ||
       "<div class='muted'>Logos has not looked at the valley yet. It wakes when a session ends.</div>";
   } catch { $("#reports").textContent = $("#logos").textContent = "Could not load reports."; }
