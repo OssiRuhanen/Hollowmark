@@ -370,6 +370,21 @@ pub fn gather_yield(c: &Character, content: &Content, r: &Resource, hours: u32) 
     ((rate * hours as f32).floor() as u32).min(r.def.stock.floor() as u32)
 }
 
+/// "missing 4 plank", and where to get it: Cerys tried the Fields storehouse
+/// upgrade 19 times "missing 4 plank", then set off 5h to saw her own, while
+/// her people's stockpile 2h away held 320 (session 78).
+fn missing_text(world: &World, content: &Content, c: &Character, missing: &Bag) -> String {
+    let mut s = format!("missing {}", content.bag_text(missing));
+    for item in missing.keys().filter(|k| *k != COINS) {
+        let mut src = crate::view::sources(world, content, c, item);
+        src.sort_by_key(|x| ["stockpile", "buy", "trade", "craft"].iter().position(|w| x.contains(w)).unwrap_or(4));
+        if !src.is_empty() {
+            s += &format!("; {}: {}",content.item_name(item), src.iter().take(3).cloned().collect::<Vec<_>>().join(", "));
+        }
+    }
+    s
+}
+
 /// Everything usable for building/crafting at this place: own inventory plus
 /// the faction stockpile when at home.
 pub fn usable_bag(world: &World, c: &Character) -> Bag {
@@ -1060,7 +1075,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             if !consume(world, cid, &need) {
                 let missing = bag_missing(&usable_bag(world, &c), &need);
-                return Err(format!("missing {}", content.bag_text(&missing)));
+                return Err(missing_text(world, content, &c, &missing));
             }
             let mut pending = Bag::new();
             for (k, v) in &r.outputs {
@@ -1093,7 +1108,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let cost = world.build_cost(&here, &b);
             if !consume(world, cid, &cost) {
                 let missing = bag_missing(&usable_bag(world, &c), &cost);
-                return Err(format!("missing {}", content.bag_text(&missing)));
+                return Err(missing_text(world, content, &c, &missing));
             }
             let id = world.new_id();
             world.places.get_mut(&here).unwrap().sites.push(Site {
@@ -1134,7 +1149,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let cost = World::upgrade_cost(&def, b.level);
             if !consume(world, cid, &cost) {
                 let missing = bag_missing(&usable_bag(world, &c), &cost);
-                return Err(format!("upgrading the {} to level {} needs {}; missing {}", def.name, b.level + 1, content.bag_text(&cost), content.bag_text(&missing)));
+                return Err(format!("upgrading the {} to level {} needs {}; {}", def.name, b.level + 1, content.bag_text(&cost), missing_text(world, content, &c, &missing)));
             }
             let id = world.new_id();
             world.places.get_mut(&here).unwrap().sites.push(Site {

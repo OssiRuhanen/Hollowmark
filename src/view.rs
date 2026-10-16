@@ -53,7 +53,8 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     }
     if let Some(f) = world.factions.get(&c.faction) {
         if let Some(n) = f.stockpile.get(item) {
-            out.push(format!("{} stockpile at {} has {n}", f.name, world.place_name(&f.home)));
+            let at = world.route(&c.place, &f.home).map_or(String::new(), |(h, _)| if h == 0 { " (here)".into() } else { format!(" ({h}h away)") });
+            out.push(format!("{} stockpile at {}{at} has {n}", f.name, world.place_name(&f.home)));
         }
         // The House of Vel starved for bones beside Ashford's 24 and never thought to take them.
         for (fid, o) in world.factions.iter().filter(|(fid, o)| f.hostile.contains(fid) || o.hostile.contains(&c.faction)) {
