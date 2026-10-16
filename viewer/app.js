@@ -31,7 +31,7 @@ const calendar = (t) => {
   const d = Math.floor(t / 24) % YEAR_DAYS;
   const s = Math.floor((d * 4) / YEAR_DAYS);
   const [name, icon] = SEASONS[s];
-  return `Year ${Math.floor(t / 24 / YEAR_DAYS) + 1} · ${icon} ${name}, day ${d - Math.ceil((s * YEAR_DAYS) / 4) + 1}`;
+  return `Year ${Math.floor(t / 24 / YEAR_DAYS) + 1} · ${icon} ${name}`;
 };
 const level = (xp) => Math.floor(Math.sqrt(Math.max(0, xp)));
 const bag = (b) => Object.entries(b || {}).map(([k, v]) => `${v} ${k.replace(/_/g, " ")}`).join(", ") || "nothing";
