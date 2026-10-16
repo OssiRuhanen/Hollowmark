@@ -1749,6 +1749,9 @@ pub struct WorldEvent {
     /// Health everyone at the place loses (a sickness, an attack); at most 40.
     #[serde(default)]
     pub harm: f32,
+    /// Wild creatures set loose at the place: kind -> how many, at most 6.
+    #[serde(default)]
+    pub beasts: Bag,
 }
 
 #[derive(Deserialize)]
@@ -1790,7 +1793,22 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
     if ev.harm > 0.0 {
         needs_place()?;
     }
+    if !ev.beasts.is_empty() {
+        needs_place()?;
+        if let Some(k) = ev.beasts.keys().find(|k| !content.wild.contains_key(*k)) {
+            return Err(format!("unknown beast {k}"));
+        }
+        if ev.beasts.values().sum::<u32>() > 6 {
+            return Err("at most 6 beasts".into());
+        }
+    }
     let tick = world.tick;
+    for (k, n) in &ev.beasts {
+        for _ in 0..*n {
+            let id = world.new_id();
+            world.creatures.push(Creature { id, kind: k.clone(), faction: None, place: place.clone().unwrap(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None });
+        }
+    }
     if let Some(r) = &ev.resource {
         let res = world.places.get_mut(place.as_ref().unwrap()).unwrap().resources.iter_mut().find(|x| x.def.item == r.item).unwrap();
         res.def.stock = (res.def.stock + r.delta).max(0.0);
