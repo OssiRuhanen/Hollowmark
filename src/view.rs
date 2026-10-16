@@ -580,7 +580,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         let res: Vec<String> = p.resources.iter().map(|r| format!("{} ({})", r.def.item, r.def.stock.floor())).collect();
         let _ = writeln!(s, "- {} [{pid}] {}: {}", p.name, p.kind, if res.is_empty() { "-".into() } else { res.join(", ") });
     }
-    let _ = writeln!(s, "Buildings (base cost; work hours; what must stand there first; building skill to start it). Every building takes one plot of its place; walls add plots. Costs rise {:.0}% for each building already at a place; walls do not.", COST_GROWTH * 100.0);
+    let _ = writeln!(s, "Buildings (base cost; work hours; what must stand there first; building skill to start it). Every building takes one plot of its place; walls add plots. Costs rise {:.0}% for each building already at a place, up to double; walls do not.", COST_GROWTH * 100.0);
     for (bid, b) in &content.buildings {
         let mut req: Vec<String> = b.requires.clone();
         if b.min_skill > 0 {

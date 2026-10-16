@@ -891,7 +891,9 @@ impl World {
     pub fn build_cost(&self, place: &str, def: &crate::content::BuildingDef) -> Bag {
         // A wall takes no plot, so like an upgrade it is not dearer in a crowded town:
         // Ashford's stone wall cost 312 stone at 29 buildings, planned 4 nights, never begun (session 87).
-        let n = if def.plots > 0 { 0 } else { self.places[place].buildings.len() };
+        // Growth stops at double: Grist's keep cost 410 stone and 49 ingots at the Necropolis's
+        // 31 buildings, and Cerys's apiary 17 frames at Grey Quarry's 19; 11 plans died that way (session 90).
+        let n = if def.plots > 0 { 0 } else { self.places[place].buildings.len().min(COST_CAP) };
         let mult = 1.0 + COST_GROWTH * n as f32;
         // Rounded, not ceiled: 10% more must not turn one tool into two (session 33).
         // Small counts (a tool, two ingots) do not grow: 1 tool became 3 at 19 buildings.
@@ -987,6 +989,8 @@ pub const NEWCOMER_LIMIT: usize = 10;
 pub const BASE_STOCK: u32 = 60;
 /// Extra share of a building's cost per building already at the place.
 pub const COST_GROWTH: f32 = 0.1;
+/// Buildings past this many no longer raise the cost.
+pub const COST_CAP: usize = 10;
 
 impl World {
     /// Add a group as a new faction (or into an existing one with the same id).
