@@ -84,9 +84,20 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     out
 }
 
+/// Where to get what is missing beyond the usable bag, which at home already
+/// counts the stockpile: Hester tried the wall upgrade 13 times "missing 3
+/// plank; stockpile (here) has 37" (session 81).
+pub fn missing_sources(world: &World, content: &Content, c: &Character, item: &str) -> Vec<String> {
+    let mut src = sources(world, content, c, item);
+    if world.factions.get(&c.faction).is_some_and(|f| f.home == c.place) {
+        src.retain(|x| !x.contains(" stockpile at "));
+    }
+    src
+}
+
 fn missing_lines(world: &World, content: &Content, c: &Character, missing: &Bag, out: &mut String) {
     for (item, n) in missing {
-        let src = sources(world, content, c, item);
+        let src = missing_sources(world, content, c, item);
         let src = if out.contains(&format!("more {}: ", content.item_name(item))) { "see above".to_string() }
             else if src.is_empty() { "no known source".to_string() } else { src.join("; ") };
         let _ = writeln!(out, "    - need {n} more {}: {src}", content.item_name(item));

@@ -375,8 +375,11 @@ pub fn gather_yield(c: &Character, content: &Content, r: &Resource, hours: u32) 
 /// her people's stockpile 2h away held 320 (session 78).
 fn missing_text(world: &World, content: &Content, c: &Character, missing: &Bag) -> String {
     let mut s = format!("missing {}", content.bag_text(missing));
+    if let Some(f) = world.factions.get(&c.faction).filter(|f| f.home == c.place) {
+        s += &format!(" even counting the {} stockpile here", f.name);
+    }
     for item in missing.keys().filter(|k| *k != COINS) {
-        let mut src = crate::view::sources(world, content, c, item);
+        let mut src = crate::view::missing_sources(world, content, c, item);
         src.sort_by_key(|x| ["stockpile", "buy", "trade", "craft"].iter().position(|w| x.contains(w)).unwrap_or(4));
         if !src.is_empty() {
             s += &format!("; {}: {}",content.item_name(item), src.iter().take(3).cloned().collect::<Vec<_>>().join(", "));
