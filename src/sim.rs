@@ -387,12 +387,16 @@ impl<'a> Sim<'a> {
         }
     }
 
-    /// An owner standing at their stall takes up what buyers paid.
+    /// An owner standing at their stall takes up what buyers paid, and is told
+    /// so: in session 84 Mira tried 20 times to take a till she had already pocketed.
     fn tills(&mut self) {
+        let tick = self.world.tick;
         let w = &mut self.world;
         for (owner, st) in w.stalls.iter_mut().filter(|(_, st)| st.till > 0) {
             if let Some(c) = w.characters.get_mut(owner).filter(|c| c.alive && c.place == st.place && !actions::travelling(c)) {
-                c.coins += std::mem::take(&mut st.till);
+                let n = std::mem::take(&mut st.till);
+                c.coins += n;
+                self.log.push(tick, "stall", Some(&st.place), &[owner], format!("{} takes up {n} coins from the till of {} (purse now {}).", c.name, st.name, c.coins));
             }
         }
     }

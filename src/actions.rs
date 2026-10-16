@@ -1366,7 +1366,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             for b in [&put, &prices, &take].into_iter().filter(|b| !b.is_empty()) {
                 bag_parse_check(content, b)?;
                 if b.contains_key(COINS) {
-                    return Err("a stall sells goods, not coins; its till fills by itself".into());
+                    return Err(format!("a stall sells goods, not coins; what buyers pay goes into your purse whenever you stand at your stall (you carry {} coins)", c.coins));
                 }
             }
             if put.is_empty() && prices.is_empty() && take.is_empty() && name.trim().is_empty() {
