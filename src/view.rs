@@ -138,7 +138,8 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     let more = if room.is_empty() { String::new() } else {
                         format!("; another can go up {}", room.iter().take(3).map(|r| r.1.as_str()).collect::<Vec<_>>().join(", "))
                     };
-                    let _ = writeln!(out, "  - {}: your people have one at {}; use it{more}.", def.name, built.join(", "));
+                    let not_here = actions::build_blocker(world, content, c, &c.place, b).map_or(String::new(), |w| format!("; not here: {w}"));
+                    let _ = writeln!(out, "  - {}: your people have one at {}; use it{more}{not_here}.", def.name, built.join(", "));
                     continue;
                 }
                 if !built.is_empty() {
@@ -164,15 +165,19 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 let cost = world.build_cost(&home, def);
                 // Building elsewhere takes only what is carried there, not the stockpile here.
                 let missing = bag_missing(if c.place == home { &usable } else { &c.inventory }, &cost);
+                // Severine carried stone and plank toward full Ashford for her house, told
+                // only "build a house (costs ...)" of a site planned elsewhere (session 72).
+                let h = world.route(&c.place, &home).map_or(0, |(h, _)| h);
+                let not_here = actions::build_blocker(world, content, c, &c.place, b).map_or(String::new(), |w| format!("; not here: {w}"));
                 if missing.is_empty() {
                     if c.place == home {
                         let _ = writeln!(out, "  - {}: you have everything (costs {}); BUILD IT NOW, no more gathering needed.", def.name, content.bag_text(&cost));
                     } else {
-                        let h = world.route(&c.place, &home).map_or(0, |(h, _)| h);
-                        let _ = writeln!(out, "  - {}: you carry everything it costs ({}); stop gathering, travel to {} ({h}h) and build it there.", def.name, content.bag_text(&cost), world.place_name(&home));
+                        let _ = writeln!(out, "  - {}: you carry everything it costs ({}); stop gathering, travel to {} ({h}h) and build it there{not_here}.", def.name, content.bag_text(&cost), world.place_name(&home));
                     }
                 } else {
-                    let _ = writeln!(out, "  - build a {} (costs {}):", def.name, content.bag_text(&cost));
+                    let at = if c.place == home { String::new() } else { format!(" at {} ({h}h away)", world.place_name(&home)) };
+                    let _ = writeln!(out, "  - build a {}{at} (costs {}{not_here}):", def.name, content.bag_text(&cost));
                     missing_lines(world, content, c, &missing, &mut out);
                 }
             }
