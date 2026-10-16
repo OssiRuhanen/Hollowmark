@@ -593,12 +593,28 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             });
         }
     }
+    // A workshop town offered Mara 22 recipes in a 39-line list (w1, session 69). Those
+    // that touch her pack, best skills, goals or needs get a full line; the rest one line of names.
+    let mut top: Vec<(&String, &f32)> = c.skills.iter().collect();
+    top.sort_by(|a, b| b.1.total_cmp(a.1));
+    let top: Vec<&String> = top.into_iter().take(3).map(|(k, _)| k).collect();
+    let aims = format!("{} {}", c.mind.plan, c.mind.goals.iter().map(|g| format!("{} {}", g.text, json!(g.targets))).collect::<String>()).to_lowercase();
+    let mut others = vec![];
     for (rid, r) in &content.recipes {
         if craft_blocker(world, content, c, rid).is_some() {
             continue;
         }
         let max = r.inputs.iter().map(|(k, v)| usable.get(k).copied().unwrap_or(0) / v).min().unwrap_or(0);
         if max == 0 {
+            continue;
+        }
+        let meets_need = r.outputs.keys().filter_map(|k| content.items.get(k)).any(|d| (c.hunger >= 50.0 && d.kind == "food") || (c.thirst >= 50.0 && d.thirst > 0));
+        let relevant = bag_has(&c.inventory, &r.inputs)
+            || top.contains(&&r.skill)
+            || meets_need
+            || r.outputs.keys().any(|k| aims.contains(k.as_str()) || aims.contains(&content.item_name(k).to_lowercase()));
+        if !relevant {
+            others.push(rid.as_str());
             continue;
         }
         let out_text = match &r.creature {
@@ -613,6 +629,13 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             ),
             template: json!({"verb":"craft","recipe":rid,"times":1}),
             args: "times",
+        });
+    }
+    if !others.is_empty() {
+        out.push(Choice {
+            label: format!("craft something else here: {}", others.join(", ")),
+            template: json!({"verb":"craft","recipe":"","times":1}),
+            args: "recipe, times",
         });
     }
     let hostile_home = in_enemy_home(world, c);
@@ -823,7 +846,9 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "target (character id)",
         });
     }
-    if let Some((_, atk, def, _, _)) = raid_sides(world, content, c) {
+    // Severine raided Ashford seven times at ~25 against ~120 though the odds
+    // were on the option (lab, Day 241): a raid no roll can win is not offered.
+    if let Some((_, atk, def, _, _)) = raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| raid_winnable(*a, *d)) {
         // Mordekai raided Ashford seven times at ~25 against ~210 and died of it
         // (w1, tick 3308): the odds and the wound must be on the option.
         out.push(Choice {
@@ -1909,25 +1934,29 @@ pub fn hurt(world: &mut World, _content: &Content, cid: &str, dmg: f32, by: &str
     }
 }
 
-/// Both sides of a raid on the enemy settlement here, before the dice (1-20 each):
-/// the enemy faction, my attack, its defense, my minions present, its defenders.
-fn raid_sides(world: &World, content: &Content, me: &Character) -> Option<(String, i32, i32, Vec<u64>, Vec<String>)> {
-    let here = &me.place;
-    let fid = world.factions.iter().find(|(fid, f)| &f.home == here && world.is_hostile(fid, &me.faction)).map(|(k, _)| k.clone())?;
+/// Whether the best roll of the attack beats the worst roll of the defense.
+pub fn raid_winnable(atk: i32, def: i32) -> bool {
+    atk + 20 > def + 1
+}
+
+/// Both sides of a raid on the enemy settlement at `here`, before the dice (1-20 each):
+/// the enemy faction, my attack, its defense, my minions there, its defenders.
+pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) -> Option<(String, i32, i32, Vec<u64>, Vec<String>)> {
+    let fid = world.factions.iter().find(|(fid, f)| f.home == here && world.is_hostile(fid, &me.faction)).map(|(k, _)| k.clone())?;
     let kind_str = |m: &Creature| world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength);
     let mine: Vec<&Creature> = world
         .creatures
         .iter()
-        .filter(|m| &m.place == here && m.busy_until <= world.tick && m.faction.as_deref() == Some(&me.faction))
+        .filter(|m| m.place == here && m.busy_until <= world.tick && m.faction.as_deref() == Some(&me.faction))
         .collect();
     let atk = strength(me, content) + mine.iter().map(|m| kind_str(m)).sum::<i32>();
     let defenders: Vec<String> = world
         .characters
         .values()
-        .filter(|c| c.alive && &c.place == here && c.faction == fid && !travelling(c))
+        .filter(|c| c.alive && c.place == here && c.faction == fid && !travelling(c))
         .map(|c| c.id.clone())
         .collect();
-    let guards: i32 = world.creatures.iter().filter(|m| &m.place == here && m.faction.as_deref() == Some(&fid)).map(kind_str).sum();
+    let guards: i32 = world.creatures.iter().filter(|m| m.place == here && m.faction.as_deref() == Some(&fid)).map(kind_str).sum();
     let def = defenders.iter().map(|d| strength(&world.characters[d], content)).sum::<i32>() + guards + world.defense_at(here, content) * 3;
     Some((fid, atk, def, mine.iter().map(|m| m.id).collect(), defenders))
 }
@@ -1936,7 +1965,7 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
     let tick = world.tick;
     let me = world.characters[cid].clone();
     let here = me.place.clone();
-    let (fid, atk, def, my_minions, defenders) = raid_sides(world, content, &me).ok_or("this is not an enemy settlement")?;
+    let (fid, atk, def, my_minions, defenders) = raid_sides(world, content, &me, &here).ok_or("this is not an enemy settlement")?;
     let mut rng = rand::thread_rng();
     let atk = atk + rng.gen_range(1..=20);
     let def = def + rng.gen_range(1..=20);

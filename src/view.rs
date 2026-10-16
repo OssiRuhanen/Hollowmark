@@ -59,8 +59,15 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         // The House of Vel starved for bones beside Ashford's 24 and never thought to take them.
         for (fid, o) in world.factions.iter().filter(|(fid, o)| f.hostile.contains(fid) || o.hostile.contains(&c.faction)) {
             if let Some(n) = o.stockpile.get(item).filter(|n| **n > 0) {
-                let raid = if actions::can_command(world, c) { format!("order your minions to raid place {}", o.home) } else { "raid".into() };
-                out.push(format!("your enemy {} [{fid}] holds {n} at {}: steal or {raid}", o.name, world.place_name(&o.home)));
+                let raid = if actions::can_command(world, c) {
+                    format!("or order your minions to raid place {}", o.home)
+                } else {
+                    match actions::raid_sides(world, content, c, &o.home) {
+                        Some((_, atk, def, _, _)) if !actions::raid_winnable(atk, def) => format!("(too strong to raid: your side {atk} vs their defense {def})"),
+                        _ => "or raid".into(),
+                    }
+                };
+                out.push(format!("your enemy {} [{fid}] holds {n} at {}: steal {raid}", o.name, world.place_name(&o.home)));
             }
         }
     }
@@ -461,8 +468,25 @@ fn repeats(world: &World, c: &Character) -> String {
 }
 
 pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Choice]) -> String {
+    // What changes only at night comes first, so calls share a prefix; what
+    // changes by the hour follows, and what decides the step comes last.
     let mut s = String::new();
-    let _ = writeln!(s, "{}. You are {} [{}].", clock(world.tick), c.name, c.id);
+    let _ = writeln!(s, "You are {} [{}]. {}", c.name, c.id, c.persona);
+    let _ = writeln!(s, "\n== YOUR GOALS ==");
+    for g in &c.mind.goals {
+        let _ = writeln!(s, "- {}", g.text);
+    }
+    s.push_str(&secret_line(c));
+    if !c.mind.lessons.is_empty() || !c.mind.memories.is_empty() {
+        let _ = writeln!(s, "\n== YOU REMEMBER ==");
+        for l in c.mind.lessons.iter().take(4) {
+            let _ = writeln!(s, "- (lesson) {l}");
+        }
+        for m in c.mind.memories.iter().rev().take(3) {
+            let _ = writeln!(s, "- ({}) {}", clock(m.tick), m.text);
+        }
+    }
+    let _ = writeln!(s, "\n== {} ==", clock(world.tick));
     // By day only while it is here or due within a day; plans are made at night.
     let d = &content.caravan;
     if d.stay(world.tick).is_some() || d.next(world.tick) <= world.tick + 24 {
@@ -472,26 +496,10 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     if left <= 5 {
         let _ = writeln!(s, "Night falls at 22:00, in {left}h; everyone sleeps and work stops.");
     }
-    let _ = writeln!(s, "Who you are: {}", c.persona);
-    let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c));
-    let _ = writeln!(s, "== YOUR GOALS ==");
-    for g in &c.mind.goals {
-        let _ = writeln!(s, "- {}", g.text);
-    }
-    s.push_str(&secret_line(c));
     let _ = writeln!(s, "\n== HERE ==\n{}", place_block(world, content, c));
     let social = social_block(world, content, c);
     if !social.is_empty() {
         let _ = writeln!(s, "== DEALS AND YOUR PEOPLE ==\n{social}");
-    }
-    if !c.mind.lessons.is_empty() || !c.mind.memories.is_empty() {
-        let _ = writeln!(s, "== YOU REMEMBER ==");
-        for l in c.mind.lessons.iter().take(4) {
-            let _ = writeln!(s, "- (lesson) {l}");
-        }
-        for m in c.mind.memories.iter().rev().take(3) {
-            let _ = writeln!(s, "- ({}) {}", clock(m.tick), m.text);
-        }
     }
     if !c.mind.today.is_empty() {
         let _ = writeln!(s, "\n== EARLIER TODAY ==");
@@ -508,9 +516,10 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
             let _ = writeln!(s, "{}", clip(line, 140));
         }
     }
+    let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c));
     // What decides the next step sits right above the options: models weigh
     // the end of a prompt most.
-    let _ = writeln!(s, "\n== NOW ==");
+    let _ = writeln!(s, "== NOW ==");
     if !c.mind.plan.is_empty() {
         let _ = writeln!(s, "Your plan for today: {}", clip(&c.mind.plan, 400));
     }
