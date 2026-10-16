@@ -44,5 +44,7 @@
   "raise_cask":    {"inputs": {"plank": 6, "hoops": 2}, "outputs": {"cask": 1}, "hours": 3, "skill": "carpentry", "min_skill": 2},
   "fill_cask":     {"inputs": {"cask": 1, "ale": 10}, "outputs": {"cask_ale": 1}, "hours": 1, "skill": "brewing", "station": "inn"},
   "pin_buckler":   {"inputs": {"plank": 3, "hide": 1}, "outputs": {"buckler": 1}, "hours": 2, "skill": "carpentry"},
-  "boss_shield":   {"inputs": {"plank": 4, "leather": 1, "hoops": 2, "glue": 1}, "outputs": {"shield": 1}, "hours": 3, "skill": "carpentry", "min_skill": 2}
+  "boss_shield":   {"inputs": {"plank": 4, "leather": 1, "hoops": 2, "glue": 1}, "outputs": {"shield": 1}, "hours": 3, "skill": "carpentry", "min_skill": 2},
+  "hollow_mortar": {"inputs": {"stone": 4}, "outputs": {"mortar": 1}, "hours": 2, "skill": "building"},
+  "dress_weights": {"inputs": {"stone": 8, "hoops": 1}, "outputs": {"weights": 1}, "hours": 3, "skill": "building", "min_skill": 2}
 }

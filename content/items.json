@@ -56,5 +56,7 @@
   "buckler": {"name": "plank buckler", "kind": "shield", "value": 10, "power": 2, "wear": 0.06},
   "shield": {"name": "iron-bossed shield", "kind": "shield", "value": 28, "power": 4, "wear": 0.03},
   "cask": {"name": "oak cask", "kind": "tool", "value": 24, "work": 2.0, "skills": ["brewing"], "wear": 0.02},
-  "cask_ale": {"name": "cask of ale", "kind": "material", "value": 60}
+  "cask_ale": {"name": "cask of ale", "kind": "material", "value": 60},
+  "mortar": {"name": "stone mortar", "kind": "tool", "value": 10, "work": 2.0, "skills": ["herbalism", "cooking"], "wear": 0.03},
+  "weights": {"name": "matched weights", "kind": "material", "value": 22}
 }
