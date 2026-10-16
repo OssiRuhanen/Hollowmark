@@ -98,15 +98,6 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     .filter(|p| p.buildings.iter().any(|x| &x.kind == b && x.faction.as_deref() == Some(&c.faction)))
                     .map(|p| p.name.clone())
                     .collect();
-                // A second oven is pointless; a second ossuary or house adds capacity.
-                let stacks = def.stacks();
-                if !built.is_empty() && !stacks {
-                    let _ = writeln!(out, "  - {}: already built at {} - this target is done; use it.", def.name, built.join(", "));
-                    continue;
-                }
-                if !built.is_empty() {
-                    let _ = writeln!(out, "  - (your people already have {} {}: {})", built.len(), def.name, built.join(", "));
-                }
                 // Aldric shuttled planks in and out of the Ashford stockpile for a session,
                 // his watchtower site waiting unnamed at Mirelake (wild session 73).
                 let sites: Vec<String> = world.places.iter()
@@ -120,6 +111,24 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 if !sites.is_empty() {
                     let _ = writeln!(out, "  - {}: started as {}; work on it there.", def.name, sites.join(", "));
                     continue;
+                }
+                // A second oven at one place is pointless; a second ossuary or house adds capacity.
+                // Hester planned Tidewood's oven four nights running, told only that
+                // Ashford's made her target done (session 63): name where another can go.
+                if !built.is_empty() && !def.stacks() {
+                    let mut room: Vec<(u64, String)> = world.places.keys()
+                        .filter(|p| actions::build_blocker(world, content, c, p, b).is_none())
+                        .filter_map(|p| world.route(&c.place, p).map(|(h, _)| (h, if *p == c.place { "here".into() } else { format!("at {} ({h}h)", world.places[p].name) })))
+                        .collect();
+                    room.sort();
+                    let more = if room.is_empty() { String::new() } else {
+                        format!("; another can go up {}", room.iter().take(3).map(|r| r.1.as_str()).collect::<Vec<_>>().join(", "))
+                    };
+                    let _ = writeln!(out, "  - {}: your people have one at {}; use it{more}.", def.name, built.join(", "));
+                    continue;
+                }
+                if !built.is_empty() {
+                    let _ = writeln!(out, "  - (your people already have {} {}: {})", built.len(), def.name, built.join(", "));
                 }
                 let mut home = world.factions.get(&c.faction).map(|f| f.home.clone()).filter(|h| !h.is_empty()).unwrap_or(c.place.clone());
                 // Wren stood in Greenwood three days with planks for a coppice, told
