@@ -504,7 +504,10 @@ pub fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, fid: 
     // Ashford stood at Grey Quarry three days unable to start its own pit beside
     // the Wardens' (wild session 42): another people's workings block only walls and halls.
     let mine = |x: &Building| b.resource.is_none() || x.faction.as_deref() == Some(fid);
-    if !b.stacks() && world.has_building(at, bid, content) && place.buildings.iter().any(|x| x.kind == bid && mine(x)) {
+    // Mara, Oswin and Liora planned a second ditch at Ashford Fields, Corvin a
+    // second tower, four sessions running beside ones at level 3 (session 93):
+    // once every one here is at the highest level, another may go up.
+    if !b.stacks() && world.has_building(at, bid, content) && place.buildings.iter().any(|x| x.kind == bid && mine(x) && x.level < MAX_LEVEL) {
         return Some(format!("{} already has a {}; use it, or upgrade it for more", place.name, b.name));
     }
     if let Some(item) = b.needs_land.as_ref().filter(|i| !place.resources.iter().any(|r| r.building.is_none() && &r.def.item == *i)) {

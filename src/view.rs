@@ -174,13 +174,19 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     let _ = writeln!(out, "  - (your people already have {} {}: {})", built.len(), def.name, built.join(", "));
                 }
                 let mut home = fhome;
+                // A second ditch or tower is wanted beside the first, not at home (session 93).
+                let again_here = !def.stacks() && world.places[&c.place].buildings.iter().any(|x| &x.kind == b)
+                    && actions::build_blocker(world, content, c, &c.place, b).is_none();
+                if again_here {
+                    home = c.place.clone();
+                }
                 // Wren stood in Greenwood three days with planks for a coppice, told
                 // "not at Ashford", never that she lacked a second tool: land-bound
                 // buildings are planned at the nearest place whose land fits.
                 // Nella stood on the open East Road Verge four nights, her cart shed
                 // told only "no free plot at The Crossroads", never that she lacked
                 // 9 plank (session 66): a full home plans at the nearest open ground.
-                if def.needs_land.is_some() || actions::build_blocker(world, content, c, &home, b).is_some() {
+                if !again_here && (def.needs_land.is_some() || actions::build_blocker(world, content, c, &home, b).is_some()) {
                     if let Some((_, p)) = world.places.keys()
                         .filter(|p| actions::build_blocker(world, content, c, p, b).is_none())
                         .filter_map(|p| world.route(&c.place, p).map(|(h, _)| (h, p.clone())))
