@@ -234,6 +234,13 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
         for (id, d) in content.items.iter().filter(|(_, d)| fits(d)) {
             ways.extend(sources(world, content, c, id).into_iter().map(|w| format!("{}: {w}", d.name)));
         }
+        // Nearest first: in item order, ale and mead pushed the nearest well to the tenth line.
+        let hours = |w: &String| match w.find("h away") {
+            _ if w.contains("(here") => 0,
+            Some(i) => w[..i].rsplit(|ch: char| !ch.is_ascii_digit()).next().and_then(|n| n.parse().ok()).unwrap_or(99),
+            None => 99,
+        };
+        ways.sort_by_key(hours);
         let _ = writeln!(s, "{alarm}: at 100 you lose health and can die. Ways to get {what}, before anything else:\n  - {}", ways.iter().take(10).cloned().collect::<Vec<_>>().join("\n  - "));
     }
     let skills: Vec<String> = c.skills.iter().filter(|(_, x)| level(**x) > 2).map(|(k, x)| format!("{k} {}", level(*x))).collect();
