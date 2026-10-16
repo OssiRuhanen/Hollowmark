@@ -924,8 +924,13 @@ pub fn find_char(world: &World, s: &str) -> String {
 /// "healing_salves"); stray characters such as zero-width spaces are dropped
 /// (all seen in session 29).
 pub fn find_item(content: &Content, s: &str) -> String {
-    let mut n = norm(s);
-    n.retain(|ch| ch.is_alphanumeric() || ch == '_');
+    // Names are cleaned the same way: "mason's maul" failed 13 times in session 59.
+    let clean = |s: &str| {
+        let mut n = norm(s);
+        n.retain(|ch| ch.is_alphanumeric() || ch == '_');
+        n
+    };
+    let n = clean(s);
     if n == "coin" || n == "coins" || n == "gold" {
         return COINS.into();
     }
@@ -934,11 +939,11 @@ pub fn find_item(content: &Content, s: &str) -> String {
         .iter()
         .find(|f| content.items.contains_key(*f))
         .cloned()
-        .or_else(|| content.items.iter().find(|(_, d)| forms.contains(&norm(&d.name))).map(|(k, _)| k.clone()))
+        .or_else(|| content.items.iter().find(|(_, d)| forms.contains(&clean(&d.name))).map(|(k, _)| k.clone()))
         // Session 33: "healing_sal_ve" failed 11 times; a stray break is not a new item.
         .or_else(|| {
             let bare = |s: &str| s.replace('_', "");
-            content.items.iter().find(|(k, d)| bare(k) == bare(&n) || bare(&norm(&d.name)) == bare(&n)).map(|(k, _)| k.clone())
+            content.items.iter().find(|(k, d)| bare(k) == bare(&n) || bare(&clean(&d.name)) == bare(&n)).map(|(k, _)| k.clone())
         })
         .unwrap_or(n)
 }
@@ -2251,6 +2256,7 @@ mod tests {
         assert_eq!(find_item(&c, "healing salves"), "salve");
         assert_eq!(find_item(&c, "healing_sal\u{200b}ve"), "salve");
         assert_eq!(find_item(&c, "healing_sal_ve"), "salve");
+        assert_eq!(find_item(&c, "mason's maul"), "maul");
     }
 
     // Bugs seen in review: "times": 1000 made 1000 batches for the price of
