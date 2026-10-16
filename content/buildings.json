@@ -5,7 +5,7 @@
   "palisade":   { "name": "palisade",   "cost": { "plank": 24 }, "work": 30, "defense": 4, "plots": 4,     "note": "a plank wall: +4 building plots, defends against raids" },
 
   "oven":       { "name": "bread oven", "cost": { "stone": 12, "wood": 4 }, "work": 18, "station": "oven", "requires": ["hearth"], "min_skill": 1, "note": "bake bread" },
-  "forge":      { "name": "forge",      "cost": { "stone": 16, "wood": 8, "iron_ore": 4 }, "work": 24, "station": "forge", "requires": ["hearth"], "min_skill": 2, "note": "smelt iron, make tools and swords" },
+  "forge":      { "name": "forge",      "cost": { "stone": 16, "wood": 8, "iron_ore": 4 }, "work": 24, "station": "forge", "requires": ["hearth"], "min_skill": 2, "note": "smelt iron, make tools and swords; forge_hoops for casks and iron-bossed shields (boss_shield: 4 plank, 1 leather, 2 hoops, 1 glue; +4 strength on top of weapon and armor)" },
   "storehouse": { "name": "storehouse", "cost": { "plank": 12, "stone": 4 }, "work": 18, "storage": 200, "requires": ["house"], "min_skill": 1, "note": "stockpile room +200 (base 60 items)" },
   "stone_pit":  { "name": "stone pit",  "cost": { "plank": 16, "tools": 1 }, "work": 24, "needs_land": "stone", "min_skill": 1, "resource": { "item": "stone", "max": 40, "regen_per_day": 10, "hours_per_unit": 0.75, "skill": "mining" }, "note": "shored-up workings that keep giving stone; only on land that yields stone" },
   "coppice":    { "name": "coppice",    "cost": { "plank": 8, "tools": 1 }, "work": 18, "needs_land": "wood", "resource": { "item": "wood", "max": 40, "regen_per_day": 10, "hours_per_unit": 0.5, "skill": "woodcutting" }, "note": "a managed stand of young trees that regrows wood; only in woodland" },

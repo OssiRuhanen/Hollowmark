@@ -22,7 +22,7 @@ pub struct ItemDef {
     pub harm: i32,
     #[serde(default)]
     pub value: u32,
-    /// Strength a weapon or an armor adds; the best of each kind counts.
+    /// Strength a weapon, armor or shield adds; the best of each kind counts.
     #[serde(default)]
     pub power: i32,
     /// Work speed a tool gives at its skills (all skills when none are named).

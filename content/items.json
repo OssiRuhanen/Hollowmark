@@ -53,6 +53,8 @@
   "smudge": {"name": "herb smudge", "kind": "medicine", "heal": 10, "value": 5},
   "cart": {"name": "handcart", "kind": "tool", "value": 36, "work": 2.5, "skills": ["farming", "foraging", "woodcutting", "mining", "fishing"], "wear": 0.02},
   "hoops": {"name": "iron hoops", "kind": "material", "value": 3},
+  "buckler": {"name": "plank buckler", "kind": "shield", "value": 10, "power": 2, "wear": 0.06},
+  "shield": {"name": "iron-bossed shield", "kind": "shield", "value": 28, "power": 4, "wear": 0.03},
   "cask": {"name": "oak cask", "kind": "tool", "value": 24, "work": 2.0, "skills": ["brewing"], "wear": 0.02},
   "cask_ale": {"name": "cask of ale", "kind": "material", "value": 60}
 }
