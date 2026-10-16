@@ -66,6 +66,11 @@
                    "description": "Where the east road leaves the Crossroads for Vel, a broad verge of trampled grass by an old paved ford; no lord has ever held it, and the first house to build here holds it.",
                    "resources": [ { "item": "water", "stock": 20, "max": 20, "regen_per_day": 15, "hours_per_unit": 0.25, "skill": "foraging", "source": "wayside spring" },
                                   { "item": "stone", "stock": 30, "max": 40, "regen_per_day": 3, "hours_per_unit": 0.75, "skill": "mining", "source": "broken paving of the old road" } ] },
+    "downs":     { "name": "Hartsfell Downs", "x": -3, "y": -5, "kind": "wilds", "plots": 4,
+                   "description": "Open chalk downs south-west of Ashford where an old drove road, lost under bramble for a lifetime, runs over the hills to Tidewood and the sea; a dew pond, flint pits, woundwort in the turf, and wolves and worse on the long stretches.",
+                   "resources": [ { "item": "water", "stock": 20, "max": 20, "regen_per_day": 15, "hours_per_unit": 0.25, "skill": "foraging", "source": "dew pond" },
+                                  { "item": "herbs", "stock": 15, "max": 15, "regen_per_day": 4, "hours_per_unit": 1, "skill": "herbalism", "source": "woundwort and thyme in the turf" },
+                                  { "item": "stone", "stock": 40, "max": 50, "regen_per_day": 4, "hours_per_unit": 0.75, "skill": "mining", "source": "flint and chalk pits" } ] },
     "deepstair": { "name": "The Deep Stair", "x": 5, "y": -10, "kind": "mine", "plots": 1, "hidden": true,
                    "description": "Below the Delving's emptied floor a dwarf stair winds south under the hills to the sea cliffs at Gullcliff; damp halls of loose stone, salt wind in the dark, and claw marks on the walls.",
                    "resources": [ { "item": "stone", "stock": 30, "max": 40, "regen_per_day": 3, "hours_per_unit": 0.75, "skill": "mining", "source": "fallen dwarf vaults" },
@@ -91,7 +96,7 @@
     ["quarry", "necropolis"], ["mirelake", "barrow"], ["barrow", "necropolis"],
     ["saltmere", "tidewood"], ["saltmere", "saltgrass"], ["saltmere", "gullcliff"], ["tidewood", "saltgrass"],
     ["fields", "delving"], ["quarry", "delving"], ["delving", "deepstair"], ["deepstair", "gullcliff"],
-    ["crossroads", "blackthorn"], ["necropolis", "blackthorn"], ["crossroads", "eastroad"], ["eastroad", "necropolis"],
+    ["crossroads", "blackthorn"], ["necropolis", "blackthorn"], ["crossroads", "eastroad"], ["eastroad", "necropolis"], ["ashford", "downs"], ["fields", "downs"], ["downs", "tidewood"],
     ["quarry", "rustwater"], ["rustwater", "greymoor"], ["greymoor", "cairnridge"], ["cairnridge", "smugglers"], ["smugglers", "gullcliff"]
   ],
   "factions": {

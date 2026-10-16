@@ -2292,7 +2292,7 @@ mod tests {
     fn hidden_places_open_one_at_a_time() {
         let (mut w, c) = world();
         let mut log = Log::default();
-        assert!(w.route("quarry", "saltmere").is_none());
+        assert!(w.route("quarry", "cairnridge").is_none());
         let grist = w.characters.get_mut("grist").unwrap();
         grist.place = "quarry".into();
         grist.inventory.insert("bread".into(), 200);
@@ -2303,7 +2303,7 @@ mod tests {
             begin(&mut w, &c, "grist", Action::Explore, "", &mut log).unwrap();
         }
         assert!(w.route("quarry", "rustwater").is_some());
-        assert!(w.route("quarry", "saltmere").is_none());
+        assert!(w.route("quarry", "cairnridge").is_none());
     }
 
     // Rule: a player group always fits; non-player characters leave for it,
