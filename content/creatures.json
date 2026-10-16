@@ -9,6 +9,7 @@
   "goblin": { "name": "goblin",        "strength": 5,  "aggressive": true, "roams": true, "haunts": ["wilds", "quarry"], "loot": { "coins": 2, "hide": 1 } },
   "restless_dead": { "name": "restless dead", "strength": 4, "aggressive": true, "roams": true, "haunts": ["barrow"], "loot": { "bones": 3 } },
   "troll":  { "name": "cave troll",    "strength": 18, "aggressive": true, "haunts": ["mine"], "loot": { "coins": 12, "iron_ore": 4, "hide": 3 } },
+  "risen":  { "name": "barrow-risen",  "strength": 15, "aggressive": true, "roams": true, "plunders": true, "haunts": ["barrow"], "loot": { "bones": 4, "coins": 8, "iron_ingot": 1 } },
   "wight": { "name": "barrow wight",  "strength": 15, "aggressive": true, "haunts": ["barrow"], "loot": { "bones": 4, "coins": 8 } },
   "spider": { "name": "thorn spider", "strength": 13, "aggressive": true, "haunts": ["deepwood"], "loot": { "bones": 3, "coins": 7 } },
   "reaver": { "name": "reaver",        "strength": 13, "aggressive": true, "roams": true, "haunts": ["wilds", "quarry"], "loot": { "coins": 6 } },
