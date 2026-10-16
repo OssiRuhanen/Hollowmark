@@ -68,12 +68,12 @@ pub fn reports(world: &Path) -> Vec<serde_json::Value> {
 }
 
 /// Write the viewer and a snapshot of the world as static files (GitHub Pages).
-pub fn export(world: &Path, viewer: &Path, out: &Path) -> anyhow::Result<()> {
+pub fn export(world: &Path, viewer: &Path, out: &Path, content: &crate::content::Content) -> anyhow::Result<()> {
     std::fs::create_dir_all(out.join("api"))?;
     for f in ["index.html", "app.js", "terrain.js", "style.css", "config.js"] {
         std::fs::copy(viewer.join(f), out.join(f))?;
     }
-    std::fs::write(out.join("api/state"), crate::site::public_state(world)?)?;
+    std::fs::write(out.join("api/state"), crate::site::public_state(world, content)?)?;
     let text = std::fs::read_to_string(world.join("events.jsonl")).unwrap_or_default();
     let lines: Vec<&str> = text.lines().collect();
     std::fs::write(out.join("api/log"), format!("{{\"from\":0,\"total\":{},\"events\":[{}]}}", lines.len(), lines.join(",")))?;

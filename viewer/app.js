@@ -353,14 +353,23 @@ function drawRealms() {
     const home = state.places[f.home];
     const minions = state.creatures.filter((m) => m.faction === fid);
     const sites = Object.values(state.places).flatMap((p) => p.sites.filter((s) => s.faction === fid).map((s) => ({ ...s, at: p.name })));
-    const blds = Object.values(state.places).flatMap((p) => p.buildings.filter((b) => b.faction === fid).map((b) => `${b.kind} (${p.name})`));
+    // One fold per place, its plots in the summary: a long town listed every building in one line.
+    const blds = Object.values(state.places).map((p) => {
+      const own = p.buildings.filter((b) => b.faction === fid);
+      if (!own.length) return "";
+      const kinds = {};
+      for (const b of own) (kinds[b.kind] ||= []).push(b.level || 1);
+      const list = Object.entries(kinds).map(([k, lv]) => `${esc(k.replace(/_/g, " "))}${lv.length > 1 ? ` ×${lv.length}` : ""}${Math.max(...lv) > 1 ? ` <span class="muted">(${lv.length > 1 ? "up to " : ""}lvl ${Math.max(...lv)})</span>` : ""}`);
+      const plots = p.plots_total ? ` · place plots ${p.plots_used}/${p.plots_total}${p.plots_used >= p.plots_total ? " full" : ""}` : "";
+      return `<details class="fold"><summary>${esc(p.name)} · ${own.length} buildings${plots}</summary><div>${list.join(", ")}</div></details>`;
+    }).join("");
     return `<div class="realm" style="border-top-color:${factionColor[fid]}">
       <h2>${esc(f.name)}</h2>
       <div class="muted">${esc(f.governance)} · home ${esc(home?.name)} · ${esc(f.governance_note)}</div>
       <h3 style="margin-top:10px">Goals</h3><ul class="plain">${f.goals.map((g) => `<li>${esc(g.text)} <span class="muted">— ${esc(state.characters[g.by]?.name || g.by)}</span></li>`).join("")}</ul>
       <div><b>Members:</b> ${members.map((c) => esc(c.name) + (c.alive ? "" : " ☠️")).join(", ")}</div>
       <div><b>Stockpile:</b> ${esc(bag(f.stockpile))}; treasury ${f.treasury} coins</div>
-      <div><b>Buildings:</b> ${esc(blds.join(", ") || "none")}</div>
+      <div><b>Buildings:</b>${blds || " none"}</div>
       ${sites.map((s) => `<div class="site">🚧 ${esc(s.kind)} at ${esc(s.at)} <div class="bar"><i style="width:${(100 * s.work_done) / s.work_needed}%;background:var(--gold)"></i></div></div>`).join("")}
       ${minions.length ? `<div><b>Minions:</b> ${minions.length} — ${minions.map((m) => `${m.kind} #${m.id} at ${esc(state.places[m.place]?.name)} (${esc(m.order.order)})`).join("; ")}</div>` : ""}
       ${home?.notices?.length ? `<h3 style="margin-top:10px">Notice board</h3>` + home.notices.slice().reverse().map((n) => `<div class="notice">${esc(n.text)}<div style="font-size:11px;opacity:.7">— ${esc(state.characters[n.by]?.name)}, ${clock(n.tick)}</div></div>`).join("") : ""}

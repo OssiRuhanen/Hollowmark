@@ -48,7 +48,7 @@ impl Site {
 
     /// Bring the mirror up to date with the world directory. Throttled
     /// unless `force`; reports go up only when forced (end of session).
-    pub fn push(&mut self, dir: &Path, force: bool) -> anyhow::Result<()> {
+    pub fn push(&mut self, dir: &Path, content: &crate::content::Content, force: bool) -> anyhow::Result<()> {
         if !force && self.last_push.is_some_and(|t| t.elapsed() < PUSH_EVERY) {
             return Ok(());
         }
@@ -79,7 +79,7 @@ impl Site {
             from += chunk.len();
         }
         self.pushed = Some((from, offset + whole as u64));
-        self.req("PUT", "/admin/state").set("Content-Type", "application/json").send_bytes(&public_state(dir)?)?;
+        self.req("PUT", "/admin/state").set("Content-Type", "application/json").send_bytes(&public_state(dir, content)?)?;
         if force {
             self.req("PUT", "/admin/reports").set("Content-Type", "application/json").send_bytes(&serde_json::to_vec(&crate::server::reports(dir))?)?;
         }
@@ -93,10 +93,10 @@ impl Site {
     }
 
     /// Mirror a world from scratch (after switching which world is public).
-    pub fn sync(&mut self, dir: &Path) -> anyhow::Result<()> {
+    pub fn sync(&mut self, dir: &Path, content: &crate::content::Content) -> anyhow::Result<()> {
         self.req("POST", "/admin/reset").call()?;
         self.pushed = Some((0, 0));
-        self.push(dir, true)
+        self.push(dir, content, true)
     }
 
     /// Take submitted groups into the world. Only between sessions of that
@@ -188,12 +188,21 @@ pub fn verdict(result: &anyhow::Result<Vec<String>>) -> Value {
 }
 
 /// The world as the public sees it: everything but the invite codes (waiting
-/// regions and undelivered verdicts are keyed by them).
-pub fn public_state(dir: &Path) -> anyhow::Result<Vec<u8>> {
-    let mut v: Value = serde_json::from_slice(&std::fs::read(dir.join("state.json"))?)?;
+/// regions and undelivered verdicts are keyed by them), with each place's
+/// plots in use and in all, which the viewer cannot work out without the content.
+pub fn public_state(dir: &Path, content: &crate::content::Content) -> anyhow::Result<Vec<u8>> {
+    let world = World::load(dir)?;
+    let mut v = serde_json::to_value(&world)?;
     if let Some(o) = v.as_object_mut() {
         o.remove("region_requests");
         o.remove("verdicts");
+    }
+    for (pid, p) in &world.places {
+        let free = world.free_plots(pid, content);
+        let walls: i32 = p.buildings.iter().map(|b| content.buildings.get(&b.kind).map_or(0, |d| d.plots) as i32 * b.level as i32).sum();
+        let total = p.plots as i32 + walls;
+        v["places"][pid]["plots_used"] = json!(total - free);
+        v["places"][pid]["plots_total"] = json!(total);
     }
     Ok(serde_json::to_vec(&v)?)
 }

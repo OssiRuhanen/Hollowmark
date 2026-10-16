@@ -194,7 +194,7 @@ fn main() -> anyhow::Result<()> {
             let report = health::report(&world, &content, Some(session))?;
             println!("{report}");
             if let Some(site) = s.site.as_mut() {
-                site.push(&world, true)?;
+                site.push(&world, &content, true)?;
             }
         }
         Cmd::Prompt { world, character, night } => {
@@ -285,7 +285,7 @@ fn main() -> anyhow::Result<()> {
             println!("{}", health::report(&world, &content, session)?);
         }
         Cmd::Export { world, out, viewer } => {
-            server::export(&world, &viewer, &out)?;
+            server::export(&world, &viewer, &out, &content)?;
             println!("Exported to {}", out.display());
         }
         Cmd::Serve { world, port, viewer } => server::serve(&world, &viewer, port)?,
@@ -320,9 +320,9 @@ fn main() -> anyhow::Result<()> {
                     site.send_verdicts(&mut w);
                     w.save(&world)?;
                 }
-                SiteCmd::Push { world } => site.push(&world, true)?,
+                SiteCmd::Push { world } => site.push(&world, &content, true)?,
                 SiteCmd::Sync { world } => {
-                    site.sync(&world)?;
+                    site.sync(&world, &content)?;
                     println!("Mirror now shows {}", world.display());
                 }
             }

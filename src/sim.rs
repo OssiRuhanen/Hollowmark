@@ -82,7 +82,7 @@ impl<'a> Sim<'a> {
             self.step()?;
             eprintln!("[{}] tick done in {:.1}s", clock(self.world.tick), t0.elapsed().as_secs_f32());
             if let Some(site) = self.site.as_mut() {
-                if let Err(e) = site.push(&self.dir, false) {
+                if let Err(e) = site.push(&self.dir, self.content, false) {
                     eprintln!("publish failed: {e}");
                 }
             }
