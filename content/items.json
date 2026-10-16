@@ -58,5 +58,7 @@
   "cask": {"name": "oak cask", "kind": "tool", "value": 24, "work": 2.0, "skills": ["brewing"], "wear": 0.02},
   "cask_ale": {"name": "cask of ale", "kind": "material", "value": 60},
   "mortar": {"name": "stone mortar", "kind": "tool", "value": 10, "work": 2.0, "skills": ["herbalism", "cooking"], "wear": 0.03},
-  "weights": {"name": "matched weights", "kind": "material", "value": 22}
+  "weights": {"name": "matched weights", "kind": "material", "value": 22},
+  "spirit": {"name": "wheat spirit", "kind": "drink", "thirst": 10, "value": 15},
+  "tincture": {"name": "herb tincture", "kind": "medicine", "heal": 35, "value": 12}
 }
