@@ -1326,11 +1326,19 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // An empty stall elsewhere moves here; its owner pockets its till.
             let till = if st.place != here { std::mem::take(&mut st.till) } else { 0 };
             st.place = here.clone();
-            if !bag_has(&st.goods, &take) {
+            // Keepers restate their whole stall ("put 39 ale" with 41 already out and
+            // none in the pack): put what they carry, take what it holds, and let
+            // prices and name change; fail only for goods neither carried nor on it.
+            let clamp = |b: &Bag, have: &Bag| -> Bag {
+                b.iter().map(|(k, n)| (k.clone(), (*n).min(have.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect()
+            };
+            let (put_asked, put) = (put.clone(), clamp(&put, &c.inventory));
+            let (take_asked, take) = (take.clone(), clamp(&take, &st.goods));
+            if !take_asked.is_empty() && take.is_empty() {
                 return Err(format!("your stall holds only {}", stall_wares(content, &st)));
             }
-            if !char_has(&c, &put) {
-                return Err(format!("you do not carry {}", content.bag_text(&put)));
+            if !put_asked.is_empty() && put.is_empty() && !put_asked.keys().any(|k| st.goods.contains_key(k)) {
+                return Err(format!("you do not carry {}", content.bag_text(&put_asked)));
             }
             st.prices.extend(prices);
             if let Some(k) = put.keys().find(|k| !st.prices.contains_key(*k)) {
@@ -2423,6 +2431,11 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Stall { put: [("bread".to_string(), 5)].into(), prices: [("bread".to_string(), 3)].into(), take: Bag::new(), name: String::new() }, "", &mut log).unwrap();
         begin(&mut w, &c, "brann", Action::Buy { items: [("bread".to_string(), 2)].into(), from: "edda".into() }, "", &mut log).unwrap();
         assert_eq!((w.stalls["edda"].till, w.stalls["edda"].goods["bread"], w.characters["brann"].coins, w.characters["edda"].coins), (6, 3, 4, coins));
+        // Session 60: keepers restated stock already out ("put 39 ale", none carried) to
+        // change a price, and failed 30 times; the price changes and the stock stays.
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", Action::Stall { put: [("bread".to_string(), 5)].into(), prices: [("bread".to_string(), 2)].into(), take: Bag::new(), name: String::new() }, "", &mut log).unwrap();
+        assert_eq!((w.stalls["edda"].goods["bread"], w.stalls["edda"].prices["bread"]), (3, 2));
     }
 
     // Bug seen in session 22: payments sent as {"to":..,"items":{},"coins":1} failed "no items given";
