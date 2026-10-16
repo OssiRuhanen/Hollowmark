@@ -20,5 +20,7 @@
   "carve_rod":     {"inputs": {"plank": 1, "hide": 1}, "outputs": {"fishing_rod": 1}, "hours": 2, "skill": "carpentry"},
   "carve_bow":     {"inputs": {"plank": 2, "hide": 1}, "outputs": {"bow": 1}, "hours": 3, "skill": "carpentry", "min_skill": 1},
   "brew_ale":      {"inputs": {"wheat": 3, "water": 3}, "outputs": {"ale": 4}, "hours": 3, "skill": "brewing", "station": "inn"},
-  "cook_stew":     {"inputs": {"raw_meat": 1, "mushrooms": 2, "water": 1}, "outputs": {"stew": 2}, "hours": 2, "skill": "cooking", "station": "hearth"}
+  "cook_stew":     {"inputs": {"raw_meat": 1, "mushrooms": 2, "water": 1}, "outputs": {"stew": 2}, "hours": 2, "skill": "cooking", "station": "hearth"},
+  "bake_pie":      {"inputs": {"flour": 2, "raw_meat": 1}, "outputs": {"meat_pie": 2}, "hours": 2, "skill": "baking", "station": "oven"},
+  "boil_broth":    {"inputs": {"bones": 2, "water": 2}, "outputs": {"broth": 3}, "hours": 1, "skill": "cooking", "station": "hearth"}
 }

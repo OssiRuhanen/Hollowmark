@@ -31,5 +31,7 @@
   "bow": {"name": "hunting bow", "kind": "weapon", "value": 10, "power": 3, "work": 2.0, "skills": ["hunting"], "wear": 0.05},
   "mail": {"name": "iron mail", "kind": "armor", "value": 40, "power": 7, "wear": 0.03},
   "ale": {"name": "ale", "kind": "drink", "value": 3, "thirst": 30, "spoils": 0.02},
-  "stew": {"name": "hunter's stew", "kind": "food", "value": 6, "hunger": 55, "spoils": 0.15}
+  "stew": {"name": "hunter's stew", "kind": "food", "value": 6, "hunger": 55, "spoils": 0.15},
+  "meat_pie": {"name": "meat pie", "kind": "food", "value": 9, "hunger": 50, "spoils": 0.04},
+  "broth": {"name": "bone broth", "kind": "food", "value": 3, "hunger": 20, "spoils": 0.1}
 }

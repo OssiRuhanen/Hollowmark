@@ -301,6 +301,8 @@ impl Content {
             format!(" ({at} x{})", i.work)
         } else if i.power > 0 {
             format!(" (+{} strength)", i.power)
+        } else if i.hunger > 0 && i.kind == "food" {
+            format!(" (feeds {}{})", i.hunger, if i.spoils < 0.05 { ", keeps for days" } else { "" })
         } else {
             String::new()
         }
