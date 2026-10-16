@@ -102,8 +102,18 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 if !built.is_empty() {
                     let _ = writeln!(out, "  - (your people already have {} {}: {})", built.len(), def.name, built.join(", "));
                 }
-                if world.places.values().flat_map(|p| p.sites.iter()).any(|s| &s.kind == b && s.faction.as_deref() == Some(&c.faction)) {
-                    let _ = writeln!(out, "  - {}: construction already started; work on it at its site.", def.name);
+                // Aldric shuttled planks in and out of the Ashford stockpile for a session,
+                // his watchtower site waiting unnamed at Mirelake (wild session 73).
+                let sites: Vec<String> = world.places.iter()
+                    .flat_map(|(pid, p)| p.sites.iter().map(move |s| (pid, p, s)))
+                    .filter(|(_, _, s)| &s.kind == b && s.faction.as_deref() == Some(&c.faction))
+                    .map(|(pid, p, s)| {
+                        let at = if *pid == c.place { "here".into() } else { world.route(&c.place, pid).map_or("far".into(), |(h, _)| format!("{h}h away")) };
+                        format!("#{} at {} ({at})", s.id, p.name)
+                    })
+                    .collect();
+                if !sites.is_empty() {
+                    let _ = writeln!(out, "  - {}: started as {}; work on it there.", def.name, sites.join(", "));
                     continue;
                 }
                 let mut home = world.factions.get(&c.faction).map(|f| f.home.clone()).filter(|h| !h.is_empty()).unwrap_or(c.place.clone());

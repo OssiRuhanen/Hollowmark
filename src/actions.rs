@@ -30,8 +30,7 @@ pub enum Action {
     Work { site: u64, #[serde(default = "two")] hours: u32 },
     Demolish { building: u64 },
     Talk { to: String, #[serde(default)] about: String },
-    // Models often put "coins" beside items instead of inside; normalize folds it in.
-    Give { to: String, items: Bag, #[serde(default)] coins: u32 },
+    Give { to: String, items: Bag },
     Offer { to: String, give: Bag, want: Bag, #[serde(default)] pay_later_hours: u32 },
     Accept { offer: u64 },
     Decline { offer: u64 },
@@ -146,8 +145,10 @@ pub fn next_council(world: &World, fid: &str) -> String {
 }
 
 pub fn find_faction(world: &World, s: &str) -> String {
-    let n = norm(s);
-    world.factions.iter().find(|(k, f)| **k == n || norm(&f.name) == n || norm(&f.name) == format!("the_{n}")).map(|(k, _)| k.clone()).unwrap_or(n)
+    // "crimson_pact", "the_grey_wardens", "ashfordfolk" all name a faction (wild session 87).
+    let key = |x: &str| norm(x).trim_start_matches("the_").replace('_', "");
+    let n = key(s);
+    world.factions.iter().find(|(k, f)| key(k) == n || key(&f.name) == n).map(|(k, _)| k.clone()).unwrap_or_else(|| norm(s))
 }
 
 pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
@@ -246,9 +247,7 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
     if !is_present(world, from, to) {
         return Err(not_here(world, to));
     }
-    if !char_take(world.characters.get_mut(from).unwrap(), &items) {
-        return Err(format!("you don't have {}", bag_text_coins(content, &items)));
-    }
+    hand_out(world, content, from, &items)?;
     char_give(world.characters.get_mut(to).unwrap(), &items);
     let text = format!("{} gives {} to {}.", world.char_name(from), bag_text_coins(content, &items), world.char_name(to));
     log.push(world.tick, "give", Some(&world.characters[from].place.clone()), &[from, to], text);
@@ -344,6 +343,17 @@ fn char_has(c: &Character, bag: &Bag) -> bool {
     })
 }
 
+/// Take a bag from someone who gives it away, or say what they do carry: Aldric
+/// deposited 102 wood that was already in eleven times (wild session 88).
+fn hand_out(world: &mut World, content: &Content, cid: &str, items: &Bag) -> Result<(), String> {
+    let c = world.characters.get_mut(cid).unwrap();
+    if char_take(c, items) {
+        return Ok(());
+    }
+    let have: Bag = items.keys().map(|k| (k.clone(), if k == COINS { c.coins } else { c.inventory.get(k).copied().unwrap_or(0) })).collect();
+    Err(format!("you don't have {}; you carry {}", bag_text_coins(content, items), bag_text_coins(content, &have)))
+}
+
 fn char_take(c: &mut Character, bag: &Bag) -> bool {
     if !char_has(c, bag) {
         return false;
@@ -416,14 +426,17 @@ pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, 
     if lvl < b.min_skill {
         return Some(format!("laying the foundations of a {} needs building level {} (yours {lvl}); a skilled builder must start it, then anyone can help", b.name, b.min_skill));
     }
-    site_blocker(world, content, at, bid)
+    site_blocker(world, content, at, bid, &c.faction)
 }
 
-/// What about the place itself stops a `bid` going up there.
-pub fn site_blocker(world: &World, content: &Content, at: &str, bid: &str) -> Option<String> {
+/// What about the place itself stops faction `fid` putting a `bid` up there.
+pub fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, fid: &str) -> Option<String> {
     let b = &content.buildings[bid];
     let place = &world.places[at];
-    if !b.stacks() && world.has_building(at, bid, content) {
+    // Ashford stood at Grey Quarry three days unable to start its own pit beside
+    // the Wardens' (wild session 42): another people's workings block only walls and halls.
+    let mine = |x: &Building| b.resource.is_none() || x.faction.as_deref() == Some(fid);
+    if !b.stacks() && world.has_building(at, bid, content) && place.buildings.iter().any(|x| x.kind == bid && mine(x)) {
         return Some(format!("{} already has a {}; use it, or upgrade it for more", place.name, b.name));
     }
     if let Some(item) = b.needs_land.as_ref().filter(|i| !place.resources.iter().any(|r| r.building.is_none() && &r.def.item == *i)) {
@@ -459,7 +472,7 @@ pub fn plan_menu(world: &World, content: &Content, fid: &str) -> Vec<(Planned, S
     let nearest = |bid: &str| {
         world.places.keys()
             .filter(|p| *p == home || !world.factions.values().any(|f| &f.home == *p))
-            .filter(|p| site_blocker(world, content, p, bid).is_none())
+            .filter(|p| site_blocker(world, content, p, bid, fid).is_none())
             .filter_map(|p| if p == home { Some((0, p.clone())) } else { world.route(home, p).map(|(h, _)| (h, p.clone())) })
             .min()
             .map(|(_, p)| p)
@@ -473,7 +486,7 @@ pub fn plan_menu(world: &World, content: &Content, fid: &str) -> Vec<(Planned, S
         let at = if def.needs_land.is_some() || full && def.plots == 0 {
             nearest(bid)
         } else {
-            Some(home.clone()).filter(|h| site_blocker(world, content, h, bid).is_none())
+            Some(home.clone()).filter(|h| site_blocker(world, content, h, bid, fid).is_none())
         };
         if let Some(at) = at {
             let cost = world.build_cost(&at, def);
@@ -852,6 +865,13 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                 obj.insert(k.clone(), num.filter(|_| numeric).map_or_else(|| val.clone(), Value::from));
             }
         }
+        // Coins sent beside items ({"items":{},"coins":41}) go into the bag, for every verb.
+        if let Some(n) = obj.get("coins").and_then(Value::as_u64).filter(|_| obj.get("items").is_some_and(Value::is_object)) {
+            obj.remove("coins");
+            let items = obj["items"].as_object_mut().unwrap();
+            let had = items.get(COINS).and_then(Value::as_u64).unwrap_or(0);
+            items.insert(COINS.into(), Value::from(had + n));
+        }
     }
     serde_json::from_value(v.clone()).map_err(|e| format!("could not understand the arguments: {e}"))
 }
@@ -932,14 +952,11 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Craft { recipe, times } => Action::Craft { recipe: norm(&recipe), times },
         Action::Build { building } => Action::Build { building: norm(&building) },
         Action::Talk { to, about } => Action::Talk { to: find_char(world, &to), about },
-        Action::Give { to, mut items, coins } => {
-            if coins > 0 {
-                *items.entry(COINS.into()).or_default() += coins;
-            }
+        Action::Give { to, items } => {
             // A faction's id or name means its stockpile, even when it is also a word of someone's name ("vel").
             let f = find_faction(world, &to);
             let to = if world.factions.contains_key(&f) { f } else { find_char(world, &to) };
-            Action::Give { to, items: norm_bag(content, &items), coins: 0 }
+            Action::Give { to, items: norm_bag(content, &items) }
         }
         Action::Offer { to, give, want, pay_later_hours } => Action::Offer { to: find_char(world, &to), give: norm_bag(content, &give), want: norm_bag(content, &want), pay_later_hours },
         Action::Deposit { items } => Action::Deposit { items: norm_bag(content, &items) },
@@ -948,8 +965,8 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Attack { target } => Action::Attack { target: find_char(world, &target) },
         Action::Raid { want } => Action::Raid { want: norm_bag(content, &want) },
         Action::Steal { from, items } => {
-            let n = norm(&from);
-            let from = if world.factions.iter().any(|(k, f)| *k == n || norm(&f.name) == n) { find_faction(world, &from) } else { find_char(world, &from) };
+            let f = find_faction(world, &from);
+            let from = if world.factions.contains_key(&f) { f } else { find_char(world, &from) };
             Action::Steal { from, items: norm_bag(content, &items) }
         }
         Action::Poison { target } => Action::Poison { target: find_char(world, &target) },
@@ -1162,9 +1179,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if world.factions.contains_key(&to) {
                 let fid = to.clone();
                 stock_room(world, content, &fid, &items)?;
-                if !char_take(world.characters.get_mut(cid).unwrap(), &items) {
-                    return Err(format!("you don't have {}", bag_text_coins(content, &items)));
-                }
+                hand_out(world, content, cid, &items)?;
                 let f = world.factions.get_mut(&fid).unwrap();
                 for (k, v) in &items {
                     if k == COINS {
@@ -1261,16 +1276,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if f.home != here {
                 return Err("you can only deposit at your home settlement".into());
             }
-            if items.contains_key(COINS) {
-                let n = items[COINS];
-                if c.coins < n {
-                    return Err("you don't have that many coins".into());
-                }
-            }
             stock_room(world, content, &c.faction, &items)?;
-            if !char_take(world.characters.get_mut(cid).unwrap(), &items) {
-                return Err(format!("you don't have {}", bag_text_coins(content, &items)));
-            }
+            hand_out(world, content, cid, &items)?;
             let f = world.factions.get_mut(&c.faction).unwrap();
             for (k, v) in &items {
                 if k == COINS { f.treasury += v } else { bag_add(&mut f.stockpile, k, *v) }
@@ -1806,6 +1813,10 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
             (format!("{the}{} stockpile", f.name), false)
         }
         None => {
+            // Edda tried Ashford's store from the Crossroads 11 times (wild session 76).
+            if let Some(f) = world.factions.get(from) {
+                return Err(format!("the {} stockpile is at {}, not here", f.name, world.place_name(&f.home)));
+            }
             if !is_present(world, cid, from) {
                 return Err(format!("'{from}' is neither someone here nor a stockpile here"));
             }
@@ -1917,7 +1928,7 @@ fn plan_done(world: &mut World, content: &Content, s: &Site, at: &str) {
     let plans: Vec<(String, Vec<Planned>)> = world.factions.iter().map(|(fid, f)| {
         let keep = |p: &&Planned| p.upgrade.is_some()
             || world.places[&p.place].sites.iter().any(|x| x.kind == p.building && x.upgrade.is_none() && x.faction.as_deref() == Some(fid))
-            || site_blocker(world, content, &p.place, &p.building).is_none();
+            || site_blocker(world, content, &p.place, &p.building, fid).is_none();
         (fid.clone(), f.plan.iter().filter(keep).cloned().collect())
     }).collect();
     for (fid, plan) in plans {
@@ -2222,13 +2233,16 @@ mod tests {
         assert!(w.factions["vel"].plan.is_empty());
     }
 
-    // Bug seen in session 22: payments sent as {"to":..,"items":{},"coins":1} failed "no items given".
+    // Bug seen in session 22: payments sent as {"to":..,"items":{},"coins":1} failed "no items given";
+    // in wild session 76 a reeve's withdraw {"items":{},"coins":41} failed the same way.
     #[test]
-    fn give_takes_coins_beside_items() {
-        let (w, c) = world();
-        let a: Action = serde_json::from_str(r#"{"verb":"give","to":"brann","items":{},"coins":1}"#).unwrap();
-        let Action::Give { items, .. } = normalize(&w, &c, a) else { panic!() };
+    fn coins_beside_items_go_into_the_bag() {
+        let give = Choice { label: String::new(), template: json!({"verb":"give","to":"","items":{}}), args: "" };
+        let Ok(Action::Give { items, .. }) = resolve(&give, &json!({"to":"brann","items":{},"coins":1})) else { panic!() };
         assert_eq!(items[COINS], 1);
+        let withdraw = Choice { label: String::new(), template: json!({"verb":"withdraw","items":{}}), args: "" };
+        let Ok(Action::Withdraw { items }) = resolve(&withdraw, &json!({"items":{},"coins":"41"})) else { panic!() };
+        assert_eq!(items[COINS], 41);
     }
 
     // Bug seen in session 29: Mordekai's {"building": "#1056"} could not be understood.
