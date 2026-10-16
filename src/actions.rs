@@ -875,6 +875,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             Some((k, n)) => format!("; with your {} up to {} items or {} coins from the stockpile, lost if caught", content.item_name(&k), PILFER_ITEMS * n, PILFER_COINS * n),
             None => String::new(),
         };
+        let picked = match cloak(c, content) {
+            Some((k, w)) => format!("{picked}; your {} cuts that {w}-fold", content.item_name(k)),
+            None => picked,
+        };
         out.push(Choice {
             label: format!("steal up to {PILFER_ITEMS} items or {PILFER_COINS} coins here, once a day (unseen, just found gone; more awake, likelier caught{picked})"),
             template: json!({"verb":"steal","from":"","items":{}}),
@@ -2222,6 +2226,18 @@ pub fn picks(c: &Character, content: &Content) -> Option<(String, u32)> {
     c.inventory.iter().filter(|(_, n)| **n > 0).find_map(|(k, _)| content.items.get(k).filter(|d| d.picks > 0).map(|d| (k.clone(), d.picks)))
 }
 
+/// A cloak: a tool made for `stealth` (iron tools, good for all work, are not).
+fn cloak<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
+    tool(c, content, "stealth").filter(|(k, _)| content.items[*k].skills.iter().any(|s| s == "stealth"))
+}
+
+/// How much a cloak divides the chance of being caught; it frays with each use.
+fn hood(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> f64 {
+    let Some((_, w)) = cloak(&world.characters[cid], content) else { return 1.0 };
+    wear(world, content, cid, Some("stealth"), log);
+    w as f64
+}
+
 /// Unseen, the thief keeps the goods and the victim only learns they are
 /// gone; seen, everyone here learns who tried.
 fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &Bag, log: &mut Log) -> Result<(), String> {
@@ -2266,6 +2282,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     // Nobody awake, nobody to catch the thief: picking a catcher from no
     // watchers crashed session 37.
     let risk = if watchers.is_empty() && !victim_awake { 0.0 } else { (0.1 + 0.15 * watchers.len() as f64 + if victim_awake { 0.35 } else { 0.0 }).min(0.9) };
+    let risk = risk / hood(world, content, cid, log);
     let mut rng = rand::thread_rng();
     if rng.gen_bool(risk) {
         let catcher = if victim_awake && (watchers.is_empty() || rng.gen_bool(0.5)) { from.to_string() } else { watchers[rng.gen_range(0..watchers.len())].clone() };
@@ -2322,8 +2339,9 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
     bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &dose, 1);
     let victim = world.characters[target].name.clone();
     let watchers: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && o.id != target).map(|o| o.id.clone()).collect();
+    let risk = (0.1 * watchers.len() as f64).min(0.6) / hood(world, content, cid, log);
     let mut rng = rand::thread_rng();
-    if !watchers.is_empty() && rng.gen_bool((0.1 * watchers.len() as f64).min(0.6)) {
+    if !watchers.is_empty() && rng.gen_bool(risk) {
         let catcher = watchers[rng.gen_range(0..watchers.len())].clone();
         log.push(tick, "poison", Some(&here), &[cid, &catcher], format!("{} catches {me} slipping {what} into {victim}'s food!", world.char_name(&catcher)));
         for id in [target, catcher.as_str()] {
@@ -2782,6 +2800,17 @@ mod tests {
         w.characters.get_mut("edda").unwrap().inventory = Bag::from([("picks".to_string(), 1)]);
         begin(&mut w, &c, "edda", steal(), "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory.get("bones"), Some(&20));
+    }
+
+    // Rule: only a cloak hides a thief; iron tools, good for all work, do not.
+    #[test]
+    fn only_a_cloak_hides() {
+        let (mut w, c) = world();
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.inventory = Bag::from([("tools".to_string(), 1)]);
+        assert!(cloak(edda, &c).is_none());
+        edda.inventory.insert("cloak".into(), 1);
+        assert_eq!(cloak(edda, &c).map(|t| t.0), Some("cloak"));
     }
 
     // Rule: a sleeping draught puts its victim to sleep by day, and they wake when it wears off.

@@ -64,5 +64,7 @@
   "weave_linen":   {"inputs": {"flax": 3, "water": 1}, "outputs": {"linen": 2}, "hours": 2, "skill": "weaving", "station": "loom"},
   "dress_bandages": {"inputs": {"linen": 1, "honey": 1}, "outputs": {"bandage": 3}, "hours": 1, "skill": "herbalism"},
   "quilt_gambeson": {"inputs": {"linen": 4, "beeswax": 1}, "outputs": {"gambeson": 1}, "hours": 3, "skill": "weaving", "station": "loom", "min_skill": 1},
+  "boil_bone_black": {"inputs": {"bones": 2, "charcoal": 1, "water": 1}, "outputs": {"dye": 2}, "hours": 1, "skill": "weaving", "station": "hearth"},
+  "sew_dark_cloak": {"inputs": {"linen": 3, "dye": 1}, "outputs": {"cloak": 1}, "hours": 3, "skill": "weaving", "min_skill": 1},
   "hire_sellsword": {"inputs": {"coins": 80, "bread": 2}, "outputs": {}, "creature": "sellsword", "hours": 1, "skill": "combat", "station": "inn"}
 }
