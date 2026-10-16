@@ -44,6 +44,10 @@ pub struct ItemDef {
     /// not three times. The raid uses one up.
     #[serde(default)]
     pub scales: bool,
+    /// Carried by a thief, a faction's stockpile gives this many handfuls at
+    /// once. Lost if the thief is caught.
+    #[serde(default)]
+    pub picks: u32,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -376,6 +380,8 @@ impl Content {
             format!(" (feeds {}{})", i.hunger, if i.spoils < 0.05 { ", keeps for days" } else { "" })
         } else if i.scales {
             " (a raid with it counts the walls once, not x3)".into()
+        } else if i.picks > 0 {
+            format!(" (steal x{} from a stockpile; lost if caught)", i.picks)
         } else {
             String::new()
         }

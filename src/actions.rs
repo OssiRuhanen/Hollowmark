@@ -850,8 +850,12 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     // Once a day: in the first lab run Wren emptied a treasury in five straight hours.
     let stole_today = c.thoughts.iter().any(|t| t.tick >= world.tick - hour_of(world.tick) && t.action.starts_with("steal") && t.failed.is_none());
     if !stole_today && (!others.is_empty() || stockpile_here) {
+        let picked = match picks(c, content).filter(|_| stockpile_here) {
+            Some((k, n)) => format!("; with your {} up to {} items or {} coins from the stockpile, lost if caught", content.item_name(&k), PILFER_ITEMS * n, PILFER_COINS * n),
+            None => String::new(),
+        };
         out.push(Choice {
-            label: format!("steal up to {PILFER_ITEMS} items or {PILFER_COINS} coins here, once a day (unseen, just found gone; more awake, likelier caught)"),
+            label: format!("steal up to {PILFER_ITEMS} items or {PILFER_COINS} coins here, once a day (unseen, just found gone; more awake, likelier caught{picked})"),
             template: json!({"verb":"steal","from":"","items":{}}),
             args: "from (character or faction id), items {item: n, \"coins\": n}",
         });
@@ -2076,6 +2080,11 @@ pub fn caravan_wares(content: &Content, stock: &Bag) -> String {
 pub const PILFER_ITEMS: u32 = 4;
 pub const PILFER_COINS: u32 = 10;
 
+/// Lockpicks (or the like) the thief carries, and how many handfuls they open.
+pub fn picks(c: &Character, content: &Content) -> Option<(String, u32)> {
+    c.inventory.iter().filter(|(_, n)| **n > 0).find_map(|(k, _)| content.items.get(k).filter(|d| d.picks > 0).map(|d| (k.clone(), d.picks)))
+}
+
 /// Unseen, the thief keeps the goods and the victim only learns they are
 /// gone; seen, everyone here learns who tried.
 fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &Bag, log: &mut Log) -> Result<(), String> {
@@ -2086,10 +2095,12 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     let coins = items.get(COINS).copied().unwrap_or(0);
     let goods: Bag = items.iter().filter(|(k, v)| *k != COINS && **v > 0).map(|(k, v)| (k.clone(), *v)).collect();
     let count: u32 = goods.values().sum();
-    if count + coins == 0 || count > PILFER_ITEMS || coins > PILFER_COINS {
-        return Err(format!("you can slip away with a handful: up to {PILFER_ITEMS} items or {PILFER_COINS} coins"));
-    }
     let victim_faction = world.factions.get(from).filter(|f| f.home == here).map(|_| from.to_string());
+    let picks = picks(&world.characters[cid], content).filter(|_| victim_faction.is_some());
+    let n = picks.as_ref().map_or(1, |p| p.1);
+    if count + coins == 0 || count > PILFER_ITEMS * n || coins > PILFER_COINS * n {
+        return Err(format!("you can slip away with up to {} items or {} coins", PILFER_ITEMS * n, PILFER_COINS * n));
+    }
     let (victim_name, victim_awake) = match &victim_faction {
         Some(fid) => {
             let f = &world.factions[fid];
@@ -2121,7 +2132,14 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     let mut rng = rand::thread_rng();
     if rng.gen_bool(risk) {
         let catcher = if victim_awake && (watchers.is_empty() || rng.gen_bool(0.5)) { from.to_string() } else { watchers[rng.gen_range(0..watchers.len())].clone() };
-        log.push(tick, "steal", Some(&here), &[cid, &catcher], format!("{} catches {me} trying to steal {} from {victim_name}!", world.char_name(&catcher), bag_text_coins(content, items)));
+        let tools = match &picks {
+            Some((k, _)) => {
+                bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, k, 1);
+                format!(" and takes the {} off them", content.item_name(k))
+            }
+            None => String::new(),
+        };
+        log.push(tick, "steal", Some(&here), &[cid, &catcher], format!("{} catches {me} trying to steal {} from {victim_name}{tools}!", world.char_name(&catcher), bag_text_coins(content, items)));
         let wronged: Vec<String> = match &victim_faction {
             Some(fid) => world.characters.values().filter(|c| &c.faction == fid).map(|c| c.id.clone()).collect(),
             None => vec![from.to_string()],
@@ -2564,6 +2582,25 @@ mod tests {
         let a: Action = serde_json::from_str(r#"{"verb":"give","to":"vel","items":{"bones":1}}"#).unwrap();
         let Action::Give { to, .. } = normalize(&w, &c, a) else { panic!() };
         assert_eq!(to, "vel");
+    }
+
+    // Rule: lockpicks open a stockpile for five handfuls, not a pack.
+    #[test]
+    fn lockpicks_open_a_stockpile() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["vel"].home.clone();
+        w.factions.get_mut("vel").unwrap().stockpile.insert("bones".into(), 30);
+        for o in w.characters.values_mut() {
+            o.asleep = true;
+        }
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.place, edda.asleep) = (home, false);
+        let steal = || Action::Steal { from: "vel".into(), items: Bag::from([("bones".to_string(), 20)]) };
+        assert!(begin(&mut w, &c, "edda", steal(), "", &mut log).is_err());
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("picks".to_string(), 1)]);
+        begin(&mut w, &c, "edda", steal(), "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory.get("bones"), Some(&20));
     }
 
     // Rule: tending spends a healing item and a sure hand breaks the fever.

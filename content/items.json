@@ -62,5 +62,6 @@
   "spirit": {"name": "wheat spirit", "kind": "drink", "thirst": 10, "value": 15},
   "tincture": {"name": "herb tincture", "kind": "medicine", "heal": 35, "value": 12},
   "war_axe": {"name": "bearded war axe", "kind": "weapon", "value": 45, "power": 9, "work": 2.5, "skills": ["woodcutting"], "wear": 0.03},
-  "ladder": {"name": "scaling ladder", "kind": "material", "value": 20, "scales": true}
+  "ladder": {"name": "scaling ladder", "kind": "material", "value": 20, "scales": true},
+  "picks": {"name": "lockpicks", "kind": "material", "value": 14, "picks": 5}
 }
