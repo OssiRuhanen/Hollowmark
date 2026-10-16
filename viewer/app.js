@@ -9,8 +9,11 @@ const EVENT_ICONS = {
   say: "💬", arrive: "👣", depart: "🚶", gathered: "🧺", crafted: "🔨", build_start: "📐", work: "🪚", built: "🏛️",
   trade: "🤝", offer: "📜", decline: "✋", give: "🎁", notice: "📌", raid: "⚔️", combat: "🗡️", beasts: "🐺", death: "☠️",
   raised: "🦴", command: "📯", invent: "💡", failed: "✗", debt_paid: "🪙", debt_broken: "💔", deposit: "📦",
-  withdraw: "📤", council: "🏛️", night: "🌙", dawn: "🌅", logos_wake: "⚙️", logos: "⚙️", explore: "🧭", discovered: "🗺️", whisper: "🤫", proposal: "📨", world_event: "⚡", leave: "🧳", arrival: "🎒", caravan: "🐫", market: "🪙", stall: "🏪", fever: "🤒", tend: "🌿",
+  withdraw: "📤", council: "🏛️", night: "🌙", dawn: "🌅", logos_wake: "⚙️", logos: "⚙️", explore: "🧭", discovered: "🗺️", whisper: "🤫", proposal: "📨", world_event: "⚡", leave: "🧳", arrival: "🎒", caravan: "🐫", market: "🪙", stall: "🏪", fever: "🤒", tend: "🌿", steal: "🫳",
 };
+
+// Event kinds that are a person's own deeds, for their "What they did" list.
+const DEEDS = new Set(["gathered", "crafted", "built", "build_start", "work", "arrive", "give", "deposit", "withdraw", "trade", "market", "stall", "notice", "invent", "command", "combat", "raid", "steal", "theft", "tend", "raised", "explore", "discovered", "demolished", "debt_paid", "debt_broken"]);
 
 let state = null;
 let events = [];
@@ -245,7 +248,21 @@ function drawPerson() {
   const rel = Object.entries(c.mind.relations).map(([k, r]) => `<li><b>${esc(state.characters[k]?.name || k)}</b> — ${esc(r.feeling)} (trust ${r.trust}) <span class="muted">${esc(r.note)}</span></li>`).join("");
   const goals = c.mind.goals.map((g) => `<li>${esc(g.text)}${g.targets?.length ? `<div class="muted">${g.targets.map((t) => esc(t.build ? "build " + t.build : t.craft ? "craft " + t.craft : "have " + bag(t.have))).join(" · ")}</div>` : ""}</li>`).join("");
   const thoughts = [...c.thoughts].reverse().map((t) => `<div class="thought ${t.failed ? "fail" : ""}"><div class="a">${clock(t.tick)} · ${esc(t.action)}</div>${t.why ? `<div>“${esc(t.why)}”</div>` : ""}${t.failed ? `<div class="muted">✗ ${esc(t.failed)}</div>` : ""}</div>`).join("");
-  const mems = [...c.mind.memories].reverse().map((m) => `<li><span class="muted">${clock(m.tick)}</span> ${esc(m.text)}</li>`).join("");
+  // Memories are written at night, so the day they belong to says more than the hour.
+  const mems = [...c.mind.memories].reverse().map((m) => `<li><span class="muted">Day ${Math.floor(m.tick / 24) + 1}</span> ${esc(m.text)}</li>`).join("");
+  // What they did, a short line each, the same deed in a row counted once.
+  const deeds = [];
+  for (const e of events) {
+    if (e.actors?.[0] !== c.id || !DEEDS.has(e.kind)) continue;
+    const text = (e.text.startsWith(c.name + " ") ? e.text.slice(c.name.length + 1) : e.text).replace(/\.$/, "");
+    const last = deeds[deeds.length - 1];
+    if (last?.text === text) last.n++;
+    else deeds.push({ tick: e.tick, kind: e.kind, text, n: 1 });
+  }
+  const done = deeds.slice(-15).reverse().map((d) => {
+    const t = d.text.length > 90 ? d.text.slice(0, d.text.lastIndexOf(" ", 87)) + "…" : d.text;
+    return `<li title="${esc(d.text)}"><span class="muted">${clock(d.tick)}</span> ${EVENT_ICONS[d.kind] || "•"} ${esc(t)}${d.n > 1 ? ` <span class="muted">×${d.n}</span>` : ""}</li>`;
+  }).join("");
   el.innerHTML = `<button class="close" onclick="document.getElementById('person').hidden=true">×</button>
     <h2 style="color:${factionColor[c.faction]}">${esc(c.name)}</h2>
     <div class="muted">${esc(state.factions[c.faction]?.name)} · ${esc(c.species)} · at ${esc(state.places[c.place]?.name)} · reputation ${c.reputation}${c.leader ? " · leader" : ""}</div>
@@ -262,7 +279,8 @@ function drawPerson() {
         <h3>Plan</h3><div class="plan">${esc(c.mind.plan || "—")}</div>
       </div>
       <div>
-        <h3>Thoughts & decisions</h3>${thoughts || "<div class='muted'>none yet</div>"}
+        <h3>What they did</h3><ul class="plain changes">${done || "<li class='muted'>nothing yet</li>"}</ul>
+        <details class="fold"><summary>Thoughts & decisions</summary>${thoughts || "<div class='muted'>none yet</div>"}</details>
       </div>
       <div>
         <h3>Relations</h3><ul class="plain">${rel || "<li class='muted'>none yet</li>"}</ul>
