@@ -73,13 +73,13 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     }
     let total = decisions.len() as u32;
     let failed: u32 = decisions.iter().filter(|d| d["failed"].is_string()).count() as u32;
-    let unproductive = ["move", "rest", "decline", "?"];
+    let unproductive = ["move", "rest", "?"];
     let productive: u32 = decisions
         .iter()
         .filter(|d| d["failed"].is_null() && !unproductive.contains(&d["verb"].as_str().unwrap_or("?")))
         .count() as u32;
 
-    let physical = ["gather", "craft", "build", "upgrade", "pickup", "work", "give", "accept", "deposit", "withdraw", "raid", "attack", "command", "steal", "poison"];
+    let physical = ["gather", "craft", "build", "upgrade", "pickup", "work", "give", "deposit", "withdraw", "raid", "attack", "command", "steal", "poison"];
     let world_changing: u32 = decisions.iter().filter(|d| d["failed"].is_null() && physical.contains(&d["verb"].as_str().unwrap_or("?"))).count() as u32;
     // A -> B -> A travel bounces per character.
     let mut arrivals: BTreeMap<String, Vec<String>> = BTreeMap::new();

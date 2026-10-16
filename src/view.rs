@@ -285,12 +285,6 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
 
 fn social_block(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
-    for o in world.offers.iter().filter(|o| o.to == c.id) {
-        let _ = writeln!(s, "Offer to you: {}", o.note);
-    }
-    for o in world.offers.iter().filter(|o| o.from == c.id) {
-        let _ = writeln!(s, "Your open offer #{} to {} (waiting for an answer).", o.id, world.char_name(&o.to));
-    }
     for k in world.contracts.iter().filter(|k| k.status == Deal::Open) {
         if k.debtor == c.id {
             let _ = writeln!(s, "You OWE {} {} by {} (give it to them to repay).", world.char_name(&k.creditor), bag_text_coins(content, &k.owed), clock(k.due));

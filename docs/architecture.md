@@ -10,7 +10,7 @@ content/world.json ──► World::from_def ──► state.json          the w
                     ┌────────────────────────┘
                     ▼
    Sim::step (one hour) ─ needs → finish activities → creatures → daily regen
-                          → contracts/offers → night or decisions → witness
+                          → contracts → night or decisions → offers answered → witness
                           → append events.jsonl → save state.json
                     │
         idle characters (parallel)
@@ -47,7 +47,7 @@ and the character gets one retry in the same tick. The reason stays in the
 view as "your last attempt failed". Night reflection can turn it into a
 lesson.
 
-**Everything social is real.** Offers, trades, debts (contracts with a due
+**Everything social is real.** Offers (answered at once: yes, no or one counter), trades, debts (contracts with a due
 tick), notices and raids are engine objects. Breaking a debt
 is allowed; it costs reputation and trust and everyone involved remembers.
 
@@ -69,7 +69,7 @@ validation.
 - `state.json` is the whole world: places (resources, buildings, sites,
   notices), factions (stockpile, treasury, goals), characters (needs,
   inventory, skills as practice hours, activity, mind, recent thoughts),
-  creatures, offers, contracts. Written atomically after each
+  creatures, contracts. Written atomically after each
   tick.
 - `events.jsonl` is history: appended each tick, never read during play.
   The viewer and the health report read it.

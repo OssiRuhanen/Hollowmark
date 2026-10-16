@@ -31,8 +31,6 @@ pub enum Action {
     Talk { to: String, #[serde(default)] about: String },
     Give { to: String, items: Bag },
     Offer { to: String, give: Bag, want: Bag, #[serde(default)] pay_later_hours: u32 },
-    Accept { offer: u64 },
-    Decline { offer: u64 },
     Deposit { items: Bag },
     Withdraw { items: Bag },
     Post { text: String },
@@ -43,6 +41,8 @@ pub enum Action {
     /// Slip a dose of poison into the food of someone here.
     Poison { target: String },
     Command { order: String, #[serde(default)] place: String, #[serde(default)] item: String, #[serde(default)] count: u32 },
+    /// Old saves may hold an accept or decline (offers are answered at once now); they load as an hour's rest.
+    #[serde(alias = "accept", alias = "decline")]
     Rest { #[serde(default = "one")] hours: u32 },
     Invent { text: String },
     Explore,
@@ -233,6 +233,37 @@ pub fn present<'a>(world: &'a World, cid: &str) -> Vec<&'a Character> {
 
 fn is_present(world: &World, cid: &str, other: &str) -> bool {
     present(world, cid).iter().any(|c| c.id == other)
+}
+
+/// Carry out an agreed offer: `to` gets `give` (or a debt for it), `from`
+/// gets `want`, if both still stand together and hold their side.
+pub fn settle(world: &mut World, content: &Content, o: &Offer, log: &mut Log) -> Result<(), String> {
+    let (from, to) = (&world.characters[&o.from], &world.characters[&o.to]);
+    let (from_name, to_name, here) = (from.name.clone(), to.name.clone(), from.place.clone());
+    if to.place != here || !to.alive || !from.alive {
+        return Err(format!("{to_name} is no longer beside {from_name}"));
+    }
+    if !char_has(to, &o.want) {
+        return Err(format!("{to_name} doesn't have {}", bag_text_coins(content, &o.want)));
+    }
+    if o.pay_later_hours == 0 && !char_has(from, &o.give) {
+        return Err(format!("{from_name} doesn't have {}", bag_text_coins(content, &o.give)));
+    }
+    let tick = world.tick;
+    if o.pay_later_hours == 0 {
+        char_take(world.characters.get_mut(&o.from).unwrap(), &o.give);
+        char_give(world.characters.get_mut(&o.to).unwrap(), &o.give);
+    } else {
+        let id = world.new_id();
+        world.contracts.push(Contract { id, debtor: o.from.clone(), creditor: o.to.clone(), owed: o.give.clone(), due: tick + o.pay_later_hours as u64, status: Deal::Open, created: tick });
+    }
+    char_take(world.characters.get_mut(&o.to).unwrap(), &o.want);
+    char_give(world.characters.get_mut(&o.from).unwrap(), &o.want);
+    // "accepts offer #2142: 4 bread for 2 wheat" left Edda handing Petra the bread again (lab, Day 98).
+    let (give, want) = (bag_text_coins(content, &o.give), bag_text_coins(content, &o.want));
+    let done = if o.pay_later_hours > 0 { format!("{from_name} gets {want} now and owes {to_name} {give} within {}h", o.pay_later_hours) } else { format!("{to_name} got {give}, {from_name} got {want}") };
+    log.push(tick, "trade", Some(&here), &[&o.from, &o.to], format!("{to_name} and {from_name} shake on it; {done}."));
+    Ok(())
 }
 
 /// Move goods or coins from one person to another beside them, at once. Used
@@ -620,24 +651,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: if stockpile_here { "to (character id, or a faction id here for its stockpile), items {item: n, \"coins\": n}" } else { "to (character id), items {item: n, \"coins\": n}" },
         });
         out.push(Choice {
-            label: "offer a trade to someone here (pay_later_hours > 0: you get yours now and owe your side later)".into(),
+            label: "offer someone here a trade, answered at once (pay_later_hours > 0: get yours now, pay later)".into(),
             template: json!({"verb":"offer","to":"","give":{},"want":{},"pay_later_hours":0}),
             args: "to, give {item: n}, want {item: n}, pay_later_hours",
         });
-    }
-    for o in world.offers.iter().filter(|o| o.to == cid) {
-        if is_present(world, cid, &o.from) {
-            let mut have = c.inventory.clone();
-            bag_add(&mut have, "coins", c.coins);
-            let lacking = bag_missing(&have, &o.want);
-            let terms = format!("offer #{} from {}: you get {}, you give {}", o.id, world.char_name(&o.from), bag_text_coins(content, &o.give), bag_text_coins(content, &o.want));
-            // Grist accepted an offer marked "will fail" five times in six (lab, Day 98): only offer what can succeed.
-            if lacking.is_empty() {
-                out.push(Choice { label: format!("accept {terms}"), template: json!({"verb":"accept","offer":o.id}), args: "" });
-            }
-            let label = if lacking.is_empty() { format!("decline offer #{}", o.id) } else { format!("decline {terms} (you lack {} to accept)", bag_text_coins(content, &lacking)) };
-            out.push(Choice { label, template: json!({"verb":"decline","offer":o.id}), args: "" });
-        }
     }
     if let Some(f) = world.factions.get(&c.faction) {
         if f.home == c.place {
@@ -779,7 +796,7 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
             if k != "verb" && !val.is_null() {
                 // Ids and counts sent as "1653", "#1653" (session 29) or "mill #304" (session 45) are numbers.
                 let num = val.as_str().and_then(|s| s.rsplit('#').next()?.trim().parse::<u64>().ok());
-                let numeric = matches!(k.as_str(), "site" | "building" | "offer" | "hours" | "times" | "count" | "coins" | "pay_later_hours");
+                let numeric = matches!(k.as_str(), "site" | "building" | "hours" | "times" | "count" | "coins" | "pay_later_hours");
                 obj.insert(k.clone(), num.filter(|_| numeric).map_or_else(|| val.clone(), Value::from));
             }
         }
@@ -854,7 +871,7 @@ pub fn find_item(content: &Content, s: &str) -> String {
         .unwrap_or(n)
 }
 
-fn norm_bag(content: &Content, b: &Bag) -> Bag {
+pub fn norm_bag(content: &Content, b: &Bag) -> Bag {
     let mut out = Bag::new();
     for (k, v) in b {
         bag_add(&mut out, &find_item(content, k), *v);
@@ -1123,67 +1140,18 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if pay_later_hours == 0 && !char_has(&c, &give) {
                 return Err(format!("you don't have {} to offer", bag_text_coins(content, &give)));
             }
-            // One standing offer per person: the same terms again are refused, new terms replace the old
-            // (in session 29 Hesk made Jaquki eight near-identical offers in a day).
-            if let Some(o) = world.offers.iter().find(|o| o.from == cid && o.to == to && o.give == give && o.want == want) {
-                return Err(format!("your offer #{} with these terms is still waiting for {}", o.id, world.char_name(&to)));
+            if world.characters[&to].asleep {
+                return Err(format!("{} is asleep", world.char_name(&to)));
             }
-            world.offers.retain(|o| !(o.from == cid && o.to == to));
+            // Grist offered Mordekai coins for a bone he did not have 6 times (wild session 57).
+            if !char_has(&world.characters[&to], &want) {
+                return Err(format!("{} doesn't carry {}", world.char_name(&to), bag_text_coins(content, &want)));
+            }
             let pay_later_hours = pay_later_hours.min(96);
-            let id = world.new_id();
             let later = if pay_later_hours > 0 { format!(" (paid within {pay_later_hours}h)") } else { String::new() };
-            let text = format!(
-                "{me} offers {} {} in exchange for {}{later}. [offer #{id}]",
-                world.char_name(&to), bag_text_coins(content, &give), bag_text_coins(content, &want)
-            );
-            world.offers.push(Offer { id, from: cid.into(), to: to.clone(), give, want, pay_later_hours, created: tick, expires: tick + 6, note: text.clone() });
-            log.push(tick, "offer", Some(&here), &[cid, &to], text);
+            log.push(tick, "offer", Some(&here), &[cid, &to], format!("{me} offers {} {} for {}{later}.", world.char_name(&to), bag_text_coins(content, &give), bag_text_coins(content, &want)));
+            world.offers.push(Offer { from: cid.into(), to, give, want, pay_later_hours });
             start(world, cid, action, "making an offer".into(), 1, why, Bag::new());
-        }
-        Action::Accept { offer } => {
-            let o = world.offers.iter().find(|o| o.id == offer && o.to == cid).cloned().ok_or("no such offer to you")?;
-            if !is_present(world, cid, &o.from) {
-                return Err(format!("{} is no longer here", world.char_name(&o.from)));
-            }
-            if !char_has(&c, &o.want) {
-                return Err(format!("you don't have {}", bag_text_coins(content, &o.want)));
-            }
-            let from_name = world.char_name(&o.from);
-            if o.pay_later_hours == 0 {
-                if !char_has(&world.characters[&o.from], &o.give) {
-                    world.offers.retain(|x| x.id != offer);
-                    return Err(format!("{from_name} no longer has what they offered"));
-                }
-                char_take(world.characters.get_mut(&o.from).unwrap(), &o.give);
-                char_give(world.characters.get_mut(cid).unwrap(), &o.give);
-            } else {
-                let id = world.new_id();
-                world.contracts.push(Contract {
-                    id,
-                    debtor: o.from.clone(),
-                    creditor: cid.into(),
-                    owed: o.give.clone(),
-                    due: tick + o.pay_later_hours as u64,
-                    status: Deal::Open,
-                    created: tick,
-                });
-            }
-            char_take(world.characters.get_mut(cid).unwrap(), &o.want);
-            char_give(world.characters.get_mut(&o.from).unwrap(), &o.want);
-            world.offers.retain(|x| x.id != offer);
-            // "accepts offer #2142: 4 bread for 2 wheat" left Edda handing Petra the bread again (lab, Day 98).
-            let (give, want) = (bag_text_coins(content, &o.give), bag_text_coins(content, &o.want));
-            let done = if o.pay_later_hours > 0 { format!("{from_name} gets {want} now and owes {me} {give} within {}h", o.pay_later_hours) } else { format!("the trade is done: {me} got {give}, {from_name} got {want}") };
-            log.push(tick, "trade", Some(&here), &[cid, &o.from], format!("{me} accepts {from_name}'s offer #{offer}; {done}."));
-            start(world, cid, action, "trading".into(), 1, why, Bag::new());
-        }
-        Action::Decline { offer } => {
-            let o = world.offers.iter().find(|o| o.id == offer && o.to == cid).cloned().ok_or("no such offer to you")?;
-            world.offers.retain(|x| x.id != offer);
-            log.push(tick, "decline", Some(&here), &[cid, &o.from], format!("{me} declines {}'s offer #{offer}.", world.char_name(&o.from)));
-            // Declining is instant: no activity, the character decides again next hour.
-            let c = world.characters.get_mut(cid).unwrap();
-            c.activity = Some(Activity { action, label: "declining".into(), started: tick, ends: tick + 1, why: why.into(), pending: Bag::new(), spent: Bag::new() });
         }
         Action::Deposit { items } => {
             bag_parse_check(content, &items)?;
@@ -1632,7 +1600,6 @@ pub fn hurt(world: &mut World, _content: &Content, cid: &str, dmg: f32, by: &str
         bag_add(ground, COINS, coins);
         let (leader, faction) = (c.leader, c.faction.clone());
         c.leader = false;
-        world.offers.retain(|o| o.from != cid && o.to != cid);
         world.contracts.retain(|k| k.debtor != cid && k.creditor != cid);
         if leader {
             world.pass_leadership(&faction);

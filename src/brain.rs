@@ -148,7 +148,7 @@ impl Brain for Scripted {
     fn decide(&self, w: &World, c: &Character, choices: &[Choice], _s: &str, _p: &str) -> anyhow::Result<(Decision, String)> {
         let mut rng = rand::thread_rng();
         let pick = |verb: &str| choices.iter().position(|c| c.template["verb"] == verb);
-        let order = ["accept", "work", "build", "craft", "gather"];
+        let order = ["work", "build", "craft", "gather"];
         let choice = order
             .iter()
             .filter_map(|v| pick(v))

@@ -18,6 +18,8 @@ pub struct World {
     pub factions: BTreeMap<String, Faction>,
     pub characters: BTreeMap<String, Character>,
     pub creatures: Vec<Creature>,
+    /// Offers made this hour; each is answered at once and never saved (old saves' waiting offers are dropped).
+    #[serde(skip)]
     pub offers: Vec<Offer>,
     pub contracts: Vec<Contract>,
     pub species_needs: BTreeMap<String, bool>,
@@ -333,18 +335,14 @@ pub struct Creature {
     pub heading: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct Offer {
-    pub id: u64,
     pub from: String,
     pub to: String,
     pub give: Bag,
     pub want: Bag,
     /// If > 0, `from` receives `want` now but pays `give` within this many hours (a debt).
     pub pay_later_hours: u32,
-    pub created: u64,
-    pub expires: u64,
-    pub note: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -1032,7 +1030,7 @@ impl World {
     /// The non-player character who got least done lately (talk, travel,
     /// notices and rest do not count); ties go to the largest faction.
     fn least_busy_npc(&self) -> Option<String> {
-        const IDLE: [&str; 7] = ["talk", "travel", "post", "rest", "try to", "take", "decline"];
+        const IDLE: [&str; 6] = ["talk", "travel", "post", "rest", "try to", "take"];
         let members = |f: &str| self.characters.values().filter(|c| c.alive && c.faction == f).count();
         self.characters
             .values()
@@ -1063,7 +1061,6 @@ impl World {
         for p in self.places.values_mut() {
             p.notices.retain(|n| n.by != id);
         }
-        self.offers.retain(|o| o.from != id && o.to != id);
         self.contracts.retain(|k| k.debtor != id && k.creditor != id);
         self.news.push(News { tick: self.tick, place: Some(c.place.clone()), text: format!("{} has left the valley for good.", c.name) });
         let fid = c.faction.clone();

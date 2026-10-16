@@ -118,7 +118,6 @@ impl<'a> Sim<'a> {
             self.daily();
         }
         self.contracts();
-        self.world.offers.retain(|o| o.expires > tick);
 
         if hour_of(tick) == SLEEP_HOUR {
             self.nightfall(first_event);
@@ -136,6 +135,7 @@ impl<'a> Sim<'a> {
         }
         if !is_night(tick) {
             self.decide_all()?;
+            self.handshakes();
         }
         self.witness(first_event);
         self.log.flush(&self.dir)?;
@@ -466,6 +466,38 @@ impl<'a> Sim<'a> {
         Ok(())
     }
 
+    /// Every offer is answered at once: yes, no, or one counter-offer that
+    /// the offerer then takes or leaves. In wild session 55, 40 of 43 waiting
+    /// offers expired unanswered.
+    fn handshakes(&mut self) {
+        let offers = std::mem::take(&mut self.world.offers);
+        let (world, content, brain) = (&self.world, self.content, self.brain);
+        let answers = par_map(&offers, self.parallel, |o| answer(world, content, brain, o, None));
+        let counters: Vec<(Offer, String)> = offers
+            .iter()
+            .zip(&answers)
+            .filter_map(|(o, (_, line, terms))| terms.clone().map(|(give, want)| (Offer { from: o.to.clone(), to: o.from.clone(), give, want, pay_later_hours: 0 }, line.clone())))
+            .collect();
+        let replies = par_map(&counters, self.parallel, |(k, line)| answer(world, content, brain, k, Some(line)));
+        let tick = self.world.tick;
+        let rounds = offers.into_iter().zip(answers).map(|(o, a)| (o, a, false)).chain(counters.into_iter().zip(replies).map(|((k, _), a)| (k, a, true)));
+        for (o, (yes, line, terms), counter) in rounds {
+            let (to, from) = (self.world.char_name(&o.to), self.world.char_name(&o.from));
+            if !line.is_empty() {
+                self.log.push(tick, "say", None, &[&o.to, &o.from], format!("{to} to {from}: \"{line}\""));
+            }
+            let place = self.world.characters[&o.from].place.clone();
+            let what = if counter { "counter-offer" } else { "offer" };
+            if yes {
+                if let Err(e) = actions::settle(&mut self.world, self.content, &o, &mut self.log) {
+                    self.log.push(tick, "decline", Some(&place), &[&o.to, &o.from], format!("{to} takes {from}'s {what}, but it falls through: {e}."));
+                }
+            } else if terms.is_none() {
+                self.log.push(tick, "decline", Some(&place), &[&o.to, &o.from], format!("{to} turns down {from}'s {what}."));
+            }
+        }
+    }
+
     /// The weekly council: members at home speak and vote on the waiting
     /// motions; with none waiting it does not meet. Proposers speak first; the
     /// rest answer together, having heard them. The meeting is not one of the day's conversations.
@@ -645,10 +677,33 @@ fn best(c: &Character, content: &Content, f: impl Fn(&crate::content::ItemDef) -
 
 const TALK_SYSTEM: &str = "You speak as one inhabitant of a living fantasy world, in character, briefly (one to three sentences). You can propose deals, ask for help, threaten, gossip, make promises, or lie and break them when it serves you. Only the two of you hear this. What others tell you may be false. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. Besides handing over what you carry, this is only talk: you act (travel, gather, build, trade) on your own turns after the conversation, so never ask for controls or say you cannot act. Write all text in English. Answer with JSON only.";
 
-fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, about: &str, transcript: &[String], opening: bool) -> String {
+/// `o.to` answers an offer from `o.from`: (yes, words, counter terms as (give, want) from `o.to`'s side).
+/// `said` is set when the offer is itself a counter to the answerer's own offer; then there is no further counter.
+fn answer(world: &World, content: &Content, brain: &dyn Brain, o: &Offer, said: Option<&String>) -> (bool, String, Option<(Bag, Bag)>) {
+    let c = &world.characters[&o.to];
+    let from = world.char_name(&o.from);
+    let (get, give) = (actions::bag_text_coins(content, &o.give), actions::bag_text_coins(content, &o.want));
+    let mut s = who_prompt(world, content, c, &o.from);
+    s += &match said {
+        Some(line) => format!("You offered {from} a trade. They turned it down and said: \"{line}\"\nThey ask instead: you get {get}, you give {give}.\nTake it or leave it. Reply with only JSON: {{\"answer\": \"yes\"|\"no\", \"say\": \"a few words to them\"}}"),
+        None => {
+            let debt = if o.pay_later_hours > 0 { format!(" (you hand yours over now; they pay within {}h - a debt they may or may not honour)", o.pay_later_hours) } else { String::new() };
+            format!("{from} offers you a trade: you get {get}, you give {give}{debt}.\nAnswer now: yes, no, or counter with your own terms. Reply with only JSON: {{\"answer\": \"yes\"|\"no\"|\"counter\", \"say\": \"a few words to them\", \"give\": {{\"item\": n}}, \"want\": {{\"item\": n}} (give and want only for a counter: what you would give and get; coins too)}}")
+        }
+    };
+    let Ok(v) = brain.say(c, TALK_SYSTEM, &s) else { return (false, String::new(), None) };
+    let verdict = v.get("answer").and_then(|a| a.as_str()).unwrap_or("no").to_lowercase();
+    let line = v.get("say").and_then(|x| x.as_str()).unwrap_or("").chars().take(300).collect();
+    let bag = |k: &str| v.get(k).and_then(|g| serde_json::from_value::<Bag>(g.clone()).ok()).map(|b| actions::norm_bag(content, &b)).unwrap_or_default();
+    let terms = (verdict == "counter" && said.is_none()).then(|| (bag("give"), bag("want"))).filter(|(g, w)| !g.is_empty() || !w.is_empty());
+    (verdict == "yes", line, terms)
+}
+
+/// Who you are and whom you face, for talk and for answering an offer.
+fn who_prompt(world: &World, content: &Content, c: &Character, other: &str) -> String {
     let o = &world.characters[other];
     let rel = c.mind.relations.get(other).map(|r| format!("You feel {} about them (trust {}): {}", r.feeling, r.trust, r.note)).unwrap_or_else(|| "You don't know them well.".into());
-    let mut s = format!(
+    format!(
         "{}. You are {} [{}]: {}\nYour goals: {}\nYour plan: {}\n{}{}You are at {}. You are talking with {} [{}] of {} ({}).\n{rel}\n",
         clock(world.tick),
         c.name,
@@ -663,7 +718,11 @@ fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, abo
         o.id,
         world.factions.get(&o.faction).map_or("", |f| &f.name),
         if world.is_hostile(&o.faction, &c.faction) { "an enemy faction" } else { "not an enemy" },
-    );
+    )
+}
+
+fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, about: &str, transcript: &[String], opening: bool) -> String {
+    let mut s = who_prompt(world, content, c, other);
     if opening {
         s += &format!("You start the conversation. You wanted to talk about: {about}\n");
     } else {
@@ -672,7 +731,7 @@ fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, abo
             s += &format!("{l}\n");
         }
     }
-    s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, offer/accept), but you can hand over what you carry right now with \"give\". End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"end\": true|false (true when you are done talking)}";
+    s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, or an offer they answer at once), but you can hand over what you carry right now with \"give\". End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"end\": true|false (true when you are done talking)}";
     s
 }
 
@@ -744,5 +803,43 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     }
     if let Some(p) = v.get("plan").and_then(|p| p.as_str()) {
         c.mind.plan = p.chars().take(800).collect();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Answers every offer with a counter, and every counter with yes.
+    struct Haggler;
+    impl Brain for Haggler {
+        fn decide(&self, _: &World, _: &Character, _: &[actions::Choice], _: &str, _: &str) -> anyhow::Result<(Decision, String)> {
+            anyhow::bail!("unused")
+        }
+        fn reflect(&self, _: &Character, _: &str, _: &str) -> anyhow::Result<Value> {
+            anyhow::bail!("unused")
+        }
+        fn say(&self, _: &Character, _: &str, p: &str) -> anyhow::Result<Value> {
+            Ok(if p.contains("Take it or leave it") { json!({"answer": "yes"}) } else { json!({"answer": "counter", "give": {"bread": 2}, "want": {"coins": 5}}) })
+        }
+    }
+
+    // Rule: a counter's terms are the answerer's side - Wren gives the bread she named and gets the coins.
+    #[test]
+    fn counter_offer_terms_run_the_right_way() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let place = w.characters["edda"].place.clone();
+        let wren = w.characters.get_mut("wren").unwrap();
+        wren.place = place;
+        (wren.inventory, wren.coins) = (Bag::from([("bread".into(), 2)]), 0);
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.inventory, edda.coins) = (Bag::new(), 9);
+        w.offers.push(Offer { from: "edda".into(), to: "wren".into(), give: Bag::from([("coins".into(), 1)]), want: Bag::from([("bread".into(), 2)]), pay_later_hours: 0 });
+        let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &Haggler, 1);
+        sim.handshakes();
+        let (e, p) = (&sim.world.characters["edda"], &sim.world.characters["wren"]);
+        assert_eq!((e.coins, e.inventory.get("bread"), p.coins, p.inventory.get("bread")), (4, Some(&2), 5, None));
     }
 }
