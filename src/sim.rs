@@ -184,17 +184,27 @@ impl<'a> Sim<'a> {
                     c.health = (c.health + self.content.items[&cure].heal as f32).min(100.0);
                 }
             }
+            if c.fever.is_some_and(|t| t <= tick) {
+                c.fever = None;
+                let (place, text) = (c.place.clone(), format!("{}'s fever breaks.", c.name));
+                self.log.push(tick, "fever", Some(&place), &[&id], text);
+            }
+            let c = &self.world.characters[&id];
+            let sick = c.fever.is_some();
+            if sick {
+                actions::hurt(&mut self.world, self.content, &id, self.content.fever.harm, "fever", &mut self.log);
+            }
+            let c = &self.world.characters[&id];
             let starving = c.hunger >= 100.0 || c.thirst >= 100.0;
             if starving {
                 actions::hurt(&mut self.world, self.content, &id, 4.0, "hunger and thirst", &mut self.log);
-            } else {
+            } else if !sick {
                 let c = self.world.characters.get_mut(&id).unwrap();
                 if c.hunger < 70.0 && c.thirst < 70.0 {
                     c.health = (c.health + if c.asleep { 2.0 } else { 0.5 }).min(100.0);
                 }
             }
         }
-        let _ = tick;
     }
 
     fn finish_activities(&mut self) {
@@ -218,6 +228,7 @@ impl<'a> Sim<'a> {
                 r.def.stock = (r.def.stock + r.def.regen_per_day).min(r.def.max);
             }
         }
+        self.catch_fever();
         // Food rots: hoarding hundreds of loaves is pointless.
         let mut rng = rand::thread_rng();
         let content = self.content;
@@ -243,6 +254,27 @@ impl<'a> Sim<'a> {
         }
         for m in &mut self.world.creatures {
             rot(&mut m.carrying);
+        }
+    }
+
+    /// At midnight each well person may fall ill, likelier for every sick
+    /// person sleeping at the same place.
+    fn catch_fever(&mut self) {
+        let (tick, f) = (self.world.tick, &self.content.fever);
+        let living: Vec<&Character> = self.world.characters.values().filter(|c| c.alive && self.world.has_needs(c)).collect();
+        let ill: Vec<(String, String)> = living
+            .iter()
+            .filter(|c| c.fever.is_none())
+            .filter(|c| {
+                let near = living.iter().filter(|o| o.fever.is_some() && o.place == c.place).count() as f32;
+                rand::random::<f32>() < f.chance + f.spread * near
+            })
+            .map(|c| (c.id.clone(), c.place.clone()))
+            .collect();
+        for (id, place) in ill {
+            let text = format!("{} wakes in the night burning with fever at {}.", self.world.char_name(&id), self.world.place_name(&place));
+            self.world.characters.get_mut(&id).unwrap().fever = Some(tick + f.hours);
+            self.log.push(tick, "fever", Some(&place), &[&id], text);
         }
     }
 

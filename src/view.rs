@@ -195,6 +195,9 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
     } else {
         let _ = writeln!(s, "You are undead: no hunger or thirst. Health {:.0}/100.", c.health);
     }
+    if let Some(t) = c.fever {
+        let _ = writeln!(s, "FEVER until {}: -{} health an hour, rest does not heal. Anyone with a healing item can tend it (more {} is surer); it spreads to those sleeping where you sleep.", clock(t), content.fever.harm, content.fever.skill);
+    }
     let _ = writeln!(s, "Carrying: {}; {} coins.", content.bag_text(&c.inventory), c.coins);
     let has_food = c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.kind == "food"));
     if world.has_needs(c) && c.hunger >= 60.0 && !has_food {
@@ -271,7 +274,8 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let rel = c.mind.relations.get(&o.id).map(|r| format!("; trust {}", r.trust)).unwrap_or_default();
         let enemy = if world.is_hostile(&o.faction, &c.faction) { " ENEMY" } else { "" };
         let of = if o.faction == c.faction { String::new() } else { format!(" of {}", world.factions.get(&o.faction).map_or("", |f| &f.name)) };
-        let _ = writeln!(s, "- {} [{}]{of}{enemy}: {doing}{rel}", o.name, o.id);
+        let sick = if o.fever.is_some() { " (FEVERISH)" } else { "" };
+        let _ = writeln!(s, "- {} [{}]{of}{enemy}: {doing}{sick}{rel}", o.name, o.id);
     }
     let minions: Vec<String> = world
         .creatures
@@ -398,7 +402,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     }
     let left = 22u64.saturating_sub(hour_of(world.tick));
     if left <= 5 {
-        let _ = writeln!(s, "Night falls at 22:00, in {left}h; then everyone sleeps and unfinished work stops.");
+        let _ = writeln!(s, "Night falls at 22:00, in {left}h; everyone sleeps and work stops.");
     }
     let _ = writeln!(s, "Who you are: {}", c.persona);
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c));

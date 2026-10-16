@@ -46,6 +46,8 @@ pub enum Action {
     Steal { from: String, items: Bag },
     /// Slip a dose of poison into the food of someone here.
     Poison { target: String },
+    /// Try to break someone's fever (or your own) with a healing item.
+    Tend { who: String },
     Command { order: String, #[serde(default)] place: String, #[serde(default)] item: String, #[serde(default)] count: u32 },
     /// Old saves may hold an accept or decline (offers are answered at once now); they load as an hour's rest.
     #[serde(alias = "accept", alias = "decline")]
@@ -344,6 +346,16 @@ pub fn wear(world: &mut World, content: &Content, cid: &str, skill: Option<&str>
             log.push(world.tick, "broke", Some(&place), &[cid], format!("{}'s {} breaks.", world.char_name(cid), content.item_name(id)));
         }
     }
+}
+
+/// A skilled healer nearly always breaks a fever; anyone else, about a third of the time.
+fn cure_odds(c: &Character, content: &Content) -> f32 {
+    (0.3 + 0.04 * skill_level(c, &content.fever.skill) as f32).min(1.0)
+}
+
+/// The least of the healing items one carries.
+fn remedy(c: &Character, content: &Content) -> Option<String> {
+    c.inventory.keys().filter(|k| content.items.get(*k).is_some_and(|d| d.heal > 0)).min_by_key(|k| content.items[*k].heal).cloned()
 }
 
 pub fn practice(c: &mut Character, skill: &str, hours: f32) {
@@ -821,6 +833,15 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "",
         });
     }
+    let sick: Vec<&Character> = std::iter::once(c).chain(others.iter().copied()).filter(|o| o.fever.is_some()).collect();
+    if let (Some(cure), false) = (remedy(c, content), sick.is_empty()) {
+        let names: Vec<String> = sick.iter().map(|o| if o.id == c.id { "yourself".to_string() } else { o.name.clone() }).collect();
+        out.push(Choice {
+            label: format!("tend a fever: {} (uses a {}; breaks {:.0}% of the time)", names.join(", "), content.item_name(&cure), cure_odds(c, content) * 100.0),
+            template: json!({"verb":"tend","who":""}),
+            args: "who",
+        });
+    }
     out.push(Choice { label: "rest".into(), template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
     // Inventing repeats itself when the wanted action does not exist (seen
     // with drainage work): once a day is enough for the makers to hear it.
@@ -956,6 +977,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
             Action::Steal { from, items: norm_bag(content, &items) }
         }
         Action::Poison { target } => Action::Poison { target: find_char(world, &target) },
+        Action::Tend { who } => Action::Tend { who: find_char(world, &who) },
         Action::Command { order, place, item, count } => Action::Command { order: norm(&order), place: find_place(world, &place), item: find_item(content, &item), count },
         other => other,
     }
@@ -1453,6 +1475,30 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let n = chosen.len();
             log.push(tick, "command", Some(&here), &[cid], format!("{me} orders {n} minions: {}.", order_text(world, content, &new)));
             start(world, cid, action, "giving orders".into(), 1, why, Bag::new());
+        }
+        Action::Tend { who } => {
+            // The option names the tender "yourself" (Ivo in the test world was told no one by that name lives here).
+            let who = if who.eq_ignore_ascii_case("yourself") { cid.to_string() } else { who };
+            if who != cid && !is_present(world, cid, &who) {
+                return Err(not_here(world, &who));
+            }
+            if world.characters.get(&who).is_none_or(|p| p.fever.is_none()) {
+                return Err(format!("{} has no fever", world.char_name(&who)));
+            }
+            let cure = remedy(&c, content).ok_or("tending a fever takes a healing item from your pack")?;
+            let me_c = world.characters.get_mut(cid).unwrap();
+            bag_take(&mut me_c.inventory, &cure, 1);
+            practice(me_c, &content.fever.skill, 1.0);
+            let them = if who == cid { "their own".to_string() } else { format!("{}'s", world.char_name(&who)) };
+            let what = content.item_name(&cure);
+            let text = if rand::random::<f32>() < cure_odds(&c, content) {
+                world.characters.get_mut(&who).unwrap().fever = None;
+                format!("{me} tends {them} fever with a {what}, and it breaks.")
+            } else {
+                format!("{me} tends {them} fever with a {what}, but it holds.")
+            };
+            log.push(tick, "tend", Some(&here), &[cid, &who], text);
+            start(world, cid, Action::Tend { who }, "tending the sick".into(), 1, why, Bag::new());
         }
         Action::Rest { hours } => {
             let hours = hours.clamp(1, 4);
@@ -2124,7 +2170,9 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
         Action::Rest { .. } => {
             let hours = act.ends.min(tick) - act.started;
             let c = world.characters.get_mut(cid).unwrap();
-            c.health = (c.health + 3.0 * hours as f32).min(100.0);
+            if c.fever.is_none() {
+                c.health = (c.health + 3.0 * hours as f32).min(100.0);
+            }
         }
         _ => {}
     }
@@ -2357,5 +2405,20 @@ mod tests {
         let a: Action = serde_json::from_str(r#"{"verb":"give","to":"vel","items":{"bones":1}}"#).unwrap();
         let Action::Give { to, .. } = normalize(&w, &c, a) else { panic!() };
         assert_eq!(to, "vel");
+    }
+
+    // Rule: tending spends a healing item and a sure hand breaks the fever.
+    // Bug (test world): the option says "yourself", and Ivo was told no one by that name lives in the valley.
+    #[test]
+    fn tend_breaks_fever() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.fever = Some(99);
+        edda.skills.insert("herbalism".into(), 1e6);
+        edda.inventory = Bag::from([("salve".to_string(), 1)]);
+        let a = normalize(&w, &c, Action::Tend { who: "yourself".into() });
+        begin(&mut w, &c, "edda", a, "", &mut log).unwrap();
+        assert_eq!((w.characters["edda"].fever, w.characters["edda"].inventory.get("salve")), (None, None));
     }
 }

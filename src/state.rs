@@ -285,6 +285,9 @@ pub struct Character {
     /// friends. Shown only in their own prompts.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub secret: String,
+    /// The tick a fever breaks by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fever: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -505,6 +508,7 @@ impl World {
                         thoughts: VecDeque::new(),
                         whisper: None,
                         secret: String::new(),
+                        fever: None,
                     },
                 )
             })
@@ -1051,6 +1055,7 @@ impl World {
                     thoughts: VecDeque::new(),
                     whisper: None,
                     secret: text(&nc.secret, 300),
+                    fever: None,
                 },
             );
             ids.push(id);

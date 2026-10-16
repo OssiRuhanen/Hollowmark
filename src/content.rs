@@ -215,6 +215,20 @@ pub struct Content {
     /// Wild beasts and foes that roam outside the settlements.
     pub wild: BTreeMap<String, WildDef>,
     pub caravan: CaravanDef,
+    pub fever: FeverDef,
+}
+
+/// A sickness caught at night, likelier where the sick sleep. Tending with
+/// any healing item breaks it by a chance the skill raises.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct FeverDef {
+    /// Each person's chance a night, plus `spread` for each sick person sleeping at the same place.
+    pub chance: f32,
+    pub spread: f32,
+    pub hours: u64,
+    /// Health lost each hour while it lasts; rest and sleep do not heal the sick.
+    pub harm: f32,
+    pub skill: String,
 }
 
 /// Traders from beyond the valley who come and go on a fixed round.
@@ -283,6 +297,7 @@ impl Content {
             buildings: read(&dir.join("buildings.json"))?,
             wild: read(&dir.join("creatures.json"))?,
             caravan: read(&dir.join("caravan.json"))?,
+            fever: read(&dir.join("fever.json"))?,
         };
         content.check()?;
         Ok(content)
