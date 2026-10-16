@@ -889,7 +889,10 @@ impl World {
     /// Building costs grow with every building already standing at the place:
     /// the first few go up fast, a crowded town builds slowly.
     pub fn build_cost(&self, place: &str, def: &crate::content::BuildingDef) -> Bag {
-        let mult = 1.0 + COST_GROWTH * self.places[place].buildings.len() as f32;
+        // A wall takes no plot, so like an upgrade it is not dearer in a crowded town:
+        // Ashford's stone wall cost 312 stone at 29 buildings, planned 4 nights, never begun (session 87).
+        let n = if def.plots > 0 { 0 } else { self.places[place].buildings.len() };
+        let mult = 1.0 + COST_GROWTH * n as f32;
         // Rounded, not ceiled: 10% more must not turn one tool into two (session 33).
         // Small counts (a tool, two ingots) do not grow: 1 tool became 3 at 19 buildings.
         def.cost.iter().map(|(k, v)| (k.clone(), if *v <= 2 { *v } else { (*v as f32 * mult).round() as u32 })).collect()
