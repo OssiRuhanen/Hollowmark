@@ -49,5 +49,6 @@
   "dress_weights": {"inputs": {"stone": 8, "hoops": 1}, "outputs": {"weights": 1}, "hours": 3, "skill": "building", "min_skill": 2},
   "distill_mash":  {"inputs": {"wheat": 8, "water": 2, "wood": 1}, "outputs": {"spirit": 1}, "hours": 2, "skill": "brewing", "station": "still"},
   "distill_ale":   {"inputs": {"ale": 4, "wood": 1}, "outputs": {"spirit": 1}, "hours": 1, "skill": "brewing", "station": "still"},
-  "steep_tincture": {"inputs": {"spirit": 1, "herbs": 1}, "outputs": {"tincture": 2}, "hours": 1, "skill": "herbalism"}
+  "steep_tincture": {"inputs": {"spirit": 1, "herbs": 1}, "outputs": {"tincture": 2}, "hours": 1, "skill": "herbalism"},
+  "forge_war_axe": {"inputs": {"iron_ingot": 3, "plank": 1, "leather": 1}, "outputs": {"war_axe": 1}, "hours": 5, "skill": "smithing", "station": "forge", "min_skill": 4}
 }
