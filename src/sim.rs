@@ -256,6 +256,9 @@ impl<'a> Sim<'a> {
         for m in &mut self.world.creatures {
             rot(&mut m.carrying);
         }
+        for st in self.world.stalls.values_mut() {
+            rot(&mut st.goods);
+        }
     }
 
     /// At midnight each well person may fall ill, likelier for every sick
@@ -568,7 +571,9 @@ impl<'a> Sim<'a> {
     /// the offerer then takes or leaves. In wild session 55, 40 of 43 waiting
     /// offers expired unanswered.
     fn handshakes(&mut self) {
-        let offers = std::mem::take(&mut self.world.offers);
+        let mut offers = std::mem::take(&mut self.world.offers);
+        // Someone killed later in the same hour answers nothing.
+        offers.retain(|o| self.world.characters[&o.to].alive);
         let (world, content, brain) = (&self.world, self.content, self.brain);
         let answers = par_map(&offers, self.parallel, |o| answer(world, content, brain, o, None));
         let counters: Vec<(Offer, String)> = offers

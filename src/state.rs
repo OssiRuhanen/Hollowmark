@@ -1114,6 +1114,7 @@ impl World {
             p.notices.retain(|n| n.by != id);
         }
         self.contracts.retain(|k| k.debtor != id && k.creditor != id);
+        self.stalls.remove(id);
         self.news.push(News { tick: self.tick, place: Some(c.place.clone()), text: format!("{} has left the valley for good.", c.name) });
         let fid = c.faction.clone();
         if c.leader {

@@ -1835,6 +1835,15 @@ pub fn hurt(world: &mut World, _content: &Content, cid: &str, dmg: f32, by: &str
         }
         bag_add(ground, COINS, coins);
         let (leader, faction) = (c.leader, c.faction.clone());
+        // A dead owner's stall stops selling: its goods and till lie where it stood.
+        if let Some(st) = world.stalls.remove(cid) {
+            let ground = &mut world.places.get_mut(&st.place).unwrap().ground;
+            for (k, v) in st.goods {
+                bag_add(ground, &k, v);
+            }
+            bag_add(ground, COINS, st.till);
+        }
+        let c = world.characters.get_mut(cid).unwrap();
         c.leader = false;
         c.died = tick;
         c.died_of = format!("{by} at {at}");

@@ -339,7 +339,6 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
     s
 }
 
-/// The character's secret aim, for their own prompts only.
 /// When the caravan comes, what it sells and what it would pay for what you carry.
 pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
     let d = &content.caravan;
@@ -365,6 +364,7 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
     format!("{when}: {sells}buys anything of worth{pays}.\n")
 }
 
+/// The character's secret aim, for their own prompts only.
 pub fn secret_line(c: &Character) -> String {
     if c.secret.is_empty() { String::new() } else { format!("Your secret (nobody knows it; you want it more than your public goals): {} Act on it with real deeds (stealing, lying, sabotage, dealing in the dark) when the chance comes, and keep it hidden.\n", c.secret) }
 }
@@ -465,7 +465,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     }
     // Said once is enough: the same failure stood twice, as last and as repeated.
     let rep = repeats(world, c);
-    if let Some(f) = c.last_failure.as_ref().filter(|f| !rep.contains(f.split(" -> ").next().unwrap_or(f))) {
+    let named = c.thoughts.back().and_then(|t| t.failed.as_ref()).is_some_and(|why| rep.contains(&format!("({why})")));
+    if let Some(f) = c.last_failure.as_ref().filter(|_| !named) {
         let _ = writeln!(s, "YOUR LAST ATTEMPT FAILED: {f}");
     }
     s.push_str(&rep);
