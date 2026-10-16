@@ -13,6 +13,7 @@
   "plank":        { "name": "plank",        "kind": "material", "value": 3 },
   "stone":        { "name": "stone",        "kind": "material", "value": 2 },
   "iron_ore":     { "name": "iron ore",     "kind": "material", "value": 3 },
+  "charcoal":     { "name": "charcoal",     "kind": "material", "value": 2 },
   "iron_ingot":   { "name": "iron ingot",   "kind": "material", "value": 8 },
   "tools":        { "name": "iron tools",   "kind": "tool",     "value": 15, "work": 1.5, "wear": 0.03 },
   "sword":        { "name": "sword",        "kind": "weapon",   "value": 25, "power": 6, "wear": 0.04 },
