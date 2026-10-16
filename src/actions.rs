@@ -349,8 +349,10 @@ pub fn wear(world: &mut World, content: &Content, cid: &str, skill: Option<&str>
 }
 
 /// A skilled healer nearly always breaks a fever; anyone else, about a third of the time.
-fn cure_odds(c: &Character, content: &Content) -> f32 {
-    (0.3 + 0.04 * skill_level(c, &content.fever.skill) as f32).min(1.0)
+/// Sickbeds (an infirmary where the tender stands) add a third again.
+fn cure_odds(world: &World, c: &Character, content: &Content) -> f32 {
+    let beds = if world.station_level(&c.place, "infirmary", content) > 0 { 0.3 } else { 0.0 };
+    (0.3 + beds + 0.04 * skill_level(c, &content.fever.skill) as f32).min(1.0)
 }
 
 /// The least of the healing items one carries.
@@ -840,7 +842,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     if let (Some(cure), false) = (remedy(c, content), sick.is_empty()) {
         let names: Vec<String> = sick.iter().map(|o| if o.id == c.id { "yourself".to_string() } else { o.name.clone() }).collect();
         out.push(Choice {
-            label: format!("tend a fever: {} (uses a {}; breaks {:.0}% of the time)", names.join(", "), content.item_name(&cure), cure_odds(c, content) * 100.0),
+            label: format!("tend a fever: {} (uses a {}; breaks {:.0}% of the time)", names.join(", "), content.item_name(&cure), cure_odds(world, c, content) * 100.0),
             template: json!({"verb":"tend","who":""}),
             args: "who",
         });
@@ -1509,7 +1511,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             practice(me_c, &content.fever.skill, 1.0);
             let them = if who == cid { "their own".to_string() } else { format!("{}'s", world.char_name(&who)) };
             let what = content.item_name(&cure);
-            let text = if rand::random::<f32>() < cure_odds(&c, content) {
+            let text = if rand::random::<f32>() < cure_odds(world, &c, content) {
                 world.characters.get_mut(&who).unwrap().fever = None;
                 format!("{me} tends {them} fever with a {what}, and it breaks.")
             } else {

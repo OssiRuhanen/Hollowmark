@@ -38,5 +38,6 @@
   "back_bow":      {"inputs": {"plank": 2, "leather": 1, "glue": 1}, "outputs": {"backed_bow": 1}, "hours": 3, "skill": "carpentry", "min_skill": 2},
   "stitch_saddle": {"inputs": {"leather": 4, "plank": 2, "glue": 1}, "outputs": {"saddle": 1}, "hours": 4, "skill": "leatherwork", "station": "tannery", "min_skill": 3},
   "shoe_wheel":    {"inputs": {"plank": 3, "iron_ingot": 1}, "outputs": {"wheel": 1}, "hours": 3, "skill": "carpentry", "station": "cart_shed"},
-  "build_cart":    {"inputs": {"wheel": 2, "plank": 4, "glue": 1}, "outputs": {"cart": 1}, "hours": 4, "skill": "carpentry", "station": "cart_shed", "min_skill": 2}
+  "build_cart":    {"inputs": {"wheel": 2, "plank": 4, "glue": 1}, "outputs": {"cart": 1}, "hours": 4, "skill": "carpentry", "station": "cart_shed", "min_skill": 2},
+  "roll_smudge": {"inputs": {"herbs": 1, "candle": 2}, "outputs": {"smudge": 2}, "hours": 1, "skill": "herbalism", "station": "infirmary"}
 }
