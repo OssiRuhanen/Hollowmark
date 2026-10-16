@@ -13,6 +13,6 @@
   "spider": { "name": "thorn spider", "strength": 13, "aggressive": true, "haunts": ["deepwood"], "loot": { "bones": 3, "coins": 7 } },
   "reaver": { "name": "reaver",        "strength": 13, "aggressive": true, "roams": true, "haunts": ["wilds", "quarry"], "loot": { "coins": 6 } },
   "orc":    { "name": "Red Hand orc",  "strength": 20, "aggressive": true, "roams": true, "plunders": true, "haunts": [], "loot": { "coins": 4, "iron_ingot": 1, "hide": 1 } },
-  "wyrm":   { "name": "hoard wyrm",    "strength": 30, "aggressive": true, "haunts": [], "loot": { "coins": 70, "iron_ingot": 6, "hide": 4, "bones": 8 } },
+  "wyrm":   { "name": "hoard wyrm",    "strength": 30, "aggressive": true, "roams": true, "hoards": true, "haunts": [], "loot": { "coins": 70, "iron_ingot": 6, "hide": 4, "bones": 8 } },
   "giant":  { "name": "hill giant",    "strength": 32, "aggressive": true, "roams": true, "breaches": true, "haunts": [], "loot": { "coins": 50, "iron_ingot": 6, "hide": 6 } }
 }

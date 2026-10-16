@@ -137,7 +137,24 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
             p.buildings.remove(i);
         }
     }
-    let battered = if battered.is_empty() { String::new() } else { format!("They batter the {} down a level. ", battered.join(" and the ")) };
+    let mut battered = if battered.is_empty() { String::new() } else { format!("They batter the {} down a level. ", battered.join(" and the ")) };
+    // A wyrm takes a quarter of the store worth most (coins too), at most 100, whatever the walls; its killer gets it back.
+    for x in pack.iter().filter(|x| content.wild[&x.kind].hoards) {
+        let f = world.factions.get_mut(fid).unwrap();
+        let worth = |k: &str, n: u32| n * if k == COINS { 1 } else { content.items.get(k).map_or(0, |d| d.value) };
+        let (k, n) = f.stockpile.iter().map(|(k, v)| (k.clone(), *v)).chain([(COINS.to_string(), f.treasury)]).max_by_key(|(k, v)| worth(k, *v)).unwrap();
+        let n = (n / 4).min(100);
+        if n == 0 {
+            continue;
+        }
+        if k == COINS {
+            f.treasury -= n;
+        } else {
+            bag_take(&mut f.stockpile, &k, n);
+        }
+        bag_add(&mut world.creatures.iter_mut().find(|c| c.id == x.id).unwrap().carrying, &k, n);
+        battered += &format!("The {} swoops over the walls and carries off {}. ", content.wild[&x.kind].name, actions::bag_text_coins(content, &[(k, n)].into()));
+    }
     let kin = |x: &Creature| world.creature_kinds.get(&x.kind).map_or(3, |k| k.strength);
     let defenders = band(world, fid, place);
     let def = band_strength(world, content, &defenders)
@@ -149,13 +166,13 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
     let fname = world.factions[fid].name.clone();
     let actors: Vec<&str> = defenders.iter().map(|b| b.as_str()).collect();
     let text = if def >= atk {
-        let (giants, slain): (Vec<&Creature>, Vec<&Creature>) = pack.iter().partition(|x| content.wild[&x.kind].breaches);
+        let (giants, slain): (Vec<&Creature>, Vec<&Creature>) = pack.iter().partition(|x| content.wild[&x.kind].breaches || content.wild[&x.kind].hoards);
         world.creatures.retain(|x| !slain.iter().any(|p| p.id == x.id));
         if let Some(g) = giants.first() {
             wander(world, content, g.id, &mut rng);
             let gone = giants.iter().map(|x| content.wild[&x.kind].name.clone()).collect::<Vec<_>>().join(", ");
             if slain.is_empty() {
-                return log.push_data(tick, "combat", Some(place), &actors, format!("Raiders ({names}) fall on {}. {battered}Beaten back, the {gone} lumbers off to come again. ({fname})", world.place_name(place)), serde_json::json!({"news_for": fid}));
+                return log.push_data(tick, "combat", Some(place), &actors, format!("Raiders ({names}) fall on {}. {battered}Beaten back, the {gone} makes off to come again. ({fname})", world.place_name(place)), serde_json::json!({"news_for": fid}));
             }
         }
         // Into the stockpile: nobody can pick things up from the ground, so
@@ -264,7 +281,7 @@ fn wander(world: &mut World, content: &Content, id: u64, rng: &mut impl Rng) {
         vec![id]
     };
     // A giant lumbers: half a day more on every road, so it breaches a few walls a session, not one an hour.
-    let slow = if def.breaches { 12 } else { 0 };
+    let slow = if def.breaches || def.hoards { 12 } else { 0 };
     for x in world.creatures.iter_mut().filter(|x| band.contains(&x.id)) {
         x.busy_until = tick + hours.max(1) + slow;
         x.heading = Some(to.clone());
