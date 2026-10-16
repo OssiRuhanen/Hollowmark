@@ -44,8 +44,8 @@ pub enum Action {
     Raid { #[serde(default)] want: Bag },
     /// Take a handful from someone or a stockpile here, hoping nobody sees.
     Steal { from: String, items: Bag },
-    /// Slip a dose of poison into the food of someone here.
-    Poison { target: String },
+    /// Slip a dose of poison (or a sleeping draught) into the food of someone here.
+    Poison { target: String, #[serde(default)] item: String },
     /// Try to break someone's fever (or your own) with a healing item.
     Tend { who: String },
     Command { order: String, #[serde(default)] place: String, #[serde(default)] item: String, #[serde(default)] count: u32 },
@@ -867,6 +867,14 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "target (character id)",
         });
     }
+    if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.sleep > 0)).filter(|_| !others.is_empty()) {
+        let d = &content.items[k];
+        out.push(Choice {
+            label: format!("drug someone here with {} (they sleep {}h, seeing nothing; then steal from them or their stockpile with fewer eyes awake)", d.name, d.sleep),
+            template: json!({"verb":"poison","target":"","item":k}),
+            args: "target (character id), item",
+        });
+    }
     // Severine raided Ashford seven times at ~25 against ~120 though the odds
     // were on the option (lab, Day 241): a raid no roll can win is not offered.
     if let Some((_, atk, def, _, _)) = raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| raid_winnable(*a, *d)) {
@@ -1056,7 +1064,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
             let from = if world.factions.contains_key(&f) { f } else { find_char(world, &from) };
             Action::Steal { from, items: norm_bag(content, &items) }
         }
-        Action::Poison { target } => Action::Poison { target: find_char(world, &target) },
+        Action::Poison { target, item } => Action::Poison { target: find_char(world, &target), item: find_item(content, &item) },
         Action::Tend { who } => Action::Tend { who: find_char(world, &who) },
         Action::Command { order, place, item, count } => Action::Command { order: norm(&order), place: find_place(world, &place), item: find_item(content, &item), count },
         other => other,
@@ -1515,8 +1523,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // Onlookers see only this.
             start(world, cid, action, "lingering".into(), 1, why, Bag::new());
         }
-        Action::Poison { target } => {
-            slip_poison(world, content, cid, &target, log)?;
+        Action::Poison { ref target, ref item } => {
+            slip_poison(world, content, cid, target, item, log)?;
             start(world, cid, action, "lingering".into(), 1, why, Bag::new());
         }
         Action::Command { order, place, item, count } => {
@@ -2213,14 +2221,16 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
 
 /// Unseen, the victim only falls sick and the death, if it comes, names the
 /// poison, not the poisoner; seen, the victim and the onlooker learn who.
-fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, log: &mut Log) -> Result<(), String> {
+/// A sleeping draught puts them to sleep instead.
+fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, item: &str, log: &mut Log) -> Result<(), String> {
     let c = &world.characters[cid];
-    let dose = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0)).map(|(k, _)| k.clone()).next().ok_or("you carry no poison")?;
+    let doses: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.sleep > 0)).map(|(k, _)| k).collect();
+    let dose = doses.iter().find(|k| k.as_str() == item).or(doses.first()).map(|k| k.to_string()).ok_or("you carry no poison or draught")?;
     if !is_present(world, cid, target) {
         return Err(format!("'{target}' is not here"));
     }
     let (tick, me, here) = (world.tick, c.name.clone(), c.place.clone());
-    let (what, harm) = (content.items[&dose].name.clone(), content.items[&dose].harm);
+    let (what, harm, sleep) = (content.items[&dose].name.clone(), content.items[&dose].harm, content.items[&dose].sleep);
     bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &dose, 1);
     let victim = world.characters[target].name.clone();
     let watchers: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && o.id != target).map(|o| o.id.clone()).collect();
@@ -2231,6 +2241,15 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, lo
         for id in [target, catcher.as_str()] {
             world.characters.get_mut(id).unwrap().mind.relations.entry(cid.to_string()).or_default().trust -= 3;
         }
+        return Ok(());
+    }
+    if sleep > 0 {
+        // Work in hand wraps up as at nightfall; they wake when the sleep ends.
+        complete(world, content, target, log);
+        start(world, target, Action::Rest { hours: sleep as u32 }, "asleep".into(), sleep, "", Bag::new());
+        world.characters.get_mut(target).unwrap().asleep = true;
+        log.push(tick, "poison", Some(&here), &[target], format!("{victim} grows drowsy after eating and falls fast asleep."));
+        log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen; they will sleep {sleep}h."));
         return Ok(());
     }
     log.push(tick, "poison", None, &[target], format!("{victim} turns pale and sick after eating."));
@@ -2368,6 +2387,8 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             if c.fever.is_none() {
                 c.health = (c.health + 3.0 * hours as f32).min(100.0);
             }
+            // A drugged sleeper wakes; at night everyone sleeps anyway.
+            c.asleep = crate::sim::is_night(tick);
         }
         _ => {}
     }
@@ -2642,6 +2663,28 @@ mod tests {
         w.characters.get_mut("edda").unwrap().inventory = Bag::from([("picks".to_string(), 1)]);
         begin(&mut w, &c, "edda", steal(), "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory.get("bones"), Some(&20));
+    }
+
+    // Rule: a sleeping draught puts its victim to sleep by day, and they wake when it wears off.
+    #[test]
+    fn draught_sleeper_wakes() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.tick = 24 * 5 + 9;
+        for o in w.characters.values_mut() {
+            o.asleep = true;
+        }
+        let place = w.characters["edda"].place.clone();
+        let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        let victim = w.characters.get_mut(&v).unwrap();
+        (victim.place, victim.asleep, victim.activity) = (place, false, None);
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.asleep, edda.inventory) = (false, Bag::from([("draught".to_string(), 1)]));
+        begin(&mut w, &c, "edda", Action::Poison { target: v.clone(), item: String::new() }, "", &mut log).unwrap();
+        assert!(w.characters[&v].asleep);
+        w.tick += 6;
+        complete(&mut w, &c, &v, &mut log);
+        assert!(!w.characters[&v].asleep);
     }
 
     // Rule: tending spends a healing item and a sure hand breaks the fever.

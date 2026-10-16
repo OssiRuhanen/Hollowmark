@@ -63,5 +63,6 @@
   "tincture": {"name": "herb tincture", "kind": "medicine", "heal": 35, "value": 12},
   "war_axe": {"name": "bearded war axe", "kind": "weapon", "value": 45, "power": 9, "work": 2.5, "skills": ["woodcutting"], "wear": 0.03},
   "ladder": {"name": "scaling ladder", "kind": "material", "value": 20, "scales": true},
-  "picks": {"name": "lockpicks", "kind": "material", "value": 14, "picks": 5}
+  "picks": {"name": "lockpicks", "kind": "material", "value": 14, "picks": 5},
+  "draught": {"name": "sleeping draught", "kind": "poison", "value": 10, "sleep": 6}
 }

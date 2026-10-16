@@ -48,6 +48,10 @@ pub struct ItemDef {
     /// once. Lost if the thief is caught.
     #[serde(default)]
     pub picks: u32,
+    /// Slipped into someone's food (poison verb), they sleep this many hours:
+    /// they see nothing and a thief need fear only those awake.
+    #[serde(default)]
+    pub sleep: u64,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
