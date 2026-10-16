@@ -492,6 +492,12 @@ pub fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, fid: 
         let walls: Vec<String> = content.buildings.iter()
             .filter(|(id, d)| d.plots > 0 && !world.has_building(at, id, content) && d.requires.iter().all(|r| world.has_building(at, r, content)))
             .map(|(_, d)| format!("build a {} (+{} plots; {})", d.name, d.plots, content.bag_text(&world.build_cost(at, d))))
+            // Session 75: Ashford and the Fields sat full while their own
+            // palisades could be raised a level for more room.
+            .chain(place.buildings.iter()
+                .filter(|x| x.faction.as_deref() == Some(fid) && x.level < MAX_LEVEL)
+                .filter_map(|x| content.buildings.get(&x.kind).filter(|d| d.plots > 0).map(|d| (x, d)))
+                .map(|(x, d)| format!("upgrade the {} #{} (+{} plots; {})", d.name, x.id, d.plots, content.bag_text(&World::upgrade_cost(d, x.level)))))
             .collect();
         let grow = if walls.is_empty() { "a wall would enlarge it".to_string() } else { format!("{} to enlarge it", walls.join(" or ")) };
         // Not "tear something down": Vel razed 13 of its own buildings over
@@ -617,7 +623,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         if !ups.is_empty() {
             let ups: Vec<String> = ups.iter().map(|(n, ids)| format!("{n}{ids}")).collect();
             out.push(Choice {
-                label: format!("upgrade one of your buildings here: {} (no plot; up to level {MAX_LEVEL}; level n yields, costs and takes n times)", ups.join(", ")),
+                label: format!("upgrade one of your buildings here: {} (no plot; up to level {MAX_LEVEL}; level n yields, holds plots, costs and takes n times)", ups.join(", ")),
                 template: json!({"verb":"upgrade","building":0}),
                 args: "building #id",
             });
@@ -2351,13 +2357,15 @@ mod tests {
         assert!(!w.places["ashford"].buildings.iter().any(|b| b.id == house));
     }
 
-    // Rule: walls add plots without taking one; everything else takes one.
+    // Rule: walls add plots, times their level, without taking one; everything else takes one.
     #[test]
     fn walls_add_plots() {
         let (mut w, c) = world();
         let free = w.free_plots("ashford", &c);
         w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 999, kind: "palisade".into(), faction: Some("ashford".into()), built_tick: 0, level: 1 });
         assert_eq!(w.free_plots("ashford", &c), free + 4);
+        w.places.get_mut("ashford").unwrap().buildings.last_mut().unwrap().level = 2;
+        assert_eq!(w.free_plots("ashford", &c), free + 8);
     }
 
     // Rule: wild beasts wound but never kill, so people can always flee.

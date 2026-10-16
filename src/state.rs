@@ -865,12 +865,13 @@ impl World {
                 .sum::<u32>()
     }
 
-    /// Plots still free at a place. Walls add plots and take none; every
-    /// other building or construction site takes one; upgrades take none.
+    /// Plots still free at a place. Walls add plots (times their level) and
+    /// take none; every other building or construction site takes one;
+    /// upgrades take none.
     pub fn free_plots(&self, place: &str, content: &crate::content::Content) -> i32 {
         let p = &self.places[place];
         let wall = |kind: &str| content.buildings.get(kind).map_or(0, |d| d.plots) as i32;
-        let built: i32 = p.buildings.iter().map(|b| if wall(&b.kind) > 0 { wall(&b.kind) } else { -1 }).sum();
+        let built: i32 = p.buildings.iter().map(|b| if wall(&b.kind) > 0 { wall(&b.kind) * b.level as i32 } else { -1 }).sum();
         // An unfinished wall adds nothing yet.
         let sites = p.sites.iter().filter(|s| wall(&s.kind) == 0 && s.upgrade.is_none()).count() as i32;
         p.plots as i32 + built - sites

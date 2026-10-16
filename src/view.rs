@@ -297,7 +297,8 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let mut name = content.buildings.get(&x.kind).map_or(x.kind.clone(), |d| d.name.clone());
         // Mordekai tore down his stone wall to free a plot and lost ten (session 29).
         if let Some(d) = content.buildings.get(&x.kind).filter(|d| d.plots > 0) {
-            name += &format!(" (holds {} plot{})", d.plots, if d.plots == 1 { "" } else { "s" });
+            let n = d.plots * x.level;
+            name += &format!(" (holds {n} plot{})", if n == 1 { "" } else { "s" });
         }
         if x.level > 1 {
             name += &format!(" level {}", x.level);
