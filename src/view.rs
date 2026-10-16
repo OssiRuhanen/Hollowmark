@@ -134,7 +134,10 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 // Wren stood in Greenwood three days with planks for a coppice, told
                 // "not at Ashford", never that she lacked a second tool: land-bound
                 // buildings are planned at the nearest place whose land fits.
-                if def.needs_land.is_some() {
+                // Nella stood on the open East Road Verge four nights, her cart shed
+                // told only "no free plot at The Crossroads", never that she lacked
+                // 9 plank (session 66): a full home plans at the nearest open ground.
+                if def.needs_land.is_some() || actions::build_blocker(world, content, c, &home, b).is_some() {
                     if let Some((_, p)) = world.places.keys()
                         .filter(|p| actions::build_blocker(world, content, c, p, b).is_none())
                         .filter_map(|p| world.route(&c.place, p).map(|(h, _)| (h, p.clone())))
