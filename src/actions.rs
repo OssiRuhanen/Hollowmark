@@ -9,7 +9,6 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::fmt::Write;
 
 fn one() -> u32 {
     1
@@ -126,21 +125,18 @@ pub const COUNCIL_HOUR: u64 = 20;
 /// Councils meet once a week: daily meetings turned into politicking (session 33).
 pub const COUNCIL_EVERY: u64 = 7;
 
-/// Does this faction's council meet now? Weekly, or the first evening its
-/// people have no building plan (none yet, or all of it built).
-pub fn council_now(world: &World, fid: &str) -> bool {
-    hour_of(world.tick) == COUNCIL_HOUR && (day_of(world.tick) % COUNCIL_EVERY == 0 || world.factions[fid].plan.is_empty())
+/// Do councils meet now? Weekly.
+pub fn council_now(world: &World) -> bool {
+    hour_of(world.tick) == COUNCIL_HOUR && day_of(world.tick) % COUNCIL_EVERY == 0
 }
 
 /// When a faction's next council meets, as the characters read it.
-pub fn next_council(world: &World, fid: &str) -> String {
+pub fn next_council(world: &World) -> String {
     let mut day = day_of(world.tick);
     if hour_of(world.tick) >= COUNCIL_HOUR {
         day += 1;
     }
-    if !world.factions.get(fid).is_some_and(|f| f.plan.is_empty()) {
-        day = day.div_ceil(COUNCIL_EVERY) * COUNCIL_EVERY;
-    }
+    day = day.div_ceil(COUNCIL_EVERY) * COUNCIL_EVERY;
     format!("Day {day} {COUNCIL_HOUR}:00")
 }
 
@@ -417,11 +413,6 @@ fn bag_parse_check(content: &Content, bag: &Bag) -> Result<(), String> {
 /// but the materials stops them. Shared by options, validation and goal hints.
 pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, bid: &str) -> Option<String> {
     let b = &content.buildings[bid];
-    if let Some(f) = world.factions.get(&c.faction).filter(|f| !f.plan.is_empty()) {
-        if !f.plan.iter().any(|p| p.upgrade.is_none() && p.building == bid && p.place == at) {
-            return Some(format!("a {} at {} is not in your people's building plan; build what the plan names", b.name, world.place_name(at)));
-        }
-    }
     let lvl = skill_level(c, "building");
     if lvl < b.min_skill {
         return Some(format!("laying the foundations of a {} needs building level {} (yours {lvl}); a skilled builder must start it, then anyone can help", b.name, b.min_skill));
@@ -462,77 +453,6 @@ pub fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, fid: 
         return Some(format!("no free building plot at {}; {grow}{next}", place.name));
     }
     None
-}
-
-/// What a faction could put in its building plan, numbered for the model.
-/// Land-bound buildings go to the nearest place whose land fits; one upgrade
-/// a kind, the lowest level first.
-pub fn plan_menu(world: &World, content: &Content, fid: &str) -> Vec<(Planned, String)> {
-    let home = &world.factions[fid].home;
-    let nearest = |bid: &str| {
-        world.places.keys()
-            .filter(|p| *p == home || !world.factions.values().any(|f| &f.home == *p))
-            .filter(|p| site_blocker(world, content, p, bid, fid).is_none())
-            .filter_map(|p| if p == home { Some((0, p.clone())) } else { world.route(home, p).map(|(h, _)| (h, p.clone())) })
-            .min()
-            .map(|(_, p)| p)
-    };
-    // A full home left Ashford's menu with a coppice and upgrades while its
-    // people begged for a well and a care house (session 54): when home has
-    // no plot, offer the nearest free land that is nobody's home.
-    let full = world.free_plots(home, content) < 1;
-    let mut out = vec![];
-    for (bid, def) in &content.buildings {
-        let at = if def.needs_land.is_some() || full && def.plots == 0 {
-            nearest(bid)
-        } else {
-            Some(home.clone()).filter(|h| site_blocker(world, content, h, bid, fid).is_none())
-        };
-        if let Some(at) = at {
-            let cost = world.build_cost(&at, def);
-            out.push((Planned { building: bid.clone(), place: at.clone(), upgrade: None }, format!("build a {} at {} ({}; {} work hours): {}", def.name, world.place_name(&at), content.bag_text(&cost), def.work, def.note)));
-        }
-    }
-    let mut mine: Vec<(&String, &Building)> = world.places.iter().flat_map(|(pid, p)| p.buildings.iter().map(move |b| (pid, b))).filter(|(_, b)| b.faction.as_deref() == Some(fid) && b.level < MAX_LEVEL).collect();
-    mine.sort_by_key(|(_, b)| b.level);
-    let mut seen = std::collections::BTreeSet::new();
-    for (pid, b) in mine {
-        let Some(def) = content.buildings.get(&b.kind).filter(|_| seen.insert(b.kind.clone())) else { continue };
-        let cost = World::upgrade_cost(def, b.level);
-        out.push((Planned { building: b.kind.clone(), place: pid.clone(), upgrade: Some(b.id) }, format!("upgrade the {} #{} at {} to level {} ({}; {} work hours)", def.name, b.id, world.place_name(pid), b.level + 1, content.bag_text(&cost), def.work * b.level)));
-    }
-    out
-}
-
-/// The faction's plan as its members read it: what each item still needs,
-/// and all that the unstarted items still lack.
-pub fn plan_text(world: &World, content: &Content, fid: &str) -> (String, Bag) {
-    let f = &world.factions[fid];
-    let mut s = String::new();
-    let mut lacks = Bag::new();
-    for (i, p) in f.plan.iter().enumerate() {
-        let Some(def) = content.buildings.get(&p.building) else { continue };
-        let what = match p.upgrade {
-            Some(id) => format!("upgrade the {} #{id} at {}", def.name, world.place_name(&p.place)),
-            None => format!("a {} at {}", def.name, world.place_name(&p.place)),
-        };
-        let site = world.places.get(&p.place).and_then(|pl| pl.sites.iter().find(|x| x.kind == p.building && x.upgrade == p.upgrade && x.faction.as_deref() == Some(fid)));
-        let state = match site {
-            Some(x) => format!("under construction #{}, {:.0}/{:.0} work hours: go and work on it", x.id, x.work_done, x.work_needed),
-            None => {
-                let cost = match p.upgrade.and_then(|id| world.places[&p.place].buildings.iter().find(|b| b.id == id)) {
-                    Some(b) => World::upgrade_cost(def, b.level),
-                    None => world.build_cost(&p.place, def),
-                };
-                let short = if p.place == f.home { bag_missing(&f.stockpile, &cost) } else { cost.clone() };
-                for (k, n) in &short { *lacks.entry(k.clone()).or_default() += n }
-                let bring = if short.is_empty() { "the stockpile holds it all: start it".to_string() } else if p.place == f.home { format!("the stockpile still lacks {}", content.bag_text(&short)) } else { format!("bring {} there", content.bag_text(&short)) };
-                format!("not started; costs {}; {bring}", content.bag_text(&cost))
-            }
-        };
-        let _ = writeln!(s, "  {}. {what}: {state}", i + 1);
-    }
-    (s, lacks)
 }
 
 /// Why a recipe cannot be made here by this character, if it cannot. The
@@ -613,10 +533,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             Some(k) => format!("a {k}"),
             None => content.bag_text(&r.outputs),
         };
-        let hours = r.hours as f32 / r.station.as_ref().map_or(1, |st| world.station_level(&c.place, st, content)) as f32;
+        let hours = (10.0 * r.hours as f32 / r.station.as_ref().map_or(1, |st| world.station_level(&c.place, st, content)) as f32).round() / 10.0;
         out.push(Choice {
             label: format!(
-                "craft {rid}: {} -> {} ({hours}h each; up to {} times)",
+                "craft {rid}: {} -> {} ({hours}h each, max {})",
                 content.bag_text(&r.inputs), out_text + &r.outputs.keys().map(|k| content.item_use(k)).collect::<String>(), max.min(5)
             ),
             template: json!({"verb":"craft","recipe":rid,"times":1}),
@@ -632,23 +552,21 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
                 let existing = place.buildings.iter().filter(|x| &x.kind == bid).count();
                 let note = if existing > 0 { format!(" - NOTE: {existing} already stand here") } else { String::new() };
                 out.push(Choice {
-                    label: format!("start building a {} here (uses {}; {} work hours){note}", b.name, content.bag_text(&cost), b.work),
+                    label: format!("build a {} here ({}; {} work hours){note}", b.name, content.bag_text(&cost), b.work),
                     template: json!({"verb":"build","building":bid}),
                     args: "",
                 });
             }
         }
-        // Session 42: twelve upgrades of houses and hearths the council never
-        // approved failed; offer only the ones the plan allows.
-        let plan = world.factions.get(&c.faction).map(|f| &f.plan).filter(|p| !p.is_empty());
-        let ups: Vec<String> = place.buildings.iter()
-            .filter(|b| b.faction.as_deref() == Some(&c.faction) && b.level < MAX_LEVEL)
-            .filter(|b| plan.is_none_or(|p| p.iter().any(|x| x.upgrade == Some(b.id))))
-            .map(|b| format!("{} #{}", content.buildings[&b.kind].name, b.id))
-            .collect();
+        // Alike buildings share one entry, "well #121 #125": with the plan gone every one is offered.
+        let mut ups: BTreeMap<&str, String> = BTreeMap::new();
+        for b in place.buildings.iter().filter(|b| b.faction.as_deref() == Some(&c.faction) && b.level < MAX_LEVEL) {
+            *ups.entry(&content.buildings[&b.kind].name).or_default() += &format!(" #{}", b.id);
+        }
         if !ups.is_empty() {
+            let ups: Vec<String> = ups.iter().map(|(n, ids)| format!("{n}{ids}")).collect();
             out.push(Choice {
-                label: format!("upgrade one of your buildings here: {} (no new plot; level n gives n times as much, up to {MAX_LEVEL}; cost and work times its level)", ups.join(", ")),
+                label: format!("upgrade one of your buildings here: {} (no plot; level n gives n times as much, up to {MAX_LEVEL}; cost and work x level)", ups.join(", ")),
                 template: json!({"verb":"upgrade","building":0}),
                 args: "building #id",
             });
@@ -668,7 +586,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance != "despot" && f.home == c.place) {
         if !f.proposals.iter().any(|p| p.by == cid) {
             out.push(Choice {
-                label: format!("propose a council motion (vote at {}): tear down, pay from the treasury ({} coins), war or peace; what to build is not a motion, each of you names it at the council", next_council(world, &c.faction), f.treasury),
+                label: format!("propose a council motion (vote at {}): tear down, pay from the treasury ({} coins), war or peace", next_council(world), f.treasury),
                 template: json!({"verb":"propose","motion":"","why":""}),
                 args: "motion (demolish|pay|war|peace), building #id or to + coins or faction, why",
             });
@@ -790,7 +708,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let stole_today = c.thoughts.iter().any(|t| t.tick >= world.tick - hour_of(world.tick) && t.action.starts_with("steal") && t.failed.is_none());
     if !stole_today && (!others.is_empty() || stockpile_here) {
         out.push(Choice {
-            label: format!("steal up to {PILFER_ITEMS} items or {PILFER_COINS} coins here, once a day (if unseen, the victim just finds it gone; more people awake, likelier caught)"),
+            label: format!("steal up to {PILFER_ITEMS} items or {PILFER_COINS} coins here, once a day (unseen, it is just found gone; the more awake, the likelier caught)"),
             template: json!({"verb":"steal","from":"","items":{}}),
             args: "from (character or faction id), items {item: n, \"coins\": n}",
         });
@@ -1101,9 +1019,6 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if b.level >= MAX_LEVEL {
                 return Err(format!("the {} is already at the highest level ({MAX_LEVEL})", def.name));
             }
-            if !world.factions.get(&c.faction).is_none_or(|f| f.plan.is_empty() || f.plan.iter().any(|p| p.upgrade == Some(building))) {
-                return Err(format!("upgrading the {} #{building} is not in your people's building plan; build what the plan names", def.name));
-            }
             let lvl = skill_level(&c, "building");
             if lvl < def.min_skill {
                 return Err(format!("upgrading a {} needs building level {} (yours {lvl})", def.name, def.min_skill));
@@ -1154,7 +1069,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Err("only your leader decides what is torn down".into());
             }
             if !despot {
-                return Err(format!("in your council a building comes down only by vote: propose it (motion demolish, building {building}) and the council decides at {}", next_council(world, &c.faction)));
+                return Err(format!("in your council a building comes down only by vote: propose it (motion demolish, building {building}) and the council decides at {}", next_council(world)));
             }
             let back = tear_down(world, content, &here, building);
             log.push_data(tick, "demolished", Some(&here), &[cid], format!("{me} tears down the {} at {}; {} is salvaged.", def.name, world.place_name(&here), content.bag_text(&back)), json!({"building": b.kind}));
@@ -1293,7 +1208,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             let coins = items.get(COINS).copied().unwrap_or(0);
             if coins > 0 && f.governance != "despot" {
-                return Err(format!("the treasury is spent only by council vote: propose a payment (motion pay, to, coins); the council meets at {}", next_council(world, &c.faction)));
+                return Err(format!("the treasury is spent only by council vote: propose a payment (motion pay, to, coins); the council meets at {}", next_council(world)));
             }
             let goods: Bag = items.iter().filter(|(k, _)| *k != COINS).map(|(k, v)| (k.clone(), *v)).collect();
             if f.treasury < coins || !bag_has(&f.stockpile, &goods) {
@@ -1420,7 +1335,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
                 "war" | "peace" => {
                     if !world.factions.contains_key(&faction) || faction == c.faction {
-                        return Err(format!("'{faction}' is not another faction; to put a building in the plan, name it at the council at {}", next_council(world, &c.faction)));
+                        return Err(format!("'{faction}' is not another faction"));
                     }
                     let at_war = f.hostile.contains(&faction);
                     match (motion.as_str(), at_war) {
@@ -1430,12 +1345,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                         _ => return Err(format!("you are not at war with {}", world.factions[&faction].name)),
                     }
                 }
-                _ => return Err(format!("motion must be demolish, pay, war or peace; what to build each member names at the council at {}", next_council(world, &c.faction))),
+                _ => return Err("motion must be demolish, pay, war or peace; building needs nobody's leave".into()),
             };
             let council = f.name.clone();
             let id = world.new_id();
             let reason: String = reason.trim().chars().take(200).collect();
-            let text = format!("{me} puts a motion #{id} to the {council} council: {} - \"{reason}\". The council votes at {}.", motion_text(world, content, &motion), next_council(world, &c.faction));
+            let text = format!("{me} puts a motion #{id} to the {council} council: {} - \"{reason}\". The council votes at {}.", motion_text(world, content, &motion), next_council(world));
             let fid = c.faction.clone();
             world.factions.get_mut(&fid).unwrap().proposals.push(Proposal { id, by: cid.into(), motion, why: reason, tick });
             log.push_data(tick, "council", Some(&here), &[cid], text, json!({"news_for": fid}));
@@ -1917,25 +1832,6 @@ pub fn steal(world: &mut World, fid: &str, want: &Bag, carry: u32) -> Bag {
     out
 }
 
-/// A finished building leaves its faction's plan, and so does any other
-/// people's unstarted build it left no room for: Ashford's pit took the
-/// Delving's one plot and the Wardens and the Pact, whose only plan it was,
-/// could start nothing for days (session 48).
-fn plan_done(world: &mut World, content: &Content, s: &Site, at: &str) {
-    if let Some(f) = s.faction.as_ref().and_then(|f| world.factions.get_mut(f)) {
-        f.plan.retain(|p| !(p.place == at && p.building == s.kind && p.upgrade == s.upgrade));
-    }
-    let plans: Vec<(String, Vec<Planned>)> = world.factions.iter().map(|(fid, f)| {
-        let keep = |p: &&Planned| p.upgrade.is_some()
-            || world.places[&p.place].sites.iter().any(|x| x.kind == p.building && x.upgrade.is_none() && x.faction.as_deref() == Some(fid))
-            || site_blocker(world, content, &p.place, &p.building, fid).is_none();
-        (fid.clone(), f.plan.iter().filter(keep).cloned().collect())
-    }).collect();
-    for (fid, plan) in plans {
-        world.factions.get_mut(&fid).unwrap().plan = plan;
-    }
-}
-
 /// Finish an activity whose time is up.
 pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
     let tick = world.tick;
@@ -2018,7 +1914,6 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                             r.def.regen_per_day *= scale;
                         }
                         log.push_data(tick, "built", Some(&here), &[cid], format!("The {} at {} is upgraded to level {lvl}! ({name} completed the work.)", def.name, world.place_name(&here)), json!({"building": s.kind}));
-                        plan_done(world, content, &s, &here);
                         return;
                     }
                     if let Some(old) = &def.replaces {
@@ -2031,7 +1926,6 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                         place.resources.push(Resource { def: r, building: Some(s.id) });
                     }
                     log.push_data(tick, "built", Some(&here), &[cid], format!("The {} at {} is finished! ({name} completed the work.)", def.name, world.place_name(&here)), json!({"building": s.kind}));
-                    plan_done(world, content, &s, &here);
                 } else {
                     log.push(tick, "work", Some(&here), &[cid], format!("{name} works on the {} ({:.0}/{:.0}).", s.kind, s.work_done, s.work_needed));
                 }
@@ -2169,20 +2063,6 @@ mod tests {
         assert_eq!(w.free_plots("ashford", &c), free + 4);
     }
 
-    // Rule: with a building plan, only what it names may be started (session 33
-    // spent every day negotiating permissions instead of building).
-    #[test]
-    fn only_planned_buildings_start() {
-        let (mut w, c) = world();
-        let menu = plan_menu(&w, &c, "ashford");
-        let (well, _) = menu.iter().find(|(p, _)| p.building == "well" || p.building == "house").unwrap().clone();
-        let other = menu.iter().find(|(p, _)| p.building != well.building && p.upgrade.is_none() && p.place == well.place).unwrap().0.clone();
-        w.factions.get_mut("ashford").unwrap().plan = vec![well.clone()];
-        let edda = w.characters["edda"].clone();
-        assert!(build_blocker(&w, &c, &edda, &well.place, &well.building).is_none_or(|e| !e.contains("plan")));
-        assert!(build_blocker(&w, &c, &edda, &other.place, &other.building).is_some_and(|e| e.contains("plan")));
-    }
-
     // Rule: wild beasts wound but never kill, so people can always flee.
     #[test]
     fn beasts_never_kill() {
@@ -2212,25 +2092,6 @@ mod tests {
         w.places.get_mut("ashford").unwrap().sites[0].work_done = 99.0;
         complete(&mut w, &c, "edda", &mut log);
         assert_eq!(w.stock_capacity("ashford", &c), room + 200);
-    }
-
-    // Bug seen in session 48: Ashford's pit took the Delving's one plot, and
-    // the Wardens and the Pact kept planning it with nothing else allowed.
-    #[test]
-    fn plan_drops_builds_with_no_room() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        let pit = Planned { building: "stone_pit".into(), place: "delving".into(), upgrade: None };
-        w.factions.get_mut("vel").unwrap().plan = vec![pit];
-        w.places.get_mut("delving").unwrap().buildings.push(Building { id: 997, kind: "stone_pit".into(), faction: Some("ashford".into()), built_tick: 0, level: 1 });
-        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "storehouse".into(), faction: Some("ashford".into()), built_tick: 0, level: 1 });
-        let edda = w.characters.get_mut("edda").unwrap();
-        edda.skills.insert("building".into(), 100.0);
-        edda.inventory.extend([("plank".to_string(), 99), ("stone".to_string(), 99)]);
-        begin(&mut w, &c, "edda", Action::Upgrade { building: 998 }, "", &mut log).unwrap();
-        w.places.get_mut("ashford").unwrap().sites[0].work_done = 99.0;
-        complete(&mut w, &c, "edda", &mut log);
-        assert!(w.factions["vel"].plan.is_empty());
     }
 
     // Bug seen in session 22: payments sent as {"to":..,"items":{},"coins":1} failed "no items given";

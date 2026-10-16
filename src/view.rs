@@ -302,22 +302,13 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
         if f.governance != "despot" {
             let _ = writeln!(
                 s,
-                "Your council meets weekly, next at {} at {}, to vote the building plan and motions. Nothing else needs leave.",
-                actions::next_council(world, &c.faction),
+                "Your council meets at {} at {} if a motion waits. Building and upgrading need nobody's leave.",
+                actions::next_council(world),
                 world.place_name(&f.home)
             );
             for p in &f.proposals {
                 let _ = writeln!(s, "  Motion #{} by {}: {} - \"{}\"", p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why);
             }
-        }
-        if f.plan.is_empty() {
-            let who = if f.governance == "despot" { "your leader" } else { "the council" };
-            let _ = writeln!(s, "{} has no building plan yet ({who} sets it); until then anyone may build anything.", f.name);
-        } else {
-            // The plan lacked 16 stone for sessions and never said where stone was; nobody explored for more.
-            let (plan, lacks) = actions::plan_text(world, content, &c.faction);
-            let _ = write!(s, "{} building plan (set by {}; only these may be started, by any of you):\n{plan}", f.name, f.plan_by);
-            missing_lines(world, content, c, &lacks, &mut s);
         }
         let mut mine: BTreeMap<String, u32> = BTreeMap::new();
         for m in world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction)) {
@@ -360,7 +351,7 @@ fn repeats(world: &World, c: &Character) -> String {
             None => seen.push((key, 1, t.failed.is_some() as u32, t.failed.clone())),
         }
     }
-    let work = ["gather", "craft", "work", "start building", "upgrade", "deposit"];
+    let work = ["gather", "craft", "work", "build", "upgrade", "deposit"];
     let mut s = String::new();
     for (key, n, failed, why) in seen {
         if failed >= 2 {
@@ -425,10 +416,12 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     if !hints.is_empty() {
         let _ = writeln!(s, "What your goals still need:\n{hints}");
     }
-    if let Some(f) = &c.last_failure {
+    // Said once is enough: the same failure stood twice, as last and as repeated.
+    let rep = repeats(world, c);
+    if let Some(f) = c.last_failure.as_ref().filter(|f| !rep.contains(f.split(" -> ").next().unwrap_or(f))) {
         let _ = writeln!(s, "YOUR LAST ATTEMPT FAILED: {f}");
     }
-    s.push_str(&repeats(world, c));
+    s.push_str(&rep);
     let _ = writeln!(s, "\n== WHAT YOU CAN DO NOW ==");
     for (i, ch) in choices.iter().enumerate() {
         let args = if ch.args.is_empty() { String::new() } else { format!(" [args: {}]", ch.args) };
@@ -513,13 +506,6 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && world.route(&c.place, &o.place).is_some()).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();
     let _ = writeln!(s, "People of the valley: {}", people.join(", "));
     let _ = writeln!(s, "\n== HOW THE WORLD WORKS ==\n{}", catalog(world, content, c));
-    let can_set = c.leader && world.factions.get(&c.faction).is_some_and(|f| f.governance == "despot");
-    if can_set {
-        let _ = writeln!(s, "\nAs leader you set your people's building plan (only these may be built). Choices:");
-        for (i, (_, label)) in actions::plan_menu(world, content, &c.faction).iter().enumerate() {
-            let _ = writeln!(s, "  {}. {label}", i + 1);
-        }
-    }
     let _ = writeln!(
         s,
         "\nReflect as {name}, then plan the coming day. Think like a person with ambitions: \
@@ -531,11 +517,10 @@ whom do you trust, and who may be lying to you or stealing? A good plan names pl
   \"knowledge\": [\"up to 8 facts you believe about the world (replaces the old list)\"],
   \"lessons\": [\"up to 4 lessons from experience, e.g. what failed and why (replaces the old list)\"],
   \"goals\": [{{\"text\": \"a goal in your own words\", \"targets\": [{{\"build\": \"<building id>\"}}, {{\"craft\": \"<recipe id>\"}}, {{\"have\": {{\"<item id>\": <n>}}}}]}}],
-  \"plan\": \"tomorrow's concrete steps in order, under 400 characters\"{faction}
+  \"plan\": \"tomorrow's concrete steps in order, under 400 characters\"
 }}
 Keep 1-3 goals; long-term goals may last many days. Targets must use ids from the lists above.",
         name = c.name,
-        faction = if can_set { ",\n  \"building_plan\": [<optional: up to 3 choice numbers from the list above, most urgent first; replaces the plan>]" } else { "" }
     );
     s
 }
@@ -544,7 +529,7 @@ pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a l
 
 pub const COUNCIL_SYSTEM: &str = "You speak as one member of a council in a living fantasy world, in character, briefly (one to three sentences). Weigh each motion for your people and for yourself, then vote. Write all text in English. Answer with JSON only.";
 
-pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: &[Proposal], menu: &[(Planned, String)], heard: &[String]) -> String {
+pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: &[Proposal], heard: &[String]) -> String {
     let f = &world.factions[&c.faction];
     let mut s = String::new();
     let _ = writeln!(s, "{}. You are {} [{}]: {}", clock(world.tick), c.name, c.id, c.persona);
@@ -552,21 +537,14 @@ pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: 
     let enemies: Vec<&str> = f.hostile.iter().filter_map(|h| world.factions.get(h)).map(|o| o.name.as_str()).collect();
     let _ = writeln!(s, "The {} council meets at {}. Treasury: {} coins. At war with: {}.", f.name, world.place_name(&f.home), f.treasury, if enemies.is_empty() { "nobody".into() } else { enemies.join(", ") });
     let _ = writeln!(s, "Stockpile: {}.", content.bag_text(&f.stockpile));
-    let _ = writeln!(s, "Building plan until today:\n{}", if f.plan.is_empty() { "  (none)\n".to_string() } else { actions::plan_text(world, content, &c.faction).0 });
-    let _ = writeln!(s, "What you could build next (name ONE by its number; the three most named become the plan for the coming week, and only they may be built):");
-    for (i, (_, label)) in menu.iter().enumerate() {
-        let _ = writeln!(s, "  {}. {label}", i + 1);
-    }
-    if !motions.is_empty() {
-        let _ = writeln!(s, "Motions:");
-    }
+    let _ = writeln!(s, "Motions:");
     for p in motions {
         let _ = writeln!(s, "#{} by {}: {} - \"{}\"", p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why);
     }
     if !heard.is_empty() {
         let _ = writeln!(s, "Said so far:\n{}", heard.join("\n"));
     }
-    let _ = writeln!(s, "Speak once, name what to build, and vote on every motion. Reply with only JSON: {{\"say\": \"your words\", \"build\": <number>, \"votes\": {{\"<motion number>\": \"yes\" or \"no\"}}}}");
+    let _ = writeln!(s, "Speak once and vote on every motion. Reply with only JSON: {{\"say\": \"your words\", \"votes\": {{\"<motion number>\": \"yes\" or \"no\"}}}}");
     s
 }
 

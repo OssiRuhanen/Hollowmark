@@ -136,11 +136,6 @@ pub struct Faction {
     /// Motions waiting for the council's evening meeting.
     #[serde(default)]
     pub proposals: Vec<Proposal>,
-    /// What the faction builds next; only these may be started (empty: anything).
-    #[serde(default)]
-    pub plan: Vec<Planned>,
-    #[serde(default)]
-    pub plan_by: String,
 }
 
 /// What a council votes on; everything else needs nobody's leave.
@@ -151,14 +146,6 @@ pub enum Motion {
     Pay { to: String, coins: u32 },
     War { faction: String },
     Peace { faction: String },
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct Planned {
-    pub building: String,
-    pub place: String,
-    #[serde(default)]
-    pub upgrade: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -448,8 +435,6 @@ impl World {
                         treasury: f.treasury,
                         stockpile: f.stockpile.clone(),
                         goals: f.goals.iter().map(|g| FactionGoal { text: g.clone(), by: "founders".into(), tick: 0 }).collect(),
-                        plan: vec![],
-                        plan_by: String::new(),
                         newcomers: 0,
                         proposals: vec![],
                     },
@@ -993,8 +978,6 @@ impl World {
                     treasury: 10,
                     stockpile: self.provisions.iter().map(|(k, v)| (k.clone(), v + 1)).collect(),
                     goals: vec![],
-                    plan: vec![],
-                    plan_by: String::new(),
                     newcomers: 0,
                     proposals: vec![],
                 },

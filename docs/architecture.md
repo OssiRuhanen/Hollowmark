@@ -48,16 +48,14 @@ view as "your last attempt failed". Night reflection can turn it into a
 lesson.
 
 **Everything social is real.** Offers, trades, debts (contracts with a due
-tick), notices, building plans and raids are engine objects. Breaking a debt
+tick), notices and raids are engine objects. Breaking a debt
 is allowed; it costs reputation and trust and everyone involved remembers.
 
-**A plan instead of permission.** Each faction has a building plan of up to
-three buildings or upgrades, and only those may be started; anyone in the
-faction may start one, bring materials or work on it. A despot's leader sets
-it at night. A council meets once a week (or the first evening its plan is
-empty or built), each member names one choice, and the three most named win;
-motions (tearing down, the treasury, war, peace) are voted there too. Without
-the plan, characters spent their days negotiating who may build what.
+**Free hands.** Anyone builds or upgrades whatever they bring materials for.
+A council meets once a week only when a motion waits (tearing down, the
+treasury, war, peace); a despot's leader decides those alone. A building plan
+that named what may be built (sessions 33-54) turned days into politicking:
+in the test world, dropping it cut failed actions by a third.
 
 **Validation only at the edge.** `actions::begin` checks the model's action
 against the world. Nothing else in the loop re-checks history or state.
