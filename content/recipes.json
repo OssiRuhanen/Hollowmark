@@ -59,5 +59,6 @@
   "cure_meat":     {"inputs": {"raw_meat": 2, "salt": 1}, "outputs": {"salt_meat": 2}, "hours": 1, "skill": "cooking"},
   "cure_fish":     {"inputs": {"fish": 3, "salt": 1}, "outputs": {"salt_fish": 3}, "hours": 1, "skill": "cooking"},
   "salt_hides":    {"inputs": {"hide": 2, "salt": 1}, "outputs": {"leather": 2}, "hours": 4, "skill": "leatherwork"},
+  "forge_star_blade": {"inputs": {"star_iron": 3, "leather": 1}, "outputs": {"star_blade": 1}, "hours": 6, "skill": "smithing", "station": "forge", "min_skill": 6},
   "hire_sellsword": {"inputs": {"coins": 80, "bread": 2}, "outputs": {}, "creature": "sellsword", "hours": 1, "skill": "combat", "station": "inn"}
 }
