@@ -26,5 +26,10 @@
   "boil_broth":    {"inputs": {"bones": 2, "water": 2}, "outputs": {"broth": 3}, "hours": 1, "skill": "cooking", "station": "hearth"},
   "pit_saw":       {"inputs": {"wood": 2}, "outputs": {"plank": 3}, "hours": 2, "skill": "carpentry", "station": "sawpit"},
   "forge_saw":     {"inputs": {"iron_ingot": 1, "plank": 1}, "outputs": {"saw": 1}, "hours": 2, "skill": "smithing", "station": "forge"},
-  "dress_maul":   {"inputs": {"stone": 4, "hide": 1, "plank": 1}, "outputs": {"maul": 1}, "hours": 2, "skill": "building", "min_skill": 2}
+  "dress_maul":   {"inputs": {"stone": 4, "hide": 1, "plank": 1}, "outputs": {"maul": 1}, "hours": 2, "skill": "building", "min_skill": 2},
+  "make_frame":    {"inputs": {"plank": 2}, "outputs": {"hive_frame": 1}, "hours": 1, "skill": "carpentry"},
+  "press_honey":   {"inputs": {"honeycomb": 3}, "outputs": {"honey": 2, "beeswax": 1}, "hours": 1, "skill": "beekeeping"},
+  "dip_candles":   {"inputs": {"beeswax": 1}, "outputs": {"candle": 3}, "hours": 1, "skill": "beekeeping"},
+  "brew_mead":     {"inputs": {"honey": 2, "water": 2}, "outputs": {"mead": 3}, "hours": 3, "skill": "brewing", "station": "inn"},
+  "bake_honey_cake": {"inputs": {"flour": 2, "honey": 1}, "outputs": {"honey_cake": 2}, "hours": 2, "skill": "baking", "station": "oven"}
 }
