@@ -1978,9 +1978,10 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
         Action::Work { site, .. } => {
             // Work cut short (e.g. by nightfall) counts only the hours actually spent.
             let hours = (act.ends.min(tick) - act.started).max(1) as f32;
-            let c = world.characters.get_mut(cid).unwrap();
-            let speed = 1.0 + 0.2 * skill_level(c, "building") as f32;
-            practice(c, "building", hours);
+            let c = &world.characters[cid];
+            let speed = skill_mult(c, "building") * tool_mult(c, content, "building");
+            practice(world.characters.get_mut(cid).unwrap(), "building", hours);
+            wear(world, content, cid, Some("building"), log);
             let place = world.places.get_mut(&here).unwrap();
             if let Some(s) = place.sites.iter_mut().find(|s| s.id == *site) {
                 s.work_done += hours * speed;

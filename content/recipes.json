@@ -22,5 +22,6 @@
   "brew_ale":      {"inputs": {"wheat": 3, "water": 3}, "outputs": {"ale": 4}, "hours": 3, "skill": "brewing", "station": "inn"},
   "cook_stew":     {"inputs": {"raw_meat": 1, "mushrooms": 2, "water": 1}, "outputs": {"stew": 2}, "hours": 2, "skill": "cooking", "station": "hearth"},
   "bake_pie":      {"inputs": {"flour": 2, "raw_meat": 1}, "outputs": {"meat_pie": 2}, "hours": 2, "skill": "baking", "station": "oven"},
-  "boil_broth":    {"inputs": {"bones": 2, "water": 2}, "outputs": {"broth": 3}, "hours": 1, "skill": "cooking", "station": "hearth"}
+  "boil_broth":    {"inputs": {"bones": 2, "water": 2}, "outputs": {"broth": 3}, "hours": 1, "skill": "cooking", "station": "hearth"},
+  "dress_maul":    {"inputs": {"stone": 4, "hide": 1, "plank": 1}, "outputs": {"maul": 1}, "hours": 2, "skill": "building", "min_skill": 2}
 }
