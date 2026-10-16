@@ -1898,10 +1898,22 @@ pub fn steal(world: &mut World, fid: &str, want: &Bag, carry: u32) -> Bag {
     out
 }
 
-/// A finished building leaves its faction's plan.
-fn plan_done(world: &mut World, s: &Site, at: &str) {
+/// A finished building leaves its faction's plan, and so does any other
+/// people's unstarted build it left no room for: Ashford's pit took the
+/// Delving's one plot and the Wardens and the Pact, whose only plan it was,
+/// could start nothing for days (session 48).
+fn plan_done(world: &mut World, content: &Content, s: &Site, at: &str) {
     if let Some(f) = s.faction.as_ref().and_then(|f| world.factions.get_mut(f)) {
         f.plan.retain(|p| !(p.place == at && p.building == s.kind && p.upgrade == s.upgrade));
+    }
+    let plans: Vec<(String, Vec<Planned>)> = world.factions.iter().map(|(fid, f)| {
+        let keep = |p: &&Planned| p.upgrade.is_some()
+            || world.places[&p.place].sites.iter().any(|x| x.kind == p.building && x.upgrade.is_none() && x.faction.as_deref() == Some(fid))
+            || site_blocker(world, content, &p.place, &p.building).is_none();
+        (fid.clone(), f.plan.iter().filter(keep).cloned().collect())
+    }).collect();
+    for (fid, plan) in plans {
+        world.factions.get_mut(&fid).unwrap().plan = plan;
     }
 }
 
@@ -1986,7 +1998,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                             r.def.regen_per_day *= scale;
                         }
                         log.push_data(tick, "built", Some(&here), &[cid], format!("The {} at {} is upgraded to level {lvl}! ({name} completed the work.)", def.name, world.place_name(&here)), json!({"building": s.kind}));
-                        plan_done(world, &s, &here);
+                        plan_done(world, content, &s, &here);
                         return;
                     }
                     if let Some(old) = &def.replaces {
@@ -1999,7 +2011,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                         place.resources.push(Resource { def: r, building: Some(s.id) });
                     }
                     log.push_data(tick, "built", Some(&here), &[cid], format!("The {} at {} is finished! ({name} completed the work.)", def.name, world.place_name(&here)), json!({"building": s.kind}));
-                    plan_done(world, &s, &here);
+                    plan_done(world, content, &s, &here);
                 } else {
                     log.push(tick, "work", Some(&here), &[cid], format!("{name} works on the {} ({:.0}/{:.0}).", s.kind, s.work_done, s.work_needed));
                 }
@@ -2180,6 +2192,25 @@ mod tests {
         w.places.get_mut("ashford").unwrap().sites[0].work_done = 99.0;
         complete(&mut w, &c, "edda", &mut log);
         assert_eq!(w.stock_capacity("ashford", &c), room + 200);
+    }
+
+    // Bug seen in session 48: Ashford's pit took the Delving's one plot, and
+    // the Wardens and the Pact kept planning it with nothing else allowed.
+    #[test]
+    fn plan_drops_builds_with_no_room() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let pit = Planned { building: "stone_pit".into(), place: "delving".into(), upgrade: None };
+        w.factions.get_mut("vel").unwrap().plan = vec![pit];
+        w.places.get_mut("delving").unwrap().buildings.push(Building { id: 997, kind: "stone_pit".into(), faction: Some("ashford".into()), built_tick: 0, level: 1 });
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "storehouse".into(), faction: Some("ashford".into()), built_tick: 0, level: 1 });
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.skills.insert("building".into(), 100.0);
+        edda.inventory.extend([("plank".to_string(), 99), ("stone".to_string(), 99)]);
+        begin(&mut w, &c, "edda", Action::Upgrade { building: 998 }, "", &mut log).unwrap();
+        w.places.get_mut("ashford").unwrap().sites[0].work_done = 99.0;
+        complete(&mut w, &c, "edda", &mut log);
+        assert!(w.factions["vel"].plan.is_empty());
     }
 
     // Bug seen in session 22: payments sent as {"to":..,"items":{},"coins":1} failed "no items given".
