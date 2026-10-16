@@ -115,6 +115,20 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 // A second oven at one place is pointless; a second ossuary or house adds capacity.
                 // Hester planned Tidewood's oven four nights running, told only that
                 // Ashford's made her target done (session 63): name where another can go.
+                // Grist shuttled 3 plank and 1 stone in and out of Vel's stockpile all
+                // session, told "use it" of the watchtower he stood under (session 69):
+                // a finished wall or tower here is done, its next step an upgrade.
+                let mine_here = world.places[&c.place].buildings.iter()
+                    .filter(|x| &x.kind == b && x.faction.as_deref() == Some(&c.faction) && x.level < MAX_LEVEL)
+                    .min_by_key(|x| x.level);
+                if let Some(x) = mine_here.filter(|_| !def.stacks()) {
+                    let cost = World::upgrade_cost(def, x.level);
+                    let missing = bag_missing(&usable, &cost);
+                    let now = if missing.is_empty() { "; you have everything, UPGRADE IT NOW" } else { "" };
+                    let _ = writeln!(out, "  - {}: done, your people's #{} stands here; to strengthen it, upgrade it to level {} (costs {}){now}.", def.name, x.id, x.level + 1, content.bag_text(&cost));
+                    missing_lines(world, content, c, &missing, &mut out);
+                    continue;
+                }
                 if !built.is_empty() && !def.stacks() {
                     let mut room: Vec<(u64, String)> = world.places.keys()
                         .filter(|p| actions::build_blocker(world, content, c, p, b).is_none())
