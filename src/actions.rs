@@ -693,14 +693,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         }
     }
     if caravan_here(world, content, &c.place) {
-        let pays: Vec<String> = c.inventory.keys()
-            .map(|k| (k, caravan_pays(world, content, k)))
-            .filter(|(_, p)| *p > 0)
-            .map(|(k, p)| format!("{} {p}c", content.item_name(k)))
-            .collect();
+        let pays = caravan_offers(world, content, &c.inventory);
         if !pays.is_empty() {
             out.push(Choice {
-                label: format!("sell to the caravan for coin (each: {}; each one sold lowers its price; its purse holds {} coins)", pays.join(", "), world.caravan.purse),
+                label: format!("sell to the caravan for coin (each: {pays}; each one sold lowers its price; its purse holds {} coins)", world.caravan.purse),
                 template: json!({"verb":"sell","items":{}}),
                 args: "items {item: n}",
             });
@@ -1268,7 +1264,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
             }
             if sold.is_empty() {
-                return Err(format!("the caravan will pay nothing more for that (its purse holds {} coins)", world.caravan.purse));
+                let buys = caravan_offers(world, content, &c.inventory);
+                let buys = if buys.is_empty() { "nothing you carry".into() } else { buys };
+                return Err(format!("the caravan will not pay for that (its purse holds {} coins); it would buy {buys}", world.caravan.purse));
             }
             let seller = world.characters.get_mut(cid).unwrap();
             char_take(seller, &sold);
@@ -1955,6 +1953,15 @@ pub fn caravan_pays(world: &World, content: &Content, item: &str) -> u32 {
     let bought = if d.stay(world.tick).is_some() { world.caravan.bought.get(item).copied().unwrap_or(0) } else { 0 };
     let v = content.items.get(item).map_or(0, |i| i.value).saturating_sub(1) as f32;
     (v * 0.5f32.powf(bought as f32 / d.depth)).round() as u32
+}
+
+/// What in a pack the caravan would buy one of now, with its price: "bread 2c, hide 1c".
+fn caravan_offers(world: &World, content: &Content, pack: &Bag) -> String {
+    pack.keys()
+        .map(|k| (k, caravan_pays(world, content, k)))
+        .filter(|(_, p)| *p > 0 && *p <= world.caravan.purse)
+        .map(|(k, p)| format!("{} {p}c", content.item_name(k)))
+        .collect::<Vec<_>>().join(", ")
 }
 
 /// What it asks: half again an item's value.
