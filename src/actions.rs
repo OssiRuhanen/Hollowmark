@@ -746,7 +746,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: if stockpile_here { "to (character id, or a faction id here for its stockpile), items {item: n, \"coins\": n}" } else { "to (character id), items {item: n, \"coins\": n}" },
         });
         out.push(Choice {
-            label: "offer someone here a trade, answered at once (pay_later_hours > 0: get yours now, pay later)".into(),
+            label: "offer someone here a trade, answered at once (pay_later_hours > 0: get yours now, pay later; give {}: beg it as a gift)".into(),
             template: json!({"verb":"offer","to":"","give":{},"want":{},"pay_later_hours":0}),
             args: "to, give {item: n}, want {item: n}, pay_later_hours",
         });
@@ -1314,8 +1314,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "giving".into(), 1, why, Bag::new());
         }
         Action::Offer { to, give, want, pay_later_hours } => {
-            bag_parse_check(content, &give)?;
+            // In session 102 Cerys, Brann and Mara asked 7 times for plank, flax or iron with nothing to give back; an empty give is a plea.
+            if !give.is_empty() {
+                bag_parse_check(content, &give)?;
+            }
             bag_parse_check(content, &want)?;
+            let pay_later_hours = if give.is_empty() { 0 } else { pay_later_hours };
             if !is_present(world, cid, &to) {
                 return Err(not_here(world, &to));
             }
@@ -1747,6 +1751,9 @@ pub fn order_text(world: &World, content: &Content, o: &Order) -> String {
 }
 
 pub fn bag_text_coins(content: &Content, bag: &Bag) -> String {
+    if bag.is_empty() {
+        return "nothing".into();
+    }
     bag.iter()
         .map(|(k, v)| if k == COINS { format!("{v} coins") } else { format!("{v} {}", content.item_name(k)) })
         .collect::<Vec<_>>()
