@@ -456,14 +456,22 @@ pub fn site_blocker(world: &World, content: &Content, at: &str, bid: &str) -> Op
 /// a kind, the lowest level first.
 pub fn plan_menu(world: &World, content: &Content, fid: &str) -> Vec<(Planned, String)> {
     let home = &world.factions[fid].home;
+    let nearest = |bid: &str| {
+        world.places.keys()
+            .filter(|p| *p == home || !world.factions.values().any(|f| &f.home == *p))
+            .filter(|p| site_blocker(world, content, p, bid).is_none())
+            .filter_map(|p| if p == home { Some((0, p.clone())) } else { world.route(home, p).map(|(h, _)| (h, p.clone())) })
+            .min()
+            .map(|(_, p)| p)
+    };
+    // A full home left Ashford's menu with a coppice and upgrades while its
+    // people begged for a well and a care house (session 54): when home has
+    // no plot, offer the nearest free land that is nobody's home.
+    let full = world.free_plots(home, content) < 1;
     let mut out = vec![];
     for (bid, def) in &content.buildings {
-        let at = if def.needs_land.is_some() {
-            world.places.keys()
-                .filter(|p| site_blocker(world, content, p, bid).is_none())
-                .filter_map(|p| if p == home { Some((0, p.clone())) } else { world.route(home, p).map(|(h, _)| (h, p.clone())) })
-                .min()
-                .map(|(_, p)| p)
+        let at = if def.needs_land.is_some() || full && def.plots == 0 {
+            nearest(bid)
         } else {
             Some(home.clone()).filter(|h| site_blocker(world, content, h, bid).is_none())
         };
@@ -647,7 +655,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance != "despot" && f.home == c.place) {
         if !f.proposals.iter().any(|p| p.by == cid) {
             out.push(Choice {
-                label: format!("propose a council motion (vote at {}): tear down, pay from the treasury ({} coins), war or peace", next_council(world, &c.faction), f.treasury),
+                label: format!("propose a council motion (vote at {}): tear down, pay from the treasury ({} coins), war or peace; what to build is not a motion, each of you names it at the council", next_council(world, &c.faction), f.treasury),
                 template: json!({"verb":"propose","motion":"","why":""}),
                 args: "motion (demolish|pay|war|peace), building #id or to + coins or faction, why",
             });
@@ -1405,7 +1413,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
                 "war" | "peace" => {
                     if !world.factions.contains_key(&faction) || faction == c.faction {
-                        return Err(format!("'{faction}' is not another faction"));
+                        return Err(format!("'{faction}' is not another faction; to put a building in the plan, name it at the council at {}", next_council(world, &c.faction)));
                     }
                     let at_war = f.hostile.contains(&faction);
                     match (motion.as_str(), at_war) {
@@ -1415,7 +1423,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                         _ => return Err(format!("you are not at war with {}", world.factions[&faction].name)),
                     }
                 }
-                _ => return Err("motion must be demolish, pay, war or peace; nothing else needs a vote".into()),
+                _ => return Err(format!("motion must be demolish, pay, war or peace; what to build each member names at the council at {}", next_council(world, &c.faction))),
             };
             let council = f.name.clone();
             let id = world.new_id();
