@@ -44,6 +44,20 @@ pub struct World {
     /// What a newcomer carries on arrival (from the world file).
     #[serde(default)]
     pub provisions: Bag,
+    /// The caravan's goods and purse for its current or last visit.
+    #[serde(default)]
+    pub caravan: Caravan,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Caravan {
+    /// The tick this visit began.
+    pub arrived: u64,
+    pub purse: u32,
+    /// What it still has for sale.
+    pub stock: Bag,
+    /// What it has bought this visit; its prices fall with it.
+    pub bought: Bag,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -515,6 +529,7 @@ impl World {
             provisions: def.provisions.clone(),
             verdicts: BTreeMap::new(),
             mailbox_seen: 0,
+            caravan: Caravan::default(),
         }
     }
 

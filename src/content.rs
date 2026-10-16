@@ -214,6 +214,42 @@ pub struct Content {
     pub buildings: BTreeMap<String, BuildingDef>,
     /// Wild beasts and foes that roam outside the settlements.
     pub wild: BTreeMap<String, WildDef>,
+    pub caravan: CaravanDef,
+}
+
+/// Traders from beyond the valley who come and go on a fixed round.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct CaravanDef {
+    pub place: String,
+    /// It first arrives on this day (as the clock counts) and every `every_days` after.
+    pub day: u64,
+    pub every_days: u64,
+    pub arrive_hour: u64,
+    pub stays_hours: u64,
+    /// Coins it brings to buy with each visit.
+    pub purse: u32,
+    /// Its price for an item halves after it has bought this many of it.
+    pub depth: f32,
+    /// What it brings to sell each visit.
+    pub sells: Bag,
+}
+
+impl CaravanDef {
+    /// Hours since its latest visit began.
+    pub fn since(&self, tick: u64) -> u64 {
+        let period = 24 * self.every_days;
+        (tick + period - (24 * (self.day - 1) + self.arrive_hour) % period) % period
+    }
+
+    /// Hours into this visit, while it is here.
+    pub fn stay(&self, tick: u64) -> Option<u64> {
+        Some(self.since(tick)).filter(|h| *h < self.stays_hours)
+    }
+
+    /// The tick it next arrives.
+    pub fn next(&self, tick: u64) -> u64 {
+        tick + 24 * self.every_days - self.since(tick)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -246,6 +282,7 @@ impl Content {
             recipes: read(&dir.join("recipes.json"))?,
             buildings: read(&dir.join("buildings.json"))?,
             wild: read(&dir.join("creatures.json"))?,
+            caravan: read(&dir.join("caravan.json"))?,
         };
         content.check()?;
         Ok(content)
@@ -267,6 +304,9 @@ impl Content {
             if let Some(st) = r.station.as_ref().filter(|st| !self.buildings.values().any(|b| b.station.as_ref() == Some(*st))) {
                 anyhow::bail!("recipe {id}: no building is a '{st}'");
             }
+        }
+        for k in self.caravan.sells.keys() {
+            item(k, "caravan")?;
         }
         for (id, w) in &self.wild {
             for k in w.loot.keys().filter(|k| *k != crate::state::COINS) {

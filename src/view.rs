@@ -165,7 +165,7 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     r.outputs.keys().find_map(|k| f.stockpile.get(k).filter(|n| **n >= 50).map(|n| (k, *n, &f.name)))
                 });
                 if let Some((item, n, fname)) = glut {
-                    let _ = writeln!(out, "{line}; {fname} stockpile already holds {n} {} - more is waste: trade the surplus to other folk for what you lack, or turn to other work", content.item_name(item));
+                    let _ = writeln!(out, "{line}; {fname} stockpile already holds {n} {} - more is waste: sell the surplus to the caravan or to other folk, or turn to other work", content.item_name(item));
                     continue;
                 }
                 let _ = writeln!(out, "{line}");
@@ -201,7 +201,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
         }
         let _ = writeln!(s, "HUNGRY AND NO FOOD: at hunger 100 you lose health and can die. Food first. Ways to get food:\n  - {}", ways.iter().take(10).cloned().collect::<Vec<_>>().join("\n  - "));
     }
-    let skills: Vec<String> = c.skills.iter().filter(|(_, x)| level(**x) > 1).map(|(k, x)| format!("{k} {}", level(*x))).collect();
+    let skills: Vec<String> = c.skills.iter().filter(|(_, x)| level(**x) > 2).map(|(k, x)| format!("{k} {}", level(*x))).collect();
     let _ = writeln!(s, "Skills: {}.", if skills.is_empty() { "none yet".into() } else { skills.join(", ") });
     if c.reputation != 0 {
         let _ = writeln!(s, "Reputation: {}.", c.reputation);
@@ -278,7 +278,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     }
     // Old notices fade from the board after a day (they stay in the archive).
     for n in p.notices.iter().rev().filter(|n| world.tick < n.tick + 24).take(2) {
-        let _ = writeln!(s, "Notice by {} ({}): \"{}\"", world.char_name(&n.by), clock(n.tick), clip(&n.text, 160));
+        let _ = writeln!(s, "Notice by {} ({}): \"{}\"", world.char_name(&n.by), clock(n.tick), clip(&n.text, 120));
     }
     s
 }
@@ -317,6 +317,30 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
 }
 
 /// The character's secret aim, for their own prompts only.
+/// When the caravan comes, what it sells and what it would pay for what you carry.
+pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
+    let d = &content.caravan;
+    let stay = d.stay(world.tick);
+    let at = world.place_name(&d.place);
+    if let Some(h) = stay.filter(|_| c.place == d.place) {
+        return format!("A caravan is here until {}: trade with it below.\n", clock(world.tick + d.stays_hours - h));
+    }
+    let mut pays: Vec<(u32, String)> = c.inventory.keys()
+        .map(|k| (actions::caravan_pays(world, content, k), content.item_name(k)))
+        .filter(|(p, _)| *p > 0)
+        .collect();
+    pays.sort_by(|a, b| b.0.cmp(&a.0));
+    let pays: Vec<String> = pays.iter().take(3).map(|(p, n)| format!("{n} {p}c")).collect();
+    let pays = if pays.is_empty() { String::new() } else { format!("; for yours: {}", pays.join(", ")) };
+    let when = match stay {
+        Some(h) => format!("Caravan at {at} until {}, purse {}c", clock(world.tick + d.stays_hours - h), world.caravan.purse),
+        None => format!("Caravan at {at} from {} for {}h", clock(d.next(world.tick)), d.stays_hours),
+    };
+    let stock = if stay.is_some() { &world.caravan.stock } else { &d.sells };
+    let wares: Vec<String> = stock.keys().map(|k| format!("{} {}c", content.item_name(k), actions::caravan_asks(content, k))).collect();
+    format!("{when}: sells {}; buys anything of worth, less for each it has bought{pays}.\n", wares.join(", "))
+}
+
 pub fn secret_line(c: &Character) -> String {
     if c.secret.is_empty() { String::new() } else { format!("Your secret (nobody knows it; you want it more than your public goals): {} Act on it with real deeds (stealing, lying, sabotage, dealing in the dark) when the chance comes, and keep it hidden.\n", c.secret) }
 }
@@ -360,6 +384,11 @@ fn repeats(world: &World, c: &Character) -> String {
 pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Choice]) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "{}. You are {} [{}].", clock(world.tick), c.name, c.id);
+    // By day only while it is here or due within a day; plans are made at night.
+    let d = &content.caravan;
+    if d.stay(world.tick).is_some() || d.next(world.tick) <= world.tick + 24 {
+        s.push_str(&caravan_line(world, content, c));
+    }
     let left = 22u64.saturating_sub(hour_of(world.tick));
     if left <= 5 {
         let _ = writeln!(s, "Night falls at 22:00, in {left}h; then everyone sleeps and unfinished work stops.");
@@ -397,7 +426,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         }).collect();
         keep.reverse();
         for line in keep {
-            let _ = writeln!(s, "{}", clip(line, 160));
+            let _ = writeln!(s, "{}", clip(line, 140));
         }
     }
     // What decides the next step sits right above the options: models weigh
@@ -473,6 +502,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&secret_line(c));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c));
     let _ = writeln!(s, "You are at {}.", world.place_name(&c.place));
+    s.push_str(&caravan_line(world, content, c));
     s.push_str(&heard(world, c));
     let _ = writeln!(s, "\n== TODAY ==");
     if c.mind.today.is_empty() {

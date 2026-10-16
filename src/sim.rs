@@ -118,6 +118,7 @@ impl<'a> Sim<'a> {
             self.daily();
         }
         self.contracts();
+        self.caravan();
 
         if hour_of(tick) == SLEEP_HOUR {
             self.nightfall(first_event);
@@ -293,6 +294,21 @@ impl<'a> Sim<'a> {
         let unplanned: Vec<String> = self.world.characters.values().filter(|c| c.alive && c.mind.plan.is_empty()).map(|c| c.id.clone()).collect();
         if !unplanned.is_empty() {
             self.reflect(&unplanned, true);
+        }
+    }
+
+    /// The caravan comes with fresh goods and purse and goes with what it bought.
+    fn caravan(&mut self) {
+        let d = &self.content.caravan;
+        let tick = self.world.tick;
+        let at = self.world.place_name(&d.place);
+        if let Some(arrived) = d.stay(tick).map(|h| tick - h).filter(|a| *a != self.world.caravan.arrived) {
+            self.world.caravan = Caravan { arrived, purse: d.purse, stock: d.sells.clone(), bought: Bag::new() };
+            let wares = actions::caravan_wares(self.content, &d.sells);
+            self.log.push(tick, "caravan", Some(&d.place), &[], format!("A caravan from beyond the valley rolls into {at} until {}, with {} coins to buy goods and {wares} for sale.", clock(arrived + d.stays_hours), d.purse));
+        } else if d.since(tick) == d.stays_hours {
+            let bought = self.content.bag_text(&self.world.caravan.bought);
+            self.log.push(tick, "caravan", Some(&d.place), &[], format!("The caravan leaves {at}, carrying off {bought}."));
         }
     }
 
