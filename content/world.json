@@ -57,6 +57,10 @@
                    "description": "A dwarf-cut mine mouth the autumn rains laid bare between the fields and the quarry; deep halls of good stone and black iron, and the reek of something that sleeps in them.",
                    "resources": [ { "item": "stone", "stock": 60, "max": 60, "regen_per_day": 5, "hours_per_unit": 0.75, "skill": "mining", "source": "dwarf-cut halls" },
                                   { "item": "iron_ore", "stock": 25, "max": 30, "regen_per_day": 3, "hours_per_unit": 1.5, "skill": "mining", "source": "black iron lode" } ] },
+    "deepstair": { "name": "The Deep Stair", "x": 5, "y": -10, "kind": "mine", "plots": 1, "hidden": true,
+                   "description": "Below the Delving's emptied floor a dwarf stair winds south under the hills to the sea cliffs at Gullcliff; damp halls of loose stone, salt wind in the dark, and claw marks on the walls.",
+                   "resources": [ { "item": "stone", "stock": 30, "max": 40, "regen_per_day": 3, "hours_per_unit": 0.75, "skill": "mining", "source": "fallen dwarf vaults" },
+                                  { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "dripping cistern" } ] },
     "rustwater": { "name": "Rustwater Gully", "x": 8, "y": -5, "kind": "wilds", "plots": 1, "hidden": true,
                    "description": "A narrow gully below the quarry where red water seeps from the rock.",
                    "resources": [ { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "seep pools" } ] },
@@ -77,7 +81,7 @@
     ["crossroads", "quarry"], ["crossroads", "mirelake"], ["crossroads", "necropolis"], ["crossroads", "barrow"],
     ["quarry", "necropolis"], ["mirelake", "barrow"], ["barrow", "necropolis"],
     ["saltmere", "tidewood"], ["saltmere", "saltgrass"], ["saltmere", "gullcliff"], ["tidewood", "saltgrass"],
-    ["fields", "delving"], ["quarry", "delving"],
+    ["fields", "delving"], ["quarry", "delving"], ["delving", "deepstair"], ["deepstair", "gullcliff"],
     ["quarry", "rustwater"], ["rustwater", "greymoor"], ["greymoor", "cairnridge"], ["cairnridge", "smugglers"], ["smugglers", "gullcliff"]
   ],
   "factions": {
