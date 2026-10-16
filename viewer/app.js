@@ -24,13 +24,14 @@ const factionColor = {};
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const clock = (t) => `Day ${Math.floor(t / 24) + 1} ${String(t % 24).padStart(2, "0")}:00`;
-// The viewer's own calendar (the engine counts days): a year of four 30-day seasons from Day 1, spring.
-const YEAR_DAYS = 120;
+// The viewer's own calendar (the engine counts days): a 365-day year of four seasons from Day 1, spring.
+const YEAR_DAYS = 365;
 const SEASONS = [["Spring", "🌱"], ["Summer", "☀️"], ["Autumn", "🍂"], ["Winter", "❄️"]];
 const calendar = (t) => {
-  const d = Math.floor(t / 24);
-  const [name, icon] = SEASONS[Math.floor((d % YEAR_DAYS) / 30)];
-  return `Year ${Math.floor(d / YEAR_DAYS) + 1} · ${icon} ${name}, day ${(d % 30) + 1}`;
+  const d = Math.floor(t / 24) % YEAR_DAYS;
+  const s = Math.floor((d * 4) / YEAR_DAYS);
+  const [name, icon] = SEASONS[s];
+  return `Year ${Math.floor(t / 24 / YEAR_DAYS) + 1} · ${icon} ${name}, day ${d - Math.ceil((s * YEAR_DAYS) / 4) + 1}`;
 };
 const level = (xp) => Math.floor(Math.sqrt(Math.max(0, xp)));
 const bag = (b) => Object.entries(b || {}).map(([k, v]) => `${v} ${k.replace(/_/g, " ")}`).join(", ") || "nothing";
