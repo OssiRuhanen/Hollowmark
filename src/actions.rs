@@ -854,8 +854,9 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     if let Some((_, atk, def, _, _)) = raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| raid_winnable(*a, *d)) {
         // Mordekai raided Ashford seven times at ~25 against ~210 and died of it
         // (w1, tick 3308): the odds and the wound must be on the option.
+        let over = ladder(c, content).map_or(String::new(), |l| format!(" (your {} gets you over their walls and is left behind)", content.item_name(&l)));
         out.push(Choice {
-            label: format!("raid this settlement's stockpile: your side {atk} vs their defense {def}, each +1-20; higher wins goods, lower costs you 15 health"),
+            label: format!("raid this settlement's stockpile: your side {atk} vs their defense {def}{over}, each +1-20; higher wins goods, lower costs you 15 health"),
             template: json!({"verb":"raid","want":{}}),
             args: "want {item: n} (optional)",
         });
@@ -1960,8 +1961,14 @@ pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) 
         .map(|c| c.id.clone())
         .collect();
     let guards: i32 = world.creatures.iter().filter(|m| m.place == here && m.faction.as_deref() == Some(&fid)).map(kind_str).sum();
-    let def = defenders.iter().map(|d| strength(&world.characters[d], content)).sum::<i32>() + guards + world.defense_at(here, content) * 3;
+    let walls = if ladder(me, content).is_some() { 1 } else { 3 };
+    let def = defenders.iter().map(|d| strength(&world.characters[d], content)).sum::<i32>() + guards + world.defense_at(here, content) * walls;
     Some((fid, atk, def, mine.iter().map(|m| m.id).collect(), defenders))
+}
+
+/// A scaling ladder (or the like) the raider carries.
+pub fn ladder(c: &Character, content: &Content) -> Option<String> {
+    c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.scales)).cloned()
 }
 
 fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut Log) -> Result<(), String> {
@@ -1973,6 +1980,10 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
     let atk = atk + rng.gen_range(1..=20);
     let def = def + rng.gen_range(1..=20);
     let fname = world.factions[&fid].name.clone();
+    if let Some(l) = ladder(&me, content) {
+        bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &l, 1);
+        log.push(tick, "notice", Some(&here), &[cid], format!("{} throws a {} against the walls of {} and goes over.", me.name, content.item_name(&l), world.place_name(&here)));
+    }
     if atk > def {
         let carry = 8 + my_minions.len() as u32 * 6;
         let stolen = steal(world, &fid, want, carry);
@@ -2413,6 +2424,21 @@ mod tests {
         assert_eq!(w.free_plots("ashford", &c), free + 4);
         w.places.get_mut("ashford").unwrap().buildings.last_mut().unwrap().level = 2;
         assert_eq!(w.free_plots("ashford", &c), free + 8);
+    }
+
+    // Rule: a scaling ladder counts the walls once, not three times, and the raid uses it up.
+    #[test]
+    fn ladder_gets_over_walls_once() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 999, kind: "palisade".into(), faction: Some("ashford".into()), built_tick: 0, level: 1 });
+        w.characters.get_mut("grist").unwrap().place = "ashford".into();
+        let def = |w: &World| raid_sides(w, &c, &w.characters["grist"], "ashford").unwrap().2;
+        let without = def(&w);
+        w.characters.get_mut("grist").unwrap().inventory.insert("ladder".into(), 1);
+        assert_eq!(def(&w), without - 2 * w.defense_at("ashford", &c));
+        let _ = begin(&mut w, &c, "grist", Action::Raid { want: Bag::new() }, "", &mut log);
+        assert!(!w.characters["grist"].inventory.contains_key("ladder"));
     }
 
     // Rule: wild beasts wound but never kill, so people can always flee.

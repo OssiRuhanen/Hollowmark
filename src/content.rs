@@ -40,6 +40,10 @@ pub struct ItemDef {
     /// source of it does not store it.
     #[serde(default)]
     pub drawn: bool,
+    /// Carried into a raid, it gets the raider over the walls: they count once,
+    /// not three times. The raid uses one up.
+    #[serde(default)]
+    pub scales: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -370,6 +374,8 @@ impl Content {
             format!(" (+{} strength)", i.power)
         } else if i.hunger > 0 && i.kind == "food" {
             format!(" (feeds {}{})", i.hunger, if i.spoils < 0.05 { ", keeps for days" } else { "" })
+        } else if i.scales {
+            " (a raid with it counts the walls once, not x3)".into()
         } else {
             String::new()
         }

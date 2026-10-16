@@ -63,7 +63,11 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                     format!("or order your minions to raid place {}", o.home)
                 } else {
                     match actions::raid_sides(world, content, c, &o.home) {
-                        Some((_, atk, def, _, _)) if !actions::raid_winnable(atk, def) => format!("(too strong to raid: your side {atk} vs their defense {def})"),
+                        Some((_, atk, def, _, _)) if !actions::raid_winnable(atk, def) => {
+                            let low = def - 2 * world.defense_at(&o.home, content);
+                            let climb = if actions::ladder(c, content).is_none() && low < def { format!("; {low} with a scaling ladder (lash_ladder)") } else { String::new() };
+                            format!("(too strong to raid: your side {atk} vs their defense {def}{climb})")
+                        }
                         _ => "or raid".into(),
                     }
                 };
