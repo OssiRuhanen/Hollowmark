@@ -219,15 +219,22 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
         }
     }
     let _ = writeln!(s, "Carrying: {}; {} coins.", content.bag_text(&c.inventory), c.coins);
-    let has_food = c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.kind == "food"));
-    if world.has_needs(c) && c.hunger >= 60.0 && !has_food {
-        let mut ways = vec![];
-        for (id, d) in &content.items {
-            if d.kind == "food" || d.kind == "raw_food" {
-                ways.extend(sources(world, content, c, id).into_iter().map(|w| format!("{}: {w}", d.name)));
-            }
+    // Ivo Kestrel died of thirst at Tidewood cutting planks for a day at thirst 100
+    // (w1, tick 4054): only hunger had an alarm naming where to get it.
+    let needs: [(f32, &str, &str, fn(&crate::content::ItemDef) -> bool); 2] = [
+        (c.hunger, "HUNGRY AND NO FOOD", "food", |d| d.kind == "food" || d.kind == "raw_food"),
+        (c.thirst, "THIRSTY AND NOTHING TO DRINK", "drink", |d| d.thirst > 0),
+    ];
+    for (level, alarm, what, fits) in needs {
+        let carried = c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| fits(d) && d.kind != "raw_food"));
+        if !world.has_needs(c) || level < 60.0 || carried {
+            continue;
         }
-        let _ = writeln!(s, "HUNGRY AND NO FOOD: at hunger 100 you lose health and can die. Food first. Ways to get food:\n  - {}", ways.iter().take(10).cloned().collect::<Vec<_>>().join("\n  - "));
+        let mut ways = vec![];
+        for (id, d) in content.items.iter().filter(|(_, d)| fits(d)) {
+            ways.extend(sources(world, content, c, id).into_iter().map(|w| format!("{}: {w}", d.name)));
+        }
+        let _ = writeln!(s, "{alarm}: at 100 you lose health and can die. Ways to get {what}, before anything else:\n  - {}", ways.iter().take(10).cloned().collect::<Vec<_>>().join("\n  - "));
     }
     let skills: Vec<String> = c.skills.iter().filter(|(_, x)| level(**x) > 2).map(|(k, x)| format!("{k} {}", level(*x))).collect();
     let _ = writeln!(s, "Skills: {}.", if skills.is_empty() { "none yet".into() } else { skills.join(", ") });
