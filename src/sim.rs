@@ -130,6 +130,7 @@ impl<'a> Sim<'a> {
                 c.asleep = false;
             }
             self.log.push(tick, "dawn", None, &[], format!("Dawn of day {}.", day_of(tick)));
+            self.heirs();
             self.newcomers();
         }
         if hour_of(tick) == actions::COUNCIL_HOUR {
@@ -275,6 +276,44 @@ impl<'a> Sim<'a> {
             let text = format!("{} wakes in the night burning with fever at {}.", self.world.char_name(&id), self.world.place_name(&place));
             self.world.characters.get_mut(&id).unwrap().fever = Some(tick + f.hours);
             self.log.push(tick, "fever", Some(&place), &[&id], text);
+        }
+    }
+
+    /// A day after someone dies, their kin comes to take up what they left: half
+    /// their skills, their last memories, a secret born of the death. In the test
+    /// world Ashford waited 90 days for dead Cerys; four heirs pressed their grudges within a day.
+    fn heirs(&mut self) {
+        let tick = self.world.tick;
+        let due: Vec<Character> = self.world.characters.values()
+            .filter(|d| !d.alive && !d.player && tick >= d.died + 24 && self.world.factions.contains_key(&d.faction))
+            .filter(|d| !self.world.characters.values().any(|o| o.kin_of == d.id))
+            .cloned().collect();
+        for d in due {
+            let Some(host) = self.world.characters.values().find(|c| c.alive && c.faction == d.faction).cloned() else { continue };
+            let nc = self.brain.reflect(&host, view::NEWCOMER_SYSTEM, &view::heir_prompt(&self.world, &d)).ok()
+                .and_then(|v| serde_json::from_value::<NewCharacter>(v).ok())
+                .filter(|n| !n.name.trim().is_empty() && !n.persona.trim().is_empty())
+                .unwrap_or_else(|| NewCharacter {
+                    name: format!("Young {}", d.name),
+                    persona: format!("Kin of {}, come to take up what they left.", d.name),
+                    seed_goal: d.mind.goals.first().map_or(d.seed_goal.clone(), |g| g.text.clone()),
+                    secret: d.secret.clone(),
+                    species: d.species.clone(),
+                });
+            let f = &self.world.factions[&d.faction];
+            let g = GroupDef { faction: d.faction.clone(), name: f.name.clone(), home: f.home.clone(), governance: f.governance.clone(), hostile: f.hostile.clone(), characters: vec![nc], player: false };
+            // A full valley keeps them away until there is room.
+            let Ok((ids, _)) = self.world.add_group(&g) else { break };
+            let home = self.world.place_name(&g.home);
+            let h = self.world.characters.get_mut(&ids[0]).unwrap();
+            h.kin_of = d.id.clone();
+            h.skills = d.skills.iter().map(|(k, v)| (k.clone(), v / 2.0)).collect();
+            h.mind.memories.push(Memory { tick, text: format!("My kin {} {}. I came to {home} to take up what they left undone.", d.name, view::death(&d)) });
+            for m in d.mind.memories.iter().rev().take(3).rev() {
+                h.mind.memories.push(Memory { tick, text: format!("{} had noted: {}", d.name, m.text) });
+            }
+            let text = format!("{} arrives at {home}, kin of the late {}: {}", h.name, d.name, h.persona);
+            self.log.push_data(tick, "arrival", Some(&g.home), &[ids[0].as_str()], text, json!({"news_for": d.faction}));
         }
     }
 

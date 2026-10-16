@@ -277,27 +277,40 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let sick = if o.fever.is_some() { " (FEVERISH)" } else { "" };
         let _ = writeln!(s, "- {} [{}]{of}{enemy}: {doing}{sick}{rel}", o.name, o.id);
     }
-    let minions: Vec<String> = world
-        .creatures
-        .iter()
-        .filter(|m| m.place == c.place && m.busy_until <= world.tick)
-        .map(|m| match content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
-            Some(d) => format!("{} #{} ({})", d.name, m.id, if d.aggressive { "wild, attacks people" } else { "wild game" }),
-            None => format!("{} #{} ({})", m.kind, m.id, m.faction.as_deref().map_or("wild".into(), |f| world.factions.get(f).map_or(f.to_string(), |x| x.name.clone()))),
-        })
-        .collect();
+    // Wild beasts are named by the hunt and fight options. One entry per kind and owner:
+    // 33 skeletons took 1,400 characters (test world, session 77).
+    let mut groups: BTreeMap<String, Vec<u64>> = BTreeMap::new();
+    for m in world.creatures.iter().filter(|m| m.place == c.place && m.busy_until <= world.tick && !(m.faction.is_none() && content.wild.contains_key(&m.kind))) {
+        let owner = m.faction.as_deref().map_or("wild".into(), |f| world.factions.get(f).map_or(f.to_string(), |x| x.name.clone()));
+        groups.entry(format!("{} ({owner})", m.kind)).or_default().push(m.id);
+    }
+    let minions: Vec<String> = groups.iter().map(|(what, ids)| match ids.len() {
+        1 => format!("{what} #{}", ids[0]),
+        n => format!("{n} {what} #{} and {} more", ids[0], n - 1),
+    }).collect();
     if !minions.is_empty() {
         let _ = writeln!(s, "Creatures here: {}.", minions.join(", "));
     }
     // Old notices fade from the board after a day (they stay in the archive).
     for n in p.notices.iter().rev().filter(|n| world.tick < n.tick + 24).take(2) {
-        let _ = writeln!(s, "Notice by {} ({}): \"{}\"", world.char_name(&n.by), clock(n.tick), clip(&n.text, 120));
+        let _ = writeln!(s, "Notice by {} ({}): \"{}\"", world.char_name(&n.by), clock(n.tick), clip(&n.text, 100));
     }
     s
 }
 
 fn social_block(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
+    // Ashford waited 90 days for dead Cerys, and people told her heir to "ask Hester",
+    // while only those close to the dead saw who had died (test world, sessions 77 and 79).
+    let mut dead: Vec<&Character> = world.characters.values().filter(|d| !d.alive).collect();
+    dead.sort_by_key(|d| std::cmp::Reverse(d.died));
+    let dead: Vec<String> = dead.iter().take(5).map(|d| match world.characters.values().find(|h| h.kin_of == d.id && h.alive) {
+        Some(h) => format!("{} (kin: {} [{}])", d.name, h.name, h.id),
+        None => d.name.clone(),
+    }).collect();
+    if !dead.is_empty() {
+        let _ = writeln!(s, "Dead: {}.", dead.join(", "));
+    }
     for k in world.contracts.iter().filter(|k| k.status == Deal::Open) {
         if k.debtor == c.id {
             let _ = writeln!(s, "You OWE {} {} by {} (give it to them to repay).", world.char_name(&k.creditor), bag_text_coins(content, &k.owed), clock(k.due));
@@ -444,7 +457,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // the end of a prompt most.
     let _ = writeln!(s, "\n== NOW ==");
     if !c.mind.plan.is_empty() {
-        let _ = writeln!(s, "Your plan for today (written last night): {}", clip(&c.mind.plan, 400));
+        let _ = writeln!(s, "Your plan for today: {}", clip(&c.mind.plan, 400));
     }
     let hints = goal_hints(world, content, c);
     if !hints.is_empty() {
@@ -597,6 +610,25 @@ pub fn newcomer_prompt(world: &World, content: &Content, fid: &str) -> String {
     format!(
         "A newcomer arrives to settle at {} ({}) with {} ({} governance), drawn by free housing and food.\nBuildings there: {}.\nPeople already there:\n{}\nNames already used in the valley: {all}\n\nInvent ONE newcomer who would add something the settlement lacks. Give them a fresh name and traits unlike anyone already listed (no limps or stiff knees unless it truly matters).\nReply with JSON: {{\"name\": \"First Last\", \"persona\": \"one or two sentences: who they are and how they behave\", \"seed_goal\": \"one concrete ambition in this world\", \"secret\": \"a concrete aim they hide from everyone that sets them against someone here: what they would steal, hide, or whom they would deceive\", \"species\": \"human\"}}",
         p.name, p.description, f.name, f.governance, buildings.join(", "), members.join("\n")
+    )
+}
+
+/// "died on Day 164, of hunger and thirst at Tidewood", or just "died" for the long dead.
+pub fn death(d: &Character) -> String {
+    if d.died_of.is_empty() { "died".into() } else { format!("died on Day {}, of {}", day_of(d.died), d.died_of) }
+}
+
+pub fn heir_prompt(world: &World, d: &Character) -> String {
+    let f = &world.factions[&d.faction];
+    let goals: Vec<&str> = d.mind.goals.iter().map(|g| g.text.as_str()).collect();
+    let last: Vec<String> = d.mind.memories.iter().rev().take(5).map(|m| format!("- {}", m.text)).collect();
+    let felt: Vec<String> = world.characters.values().filter(|o| o.alive)
+        .filter_map(|o| o.mind.relations.get(&d.id).map(|r| format!("- {} ({}): {} (trust {})", o.name, world.factions.get(&o.faction).map_or("", |f| &f.name), r.feeling, r.trust))).collect();
+    let all: Vec<&str> = world.characters.values().map(|c| c.name.as_str()).collect();
+    let secret = if d.secret.is_empty() { String::new() } else { format!("Their secret aim: {}\n", d.secret) };
+    format!(
+        "{} of {} {}. Their kin now comes to {} to take up what they left.\nWho they were: {}\nTheir goals: {}\n{secret}What they last remembered:\n{}\nHow the living felt about them:\n{}\nNames already used in the valley: {}\n\nInvent ONE kin (child, sibling, spouse or cousin) sharing their family name. Their seed_goal takes up one of the dead's unfinished goals. Their secret grows from the death: someone they blame or suspect, something of the dead's they mean to take back, a seat or rival they mean to claim, or the dead's own secret carried on. Name the person it sets them against.\nReply with JSON: {{\"name\": \"First Last\", \"persona\": \"one or two sentences: who they are, how they are kin, how they behave\", \"seed_goal\": \"...\", \"secret\": \"...\", \"species\": \"{}\"}}",
+        d.name, f.name, death(d), world.place_name(&f.home), d.persona, goals.join("; "), last.join("\n"), felt.join("\n"), all.join(", "), d.species
     )
 }
 

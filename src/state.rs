@@ -288,6 +288,14 @@ pub struct Character {
     /// The tick a fever breaks by itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fever: Option<u64>,
+    /// When and of what they died ("hunger and thirst at Tidewood"); unknown for the long dead.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub died_of: String,
+    #[serde(default)]
+    pub died: u64,
+    /// The dead character whose heir this one is; the dead get one heir.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub kin_of: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -509,6 +517,9 @@ impl World {
                         whisper: None,
                         secret: String::new(),
                         fever: None,
+                        died: 0,
+                        died_of: String::new(),
+                        kin_of: String::new(),
                     },
                 )
             })
@@ -1016,6 +1027,8 @@ impl World {
                 },
             );
         }
+        // A despot's heir or a newcomer must not make a second leader (Vel had two in a test run).
+        let led = self.characters.values().any(|c| c.alive && c.faction == fid && c.leader);
         let mut ids = vec![];
         for (i, nc) in g.characters.iter().enumerate() {
             const TITLES: [&str; 9] = ["old", "young", "sister", "brother", "lord", "lady", "sir", "the", "master"];
@@ -1039,7 +1052,7 @@ impl World {
                     place: g.home.clone(),
                     persona: text(&nc.persona, 500),
                     seed_goal: text(&nc.seed_goal, 300),
-                    leader: i == 0 && g.governance == "despot",
+                    leader: i == 0 && g.governance == "despot" && !led,
                     skills: BTreeMap::new(),
                     inventory: self.provisions.clone(),
                     coins: 5,
@@ -1056,6 +1069,9 @@ impl World {
                     whisper: None,
                     secret: text(&nc.secret, 300),
                     fever: None,
+                    died: 0,
+                    died_of: String::new(),
+                    kin_of: String::new(),
                 },
             );
             ids.push(id);

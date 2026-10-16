@@ -764,18 +764,25 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         0 | 1 => "alone".to_string(),
         n => format!("with {} of yours here", n - 1),
     };
-    for m in world.creatures.iter().filter(|m| m.place == c.place && m.busy_until <= world.tick) {
+    // One option per kind and owner: twenty skeletons made twenty options (session 46).
+    let here: Vec<&Creature> = world.creatures.iter().filter(|m| m.place == c.place && m.busy_until <= world.tick).collect();
+    for (i, m) in here.iter().enumerate() {
+        if here[..i].iter().any(|o| o.kind == m.kind && o.faction == m.faction) {
+            continue;
+        }
+        let n = here.iter().filter(|o| o.kind == m.kind && o.faction == m.faction).count();
+        let more = if n > 1 { format!(" ({n} here)") } else { String::new() };
         if let Some(d) = content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
             let (verb, what) = if d.aggressive { ("fight", "dangerous") } else { ("hunt", "game") };
             out.push(Choice {
-                label: format!("{verb} the {} #{} ({what}; {company}: {}; it drops {})", d.name, m.id, crate::creatures::odds(ours, d.strength), content.bag_text(&d.loot)),
+                label: format!("{verb} the {} #{}{more} ({what}; {company}: {}; it drops {})", d.name, m.id, crate::creatures::odds(ours, d.strength), content.bag_text(&d.loot)),
                 template: json!({"verb":"attack","target":format!("creature:{}", m.id)}),
                 args: "",
             });
         }
         if m.faction.as_deref().is_some_and(|f| world.is_hostile(f, &c.faction)) {
             out.push(Choice {
-                label: format!("attack the enemy {} #{}", m.kind, m.id),
+                label: format!("attack the enemy {} #{}{more}", m.kind, m.id),
                 template: json!({"verb":"attack","target":format!("creature:{}", m.id)}),
                 args: "",
             });
@@ -1811,6 +1818,7 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
 
 pub fn hurt(world: &mut World, _content: &Content, cid: &str, dmg: f32, by: &str, log: &mut Log) {
     let tick = world.tick;
+    let at = world.place_name(&world.characters[cid].place);
     let c = world.characters.get_mut(cid).unwrap();
     c.health -= dmg;
     if c.health <= 0.0 && c.alive {
@@ -1828,6 +1836,8 @@ pub fn hurt(world: &mut World, _content: &Content, cid: &str, dmg: f32, by: &str
         bag_add(ground, COINS, coins);
         let (leader, faction) = (c.leader, c.faction.clone());
         c.leader = false;
+        c.died = tick;
+        c.died_of = format!("{by} at {at}");
         world.contracts.retain(|k| k.debtor != cid && k.creditor != cid);
         if leader {
             world.pass_leadership(&faction);
