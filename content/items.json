@@ -48,5 +48,7 @@
   "glue": {"name": "hide glue", "kind": "material", "value": 4},
   "jerkin": {"name": "boiled-leather jerkin", "kind": "armor", "value": 22, "power": 5, "wear": 0.04},
   "backed_bow": {"name": "backed bow", "kind": "weapon", "value": 20, "power": 5, "work": 2.5, "skills": ["hunting"], "wear": 0.04},
-  "saddle": {"name": "riding saddle", "kind": "material", "value": 30}
+  "saddle": {"name": "riding saddle", "kind": "material", "value": 30},
+  "wheel": {"name": "iron-shod wheel", "kind": "material", "value": 12},
+  "cart": {"name": "handcart", "kind": "tool", "value": 36, "work": 2.5, "skills": ["farming", "foraging", "woodcutting", "mining", "fishing"], "wear": 0.02}
 }
