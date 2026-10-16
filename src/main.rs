@@ -253,14 +253,14 @@ fn main() -> anyhow::Result<()> {
             let mut w = state::World::load(&world)?;
             let ev: actions::WorldEvent = serde_json::from_str(&event)?;
             let mut log = events::Log::default();
-            actions::world_event(&mut w, &content, &ev, &mut log).map_err(|e| anyhow::anyhow!(e))?;
+            let text = actions::world_event(&mut w, &content, &ev, &mut log).map_err(|e| anyhow::anyhow!(e))?;
             if check {
-                println!("would work: {}", ev.text);
+                println!("would work: {text}");
                 return Ok(());
             }
             log.flush(&world)?;
             w.save(&world)?;
-            println!("{}", ev.text);
+            println!("{text}");
         }
         Cmd::Join { world, group } => {
             let mut w = state::World::load(&world)?;

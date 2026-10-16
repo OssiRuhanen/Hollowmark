@@ -1835,6 +1835,10 @@ pub struct WorldEvent {
     /// Wild creatures set loose at the place: kind -> how many, at most 6.
     #[serde(default)]
     pub beasts: Bag,
+    /// A blight across the valley: item -> share (0-1) that rots in every
+    /// stockpile and stall, and all of it standing in the fields. Packs keep theirs.
+    #[serde(default)]
+    pub blight: BTreeMap<String, f32>,
 }
 
 #[derive(Deserialize)]
@@ -1849,7 +1853,7 @@ pub struct StockpileChange {
     pub items: BTreeMap<String, i64>,
 }
 
-pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &mut Log) -> Result<(), String> {
+pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &mut Log) -> Result<String, String> {
     let text = ev.text.trim();
     if text.is_empty() {
         return Err("the event needs a text".into());
@@ -1885,6 +1889,43 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
             return Err("at most 6 beasts".into());
         }
     }
+    if let Some((k, _)) = ev.blight.iter().find(|(k, s)| !content.items.contains_key(*k) || !(0.0..=1.0).contains(*s)) {
+        return Err(format!("blight needs a known item and a share 0-1: {k}"));
+    }
+    let mut text = text.to_string();
+    let mut rotted: Vec<String> = Vec::new();
+    for (k, share) in &ev.blight {
+        let rot = |n: &mut u32| {
+            let r = (*n as f32 * share).round() as u32;
+            *n -= r;
+            r
+        };
+        let mut lost = Bag::new();
+        for f in world.factions.values_mut() {
+            if let Some(n) = f.stockpile.get_mut(k) {
+                let r = rot(n);
+                if r > 0 {
+                    bag_add(&mut lost, &f.name, r);
+                }
+            }
+        }
+        for s in world.stalls.values_mut() {
+            if let Some(n) = s.goods.get_mut(k) {
+                let r = rot(n);
+                if r > 0 {
+                    bag_add(&mut lost, &format!("{}'s stall", s.name), r);
+                }
+            }
+        }
+        for r in world.places.values_mut().flat_map(|p| p.resources.iter_mut()).filter(|r| &r.def.item == k) {
+            r.def.stock = 0.0;
+        }
+        let name = &content.items[k].name;
+        rotted.extend(lost.iter().map(|(who, n)| format!("{who} {n} {name}")));
+    }
+    if !ev.blight.is_empty() {
+        text += &format!(" Rotted in store: {}; what stood in the fields is gone.", if rotted.is_empty() { "nothing".into() } else { rotted.join(", ") });
+    }
     let tick = world.tick;
     for (k, n) in &ev.beasts {
         for _ in 0..*n {
@@ -1904,7 +1945,7 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
         }
         f.stockpile.retain(|_, v| *v > 0);
     }
-    log.push(tick, "world_event", place.as_deref(), &[], text.to_string());
+    log.push(tick, "world_event", place.as_deref(), &[], text.clone());
     if ev.harm > 0.0 {
         let p = place.as_ref().unwrap();
         let here: Vec<String> = world.characters.values().filter(|c| c.alive && &c.place == p).map(|c| c.id.clone()).collect();
@@ -1912,9 +1953,9 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
             hurt(world, content, &id, ev.harm.min(40.0), "hard times", log);
         }
     }
-    world.news.push(News { tick, place, text: text.to_string() });
+    world.news.push(News { tick, place, text: text.clone() });
     world.news.retain(|n| tick < n.tick + 24);
-    Ok(())
+    Ok(text)
 }
 
 pub fn hurt(world: &mut World, _content: &Content, cid: &str, dmg: f32, by: &str, log: &mut Log) {
