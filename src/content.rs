@@ -258,6 +258,9 @@ pub struct CaravanDef {
     pub depth: f32,
     /// What it brings to sell each visit.
     pub sells: Bag,
+    /// Strength of its guards against one who robs it (0: it cannot be robbed).
+    #[serde(default)]
+    pub guards: i32,
 }
 
 impl CaravanDef {

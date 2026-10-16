@@ -378,7 +378,7 @@ impl<'a> Sim<'a> {
         let tick = self.world.tick;
         let at = self.world.place_name(&d.place);
         if let Some(arrived) = d.stay(tick).map(|h| tick - h).filter(|a| *a != self.world.caravan.arrived) {
-            self.world.caravan = Caravan { arrived, purse: d.purse, stock: d.sells.clone(), bought: Bag::new() };
+            self.world.caravan = Caravan { arrived, purse: d.purse, stock: d.sells.clone(), bought: Bag::new(), robbed: false };
             let wares = actions::caravan_wares(self.content, &d.sells);
             self.log.push(tick, "caravan", Some(&d.place), &[], format!("A caravan from beyond the valley rolls into {at} until {}, with {} coins to buy goods and {wares} for sale.", clock(arrived + d.stays_hours), d.purse));
         } else if d.since(tick) == d.stays_hours {

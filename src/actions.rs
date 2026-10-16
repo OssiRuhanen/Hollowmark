@@ -42,6 +42,8 @@ pub enum Action {
     Post { text: String },
     Attack { target: String },
     Raid { #[serde(default)] want: Bag },
+    /// Fall on the caravan's guards for its purse and wares.
+    Rob,
     /// Take a handful from someone or a stockpile here, hoping nobody sees.
     Steal { from: String, items: Bag },
     /// Slip a dose of poison (or a sleeping draught) into the food of someone here.
@@ -781,6 +783,13 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
                 label: format!("buy from the caravan (you have {} coins): {}", c.coins, caravan_wares(content, &world.caravan.stock)),
                 template: json!({"verb":"buy","items":{}}),
                 args: "items {item: n}",
+            });
+        }
+        if let Some((atk, def)) = rob_sides(world, content, c).filter(|(a, d)| raid_winnable(*a, *d)) {
+            out.push(Choice {
+                label: format!("rob the caravan (once a visit; all here see it): your side {atk} vs its guards {def}, each +1-20; higher takes a quarter of its purse and its {ROB_WARES} costliest wares and it flees, lower costs you 15 health"),
+                template: json!({"verb":"rob"}),
+                args: "",
             });
         }
     }
@@ -1530,6 +1539,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             raid(world, content, cid, &want, log)?;
             start(world, cid, action, "raiding".into(), 1, why, Bag::new());
         }
+        Action::Rob => {
+            rob(world, content, cid, log)?;
+            start(world, cid, action, "robbing the caravan".into(), 1, why, Bag::new());
+        }
         Action::Steal { from, items } => {
             pilfer(world, content, cid, &from, &items, log)?;
             // Onlookers see only this.
@@ -2088,6 +2101,62 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
     Ok(())
 }
 
+/// How many of the caravan's costliest wares a robber carries off.
+const ROB_WARES: u32 = 6;
+
+/// Both sides of robbing the caravan here, before the dice: me and my
+/// minions here against its guards. None if it is not here or already tried.
+pub fn rob_sides(world: &World, content: &Content, me: &Character) -> Option<(i32, i32)> {
+    let guards = content.caravan.guards;
+    if guards == 0 || world.caravan.robbed || !caravan_here(world, content, &me.place) {
+        return None;
+    }
+    let mine: i32 = world.creatures.iter()
+        .filter(|m| m.place == me.place && m.busy_until <= world.tick && m.faction.as_deref() == Some(&me.faction))
+        .map(|m| world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength))
+        .sum();
+    Some((strength(me, content) + mine, guards))
+}
+
+// Rule: one try a visit; a won robbery strips the caravan so no one trades with it after.
+fn rob(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result<(), String> {
+    let tick = world.tick;
+    let me = world.characters[cid].clone();
+    let (atk, def) = rob_sides(world, content, &me).ok_or("there is no caravan here to rob, or its guards are already on watch")?;
+    let mut rng = rand::thread_rng();
+    let (atk, def) = (atk + rng.gen_range(1..=20), def + rng.gen_range(1..=20));
+    world.caravan.robbed = true;
+    let here = me.place.clone();
+    let witnesses: Vec<String> = present(world, cid).iter().map(|o| o.id.clone()).collect();
+    for w in &witnesses {
+        world.characters.get_mut(w).unwrap().mind.relations.entry(cid.to_string()).or_default().trust -= 2;
+    }
+    if atk > def {
+        let mut wares: Vec<(String, u32)> = world.caravan.stock.iter().map(|(k, n)| (k.clone(), *n)).collect();
+        wares.sort_by_key(|(k, _)| std::cmp::Reverse(content.items[k].value));
+        let mut got = Bag::new();
+        let mut left = ROB_WARES;
+        for (k, n) in wares {
+            let take = n.min(left);
+            if take > 0 {
+                bag_add(&mut got, &k, take);
+                left -= take;
+            }
+        }
+        bag_add(&mut got, COINS, world.caravan.purse / 4);
+        let robber = world.characters.get_mut(cid).unwrap();
+        char_give(robber, &got);
+        robber.reputation -= 2;
+        world.caravan.purse = 0;
+        world.caravan.stock.clear();
+        log.push_data(tick, "raid", Some(&here), &[cid], format!("{} falls on the caravan's guards, carries off {}, and the caravan flees {} with the rest.", me.name, bag_text_coins(content, &got), world.place_name(&here)), json!({"success": true, "attack": atk, "defense": def}));
+    } else {
+        log.push_data(tick, "raid", Some(&here), &[cid], format!("{} tries to rob the caravan but its guards drive them off.", me.name), json!({"success": false, "attack": atk, "defense": def}));
+        hurt(world, content, cid, 15.0, "the caravan's guards", log);
+    }
+    Ok(())
+}
+
 /// Whether the caravan is at this place now.
 pub fn caravan_here(world: &World, content: &Content, place: &str) -> bool {
     let d = &content.caravan;
@@ -2591,6 +2660,24 @@ mod tests {
         assert_eq!(w.stock_capacity("ashford", &c), room + 200);
     }
 
+    // Rule: the caravan can be robbed once a visit; a won robbery strips it bare.
+    #[test]
+    fn caravan_robbed_once_a_visit() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let d = c.caravan.clone();
+        w.tick = d.next(w.tick);
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.place = d.place.clone();
+        edda.skills.insert("combat".into(), 1e6);
+        w.caravan = Caravan { arrived: w.tick, purse: 400, stock: d.sells.clone(), bought: Bag::new(), robbed: false };
+        let coins = w.characters["edda"].coins;
+        begin(&mut w, &c, "edda", Action::Rob, "", &mut log).unwrap();
+        assert!(w.caravan.stock.is_empty() && w.caravan.purse == 0 && w.characters["edda"].coins == coins + 100);
+        w.characters.get_mut("edda").unwrap().activity = None;
+        assert!(begin(&mut w, &c, "edda", Action::Rob, "", &mut log).is_err());
+    }
+
     // Rule: the caravan pays less for each one it buys, never beyond its
     // purse, sells only what it brought, and only while it is here.
     #[test]
@@ -2602,7 +2689,7 @@ mod tests {
         let edda = w.characters.get_mut("edda").unwrap();
         edda.place = d.place.clone();
         edda.inventory.insert("bread".into(), 500);
-        w.caravan = Caravan { arrived: w.tick, purse: 40, stock: d.sells.clone(), bought: Bag::new() };
+        w.caravan = Caravan { arrived: w.tick, purse: 40, stock: d.sells.clone(), bought: Bag::new(), robbed: false };
         let fresh = caravan_pays(&w, &c, "bread");
         begin(&mut w, &c, "edda", Action::Sell { items: [("bread".to_string(), 500)].into() }, "", &mut log).unwrap();
         assert!(w.caravan.bought["bread"] < 500 && w.caravan.purse < fresh && w.characters["edda"].coins + w.caravan.purse == 48);

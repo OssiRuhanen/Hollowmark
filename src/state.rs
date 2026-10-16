@@ -73,6 +73,9 @@ pub struct Caravan {
     pub stock: Bag,
     /// What it has bought this visit; its prices fall with it.
     pub bought: Bag,
+    /// Someone tried to rob it this visit; its guards are on their watch.
+    #[serde(default)]
+    pub robbed: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

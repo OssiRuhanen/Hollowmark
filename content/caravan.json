@@ -6,5 +6,6 @@
   "stays_hours": 36,
   "purse": 400,
   "depth": 15,
+  "guards": 40,
   "sells": { "iron_ingot": 12, "tools": 4, "axe": 2, "pickaxe": 2, "sword": 2, "leather_armor": 2 }
 }
