@@ -24,6 +24,14 @@ const factionColor = {};
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const clock = (t) => `Day ${Math.floor(t / 24) + 1} ${String(t % 24).padStart(2, "0")}:00`;
+// The viewer's own calendar (the engine counts days): a year of four 30-day seasons from Day 1, spring.
+const YEAR_DAYS = 120;
+const SEASONS = [["Spring", "🌱"], ["Summer", "☀️"], ["Autumn", "🍂"], ["Winter", "❄️"]];
+const calendar = (t) => {
+  const d = Math.floor(t / 24);
+  const [name, icon] = SEASONS[Math.floor((d % YEAR_DAYS) / 30)];
+  return `Year ${Math.floor(d / YEAR_DAYS) + 1} · ${icon} ${name}, day ${(d % 30) + 1}`;
+};
 const level = (xp) => Math.floor(Math.sqrt(Math.max(0, xp)));
 const bag = (b) => Object.entries(b || {}).map(([k, v]) => `${v} ${k.replace(/_/g, " ")}`).join(", ") || "nothing";
 
@@ -77,7 +85,7 @@ loop();
 function render() {
   if (!state) return;
   $("#world-name").textContent = state.name;
-  $("#clock").textContent = clock(state.tick);
+  $("#clock").textContent = `${calendar(state.tick)} · ${clock(state.tick)}`;
   const active = document.querySelector(".tab.active").id;
   if (active === "tab-map") { drawMap(); drawFeed(); }
   if (active === "tab-people") drawPeople();
