@@ -277,6 +277,10 @@ pub struct WildDef {
     /// settlements it reaches. Other creatures keep to their country.
     #[serde(default)]
     pub roams: bool,
+    /// Breaking in, it carries off the most valuable goods, not only food,
+    /// and keeps them until someone kills it.
+    #[serde(default)]
+    pub plunders: bool,
     /// Place kinds it lives in.
     pub haunts: Vec<String>,
     /// What the one who kills it takes (coins too).

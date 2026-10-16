@@ -773,7 +773,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         if let Some(d) = content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
             let (verb, what) = if d.aggressive { ("fight", "dangerous") } else { ("hunt", "game") };
             out.push(Choice {
-                label: format!("{verb} the {} #{}{more} ({what}; {company}: {}; it drops {})", d.name, m.id, crate::creatures::odds(ours, d.strength), content.bag_text(&d.loot)),
+                label: format!("{verb} the {} #{}{more} ({what}; {company}: {}; it drops {})", d.name, m.id, crate::creatures::odds(ours, d.strength), content.bag_text(&crate::creatures::drops(content, m))),
                 template: json!({"verb":"attack","target":format!("creature:{}", m.id)}),
                 args: "",
             });

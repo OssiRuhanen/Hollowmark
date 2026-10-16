@@ -63,6 +63,15 @@ fn maul(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str, log
     dmg > 0.0
 }
 
+/// What its killer takes: its own loot and whatever it plundered.
+pub fn drops(content: &Content, m: &Creature) -> Bag {
+    let mut loot = content.wild[&m.kind].loot.clone();
+    for (k, v) in &m.carrying {
+        bag_add(&mut loot, k, *v);
+    }
+    loot
+}
+
 /// `cid` and their band fight wild creature `mid`, hunting it or set upon by it.
 pub fn fight_wild(world: &mut World, content: &Content, mid: u64, cid: &str, ambush: bool, log: &mut Log) {
     let mut rng = rand::thread_rng();
@@ -82,8 +91,9 @@ pub fn fight_wild(world: &mut World, content: &Content, mid: u64, cid: &str, amb
     let actors: Vec<&str> = band.iter().map(|b| b.as_str()).collect();
     let text = if ours >= theirs {
         world.creatures.retain(|x| x.id != mid);
-        actions::char_give(world.characters.get_mut(cid).unwrap(), &def.loot);
-        let loot = content.bag_text(&def.loot);
+        let loot = drops(content, &m);
+        actions::char_give(world.characters.get_mut(cid).unwrap(), &loot);
+        let loot = content.bag_text(&loot);
         if ambush {
             format!("A {} falls on {me}{with} at {here} and dies for it. {me} takes {loot}.", def.name)
         } else {
@@ -130,7 +140,7 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
         // a wight's coins lay unclaimed at the Crossroads (w1, day 95).
         let mut loot = Bag::new();
         for x in &pack {
-            for (k, v) in &content.wild[&x.kind].loot {
+            for (k, v) in content.wild[&x.kind].loot.iter().chain(&x.carrying) {
                 bag_add(&mut loot, k, *v);
             }
         }
@@ -145,9 +155,24 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
         format!("Raiders ({names}) fall on {} and are slain, leaving {} for the settlement's stores.", world.place_name(place), actions::bag_text_coins(content, &loot))
     } else {
         let f = &world.factions[fid];
-        let food: Bag = f.stockpile.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.kind.contains("food"))).map(|(k, v)| (k.clone(), *v)).collect();
+        let plunder = pack.iter().any(|x| content.wild[&x.kind].plunders);
+        let mut want: Vec<(&String, &u32)> = f.stockpile.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| plunder || d.kind.contains("food"))).collect();
+        want.sort_by_key(|(k, _)| std::cmp::Reverse(content.items[*k].value));
+        let want: Bag = want.into_iter().take(3).map(|(k, v)| (k.clone(), *v)).collect();
         // Beasts take only food; with none in store they leave empty-mouthed.
-        let lost = actions::steal(world, fid, &food, (4 * pack.len() as u32).min(food.values().sum()));
+        // A warband takes the three costliest goods and some coin, and carries them.
+        let mut lost = actions::steal(world, fid, &want, (if plunder { 6 } else { 4 } * pack.len() as u32).min(want.values().sum()));
+        if plunder {
+            let f = world.factions.get_mut(fid).unwrap();
+            let coins = f.treasury.min(10 * pack.len() as u32);
+            f.treasury -= coins;
+            bag_add(&mut lost, COINS, coins);
+            let first = pack[0].id;
+            let m = world.creatures.iter_mut().find(|x| x.id == first).unwrap();
+            for (k, v) in &lost {
+                bag_add(&mut m.carrying, k, *v);
+            }
+        }
         if let Some(v) = defenders.choose(&mut rng) {
             maul(world, content, v, 15.0, "raiders", log);
         }
@@ -155,7 +180,7 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
         if let Some(first) = pack.first() {
             wander(world, content, first.id, &mut rng);
         }
-        let took = if lost.is_empty() { "find no food to take".to_string() } else { format!("carry off {}", content.bag_text(&lost)) };
+        let took = if lost.is_empty() { "find no food to take".to_string() } else { format!("carry off {}", actions::bag_text_coins(content, &lost)) };
         format!("Raiders ({names}) break into {} and {took}.", world.place_name(place))
     };
     log.push_data(tick, "combat", Some(place), &actors, format!("{text} ({fname})"), serde_json::json!({"news_for": fid}));
