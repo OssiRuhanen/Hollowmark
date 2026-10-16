@@ -84,7 +84,13 @@ while [ ! -e "$world/STOP" ]; do
   [ -e "$world/STOP" ] && break
 
   echo "[$(date +%H:%M)] session $((n + 1))"
-  ./target/release/hollowmark run "$world" --ticks "$ticks" --tier priority --publish || { echo "session failed; stopping"; exit 1; }
+  # A failed session (the model service rate-limited or down, or a crash) is waited out, never the end:
+  # the next round Logos looks at what happened, so a crash gets fixed, and play goes on.
+  if ! ./target/release/hollowmark run "$world" --ticks "$ticks" --tier priority --publish; then
+    echo "[$(date +%H:%M)] session failed; trying again in 15 min"
+    sleep 900
+    continue
+  fi
   # The chronicler (a slow model) writes the player groups' chapters beside the next round; it never holds play up.
   ( ./target/release/hollowmark chronicle "$world" --publish >> "$world/chronicle.log" 2>&1 & )
 done
