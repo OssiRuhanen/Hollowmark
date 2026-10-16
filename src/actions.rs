@@ -880,6 +880,8 @@ pub fn find_char(world: &World, s: &str) -> String {
         .iter()
         .find(|(id, c)| **id == n || norm(&c.name) == n || c.name.split_whitespace().any(|w| norm(w) == n))
         .map(|(id, _)| id.clone())
+        // Beasts sent as "deer #2766" or "2766": 40 hunts failed so in session 46.
+        .or_else(|| Some(format!("creature:{}", s.rsplit('#').next()?.trim().parse::<u64>().ok()?)))
         .unwrap_or(n)
 }
 
@@ -2031,6 +2033,8 @@ mod tests {
         assert_eq!(find_place(&w, "the crossroads"), "crossroads");
         assert_eq!(find_char(&w, "Mordekai"), "mordekai");
         assert_eq!(find_char(&w, "Sister Ysolde"), "ysolde");
+        assert_eq!(find_char(&w, "deer #2766"), "creature:2766");
+        assert_eq!(find_char(&w, "2766"), "creature:2766");
         assert_eq!(find_item(&c, "iron ore"), "iron_ore");
         assert_eq!(find_item(&c, "planks"), "plank");
         assert_eq!(find_item(&c, "coins"), COINS);
