@@ -57,6 +57,11 @@
                    "description": "A dwarf-cut mine mouth the autumn rains laid bare between the fields and the quarry; deep halls of good stone and black iron, and the reek of something that sleeps in them.",
                    "resources": [ { "item": "stone", "stock": 60, "max": 60, "regen_per_day": 5, "hours_per_unit": 0.75, "skill": "mining", "source": "dwarf-cut halls" },
                                   { "item": "iron_ore", "stock": 25, "max": 30, "regen_per_day": 3, "hours_per_unit": 1.5, "skill": "mining", "source": "black iron lode" } ] },
+    "blackthorn":{ "name": "The Blackthorn", "x": 8, "y": -2, "kind": "deepwood", "plots": 2,
+                   "description": "An old black-oak wood between the Crossroads and Vel, walled in thorn for a lifetime until a lightning fire burned a way in; thick timber, woundwort in the ash, and webs strung between the trunks.",
+                   "resources": [ { "item": "wood", "stock": 90, "max": 100, "regen_per_day": 12, "hours_per_unit": 0.5, "skill": "woodcutting", "source": "black oaks" },
+                                  { "item": "herbs", "stock": 12, "max": 15, "regen_per_day": 4, "hours_per_unit": 1, "skill": "herbalism", "source": "woundwort in the burn" },
+                                  { "item": "raw_meat", "stock": 8, "max": 10, "regen_per_day": 2, "hours_per_unit": 1.5, "skill": "hunting", "source": "boar in the thorn" } ] },
     "deepstair": { "name": "The Deep Stair", "x": 5, "y": -10, "kind": "mine", "plots": 1, "hidden": true,
                    "description": "Below the Delving's emptied floor a dwarf stair winds south under the hills to the sea cliffs at Gullcliff; damp halls of loose stone, salt wind in the dark, and claw marks on the walls.",
                    "resources": [ { "item": "stone", "stock": 30, "max": 40, "regen_per_day": 3, "hours_per_unit": 0.75, "skill": "mining", "source": "fallen dwarf vaults" },
@@ -82,6 +87,7 @@
     ["quarry", "necropolis"], ["mirelake", "barrow"], ["barrow", "necropolis"],
     ["saltmere", "tidewood"], ["saltmere", "saltgrass"], ["saltmere", "gullcliff"], ["tidewood", "saltgrass"],
     ["fields", "delving"], ["quarry", "delving"], ["delving", "deepstair"], ["deepstair", "gullcliff"],
+    ["crossroads", "blackthorn"], ["necropolis", "blackthorn"],
     ["quarry", "rustwater"], ["rustwater", "greymoor"], ["greymoor", "cairnridge"], ["cairnridge", "smugglers"], ["smugglers", "gullcliff"]
   ],
   "factions": {
