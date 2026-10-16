@@ -322,7 +322,7 @@ impl Content {
     /// Catch typos in content once at load time.
     fn check(&self) -> anyhow::Result<()> {
         let item = |id: &str, ctx: &str| {
-            if self.items.contains_key(id) {
+            if self.items.contains_key(id) || id == crate::state::COINS {
                 Ok(())
             } else {
                 Err(anyhow::anyhow!("{ctx}: unknown item '{id}'"))

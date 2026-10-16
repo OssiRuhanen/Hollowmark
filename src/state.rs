@@ -373,6 +373,9 @@ pub struct Creature {
     /// Travelling until this tick (to `heading`).
     pub busy_until: u64,
     pub heading: Option<String>,
+    /// Who raised or hired it: they command it even without leading the faction.
+    #[serde(default)]
+    pub owner: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -537,6 +540,7 @@ impl World {
                 health: 30.0,
                 busy_until: 0,
                 heading: None,
+                owner: None,
             })
             .collect();
         World {

@@ -250,7 +250,7 @@ pub fn daily(world: &mut World, content: &Content, _log: &mut Log) {
         if let Some(k) = kinds.choose(&mut rng) {
             for _ in 0..if content.wild[*k].roams { 3 } else { 1 } {
                 let id = world.new_id();
-                world.creatures.push(Creature { id, kind: (*k).clone(), faction: None, place: pid.clone(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None });
+                world.creatures.push(Creature { id, kind: (*k).clone(), faction: None, place: pid.clone(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None });
             }
         }
     }
@@ -396,7 +396,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                                 m.order = Order::Idle;
                             }
                         } else {
-                            log.push_data(tick, "raid", Some(&place), &[], format!("A raiding {} is beaten back at {} and crumbles to dust.", m.kind, fname), serde_json::json!({"news_for": m.faction}));
+                            log.push_data(tick, "raid", Some(&place), &[], format!("A raiding {} is beaten back at {} and falls.", m.kind, fname), serde_json::json!({"news_for": m.faction}));
                             world.creatures.remove(idx);
                             continue;
                         }

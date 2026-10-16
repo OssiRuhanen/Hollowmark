@@ -392,6 +392,10 @@ fn missing_text(world: &World, content: &Content, c: &Character, missing: &Bag) 
 /// the faction stockpile when at home.
 pub fn usable_bag(world: &World, c: &Character) -> Bag {
     let mut bag = c.inventory.clone();
+    // A recipe may cost coins (hiring a sellsword); they come from the purse.
+    if c.coins > 0 {
+        bag_add(&mut bag, COINS, c.coins);
+    }
     if let Some(f) = world.factions.get(&c.faction) {
         if f.home == c.place {
             for (k, v) in &f.stockpile {
@@ -453,6 +457,10 @@ fn consume(world: &mut World, cid: &str, cost: &Bag) -> bool {
     let at_home = world.factions.get(&faction).is_some_and(|f| f.home == c.place);
     for (k, v) in cost {
         let c = world.characters.get_mut(cid).unwrap();
+        if k == COINS {
+            c.coins -= v;
+            continue;
+        }
         let own = c.inventory.get(k).copied().unwrap_or(0).min(*v);
         bag_take(&mut c.inventory, k, own);
         let rest = v - own;
@@ -541,7 +549,7 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
         return Some(format!("{rid} needs {} level {}", r.skill, r.min_skill));
     }
     if r.creature.is_some() && world.minion_room(&c.faction, content) == 0 {
-        return Some("no room for more minions; build another ossuary".into());
+        return Some("no room for more minions; an ossuary houses 3 a level, an inn 1 a level".into());
     }
     None
 }
@@ -551,7 +559,12 @@ fn in_enemy_home(world: &World, c: &Character) -> bool {
 }
 
 pub fn can_command(world: &World, c: &Character) -> bool {
-    (c.leader || skill_level(c, "necromancy") >= 1) && world.minion_count(&c.faction) > 0
+    world.creatures.iter().any(|m| commands(c, m))
+}
+
+/// A leader or necromancer commands the faction's minions; anyone, those they hired.
+fn commands(c: &Character, m: &Creature) -> bool {
+    m.faction.as_deref() == Some(&c.faction) && (c.leader || skill_level(c, "necromancy") >= 1 || m.owner.as_deref() == Some(&c.id))
 }
 
 /// The options shown to a character this turn. Only things that can succeed
@@ -613,6 +626,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         }
         let meets_need = r.outputs.keys().filter_map(|k| content.items.get(k)).any(|d| (c.hunger >= 50.0 && d.kind == "food") || (c.thirst >= 50.0 && d.thirst > 0));
         let relevant = bag_has(&c.inventory, &r.inputs)
+            || r.creature.is_some()
             || top.contains(&&r.skill)
             || meets_need
             || r.outputs.keys().any(|k| aims.contains(k.as_str()) || aims.contains(&content.item_name(k).to_lowercase()));
@@ -621,7 +635,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             continue;
         }
         let out_text = match &r.creature {
-            Some(k) => format!("a {k}"),
+            Some(k) => format!("a {k} (strength {}; you command it)", world.creature_kinds.get(k).map_or(3, |d| d.strength)),
             None => content.bag_text(&r.outputs),
         };
         let hours = (10.0 * r.hours as f32 / r.station.as_ref().map_or(1, |st| world.station_level(&c.place, st, content)) as f32).round() / 10.0;
@@ -1099,7 +1113,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if r.creature.is_some() {
                 let room = world.minion_room(&c.faction, content);
                 if room < times {
-                    return Err(format!("only room for {room} more minions; build another ossuary"));
+                    return Err(format!("only room for {room} more minions; an ossuary houses 3 a level, an inn 1 a level"));
                 }
             }
             if !consume(world, cid, &need) {
@@ -1535,7 +1549,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let mut ids: Vec<(bool, u64)> = world
                 .creatures
                 .iter()
-                .filter(|m| m.faction.as_deref() == Some(&c.faction))
+                .filter(|m| commands(&c, m))
                 .map(|m| (m.order != Order::Idle, m.id))
                 .collect();
             ids.sort();
@@ -1871,7 +1885,7 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
     for (k, n) in &ev.beasts {
         for _ in 0..*n {
             let id = world.new_id();
-            world.creatures.push(Creature { id, kind: k.clone(), faction: None, place: place.clone().unwrap(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None });
+            world.creatures.push(Creature { id, kind: k.clone(), faction: None, place: place.clone().unwrap(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None });
         }
     }
     if let Some(r) = &ev.resource {
@@ -2219,9 +2233,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             // Work begun before `spent` was kept falls back to the recipe.
             let spent = if act.spent.is_empty() { content.recipes.get(recipe).map(|r| r.inputs.iter().map(|(k, v)| (k.clone(), v * times)).collect()).unwrap_or_default() } else { act.spent.clone() };
             let c = world.characters.get_mut(cid).unwrap();
-            for (k, v) in &spent {
-                bag_add(&mut c.inventory, k, v / times * (times - done));
-            }
+            char_give(c, &spent.iter().map(|(k, v)| (k.clone(), v / times * (times - done))).collect());
             if let Some(kind) = content.recipes.get(recipe).and_then(|r| r.creature.as_ref()) {
                 let faction = world.characters[cid].faction.clone();
                 for _ in 0..done {
@@ -2236,9 +2248,11 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                         health: 30.0,
                         busy_until: 0,
                         heading: None,
+                        owner: Some(cid.to_string()),
                     });
                 }
-                log.push(tick, "raised", Some(&here), &[cid], format!("{name} raises {done} {kind}(s) from the bones."));
+                let how = if spent.contains_key(COINS) { "hires" } else { "raises" };
+                log.push(tick, "raised", Some(&here), &[cid], format!("{name} {how} {done} {kind}(s); they take orders from {name}."));
             } else if done > 0 {
                 let mut made = Bag::new();
                 for (k, v) in &act.pending {
@@ -2448,7 +2462,7 @@ mod tests {
         let mut log = Log::default();
         for _ in 0..50 {
             let id = w.new_id();
-            w.creatures.push(Creature { id, kind: "wight".into(), faction: None, place: "ashford".into(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None });
+            w.creatures.push(Creature { id, kind: "wight".into(), faction: None, place: "ashford".into(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None });
             w.characters.get_mut("edda").unwrap().health = 12.0;
             crate::creatures::fight_wild(&mut w, &c, id, "edda", true, &mut log);
             assert!(w.characters["edda"].alive);
@@ -2565,5 +2579,22 @@ mod tests {
         let a = normalize(&w, &c, Action::Tend { who: "yourself".into() });
         begin(&mut w, &c, "edda", a, "", &mut log).unwrap();
         assert_eq!((w.characters["edda"].fever, w.characters["edda"].inventory.get("salve")), (None, None));
+    }
+
+    // Rule: a sellsword is paid from the purse (coins are not in the pack)
+    // and obeys whoever hired them, though they lead nobody.
+    #[test]
+    fn hired_sellsword_obeys_its_hirer() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "inn".into(), faction: Some("ashford".into()), built_tick: 0, level: 1 });
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.coins = 100;
+        edda.inventory.insert("bread".into(), 2);
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "hire_sellsword".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
+        complete(&mut w, &c, "edda", &mut log);
+        assert_eq!(w.characters["edda"].coins, 20);
+        assert!(can_command(&w, &w.characters["edda"]) && !can_command(&w, &w.characters["brann"]));
     }
 }
