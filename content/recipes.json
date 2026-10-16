@@ -60,5 +60,9 @@
   "cure_fish":     {"inputs": {"fish": 3, "salt": 1}, "outputs": {"salt_fish": 3}, "hours": 1, "skill": "cooking"},
   "salt_hides":    {"inputs": {"hide": 2, "salt": 1}, "outputs": {"leather": 2}, "hours": 4, "skill": "leatherwork"},
   "forge_star_blade": {"inputs": {"star_iron": 3, "leather": 1}, "outputs": {"star_blade": 1}, "hours": 6, "skill": "smithing", "station": "forge", "min_skill": 6},
+  "spin_linen":    {"inputs": {"flax": 4}, "outputs": {"linen": 1}, "hours": 3, "skill": "weaving"},
+  "weave_linen":   {"inputs": {"flax": 3, "water": 1}, "outputs": {"linen": 2}, "hours": 2, "skill": "weaving", "station": "loom"},
+  "dress_bandages": {"inputs": {"linen": 1, "honey": 1}, "outputs": {"bandage": 3}, "hours": 1, "skill": "herbalism"},
+  "quilt_gambeson": {"inputs": {"linen": 4, "beeswax": 1}, "outputs": {"gambeson": 1}, "hours": 3, "skill": "weaving", "station": "loom", "min_skill": 1},
   "hire_sellsword": {"inputs": {"coins": 80, "bread": 2}, "outputs": {}, "creature": "sellsword", "hours": 1, "skill": "combat", "station": "inn"}
 }
