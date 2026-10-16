@@ -115,7 +115,12 @@ fn not_here(world: &World, id: &str) -> String {
 
 /// Whether a stockpile takes these items. Water by a well need not be stored:
 /// in session 29 it filled Grey Wardens' stockpile and bread no longer fit.
-fn stock_room(world: &World, content: &Content, fid: &str, items: &Bag) -> Result<(), String> {
+/// What one carries is checked first: in session 99 Grist, his 191 stone
+/// already stored, was told "the stockpile is full" 13 times and kept trying.
+fn stock_room(world: &World, content: &Content, cid: &str, fid: &str, items: &Bag) -> Result<(), String> {
+    if !char_has(&world.characters[cid], items) {
+        return Err(lacking(content, &world.characters[cid], items));
+    }
     if let Some(k) = items.keys().find(|k| world.drawn_at_home(fid, k, content)) {
         return Err(format!("{} is drawn fresh here whenever it is needed; it need not be stored", content.item_name(k)));
     }
@@ -419,8 +424,12 @@ fn hand_out(world: &mut World, content: &Content, cid: &str, items: &Bag) -> Res
     if char_take(c, items) {
         return Ok(());
     }
+    Err(lacking(content, c, items))
+}
+
+fn lacking(content: &Content, c: &Character, items: &Bag) -> String {
     let have: Bag = items.keys().map(|k| (k.clone(), if k == COINS { c.coins } else { c.inventory.get(k).copied().unwrap_or(0) })).collect();
-    Err(format!("you don't have {}; you carry {}", bag_text_coins(content, items), bag_text_coins(content, &have)))
+    format!("you don't have {}; you carry {}", bag_text_coins(content, items), bag_text_coins(content, &have))
 }
 
 fn char_take(c: &mut Character, bag: &Bag) -> bool {
@@ -1274,7 +1283,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             if world.factions.contains_key(&to) {
                 let fid = to.clone();
-                stock_room(world, content, &fid, &items)?;
+                stock_room(world, content, cid, &fid, &items)?;
                 hand_out(world, content, cid, &items)?;
                 let f = world.factions.get_mut(&fid).unwrap();
                 for (k, v) in &items {
@@ -1323,7 +1332,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if f.home != here {
                 return Err("you can only deposit at your home settlement".into());
             }
-            stock_room(world, content, &c.faction, &items)?;
+            stock_room(world, content, cid, &c.faction, &items)?;
             hand_out(world, content, cid, &items)?;
             let f = world.factions.get_mut(&c.faction).unwrap();
             for (k, v) in &items {
