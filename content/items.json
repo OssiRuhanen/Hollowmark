@@ -34,5 +34,6 @@
   "stew": {"name": "hunter's stew", "kind": "food", "value": 6, "hunger": 55, "spoils": 0.15},
   "meat_pie": {"name": "meat pie", "kind": "food", "value": 9, "hunger": 50, "spoils": 0.04},
   "broth": {"name": "bone broth", "kind": "food", "value": 3, "hunger": 20, "spoils": 0.1},
-  "maul": {"name": "mason's maul", "kind": "tool", "value": 10, "work": 2.0, "skills": ["building"], "wear": 0.05}
+  "maul": {"name": "mason's maul", "kind": "tool", "value": 10, "work": 2.0, "skills": ["building"], "wear": 0.05},
+  "saw": {"name": "bow saw", "kind": "tool", "value": 12, "work": 2.0, "skills": ["carpentry"], "wear": 0.04}
 }
