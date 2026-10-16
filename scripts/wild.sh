@@ -49,6 +49,10 @@ while [ ! -e "$world/STOP" ]; do
   [ -e "$world/STOP" ] && break
 
   echo "[$(date +%H:%M)] session $((n + 1))"
+  # The world as it was before each session, the last 20 kept: a change that spoils
+  # the state (history cannot rebuild it) can be rolled back by copying one in.
+  mkdir -p "$world/backups" && cp "$world/state.json" "$world/backups/state-$((n + 1)).json"
+  ls -t "$world/backups"/state-*.json | tail -n +21 | xargs -r rm --
   if ./target/release/hollowmark run "$world" --ticks "$ticks" --tier priority >> "$world/run.out" 2> "$world/run.err"; then
     fails=0
   else
