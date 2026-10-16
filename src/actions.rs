@@ -2552,6 +2552,19 @@ mod tests {
         }
     }
 
+    // Rule: a wyrm at a settlement takes from the fattest purse there when it is worth more than any store.
+    #[test]
+    fn wyrm_robs_fattest_purse() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.creatures.clear();
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.place, edda.coins) = ("ashford".into(), 100_000);
+        w.creatures.push(Creature { id: 999, kind: "wyrm".into(), faction: None, place: "ashford".into(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None });
+        crate::creatures::step(&mut w, &c, &mut log);
+        assert_eq!(w.characters["edda"].coins, 100_000 - 100);
+    }
+
     // Rule: an upgrade takes no plot and multiplies what the building gives.
     #[test]
     fn upgrades_take_no_plot() {

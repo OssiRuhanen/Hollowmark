@@ -138,22 +138,30 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
         }
     }
     let mut battered = if battered.is_empty() { String::new() } else { format!("They batter the {} down a level. ", battered.join(" and the ")) };
-    // A wyrm takes a quarter of the store worth most (coins too), at most 100, whatever the walls; its killer gets it back.
+    // A wyrm takes a quarter of the store worth most, or of the fattest purse there if that is worth more,
+    // at most 100, whatever the walls; its killer gets it back. Mira sat on 3349 coins in Ashford (w1, session 95).
     for x in pack.iter().filter(|x| content.wild[&x.kind].hoards) {
-        let f = world.factions.get_mut(fid).unwrap();
         let worth = |k: &str, n: u32| n * if k == COINS { 1 } else { content.items.get(k).map_or(0, |d| d.value) };
+        let f = &world.factions[fid];
         let (k, n) = f.stockpile.iter().map(|(k, v)| (k.clone(), *v)).chain([(COINS.to_string(), f.treasury)]).max_by_key(|(k, v)| worth(k, *v)).unwrap();
-        let n = (n / 4).min(100);
+        let rich = world.characters.values().filter(|c| c.alive && c.place == place && !actions::travelling(c)).max_by_key(|c| c.coins).filter(|c| c.coins > worth(&k, n)).map(|c| c.id.clone());
+        let (k, n) = match &rich {
+            Some(c) => (COINS.to_string(), (world.characters[c].coins / 4).min(100)),
+            None => (k, (n / 4).min(100)),
+        };
         if n == 0 {
             continue;
         }
-        if k == COINS {
-            f.treasury -= n;
+        let from = if let Some(c) = &rich {
+            world.characters.get_mut(c).unwrap().coins -= n;
+            format!(" from {}'s purse", world.char_name(c))
         } else {
-            bag_take(&mut f.stockpile, &k, n);
-        }
+            let f = world.factions.get_mut(fid).unwrap();
+            if k == COINS { f.treasury -= n } else { bag_take(&mut f.stockpile, &k, n); }
+            String::new()
+        };
         bag_add(&mut world.creatures.iter_mut().find(|c| c.id == x.id).unwrap().carrying, &k, n);
-        battered += &format!("The {} swoops over the walls and carries off {}. ", content.wild[&x.kind].name, actions::bag_text_coins(content, &[(k, n)].into()));
+        battered += &format!("The {} swoops over the walls and carries off {}{from}. ", content.wild[&x.kind].name, actions::bag_text_coins(content, &[(k, n)].into()));
     }
     let kin = |x: &Creature| world.creature_kinds.get(&x.kind).map_or(3, |k| k.strength);
     let defenders = band(world, fid, place);
