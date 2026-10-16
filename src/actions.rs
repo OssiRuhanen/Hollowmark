@@ -802,9 +802,11 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "target (character id)",
         });
     }
-    if hostile_home {
+    if let Some((_, atk, def, _, _)) = raid_sides(world, content, c) {
+        // Mordekai raided Ashford seven times at ~25 against ~210 and died of it
+        // (w1, tick 3308): the odds and the wound must be on the option.
         out.push(Choice {
-            label: "raid this settlement's stockpile (fight the defenders present, carry off goods)".into(),
+            label: format!("raid this settlement's stockpile: your side {atk} vs their defense {def}, each +1-20; higher wins goods, lower costs you 15 health"),
             template: json!({"verb":"raid","want":{}}),
             args: "want {item: n} (optional)",
         });
@@ -1886,40 +1888,37 @@ pub fn hurt(world: &mut World, _content: &Content, cid: &str, dmg: f32, by: &str
     }
 }
 
+/// Both sides of a raid on the enemy settlement here, before the dice (1-20 each):
+/// the enemy faction, my attack, its defense, my minions present, its defenders.
+fn raid_sides(world: &World, content: &Content, me: &Character) -> Option<(String, i32, i32, Vec<u64>, Vec<String>)> {
+    let here = &me.place;
+    let fid = world.factions.iter().find(|(fid, f)| &f.home == here && world.is_hostile(fid, &me.faction)).map(|(k, _)| k.clone())?;
+    let kind_str = |m: &Creature| world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength);
+    let mine: Vec<&Creature> = world
+        .creatures
+        .iter()
+        .filter(|m| &m.place == here && m.busy_until <= world.tick && m.faction.as_deref() == Some(&me.faction))
+        .collect();
+    let atk = strength(me, content) + mine.iter().map(|m| kind_str(m)).sum::<i32>();
+    let defenders: Vec<String> = world
+        .characters
+        .values()
+        .filter(|c| c.alive && &c.place == here && c.faction == fid && !travelling(c))
+        .map(|c| c.id.clone())
+        .collect();
+    let guards: i32 = world.creatures.iter().filter(|m| &m.place == here && m.faction.as_deref() == Some(&fid)).map(kind_str).sum();
+    let def = defenders.iter().map(|d| strength(&world.characters[d], content)).sum::<i32>() + guards + world.defense_at(here, content) * 3;
+    Some((fid, atk, def, mine.iter().map(|m| m.id).collect(), defenders))
+}
+
 fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut Log) -> Result<(), String> {
     let tick = world.tick;
     let me = world.characters[cid].clone();
     let here = me.place.clone();
-    let (fid, _) = world
-        .factions
-        .iter()
-        .find(|(fid, f)| f.home == here && world.is_hostile(fid, &me.faction))
-        .map(|(k, f)| (k.clone(), f.clone()))
-        .ok_or("this is not an enemy settlement")?;
+    let (fid, atk, def, my_minions, defenders) = raid_sides(world, content, &me).ok_or("this is not an enemy settlement")?;
     let mut rng = rand::thread_rng();
-    let my_minions: Vec<u64> = world
-        .creatures
-        .iter()
-        .filter(|m| m.place == here && m.busy_until <= tick && m.faction.as_deref() == Some(&me.faction))
-        .map(|m| m.id)
-        .collect();
-    let kind_str = |w: &World, m: &Creature| w.creature_kinds.get(&m.kind).map_or(3, |k| k.strength);
-    let atk: i32 = strength(&me, content)
-        + my_minions.iter().map(|id| kind_str(world, world.creatures.iter().find(|m| m.id == *id).unwrap())).sum::<i32>()
-        + rng.gen_range(1..=20);
-    let defenders: Vec<String> = world
-        .characters
-        .values()
-        .filter(|c| c.alive && c.place == here && c.faction == fid && !travelling(c))
-        .map(|c| c.id.clone())
-        .collect();
-    let guards: i32 = world
-        .creatures
-        .iter()
-        .filter(|m| m.place == here && m.faction.as_deref() == Some(&fid))
-        .map(|m| kind_str(world, m))
-        .sum();
-    let def: i32 = defenders.iter().map(|d| strength(&world.characters[d], content)).sum::<i32>() + guards + world.defense_at(&here, content) * 3 + rng.gen_range(1..=20);
+    let atk = atk + rng.gen_range(1..=20);
+    let def = def + rng.gen_range(1..=20);
     let fname = world.factions[&fid].name.clone();
     if atk > def {
         let carry = 8 + my_minions.len() as u32 * 6;
