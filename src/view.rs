@@ -529,13 +529,19 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     }
     if !c.mind.today.is_empty() {
         let _ = writeln!(s, "\n== EARLIER TODAY ==");
-        // The six latest lines about you and the three latest about others. A cap
-        // on both hid "Cerys catches Edda stealing" from Edda (lab, Day 98).
-        let mut seen = [0, 0];
+        // The three latest lines about others, the six latest of your deeds and
+        // the three latest of your words. A cap on both hid "Cerys catches Edda
+        // stealing" from Edda (lab, Day 98); one talk's quoted lines hid Liora's
+        // own deposit, and she tried it again and again (session 96).
+        let mut seen = [0, 0, 0];
         let mut keep: Vec<&String> = c.mind.today.iter().rev().filter(|line| {
-            let mine = line.contains(&c.name) as usize;
-            seen[mine] += 1;
-            seen[mine] <= [3, 6][mine]
+            let kind = match (line.contains(&c.name), line.contains(": \"") || line.ends_with("talk quietly.")) {
+                (false, _) => 0,
+                (true, false) => 1,
+                (true, true) => 2,
+            };
+            seen[kind] += 1;
+            seen[kind] <= [3, 6, 3][kind]
         }).collect();
         keep.reverse();
         for line in keep {
