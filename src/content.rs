@@ -281,6 +281,10 @@ pub struct WildDef {
     /// and keeps them until someone kills it.
     #[serde(default)]
     pub plunders: bool,
+    /// At a settlement it batters its strongest wall down a level before the
+    /// fight, and beaten back it lumbers off alive to come again.
+    #[serde(default)]
+    pub breaches: bool,
     /// Place kinds it lives in.
     pub haunts: Vec<String>,
     /// What the one who kills it takes (coins too).

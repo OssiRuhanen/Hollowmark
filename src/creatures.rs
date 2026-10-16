@@ -124,6 +124,20 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
     if pack.is_empty() {
         return;
     }
+    // A giant batters the strongest wall down a level first; a level-1 wall falls.
+    let mut battered = Vec::new();
+    for _ in pack.iter().filter(|x| content.wild[&x.kind].breaches) {
+        let p = world.places.get_mut(place).unwrap();
+        let wall = |b: &Building| content.buildings.get(&b.kind).map_or(0, |d| d.defense) * b.level as i32;
+        let Some(i) = (0..p.buildings.len()).filter(|i| wall(&p.buildings[*i]) > 0).max_by_key(|i| wall(&p.buildings[*i])) else { break };
+        battered.push(content.buildings[&p.buildings[i].kind].name.clone());
+        if p.buildings[i].level > 1 {
+            p.buildings[i].level -= 1;
+        } else {
+            p.buildings.remove(i);
+        }
+    }
+    let battered = if battered.is_empty() { String::new() } else { format!("They batter the {} down a level. ", battered.join(" and the ")) };
     let kin = |x: &Creature| world.creature_kinds.get(&x.kind).map_or(3, |k| k.strength);
     let defenders = band(world, fid, place);
     let def = band_strength(world, content, &defenders)
@@ -135,11 +149,19 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
     let fname = world.factions[fid].name.clone();
     let actors: Vec<&str> = defenders.iter().map(|b| b.as_str()).collect();
     let text = if def >= atk {
-        world.creatures.retain(|x| !pack.iter().any(|p| p.id == x.id));
+        let (giants, slain): (Vec<&Creature>, Vec<&Creature>) = pack.iter().partition(|x| content.wild[&x.kind].breaches);
+        world.creatures.retain(|x| !slain.iter().any(|p| p.id == x.id));
+        if let Some(g) = giants.first() {
+            wander(world, content, g.id, &mut rng);
+            let gone = giants.iter().map(|x| content.wild[&x.kind].name.clone()).collect::<Vec<_>>().join(", ");
+            if slain.is_empty() {
+                return log.push_data(tick, "combat", Some(place), &actors, format!("Raiders ({names}) fall on {}. {battered}Beaten back, the {gone} lumbers off to come again. ({fname})", world.place_name(place)), serde_json::json!({"news_for": fid}));
+            }
+        }
         // Into the stockpile: nobody can pick things up from the ground, so
         // a wight's coins lay unclaimed at the Crossroads (w1, day 95).
         let mut loot = Bag::new();
-        for x in &pack {
+        for x in &slain {
             for (k, v) in content.wild[&x.kind].loot.iter().chain(&x.carrying) {
                 bag_add(&mut loot, k, *v);
             }
@@ -183,7 +205,7 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
         let took = if lost.is_empty() { "find no food to take".to_string() } else { format!("carry off {}", actions::bag_text_coins(content, &lost)) };
         format!("Raiders ({names}) break into {} and {took}.", world.place_name(place))
     };
-    log.push_data(tick, "combat", Some(place), &actors, format!("{text} ({fname})"), serde_json::json!({"news_for": fid}));
+    log.push_data(tick, "combat", Some(place), &actors, format!("{text} {battered}({fname})"), serde_json::json!({"news_for": fid}));
 }
 
 /// Wild creatures at a place or on their way there.
@@ -241,8 +263,10 @@ fn wander(world: &mut World, content: &Content, id: u64, rng: &mut impl Rng) {
     } else {
         vec![id]
     };
+    // A giant lumbers: half a day more on every road, so it breaches a few walls a session, not one an hour.
+    let slow = if def.breaches { 12 } else { 0 };
     for x in world.creatures.iter_mut().filter(|x| band.contains(&x.id)) {
-        x.busy_until = tick + hours.max(1);
+        x.busy_until = tick + hours.max(1) + slow;
         x.heading = Some(to.clone());
     }
 }
