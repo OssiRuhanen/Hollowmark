@@ -355,7 +355,21 @@ async function loadReports() {
       const [title, ...rest] = x.text.split("\n");
       return `<h3>${esc(title.replace(/^#\s*/, ""))}</h3><div class="muted">${esc(state?.factions?.[fid]?.name || fid)}, session ${reportNum(x)}</div>${rest.join("\n").split(/\n\s*\n/).filter((p) => p.trim()).map((p) => `<p>${esc(p.trim())}</p>`).join("")}`;
     }).join("") || "<div class='muted'>No chapters yet. They appear after a session in which a player's group took part.</div>";
-    $("#logos").innerHTML = show(r.filter((x) => x.name.startsWith("logos-")).map((x) => ({ name: "", text: x.text }))) ||
+    // A short line per change: what went live (the commit, without its "since" story and
+    // parentheses), or the first sentence of what it did.
+    const logos = r.filter((x) => x.name.startsWith("logos-"));
+    const wake = { Fix: "🔧", Craft: "⚒️", World: "🌍" };
+    $("#logos-changes").innerHTML = logos.map((x) => {
+      const did = x.text.match(/^\*\*Did:\*\*\s*(.*)$/m)?.[1] || "";
+      const live = x.text.match(/^\*\*Live:\*\*\s*(?:[0-9a-f]{7,}\s+)?(?:Logos:\s*)?(.+)$/m)?.[1];
+      if (!live && /^nothing/i.test(did)) return "";
+      let what = (live || did.replace(/^\w+ wake[^.:]*[.:]\s*/, "").split(/\.\s/)[0]).split(/,? since /)[0];
+      const full = what;
+      what = what.replace(/\s*\([^)]*\)/g, "");
+      if (what.length > 90) what = what.slice(0, what.lastIndexOf(" ", 87)).replace(/[,;:]$/, "") + "…";
+      return what ? `<li title="${esc(full)}"><span class="muted">${reportNum(x)}</span> ${wake[did.match(/^(\w+) wake/)?.[1]] || "⚙️"} ${esc(what)}</li>` : "";
+    }).filter(Boolean).slice(0, 15).join("") || "<li class='muted'>No changes yet.</li>";
+    $("#logos").innerHTML = show(logos.map((x) => ({ name: "", text: x.text }))) ||
       "<div class='muted'>Logos has not looked at the valley yet. It wakes when a session ends.</div>";
   } catch { $("#reports").textContent = $("#logos").textContent = "Could not load reports."; }
 }

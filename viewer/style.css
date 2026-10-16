@@ -75,6 +75,10 @@ main { padding: 16px 18px; }
 #graveyard { margin-top: 18px; }
 #graveyard summary { cursor: pointer; opacity: .75; padding: 6px 0; }
 #graveyard .card { opacity: .7; }
+ul.changes { list-style: none; padding-left: 0; }
+.changes li { padding: 3px 0; line-height: 1.4; }
+.changes .muted { display: inline-block; min-width: 2.2em; font-variant-numeric: tabular-nums; }
+#logos-full summary { cursor: pointer; opacity: .75; padding: 10px 0 6px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; cursor: pointer; border-top: 3px solid var(--muted); }
 .card:hover { background: var(--panel2); }
 .card h4 { margin: 0; font-family: var(--serif); font-size: 17px; }
