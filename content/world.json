@@ -62,6 +62,10 @@
                    "resources": [ { "item": "wood", "stock": 90, "max": 100, "regen_per_day": 12, "hours_per_unit": 0.5, "skill": "woodcutting", "source": "black oaks" },
                                   { "item": "herbs", "stock": 12, "max": 15, "regen_per_day": 4, "hours_per_unit": 1, "skill": "herbalism", "source": "woundwort in the burn" },
                                   { "item": "raw_meat", "stock": 8, "max": 10, "regen_per_day": 2, "hours_per_unit": 1.5, "skill": "hunting", "source": "boar in the thorn" } ] },
+    "eastroad":  { "name": "The East Road Verge", "x": 7.5, "y": 2, "kind": "crossroads", "plots": 5,
+                   "description": "Where the east road leaves the Crossroads for Vel, a broad verge of trampled grass by an old paved ford; no lord has ever held it, and the first house to build here holds it.",
+                   "resources": [ { "item": "water", "stock": 20, "max": 20, "regen_per_day": 15, "hours_per_unit": 0.25, "skill": "foraging", "source": "wayside spring" },
+                                  { "item": "stone", "stock": 30, "max": 40, "regen_per_day": 3, "hours_per_unit": 0.75, "skill": "mining", "source": "broken paving of the old road" } ] },
     "deepstair": { "name": "The Deep Stair", "x": 5, "y": -10, "kind": "mine", "plots": 1, "hidden": true,
                    "description": "Below the Delving's emptied floor a dwarf stair winds south under the hills to the sea cliffs at Gullcliff; damp halls of loose stone, salt wind in the dark, and claw marks on the walls.",
                    "resources": [ { "item": "stone", "stock": 30, "max": 40, "regen_per_day": 3, "hours_per_unit": 0.75, "skill": "mining", "source": "fallen dwarf vaults" },
@@ -87,7 +91,7 @@
     ["quarry", "necropolis"], ["mirelake", "barrow"], ["barrow", "necropolis"],
     ["saltmere", "tidewood"], ["saltmere", "saltgrass"], ["saltmere", "gullcliff"], ["tidewood", "saltgrass"],
     ["fields", "delving"], ["quarry", "delving"], ["delving", "deepstair"], ["deepstair", "gullcliff"],
-    ["crossroads", "blackthorn"], ["necropolis", "blackthorn"],
+    ["crossroads", "blackthorn"], ["necropolis", "blackthorn"], ["crossroads", "eastroad"], ["eastroad", "necropolis"],
     ["quarry", "rustwater"], ["rustwater", "greymoor"], ["greymoor", "cairnridge"], ["cairnridge", "smugglers"], ["smugglers", "gullcliff"]
   ],
   "factions": {
