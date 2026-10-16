@@ -119,6 +119,7 @@ impl<'a> Sim<'a> {
         }
         self.contracts();
         self.caravan();
+        self.tills();
 
         if hour_of(tick) == SLEEP_HOUR {
             self.nightfall(first_event);
@@ -309,6 +310,16 @@ impl<'a> Sim<'a> {
         } else if d.since(tick) == d.stays_hours {
             let bought = self.content.bag_text(&self.world.caravan.bought);
             self.log.push(tick, "caravan", Some(&d.place), &[], format!("The caravan leaves {at}, carrying off {bought}."));
+        }
+    }
+
+    /// An owner standing at their stall takes up what buyers paid.
+    fn tills(&mut self) {
+        let w = &mut self.world;
+        for (owner, st) in w.stalls.iter_mut().filter(|(_, st)| st.till > 0) {
+            if let Some(c) = w.characters.get_mut(owner).filter(|c| c.alive && c.place == st.place && !actions::travelling(c)) {
+                c.coins += std::mem::take(&mut st.till);
+            }
         }
     }
 

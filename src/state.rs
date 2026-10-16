@@ -47,6 +47,21 @@ pub struct World {
     /// The caravan's goods and purse for its current or last visit.
     #[serde(default)]
     pub caravan: Caravan,
+    /// Each person's one stall, by owner id.
+    #[serde(default)]
+    pub stalls: BTreeMap<String, Stall>,
+}
+
+/// Goods left at a place for anyone to buy at the owner's prices.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Stall {
+    pub place: String,
+    pub name: String,
+    pub goods: Bag,
+    /// Coins asked for one of each item.
+    pub prices: Bag,
+    /// What buyers paid; the owner takes it up when standing here.
+    pub till: u32,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -530,6 +545,7 @@ impl World {
             verdicts: BTreeMap::new(),
             mailbox_seen: 0,
             caravan: Caravan::default(),
+            stalls: BTreeMap::new(),
         }
     }
 

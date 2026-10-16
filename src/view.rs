@@ -63,6 +63,11 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             }
         }
     }
+    for (_, st) in world.stalls.iter().filter(|(o, _)| **o != c.id) {
+        let (Some(n), Some((dist, _))) = (st.goods.get(item), world.route(&c.place, &st.place)) else { continue };
+        let at = if dist == 0 { "here".to_string() } else { format!("{dist}h away") };
+        out.push(format!("buy at {} at {} ({at}, {}c, {n} left)", st.name, world.place_name(&st.place), st.prices[item]));
+    }
     for o in actions::present(world, &c.id) {
         if let Some(n) = o.inventory.get(item) {
             out.push(format!("trade with {} (here, carries {n})", o.name));
@@ -165,7 +170,7 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     r.outputs.keys().find_map(|k| f.stockpile.get(k).filter(|n| **n >= 50).map(|n| (k, *n, &f.name)))
                 });
                 if let Some((item, n, fname)) = glut {
-                    let _ = writeln!(out, "{line}; {fname} stockpile already holds {n} {} - more is waste: sell the surplus to the caravan or to other folk, or turn to other work", content.item_name(item));
+                    let _ = writeln!(out, "{line}; {fname} stockpile already holds {n} {} - more is waste: sell the surplus on your stall, to the caravan or to other folk, or turn to other work", content.item_name(item));
                     continue;
                 }
                 let _ = writeln!(out, "{line}");
@@ -205,6 +210,10 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
     let _ = writeln!(s, "Skills: {}.", if skills.is_empty() { "none yet".into() } else { skills.join(", ") });
     if c.reputation != 0 {
         let _ = writeln!(s, "Reputation: {}.", c.reputation);
+    }
+    if let Some(st) = world.stalls.get(&c.id).filter(|st| st.till > 0 || !st.goods.is_empty()) {
+        let till = if st.till > 0 { format!("; {} coins in its till wait for you there", st.till) } else { String::new() };
+        let _ = writeln!(s, "Your stall \"{}\" at {}: {}{till}.", st.name, world.place_name(&st.place), actions::stall_wares(content, st));
     }
     s
 }
@@ -294,12 +303,9 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
     }
     if let Some(f) = world.factions.get(&c.faction) {
         if f.governance != "despot" {
-            let _ = writeln!(
-                s,
-                "Your council meets at {} at {} if a motion waits. Building and upgrading need nobody's leave.",
-                actions::next_council(world),
-                world.place_name(&f.home)
-            );
+            // The propose option names the meeting; say it here only when a motion waits.
+            let council = if f.proposals.is_empty() { String::new() } else { format!("Your council votes at {} at {}. ", actions::next_council(world), world.place_name(&f.home)) };
+            let _ = writeln!(s, "{council}Building and upgrading need nobody's leave.");
             for p in &f.proposals {
                 let _ = writeln!(s, "  Motion #{} by {}: {} - \"{}\"", p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why);
             }
@@ -338,7 +344,8 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
     };
     let stock = if stay.is_some() { &world.caravan.stock } else { &d.sells };
     let wares: Vec<String> = stock.keys().map(|k| format!("{} {}c", content.item_name(k), actions::caravan_asks(content, k))).collect();
-    format!("{when}: sells {}; buys anything of worth, less for each it has bought{pays}.\n", wares.join(", "))
+    let sells = if wares.is_empty() { String::new() } else { format!("sells {}; ", wares.join(", ")) };
+    format!("{when}: {sells}buys anything of worth{pays}.\n")
 }
 
 pub fn secret_line(c: &Character) -> String {

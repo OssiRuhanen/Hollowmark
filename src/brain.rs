@@ -149,9 +149,10 @@ impl Brain for Scripted {
         let mut rng = rand::thread_rng();
         let pick = |verb: &str| choices.iter().position(|c| c.template["verb"] == verb);
         let order = ["work", "build", "craft", "gather"];
-        let choice = order
-            .iter()
-            .filter_map(|v| pick(v))
+        // Now and then someone keeps a stall or buys at one, so runs exercise them.
+        let stall = pick("stall").filter(|_| rng.gen_bool(0.05));
+        let buy = choices.iter().position(|c| c.template["verb"] == "buy" && c.template["from"].is_string()).filter(|_| rng.gen_bool(0.2));
+        let choice = stall.into_iter().chain(buy).chain(order.iter().filter_map(|v| pick(v)))
             .next()
             .filter(|_| rng.gen_bool(0.8))
             .unwrap_or_else(|| {
@@ -161,6 +162,9 @@ impl Brain for Scripted {
         let args = match choices[choice].template["verb"].as_str() {
             Some("craft") => json!({"times": 1}),
             Some("gather") => json!({"hours": 3}),
+            Some("stall") => c.inventory.keys().next().map_or(json!({}), |k| json!({"put": {k: 1}, "prices": {k: 2}})),
+            Some("buy") => w.stalls.iter().find(|(o, st)| **o != c.id && st.place == c.place && !st.goods.is_empty())
+                .map_or(json!({}), |(o, st)| json!({"from": o, "items": {st.goods.keys().next().unwrap(): 1}})),
             Some("move") => {
                 let to: Vec<&String> = w.places.keys().filter(|p| **p != c.place && w.route(&c.place, p).is_some()).collect();
                 json!({"to": to.get(rng.gen_range(0..to.len().max(1))).map(|s| s.as_str()).unwrap_or_default()})
