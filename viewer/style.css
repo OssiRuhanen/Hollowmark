@@ -37,7 +37,9 @@ nav button.active { color: var(--ink); border-color: var(--line); background: va
 main { padding: 16px 18px; }
 .tab { display: none; }
 .tab.active { display: block; }
-#tab-map.active { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; }
+/* The map is as wide as the window's height allows (1000x640), so it never needs scrolling; the feed matches it. */
+#tab-map.active { display: grid; grid-template-columns: minmax(0, calc((100vh - 96px) * 1.5625)) 360px; justify-content: center; gap: 16px; }
+#tab-map .feed { max-height: calc(100vh - 96px); }
 @media (max-width: 900px) { #tab-map.active { grid-template-columns: 1fr; } }
 
 .map-wrap { position: relative; align-self: start; background: #a8946c; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; touch-action: none; cursor: grab; }
