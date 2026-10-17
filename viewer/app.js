@@ -208,7 +208,15 @@ function eventRow(e) {
   return `<li class="ev ${e.kind}"><span class="t">${clock(e.tick)}</span><span class="i">${EVENT_ICONS[e.kind] || "·"}</span><span class="x">${esc(e.text)}</span></li>`;
 }
 
+// A death would scroll out of the feed within hours: the last three days' dead stay on top.
+function drawDeaths() {
+  const recent = Object.values(state.characters).filter((c) => !c.alive && c.died && state.tick - c.died < 72).sort((a, b) => b.died - a.died);
+  $("#deaths").innerHTML = recent.map((c) => `<div>☠️ <b>${esc(c.name)}</b> died of ${esc(c.died_of || "unknown causes")} · ${clock(c.died)}</div>`).join("");
+  $("#deaths").hidden = !recent.length;
+}
+
 function drawFeed() {
+  drawDeaths();
   const shown = events.filter((e) => !["night", "dawn", "depart", "work"].includes(e.kind)).slice(-60).reverse();
   $("#feed").innerHTML = shown.map(eventRow).join("") || `<li class="muted">Nothing yet.</li>`;
 }
@@ -225,7 +233,7 @@ function drawPeople() {
     const last = c.thoughts[c.thoughts.length - 1];
     return `<div class="card" data-person="${c.id}" style="border-top-color:${factionColor[c.faction]}">
       <h4>${esc(c.name)} ${c.alive ? "" : "☠️"}</h4>
-      <div class="meta">${esc(state.factions[c.faction]?.name || "")} · ${c.alive ? "" : "died at "}${esc(state.places[c.place]?.name)}</div>
+      <div class="meta">${esc(state.factions[c.faction]?.name || "")} · ${c.alive ? esc(state.places[c.place]?.name) : `died of ${esc(c.died_of || "unknown causes at " + (state.places[c.place]?.name || ""))}${c.died ? ` · ${clock(c.died)}` : ""}`}</div>
       ${c.alive ? needBars(c) : ""}
       <div class="doing">${esc(c.alive ? c.activity?.label || (c.asleep ? "asleep" : "idle") : "dead")}</div>
       ${last?.why ? `<div class="why">“${esc(last.why)}”</div>` : ""}

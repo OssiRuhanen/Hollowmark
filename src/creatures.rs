@@ -155,10 +155,14 @@ fn hold_fight(world: &mut World, content: &Content, faction: &str, place: &str, 
         .characters
         .values()
         .filter(|c| c.alive && c.place == place && !actions::travelling(c) && c.health > WILD_FLOOR && world.is_hostile(&c.faction, faction))
+        // A toll, not a death trap: once a day a person, and never one in fever (holds beat Oswin
+        // ten times in ten hours and Jaquki three in six, and a fever finished each, w1 sessions 113, 118).
+        .filter(|c| c.fever.is_none() && world.tick >= c.held_up + 24)
         .map(|c| (band_strength(world, content, &band(world, &c.faction, place)), c.id.clone()))
         .min();
     let Some((theirs, victim)) = weakest.filter(|(t, _)| odds(ours, *t) != "risky") else { return };
     let theirs_band = band(world, &world.characters[&victim].faction, place);
+    world.characters.get_mut(&victim).unwrap().held_up = world.tick;
     let (ours, theirs) = (ours + rng.gen_range(1..=20), theirs + rng.gen_range(1..=20));
     let (fname, vname, here) = (world.factions.get(faction).map_or(String::new(), |f| f.name.clone()), world.char_name(&victim), world.place_name(place));
     let what = format!("{} {}{} of {fname}", ids.len(), world.creatures.iter().find(|m| m.id == ids[0]).map_or("minion".into(), |m| m.kind.clone()), if ids.len() > 1 { "s" } else { "" });
@@ -349,7 +353,21 @@ fn wild_bound(world: &World, place: &str) -> usize {
 
 /// Dawn in the wilds: beasts breed where there are few. Raiders come as a
 /// band of three, while the valley holds few of them.
-pub fn daily(world: &mut World, content: &Content, _log: &mut Log) {
+pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
+    // Minions past what their faction can keep crumble, the idle first.
+    for fid in world.factions.keys().cloned().collect::<Vec<_>>() {
+        let over = world.minion_count(&fid).saturating_sub(world.minion_capacity(&fid, content));
+        if over == 0 {
+            continue;
+        }
+        let mut ids: Vec<(bool, u64)> = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&fid)).map(|m| (m.order != Order::Idle, m.id)).collect();
+        ids.sort();
+        for (_, id) in ids.into_iter().take(over as usize) {
+            fall(world, id);
+        }
+        let text = format!("{over} of {}'s minions crumble or walk off: it can keep only {} ({} for each of its people, and room for them).", world.factions[&fid].name, world.minion_capacity(&fid, content), crate::state::MINIONS_PER_MEMBER);
+        log.push_data(world.tick, "beasts", None, &[], text, serde_json::json!({"news_for": fid}));
+    }
     let mut rng = rand::thread_rng();
     let homes: Vec<String> = world.factions.values().map(|f| f.home.clone()).collect();
     let wilds: Vec<String> = world.places.iter().filter(|(id, p)| !p.hidden && !homes.contains(id)).map(|(id, _)| id.clone()).collect();

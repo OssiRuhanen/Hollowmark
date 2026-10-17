@@ -291,6 +291,9 @@ pub struct Character {
     /// The tick a fever breaks by itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fever: Option<u64>,
+    /// The tick a hold last fell on them: once a day at most.
+    #[serde(default)]
+    pub held_up: u64,
     /// When and of what they died ("hunger and thirst at Tidewood"); unknown for the long dead.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub died_of: String,
@@ -525,6 +528,7 @@ impl World {
                         whisper: None,
                         secret: String::new(),
                         fever: None,
+                        held_up: 0,
                         died: 0,
                         died_of: String::new(),
                         kin_of: String::new(),
@@ -830,13 +834,17 @@ impl World {
             .unwrap_or(0)
     }
 
+    /// What a faction's buildings house, at most MINIONS_PER_MEMBER for each of its living people:
+    /// Vel's 24 ossuaries held 109 skeletons for four people (w1, session 118).
     pub fn minion_capacity(&self, faction: &str, content: &crate::content::Content) -> u32 {
-        self.places
+        let members = self.characters.values().filter(|c| c.alive && c.faction == faction).count() as u32;
+        let housed: u32 = self.places
             .values()
             .flat_map(|p| p.buildings.iter())
             .filter(|b| b.faction.as_deref() == Some(faction))
             .map(|b| content.buildings.get(&b.kind).map_or(0, |d| d.minion_capacity) * b.level)
-            .sum()
+            .sum();
+        housed.min(MINIONS_PER_MEMBER * members)
     }
 
     pub fn minion_count(&self, faction: &str) -> u32 {
@@ -999,6 +1007,7 @@ pub const MAX_CHARACTERS: usize = 24;
 pub const NEWCOMER_LIMIT: usize = 10;
 /// Stockpile room without any storehouse.
 pub const BASE_STOCK: u32 = 60;
+pub const MINIONS_PER_MEMBER: u32 = 3;
 /// Extra share of a building's cost per building already at the place.
 pub const COST_GROWTH: f32 = 0.1;
 /// Buildings past this many no longer raise the cost.
@@ -1093,6 +1102,7 @@ impl World {
                     whisper: None,
                     secret: text(&nc.secret, 300),
                     fever: None,
+                    held_up: 0,
                     died: 0,
                     died_of: String::new(),
                     kin_of: String::new(),

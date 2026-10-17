@@ -126,3 +126,6 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
 .join button { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; margin: 6px 6px 6px 0; }
 .join button[type=submit] { border-color: var(--gold); }
 #join-result, #check-result { margin-top: 8px; }
+
+.deaths { background: var(--danger-bg, #3a1d1d); color: var(--danger-fg, #f3d6d6); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 0.9em; }
+.deaths div + div { margin-top: 4px; }
