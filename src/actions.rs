@@ -303,6 +303,9 @@ pub fn settle(world: &mut World, content: &Content, o: &Offer, log: &mut Log) ->
     }
     char_take(world.characters.get_mut(&o.to).unwrap(), &o.want);
     char_give(world.characters.get_mut(&o.from).unwrap(), &o.want);
+    for id in [&o.from, &o.to] {
+        practice(tick, world.characters.get_mut(id).unwrap(), "trading", 1.0);
+    }
     // "accepts offer #2142: 4 bread for 2 wheat" left Edda handing Petra the bread again (lab, Day 98).
     let (give, want) = (bag_text_coins(content, &o.give), bag_text_coins(content, &o.want));
     let done = if o.pay_later_hours > 0 { format!("{from_name} gets {want} now and owes {to_name} {give} within {}h", o.pay_later_hours) } else { format!("{to_name} got {give}, {from_name} got {want}") };
@@ -1085,17 +1088,17 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         }
     }
     if caravan_here(world, content, &c.place) {
-        let pays = caravan_offers(world, content, &c.inventory);
+        let pays = caravan_offers(world, content, c);
         if !pays.is_empty() {
             out.push(Choice {
-                label: format!("sell to the caravan for coin (each: {pays}; each one sold lowers its price; its purse holds {} coins)", world.caravan.purse),
+                label: format!("sell to the caravan for coin (each: {pays}{}; each one sold lowers its price; its purse holds {} coins)", match skill_level(c, "trading") { 0 => String::new(), l => format!(", {:.0}% more for your trading {l}", (haggle(c) - 1.0) * 100.0) }, world.caravan.purse),
                 template: json!({"verb":"sell","items":{}}),
                 args: "items {item: n}",
             });
         }
         if !world.caravan.stock.is_empty() && content.room(&c.inventory) > 0 {
             out.push(Choice {
-                label: format!("buy from the caravan (you have {} coins): {}", c.coins, caravan_wares(content, &world.caravan.stock)),
+                label: format!("buy from the caravan (you have {} coins): {}", c.coins, caravan_wares(world, content, &world.caravan.stock, Some(c))),
                 template: json!({"verb":"buy","items":{}}),
                 args: "items {item: n}",
             });
@@ -2022,7 +2025,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let (mut sold, mut got) = (Bag::new(), 0);
             for (k, n) in &items {
                 for _ in 0..*n {
-                    let p = caravan_pays(world, content, k);
+                    let p = caravan_pays(world, content, k, &c);
                     if p == 0 || world.caravan.purse < p {
                         break;
                     }
@@ -2033,7 +2036,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
             }
             if sold.is_empty() {
-                let buys = caravan_offers(world, content, &c.inventory);
+                let buys = caravan_offers(world, content, &c);
                 let buys = if buys.is_empty() { "nothing you carry".into() } else { buys };
                 // Session 165: sellers came back to a spent purse 23 times; name who here could buy.
                 let mut rich: Vec<_> = world.characters.values().filter(|o| o.place == here && o.id != cid && o.alive && o.coins >= 50).collect();
@@ -2045,6 +2048,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let seller = world.characters.get_mut(cid).unwrap();
             char_take(seller, &sold);
             seller.coins += got;
+            practice(tick, seller, "trading", 1.0);
             let rest = if sold == items { "" } else { " (it would take no more)" };
             log.push(tick, "market", Some(&here), &[cid], format!("{me} sells {} to the caravan for {got} coins{rest}.", content.bag_text(&sold)));
             start(world, cid, action, "trading with the caravan".into(), 1, why, Bag::new());
@@ -2076,6 +2080,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let buyer = world.characters.get_mut(cid).unwrap();
             buyer.coins -= cost;
             char_give(buyer, &items);
+            practice(tick, world.characters.get_mut(&from).unwrap(), "trading", 1.0);
             log.push(tick, "market", Some(&here), &[cid, &from], format!("{me} buys {} at {name} for {cost} coins.", content.bag_text(&items)));
             start(world, cid, action, "buying at a stall".into(), 1, why, Bag::new());
         }
@@ -2166,10 +2171,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             caravan_open(world, content, &here)?;
             bag_parse_check(content, &items)?;
             if items.contains_key(COINS) || !bag_has(&world.caravan.stock, &items) {
-                return Err(format!("the caravan has only {} for sale", caravan_wares(content, &world.caravan.stock)));
+                return Err(format!("the caravan has only {} for sale", caravan_wares(world, content, &world.caravan.stock, Some(&c))));
             }
             let items = content.fit(&c.inventory, &items)?;
-            let cost: u32 = items.iter().map(|(k, n)| caravan_asks(content, k) * n).sum();
+            let cost: u32 = items.iter().map(|(k, n)| caravan_asks(world, content, k, Some(&c)) * n).sum();
             if c.coins < cost {
                 return Err(format!("that costs {cost} coins and you have {}", c.coins));
             }
@@ -2180,6 +2185,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let buyer = world.characters.get_mut(cid).unwrap();
             buyer.coins -= cost;
             char_give(buyer, &items);
+            practice(tick, buyer, "trading", 1.0);
             log.push(tick, "market", Some(&here), &[cid], format!("{me} buys {} from the caravan for {cost} coins.", content.bag_text(&items)));
             start(world, cid, action, "trading with the caravan".into(), 1, why, Bag::new());
         }
@@ -3183,25 +3189,35 @@ fn caravan_open(world: &World, content: &Content, place: &str) -> Result<(), Str
 
 /// What the caravan pays for one more of an item: its value less one (water,
 /// wood and wheat fetch nothing), halving every `depth` it has bought this visit.
-pub fn caravan_pays(world: &World, content: &Content, item: &str) -> u32 {
+/// A trader gets better prices from the caravan: 30% at trading level 9, double at 100.
+pub fn haggle(c: &Character) -> f32 {
+    1.0 + 0.1 * (skill_level(c, "trading") as f32).sqrt()
+}
+
+/// What the caravan pays `c` for one `item` now.
+pub fn caravan_pays(world: &World, content: &Content, item: &str, c: &Character) -> u32 {
     let d = &content.caravan;
     let bought = if d.stay(world.tick).is_some() { world.caravan.bought.get(item).copied().unwrap_or(0) } else { 0 };
-    let v = content.items.get(item).map_or(0, |i| i.value).saturating_sub(1) as f32;
-    (v * 0.5f32.powf(bought as f32 / d.depth)).round() as u32
+    let value = content.items.get(item).map_or(0, |i| i.value);
+    let v = value.saturating_sub(1) as f32;
+    // Never as much as it asks itself: a master could buy from it and sell back.
+    ((v * 0.5f32.powf(bought as f32 / d.depth) * haggle(c)).round() as u32).min((value * 3).div_ceil(2).saturating_sub(1))
 }
 
 /// What in a pack the caravan would buy one of now, with its price: "bread 2c, hide 1c".
-fn caravan_offers(world: &World, content: &Content, pack: &Bag) -> String {
-    pack.keys()
-        .map(|k| (k, caravan_pays(world, content, k)))
+fn caravan_offers(world: &World, content: &Content, c: &Character) -> String {
+    c.inventory.keys()
+        .map(|k| (k, caravan_pays(world, content, k, c)))
         .filter(|(_, p)| *p > 0 && *p <= world.caravan.purse)
         .map(|(k, p)| format!("{} {p}c", content.item_name(k)))
         .collect::<Vec<_>>().join(", ")
 }
 
-/// What it asks: half again an item's value.
-pub fn caravan_asks(content: &Content, item: &str) -> u32 {
-    (content.items[item].value * 3).div_ceil(2)
+/// What it asks: half again an item's value, less for a trader (never below what it would pay
+/// them, or a trader could buy and sell back for nothing).
+pub fn caravan_asks(world: &World, content: &Content, item: &str, c: Option<&Character>) -> u32 {
+    let full = (content.items[item].value * 3).div_ceil(2);
+    c.map_or(full, |c| ((full as f32 / haggle(c)).ceil() as u32).max(caravan_pays(world, content, item, c) + 1).min(full))
 }
 
 /// A stall's goods with their prices: "bread 3c (22 left)".
@@ -3212,8 +3228,8 @@ pub fn stall_wares(content: &Content, st: &Stall) -> String {
     st.goods.iter().map(|(k, n)| format!("{} {}c ({n} left)", content.item_name(k), st.prices[k])).collect::<Vec<_>>().join(", ")
 }
 
-pub fn caravan_wares(content: &Content, stock: &Bag) -> String {
-    stock.iter().map(|(k, n)| format!("{} {}c ({n} left)", content.item_name(k), caravan_asks(content, k))).collect::<Vec<_>>().join(", ")
+pub fn caravan_wares(world: &World, content: &Content, stock: &Bag, c: Option<&Character>) -> String {
+    stock.iter().map(|(k, n)| format!("{} {}c ({n} left)", content.item_name(k), caravan_asks(world, content, k, c))).collect::<Vec<_>>().join(", ")
 }
 
 pub const STALL_HOLDS: u32 = 300;
@@ -3800,6 +3816,20 @@ mod tests {
         assert_eq!(land_mult(&w, &c, &w.characters["edda"]), 0.6);
     }
 
+    // Rule: trading gets better caravan prices, but the caravan never sells to a trader for
+    // less than it would pay them back (buy-and-resell would print coins).
+    #[test]
+    fn traders_haggle_but_cannot_resell_for_profit() {
+        let (w, c) = world();
+        let mut t = w.characters["edda"].clone();
+        let plain = caravan_pays(&w, &c, "iron_ingot", &t);
+        t.skills.insert("trading".into(), 10000.0);
+        assert!(caravan_pays(&w, &c, "iron_ingot", &t) > plain);
+        for k in c.items.keys() {
+            assert!(caravan_asks(&w, &c, k, Some(&t)) > caravan_pays(&w, &c, k, &t), "{k}");
+        }
+    }
+
     // Rule: an order's pay is held until delivery, and goods left for someone away wait
     // where they ordered them until they come (easy to break: pay twice, or goods lost).
     #[test]
@@ -4326,10 +4356,10 @@ mod tests {
         edda.place = d.place.clone();
         edda.inventory.insert("bread".into(), 500);
         w.caravan = Caravan { arrived: w.tick, purse: 40, stock: d.sells.clone(), bought: Bag::new(), robbed: false };
-        let fresh = caravan_pays(&w, &c, "bread");
+        let fresh = caravan_pays(&w, &c, "bread", &w.characters["edda"]);
         begin(&mut w, &c, "edda", Action::Sell { items: [("bread".to_string(), 500)].into() }, "", &mut log).unwrap();
         assert!(w.caravan.bought["bread"] < 500 && w.caravan.purse < fresh && w.characters["edda"].coins + w.caravan.purse == 48);
-        assert!(caravan_pays(&w, &c, "bread") < fresh);
+        assert!(caravan_pays(&w, &c, "bread", &w.characters["edda"]) < fresh);
         w.characters.get_mut("edda").unwrap().activity = None;
         // The unsold bread would leave no room in her pack to buy.
         w.characters.get_mut("edda").unwrap().inventory.insert("bread".into(), 1);

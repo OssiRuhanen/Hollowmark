@@ -61,7 +61,7 @@ const RULES = [
   ["Carrying and stores", `
     <p>A pack carries weight 100 (stone, ore, iron and armour weigh 2, coins nothing); a handcart adds more. What does not fit goes home to one's people's stockpile, or lies on the ground at home when it is full.</p>
     <p>A people's stockpile at its home holds 60 goods plus 2000 for each storehouse level. Any member may take from it or store in it; a withdrawal takes what it holds of what was asked.</p>
-    <p>A stall sells one's goods at one's own prices while one is away (it holds weight 300) and keeps the coins in its till.</p>`],
+    <p>A stall sells one's goods at one's own prices while one is away (it holds weight 300) and keeps the coins in its till. Every trade teaches <b>trading</b> (a sale to or purchase from the caravan, a stall sale for its keeper, a trade shaken on for both): the caravan pays a trader more and asks less, 30% at level 9 and twice at 100, though it never pays as much as it asks.</p>`],
   ["Trade and money", `
     <p>People give, trade (answered at once; a trade may be a debt paid later) and buy from stalls. A caravan comes to the Crossroads every 4 days for 36 hours with a purse of 400 coins: it buys anything of worth, paying less for each one it takes, and sells its own wares. Coins enter the valley mostly through it.</p>
     <p>Anyone may <b>perform</b> for those awake nearby, twice a day: each who enjoys it (50% + 5% a performing level) trusts the performer more and tips a coin or two.</p>`],

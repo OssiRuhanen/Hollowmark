@@ -667,7 +667,7 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
         return format!("A caravan is here until {} with {} coins to buy: trade with it below.\n", clock(world.tick + d.stays_hours - h), world.caravan.purse);
     }
     let mut pays: Vec<(u32, String)> = c.inventory.keys()
-        .map(|k| (actions::caravan_pays(world, content, k), content.item_name(k)))
+        .map(|k| (actions::caravan_pays(world, content, k, c), content.item_name(k)))
         .filter(|(p, _)| *p > 0)
         .collect();
     // Session 165: the purse ran dry and the line still said it "buys anything of
@@ -688,7 +688,7 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
         None => format!("Caravan at {at} from {} for {}h", clock(d.next(world.tick)), d.stays_hours),
     };
     let stock = if stay.is_some() { &world.caravan.stock } else { &d.sells };
-    let wares: Vec<String> = stock.keys().map(|k| format!("{} {}c", content.item_name(k), actions::caravan_asks(content, k))).collect();
+    let wares: Vec<String> = stock.keys().map(|k| format!("{} {}c", content.item_name(k), actions::caravan_asks(world, content, k, Some(c)))).collect();
     let sells = if wares.is_empty() { String::new() } else { format!("sells {}; ", wares.join(", ")) };
     format!("{when}: {sells}{pays}.\n")
 }
