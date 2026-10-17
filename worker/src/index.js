@@ -99,13 +99,15 @@ async function addCharacter(env, req) {
   if (!g) return json({ error: "this code has no group in the world" }, 403);
   const err = checkChar(body.character);
   if (err) return json({ error: err }, 400);
+  const join = body.join === undefined || body.join === "" ? undefined : body.join;
+  if (join !== undefined && !str(join, 40)) return json({ error: "pick a faction to join" }, 400);
   const state = JSON.parse((await blob(env, "state")) ?? "null");
   const living = JSON.parse(g.ids || "[]").filter((id) => state?.characters?.[id]?.alive).length;
   const waiting = (await env.DB.prepare("SELECT COUNT(*) AS n FROM additions WHERE code = ? AND status = 'pending'").bind(code).first()).n;
   if (living + waiting >= MAX_CHARS) return json({ error: `a code keeps at most ${MAX_CHARS} living characters` }, 409);
   const t = now();
   const r = await env.DB.prepare("INSERT INTO additions (code, body, status, submitted, updated) VALUES (?, ?, 'pending', ?, ?)")
-    .bind(code, JSON.stringify(cleanChar(body.character)), t, t)
+    .bind(code, JSON.stringify({ ...cleanChar(body.character), ...(join ? { join } : {}) }), t, t)
     .run();
   const img = portraitOf(body.character);
   if (img) await putPortrait(env, `pending:add:${r.meta.last_row_id}`, img).run();

@@ -127,7 +127,8 @@ impl Site {
                 Err(e) => format!("rejected {} (code {code}): {e}", g["name"].as_str().unwrap_or("?")),
             });
         }
-        // A character added to a group already here joins its faction at home. A mirror
+        // A character added to a group already here joins its faction at home, or the
+        // faction the player picked. A mirror
         // without additions yet (an older worker) is no reason to stop taking groups in.
         let adds: Vec<Value> = self.req("GET", "/admin/additions").call().ok().and_then(|r| r.into_json().ok()).unwrap_or_default();
         for a in adds {
@@ -135,7 +136,7 @@ impl Site {
             if world.verdicts.contains_key(&key) {
                 continue;
             }
-            let faction = a["owner"].as_str().and_then(|o| world.characters.get(o)).map(|c| c.faction.clone());
+            let faction = a["character"]["join"].as_str().map(String::from).or_else(|| a["owner"].as_str().and_then(|o| world.characters.get(o)).map(|c| c.faction.clone()));
             let result = match faction {
                 Some(f) => admit(world, &json!({"join": f, "characters": [a["character"]]}), log),
                 None => Err(anyhow::anyhow!("the group's people are gone from the valley")),
