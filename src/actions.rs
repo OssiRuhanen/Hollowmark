@@ -1123,7 +1123,12 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     // Once a day: in the first lab run Wren emptied a treasury in five straight hours.
     let stole_today = c.thoughts.iter().any(|t| t.tick >= world.tick - hour_of(world.tick) && t.action.starts_with("steal") && t.failed.is_none());
-    if !stole_today && (!others.is_empty() || stockpile_here) {
+    // A people whose creed forbids it never rob each other or their own store (the Brotherhood of Thieves).
+    let kin = |fid: &str| fid == c.faction && content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within);
+    let from: Vec<String> = others.iter().filter(|o| !kin(&o.faction)).map(|o| o.id.clone())
+        .chain(world.factions.iter().filter(|(fid, f)| f.home == c.place && !kin(fid)).map(|(fid, _)| fid.clone()))
+        .collect();
+    if !stole_today && !from.is_empty() {
         let picked = match picks(c, content).filter(|_| stockpile_here) {
             Some((k, n)) => format!("; with your {} up to {} items or {} coins from the stockpile, lost if caught", content.item_name(&k), PILFER_ITEMS * n, PILFER_COINS * n),
             None => String::new(),
@@ -1133,7 +1138,6 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             None => picked,
         };
         // Thieves named the absent (18 times) and stockpiles elsewhere (11) in sessions 163-165.
-        let from: Vec<String> = others.iter().map(|o| o.id.clone()).chain(world.factions.iter().filter(|(_, f)| f.home == c.place).map(|(fid, _)| fid.clone())).collect();
         out.push(Choice {
             label: format!("steal up to {PILFER_ITEMS} items or {PILFER_COINS} coins here from {}, once a day (unseen, just found gone; more awake, likelier caught{picked})", from.join(", ")),
             template: json!({"verb":"steal","from":"","items":{}}),
@@ -2054,6 +2058,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "robbing the caravan".into(), 1, why, Bag::new());
         }
         Action::Steal { from, items } => {
+            let fid = world.characters.get(&from).map_or(from.as_str(), |o| o.faction.as_str());
+            if fid == c.faction && content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within) {
+                return Err("your people's creed forbids robbing a brother or your own store; take from outsiders".into());
+            }
             pilfer(world, content, cid, &from, &items, log)?;
             // Onlookers see only this.
             start(world, cid, action, "lingering".into(), 1, why, Bag::new());
@@ -3263,6 +3271,20 @@ mod tests {
         assert_eq!(w.characters["edda"].coins, 0);
         crate::creatures::upkeep(&mut w, &c, &mut log);
         assert!(!w.creatures.iter().any(|m| m.id == id));
+    }
+
+    // Rule: a people whose creed forbids it are never offered, nor allowed, to rob each other.
+    #[test]
+    fn a_creed_keeps_brothers_from_robbing_each_other() {
+        let (mut w, mut c) = world();
+        let mut log = Log::default();
+        c.creeds.insert("ashford".into(), crate::content::CreedDef { text: "honour".into(), no_theft_within: true });
+        let place = w.characters["edda"].place.clone();
+        w.characters.get_mut("brann").unwrap().place = place;
+        let steal = choices(&w, &c, "edda").into_iter().find(|ch| ch.template["verb"] == "steal");
+        assert!(steal.is_none_or(|ch| !ch.label.contains("brann")));
+        let rob = Action::Steal { from: "brann".into(), items: Bag::from([(COINS.to_string(), 1)]) };
+        assert!(begin(&mut w, &c, "edda", rob, "", &mut log).is_err());
     }
 
     // Rule: a player group always fits; non-player characters leave for it,

@@ -649,7 +649,7 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
 /// Their people's creed: the Brotherhood of Thieves robbed each other and their
 /// own store until it was said (w1, session 169).
 fn creed_line(content: &Content, c: &Character) -> String {
-    content.creeds.get(&c.faction).map_or(String::new(), |t| format!("Your people's creed, which you keep: {t}\n"))
+    content.creeds.get(&c.faction).map_or(String::new(), |d| format!("Your people's creed, which you keep: {}\n", d.text))
 }
 
 /// The character's secret aim, for their own prompts only.

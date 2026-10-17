@@ -272,7 +272,7 @@ pub struct Content {
     pub wild: BTreeMap<String, WildDef>,
     pub caravan: CaravanDef,
     /// A people's creed by faction id, told to each of its members.
-    pub creeds: BTreeMap<String, String>,
+    pub creeds: BTreeMap<String, CreedDef>,
     pub fever: FeverDef,
     pub explore: ExploreDef,
 }
@@ -320,6 +320,14 @@ pub struct CacheDef {
     pub text: String,
     #[serde(default)]
     pub min_skill: u32,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct CreedDef {
+    pub text: String,
+    /// Its members never steal from each other or their own store: not offered, not allowed.
+    #[serde(default)]
+    pub no_theft_within: bool,
 }
 
 /// A sickness caught at night, likelier where the sick sleep. Tending with
