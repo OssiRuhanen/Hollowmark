@@ -62,6 +62,7 @@ pub enum Action {
     Perform { act: String },
     Explore,
     Investigate,
+    Raze { building: String },
     /// Take what lies on the ground here (all of it when items is empty).
     Pickup { #[serde(default)] items: Bag },
     /// A motion for the council's evening vote (see state::Motion).
@@ -598,6 +599,18 @@ fn bag_parse_check(content: &Content, bag: &Bag) -> Result<(), String> {
 /// Why this character cannot lay the foundations of `bid` here, if anything
 /// but the materials stops them. Shared by options, validation and goal hints.
 /// What `species` raises in place of `bid` when only another kind may: a crypt for a house.
+/// Enemy buildings here that may be burnt: away from their people's home, with
+/// none of those people awake here and none of their guards holding the place.
+pub fn razable<'a>(world: &'a World, c: &Character) -> Vec<&'a Building> {
+    world.places[&c.place].buildings.iter().filter(|b| {
+        let Some(fid) = b.faction.as_deref() else { return false };
+        world.is_hostile(fid, &c.faction)
+            && world.factions.get(fid).is_some_and(|f| f.home != c.place)
+            && !present(world, &c.id).iter().any(|o| o.faction == fid && !o.asleep)
+            && crate::creatures::holders(world, fid, &c.place).is_empty()
+    }).collect()
+}
+
 /// Peoples' names for their ids ("the Brotherhood of Thieves").
 fn peoples(world: &World, ids: &[String]) -> String {
     ids.iter().map(|f| world.factions.get(f).map_or(f.clone(), |x| x.name.clone())).collect::<Vec<_>>().join(", ")
@@ -622,6 +635,11 @@ pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, 
     }
     if !b.factions.is_empty() && !b.factions.contains(&c.faction) {
         return Some(format!("only the {} raise a {}", peoples(world, &b.factions), b.name));
+    }
+    // Storage and housing count only at home: Vel raised 14 storehouses and 8 crypts across the valley for nothing (w1).
+    let home_only = (b.storage > 0 || b.housing > 0) && b.defense == 0 && b.station.is_none() && b.resource.is_none() && b.minion_capacity == 0 && b.plots == 0;
+    if let Some(f) = world.factions.get(&c.faction).filter(|f| home_only && f.home != at) {
+        return Some(format!("a {} away from home stores and houses nothing; raise it at {}", b.name, world.place_name(&f.home)));
     }
     let lvl = skill_level(c, "building");
     if lvl < b.min_skill {
@@ -1311,6 +1329,18 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     // with drainage work): once a day is enough for the makers to hear it.
     let day_start = world.tick - hour_of(world.tick);
     let invented_today = c.thoughts.iter().any(|t| t.tick >= day_start && t.action.starts_with("try to invent") && t.failed.is_none());
+    // An enemy's building away from its home, with none of its people or guards here, can be burnt down:
+    // Vel spread 80 buildings over 14 places at no risk (w1).
+    let burnable = razable(world, c);
+    if !burnable.is_empty() {
+        let list: BTreeSet<String> = burnable.iter().map(|b| format!("{} ({})", content.buildings.get(&b.kind).map_or(b.kind.clone(), |d| d.name.clone()), world.factions.get(b.faction.as_deref().unwrap_or("")).map_or("", |f| f.name.as_str()))).collect();
+        let list: Vec<String> = list.into_iter().collect();
+        out.push(Choice {
+            label: format!("burn down an enemy building here, none of its people or guards standing by: {} (4h; you carry off what you can of it; its owners will hear)", list.join(", ")),
+            template: json!({"verb":"raze","building":""}),
+            args: "building (its kind)",
+        });
+    }
     // A theft nobody saw left nothing to find: an investigator works out who did it.
     let open = world.clues.iter().filter(|k| k.place == c.place && k.thief != c.id && !k.solved_by.contains(&c.id) && world.tick < k.tick + CLUE_DAYS * 24).count();
     if open > 0 {
@@ -2372,6 +2402,34 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 log.push(tick, "explore", Some(&here), &[cid], format!("{me} searches the wild country beyond {} and finds only old tracks.", world.place_name(&here)));
             }
             start(world, cid, action, "exploring".into(), 4, why, Bag::new());
+        }
+        Action::Raze { building } => {
+            let n = norm(&building);
+            let n = n.rsplit('#').next().unwrap_or(&n).to_string();
+            let Some(b) = razable(world, &c).into_iter().find(|b| b.id.to_string() == n || norm(&b.kind) == n || content.buildings.get(&b.kind).is_some_and(|d| norm(&d.name) == n)).cloned() else {
+                return Err(format!("no enemy {building} here can be burnt (it is theirs at home, or guarded, or not here)"));
+            };
+            let fid = b.faction.clone().unwrap();
+            let def = &content.buildings[&b.kind];
+            let place = world.places.get_mut(&here).unwrap();
+            place.buildings.retain(|x| x.id != b.id);
+            place.resources.retain(|r| r.building != Some(b.id));
+            // What is left of it: half its materials, as much as one can carry; the rest lies here.
+            let spoil: Bag = def.cost.iter().map(|(k, v)| (k.clone(), v / 2)).filter(|(_, v)| *v > 0).collect();
+            let took = content.cut(content.room(&c.inventory), &spoil);
+            char_give(world.characters.get_mut(cid).unwrap(), &took);
+            for (k, v) in &spoil {
+                let left = v - took.get(k).copied().unwrap_or(0);
+                if left > 0 {
+                    bag_add(&mut world.places.get_mut(&here).unwrap().ground, k, left);
+                }
+            }
+            for o in world.characters.values_mut().filter(|o| o.faction == fid) {
+                o.mind.relations.entry(cid.to_string()).or_default().trust -= 2;
+            }
+            let owners = world.factions[&fid].name.clone();
+            log.push_data(tick, "raze", Some(&here), &[cid], format!("{me} burns down {owners}' {} at {}{}!", def.name, world.place_name(&here), if took.is_empty() { String::new() } else { format!(" and carries off {}", content.bag_text(&took)) }), json!({"news_for": fid}));
+            start(world, cid, action, "burning a building".into(), 4, why, Bag::new());
         }
         Action::Investigate => {
             let Some(i) = world.clues.iter().rposition(|k| k.place == here && k.thief != cid && !k.solved_by.iter().any(|s| s == cid) && tick < k.tick + CLUE_DAYS * 24) else {
@@ -3501,6 +3559,26 @@ mod tests {
         assert_eq!(w.clues[0].solved_by, vec![sleuth.clone()]);
         assert!(w.characters[&sleuth].mind.knowledge.iter().any(|k| k.contains(&w.characters["edda"].name)));
         assert!(begin(&mut w, &c, &sleuth, Action::Investigate, "", &mut log).is_err());
+    }
+
+    // Rule: an enemy building away from its people's home burns only while none of them or their guards stand by.
+    #[test]
+    fn an_unguarded_enemy_building_can_be_burnt() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.factions.get_mut("vel").unwrap().hostile = vec!["ashford".into()];
+        let place = w.characters["edda"].place.clone();
+        for o in w.characters.values_mut().filter(|o| o.faction == "vel") {
+            o.place = "necropolis".into();
+        }
+        let id = w.new_id();
+        w.places.get_mut(&place).unwrap().buildings.push(Building { id, kind: "crypt".into(), faction: Some("vel".into()), built_tick: 0, level: 1 });
+        let guard = w.new_id();
+        w.creatures.push(Creature { id: guard, kind: "skeleton".into(), faction: Some("vel".into()), place: place.clone(), order: Order::Hold { place: place.clone() }, carrying: Bag::new(), health: 100.0, busy_until: 0, heading: None, owner: None });
+        assert!(begin(&mut w, &c, "edda", Action::Raze { building: "crypt".into() }, "", &mut log).is_err());
+        w.creatures.retain(|m| m.id != guard);
+        begin(&mut w, &c, "edda", Action::Raze { building: "crypt".into() }, "", &mut log).unwrap();
+        assert!(!w.places[&place].buildings.iter().any(|b| b.id == id));
     }
 
     // Rule: a player group always fits; non-player characters leave for it,
