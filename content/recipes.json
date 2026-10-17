@@ -106,5 +106,9 @@
   "forge_greataxe": {"inputs": {"steel": 3, "plank": 1, "leather": 1}, "outputs": {"greataxe": 1}, "hours": 5, "skill": "smithing", "station": "forge", "min_skill": 12},
   "forge_chisels": {"inputs": {"steel": 1, "plank": 1}, "outputs": {"chisels": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 8},
   "forge_tongs":   {"inputs": {"steel": 1, "leather": 1}, "outputs": {"tongs": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 6},
-  "quilt_brigandine": {"inputs": {"linen": 8, "hoops": 8, "leather": 1}, "outputs": {"brigandine": 1}, "hours": 4, "skill": "weaving", "station": "loom", "min_skill": 8}
+  "quilt_brigandine": {"inputs": {"linen": 8, "hoops": 8, "leather": 1}, "outputs": {"brigandine": 1}, "hours": 4, "skill": "weaving", "station": "loom", "min_skill": 8},
+  "cut_skeleton_keys": {"inputs": {"iron_ingot": 2, "candle": 2}, "outputs": {"skeleton_keys": 1}, "hours": 3, "skill": "smithing", "station": "den", "min_skill": 3, "factions": ["brotherhood_of_thieves"]},
+  "mix_smoke_pots": {"inputs": {"charcoal": 2, "beeswax": 1}, "outputs": {"smoke_pot": 2}, "hours": 1, "skill": "herbalism", "station": "den", "factions": ["brotherhood_of_thieves"]},
+  "brew_knockout": {"inputs": {"draught": 2, "mirewort": 1}, "outputs": {"knockout_draught": 1}, "hours": 2, "skill": "herbalism", "station": "den", "min_skill": 3, "factions": ["brotherhood_of_thieves"]},
+  "forge_writ": {"inputs": {"linen": 1, "dye": 1, "candle": 1}, "outputs": {"forged_writ": 1}, "hours": 2, "skill": "forgery", "station": "den", "factions": ["brotherhood_of_thieves"]}
 }

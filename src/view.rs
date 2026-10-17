@@ -807,7 +807,9 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "- {} [{pid}] {}: {}{finds}", p.name, p.kind, if res.is_empty() { "-".into() } else { res.join(", ") });
     }
     let _ = writeln!(s, "Buildings (base cost; work hours; what must stand there first; building skill to start it). Every building takes one plot of its place; walls add plots, one of each kind a place, and raising a wall's level costs double each time. A full village grows only by a new quarter. A foundation costs nothing to lay: whoever works on it puts in what they carry, or what the stockpile holds at home, and the work goes as far as the materials allow.");
-    for (bid, b) in &content.buildings {
+    // A people's own buildings and crafts are told to them alone.
+    let ours = |f: &[String]| f.is_empty() || f.contains(&c.faction);
+    for (bid, b) in content.buildings.iter().filter(|(_, b)| ours(&b.factions)) {
         let mut req: Vec<String> = b.requires.clone();
         if b.min_skill > 0 {
             req.push(format!("building {}", b.min_skill));
@@ -816,7 +818,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "- {bid}: {} ; {}h{req} ; {}", content.bag_text(&b.cost), b.work, b.note);
     }
     let _ = writeln!(s, "Recipes (inputs -> outputs; station):");
-    for (rid, r) in &content.recipes {
+    for (rid, r) in content.recipes.iter().filter(|(_, r)| ours(&r.factions)) {
         let outp = r.creature.as_ref().map(|k| format!("a {k}")).or(r.feast.then(|| "a feast that fills all here and wins their trust".into())).unwrap_or_else(|| content.bag_text(&r.outputs) + &r.outputs.keys().map(|k| content.item_use(k)).collect::<String>());
         let master = if r.min_skill >= 10 { format!(" ; master work, {} {}", r.skill, r.min_skill) } else { String::new() };
         let _ = writeln!(s, "- {rid}: {} -> {} ; {}{master}", content.bag_text(&r.inputs), outp, r.station.as_deref().unwrap_or("anywhere"));

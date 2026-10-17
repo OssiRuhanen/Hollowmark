@@ -86,6 +86,9 @@ pub struct RecipeDef {
     /// Only these species may make it (empty: anyone).
     #[serde(default)]
     pub species: Vec<String>,
+    /// Only these peoples (faction ids) may make it (empty: anyone).
+    #[serde(default)]
+    pub factions: Vec<String>,
     /// Served at once: everyone here eats their fill and trusts the host more.
     #[serde(default)]
     pub feast: bool,
@@ -141,6 +144,9 @@ pub struct BuildingDef {
     /// Only these species may raise it (empty: anyone).
     #[serde(default)]
     pub species: Vec<String>,
+    /// Only these peoples (faction ids) may raise it (empty: anyone).
+    #[serde(default)]
+    pub factions: Vec<String>,
     /// Its faction's minions may be sent their leash from here, as from home.
     #[serde(default)]
     pub anchor: bool,

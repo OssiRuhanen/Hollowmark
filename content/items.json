@@ -117,5 +117,9 @@
   "green_sickle": {"name": "the Green Lady's Sickle", "kind": "tool", "value": 300, "work": 3.5, "skills": ["farming", "herbalism"], "wear": 0},
   "deep_lamp": {"name": "the Deepdelver's Lamp", "kind": "tool", "value": 300, "work": 3.5, "skills": ["mining", "digging"], "wear": 0},
   "pilgrim_staff": {"name": "Saint Aud's Staff", "kind": "tool", "value": 300, "work": 2.5, "skills": ["travel"], "wear": 0},
-  "wanderer_cloak": {"name": "the Grey Wanderer's Cloak", "kind": "tool", "value": 300, "work": 4.0, "skills": ["stealth"], "wear": 0}
+  "wanderer_cloak": {"name": "the Grey Wanderer's Cloak", "kind": "tool", "value": 300, "work": 4.0, "skills": ["stealth"], "wear": 0},
+  "skeleton_keys": {"name": "skeleton keys", "kind": "material", "value": 40, "picks": 8},
+  "smoke_pot": {"name": "smoke pot", "kind": "tool", "value": 8, "work": 4.0, "skills": ["stealth"], "wear": 0.6},
+  "knockout_draught": {"name": "knockout draught", "kind": "poison", "value": 20, "sleep": 10},
+  "forged_writ": {"name": "forged writ", "kind": "material", "value": 30}
 }

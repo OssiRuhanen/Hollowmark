@@ -582,6 +582,11 @@ fn bag_parse_check(content: &Content, bag: &Bag) -> Result<(), String> {
 /// Why this character cannot lay the foundations of `bid` here, if anything
 /// but the materials stops them. Shared by options, validation and goal hints.
 /// What `species` raises in place of `bid` when only another kind may: a crypt for a house.
+/// Peoples' names for their ids ("the Brotherhood of Thieves").
+fn peoples(world: &World, ids: &[String]) -> String {
+    ids.iter().map(|f| world.factions.get(f).map_or(f.clone(), |x| x.name.clone())).collect::<Vec<_>>().join(", ")
+}
+
 pub fn own_kind<'a>(content: &'a Content, species: &String, bid: &str) -> Option<&'a str> {
     let b = &content.buildings[bid];
     if b.species.is_empty() || b.species.contains(species) {
@@ -598,6 +603,9 @@ pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, 
         // Severine and Grist, both undead, traded planks for a human house four nights running (s131).
         let instead = own_kind(content, &c.species, bid).map(|o| format!("; your kind raises a {} instead", content.buildings[o].name)).unwrap_or_default();
         return Some(format!("only the {} raise a {}{instead}", b.species.join(", "), b.name));
+    }
+    if !b.factions.is_empty() && !b.factions.contains(&c.faction) {
+        return Some(format!("only the {} raise a {}", peoples(world, &b.factions), b.name));
     }
     let lvl = skill_level(c, "building");
     if lvl < b.min_skill {
@@ -680,6 +688,9 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     // Raivo of Ashford learned necromancy gathering at Ashford's ossuary and raised his own skeletons (lab).
     if !r.species.is_empty() && !r.species.contains(&c.species) {
         return Some(format!("only the {} can {rid}", r.species.join(", ")));
+    }
+    if !r.factions.is_empty() && !r.factions.contains(&c.faction) {
+        return Some(format!("only the {} can {rid}", peoples(world, &r.factions)));
     }
     if skill_level(c, &r.skill) < r.min_skill {
         return Some(format!("{rid} needs {} level {}", r.skill, r.min_skill));
