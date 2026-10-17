@@ -2166,6 +2166,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if !maker.is_empty() && (maker == cid || !world.characters.get(&maker).is_some_and(|m| m.alive)) {
                 return Err(format!("'{maker}' is nobody living you could order from; leave maker empty to post it on the board here"));
             }
+            // Aki posted three orders for the same 3 planks within two hours, then called them off one by one (lab).
+            if let Some(o) = world.orders.iter().find(|o| o.by == cid && o.item == item) {
+                return Err(format!("your order #{} for {} {} still stands; wait for it, or call it off first", o.id, o.count, content.item_name(&item)));
+            }
             if world.orders.iter().filter(|o| o.by == cid).count() >= 3 {
                 return Err("you have three orders open already; call one off or wait for it".into());
             }
