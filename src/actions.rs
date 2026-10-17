@@ -2323,7 +2323,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             };
             // Seen coming, it is an open attack; unseen, the first blow lands before they can act.
             let watchers = present(world, cid).iter().filter(|o| !o.asleep && o.id != target && !(o.faction == c.faction && content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within))).count();
-            let risk = (0.1 + 0.15 * watchers as f64 + if them.asleep { 0.0 } else { 0.35 }).min(0.9) / hood(world, content, cid, log);
+            // No one awake to see, no one sees: the loop stopped on a sleeper stabbed in an empty room "seen" one time in ten.
+            let risk = if watchers == 0 && them.asleep { 0.0 } else { (0.1 + 0.15 * watchers as f64 + if them.asleep { 0.0 } else { 0.35 }).min(0.9) } / hood(world, content, cid, log);
             let unseen = !rand::thread_rng().gen_bool(risk.clamp(0.0, 1.0));
             let sneak = if unseen { (1 + skill_level(&world.characters[cid], "stealth") / 3, them.asleep, power) } else { (0, false, 0) };
             attack(world, content, cid, &target, "bold", &mercy, sneak, log)?;
