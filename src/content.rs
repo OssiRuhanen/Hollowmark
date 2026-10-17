@@ -428,6 +428,9 @@ impl Content {
             format!(" (+{} strength)", i.power)
         } else if i.hunger > 0 && i.kind == "food" {
             format!(" (feeds {}{})", i.hunger, if i.spoils < 0.05 { ", keeps for days" } else { "" })
+        } else if i.spoils > 0.0 && i.hunger == 0 && i.thirst == 0 {
+            // Weevils in milled flour: Edda sat on 4962 of it in w1, session 140.
+            format!(" (goes bad, {:.0}% a day)", i.spoils * 100.0)
         } else if i.scales {
             " (a raid with it counts the walls once, not x3)".into()
         } else if i.picks > 0 {
