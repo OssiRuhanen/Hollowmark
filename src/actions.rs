@@ -501,6 +501,9 @@ fn bag_parse_check(content: &Content, bag: &Bag) -> Result<(), String> {
 /// but the materials stops them. Shared by options, validation and goal hints.
 pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, bid: &str) -> Option<String> {
     let b = &content.buildings[bid];
+    if !b.species.is_empty() && !b.species.contains(&c.species) {
+        return Some(format!("only the {} raise a {}", b.species.join(", "), b.name));
+    }
     let lvl = skill_level(c, "building");
     if lvl < b.min_skill {
         return Some(format!("laying the foundations of a {} needs building level {} (yours {lvl}); a skilled builder must start it, then anyone can help", b.name, b.min_skill));
@@ -512,6 +515,10 @@ pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, 
 pub fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, fid: &str) -> Option<String> {
     let b = &content.buildings[bid];
     let place = &world.places[at];
+    // Severine raised her first bone shrine at the Necropolis, where home already anchors (lab).
+    if b.anchor && world.factions.get(fid).is_some_and(|f| f.home == at) {
+        return Some(format!("home already anchors your minions; a {} counts out in the valley", b.name));
+    }
     // Ashford stood at Grey Quarry three days unable to start its own pit beside
     // the Wardens' (wild session 42): another people's workings block only walls and halls.
     let mine = |x: &Building| b.resource.is_none() || x.faction.as_deref() == Some(fid);
@@ -559,6 +566,10 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     if let Some(st) = r.station.as_ref().filter(|st| world.station_level(&c.place, st, content) == 0) {
         return Some(format!("{rid} needs a {st}, and there is none here"));
     }
+    // Raivo of Ashford learned necromancy gathering at Ashford's ossuary and raised his own skeletons (lab).
+    if !r.species.is_empty() && !r.species.contains(&c.species) {
+        return Some(format!("only the {} can {rid}", r.species.join(", ")));
+    }
     if skill_level(c, &r.skill) < r.min_skill {
         return Some(format!("{rid} needs {} level {}", r.skill, r.min_skill));
     }
@@ -573,12 +584,20 @@ fn in_enemy_home(world: &World, c: &Character) -> bool {
 }
 
 pub fn can_command(world: &World, c: &Character) -> bool {
-    world.creatures.iter().any(|m| commands(c, m))
+    world.creatures.iter().any(|m| commands(world, c, m))
 }
 
-/// A leader or necromancer commands the faction's minions; anyone, those they hired.
-fn commands(c: &Character, m: &Creature) -> bool {
-    m.faction.as_deref() == Some(&c.faction) && (c.leader || skill_level(c, "necromancy") >= 1 || m.owner.as_deref() == Some(&c.id))
+/// A minion obeys whoever raised or hired it while they live; a leader or necromancer
+/// commands the rest of the faction's. Severine and Ysolde turned the same two skeletons
+/// between holding a road and gathering bones every hour for a day (lab).
+fn commands(world: &World, c: &Character, m: &Creature) -> bool {
+    if m.faction.as_deref() != Some(&c.faction) {
+        return false;
+    }
+    match m.owner.as_deref().filter(|o| world.characters.get(*o).is_some_and(|x| x.alive)) {
+        Some(o) => o == c.id,
+        None => c.leader || skill_level(c, "necromancy") >= 1,
+    }
 }
 
 /// The options shown to a character this turn. Only things that can succeed
@@ -686,7 +705,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         }
         // Alike buildings share one entry, "well #121 #125": with the plan gone every one is offered.
         let mut ups: BTreeMap<&str, String> = BTreeMap::new();
-        for b in place.buildings.iter().filter(|b| b.faction.as_deref() == Some(&c.faction) && b.level < MAX_LEVEL) {
+        for b in place.buildings.iter().filter(|b| b.faction.as_deref() == Some(&c.faction) && b.level < MAX_LEVEL && content.buildings.get(&b.kind).is_some_and(|d| d.levels())) {
             *ups.entry(&content.buildings[&b.kind].name).or_default() += &format!(" #{}", b.id);
         }
         if !ups.is_empty() {
@@ -860,9 +879,15 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
                 args: "",
             });
         }
-        if m.faction.as_deref().is_some_and(|f| world.is_hostile(f, &c.faction)) {
+        if let Some(f) = m.faction.as_deref().filter(|f| world.is_hostile(f, &c.faction)) {
+            let holders = crate::creatures::holders(world, f, &c.place);
+            let odds = if holders.contains(&m.id) {
+                format!(" (they hold this place and fight together; {company}: {}; one falls if you win)", crate::creatures::odds(ours, crate::creatures::holders_strength(world, &holders)))
+            } else {
+                String::new()
+            };
             out.push(Choice {
-                label: format!("attack the enemy {} #{}{more}", m.kind, m.id),
+                label: format!("attack the enemy {} #{}{more}{odds}", m.kind, m.id),
                 template: json!({"verb":"attack","target":format!("creature:{}", m.id)}),
                 args: "",
             });
@@ -914,7 +939,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     if can_command(world, c) {
         out.push(Choice {
-            label: "command your faction's minions: order gather (place+item), guard (home), raid (place = enemy home) or idle".into(),
+            label: "command your faction's minions: order gather (place+item), guard (home, or a place outside any settlement: they hold it and fall on enemies who come), raid (place = enemy home) or idle".into(),
             template: json!({"verb":"command","order":"","place":"","item":"","count":0}),
             args: "order, place, item, count (0 = all)",
         });
@@ -1212,6 +1237,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let def = content.buildings[&b.kind].clone();
             if b.faction.as_deref() != Some(&c.faction) {
                 return Err(format!("the {} #{building} is not your faction's", def.name));
+            }
+            if !def.levels() {
+                return Err(format!("a {} does the same at every level", def.name));
             }
             if let Some(site) = world.places[&here].sites.iter().find(|s| s.upgrade == Some(building)).map(|s| s.id) {
                 let hours = (def.work as u64).min(4);
@@ -1593,7 +1621,16 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     }
                     Order::Gather { place: place.clone(), item: item.clone() }
                 }
-                "guard" => Order::Guard,
+                "guard" if place.is_empty() || world.factions.get(&c.faction).is_some_and(|f| f.home == place) => Order::Guard,
+                "guard" => {
+                    if !world.places.contains_key(&place) {
+                        return Err(format!("'{place}' is not a place"));
+                    }
+                    if world.factions.values().any(|f| f.home == place) {
+                        return Err(format!("{} is a settlement: raid it, or hold a place outside it", world.place_name(&place)));
+                    }
+                    Order::Hold { place: place.clone() }
+                }
                 "idle" => Order::Idle,
                 "raid" => {
                     let target = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone());
@@ -1604,17 +1641,46 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
                 _ => return Err("order must be gather, guard, raid or idle".into()),
             };
+            // Skeletons that wandered to Tidewood would be no one's: the dead stay near their house.
+            // Home and the faction's shrines anchor them: an outpost is how a house of the dead grows.
+            if let (Some(to), Some(home)) = (order_place(&new), world.factions.get(&c.faction).map(|f| f.home.clone())) {
+                let anchors: Vec<String> = std::iter::once(home.clone())
+                    .chain(world.places.iter().filter(|(_, p)| p.buildings.iter().any(|b| b.faction.as_deref() == Some(&c.faction) && content.buildings.get(&b.kind).is_some_and(|d| d.anchor))).map(|(pid, _)| pid.clone()))
+                    .collect();
+                let far = anchors.iter().map(|a| world.route(a, to).map_or(0, |(h, _)| h)).min().unwrap_or(0);
+                let leashed = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction)).filter_map(|m| world.creature_kinds.get(&m.kind)).filter(|k| k.leash > 0).map(|k| k.leash).min();
+                if let Some(leash) = leashed.filter(|l| far > *l) {
+                    let from: Vec<String> = anchors.iter().map(|a| world.place_name(a)).collect();
+                    let reach: Vec<&str> = content.buildings.values().filter(|d| d.anchor).map(|d| d.name.as_str()).collect();
+                    let nearer = if reach.is_empty() { String::new() } else { format!(" (a {} of yours nearer would reach it)", reach.join(" or ")) };
+                    return Err(format!("your minions go at most {leash}h from {}; {} is {far}h away{nearer}", from.join(" or "), world.place_name(to)));
+                }
+            }
             // Idle minions take new orders first, so "1 to gather bones, 1 to gather
             // stone" assigns two different skeletons (bug seen in session 1).
             let mut ids: Vec<(bool, u64)> = world
                 .creatures
                 .iter()
-                .filter(|m| commands(&c, m))
+                // Minions already on this order are not taken again: "1 to hold Old Barrow"
+                // took the quarry's guard, and Severine moved one skeleton back and forth 22 times (lab).
+                .filter(|m| commands(world, &c, m) && m.order != new)
                 .map(|m| (m.order != Order::Idle, m.id))
                 .collect();
+            if ids.is_empty() {
+                return Err(format!("every minion you command already has that order: {}", order_text(world, content, &new)));
+            }
             ids.sort();
             let take = if count == 0 { ids.len() } else { count as usize };
             let chosen: Vec<u64> = ids.into_iter().take(take).map(|(_, id)| id).collect();
+            // Severine sent nine skeletons (36) at the Crossroads and all fell in one hour (lab).
+            if let Order::Raid { place } = &new {
+                let fid = world.factions.iter().find(|(_, f)| &f.home == place).map(|(k, _)| k.clone()).unwrap_or_default();
+                let atk: i32 = world.creatures.iter().filter(|m| chosen.contains(&m.id) || m.order == new).map(|m| world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength)).sum();
+                let def = settlement_defense(world, content, &fid, place);
+                if !raid_winnable(atk, def) {
+                    return Err(format!("{} minions (strength {atk}) cannot beat {}'s defense {def} even at their best; hold a place outside it instead", chosen.len(), world.place_name(place)));
+                }
+            }
             for m in world.creatures.iter_mut().filter(|m| chosen.contains(&m.id)) {
                 m.order = new.clone();
             }
@@ -1760,12 +1826,20 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
     Ok(())
 }
 
+fn order_place(o: &Order) -> Option<&String> {
+    match o {
+        Order::Gather { place, .. } | Order::Raid { place } | Order::Hold { place } => Some(place),
+        Order::Idle | Order::Guard => None,
+    }
+}
+
 pub fn order_text(world: &World, content: &Content, o: &Order) -> String {
     match o {
         Order::Idle => "idle".into(),
         Order::Guard => "guard home".into(),
         Order::Gather { place, item } => format!("gather {} at {}", content.item_name(item), world.place_name(place)),
         Order::Raid { place } => format!("raid {}", world.place_name(place)),
+        Order::Hold { place } => format!("hold {}", world.place_name(place)),
     }
 }
 
@@ -1825,12 +1899,16 @@ fn attack(world: &mut World, content: &Content, cid: &str, target: &str, log: &m
             crate::creatures::fight_wild(world, content, mid, cid, false, log);
             return Ok(());
         }
-        let theirs = world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength) + rng.gen_range(1..=20);
-        if mine >= theirs {
-            world.creatures.retain(|x| x.id != mid);
-            for (k, v) in &m.carrying {
-                bag_add(&mut world.places.get_mut(&here).unwrap().ground, k, *v);
+        // Minions holding a place stand together, and so do the people who come to clear it.
+        let (mine, theirs) = match (&m.order, &m.faction) {
+            (Order::Hold { .. } | Order::Guard, Some(f)) if crate::creatures::holders(world, f, &here).contains(&mid) => {
+                let band = crate::creatures::band(world, &me.faction, &here);
+                (crate::creatures::band_strength(world, content, &band) + rng.gen_range(1..=20), crate::creatures::holders_strength(world, &crate::creatures::holders(world, f, &here)) + rng.gen_range(1..=20))
             }
+            _ => (mine, world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength) + rng.gen_range(1..=20)),
+        };
+        if mine >= theirs {
+            crate::creatures::fall(world, mid);
             // The minion's masters feel the loss even far away.
             let news = m.faction.as_ref().map_or(serde_json::Value::Null, |f| serde_json::json!({"news_for": f}));
             log.push_data(tick, "combat", Some(&here), &[cid], format!("{} destroys a {} of {} at {}.", me.name, m.kind, m.faction.as_ref().and_then(|f| world.factions.get(f)).map_or("nobody".into(), |f| f.name.clone()), world.place_name(&here)), news);
@@ -2082,6 +2160,19 @@ pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) 
     let walls = 3 - if ladder(me, content).is_some() { 2 } else { 0 } - if firepot(me, content).is_some() { 1 } else { 0 };
     let def = defenders.iter().map(|d| strength(&world.characters[d], content)).sum::<i32>() + guards + world.defense_at(here, content) * walls;
     Some((fid, atk, def, mine.iter().map(|m| m.id).collect(), defenders))
+}
+
+/// What minions raiding the settlement of `fid` at `place` must beat, before the dice.
+pub fn settlement_defense(world: &World, content: &Content, fid: &str, place: &str) -> i32 {
+    let kin = |m: &Creature| world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength);
+    world.characters.values().filter(|c| c.alive && c.place == place && c.faction == fid && !travelling(c)).map(|c| strength(c, content)).sum::<i32>()
+        + world.creatures.iter().filter(|m| m.place == place && m.heading.is_none() && m.faction.as_deref() == Some(fid)).map(kin).sum::<i32>()
+        + world.defense_at(place, content) * 3
+}
+
+/// The strength of the minions `c` commands, all of them.
+pub fn command_strength(world: &World, c: &Character) -> i32 {
+    world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength)).sum()
 }
 
 /// A scaling ladder (or the like) the raider carries.

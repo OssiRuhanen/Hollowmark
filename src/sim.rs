@@ -335,24 +335,26 @@ impl<'a> Sim<'a> {
                 .filter(|b| b.faction.as_deref() == Some(&fid))
                 .map(|b| self.content.buildings.get(&b.kind).map_or(0, |d| d.housing) * b.level)
                 .sum();
-            let food: u32 = f.stockpile.iter().filter(|(k, _)| self.content.items.get(*k).is_some_and(|d| d.kind == "food")).map(|(_, v)| v).sum();
-            if housing <= f.newcomers || food < NEWCOMER_FOOD {
+            let Some(host) = self.world.characters.values().find(|c| c.alive && c.faction == fid).cloned() else { continue };
+            // A house of the dead draws its own kind, who need no food in store.
+            let fed = !self.world.has_needs(&host) || f.stockpile.iter().filter(|(k, _)| self.content.items.get(*k).is_some_and(|d| d.kind == "food")).map(|(_, v)| v).sum::<u32>() >= NEWCOMER_FOOD;
+            if housing <= f.newcomers || !fed {
                 continue;
             }
-            let Some(host) = self.world.characters.values().find(|c| c.alive && c.faction == fid).cloned() else { continue };
             let prompt = view::newcomer_prompt(&self.world, self.content, &fid);
             let nc = self
                 .brain
                 .reflect(&host, view::NEWCOMER_SYSTEM, &prompt)
                 .ok()
                 .and_then(|v| serde_json::from_value::<NewCharacter>(v).ok())
-                .filter(|n| !n.name.trim().is_empty() && !n.persona.trim().is_empty());
+                .filter(|n| !n.name.trim().is_empty() && !n.persona.trim().is_empty())
+                .map(|n| NewCharacter { species: host.species.clone(), ..n });
             let nc = nc.unwrap_or_else(|| NewCharacter {
                 name: format!("Settler {}", f.newcomers + 1),
                 persona: "A hard-working settler who came for a roof and a full table.".into(),
                 seed_goal: format!("Make a good life in {} and be useful to {}.", self.world.place_name(&f.home), f.name),
                 secret: String::new(),
-                species: "human".into(),
+                species: host.species.clone(),
             });
             let g = GroupDef { faction: fid.clone(), name: f.name.clone(), home: f.home.clone(), governance: f.governance.clone(), hostile: f.hostile.clone(), characters: vec![nc], player: false };
             if let Ok((ids, _)) = self.world.add_group(&g) {

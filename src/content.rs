@@ -70,6 +70,9 @@ pub struct RecipeDef {
     pub min_skill: u32,
     #[serde(default)]
     pub creature: Option<String>,
+    /// Only these species may make it (empty: anyone).
+    #[serde(default)]
+    pub species: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -119,6 +122,12 @@ pub struct BuildingDef {
     pub replaces: Option<String>,
     #[serde(default)]
     pub note: String,
+    /// Only these species may raise it (empty: anyone).
+    #[serde(default)]
+    pub species: Vec<String>,
+    /// Its faction's minions may be sent their leash from here, as from home.
+    #[serde(default)]
+    pub anchor: bool,
 }
 
 impl BuildingDef {
@@ -126,6 +135,12 @@ impl BuildingDef {
     /// palisade or watchtower at the same place adds nothing.
     pub fn stacks(&self) -> bool {
         self.housing > 0 || self.minion_capacity > 0 || self.storage > 0
+    }
+
+    /// Whether a higher level gives anything: Severine raised a bone shrine to level 3,
+    /// and a shrine does the same at every level (lab).
+    pub fn levels(&self) -> bool {
+        self.stacks() || self.defense > 0 || self.plots > 0 || self.station.is_some() || self.resource.is_some()
     }
 }
 
@@ -196,6 +211,12 @@ pub struct CreatureDef {
     pub strength: i32,
     pub carry: u32,
     pub gather_rate: f32,
+    /// Hours from home a minion may be sent at most (0: no limit).
+    #[serde(default)]
+    pub leash: u64,
+    /// What a fallen minion leaves on the ground.
+    #[serde(default)]
+    pub remains: Bag,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

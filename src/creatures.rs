@@ -34,6 +34,8 @@ const WANDER: f64 = 0.03;
 const ROAM: f64 = 0.06;
 /// Raiders in the whole valley at most (two or three bands).
 const RAIDERS: usize = 8;
+/// Chance an hour that minions holding a place fall on an enemy there.
+const HOLD_AMBUSH: f64 = 0.25;
 
 /// The characters of a faction at a place and not on the road: they fight
 /// a beast together.
@@ -109,6 +111,92 @@ pub fn fight_wild(world: &mut World, content: &Content, mid: u64, cid: &str, amb
         format!("{me}{with} hunts a {} at {here}, but it gets away.", def.name)
     };
     log.push(world.tick, "combat", Some(&m.place), &actors, text);
+}
+
+/// A minion falls: what it carried and its remains lie on the ground where it stood.
+/// Cerys broke four skeletons in six hours and Vel had nothing to raise again (lab).
+pub fn fall(world: &mut World, mid: u64) {
+    let Some(i) = world.creatures.iter().position(|m| m.id == mid) else { return };
+    let m = world.creatures.remove(i);
+    let remains = world.creature_kinds.get(&m.kind).map(|k| k.remains.clone()).unwrap_or_default();
+    let ground = &mut world.places.get_mut(&m.place).unwrap().ground;
+    for (k, v) in m.carrying.iter().chain(remains.iter()) {
+        bag_add(ground, k, *v);
+    }
+}
+
+/// The minions of `faction` standing at `place` to hold it (or guarding it as home), ready to fight.
+/// Raivo broke Vel's home guards one by one at the Necropolis (lab): guards stand together too.
+pub fn holders(world: &World, faction: &str, place: &str) -> Vec<u64> {
+    let tick = world.tick;
+    let home = world.factions.get(faction).is_some_and(|f| f.home == place);
+    world
+        .creatures
+        .iter()
+        .filter(|m| m.place == place && m.heading.is_none() && m.busy_until <= tick && m.faction.as_deref() == Some(faction))
+        .filter(|m| m.order == Order::Hold { place: place.to_string() } || (home && m.order == Order::Guard))
+        .map(|m| m.id)
+        .collect()
+}
+
+pub fn holders_strength(world: &World, ids: &[u64]) -> i32 {
+    world.creatures.iter().filter(|m| ids.contains(&m.id)).map(|m| world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength)).sum()
+}
+
+/// Minions holding a place fall on the weakest enemy band there, with any of their own
+/// people at hand, but only when the fight looks even or better: six skeletons fell on
+/// Cerys one by one and were gone in 17 hours (lab). Won, the enemy is hurt (never below
+/// the wild floor) and robbed of goods (not gear) the band can carry, which go home; lost, one falls.
+fn hold_fight(world: &mut World, content: &Content, faction: &str, place: &str, log: &mut Log) {
+    let mut rng = rand::thread_rng();
+    let ids = holders(world, faction, place);
+    let ours = holders_strength(world, &ids) + band_strength(world, content, &band(world, faction, place));
+    let weakest = world
+        .characters
+        .values()
+        .filter(|c| c.alive && c.place == place && !actions::travelling(c) && c.health > WILD_FLOOR && world.is_hostile(&c.faction, faction))
+        .map(|c| (band_strength(world, content, &band(world, &c.faction, place)), c.id.clone()))
+        .min();
+    let Some((theirs, victim)) = weakest.filter(|(t, _)| odds(ours, *t) != "risky") else { return };
+    let theirs_band = band(world, &world.characters[&victim].faction, place);
+    let (ours, theirs) = (ours + rng.gen_range(1..=20), theirs + rng.gen_range(1..=20));
+    let (fname, vname, here) = (world.factions.get(faction).map_or(String::new(), |f| f.name.clone()), world.char_name(&victim), world.place_name(place));
+    let what = format!("{} {}{} of {fname}", ids.len(), world.creatures.iter().find(|m| m.id == ids[0]).map_or("minion".into(), |m| m.kind.clone()), if ids.len() > 1 { "s" } else { "" });
+    for b in &theirs_band {
+        actions::practice(world.characters.get_mut(b).unwrap(), "combat", 1.0);
+    }
+    let actors: Vec<&str> = theirs_band.iter().map(|b| b.as_str()).collect();
+    // The victim's people hear of it wherever they are: a village can only answer a threat it knows.
+    let news = serde_json::json!({"news_for": world.characters[&victim].faction});
+    if ours > theirs {
+        maul(world, content, &victim, 6.0 + (ours - theirs).min(10) as f32, &what, log);
+        let carry: u32 = world.creatures.iter().filter(|m| ids.contains(&m.id)).map(|m| world.creature_kinds.get(&m.kind).map_or(4, |k| k.carry)).sum();
+        let mut loot = Bag::new();
+        let v = world.characters.get_mut(&victim).unwrap();
+        // Goods, not gear: a robbed traveller keeps their weapons and tools.
+        for (k, n) in v.inventory.clone() {
+            if content.items.get(&k).is_some_and(|i| i.power > 0 || i.work > 0.0) {
+                continue;
+            }
+            let left = carry - loot.values().sum::<u32>();
+            if left == 0 {
+                break;
+            }
+            let take = n.min(left);
+            bag_add(&mut loot, &k, take);
+            bag_take(&mut v.inventory, &k, take);
+        }
+        let took = if loot.is_empty() { String::new() } else { format!(" and carry off {}", content.bag_text(&loot)) };
+        if let Some(m) = world.creatures.iter_mut().find(|m| m.id == ids[0]) {
+            for (k, n) in loot {
+                bag_add(&mut m.carrying, &k, n);
+            }
+        }
+        log.push_data(world.tick, "combat", Some(place), &actors, format!("{what}, holding {here}, fall on {vname}{took}."), news);
+    } else {
+        fall(world, ids[0]);
+        log.push_data(world.tick, "combat", Some(place), &actors, format!("{what}, holding {here}, fall on {vname} and are beaten off; one crumbles."), news);
+    }
 }
 
 /// Dangerous beasts at a settlement fight its people, walls and minions.
@@ -300,6 +388,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
     let tick = world.tick;
     let mut rng = rand::thread_rng();
     let ids: Vec<u64> = world.creatures.iter().map(|m| m.id).collect();
+    let mut fought: Vec<String> = vec![];
     for id in ids {
         let Some(idx) = world.creatures.iter().position(|m| m.id == id) else { continue };
         let mut m = world.creatures[idx].clone();
@@ -331,7 +420,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
         let home = m.faction.as_ref().and_then(|f| world.factions.get(f)).map(|f| f.home.clone());
         let loaded: u32 = m.carrying.values().sum();
         // Anyone carrying goods brings them home first.
-        if loaded > 0 && (loaded >= carry || matches!(m.order, Order::Raid { .. } | Order::Idle | Order::Guard)) {
+        if loaded > 0 && (loaded >= carry || matches!(m.order, Order::Raid { .. } | Order::Idle | Order::Guard | Order::Hold { .. })) {
             if let Some(home) = &home {
                 if &m.place == home {
                     let f = world.factions.get_mut(m.faction.as_ref().unwrap()).unwrap();
@@ -354,6 +443,11 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 if let Some(home) = &home {
                     if &m.place != home {
                         travel(world, &mut m, home);
+                    } else if !fought.contains(home) && rng.gen_bool(HOLD_AMBUSH) {
+                        fought.push(home.clone());
+                        world.creatures[idx] = m.clone();
+                        hold_fight(world, content, m.faction.as_deref().unwrap_or(""), home, log);
+                        continue;
                     }
                 }
             }
@@ -375,6 +469,18 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                     bag_add(&mut m.carrying, &item, got);
                 }
             }
+            Order::Hold { place } => {
+                if m.place != place {
+                    travel(world, &mut m, &place);
+                } else {
+                    world.creatures[idx] = m.clone();
+                    if !fought.contains(&place) && rng.gen_bool(HOLD_AMBUSH) {
+                        fought.push(place.clone());
+                        hold_fight(world, content, m.faction.as_deref().unwrap_or(""), &place, log);
+                    }
+                    continue;
+                }
+            }
             Order::Raid { place } => {
                 if m.place != place {
                     travel(world, &mut m, &place);
@@ -385,14 +491,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                         let kin = |x: &Creature| world.creature_kinds.get(&x.kind).map_or(3, |k| k.strength);
                         let strength = kind.as_ref().map_or(3, |k| k.strength)
                             + world.creatures.iter().filter(|x| x.id != m.id && x.place == place && x.heading.is_none() && x.faction == m.faction && x.order == m.order).map(kin).sum::<i32>();
-                        let defenders: i32 = world
-                            .characters
-                            .values()
-                            .filter(|c| c.alive && c.place == place && c.faction == fid && !actions::travelling(c))
-                            .map(|c| actions::strength(c, content))
-                            .sum::<i32>()
-                            + world.creatures.iter().filter(|x| x.place == place && x.heading.is_none() && x.faction.as_deref() == Some(&fid)).map(kin).sum::<i32>()
-                            + world.defense_at(&place, content) * 3;
+                        let defenders = actions::settlement_defense(world, content, &fid, &place);
                         let atk = strength + rng.gen_range(1..=20);
                         let def = defenders + rng.gen_range(1..=20);
                         let fname = world.factions[&fid].name.clone();
@@ -405,7 +504,9 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                             }
                         } else {
                             log.push_data(tick, "raid", Some(&place), &[], format!("A raiding {} is beaten back at {} and falls.", m.kind, fname), serde_json::json!({"news_for": m.faction}));
-                            world.creatures.remove(idx);
+                            let id = m.id;
+                            world.creatures[idx] = m;
+                            fall(world, id);
                             continue;
                         }
                     } else {

@@ -5,7 +5,7 @@
 use crate::actions::{self, Choice, bag_text_coins, skill_level};
 use crate::content::{Bag, Content};
 use crate::state::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 fn need_word(v: f32) -> &'static str {
@@ -18,6 +18,21 @@ fn need_word(v: f32) -> &'static str {
 }
 
 /// Where can an item be obtained? Used for "missing X" hints.
+/// Enemy minions holding a place, in a few words: "; held by 3 skeletons of House of Vel, strength 12".
+fn enemy_hold(world: &World, c: &Character, place: &str) -> String {
+    let held: Vec<String> = world
+        .factions
+        .iter()
+        .filter(|(fid, _)| world.is_hostile(fid, &c.faction))
+        .filter_map(|(fid, f)| {
+            let ids = crate::creatures::holders(world, fid, place);
+            let kind = world.creatures.iter().find(|m| Some(&m.id) == ids.first())?.kind.clone();
+            Some(format!("{} {kind}{} of {}, strength {}", ids.len(), if ids.len() > 1 { "s" } else { "" }, f.name, crate::creatures::holders_strength(world, &ids)))
+        })
+        .collect();
+    if held.is_empty() { String::new() } else { format!("; held by {}", held.join(" and ")) }
+}
+
 pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> Vec<String> {
     let mut out = vec![];
     for (pid, p) in &world.places {
@@ -26,7 +41,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         // Mordekai sent skeletons to "gather at Ashford (0 left)" five times in a session.
         if left.iter().sum::<f32>() >= 1.0 {
             let here = if *pid == c.place { "here".to_string() } else { format!("{dist}h away") };
-            out.push(format!("gather at {} ({}, {} left)", p.name, here, left.iter().sum::<f32>()));
+            out.push(format!("gather at {} ({}, {} left{})", p.name, here, left.iter().sum::<f32>(), enemy_hold(world, c, pid)));
         }
         // Nobody thought of a stone pit while the quarry sat empty: name it where it could go.
         if !p.resources.iter().any(|r| r.building.is_none() && r.def.item == item) { continue }
@@ -60,7 +75,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         for (fid, o) in world.factions.iter().filter(|(fid, o)| f.hostile.contains(fid) || o.hostile.contains(&c.faction)) {
             if let Some(n) = o.stockpile.get(item).filter(|n| **n > 0) {
                 let raid = if actions::can_command(world, c) {
-                    format!("or order your minions to raid place {}", o.home)
+                    format!("or order your minions to raid place {} (all yours {} vs their defense {})", o.home, actions::command_strength(world, c), actions::settlement_defense(world, content, fid, &o.home))
                 } else {
                     match actions::raid_sides(world, content, c, &o.home) {
                         Some((_, atk, def, _, _)) if !actions::raid_winnable(atk, def) => {
@@ -220,6 +235,10 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
             }
             if let Some(rid) = &t.craft {
                 let Some(r) = content.recipes.get(rid) else { continue };
+                if !r.species.is_empty() && !r.species.contains(&c.species) {
+                    let _ = writeln!(out, "  - {rid}: only the {} can do it - drop this goal", r.species.join(", "));
+                    continue;
+                }
                 let mut line = format!("  - {rid} ({} -> {})", content.bag_text(&r.inputs), if r.creature.is_some() { "a minion".into() } else { content.bag_text(&r.outputs) });
                 if let Some(st) = &r.station {
                     let at: Vec<String> = world.places.iter().filter(|(pid, _)| world.station_level(pid, st, content) > 0).map(|(_, p)| p.name.clone()).collect();
@@ -382,6 +401,11 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     if !minions.is_empty() {
         let _ = writeln!(s, "Creatures here: {}.", minions.join(", "));
     }
+    let held = enemy_hold(world, c, &c.place);
+    if !held.is_empty() {
+        let ours = crate::creatures::band_strength(world, content, &crate::creatures::band(world, &c.faction, &c.place));
+        let _ = writeln!(s, "ENEMY HOLD: this place is{}; they fall on enemies who stay. Your side here: strength {ours}. Fight them together or go.", held.trim_start_matches(';'));
+    }
     // Old notices fade from the board after a day (they stay in the archive).
     for n in p.notices.iter().rev().filter(|n| world.tick < n.tick + 24).take(2) {
         let _ = writeln!(s, "Notice by {} ({}): \"{}\"", world.char_name(&n.by), clock(n.tick), clip(&n.text, 100));
@@ -420,11 +444,36 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
         }
         let mut mine: BTreeMap<String, u32> = BTreeMap::new();
         for m in world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction)) {
-            *mine.entry(format!("{} at {}: {}", m.kind, world.place_name(&m.place), actions::order_text(world, content, &m.order))).or_default() += 1;
+            let whose = match m.owner.as_deref().filter(|o| world.characters.get(*o).is_some_and(|x| x.alive)) {
+                Some(o) if o == c.id => " (yours)".to_string(),
+                Some(o) => format!(" ({}'s)", world.char_name(o)),
+                None => String::new(),
+            };
+            // Walking skeletons showed where they set out from, and Severine re-sent them five times (lab).
+            let at = match &m.heading {
+                Some(h) => format!("on the road to {}", world.place_name(h)),
+                None => format!("at {}", world.place_name(&m.place)),
+            };
+            *mine.entry(format!("{}{whose} {at}: {}", m.kind, actions::order_text(world, content, &m.order))).or_default() += 1;
         }
         if !mine.is_empty() {
             let list: Vec<String> = mine.iter().map(|(k, n)| format!("{n} {k}")).collect();
             let _ = writeln!(s, "Your faction's minions ({}/{} capacity): {}", world.minion_count(&c.faction), world.minion_capacity(&c.faction, content), list.join("; "));
+            // Severine spread four skeletons one to a place, and none ever matched a passer-by (lab).
+            let holds: BTreeSet<&String> = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction)).filter_map(|m| match &m.order { Order::Hold { place } => Some(place), _ => None }).collect();
+            let foes: Vec<i32> = world.characters.values().filter(|o| o.alive && world.is_hostile(&o.faction, &c.faction)).map(|o| actions::strength(o, content)).collect();
+            if !holds.is_empty() && !foes.is_empty() {
+                // "4 against an enemy of about 25" did not stop her spreading them (lab): say how many more.
+                let foe = foes.iter().sum::<i32>() / foes.len() as i32;
+                let kind = world.creatures.iter().find(|m| m.faction.as_deref() == Some(&c.faction)).and_then(|m| world.creature_kinds.get(&m.kind)).map_or(4, |k| k.strength.max(1));
+                let each: Vec<String> = holds.iter().map(|p| {
+                    let held = crate::creatures::holders_strength(world, &crate::creatures::holders(world, &c.faction, p));
+                    let short = foe - 5 - held;
+                    let need = if short > 0 { format!(", needs {} more to match one enemy", (short + kind - 1) / kind) } else { ", a match for one enemy".into() };
+                    format!("{} {held}{need}", world.place_name(p))
+                }).collect();
+                let _ = writeln!(s, "  Holds by strength: {}. They fall only on enemies they match; you add your {} standing with them. An enemy alone is about {foe}.", each.join("; "), actions::strength(c, content));
+            }
         }
     }
     s
@@ -702,14 +751,15 @@ pub fn newcomer_prompt(world: &World, content: &Content, fid: &str) -> String {
     let f = &world.factions[fid];
     let p = &world.places[&f.home];
     let members: Vec<String> = world.characters.values().filter(|c| c.alive && c.faction == fid).map(|c| format!("- {}: {}", c.name, c.persona)).collect();
+    let species = world.characters.values().find(|c| c.alive && c.faction == fid).map_or("human".to_string(), |c| c.species.clone());
     let buildings: Vec<String> = p.buildings.iter().map(|b| content.buildings.get(&b.kind).map_or(b.kind.clone(), |d| d.name.clone())).collect();
     let mut all = String::new();
     for c in world.characters.values() {
         let _ = write!(all, "{}, ", c.name);
     }
     format!(
-        "A newcomer arrives to settle at {} ({}) with {} ({} governance), drawn by free housing and food.\nBuildings there: {}.\nPeople already there:\n{}\nNames already used in the valley: {all}\n\nInvent ONE newcomer who would add something the settlement lacks. Give them a fresh name and traits unlike anyone already listed (no limps or stiff knees unless it truly matters).\nReply with JSON: {{\"name\": \"First Last\", \"persona\": \"one or two sentences: who they are and how they behave\", \"seed_goal\": \"one concrete ambition in this world\", \"secret\": \"a concrete aim they hide from everyone that sets them against someone here: what they would steal, hide, or whom they would deceive\", \"species\": \"human\"}}",
-        p.name, p.description, f.name, f.governance, buildings.join(", "), members.join("\n")
+        "A newcomer arrives to settle at {} ({}) with {} ({} governance), drawn by free housing{}.\nBuildings there: {}.\nPeople already there:\n{}\nNames already used in the valley: {all}\n\nInvent ONE newcomer who would add something the settlement lacks. Give them a fresh name and traits unlike anyone already listed (no limps or stiff knees unless it truly matters).\nReply with JSON: {{\"name\": \"First Last\", \"persona\": \"one or two sentences: who they are and how they behave\", \"seed_goal\": \"one concrete ambition in this world\", \"secret\": \"a concrete aim they hide from everyone that sets them against someone here: what they would steal, hide, or whom they would deceive\", \"species\": \"{species}\"}}",
+        p.name, p.description, f.name, f.governance, if world.species_needs.get(&species).copied().unwrap_or(true) { " and food" } else { "" }, buildings.join(", "), members.join("\n")
     )
 }
 

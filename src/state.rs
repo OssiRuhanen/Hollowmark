@@ -362,6 +362,8 @@ pub enum Order {
     Guard,
     Gather { place: String, item: String },
     Raid { place: String },
+    /// Stand at a place away from home and fall on enemies who come there.
+    Hold { place: String },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -597,6 +599,13 @@ impl World {
         // A region's resources follow the first world-file place that yields the same item.
         let template = |item: &str| def.places.values().flat_map(|p| &p.resources).find(|r| r.item == item);
         for (pid, place) in &mut self.places {
+            // A building whose kind has since come to yield something starts yielding (ossuaries and bones).
+            for b in &place.buildings {
+                if let Some(mut r) = content.buildings.get(&b.kind).and_then(|d| d.resource.clone()).filter(|_| !place.resources.iter().any(|r| r.building == Some(b.id))) {
+                    r.stock = 0.0;
+                    place.resources.push(Resource { def: r, building: Some(b.id) });
+                }
+            }
             let levels: BTreeMap<u64, (String, u32)> = place.buildings.iter().map(|b| (b.id, (b.kind.clone(), b.level))).collect();
             for r in &mut place.resources {
                 let rule = match r.building {

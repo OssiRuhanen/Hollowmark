@@ -159,7 +159,7 @@
                   "skills": { "mining": 1, "digging": 1 }, "coins": 0, "inventory": {} }
   },
   "creatures": {
-    "skeleton": { "name": "skeleton", "strength": 4, "carry": 6, "gather_rate": 0.6 },
+    "skeleton": { "name": "skeleton", "strength": 4, "carry": 6, "gather_rate": 0.6, "leash": 5, "remains": { "bones": 2 } },
     "sellsword": { "name": "sellsword", "strength": 12, "carry": 8, "gather_rate": 0.4 }
   },
   "start_creatures": [
