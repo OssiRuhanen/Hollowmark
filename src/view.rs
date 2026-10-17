@@ -63,7 +63,18 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     for (rid, r) in &content.recipes {
         if r.outputs.contains_key(item) {
             let st = r.station.as_ref().map(|s| format!(" at a {s}")).unwrap_or_default();
-            out.push(format!("craft {rid} from {}{st}", content.bag_text(&r.inputs)));
+            // Brann planned Ashford's keep four nights told "craft smelt_iron", while his own
+            // people carried 62 iron ore and 20 charcoal unsmelted; 3 ingots were made (session 108).
+            let usable = actions::usable_bag(world, c);
+            let held: Vec<String> = r.inputs.iter().filter(|(k, n)| usable.get(*k).copied().unwrap_or(0) < **n).filter_map(|(k, _)| {
+                world.characters.values()
+                    .filter(|o| o.alive && o.id != c.id && o.faction == c.faction)
+                    .filter_map(|o| o.inventory.get(k).filter(|n| **n > 0).map(|n| (*n, o)))
+                    .max_by_key(|x| x.0)
+                    .map(|(n, o)| format!("{} [{}] carries {n} {}", o.name, o.id, content.item_name(k)))
+            }).collect();
+            let held = if held.is_empty() { String::new() } else { format!(" ({})", held.join(", ")) };
+            out.push(format!("craft {rid} from {}{st}{held}", content.bag_text(&r.inputs)));
         }
     }
     if let Some(f) = world.factions.get(&c.faction) {
