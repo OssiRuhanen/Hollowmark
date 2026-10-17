@@ -267,6 +267,12 @@ pub struct Memory {
     pub text: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Coat {
+    pub item: String,
+    pub hits: u32,
+}
+
 /// A theft nobody saw: its traces stay at the place a week.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Clue {
@@ -340,6 +346,9 @@ pub struct Character {
     pub mind: Mind,
     /// Every decision's reasoning, newest last (trimmed).
     pub thoughts: VecDeque<Thought>,
+    /// Poison on one's weapon: it rides the next blows that land.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coated: Option<Coat>,
     /// The player's last whisper; heard for a day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub whisper: Option<Whisper>,
@@ -468,6 +477,10 @@ pub struct Ambush {
     pub attacker: String,
     pub stance: String,
     pub mercy: String,
+    /// A blow struck unseen: extra d6 on the first blow, before the one attacked can act.
+    pub sneak: u32,
+    /// The one attacked was asleep: the first blow cannot miss.
+    pub sure: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -631,6 +644,7 @@ impl World {
                         mind,
                         thoughts: VecDeque::new(),
                         whisper: None,
+                        coated: None,
                         whispers: vec![],
                         secret: String::new(),
                         fever: None,
@@ -1215,6 +1229,7 @@ impl World {
                     mind: Mind { goals: vec![Goal { text: text(&nc.seed_goal, 300), targets: vec![] }], ..Default::default() },
                     thoughts: VecDeque::new(),
                     whisper: None,
+                    coated: None,
                     whispers: vec![],
                     secret: text(&nc.secret, 300),
                     fever: None,

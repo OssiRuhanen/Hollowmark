@@ -49,6 +49,10 @@ pub enum Action {
     /// Call off one's own order; its pay comes back.
     Unorder { order: u64 },
     Attack { target: String, #[serde(default)] stance: String, #[serde(default)] mercy: String },
+    /// Strike at someone here from hiding: unseen, the first blow lands before they can act.
+    Backstab { target: String, #[serde(default)] mercy: String },
+    /// Smear a poison on one's weapon: the next blows that land carry it.
+    Coat { #[serde(default)] item: String },
     Raid { #[serde(default)] want: Bag },
     /// Fall on the caravan's guards for its purse and wares.
     Rob,
@@ -1361,6 +1365,28 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     // with drainage work): once a day is enough for the makers to hear it.
     let day_start = world.tick - hour_of(world.tick);
     let invented_today = c.thoughts.iter().any(|t| t.tick >= day_start && t.action.starts_with("try to invent") && t.failed.is_none());
+    // A blade from the shadows: unseen, the first blow lands before the one attacked can act.
+    let brothers = |o: &Character| o.faction == c.faction && content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within);
+    // Only enemies and those one bears a grudge against (trust -2 or less), and only with a weapon in hand.
+    let armed = gear(c, content).iter().any(|(k, _)| content.items[*k].kind == "weapon");
+    let grudge = |o: &Character| world.is_hostile(&o.faction, &c.faction) || c.mind.relations.get(&o.id).is_some_and(|r| r.trust <= -2);
+    let marks: Vec<String> = others.iter().filter(|o| !brothers(o) && grudge(o)).map(|o| o.id.clone()).collect();
+    if armed && !marks.is_empty() {
+        let stealth = skill_level(c, "stealth");
+        out.push(Choice {
+            label: format!("strike unseen at someone here: {} (if no one awake sees you coming, your first blow lands before they can act, +{}d6; on a sleeper it cannot miss; your stealth {stealth}; seen, it is an open fight)", marks.join(", "), 1 + stealth / 3),
+            template: json!({"verb":"backstab","target":"","mercy":"rob"}),
+            args: "target, mercy (spare|rob|kill)",
+        });
+    }
+    let poisons: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.fever)).map(|(k, _)| k).collect();
+    if c.coated.is_none() && !poisons.is_empty() && gear(c, content).iter().any(|(k, _)| content.items[*k].kind == "weapon") {
+        out.push(Choice {
+            label: format!("coat your weapon with poison: {} (1h; the next {} blows that land carry it, 1d6 more each; your poisoning {})", poisons.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", "), 3 + skill_level(c, "poisoning") / 5, skill_level(c, "poisoning")),
+            template: json!({"verb":"coat","item":""}),
+            args: "item",
+        });
+    }
     // An enemy's building away from its home, with none of its people or guards here, can be burnt down:
     // Vel spread 80 buildings over 14 places at no risk (w1).
     let burnable = razable(world, c);
@@ -1591,6 +1617,8 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Stall { put, prices, take, name } => Action::Stall { put: norm_bag(content, &put), prices: norm_bag(content, &prices), take: norm_bag(content, &take), name },
         Action::Propose { motion, building, to, coins, faction, why } => Action::Propose { motion: norm(&motion), building, to: find_char(world, &to), coins, faction: find_faction(world, &faction), why },
         Action::Attack { target, stance, mercy } => Action::Attack { target: find_char(world, &target), stance: norm(&stance), mercy: norm(&mercy) },
+        Action::Backstab { target, mercy } => Action::Backstab { target: find_char(world, &target), mercy: norm(&mercy) },
+        Action::Coat { item } => Action::Coat { item: find_item(content, &item) },
         Action::Raid { want } => Action::Raid { want: norm_bag(content, &want) },
         Action::Steal { from, items } => {
             let f = find_faction(world, &from);
@@ -2236,8 +2264,38 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "writing a notice".into(), 1, why, Bag::new());
         }
         Action::Attack { target, stance, mercy } => {
-            attack(world, content, cid, &target, &stance, &mercy, log)?;
+            attack(world, content, cid, &target, &stance, &mercy, (0, false), log)?;
             start(world, cid, action, "fighting".into(), 1, why, Bag::new());
+        }
+        Action::Backstab { target, mercy } => {
+            if target.starts_with("creature:") || !is_present(world, cid, &target) {
+                return Err(not_here(world, &target));
+            }
+            let them = world.characters[&target].clone();
+            if them.faction == c.faction && content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within) {
+                return Err("your people's creed forbids turning a blade on a brother".into());
+            }
+            // Seen coming, it is an open attack; unseen, the first blow lands before they can act.
+            let watchers = present(world, cid).iter().filter(|o| !o.asleep && o.id != target && !(o.faction == c.faction && content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within))).count();
+            let risk = (0.1 + 0.15 * watchers as f64 + if them.asleep { 0.0 } else { 0.35 }).min(0.9) / hood(world, content, cid, log);
+            let unseen = !rand::thread_rng().gen_bool(risk.clamp(0.0, 1.0));
+            let sneak = if unseen { (1 + skill_level(&world.characters[cid], "stealth") / 3, them.asleep) } else { (0, false) };
+            attack(world, content, cid, &target, "bold", &mercy, sneak, log)?;
+            start(world, cid, action, "fighting".into(), 1, why, Bag::new());
+        }
+        Action::Coat { item } => {
+            if gear(&c, content).iter().all(|(k, _)| content.items[*k].kind != "weapon") {
+                return Err("you carry no weapon to coat".into());
+            }
+            let doses: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.fever)).map(|(k, _)| k).collect();
+            let dose = doses.iter().find(|k| **k == &item).or(doses.first()).map(|k| k.to_string()).ok_or("you carry no poison to coat a blade with")?;
+            let me_c = world.characters.get_mut(cid).unwrap();
+            bag_take(&mut me_c.inventory, &dose, 1);
+            let hits = 3 + skill_level(me_c, "poisoning") / 5;
+            me_c.coated = Some(Coat { item: dose.clone(), hits });
+            practice(tick, me_c, "poisoning", 1.0);
+            log.push(tick, "poison", None, &[cid], format!("{me} smears {} on their blade: the next {hits} blows that land carry it.", content.item_name(&dose)));
+            start(world, cid, action, "coating a blade".into(), 1, why, Bag::new());
         }
         Action::Raid { want } => {
             raid(world, content, cid, &want, log)?;
@@ -2688,9 +2746,9 @@ pub fn strength(c: &Character, content: &Content) -> i32 {
 
 /// A wild beast is fought at once; a person or minions are fought within the hour, once the
 /// one attacked has answered and others here have chosen sides (sim::fights).
-fn attack(world: &mut World, content: &Content, cid: &str, target: &str, stance: &str, mercy: &str, log: &mut Log) -> Result<(), String> {
+fn attack(world: &mut World, content: &Content, cid: &str, target: &str, stance: &str, mercy: &str, sneak: (u32, bool), log: &mut Log) -> Result<(), String> {
     let here = world.characters[cid].place.clone();
-    let mut a = Ambush { place: here.clone(), victim: target.to_string(), attacker: cid.to_string(), stance: stance.to_string(), mercy: mercy.to_string(), ..Default::default() };
+    let mut a = Ambush { place: here.clone(), victim: target.to_string(), attacker: cid.to_string(), stance: stance.to_string(), mercy: mercy.to_string(), sneak: sneak.0, sure: sneak.1, ..Default::default() };
     if let Some(mid) = target.strip_prefix("creature:") {
         let mid: u64 = mid.parse().map_err(|_| "bad creature id")?;
         let m = world.creatures.iter().find(|m| m.id == mid && m.place == here).cloned().ok_or("that creature is not here")?;
@@ -3332,9 +3390,13 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
     let (tick, me, here) = (world.tick, c.name.clone(), c.place.clone());
     let (what, harm, sleep) = (content.items[&dose].name.clone(), content.items[&dose].harm, content.items[&dose].sleep);
     bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &dose, 1);
+    // A practised poisoner works a dose in deftly and makes it bite harder.
+    let skill = 1.0 + 0.05 * skill_level(&world.characters[cid], "poisoning") as f64;
+    practice(tick, world.characters.get_mut(cid).unwrap(), "poisoning", 2.0);
+    let harm = (harm as f64 * skill).round() as i32;
     let victim = world.characters[target].name.clone();
     let watchers: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && o.id != target).map(|o| o.id.clone()).collect();
-    let risk = (0.1 * watchers.len() as f64).min(0.6) / hood(world, content, cid, log);
+    let risk = (0.1 * watchers.len() as f64).min(0.6) / hood(world, content, cid, log) / skill;
     let mut rng = rand::thread_rng();
     if !watchers.is_empty() && rng.gen_bool(risk) {
         let catcher = watchers[rng.gen_range(0..watchers.len())].clone();
@@ -3841,6 +3903,28 @@ mod tests {
         w.creatures.retain(|m| m.id != guard);
         begin(&mut w, &c, "edda", Action::Raze { building: "crypt".into() }, "", &mut log).unwrap();
         assert!(!w.places[&place].buildings.iter().any(|b| b.id == id));
+    }
+
+    // Rule: a blade drawn on a sleeper with no one awake to see lands from hiding; a creed's brothers are spared.
+    #[test]
+    fn a_backstab_on_a_sleeper_goes_unseen() {
+        let (mut w, mut c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        let mark = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        for o in w.characters.values_mut() {
+            o.asleep = o.id != "edda";
+            if o.id == mark {
+                o.place = place.clone();
+            }
+        }
+        begin(&mut w, &c, "edda", Action::Backstab { target: mark.clone(), mercy: "rob".into() }, "", &mut log).unwrap();
+        let a = w.ambushes.last().unwrap();
+        assert!(a.sneak >= 1 && a.sure && a.victim == mark);
+        let fid = w.characters["edda"].faction.clone();
+        w.characters.get_mut(&mark).unwrap().faction = fid.clone();
+        c.creeds.insert(fid, crate::content::CreedDef { text: "honour".into(), no_theft_within: true, kin_known: false });
+        assert!(begin(&mut w, &c, "edda", Action::Backstab { target: mark, mercy: "rob".into() }, "", &mut log).is_err());
     }
 
     // Rule: a player group always fits; non-player characters leave for it,

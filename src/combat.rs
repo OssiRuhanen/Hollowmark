@@ -48,6 +48,9 @@ pub struct Fighter {
     pub flee: f64,
     /// What this one does with fallen foes when their side wins: spare, rob or kill.
     pub mercy: String,
+    /// Poisoned blows left on one's weapon, and how strongly the poison bites (×).
+    pub venom: u32,
+    pub venom_power: f32,
 }
 
 /// A character as a fighter. Weapons deal 2d(2 x power), armor, shields and wards
@@ -78,6 +81,8 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         turned: false,
         flee: crate::creatures::flee_chance(c),
         mercy: if ["spare", "rob", "kill"].contains(&mercy) { mercy.into() } else { "rob".into() },
+        venom: c.coated.as_ref().map_or(0, |k| k.hits),
+        venom_power: 1.0 + 0.05 * actions::skill_level(c, "poisoning") as f32,
     }
 }
 
@@ -106,6 +111,8 @@ pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> 
         turned: false,
         flee: 0.0,
         mercy: "rob".into(),
+        venom: 0,
+        venom_power: 1.0,
     }
 }
 
@@ -171,6 +178,7 @@ impl Fight {
                 } else {
                     0
                 };
+                let dmg = dmg + self.venom(i, dmg, rng);
                 let d = &mut self.fighters[t];
                 d.hp = (d.hp - dmg as f32).max(0.0);
                 if d.hp <= 0.0 {
@@ -179,6 +187,38 @@ impl Fight {
                 self.blows.push(json!([self.round, i, t, roll, dmg]));
             }
         }
+    }
+
+    /// A poisoned blade adds 1d6 (stronger with poisoning) to each blow that lands, while it lasts.
+    fn venom(&mut self, i: usize, dmg: i32, rng: &mut impl Rng) -> i32 {
+        let f = &mut self.fighters[i];
+        if dmg <= 0 || f.venom == 0 {
+            return 0;
+        }
+        f.venom -= 1;
+        (rng.gen_range(1..=6) as f32 * f.venom_power).round() as i32
+    }
+
+    /// A blow struck from hiding before the fight begins: the better of two d20 (sure to land
+    /// on a sleeper), the weapon's dice plus `extra` d6. Backstabs were plain attacks before.
+    pub fn surprise(&mut self, i: usize, t: usize, extra: u32, sure: bool, rng: &mut impl Rng) {
+        let a = &self.fighters[i];
+        let roll = rng.gen_range(1..=20).max(rng.gen_range(1..=20));
+        let lands = sure || roll == 20 || (roll > 1 && roll + a.hit >= self.fighters[t].ac);
+        let dmg = if lands {
+            let n = a.dice.0 * if roll == 20 { 2 } else { 1 };
+            let base = (0..n).map(|_| rng.gen_range(1..=a.dice.1) as i32).sum::<i32>() + (0..extra).map(|_| rng.gen_range(1..=6) as i32).sum::<i32>() + a.bonus;
+            base.max(1)
+        } else {
+            0
+        };
+        let dmg = dmg + self.venom(i, dmg, rng);
+        let d = &mut self.fighters[t];
+        d.hp = (d.hp - dmg as f32).max(0.0);
+        if d.hp <= 0.0 {
+            d.out = Out::Down;
+        }
+        self.blows.push(json!([0, i, t, roll, dmg]));
     }
 
     /// A fighter's choice at the turning point: fight on, run (and maybe be cut off) or
@@ -410,7 +450,23 @@ mod tests {
     use super::*;
 
     fn fighter(side: usize, hp: f32, hit: i32, ac: i32, dice: (u32, u32), bonus: i32) -> Fighter {
-        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into() }
+        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0 }
+    }
+
+    // Rule: a blow from hiding lands on a sleeper before anyone acts, and a poisoned blade
+    // adds to the blows that land until its doses are spent.
+    #[test]
+    fn surprise_and_venom() {
+        let mut rng = rand::rngs::StdRng::seed_from_u64(7);
+        let mut f = Fight::new(vec![fighter(0, 100.0, 0, 10, (1, 4), 0), fighter(1, 100.0, 0, 30, (1, 4), 0)]);
+        f.surprise(0, 1, 2, true, &mut rng);
+        assert!(f.fighters[1].hp < 100.0);
+        assert_eq!(f.blows.len(), 1);
+        let mut f = Fight::new(vec![Fighter { venom: 2, ..fighter(0, 100.0, 50, 10, (1, 1), 0) }, fighter(1, 100.0, 0, 10, (1, 1), 0)]);
+        assert!(f.venom(0, 1, &mut rng) >= 1);
+        f.venom(0, 1, &mut rng);
+        assert_eq!(f.fighters[0].venom, 0);
+        assert_eq!(f.venom(0, 1, &mut rng), 0);
     }
 
     // Rule: a weaker fighter keeps a real chance (the old single roll gave none past a gap of 20),

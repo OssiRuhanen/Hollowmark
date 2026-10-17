@@ -720,7 +720,12 @@ impl<'a> Sim<'a> {
         }
         let mut rng = rand::thread_rng();
         let mut fight = combat::Fight::new(fighters);
-        if let Some(i) = victim {
+        // Struck from hiding, the one attacked takes a blow before they can fight, run or yield.
+        let at = |id: &str| fight.fighters.iter().position(|f| f.id == id);
+        if let (true, Some(i), Some(t)) = (a.sneak > 0, at(&a.attacker), at(&a.victim)) {
+            fight.surprise(i, t, a.sneak, a.sure, &mut rng);
+        }
+        if let Some(i) = victim.filter(|i| fight.fighters[*i].out == combat::Out::Standing) {
             fight.choose(i, &first, &mut rng);
         }
         while let Some(i) = fight.run(&mut rng) {
@@ -736,6 +741,12 @@ impl<'a> Sim<'a> {
         }
         let opening = if joined.is_empty() { opening } else { format!("{opening} ({})", joined.join("; ")) };
         combat::settle(&mut self.world, content, &fight, &a.place, &opening, &mut self.log);
+        // Poison spent on blows that landed is gone from the blade.
+        for f in fight.fighters.iter().filter(|f| f.person) {
+            if let Some(c) = self.world.characters.get_mut(&f.id).filter(|c| c.coated.is_some()) {
+                c.coated = if f.venom == 0 { None } else { c.coated.take().map(|k| Coat { hits: f.venom, ..k }) };
+            }
+        }
     }
 
     /// Every offer is answered at once: yes, no, or one counter-offer that
@@ -1019,7 +1030,8 @@ fn sides(world: &World, content: &Content, a: &Ambush) -> Option<(Vec<Fighter>, 
             let them = &world.characters[&a.victim];
             fighters.push(combat::person(them, content, 1, "steady", "rob"));
             let unprovoked = if world.is_hostile(&me.faction, &them.faction) { "" } else { " (an unprovoked assault)" };
-            format!("{} attacks {}{unprovoked} at {here}", me.name, them.name)
+            let how = if a.sneak > 0 { if a.sure { " in their sleep" } else { " from the shadows" } } else { "" };
+            format!("{} attacks {}{unprovoked}{how} at {here}", me.name, them.name)
         }
         None => return None,
     };
