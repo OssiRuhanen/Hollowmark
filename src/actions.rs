@@ -782,7 +782,9 @@ fn craft_fits(content: &Content, c: &Character, r: &RecipeDef, n: u32) -> bool {
 fn pack_room_for(content: &Content, c: &Character, item: &str) -> u32 {
     let d = content.items.get(item);
     let room = content.room(&c.inventory) / d.map_or(1, |d| d.weight.max(1));
-    if d.is_some_and(|d| d.drawn) { room.max(6) } else { room }
+    // A full pack may still draw a drink, but not a hoard: Liora, starving, was offered
+    // only the well and carried 171 water at weight 276 of 100 (session 177).
+    if d.is_some_and(|d| d.drawn) && c.inventory.get(item).copied().unwrap_or(0) < 6 { room.max(6) } else { room }
 }
 
 /// A relic not yet found that the tales place in country like this.
@@ -1531,7 +1533,9 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
     let mut v = choice.template.clone();
     if let (Some(obj), Some(a)) = (v.as_object_mut(), args.as_object()) {
         for (k, val) in a {
-            if k != "verb" && !val.is_null() {
+            // An option with no args is whole: Liora's {"target":"hare"} replaced "hunt the hare #7928"'s creature twice (session 177).
+            let fixed = choice.args.is_empty() && obj.get(k).is_some_and(|t| t.as_str().is_some_and(|s| !s.is_empty()) || t.as_u64().is_some_and(|n| n > 0));
+            if k != "verb" && !val.is_null() && !fixed {
                 // Ids and counts sent as "1653", "#1653" (session 29) or "mill #304" (session 45) are numbers.
                 let num = val.as_str().and_then(|s| s.rsplit('#').next()?.trim().parse::<u64>().ok());
                 let numeric = matches!(k.as_str(), "site" | "building" | "hours" | "times" | "count" | "coins" | "pay_later_hours");

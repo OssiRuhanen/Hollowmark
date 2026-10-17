@@ -255,6 +255,16 @@ impl<'a> Sim<'a> {
                         std::mem::swap(&mut c.inventory, &mut pack);
                     }
                 }
+                // Liora Fenn reached hunger 94 beside her own stall's 16 bread, her pack too
+                // full to take it back (session 177): one eats from one's own stall too.
+                let c = self.world.characters.get_mut(&id).unwrap();
+                if (c.hunger >= 50.0 || c.thirst >= 50.0) && !actions::travelling(c) {
+                    if let Some(st) = self.world.stalls.get_mut(&id).filter(|st| st.place == c.place) {
+                        std::mem::swap(&mut c.inventory, &mut st.goods);
+                        auto_consume(c, self.content);
+                        std::mem::swap(&mut c.inventory, &mut st.goods);
+                    }
+                }
             }
             let c = self.world.characters.get_mut(&id).unwrap();
             if c.health < 60.0 {

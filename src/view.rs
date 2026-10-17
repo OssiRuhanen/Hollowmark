@@ -147,6 +147,10 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         let at = if dist == 0 { "here".to_string() } else { format!("{dist}h away") };
         out.push(format!("buy at {} at {} ({at}, {}c, {n} left)", st.name, world.place_name(&st.place), st.prices[item]));
     }
+    if let Some((st, n)) = world.stalls.get(&c.id).and_then(|st| st.goods.get(item).map(|n| (st, n))) {
+        let at = if st.place == c.place { "here".to_string() } else { world.route(&c.place, &st.place).map_or(String::new(), |(h, _)| format!("{h}h away")) };
+        out.push(format!("your own stall at {} ({at}, {n} on it; standing there you eat and drink from it)", world.place_name(&st.place)));
+    }
     for o in actions::present(world, &c.id) {
         if let Some(n) = o.inventory.get(item) {
             out.push(format!("trade with {} (here, carries {n})", o.name));
