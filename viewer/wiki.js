@@ -1,0 +1,120 @@
+// The wiki: how the valley works. The tables are read from the game's own
+// content files, so what Logos adds shows here at once; the rules are written
+// out by hand from the engine and name its numbers.
+
+const WIKI_FILES = ["items", "recipes", "buildings", "explore", "creeds", "sigils", "world", "caravan"];
+let wiki = null;
+
+async function loadWiki() {
+  const got = await Promise.all(WIKI_FILES.map((f) => fetch(`content/${f}.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+  wiki = Object.fromEntries(WIKI_FILES.map((f, i) => [f, got[i]]));
+}
+
+const wname = (id) => wiki.items?.[id]?.name || id.replace(/_/g, " ");
+const wbag = (b) => Object.entries(b || {}).map(([k, n]) => `${n} ${esc(k === "coins" ? "coins" : wname(k))}`).join(", ") || "—";
+const people = (ids) => (ids || []).map((f) => esc(state?.factions?.[f]?.name || f)).join(", ");
+
+function itemEffect(d) {
+  const e = [];
+  if (d.hunger) e.push(`feeds ${d.hunger}`);
+  if (d.thirst) e.push(`quenches ${d.thirst}`);
+  if (d.heal) e.push(`heals ${d.heal}`);
+  if (d.work) e.push(`${(d.skills || ["all work"]).join("/")} ×${d.work}`);
+  if (d.power) e.push(`+${d.power} strength${d.kind === "armor" ? " (armour)" : ""}`);
+  if (d.picks) e.push(`steal ×${d.picks} from a stockpile`);
+  if (d.sleep) e.push(`sleep ${d.sleep}h when slipped into food`);
+  if (d.harm) e.push(`${d.harm} harm when slipped into food`);
+  if (d.fever) e.push("brings on a fever");
+  if (d.carry) e.push(`+${d.carry} pack room`);
+  if (d.scales) e.push("scales walls in a raid");
+  if (d.locks) e.push("locks a stockpile");
+  if (d.spoils) e.push(`rots ${Math.round(d.spoils * 100)}% a day`);
+  if (d.wear) e.push(`${Math.round(d.wear * 100)}% to break per use`);
+  if ((d.weight || 1) !== 1) e.push(`weight ${d.weight}`);
+  return e.join("; ");
+}
+
+function buildingEffect(d) {
+  const e = [];
+  if (d.storage) e.push(`+${d.storage} stockpile room a level (at home)`);
+  if (d.housing) e.push(`houses ${d.housing} (at home)`);
+  if (d.defense) e.push(`+${d.defense} defence`);
+  if (d.plots) e.push(`takes no plot, opens ${d.plots}`);
+  if (d.minion_capacity) e.push(`keeps ${d.minion_capacity} minions`);
+  if (d.station) e.push(`workshop: ${esc(d.station)}`);
+  if (d.resource) e.push(`yields ${d.resource.regen_per_day} ${esc(wname(d.resource.item))} a day (holds ${d.resource.max})`);
+  return e.join("; ");
+}
+
+const table = (head, rows) => `<table class="wiki"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+
+const RULES = [
+  ["Days and needs", `
+    <p>An hour passes each turn; people sleep from 22:00 to 06:00. Hunger and thirst rise through the day; at 100 a person loses health and can die. They eat and drink by themselves from what they carry, so carry food and water. Food rots a little each day. The undead neither eat nor drink.</p>
+    <p>Each night a person thinks over the day: memories, lessons, feelings about others, goals and a plan for tomorrow. By day they may rewrite the rest of that plan as things change.</p>`],
+  ["Skills", `
+    <p>A skill's level is the square root of the hours practised: 1 hour gives level 1, 4 hours level 2, 100 hours level 10. Doing the work is the only way to learn it, and practice teaches less the more one knows (a third as much at level 50).</p>
+    <p>A skilled hand works faster: ×(1 + 0.5 × √level), so level 9 works 2.5 times as fast as a novice, level 25 3.5 times, level 100 6 times. Tools multiply that for the skills they serve.</p>
+    <p>A mind holds 700 levels in all (seven skills at 100). Past that, the skill used longest ago fades a level at a time. The day view names the best hand at each skill in the valley, and some recipes are master work that needs level 30 or more.</p>
+    <p>Notable skills: <b>stealth</b> (learnt by stealing and slipping doses; divides the chance of being caught by 1 + 0.1 × level), <b>investigation</b> (tracing unseen thefts), <b>performing</b>, <b>exploring</b>, <b>building</b> (some buildings need a level to start), <b>combat</b>, <b>necromancy</b>, <b>forgery</b>.</p>`],
+  ["Carrying and stores", `
+    <p>A pack carries weight 100 (stone, ore, iron and armour weigh 2, coins nothing); a handcart adds more. What does not fit goes home to one's people's stockpile, or lies on the ground at home when it is full.</p>
+    <p>A people's stockpile at its home holds 60 goods plus 2000 for each storehouse level. Any member may take from it or store in it; a withdrawal takes what it holds of what was asked.</p>
+    <p>A stall sells one's goods at one's own prices while one is away (it holds weight 300) and keeps the coins in its till.</p>`],
+  ["Trade and money", `
+    <p>People give, trade (answered at once; a trade may be a debt paid later) and buy from stalls. A caravan comes to the Crossroads every 4 days for 36 hours with a purse of 400 coins: it buys anything of worth, paying less for each one it takes, and sells its own wares. Coins enter the valley mostly through it.</p>
+    <p>Anyone may <b>perform</b> for those awake nearby, twice a day: each who enjoys it (50% + 5% a performing level) trusts the performer more and tips a coin or two.</p>`],
+  ["Theft, poison and investigation", `
+    <p>A thief may steal up to 4 items or 10 coins from someone or a stockpile here, once a day; lockpicks or skeleton keys multiply what can be taken from a stockpile. The chance of being caught is 10% + 15% for each other person awake here + 35% if the victim is awake (at most 90%), divided by one's cloak and stealth, and by 1.5 for each brother keeping watch. Caught, the thief is named to all here, loses their picks, and the wronged trust them less.</p>
+    <p>Poisons and sleeping draughts are slipped into someone's food; unseen, the victim only falls sick or asleep.</p>
+    <p>A theft nobody saw leaves a clue at the place for a week. Anyone there may <b>investigate</b> (2h): the chance is 35% + 6% an investigation level − 4% a level of the thief's stealth (10–90%). Success tells the investigator alone who stole what; failure gives a hint.</p>`],
+  ["Building", `
+    <p>A building takes a plot at its place, except walls and halls that open plots. One may lay a foundation for free and put the materials in as the work goes, or start with everything in hand. Levels (up to 3) multiply what a building gives, cost and work.</p>
+    <p>Storehouses, houses and crypts count only at their people's home. An enemy's building away from its people's home, with none of its people awake there and none of their guards holding the place, can be burnt down (4h); the burner carries off half its materials.</p>`],
+  ["Fighting, minions and raids", `
+    <p>Strength is one's combat skill plus weapon, armour and shield; a fight adds a roll of 1–20 each side. People may attack enemies, wild beasts and enemy minions, and raid enemy settlements, whose walls defend them.</p>
+    <p>Minions are raised (skeletons at an ossuary), sworn (oathsworn at a war shrine) or hired (sellswords at an inn). A people keeps at most 3 for each living member. Hired and sworn ones take their keep each dawn (a sellsword 3 coins, an oathsworn 1 bread) from whoever commands them, or else their people's stores, and leave unpaid. They gather, guard home, hold a place (falling on enemies who come) or raid. A bone shrine lets the dead be sent as far from it as from home.</p>`],
+  ["Exploring and relics", `
+    <p>Exploring (4h, 3 food for the road) opens hidden roads to unknown places; the chance is 25% + 10% an exploring level, at most 80%. Once a place's hidden roads are known, the country around it holds a few finds by its kind: a shorter road (once a place), a vein that does not grow back, a cache left lying for the taking, or a relic, one of a kind in the valley, told of in tales.</p>`],
+  ["Peoples, councils and creeds", `
+    <p>Each people has a home, a sign (sigil), enemies and a way of ruling: a council votes every 7th day at 20:00 on motions (tear down, pay from the treasury, war, peace), or a despot decides alone. Some peoples keep a creed that their members are told and live by; the Brotherhood of Thieves' creed forbids robbing a brother, and a brother never gives a brother away.</p>
+    <p>When a person dies, kin arrives a day later to take up what they left (not for players' characters, whose players may bring someone new).</p>`],
+  ["Players and Logos", `
+    <p>With an invite code a player brings a group of up to 3 characters (and adds new ones while fewer than 3 live), whispers to them (heard for a day, once an hour per character) and proposes anything to Logos (three a day). Logos, the world's maker, reads each session and changes one thing: a fix, a new item, craft, building, verb or rule, or a player's proposal.</p>`],
+];
+
+function drawWiki() {
+  if (!wiki) {
+    $("#wiki").innerHTML = "<p class='muted'>Loading…</p>";
+    loadWiki().then(drawWiki);
+    return;
+  }
+  const q = ($("#wiki-q")?.value || "").trim().toLowerCase();
+  const keep = (row) => !q || row.join(" ").toLowerCase().replace(/<[^>]+>/g, "").includes(q);
+  const items = Object.entries(wiki.items || {}).map(([id, d]) => [`<b>${esc(d.name)}</b>`, esc(d.kind), d.value ?? "", itemEffect(d)]).filter(keep);
+  const recipes = Object.entries(wiki.recipes || {}).map(([id, r]) => [
+    `<b>${esc(id)}</b>`, wbag(r.inputs), r.creature ? `a ${esc(r.creature)}` : r.feast ? "a feast" : wbag(r.outputs),
+    `${esc(r.skill)}${r.min_skill ? ` ${r.min_skill}+` : ""}`, esc(r.station || "anywhere"), `${r.hours}h`,
+    [r.species?.length ? `only ${esc(r.species.join(", "))}` : "", r.factions?.length ? `only ${people(r.factions)}` : ""].filter(Boolean).join("; "),
+  ]).filter(keep);
+  const buildings = Object.entries(wiki.buildings || {}).map(([id, b]) => [
+    `<b>${esc(b.name)}</b>`, wbag(b.cost), `${b.work}h`, buildingEffect(b),
+    [(b.requires || []).length ? `needs ${esc(b.requires.join(", "))}` : "", b.min_skill ? `building ${b.min_skill}+` : "", b.species?.length ? `only ${esc(b.species.join(", "))}` : "", b.factions?.length ? `only ${people(b.factions)}` : ""].filter(Boolean).join("; "),
+    `<span class="muted">${esc(b.note || "")}</span>`,
+  ]).filter(keep);
+  const creatures = Object.entries(wiki.world?.creatures || {}).map(([id, c]) => [`<b>${esc(c.name)}</b>`, c.strength, wbag(c.upkeep) === "—" ? "none" : `${wbag(c.upkeep)} a day`, c.leash ? `${c.leash}h from home or a shrine` : "anywhere"]).filter(keep);
+  const relics = (wiki.explore?.relics || []).map((r) => [`<b>${esc(wname(r.item))}</b>`, esc(r.kinds.join(", ")), esc(r.tale), itemEffect(wiki.items?.[r.item] || {})]).filter(keep);
+  const veins = (wiki.explore?.veins || []).map((v) => [`<b>${esc(wname(v.item))}</b>`, v.stock, esc(v.kinds.join(", ")), v.min_skill ? `exploring ${v.min_skill}+` : ""]).filter(keep);
+  const factions = Object.entries(state?.factions || {}).map(([fid, f]) => [`${esc(wiki.sigils?.[fid] || f.sigil || "")} <b>${esc(f.name)}</b>`, esc(state.places[f.home]?.name || f.home), esc(f.governance), esc((f.hostile || []).map((h) => state.factions[h]?.name || h).join(", ")), esc(wiki.creeds?.[fid]?.text || "")]).filter(keep);
+  const rules = RULES.filter(([t, h]) => !q || (t + h).toLowerCase().includes(q));
+  $("#wiki").innerHTML = `
+    ${rules.map(([t, h]) => `<details class="fold wiki-rule" ${q ? "open" : ""}><summary>${t}</summary>${h}</details>`).join("")}
+    <h3>Peoples</h3>${table(["People", "Home", "Rule", "Enemies", "Creed"], factions)}
+    <h3>Buildings · ${buildings.length}</h3>${table(["Building", "Cost", "Work", "What it does", "Needs", ""], buildings)}
+    <h3>Recipes · ${recipes.length}</h3>${table(["Recipe", "Takes", "Makes", "Skill", "Where", "Time", ""], recipes)}
+    <h3>Items · ${items.length}</h3>${table(["Item", "Kind", "Value", "Use"], items)}
+    <h3>Minions</h3>${table(["Kind", "Strength", "Keep", "Reach"], creatures)}
+    <h3>Relics</h3>${table(["Relic", "Found in", "Tale", "Use"], relics)}
+    <h3>Veins found by exploring</h3>${table(["Vein", "Holds", "Found in", "Needs"], veins)}`;
+}
+$("#wiki-q").addEventListener("input", () => wiki && drawWiki());

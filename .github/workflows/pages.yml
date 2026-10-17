@@ -1,10 +1,10 @@
-# Publish the viewer (viewer/) to GitHub Pages. World data comes from the
-# public mirror worker (see viewer/config.js), not from this repository.
+# Publish the viewer (viewer/) to GitHub Pages, with the content files the wiki
+# reads. World data comes from the public mirror worker (see viewer/config.js).
 name: pages
 on:
   push:
     branches: [main]
-    paths: ["viewer/**", ".github/workflows/pages.yml"]
+    paths: ["viewer/**", "content/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - run: mkdir -p viewer/content && cp content/*.json viewer/content/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: viewer

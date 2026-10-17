@@ -161,3 +161,13 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
 .whisper-block { border-left: 2px solid #9b7fd6; padding: 4px 10px; margin: 8px 0; }
 .answer { margin: 4px 0; color: #e6dcc4; font-style: normal; }
 #my-voices .came { margin: 4px 0 0 10px; border-left: 2px solid #9b7fd6; padding-left: 8px; }
+
+.wiki-page h3 { margin-top: 22px; }
+.wiki-rule { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 2px 14px; margin: 6px 0; max-width: 900px; }
+.wiki-rule summary { font-family: var(--serif); color: var(--gold); font-size: 16px; }
+.wiki-rule p { line-height: 1.55; }
+table.wiki { border-collapse: collapse; width: 100%; font-size: 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+table.wiki th { text-align: left; color: var(--gold); font-weight: normal; font-family: var(--serif); background: var(--panel2); padding: 6px 8px; }
+table.wiki td { padding: 5px 8px; border-top: 1px solid #2e271e; vertical-align: top; }
+#wiki-q { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font: inherit; width: min(420px, 100%); }
+@media (max-width: 700px) { table.wiki { display: block; overflow-x: auto; } }

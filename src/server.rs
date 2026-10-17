@@ -37,7 +37,8 @@ pub fn serve(world: &Path, viewer: &Path, port: u16) -> anyhow::Result<()> {
                 if rel.contains("..") {
                     None
                 } else {
-                    std::fs::read(viewer.join(rel)).ok().map(|b| (b, mime(rel)))
+                    // The wiki reads the content files beside the viewer.
+                    std::fs::read(viewer.join(rel)).or_else(|_| std::fs::read(viewer.parent().unwrap_or(viewer).join(rel))).ok().map(|b| (b, mime(rel)))
                 }
             }
         };

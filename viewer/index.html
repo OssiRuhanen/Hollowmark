@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hollowmark</title>
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <header>
@@ -18,6 +18,7 @@
     <button data-tab="realms">Settlements</button>
     <button data-tab="reports">Reports</button>
     <button data-tab="logos">Logos</button>
+    <button data-tab="wiki">Wiki</button>
     <button data-tab="join" id="join-button" hidden>Players</button>
   </nav>
   <div id="logos-light" class="logos-light" title="Logos is reviewing the last session and may change the game" hidden>● Logos coding</div>
@@ -70,6 +71,10 @@
     <div id="reports" class="reports"></div>
   </section>
 
+  <section id="tab-wiki" class="tab">
+    <div class="filters"><input id="wiki-q" placeholder="Search the wiki: stealth, oven, relic…" autocomplete="off"></div>
+    <div id="wiki" class="wiki-page"></div>
+  </section>
   <section id="tab-logos" class="tab">
     <div class="cols">
       <div>
@@ -149,6 +154,7 @@
 </main>
 <script src="config.js?v=11"></script>
 <script src="terrain.js?v=11"></script>
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
+<script src="wiki.js?v=1"></script>
 </body>
 </html>

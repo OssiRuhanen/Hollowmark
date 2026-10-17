@@ -126,6 +126,7 @@ function render() {
   if (active === "tab-chronicle") drawChronicle();
   if (active === "tab-realms") drawRealms();
   if (active === "tab-logos") drawIdeas();
+  if (active === "tab-wiki" && !$("#wiki").innerHTML) drawWiki();
 }
 
 // ---------- map ----------
