@@ -52,6 +52,8 @@ pub enum Action {
     Poison { target: String, #[serde(default)] item: String },
     /// Try to break someone's fever (or your own) with a healing item.
     Tend { who: String },
+    /// Call a fallen one's spirit back at home.
+    Recall { who: String },
     Command { order: String, #[serde(default)] place: String, #[serde(default)] item: String, #[serde(default)] count: u32 },
     /// Old saves may hold an accept or decline (offers are answered at once now); they load as an hour's rest.
     #[serde(alias = "accept", alias = "decline")]
@@ -1248,6 +1250,16 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "who",
         });
     }
+    if world.factions.get(&c.faction).is_some_and(|f| f.home == c.place) {
+        for d in world.characters.values().filter(|d| d.spirit && d.faction == c.faction) {
+            let cost = &world.spirit_cost[&d.species];
+            out.push(Choice {
+                label: format!("call back the spirit of {}, who fell {}: they rise here again, hurt (costs {} from your pack and the stockpile{})", d.name, crate::view::death(d), bag_text_coins(content, cost), if bag_has(&usable_bag(world, c), cost) { "" } else { "; not enough yet" }),
+                template: json!({"verb":"recall","who":d.id}),
+                args: "",
+            });
+        }
+    }
     out.push(Choice { label: "rest".into(), template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
     // Inventing repeats itself when the wanted action does not exist (seen
     // with drainage work): once a day is enough for the makers to hear it.
@@ -1456,6 +1468,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         }
         Action::Poison { target, item } => Action::Poison { target: find_char(world, &target), item: find_item(content, &item) },
         Action::Tend { who } => Action::Tend { who: find_char(world, &who) },
+        Action::Recall { who } => Action::Recall { who: find_char(world, &who) },
         Action::Command { order, place, item, count } => Action::Command { order: norm(&order), place: find_place(world, &place), item: find_item(content, &item), count },
         other => other,
     }
@@ -2156,6 +2169,20 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             log.push(tick, "tend", Some(&here), &[cid, &who], text);
             start(world, cid, Action::Tend { who }, "tending the sick".into(), 1, why, Bag::new());
         }
+        Action::Recall { who } => {
+            let d = world.characters.get(&who).filter(|d| d.spirit && d.faction == c.faction).cloned().ok_or("no spirit of your people waits to be called back by that name")?;
+            if world.factions.get(&c.faction).is_none_or(|f| f.home != here) {
+                return Err("a spirit waits at your people's home; go there to call it back".into());
+            }
+            let cost = world.spirit_cost.get(&d.species).cloned().unwrap_or_default();
+            if !consume(world, cid, &cost) {
+                return Err(format!("calling back {} takes {}, from your pack and the stockpile", d.name, bag_text_coins(content, &cost)));
+            }
+            let r = world.characters.get_mut(&who).unwrap();
+            (r.alive, r.spirit, r.health, r.place, r.activity, r.asleep) = (true, false, 40.0, here.clone(), None, false);
+            log.push(tick, "recall", Some(&here), &[cid, &who], format!("{} calls back the spirit of {}, who rises again at {} ({} spent).", c.name, d.name, world.place_name(&here), bag_text_coins(content, &cost)));
+            start(world, cid, Action::Recall { who }, "calling back a spirit".into(), 2, why, Bag::new());
+        }
         Action::Rest { hours } => {
             let hours = hours.clamp(1, 4);
             start(world, cid, Action::Rest { hours }, "resting".into(), hours as u64, why, Bag::new());
@@ -2575,7 +2602,11 @@ pub fn hurt(world: &mut World, _content: &Content, cid: &str, dmg: f32, by: &str
         if leader {
             world.pass_leadership(&faction);
         }
-        log.push(tick, "death", Some(&place), &[cid], format!("{name} dies, killed by {by}. Their belongings lie on the ground at {}.", world.place_name(&place)));
+        // The undead do not end: the spirit goes home, where their people can call it back.
+        let home = world.factions.get(&faction).map(|f| f.home.clone()).filter(|_| world.spirit_cost.get(&world.characters[cid].species).is_some_and(|b| !b.is_empty()));
+        let spirit = home.as_ref().map_or(String::new(), |h| format!(" Their spirit flees to {}, where their people can call it back.", world.place_name(h)));
+        world.characters.get_mut(cid).unwrap().spirit = home.is_some();
+        log.push(tick, "death", Some(&place), &[cid], format!("{name} dies, killed by {by}. Their belongings lie on the ground at {}.{spirit}", world.place_name(&place)));
     }
 }
 
@@ -3362,6 +3393,22 @@ mod tests {
         w.characters.get_mut("edda").unwrap().skills.insert("combat".into(), 1e6);
         crate::creatures::fight_wild(&mut w, &c, 999, "edda", false, &mut log);
         assert_eq!(w.characters["edda"].coins, 1008);
+    }
+
+    // Rule: a killed undead's spirit goes home and their people can call it back there for its price.
+    #[test]
+    fn an_undead_spirit_can_be_called_back() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        hurt(&mut w, &c, "grist", 1000.0, "Raivo", &mut log);
+        assert!(!w.characters["grist"].alive && w.characters["grist"].spirit);
+        let home = w.factions["vel"].home.clone();
+        w.characters.get_mut("ysolde").unwrap().place = home.clone();
+        w.factions.get_mut("vel").unwrap().stockpile = Bag::from([("bones".into(), 100), ("grave_gold".into(), 10)]);
+        begin(&mut w, &c, "ysolde", Action::Recall { who: "grist".into() }, "", &mut log).unwrap();
+        let g = &w.characters["grist"];
+        assert!(g.alive && !g.spirit && g.place == home);
+        assert_eq!(w.factions["vel"].stockpile["bones"], 40);
     }
 
     // Rule: a foundation costs nothing, working puts in what the worker carries, and the work

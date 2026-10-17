@@ -303,7 +303,7 @@ impl<'a> Sim<'a> {
         crate::creatures::daily(&mut self.world, self.content, &mut self.log);
         // A week after a death the dead leave everyone's list of relations (memories keep them):
         // in w1 80 of 498 relations were to the dead, listed as if they lived (session 152).
-        let gone: Vec<String> = self.world.characters.values().filter(|c| !c.alive && self.world.tick >= c.died + 7 * 24).map(|c| c.id.clone()).collect();
+        let gone: Vec<String> = self.world.characters.values().filter(|c| !c.alive && !c.spirit && self.world.tick >= c.died + 7 * 24).map(|c| c.id.clone()).collect();
         for c in self.world.characters.values_mut() {
             c.mind.relations.retain(|who, _| !gone.contains(who));
         }
@@ -372,7 +372,7 @@ impl<'a> Sim<'a> {
     fn heirs(&mut self) {
         let tick = self.world.tick;
         let due: Vec<Character> = self.world.characters.values()
-            .filter(|d| !d.alive && !d.player && tick >= d.died + 24 && self.world.factions.contains_key(&d.faction))
+            .filter(|d| !d.alive && !d.spirit && !d.player && tick >= d.died + 24 && self.world.factions.contains_key(&d.faction))
             .filter(|d| !self.world.characters.values().any(|o| o.kin_of == d.id))
             .cloned().collect();
         for d in due {

@@ -161,7 +161,7 @@
   },
   "species": {
     "human":  { "needs": true },
-    "undead": { "needs": false }
+    "undead": { "needs": false, "returns": { "bones": 60, "grave_gold": 4 } }
   },
   "characters": {
     "edda":     { "name": "Edda Marrow", "faction": "ashford", "species": "human", "place": "ashford",

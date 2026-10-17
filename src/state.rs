@@ -26,6 +26,9 @@ pub struct World {
     pub ambushes: Vec<Ambush>,
     pub contracts: Vec<Contract>,
     pub species_needs: BTreeMap<String, bool>,
+    /// What calling back a fallen one's spirit costs, by species (read afresh from the world file).
+    #[serde(default)]
+    pub spirit_cost: BTreeMap<String, Bag>,
     /// From this tick a pack over its weight sends the rest home; until then people are warned.
     #[serde(default)]
     pub pack_from: u64,
@@ -329,6 +332,9 @@ pub struct Character {
     /// The tick a hold last fell on them: once a day at most.
     #[serde(default)]
     pub held_up: u64,
+    /// Dead, but their spirit waits at their people's home to be called back.
+    #[serde(default)]
+    pub spirit: bool,
     /// When and of what they died ("hunger and thirst at Tidewood"); unknown for the long dead.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub died_of: String,
@@ -580,6 +586,7 @@ impl World {
                         secret: String::new(),
                         fever: None,
                         held_up: 0,
+                        spirit: false,
                         died: 0,
                         died_of: String::new(),
                         kin_of: String::new(),
@@ -617,6 +624,7 @@ impl World {
             ambushes: vec![],
             contracts: vec![],
             species_needs: def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect(),
+            spirit_cost: def.species.iter().map(|(k, v)| (k.clone(), v.returns.clone())).collect(),
             pack_from: 0,
             news: vec![],
             region_requests: vec![],
@@ -652,6 +660,7 @@ impl World {
             }
         }
         self.species_needs = def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect();
+        self.spirit_cost = def.species.iter().map(|(k, v)| (k.clone(), v.returns.clone())).collect();
         self.creature_kinds = def.creatures.clone();
         self.provisions = def.provisions.clone();
         // A region's resources follow the first world-file place that yields the same item.
@@ -1150,6 +1159,7 @@ impl World {
                     secret: text(&nc.secret, 300),
                     fever: None,
                     held_up: 0,
+                    spirit: false,
                     died: 0,
                     died_of: String::new(),
                     kin_of: String::new(),

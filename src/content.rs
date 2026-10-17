@@ -215,6 +215,9 @@ pub struct CharacterDef {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct SpeciesDef {
     pub needs: bool,
+    /// What calling a fallen one's spirit back costs at their people's home (empty: death is final).
+    #[serde(default)]
+    pub returns: Bag,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
