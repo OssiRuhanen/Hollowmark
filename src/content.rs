@@ -346,6 +346,9 @@ pub struct CreedDef {
     /// Its members never steal from each other or their own store: not offered, not allowed.
     #[serde(default)]
     pub no_theft_within: bool,
+    /// Its members know where each other are and what they are doing, to plan jobs together.
+    #[serde(default)]
+    pub kin_known: bool,
 }
 
 /// A sickness caught at night, likelier where the sick sleep. Tending with

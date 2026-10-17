@@ -571,6 +571,17 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
                 let _ = writeln!(s, "  Motion #{} by {}: {} - \"{}\"", p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why);
             }
         }
+        // The Brotherhood of Thieves was scattered over three places, never knew where
+        // a brother was, and so never planned a job together (w1, session 173).
+        if content.creeds.get(&c.faction).is_some_and(|d| d.kin_known) {
+            let kin: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && o.faction == c.faction && o.place != c.place).map(|o| {
+                let doing = if o.asleep { "asleep".to_string() } else { o.activity.as_ref().map_or("idle".to_string(), |a| a.label.clone()) };
+                format!("{} [{}] at {} ({doing})", o.name, o.id, world.place_name(&o.place))
+            }).collect();
+            if !kin.is_empty() {
+                let _ = writeln!(s, "Your people elsewhere: {}.", kin.join("; "));
+            }
+        }
         let mut mine: BTreeMap<String, u32> = BTreeMap::new();
         for m in world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction)) {
             let whose = match m.owner.as_deref().filter(|o| world.characters.get(*o).is_some_and(|x| x.alive)) {
