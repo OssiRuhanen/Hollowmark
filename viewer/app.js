@@ -436,7 +436,7 @@ function drawPerson() {
       </div>
       <div>
         <h3>What they did</h3><ul class="plain changes">${done || "<li class='muted'>nothing yet</li>"}</ul>
-        <details class="fold"><summary>Thoughts & decisions</summary>${thoughts || "<div class='muted'>none yet</div>"}</details>
+        <details class="fold" open><summary>Thoughts & decisions</summary>${thoughts || "<div class='muted'>none yet</div>"}</details>
       </div>
       <div>
         <h3>Relations</h3><ul class="plain">${rel || "<li class='muted'>none yet</li>"}</ul>
@@ -445,6 +445,7 @@ function drawPerson() {
         <h3>Believes</h3><ul class="plain">${c.mind.knowledge.map((l) => `<li>${esc(l)}</li>`).join("") || "<li class='muted'>—</li>"}</ul>
       </div>
     </div>`;
+  keepFolds(el);
 }
 
 // ---------- chronicle ----------
@@ -513,6 +514,18 @@ function troopLines(minions, owners) {
   return Object.entries(groups).map(([key, g]) => `<li><b>${esc(key)}:</b> ${Object.entries(g.kinds).map(([k, n]) => `${n} ${esc(k)}`).join(", ")}${owners && g.owners.size ? ` <span class="muted">(${[...g.owners].map(esc).join(", ")})</span>` : ""}</li>`);
 }
 
+// Folds keep their open or closed state when a refresh redraws them (they all snapped shut
+// while one read); a person's thoughts and decisions start open.
+const folds = {};
+const foldKey = (box, d, i) => `${box.id}:${i}:${d.querySelector("summary").textContent.split(" · ")[0]}`;
+function keepFolds(box) {
+  box.querySelectorAll("details.fold").forEach((d, i) => {
+    const k = foldKey(box, d, i);
+    if (k in folds) d.open = folds[k];
+    d.addEventListener("toggle", () => (folds[k] = d.open));
+  });
+}
+
 function drawRealms() {
   $("#realms").innerHTML = Object.entries(state.factions).map(([fid, f]) => {
     const members = Object.values(state.characters).filter((c) => c.faction === fid && c.alive).sort((a, b) => b.leader - a.leader || a.name.localeCompare(b.name));
@@ -548,6 +561,7 @@ function drawRealms() {
     </div>`;
   }).join("");
   document.querySelectorAll("#realms .member").forEach((el) => el.addEventListener("click", () => openPerson(el.dataset.person)));
+  keepFolds($("#realms"));
 }
 
 // ---------- reports and Logos ----------
