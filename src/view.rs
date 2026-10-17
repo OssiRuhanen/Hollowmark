@@ -750,7 +750,8 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         let _ = writeln!(s, "Memory ({}): {}", clock(m.tick), m.text);
     }
     for (who, r) in &c.mind.relations {
-        let _ = writeln!(s, "About {} [{who}]: trust {}, {}; {}", world.char_name(who), r.trust, r.feeling, r.note);
+        let dead = world.characters.get(who).filter(|o| !o.alive).map(|o| format!(" (dead since {})", clock(o.died))).unwrap_or_default();
+        let _ = writeln!(s, "About {} [{who}]{dead}: trust {}, {}; {}", world.char_name(who), r.trust, r.feeling, r.note);
     }
     for k in &c.mind.knowledge {
         let _ = writeln!(s, "Known: {k}");

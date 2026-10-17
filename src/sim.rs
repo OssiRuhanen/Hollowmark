@@ -225,6 +225,12 @@ impl<'a> Sim<'a> {
 
     fn daily(&mut self) {
         crate::creatures::daily(&mut self.world, self.content, &mut self.log);
+        // A week after a death the dead leave everyone's list of relations (memories keep them):
+        // in w1 80 of 498 relations were to the dead, listed as if they lived (session 152).
+        let gone: Vec<String> = self.world.characters.values().filter(|c| !c.alive && self.world.tick >= c.died + 7 * 24).map(|c| c.id.clone()).collect();
+        for c in self.world.characters.values_mut() {
+            c.mind.relations.retain(|who, _| !gone.contains(who));
+        }
         for p in self.world.places.values_mut() {
             for r in &mut p.resources {
                 r.def.stock = (r.def.stock + r.def.regen_per_day).min(r.def.max);
@@ -896,7 +902,8 @@ fn str_list(v: &Value, key: &str, max: usize) -> Option<Vec<String>> {
 
 pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Value) {
     let tick = world.tick;
-    let others: Vec<String> = world.characters.keys().cloned().collect();
+    // The dead are no longer someone to feel anew about.
+    let others: Vec<String> = world.characters.values().filter(|o| o.alive).map(|o| o.id.clone()).collect();
     let c = world.characters.get_mut(id).unwrap();
     if let Some(mems) = str_list(v, "memories", 4) {
         for m in mems {
