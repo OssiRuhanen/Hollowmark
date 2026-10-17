@@ -92,6 +92,11 @@
                    "description": "A hillside between the Crossroads, the Blackthorn and Vel that slid in the autumn rains and laid bare a seam of red iron, the richest the valley has seen; no house holds it yet, and cave trolls have come up out of the slip.",
                    "resources": [ { "item": "iron_ore", "stock": 60, "max": 80, "regen_per_day": 8, "hours_per_unit": 1, "skill": "mining", "source": "the red seam in the slip" },
                                   { "item": "stone", "stock": 30, "max": 40, "regen_per_day": 3, "hours_per_unit": 0.75, "skill": "mining", "source": "slipped rubble" } ] },
+    "starfall":  { "name": "The Starfall Hollow", "x": 1.5, "y": -4.5, "kind": "crater", "plots": 2,
+                   "description": "A smoking pit torn in the turf between Ashford Fields, the Delving and the downs, where a second star came down in the spring night; its glassy black heart is the richest star iron the valley has seen, and ember drakes have come to bask in its heat. No house holds it yet.",
+                   "resources": [ { "item": "star_iron", "stock": 40, "max": 40, "regen_per_day": 2, "hours_per_unit": 1.5, "skill": "mining", "source": "the star's glassy black heart" },
+                                  { "item": "stone", "stock": 30, "max": 30, "regen_per_day": 3, "hours_per_unit": 0.75, "skill": "mining", "source": "the fused crater rim" },
+                                  { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "a steaming meltwater pool" } ] },
     "rustwater": { "name": "Rustwater Gully", "x": 8, "y": -5, "kind": "wilds", "plots": 1, "hidden": true,
                    "description": "A narrow gully below the quarry where red water seeps from the rock.",
                    "resources": [ { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "seep pools" } ] },
@@ -114,6 +119,7 @@
     ["saltmere", "tidewood"], ["saltmere", "saltgrass"], ["saltmere", "gullcliff"], ["tidewood", "saltgrass"],
     ["fields", "delving"], ["quarry", "delving"], ["delving", "deepstair"], ["deepstair", "gullcliff"],
     ["crossroads", "blackthorn"], ["necropolis", "blackthorn"], ["crossroads", "eastroad"], ["eastroad", "necropolis"], ["ashford", "downs"], ["fields", "downs"], ["downs", "tidewood"], ["delving", "sunkenforge"], ["downs", "sunkenforge"], ["barrow", "redhand"], ["eastroad", "redhand"], ["crossroads", "redscar"], ["blackthorn", "redscar"], ["necropolis", "redscar"],
+    ["fields", "starfall"], ["delving", "starfall"], ["downs", "starfall"],
     ["quarry", "rustwater"], ["rustwater", "greymoor"], ["greymoor", "cairnridge"], ["cairnridge", "smugglers"], ["smugglers", "gullcliff"]
   ],
   "factions": {
