@@ -1418,7 +1418,24 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             log.push(tick, "market", Some(&here), &[cid, &from], format!("{me} buys {} at {name} for {cost} coins.", content.bag_text(&items)));
             start(world, cid, action, "buying at a stall".into(), 1, why, Bag::new());
         }
-        Action::Stall { put, prices, take, name } => {
+        Action::Stall { put, prices, mut take, name } => {
+            // Keepers ask for their till as take {"coins": n} (12 failures in session
+            // 105): any such ask empties the till here into the purse.
+            let wants_till = take.remove(COINS).is_some();
+            let mut st = world.stalls.get(cid).cloned().unwrap_or_default();
+            if wants_till && st.place != here {
+                return Err("you keep no stall here to take coins from".into());
+            }
+            let till = if wants_till || st.place != here { std::mem::take(&mut st.till) } else { 0 };
+            if wants_till && put.is_empty() && prices.is_empty() && take.is_empty() && name.trim().is_empty() {
+                let owner = world.characters.get_mut(cid).unwrap();
+                owner.coins += till;
+                let text = format!("{me} takes up {till} coins from the till of {} (purse now {}).", st.name, owner.coins);
+                world.stalls.insert(cid.to_string(), st);
+                log.push(tick, "stall", Some(&here), &[cid], text);
+                start(world, cid, action, "minding the stall".into(), 1, why, Bag::new());
+                return Ok(());
+            }
             for b in [&put, &prices, &take].into_iter().filter(|b| !b.is_empty()) {
                 bag_parse_check(content, b)?;
                 if b.contains_key(COINS) {
@@ -1428,12 +1445,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if put.is_empty() && prices.is_empty() && take.is_empty() && name.trim().is_empty() {
                 return Err("say what to put out (put), at what price (prices), or what to take back (take)".into());
             }
-            let mut st = world.stalls.get(cid).cloned().unwrap_or_default();
             if st.place != here && !st.goods.is_empty() {
                 return Err(format!("your stall stands at {} with {} on it; take them back there first (one stall each)", world.place_name(&st.place), content.bag_text(&st.goods)));
             }
             // An empty stall elsewhere moves here; its owner pockets its till.
-            let till = if st.place != here { std::mem::take(&mut st.till) } else { 0 };
             st.place = here.clone();
             // Keepers restate their whole stall ("put 39 ale" with 41 already out and
             // none in the pack): put what they carry, take what it holds, and let
@@ -2749,6 +2764,11 @@ mod tests {
         w.characters.get_mut("edda").unwrap().activity = None;
         begin(&mut w, &c, "edda", Action::Stall { put: [("bread".to_string(), 5)].into(), prices: [("bread".to_string(), 2)].into(), take: Bag::new(), name: String::new() }, "", &mut log).unwrap();
         assert_eq!((w.stalls["edda"].goods["bread"], w.stalls["edda"].prices["bread"]), (3, 2));
+        // Session 105: Mira asked 11 times to take her till as take {"coins": n} with her
+        // planks and was refused; the till goes to the purse and the rest stands.
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", Action::Stall { put: Bag::new(), prices: [("bread".to_string(), 4)].into(), take: [("coins".to_string(), 99)].into(), name: String::new() }, "", &mut log).unwrap();
+        assert_eq!((w.stalls["edda"].till, w.characters["edda"].coins, w.stalls["edda"].prices["bread"]), (0, coins + 6, 4));
     }
 
     // Bug seen in session 22: payments sent as {"to":..,"items":{},"coins":1} failed "no items given";
