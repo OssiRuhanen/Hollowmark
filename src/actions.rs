@@ -1423,6 +1423,8 @@ pub fn find_place(world: &World, s: &str) -> String {
         .iter()
         .find(|(id, p)| **id == n || norm(&p.name) == n || norm(&p.name).trim_start_matches("the_") == n2)
         .map(|(id, _)| id.clone())
+        // "Ashford Infirmary" is a building at Ashford: Mara set off for it eight times (session 171).
+        .or_else(|| world.places.iter().filter(|(_, p)| n2.starts_with(&format!("{}_", norm(&p.name).trim_start_matches("the_")))).max_by_key(|(_, p)| p.name.len()).map(|(id, _)| id.clone()))
         .unwrap_or(n)
 }
 
@@ -3215,6 +3217,7 @@ mod tests {
         let (w, c) = world();
         assert_eq!(find_place(&w, "Old Barrow"), "barrow");
         assert_eq!(find_place(&w, "the crossroads"), "crossroads");
+        assert_eq!(find_place(&w, "Ashford Infirmary"), "ashford");
         assert_eq!(find_char(&w, "Mordekai"), "mordekai");
         assert_eq!(find_char(&w, "Sister Ysolde"), "ysolde");
         assert_eq!(find_char(&w, "deer #2766"), "creature:2766");
