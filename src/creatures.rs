@@ -199,6 +199,27 @@ fn hold_fight(world: &mut World, content: &Content, faction: &str, place: &str, 
     }
 }
 
+/// Minions of hostile factions holding the same place fight every hour, with their
+/// people at hand, and one of the losing side falls: Vel's 24 skeletons and Ashford's
+/// 5 sellswords both held the East Road Verge side by side all of session 122.
+fn clash(world: &mut World, content: &Content, faction: &str, place: &str, log: &mut Log) -> bool {
+    let mut rng = rand::thread_rng();
+    let Some(foe) = world.factions.keys().find(|f| *f != faction && world.is_hostile(f, faction) && !holders(world, f, place).is_empty()).cloned() else { return false };
+    let mut side = |f: &str| {
+        let ids = holders(world, f, place);
+        let kind = world.creatures.iter().find(|m| m.id == ids[0]).map_or("minion".into(), |m| m.kind.clone());
+        let roll = holders_strength(world, &ids) + band_strength(world, content, &band(world, f, place)) + rng.gen_range(1..=20);
+        (f.to_string(), format!("{} {kind}{} of {}", ids.len(), if ids.len() > 1 { "s" } else { "" }, world.factions[f].name), roll, ids[0], kind)
+    };
+    let (a, b) = (side(faction), side(&foe));
+    let lost = if a.2 >= b.2 { &b } else { &a };
+    let text = format!("{} and {} clash over {}: one {} of {} falls.", a.1, b.1, world.place_name(place), lost.4, world.factions[&lost.0].name);
+    let news = serde_json::json!({"news_for": lost.0});
+    fall(world, lost.3);
+    log.push_data(world.tick, "combat", Some(place), &[], text, news);
+    true
+}
+
 /// Dangerous beasts at a settlement fight its people, walls and minions.
 fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, log: &mut Log) {
     let (tick, mut rng) = (world.tick, rand::thread_rng());
@@ -446,9 +467,13 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                     } else if !fought.contains(home) {
                         // One roll an hour for the place, not one per minion.
                         fought.push(home.clone());
+                        world.creatures[idx] = m.clone();
+                        let f = m.faction.as_deref().unwrap_or("");
+                        if clash(world, content, f, home, log) {
+                            continue;
+                        }
                         if rng.gen_bool(HOLD_AMBUSH) {
-                            world.creatures[idx] = m.clone();
-                            hold_fight(world, content, m.faction.as_deref().unwrap_or(""), home, log);
+                            hold_fight(world, content, f, home, log);
                             continue;
                         }
                     }
@@ -480,8 +505,9 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                     // One roll an hour for the place, not one per minion.
                     if !fought.contains(&place) {
                         fought.push(place.clone());
-                        if rng.gen_bool(HOLD_AMBUSH) {
-                            hold_fight(world, content, m.faction.as_deref().unwrap_or(""), &place, log);
+                        let f = m.faction.as_deref().unwrap_or("");
+                        if !clash(world, content, f, &place, log) && rng.gen_bool(HOLD_AMBUSH) {
+                            hold_fight(world, content, f, &place, log);
                         }
                     }
                     continue;
