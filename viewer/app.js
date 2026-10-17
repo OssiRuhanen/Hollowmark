@@ -4,7 +4,7 @@
 const BASE = window.HOLLOWMARK_API || "";
 const API = { state: `${BASE}api/state`, events: `${BASE}api/log`, reports: `${BASE}api/reports`, groups: `${BASE}api/groups` };
 const FACTION_COLORS = ["#d9a441", "#9b7fd6", "#5b9bd5", "#7fae5b", "#c9573f", "#d27fb0"];
-const PLACE_ICONS = { village: "🏘️", fields: "🌾", forest: "🌲", quarry: "⛏️", lake: "🌊", crossroads: "✦", barrow: "⚱️", necropolis: "💀", coast: "⚓", wilds: "🌫️" };
+const PLACE_ICONS = { village: "🏘️", fields: "🌾", forest: "🌲", quarry: "⛏️", lake: "🌊", crossroads: "✦", barrow: "⚱️", necropolis: "💀", coast: "⚓", wilds: "🌫️", abbey: "⛪", crater: "☄️", deepwood: "🌳", mine: "⚒️", ruin: "🏚️", warcamp: "⛺" };
 const EVENT_ICONS = {
   say: "💬", arrive: "👣", depart: "🚶", gathered: "🧺", crafted: "🔨", build_start: "📐", work: "🪚", built: "🏛️",
   trade: "🤝", offer: "📜", decline: "✋", give: "🎁", notice: "📌", raid: "⚔️", combat: "🗡️", beasts: "🐺", death: "☠️",
@@ -18,6 +18,10 @@ const DEEDS = new Set(["gathered", "crafted", "built", "build_start", "work", "a
 let state = null;
 let events = [];
 let eventTotal = 0;
+// The log is long: a visit loads the latest events and older ones only when asked.
+const RECENT = 3000, OLDER = 3000;
+let eventStart = -1;
+let feedCount = 60;
 let selectedPerson = null;
 const factionColor = {};
 
@@ -51,16 +55,22 @@ async function poll() {
   try {
     const s = await fetch(API.state, { cache: "no-store" }).then((r) => r.json());
     if (!s) throw new Error("no world published yet");
+    if (eventStart < 0) {
+      // Asking past the end tells where the log ends.
+      const top = (await fetch(`${API.events}?since=999999999`, { cache: "no-store" }).then((r) => r.json())).total;
+      eventStart = eventTotal = Math.max(0, top - RECENT);
+    }
     const e = await fetch(`${API.events}?since=${eventTotal}`, { cache: "no-store" }).then((r) => r.json());
     // The mirror now shows another, shorter world: start over.
     if (e.total < eventTotal) {
       events = [];
       eventTotal = 0;
+      eventStart = -1;
       return poll();
     }
     state = s;
     // A static export ignores ?since= and always sends everything from 0.
-    if (e.from === 0) events = e.events;
+    if (e.from === 0) { events = e.events; eventStart = 0; }
     else events.push(...e.events);
     eventTotal = e.total;
     // Logos works between sessions; its wake line stays last until it is done.
@@ -75,6 +85,21 @@ async function poll() {
     if (!state && home && !home.options[0]?.value) home.options[0].textContent = `(could not load the valley: ${err})`;
   }
 }
+let loadingOlder = false;
+async function loadOlder() {
+  if (eventStart <= 0 || loadingOlder) return;
+  loadingOlder = true;
+  try {
+    const from = Math.max(0, eventStart - OLDER);
+    const e = await fetch(`${API.events}?since=${from}`, { cache: "no-store" }).then((r) => r.json());
+    events = e.events.slice(0, eventStart - e.from).concat(events);
+    eventStart = e.from;
+  } finally {
+    loadingOlder = false;
+  }
+  render();
+}
+
 // The public mirror refreshes every 30 s at most; no need to ask it often.
 // The next poll waits for this one, so a slow reply cannot add events twice.
 async function loop() {
@@ -137,9 +162,12 @@ function drawLand(proj) {
 }
 
 function drawMap() {
-  const proj = projector();
+  const base = projector();
   const svg = $("#map");
-  drawLand(proj);
+  drawLand(base);
+  // Zoomed, places spread apart while names and tokens keep their size.
+  const k = 1000 / ($(".map-wrap").clientWidth || 1000);
+  const proj = (x, y) => { const [a, b] = base(x, y); return [a * view.s + view.x * k, b * view.s + view.y * k]; };
   let out = "";
   for (const [pid, p] of known()) {
     const [x, y] = proj(p.x, p.y);
@@ -187,6 +215,60 @@ function drawMap() {
   svg.querySelectorAll(".token").forEach((g) => g.addEventListener("click", () => openPerson(g.dataset.person)));
 }
 
+// Zoom with the wheel (or pinch, or the buttons) around the pointer, drag to pan,
+// double-click to see the whole valley: the map grew crowded as new places came.
+const view = { s: 1, x: 0, y: 0 };
+function applyZoom() {
+  const wrap = $(".map-wrap"), w = wrap.clientWidth, h = wrap.clientHeight;
+  view.s = Math.min(4, Math.max(1, view.s));
+  view.x = Math.min(0, Math.max(w - w * view.s, view.x));
+  view.y = Math.min(0, Math.max(h - h * view.s, view.y));
+  $("#map-zoom").style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.s})`;
+  if (state) drawMap();
+}
+function zoomAt(px, py, f) {
+  const s = Math.min(4, Math.max(1, view.s * f));
+  view.x = px - (px - view.x) * (s / view.s);
+  view.y = py - (py - view.y) * (s / view.s);
+  view.s = s;
+  applyZoom();
+}
+function setupZoom() {
+  const wrap = $(".map-wrap");
+  const at = (e) => { const r = wrap.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  wrap.addEventListener("wheel", (e) => { e.preventDefault(); zoomAt(...at(e), Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+  const down = new Map();
+  let moved = 0, pinch = 0;
+  wrap.addEventListener("pointerdown", (e) => { if (e.target.closest(".place-card, .zoom-buttons")) return; down.set(e.pointerId, at(e)); moved = 0; });
+  wrap.addEventListener("pointermove", (e) => {
+    if (!down.has(e.pointerId)) return;
+    const [px, py] = at(e), [ox, oy] = down.get(e.pointerId);
+    down.set(e.pointerId, [px, py]);
+    if (down.size === 2) {
+      const [a, b] = [...down.values()];
+      const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinch) zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, d / pinch);
+      pinch = d;
+      moved = 99;
+      return;
+    }
+    moved += Math.abs(px - ox) + Math.abs(py - oy);
+    if (moved > 4) { wrap.setPointerCapture(e.pointerId); view.x += px - ox; view.y += py - oy; applyZoom(); }
+  });
+  const up = (e) => { down.delete(e.pointerId); if (down.size < 2) pinch = 0; };
+  wrap.addEventListener("pointerup", up);
+  wrap.addEventListener("pointercancel", up);
+  // A drag is not a click on whatever it ended over.
+  wrap.addEventListener("click", (e) => { if (moved > 4) { e.stopPropagation(); e.preventDefault(); moved = 0; } }, true);
+  wrap.addEventListener("dblclick", () => { Object.assign(view, { s: 1, x: 0, y: 0 }); applyZoom(); });
+  wrap.querySelector(".zoom-buttons").addEventListener("click", (e) => {
+    const f = { in: 1.5, out: 1 / 1.5 }[e.target.dataset.zoom];
+    if (f) zoomAt(wrap.clientWidth / 2, wrap.clientHeight / 2, f);
+    else if (e.target.dataset.zoom === "reset") { Object.assign(view, { s: 1, x: 0, y: 0 }); applyZoom(); }
+  });
+  window.addEventListener("resize", applyZoom);
+}
+
 function showPlace(pid) {
   const p = state.places[pid];
   const card = $("#place-card");
@@ -217,7 +299,10 @@ function drawDeaths() {
 
 function drawFeed() {
   drawDeaths();
-  const shown = events.filter((e) => !["night", "dawn", "depart", "work"].includes(e.kind)).slice(-60).reverse();
+  const feed = events.filter((e) => !["night", "dawn", "depart", "work"].includes(e.kind));
+  if (feed.length < feedCount && eventStart > 0) loadOlder();
+  const shown = feed.slice(-feedCount).reverse();
+  $("#feed-more").hidden = feed.length <= feedCount && eventStart <= 0;
   $("#feed").innerHTML = shown.map(eventRow).join("") || `<li class="muted">Nothing yet.</li>`;
 }
 
@@ -549,3 +634,7 @@ $("#propose-form").addEventListener("submit", async (ev) => {
   const f = ev.target;
   if (await sendMessage({ kind: "proposal", code: f.elements.code.value.trim(), text: f.elements.text.value }, "#propose-result")) f.elements.text.value = "";
 });
+
+setupZoom();
+$("#feed-more").addEventListener("click", () => { feedCount += 60; drawFeed(); });
+$("#chronicle-more").addEventListener("click", loadOlder);

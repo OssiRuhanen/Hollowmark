@@ -40,7 +40,11 @@ main { padding: 16px 18px; }
 #tab-map.active { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; }
 @media (max-width: 900px) { #tab-map.active { grid-template-columns: 1fr; } }
 
-.map-wrap { position: relative; background: #a8946c; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.map-wrap { position: relative; background: #a8946c; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; touch-action: none; cursor: grab; }
+.map-wrap:active { cursor: grabbing; }
+.map-zoom { position: absolute; inset: 0; transform-origin: 0 0; }
+.zoom-buttons { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; z-index: 2; }
+.zoom-buttons button { width: 30px; height: 30px; border-radius: 6px; border: 1px solid #3c2a19; background: rgba(232,216,178,.9); color: #2a1c0f; font-size: 16px; line-height: 1; cursor: pointer; }
 #terrain { position: absolute; inset: 0; width: 100%; height: 100%; }
 #map { position: relative; width: 100%; height: auto; display: block; }
 .place circle.ring { fill: rgba(232,216,178,.85); stroke: #3c2a19; stroke-width: 2; }
@@ -56,7 +60,7 @@ main { padding: 16px 18px; }
 .token.dead circle { fill: #555 !important; }
 .minion { fill: #cfc6b4; stroke: #16130f; }
 .wild { fill: #8a5a3c; stroke: #16130f; }
-.place-card { position: absolute; left: 12px; bottom: 12px; max-width: 360px; background: rgba(33,28,22,.96); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.place-card { position: absolute; z-index: 2; cursor: auto; left: 12px; bottom: 12px; max-width: 360px; background: rgba(33,28,22,.96); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
 .place-card h4 { margin: 0 0 4px; font-family: var(--serif); font-size: 17px; }
 
 .feed { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; max-height: 78vh; overflow: auto; }
@@ -129,3 +133,5 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
 
 .deaths { background: var(--danger-bg, #3a1d1d); color: var(--danger-fg, #f3d6d6); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 0.9em; }
 .deaths div + div { margin-top: 4px; }
+.more { display: block; margin: 8px auto; background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+.ev .x { overflow-wrap: anywhere; }

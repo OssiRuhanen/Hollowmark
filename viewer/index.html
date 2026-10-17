@@ -27,14 +27,16 @@
 <main>
   <section id="tab-map" class="tab active">
     <div class="map-wrap">
-      <canvas id="terrain" width="2000" height="1280"></canvas>
+      <div id="map-zoom" class="map-zoom"><canvas id="terrain" width="2000" height="1280"></canvas></div>
       <svg id="map" viewBox="0 0 1000 640" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="zoom-buttons"><button data-zoom="in" title="Zoom in">+</button><button data-zoom="out" title="Zoom out">−</button><button data-zoom="reset" title="Whole valley">⤢</button></div>
       <div id="place-card" class="place-card" hidden></div>
     </div>
     <aside class="feed">
       <div id="deaths" class="deaths" hidden></div>
       <h3>Latest in the valley</h3>
       <ol id="feed"></ol>
+      <button id="feed-more" class="more" hidden>Older…</button>
     </aside>
   </section>
 
@@ -51,6 +53,7 @@
       <label><input type="checkbox" id="f-talk" checked> speech</label>
     </div>
     <div id="chronicle" class="chronicle"></div>
+    <button id="chronicle-more" class="more">Load older events</button>
   </section>
 
   <section id="tab-realms" class="tab">
