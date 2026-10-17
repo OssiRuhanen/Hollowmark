@@ -229,6 +229,10 @@ pub struct CreatureDef {
     /// What a fallen minion leaves on the ground.
     #[serde(default)]
     pub remains: Bag,
+    /// Taken each dawn from whoever commands it, or else from its people's
+    /// stores; unpaid, it leaves.
+    #[serde(default, skip_serializing_if = "Bag::is_empty")]
+    pub upkeep: Bag,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

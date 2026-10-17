@@ -2,6 +2,7 @@
 //! standing orders given by characters.
 
 use crate::actions;
+use std::collections::BTreeMap;
 use crate::content::{Bag, Content};
 use crate::events::Log;
 use crate::state::*;
@@ -75,6 +76,59 @@ pub fn drops(content: &Content, m: &Creature) -> Bag {
 }
 
 /// `cid` and their band fight wild creature `mid`, hunting it or set upon by it.
+/// At dawn hired and sworn minions take their keep from whoever commands them,
+/// or else from their people's stores; unpaid, they leave. They served for
+/// nothing once paid for, and Raivo kept seven at Old Barrow for months (w1).
+pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
+    let tick = world.tick;
+    let mut kept: BTreeMap<(String, String, Option<String>), (u32, Bag)> = BTreeMap::new();
+    let mut gone = vec![];
+    for m in world.creatures.clone() {
+        let Some(fid) = m.faction.clone() else { continue };
+        let cost = world.creature_kinds.get(&m.kind).map(|d| d.upkeep.clone()).unwrap_or_default();
+        if cost.is_empty() {
+            continue;
+        }
+        let owner = m.owner.clone().filter(|o| world.characters.get(o).is_some_and(|c| c.alive));
+        let payer = if owner.as_ref().is_some_and(|o| actions::char_take(world.characters.get_mut(o).unwrap(), &cost)) {
+            Some(world.char_name(owner.as_ref().unwrap()))
+        } else {
+            world.factions.get_mut(&fid).filter(|f| {
+                let coins = cost.get(COINS).copied().unwrap_or(0);
+                let goods: Bag = cost.iter().filter(|(k, _)| *k != COINS).map(|(k, v)| (k.clone(), *v)).collect();
+                f.treasury >= coins && bag_has(&f.stockpile, &goods)
+            }).map(|f| {
+                f.treasury -= cost.get(COINS).copied().unwrap_or(0);
+                for (k, v) in cost.iter().filter(|(k, _)| *k != COINS) {
+                    bag_take(&mut f.stockpile, k, *v);
+                }
+                format!("the {} stores", f.name)
+            })
+        };
+        match payer {
+            Some(p) => {
+                let e = kept.entry((p, m.kind.clone(), owner)).or_default();
+                e.0 += 1;
+                for (k, v) in &cost {
+                    bag_add(&mut e.1, k, *v);
+                }
+            }
+            None => {
+                gone.push(m.id);
+                let whose = owner.as_ref().map(|o| world.char_name(o)).unwrap_or_else(|| world.factions[&fid].name.clone());
+                let actors: Vec<&str> = owner.iter().map(String::as_str).collect();
+                log.push(tick, "leave", Some(&m.place), &actors, format!("{whose}'s {} #{} goes unpaid ({} a day) and leaves.", m.kind, m.id, actions::bag_text_coins(content, &cost)));
+            }
+        }
+    }
+    world.creatures.retain(|m| !gone.contains(&m.id));
+    for ((payer, kind, owner), (n, bag)) in kept {
+        let actors: Vec<&str> = owner.iter().map(String::as_str).collect();
+        let place = owner.as_ref().map(|o| world.characters[o].place.clone());
+        log.push(tick, "upkeep", place.as_deref(), &actors, format!("{payer} keep{} {n} {kind}: {}.", if payer.starts_with("the ") { "" } else { "s" }, actions::bag_text_coins(content, &bag)));
+    }
+}
+
 pub fn fight_wild(world: &mut World, content: &Content, mid: u64, cid: &str, ambush: bool, log: &mut Log) {
     let mut rng = rand::thread_rng();
     let Some(m) = world.creatures.iter().find(|m| m.id == mid).cloned() else { return };

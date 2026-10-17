@@ -414,6 +414,20 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
     if c.reputation != 0 {
         let _ = writeln!(s, "Reputation: {}.", c.reputation);
     }
+    // What one's minions cost, so an army is a choice and not free for ever.
+    let mut keep = Bag::new();
+    let mut n = 0;
+    for m in world.creatures.iter().filter(|m| m.owner.as_deref() == Some(c.id.as_str())) {
+        if let Some(d) = world.creature_kinds.get(&m.kind).filter(|d| !d.upkeep.is_empty()) {
+            n += 1;
+            for (k, v) in &d.upkeep {
+                bag_add(&mut keep, k, *v);
+            }
+        }
+    }
+    if n > 0 {
+        let _ = writeln!(s, "Your {n} hired or sworn minions take {} each dawn, from you or else your people's stores; unpaid, they leave.", actions::bag_text_coins(content, &keep));
+    }
     if let Some(st) = world.stalls.get(&c.id).filter(|st| st.till > 0 || !st.goods.is_empty()) {
         let till = if st.till > 0 { format!("; {} coins in its till wait for you there", st.till) } else { String::new() };
         let _ = writeln!(s, "Your stall \"{}\" at {} (weight {} of {}): {}{till}.", st.name, world.place_name(&st.place), content.weight(&st.goods), actions::STALL_HOLDS, actions::stall_wares(content, st));

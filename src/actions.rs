@@ -493,7 +493,7 @@ pub fn usable_bag(world: &World, c: &Character) -> Bag {
     bag
 }
 
-fn char_has(c: &Character, bag: &Bag) -> bool {
+pub fn char_has(c: &Character, bag: &Bag) -> bool {
     bag.iter().all(|(k, v)| {
         if k == COINS { c.coins >= *v } else { c.inventory.get(k).copied().unwrap_or(0) >= *v }
     })
@@ -514,7 +514,7 @@ fn lacking(content: &Content, c: &Character, items: &Bag) -> String {
     format!("you don't have {}; you carry {}", bag_text_coins(content, items), bag_text_coins(content, &have))
 }
 
-fn char_take(c: &mut Character, bag: &Bag) -> bool {
+pub fn char_take(c: &mut Character, bag: &Bag) -> bool {
     if !char_has(c, bag) {
         return false;
     }
@@ -849,7 +849,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             continue;
         }
         let out_text = match &r.creature {
-            Some(k) => format!("a {k} (strength {}; you command it)", world.creature_kinds.get(k).map_or(3, |d| d.strength)),
+            Some(k) => format!("a {k} (strength {}; you command it{})", world.creature_kinds.get(k).map_or(3, |d| d.strength), keep_text(world, content, k)),
             None if r.feast => format!("a feast for the {} others here: they eat and drink their fill and trust you more", present(world, &c.id).len()),
             None => content.bag_text(&r.outputs),
         };
@@ -2264,6 +2264,14 @@ fn order_place(o: &Order) -> Option<&String> {
     }
 }
 
+/// ", keeps 3 coins a day" for a minion that takes upkeep.
+pub fn keep_text(world: &World, content: &Content, kind: &str) -> String {
+    match world.creature_kinds.get(kind).filter(|d| !d.upkeep.is_empty()) {
+        Some(d) => format!("; it takes {} each dawn or leaves", bag_text_coins(content, &d.upkeep)),
+        None => String::new(),
+    }
+}
+
 pub fn order_text(world: &World, content: &Content, o: &Order) -> String {
     match o {
         Order::Idle => "idle".into(),
@@ -3222,6 +3230,23 @@ mod tests {
         assert_eq!(c.weight(&w.stalls["edda"].goods), STALL_HOLDS);
         let more = Action::Stall { put: [("bread".to_string(), 10)].into(), prices: Bag::new(), take: Bag::new(), name: String::new() };
         assert!(begin(&mut w, &c, "edda", more, "", &mut log).is_err());
+    }
+
+    // Rule: a minion that takes upkeep leaves when neither its owner nor its people can pay.
+    #[test]
+    fn an_unpaid_sellsword_leaves() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.creature_kinds.get_mut("sellsword").unwrap().upkeep = Bag::from([(COINS.to_string(), 3)]);
+        let id = w.new_id();
+        w.creatures.push(Creature { id, kind: "sellsword".into(), faction: Some("ashford".into()), place: "ashford".into(), order: Order::Guard, carrying: Bag::new(), health: 100.0, busy_until: 0, heading: None, owner: Some("edda".into()) });
+        w.characters.get_mut("edda").unwrap().coins = 3;
+        w.factions.get_mut("ashford").unwrap().treasury = 0;
+        crate::creatures::upkeep(&mut w, &c, &mut log);
+        assert!(w.creatures.iter().any(|m| m.id == id));
+        assert_eq!(w.characters["edda"].coins, 0);
+        crate::creatures::upkeep(&mut w, &c, &mut log);
+        assert!(!w.creatures.iter().any(|m| m.id == id));
     }
 
     // Rule: a player group always fits; non-player characters leave for it,

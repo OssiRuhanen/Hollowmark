@@ -426,7 +426,7 @@ function drawPerson() {
         <div><b>Doing:</b> ${esc(c.activity?.label || (c.asleep ? "asleep" : "idle"))}</div>
         <div><b>Carrying:</b> ${esc(bag(c.inventory))}; ${c.coins} coins</div>
         <div><b>Skills:</b> ${skills}</div>
-        ${mine.length ? `<h3 style="margin-top:12px">Minions · ${mine.length}</h3><ul class="plain">${troopLines(mine, false).join("")}</ul>` : ""}
+        ${mine.length ? `<h3 style="margin-top:12px">Minions · ${mine.length}${upkeepText(mine)}</h3><ul class="plain">${troopLines(mine, false).join("")}</ul>` : ""}
         <h3 style="margin-top:12px">Goals</h3><ul class="plain">${goals}</ul>
         <h3>Plan</h3><div class="plan">${esc(c.mind.plan || "—")}</div>
       </div>
@@ -490,6 +490,13 @@ function drawChronicle() {
 ["#f-kind", "#f-who", "#f-talk"].forEach((s) => $(s).addEventListener("change", drawChronicle));
 
 // ---------- settlements ----------
+// What minions take each dawn, " · 3 bread a day".
+function upkeepText(minions) {
+  const sum = {};
+  for (const m of minions) for (const [k, v] of Object.entries(state.creature_kinds?.[m.kind]?.upkeep || {})) sum[k] = (sum[k] || 0) + v;
+  return Object.keys(sum).length ? ` · ${bag(sum)} a day` : "";
+}
+
 // Minions, one line per place and order: "Old Barrow · hold: 5 oathsworn, 2 sellsword (Raivo Marko)".
 function troopLines(minions, owners) {
   const groups = {};
@@ -532,7 +539,7 @@ function drawRealms() {
         <div>${stock.map(([k, n]) => `<span class="chip">${n.toLocaleString("en")} ${esc(k.replace(/_/g, " "))}</span>`).join("") || "<span class='muted'>empty</span>"}</div></details>
       <h3>Buildings</h3>${blds || "<div class='muted'>none</div>"}
       ${sites.map((s) => `<div class="site">🚧 ${esc(s.kind)} at ${esc(s.at)} <span class="muted">${Math.round(s.work_done)}/${s.work_needed} work</span><div class="bar"><i style="width:${(100 * s.work_done) / s.work_needed}%;background:var(--gold)"></i></div></div>`).join("")}
-      ${troops.length ? `<h3>Minions · ${minions.length}</h3><ul class="plain">${troops.join("")}</ul>` : ""}
+      ${troops.length ? `<h3>Minions · ${minions.length}${upkeepText(minions)}</h3><ul class="plain">${troops.join("")}</ul>` : ""}
       ${home?.notices?.length ? `<h3 style="margin-top:10px">Notice board</h3>` + home.notices.slice().reverse().map((n) => `<div class="notice">${esc(n.text)}<div style="font-size:11px;opacity:.7">— ${esc(state.characters[n.by]?.name)}, ${clock(n.tick)}</div></div>`).join("") : ""}
     </div>`;
   }).join("");
