@@ -95,7 +95,7 @@ state.json, seen only by its owner) are part of the game, not bugs: help
 schemers and their victims act on them, never make people more honest.
 
 You may change:
-- `content/*.json`: items, recipes, buildings, places, species, what exploring finds (explore.json)
+- `content/*.json`: items, recipes, buildings, places, species, what exploring finds (explore.json), a people's creed told to its members (creeds.json)
 - `src/view.rs`: what characters see (keep the day view compact)
 - bugs the session shows, wherever they are
 - a new verb or engine rule, when a player proposal or a craft or world wake needs it

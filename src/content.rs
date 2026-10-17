@@ -271,6 +271,8 @@ pub struct Content {
     /// Wild beasts and foes that roam outside the settlements.
     pub wild: BTreeMap<String, WildDef>,
     pub caravan: CaravanDef,
+    /// A people's creed by faction id, told to each of its members.
+    pub creeds: BTreeMap<String, String>,
     pub fever: FeverDef,
     pub explore: ExploreDef,
 }
@@ -464,6 +466,7 @@ impl Content {
             caravan: read(&dir.join("caravan.json"))?,
             fever: read(&dir.join("fever.json"))?,
             explore: read(&dir.join("explore.json"))?,
+            creeds: read(&dir.join("creeds.json"))?,
         };
         content.check()?;
         Ok(content)

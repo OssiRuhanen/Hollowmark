@@ -646,6 +646,12 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
     format!("{when}: {sells}{pays}.\n")
 }
 
+/// Their people's creed: the Brotherhood of Thieves robbed each other and their
+/// own store until it was said (w1, session 169).
+fn creed_line(content: &Content, c: &Character) -> String {
+    content.creeds.get(&c.faction).map_or(String::new(), |t| format!("Your people's creed, which you keep: {t}\n"))
+}
+
 /// The character's secret aim, for their own prompts only.
 pub fn secret_line(c: &Character) -> String {
     if c.secret.is_empty() { String::new() } else { format!("Your secret (nobody knows it; you want it more than your public goals): {} Act on it with real deeds (stealing, lying, sabotage, dealing in the dark) when the chance comes, and keep it hidden.\n", c.secret) }
@@ -696,6 +702,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     for g in &c.mind.goals {
         let _ = writeln!(s, "- {}", g.text);
     }
+    s.push_str(&creed_line(content, c));
     s.push_str(&secret_line(c));
     if !c.mind.lessons.is_empty() || !c.mind.memories.is_empty() {
         let _ = writeln!(s, "\n== YOU REMEMBER ==");
@@ -829,6 +836,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     }
     let _ = writeln!(s, "Who you are: {}", c.persona);
     let _ = writeln!(s, "Your original ambition: {}", c.seed_goal);
+    s.push_str(&creed_line(content, c));
     s.push_str(&secret_line(c));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c));
     let _ = writeln!(s, "You are at {}.", world.place_name(&c.place));
