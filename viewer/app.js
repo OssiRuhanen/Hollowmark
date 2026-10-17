@@ -469,9 +469,10 @@ function drawPerson() {
   const el = $("#person");
   el.hidden = false;
   const skills = Object.entries(c.skills).filter(([, x]) => level(x) > 0).map(([k, x]) => `<span class="chip">${esc(k)} ${level(x)}</span>`).join("") || "<span class='muted'>none</span>";
-  // The dead go to the end of the list, marked; a week after a death the engine drops them.
-  const rel = Object.entries(c.mind.relations).sort(([a], [b]) => (state.characters[b]?.alive ?? true) - (state.characters[a]?.alive ?? true))
-    .map(([k, r]) => `<li${state.characters[k]?.alive === false ? ' class="muted"' : ""}><b>${esc(state.characters[k]?.name || k)}</b>${state.characters[k]?.alive === false ? " ☠️" : ""} — ${esc(r.feeling)} (trust ${r.trust}) <span class="muted">${esc(r.note)}</span></li>`).join("");
+  // Their own people first (with the sigil), the dead last, marked; a week after a death the engine drops them.
+  const rank = (k) => (state.characters[k]?.alive === false ? 2 : state.characters[k]?.faction === c.faction ? 0 : 1);
+  const rel = Object.entries(c.mind.relations).sort(([a], [b]) => rank(a) - rank(b))
+    .map(([k, r]) => `<li${state.characters[k]?.alive === false ? ' class="muted"' : ""}><b>${state.characters[k] ? sig(state.characters[k].faction) : ""}${esc(state.characters[k]?.name || k)}</b>${state.characters[k]?.alive === false ? " ☠️" : ""} — ${esc(r.feeling)} (trust ${r.trust}) <span class="muted">${esc(r.note)}</span></li>`).join("");
   const goals = c.mind.goals.map((g) => `<li>${esc(g.text)}${g.targets?.length ? `<div class="muted">${g.targets.map((t) => esc(t.build ? "build " + t.build : t.craft ? "craft " + t.craft : "have " + bag(t.have))).join(" · ")}</div>` : ""}</li>`).join("");
   const mine = state.creatures.filter((m) => m.owner === c.id);
   const thoughts = [...c.thoughts].reverse().map((t) => `<div class="thought ${t.failed ? "fail" : ""}"><div class="a">${clock(t.tick)} · ${esc(t.action)}</div>${t.why ? `<div>“${esc(t.why)}”</div>` : ""}${t.failed ? `<div class="muted">✗ ${esc(t.failed)}</div>` : ""}</div>`).join("");
