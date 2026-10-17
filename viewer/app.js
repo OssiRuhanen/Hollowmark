@@ -172,16 +172,57 @@ function drawMap() {
   const k = 1000 / ($(".map-wrap").clientWidth || 1000);
   const proj = (x, y) => { const [a, b] = base(x, y); return [a * view.s + view.x * k, b * view.s + view.y * k]; };
   let out = "";
-  for (const [pid, p] of known()) {
+  const places = known().map(([pid, p]) => {
     const [x, y] = proj(p.x, p.y);
-    const home = homeOf(pid);
     const nb = p.buildings.length, ns = p.sites.length;
     const sub = [nb ? `${nb} building${nb > 1 ? "s" : ""}` : "", ns ? `${ns} under construction` : ""].filter(Boolean).join(" · ");
-    out += `<g class="place ${home ? "home-" + home : ""}" data-place="${pid}">
+    return { pid, p, x, y, sub };
+  });
+  // Names go below their place unless that covers another place or name; then
+  // right, left, lower or above, whichever covers least (Crossroads' neighbours overlapped).
+  // Other places' rings weigh three times what a token does, names twice.
+  const boxes = places.map(({ x, y }) => [x - 26, y - 26, 52, 52, 3]);
+  for (const { pid, x, y } of places) {
+    const n = state.creatures.filter((m) => m.place === pid).length;
+    if (n) boxes.push([x + 32, y + 16, n * 11 + 4, 12, 1]);
+    if (Object.values(state.characters).some((c) => c.alive && c.place === pid && c.activity?.action?.verb !== "move")) boxes.push([x - 60, y - 60, 120, 68, 1]);
+  }
+  const overlap = (a, b) => Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
+  const labels = {};
+  // The busiest places choose first.
+  for (const pl of [...places].sort((a, b) => b.p.buildings.length - a.p.buildings.length)) {
+    const nameW = pl.p.name.length * 9.6 + 4, subW = pl.sub.length * 6.2;
+    let best = null;
+    // A crowded place keeps its name and drops the count of its buildings.
+    for (const withSub of pl.sub ? [true, false] : [false]) {
+      const w = withSub ? Math.max(nameW, subW) : nameW, h = withSub ? 34 : 18;
+      const spots = [
+        ["middle", pl.x, pl.y + 34], ["start", pl.x + 38, pl.y - h / 2], ["end", pl.x - 38, pl.y - h / 2],
+        ["start", pl.x + 22, pl.y + 28], ["end", pl.x - 22, pl.y + 28], ["middle", pl.x, pl.y + 62], ["middle", pl.x, pl.y - 66 - h],
+      ];
+      for (const [anchor, lx, ty] of spots) {
+        const left = anchor === "middle" ? lx - w / 2 : anchor === "start" ? lx : lx - w;
+        const box = [left, ty, w, h, 2];
+        // Inside the map's painted frame.
+        const out = Math.max(0, 24 - left) + Math.max(0, left + w - 976) + Math.max(0, 24 - ty) + Math.max(0, ty + h - 616);
+        const cost = boxes.reduce((s, b) => s + overlap(box, b) * b[4], 0) + out * h * 20 + (withSub ? 0 : 200);
+        if (!best || cost < best.cost) best = { cost, anchor, lx, ty, box, withSub };
+      }
+      if (best.cost === 0) break;
+    }
+    // Where nothing fits, a lesser place's name waits for a closer zoom (and shows on hover).
+    if (best.cost > 1500 && !homeOf(pl.pid)) continue;
+    boxes.push(best.box);
+    labels[pl.pid] = best;
+  }
+  for (const { pid, p, x, y, sub } of places) {
+    const home = homeOf(pid);
+    const l = labels[pid];
+    out += `<g class="place ${home ? "home-" + home : ""}" data-place="${pid}"><title>${esc(p.name)}${sub ? " · " + esc(sub) : ""}</title>
       <circle class="ring" cx="${x}" cy="${y}" r="30"/>
       <text class="icon" x="${x}" y="${y}">${PLACE_ICONS[p.kind] || "◆"}</text>
-      <text class="label" x="${x}" y="${y + 48}">${esc(p.name)}</text>
-      <text class="sub" x="${x}" y="${y + 63}">${esc(sub)}</text></g>`;
+      ${l ? `<text class="label" x="${l.lx}" y="${l.ty + 14}" style="text-anchor:${l.anchor}">${esc(p.name)}</text>` : ""}
+      ${l?.withSub ? `<text class="sub" x="${l.lx}" y="${l.ty + 29}" style="text-anchor:${l.anchor}">${esc(sub)}</text>` : ""}</g>`;
   }
   // minions as small bones around their place
   const minionsAt = {};
