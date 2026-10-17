@@ -78,6 +78,11 @@
                    "description": "Below the Delving's emptied floor a dwarf stair winds south under the hills to the sea cliffs at Gullcliff; damp halls of loose stone, salt wind in the dark, and claw marks on the walls.",
                    "resources": [ { "item": "stone", "stock": 30, "max": 40, "regen_per_day": 3, "hours_per_unit": 0.75, "skill": "mining", "source": "fallen dwarf vaults" },
                                   { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "dripping cistern" } ] },
+    "sunkenforge": { "name": "The Sunken Forge", "x": 0, "y": -7, "kind": "ruin", "plots": 2, "buildings": ["forge"],
+                   "description": "A dwarf forge-hall the Delving's last rockfall broke open under the downs; its great hearth still draws, slag heaps of rich black ore and the bones of its smiths lie about it, and the ashen dead who kept it do not let it go.",
+                   "resources": [ { "item": "iron_ore", "stock": 40, "max": 40, "regen_per_day": 3, "hours_per_unit": 1, "skill": "mining", "source": "dwarf slag heaps" },
+                                  { "item": "bones", "stock": 25, "max": 25, "regen_per_day": 1, "hours_per_unit": 1, "skill": "digging", "source": "the fallen smiths" },
+                                  { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "quench trough" } ] },
     "rustwater": { "name": "Rustwater Gully", "x": 8, "y": -5, "kind": "wilds", "plots": 1, "hidden": true,
                    "description": "A narrow gully below the quarry where red water seeps from the rock.",
                    "resources": [ { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "seep pools" } ] },
@@ -99,7 +104,7 @@
     ["quarry", "necropolis"], ["mirelake", "barrow"], ["barrow", "necropolis"],
     ["saltmere", "tidewood"], ["saltmere", "saltgrass"], ["saltmere", "gullcliff"], ["tidewood", "saltgrass"],
     ["fields", "delving"], ["quarry", "delving"], ["delving", "deepstair"], ["deepstair", "gullcliff"],
-    ["crossroads", "blackthorn"], ["necropolis", "blackthorn"], ["crossroads", "eastroad"], ["eastroad", "necropolis"], ["ashford", "downs"], ["fields", "downs"], ["downs", "tidewood"],
+    ["crossroads", "blackthorn"], ["necropolis", "blackthorn"], ["crossroads", "eastroad"], ["eastroad", "necropolis"], ["ashford", "downs"], ["fields", "downs"], ["downs", "tidewood"], ["delving", "sunkenforge"], ["downs", "sunkenforge"],
     ["quarry", "rustwater"], ["rustwater", "greymoor"], ["greymoor", "cairnridge"], ["cairnridge", "smugglers"], ["smugglers", "gullcliff"]
   ],
   "factions": {
