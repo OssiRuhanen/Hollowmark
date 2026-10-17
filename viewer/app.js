@@ -23,6 +23,8 @@ const RECENT = 3000, OLDER = 3000;
 let eventStart = -1;
 let feedCount = 60;
 let selectedPerson = null;
+// Character id -> when their portrait last changed (public mirror only).
+let portraits = {};
 const factionColor = {};
 
 const $ = (s) => document.querySelector(s);
@@ -69,6 +71,7 @@ async function poll() {
       return poll();
     }
     state = s;
+    if (BASE) portraits = await fetch(`${BASE}api/portraits`).then((r) => r.json()).catch(() => portraits);
     // A static export ignores ?since= and always sends everything from 0.
     if (e.from === 0) { events = e.events; eventStart = 0; }
     else events.push(...e.events);
@@ -312,12 +315,14 @@ function needBars(c) {
   return `<div class="bars">${bar("health", c.health, "#7fae5b")}${state.species_needs[c.species] ? bar("fed", c.hunger, "#d9a441", true) + bar("water", c.thirst, "#5b9bd5", true) : ""}</div>`;
 }
 
+const portrait = (id, cls) => portraits[id] ? `<img class="${cls}" alt="" src="${BASE}api/portraits/${encodeURIComponent(id)}?v=${portraits[id]}">` : "";
+
 function drawPeople() {
   const list = Object.values(state.characters).sort((a, b) => a.faction.localeCompare(b.faction) || a.name.localeCompare(b.name));
   const card = (c) => {
     const last = c.thoughts[c.thoughts.length - 1];
     return `<div class="card" data-person="${c.id}" style="border-top-color:${factionColor[c.faction]}">
-      <h4>${esc(c.name)} ${c.alive ? "" : "☠️"}</h4>
+      ${portrait(c.id, "portrait")}<h4>${esc(c.name)} ${c.alive ? "" : "☠️"}</h4>
       <div class="meta">${esc(state.factions[c.faction]?.name || "")} · ${c.alive ? esc(state.places[c.place]?.name) : `died of ${esc(c.died_of || "unknown causes at " + (state.places[c.place]?.name || ""))}${c.died ? ` · ${clock(c.died)}` : ""}`}</div>
       ${c.alive ? needBars(c) : ""}
       <div class="doing">${esc(c.alive ? c.activity?.label || (c.asleep ? "asleep" : "idle") : "dead")}</div>
@@ -368,7 +373,7 @@ function drawPerson() {
     return `<li title="${esc(d.text)}"><span class="muted">${clock(d.tick)}</span> ${EVENT_ICONS[d.kind] || "•"} ${esc(t)}${d.n > 1 ? ` <span class="muted">×${d.n}</span>` : ""}</li>`;
   }).join("");
   el.innerHTML = `<button class="close" onclick="document.getElementById('person').hidden=true">×</button>
-    <h2 style="color:${factionColor[c.faction]}">${esc(c.name)}</h2>
+    ${portrait(c.id, "portrait big")}<h2 style="color:${factionColor[c.faction]}">${esc(c.name)}</h2>
     <div class="muted">${esc(state.factions[c.faction]?.name)} · ${esc(c.species)} · at ${esc(state.places[c.place]?.name)} · reputation ${c.reputation}${c.leader ? " · leader" : ""}</div>
     <p>${esc(c.persona)}</p>
     ${c.secret ? `<p><b>Secret:</b> <i>${esc(c.secret)}</i> <span class="muted">(only they know)</span></p>` : ""}
@@ -529,6 +534,8 @@ function charBlock(i) {
     <label>Who they are <textarea name="c-persona" required maxlength="500" rows="3" placeholder="Personality, past, manner of speech..."></textarea></label>
     <label>What they want <textarea name="c-goal" required maxlength="300" rows="2" placeholder="Their first big goal in the valley"></textarea></label>
     <label>Their secret (optional) <textarea name="c-secret" maxlength="300" rows="2" placeholder="What they hide from everyone: whom they deceive, what they would steal"></textarea></label>
+    <label class="inline"><input type="checkbox" name="c-paint" checked> Paint a portrait from who they are</label>
+    <label>...or upload your own picture <input type="file" name="c-photo" accept="image/*"></label>
   </fieldset>`;
 }
 function addChar() {
@@ -563,6 +570,8 @@ $("#join-form").addEventListener("submit", async (ev) => {
   const f = ev.target;
   const all = (n) => [...f.querySelectorAll(`[name=${n}]`)].map((x) => x.value);
   const names = all("c-name"), species = all("c-species"), personas = all("c-persona"), goals = all("c-goal"), secrets = all("c-secret");
+  const paint = [...f.querySelectorAll("[name=c-paint]")].map((x) => x.checked);
+  const photos = await Promise.all([...f.querySelectorAll("[name=c-photo]")].map((x) => x.files[0] && shrink(x.files[0]).catch(() => null)));
   const join = f.elements.join.value;
   const group = {
     ...(join ? { name: state.factions[join].name, join } : {
@@ -570,40 +579,107 @@ $("#join-form").addEventListener("submit", async (ev) => {
       ...(f.elements.home.value === "new" ? { region: f.elements.region.value } : {}),
       hostile: [...$("#join-hostile").querySelectorAll("input:checked")].map((x) => x.value),
     }),
-    characters: names.map((n, i) => ({ name: n, species: species[i], persona: personas[i], seed_goal: goals[i], secret: secrets[i] })),
+    characters: names.map((n, i) => ({ name: n, species: species[i], persona: personas[i], seed_goal: goals[i], secret: secrets[i], portrait: photos[i] || (paint[i] ? "auto" : undefined) })),
   };
   $("#join-result").textContent = "Sending...";
   try {
-    const r = await fetch(API.groups, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: f.elements.code.value, group }) });
+    const r = await fetch(API.groups, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, group }) });
     const v = await r.json();
-    $("#join-result").textContent = r.ok ? "Received. Your group joins at the start of the next session; check it below with your code." : `Not sent: ${v.error}`;
+    $("#join-result").textContent = r.ok ? "Received. Your group joins at the start of the next session." : `Not sent: ${v.error}`;
+    if (r.ok) openCode(myCode);
   } catch {
     $("#join-result").textContent = "Could not reach the mailbox.";
   }
 });
 
-$("#join-check").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
+// ---------- your code: your group, its characters, whispers and proposals ----------
+let myCode = "";
+
+// A picture as a small square JPEG, cut from its middle, before it is sent.
+async function shrink(file) {
+  const img = await createImageBitmap(file);
+  const side = Math.min(img.width, img.height), out = 384;
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = out;
+  cv.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, out, out);
+  return cv.toDataURL("image/jpeg", 0.85);
+}
+
+async function openCode(code) {
+  if (!state) return setTimeout(() => openCode(code), 1000);
+  myCode = code.trim().toLowerCase();
+  try { localStorage.setItem("hollowmark-code", myCode); } catch {}
+  $("#check-result").textContent = "Looking...";
+  let v;
   try {
-    const v = await fetch(`${API.groups}/${encodeURIComponent(ev.target.elements.code.value.trim())}`).then((r) => r.json());
-    const text = {
-      none: "No group sent with this code yet.",
-      pending: `${v.group?.name} is waiting for the next session.`,
-      building: `Logos is shaping the region of ${v.group?.name}; the group arrives once it stands, usually after the next session.`,
-      accepted: `${v.group?.name} is in the valley: ${(v.ids || []).join(", ")}. Find them under People.`,
-      rejected: `${v.group?.name} was not taken in: ${v.reason}. Fix it and send again.`,
-    }[v.status] || v.error || "Unknown code.";
-    $("#check-result").textContent = text;
+    v = await fetch(`${API.groups}/${encodeURIComponent(myCode)}`).then((r) => r.json());
   } catch {
     $("#check-result").textContent = "Could not reach the mailbox.";
+    return;
   }
-});
+  $("#check-result").textContent = {
+    none: "No group sent with this code yet. Bring one in below.",
+    pending: `${v.group?.name} is waiting for the next session. You can still change it and send it again below.`,
+    building: `Logos is shaping the region of ${v.group?.name}; the group arrives once it stands, usually after the next session.`,
+    accepted: `${v.group?.name} is in the valley.`,
+    rejected: `${v.group?.name} was not taken in: ${v.reason}. Fix it and send again below.`,
+  }[v.status] || v.error || "Unknown code.";
+  const ids = v.status === "accepted" ? v.ids || [] : [];
+  $("#mine").hidden = !ids.length;
+  $("#join-form").hidden = !["none", "pending", "rejected"].includes(v.status);
+  $("#whisper-form select[name=to]").innerHTML = ids.map((id) => `<option value="${esc(id)}">${esc(state?.characters[id]?.name || id)}</option>`).join("");
+  drawMine(ids);
+}
 
-// ---------- whispers and proposals (public mirror only) ----------
+function drawMine(ids) {
+  $("#mine-chars").innerHTML = ids.map((id) => {
+    const c = state?.characters[id];
+    return `<div class="mine-char" data-id="${esc(id)}">
+      ${portrait(id, "portrait big") || `<div class="portrait big empty">?</div>`}
+      <div><h4>${esc(c?.name || id)}${c && !c.alive ? " ☠️" : ""}</h4>
+        <div class="muted">${c ? esc(c.alive ? `${c.activity?.label || (c.asleep ? "asleep" : "idle")} at ${state.places[c.place]?.name}` : "dead") : ""}</div>
+        <label class="button">Upload a picture<input type="file" accept="image/*" hidden></label>
+        <button type="button" class="paint">Paint from who they are</button>
+        <div class="muted result"></div></div>
+    </div>`;
+  }).join("");
+  $("#mine-chars").querySelectorAll(".mine-char").forEach((el) => {
+    const send = async (body, wait) => {
+      el.querySelector(".result").textContent = wait;
+      try {
+        const r = await fetch(`${BASE}api/portraits`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, to: el.dataset.id, ...body }) });
+        const v = await r.json();
+        if (!r.ok) return (el.querySelector(".result").textContent = `Not changed: ${v.error}`);
+        portraits[el.dataset.id] = v.updated;
+        drawMine(ids);
+      } catch {
+        el.querySelector(".result").textContent = "Could not reach the mailbox.";
+      }
+    };
+    el.querySelector("input[type=file]").addEventListener("change", async (ev) => {
+      const file = ev.target.files[0];
+      if (file) send({ image: await shrink(file) }, "Sending...");
+    });
+    el.querySelector(".paint").addEventListener("click", () => send({}, "Painting... (a few seconds)"));
+  });
+}
+
+$("#code-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  openCode(ev.target.elements.code.value);
+});
+try {
+  const saved = localStorage.getItem("hollowmark-code");
+  if (saved && BASE) {
+    $("#code-form").elements.code.value = saved;
+    openCode(saved);
+  }
+} catch {}
+
 async function sendMessage(body, out) {
   $(out).textContent = "Sending...";
   try {
-    const r = await fetch(`${BASE}api/messages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const r = await fetch(`${BASE}api/messages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, ...body }) });
     const v = await r.json();
     $(out).textContent = r.ok ? "Sent. It reaches the valley within a minute while the world plays." : `Not sent: ${v.error}`;
     return r.ok;
@@ -612,29 +688,16 @@ async function sendMessage(body, out) {
   }
 }
 
-// The code tells which characters are yours.
-$("#whisper-form input[name=code]").addEventListener("change", async (ev) => {
-  const sel = $("#whisper-form select[name=to]");
-  try {
-    const v = await fetch(`${API.groups}/${encodeURIComponent(ev.target.value.trim())}`).then((r) => r.json());
-    const ids = v.status === "accepted" ? v.ids || [] : [];
-    sel.innerHTML = ids.map((id) => `<option value="${esc(id)}">${esc(state?.characters[id]?.name || id)}</option>`).join("") ||
-      `<option value="">(this code has no characters in the valley)</option>`;
-  } catch {
-    sel.innerHTML = `<option value="">(could not check the code)</option>`;
-  }
-});
-
 $("#whisper-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target;
-  if (await sendMessage({ kind: "whisper", code: f.elements.code.value.trim(), to: f.elements.to.value, text: f.elements.text.value }, "#whisper-result")) f.elements.text.value = "";
+  if (await sendMessage({ kind: "whisper", to: f.elements.to.value, text: f.elements.text.value }, "#whisper-result")) f.elements.text.value = "";
 });
 
 $("#propose-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target;
-  if (await sendMessage({ kind: "proposal", code: f.elements.code.value.trim(), text: f.elements.text.value }, "#propose-result")) f.elements.text.value = "";
+  if (await sendMessage({ kind: "proposal", text: f.elements.text.value }, "#propose-result")) f.elements.text.value = "";
 });
 
 setupZoom();

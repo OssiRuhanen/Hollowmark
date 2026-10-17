@@ -8,3 +8,12 @@ database_name = "hollowmark"
 database_id = "34821572-d69e-46f6-a93c-60ca2d72c074"
 
 # Secret: ADMIN_KEY (wrangler secret put ADMIN_KEY) - the world host's key.
+
+# Workers AI paints portraits from a character's story.
+[ai]
+binding = "AI"
+remote = true
+
+# Images shrinks a painting to a portrait's size.
+[images]
+binding = "IMAGES"

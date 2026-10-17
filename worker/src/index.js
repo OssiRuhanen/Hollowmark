@@ -3,7 +3,8 @@
 // Public: the viewer reads the world (state, events, reports) and friends
 // submit a group with an invite code; with the same code they whisper to
 // their own characters and propose world events. Admin (Bearer ADMIN_KEY): the world
-// host pushes the world and pulls pending groups. The engine is the only
+// host pushes the world and pulls pending groups. Portraits live here only:
+// a player uploads one or Workers AI paints it from the character's story. The engine is the only
 // authority over the world; this worker just holds copies and a queue.
 
 const CORS = {
@@ -13,6 +14,9 @@ const CORS = {
 };
 const LIMITS = { groupName: 60, name: 60, persona: 500, goal: 300 };
 const EVENT_PAGE = 4000;
+const PORTRAIT_BYTES = 400000;
+// Seconds before a character can be painted again.
+const PAINT_EVERY = 600;
 
 const now = () => Math.floor(Date.now() / 1000);
 const json = (v, status = 200, extra = {}) =>
@@ -64,6 +68,7 @@ function checkGroup(g) {
     if (!str(c.seed_goal, LIMITS.goal)) return `${c.name}: goal is missing or over ${LIMITS.goal} characters`;
     if (c.secret !== undefined && (typeof c.secret !== "string" || c.secret.length > LIMITS.goal)) return `${c.name}: secret is over ${LIMITS.goal} characters`;
     if (!["human", "undead"].includes(c.species)) return `${c.name}: species is human or undead`;
+    if (c.portrait !== undefined && c.portrait !== "auto" && !image(c.portrait)) return `${c.name}: a portrait is a JPEG, PNG or WebP under ${PORTRAIT_BYTES / 1000} kB`;
   }
   return null;
 }
@@ -95,7 +100,91 @@ async function submit(env, req) {
   )
     .bind(code, JSON.stringify(group), t, t)
     .run();
+  // Portraits wait beside the group until it is taken in and its characters have ids.
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM portraits WHERE id LIKE ?").bind(`pending:${code}:%`),
+    ...g.characters.flatMap((c, i) => {
+      const img = c.portrait === "auto" ? { mime: "auto", data: "" } : c.portrait && image(c.portrait);
+      return img ? [putPortrait(env, `pending:${code}:${i}`, img)] : [];
+    }),
+  ]);
   return json({ status: "pending" });
+}
+
+// A data URL from the viewer, which shrinks the picture first.
+function image(url) {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(url || ""));
+  if (!m || (m[2].length * 3) / 4 > PORTRAIT_BYTES) return null;
+  const magic = { "image/jpeg": "\xff\xd8\xff", "image/png": "\x89PNG", "image/webp": "RIFF" }[m[1]];
+  return atob(m[2].slice(0, 16)).startsWith(magic) ? { mime: m[1], data: m[2] } : null;
+}
+
+const putPortrait = (env, id, img) =>
+  env.DB.prepare("INSERT INTO portraits (id, mime, data, updated) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET mime = excluded.mime, data = excluded.data, updated = excluded.updated")
+    .bind(id, img.mime, img.data, now());
+
+async function paint(env, c) {
+  const a = /^[aeiou]/i.test(c.species) ? "an" : "a";
+  const prompt = `Painted portrait of ${c.name}, ${a} ${c.species} of a dark fantasy valley. Head and shoulders, candlelit oil painting, muted earthy colours, no text. ${c.persona}`;
+  const r = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 6 });
+  // The painting comes at 1024 px, about 700 kB: too heavy for a page of faces.
+  const big = Uint8Array.from(atob(r.image), (ch) => ch.charCodeAt(0));
+  const out = await env.IMAGES.input(new Blob([big]).stream()).transform({ width: 384, height: 384 }).output({ format: "image/jpeg", quality: 85 });
+  const small = new Uint8Array(await out.response().arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < small.length; i += 0x8000) bin += String.fromCharCode(...small.subarray(i, i + 0x8000));
+  return { mime: "image/jpeg", data: btoa(bin) };
+}
+
+// Once a group is in the world, its waiting portraits go to the characters' ids.
+async function settlePortraits(env, code, ids) {
+  const g = await env.DB.prepare("SELECT body FROM groups WHERE code = ?").bind(code).first();
+  const chars = g ? JSON.parse(g.body).characters : [];
+  for (const [i, id] of ids.entries()) {
+    const key = `pending:${code}:${i}`;
+    const p = await env.DB.prepare("SELECT mime, data FROM portraits WHERE id = ?").bind(key).first();
+    if (!p) continue;
+    try {
+      await putPortrait(env, id, p.mime === "auto" ? await paint(env, chars[i]) : p).run();
+    } catch (e) {
+      console.error(`portrait for ${id}: ${e}`);
+    }
+    await env.DB.prepare("DELETE FROM portraits WHERE id = ?").bind(key).run();
+  }
+}
+
+// A player gives one of their own characters a new portrait: their upload, or a painting.
+async function portrait(env, req) {
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "send JSON" }, 400);
+  }
+  const code = String(body.code || "").trim().toLowerCase();
+  const g = await env.DB.prepare("SELECT body, ids FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first();
+  if (!g) return json({ error: "this code has no group in the world" }, 403);
+  const i = JSON.parse(g.ids || "[]").indexOf(body.to);
+  if (i < 0) return json({ error: "you can change only your own characters" }, 403);
+  let img;
+  if (body.image) {
+    img = image(body.image);
+    if (!img) return json({ error: `a portrait is a JPEG, PNG or WebP under ${PORTRAIT_BYTES / 1000} kB` }, 400);
+  } else {
+    const old = await env.DB.prepare("SELECT updated FROM portraits WHERE id = ?").bind(body.to).first();
+    if (old && old.updated > now() - PAINT_EVERY) return json({ error: "this portrait is fresh; paint again in a few minutes" }, 429);
+    img = await paint(env, JSON.parse(g.body).characters[i]);
+  }
+  await putPortrait(env, body.to, img).run();
+  return json({ ok: true, updated: now() });
+}
+
+async function portraitImage(env, id) {
+  const p = await env.DB.prepare("SELECT mime, data FROM portraits WHERE id = ? AND mime != 'auto'").bind(id).first();
+  if (!p) return json({ error: "no portrait" }, 404);
+  const bytes = Uint8Array.from(atob(p.data), (ch) => ch.charCodeAt(0));
+  // The viewer asks with ?v=<updated>, so a new portrait is a new address.
+  return new Response(bytes, { headers: { "Content-Type": p.mime, "X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=86400", ...CORS } });
 }
 
 // A whisper reaches only the code's own characters; a proposal is open to any
@@ -128,7 +217,7 @@ async function message(env, req) {
   return json({ ok: true });
 }
 
-async function admin(env, req, path) {
+async function admin(env, req, path, ctx) {
   if (!sameKey(req.headers.get("Authorization") || "", `Bearer ${env.ADMIN_KEY}`)) return json({ error: "forbidden" }, 403);
   const m = req.method;
   if (m === "PUT" && path === "/admin/state") {
@@ -164,6 +253,8 @@ async function admin(env, req, path) {
     await env.DB.prepare("UPDATE groups SET status = ?, reason = ?, ids = ?, updated = ? WHERE code = ?")
       .bind(status, reason ?? null, ids ? JSON.stringify(ids) : null, now(), code)
       .run();
+    // Painting takes seconds a character; the engine does not wait for it.
+    if (status === "accepted" && ids) ctx.waitUntil(settlePortraits(env, code, ids));
     return json({ ok: true });
   }
   // Whispers and proposals after the last one the engine took in; it keeps
@@ -198,12 +289,12 @@ async function admin(env, req, path) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const path = url.pathname;
     if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
     try {
-      if (path.startsWith("/admin/")) return await admin(env, req, path);
+      if (path.startsWith("/admin/")) return await admin(env, req, path, ctx);
       if (req.method === "GET" && path === "/api/state") return raw((await blob(env, "state")) ?? "null", 10);
       if (req.method === "GET" && path === "/api/reports") return raw((await blob(env, "reports")) ?? "[]", 60);
       // /api/log: content blockers drop paths like /api/events as analytics.
@@ -212,6 +303,13 @@ export default {
       }
       if (req.method === "POST" && path === "/api/groups") return await submit(env, req);
       if (req.method === "POST" && path === "/api/messages") return await message(env, req);
+      if (req.method === "POST" && path === "/api/portraits") return await portrait(env, req);
+      // Which characters have a portrait, and since when (the viewer's cache key).
+      if (req.method === "GET" && path === "/api/portraits") {
+        const { results } = await env.DB.prepare("SELECT id, updated FROM portraits WHERE id NOT LIKE 'pending:%'").all();
+        return raw(JSON.stringify(Object.fromEntries(results.map((r) => [r.id, r.updated]))), 30);
+      }
+      if (req.method === "GET" && path.startsWith("/api/portraits/")) return await portraitImage(env, decodeURIComponent(path.slice("/api/portraits/".length)));
       if (req.method === "GET" && path.startsWith("/api/groups/")) {
         const code = decodeURIComponent(path.slice("/api/groups/".length)).trim().toLowerCase();
         const r = await env.DB.prepare("SELECT body, status, reason, ids FROM groups WHERE code = ?").bind(code).first();

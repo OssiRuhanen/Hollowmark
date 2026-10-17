@@ -135,3 +135,13 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
 .deaths div + div { margin-top: 4px; }
 .more { display: block; margin: 8px auto; background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 6px; padding: 4px 12px; cursor: pointer; }
 .ev .x { overflow-wrap: anywhere; }
+
+.portrait { float: left; width: 44px; height: 44px; border-radius: 50%; object-fit: cover; margin: 0 10px 4px 0; border: 1px solid var(--line); }
+.portrait.big { float: right; width: 160px; height: 160px; border-radius: 10px; margin: 0 0 10px 16px; }
+.portrait.empty { display: grid; place-items: center; background: var(--panel2); color: var(--muted); font: 48px var(--serif); }
+.mine-char { display: flex; padding: 10px 0; border-top: 1px solid var(--line); }
+.mine-char .portrait.big { float: none; margin: 0 16px 0 0; }
+.mine-char h4 { margin: 0; font-family: var(--serif); font-size: 17px; }
+.join label.button input { display: none; }
+.join label.button { display: inline-block; color: var(--ink); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; margin: 6px 6px 6px 0; }
+@media (max-width: 520px) { .mine-char { flex-direction: column; } .portrait.big { width: 120px; height: 120px; } }

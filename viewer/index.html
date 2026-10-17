@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hollowmark</title>
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <header>
@@ -83,11 +83,39 @@
   </section>
 
   <section id="tab-join" class="tab">
-    <form id="join-form" class="join">
+    <form id="code-form" class="join">
+      <h3>Your invite code</h3>
+      <p class="muted">Bring a group into the valley with it or, once they are there, see to your characters.</p>
+      <label>Invite code <input name="code" required maxlength="40" autocomplete="off"></label>
+      <button type="submit">Open</button>
+      <div id="check-result"></div>
+    </form>
+    <div id="mine" hidden>
+      <div class="join">
+        <h3>Your characters</h3>
+        <p class="muted">Upload a picture of your own or let one be painted from who they are.</p>
+        <div id="mine-chars" class="mine"></div>
+      </div>
+      <form id="whisper-form" class="join">
+        <h3>Whisper to your character</h3>
+        <p class="muted">Your character hears it for a day as a voice from somewhere beyond, and heeds it or not as they would. One whisper an hour per character. Everything here is public.</p>
+        <label>Character <select name="to" required></select></label>
+        <label>Whisper <textarea name="text" required maxlength="200" rows="2"></textarea></label>
+        <button type="submit">Whisper</button>
+        <div id="whisper-result" class="muted"></div>
+      </form>
+      <form id="propose-form" class="join">
+        <h3>Propose a world event</h3>
+        <p class="muted">A storm, a plague, a caravan, a find... Logos reads proposals after each session and may make one happen, kind or cruel. Three a day per group.</p>
+        <label>What happens <textarea name="text" required maxlength="400" rows="3"></textarea></label>
+        <button type="submit">Propose</button>
+        <div id="propose-result" class="muted"></div>
+      </form>
+    </div>
+    <form id="join-form" class="join" hidden>
       <h3>Bring a group into the valley</h3>
       <p class="muted">1-3 characters join a faction already in the valley or found a new one. Models play them; you write who they are.
         The world host takes new groups in between sessions. One group per invite code; a rejected group can be fixed and sent again.</p>
-      <label>Invite code <input name="code" required maxlength="40" autocomplete="off"></label>
       <label>Faction <select name="join"><option value="">✦ A new faction of our own</option></select></label>
       <fieldset id="join-new" class="plain">
       <label>Group name <input name="name" required maxlength="60" placeholder="The Grey Wardens"></label>
@@ -102,33 +130,10 @@
       <button type="submit">Send group</button>
       <div id="join-result" class="muted"></div>
     </form>
-    <form id="whisper-form" class="join">
-      <h3>Whisper to your character</h3>
-      <p class="muted">Your character hears it for a day as a voice from somewhere beyond, and heeds it or not as they would. One whisper an hour per character. Everything here is public.</p>
-      <label>Invite code <input name="code" required maxlength="40" autocomplete="off"></label>
-      <label>Character <select name="to" required><option value="">(enter your code first)</option></select></label>
-      <label>Whisper <textarea name="text" required maxlength="200" rows="2"></textarea></label>
-      <button type="submit">Whisper</button>
-      <div id="whisper-result" class="muted"></div>
-    </form>
-    <form id="propose-form" class="join">
-      <h3>Propose a world event</h3>
-      <p class="muted">A storm, a plague, a caravan, a find... Logos reads proposals after each session and may make one happen, kind or cruel. Three a day per group.</p>
-      <label>Invite code <input name="code" required maxlength="40" autocomplete="off"></label>
-      <label>What happens <textarea name="text" required maxlength="400" rows="3"></textarea></label>
-      <button type="submit">Propose</button>
-      <div id="propose-result" class="muted"></div>
-    </form>
-    <form id="join-check" class="join">
-      <h3>Check a group</h3>
-      <label>Invite code <input name="code" required maxlength="40" autocomplete="off"></label>
-      <button type="submit">Check</button>
-      <div id="check-result"></div>
-    </form>
   </section>
 </main>
-<script src="config.js?v=10"></script>
-<script src="terrain.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="config.js?v=11"></script>
+<script src="terrain.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
