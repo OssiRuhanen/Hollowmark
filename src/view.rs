@@ -34,6 +34,23 @@ fn enemy_hold(world: &World, c: &Character, place: &str) -> String {
     if held.is_empty() { String::new() } else { format!("; held by {}", held.join(" and ")) }
 }
 
+/// Who could make a recipe one cannot yet: order it from them, or practise up to it.
+fn makers(world: &World, content: &Content, c: &Character, rid: &str) -> String {
+    let r = &content.recipes[rid];
+    let mut who: Vec<(u32, String)> = world.characters.values()
+        .filter(|o| o.alive && o.id != c.id && skill_level(o, &r.skill) >= r.min_skill && r.factions.iter().all(|f| *f == o.faction))
+        .map(|o| (skill_level(o, &r.skill), format!("{} [{}] ({} {})", o.name, o.id, r.skill, skill_level(o, &r.skill))))
+        .collect();
+    who.sort_by(|a, b| b.0.cmp(&a.0));
+    let learn: Vec<&str> = content.recipes.iter().filter(|(_, x)| x.skill == r.skill && x.min_skill <= skill_level(c, &r.skill)).map(|(k, _)| k.as_str()).take(3).collect();
+    let learn = if learn.is_empty() { String::new() } else { format!("; or practise {} by {}", r.skill, learn.join(", ")) };
+    if who.is_empty() {
+        format!("nobody in the valley can make it yet{learn}")
+    } else {
+        format!("order it from {}{learn}", who.into_iter().take(3).map(|m| m.1).collect::<Vec<_>>().join(", "))
+    }
+}
+
 /// Where can an item be obtained? Used for "missing X" hints.
 pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> Vec<String> {
     // Hester, 190 of 200 stone in her cart, was shown 9 quarries and 8 pit sites for
@@ -97,13 +114,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             let held = if held.is_empty() { String::new() } else { format!(" ({})", held.join(", ")) };
             // Past one's own hand: name who can make it, so it is ordered rather than given up.
             if skill_level(c, &r.skill) < r.min_skill {
-                let mut makers: Vec<(u32, String)> = world.characters.values()
-                    .filter(|o| o.alive && o.id != c.id && skill_level(o, &r.skill) >= r.min_skill && r.factions.iter().all(|f| *f == o.faction))
-                    .map(|o| (skill_level(o, &r.skill), format!("{} [{}] ({} {})", o.name, o.id, r.skill, skill_level(o, &r.skill))))
-                    .collect();
-                makers.sort_by(|a, b| b.0.cmp(&a.0));
-                let who = if makers.is_empty() { "nobody in the valley yet".to_string() } else { makers.into_iter().take(3).map(|m| m.1).collect::<Vec<_>>().join(", ") };
-                out.push(format!("order it: {rid} needs {} {} (yours {}); who can make it: {who}", r.skill, r.min_skill, skill_level(c, &r.skill)));
+                out.push(format!("{rid} needs {} {} (yours {}): {}", r.skill, r.min_skill, skill_level(c, &r.skill), makers(world, content, c, rid)));
                 continue;
             }
             out.push(format!("craft {rid} from {}{st}{held}", content.bag_text(&r.inputs)));
@@ -332,8 +343,9 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                         let _ = write!(line, "; {st} at {}", at.join(", "));
                     }
                 }
+                // Aki planned to carve a flute night after night at carving 1, told only the level it needs (w1).
                 if skill_level(c, &r.skill) < r.min_skill {
-                    let _ = write!(line, "; needs {} level {}", r.skill, r.min_skill);
+                    let _ = write!(line, "; needs {} level {} (yours {}): {}", r.skill, r.min_skill, skill_level(c, &r.skill), makers(world, content, c, rid));
                 }
                 // Session 35: 108 of 158 crafts were flour and bread while Ashford's
                 // stockpile sat on 408 loaves; the hint kept sending bakers for wheat.
