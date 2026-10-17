@@ -1752,6 +1752,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     return Ok(());
                 }
             }
+            // What one carries of it is stored; the rest is named, or the deed is already done.
+            let carried: Bag = items.iter().map(|(k, v)| (k.clone(), (*v).min(if k == COINS { c.coins } else { c.inventory.get(k).copied().unwrap_or(0) }))).filter(|(_, v)| *v > 0).collect();
+            let items = if carried.is_empty() { items } else { carried };
             stock_room(world, content, cid, &c.faction, &items)?;
             hand_out(world, content, cid, &items)?;
             let f = world.factions.get_mut(&c.faction).unwrap();
@@ -1929,9 +1932,16 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if coins > 0 && f.governance != "despot" {
                 return Err(format!("the treasury is spent only by council vote: propose a payment (motion pay, to, coins); the council meets at {}", next_council(world)));
             }
-            let goods: Bag = items.iter().filter(|(k, _)| *k != COINS).map(|(k, v)| (k.clone(), *v)).collect();
-            if f.treasury < coins || !bag_has(&f.stockpile, &goods) {
-                return Err(format!("the stockpile does not hold {}", bag_text_coins(content, &items)));
+            if f.treasury < coins {
+                return Err(format!("the treasury holds only {} coins", f.treasury));
+            }
+            // What the stockpile holds of what was asked is taken: Jory's twelve bandages stayed
+            // in a store of 205 because it had no salve, and half of all withdrawals failed (session 158).
+            let held = |k: &String| f.stockpile.get(k).copied().unwrap_or(0);
+            let goods: Bag = items.iter().filter(|(k, _)| *k != COINS && held(k) > 0).map(|(k, v)| (k.clone(), (*v).min(held(k)))).collect();
+            let none: Vec<String> = items.iter().filter(|(k, v)| *k != COINS && held(k) < **v).map(|(k, _)| content.item_name(k)).collect();
+            if goods.is_empty() && coins == 0 {
+                return Err(format!("the stockpile holds no {}: it must be gathered, made or bought first", none.join(", no ")));
             }
             let goods = content.fit(&c.inventory, &goods)?;
             let mut items = goods.clone();
@@ -1943,7 +1953,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 bag_take(&mut f.stockpile, k, *v);
             }
             char_give(world.characters.get_mut(cid).unwrap(), &items);
-            log.push(tick, "withdraw", Some(&here), &[cid], format!("{me} takes {} from the stockpile.", bag_text_coins(content, &items)));
+            let short = if none.is_empty() { String::new() } else { format!(" (it had no more {})", none.join(", ")) };
+            log.push(tick, "withdraw", Some(&here), &[cid], format!("{me} takes {} from the stockpile{short}.", bag_text_coins(content, &items)));
             start(world, cid, action, "taking goods".into(), 1, why, Bag::new());
         }
         Action::Post { text } => {
@@ -3154,6 +3165,24 @@ mod tests {
         assert!(w.roads_from("downs").len() <= roads + 1);
         assert!(w.places["downs"].resources.iter().filter(|r| r.found).count() <= 1);
         assert!(begin(&mut w, &c, "grist", Action::Explore, "", &mut log).is_err());
+    }
+
+    // Bug seen in session 158: a withdrawal asking for one good the stockpile
+    // lacked took nothing, and half of all withdrawals failed.
+    #[test]
+    fn a_withdrawal_takes_what_the_stockpile_holds() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.characters.get_mut("edda").unwrap().place = home;
+        w.factions.get_mut("ashford").unwrap().stockpile.insert("bread".into(), 5);
+        w.factions.get_mut("ashford").unwrap().stockpile.remove("salve");
+        let had = w.characters["edda"].inventory.get("bread").copied().unwrap_or(0);
+        let ask = Action::Withdraw { items: Bag::from([("bread".into(), 3), ("salve".into(), 2)]) };
+        begin(&mut w, &c, "edda", ask, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory["bread"], had + 3);
+        let none = Action::Withdraw { items: Bag::from([("salve".into(), 2)]) };
+        assert!(begin(&mut w, &c, "edda", none, "", &mut log).is_err());
     }
 
     // Rule: a player group always fits; non-player characters leave for it,
