@@ -93,5 +93,6 @@
   "grapnel": {"name": "grappling line", "kind": "material", "value": 18, "scales": true},
   "hoist": {"name": "rope hoist", "kind": "tool", "value": 22, "work": 2.2, "skills": ["building", "mining"], "wear": 0.03},
   "crossbow": {"name": "crossbow", "kind": "weapon", "value": 30, "power": 7, "wear": 0.03},
-  "bolts": {"name": "quiver of iron bolts", "kind": "ammo", "value": 6, "power": 3, "wear": 0.3, "with": ["crossbow"]}
+  "bolts": {"name": "quiver of iron bolts", "kind": "ammo", "value": 6, "power": 3, "wear": 0.3, "with": ["crossbow"]},
+  "snare": {"name": "snare line", "kind": "tool", "value": 5, "work": 2.5, "skills": ["hunting"], "wear": 0.1}
 }
