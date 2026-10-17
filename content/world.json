@@ -183,7 +183,8 @@
   "creatures": {
     "skeleton": { "name": "skeleton", "strength": 10, "carry": 6, "gather_rate": 0.6, "leash": 5, "remains": { "bones": 2 } },
     "sellsword": { "name": "sellsword", "strength": 12, "carry": 8, "gather_rate": 0.4 },
-    "hound": { "name": "hound", "strength": 7, "carry": 3, "gather_rate": 0.75, "remains": { "hide": 1 } }
+    "hound": { "name": "hound", "strength": 7, "carry": 3, "gather_rate": 0.75, "remains": { "hide": 1 } },
+    "oathsworn": { "name": "oathsworn", "strength": 13, "carry": 6, "gather_rate": 0.5 }
   },
   "start_creatures": [
     { "kind": "skeleton", "faction": "vel", "place": "necropolis" },
