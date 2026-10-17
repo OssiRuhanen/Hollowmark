@@ -288,6 +288,9 @@ pub struct Character {
     pub seed_goal: String,
     pub leader: bool,
     pub skills: BTreeMap<String, f32>,
+    /// The tick each skill was last practised; past the skill cap the oldest fades.
+    #[serde(default)]
+    pub skill_used: BTreeMap<String, u64>,
     pub inventory: Bag,
     pub coins: u32,
     pub hunger: f32,
@@ -540,6 +543,7 @@ impl World {
                         leader: c.leader,
                         // Starting skill level L means L*L practice hours.
                         skills: c.skills.iter().map(|(k, v)| (k.clone(), (*v * *v) as f32)).collect(),
+                        skill_used: BTreeMap::new(),
                         inventory: c.inventory.clone(),
                         coins: c.coins,
                         hunger: 20.0,
@@ -1105,6 +1109,7 @@ impl World {
                     seed_goal: text(&nc.seed_goal, 300),
                     leader: i == 0 && g.governance == "despot" && !led,
                     skills: BTreeMap::new(),
+                    skill_used: BTreeMap::new(),
                     inventory: self.provisions.clone(),
                     coins: 5,
                     hunger: 20.0,

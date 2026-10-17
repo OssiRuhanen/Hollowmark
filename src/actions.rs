@@ -398,10 +398,33 @@ fn remedy(c: &Character, content: &Content) -> Option<String> {
     c.inventory.keys().filter(|k| content.items.get(*k).is_some_and(|d| d.heal > 0)).min_by_key(|k| content.items[*k].heal).cloned()
 }
 
+/// Levels one person can hold in all: seven skills at 100.
+pub const SKILL_CAP: u32 = 700;
+
 /// Practice teaches less the more one knows: a third as much at level 50.
-pub fn practice(c: &mut Character, skill: &str, hours: f32) {
+/// Past the cap, the skill longest unused fades a level at a time.
+pub fn practice(tick: u64, c: &mut Character, skill: &str, hours: f32) {
     let slow = 1.0 + skill_level(c, skill) as f32 / 25.0;
     *c.skills.entry(skill.to_string()).or_insert(0.0) += hours / slow;
+    c.skill_used.insert(skill.to_string(), tick);
+    while skill_total(c) > SKILL_CAP {
+        let Some(old) = fading_skill(c).filter(|k| k != skill) else { break };
+        let l = skill_level(c, &old) - 1;
+        if l == 0 {
+            c.skills.remove(&old);
+        } else {
+            c.skills.insert(old, (l * l) as f32);
+        }
+    }
+}
+
+pub fn skill_total(c: &Character) -> u32 {
+    c.skills.values().map(|x| level(*x)).sum()
+}
+
+/// The skill that fades first once the cap is reached: the one used longest ago.
+pub fn fading_skill(c: &Character) -> Option<String> {
+    c.skills.iter().filter(|(_, x)| level(**x) > 0).min_by_key(|(k, _)| c.skill_used.get(*k).copied().unwrap_or(0)).map(|(k, _)| k.clone())
 }
 
 /// Expected units from gathering `hours` at a resource.
@@ -1317,7 +1340,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let skill = r.def.skill.clone();
             let mut pending = Bag::new();
             bag_add(&mut pending, &item, got);
-            practice(world.characters.get_mut(cid).unwrap(), &skill, hours as f32);
+            practice(world.tick, world.characters.get_mut(cid).unwrap(), &skill, hours as f32);
             wear(world, content, cid, Some(&skill), log);
             start(world, cid, Action::Gather { item: item.clone(), hours, at }, format!("gathering {}", content.item_name(&item)), hours as u64, why, pending);
         }
@@ -1349,7 +1372,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // An upgraded station works faster: a level 2 oven bakes twice as fast.
             let speed = skill_mult(&c, &r.skill) * tool_mult(&c, content, &r.skill) * r.station.as_ref().map_or(1, |st| world.station_level(&here, st, content)) as f32;
             let hours = ((r.hours * times) as f32 / speed).ceil() as u64;
-            practice(world.characters.get_mut(cid).unwrap(), &r.skill, hours as f32);
+            practice(world.tick, world.characters.get_mut(cid).unwrap(), &r.skill, hours as f32);
             wear(world, content, cid, Some(&r.skill), log);
             start(world, cid, Action::Craft { recipe: recipe.clone(), times }, format!("crafting {recipe} x{times}"), hours, why, pending);
             // What was paid is kept with the work, so a recipe changed meanwhile cannot change it.
@@ -1929,7 +1952,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let cure = remedy(&c, content).ok_or("tending a fever takes a healing item from your pack")?;
             let me_c = world.characters.get_mut(cid).unwrap();
             bag_take(&mut me_c.inventory, &cure, 1);
-            practice(me_c, &content.fever.skill, 1.0);
+            practice(world.tick, me_c, &content.fever.skill, 1.0);
             let them = if who == cid { "their own".to_string() } else { format!("{}'s", world.char_name(&who)) };
             let what = content.item_name(&cure);
             let text = if rand::random::<f32>() < cure_odds(world, &c, content) {
@@ -2039,7 +2062,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     break;
                 }
             }
-            practice(world.characters.get_mut(cid).unwrap(), "exploring", 4.0);
+            practice(world.tick, world.characters.get_mut(cid).unwrap(), "exploring", 4.0);
             let chance = 0.25 + 0.1 * skill_level(&c, "exploring") as f64;
             if rand::thread_rng().gen_bool(chance.min(0.8)) {
                 let found = &unknown[0];
@@ -2162,7 +2185,7 @@ fn attack(world: &mut World, content: &Content, cid: &str, target: &str, log: &m
             hurt(world, content, cid, 12.0, &format!("a {}", m.kind), log);
             log.push(tick, "combat", Some(&here), &[cid], format!("{} fights a {} and is wounded.", me.name, m.kind));
         }
-        practice(world.characters.get_mut(cid).unwrap(), "combat", 1.0);
+        practice(world.tick, world.characters.get_mut(cid).unwrap(), "combat", 1.0);
         return Ok(());
     }
     if !is_present(world, cid, target) {
@@ -2187,8 +2210,8 @@ fn attack(world: &mut World, content: &Content, cid: &str, target: &str, log: &m
         ),
     );
     hurt(world, content, loser, dmg, &world.char_name(winner), log);
-    practice(world.characters.get_mut(cid).unwrap(), "combat", 1.0);
-    practice(world.characters.get_mut(target).unwrap(), "combat", 1.0);
+    practice(world.tick, world.characters.get_mut(cid).unwrap(), "combat", 1.0);
+    practice(world.tick, world.characters.get_mut(target).unwrap(), "combat", 1.0);
     wear(world, content, cid, None, log);
     wear(world, content, target, None, log);
     if let Some(t) = world.characters.get_mut(target) {
@@ -2842,7 +2865,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             let hours = (act.ends.min(tick) - act.started).max(1) as f32;
             let c = &world.characters[cid];
             let speed = skill_mult(c, "building") * tool_mult(c, content, "building");
-            practice(world.characters.get_mut(cid).unwrap(), "building", hours);
+            practice(world.tick, world.characters.get_mut(cid).unwrap(), "building", hours);
             wear(world, content, cid, Some("building"), log);
             let place = world.places.get_mut(&here).unwrap();
             if let Some(s) = place.sites.iter_mut().find(|s| s.id == *site) {
@@ -2925,6 +2948,21 @@ mod tests {
 
     // Bugs seen in review: "times": 1000 made 1000 batches for the price of
     // five, and a craft cut short at nightfall still gave every batch.
+    // The skill cap: past 700 levels the skill used longest ago fades, never the one practised.
+    #[test]
+    fn past_the_skill_cap_the_oldest_skill_fades() {
+        let (mut w, _) = world();
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.skills = (0..7).map(|i| (format!("s{i}"), 10000.0)).collect();
+        edda.skill_used = (0..7).map(|i| (format!("s{i}"), 100 + i as u64)).collect();
+        edda.skills.insert("weaving".into(), 0.0);
+        practice(200, edda, "weaving", 4.0);
+        assert_eq!(skill_total(edda), SKILL_CAP);
+        assert_eq!(skill_level(edda, "weaving"), 2);
+        assert_eq!(skill_level(edda, "s0"), 98);
+        assert_eq!(skill_level(edda, "s1"), 100);
+    }
+
     #[test]
     fn craft_is_clamped_and_cut_short() {
         let (mut w, c) = world();

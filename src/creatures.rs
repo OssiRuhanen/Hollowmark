@@ -84,7 +84,7 @@ pub fn fight_wild(world: &mut World, content: &Content, mid: u64, cid: &str, amb
     let ours = band_strength(world, content, &band) + rng.gen_range(1..=20);
     let theirs = def.strength + rng.gen_range(1..=20);
     for b in &band {
-        actions::practice(world.characters.get_mut(b).unwrap(), "combat", def.strength as f32 / 4.0);
+        actions::practice(world.tick, world.characters.get_mut(b).unwrap(), "combat", def.strength as f32 / 4.0);
         actions::wear(world, content, b, None, log);
     }
     let others: Vec<String> = band.iter().filter(|b| *b != cid).map(|b| world.char_name(b)).collect();
@@ -263,7 +263,7 @@ pub fn ambush(world: &mut World, content: &Content, a: &Ambush, answer: &str, sa
             };
             if !fled {
                 for b in &side {
-                    actions::practice(world.characters.get_mut(b).unwrap(), "combat", 1.0);
+                    actions::practice(world.tick, world.characters.get_mut(b).unwrap(), "combat", 1.0);
                 }
             }
             if mine > theirs {
@@ -391,7 +391,7 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
             if k == COINS { f.treasury += v } else { bag_add(&mut f.stockpile, k, *v) }
         }
         for b in &defenders {
-            actions::practice(world.characters.get_mut(b).unwrap(), "combat", 2.0);
+            actions::practice(world.tick, world.characters.get_mut(b).unwrap(), "combat", 2.0);
             actions::wear(world, content, b, None, log);
         }
         format!("Raiders ({names}) fall on {} and are slain, leaving {} for the settlement's stores.", world.place_name(place), actions::bag_text_coins(content, &loot))

@@ -333,6 +333,20 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
     out
 }
 
+/// The best living hand at each skill among the people one can reach, from level 15.
+fn masters<'a>(world: &'a World, c: &Character) -> BTreeMap<&'a str, (&'a Character, u32)> {
+    let mut best: BTreeMap<&str, (&Character, u32)> = BTreeMap::new();
+    for o in world.characters.values().filter(|o| o.alive && world.route(&c.place, &o.place).is_some()) {
+        for (k, x) in &o.skills {
+            let l = level(*x);
+            if l >= 15 && best.get(k.as_str()).is_none_or(|b| l > b.1) {
+                best.insert(k, (o, l));
+            }
+        }
+    }
+    best
+}
+
 pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
     if world.has_needs(c) {
@@ -380,8 +394,17 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
         ways.sort_by_key(hours);
         let _ = writeln!(s, "{alarm}: at 100 you lose health and can die. Ways to get {what}, before anything else:\n  - {}", ways.iter().take(10).cloned().collect::<Vec<_>>().join("\n  - "));
     }
-    let skills: Vec<String> = c.skills.iter().filter(|(_, x)| level(**x) > 2).map(|(k, x)| format!("{k} {}", level(*x))).collect();
+    let best = masters(world, c);
+    let skills: Vec<String> = c.skills.iter().filter(|(_, x)| level(**x) > 2).map(|(k, x)| {
+        let top = if best.get(k.as_str()).is_some_and(|b| b.0.id == c.id) { " (best in the valley)" } else { "" };
+        format!("{k} {}{top}", level(*x))
+    }).collect();
     let _ = writeln!(s, "Skills: {}.", if skills.is_empty() { "none yet".into() } else { skills.join(", ") });
+    let total = actions::skill_total(c);
+    if total + 50 > actions::SKILL_CAP {
+        let fading = actions::fading_skill(c).unwrap_or_default();
+        let _ = writeln!(s, "Your skills total {total} levels of the {} a mind can hold; past it, {fading}, the one you have used least lately, fades as you learn.", actions::SKILL_CAP);
+    }
     if c.reputation != 0 {
         let _ = writeln!(s, "Reputation: {}.", c.reputation);
     }
@@ -631,6 +654,11 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
             let _ = writeln!(s, "- ({}) {}", clock(m.tick), m.text);
         }
     }
+    // A master's name tells whom to ask for their work, so skills can be traded.
+    let best: Vec<String> = masters(world, c).into_iter().map(|(k, (o, l))| format!("{k} {} {l}", if o.id == c.id { "you" } else { &o.id })).collect();
+    if !best.is_empty() {
+        let _ = writeln!(s, "\nBest hands in the valley (ask them for their work, or trade for it): {}.", best.join(", "));
+    }
     let _ = writeln!(s, "\n== {} ==", clock(world.tick));
     // By day only while it is here or due within a day; plans are made at night.
     let d = &content.caravan;
@@ -727,7 +755,8 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let _ = writeln!(s, "Recipes (inputs -> outputs; station):");
     for (rid, r) in &content.recipes {
         let outp = r.creature.as_ref().map(|k| format!("a {k}")).or(r.feast.then(|| "a feast that fills all here and wins their trust".into())).unwrap_or_else(|| content.bag_text(&r.outputs) + &r.outputs.keys().map(|k| content.item_use(k)).collect::<String>());
-        let _ = writeln!(s, "- {rid}: {} -> {} ; {}", content.bag_text(&r.inputs), outp, r.station.as_deref().unwrap_or("anywhere"));
+        let master = if r.min_skill >= 10 { format!(" ; master work, {} {}", r.skill, r.min_skill) } else { String::new() };
+        let _ = writeln!(s, "- {rid}: {} -> {} ; {}{master}", content.bag_text(&r.inputs), outp, r.station.as_deref().unwrap_or("anywhere"));
     }
     let names = |f: fn(&crate::content::ItemDef) -> bool| content.items.values().filter(|d| f(d)).map(|d| d.name.as_str()).collect::<Vec<_>>().join(", ");
     let _ = writeln!(s, "Food: {} feed you; {} quench thirst. People eat and drink automatically from what they carry; raw meat and fish are eaten raw only when starving (hunger 85+). Food spoils: each day 10-20% of every stack of food rots, so store only what will be eaten soon.", names(|d| d.hunger > 0 && d.kind != "raw_food"), names(|d| d.thirst > 0));
