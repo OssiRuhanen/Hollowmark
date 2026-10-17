@@ -206,6 +206,12 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     .filter(|x| &x.kind == b && x.faction.as_deref() == Some(&c.faction) && x.level < MAX_LEVEL)
                     .min_by_key(|x| x.level);
                 if let Some(x) = mine_here.filter(|_| !def.stacks()) {
+                    // Severine was told "UPGRADE IT NOW" of her bone shrine and failed 8 times
+                    // on "a bone shrine does the same at every level" (session 153).
+                    if !def.levels() {
+                        let _ = writeln!(out, "  - {}: done, your people's #{} stands here and does the same at every level; this goal is met, turn to the next.", def.name, x.id);
+                        continue;
+                    }
                     let cost = World::upgrade_cost(def, x.level);
                     let missing = bag_missing(&usable, &cost);
                     let now = if missing.is_empty() { "; you have everything, UPGRADE IT NOW" } else { "" };
