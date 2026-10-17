@@ -432,8 +432,9 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "You are at {}.", p.name);
     s.push_str(&heard(world, c));
-    // Alike buildings share one entry: "storehouse #87 #314".
-    let mut b: BTreeMap<String, String> = BTreeMap::new();
+    // Alike buildings share one entry, "storehouse level 3 x6": ten wells' ids took
+    // a thousand characters at Ashford, and options name a building by its kind.
+    let mut b: BTreeMap<String, u32> = BTreeMap::new();
     for x in &p.buildings {
         let mut name = content.buildings.get(&x.kind).map_or(x.kind.clone(), |d| d.name.clone());
         // Mordekai tore down his stone wall to free a plot and lost ten (session 29).
@@ -444,10 +445,10 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         if x.level > 1 {
             name += &format!(" level {}", x.level);
         }
-        *b.entry(name).or_default() += &format!(" #{}", x.id);
+        *b.entry(name).or_default() += 1;
     }
     if !b.is_empty() {
-        let b: Vec<String> = b.iter().map(|(n, ids)| format!("{n}{ids}")).collect();
+        let b: Vec<String> = b.iter().map(|(n, k)| if *k > 1 { format!("{n} x{k}") } else { n.clone() }).collect();
         // Twenty sessions spent "repairing" house #2's imagined split wall and "finishing" farm #575, built at level 3 (session 51).
         let _ = writeln!(s, "Buildings, all finished and sound ({} plots free): {}.", world.free_plots(&c.place, content).max(0), b.join(", "));
     }
@@ -459,7 +460,14 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     for (_, f) in world.factions.iter().filter(|(_, f)| f.home == c.place) {
         let fid = fid_of(world, f);
         let held = world.stock_held(&fid, content);
-        let _ = writeln!(s, "{} stockpile ({held}/{} items): {}; treasury {} coins.", f.name, world.stock_capacity(&fid, content), content.bag_text(&f.stockpile), f.treasury);
+        // Ashford's store held 50 kinds (1,100 characters); one's needs, aims and best
+        // skills pick what is named, and any other can still be taken by name.
+        let aims = actions::aims(c);
+        let top = actions::top_skills(c);
+        let wanted = |k: &str| actions::wanted(content, &aims, &top, k) || p.sites.iter().any(|x| x.needed.contains_key(k));
+        let (shown, rest): (Bag, Bag) = f.stockpile.iter().map(|(k, v)| (k.clone(), *v)).partition(|(k, _)| wanted(k));
+        let rest = if rest.is_empty() { String::new() } else { format!(" and {} other kinds (take any by name)", rest.len()) };
+        let _ = writeln!(s, "{} stockpile ({held}/{} items): {}{rest}; treasury {} coins.", f.name, world.stock_capacity(&fid, content), content.bag_text(&shown), f.treasury);
     }
     let others = actions::present(world, &c.id);
     if others.is_empty() {
@@ -504,7 +512,8 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
     // Ashford waited 90 days for dead Cerys, and people told her heir to "ask Hester",
     // while only those close to the dead saw who had died (test world, sessions 77 and 79).
-    let mut dead: Vec<&Character> = world.characters.values().filter(|d| !d.alive).collect();
+    // A week, as relations keep them: deaths months old stood in every prompt.
+    let mut dead: Vec<&Character> = world.characters.values().filter(|d| !d.alive && world.tick < d.died + 7 * 24).collect();
     dead.sort_by_key(|d| std::cmp::Reverse(d.died));
     let dead: Vec<String> = dead.iter().take(5).map(|d| match world.characters.values().find(|h| h.kin_of == d.id && h.alive) {
         Some(h) => format!("{} (kin: {} [{}])", d.name, h.name, h.id),
@@ -552,7 +561,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
             // Severine spread four skeletons one to a place, and none ever matched a passer-by (lab).
             let holds: BTreeSet<&String> = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction)).filter_map(|m| match &m.order { Order::Hold { place } => Some(place), _ => None }).collect();
             let foes: Vec<i32> = world.characters.values().filter(|o| o.alive && world.is_hostile(&o.faction, &c.faction)).map(|o| actions::strength(o, content)).collect();
-            if !holds.is_empty() && !foes.is_empty() {
+            if !holds.is_empty() && !foes.is_empty() && actions::can_command(world, c) {
                 // "4 against an enemy of about 25" did not stop her spreading them (lab): say how many more.
                 let foe = foes.iter().sum::<i32>() / foes.len() as i32;
                 let kind = world.creatures.iter().find(|m| m.faction.as_deref() == Some(&c.faction)).and_then(|m| world.creature_kinds.get(&m.kind)).map_or(4, |k| k.strength.max(1));

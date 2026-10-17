@@ -826,10 +826,8 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     // A workshop town offered Mara 22 recipes in a 39-line list (w1, session 69). Those
     // that touch her pack, best skills, goals or needs get a full line; the rest one line of names.
-    let mut top: Vec<(&String, &f32)> = c.skills.iter().collect();
-    top.sort_by(|a, b| b.1.total_cmp(a.1));
-    let top: Vec<&String> = top.into_iter().take(3).map(|(k, _)| k).collect();
-    let aims = format!("{} {}", c.mind.plan, c.mind.goals.iter().map(|g| format!("{} {}", g.text, json!(g.targets))).collect::<String>()).to_lowercase();
+    let top = top_skills(c);
+    let aims = aims(c);
     let mut others = vec![];
     for (rid, r) in &content.recipes {
         if craft_blocker(world, content, c, rid).is_some() {
@@ -901,16 +899,16 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             });
         }
         // Alike buildings share one entry, "well #121 #125": with the plan gone every one is offered.
-        let mut ups: BTreeMap<&str, String> = BTreeMap::new();
+        let mut ups: BTreeMap<&str, u32> = BTreeMap::new();
         for b in place.buildings.iter().filter(|b| b.faction.as_deref() == Some(&c.faction) && b.level < MAX_LEVEL && content.buildings.get(&b.kind).is_some_and(|d| d.levels())) {
-            *ups.entry(&content.buildings[&b.kind].name).or_default() += &format!(" #{}", b.id);
+            *ups.entry(&content.buildings[&b.kind].name).or_default() += 1;
         }
         if !ups.is_empty() {
-            let ups: Vec<String> = ups.iter().map(|(n, ids)| format!("{n}{ids}")).collect();
+            let ups: Vec<String> = ups.iter().map(|(n, k)| if *k > 1 { format!("{n} x{k}") } else { n.to_string() }).collect();
             out.push(Choice {
-                label: format!("upgrade one of your buildings here: {} (no plot; up to level {MAX_LEVEL}; level n yields, holds plots, costs and takes n times)", ups.join(", ")),
+                label: format!("upgrade one of your buildings here below level {MAX_LEVEL}: {} (no plot; level n yields, holds plots, costs and takes n times)", ups.join(", ")),
                 template: json!({"verb":"upgrade","building":0}),
-                args: "building #id",
+                args: "building (its kind; the lowest level goes first)",
             });
         }
     }
@@ -922,7 +920,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             _ => None,
         };
         if let Some(label) = label {
-            out.push(Choice { label: label.into(), template: json!({"verb":"demolish","building":0}), args: "building #id" });
+            out.push(Choice { label: label.into(), template: json!({"verb":"demolish","building":0}), args: "building (its kind, or a foundation's #id)" });
         }
     }
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance != "despot" && f.home == c.place) {
@@ -930,7 +928,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             out.push(Choice {
                 label: format!("propose a council motion (vote at {}): tear down, pay from the treasury ({} coins), war or peace", next_council(world), f.treasury),
                 template: json!({"verb":"propose","motion":"","why":""}),
-                args: "motion (demolish|pay|war|peace), building #id or to + coins or faction, why",
+                args: "motion (demolish|pay|war|peace), building (its kind) or to + coins or faction, why",
             });
         }
     }
@@ -1031,9 +1029,17 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     let stalls: Vec<String> = world.stalls.iter()
         .filter(|(o, st)| **o != c.id && st.place == c.place && !st.goods.is_empty())
-        .map(|(o, st)| format!("{} [{o}]: {}", st.name, stall_wares(content, st)))
+        .map(|(o, st)| {
+            // Hesk's stall alone listed seven wares, and a market's ran past a thousand characters.
+            let (shown, rest): (Vec<_>, Vec<_>) = st.goods.keys().partition(|k| wanted(content, &aims, &top, k));
+            let mut w: Vec<String> = shown.iter().map(|k| format!("{} {}c ({} left)", content.item_name(k), st.prices[*k], st.goods[*k])).collect();
+            if !rest.is_empty() {
+                w.push(format!("{} other wares", rest.len()));
+            }
+            format!("{} [{o}]: {}", st.name, w.join(", "))
+        })
         .collect();
-    if !stalls.is_empty() && content.room(&c.inventory) > 0 {
+    if !stalls.is_empty() && c.coins > 0 && content.room(&c.inventory) > 0 {
         out.push(Choice {
             label: format!("buy from a stall here, its owner gets the coins (you have {}): {}", c.coins, stalls.join("; ")),
             template: json!({"verb":"buy","from":"","items":{}}),
@@ -1178,9 +1184,15 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             g if g.is_empty() => String::new(),
             g => format!(" (lying there for whoever comes: {})", bag_text_coins(content, g)),
         };
-        let list: Vec<String> = dests.iter().map(|(h, p)| format!("{} {h}h{}", world.place_name(p), lying(p))).collect();
+        // Hester at Ashford saw all 27 places to 12h away every hour. The nearest,
+        // those her plan or goals name and those with goods lying there are listed.
+        let (near, far): (Vec<_>, Vec<_>) = dests.iter().enumerate().partition(|(i, (_, p))| {
+            *i < 8 || !world.places[p].ground.is_empty() || aims.contains(p.as_str()) || aims.contains(&world.place_name(p).to_lowercase())
+        });
+        let list: Vec<String> = near.iter().map(|(_, (h, p))| format!("{} {h}h{}", world.place_name(p), lying(p))).collect();
+        let far = if far.is_empty() { String::new() } else { format!(", or {} places farther (name any)", far.len()) };
         out.push(Choice {
-            label: format!("travel to {}", list.join(", ")),
+            label: format!("travel to {}{far}", list.join(", ")),
             template: json!({"verb":"move","to":""}),
             args: "to",
         });
@@ -1241,6 +1253,46 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         out.retain(|ch| ch.template["verb"] != "stall");
     }
     out
+}
+
+/// One's three best skills.
+pub fn top_skills(c: &Character) -> Vec<&String> {
+    let mut top: Vec<(&String, &f32)> = c.skills.iter().collect();
+    top.sort_by(|a, b| b.1.total_cmp(a.1));
+    top.into_iter().take(3).map(|(k, _)| k).collect()
+}
+
+/// One's plan and goals in lower case, to find what they name.
+pub fn aims(c: &Character) -> String {
+    format!("{} {}", c.mind.plan, c.mind.goals.iter().map(|g| format!("{} {}", g.text, json!(g.targets))).collect::<String>()).to_lowercase()
+}
+
+/// Whether goods are worth naming to someone: food, drink and remedies, what
+/// their plan or goals name, or what their best skills work with.
+pub fn wanted(content: &Content, aims: &str, top: &[&String], k: &str) -> bool {
+    content.items.get(k).is_some_and(|d| d.hunger > 0 || d.thirst > 0 || d.heal > 0 || aims.contains(&d.name.to_lowercase()))
+        || aims.contains(k)
+        || content.recipes.values().any(|r| top.contains(&&r.skill) && r.inputs.contains_key(k))
+}
+
+/// Upgrade, demolish and motions may name a building by its kind ("storehouse"):
+/// it is one's own of that kind here, the lowest level first. The view lists
+/// kinds, not the dozens of ids a town has.
+pub fn name_building(world: &World, content: &Content, c: &Character, choice: &Choice, args: &mut Value) {
+    if !matches!(choice.template["verb"].as_str(), Some("upgrade" | "demolish" | "propose")) {
+        return;
+    }
+    let Some(s) = args.get("building").and_then(Value::as_str) else { return };
+    if s.rsplit('#').next().is_some_and(|n| n.trim().parse::<u64>().is_ok()) {
+        return;
+    }
+    let n = norm(s);
+    let pick = world.places[&c.place].buildings.iter()
+        .filter(|b| norm(&b.kind) == n || content.buildings.get(&b.kind).is_some_and(|d| norm(&d.name) == n))
+        .min_by_key(|b| (b.faction.as_deref() != Some(c.faction.as_str()), b.level));
+    if let Some(b) = pick {
+        args["building"] = Value::from(b.id);
+    }
 }
 
 /// Merge model args into a choice template and parse the action.

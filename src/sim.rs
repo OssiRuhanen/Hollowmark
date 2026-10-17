@@ -593,7 +593,9 @@ impl<'a> Sim<'a> {
                 Ok((d, raw)) => {
                     let ch = &choices[d.choice];
                     verb = ch.template["verb"].as_str().unwrap_or("?").to_string();
-                    match actions::resolve(ch, &d.args) {
+                    let mut args = d.args.clone();
+                    actions::name_building(&self.world, self.content, &self.world.characters[&id], ch, &mut args);
+                    match actions::resolve(ch, &args) {
                         Err(e) => (Err(e), ch.label.clone(), d.why.clone(), raw),
                         Ok(action) => {
                             let action = actions::normalize(&self.world, self.content, action);
