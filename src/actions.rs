@@ -2207,6 +2207,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             let r = world.characters.get_mut(&who).unwrap();
             (r.alive, r.spirit, r.health, r.place, r.activity, r.asleep) = (true, false, 40.0, here.clone(), None, false);
+            if r.leader {
+                for o in world.characters.values_mut().filter(|o| o.faction == c.faction && o.id != who) {
+                    o.leader = false;
+                }
+            }
             log.push(tick, "recall", Some(&here), &[cid, &who], format!("{} calls back the spirit of {}, who rises again at {} ({} spent).", c.name, d.name, world.place_name(&here), bag_text_coins(content, &cost)));
             start(world, cid, Action::Recall { who }, "calling back a spirit".into(), 2, why, Bag::new());
         }
@@ -2622,18 +2627,19 @@ pub fn hurt(world: &mut World, _content: &Content, cid: &str, dmg: f32, by: &str
             }
             bag_add(ground, COINS, st.till);
         }
+        // The undead do not end: the spirit goes home, where their people can call it back.
+        let home = world.factions.get(&faction).map(|f| f.home.clone()).filter(|_| world.spirit_cost.get(&world.characters[cid].species).is_some_and(|b| !b.is_empty()));
+        let spirit = home.as_ref().map_or(String::new(), |h| format!(" Their spirit flees to {}, where their people can call it back.", world.place_name(h)));
         let c = world.characters.get_mut(cid).unwrap();
-        c.leader = false;
+        // A spirit keeps its crown: someone holds the faction meanwhile, and gives it back on the recall.
+        c.leader = leader && home.is_some();
+        c.spirit = home.is_some();
         c.died = tick;
         c.died_of = format!("{by} at {at}");
         world.contracts.retain(|k| k.debtor != cid && k.creditor != cid);
         if leader {
             world.pass_leadership(&faction);
         }
-        // The undead do not end: the spirit goes home, where their people can call it back.
-        let home = world.factions.get(&faction).map(|f| f.home.clone()).filter(|_| world.spirit_cost.get(&world.characters[cid].species).is_some_and(|b| !b.is_empty()));
-        let spirit = home.as_ref().map_or(String::new(), |h| format!(" Their spirit flees to {}, where their people can call it back.", world.place_name(h)));
-        world.characters.get_mut(cid).unwrap().spirit = home.is_some();
         log.push(tick, "death", Some(&place), &[cid], format!("{name} dies, killed by {by}. Their belongings lie on the ground at {}.{spirit}", world.place_name(&place)));
     }
 }
@@ -3486,17 +3492,22 @@ mod tests {
     // Rule: a killed undead's spirit goes home and their people can call it back there for its price.
     #[test]
     fn an_undead_spirit_can_be_called_back() {
+        // Rule: a fallen leader's spirit gets the crown back on the recall (Grist kept Vel after Mordekai rose).
         let (mut w, c) = world();
         let mut log = Log::default();
-        hurt(&mut w, &c, "grist", 1000.0, "Raivo", &mut log);
-        assert!(!w.characters["grist"].alive && w.characters["grist"].spirit);
+        w.characters.get_mut("mordekai").unwrap().species = "undead".into();
+        assert!(w.characters["mordekai"].leader);
+        hurt(&mut w, &c, "mordekai", 1000.0, "Raivo", &mut log);
+        assert!(!w.characters["mordekai"].alive && w.characters["mordekai"].spirit);
+        assert!(w.characters.values().any(|o| o.alive && o.faction == "vel" && o.leader));
         let home = w.factions["vel"].home.clone();
         w.characters.get_mut("ysolde").unwrap().place = home.clone();
         w.factions.get_mut("vel").unwrap().stockpile = Bag::from([("bones".into(), 100), ("grave_gold".into(), 10)]);
-        begin(&mut w, &c, "ysolde", Action::Recall { who: "grist".into() }, "", &mut log).unwrap();
-        let g = &w.characters["grist"];
-        assert!(g.alive && !g.spirit && g.place == home);
+        begin(&mut w, &c, "ysolde", Action::Recall { who: "mordekai".into() }, "", &mut log).unwrap();
+        let m = &w.characters["mordekai"];
+        assert!(m.alive && !m.spirit && m.place == home);
         assert_eq!(w.factions["vel"].stockpile["bones"], 40);
+        assert!(w.characters.values().all(|o| o.faction != "vel" || o.leader == (o.id == "mordekai")));
     }
 
     // Rule: a foundation costs nothing, working puts in what the worker carries, and the work
