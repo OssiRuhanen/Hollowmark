@@ -87,19 +87,19 @@ pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> 
         Some(d) => (d.name.clone(), d.strength),
         None => (m.kind.clone(), world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength)),
     };
-    // Fit so that one person meets the odds the old single roll gave (a bear, a troll, the
-    // Barrow King against Raivo about even); a band, though, now beats more than its sum.
-    let hp = 10.0 + 1.5 * s as f32;
+    // Hares, goblins and wolves are easy pickings for anyone, to learn on; a bear is an even
+    // fight for a beginner and a troll for a swordsman, a giant needs a veteran or a band.
+    let hp = 5.0 + 1.5 * s as f32;
     Fighter {
         id: format!("creature:{}", m.id),
         name,
         side,
         hp,
         max: hp,
-        hit: (s / 3).min(8),
-        ac: 10 + (s / 4).min(8),
+        hit: (s / 2).min(10),
+        ac: 10 + (s / 3).min(8),
         dice: (1, 8),
-        bonus: s / 4,
+        bonus: (s / 2).min(16),
         out: Out::Standing,
         person: false,
         say: false,
@@ -445,7 +445,7 @@ mod tests {
         let beast = |kind: &str, n: usize| -> Vec<Fighter> {
             (0..n).map(|i| creature(&w, &content, &Creature { id: i as u64, kind: kind.into(), faction: None, place: String::new(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None }, 1)).collect()
         };
-        for (k, n) in [("wolf", 1), ("bear", 1), ("highwayman", 1), ("troll", 1), ("ashen", 1), ("giant", 1), ("barrow_king", 1)] {
+        for (k, n) in [("goblin", 1), ("wolf", 1), ("bear", 1), ("highwayman", 1), ("troll", 1), ("ashen", 1), ("giant", 1), ("barrow_king", 1), ("skeleton", 3)] {
             let row: Vec<String> = people.iter().map(|a| format!("{:>5.2}", chance(&[vec![person(a, &content, 0, "steady", "")], beast(k, n)].concat()))).collect();
             println!("{} vs {n} {k}", row.join(""));
         }
