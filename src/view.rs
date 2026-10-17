@@ -770,7 +770,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     let _ = writeln!(
         s,
         "\nChoose ONE action that moves your goals forward. Prefer productive work over idle travel. \
-Reply with only JSON: {{\"choice\": <number>, \"args\": {{...fields from [args], if any}}, \"why\": \"<one or two sentences, in character>\"}}"
+Reply with only JSON: {{\"choice\": <number>, \"args\": {{...fields from [args], if any}}, \"why\": \"<one or two sentences, in character>\", \"plan\": \"<only when what you have done or learned changes it: the rest of today's plan, short>\"}}"
     );
     s
 }

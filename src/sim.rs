@@ -594,6 +594,11 @@ impl<'a> Sim<'a> {
                 Ok((d, raw)) => {
                     let ch = &choices[d.choice];
                     verb = ch.template["verb"].as_str().unwrap_or("?").to_string();
+                    // The night's plan said "deposit 20 wheat" long after it was stored (session 164):
+                    // a character rewrites the rest of the day as it goes.
+                    if let Some(p) = &d.plan {
+                        self.world.characters.get_mut(&id).unwrap().mind.plan = p.clone();
+                    }
                     let mut args = d.args.clone();
                     actions::name_building(&self.world, self.content, &self.world.characters[&id], ch, &mut args);
                     match actions::resolve(ch, &args) {

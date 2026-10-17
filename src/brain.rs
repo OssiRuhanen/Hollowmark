@@ -14,6 +14,8 @@ pub struct Decision {
     pub choice: usize,
     pub args: Value,
     pub why: String,
+    /// The rest of today's plan, when what was done or learned changes it.
+    pub plan: Option<String>,
 }
 
 pub trait Brain: Sync {
@@ -70,6 +72,7 @@ pub fn parse_decision(raw: &str, n: usize) -> anyhow::Result<Decision> {
         choice: choice - 1,
         args: v.get("args").cloned().unwrap_or(json!({})),
         why: v.get("why").and_then(|w| w.as_str()).unwrap_or("").chars().take(400).collect(),
+        plan: v.get("plan").and_then(|p| p.as_str()).map(str::trim).filter(|p| !p.is_empty()).map(|p| p.chars().take(800).collect()),
     })
 }
 
@@ -171,7 +174,7 @@ impl Brain for Scripted {
             }
             _ => json!({}),
         };
-        Ok((Decision { choice, args, why: "scripted".into() }, String::new()))
+        Ok((Decision { choice, args, why: "scripted".into(), plan: None }, String::new()))
     }
     fn reflect(&self, c: &Character, _s: &str, _p: &str) -> anyhow::Result<Value> {
         Ok(json!({"memories": [format!("{} slept.", c.name)], "plan": "keep working"}))
