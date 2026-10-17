@@ -487,7 +487,10 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let wanted = |k: &str| actions::wanted(content, &aims, &top, k) || p.sites.iter().any(|x| x.needed.contains_key(k));
         let (shown, rest): (Bag, Bag) = f.stockpile.iter().map(|(k, v)| (k.clone(), *v)).partition(|(k, _)| wanted(k));
         let rest = if rest.is_empty() { String::new() } else { format!(" and {} other kinds (take any by name)", rest.len()) };
-        let _ = writeln!(s, "{} stockpile ({held}/{} items): {}{rest}; treasury {} coins.", f.name, world.stock_capacity(&fid, content), content.bag_text(&shown), f.treasury);
+        // Tobias and Liora asked it 35 times for stone and planks the quarter wanted and it never held.
+        let lacks: BTreeSet<String> = p.sites.iter().filter(|x| x.faction.as_deref() == Some(fid.as_str())).flat_map(|x| x.needed.keys()).filter(|k| !f.stockpile.contains_key(*k)).map(|k| content.item_name(k)).collect();
+        let lacks = if lacks.is_empty() { String::new() } else { format!(" It holds no {} for the work here: gather, make or buy them.", lacks.into_iter().collect::<Vec<_>>().join(", no ")) };
+        let _ = writeln!(s, "{} stockpile ({held}/{} items): {}{rest}; treasury {} coins.{lacks}", f.name, world.stock_capacity(&fid, content), content.bag_text(&shown), f.treasury);
     }
     let others = actions::present(world, &c.id);
     if others.is_empty() {

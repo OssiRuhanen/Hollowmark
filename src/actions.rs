@@ -1131,8 +1131,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             Some((k, w)) => format!("{picked}; your {} cuts that {w}-fold", content.item_name(k)),
             None => picked,
         };
+        // Thieves named the absent (18 times) and stockpiles elsewhere (11) in sessions 163-165.
+        let from: Vec<String> = others.iter().map(|o| o.id.clone()).chain(world.factions.iter().filter(|(_, f)| f.home == c.place).map(|(fid, _)| fid.clone())).collect();
         out.push(Choice {
-            label: format!("steal up to {PILFER_ITEMS} items or {PILFER_COINS} coins here, once a day (unseen, just found gone; more awake, likelier caught{picked})"),
+            label: format!("steal up to {PILFER_ITEMS} items or {PILFER_COINS} coins here from {}, once a day (unseen, just found gone; more awake, likelier caught{picked})", from.join(", ")),
             template: json!({"verb":"steal","from":"","items":{}}),
             args: "from (character or faction id), items {item: n, \"coins\": n}",
         });
@@ -1165,8 +1167,14 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         });
     }
     if can_command(world, c) {
+        // Severine re-sent the same hold eight times, Raivo six (sessions 163-165): say what they do now.
+        let mut now: BTreeMap<String, u32> = BTreeMap::new();
+        for m in world.creatures.iter().filter(|m| commands(world, c, m)) {
+            *now.entry(format!("{} {}", m.kind, order_text(world, content, &m.order))).or_default() += 1;
+        }
+        let now: Vec<String> = now.iter().map(|(k, n)| format!("{n} {k}")).collect();
         out.push(Choice {
-            label: "command your faction's minions: order gather (place+item), guard (home, or a place outside any settlement: they hold it and fall on enemies who come), raid (place = enemy home) or idle".into(),
+            label: format!("command your faction's minions (now: {}): order gather (place+item), guard (home, or a place outside any settlement: they hold it and fall on enemies who come), raid (place = enemy home) or idle", now.join("; ")),
             template: json!({"verb":"command","order":"","place":"","item":"","count":0}),
             args: "order, place, item, count (0 = all)",
         });
@@ -1414,7 +1422,11 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Move { to } => Action::Move { to: find_place(world, &to) },
         Action::Gather { item, hours, at } => Action::Gather { item: find_item(content, &item), hours, at },
         Action::Craft { recipe, times } => Action::Craft { recipe: norm(&recipe), times },
-        Action::Build { building } => Action::Build { building: norm(&building) },
+        // "bread oven" is the oven's name; Petra's foundation failed six times on it (session 164).
+        Action::Build { building } => {
+            let n = norm(&building);
+            Action::Build { building: content.buildings.iter().find(|(id, d)| **id == n || norm(&d.name) == n).map_or(n, |(id, _)| id.clone()) }
+        }
         Action::Talk { to, about } => Action::Talk { to: find_char(world, &to), about },
         Action::Give { to, items } => {
             // A faction's id or name means its stockpile, even when it is also a word of someone's name ("vel").
@@ -1688,6 +1700,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Give { to, items, .. } => {
             bag_parse_check(content, &items)?;
+            // What one carries of it is given: Liora offered twelve bread she did not have,
+            // thirty failed gifts in three sessions (163-165).
+            let carried: Bag = items.iter().map(|(k, v)| (k.clone(), (*v).min(if k == COINS { c.coins } else { c.inventory.get(k).copied().unwrap_or(0) }))).filter(|(_, v)| *v > 0).collect();
+            let items = if carried.is_empty() { items } else { carried };
             // Giving to a settlement (any faction, at its home) fills its stockpile. In session 36
             // gifts to "grey_wardens" away from the Crossroads were told no such people lived.
             if let Some(f) = world.factions.get(&to).filter(|f| f.home != here) {
