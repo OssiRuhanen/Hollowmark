@@ -50,7 +50,7 @@ const table = (head, rows) => `<table class="wiki"><thead><tr>${head.map((h) => 
 
 const RULES = [
   ["Days and needs", `
-    <p>An hour passes each turn; people sleep from 22:00 to 06:00. Hunger and thirst rise through the day; at 100 a person loses health and can die. They eat and drink by themselves from what they carry, so carry food and water. Food rots a little each day. The undead neither eat nor drink.</p>
+    <p>An hour passes each turn; people sleep from 22:00 to 06:00. Hunger and thirst rise through the day; at 100 a person loses health and can die. They eat and drink by themselves from what they carry, so carry food and water. Food rots a little each day. The undead neither eat nor drink, nor make food or drink.</p>
     <p>Each night a person thinks over the day: memories, lessons, feelings about others, goals and a plan for tomorrow. By day they may rewrite the rest of that plan as things change.</p>`],
   ["Skills", `
     <p>A skill's level is the square root of the hours practised: 1 hour gives level 1, 4 hours level 2, 100 hours level 10. Doing the work is the only way to learn it, and practice teaches less the more one knows (a third as much at level 50).</p>
@@ -66,7 +66,7 @@ const RULES = [
     <p>Anyone may <b>perform</b> for those awake nearby, twice a day: each who enjoys it (50% + 5% a performing level) trusts the performer more and tips a coin or two.</p>`],
   ["Theft, poison and investigation", `
     <p>A thief may steal from someone or a stockpile here once a day: 4 items or 10 coins, 10% more for each level of <b>stealing</b> (learnt by every theft, caught or not), and lockpicks or skeleton keys multiply what can be taken from a stockpile. Stealing decides how much one gets away with; <b>stealth</b> whether one is caught. The chance of being caught is 10% + 15% for each other person awake here + 35% if the victim is awake (at most 90%), divided by one's cloak and stealth, and by 1.5 for each brother keeping watch. Caught, the thief is named to all here, loses their picks, and the wronged trust them less.</p>
-    <p>Poisons and sleeping draughts are slipped into someone's food; unseen, the victim only falls sick or asleep.</p>
+    <p>Poisons and sleeping draughts are slipped into someone's food; unseen, the victim only falls sick or asleep. The undead eat nothing, so nothing can be slipped to them.</p>
     <p>A theft nobody saw leaves a clue at the place for a week. Anyone there may <b>investigate</b> (2h): the chance is 35% + 6% an investigation level − 4% a level of the thief's stealth (10–90%). Success tells the investigator alone who stole what; failure gives a hint.</p>`],
   ["Building", `
     <p>A building takes a plot at its place, except walls and halls that open plots. One may lay a foundation for free and put the materials in as the work goes, or start with everything in hand. Levels (up to 3) multiply what a building gives, cost and work.</p>

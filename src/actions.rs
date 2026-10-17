@@ -723,6 +723,10 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     if !r.species.is_empty() && !r.species.contains(&c.species) {
         return Some(format!("only the {} can {rid}", r.species.join(", ")));
     }
+    // Sister Ysolde, undead, baked bread and milled flour for the living (w1, Day 633).
+    if !world.has_needs(c) && !r.outputs.is_empty() && r.outputs.keys().all(|k| content.items.get(k).is_some_and(|d| d.hunger > 0 || d.thirst > 0)) {
+        return Some(format!("the dead eat nothing and make no food or drink; leave {rid} to the living"));
+    }
     if !r.factions.is_empty() && !r.factions.contains(&c.faction) {
         return Some(format!("only the {} can {rid}", peoples(world, &r.factions)));
     }
@@ -1202,14 +1206,15 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "from (character or faction id), items {item: n, \"coins\": n}",
         });
     }
-    if !others.is_empty() && c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.harm > 0)) {
+    let eaters = others.iter().any(|o| world.has_needs(o));
+    if eaters && c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.harm > 0)) {
         out.push(Choice {
             label: "slip poison into the food of someone here (if unseen, they only fall sick; each onlooker awake may catch you)".into(),
             template: json!({"verb":"poison","target":""}),
             args: "target (character id)",
         });
     }
-    if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.sleep > 0)).filter(|_| !others.is_empty()) {
+    if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.sleep > 0)).filter(|_| eaters) {
         let d = &content.items[k];
         out.push(Choice {
             label: format!("drug someone here with {} (they sleep {}h, seeing nothing; then steal from them or their stockpile with fewer eyes awake)", d.name, d.sleep),
@@ -1217,7 +1222,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "target (character id), item",
         });
     }
-    if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.fever)).filter(|_| !others.is_empty()) {
+    if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.fever)).filter(|_| eaters) {
         out.push(Choice {
             label: format!("sicken someone here with {} (fever for {}h, -{} health an hour until someone tends it; spreads to those sleeping beside them; a fever ward keeps it off)", content.item_name(k), content.fever.hours, content.fever.harm),
             template: json!({"verb":"poison","target":"","item":k}),
@@ -3197,6 +3202,9 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
     let dose = doses.iter().find(|k| k.as_str() == item).or(doses.first()).map(|k| k.to_string()).ok_or("you carry no poison or draught")?;
     if !is_present(world, cid, target) {
         return Err(format!("'{target}' is not here"));
+    }
+    if !world.has_needs(&world.characters[target]) {
+        return Err(format!("{} is undead and eats nothing: there is no food to slip it into", world.characters[target].name));
     }
     let (tick, me, here) = (world.tick, c.name.clone(), c.place.clone());
     let (what, harm, sleep) = (content.items[&dose].name.clone(), content.items[&dose].harm, content.items[&dose].sleep);
