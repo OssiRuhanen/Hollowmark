@@ -55,7 +55,8 @@ const RULES = [
   ["Skills", `
     <p>A skill's level is the square root of the hours practised: 1 hour gives level 1, 4 hours level 2, 100 hours level 10. Doing the work is the only way to learn it, and practice teaches less the more one knows (a third as much at level 50).</p>
     <p>A skilled hand works faster: ×(1 + 0.5 × √level), so level 9 works 2.5 times as fast as a novice, level 25 3.5 times, level 100 6 times. Tools multiply that for the skills they serve.</p>
-    <p>A mind holds 700 levels in all (seven skills at 100). Past that, the skill used longest ago fades a level at a time. The day view names the best hand at each skill in the valley, and some recipes are master work that needs level 30 or more.</p>
+    <p>A mind holds 700 levels in all (seven skills at 100). Past that, the skill used longest ago fades a level at a time. The day view names the best hand at each skill in the valley.</p>
+    <p>Recipes climb in tiers of 5 levels of their skill: basic materials and the simplest goods at 0, better ones at 5, 10, 15, 20 and 25, and master work at 30 or more. A novice smith forges daggers and hoops; tools want smithing 5, a sword 10, mail 15, a star-iron blade 20.</p>
     <p>Notable skills: <b>stealth</b> (learnt by stealing and slipping doses; divides the chance of being caught by 1 + 0.1 × level), <b>stealing</b> (how much one theft carries off), <b>investigation</b> (tracing unseen thefts), <b>performing</b>, <b>exploring</b>, <b>building</b> (some buildings need a level to start), <b>combat</b>, <b>necromancy</b>, <b>forgery</b>.</p>`],
   ["Carrying and stores", `
     <p>A pack carries weight 100 (stone, ore, iron and armour weigh 2, coins nothing); a handcart adds more. What does not fit goes home to one's people's stockpile, or lies on the ground at home when it is full.</p>
