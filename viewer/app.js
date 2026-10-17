@@ -42,6 +42,13 @@ const calendar = (t) => {
   return `Year ${Math.floor(t / 24 / YEAR_DAYS) + 1} · ${icon} ${name}`;
 };
 const level = (xp) => Math.floor(Math.sqrt(Math.max(0, xp)));
+// A sign for each skill on a person's page; one Logos adds later shows a plain dot.
+const SKILL_ICONS = {
+  baking: "🍞", beekeeping: "🐝", brewing: "🍺", building: "🧱", carpentry: "🪚", carving: "🦴", combat: "⚔️", cooking: "🍲",
+  digging: "🕳️", exploring: "🧭", farming: "🌾", fishing: "🎣", foraging: "🍄", forgery: "📜", herbalism: "🌿", hunting: "🏹",
+  husbandry: "🐖", investigation: "🔎", leatherwork: "🥾", milling: "🥣", mining: "⛏️", necromancy: "💀", performing: "🎭",
+  poisoning: "🧪", smithing: "⚒️", stealing: "🫳", stealth: "🥷", trading: "🪙", weaving: "🧵", woodcutting: "🪓",
+};
 // Levels one mind holds in all; past it the skill used longest ago fades (engine SKILL_CAP).
 const SKILL_CAP = 700;
 const skillTotal = (c) => Object.values(c.skills).reduce((s, x) => s + level(x), 0);
@@ -468,7 +475,7 @@ function drawPerson() {
   if (!c) return;
   const el = $("#person");
   el.hidden = false;
-  const skills = Object.entries(c.skills).filter(([, x]) => level(x) > 0).map(([k, x]) => `<span class="chip">${esc(k)} ${level(x)}</span>`).join("") || "<span class='muted'>none</span>";
+  const skills = Object.entries(c.skills).filter(([, x]) => level(x) > 0).sort(([, a], [, b]) => b - a).map(([k, x]) => `<span class="chip">${SKILL_ICONS[k] || "·"} ${esc(k)} ${level(x)}</span>`).join("") || "<span class='muted'>none</span>";
   // Their own people first (with the sigil), the dead last, marked; a week after a death the engine drops them.
   const rank = (k) => (state.characters[k]?.alive === false ? 2 : state.characters[k]?.faction === c.faction ? 0 : 1);
   const rel = Object.entries(c.mind.relations).sort(([a], [b]) => rank(a) - rank(b))
