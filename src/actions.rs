@@ -1188,6 +1188,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             0 => format!("{picked}; each try teaches stealth, which cuts it further"),
             l => format!("{picked}; your stealth {l} cuts it {:.1}-fold", sly(c)),
         };
+        let picked = match shows(world, &c.id) {
+            0 => picked,
+            n => format!("{picked}; a show here draws the eyes, cutting it {}-fold", n + 1),
+        };
         // Thieves named the absent (18 times) and stockpiles elsewhere (11) in sessions 163-165.
         out.push(Choice {
             label: format!("steal up to {PILFER_ITEMS} items or {PILFER_COINS} coins here from {}, once a day (unseen, just found gone; more awake, likelier caught{picked})", from.join(", ")),
@@ -1359,7 +1363,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let performed = c.thoughts.iter().filter(|t| t.tick >= day_start && t.action.starts_with("perform for") && t.failed.is_none()).count();
     if performed < 2 && others.iter().any(|o| !o.asleep) {
         out.push(Choice {
-            label: format!("perform for those here: music, tricks, a tale, a sermon (2h; who enjoys it trusts you more and tips a coin or two; the better your performing, now {}, the more enjoy it; twice a day)", skill_level(c, "performing")),
+            label: format!("perform for those here: music, tricks, a tale, a sermon (2h; who enjoys it trusts you more and tips a coin or two; the better your performing, now {}, the more enjoy it; {}; while you play, eyes are off purses; twice a day)", skill_level(c, "performing"), match instrument(c, content) {
+                Some((k, w)) => format!("your {} plays {w}-fold", content.item_name(k)),
+                None => "a bone flute (carve 2 bones) or a lute (a carpenter's) draws more and fuller tips".into(),
+            }),
             template: json!({"verb":"perform","act":""}),
             args: "act (what you perform, in a few words)",
         });
@@ -2475,7 +2482,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Err("nobody here is awake to watch".into());
             }
             let lvl = skill_level(&c, "performing");
-            let odds = (0.5 + 0.05 * lvl as f64).min(0.95);
+            // A flute or lute moves more of the crowd and fills the hat.
+            let horn = instrument(&c, content).map_or(1.0, |t| t.1 as f64);
+            let odds = (0.5 + 0.05 * lvl as f64 + 0.1 * (horn - 1.0)).min(0.95);
             let mut rng = rand::thread_rng();
             let (mut liked, mut tips) = (0, 0);
             for o in &crowd {
@@ -2484,7 +2493,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
                 liked += 1;
                 let fan = world.characters.get_mut(o).unwrap();
-                let tip = fan.coins.min(1 + lvl / 10);
+                let tip = fan.coins.min(((1 + lvl / 10) as f64 * horn).round() as u32);
                 fan.coins -= tip;
                 tips += tip;
                 let r = fan.mind.relations.entry(cid.to_string()).or_default();
@@ -2493,6 +2502,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let me_c = world.characters.get_mut(cid).unwrap();
             me_c.coins += tips;
             practice(tick, me_c, "performing", 2.0);
+            if horn > 1.0 {
+                wear(world, content, cid, Some("performing"), log);
+            }
             let took = if liked == 0 { "nobody is moved".to_string() } else { format!("{liked} of {} enjoy it and tip {tips} coins", crowd.len()) };
             log.push(tick, "perform", Some(&here), &[cid], format!("{me} performs at {}: {act}. {took}.", world.place_name(&here)));
             start(world, cid, Action::Perform { act }, "performing".into(), 2, why, Bag::new());
@@ -3030,6 +3042,16 @@ fn cloak<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
     tool(c, content, "stealth").filter(|(k, _)| content.items[*k].skills.iter().any(|s| s == "stealth"))
 }
 
+/// An instrument: a tool made for `performing` (iron tools play no tune).
+fn instrument<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
+    tool(c, content, "performing").filter(|(k, _)| content.items[*k].skills.iter().any(|s| s == "performing"))
+}
+
+/// How many here are playing to a crowd: eyes on a show are off the purses.
+fn shows(world: &World, cid: &str) -> usize {
+    present(world, cid).iter().filter(|o| o.activity.as_ref().is_some_and(|a| matches!(a.action, Action::Perform { .. }))).count()
+}
+
 /// Stealth, learnt by stealing and slipping doses, divides the chance of
 /// being caught: 1.5-fold at level 5, 2-fold at 10 (a players' proposal, session 171).
 pub fn sly(c: &Character) -> f64 {
@@ -3100,7 +3122,8 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     let risk = if watchers.is_empty() && !victim_awake { 0.0 } else { (0.1 + 0.15 * watchers.len() as f64 + if victim_awake { 0.35 } else { 0.0 }).min(0.9) };
     // A brother awake nearby keeps watch and draws eyes away: a job done together is safer.
     let lookouts = present(world, cid).iter().filter(|o| !o.asleep && o.id != from && kin(o)).count();
-    let risk = risk / hood(world, content, cid, log) / (1.0 + 0.5 * lookouts as f64);
+    // A show halves the risk: a thief and a player can work a crowd together.
+    let risk = risk / hood(world, content, cid, log) / (1.0 + 0.5 * lookouts as f64) / (1 + shows(world, cid)) as f64;
     let mut rng = rand::thread_rng();
     if rng.gen_bool(risk) {
         let catcher = if victim_awake && (watchers.is_empty() || rng.gen_bool(0.5)) { from.to_string() } else { watchers[rng.gen_range(0..watchers.len())].clone() };

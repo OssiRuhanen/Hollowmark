@@ -123,5 +123,7 @@
   "knockout_draught": {"name": "knockout draught", "kind": "poison", "value": 20, "sleep": 10},
   "forged_writ": {"name": "forged writ", "kind": "material", "value": 30},
   "fever_ward": {"name": "fever ward", "kind": "material", "value": 18, "wards_fever": true},
-  "fever_draught": {"name": "marsh-fever draught", "kind": "poison", "value": 25, "fever": true}
+  "fever_draught": {"name": "marsh-fever draught", "kind": "poison", "value": 25, "fever": true},
+  "flute": {"name": "bone flute", "kind": "tool", "value": 7, "work": 1.8, "skills": ["performing"], "wear": 0.06},
+  "lute": {"name": "lute", "kind": "tool", "value": 32, "work": 2.5, "skills": ["performing"], "wear": 0.03}
 }
