@@ -40,6 +40,9 @@ const calendar = (t) => {
   return `Year ${Math.floor(t / 24 / YEAR_DAYS) + 1} · ${icon} ${name}`;
 };
 const level = (xp) => Math.floor(Math.sqrt(Math.max(0, xp)));
+// Levels one mind holds in all; past it the skill used longest ago fades (engine SKILL_CAP).
+const SKILL_CAP = 700;
+const skillTotal = (c) => Object.values(c.skills).reduce((s, x) => s + level(x), 0);
 const bag = (b) => Object.entries(b || {}).map(([k, v]) => `${v} ${k.replace(/_/g, " ")}`).join(", ") || "nothing";
 
 // ---------- tabs ----------
@@ -366,6 +369,7 @@ function drawPeople() {
       ${portrait(c.id, "portrait")}<h4>${esc(c.name)} ${c.alive ? "" : "☠️"}</h4>
       <div class="meta">${esc(state.factions[c.faction]?.name || "")} · ${c.alive ? esc(state.places[c.place]?.name) : `died of ${esc(c.died_of || "unknown causes at " + (state.places[c.place]?.name || ""))}${c.died ? ` · ${clock(c.died)}` : ""}`}</div>
       ${c.alive ? needBars(c) : ""}
+      <div class="muted" style="font-size:12px">skills ${skillTotal(c)}/${SKILL_CAP}</div>
       <div class="doing">${esc(c.alive ? c.activity?.label || (c.asleep ? "asleep" : "idle") : "dead")}</div>
       ${last?.why ? `<div class="why">“${esc(last.why)}”</div>` : ""}
     </div>`;
@@ -425,7 +429,7 @@ function drawPerson() {
         ${needBars(c)}
         <div><b>Doing:</b> ${esc(c.activity?.label || (c.asleep ? "asleep" : "idle"))}</div>
         <div><b>Carrying:</b> ${esc(bag(c.inventory))}; ${c.coins} coins</div>
-        <div><b>Skills:</b> ${skills}</div>
+        <div><b>Skills</b> <span class="muted">${skillTotal(c)}/${SKILL_CAP}</span><b>:</b> ${skills}</div>
         ${mine.length ? `<h3 style="margin-top:12px">Minions · ${mine.length}${upkeepText(mine)}</h3><ul class="plain">${troopLines(mine, false).join("")}</ul>` : ""}
         <h3 style="margin-top:12px">Goals</h3><ul class="plain">${goals}</ul>
         <h3>Plan</h3><div class="plan">${esc(c.mind.plan || "—")}</div>
