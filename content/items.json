@@ -74,6 +74,7 @@
   "grave_gold": {"name": "grave gold", "kind": "material", "value": 14},
   "reliquary": {"name": "gilt reliquary", "kind": "ward", "value": 40, "power": 5, "wear": 0.1},
   "star_blade": {"name": "star-iron blade", "kind": "weapon", "value": 70, "power": 11, "wear": 0.02},
+  "clay": {"weight": 2, "name": "blue clay", "kind": "material", "value": 1},
   "flax": {"name": "flax", "kind": "material", "value": 1},
   "linen": {"name": "linen", "kind": "material", "value": 6},
   "bandage": {"name": "honey-dressed bandage", "kind": "medicine", "heal": 25, "value": 6},
