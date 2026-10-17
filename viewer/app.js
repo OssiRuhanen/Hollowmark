@@ -397,6 +397,7 @@ function drawPerson() {
   const rel = Object.entries(c.mind.relations).sort(([a], [b]) => (state.characters[b]?.alive ?? true) - (state.characters[a]?.alive ?? true))
     .map(([k, r]) => `<li${state.characters[k]?.alive === false ? ' class="muted"' : ""}><b>${esc(state.characters[k]?.name || k)}</b>${state.characters[k]?.alive === false ? " ☠️" : ""} — ${esc(r.feeling)} (trust ${r.trust}) <span class="muted">${esc(r.note)}</span></li>`).join("");
   const goals = c.mind.goals.map((g) => `<li>${esc(g.text)}${g.targets?.length ? `<div class="muted">${g.targets.map((t) => esc(t.build ? "build " + t.build : t.craft ? "craft " + t.craft : "have " + bag(t.have))).join(" · ")}</div>` : ""}</li>`).join("");
+  const mine = state.creatures.filter((m) => m.owner === c.id);
   const thoughts = [...c.thoughts].reverse().map((t) => `<div class="thought ${t.failed ? "fail" : ""}"><div class="a">${clock(t.tick)} · ${esc(t.action)}</div>${t.why ? `<div>“${esc(t.why)}”</div>` : ""}${t.failed ? `<div class="muted">✗ ${esc(t.failed)}</div>` : ""}</div>`).join("");
   // Memories are written at night, so the day they belong to says more than the hour.
   const mems = [...c.mind.memories].reverse().map((m) => `<li><span class="muted">Day ${Math.floor(m.tick / 24) + 1}</span> ${esc(m.text)}</li>`).join("");
@@ -425,6 +426,7 @@ function drawPerson() {
         <div><b>Doing:</b> ${esc(c.activity?.label || (c.asleep ? "asleep" : "idle"))}</div>
         <div><b>Carrying:</b> ${esc(bag(c.inventory))}; ${c.coins} coins</div>
         <div><b>Skills:</b> ${skills}</div>
+        ${mine.length ? `<h3 style="margin-top:12px">Minions · ${mine.length}</h3><ul class="plain">${troopLines(mine, false).join("")}</ul>` : ""}
         <h3 style="margin-top:12px">Goals</h3><ul class="plain">${goals}</ul>
         <h3>Plan</h3><div class="plan">${esc(c.mind.plan || "—")}</div>
       </div>
@@ -488,20 +490,24 @@ function drawChronicle() {
 ["#f-kind", "#f-who", "#f-talk"].forEach((s) => $(s).addEventListener("change", drawChronicle));
 
 // ---------- settlements ----------
+// Minions, one line per place and order: "Old Barrow · hold: 5 oathsworn, 2 sellsword (Raivo Marko)".
+function troopLines(minions, owners) {
+  const groups = {};
+  for (const m of minions) {
+    const key = `${state.places[m.place]?.name || m.place} · ${m.order.order}`;
+    const g = (groups[key] ||= { kinds: {}, owners: new Set() });
+    g.kinds[m.kind] = (g.kinds[m.kind] || 0) + 1;
+    if (state.characters[m.owner]?.alive) g.owners.add(state.characters[m.owner].name);
+  }
+  return Object.entries(groups).map(([key, g]) => `<li><b>${esc(key)}:</b> ${Object.entries(g.kinds).map(([k, n]) => `${n} ${esc(k)}`).join(", ")}${owners && g.owners.size ? ` <span class="muted">(${[...g.owners].map(esc).join(", ")})</span>` : ""}</li>`);
+}
+
 function drawRealms() {
   $("#realms").innerHTML = Object.entries(state.factions).map(([fid, f]) => {
     const members = Object.values(state.characters).filter((c) => c.faction === fid && c.alive).sort((a, b) => b.leader - a.leader || a.name.localeCompare(b.name));
     const home = state.places[f.home];
     const minions = state.creatures.filter((m) => m.faction === fid);
-    // One line per place and order: "Old Barrow · hold: 5 oathsworn, 2 sellsword (Raivo Marko's)".
-    const groups = {};
-    for (const m of minions) {
-      const key = `${state.places[m.place]?.name || m.place} · ${m.order.order}`;
-      const g = (groups[key] ||= { kinds: {}, owners: new Set() });
-      g.kinds[m.kind] = (g.kinds[m.kind] || 0) + 1;
-      if (state.characters[m.owner]?.alive) g.owners.add(state.characters[m.owner].name);
-    }
-    const troops = Object.entries(groups).map(([key, g]) => `<li><b>${esc(key)}:</b> ${Object.entries(g.kinds).map(([k, n]) => `${n} ${esc(k)}`).join(", ")}${g.owners.size ? ` <span class="muted">(${[...g.owners].map(esc).join(", ")})</span>` : ""}</li>`);
+    const troops = troopLines(minions, true);
     // The dead's goals go with them; the biggest stores first.
     const goals = f.goals.filter((g) => state.characters[g.by]?.alive);
     const stock = Object.entries(f.stockpile).sort((a, b) => b[1] - a[1]);
