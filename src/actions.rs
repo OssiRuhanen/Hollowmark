@@ -812,10 +812,11 @@ fn find(world: &mut World, content: &Content, here: &str, cid: &str, me: &str, l
     }
     if !world.places[here].found_road {
         let known = world.roads_from(here);
+        let far = world.distances(here);
         let best = world.places.iter()
             .filter(|(p, q)| *p != here && !q.hidden && !known.contains(p))
             .filter_map(|(p, _)| {
-                let (hours, _) = world.route(here, p)?;
+                let hours = *far.get(p)?;
                 let direct = world.road_hours(here, p);
                 (direct as f32 <= hours as f32 * e.shortcut).then(|| (hours - direct, direct, p.clone()))
             })
@@ -1290,11 +1291,12 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         });
     }
     order_choices(world, content, c, &mut out);
+    let hours = world.distances(&c.place);
     let mut dests: Vec<(u64, String)> = world
         .places
         .keys()
         .filter(|p| **p != c.place)
-        .filter_map(|p| world.route(&c.place, p).map(|(h, _)| (journey(c, content, h), p.clone())))
+        .filter_map(|p| hours.get(p).map(|&h| (journey(c, content, h), p.clone())))
         .collect();
     dests.sort();
     if !dests.is_empty() {

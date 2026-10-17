@@ -928,11 +928,9 @@ impl World {
         ((d * 0.5).ceil() as u64).max(1)
     }
 
-    /// Shortest path (Dijkstra over the small road graph). Returns (hours, path without start).
-    pub fn route(&self, from: &str, to: &str) -> Option<(u64, Vec<String>)> {
-        if from == to {
-            return Some((0, vec![]));
-        }
+    /// Hours by known roads from one place to every place it reaches (Dijkstra over
+    /// the small road graph), with the stop before each on the way.
+    fn shortest(&self, from: &str) -> (BTreeMap<String, u64>, BTreeMap<String, String>) {
         let mut dist: BTreeMap<String, u64> = BTreeMap::new();
         let mut prev: BTreeMap<String, String> = BTreeMap::new();
         let mut open: Vec<String> = vec![from.to_string()];
@@ -940,9 +938,6 @@ impl World {
         while !open.is_empty() {
             open.sort_by_key(|p| std::cmp::Reverse(dist[p]));
             let cur = open.pop().unwrap();
-            if cur == to {
-                break;
-            }
             for n in self.neighbors(&cur) {
                 let nd = dist[&cur] + self.road_hours(&cur, &n);
                 if dist.get(&n).map_or(true, |d| nd < *d) {
@@ -954,6 +949,21 @@ impl World {
                 }
             }
         }
+        (dist, prev)
+    }
+
+    /// Travel hours from one place to every place it reaches: one search for a view
+    /// that weighs every place, where `route` to each made 200-300 searches a decision.
+    pub fn distances(&self, from: &str) -> BTreeMap<String, u64> {
+        self.shortest(from).0
+    }
+
+    /// Shortest path. Returns (hours, path without start).
+    pub fn route(&self, from: &str, to: &str) -> Option<(u64, Vec<String>)> {
+        if from == to {
+            return Some((0, vec![]));
+        }
+        let (dist, prev) = self.shortest(from);
         let total = *dist.get(to)?;
         let mut path = vec![to.to_string()];
         let mut cur = to.to_string();

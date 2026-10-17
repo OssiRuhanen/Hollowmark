@@ -39,8 +39,9 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     // Hester, 190 of 200 stone in her cart, was shown 9 quarries and 8 pit sites for
     // the last 10, a thousand characters (session 117): only the nearest few are named.
     let (mut gather, mut pits) = (vec![], vec![]);
+    let hours = world.distances(&c.place);
     for (pid, p) in &world.places {
-        let Some((dist, _)) = world.route(&c.place, pid) else { continue };
+        let Some(&dist) = hours.get(pid) else { continue };
         let left: Vec<f32> = p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock.floor()).collect();
         // Mordekai sent skeletons to "gather at Ashford (0 left)" five times in a session.
         if left.iter().sum::<f32>() >= 1.0 {
@@ -62,17 +63,17 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     // Grey Quarry sat empty while nobody explored past Rustwater Gully for 1400 ticks; the cliffs of stone lie beyond.
     if !out.iter().any(|s| s.starts_with("gather at")) && world.places.values().any(|p| p.resources.iter().any(|r| r.def.item == item)) {
         for (pid, p) in world.places.iter().filter(|(pid, p)| !p.hidden && world.roads_from(pid).iter().any(|q| world.places[q].hidden)) {
-            let Some((dist, _)) = world.route(&c.place, pid) else { continue };
+            let Some(&dist) = hours.get(pid) else { continue };
             let here = if dist == 0 { "here".to_string() } else { format!("{dist}h away") };
             out.push(format!("explore the wild country beyond {} ({here}): unknown land may hold some", p.name));
         }
     }
+    let usable = actions::usable_bag(world, c);
     for (rid, r) in &content.recipes {
         if r.outputs.contains_key(item) {
             let st = r.station.as_ref().map(|s| format!(" at a {s}")).unwrap_or_default();
             // Brann planned Ashford's keep four nights told "craft smelt_iron", while his own
             // people carried 62 iron ore and 20 charcoal unsmelted; 3 ingots were made (session 108).
-            let usable = actions::usable_bag(world, c);
             let held: Vec<String> = r.inputs.iter().filter(|(k, n)| usable.get(*k).copied().unwrap_or(0) < **n).filter_map(|(k, _)| {
                 world.characters.values()
                     .filter(|o| o.alive && o.id != c.id && o.faction == c.faction)
@@ -87,7 +88,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             for k in r.inputs.keys().filter(|k| !named.contains(k)) {
                 let best = world.places.iter().filter_map(|(pid, p)| {
                     let left = p.resources.iter().filter(|x| &x.def.item == k).map(|x| x.def.stock.floor()).sum::<f32>();
-                    world.route(&c.place, pid).filter(|_| left >= 10.0).map(|(h, _)| (left as u64, h, p))
+                    hours.get(pid).filter(|_| left >= 10.0).map(|&h| (left as u64, h, p))
                 }).max_by_key(|x| (x.0, std::cmp::Reverse(x.1)));
                 if let Some((left, h, p)) = best {
                     held.push(format!("most {} at {} ({}, {left} left)", content.item_name(k), p.name, if h == 0 { "here".into() } else { format!("{h}h away") }));
@@ -110,7 +111,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     }
     if let Some(f) = world.factions.get(&c.faction) {
         if let Some(n) = f.stockpile.get(item) {
-            let at = world.route(&c.place, &f.home).map_or(String::new(), |(h, _)| if h == 0 { " (here)".into() } else { format!(" ({h}h away)") });
+            let at = hours.get(&f.home).map_or(String::new(), |&h| if h == 0 { " (here)".into() } else { format!(" ({h}h away)") });
             out.push(format!("{} stockpile at {}{at} has {n}", f.name, world.place_name(&f.home)));
         }
         // The House of Vel starved for bones beside Ashford's 24 and never thought to take them.
@@ -138,12 +139,12 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     // 15 prompts needed star iron while 8 lay in the Saltmere wreck all session and
     // Hester fished beside it: no need ever named the ground (session 128).
     for (pid, p) in &world.places {
-        let (Some(n), Some((dist, _))) = (p.ground.get(item).filter(|n| **n > 0), world.route(&c.place, pid)) else { continue };
+        let (Some(n), Some(&dist)) = (p.ground.get(item).filter(|n| **n > 0), hours.get(pid)) else { continue };
         let at = if dist == 0 { "here".to_string() } else { format!("{dist}h away") };
         out.push(format!("pick up from the ground at {} ({at}, {n} lying for whoever comes first)", p.name));
     }
     for (_, st) in world.stalls.iter().filter(|(o, _)| **o != c.id) {
-        let (Some(n), Some((dist, _))) = (st.goods.get(item), world.route(&c.place, &st.place)) else { continue };
+        let (Some(n), Some(&dist)) = (st.goods.get(item), hours.get(&st.place)) else { continue };
         let at = if dist == 0 { "here".to_string() } else { format!("{dist}h away") };
         out.push(format!("buy at {} at {} ({at}, {}c, {n} left)", st.name, world.place_name(&st.place), st.prices[item]));
     }
@@ -182,6 +183,7 @@ fn missing_lines(world: &World, content: &Content, c: &Character, missing: &Bag,
 pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
     let mut out = String::new();
     let usable = actions::usable_bag(world, c);
+    let hours = world.distances(&c.place);
     for g in &c.mind.goals {
         for t in &g.targets {
             if let Some(b) = &t.build {
@@ -203,7 +205,7 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     .flat_map(|(pid, p)| p.sites.iter().map(move |s| (pid, p, s)))
                     .filter(|(_, _, s)| &s.kind == b && s.faction.as_deref() == Some(&c.faction))
                     .map(|(pid, p, s)| {
-                        let at = if *pid == c.place { "here".into() } else { world.route(&c.place, pid).map_or("far".into(), |(h, _)| format!("{h}h away")) };
+                        let at = if *pid == c.place { "here".into() } else { hours.get(pid).map_or("far".into(), |h| format!("{h}h away")) };
                         let wants = if s.needed.is_empty() { String::new() } else { format!(", still wanting {}: work on it with them in hand, or bring them", content.bag_text(&s.needed)) };
                         format!("#{} at {} ({at}{wants})", s.id, p.name)
                     })
@@ -249,7 +251,7 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 if !built.is_empty() && !def.stacks() && !home_open {
                     let mut room: Vec<(u64, String)> = world.places.keys()
                         .filter(|p| actions::build_blocker(world, content, c, p, b).is_none())
-                        .filter_map(|p| world.route(&c.place, p).map(|(h, _)| (h, if *p == c.place { "here".into() } else { format!("at {} ({h}h)", world.places[p].name) })))
+                        .filter_map(|p| hours.get(p).map(|&h| (h, if *p == c.place { "here".into() } else { format!("at {} ({h}h)", world.places[p].name) })))
                         .collect();
                     room.sort();
                     let more = if room.is_empty() { String::new() } else {
@@ -282,7 +284,7 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 if !again_here && (def.needs_land.is_some() || actions::build_blocker(world, content, c, &home, b).is_some()) {
                     if let Some((_, p)) = world.places.keys()
                         .filter(|p| actions::build_blocker(world, content, c, p, b).is_none())
-                        .filter_map(|p| world.route(&c.place, p).map(|(h, _)| (h, p.clone())))
+                        .filter_map(|p| hours.get(p).map(|&h| (h, p.clone())))
                         .min() { home = p; }
                 }
                 if let Some(why) = actions::build_blocker(world, content, c, &home, b) {
@@ -294,7 +296,7 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 let missing = bag_missing(if c.place == home { &usable } else { &c.inventory }, &cost);
                 // Severine carried stone and plank toward full Ashford for her house, told
                 // only "build a house (costs ...)" of a site planned elsewhere (session 72).
-                let h = world.route(&c.place, &home).map_or(0, |(h, _)| h);
+                let h = hours.get(&home).copied().unwrap_or(0);
                 let not_here = actions::build_blocker(world, content, c, &c.place, b).map_or(String::new(), |w| format!("; not here: {w}"));
                 if missing.is_empty() {
                     if c.place == home {
@@ -357,7 +359,8 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
 /// The best living hand at each skill among the people one can reach, from level 15.
 fn masters<'a>(world: &'a World, c: &Character) -> BTreeMap<&'a str, (&'a Character, u32)> {
     let mut best: BTreeMap<&str, (&Character, u32)> = BTreeMap::new();
-    for o in world.characters.values().filter(|o| o.alive && world.route(&c.place, &o.place).is_some()) {
+    let reach = world.distances(&c.place);
+    for o in world.characters.values().filter(|o| o.alive && reach.contains_key(&o.place)) {
         for (k, x) in &o.skills {
             let l = level(*x);
             if l >= 15 && best.get(k.as_str()).is_none_or(|b| l > b.1) {
@@ -462,7 +465,8 @@ fn heard(world: &World, c: &Character) -> String {
     if let Some(w) = c.whisper.as_ref().filter(|w| world.tick < w.tick + 24) {
         let _ = writeln!(s, "A whisper you cannot place, from somewhere beyond yourself (heed it or not, as you would): \"{}\"", w.text);
     }
-    for n in world.news.iter().filter(|n| world.tick < n.tick + 24 && n.place.as_ref().is_none_or(|p| world.route(&c.place, p).is_some())) {
+    let reach = world.distances(&c.place);
+    for n in world.news.iter().filter(|n| world.tick < n.tick + 24 && n.place.as_ref().is_none_or(|p| reach.contains_key(p))) {
         let _ = writeln!(s, "News: {}", n.text);
     }
     s
@@ -849,7 +853,8 @@ pub const DAY_SYSTEM: &str = "You play one inhabitant of a living fantasy world.
 pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "Places (travel hours from roads; resources):");
-    for (pid, p) in world.places.iter().filter(|(pid, _)| world.route(&c.place, pid).is_some()) {
+    let reach = world.distances(&c.place);
+    for (pid, p) in world.places.iter().filter(|(pid, _)| reach.contains_key(*pid)) {
         // One entry an item: Ashford listed water eight times and honeycomb six.
         let mut stock: BTreeMap<&str, f32> = BTreeMap::new();
         for r in &p.resources {
@@ -941,7 +946,8 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         let _ = writeln!(s, "Lesson: {l}");
     }
     let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c));
-    let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && world.route(&c.place, &o.place).is_some()).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();
+    let reach = world.distances(&c.place);
+    let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && reach.contains_key(&o.place)).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();
     let _ = writeln!(s, "People of the valley: {}", people.join(", "));
     // A hold no one can break alone: the night is when people plan to go together.
     let holds: Vec<(String, String)> = world.places.keys().flat_map(|pid| world.factions.keys().filter(|f| world.is_hostile(f, &c.faction)).map(move |f| (f.clone(), pid.clone()))).filter(|(f, pid)| !crate::creatures::holders(world, f, pid).is_empty()).collect();
