@@ -606,8 +606,7 @@ function drawRealms() {
     const home = state.places[f.home];
     const minions = state.creatures.filter((m) => m.faction === fid);
     const troops = troopLines(minions, true);
-    // The dead's goals go with them; the biggest stores first.
-    const goals = f.goals.filter((g) => state.characters[g.by]?.alive);
+    // The biggest stores first.
     const stock = Object.entries(f.stockpile).sort((a, b) => b[1] - a[1]);
     const stockN = stock.reduce((s, [, n]) => s + n, 0);
     const sites = Object.values(state.places).flatMap((p) => p.sites.filter((s) => s.faction === fid).map((s) => ({ ...s, at: p.name })));
@@ -625,7 +624,6 @@ function drawRealms() {
       <h2>${sig(fid)}${esc(f.name)}</h2>
       <div class="muted">${esc(f.governance)} · home ${esc(home?.name)} · ${esc(f.governance_note)}</div>
       <div class="members">${members.map((c) => `<span class="member" data-person="${esc(c.id)}">${portrait(c.id, "portrait tiny")}${esc(c.name)}${c.leader ? " 👑" : ""}</span>`).join("") || "<span class='muted'>nobody left</span>"}</div>
-      ${goals.length ? `<h3>Goals</h3><ul class="plain">${goals.map((g) => `<li>${esc(g.text)} <span class="muted">— ${esc(state.characters[g.by].name)}</span></li>`).join("")}</ul>` : ""}
       <details class="fold"><summary>Stockpile · ${stockN.toLocaleString("en")} goods · treasury ${f.treasury} coins</summary>
         <div>${stock.map(([k, n]) => `<span class="chip">${n.toLocaleString("en")} ${esc(k.replace(/_/g, " "))}</span>`).join("") || "<span class='muted'>empty</span>"}</div></details>
       <h3>Buildings</h3>${blds || "<div class='muted'>none</div>"}

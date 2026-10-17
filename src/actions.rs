@@ -27,8 +27,8 @@ pub enum Action {
     Build { building: String },
     Upgrade { building: u64 },
     Work { site: u64, #[serde(default = "two")] hours: u32 },
-    /// Bring materials a construction still wants (all you can, if items is empty).
-    Supply { site: u64, #[serde(default)] items: Bag },
+    /// Laying a foundation with nothing of its cost at hand: an activity only, materials come by working on it.
+    Supply { site: u64 },
     Demolish { building: u64 },
     Talk { to: String, #[serde(default)] about: String },
     Give { to: String, items: Bag },
@@ -68,8 +68,6 @@ pub enum Action {
     Defect { to: String },
     /// `kind` picks which minions (bone knights to raid, skeletons to gather); empty: any.
     Command { order: String, #[serde(default)] place: String, #[serde(default)] item: String, #[serde(default)] count: u32, #[serde(default, skip_serializing_if = "String::is_empty")] kind: String },
-    /// Old saves may hold an accept or decline (offers are answered at once now); they load as an hour's rest.
-    #[serde(alias = "accept", alias = "decline")]
     Rest { #[serde(default = "one")] hours: u32 },
     Invent { text: String },
     Perform { act: String },
@@ -164,7 +162,7 @@ fn stock_room(world: &World, content: &Content, cid: &str, fid: &str, items: &Ba
     Ok(())
 }
 
-/// The council meets every evening at its home; motions wait until then.
+/// The hour of a council meeting, at its home; motions wait until then.
 pub const COUNCIL_HOUR: u64 = 20;
 /// Councils meet once a week: daily meetings turned into politicking (session 33).
 pub const COUNCIL_EVERY: u64 = 7;
@@ -299,7 +297,7 @@ pub fn settle(world: &mut World, content: &Content, o: &Offer, log: &mut Log) ->
         char_give(world.characters.get_mut(&o.to).unwrap(), &o.give);
     } else {
         let id = world.new_id();
-        world.contracts.push(Contract { id, debtor: o.from.clone(), creditor: o.to.clone(), owed: o.give.clone(), due: tick + o.pay_later_hours as u64, status: Deal::Open, created: tick });
+        world.contracts.push(Contract { id, debtor: o.from.clone(), creditor: o.to.clone(), owed: o.give.clone(), due: tick + o.pay_later_hours as u64, status: Deal::Open });
     }
     char_take(world.characters.get_mut(&o.to).unwrap(), &o.want);
     char_give(world.characters.get_mut(&o.from).unwrap(), &o.want);
@@ -325,7 +323,7 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
     char_give(world.characters.get_mut(to).unwrap(), &items);
     let text = format!("{} gives {} to {}.", world.char_name(from), bag_text_coins(content, &items), world.char_name(to));
     log.push(world.tick, "give", Some(&world.characters[from].place.clone()), &[from, to], text);
-    settle_debts(world, content, from, to, &items, log);
+    settle_debts(world, from, to, &items, log);
     Ok(())
 }
 
@@ -504,12 +502,9 @@ fn missing_text(world: &World, content: &Content, c: &Character, missing: &Bag) 
     s
 }
 
-/// Everything usable for building/crafting at this place: own inventory plus
-/// the faction stockpile when at home.
 /// A foundation costs nothing to lay: the builder puts in what they have of its cost and the
-/// rest comes as people work on it or bring it (Action::Supply). With packs of weight 100 a
-/// new quarter's 1600 stone can only come a load at a time, and building must not become
-/// carrying goods about (the user, session 150).
+/// rest comes as people work on it. With packs of weight 100 a new quarter's 1600 stone can
+/// only come a load at a time, and building must not become carrying goods about (the user, session 150).
 fn lay(world: &mut World, cid: &str, cost: &Bag) -> Bag {
     let usable = usable_bag(world, &world.characters[cid]);
     let take: Bag = cost.iter().map(|(k, v)| (k.clone(), usable.get(k).copied().unwrap_or(0).min(*v))).filter(|(_, v)| *v > 0).collect();
@@ -530,6 +525,8 @@ fn bring(world: &mut World, cid: &str, here: &str, site: u64) -> Bag {
     got
 }
 
+/// Everything usable for building/crafting at this place: own inventory plus
+/// the faction stockpile when at home.
 pub fn usable_bag(world: &World, c: &Character) -> Bag {
     let mut bag = c.inventory.clone();
     // A recipe may cost coins (hiring a sellsword); they come from the purse.
@@ -630,9 +627,6 @@ fn bag_parse_check(content: &Content, bag: &Bag) -> Result<(), String> {
     Ok(())
 }
 
-/// Why this character cannot lay the foundations of `bid` here, if anything
-/// but the materials stops them. Shared by options, validation and goal hints.
-/// What `species` raises in place of `bid` when only another kind may: a crypt for a house.
 /// Enemy buildings here that may be burnt: away from their people's home, with
 /// none of those people awake here and none of their guards holding the place.
 pub fn razable<'a>(world: &'a World, c: &Character) -> Vec<&'a Building> {
@@ -650,6 +644,7 @@ fn peoples(world: &World, ids: &[String]) -> String {
     ids.iter().map(|f| world.factions.get(f).map_or(f.clone(), |x| x.name.clone())).collect::<Vec<_>>().join(", ")
 }
 
+/// What `species` raises in place of `bid` when only another kind may: a crypt for a house.
 pub fn own_kind<'a>(content: &'a Content, species: &String, bid: &str) -> Option<&'a str> {
     let b = &content.buildings[bid];
     if b.species.is_empty() || b.species.contains(species) {
@@ -660,6 +655,8 @@ pub fn own_kind<'a>(content: &'a Content, species: &String, bid: &str) -> Option
         .map(|(id, _)| id.as_str())
 }
 
+/// Why this character cannot lay the foundations of `bid` here, if anything
+/// but the materials stops them. Shared by options, validation and goal hints.
 pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, bid: &str) -> Option<String> {
     let b = &content.buildings[bid];
     if !b.species.is_empty() && !b.species.contains(&c.species) {
@@ -866,8 +863,6 @@ fn commands(world: &World, c: &Character, m: &Creature) -> bool {
     }
 }
 
-/// The options shown to a character this turn. Only things that can succeed
-/// right now are listed; plan hints (view.rs) cover what is missing.
 /// One notice a day: boards were a quarter of all decisions.
 fn posted_today(world: &World, cid: &str) -> bool {
     world.places.values().flat_map(|p| &p.notices).any(|n| n.by == cid && world.tick < n.tick + 24)
@@ -876,6 +871,8 @@ fn posted_today(world: &World, cid: &str) -> bool {
 /// Food an exploring trip eats.
 const SUPPLIES: u32 = 3;
 
+/// The options shown to a character this turn. Only things that can succeed
+/// right now are listed; plan hints (view.rs) cover what is missing.
 pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let c = &world.characters[cid];
     let place = &world.places[&c.place];
@@ -1651,7 +1648,6 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Offer { to, give, want, pay_later_hours } => Action::Offer { to: find_char(world, &to), give: norm_bag(content, &give), want: norm_bag(content, &want), pay_later_hours },
         Action::Deposit { items } => Action::Deposit { items: norm_bag(content, &items) },
         Action::Withdraw { items } => Action::Withdraw { items: norm_bag(content, &items) },
-        Action::Supply { site, items } => Action::Supply { site, items: norm_bag(content, &items) },
         Action::Sell { items } => Action::Sell { items: norm_bag(content, &items) },
         Action::Buy { items, from } => Action::Buy { items: norm_bag(content, &items), from: if from.is_empty() || norm(&from) == "caravan" { String::new() } else { find_char(world, &from) } },
         Action::Stall { put, prices, take, name } => Action::Stall { put: norm_bag(content, &put), prices: norm_bag(content, &prices), take: norm_bag(content, &take), name },
@@ -1797,7 +1793,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let rest = if needed.is_empty() { String::new() } else { format!(" It still wants {}; anyone may bring it.", content.bag_text(&needed)) };
             log.push(tick, "build_start", Some(&here), &[cid], format!("{me} lays the foundations of a {} at {}.{rest}", b.name, world.place_name(&here)));
             if needed == b.cost {
-                start(world, cid, Action::Supply { site: id, items: Bag::new() }, format!("laying the foundations of a {}", b.name), 1, why, Bag::new());
+                start(world, cid, Action::Supply { site: id }, format!("laying the foundations of a {}", b.name), 1, why, Bag::new());
                 return Ok(());
             }
             let hours = (b.work as u64).min(4);
@@ -1845,7 +1841,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let rest = if needed.is_empty() { String::new() } else { format!(" It still wants {}; anyone may bring it.", content.bag_text(&needed)) };
             log.push(tick, "build_start", Some(&here), &[cid], format!("{me} begins upgrading the {} #{building} at {} to level {}.{rest}", def.name, world.place_name(&here), b.level + 1));
             if needed == cost {
-                start(world, cid, Action::Supply { site: id, items: Bag::new() }, format!("laying out the {} upgrade", def.name), 1, why, Bag::new());
+                start(world, cid, Action::Supply { site: id }, format!("laying out the {} upgrade", def.name), 1, why, Bag::new());
                 return Ok(());
             }
             let hours = (def.work as u64).min(4);
@@ -1867,26 +1863,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             start(world, cid, action, format!("building a {name}"), hours as u64, why, Bag::new());
         }
-        Action::Supply { site, items } => {
-            let s = world.places[&here].sites.iter().find(|s| s.id == site).ok_or("there is no such construction here")?;
-            let name = content.buildings.get(&s.kind).map_or(s.kind.clone(), |b| b.name.clone());
-            let usable = usable_bag(world, &c);
-            let want = if items.is_empty() { s.needed.clone() } else { items };
-            let bring: Bag = want.iter()
-                .map(|(k, v)| (k.clone(), (*v).min(s.needed.get(k).copied().unwrap_or(0)).min(usable.get(k).copied().unwrap_or(0))))
-                .filter(|(_, v)| *v > 0).collect();
-            if bring.is_empty() {
-                return Err(format!("the {name} #{site} wants {}, and you have none of it at hand", content.bag_text(&s.needed)));
-            }
-            consume(world, cid, &bring);
-            let s = world.places.get_mut(&here).unwrap().sites.iter_mut().find(|s| s.id == site).unwrap();
-            for (k, v) in &bring {
-                bag_take(&mut s.needed, k, *v);
-            }
-            let rest = if s.needed.is_empty() { "; it has all it needs, the work can go on".to_string() } else { format!("; it still wants {}", content.bag_text(&s.needed)) };
-            log.push(tick, "supply", Some(&here), &[cid], format!("{me} brings {} to the {name} #{site}{rest}.", content.bag_text(&bring)));
-            start(world, cid, Action::Supply { site, items: bring }, format!("carrying materials to the {name}"), 1, why, Bag::new());
-        }
+        Action::Supply { .. } => return Err("bring materials by working on the site".into()),
         Action::Demolish { building } => {
             if let Some(s) = world.places[&here].sites.iter().find(|s| s.id == building && s.faction.as_deref() == Some(&c.faction)).cloned() {
                 if s.started_by != cid && !c.leader {
@@ -2764,7 +2741,7 @@ pub fn bag_text_coins(content: &Content, bag: &Bag) -> String {
 }
 
 /// Gifts from a debtor to a creditor pay down open contracts.
-fn settle_debts(world: &mut World, content: &Content, from: &str, to: &str, items: &Bag, log: &mut Log) {
+fn settle_debts(world: &mut World, from: &str, to: &str, items: &Bag, log: &mut Log) {
     let tick = world.tick;
     let mut left = items.clone();
     let mut done = vec![];
@@ -2789,7 +2766,6 @@ fn settle_debts(world: &mut World, content: &Content, from: &str, to: &str, item
         let place = world.characters[from].place.clone();
         log.push(tick, "debt_paid", Some(&place), &[from, to], format!("{} has repaid their debt to {} (contract #{id}).", world.char_name(from), world.char_name(to)));
     }
-    let _ = content;
 }
 
 /// How one fights, chosen with an attack.
@@ -2978,7 +2954,7 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
         let p = place.as_ref().unwrap();
         let here: Vec<String> = world.characters.values().filter(|c| c.alive && &c.place == p).map(|c| c.id.clone()).collect();
         for id in here {
-            hurt(world, content, &id, ev.harm.min(40.0), "hard times", log);
+            hurt(world, &id, ev.harm.min(40.0), "hard times", log);
         }
     }
     world.news.push(News { tick, place, text: text.clone() });
@@ -2986,7 +2962,7 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
     Ok(text)
 }
 
-pub fn hurt(world: &mut World, _content: &Content, cid: &str, dmg: f32, by: &str, log: &mut Log) {
+pub fn hurt(world: &mut World, cid: &str, dmg: f32, by: &str, log: &mut Log) {
     let tick = world.tick;
     let at = world.place_name(&world.characters[cid].place);
     let c = world.characters.get_mut(cid).unwrap();
@@ -3103,7 +3079,7 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
         let stolen = steal(world, &fid, want, carry);
         char_give(world.characters.get_mut(cid).unwrap(), &stolen);
         for d in &defenders {
-            hurt(world, content, d, 6.0, &me.name, log);
+            hurt(world, d, 6.0, &me.name, log);
         }
         log.push_data(
             tick,
@@ -3115,7 +3091,7 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
         );
     } else {
         log.push_data(tick, "raid", Some(&here), &[cid], format!("{} tries to raid {} but is driven off.", me.name, fname), json!({"success": false, "attack": atk, "defense": def}));
-        hurt(world, content, cid, 15.0, &format!("the defenders of {fname}"), log);
+        hurt(world, cid, 15.0, &format!("the defenders of {fname}"), log);
     }
     for c in world.characters.values_mut().filter(|c| c.faction == fid && c.alive) {
         c.mind.relations.entry(cid.to_string()).or_default().trust -= 2;
@@ -3174,7 +3150,7 @@ fn rob(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
         log.push_data(tick, "raid", Some(&here), &[cid], format!("{} falls on the caravan's guards, carries off {}, and the caravan flees {} with the rest.", me.name, bag_text_coins(content, &got), world.place_name(&here)), json!({"success": true, "attack": atk, "defense": def}));
     } else {
         log.push_data(tick, "raid", Some(&here), &[cid], format!("{} tries to rob the caravan but its guards drive them off.", me.name), json!({"success": false, "attack": atk, "defense": def}));
-        hurt(world, content, cid, 15.0, "the caravan's guards", log);
+        hurt(world, cid, 15.0, "the caravan's guards", log);
     }
     Ok(())
 }
@@ -3527,7 +3503,7 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
     }
     log.push(tick, "poison", None, &[target], format!("{victim} turns pale and sick after eating."));
     log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen."));
-    hurt(world, content, target, harm as f32, "poison", log);
+    hurt(world, target, harm as f32, "poison", log);
     Ok(())
 }
 
@@ -3581,8 +3557,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             // Crafting cut short (e.g. by nightfall) makes only the finished batches; the rest's inputs come back.
             let share = (act.ends.min(tick) - act.started) as f32 / (act.ends - act.started).max(1) as f32;
             let done = ((*times as f32 * share + 0.01).floor() as u32).min(*times);
-            // Work begun before `spent` was kept falls back to the recipe.
-            let spent = if act.spent.is_empty() { content.recipes.get(recipe).map(|r| r.inputs.iter().map(|(k, v)| (k.clone(), v * times)).collect()).unwrap_or_default() } else { act.spent.clone() };
+            let spent = &act.spent;
             let c = world.characters.get_mut(cid).unwrap();
             char_give(c, &spent.iter().map(|(k, v)| (k.clone(), v / times * (times - done))).collect());
             if let Some(kind) = content.recipes.get(recipe).and_then(|r| r.creature.as_ref()) {
@@ -3660,7 +3635,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                     if let Some(old) = &def.replaces {
                         place.buildings.retain(|b| &b.kind != old);
                     }
-                    place.buildings.push(Building { id: s.id, kind: s.kind.clone(), faction: s.faction.clone(), built_tick: tick, level: 1 });
+                    place.buildings.push(Building { id: s.id, kind: s.kind.clone(), faction: s.faction.clone(), level: 1 });
                     if let Some(r) = &def.resource {
                         let mut r = r.clone();
                         r.stock = r.max / 2.0;
@@ -3814,7 +3789,7 @@ mod tests {
     fn dead_land_needs_shrine_and_holders() {
         let (mut w, c) = world();
         let id = w.new_id();
-        w.places.get_mut("quarry").unwrap().buildings.push(Building { id, kind: "bone_shrine".into(), faction: Some("vel".into()), built_tick: 0, level: 1 });
+        w.places.get_mut("quarry").unwrap().buildings.push(Building { id, kind: "bone_shrine".into(), faction: Some("vel".into()), level: 1 });
         let edda = w.characters.get_mut("edda").unwrap();
         edda.place = "quarry".into();
         assert_eq!(land_mult(&w, &c, &w.characters["edda"]), 1.0);
@@ -4081,7 +4056,7 @@ mod tests {
             o.place = "necropolis".into();
         }
         let id = w.new_id();
-        w.places.get_mut(&place).unwrap().buildings.push(Building { id, kind: "crypt".into(), faction: Some("vel".into()), built_tick: 0, level: 1 });
+        w.places.get_mut(&place).unwrap().buildings.push(Building { id, kind: "crypt".into(), faction: Some("vel".into()), level: 1 });
         let guard = w.new_id();
         w.creatures.push(Creature { id: guard, kind: "skeleton".into(), faction: Some("vel".into()), place: place.clone(), order: Order::Hold { place: place.clone() }, carrying: Bag::new(), health: 100.0, busy_until: 0, heading: None, owner: None, empower: 0, empowered_until: 0 });
         assert!(begin(&mut w, &c, "edda", Action::Raze { building: "crypt".into() }, "", &mut log).is_err());
@@ -4168,7 +4143,7 @@ mod tests {
     fn walls_add_plots() {
         let (mut w, c) = world();
         let free = w.free_plots("ashford", &c);
-        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 999, kind: "palisade".into(), faction: Some("ashford".into()), built_tick: 0, level: 1 });
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 999, kind: "palisade".into(), faction: Some("ashford".into()), level: 1 });
         assert_eq!(w.free_plots("ashford", &c), free + 4);
         w.places.get_mut("ashford").unwrap().buildings.last_mut().unwrap().level = 2;
         assert_eq!(w.free_plots("ashford", &c), free + 8);
@@ -4180,7 +4155,7 @@ mod tests {
     fn ladder_gets_over_walls_once() {
         let (mut w, c) = world();
         let mut log = Log::default();
-        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 999, kind: "palisade".into(), faction: Some("ashford".into()), built_tick: 0, level: 1 });
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 999, kind: "palisade".into(), faction: Some("ashford".into()), level: 1 });
         w.characters.get_mut("grist").unwrap().place = "ashford".into();
         let def = |w: &World| raid_sides(w, &c, &w.characters["grist"], "ashford").unwrap().2;
         let without = def(&w);
@@ -4260,7 +4235,7 @@ mod tests {
         let mut log = Log::default();
         w.characters.get_mut("mordekai").unwrap().species = "undead".into();
         assert!(w.characters["mordekai"].leader);
-        hurt(&mut w, &c, "mordekai", 1000.0, "Raivo", &mut log);
+        hurt(&mut w, "mordekai", 1000.0, "Raivo", &mut log);
         assert!(!w.characters["mordekai"].alive && w.characters["mordekai"].spirit);
         assert!(w.characters.values().any(|o| o.alive && o.faction == "vel" && o.leader));
         let home = w.factions["vel"].home.clone();
@@ -4321,7 +4296,7 @@ mod tests {
     fn upgrades_take_no_plot() {
         let (mut w, c) = world();
         let mut log = Log::default();
-        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "storehouse".into(), faction: Some("ashford".into()), built_tick: 0, level: 1 });
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "storehouse".into(), faction: Some("ashford".into()), level: 1 });
         let (free, room) = (w.free_plots("ashford", &c), w.stock_capacity("ashford", &c));
         let edda = w.characters.get_mut("edda").unwrap();
         edda.skills.insert("building".into(), 100.0);
@@ -4578,7 +4553,7 @@ mod tests {
     fn hired_sellsword_obeys_its_hirer() {
         let (mut w, c) = world();
         let mut log = Log::default();
-        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "inn".into(), faction: Some("ashford".into()), built_tick: 0, level: 1 });
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "inn".into(), faction: Some("ashford".into()), level: 1 });
         let edda = w.characters.get_mut("edda").unwrap();
         edda.coins = 100;
         edda.inventory.insert("bread".into(), 2);
@@ -4594,7 +4569,7 @@ mod tests {
     fn feast_fills_guests_and_wins_trust() {
         let (mut w, c) = world();
         let mut log = Log::default();
-        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "inn".into(), faction: Some("ashford".into()), built_tick: 0, level: 1 });
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "inn".into(), faction: Some("ashford".into()), level: 1 });
         let brann = w.characters.get_mut("brann").unwrap();
         (brann.place, brann.hunger) = ("ashford".into(), 60.0);
         let edda = w.characters.get_mut("edda").unwrap();

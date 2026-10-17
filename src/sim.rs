@@ -281,12 +281,12 @@ impl<'a> Sim<'a> {
             let c = &self.world.characters[&id];
             let sick = c.fever.is_some();
             if sick {
-                actions::hurt(&mut self.world, self.content, &id, self.content.fever.harm, "fever", &mut self.log);
+                actions::hurt(&mut self.world, &id, self.content.fever.harm, "fever", &mut self.log);
             }
             let c = &self.world.characters[&id];
             let starving = c.hunger >= 100.0 || c.thirst >= 100.0;
             if starving {
-                actions::hurt(&mut self.world, self.content, &id, 4.0, "hunger and thirst", &mut self.log);
+                actions::hurt(&mut self.world, &id, 4.0, "hunger and thirst", &mut self.log);
             } else if !sick {
                 let c = self.world.characters.get_mut(&id).unwrap();
                 if c.hunger < 70.0 && c.thirst < 70.0 {
@@ -739,7 +739,7 @@ impl<'a> Sim<'a> {
             fight.choose(i, &first, &mut rng);
         }
         while let Some(i) = fight.run(&mut rng) {
-            let v = ask_turn(&self.world, content, brain, &fight, i, &opening);
+            let v = ask_turn(&self.world, brain, &fight, i, &opening);
             let answer = v.get("answer").and_then(|x| x.as_str()).unwrap_or("fight").to_lowercase();
             let said: String = v.get("say").and_then(|x| x.as_str()).unwrap_or("").chars().take(200).collect();
             if !said.is_empty() {
@@ -908,11 +908,11 @@ impl<'a> Sim<'a> {
     }
 }
 
-/// A short conversation (up to six lines) between `a` and `b`.
 fn heard_lines(world: &World, said: &[(String, Value)]) -> Vec<String> {
     said.iter().filter_map(|(id, v)| v.get("say").and_then(|x| x.as_str()).map(|l| format!("{}: {l}", world.char_name(id)))).collect()
 }
 
+/// A short conversation (up to six lines) between `a` and `b`.
 fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &str, about: &str) -> Vec<(String, String, String, Option<Bag>)> {
     let mut lines: Vec<(String, String, String, Option<Bag>)> = vec![];
     let speakers = [a.to_string(), b.to_string()];
@@ -1080,7 +1080,7 @@ fn ask_fight(world: &World, content: &Content, brain: &dyn Brain, a: &Ambush, fi
 }
 
 /// Below half health, once: go on, run or yield.
-fn ask_turn(world: &World, content: &Content, brain: &dyn Brain, fight: &combat::Fight, i: usize, opening: &str) -> Value {
+fn ask_turn(world: &World, brain: &dyn Brain, fight: &combat::Fight, i: usize, opening: &str) -> Value {
     let f = &fight.fighters[i];
     let c = &world.characters[&f.id];
     let up = |side: usize| fight.fighters.iter().filter(|x| x.side == side && x.out == combat::Out::Standing).map(|x| format!("{} ({:.0}/{:.0})", x.name, x.hp, x.max)).collect::<Vec<_>>().join(", ");
@@ -1095,7 +1095,6 @@ fn ask_turn(world: &World, content: &Content, brain: &dyn Brain, fight: &combat:
         fight.round, f.hp, up(f.side), up(1 - f.side), combat::percent(p), f.flee * 100.0,
         if people { "they decide: spare, rob or kill you (they may refuse)" } else { "they rob your goods (not gear) and leave you" },
     );
-    let _ = content;
     brain.say(c, TALK_SYSTEM, &s).unwrap_or(json!({}))
 }
 

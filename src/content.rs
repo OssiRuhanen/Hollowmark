@@ -247,8 +247,6 @@ pub struct FactionDef {
     pub treasury: u32,
     #[serde(default)]
     pub stockpile: Bag,
-    #[serde(default)]
-    pub goals: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

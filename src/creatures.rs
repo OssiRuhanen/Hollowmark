@@ -59,10 +59,10 @@ pub fn odds(ours: i32, theirs: i32) -> &'static str {
 }
 
 /// Wound someone, never below WILD_FLOOR; false when there was nothing left to take.
-fn maul(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str, log: &mut Log) -> bool {
+fn maul(world: &mut World, cid: &str, dmg: f32, by: &str, log: &mut Log) -> bool {
     let dmg = dmg.min((world.characters[cid].health - WILD_FLOOR).max(0.0));
     if dmg > 0.0 {
-        actions::hurt(world, content, cid, dmg, by, log);
+        actions::hurt(world, cid, dmg, by, log);
     }
     dmg > 0.0
 }
@@ -172,11 +172,11 @@ pub fn holders_strength(world: &World, ids: &[u64]) -> i32 {
     world.creatures.iter().filter(|m| ids.contains(&m.id)).map(|m| world.minion_strength(m)).sum()
 }
 
-/// Minions holding a place fall on the weakest enemy band there, with any of their own
+/// Minions holding a place fall on the weakest enemy there, with any of their own
 /// people at hand, but only when the fight looks even or better: six skeletons fell on
-/// Cerys one by one and were gone in 17 hours (lab). Won, the enemy is hurt (never below
-/// the wild floor) and robbed of goods (not gear) the band can carry, which go home; lost, one falls.
-fn hold_fight(world: &mut World, content: &Content, faction: &str, place: &str, log: &mut Log) {
+/// Cerys one by one and were gone in 17 hours (lab). They queue an ambush, fought out
+/// in rounds like any fight.
+fn hold_fight(world: &mut World, content: &Content, faction: &str, place: &str) {
     let ids = holders(world, faction, place);
     let side = against(world, faction, place);
     // They strike only when they would beat everyone here who stands against them.
@@ -198,7 +198,6 @@ fn hold_fight(world: &mut World, content: &Content, faction: &str, place: &str, 
     };
     world.characters.get_mut(&victim).unwrap().held_up = world.tick;
     world.ambushes.push(Ambush { faction: faction.into(), place: place.into(), victim, ..Default::default() });
-    let _ = log;
 }
 
 /// Everyone at `place` who stands against `enemy`: the living stand together against the dead.
@@ -375,7 +374,7 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
             }
         }
         if let Some(v) = defenders.choose(&mut rng) {
-            maul(world, content, v, 15.0, "raiders", log);
+            maul(world, v, 15.0, "raiders", log);
         }
         // Fed, they move on rather than sack the place every hour.
         if let Some(first) = pack.first() {
@@ -565,7 +564,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                             continue;
                         }
                         if rng.gen_bool(HOLD_AMBUSH) {
-                            hold_fight(world, content, f, home, log);
+                            hold_fight(world, content, f, home);
                             continue;
                         }
                     }
@@ -604,7 +603,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                         fought.push(place.clone());
                         let f = m.faction.as_deref().unwrap_or("");
                         if !clash(world, content, f, &place, log) && rng.gen_bool(HOLD_AMBUSH) {
-                            hold_fight(world, content, f, &place, log);
+                            hold_fight(world, content, f, &place);
                         }
                     }
                     continue;

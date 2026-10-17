@@ -344,7 +344,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
         match (&taker, f.out) {
             (Some((k, mercy)), Out::Down) if lost && mercy == "kill" => {
                 let (killer, victim) = (world.characters[k].clone(), world.characters[&f.id].clone());
-                actions::hurt(world, content, &f.id, 1000.0, &killer.name, log);
+                actions::hurt(world, &f.id, 1000.0, &killer.name, log);
                 // Killing an enemy is war; killing anyone else makes a murderer in every witness's eyes.
                 if !world.is_hostile(&killer.faction, &victim.faction) {
                     world.characters.get_mut(k).unwrap().reputation -= 20;

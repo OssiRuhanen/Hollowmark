@@ -157,15 +157,13 @@
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",
-                 "governance_note": "Any member may propose a shared goal; goals are kept on the village board.",
+                 "governance_note": "Members vote at the council on tearing down, paying out coins, war and peace.",
                  "hostile": ["vel"], "treasury": 40,
-                 "stockpile": { "bread": 6, "water": 6, "wood": 6 },
-                 "goals": ["Build a bread oven so the village never goes hungry."] },
+                 "stockpile": { "bread": 6, "water": 6, "wood": 6 } },
     "vel":     { "name": "House of Vel", "home": "necropolis", "governance": "despot",
-                 "governance_note": "Only the Lord of Vel sets the House's goals; others obey or scheme.",
+                 "governance_note": "Only the Lord of Vel tears down the House's buildings and decides for it; others obey or scheme.",
                  "hostile": ["ashford"], "treasury": 60,
-                 "stockpile": { "bones": 4, "stone": 2 },
-                 "goals": ["Raise an army of the dead large enough to claim the valley."] }
+                 "stockpile": { "bones": 4, "stone": 2 } }
   },
   "species": {
     "human":  { "needs": true },

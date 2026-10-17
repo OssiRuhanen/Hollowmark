@@ -139,7 +139,6 @@ pub struct Building {
     pub id: u64,
     pub kind: String,
     pub faction: Option<String>,
-    pub built_tick: u64,
     /// Upgrades multiply what the building gives (1-3).
     #[serde(default = "first_level")]
     pub level: u32,
@@ -188,13 +187,6 @@ pub struct Notice {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FactionGoal {
-    pub text: String,
-    pub by: String,
-    pub tick: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Faction {
     pub name: String,
     pub home: String,
@@ -203,7 +195,6 @@ pub struct Faction {
     pub hostile: Vec<String>,
     pub treasury: u32,
     pub stockpile: Bag,
-    pub goals: Vec<FactionGoal>,
     /// Newcomers who have settled in the faction's housing so far.
     #[serde(default)]
     pub newcomers: u32,
@@ -516,7 +507,6 @@ pub struct Contract {
     pub owed: Bag,
     pub due: u64,
     pub status: Deal,
-    pub created: u64,
 }
 
 /// Goods wanted for pay held until they come: from a named maker, or from anyone who reads
@@ -570,7 +560,7 @@ fn new_place(p: &crate::content::PlaceDef, owner: Option<String>, content: &crat
     };
     for b in &p.buildings {
         let bid = id();
-        place.buildings.push(Building { id: bid, kind: b.clone(), faction: owner.clone(), built_tick: 0, level: 1 });
+        place.buildings.push(Building { id: bid, kind: b.clone(), faction: owner.clone(), level: 1 });
         if let Some(r) = content.buildings.get(b).and_then(|d| d.resource.clone()) {
             let mut r = r;
             r.stock = r.max;
@@ -606,7 +596,6 @@ impl World {
                         hostile: f.hostile.clone(),
                         treasury: f.treasury,
                         stockpile: f.stockpile.clone(),
-                        goals: f.goals.iter().map(|g| FactionGoal { text: g.clone(), by: "founders".into(), tick: 0 }).collect(),
                         newcomers: 0,
                         proposals: vec![],
                         sigil: String::new(),
@@ -1031,7 +1020,6 @@ impl World {
             || self.factions.get(b).is_some_and(|f| f.hostile.iter().any(|h| h == a))
     }
 
-    /// How many items a faction's stockpile can hold: a base plus storehouses.
     /// Items a faction's home has a source of and so need not store (water by a well).
     pub fn drawn_at_home(&self, fid: &str, item: &str, content: &crate::content::Content) -> bool {
         content.items.get(item).is_some_and(|d| d.drawn)
@@ -1044,6 +1032,7 @@ impl World {
         f.stockpile.iter().filter(|(k, _)| !self.drawn_at_home(fid, k, content)).map(|(_, v)| v).sum()
     }
 
+    /// How many items a faction's stockpile can hold: a base plus storehouses.
     pub fn stock_capacity(&self, fid: &str, content: &crate::content::Content) -> u32 {
         let Some(f) = self.factions.get(fid) else { return 0 };
         BASE_STOCK
@@ -1163,8 +1152,6 @@ pub const NEWCOMER_LIMIT: usize = 10;
 /// Stockpile room without any storehouse.
 pub const BASE_STOCK: u32 = 60;
 pub const MINIONS_PER_MEMBER: u32 = 3;
-/// Extra share of a building's cost per building already at the place.
-/// Buildings past this many no longer raise the cost.
 
 impl World {
     /// Add a group as a new faction (or into an existing one with the same id).
@@ -1203,11 +1190,10 @@ impl World {
                     name: g.name.clone(),
                     home: g.home.clone(),
                     governance: g.governance.clone(),
-                    governance_note: if g.governance == "despot" { "The leader alone sets shared goals.".into() } else { "Any member may propose a shared goal.".into() },
+                    governance_note: if g.governance == "despot" { "The leader alone tears down your people's buildings and decides for them.".into() } else { "Members vote at the council on tearing down, paying out coins, war and peace.".into() },
                     hostile: g.hostile.clone(),
                     treasury: 10,
                     stockpile: self.provisions.iter().map(|(k, v)| (k.clone(), v + 1)).collect(),
-                    goals: vec![],
                     newcomers: 0,
                     proposals: vec![],
                     sigil: g.sigil.chars().take(4).collect(),

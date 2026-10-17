@@ -151,7 +151,7 @@ impl Brain for Scripted {
     fn decide(&self, w: &World, c: &Character, choices: &[Choice], _s: &str, _p: &str) -> anyhow::Result<(Decision, String)> {
         let mut rng = rand::thread_rng();
         let pick = |verb: &str| choices.iter().position(|c| c.template["verb"] == verb);
-        let order = ["supply", "work", "build", "craft", "gather"];
+        let order = ["work", "build", "craft", "gather"];
         // Now and then someone keeps a stall or buys at one, so runs exercise them.
         let stall = pick("stall").filter(|_| rng.gen_bool(0.05));
         let buy = choices.iter().position(|c| c.template["verb"] == "buy" && c.template["from"].is_string()).filter(|_| rng.gen_bool(0.2));

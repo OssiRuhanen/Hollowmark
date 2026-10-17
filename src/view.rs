@@ -17,7 +17,6 @@ fn need_word(v: f32) -> &'static str {
     }
 }
 
-/// Where can an item be obtained? Used for "missing X" hints.
 /// Enemy minions holding a place, in a few words: "; held by 3 skeletons of House of Vel, strength 12".
 fn enemy_hold(world: &World, c: &Character, place: &str) -> String {
     let held: Vec<String> = world
@@ -35,6 +34,7 @@ fn enemy_hold(world: &World, c: &Character, place: &str) -> String {
     if held.is_empty() { String::new() } else { format!("; held by {}", held.join(" and ")) }
 }
 
+/// Where can an item be obtained? Used for "missing X" hints.
 pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> Vec<String> {
     // Hester, 190 of 200 stone in her cart, was shown 9 quarries and 8 pit sites for
     // the last 10, a thousand characters (session 117): only the nearest few are named.
@@ -502,9 +502,8 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let wants = if site.needed.is_empty() { String::new() } else { format!("; still wants {}: whoever works on it puts in what they carry, or the stockpile's at home", content.bag_text(&site.needed)) };
         let _ = writeln!(s, "Under construction: {}{what} #{} ({:.0}/{:.0} work{wants}).", site.kind, site.id, site.work_done, site.work_needed);
     }
-    for (_, f) in world.factions.iter().filter(|(_, f)| f.home == c.place) {
-        let fid = fid_of(world, f);
-        let held = world.stock_held(&fid, content);
+    for (fid, f) in world.factions.iter().filter(|(_, f)| f.home == c.place) {
+        let held = world.stock_held(fid, content);
         // Ashford's store held 50 kinds (1,100 characters); one's needs, aims and best
         // skills pick what is named, and any other can still be taken by name.
         let aims = actions::aims(c);
@@ -515,7 +514,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         // Tobias and Liora asked it 35 times for stone and planks the quarter wanted and it never held.
         let lacks: BTreeSet<String> = p.sites.iter().filter(|x| x.faction.as_deref() == Some(fid.as_str())).flat_map(|x| x.needed.keys()).filter(|k| !f.stockpile.contains_key(*k)).map(|k| content.item_name(k)).collect();
         let lacks = if lacks.is_empty() { String::new() } else { format!(" It holds no {} for the work here: gather, make or buy them.", lacks.into_iter().collect::<Vec<_>>().join(", no ")) };
-        let _ = writeln!(s, "{} stockpile ({held}/{} items): {}{rest}; treasury {} coins.{lacks}", f.name, world.stock_capacity(&fid, content), content.bag_text(&shown), f.treasury);
+        let _ = writeln!(s, "{} stockpile ({held}/{} items): {}{rest}; treasury {} coins.{lacks}", f.name, world.stock_capacity(fid, content), content.bag_text(&shown), f.treasury);
     }
     let others = actions::present(world, &c.id);
     if others.is_empty() {
@@ -779,9 +778,9 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     if d.stay(world.tick).is_some() || d.next(world.tick) <= world.tick + 24 {
         s.push_str(&caravan_line(world, content, c));
     }
-    let left = 22u64.saturating_sub(hour_of(world.tick));
+    let left = crate::sim::SLEEP_HOUR.saturating_sub(hour_of(world.tick));
     if left <= 5 {
-        let _ = writeln!(s, "Night falls at 22:00, in {left}h; everyone sleeps and work stops.");
+        let _ = writeln!(s, "Night falls at {}:00, in {left}h; everyone sleeps and work stops.", crate::sim::SLEEP_HOUR);
     }
     let _ = writeln!(s, "\n== HERE ==\n{}", place_block(world, content, c));
     let social = social_block(world, content, c);
@@ -1049,8 +1048,4 @@ pub fn heir_prompt(world: &World, d: &Character) -> String {
 /// The first `n` characters of a long line, marked as cut.
 fn clip(text: &str, n: usize) -> String {
     if text.chars().count() <= n { text.to_string() } else { text.chars().take(n).collect::<String>() + "..." }
-}
-
-fn fid_of(world: &World, f: &Faction) -> String {
-    world.factions.iter().find(|(_, x)| x.name == f.name).map(|(k, _)| k.clone()).unwrap_or_default()
 }
