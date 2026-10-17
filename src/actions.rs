@@ -521,14 +521,22 @@ fn bag_parse_check(content: &Content, bag: &Bag) -> Result<(), String> {
 
 /// Why this character cannot lay the foundations of `bid` here, if anything
 /// but the materials stops them. Shared by options, validation and goal hints.
+/// What `species` raises in place of `bid` when only another kind may: a crypt for a house.
+pub fn own_kind<'a>(content: &'a Content, species: &String, bid: &str) -> Option<&'a str> {
+    let b = &content.buildings[bid];
+    if b.species.is_empty() || b.species.contains(species) {
+        return None;
+    }
+    content.buildings.iter()
+        .find(|(_, o)| o.species.contains(species) && ((b.housing > 0 && o.housing > 0) || (b.station.is_some() && o.station == b.station)))
+        .map(|(id, _)| id.as_str())
+}
+
 pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, bid: &str) -> Option<String> {
     let b = &content.buildings[bid];
     if !b.species.is_empty() && !b.species.contains(&c.species) {
         // Severine and Grist, both undead, traded planks for a human house four nights running (s131).
-        let own = content.buildings.values().find(|o| {
-            o.species.contains(&c.species) && ((b.housing > 0 && o.housing > 0) || (b.station.is_some() && o.station == b.station))
-        });
-        let instead = own.map(|o| format!("; your kind raises a {} instead", o.name)).unwrap_or_default();
+        let instead = own_kind(content, &c.species, bid).map(|o| format!("; your kind raises a {} instead", content.buildings[o].name)).unwrap_or_default();
         return Some(format!("only the {} raise a {}{instead}", b.species.join(", "), b.name));
     }
     let lvl = skill_level(c, "building");

@@ -168,7 +168,12 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
     for g in &c.mind.goals {
         for t in &g.targets {
             if let Some(b) = &t.build {
-                let Some(def) = content.buildings.get(b) else { continue };
+                if !content.buildings.contains_key(b) { continue }
+                // Grist planned Father's house four more nights, told only that his kind
+                // raises a crypt, and tore down five storehouses for its stone (s138):
+                // plan the crypt, with its costs and where to get them.
+                let b = &actions::own_kind(content, &c.species, b).map_or(b.clone(), str::to_string);
+                let def = &content.buildings[b];
                 let built: Vec<String> = world
                     .places
                     .values()
