@@ -1066,7 +1066,7 @@ fn ask_fight(world: &World, content: &Content, brain: &dyn Brain, a: &Ambush, fi
         let given = if people { "they decide: spare you, rob you, or kill you (they may refuse your surrender)".to_string() } else { format!("they take up to {} goods (not your gear) and let you go unhurt", crate::creatures::hold_carry(world, &crate::creatures::holders(world, &a.faction, &a.place))) };
         format!(
             "{head}Others here may still join either side. As it stands your side wins {}.\n- fight: {STANCE}\n- flee: about {:.0}% to get away to a neighbouring place (a heavy load slows you); cut off, you must fight.\n- yield: {given}.\n{}\nReply with only JSON: {{\"answer\": \"fight\"|\"flee\"|\"yield\", \"stance\": \"bold\"|\"steady\"|\"careful\", \"mercy\": \"spare\"|\"rob\"|\"kill\", \"say\": \"a few words: what you do and why\"}}",
-            combat::percent(1.0 - combat::chance(fighters)), crate::creatures::flee_chance(c) * 100.0, if people { MERCY } else { "" },
+            combat::percent(1.0 - combat::chance(fighters)), crate::creatures::flee_chance(c, content) * 100.0, if people { MERCY } else { "" },
         )
     } else {
         let fight = combat::Fight::new(fighters.to_vec());

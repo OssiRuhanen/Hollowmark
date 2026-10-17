@@ -694,6 +694,17 @@ pub fn own_kind<'a>(content: &'a Content, species: &String, bid: &str) -> Option
         .map(|(id, _)| id.as_str())
 }
 
+/// What bounds a people's minions: what each member may keep, or the buildings that
+/// house them, those `c`'s kind and people can raise named.
+fn why_no_room(world: &World, content: &Content, c: &Character) -> String {
+    if world.minion_capacity(&c.faction, content) == world.minion_limit(&c.faction) {
+        return format!("your people keep all they may, {MINIONS_PER_MEMBER} for each living one and 1 more for every 4 levels of a necromancer's skill");
+    }
+    let ours = |d: &crate::content::BuildingDef| (d.species.is_empty() || d.species.contains(&c.species)) && (d.factions.is_empty() || d.factions.contains(&c.faction));
+    let houses: Vec<String> = content.buildings.values().filter(|d| d.minion_capacity > 0 && ours(d)).map(|d| format!("a {} houses {} a level", d.name, d.minion_capacity)).collect();
+    houses.join(", ")
+}
+
 /// Why this character cannot lay the foundations of `bid` here, if anything
 /// but the materials stops them. Shared by options, validation and goal hints.
 pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, bid: &str) -> Option<String> {
@@ -800,7 +811,7 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
         return Some(format!("{rid} needs {} level {}", r.skill, r.min_skill));
     }
     if r.creature.is_some() && world.minion_room(&c.faction, content) == 0 {
-        return Some("no room for more minions; an ossuary houses 3 a level, an inn 1 a level".into());
+        return Some(format!("no room for more minions; {}", why_no_room(world, content, c)));
     }
     if !craft_fits(content, c, r, 1) {
         return Some(content.full(&c.inventory));
@@ -1792,7 +1803,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if r.creature.is_some() {
                 let room = world.minion_room(&c.faction, content);
                 if room < times {
-                    return Err(format!("only room for {room} more minions; an ossuary houses 3 a level, an inn 1 a level"));
+                    return Err(format!("only room for {room} more minions; {}", why_no_room(world, content, &c)));
                 }
             }
             if !consume(world, cid, &need) {

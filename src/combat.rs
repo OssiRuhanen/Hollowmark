@@ -79,7 +79,7 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         person: true,
         say: false,
         turned: false,
-        flee: crate::creatures::flee_chance(c),
+        flee: crate::creatures::flee_chance(c, content),
         mercy: if ["spare", "rob", "kill"].contains(&mercy) { mercy.into() } else { "rob".into() },
         venom: c.coated.as_ref().map_or(0, |k| k.hits),
         venom_power: 1.0 + 0.05 * actions::skill_level(c, "poisoning") as f32,
