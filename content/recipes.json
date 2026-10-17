@@ -81,6 +81,8 @@
   "knot_net":      {"inputs": {"rope": 3}, "outputs": {"net": 1}, "hours": 2, "skill": "weaving"},
   "tie_grapnel":   {"inputs": {"rope": 3, "hoops": 1}, "outputs": {"grapnel": 1}, "hours": 1, "skill": "weaving", "min_skill": 1},
   "rig_hoist":     {"inputs": {"rope": 4, "plank": 2, "hoops": 1}, "outputs": {"hoist": 1}, "hours": 3, "skill": "carpentry", "min_skill": 2},
+  "string_crossbow": {"inputs": {"plank": 2, "hoops": 2, "rope": 1, "glue": 1}, "outputs": {"crossbow": 1}, "hours": 3, "skill": "carpentry", "min_skill": 2},
+  "forge_bolts":   {"inputs": {"iron_ingot": 1, "plank": 1}, "outputs": {"bolts": 3}, "hours": 2, "skill": "smithing", "station": "forge"},
   "lay_feast": {"inputs": {"flour": 12, "honey": 6, "candle": 10, "water": 6}, "outputs": {}, "hours": 3, "skill": "cooking", "station": "inn", "feast": true},
   "rear_hound": {"inputs": {"raw_meat": 4, "bones": 2}, "outputs": {}, "creature": "hound", "hours": 3, "skill": "hunting", "station": "kennel", "min_skill": 1, "species": ["human"]},
   "hire_sellsword": {"inputs": {"coins": 80, "bread": 2}, "outputs": {}, "creature": "sellsword", "hours": 1, "skill": "combat", "station": "inn"}

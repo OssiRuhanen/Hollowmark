@@ -91,5 +91,7 @@
   "rope": {"name": "flax rope", "kind": "material", "value": 4},
   "net": {"name": "fishing net", "kind": "tool", "value": 14, "work": 2.5, "skills": ["fishing"], "wear": 0.05},
   "grapnel": {"name": "grappling line", "kind": "material", "value": 18, "scales": true},
-  "hoist": {"name": "rope hoist", "kind": "tool", "value": 22, "work": 2.2, "skills": ["building", "mining"], "wear": 0.03}
+  "hoist": {"name": "rope hoist", "kind": "tool", "value": 22, "work": 2.2, "skills": ["building", "mining"], "wear": 0.03},
+  "crossbow": {"name": "crossbow", "kind": "weapon", "value": 30, "power": 7, "wear": 0.03},
+  "bolts": {"name": "quiver of iron bolts", "kind": "ammo", "value": 6, "power": 3, "wear": 0.3, "with": ["crossbow"]}
 }
