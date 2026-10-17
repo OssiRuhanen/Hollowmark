@@ -520,7 +520,12 @@ fn bag_parse_check(content: &Content, bag: &Bag) -> Result<(), String> {
 pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, bid: &str) -> Option<String> {
     let b = &content.buildings[bid];
     if !b.species.is_empty() && !b.species.contains(&c.species) {
-        return Some(format!("only the {} raise a {}", b.species.join(", "), b.name));
+        // Severine and Grist, both undead, traded planks for a human house four nights running (s131).
+        let own = content.buildings.values().find(|o| {
+            o.species.contains(&c.species) && ((b.housing > 0 && o.housing > 0) || (b.station.is_some() && o.station == b.station))
+        });
+        let instead = own.map(|o| format!("; your kind raises a {} instead", o.name)).unwrap_or_default();
+        return Some(format!("only the {} raise a {}{instead}", b.species.join(", "), b.name));
     }
     let lvl = skill_level(c, "building");
     if lvl < b.min_skill {
