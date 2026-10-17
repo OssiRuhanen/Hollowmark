@@ -1289,9 +1289,16 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             }
             b
         };
-        let fight = |p: &str| match beasts(p) {
-            b if b.is_empty() => String::new(),
-            b => format!(" ({} to fight)", b.iter().map(|(k, n)| format!("{n} {k}")).collect::<Vec<_>>().join(", ")),
+        let kin: Vec<&String> = content.wild.values().filter(|d| d.species == c.species).map(|d| &d.name).collect();
+        let fight = |p: &str| {
+            let (theirs, foes): (Vec<_>, Vec<_>) = beasts(p).into_iter().map(|(k, n)| (kin.contains(&&k), format!("{n} {k}"))).partition(|x| x.0);
+            let list = |v: Vec<(bool, String)>| v.into_iter().map(|x| x.1).collect::<Vec<_>>().join(", ");
+            match (foes.is_empty(), theirs.is_empty()) {
+                (true, true) => String::new(),
+                (false, true) => format!(" ({} to fight)", list(foes)),
+                (true, false) => format!(" ({}: your kind, they leave you be)", list(theirs)),
+                (false, false) => format!(" ({} to fight; {}: your kind)", list(foes), list(theirs)),
+            }
         };
         let hunts: Vec<&String> = dests.iter().map(|(_, p)| p).filter(|p| !beasts(p).is_empty()).take(3).collect();
         // Hester at Ashford saw all 27 places to 12h away every hour. The nearest,

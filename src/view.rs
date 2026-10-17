@@ -536,7 +536,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "Creatures here: {}.", minions.join(", "));
     }
     // Sherlock stayed at the Barge and a drowned one felled him nine times in two days (w1, session 174).
-    let fierce: std::collections::BTreeSet<String> = world.creatures.iter().filter(|m| m.place == c.place && m.faction.is_none() && m.busy_until <= world.tick).filter_map(|m| content.wild.get(&m.kind)).filter(|d| d.aggressive).map(|d| crate::combat::a(&d.name)).collect();
+    let fierce: std::collections::BTreeSet<String> = world.creatures.iter().filter(|m| m.place == c.place && m.faction.is_none() && m.busy_until <= world.tick).filter_map(|m| content.wild.get(&m.kind)).filter(|d| d.aggressive && d.species != c.species).map(|d| crate::combat::a(&d.name)).collect();
     if !fierce.is_empty() {
         let names: Vec<String> = fierce.into_iter().collect();
         let _ = writeln!(s, "DANGER: {} here falls on someone about twice a day, however wounded; hunt it with others, or go.", names.join(" and "));

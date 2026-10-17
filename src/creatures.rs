@@ -512,12 +512,15 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 if hunt(world, content, id, &mut rng, log) {
                     continue;
                 }
-                if let Some(fid) = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone()).filter(|_| def.aggressive) {
+                // Wights and the drowned let Vel's dead walk the barrows unharmed: the graves are theirs to rob.
+                let kin = |c: &Character| !def.species.is_empty() && c.species == def.species;
+                let home = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone());
+                if let Some(fid) = home.filter(|f| def.aggressive && !world.characters.values().filter(|c| c.alive && &c.faction == f).all(kin)) {
                     beasts_attack(world, content, &fid, &place, log);
                 } else if rng.gen_bool(if def.roams { ROAM } else { WANDER }) {
                     wander(world, content, id, &mut rng);
                 } else if def.aggressive && rng.gen_bool(AMBUSH) {
-                    let near: Vec<String> = world.characters.values().filter(|c| c.alive && c.place == place && !actions::travelling(c)).map(|c| c.id.clone()).collect();
+                    let near: Vec<String> = world.characters.values().filter(|c| c.alive && c.place == place && !actions::travelling(c) && !kin(c)).map(|c| c.id.clone()).collect();
                     if let Some(v) = near.choose(&mut rng) {
                         fight_wild(world, content, id, v, true, log);
                     }

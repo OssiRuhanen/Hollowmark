@@ -429,6 +429,9 @@ pub struct WildDef {
     /// beating them takes it back, to keep until someone kills it.
     #[serde(default)]
     pub seeks: Option<String>,
+    /// One of the dead (or another kind): it does not fall on people of its kind.
+    #[serde(default)]
+    pub species: String,
     /// Place kinds it lives in.
     pub haunts: Vec<String>,
     /// What the one who kills it takes (coins too).
