@@ -121,5 +121,7 @@
   "skeleton_keys": {"name": "skeleton keys", "kind": "material", "value": 40, "picks": 8},
   "smoke_pot": {"name": "smoke pot", "kind": "tool", "value": 8, "work": 4.0, "skills": ["stealth"], "wear": 0.6},
   "knockout_draught": {"name": "knockout draught", "kind": "poison", "value": 20, "sleep": 10},
-  "forged_writ": {"name": "forged writ", "kind": "material", "value": 30}
+  "forged_writ": {"name": "forged writ", "kind": "material", "value": 30},
+  "fever_ward": {"name": "fever ward", "kind": "material", "value": 18, "wards_fever": true},
+  "fever_draught": {"name": "marsh-fever draught", "kind": "poison", "value": 25, "fever": true}
 }

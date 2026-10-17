@@ -110,5 +110,7 @@
   "cut_skeleton_keys": {"inputs": {"iron_ingot": 2, "candle": 2}, "outputs": {"skeleton_keys": 1}, "hours": 3, "skill": "smithing", "station": "den", "min_skill": 3, "factions": ["brotherhood_of_thieves"]},
   "mix_smoke_pots": {"inputs": {"charcoal": 2, "beeswax": 1}, "outputs": {"smoke_pot": 2}, "hours": 1, "skill": "herbalism", "station": "den", "factions": ["brotherhood_of_thieves"]},
   "brew_knockout": {"inputs": {"draught": 2, "mirewort": 1}, "outputs": {"knockout_draught": 1}, "hours": 2, "skill": "herbalism", "station": "den", "min_skill": 3, "factions": ["brotherhood_of_thieves"]},
-  "forge_writ": {"inputs": {"linen": 1, "dye": 1, "candle": 1}, "outputs": {"forged_writ": 1}, "hours": 2, "skill": "forgery", "station": "den", "factions": ["brotherhood_of_thieves"]}
+  "forge_writ": {"inputs": {"linen": 1, "dye": 1, "candle": 1}, "outputs": {"forged_writ": 1}, "hours": 2, "skill": "forgery", "station": "den", "factions": ["brotherhood_of_thieves"]},
+  "distil_fever_ward": {"inputs": {"spirit": 1, "mirewort": 1, "honey": 1}, "outputs": {"fever_ward": 3}, "hours": 2, "skill": "herbalism", "station": "lab", "min_skill": 2, "factions": ["brotherhood_of_thieves"]},
+  "brew_marsh_fever": {"inputs": {"mirewort": 2, "bones": 2, "water": 1}, "outputs": {"fever_draught": 1}, "hours": 2, "skill": "herbalism", "station": "lab", "min_skill": 3, "factions": ["brotherhood_of_thieves"]}
 }

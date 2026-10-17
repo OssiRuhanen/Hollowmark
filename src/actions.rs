@@ -400,6 +400,20 @@ fn remedy(c: &Character, content: &Content) -> Option<String> {
     c.inventory.keys().filter(|k| content.items.get(*k).is_some_and(|d| d.heal > 0)).min_by_key(|k| content.items[*k].heal).cloned()
 }
 
+/// A fever takes someone unless they carry a ward, which it uses up.
+pub fn fall_ill(world: &mut World, content: &Content, id: &str, log: &mut Log) -> bool {
+    let tick = world.tick;
+    let c = world.characters.get_mut(id).unwrap();
+    if let Some(w) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.wards_fever)).cloned() {
+        bag_take(&mut c.inventory, &w, 1);
+        let text = format!("A fever comes for {}, but their {} holds it off.", c.name, content.item_name(&w));
+        log.push(tick, "fever", Some(&c.place.clone()), &[id], text);
+        return false;
+    }
+    c.fever = Some(tick + content.fever.hours);
+    true
+}
+
 /// Levels one person can hold in all: seven skills at 100.
 pub const SKILL_CAP: u32 = 700;
 
@@ -1171,6 +1185,13 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         let d = &content.items[k];
         out.push(Choice {
             label: format!("drug someone here with {} (they sleep {}h, seeing nothing; then steal from them or their stockpile with fewer eyes awake)", d.name, d.sleep),
+            template: json!({"verb":"poison","target":"","item":k}),
+            args: "target (character id), item",
+        });
+    }
+    if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.fever)).filter(|_| !others.is_empty()) {
+        out.push(Choice {
+            label: format!("sicken someone here with {} (fever for {}h, -{} health an hour until someone tends it; spreads to those sleeping beside them; a fever ward keeps it off)", content.item_name(k), content.fever.hours, content.fever.harm),
             template: json!({"verb":"poison","target":"","item":k}),
             args: "target (character id), item",
         });
@@ -2984,7 +3005,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
 /// A sleeping draught puts them to sleep instead.
 fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, item: &str, log: &mut Log) -> Result<(), String> {
     let c = &world.characters[cid];
-    let doses: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.sleep > 0)).map(|(k, _)| k).collect();
+    let doses: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.sleep > 0 || d.fever)).map(|(k, _)| k).collect();
     let dose = doses.iter().find(|k| k.as_str() == item).or(doses.first()).map(|k| k.to_string()).ok_or("you carry no poison or draught")?;
     if !is_present(world, cid, target) {
         return Err(format!("'{target}' is not here"));
@@ -3011,6 +3032,14 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
         world.characters.get_mut(target).unwrap().asleep = true;
         log.push(tick, "poison", Some(&here), &[target], format!("{victim} grows drowsy after eating and falls fast asleep."));
         log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen; they will sleep {sleep}h."));
+        return Ok(());
+    }
+    if content.items[&dose].fever {
+        log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen."));
+        let t = &world.characters[target];
+        if world.has_needs(t) && t.fever.is_none() && fall_ill(world, content, target, log) {
+            log.push(tick, "fever", Some(&here), &[target], format!("{victim} turns hot and shivering after eating: a fever takes hold."));
+        }
         return Ok(());
     }
     log.push(tick, "poison", None, &[target], format!("{victim} turns pale and sick after eating."));
@@ -3741,6 +3770,27 @@ mod tests {
         w.tick += 6;
         complete(&mut w, &c, &v, &mut log);
         assert!(!w.characters[&v].asleep);
+    }
+
+    // Rule: a marsh-fever draught gives a fever, unless the eater carries a fever ward, which it uses up.
+    #[test]
+    fn fever_draught_and_ward() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        for o in w.characters.values_mut() {
+            o.asleep = true;
+        }
+        let place = w.characters["edda"].place.clone();
+        let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        let victim = w.characters.get_mut(&v).unwrap();
+        (victim.place, victim.fever, victim.inventory) = (place, None, Bag::from([("fever_ward".to_string(), 1)]));
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.asleep, edda.inventory) = (false, Bag::from([("fever_draught".to_string(), 2)]));
+        let dose = || Action::Poison { target: v.clone(), item: "fever_draught".into() };
+        begin(&mut w, &c, "edda", dose(), "", &mut log).unwrap();
+        assert_eq!((w.characters[&v].fever, w.characters[&v].inventory.get("fever_ward")), (None, None));
+        begin(&mut w, &c, "edda", dose(), "", &mut log).unwrap();
+        assert!(w.characters[&v].fever.is_some());
     }
 
     // Rule: tending spends a healing item and a sure hand breaks the fever.

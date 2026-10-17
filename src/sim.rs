@@ -349,6 +349,7 @@ impl<'a> Sim<'a> {
     /// person sleeping at the same place.
     fn catch_fever(&mut self) {
         let (tick, f) = (self.world.tick, &self.content.fever);
+        let content = self.content;
         let living: Vec<&Character> = self.world.characters.values().filter(|c| c.alive && self.world.has_needs(c)).collect();
         let ill: Vec<(String, String)> = living
             .iter()
@@ -360,8 +361,10 @@ impl<'a> Sim<'a> {
             .map(|c| (c.id.clone(), c.place.clone()))
             .collect();
         for (id, place) in ill {
+            if !actions::fall_ill(&mut self.world, content, &id, &mut self.log) {
+                continue;
+            }
             let text = format!("{} wakes in the night burning with fever at {}.", self.world.char_name(&id), self.world.place_name(&place));
-            self.world.characters.get_mut(&id).unwrap().fever = Some(tick + f.hours);
             self.log.push(tick, "fever", Some(&place), &[&id], text);
         }
     }

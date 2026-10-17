@@ -66,6 +66,12 @@ pub struct ItemDef {
     /// they see nothing and a thief need fear only those awake.
     #[serde(default)]
     pub sleep: u64,
+    /// Slipped into someone's food (poison verb), it gives them a fever.
+    #[serde(default)]
+    pub fever: bool,
+    /// Carried, it keeps off one fever, caught or slipped, and is used up.
+    #[serde(default)]
+    pub wards_fever: bool,
     /// Gear that counts only while one of these is carried too (arrows need a bow).
     #[serde(default)]
     pub with: Vec<String>,
@@ -573,6 +579,10 @@ impl Content {
             " (a raid with it counts the walls once, not x3)".into()
         } else if i.picks > 0 {
             format!(" (steal x{} from a stockpile; lost if caught)", i.picks)
+        } else if i.wards_fever {
+            " (carried, keeps off one fever, caught or slipped in food)".into()
+        } else if i.fever {
+            " (slipped into food, gives a fever)".into()
         } else if i.locks {
             " (deposit in your people's stockpile: only a thief with lockpicks can rob it, and each picking breaks one)".into()
         } else {
