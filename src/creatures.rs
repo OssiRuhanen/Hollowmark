@@ -443,11 +443,14 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 if let Some(home) = &home {
                     if &m.place != home {
                         travel(world, &mut m, home);
-                    } else if !fought.contains(home) && rng.gen_bool(HOLD_AMBUSH) {
+                    } else if !fought.contains(home) {
+                        // One roll an hour for the place, not one per minion.
                         fought.push(home.clone());
-                        world.creatures[idx] = m.clone();
-                        hold_fight(world, content, m.faction.as_deref().unwrap_or(""), home, log);
-                        continue;
+                        if rng.gen_bool(HOLD_AMBUSH) {
+                            world.creatures[idx] = m.clone();
+                            hold_fight(world, content, m.faction.as_deref().unwrap_or(""), home, log);
+                            continue;
+                        }
                     }
                 }
             }
@@ -474,9 +477,12 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                     travel(world, &mut m, &place);
                 } else {
                     world.creatures[idx] = m.clone();
-                    if !fought.contains(&place) && rng.gen_bool(HOLD_AMBUSH) {
+                    // One roll an hour for the place, not one per minion.
+                    if !fought.contains(&place) {
                         fought.push(place.clone());
-                        hold_fight(world, content, m.faction.as_deref().unwrap_or(""), &place, log);
+                        if rng.gen_bool(HOLD_AMBUSH) {
+                            hold_fight(world, content, m.faction.as_deref().unwrap_or(""), &place, log);
+                        }
                     }
                     continue;
                 }
