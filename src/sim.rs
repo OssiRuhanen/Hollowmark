@@ -791,7 +791,13 @@ const TALK_SYSTEM: &str = "You speak as one inhabitant of a living fantasy world
 fn answer(world: &World, content: &Content, brain: &dyn Brain, o: &Offer, said: Option<&String>) -> (bool, String, Option<(Bag, Bag)>) {
     let c = &world.characters[&o.to];
     let from = world.char_name(&o.from);
-    let (get, give) = (actions::bag_text_coins(content, &o.give), actions::bag_text_coins(content, &o.want));
+    // In session 129 Mira refused 30, then 60 coins for one 8c iron ingot ("not at
+    // that price") and the valley made no trade; each side now shows its worth.
+    let worth = |b: &Bag| b.iter().map(|(k, n)| n * if k == COINS { 1 } else { content.items.get(k).map_or(0, |d| d.value) }).sum::<u32>();
+    let (get, give) = (
+        format!("{} (worth about {}c)", actions::bag_text_coins(content, &o.give), worth(&o.give)),
+        format!("{} (worth about {}c)", actions::bag_text_coins(content, &o.want), worth(&o.want)),
+    );
     let mut s = who_prompt(world, content, c, &o.from);
     s += &match said {
         Some(line) => format!("You offered {from} a trade. They turned it down and said: \"{line}\"\nThey ask instead: you get {get}, you give {give}.\nTake it or leave it. Reply with only JSON: {{\"answer\": \"yes\"|\"no\", \"say\": \"a few words to them\"}}"),
