@@ -433,7 +433,9 @@ impl Content {
         } else if i.picks > 0 {
             format!(" (steal x{} from a stockpile; lost if caught)", i.picks)
         } else {
-            String::new()
+            // A material few recipes take says which, so its maker knows why to make it.
+            let uses: Vec<&str> = self.recipes.iter().filter(|(_, r)| r.inputs.contains_key(id)).map(|(k, _)| k.as_str()).collect();
+            if i.kind == "material" && (1..=3).contains(&uses.len()) { format!(" (for {})", uses.join(", ")) } else { String::new() }
         }
     }
 
