@@ -122,6 +122,13 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             }
         }
     }
+    // 15 prompts needed star iron while 8 lay in the Saltmere wreck all session and
+    // Hester fished beside it: no need ever named the ground (session 128).
+    for (pid, p) in &world.places {
+        let (Some(n), Some((dist, _))) = (p.ground.get(item).filter(|n| **n > 0), world.route(&c.place, pid)) else { continue };
+        let at = if dist == 0 { "here".to_string() } else { format!("{dist}h away") };
+        out.push(format!("pick up from the ground at {} ({at}, {n} lying for whoever comes first)", p.name));
+    }
     for (_, st) in world.stalls.iter().filter(|(o, _)| **o != c.id) {
         let (Some(n), Some((dist, _))) = (st.goods.get(item), world.route(&c.place, &st.place)) else { continue };
         let at = if dist == 0 { "here".to_string() } else { format!("{dist}h away") };
