@@ -127,6 +127,26 @@ impl Site {
                 Err(e) => format!("rejected {} (code {code}): {e}", g["name"].as_str().unwrap_or("?")),
             });
         }
+        // A character added to a group already here joins its faction at home. A mirror
+        // without additions yet (an older worker) is no reason to stop taking groups in.
+        let adds: Vec<Value> = self.req("GET", "/admin/additions").call().ok().and_then(|r| r.into_json().ok()).unwrap_or_default();
+        for a in adds {
+            let key = format!("add:{}", a["id"]);
+            if world.verdicts.contains_key(&key) {
+                continue;
+            }
+            let faction = a["owner"].as_str().and_then(|o| world.characters.get(o)).map(|c| c.faction.clone());
+            let result = match faction {
+                Some(f) => admit(world, &json!({"join": f, "characters": [a["character"]]}), log),
+                None => Err(anyhow::anyhow!("the group's people are gone from the valley")),
+            };
+            world.verdicts.insert(key, verdict(&result));
+            let name = a["character"]["name"].as_str().unwrap_or("?");
+            out.push(match result {
+                Ok(ids) => format!("{name} joined their group ({}; code {})", ids.join(", "), a["code"].as_str().unwrap_or("?")),
+                Err(e) => format!("rejected {name} (code {}): {e}", a["code"].as_str().unwrap_or("?")),
+            });
+        }
         Ok(out)
     }
 
@@ -134,7 +154,11 @@ impl Site {
     /// save again after: a verdict leaves the world only once it is delivered.
     pub fn send_verdicts(&self, world: &mut World) {
         for (code, v) in world.verdicts.clone() {
-            match self.req("POST", &format!("/admin/groups/{code}")).send_json(v) {
+            let path = match code.strip_prefix("add:") {
+                Some(id) => format!("/admin/additions/{id}"),
+                None => format!("/admin/groups/{code}"),
+            };
+            match self.req("POST", &path).send_json(v) {
                 Ok(_) => {
                     world.verdicts.remove(&code);
                 }

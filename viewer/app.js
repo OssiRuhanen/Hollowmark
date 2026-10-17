@@ -700,9 +700,41 @@ async function openCode(code) {
   const ids = v.status === "accepted" ? v.ids || [] : [];
   $("#mine").hidden = !ids.length;
   $("#join-form").hidden = !["none", "pending", "rejected"].includes(v.status);
+  drawAdd(v, ids);
   $("#whisper-form select[name=to]").innerHTML = ids.map((id) => `<option value="${esc(id)}">${esc(state?.characters[id]?.name || id)}</option>`).join("");
   drawMine(ids);
 }
+
+// A code keeps up to three living characters; a dead one frees its place.
+const MAX_CHARS = 3;
+function drawAdd(v, ids) {
+  const living = ids.filter((id) => state?.characters[id]?.alive).length;
+  const waiting = (v.additions || []).filter((a) => a.status === "pending");
+  const room = MAX_CHARS - living - waiting.length;
+  const told = (v.additions || []).map((a) => `${esc(a.name)}: ${a.status === "pending" ? "arrives at the start of the next session" : a.status === "accepted" ? "in the valley" : `not taken in (${esc(a.reason)})`}`);
+  $("#add-form").hidden = v.status !== "accepted";
+  $("#add-room").innerHTML = `${living} of your ${MAX_CHARS} places are taken by the living${waiting.length ? `, ${waiting.length} waiting to arrive` : ""}.${told.length ? "<br>" + told.join("<br>") : ""}`;
+  $("#add-char").innerHTML = room > 0 ? charBlock(0).replace("Character 1", "New character") : "";
+  $("#add-form button[type=submit]").hidden = room <= 0;
+}
+
+$("#add-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  const val = (n) => f.querySelector(`[name=${n}]`).value;
+  const file = f.querySelector("[name=c-photo]").files[0];
+  const photo = file && (await shrink(file).catch(() => null));
+  const character = { name: val("c-name"), species: val("c-species"), persona: val("c-persona"), seed_goal: val("c-goal"), secret: val("c-secret"), portrait: photo || (f.querySelector("[name=c-paint]").checked ? "auto" : undefined) };
+  $("#add-result").textContent = "Sending...";
+  try {
+    const r = await fetch(`${BASE}api/characters`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, character }) });
+    const v = await r.json();
+    $("#add-result").textContent = r.ok ? "Received. They arrive at your people's home at the start of the next session." : `Not sent: ${v.error}`;
+    if (r.ok) openCode(myCode);
+  } catch {
+    $("#add-result").textContent = "Could not reach the mailbox.";
+  }
+});
 
 function drawMine(ids) {
   $("#mine-chars").innerHTML = ids.map((id) => {

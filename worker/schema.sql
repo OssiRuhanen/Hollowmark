@@ -14,3 +14,8 @@ CREATE TABLE IF NOT EXISTS messages (
 -- Character portraits as base64 images, by character id; "pending:<code>:<i>"
 -- holds one sent with a group until it is taken in (mime "auto": paint it then).
 CREATE TABLE IF NOT EXISTS portraits (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL);
+-- A character a player adds to their group already in the world, taken in between sessions.
+CREATE TABLE IF NOT EXISTS additions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL,
+  reason TEXT, cid TEXT, submitted INTEGER NOT NULL, updated INTEGER NOT NULL
+);

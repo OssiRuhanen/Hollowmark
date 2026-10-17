@@ -13,6 +13,7 @@ const CORS = {
   "Access-Control-Allow-Headers": "Content-Type",
 };
 const LIMITS = { groupName: 60, name: 60, persona: 500, goal: 300 };
+const MAX_CHARS = 3;
 const EVENT_PAGE = 4000;
 const PORTRAIT_BYTES = 400000;
 // Seconds before a character can be painted again.
@@ -48,9 +49,10 @@ async function events(env, since) {
   return `{"from":${from},"total":${from + results.length},"events":[${results.map((r) => r.line).join(",")}]}`;
 }
 
+const str = (v, max) => typeof v === "string" && v.trim().length > 0 && v.length <= max;
+
 // Shape check only; the engine decides whether the group may join the world.
 function checkGroup(g) {
-  const str = (v, max) => typeof v === "string" && v.trim().length > 0 && v.length <= max;
   if (!g || typeof g !== "object") return "no group";
   if (!str(g.name, LIMITS.groupName)) return "group name is missing or too long";
   if (g.join !== undefined) {
@@ -61,16 +63,53 @@ function checkGroup(g) {
     if (!["council", "despot"].includes(g.governance)) return "governance is council or despot";
     if (!Array.isArray(g.hostile) || g.hostile.length > 8 || !g.hostile.every((h) => str(h, 40))) return "bad hostile list";
   }
-  if (!Array.isArray(g.characters) || g.characters.length < 1 || g.characters.length > 3) return "a group has 1-3 characters";
+  if (!Array.isArray(g.characters) || g.characters.length < 1 || g.characters.length > MAX_CHARS) return `a group has 1-${MAX_CHARS} characters`;
   for (const c of g.characters) {
-    if (!str(c.name, LIMITS.name)) return "a character name is missing or too long";
-    if (!str(c.persona, LIMITS.persona)) return `${c.name}: persona is missing or over ${LIMITS.persona} characters`;
-    if (!str(c.seed_goal, LIMITS.goal)) return `${c.name}: goal is missing or over ${LIMITS.goal} characters`;
-    if (c.secret !== undefined && (typeof c.secret !== "string" || c.secret.length > LIMITS.goal)) return `${c.name}: secret is over ${LIMITS.goal} characters`;
-    if (!["human", "undead"].includes(c.species)) return `${c.name}: species is human or undead`;
-    if (c.portrait !== undefined && c.portrait !== "auto" && !image(c.portrait)) return `${c.name}: a portrait is a JPEG, PNG or WebP under ${PORTRAIT_BYTES / 1000} kB`;
+    const err = checkChar(c);
+    if (err) return err;
   }
   return null;
+}
+
+function checkChar(c) {
+  if (!c || typeof c !== "object") return "no character";
+  if (!str(c.name, LIMITS.name)) return "a character name is missing or too long";
+  if (!str(c.persona, LIMITS.persona)) return `${c.name}: persona is missing or over ${LIMITS.persona} characters`;
+  if (!str(c.seed_goal, LIMITS.goal)) return `${c.name}: goal is missing or over ${LIMITS.goal} characters`;
+  if (c.secret !== undefined && (typeof c.secret !== "string" || c.secret.length > LIMITS.goal)) return `${c.name}: secret is over ${LIMITS.goal} characters`;
+  if (!["human", "undead"].includes(c.species)) return `${c.name}: species is human or undead`;
+  if (c.portrait !== undefined && c.portrait !== "auto" && !image(c.portrait)) return `${c.name}: a portrait is a JPEG, PNG or WebP under ${PORTRAIT_BYTES / 1000} kB`;
+  return null;
+}
+
+const cleanChar = (c) => ({ name: c.name.trim(), persona: c.persona.trim(), seed_goal: c.seed_goal.trim(), secret: (c.secret || "").trim(), species: c.species });
+const portraitOf = (c) => (c.portrait === "auto" ? { mime: "auto", data: "" } : c.portrait && image(c.portrait));
+
+// A player adds a character to their group in the world, while it keeps fewer
+// than three living; a dead one frees its place (players' dead have no heirs).
+async function addCharacter(env, req) {
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "send JSON" }, 400);
+  }
+  const code = String(body.code || "").trim().toLowerCase();
+  const g = await env.DB.prepare("SELECT ids FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first();
+  if (!g) return json({ error: "this code has no group in the world" }, 403);
+  const err = checkChar(body.character);
+  if (err) return json({ error: err }, 400);
+  const state = JSON.parse((await blob(env, "state")) ?? "null");
+  const living = JSON.parse(g.ids || "[]").filter((id) => state?.characters?.[id]?.alive).length;
+  const waiting = (await env.DB.prepare("SELECT COUNT(*) AS n FROM additions WHERE code = ? AND status = 'pending'").bind(code).first()).n;
+  if (living + waiting >= MAX_CHARS) return json({ error: `a code keeps at most ${MAX_CHARS} living characters` }, 409);
+  const t = now();
+  const r = await env.DB.prepare("INSERT INTO additions (code, body, status, submitted, updated) VALUES (?, ?, 'pending', ?, ?)")
+    .bind(code, JSON.stringify(cleanChar(body.character)), t, t)
+    .run();
+  const img = portraitOf(body.character);
+  if (img) await putPortrait(env, `pending:add:${r.meta.last_row_id}`, img).run();
+  return json({ status: "pending" });
 }
 
 async function submit(env, req) {
@@ -91,7 +130,7 @@ async function submit(env, req) {
     name: g.name.trim(),
     ...(g.join !== undefined ? { join: g.join } : { home: g.home, governance: g.governance, hostile: g.hostile }),
     ...(g.join === undefined && g.home === "new" ? { region: g.region.trim() } : {}),
-    characters: g.characters.map((c) => ({ name: c.name.trim(), persona: c.persona.trim(), seed_goal: c.seed_goal.trim(), secret: (c.secret || "").trim(), species: c.species })),
+    characters: g.characters.map(cleanChar),
   };
   const t = now();
   await env.DB.prepare(
@@ -104,7 +143,7 @@ async function submit(env, req) {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM portraits WHERE id LIKE ?").bind(`pending:${code}:%`),
     ...g.characters.flatMap((c, i) => {
-      const img = c.portrait === "auto" ? { mime: "auto", data: "" } : c.portrait && image(c.portrait);
+      const img = portraitOf(c);
       return img ? [putPortrait(env, `pending:${code}:${i}`, img)] : [];
     }),
   ]);
@@ -140,17 +179,18 @@ async function paint(env, c) {
 async function settlePortraits(env, code, ids) {
   const g = await env.DB.prepare("SELECT body FROM groups WHERE code = ?").bind(code).first();
   const chars = g ? JSON.parse(g.body).characters : [];
-  for (const [i, id] of ids.entries()) {
-    const key = `pending:${code}:${i}`;
-    const p = await env.DB.prepare("SELECT mime, data FROM portraits WHERE id = ?").bind(key).first();
-    if (!p) continue;
-    try {
-      await putPortrait(env, id, p.mime === "auto" ? await paint(env, chars[i]) : p).run();
-    } catch (e) {
-      console.error(`portrait for ${id}: ${e}`);
-    }
-    await env.DB.prepare("DELETE FROM portraits WHERE id = ?").bind(key).run();
+  for (const [i, id] of ids.entries()) await settlePortrait(env, `pending:${code}:${i}`, id, chars[i]);
+}
+
+async function settlePortrait(env, key, id, c) {
+  const p = await env.DB.prepare("SELECT mime, data FROM portraits WHERE id = ?").bind(key).first();
+  if (!p) return;
+  try {
+    await putPortrait(env, id, p.mime === "auto" ? await paint(env, c) : p).run();
+  } catch (e) {
+    console.error(`portrait for ${id}: ${e}`);
   }
+  await env.DB.prepare("DELETE FROM portraits WHERE id = ?").bind(key).run();
 }
 
 // A player gives one of their own characters a new portrait: their upload, or a painting.
@@ -257,6 +297,26 @@ async function admin(env, req, path, ctx) {
     if (status === "accepted" && ids) ctx.waitUntil(settlePortraits(env, code, ids));
     return json({ ok: true });
   }
+  // Characters added to groups in the world; "owner" is one of the group's, whose faction they join.
+  if (m === "GET" && path === "/admin/additions") {
+    const { results } = await env.DB.prepare("SELECT a.id, a.code, a.body, g.ids FROM additions a JOIN groups g ON g.code = a.code WHERE a.status = 'pending' ORDER BY a.id").all();
+    return json(results.map((r) => ({ id: r.id, code: r.code, character: JSON.parse(r.body), owner: JSON.parse(r.ids || "[]")[0] ?? null })));
+  }
+  if (m === "POST" && path.startsWith("/admin/additions/")) {
+    const id = parseInt(path.slice("/admin/additions/".length), 10);
+    const { status, reason, ids } = await req.json();
+    const a = await env.DB.prepare("SELECT code, body FROM additions WHERE id = ?").bind(id).first();
+    if (!a) return json({ error: "no such addition" }, 404);
+    const cid = ids?.[0] ?? null;
+    await env.DB.prepare("UPDATE additions SET status = ?, reason = ?, cid = ?, updated = ? WHERE id = ?").bind(status, reason ?? null, cid, now(), id).run();
+    if (status === "accepted" && cid) {
+      const g = await env.DB.prepare("SELECT ids FROM groups WHERE code = ?").bind(a.code).first();
+      const all = [...JSON.parse(g?.ids || "[]"), cid];
+      await env.DB.prepare("UPDATE groups SET ids = ?, updated = ? WHERE code = ?").bind(JSON.stringify(all), now(), a.code).run();
+      ctx.waitUntil(settlePortrait(env, `pending:add:${id}`, cid, JSON.parse(a.body)));
+    }
+    return json({ ok: true });
+  }
   // Whispers and proposals after the last one the engine took in; it keeps
   // that id with the world, so nothing is lost or taken twice. Older ones
   // were marked taken by /take, which engines before this used.
@@ -304,6 +364,7 @@ export default {
       if (req.method === "POST" && path === "/api/groups") return await submit(env, req);
       if (req.method === "POST" && path === "/api/messages") return await message(env, req);
       if (req.method === "POST" && path === "/api/portraits") return await portrait(env, req);
+      if (req.method === "POST" && path === "/api/characters") return await addCharacter(env, req);
       // Which characters have a portrait, and since when (the viewer's cache key).
       if (req.method === "GET" && path === "/api/portraits") {
         const { results } = await env.DB.prepare("SELECT id, updated FROM portraits WHERE id NOT LIKE 'pending:%'").all();
@@ -314,7 +375,9 @@ export default {
         const code = decodeURIComponent(path.slice("/api/groups/".length)).trim().toLowerCase();
         const r = await env.DB.prepare("SELECT body, status, reason, ids FROM groups WHERE code = ?").bind(code).first();
         if (!r) return json({ status: "none" });
-        return json({ status: r.status, reason: r.reason, ids: r.ids ? JSON.parse(r.ids) : [], group: JSON.parse(r.body) });
+        const { results: adds } = await env.DB.prepare("SELECT body, status, reason FROM additions WHERE code = ? ORDER BY id DESC LIMIT 6").bind(code).all();
+        const additions = adds.map((a) => ({ name: JSON.parse(a.body).name, status: a.status, reason: a.reason }));
+        return json({ status: r.status, reason: r.reason, ids: r.ids ? JSON.parse(r.ids) : [], group: JSON.parse(r.body), additions });
       }
       return json({ error: "not found" }, 404);
     } catch (e) {
