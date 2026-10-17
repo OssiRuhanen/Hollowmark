@@ -902,7 +902,11 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
             continue;
         }
         let outp = r.creature.as_ref().map(|k| format!("a {k}")).or(r.feast.then(|| "a feast that fills all here and wins their trust".into())).or(r.rite.as_ref().map(|x| x.text())).unwrap_or_else(|| content.bag_text(&r.outputs) + &r.outputs.keys().map(|k| content.item_use(k)).collect::<String>());
-        let master = if r.min_skill >= 10 { format!(" ; master work, {} {}", r.skill, r.min_skill) } else { String::new() };
+        let master = match r.min_skill {
+            0 => String::new(),
+            m if m >= 30 => format!(" ; master work, {} {m}", r.skill),
+            m => format!(" ; needs {} {m}", r.skill),
+        };
         let _ = writeln!(s, "- {rid}: {} -> {} ; {}{master}", content.bag_text(&r.inputs), outp, r.station.as_deref().unwrap_or("anywhere"));
     }
     let other: Vec<String> = other.iter().map(|(k, v)| format!("{k}: {}", v.join(", "))).collect();

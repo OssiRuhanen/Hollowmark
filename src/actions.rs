@@ -1190,7 +1190,12 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         }
         Action::Poison { target, item } => Action::Poison { target: find_char(world, &target), item: find_item(content, &item) },
         Action::Tend { who } => Action::Tend { who: find_char(world, &who) },
-        Action::Order { item, count, pay, maker } => Action::Order { item: find_item(content, &item), count, pay, maker: if maker.trim().is_empty() { String::new() } else { find_char(world, &maker) } },
+        Action::Order { item, count, pay, maker } => {
+            // A recipe's name means what it makes: Severine ordered "lace_lamellar" (session 176).
+            let id = find_item(content, &item);
+            let id = if content.items.contains_key(&id) { id } else { content.recipes.get(&norm(&item)).and_then(|r| r.outputs.keys().next().cloned()).unwrap_or(id) };
+            Action::Order { item: id, count, pay, maker: if maker.trim().is_empty() { String::new() } else { find_char(world, &maker) } }
+        }
         Action::Recall { who } => Action::Recall { who: find_char(world, &who) },
         Action::Defect { to } => Action::Defect { to: find_faction(world, &to) },
         Action::Command { order, place, item, count, kind } => {
@@ -1545,7 +1550,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if !content.items.contains_key(&item) {
                 return Err(format!("'{item}' is not a known item"));
             }
-            if count == 0 || count > 50 || pay == 0 {
+            // An order runs to 50 at most: 439 planks for 2,499 coins is 50 for its share of the pay
+            // (orders for 121 to 545 failed whole, session 176).
+            let (count, pay) = if count > 50 { (50, (pay * 50 / count).max(1)) } else { (count, pay) };
+            if count == 0 || pay == 0 {
                 return Err("an order names 1-50 of an item and a pay of at least 1 coin".into());
             }
             if pay > c.coins {
@@ -3769,7 +3777,7 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         out.push(Choice {
             label: "order goods you cannot make or would rather not: from a maker by id (anywhere in the valley), or with no maker on the board here for anyone; the pay leaves your purse now and goes to whoever delivers".into(),
             template: json!({"verb":"order","item":"","count":1,"pay":0,"maker":""}),
-            args: "item, count, pay (coins), maker (character id, optional)",
+            args: "item, count (1-50), pay (coins), maker (character id, optional)",
         });
     }
     for o in world.orders.iter().filter(|o| !o.ready && o.by != c.id && (o.maker.is_empty() || o.maker == c.id)) {
