@@ -11,6 +11,7 @@
   "troll":  { "name": "cave troll",    "strength": 18, "aggressive": true, "haunts": ["mine"], "loot": { "coins": 12, "iron_ore": 4, "hide": 3 } },
   "risen":  { "name": "barrow-risen",  "strength": 15, "aggressive": true, "roams": true, "plunders": true, "haunts": ["barrow"], "loot": { "bones": 4, "coins": 8, "iron_ingot": 1 } },
   "wight": { "name": "barrow wight",  "strength": 15, "aggressive": true, "haunts": ["barrow"], "loot": { "bones": 4, "coins": 8 } },
+  "ghoul":  { "name": "abbey ghoul",   "strength": 14, "aggressive": true, "haunts": ["abbey"], "loot": { "bones": 3, "coins": 6 } },
   "spider": { "name": "thorn spider", "strength": 13, "aggressive": true, "haunts": ["deepwood"], "loot": { "bones": 3, "coins": 7 } },
   "drake":  { "name": "ember drake",   "strength": 18, "aggressive": true, "haunts": ["crater"], "loot": { "star_iron": 3, "hide": 2 } },
   "ashen":  { "name": "forge-wight", "strength": 24, "aggressive": true, "haunts": ["ruin"], "loot": { "iron_ingot": 3, "coins": 12, "bones": 3 } },

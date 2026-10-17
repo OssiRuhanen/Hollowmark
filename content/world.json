@@ -102,6 +102,11 @@
                    "resources": [ { "item": "bones", "stock": 80, "max": 100, "regen_per_day": 5, "hours_per_unit": 0.5, "skill": "digging", "source": "the kings' packed burial halls" },
                                   { "item": "grave_gold", "stock": 30, "max": 30, "regen_per_day": 1, "hours_per_unit": 2, "skill": "digging", "source": "gold laid with the dead kings" },
                                   { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "a spring in the landslip" } ] },
+    "abbey":     { "name": "St. Aud's Tithe Barn", "x": 5, "y": -1.5, "kind": "abbey", "plots": 2,
+                   "description": "A burned abbey between the Fields, the Crossroads and the quarry, its monks long dead; the blight never reached its sealed stone granary, still full of the valley's old tithe grain and the cellarer's salt flitches, and it will not fill again once emptied. Ghouls have nested in the cloister. No house holds it yet.",
+                   "resources": [ { "item": "wheat", "stock": 400, "max": 400, "regen_per_day": 0, "hours_per_unit": 0.2, "skill": "farming", "source": "the sealed tithe granary (never refills)" },
+                                  { "item": "salt_meat", "stock": 60, "max": 60, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "foraging", "source": "the cellarer's salt flitches (never refill)" },
+                                  { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "the cloister well" } ] },
     "rustwater": { "name": "Rustwater Gully", "x": 8, "y": -5, "kind": "wilds", "plots": 1, "hidden": true,
                    "description": "A narrow gully below the quarry where red water seeps from the rock.",
                    "resources": [ { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "seep pools" } ] },
@@ -126,6 +131,7 @@
     ["crossroads", "blackthorn"], ["necropolis", "blackthorn"], ["crossroads", "eastroad"], ["eastroad", "necropolis"], ["ashford", "downs"], ["fields", "downs"], ["downs", "tidewood"], ["delving", "sunkenforge"], ["downs", "sunkenforge"], ["barrow", "redhand"], ["eastroad", "redhand"], ["crossroads", "redscar"], ["blackthorn", "redscar"], ["necropolis", "redscar"],
     ["fields", "starfall"], ["delving", "starfall"], ["downs", "starfall"],
     ["mirelake", "kingsbarrow"], ["barrow", "kingsbarrow"],
+    ["fields", "abbey"], ["crossroads", "abbey"], ["quarry", "abbey"],
     ["quarry", "rustwater"], ["rustwater", "greymoor"], ["greymoor", "cairnridge"], ["cairnridge", "smugglers"], ["smugglers", "gullcliff"]
   ],
   "factions": {
