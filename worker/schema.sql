@@ -19,3 +19,6 @@ CREATE TABLE IF NOT EXISTS additions (
   id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL,
   reason TEXT, cid TEXT, submitted INTEGER NOT NULL, updated INTEGER NOT NULL
 );
+-- The event log, 500 lines a row (a row a line cost ~95,000 row writes a day). The old
+-- one-row-a-line table "events" is no longer used; dropping it would cost a write a row.
+CREATE TABLE IF NOT EXISTS event_pages (page INTEGER PRIMARY KEY, lines TEXT NOT NULL);

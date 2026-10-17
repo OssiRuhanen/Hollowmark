@@ -15,6 +15,9 @@ const CORS = {
 const LIMITS = { groupName: 60, name: 60, persona: 500, goal: 300 };
 const MAX_CHARS = 3;
 const EVENT_PAGE = 4000;
+// Events are kept 500 to a row: one row each sent a line cost ~95,000 D1 row writes
+// a day (the free tier allows 100,000), a page a row costs one write per push.
+const LINES = 500;
 const PORTRAIT_BYTES = 400000;
 // Seconds before a character can be painted again.
 const PAINT_EVERY = 600;
@@ -41,12 +44,22 @@ const putBlob = (env, key, value) =>
     .bind(key, value, now())
     .run();
 
+// Lines held from the start; a gap (pages written after a deploy by an engine that kept
+// counting) reads as none, so the engine's next start sends the whole log and fills it.
+async function eventCount(env) {
+  const last = await env.DB.prepare("SELECT page, lines FROM event_pages ORDER BY page DESC LIMIT 1").first();
+  if (!last) return 0;
+  const pages = await env.DB.prepare("SELECT COUNT(*) AS n FROM event_pages").first();
+  return pages.n === last.page + 1 ? last.page * LINES + last.lines.split("\n").length : 0;
+}
+
 async function events(env, since) {
-  const top = await env.DB.prepare("SELECT COALESCE(MAX(idx) + 1, 0) AS n FROM events").first();
-  const from = Math.min(since, top.n);
-  const { results } = await env.DB.prepare("SELECT line FROM events WHERE idx >= ? ORDER BY idx LIMIT ?").bind(from, EVENT_PAGE).all();
+  const from = Math.min(since, await eventCount(env));
+  const first = Math.floor(from / LINES);
+  const { results } = await env.DB.prepare("SELECT page, lines FROM event_pages WHERE page >= ? ORDER BY page LIMIT ?").bind(first, Math.ceil(EVENT_PAGE / LINES) + 1).all();
+  const lines = results.flatMap((r) => r.lines.split("\n")).slice(from - first * LINES, from - first * LINES + EVENT_PAGE);
   // "total" is where the next poll continues, so a long log arrives in pages.
-  return `{"from":${from},"total":${from + results.length},"events":[${results.map((r) => r.line).join(",")}]}`;
+  return `{"from":${from},"total":${from + lines.length},"events":[${lines.join(",")}]}`;
 }
 
 const str = (v, max) => typeof v === "string" && v.trim().length > 0 && v.length <= max;
@@ -271,18 +284,25 @@ async function admin(env, req, path, ctx) {
     return json({ ok: true });
   }
   if (m === "GET" && path === "/admin/events/count") {
-    return json(await env.DB.prepare("SELECT COALESCE(MAX(idx) + 1, 0) AS n FROM events").first());
+    return json({ n: await eventCount(env) });
   }
   if (m === "POST" && path === "/admin/events") {
     const { from, lines } = await req.json();
-    const ins = env.DB.prepare("INSERT OR REPLACE INTO events (idx, line) VALUES (?, ?)");
-    for (let i = 0; i < lines.length; i += 200) {
-      await env.DB.batch(lines.slice(i, i + 200).map((l, j) => ins.bind(from + i + j, l)));
+    // Each page these lines touch is read, filled in at their places and written once.
+    const pages = {};
+    lines.forEach((l, j) => ((pages[Math.floor((from + j) / LINES)] ||= []).push([(from + j) % LINES, l])));
+    const writes = [];
+    for (const [page, put] of Object.entries(pages)) {
+      const row = await env.DB.prepare("SELECT lines FROM event_pages WHERE page = ?").bind(+page).first();
+      const have = row ? row.lines.split("\n") : [];
+      for (const [i, l] of put) have[i] = l;
+      writes.push(env.DB.prepare("INSERT OR REPLACE INTO event_pages (page, lines) VALUES (?, ?)").bind(+page, have.join("\n")));
     }
+    if (writes.length) await env.DB.batch(writes);
     return json({ ok: true, n: from + lines.length });
   }
   if (m === "POST" && path === "/admin/reset") {
-    await env.DB.batch([env.DB.prepare("DELETE FROM events"), env.DB.prepare("DELETE FROM blobs")]);
+    await env.DB.batch([env.DB.prepare("DELETE FROM event_pages"), env.DB.prepare("DELETE FROM blobs")]);
     return json({ ok: true });
   }
   if (m === "GET" && path === "/admin/groups") {
