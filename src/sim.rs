@@ -193,6 +193,7 @@ impl<'a> Sim<'a> {
             self.daily();
         }
         self.contracts();
+        actions::settle_orders(&mut self.world, self.content, &mut self.log);
         self.caravan();
         self.tills();
 

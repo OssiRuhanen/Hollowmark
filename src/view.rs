@@ -94,6 +94,17 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                 }
             }
             let held = if held.is_empty() { String::new() } else { format!(" ({})", held.join(", ")) };
+            // Past one's own hand: name who can make it, so it is ordered rather than given up.
+            if skill_level(c, &r.skill) < r.min_skill {
+                let mut makers: Vec<(u32, String)> = world.characters.values()
+                    .filter(|o| o.alive && o.id != c.id && skill_level(o, &r.skill) >= r.min_skill && r.factions.iter().all(|f| *f == o.faction))
+                    .map(|o| (skill_level(o, &r.skill), format!("{} [{}] ({} {})", o.name, o.id, r.skill, skill_level(o, &r.skill))))
+                    .collect();
+                makers.sort_by(|a, b| b.0.cmp(&a.0));
+                let who = if makers.is_empty() { "nobody in the valley yet".to_string() } else { makers.into_iter().take(3).map(|m| m.1).collect::<Vec<_>>().join(", ") };
+                out.push(format!("order it: {rid} needs {} {} (yours {}); who can make it: {who}", r.skill, r.min_skill, skill_level(c, &r.skill)));
+                continue;
+            }
             out.push(format!("craft {rid} from {}{st}{held}", content.bag_text(&r.inputs)));
         }
     }
@@ -535,6 +546,10 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let side: Vec<String> = world.characters.values().filter(|o| o.alive && o.place == c.place && !crate::actions::travelling(o) && world.factions.keys().any(|f| crate::creatures::holders(world, f, &c.place).len() > 0 && world.is_hostile(f, &c.faction) && world.is_hostile(f, &o.faction))).map(|o| o.id.clone()).collect();
         let _ = writeln!(s, "ENEMY HOLD: this place is{}; they fall on one of you a day, who may fight, flee or yield, and anyone here may join in. A band wins far more often than one alone ({} here against them). Bring others and break them, or go.", held.trim_start_matches(';'), side.len());
     }
+    let board: Vec<String> = world.orders.iter().filter(|o| o.place == c.place && o.maker.is_empty() && !o.ready && o.by != c.id).map(|o| format!("#{} {} wants {} {} for {} coins", o.id, world.char_name(&o.by), o.count, content.item_name(&o.item), o.pay)).collect();
+    if !board.is_empty() {
+        let _ = writeln!(s, "Orders on the board (bring the goods here and deliver): {}.", board.join("; "));
+    }
     // Old notices fade from the board after a day (they stay in the archive).
     for n in p.notices.iter().rev().filter(|n| world.tick < n.tick + 24).take(2) {
         let _ = writeln!(s, "Notice by {} ({}): \"{}\"", world.char_name(&n.by), clock(n.tick), clip(&n.text, 100));
@@ -559,6 +574,16 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
     if let Some(f) = world.factions.get(&c.faction) {
         for d in world.characters.values().filter(|d| d.spirit && d.faction == c.faction) {
             let _ = writeln!(s, "The spirit of {} waits at {}: any of you there can call them back for {}.", d.name, world.place_name(&f.home), bag_text_coins(content, &world.spirit_cost.get(&d.species).cloned().unwrap_or_default()));
+        }
+    }
+    for o in &world.orders {
+        let what = format!("{} {}", o.count, content.item_name(&o.item));
+        if o.by == c.id {
+            let from = if o.maker.is_empty() { format!("on the board at {}", world.place_name(&o.place)) } else { format!("from {}", world.char_name(&o.maker)) };
+            let state = if o.ready { format!("READY: it waits for you at {}", world.place_name(&o.place)) } else { format!("{} coins held", o.pay) };
+            let _ = writeln!(s, "Your order #{}: {what} {from}; {state}.", o.id);
+        } else if o.maker == c.id && !o.ready {
+            let _ = writeln!(s, "ORDER FOR YOU #{}: {} [{}] wants {what} and holds {} coins for it; make it and deliver it at {} or to them in person.", o.id, world.char_name(&o.by), o.by, o.pay, world.place_name(&o.place));
         }
     }
     for k in world.contracts.iter().filter(|k| k.status == Deal::Open) {

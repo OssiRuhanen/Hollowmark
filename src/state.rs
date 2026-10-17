@@ -25,6 +25,8 @@ pub struct World {
     #[serde(skip)]
     pub ambushes: Vec<Ambush>,
     pub contracts: Vec<Contract>,
+    #[serde(default)]
+    pub orders: Vec<WorkOrder>,
     pub species_needs: BTreeMap<String, bool>,
     /// What calling back a fallen one's spirit costs, by species (read afresh from the world file).
     #[serde(default)]
@@ -497,6 +499,23 @@ pub struct Contract {
     pub created: u64,
 }
 
+/// Goods wanted for pay held until they come: from a named maker, or from anyone who reads
+/// the board where it was posted. Delivered goods wait there if the one who ordered is away.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkOrder {
+    pub id: u64,
+    pub by: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub maker: String,
+    pub place: String,
+    pub item: String,
+    pub count: u32,
+    pub pay: u32,
+    pub tick: u64,
+    #[serde(default)]
+    pub ready: bool,
+}
+
 pub fn hour_of(tick: u64) -> u64 {
     tick % 24
 }
@@ -653,6 +672,7 @@ impl World {
             offers: vec![],
             ambushes: vec![],
             contracts: vec![],
+            orders: vec![],
             species_needs: def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect(),
             spirit_cost: def.species.iter().map(|(k, v)| (k.clone(), v.returns.clone())).collect(),
             pack_from: 0,

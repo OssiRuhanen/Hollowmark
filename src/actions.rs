@@ -42,6 +42,12 @@ pub enum Action {
     /// Set goods out on one's own stall here, price them, or take them back.
     Stall { #[serde(default)] put: Bag, #[serde(default)] prices: Bag, #[serde(default)] take: Bag, #[serde(default)] name: String },
     Post { text: String },
+    /// Order goods for pay held now: from a maker by id, or on the board here for anyone.
+    Order { item: String, #[serde(default = "one")] count: u32, pay: u32, #[serde(default)] maker: String },
+    /// Hand over the goods of an order and take its pay.
+    Deliver { order: u64 },
+    /// Call off one's own order; its pay comes back.
+    Unorder { order: u64 },
     Attack { target: String, #[serde(default)] stance: String, #[serde(default)] mercy: String },
     Raid { #[serde(default)] want: Bag },
     /// Fall on the caravan's guards for its purse and wares.
@@ -1253,6 +1259,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "order, place, item, count (0 = all)",
         });
     }
+    order_choices(world, content, c, &mut out);
     let mut dests: Vec<(u64, String)> = world
         .places
         .keys()
@@ -1592,6 +1599,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         }
         Action::Poison { target, item } => Action::Poison { target: find_char(world, &target), item: find_item(content, &item) },
         Action::Tend { who } => Action::Tend { who: find_char(world, &who) },
+        Action::Order { item, count, pay, maker } => Action::Order { item: find_item(content, &item), count, pay, maker: if maker.trim().is_empty() { String::new() } else { find_char(world, &maker) } },
         Action::Recall { who } => Action::Recall { who: find_char(world, &who) },
         Action::Defect { to } => Action::Defect { to: find_faction(world, &to) },
         Action::Command { order, place, item, count } => Action::Command { order: norm(&order), place: find_place(world, &place), item: find_item(content, &item), count },
@@ -2144,6 +2152,66 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let short = if none.is_empty() { String::new() } else { format!(" (it had no more {})", none.join(", ")) };
             log.push(tick, "withdraw", Some(&here), &[cid], format!("{me} takes {} from the stockpile{short}.", bag_text_coins(content, &items)));
             start(world, cid, action, "taking goods".into(), 1, why, Bag::new());
+        }
+        Action::Order { item, count, pay, maker } => {
+            if !content.items.contains_key(&item) {
+                return Err(format!("'{item}' is not a known item"));
+            }
+            if count == 0 || count > 50 || pay == 0 {
+                return Err("an order names 1-50 of an item and a pay of at least 1 coin".into());
+            }
+            if pay > c.coins {
+                return Err(format!("the pay is held from your purse now, and you have {} coins", c.coins));
+            }
+            if !maker.is_empty() && (maker == cid || !world.characters.get(&maker).is_some_and(|m| m.alive)) {
+                return Err(format!("'{maker}' is nobody living you could order from; leave maker empty to post it on the board here"));
+            }
+            if world.orders.iter().filter(|o| o.by == cid).count() >= 3 {
+                return Err("you have three orders open already; call one off or wait for it".into());
+            }
+            let id = world.new_id();
+            world.characters.get_mut(cid).unwrap().coins -= pay;
+            world.orders.push(WorkOrder { id, by: cid.into(), maker: maker.clone(), place: here.clone(), item: item.clone(), count, pay, tick, ready: false });
+            let what = format!("{count} {}", content.item_name(&item));
+            let text = if maker.is_empty() {
+                format!("{me} posts order #{id} on the board at {}: {what} wanted, {pay} coins held for whoever brings them.", world.place_name(&here))
+            } else {
+                format!("{me} orders {what} from {} (#{id}), {pay} coins held until they come.", world.char_name(&maker))
+            };
+            log.push(tick, "order", Some(&here), &[cid, &maker], text);
+            start(world, cid, action, "placing an order".into(), 1, why, Bag::new());
+        }
+        Action::Deliver { order } => {
+            let o = world.orders.iter().find(|o| o.id == order && !o.ready).cloned().ok_or(format!("there is no open order #{order}"))?;
+            if o.by == cid || (!o.maker.is_empty() && o.maker != cid) {
+                return Err(format!("order #{order} is not yours to fill"));
+            }
+            let orderer = world.characters.get(&o.by).filter(|b| b.alive).cloned().ok_or("the one who ordered it is gone")?;
+            let by_hand = orderer.place == here && !travelling(&orderer);
+            if !by_hand && o.place != here {
+                return Err(format!("deliver it at {}, where it was ordered, or to {} in person", world.place_name(&o.place), orderer.name));
+            }
+            let goods = Bag::from([(o.item.clone(), o.count)]);
+            if !char_take(world.characters.get_mut(cid).unwrap(), &goods) {
+                return Err(format!("order #{order} wants {}; you carry {}", content.bag_text(&goods), c.inventory.get(&o.item).copied().unwrap_or(0)));
+            }
+            world.characters.get_mut(cid).unwrap().coins += o.pay;
+            let what = content.bag_text(&goods);
+            if by_hand {
+                char_give(world.characters.get_mut(&o.by).unwrap(), &goods);
+                world.orders.retain(|x| x.id != order);
+                log.push(tick, "deliver", Some(&here), &[cid, &o.by], format!("{me} delivers {what} to {} for order #{order} and is paid {} coins.", orderer.name, o.pay));
+            } else {
+                world.orders.iter_mut().find(|x| x.id == order).unwrap().ready = true;
+                log.push(tick, "deliver", Some(&here), &[cid, &o.by], format!("{me} leaves {what} at {} for {} (order #{order}) and is paid {} coins.", world.place_name(&here), orderer.name, o.pay));
+            }
+            start(world, cid, action, "delivering an order".into(), 1, why, Bag::new());
+        }
+        Action::Unorder { order } => {
+            let o = world.orders.iter().find(|o| o.id == order && o.by == cid && !o.ready).cloned().ok_or(format!("you have no open order #{order}"))?;
+            world.orders.retain(|x| x.id != order);
+            world.characters.get_mut(cid).unwrap().coins += o.pay;
+            log.push(tick, "order", Some(&here), &[cid], format!("{me} calls off order #{order} for {} {}; the {} coins come back.", o.count, content.item_name(&o.item), o.pay));
         }
         Action::Post { text } => {
             let text: String = text.trim().chars().take(300).collect();
@@ -3445,6 +3513,68 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
     }
 }
 
+/// What a person may do about orders: order goods, fill one they carry the goods for, call one off.
+fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
+    let mine = world.orders.iter().filter(|o| o.by == c.id).count();
+    if c.coins > 0 && mine < 3 {
+        out.push(Choice {
+            label: "order goods you cannot make or would rather not: from a maker by id (anywhere in the valley), or with no maker on the board here for anyone; the pay leaves your purse now and goes to whoever delivers".into(),
+            template: json!({"verb":"order","item":"","count":1,"pay":0,"maker":""}),
+            args: "item, count, pay (coins), maker (character id, optional)",
+        });
+    }
+    for o in world.orders.iter().filter(|o| !o.ready && o.by != c.id && (o.maker.is_empty() || o.maker == c.id)) {
+        let Some(b) = world.characters.get(&o.by).filter(|b| b.alive) else { continue };
+        let here = o.place == c.place || (b.place == c.place && !travelling(b));
+        if here && c.inventory.get(&o.item).copied().unwrap_or(0) >= o.count {
+            out.push(Choice {
+                label: format!("deliver order #{}: {} {} to {}, and take the {} coins held for it", o.id, o.count, content.item_name(&o.item), b.name, o.pay),
+                template: json!({"verb":"deliver","order":o.id}),
+                args: "",
+            });
+        }
+    }
+    let open: Vec<String> = world.orders.iter().filter(|o| o.by == c.id && !o.ready).map(|o| format!("#{}", o.id)).collect();
+    if !open.is_empty() {
+        out.push(Choice {
+            label: format!("call off an order of yours ({}); its pay comes back", open.join(", ")),
+            template: json!({"verb":"unorder","order":0}),
+            args: "order (#id)",
+        });
+    }
+}
+
+/// Goods left for someone wait where they ordered them; an order nobody fills in a week is
+/// called off and its pay returned.
+pub fn settle_orders(world: &mut World, content: &Content, log: &mut Log) {
+    let tick = world.tick;
+    let mut done = vec![];
+    for o in &world.orders {
+        let Some(b) = world.characters.get(&o.by).filter(|b| b.alive) else {
+            done.push((o.id, None));
+            continue;
+        };
+        if o.ready && b.place == o.place && !travelling(b) {
+            done.push((o.id, Some(true)));
+        } else if !o.ready && tick >= o.tick + 7 * 24 {
+            done.push((o.id, Some(false)));
+        }
+    }
+    for (id, how) in done {
+        let o = world.orders.iter().find(|o| o.id == id).cloned().unwrap();
+        world.orders.retain(|x| x.id != id);
+        let Some(b) = world.characters.get_mut(&o.by).filter(|_| how.is_some()) else { continue };
+        let what = format!("{} {}", o.count, content.item_name(&o.item));
+        if how == Some(true) {
+            char_give(b, &Bag::from([(o.item.clone(), o.count)]));
+            log.push(tick, "deliver", Some(&o.place), &[&o.by], format!("{} picks up the {what} left for them (order #{id}).", b.name));
+        } else {
+            b.coins += o.pay;
+            log.push(tick, "order", Some(&o.place), &[&o.by], format!("Nobody filled {}'s order #{id} for {what} in a week; the {} coins go back to them.", b.name, o.pay));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3454,6 +3584,34 @@ mod tests {
         let content = Content::load(&dir).unwrap();
         let def = crate::content::load_world_def(&dir, &content).unwrap();
         (World::from_def(&def, &content), content)
+    }
+
+    // Rule: an order's pay is held until delivery, and goods left for someone away wait
+    // where they ordered them until they come (easy to break: pay twice, or goods lost).
+    #[test]
+    fn an_order_pays_on_delivery_and_waits_for_its_buyer() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.characters["edda"].place.clone();
+        let away = w.places.keys().find(|p| **p != home).unwrap().clone();
+        w.characters.get_mut("edda").unwrap().coins = 50;
+        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: "brann".into() }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].coins, 10);
+        let id = w.orders[0].id;
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.place, brann.activity, brann.coins) = (away.clone(), None, 0);
+        brann.inventory.insert("sword".into(), 1);
+        assert!(begin(&mut w, &c, "brann", Action::Deliver { order: id }, "", &mut log).is_err());
+        w.characters.get_mut("brann").unwrap().place = home.clone();
+        w.characters.get_mut("edda").unwrap().place = away.clone();
+        begin(&mut w, &c, "brann", Action::Deliver { order: id }, "", &mut log).unwrap();
+        assert_eq!(w.characters["brann"].coins, 40);
+        assert!(w.orders[0].ready && !w.characters["edda"].inventory.contains_key("sword"));
+        settle_orders(&mut w, &c, &mut log);
+        assert_eq!(w.orders.len(), 1);
+        w.characters.get_mut("edda").unwrap().place = home;
+        settle_orders(&mut w, &c, &mut log);
+        assert!(w.orders.is_empty() && w.characters["edda"].inventory["sword"] == 1);
     }
 
     // Bug seen in the first live session: Luna wrote "Old Barrow" for a place id.
