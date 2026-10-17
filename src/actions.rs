@@ -905,7 +905,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     if let Some((_, atk, def, _, _)) = raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| raid_winnable(*a, *d)) {
         // Mordekai raided Ashford seven times at ~25 against ~210 and died of it
         // (w1, tick 3308): the odds and the wound must be on the option.
-        let over = ladder(c, content).map_or(String::new(), |l| format!(" (your {} gets you over their walls and is left behind)", content.item_name(&l)));
+        let over = ladder(c, content).into_iter().chain(firepot(c, content)).map(|l| format!(" (your {} takes you past their walls and is used up)", content.item_name(&l))).collect::<String>();
         out.push(Choice {
             label: format!("raid this settlement's stockpile: your side {atk} vs their defense {def}{over}, each +1-20; higher wins goods, lower costs you 15 health"),
             template: json!({"verb":"raid","want":{}}),
@@ -2079,7 +2079,7 @@ pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) 
         .map(|c| c.id.clone())
         .collect();
     let guards: i32 = world.creatures.iter().filter(|m| m.place == here && m.faction.as_deref() == Some(&fid)).map(kind_str).sum();
-    let walls = if ladder(me, content).is_some() { 1 } else { 3 };
+    let walls = 3 - if ladder(me, content).is_some() { 2 } else { 0 } - if firepot(me, content).is_some() { 1 } else { 0 };
     let def = defenders.iter().map(|d| strength(&world.characters[d], content)).sum::<i32>() + guards + world.defense_at(here, content) * walls;
     Some((fid, atk, def, mine.iter().map(|m| m.id).collect(), defenders))
 }
@@ -2087,6 +2087,11 @@ pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) 
 /// A scaling ladder (or the like) the raider carries.
 pub fn ladder(c: &Character, content: &Content) -> Option<String> {
     c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.scales)).cloned()
+}
+
+/// A wax firepot (or the like) the raider carries.
+pub fn firepot(c: &Character, content: &Content) -> Option<String> {
+    c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.burns)).map(|(k, _)| k.clone())
 }
 
 fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut Log) -> Result<(), String> {
@@ -2101,6 +2106,10 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
     if let Some(l) = ladder(&me, content) {
         bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &l, 1);
         log.push(tick, "notice", Some(&here), &[cid], format!("{} throws a {} against the walls of {} and goes over.", me.name, content.item_name(&l), world.place_name(&here)));
+    }
+    if let Some(f) = firepot(&me, content) {
+        bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &f, 1);
+        log.push(tick, "notice", Some(&here), &[cid], format!("{} hurls a {} over the walls of {}, and the gate burns.", me.name, content.item_name(&f), world.place_name(&here)));
     }
     if atk > def {
         let carry = 8 + my_minions.len() as u32 * 6;
@@ -2641,7 +2650,8 @@ mod tests {
         assert_eq!(w.free_plots("ashford", &c), free + 8);
     }
 
-    // Rule: a scaling ladder counts the walls once, not three times, and the raid uses it up.
+    // Rule: a scaling ladder counts the walls once, not three times, a firepot
+    // once fewer, both not at all, and the raid uses them up.
     #[test]
     fn ladder_gets_over_walls_once() {
         let (mut w, c) = world();
@@ -2652,8 +2662,11 @@ mod tests {
         let without = def(&w);
         w.characters.get_mut("grist").unwrap().inventory.insert("ladder".into(), 1);
         assert_eq!(def(&w), without - 2 * w.defense_at("ashford", &c));
+        w.characters.get_mut("grist").unwrap().inventory.insert("firepot".into(), 1);
+        assert_eq!(def(&w), without - 3 * w.defense_at("ashford", &c));
         let _ = begin(&mut w, &c, "grist", Action::Raid { want: Bag::new() }, "", &mut log);
         assert!(!w.characters["grist"].inventory.contains_key("ladder"));
+        assert!(!w.characters["grist"].inventory.contains_key("firepot"));
     }
 
     // Rule: wild beasts wound but never kill, so people can always flee.

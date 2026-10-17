@@ -77,5 +77,6 @@
   "bandage": {"name": "honey-dressed bandage", "kind": "medicine", "heal": 25, "value": 6},
   "gambeson": {"name": "quilted gambeson", "kind": "armor", "value": 22, "power": 4, "wear": 0.05},
   "dye": {"name": "bone-black dye", "kind": "material", "value": 4},
-  "cloak": {"name": "dark hooded cloak", "kind": "tool", "value": 20, "work": 2.0, "skills": ["stealth"], "wear": 0.15}
+  "cloak": {"name": "dark hooded cloak", "kind": "tool", "value": 20, "work": 2.0, "skills": ["stealth"], "wear": 0.15},
+  "firepot": {"name": "wax firepot", "kind": "weapon", "value": 6, "power": 7, "wear": 0.5, "burns": true}
 }

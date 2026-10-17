@@ -44,6 +44,10 @@ pub struct ItemDef {
     /// not three times. The raid uses one up.
     #[serde(default)]
     pub scales: bool,
+    /// Hurled over the walls in a raid, it sets the gate burning: they count
+    /// one time fewer (with a ladder, not at all). The raid uses one up.
+    #[serde(default)]
+    pub burns: bool,
     /// Carried by a thief, a faction's stockpile gives this many handfuls at
     /// once. Lost if the thief is caught.
     #[serde(default)]
@@ -378,7 +382,9 @@ impl Content {
     /// What a tool, weapon or armor does, for craft options: " (woodcutting x2)".
     pub fn item_use(&self, id: &str) -> String {
         let Some(i) = self.items.get(id) else { return String::new() };
-        if i.work > 0.0 {
+        if i.burns {
+            format!(" (+{} strength, breaks half the fights; a raid with it counts the walls once fewer)", i.power)
+        } else if i.work > 0.0 {
             let at = if i.skills.is_empty() { "all work".to_string() } else { i.skills.join("/") };
             format!(" ({at} x{})", i.work)
         } else if i.power > 0 {

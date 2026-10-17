@@ -64,8 +64,11 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                 } else {
                     match actions::raid_sides(world, content, c, &o.home) {
                         Some((_, atk, def, _, _)) if !actions::raid_winnable(atk, def) => {
-                            let low = def - 2 * world.defense_at(&o.home, content);
-                            let climb = if actions::ladder(c, content).is_none() && low < def { format!("; {low} with a scaling ladder (lash_ladder)") } else { String::new() };
+                            let walls = world.defense_at(&o.home, content);
+                            let mut climb = if actions::ladder(c, content).is_none() && walls > 0 { format!("; {} with a scaling ladder (lash_ladder)", def - 2 * walls) } else { String::new() };
+                            if actions::firepot(c, content).is_none() && walls > 0 {
+                                climb += &format!("; {} with a wax firepot (fill_firepot)", def - walls);
+                            }
                             format!("(too strong to raid: your side {atk} vs their defense {def}{climb})")
                         }
                         _ => "or raid".into(),
