@@ -718,6 +718,11 @@ impl<'a> Sim<'a> {
         while let Some(i) = fight.run(&mut rng) {
             let v = ask_turn(&self.world, content, brain, &fight, i, &opening);
             let answer = v.get("answer").and_then(|x| x.as_str()).unwrap_or("fight").to_lowercase();
+            let said: String = v.get("say").and_then(|x| x.as_str()).unwrap_or("").chars().take(200).collect();
+            if !said.is_empty() {
+                let f = &fight.fighters[i];
+                self.log.push(tick, "say", Some(&a.place), &[&f.id], format!("{}, hurt: \"{said}\"", f.name));
+            }
             self.trace.push(json!({"tick": tick, "fight": a.victim, "at": a.place, "who": fight.fighters[i].id, "turn": v}));
             fight.choose(i, &answer, &mut rng);
         }

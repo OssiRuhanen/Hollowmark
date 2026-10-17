@@ -314,7 +314,12 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
                 fates.push(format!("{} {}{took}", f.name, if f.out == Out::Down { "falls" } else { "yields" }));
             }
             (None, _) if lost => {
-                let took = beasts.iter().map(|b| plunder(world, content, *b, &f.id, log)).collect::<String>();
+                // A hold's minions carry off goods together, once; beasts each take their own.
+                let (held, wild): (Vec<u64>, Vec<u64>) = beasts.iter().partition(|b| world.creatures.iter().any(|m| m.id == **b && m.faction.is_some()));
+                let took = if held.is_empty() { String::new() } else { crate::creatures::rob_goods(world, content, &held, &f.id) };
+                for b in wild {
+                    plunder(world, content, b, &f.id, log);
+                }
                 fates.push(format!("{} {}{took}", f.name, if f.out == Out::Down { "falls" } else { "yields" }));
             }
             (_, Out::Down) => fates.push(format!("{} falls", f.name)),
@@ -377,11 +382,9 @@ fn rob(world: &mut World, content: &Content, victim: &str, winner: &str) -> Stri
 
 /// What a creature that wins takes from someone beaten: a hold's minions goods they can
 /// carry, a plunderer a quarter of the purse (at most 100), a seeker the thing it seeks.
-fn plunder(world: &mut World, content: &Content, mid: u64, victim: &str, log: &mut Log) -> String {
-    let Some(m) = world.creatures.iter().find(|m| m.id == mid).cloned() else { return String::new() };
-    let Some(def) = content.wild.get(&m.kind).filter(|_| m.faction.is_none()) else {
-        return crate::creatures::rob_goods(world, content, &[mid], victim);
-    };
+fn plunder(world: &mut World, content: &Content, mid: u64, victim: &str, log: &mut Log) {
+    let Some(m) = world.creatures.iter().find(|m| m.id == mid).cloned() else { return };
+    let Some(def) = content.wild.get(&m.kind).filter(|_| m.faction.is_none()) else { return };
     let me = world.char_name(victim);
     let took = if def.plunders { (world.characters[victim].coins / 4).min(100) } else { 0 };
     if took > 0 {
@@ -394,7 +397,6 @@ fn plunder(world: &mut World, content: &Content, mid: u64, victim: &str, log: &m
         bag_add(&mut world.creatures.iter_mut().find(|x| x.id == mid).unwrap().carrying, item, 1);
         log.push(world.tick, "theft", Some(&m.place), &[victim], format!("The {} tears {} from {me}'s hands and keeps it.", def.name, content.item_name(item)));
     }
-    String::new()
 }
 
 #[cfg(test)]
