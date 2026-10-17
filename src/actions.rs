@@ -1772,7 +1772,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if let Some(p) = f.proposals.iter().find(|p| p.by == cid) {
                 return Err(format!("your motion #{} is still waiting for the council", p.id));
             }
+            // Session 135: Cerys put a 400-wheat reserve to a vote as "pay" seven times and
+            // Brann a leader choice as "peace" with his own faction; no motion does either.
+            let no_vote = "the council votes only on tearing down, paying out coins, war and peace; it cannot set goods aside or choose a leader, so no vote is needed: do it yourself or agree it in talk, then get back to work";
             let motion = match motion.as_str() {
+                "pay" if coins == 0 && !world.characters.contains_key(&to) => return Err(no_vote.into()),
+                "war" | "peace" if faction.is_empty() || faction == c.faction => return Err(no_vote.into()),
                 "demolish" => {
                     world.places[&here].buildings.iter().find(|b| b.id == building && b.faction.as_deref() == Some(&c.faction)).ok_or(format!("your faction has no building #{building} here"))?;
                     Motion::Demolish { building }
