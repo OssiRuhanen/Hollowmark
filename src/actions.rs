@@ -591,7 +591,7 @@ fn bag_parse_check(content: &Content, bag: &Bag) -> Result<(), String> {
         }
     }
     if bag.is_empty() {
-        return Err("no items named; this moves goods or coins, it is not a way to speak".into());
+        return Err("no items named: items must list what changes hands, e.g. {\"plank\": 2}; to speak, use talk".into());
     }
     Ok(())
 }
@@ -1015,7 +1015,8 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let stockpile_here = world.factions.values().any(|f| f.home == c.place);
     if !others.is_empty() {
         out.push(Choice {
-            label: format!("give items or coins to someone here (you carry {}; {} coins)", goods_text(content, c), c.coins),
+            // Most failed gives went to someone elsewhere (27 in sessions 172-174): name who is here.
+            label: format!("give items or coins to someone here ({}; you carry {}; {} coins)", others.iter().map(|o| o.id.as_str()).collect::<Vec<_>>().join(", "), goods_text(content, c), c.coins),
             template: json!({"verb":"give","to":"","items":{}}),
             // Away from home, Mordekai gave planks to "house_of_vel" 6 times in 8 (lab, Day 98).
             args: if stockpile_here { "to (character id, or a faction id here for its stockpile), items {item: n, \"coins\": n}" } else { "to (character id), items {item: n, \"coins\": n}" },
@@ -1236,7 +1237,8 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         }
         let now: Vec<String> = now.iter().map(|(k, n)| format!("{n} {k}")).collect();
         out.push(Choice {
-            label: format!("command your faction's minions (now: {}): order gather (place+item), guard (home, or a place outside any settlement: they hold it and fall on enemies who come), raid (place = enemy home) or idle", now.join("; ")),
+            // Mordekai re-sent standing orders "so as not to waste the hour" (10-15 failures a session).
+            label: format!("command your faction's minions (now: {}; they keep an order until you change it, so never repeat one): order gather (place+item), guard (home, or a place outside any settlement: they hold it and fall on enemies who come), raid (place = enemy home) or idle", now.join("; ")),
             template: json!({"verb":"command","order":"","place":"","item":"","count":0}),
             args: "order, place, item, count (0 = all)",
         });
