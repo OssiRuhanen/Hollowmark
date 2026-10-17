@@ -1010,6 +1010,12 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         args: "text",
     });
     }
+    // A model can lock onto one reply: Mara deposited 18 candles she no longer
+    // carried 20 times, her "why" each time saying she would stop (session 123).
+    // A choice that failed three times today leaves the menu until tomorrow.
+    let head = |s: &str| s.split(" (").next().unwrap_or(s).split(" {").next().unwrap_or(s).to_string();
+    let failed: Vec<String> = c.thoughts.iter().filter(|t| t.tick >= day_start && t.failed.is_some()).map(|t| head(&t.action)).collect();
+    out.retain(|ch| failed.iter().filter(|f| **f == head(&ch.label)).count() < 3);
     out
 }
 
@@ -2912,6 +2918,22 @@ mod tests {
         w.characters.get_mut("edda").unwrap().activity = None;
         begin(&mut w, &c, "edda", Action::Stall { put: Bag::new(), prices: [("bread".to_string(), 4)].into(), take: [("coins".to_string(), 99)].into(), name: String::new() }, "", &mut log).unwrap();
         assert_eq!((w.stalls["edda"].till, w.characters["edda"].coins, w.stalls["edda"].prices["bread"]), (0, coins + 6, 4));
+    }
+
+    // Session 123: Mara deposited 18 candles she no longer carried 20 times; after
+    // three failures today the choice leaves the menu.
+    #[test]
+    fn a_choice_failed_three_times_today_is_gone() {
+        let (mut w, c) = world();
+        let deposit = |w: &World| choices(w, &c, "edda").into_iter().any(|ch| ch.template["verb"] == "deposit");
+        assert!(deposit(&w));
+        let label = choices(&w, &c, "edda").into_iter().find(|ch| ch.template["verb"] == "deposit").unwrap().label;
+        let tick = w.tick;
+        for _ in 0..3 {
+            let t = crate::state::Thought { tick, action: format!("{label} {{\"items\":{{\"wax_candle\":18}}}}"), why: String::new(), failed: Some("you don't have".into()) };
+            w.characters.get_mut("edda").unwrap().thoughts.push_back(t);
+        }
+        assert!(!deposit(&w));
     }
 
     // Bug seen in session 22: payments sent as {"to":..,"items":{},"coins":1} failed "no items given";

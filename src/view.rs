@@ -566,7 +566,7 @@ fn repeats(world: &World, c: &Character) -> String {
     let mut s = String::new();
     for (key, n, failed, why) in seen {
         if failed >= 2 {
-            let _ = writeln!(s, "YOU KEEP FAILING: \"{key}\" failed {failed} times today ({}). It will not work this way; do something else.", why.unwrap_or_default());
+            let _ = writeln!(s, "YOU KEEP FAILING: \"{key}\" failed {failed} times today ({}). It will not work this way; do something else. A choice that fails 3 times is gone until tomorrow.", why.unwrap_or_default());
         } else if n >= 3 && !work.iter().any(|w| key.starts_with(w)) {
             let _ = writeln!(s, "You have done \"{key}\" {n} times today; once more will not change anything.");
         }
