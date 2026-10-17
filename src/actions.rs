@@ -107,11 +107,16 @@ pub fn talk_note(world: &World, cid: &str) -> Option<String> {
 
 /// Someone who left or died is not merely elsewhere; in session 29 two
 /// characters spent days carrying planks to a man who had left a month before.
+/// Saying where they are lets you go to them: in session 147 Jaquki asked
+/// for Mira's planks 7 times while she worked at Tidewood.
 fn not_here(world: &World, id: &str) -> String {
     match world.characters.get(id) {
         None => format!("no one called {id} lives in the valley now"),
         Some(o) if !o.alive => format!("{} is dead", o.name),
-        Some(o) => format!("{} is not here", o.name),
+        Some(o) => match o.activity.as_ref().filter(|a| a.label.starts_with("travelling")) {
+            Some(a) => format!("{} is not here: last seen leaving {}, {}", o.name, world.place_name(&o.place), a.label),
+            None => format!("{} is not here: they are at {}; go there to deal with them", o.name, world.place_name(&o.place)),
+        },
     }
 }
 
