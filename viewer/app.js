@@ -9,11 +9,11 @@ const EVENT_ICONS = {
   say: "💬", arrive: "👣", depart: "🚶", gathered: "🧺", crafted: "🔨", build_start: "📐", work: "🪚", built: "🏛️",
   trade: "🤝", offer: "📜", decline: "✋", give: "🎁", notice: "📌", raid: "⚔️", combat: "🗡️", beasts: "🐺", death: "☠️",
   raised: "🦴", command: "📯", invent: "💡", failed: "✗", debt_paid: "🪙", debt_broken: "💔", deposit: "📦",
-  withdraw: "📤", council: "🏛️", night: "🌙", dawn: "🌅", logos_wake: "⚙️", logos: "⚙️", explore: "🧭", discovered: "🗺️", whisper: "🤫", proposal: "📨", world_event: "⚡", leave: "🧳", arrival: "🎒", caravan: "🐫", market: "🪙", stall: "🏪", fever: "🤒", tend: "🌿", steal: "🫳",
+  withdraw: "📤", council: "🏛️", night: "🌙", dawn: "🌅", logos_wake: "⚙️", logos: "⚙️", explore: "🧭", discovered: "🗺️", whisper: "🤫", proposal: "📨", world_event: "⚡", leave: "🧳", arrival: "🎒", caravan: "🐫", market: "🪙", stall: "🏪", fever: "🤒", tend: "🌿", steal: "🫳", perform: "🎭",
 };
 
 // Event kinds that are a person's own deeds, for their "What they did" list.
-const DEEDS = new Set(["gathered", "crafted", "built", "build_start", "work", "arrive", "give", "deposit", "withdraw", "trade", "market", "stall", "notice", "invent", "command", "combat", "raid", "steal", "theft", "tend", "raised", "explore", "discovered", "demolished", "debt_paid", "debt_broken"]);
+const DEEDS = new Set(["perform", "gathered", "crafted", "built", "build_start", "work", "arrive", "give", "deposit", "withdraw", "trade", "market", "stall", "notice", "invent", "command", "combat", "raid", "steal", "theft", "tend", "raised", "explore", "discovered", "demolished", "debt_paid", "debt_broken"]);
 
 let state = null;
 let events = [];
