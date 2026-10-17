@@ -565,6 +565,10 @@ pub fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, fid: 
     // Mara, Oswin and Liora planned a second ditch at Ashford Fields, Corvin a
     // second tower, four sessions running beside ones at level 3 (session 93):
     // once every one here is at the highest level, another may go up.
+    // One wall of each kind a place: Ashford dug 37 drainage ditches, 111 plots at 30 stone each (session 146).
+    if b.plots > 0 && world.has_building(at, bid, content) {
+        return Some(format!("{} already has its {}; raise its level for more room", place.name, b.name));
+    }
     if !b.stacks() && world.has_building(at, bid, content) && place.buildings.iter().any(|x| x.kind == bid && mine(x) && x.level < MAX_LEVEL) {
         return Some(format!("{} already has a {}; use it, or upgrade it for more", place.name, b.name));
     }
@@ -578,7 +582,7 @@ pub fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, fid: 
         // Name the walls that could go up here next: nobody guessed them.
         let walls: Vec<String> = content.buildings.iter()
             .filter(|(id, d)| d.plots > 0 && !world.has_building(at, id, content) && d.requires.iter().all(|r| world.has_building(at, r, content)))
-            .map(|(_, d)| format!("build a {} (+{} plots; {})", d.name, d.plots, content.bag_text(&world.build_cost(at, d))))
+            .map(|(_, d)| format!("build a {} (+{} plots; {})", d.name, d.plots, content.bag_text(&d.cost)))
             // Session 75: Ashford and the Fields sat full while their own
             // palisades could be raised a level for more room.
             .chain(place.buildings.iter()
@@ -733,7 +737,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let hostile_home = in_enemy_home(world, c);
     if !hostile_home {
         for (bid, b) in &content.buildings {
-            let cost = world.build_cost(&c.place, b);
+            let cost = b.cost.clone();
             if bag_has(&usable, &cost) && build_blocker(world, content, c, &c.place, bid).is_none() {
                 // Session 2 built a second oven right after the first was finished.
                 let existing = place.buildings.iter().filter(|x| &x.kind == bid).count();
@@ -1275,7 +1279,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if let Some(why) = build_blocker(world, content, &c, &here, &building) {
                 return Err(why);
             }
-            let cost = world.build_cost(&here, &b);
+            let cost = &b.cost;
             if !consume(world, cid, &cost) {
                 let missing = bag_missing(&usable_bag(world, &c), &cost);
                 return Err(missing_text(world, content, &c, &missing));
@@ -2926,12 +2930,12 @@ mod tests {
         let (free, room) = (w.free_plots("ashford", &c), w.stock_capacity("ashford", &c));
         let edda = w.characters.get_mut("edda").unwrap();
         edda.skills.insert("building".into(), 100.0);
-        edda.inventory.extend([("plank".to_string(), 99), ("stone".to_string(), 99)]);
+        edda.inventory.extend([("plank".to_string(), 999), ("stone".to_string(), 999)]);
         begin(&mut w, &c, "edda", Action::Upgrade { building: 998 }, "", &mut log).unwrap();
         assert_eq!(w.free_plots("ashford", &c), free);
-        w.places.get_mut("ashford").unwrap().sites[0].work_done = 99.0;
+        w.places.get_mut("ashford").unwrap().sites[0].work_done = 999.0;
         complete(&mut w, &c, "edda", &mut log);
-        assert_eq!(w.stock_capacity("ashford", &c), room + 200);
+        assert_eq!(w.stock_capacity("ashford", &c), room + 1000);
     }
 
     // Rule: the caravan can be robbed once a visit; a won robbery strips it bare.

@@ -921,24 +921,11 @@ impl World {
         self.places[place].buildings.iter().any(|b| b.kind == kind || content.buildings.get(&b.kind).and_then(|d| d.replaces.as_deref()) == Some(kind))
     }
 
-    /// Building costs grow with every building already standing at the place:
-    /// the first few go up fast, a crowded town builds slowly.
-    pub fn build_cost(&self, place: &str, def: &crate::content::BuildingDef) -> Bag {
-        // A wall takes no plot, so like an upgrade it is not dearer in a crowded town:
-        // Ashford's stone wall cost 312 stone at 29 buildings, planned 4 nights, never begun (session 87).
-        // Growth stops at double: Grist's keep cost 410 stone and 49 ingots at the Necropolis's
-        // 31 buildings, and Cerys's apiary 17 frames at Grey Quarry's 19; 11 plans died that way (session 90).
-        let n = if def.plots > 0 { 0 } else { self.places[place].buildings.len().min(COST_CAP) };
-        let mult = 1.0 + COST_GROWTH * n as f32;
-        // Rounded, not ceiled: 10% more must not turn one tool into two (session 33).
-        // Small counts (a tool, two ingots) do not grow: 1 tool became 3 at 19 buildings.
-        def.cost.iter().map(|(k, v)| (k.clone(), if *v <= 2 { *v } else { (*v as f32 * mult).round() as u32 })).collect()
-    }
-
-    /// An upgrade takes no plot, so a crowded place does not make it dearer:
-    /// the base cost times the building's current level.
+    /// An upgrade costs the base times the building's current level; one that adds
+    /// plots doubles each level, since room is what a full village is short of.
     pub fn upgrade_cost(def: &crate::content::BuildingDef, level: u32) -> Bag {
-        def.cost.iter().map(|(k, v)| (k.clone(), v * level)).collect()
+        let mult = if def.plots > 0 { 1 << level.min(20) } else { level };
+        def.cost.iter().map(|(k, v)| (k.clone(), v.saturating_mul(mult))).collect()
     }
 
     pub fn defense_at(&self, place: &str, content: &crate::content::Content) -> i32 {
@@ -1024,9 +1011,7 @@ pub const NEWCOMER_LIMIT: usize = 10;
 pub const BASE_STOCK: u32 = 60;
 pub const MINIONS_PER_MEMBER: u32 = 3;
 /// Extra share of a building's cost per building already at the place.
-pub const COST_GROWTH: f32 = 0.1;
 /// Buildings past this many no longer raise the cost.
-pub const COST_CAP: usize = 10;
 
 impl World {
     /// Add a group as a new faction (or into an existing one with the same id).

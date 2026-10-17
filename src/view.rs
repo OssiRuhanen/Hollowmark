@@ -52,7 +52,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         for (bid, d) in content.buildings.iter().filter(|(_, d)| d.resource.is_some() && d.needs_land.as_deref() == Some(item)) {
             if actions::build_blocker(world, content, c, pid, bid).is_none() {
                 let regen = d.resource.as_ref().map(|r| r.regen_per_day).unwrap_or_default();
-                pits.push((dist, format!("build a {} at {} ({}; +{regen} {item} a day)", d.name, p.name, content.bag_text(&world.build_cost(pid, d)))));
+                pits.push((dist, format!("build a {} at {} ({}; +{regen} {item} a day)", d.name, p.name, content.bag_text(&d.cost))));
             }
         }
     }
@@ -261,7 +261,7 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     let _ = writeln!(out, "  - {}: not yet - {why}.", def.name);
                     continue;
                 }
-                let cost = world.build_cost(&home, def);
+                let cost = def.cost.clone();
                 // Building elsewhere takes only what is carried there, not the stockpile here.
                 let missing = bag_missing(if c.place == home { &usable } else { &c.inventory }, &cost);
                 // Severine carried stone and plank toward full Ashford for her house, told
@@ -703,7 +703,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         let res: Vec<String> = p.resources.iter().map(|r| format!("{} ({})", r.def.item, r.def.stock.floor())).collect();
         let _ = writeln!(s, "- {} [{pid}] {}: {}", p.name, p.kind, if res.is_empty() { "-".into() } else { res.join(", ") });
     }
-    let _ = writeln!(s, "Buildings (base cost; work hours; what must stand there first; building skill to start it). Every building takes one plot of its place; walls add plots. Costs rise {:.0}% for each building already at a place, up to double; walls do not.", COST_GROWTH * 100.0);
+    let _ = writeln!(s, "Buildings (base cost; work hours; what must stand there first; building skill to start it). Every building takes one plot of its place; walls add plots, one of each kind a place, and raising a wall's level costs double each time. A full village grows only by a new quarter.");
     for (bid, b) in &content.buildings {
         let mut req: Vec<String> = b.requires.clone();
         if b.min_skill > 0 {
