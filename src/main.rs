@@ -104,6 +104,8 @@ enum Cmd {
     },
     /// Add a group of 1-3 new characters (JSON, see docs/groups.md).
     Join { world: PathBuf, group: PathBuf },
+    /// Send a character away for good, as the valley does to make room (between sessions).
+    Depart { world: PathBuf, character: String },
     /// Copy a world to try something without touching the original.
     Branch { from: PathBuf, to: PathBuf },
     /// Summarise a session (or the latest) into reports/.
@@ -249,6 +251,18 @@ fn main() -> anyhow::Result<()> {
             log.flush(&world)?;
             w.save(&world)?;
             println!("{} at {home}: {}", g["name"].as_str().unwrap_or("?"), ids.join(", "));
+        }
+        Cmd::Depart { world, character } => {
+            let mut w = state::World::load(&world)?;
+            if !w.characters.get(&character).is_some_and(|c| c.alive) {
+                anyhow::bail!("no living character '{character}'");
+            }
+            let mut log = events::Log::default();
+            let (name, place) = w.depart(&character);
+            log.push(w.tick, "leave", Some(&place), &[&character], format!("{name} sets off on a long journey beyond the valley and does not return."));
+            log.flush(&world)?;
+            w.save(&world)?;
+            println!("{name} has left the valley");
         }
         Cmd::Event { world, event, check } => {
             let mut w = state::World::load(&world)?;
