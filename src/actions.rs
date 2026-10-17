@@ -2031,7 +2031,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     }
                     Order::Gather { place: place.clone(), item: item.clone() }
                 }
-                "guard" if place.is_empty() || world.factions.get(&c.faction).is_some_and(|f| f.home == place) => Order::Guard,
+                // The option says "guard (home, ...)", and Nella sent the place "home" (session 160).
+                "guard" if place.is_empty() || place == "home" || world.factions.get(&c.faction).is_some_and(|f| f.home == place) => Order::Guard,
                 "guard" => {
                     if !world.places.contains_key(&place) {
                         return Err(format!("'{place}' is not a place"));
