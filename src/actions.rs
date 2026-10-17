@@ -723,10 +723,6 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     if !r.species.is_empty() && !r.species.contains(&c.species) {
         return Some(format!("only the {} can {rid}", r.species.join(", ")));
     }
-    // Sister Ysolde, undead, baked bread and milled flour for the living (w1, Day 633).
-    if !world.has_needs(c) && !r.outputs.is_empty() && r.outputs.keys().all(|k| content.items.get(k).is_some_and(|d| d.hunger > 0 || d.thirst > 0)) {
-        return Some(format!("the dead eat nothing and make no food or drink; leave {rid} to the living"));
-    }
     if !r.factions.is_empty() && !r.factions.contains(&c.faction) {
         return Some(format!("only the {} can {rid}", peoples(world, &r.factions)));
     }
