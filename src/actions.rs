@@ -2891,7 +2891,10 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
             (v.name.clone(), !v.asleep)
         }
     };
-    let watchers: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && o.id != from).map(|o| o.id.clone()).collect();
+    // A brother whose creed binds them looks away: Rufus caught Alban stealing from the Wardens (session 170).
+    let me_c = &world.characters[cid];
+    let kin = |o: &Character| o.faction == me_c.faction && content.creeds.get(&me_c.faction).is_some_and(|d| d.no_theft_within);
+    let watchers: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && o.id != from && !kin(o)).map(|o| o.id.clone()).collect();
     // Nobody awake, nobody to catch the thief: picking a catcher from no
     // watchers crashed session 37.
     let risk = if watchers.is_empty() && !victim_awake { 0.0 } else { (0.1 + 0.15 * watchers.len() as f64 + if victim_awake { 0.35 } else { 0.0 }).min(0.9) };
@@ -3296,11 +3299,27 @@ mod tests {
         let mut log = Log::default();
         c.creeds.insert("ashford".into(), crate::content::CreedDef { text: "honour".into(), no_theft_within: true });
         let place = w.characters["edda"].place.clone();
-        w.characters.get_mut("brann").unwrap().place = place;
+        w.characters.get_mut("brann").unwrap().place = place.clone();
         let steal = choices(&w, &c, "edda").into_iter().find(|ch| ch.template["verb"] == "steal");
         assert!(steal.is_none_or(|ch| !ch.label.contains("brann")));
         let rob = Action::Steal { from: "brann".into(), items: Bag::from([(COINS.to_string(), 1)]) };
         assert!(begin(&mut w, &c, "edda", rob, "", &mut log).is_err());
+        // Nor does a brother give a brother away: with only brothers awake around, nobody catches the thief.
+        for o in w.characters.values_mut().filter(|o| o.place == place && o.id != "edda") {
+            o.faction = "ashford".into();
+            o.asleep = false;
+        }
+        let stranger = w.characters.keys().find(|k| w.characters[*k].place != place).unwrap().clone();
+        w.characters.get_mut(&stranger).unwrap().place = place.clone();
+        w.characters.get_mut(&stranger).unwrap().asleep = true;
+        w.characters.get_mut(&stranger).unwrap().faction = "vel".into();
+        w.characters.get_mut(&stranger).unwrap().coins = 100;
+        for _ in 0..20 {
+            w.characters.get_mut("edda").unwrap().thoughts.clear();
+            let before = w.characters["edda"].coins;
+            begin(&mut w, &c, "edda", Action::Steal { from: stranger.clone(), items: Bag::from([(COINS.to_string(), 1)]) }, "", &mut log).unwrap();
+            assert_eq!(w.characters["edda"].coins, before + 1);
+        }
     }
 
     // Rule: a player group always fits; non-player characters leave for it,
