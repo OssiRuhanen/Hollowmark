@@ -31,6 +31,7 @@
   "make_frame":    {"inputs": {"plank": 2}, "outputs": {"hive_frame": 1}, "hours": 1, "skill": "carpentry"},
   "press_honey":   {"inputs": {"honeycomb": 3}, "outputs": {"honey": 2, "beeswax": 1}, "hours": 1, "skill": "beekeeping"},
   "dip_candles":   {"inputs": {"beeswax": 1}, "outputs": {"candle": 3}, "hours": 1, "skill": "beekeeping"},
+  "hang_lantern":  {"inputs": {"candle": 8, "plank": 1}, "outputs": {"lantern": 1}, "hours": 1, "skill": "carpentry"},
   "brew_mead":     {"inputs": {"honey": 2, "water": 2}, "outputs": {"mead": 3}, "hours": 3, "skill": "brewing", "station": "inn"},
   "bake_honey_cake": {"inputs": {"flour": 2, "honey": 1}, "outputs": {"honey_cake": 2}, "hours": 2, "skill": "baking", "station": "oven"},
   "tan_leather":   {"inputs": {"hide": 2, "wood": 1, "water": 2}, "outputs": {"leather": 2}, "hours": 3, "skill": "leatherwork", "station": "tannery"},

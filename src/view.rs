@@ -286,7 +286,11 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     r.outputs.keys().find_map(|k| f.stockpile.get(k).filter(|n| **n >= 50).map(|n| (k, *n, &f.name)))
                 });
                 if let Some((item, n, fname)) = glut {
-                    let _ = writeln!(out, "{line}; {fname} stockpile already holds {n} {} - more is waste: sell the surplus on your stall, to the caravan or to other folk, or turn to other work", content.item_name(item));
+                    // Session 124: 4168 candles sat in Ashford's store and Mara kept dipping more.
+                    let mut uses: Vec<String> = content.recipes.iter().filter(|(id, u)| *id != rid && u.inputs.contains_key(item) && !u.feast && u.creature.is_none()).map(|(id, u)| format!("{id} ({} -> {})", content.bag_text(&u.inputs), content.bag_text(&u.outputs))).collect();
+                    uses.truncate(3);
+                    let uses = if uses.is_empty() { String::new() } else { format!(", make it into {}", uses.join(", ")) };
+                    let _ = writeln!(out, "{line}; {fname} stockpile already holds {n} {} - more is waste: sell the surplus on your stall, to the caravan or to other folk{uses}, or turn to other work", content.item_name(item));
                     continue;
                 }
                 let _ = writeln!(out, "{line}");

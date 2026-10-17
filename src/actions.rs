@@ -336,10 +336,10 @@ pub fn journey(c: &Character, content: &Content, hours: u64) -> u64 {
     boots(c, content).map_or(hours, |(_, w)| ((hours as f32 / w).round() as u64).max(1))
 }
 
-/// The best weapon, armor, shield and ammo held.
+/// The best weapon, armor, shield, ammo and ward (a lantern) held.
 fn gear<'a>(c: &Character, content: &'a Content) -> Vec<(&'a str, i32)> {
     let has = |id: &String| c.inventory.get(id).is_some_and(|n| *n > 0);
-    ["weapon", "armor", "shield", "ammo"]
+    ["weapon", "armor", "shield", "ammo", "ward"]
         .iter()
         .filter_map(|kind| {
             c.inventory

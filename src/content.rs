@@ -422,6 +422,8 @@ impl Content {
         } else if i.power > 0 && !i.with.is_empty() {
             let with: Vec<String> = i.with.iter().map(|w| self.item_name(w)).collect();
             format!(" (+{} strength on top of your weapon while you carry a {}; a fight may spend one)", i.power, with.join(" or "))
+        } else if i.power > 0 && i.kind == "ward" {
+            format!(" (+{} strength on top of weapon, armor and shield; a fight may burn it down)", i.power)
         } else if i.power > 0 {
             format!(" (+{} strength)", i.power)
         } else if i.hunger > 0 && i.kind == "food" {
