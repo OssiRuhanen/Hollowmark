@@ -251,6 +251,8 @@ fn main() -> anyhow::Result<()> {
         }
         Cmd::Event { world, event, check } => {
             let mut w = state::World::load(&world)?;
+            // An event may fall on a place this wake added to the world file.
+            w.sync_rules(&content::load_world_def(&cli.content, &content)?, &content);
             let ev: actions::WorldEvent = serde_json::from_str(&event)?;
             let mut log = events::Log::default();
             let text = actions::world_event(&mut w, &content, &ev, &mut log).map_err(|e| anyhow::anyhow!(e))?;
