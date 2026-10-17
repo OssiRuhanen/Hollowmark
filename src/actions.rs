@@ -660,6 +660,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         let meets_need = r.outputs.keys().filter_map(|k| content.items.get(k)).any(|d| (c.hunger >= 50.0 && d.kind == "food") || (c.thirst >= 50.0 && d.thirst > 0));
         let relevant = bag_has(&c.inventory, &r.inputs)
             || r.creature.is_some()
+            || r.feast
             || top.contains(&&r.skill)
             || meets_need
             || r.outputs.keys().any(|k| aims.contains(k.as_str()) || aims.contains(&content.item_name(k).to_lowercase()));
@@ -669,6 +670,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         }
         let out_text = match &r.creature {
             Some(k) => format!("a {k} (strength {}; you command it)", world.creature_kinds.get(k).map_or(3, |d| d.strength)),
+            None if r.feast => format!("a feast for the {} others here: they eat and drink their fill and trust you more", present(world, &c.id).len()),
             None => content.bag_text(&r.outputs),
         };
         let hours = (10.0 * r.hours as f32 / r.station.as_ref().map_or(1, |st| world.station_level(&c.place, st, content)) as f32).round() / 10.0;
@@ -2552,6 +2554,20 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 }
                 let how = if spent.contains_key(COINS) { "hires" } else { "raises" };
                 log.push(tick, "raised", Some(&here), &[cid], format!("{name} {how} {done} {kind}(s); they take orders from {name}."));
+            } else if content.recipes.get(recipe).is_some_and(|r| r.feast) {
+                if done > 0 {
+                    let guests: Vec<String> = present(world, cid).iter().map(|o| o.id.clone()).collect();
+                    for g in &guests {
+                        let o = world.characters.get_mut(g).unwrap();
+                        (o.hunger, o.thirst) = (0.0, 0.0);
+                        let r = o.mind.relations.entry(cid.to_string()).or_default();
+                        r.trust = (r.trust + 2 * done as i32).min(5);
+                    }
+                    let names: Vec<String> = guests.iter().map(|g| world.char_name(g)).collect();
+                    let who = if names.is_empty() { "no one comes to eat it".into() } else { format!("{} eat and drink their fill and think better of {name}", names.join(", ")) };
+                    let ids: Vec<&str> = std::iter::once(cid).chain(guests.iter().map(|g| g.as_str())).collect();
+                    log.push(tick, "feast", Some(&here), &ids, format!("{name} lays a feast by candlelight at {}: {who}.", world.place_name(&here)));
+                }
             } else if done > 0 {
                 let mut made = Bag::new();
                 for (k, v) in &act.pending {
@@ -2989,5 +3005,22 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         assert_eq!(w.characters["edda"].coins, 20);
         assert!(can_command(&w, &w.characters["edda"]) && !can_command(&w, &w.characters["brann"]));
+    }
+
+    // Rule: a feast is served at once, filling the guests and winning their trust.
+    #[test]
+    fn feast_fills_guests_and_wins_trust() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "inn".into(), faction: Some("ashford".into()), built_tick: 0, level: 1 });
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.place, brann.hunger) = ("ashford".into(), 60.0);
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.inventory = Bag::from([("flour".to_string(), 12), ("honey".to_string(), 6), ("candle".to_string(), 10), ("water".to_string(), 6)]);
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "lay_feast".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
+        complete(&mut w, &c, "edda", &mut log);
+        assert_eq!(w.characters["brann"].hunger, 0.0);
+        assert_eq!(w.characters["brann"].mind.relations["edda"].trust, 2);
     }
 }

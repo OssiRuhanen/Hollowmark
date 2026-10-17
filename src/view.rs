@@ -666,7 +666,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     }
     let _ = writeln!(s, "Recipes (inputs -> outputs; station):");
     for (rid, r) in &content.recipes {
-        let outp = r.creature.as_ref().map(|k| format!("a {k}")).unwrap_or_else(|| content.bag_text(&r.outputs) + &r.outputs.keys().map(|k| content.item_use(k)).collect::<String>());
+        let outp = r.creature.as_ref().map(|k| format!("a {k}")).or(r.feast.then(|| "a feast that fills all here and wins their trust".into())).unwrap_or_else(|| content.bag_text(&r.outputs) + &r.outputs.keys().map(|k| content.item_use(k)).collect::<String>());
         let _ = writeln!(s, "- {rid}: {} -> {} ; {}", content.bag_text(&r.inputs), outp, r.station.as_deref().unwrap_or("anywhere"));
     }
     let names = |f: fn(&crate::content::ItemDef) -> bool| content.items.values().filter(|d| f(d)).map(|d| d.name.as_str()).collect::<Vec<_>>().join(", ");

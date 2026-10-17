@@ -73,6 +73,9 @@ pub struct RecipeDef {
     /// Only these species may make it (empty: anyone).
     #[serde(default)]
     pub species: Vec<String>,
+    /// Served at once: everyone here eats their fill and trusts the host more.
+    #[serde(default)]
+    pub feast: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
