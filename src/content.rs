@@ -56,6 +56,9 @@ pub struct ItemDef {
     /// they see nothing and a thief need fear only those awake.
     #[serde(default)]
     pub sleep: u64,
+    /// Gear that counts only while one of these is carried too (arrows need a bow).
+    #[serde(default)]
+    pub with: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -375,6 +378,11 @@ impl Content {
                 anyhow::bail!("recipe {id}: no building is a '{st}'");
             }
         }
+        for (id, i) in &self.items {
+            for k in &i.with {
+                item(k, &format!("item {id}"))?;
+            }
+        }
         for k in self.caravan.sells.keys() {
             item(k, "caravan")?;
         }
@@ -411,6 +419,9 @@ impl Content {
         } else if i.work > 0.0 {
             let at = if i.skills.is_empty() { "all work".to_string() } else { i.skills.join("/") };
             format!(" ({at} x{})", i.work)
+        } else if i.power > 0 && !i.with.is_empty() {
+            let with: Vec<String> = i.with.iter().map(|w| self.item_name(w)).collect();
+            format!(" (+{} strength on top of your weapon while you carry a {}; a fight may spend one)", i.power, with.join(" or "))
         } else if i.power > 0 {
             format!(" (+{} strength)", i.power)
         } else if i.hunger > 0 && i.kind == "food" {

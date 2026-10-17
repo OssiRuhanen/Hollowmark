@@ -20,6 +20,7 @@
   "forge_mail":    {"inputs": {"iron_ingot": 4}, "outputs": {"mail": 1}, "hours": 6, "skill": "smithing", "station": "forge", "min_skill": 3},
   "carve_rod":     {"inputs": {"plank": 1, "hide": 1}, "outputs": {"fishing_rod": 1}, "hours": 2, "skill": "carpentry"},
   "carve_bow":     {"inputs": {"plank": 2, "hide": 1}, "outputs": {"bow": 1}, "hours": 3, "skill": "carpentry", "min_skill": 1},
+  "fletch_arrows": {"inputs": {"plank": 1, "bones": 2, "linen": 1}, "outputs": {"arrows": 2}, "hours": 2, "skill": "carpentry"},
   "brew_ale":      {"inputs": {"wheat": 3, "water": 3}, "outputs": {"ale": 4}, "hours": 3, "skill": "brewing", "station": "inn"},
   "cook_stew":     {"inputs": {"raw_meat": 1, "mushrooms": 2, "water": 1}, "outputs": {"stew": 2}, "hours": 2, "skill": "cooking", "station": "hearth"},
   "bake_pie":      {"inputs": {"flour": 2, "raw_meat": 1}, "outputs": {"meat_pie": 2}, "hours": 2, "skill": "baking", "station": "oven"},

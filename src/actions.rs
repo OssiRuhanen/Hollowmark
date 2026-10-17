@@ -320,16 +320,17 @@ fn tool_mult(c: &Character, content: &Content, skill: &str) -> f32 {
     tool(c, content, skill).map_or(1.0, |t| t.1)
 }
 
-/// The best weapon, armor and shield held.
+/// The best weapon, armor, shield and ammo held.
 fn gear<'a>(c: &Character, content: &'a Content) -> Vec<(&'a str, i32)> {
-    ["weapon", "armor", "shield"]
+    let has = |id: &String| c.inventory.get(id).is_some_and(|n| *n > 0);
+    ["weapon", "armor", "shield", "ammo"]
         .iter()
         .filter_map(|kind| {
             c.inventory
                 .iter()
                 .filter(|(_, n)| **n > 0)
                 .filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
-                .filter(|(_, i)| i.kind == *kind && i.power > 0)
+                .filter(|(_, i)| i.kind == *kind && i.power > 0 && (i.with.is_empty() || i.with.iter().any(has)))
                 .map(|(id, i)| (id.as_str(), i.power))
                 .max_by_key(|g| g.1)
         })
