@@ -816,7 +816,12 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "Places (travel hours from roads; resources):");
     for (pid, p) in world.places.iter().filter(|(pid, _)| world.route(&c.place, pid).is_some()) {
-        let res: Vec<String> = p.resources.iter().map(|r| format!("{} ({})", r.def.item, r.def.stock.floor())).collect();
+        // One entry an item: Ashford listed water eight times and honeycomb six.
+        let mut stock: BTreeMap<&str, f32> = BTreeMap::new();
+        for r in &p.resources {
+            *stock.entry(r.def.item.as_str()).or_default() += r.def.stock.floor();
+        }
+        let res: Vec<String> = stock.iter().map(|(k, n)| format!("{k} ({n})")).collect();
         let finds = match actions::finds_left(world, content, pid) {
             0 => String::new(),
             n => format!(" ; {n} hidden finds to explore{}", actions::untold_relic(world, content, pid).map_or(String::new(), |r| format!(", perhaps {}", content.item_name(&r.item)))),
@@ -826,20 +831,37 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let _ = writeln!(s, "Buildings (base cost; work hours; what must stand there first; building skill to start it). Every building takes one plot of its place; walls add plots, one of each kind a place, and raising a wall's level costs double each time. A full village grows only by a new quarter. A foundation costs nothing to lay: whoever works on it puts in what they carry, or what the stockpile holds at home, and the work goes as far as the materials allow.");
     // A people's own buildings and crafts are told to them alone.
     let ours = |f: &[String]| f.is_empty() || f.contains(&c.faction);
+    // The whole catalog ran to ~20k characters a night (session 174): what a building is for is
+    // told while it is new to their people or a goal; a recipe in full for their best skills and goals.
+    let targets: Vec<&crate::state::Target> = c.mind.goals.iter().flat_map(|g| &g.targets).collect();
+    let owned: Vec<&str> = world.places.values().flat_map(|p| &p.buildings).filter(|b| b.faction.as_deref() == Some(&c.faction)).map(|b| b.kind.as_str()).collect();
+    let goal_build = |bid: &str| targets.iter().any(|t| t.build.as_deref() == Some(bid));
+    let wanted: Vec<&String> = targets.iter().flat_map(|t| t.have.iter().flat_map(|h| h.keys()).chain(t.build.iter().filter_map(|b| content.buildings.get(b)).flat_map(|b| b.cost.keys()))).collect();
+    let mut best: Vec<(&String, &f32)> = c.skills.iter().collect();
+    best.sort_by(|a, b| b.1.total_cmp(a.1));
+    let best: Vec<&String> = best.into_iter().take(4).map(|(k, _)| k).collect();
     for (bid, b) in content.buildings.iter().filter(|(_, b)| ours(&b.factions)) {
         let mut req: Vec<String> = b.requires.clone();
         if b.min_skill > 0 {
             req.push(format!("building {}", b.min_skill));
         }
         let req = if req.is_empty() { String::new() } else { format!(" ; needs {}", req.join(", ")) };
-        let _ = writeln!(s, "- {bid}: {} ; {}h{req} ; {}", content.bag_text(&b.cost), b.work, b.note);
+        let note = if goal_build(bid) || !owned.contains(&bid.as_str()) { format!(" ; {}", b.note) } else { String::new() };
+        let _ = writeln!(s, "- {bid}: {} ; {}h{req}{note}", content.bag_text(&b.cost), b.work);
     }
-    let _ = writeln!(s, "Recipes (inputs -> outputs; station):");
+    let _ = writeln!(s, "Recipes (inputs -> outputs; station), in full for your best skills ({}) and goals:", best.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(", "));
+    let mut other: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (rid, r) in content.recipes.iter().filter(|(_, r)| ours(&r.factions)) {
+        if !best.contains(&&r.skill) && !targets.iter().any(|t| t.craft.as_deref() == Some(rid)) && !r.outputs.keys().any(|k| wanted.contains(&k)) {
+            other.entry(r.skill.as_str()).or_default().push(rid);
+            continue;
+        }
         let outp = r.creature.as_ref().map(|k| format!("a {k}")).or(r.feast.then(|| "a feast that fills all here and wins their trust".into())).unwrap_or_else(|| content.bag_text(&r.outputs) + &r.outputs.keys().map(|k| content.item_use(k)).collect::<String>());
         let master = if r.min_skill >= 10 { format!(" ; master work, {} {}", r.skill, r.min_skill) } else { String::new() };
         let _ = writeln!(s, "- {rid}: {} -> {} ; {}{master}", content.bag_text(&r.inputs), outp, r.station.as_deref().unwrap_or("anywhere"));
     }
+    let other: Vec<String> = other.iter().map(|(k, v)| format!("{k}: {}", v.join(", "))).collect();
+    let _ = writeln!(s, "Other recipes by skill (name one as a goal target to see its inputs here): {}", other.join("; "));
     let names = |f: fn(&crate::content::ItemDef) -> bool| content.items.values().filter(|d| f(d)).map(|d| d.name.as_str()).collect::<Vec<_>>().join(", ");
     let _ = writeln!(s, "Food: {} feed you; {} quench thirst. People eat and drink automatically from what they carry; raw meat and fish are eaten raw only when starving (hunger 85+). Food spoils: each day 10-20% of every stack of food rots, so store only what will be eaten soon.", names(|d| d.hunger > 0 && d.kind != "raw_food"), names(|d| d.thirst > 0));
     let _ = writeln!(s, "A pack carries weight {} (stone, ore, iron, mail, casks and the like weigh 2, most goods 1, coins nothing; a handcart adds 200). With a full pack you cannot gather, buy, withdraw or pick up more: store goods in a stockpile, sell, give or use them, and bring building materials to a construction a load at a time.", crate::content::PACK);
