@@ -1073,15 +1073,18 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "text",
         });
     }
-    for o in &others {
-        if world.is_hostile(&o.faction, &c.faction) {
-            let p = crate::combat::chance(&[crate::combat::person(c, content, 0, "steady", ""), crate::combat::person(o, content, 1, "steady", "")]);
-            out.push(Choice {
-                label: format!("attack {} (enemy; you alone win {}, blow by blow; anyone here may join either side; they may fight, run or yield)", o.name, crate::combat::percent(p)),
-                template: json!({"verb":"attack","target":o.id,"stance":"steady","mercy":"rob"}),
-                args: FIGHT_ARGS,
-            });
-        }
+    // One option for every enemy here: ten Ashford folk made ten long options for Severine (lab).
+    let foes: Vec<String> = others
+        .iter()
+        .filter(|o| world.is_hostile(&o.faction, &c.faction))
+        .map(|o| format!("{} [{}] {}", o.name, o.id, crate::combat::percent(crate::combat::chance(&[crate::combat::person(c, content, 0, "steady", ""), crate::combat::person(o, content, 1, "steady", "")])).trim_start_matches("about ")))
+        .collect();
+    if !foes.is_empty() {
+        out.push(Choice {
+            label: format!("attack an enemy here; you alone would win against {} (blow by blow; anyone here may join either side; they may fight, run or yield)", foes.join(", ")),
+            template: json!({"verb":"attack","target":"","stance":"steady","mercy":"rob"}),
+            args: FOE_ARGS,
+        });
     }
     let band = crate::creatures::band(world, &c.faction, &c.place);
     let people = |ids: &[String]| -> Vec<crate::combat::Fighter> { ids.iter().map(|b| crate::combat::person(&world.characters[b], content, 0, "steady", "")).collect() };
@@ -2375,7 +2378,8 @@ fn settle_debts(world: &mut World, content: &Content, from: &str, to: &str, item
 }
 
 /// How one fights, chosen with an attack.
-pub const FIGHT_ARGS: &str = "stance: bold (+2 to hit, easier hit) | steady | careful (-2 to hit, harder hit); mercy: spare | rob | kill, for foes who fall (killing anyone not your enemy makes you a murderer)";
+pub const FOE_ARGS: &str = "target (their id), stance (bold: +2 to hit, easier hit | steady | careful), mercy for the fallen (spare | rob | kill; killing a non-enemy makes you a murderer)";
+pub const FIGHT_ARGS: &str = "stance (bold: +2 to hit, easier hit | steady | careful), mercy for the fallen (spare | rob | kill; killing a non-enemy makes you a murderer)";
 
 pub fn strength(c: &Character, content: &Content) -> i32 {
     5 + 2 * skill_level(c, "combat") as i32 + gear(c, content).iter().map(|g| g.1).sum::<i32>() + (c.health / 25.0) as i32
