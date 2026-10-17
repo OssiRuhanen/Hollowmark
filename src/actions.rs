@@ -1298,7 +1298,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
                 "explore the country around {} (4h; takes {SUPPLIES} food for the road; {} finds still hidden here: {}a shorter road, a vein or a lost cache; your exploring skill {} finds rarer things the higher it is)",
                 place.name,
                 finds_left(world, content, &c.place),
-                untold_relic(world, content, &c.place).map_or(String::new(), |r| format!("tales say {}{}; ", r.tale, content.item_use(&r.item))),
+                untold_relic(world, content, &c.place).map_or(String::new(), |r| {
+                    let skill = if r.min_skill > skill_level(c, "exploring") { format!(", found only by an explorer of level {}", r.min_skill) } else { String::new() };
+                    format!("tales say {}{}{skill}; ", r.tale, content.item_use(&r.item))
+                }),
                 skill_level(c, "exploring")
             ),
             template: json!({"verb":"explore"}),
