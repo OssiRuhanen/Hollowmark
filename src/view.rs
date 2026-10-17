@@ -692,7 +692,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     if !c.mind.today.is_empty() {
         let _ = writeln!(s, "\n== EARLIER TODAY ==");
         // The three latest lines about others, the six latest of your deeds and
-        // the three latest of your words. A cap on both hid "Cerys catches Edda
+        // the two latest of your words. A cap on both hid "Cerys catches Edda
         // stealing" from Edda (lab, Day 98); one talk's quoted lines hid Liora's
         // own deposit, and she tried it again and again (session 96). Your own
         // failures stand below with their reasons; here, clipped before the
@@ -707,7 +707,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
                 (true, true) => 2,
             };
             seen[kind] += 1;
-            seen[kind] <= [3, 6, 3][kind]
+            seen[kind] <= [3, 6, 2][kind]
         }).collect();
         keep.reverse();
         for line in keep {
@@ -762,7 +762,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         };
         let _ = writeln!(s, "- {} [{pid}] {}: {}{finds}", p.name, p.kind, if res.is_empty() { "-".into() } else { res.join(", ") });
     }
-    let _ = writeln!(s, "Buildings (base cost; work hours; what must stand there first; building skill to start it). Every building takes one plot of its place; walls add plots, one of each kind a place, and raising a wall's level costs double each time. A full village grows only by a new quarter.");
+    let _ = writeln!(s, "Buildings (base cost; work hours; what must stand there first; building skill to start it). Every building takes one plot of its place; walls add plots, one of each kind a place, and raising a wall's level costs double each time. A full village grows only by a new quarter. A foundation costs nothing to lay: whoever works on it puts in what they carry, or what the stockpile holds at home, and the work goes as far as the materials allow.");
     for (bid, b) in &content.buildings {
         let mut req: Vec<String> = b.requires.clone();
         if b.min_skill > 0 {

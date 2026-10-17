@@ -893,7 +893,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         let short = content.buildings.iter().any(|(id, b)| !bag_has(&usable, &b.cost) && build_blocker(world, content, c, &c.place, id).is_none());
         if short && !waiting {
             out.push(Choice {
-                label: "lay the foundations of a building here though its materials are not at hand (it costs nothing now; whoever works on it puts in what they carry, or what the stockpile holds at home, and the work goes as far as the materials allow)".into(),
+                label: "lay the foundations of a building here though its materials are not at hand (free now; the work puts them in as they come)".into(),
                 template: json!({"verb":"build","building":""}),
                 args: "building (a building id from the night list)",
             });
