@@ -194,7 +194,7 @@ function drawMap() {
   }
   // characters: spread around their place
   const byPlace = {};
-  for (const c of Object.values(state.characters)) {
+  for (const c of Object.values(state.characters).filter((c) => c.alive)) {
     const [x, y, moving] = charPosition(c, proj);
     const key = moving ? `${x},${y}` : c.place;
     (byPlace[key] ||= []).push([c, x, y]);
@@ -409,7 +409,7 @@ function drawChronicle() {
     kindSel.innerHTML = `<option value="">All events</option>` + kinds.map((k) => `<option>${k}</option>`).join("");
     kindSel.value = v;
   }
-  const people = Object.values(state.characters);
+  const people = Object.values(state.characters).filter((c) => c.alive);
   if (whoSel.options.length !== people.length + 1) {
     const v = whoSel.value;
     whoSel.innerHTML = `<option value="">Everyone</option>` + people.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
@@ -449,9 +449,22 @@ function drawChronicle() {
 // ---------- settlements ----------
 function drawRealms() {
   $("#realms").innerHTML = Object.entries(state.factions).map(([fid, f]) => {
-    const members = Object.values(state.characters).filter((c) => c.faction === fid);
+    const members = Object.values(state.characters).filter((c) => c.faction === fid && c.alive).sort((a, b) => b.leader - a.leader || a.name.localeCompare(b.name));
     const home = state.places[f.home];
     const minions = state.creatures.filter((m) => m.faction === fid);
+    // One line per place and order: "Old Barrow · hold: 5 oathsworn, 2 sellsword (Raivo Marko's)".
+    const groups = {};
+    for (const m of minions) {
+      const key = `${state.places[m.place]?.name || m.place} · ${m.order.order}`;
+      const g = (groups[key] ||= { kinds: {}, owners: new Set() });
+      g.kinds[m.kind] = (g.kinds[m.kind] || 0) + 1;
+      if (state.characters[m.owner]?.alive) g.owners.add(state.characters[m.owner].name);
+    }
+    const troops = Object.entries(groups).map(([key, g]) => `<li><b>${esc(key)}:</b> ${Object.entries(g.kinds).map(([k, n]) => `${n} ${esc(k)}`).join(", ")}${g.owners.size ? ` <span class="muted">(${[...g.owners].map(esc).join(", ")})</span>` : ""}</li>`);
+    // The dead's goals go with them; the biggest stores first.
+    const goals = f.goals.filter((g) => state.characters[g.by]?.alive);
+    const stock = Object.entries(f.stockpile).sort((a, b) => b[1] - a[1]);
+    const stockN = stock.reduce((s, [, n]) => s + n, 0);
     const sites = Object.values(state.places).flatMap((p) => p.sites.filter((s) => s.faction === fid).map((s) => ({ ...s, at: p.name })));
     // One fold per place, its plots in the summary: a long town listed every building in one line.
     const blds = Object.values(state.places).map((p) => {
@@ -461,20 +474,22 @@ function drawRealms() {
       for (const b of own) (kinds[b.kind] ||= []).push(b.level || 1);
       const list = Object.entries(kinds).map(([k, lv]) => `${esc(k.replace(/_/g, " "))}${lv.length > 1 ? ` ×${lv.length}` : ""}${Math.max(...lv) > 1 ? ` <span class="muted">(${lv.length > 1 ? "up to " : ""}lvl ${Math.max(...lv)})</span>` : ""}`);
       const plots = p.plots_total ? ` · place plots ${p.plots_used}/${p.plots_total}${p.plots_used >= p.plots_total ? " full" : ""}` : "";
-      return `<details class="fold"><summary>${esc(p.name)} · ${own.length} buildings${plots}</summary><div>${list.join(", ")}</div></details>`;
+      return `<details class="fold"><summary>${esc(p.name)} · ${own.length} building${own.length > 1 ? "s" : ""}${plots}</summary><div>${list.join(", ")}</div></details>`;
     }).join("");
     return `<div class="realm" style="border-top-color:${factionColor[fid]}">
       <h2>${esc(f.name)}</h2>
       <div class="muted">${esc(f.governance)} · home ${esc(home?.name)} · ${esc(f.governance_note)}</div>
-      <h3 style="margin-top:10px">Goals</h3><ul class="plain">${f.goals.map((g) => `<li>${esc(g.text)} <span class="muted">— ${esc(state.characters[g.by]?.name || g.by)}</span></li>`).join("")}</ul>
-      <div><b>Members:</b> ${members.map((c) => esc(c.name) + (c.alive ? "" : " ☠️")).join(", ")}</div>
-      <div><b>Stockpile:</b> ${esc(bag(f.stockpile))}; treasury ${f.treasury} coins</div>
-      <div><b>Buildings:</b>${blds || " none"}</div>
-      ${sites.map((s) => `<div class="site">🚧 ${esc(s.kind)} at ${esc(s.at)} <div class="bar"><i style="width:${(100 * s.work_done) / s.work_needed}%;background:var(--gold)"></i></div></div>`).join("")}
-      ${minions.length ? `<div><b>Minions:</b> ${minions.length} — ${minions.map((m) => `${m.kind} #${m.id} at ${esc(state.places[m.place]?.name)} (${esc(m.order.order)})`).join("; ")}</div>` : ""}
+      <div class="members">${members.map((c) => `<span class="member" data-person="${esc(c.id)}">${portrait(c.id, "portrait tiny")}${esc(c.name)}${c.leader ? " 👑" : ""}</span>`).join("") || "<span class='muted'>nobody left</span>"}</div>
+      ${goals.length ? `<h3>Goals</h3><ul class="plain">${goals.map((g) => `<li>${esc(g.text)} <span class="muted">— ${esc(state.characters[g.by].name)}</span></li>`).join("")}</ul>` : ""}
+      <details class="fold"><summary>Stockpile · ${stockN.toLocaleString("en")} goods · treasury ${f.treasury} coins</summary>
+        <div>${stock.map(([k, n]) => `<span class="chip">${n.toLocaleString("en")} ${esc(k.replace(/_/g, " "))}</span>`).join("") || "<span class='muted'>empty</span>"}</div></details>
+      <h3>Buildings</h3>${blds || "<div class='muted'>none</div>"}
+      ${sites.map((s) => `<div class="site">🚧 ${esc(s.kind)} at ${esc(s.at)} <span class="muted">${Math.round(s.work_done)}/${s.work_needed} work</span><div class="bar"><i style="width:${(100 * s.work_done) / s.work_needed}%;background:var(--gold)"></i></div></div>`).join("")}
+      ${troops.length ? `<h3>Minions · ${minions.length}</h3><ul class="plain">${troops.join("")}</ul>` : ""}
       ${home?.notices?.length ? `<h3 style="margin-top:10px">Notice board</h3>` + home.notices.slice().reverse().map((n) => `<div class="notice">${esc(n.text)}<div style="font-size:11px;opacity:.7">— ${esc(state.characters[n.by]?.name)}, ${clock(n.tick)}</div></div>`).join("") : ""}
     </div>`;
   }).join("");
+  document.querySelectorAll("#realms .member").forEach((el) => el.addEventListener("click", () => openPerson(el.dataset.person)));
 }
 
 // ---------- reports and Logos ----------

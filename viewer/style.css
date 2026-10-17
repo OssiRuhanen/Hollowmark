@@ -145,3 +145,10 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
 .join label.button input { display: none; }
 .join label.button { display: inline-block; color: var(--ink); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; margin: 6px 6px 6px 0; }
 @media (max-width: 520px) { .mine-char { flex-direction: column; } .portrait.big { width: 120px; height: 120px; } }
+.realm h3 { margin: 14px 0 6px; }
+.members { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.member { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); cursor: pointer; font-size: 13px; }
+.member:hover { border-color: var(--gold); }
+.member:not(:has(img)) { padding-left: 10px; }
+.portrait.tiny { float: none; width: 22px; height: 22px; margin: 0; }
+.realm .fold > div { display: flex; flex-wrap: wrap; gap: 2px; }
