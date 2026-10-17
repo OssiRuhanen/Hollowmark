@@ -615,8 +615,7 @@ impl Content {
         if i.burns {
             format!(" (+{} strength, breaks half the fights; a raid with it counts the walls once fewer)", i.power)
         } else if i.work > 0.0 {
-            let at = if i.skills.is_empty() { "all work".to_string() } else { i.skills.join("/") };
-            format!(" ({at} x{})", i.work)
+            format!(" ({} x{})", i.skills.join("/"), i.work)
         } else if i.power > 0 && !i.with.is_empty() {
             let with: Vec<String> = i.with.iter().map(|w| self.item_name(w)).collect();
             format!(" (+{} strength on top of your weapon while you carry a {}; a fight may spend one)", i.power, with.join(" or "))

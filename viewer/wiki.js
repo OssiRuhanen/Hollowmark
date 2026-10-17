@@ -19,7 +19,7 @@ function itemEffect(d) {
   if (d.hunger) e.push(`feeds ${d.hunger}`);
   if (d.thirst) e.push(`quenches ${d.thirst}`);
   if (d.heal) e.push(`heals ${d.heal}`);
-  if (d.work) e.push(`${(d.skills || ["all work"]).join("/")} ×${d.work}`);
+  if (d.work) e.push(`${(d.skills || []).join("/")} ×${d.work}`);
   if (d.power) e.push(`+${d.power} strength${d.kind === "armor" ? " (armour)" : ""}${d.light ? ", a small blade for backstabs" : ""}`);
   if (d.picks) e.push(`steal ×${d.picks} from a stockpile`);
   if (d.sleep) e.push(`sleep ${d.sleep}h when slipped into food`);

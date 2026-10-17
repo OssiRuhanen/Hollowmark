@@ -349,7 +349,8 @@ fn tool<'a>(c: &Character, content: &'a Content, skill: &str) -> Option<(&'a str
         .iter()
         .filter(|(_, n)| **n > 0)
         .filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
-        .filter(|(_, i)| i.work > 0.0 && (i.skills.is_empty() || i.skills.iter().any(|s| s == skill)))
+        // A tool helps the work it is made for: iron tools baked, brewed and played a tune once.
+        .filter(|(_, i)| i.work > 0.0 && i.skills.iter().any(|s| s == skill))
         .map(|(id, i)| (id.as_str(), i.work))
         .max_by(|a, b| a.1.total_cmp(&b.1))
 }
@@ -2795,27 +2796,16 @@ pub fn lock(stockpile: &Bag, content: &Content) -> Option<String> {
     stockpile.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.locks)).map(|(k, _)| k.clone())
 }
 
-/// A cloak: a tool made for `stealth` (iron tools, good for all work, are not).
+/// The best cloak carried, for stealth.
 fn cloak<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
-    made_for(c, content, "stealth")
+    tool(c, content, "stealth")
 }
 
-/// An instrument: a tool made for `performing` (iron tools play no tune).
+/// The best instrument carried, for performing.
 fn instrument<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
-    made_for(c, content, "performing")
+    tool(c, content, "performing")
 }
 
-/// The best item carried that is made for `skill`; all-purpose tools do not count (a performer
-/// with fine tools and a flute played without the flute: the tools outranked it, then failed the test).
-fn made_for<'a>(c: &Character, content: &'a Content, skill: &str) -> Option<(&'a str, f32)> {
-    c.inventory
-        .iter()
-        .filter(|(_, n)| **n > 0)
-        .filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
-        .filter(|(_, i)| i.work > 0.0 && i.skills.iter().any(|s| s == skill))
-        .map(|(id, i)| (id.as_str(), i.work))
-        .max_by(|a, b| a.1.total_cmp(&b.1))
-}
 
 /// How many here are playing to a crowd: eyes on a show are off the purses.
 fn shows(world: &World, cid: &str) -> usize {
@@ -4589,7 +4579,7 @@ mod tests {
         assert_eq!(w.factions["vel"].stockpile.get("padlock").copied().unwrap_or(0), 0);
     }
 
-    // Rule: only a cloak hides a thief; iron tools, good for all work, do not.
+    // Rule: only a cloak hides a thief; iron tools do not.
     #[test]
     fn only_a_cloak_hides() {
         let (mut w, c) = world();
@@ -4658,7 +4648,7 @@ mod tests {
         assert_eq!((w.characters["edda"].fever, w.characters["edda"].inventory.get("salve")), (None, None));
     }
 
-    // Rule: boots cut a journey; iron tools ("all work") do not.
+    // Rule: boots cut a journey; iron tools do not.
     #[test]
     fn boots_shorten_roads_tools_do_not() {
         let (w, c) = world();
