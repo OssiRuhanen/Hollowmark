@@ -968,7 +968,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let stockpile_here = world.factions.values().any(|f| f.home == c.place);
     if !others.is_empty() {
         out.push(Choice {
-            label: "give items or coins to someone here".into(),
+            label: format!("give items or coins to someone here (you carry {}; {} coins)", goods_text(content, c), c.coins),
             template: json!({"verb":"give","to":"","items":{}}),
             // Away from home, Mordekai gave planks to "house_of_vel" 6 times in 8 (lab, Day 98).
             args: if stockpile_here { "to (character id, or a faction id here for its stockpile), items {item: n, \"coins\": n}" } else { "to (character id), items {item: n, \"coins\": n}" },
@@ -989,7 +989,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             // own winter wheat in it seven times "to keep it from Edda".
             if !c.inventory.is_empty() && room > 0 {
                 out.push(Choice {
-                    label: format!("deposit items into {the}{} stockpile, shared: any of your people may take them (what you keep for yourself stays in your pack; room for {room} more)", f.name),
+                    label: format!("deposit items into {the}{} stockpile, shared: any of your people may take them (you carry {}; what you keep stays in your pack; room for {room} more)", f.name, goods_text(content, c)),
                     template: json!({"verb":"deposit","items":{}}),
                     args: "items {item: n}",
                 });
@@ -1278,6 +1278,15 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         out.retain(|ch| ch.template["verb"] != "stall");
     }
     out
+}
+
+/// What one carries besides gear, said where it is given or stored: the night's plan
+/// said "deposit 20 wheat" after the wheat was stored, and 42 deposits and 30 gifts
+/// failed on goods no longer carried (sessions 163-165).
+fn goods_text(content: &Content, c: &Character) -> String {
+    const GEAR: [&str; 6] = ["tool", "weapon", "armor", "shield", "ammo", "ward"];
+    let goods: Bag = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_none_or(|d| !GEAR.contains(&d.kind.as_str()))).map(|(k, v)| (k.clone(), *v)).collect();
+    if goods.is_empty() { "no goods, only gear".into() } else { content.bag_text(&goods) }
 }
 
 /// One's three best skills.
