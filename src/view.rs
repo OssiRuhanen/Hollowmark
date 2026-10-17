@@ -73,6 +73,19 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                     .max_by_key(|x| x.0)
                     .map(|(n, o)| format!("{} [{}] carries {n} {}", o.name, o.id, content.item_name(k)))
             }).collect();
+            // Brann went to the Redscar for a 24-ingot keep and dug stone there, its 80 iron ore
+            // untouched, told only "craft smelt_iron from 2 iron ore" (session 113): name the richest seam.
+            let mut held = held;
+            let named: Vec<String> = r.inputs.keys().filter(|k| held.iter().any(|h| h.ends_with(&content.item_name(k)))).cloned().collect();
+            for k in r.inputs.keys().filter(|k| !named.contains(k)) {
+                let best = world.places.iter().filter_map(|(pid, p)| {
+                    let left = p.resources.iter().filter(|x| &x.def.item == k).map(|x| x.def.stock.floor()).sum::<f32>();
+                    world.route(&c.place, pid).filter(|_| left >= 10.0).map(|(h, _)| (left as u64, h, p))
+                }).max_by_key(|x| (x.0, std::cmp::Reverse(x.1)));
+                if let Some((left, h, p)) = best {
+                    held.push(format!("most {} at {} ({}, {left} left)", content.item_name(k), p.name, if h == 0 { "here".into() } else { format!("{h}h away") }));
+                }
+            }
             let held = if held.is_empty() { String::new() } else { format!(" ({})", held.join(", ")) };
             out.push(format!("craft {rid} from {}{st}{held}", content.bag_text(&r.inputs)));
         }
