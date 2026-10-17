@@ -723,7 +723,7 @@ impl<'a> Sim<'a> {
         // Struck from hiding, the one attacked takes a blow before they can fight, run or yield.
         let at = |id: &str| fight.fighters.iter().position(|f| f.id == id);
         if let (true, Some(i), Some(t)) = (a.sneak > 0, at(&a.attacker), at(&a.victim)) {
-            fight.surprise(i, t, a.sneak, a.sure, &mut rng);
+            fight.surprise(i, t, a.sneak, a.sure, a.blade, &mut rng);
         }
         if let Some(i) = victim.filter(|i| fight.fighters[*i].out == combat::Out::Standing) {
             fight.choose(i, &first, &mut rng);

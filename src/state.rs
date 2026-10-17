@@ -481,6 +481,8 @@ pub struct Ambush {
     pub sneak: u32,
     /// The one attacked was asleep: the first blow cannot miss.
     pub sure: bool,
+    /// The power of the small blade the blow from hiding is struck with.
+    pub blade: u32,
 }
 
 #[derive(Debug, Clone)]

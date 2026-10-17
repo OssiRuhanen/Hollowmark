@@ -20,7 +20,7 @@ function itemEffect(d) {
   if (d.thirst) e.push(`quenches ${d.thirst}`);
   if (d.heal) e.push(`heals ${d.heal}`);
   if (d.work) e.push(`${(d.skills || ["all work"]).join("/")} ×${d.work}`);
-  if (d.power) e.push(`+${d.power} strength${d.kind === "armor" ? " (armour)" : ""}`);
+  if (d.power) e.push(`+${d.power} strength${d.kind === "armor" ? " (armour)" : ""}${d.light ? ", a small blade for backstabs" : ""}`);
   if (d.picks) e.push(`steal ×${d.picks} from a stockpile`);
   if (d.sleep) e.push(`sleep ${d.sleep}h when slipped into food`);
   if (d.harm) e.push(`${d.harm} harm when slipped into food`);
@@ -67,7 +67,7 @@ const RULES = [
   ["Theft, poison and investigation", `
     <p>A thief may steal from someone or a stockpile here once a day: 4 items or 10 coins, 10% more for each level of <b>stealing</b> (learnt by every theft, caught or not), and lockpicks or skeleton keys multiply what can be taken from a stockpile. Stealing decides how much one gets away with; <b>stealth</b> whether one is caught. The chance of being caught is 10% + 15% for each other person awake here + 35% if the victim is awake (at most 90%), divided by one's cloak and stealth, and by 1.5 for each brother keeping watch. Caught, the thief is named to all here, loses their picks, and the wronged trust them less.</p>
     <p>Poisons and sleeping draughts are slipped into someone's food; unseen, the victim only falls sick or asleep. The undead eat nothing, so nothing can be slipped to them. <b>Poisoning</b>, learnt by slipping and coating, makes a dose bite 5% harder a level and harder to notice.</p>
-    <p>A <b>backstab</b> strikes at an enemy, or someone one bears a grudge against, from hiding, weapon in hand. If no one awake sees it coming (the same odds as a theft, cut by cloak, stealth and brothers on watch), the first blow lands before the one attacked can fight, run or yield: the better of two d20, the weapon's dice plus 1d6 and 1d6 more for every 3 levels of stealth, and on a sleeper it cannot miss. Seen, it is an open fight.</p>
+    <p>A <b>backstab</b> is a thief's art: it wants stealth 10 and a small blade (an iron dagger, a thieves' stiletto). It strikes at an enemy, or someone one bears a grudge against, from hiding, with that blade. If no one awake sees it coming (the same odds as a theft, cut by cloak, stealth and brothers on watch), the first blow lands before the one attacked can fight, run or yield: the better of two d20, the weapon's dice plus 1d6 and 1d6 more for every 3 levels of stealth, and on a sleeper it cannot miss. Seen, it is an open fight.</p>
     <p>A weapon may be <b>coated</b> with a poison (1h): its next 3 blows that land, 1 more for every 5 levels of poisoning, deal 1d6 more each.</p>
     <p>A theft nobody saw leaves a clue at the place for a week. Anyone there may <b>investigate</b> (2h): the chance is 35% + 6% an investigation level − 4% a level of the thief's stealth (10–90%). Success tells the investigator alone who stole what; failure gives a hint.</p>`],
   ["Building", `

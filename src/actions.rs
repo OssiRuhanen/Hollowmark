@@ -1375,7 +1375,8 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     // A blade from the shadows: unseen, the first blow lands before the one attacked can act.
     let brothers = |o: &Character| o.faction == c.faction && content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within);
     // Only enemies and those one bears a grudge against (trust -2 or less), and only with a weapon in hand.
-    let armed = gear(c, content).iter().any(|(k, _)| content.items[*k].kind == "weapon");
+    // A practised hand (stealth 10) with a small blade: the stab is a thief's art, not everyone's.
+    let armed = skill_level(c, "stealth") >= BACKSTAB_STEALTH && blade(c, content).is_some();
     let grudge = |o: &Character| world.is_hostile(&o.faction, &c.faction) || c.mind.relations.get(&o.id).is_some_and(|r| r.trust <= -2);
     let marks: Vec<String> = others.iter().filter(|o| !brothers(o) && grudge(o)).map(|o| o.id.clone()).collect();
     if armed && !marks.is_empty() {
@@ -2273,7 +2274,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "writing a notice".into(), 1, why, Bag::new());
         }
         Action::Attack { target, stance, mercy } => {
-            attack(world, content, cid, &target, &stance, &mercy, (0, false), log)?;
+            attack(world, content, cid, &target, &stance, &mercy, (0, false, 0), log)?;
             start(world, cid, action, "fighting".into(), 1, why, Bag::new());
         }
         Action::Backstab { target, mercy } => {
@@ -2284,11 +2285,14 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if them.faction == c.faction && content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within) {
                 return Err("your people's creed forbids turning a blade on a brother".into());
             }
+            let Some((_, power)) = blade(&c, content).filter(|_| skill_level(&c, "stealth") >= BACKSTAB_STEALTH) else {
+                return Err(format!("a blow from hiding wants stealth {BACKSTAB_STEALTH} and a small blade (a dagger, a stiletto)"));
+            };
             // Seen coming, it is an open attack; unseen, the first blow lands before they can act.
             let watchers = present(world, cid).iter().filter(|o| !o.asleep && o.id != target && !(o.faction == c.faction && content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within))).count();
             let risk = (0.1 + 0.15 * watchers as f64 + if them.asleep { 0.0 } else { 0.35 }).min(0.9) / hood(world, content, cid, log);
             let unseen = !rand::thread_rng().gen_bool(risk.clamp(0.0, 1.0));
-            let sneak = if unseen { (1 + skill_level(&world.characters[cid], "stealth") / 3, them.asleep) } else { (0, false) };
+            let sneak = if unseen { (1 + skill_level(&world.characters[cid], "stealth") / 3, them.asleep, power) } else { (0, false, 0) };
             attack(world, content, cid, &target, "bold", &mercy, sneak, log)?;
             start(world, cid, action, "fighting".into(), 1, why, Bag::new());
         }
@@ -2755,9 +2759,9 @@ pub fn strength(c: &Character, content: &Content) -> i32 {
 
 /// A wild beast is fought at once; a person or minions are fought within the hour, once the
 /// one attacked has answered and others here have chosen sides (sim::fights).
-fn attack(world: &mut World, content: &Content, cid: &str, target: &str, stance: &str, mercy: &str, sneak: (u32, bool), log: &mut Log) -> Result<(), String> {
+fn attack(world: &mut World, content: &Content, cid: &str, target: &str, stance: &str, mercy: &str, sneak: (u32, bool, u32), log: &mut Log) -> Result<(), String> {
     let here = world.characters[cid].place.clone();
-    let mut a = Ambush { place: here.clone(), victim: target.to_string(), attacker: cid.to_string(), stance: stance.to_string(), mercy: mercy.to_string(), sneak: sneak.0, sure: sneak.1, ..Default::default() };
+    let mut a = Ambush { place: here.clone(), victim: target.to_string(), attacker: cid.to_string(), stance: stance.to_string(), mercy: mercy.to_string(), sneak: sneak.0, sure: sneak.1, blade: sneak.2, ..Default::default() };
     if let Some(mid) = target.strip_prefix("creature:") {
         let mid: u64 = mid.parse().map_err(|_| "bad creature id")?;
         let m = world.creatures.iter().find(|m| m.id == mid && m.place == here).cloned().ok_or("that creature is not here")?;
@@ -3183,6 +3187,13 @@ pub fn caravan_wares(content: &Content, stock: &Bag) -> String {
 }
 
 pub const STALL_HOLDS: u32 = 300;
+/// Stealth one needs to strike from hiding.
+pub const BACKSTAB_STEALTH: u32 = 10;
+
+/// The best small blade one carries, and its power.
+pub fn blade<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, u32)> {
+    c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get_key_value(k.as_str())).filter(|(_, d)| d.kind == "weapon" && d.light).map(|(k, d)| (k.as_str(), d.power as u32)).max_by_key(|x| x.1)
+}
 pub const CLUE_DAYS: u64 = 7;
 pub const PILFER_ITEMS: u32 = 4;
 pub const PILFER_COINS: u32 = 10;
@@ -3927,6 +3938,11 @@ mod tests {
                 o.place = place.clone();
             }
         }
+        // Only a practised hand with a small blade may strike from hiding.
+        assert!(begin(&mut w, &c, "edda", Action::Backstab { target: mark.clone(), mercy: "rob".into() }, "", &mut log).is_err());
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.skills.insert("stealth".into(), (BACKSTAB_STEALTH * BACKSTAB_STEALTH) as f32);
+        edda.inventory.insert("dagger".into(), 1);
         begin(&mut w, &c, "edda", Action::Backstab { target: mark.clone(), mercy: "rob".into() }, "", &mut log).unwrap();
         let a = w.ambushes.last().unwrap();
         assert!(a.sneak >= 1 && a.sure && a.victim == mark);

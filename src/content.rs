@@ -58,6 +58,9 @@ pub struct ItemDef {
     /// once. Lost if the thief is caught.
     #[serde(default)]
     pub picks: u32,
+    /// A small blade (a dagger, a stiletto): the only kind a backstab is struck with.
+    #[serde(default)]
+    pub light: bool,
     /// Kept in a people's stockpile, only a thief with lockpicks robs it, and
     /// each picking breaks one.
     #[serde(default)]
@@ -574,6 +577,8 @@ impl Content {
             format!(" (+{} strength on top of your weapon while you carry a {}; a fight may spend one)", i.power, with.join(" or "))
         } else if i.power > 0 && i.kind == "ward" {
             format!(" (+{} strength on top of weapon, armor and shield; a fight may burn it down)", i.power)
+        } else if i.power > 0 && i.light {
+            format!(" (+{} strength; a small blade, the one to strike from hiding with)", i.power)
         } else if i.power > 0 {
             format!(" (+{} strength)", i.power)
         } else if i.hunger > 0 && i.kind == "food" {

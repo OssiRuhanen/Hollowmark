@@ -201,7 +201,12 @@ impl Fight {
 
     /// A blow struck from hiding before the fight begins: the better of two d20 (sure to land
     /// on a sleeper), the weapon's dice plus `extra` d6. Backstabs were plain attacks before.
-    pub fn surprise(&mut self, i: usize, t: usize, extra: u32, sure: bool, rng: &mut impl Rng) {
+    pub fn surprise(&mut self, i: usize, t: usize, extra: u32, sure: bool, blade: u32, rng: &mut impl Rng) {
+        // Struck with the small blade drawn for it; the fight goes on with one's best weapon.
+        let held = self.fighters[i].dice;
+        if blade > 0 {
+            self.fighters[i].dice = (2, 2 * blade);
+        }
         let a = &self.fighters[i];
         let roll = rng.gen_range(1..=20).max(rng.gen_range(1..=20));
         let lands = sure || roll == 20 || (roll > 1 && roll + a.hit >= self.fighters[t].ac);
@@ -219,6 +224,7 @@ impl Fight {
             d.out = Out::Down;
         }
         self.blows.push(json!([0, i, t, roll, dmg]));
+        self.fighters[i].dice = held;
     }
 
     /// A fighter's choice at the turning point: fight on, run (and maybe be cut off) or
@@ -459,7 +465,7 @@ mod tests {
     fn surprise_and_venom() {
         let mut rng = rand::rngs::StdRng::seed_from_u64(7);
         let mut f = Fight::new(vec![fighter(0, 100.0, 0, 10, (1, 4), 0), fighter(1, 100.0, 0, 30, (1, 4), 0)]);
-        f.surprise(0, 1, 2, true, &mut rng);
+        f.surprise(0, 1, 2, true, 0, &mut rng);
         assert!(f.fighters[1].hp < 100.0);
         assert_eq!(f.blows.len(), 1);
         let mut f = Fight::new(vec![Fighter { venom: 2, ..fighter(0, 100.0, 50, 10, (1, 1), 0) }, fighter(1, 100.0, 0, 10, (1, 1), 0)]);
