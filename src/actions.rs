@@ -732,7 +732,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             if bag_has(&usable, &cost) && build_blocker(world, content, c, &c.place, bid).is_none() {
                 // Session 2 built a second oven right after the first was finished.
                 let existing = place.buildings.iter().filter(|x| &x.kind == bid).count();
-                let note = if existing > 0 { format!(" - NOTE: {existing} already stand here") } else { String::new() };
+                let mut note = if existing > 0 { format!(" - NOTE: {existing} already stand here") } else { String::new() };
+                if b.minion_capacity > 0 && world.minion_capacity(&c.faction, content) == world.minion_limit(&c.faction) {
+                    note += " - NOTE: houses no more minions, your people keep all they can";
+                }
                 out.push(Choice {
                     label: format!("build a {} here ({}; {} work hours){note}", b.name, content.bag_text(&cost), b.work),
                     template: json!({"verb":"build","building":bid}),

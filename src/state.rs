@@ -837,14 +837,18 @@ impl World {
     /// What a faction's buildings house, at most MINIONS_PER_MEMBER for each of its living people:
     /// Vel's 24 ossuaries held 109 skeletons for four people (w1, session 118).
     pub fn minion_capacity(&self, faction: &str, content: &crate::content::Content) -> u32 {
-        let members = self.characters.values().filter(|c| c.alive && c.faction == faction).count() as u32;
         let housed: u32 = self.places
             .values()
             .flat_map(|p| p.buildings.iter())
             .filter(|b| b.faction.as_deref() == Some(faction))
             .map(|b| content.buildings.get(&b.kind).map_or(0, |d| d.minion_capacity) * b.level)
             .sum();
-        housed.min(MINIONS_PER_MEMBER * members)
+        housed.min(self.minion_limit(faction))
+    }
+
+    /// Minions a faction's living people can keep however much they build.
+    pub fn minion_limit(&self, faction: &str) -> u32 {
+        MINIONS_PER_MEMBER * self.characters.values().filter(|c| c.alive && c.faction == faction).count() as u32
     }
 
     pub fn minion_count(&self, faction: &str) -> u32 {
