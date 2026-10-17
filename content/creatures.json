@@ -20,5 +20,5 @@
   "orc":    { "name": "Red Hand orc",  "strength": 20, "aggressive": true, "roams": true, "plunders": true, "haunts": ["warcamp"], "loot": { "coins": 4, "iron_ingot": 1, "hide": 1 } },
   "wyrm":   { "name": "hoard wyrm",    "strength": 30, "aggressive": true, "roams": true, "hoards": true, "haunts": [], "loot": { "coins": 70, "iron_ingot": 6, "hide": 4, "bones": 8 } },
   "giant":  { "name": "hill giant",    "strength": 32, "aggressive": true, "roams": true, "breaches": true, "haunts": [], "loot": { "coins": 50, "iron_ingot": 6, "hide": 6, "stone": 40 } },
-  "barrow_king": { "name": "Barrow King", "strength": 80, "aggressive": true, "seeks": "kings_blade", "haunts": [], "loot": { "coins": 60, "grave_gold": 6, "bones": 8 } }
+  "barrow_king": { "name": "Barrow King", "strength": 80, "aggressive": true, "seeks": "kings_blade", "rests": "kingsbarrow", "haunts": [], "loot": { "coins": 60, "grave_gold": 6, "bones": 8 } }
 }

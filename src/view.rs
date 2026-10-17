@@ -413,7 +413,8 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
         let d = &content.wild[&m.kind];
         let at = m.heading.as_deref().unwrap_or(&m.place);
         let near = if at == c.place { "here".to_string() } else { format!("at {}, {}h away", world.place_name(at), world.route(&c.place, at).map_or(0, |r| r.0)) };
-        let _ = writeln!(s, "The {} (strength {}) hunts whoever carries {item}: it is {near}. If it beats you it takes {item} back; kill it for what it carries, or give, sell or store {item}.", d.name, d.strength, item = content.item_name(d.seeks.as_deref().unwrap_or("")));
+        let grave = d.rests.as_ref().map_or(String::new(), |g| format!(" to lie on it at {}", world.place_name(g)));
+        let _ = writeln!(s, "The {} (strength {}) hunts whoever carries {item}: it is {near}. If it beats you it takes {item} back{grave}; kill it for what it carries, or give, sell or store {item}.", d.name, d.strength, item = content.item_name(d.seeks.as_deref().unwrap_or("")));
     }
     // Packs got a weight in session 150: people were told days ahead to take their hoards home.
     if world.tick < world.pack_from && content.weight(&c.inventory) > content.pack(&c.inventory) {

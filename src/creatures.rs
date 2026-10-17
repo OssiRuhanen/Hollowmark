@@ -470,7 +470,12 @@ pub fn quarry(world: &World, content: &Content, m: &Creature) -> Option<String> 
 /// behind walls or not. True when it acted.
 fn hunt(world: &mut World, content: &Content, id: u64, rng: &mut impl Rng, log: &mut Log) -> bool {
     let m = world.creatures.iter().find(|m| m.id == id).unwrap().clone();
-    let Some(who) = quarry(world, content, &m) else { return false };
+    // Its prize back, or nobody to follow, it goes home to its grave rather than
+    // camp in the village it followed someone into and fall on it every hour.
+    let Some(who) = quarry(world, content, &m) else {
+        let grave = content.wild.get(&m.kind).and_then(|d| d.rests.clone()).filter(|g| *g != m.place);
+        return grave.is_some_and(|g| walk(world, &m, &g));
+    };
     let there = world.characters[&who].place.clone();
     if there == m.place {
         if !actions::travelling(&world.characters[&who]) && rng.gen_bool(0.25) {
@@ -478,7 +483,13 @@ fn hunt(world: &mut World, content: &Content, id: u64, rng: &mut impl Rng, log: 
         }
         return true;
     }
-    let Some(next) = world.route(&m.place, &there).and_then(|(_, p)| p.first().cloned()) else { return false };
+    walk(world, &m, &there)
+}
+
+/// A seeker takes the next road toward a place, a little slower than a walker.
+fn walk(world: &mut World, m: &Creature, to: &str) -> bool {
+    let id = m.id;
+    let Some(next) = world.route(&m.place, to).and_then(|(_, p)| p.first().cloned()) else { return false };
     let until = world.tick + world.road_hours(&m.place, &next) + 2;
     let x = world.creatures.iter_mut().find(|x| x.id == id).unwrap();
     x.busy_until = until;

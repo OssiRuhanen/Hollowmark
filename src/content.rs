@@ -468,6 +468,10 @@ pub struct WildDef {
     /// beating them takes it back, to keep until someone kills it.
     #[serde(default)]
     pub seeks: Option<String>,
+    /// Its grave: holding what it seeks, or with nobody carrying it, it walks
+    /// back there and lies on it until someone kills it.
+    #[serde(default)]
+    pub rests: Option<String>,
     /// One of the dead (or another kind): it does not fall on people of its kind.
     #[serde(default)]
     pub species: String,
