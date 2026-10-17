@@ -256,7 +256,7 @@ pub fn admit(world: &mut World, g: &Value, log: &mut Log) -> anyhow::Result<Vec<
     }
     let def: GroupDef = serde_json::from_value(json!({
         "faction": faction, "name": name, "home": g["home"], "governance": g["governance"],
-        "hostile": hostile, "characters": g["characters"], "player": true,
+        "hostile": hostile, "characters": g["characters"], "player": true, "sigil": g["sigil"].as_str().unwrap_or(""),
     }))?;
     arrive(world, &def, log)
 }

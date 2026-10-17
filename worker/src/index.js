@@ -78,6 +78,7 @@ function checkGroup(g) {
     if (g.home === "new" && !str(g.region, 800)) return "describe your region (up to 800 characters)";
     if (!["council", "despot"].includes(g.governance)) return "governance is council or despot";
     if (!Array.isArray(g.hostile) || g.hostile.length > 8 || !g.hostile.every((h) => str(h, 40))) return "bad hostile list";
+    if (g.sigil !== undefined && (typeof g.sigil !== "string" || g.sigil.length > 8)) return "a sigil is one emoji";
   }
   if (!Array.isArray(g.characters) || g.characters.length < 1 || g.characters.length > MAX_CHARS) return `a group has 1-${MAX_CHARS} characters`;
   for (const c of g.characters) {
@@ -146,7 +147,7 @@ async function submit(env, req) {
   const g = body.group;
   const group = {
     name: g.name.trim(),
-    ...(g.join !== undefined ? { join: g.join } : { home: g.home, governance: g.governance, hostile: g.hostile }),
+    ...(g.join !== undefined ? { join: g.join } : { home: g.home, governance: g.governance, hostile: g.hostile, sigil: (g.sigil || "").trim() }),
     ...(g.join === undefined && g.home === "new" ? { region: g.region.trim() } : {}),
     characters: g.characters.map(cleanChar),
   };

@@ -3335,6 +3335,7 @@ mod tests {
             hostile: vec![],
             characters: (0..n).map(|i| NewCharacter { name: format!("{name} {i}"), persona: "p".into(), seed_goal: "g".into(), secret: String::new(), species: "human".into() }).collect(),
             player,
+            sigil: String::new(),
         };
         w.add_group(&group("first", 3, true)).unwrap();
         while w.characters.values().filter(|c| c.alive).count() < MAX_CHARACTERS {

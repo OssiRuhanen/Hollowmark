@@ -205,6 +205,9 @@ pub struct Faction {
     /// Motions waiting for the council's evening meeting.
     #[serde(default)]
     pub proposals: Vec<Proposal>,
+    /// Its sign beside its people's names (an emoji), from content/sigils.json or its founders.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sigil: String,
 }
 
 /// What a council votes on; everything else needs nobody's leave.
@@ -542,6 +545,7 @@ impl World {
                         goals: f.goals.iter().map(|g| FactionGoal { text: g.clone(), by: "founders".into(), tick: 0 }).collect(),
                         newcomers: 0,
                         proposals: vec![],
+                        sigil: String::new(),
                     },
                 )
             })
@@ -662,6 +666,11 @@ impl World {
         self.species_needs = def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect();
         self.spirit_cost = def.species.iter().map(|(k, v)| (k.clone(), v.returns.clone())).collect();
         self.creature_kinds = def.creatures.clone();
+        for (fid, f) in &mut self.factions {
+            if let Some(s) = content.sigils.get(fid) {
+                f.sigil = s.clone();
+            }
+        }
         self.provisions = def.provisions.clone();
         // A region's resources follow the first world-file place that yields the same item.
         let template = |item: &str| def.places.values().flat_map(|p| &p.resources).find(|r| r.item == item);
@@ -1038,6 +1047,8 @@ pub struct GroupDef {
     /// A player group: when the valley is full, non-player characters leave for it.
     #[serde(default)]
     pub player: bool,
+    #[serde(default)]
+    pub sigil: String,
 }
 
 fn default_governance() -> String {
@@ -1112,6 +1123,7 @@ impl World {
                     goals: vec![],
                     newcomers: 0,
                     proposals: vec![],
+                    sigil: g.sigil.chars().take(4).collect(),
                 },
             );
         }

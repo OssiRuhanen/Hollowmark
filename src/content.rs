@@ -277,6 +277,8 @@ pub struct Content {
     pub caravan: CaravanDef,
     /// A people's creed by faction id, told to each of its members.
     pub creeds: BTreeMap<String, CreedDef>,
+    /// A people's sign (an emoji) by faction id; founders may pick their own.
+    pub sigils: BTreeMap<String, String>,
     pub fever: FeverDef,
     pub explore: ExploreDef,
 }
@@ -479,6 +481,7 @@ impl Content {
             fever: read(&dir.join("fever.json"))?,
             explore: read(&dir.join("explore.json"))?,
             creeds: read(&dir.join("creeds.json"))?,
+            sigils: read(&dir.join("sigils.json"))?,
         };
         content.check()?;
         Ok(content)

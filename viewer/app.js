@@ -26,6 +26,8 @@ let selectedPerson = null;
 // Character id -> when their portrait last changed (public mirror only).
 let portraits = {};
 const factionColor = {};
+// A people's sign beside their names: "🗝️ ".
+const sig = (fid) => (state?.factions?.[fid]?.sigil ? state.factions[fid].sigil + " " : "");
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -366,7 +368,7 @@ function drawPeople() {
   const card = (c) => {
     const last = c.thoughts[c.thoughts.length - 1];
     return `<div class="card" data-person="${c.id}" style="border-top-color:${factionColor[c.faction]}">
-      ${portrait(c.id, "portrait")}<h4>${esc(c.name)} ${c.alive ? "" : "☠️"}</h4>
+      ${portrait(c.id, "portrait")}<h4>${sig(c.faction)}${esc(c.name)} ${c.alive ? "" : "☠️"}</h4>
       <div class="meta">${esc(state.factions[c.faction]?.name || "")} · ${c.alive ? esc(state.places[c.place]?.name) : `died of ${esc(c.died_of || "unknown causes at " + (state.places[c.place]?.name || ""))}${c.died ? ` · ${clock(c.died)}` : ""}`}</div>
       ${c.alive ? needBars(c) : ""}
       <div class="muted" style="font-size:12px">skills ${skillTotal(c)}/${SKILL_CAP}</div>
@@ -419,7 +421,7 @@ function drawPerson() {
     return `<li title="${esc(d.text)}"><span class="muted">${clock(d.tick)}</span> ${EVENT_ICONS[d.kind] || "•"} ${esc(t)}${d.n > 1 ? ` <span class="muted">×${d.n}</span>` : ""}</li>`;
   }).join("");
   el.innerHTML = `<button class="close" onclick="document.getElementById('person').hidden=true">×</button>
-    ${portrait(c.id, "portrait big")}<h2 style="color:${factionColor[c.faction]}">${esc(c.name)}</h2>
+    ${portrait(c.id, "portrait big")}<h2 style="color:${factionColor[c.faction]}">${sig(c.faction)}${esc(c.name)}</h2>
     <div class="muted">${esc(state.factions[c.faction]?.name)} · ${esc(c.species)} · at ${esc(state.places[c.place]?.name)} · reputation ${c.reputation}${c.leader ? " · leader" : ""}</div>
     <p>${esc(c.persona)}</p>
     ${c.secret ? `<p><b>Secret:</b> <i>${esc(c.secret)}</i> <span class="muted">(only they know)</span></p>` : ""}
@@ -548,7 +550,7 @@ function drawRealms() {
       return `<details class="fold"><summary>${esc(p.name)} · ${own.length} building${own.length > 1 ? "s" : ""}${plots}</summary><div>${list.join(", ")}</div></details>`;
     }).join("");
     return `<div class="realm" style="border-top-color:${factionColor[fid]}">
-      <h2>${esc(f.name)}</h2>
+      <h2>${sig(fid)}${esc(f.name)}</h2>
       <div class="muted">${esc(f.governance)} · home ${esc(home?.name)} · ${esc(f.governance_note)}</div>
       <div class="members">${members.map((c) => `<span class="member" data-person="${esc(c.id)}">${portrait(c.id, "portrait tiny")}${esc(c.name)}${c.leader ? " 👑" : ""}</span>`).join("") || "<span class='muted'>nobody left</span>"}</div>
       ${goals.length ? `<h3>Goals</h3><ul class="plain">${goals.map((g) => `<li>${esc(g.text)} <span class="muted">— ${esc(state.characters[g.by].name)}</span></li>`).join("")}</ul>` : ""}
@@ -644,7 +646,7 @@ function fillJoin() {
   }
   const join = $("#join-form select[name=join]");
   if (join.options.length === 1) {
-    join.innerHTML += Object.entries(state.factions).map(([id, f]) => `<option value="${esc(id)}">Join ${esc(f.name)}</option>`).join("");
+    join.innerHTML += Object.entries(state.factions).map(([id, f]) => `<option value="${esc(id)}">Join ${sig(id)}${esc(f.name)}</option>`).join("");
     // A disabled fieldset is neither shown nor required.
     join.addEventListener("change", () => ($("#join-new").disabled = $("#join-new").hidden = !!join.value));
   }
@@ -665,6 +667,7 @@ $("#join-form").addEventListener("submit", async (ev) => {
       name: f.elements.name.value, home: f.elements.home.value, governance: f.elements.governance.value,
       ...(f.elements.home.value === "new" ? { region: f.elements.region.value } : {}),
       hostile: [...$("#join-hostile").querySelectorAll("input:checked")].map((x) => x.value),
+      sigil: f.elements.sigil.value.trim() || undefined,
     }),
     characters: names.map((n, i) => ({ name: n, species: species[i], persona: personas[i], seed_goal: goals[i], secret: secrets[i], portrait: photos[i] || (paint[i] ? "auto" : undefined) })),
   };
@@ -733,7 +736,7 @@ function drawAdd(v, ids) {
   const own = state?.characters[ids[0]]?.faction;
   $("#add-join").hidden = room <= 0;
   $("#add-form select[name=add-join]").innerHTML = Object.entries(state?.factions || {}).sort(([a], [b]) => (b === own) - (a === own))
-    .map(([id, f]) => `<option value="${id === own ? "" : esc(id)}">${id === own ? `Your people: ${esc(f.name)}` : `Join ${esc(f.name)}`}</option>`).join("");
+    .map(([id, f]) => `<option value="${id === own ? "" : esc(id)}">${id === own ? `Your people: ${sig(id)}${esc(f.name)}` : `Join ${sig(id)}${esc(f.name)}`}</option>`).join("");
   $("#add-form button[type=submit]").hidden = room <= 0;
 }
 
