@@ -659,6 +659,9 @@ impl World {
                 }
             }
             let levels: BTreeMap<u64, (String, u32)> = place.buildings.iter().map(|b| (b.id, (b.kind.clone(), b.level))).collect();
+            // A building gone takes its yield with it: in w1 eight apiaries removed by hand still
+            // gave Ashford 207 honeycomb a day at their old rates, never updated.
+            place.resources.retain(|r| r.building.is_none_or(|b| levels.contains_key(&b)));
             for r in &mut place.resources {
                 let rule = if r.found { None } else { match r.building {
                     Some(bid) => levels.get(&bid).and_then(|(kind, lvl)| {
