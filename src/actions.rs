@@ -570,11 +570,23 @@ pub fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, fid: 
     // second tower, four sessions running beside ones at level 3 (session 93):
     // once every one here is at the highest level, another may go up.
     // One wall of each kind a place: Ashford dug 37 drainage ditches, 111 plots at 30 stone each (session 146).
+    // Grist tried 10 times in session 150 to raise or tear down the Wardens' watchtower
+    // and the Folk's saw pit at Greenwood, told to "raise its level": say whose it is.
+    let owner = |x: &Building| match x.faction.as_deref() {
+        Some(f) if f == fid => None,
+        f => Some(f.and_then(|f| world.factions.get(f)).map_or("nobody's".to_string(), |f| format!("{}'{}", f.name, if f.name.ends_with('s') { "" } else { "s" }))),
+    };
     if b.plots > 0 && world.has_building(at, bid, content) {
-        return Some(format!("{} already has its {}; raise its level for more room", place.name, b.name));
+        return Some(match place.buildings.iter().find(|x| x.kind == bid).and_then(owner) {
+            Some(o) => format!("{} already has its {}, and it is {o}: only they raise it; yours can go up elsewhere", place.name, b.name),
+            None => format!("{} already has its {}; raise its level for more room", place.name, b.name),
+        });
     }
-    if !b.stacks() && world.has_building(at, bid, content) && place.buildings.iter().any(|x| x.kind == bid && mine(x) && x.level < MAX_LEVEL) {
-        return Some(format!("{} already has a {}; use it, or upgrade it for more", place.name, b.name));
+    if !b.stacks() && world.has_building(at, bid, content) && let Some(x) = place.buildings.iter().find(|x| x.kind == bid && mine(x) && x.level < MAX_LEVEL) {
+        return Some(match owner(x) {
+            Some(o) => format!("{} already has a {}, {o}: anyone may use it, only they upgrade it", place.name, b.name),
+            None => format!("{} already has a {}; use it, or upgrade it for more", place.name, b.name),
+        });
     }
     if let Some(item) = b.needs_land.as_ref().filter(|i| !place.resources.iter().any(|r| r.building.is_none() && &r.def.item == *i)) {
         return Some(format!("a {} goes only where the land itself yields {item}, not at {}", b.name, place.name));
