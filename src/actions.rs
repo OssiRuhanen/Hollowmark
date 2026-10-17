@@ -121,7 +121,11 @@ fn not_here(world: &World, id: &str) -> String {
 /// already stored, was told "the stockpile is full" 13 times and kept trying.
 fn stock_room(world: &World, content: &Content, cid: &str, fid: &str, items: &Bag) -> Result<(), String> {
     if !char_has(&world.characters[cid], items) {
-        return Err(lacking(content, &world.characters[cid], items));
+        // Mara stored 240 candles, tried again, took them back out and stored them again;
+        // Tilda did the same with 157 and 314 stone (session 132): say the deed is done.
+        let stored = world.factions.get(fid).is_some_and(|f| items.keys().any(|k| k != COINS) && items.iter().all(|(k, n)| k == COINS || f.stockpile.get(k).is_some_and(|h| h >= n)));
+        let done = if stored { "; the stockpile already holds them, so storing is done: leave them there and do the next thing" } else { "" };
+        return Err(format!("{}{done}", lacking(content, &world.characters[cid], items)));
     }
     if let Some(k) = items.keys().find(|k| world.drawn_at_home(fid, k, content)) {
         return Err(format!("{} is drawn fresh here whenever it is needed; it need not be stored", content.item_name(k)));
@@ -2960,6 +2964,21 @@ mod tests {
             w.characters.get_mut("edda").unwrap().thoughts.push_back(t);
         }
         assert!(!deposit(&w));
+    }
+
+    // Bug seen in session 132: Mara stored 240 candles, tried again, took them out and stored them again.
+    #[test]
+    fn storing_what_is_already_stored_says_it_is_done() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        let e = w.characters.get_mut("edda").unwrap();
+        e.place = home;
+        e.inventory.insert("candle".into(), 5);
+        let deposit = Action::Deposit { items: Bag::from([("candle".into(), 5)]) };
+        begin(&mut w, &c, "edda", deposit.clone(), "", &mut log).unwrap();
+        w.characters.get_mut("edda").unwrap().activity = None;
+        assert!(begin(&mut w, &c, "edda", deposit, "", &mut log).unwrap_err().contains("storing is done"));
     }
 
     // Bug seen in session 22: payments sent as {"to":..,"items":{},"coins":1} failed "no items given";
