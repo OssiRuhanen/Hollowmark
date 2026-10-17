@@ -2007,6 +2007,9 @@ pub struct WorldEvent {
     /// stockpile and stall, and all of it standing in the fields. Packs keep theirs.
     #[serde(default)]
     pub blight: BTreeMap<String, f32>,
+    /// Goods left lying at the place for whoever gets there first: a wreck, a cache.
+    #[serde(default)]
+    pub ground: Bag,
 }
 
 #[derive(Deserialize)]
@@ -2057,6 +2060,12 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
             return Err("at most 6 beasts".into());
         }
     }
+    if !ev.ground.is_empty() {
+        needs_place()?;
+        if let Some(k) = ev.ground.keys().find(|k| *k != COINS && !content.items.contains_key(*k)) {
+            return Err(format!("unknown item {k}"));
+        }
+    }
     if let Some((k, _)) = ev.blight.iter().find(|(k, s)| !content.items.contains_key(*k) || !(0.0..=1.0).contains(*s)) {
         return Err(format!("blight needs a known item and a share 0-1: {k}"));
     }
@@ -2093,6 +2102,13 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
     }
     if !ev.blight.is_empty() {
         text += &format!(" Rotted in store: {}; what stood in the fields is gone.", if rotted.is_empty() { "nothing".into() } else { rotted.join(", ") });
+    }
+    if !ev.ground.is_empty() {
+        let p = place.as_ref().unwrap();
+        text += &format!(" Lying at {} for whoever comes first: {}.", world.place_name(p), bag_text_coins(content, &ev.ground));
+        for (k, v) in &ev.ground {
+            bag_add(&mut world.places.get_mut(p).unwrap().ground, k, *v);
+        }
     }
     let tick = world.tick;
     for (k, n) in &ev.beasts {

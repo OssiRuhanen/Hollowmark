@@ -93,7 +93,7 @@ enum Cmd {
         #[arg(long)]
         check: bool,
     },
-    /// Set off a world event between sessions (JSON: text, place, resource, stockpile, harm).
+    /// Set off a world event between sessions (JSON: text, place, resource, stockpile, harm, beasts, blight, ground).
     /// With --check only says whether it would work and changes nothing.
     Event {
         world: PathBuf,
