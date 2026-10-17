@@ -1233,6 +1233,13 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let head = |s: &str| s.split(" (").next().unwrap_or(s).split(" {").next().unwrap_or(s).to_string();
     let failed: Vec<String> = c.thoughts.iter().filter(|t| t.tick >= day_start && t.failed.is_some()).map(|t| head(&t.action)).collect();
     out.retain(|ch| failed.iter().filter(|f| **f == head(&ch.label)).count() < 3);
+    // Mara kept her stall 61 times in session 156, moving the same 7 bandages
+    // in and out; a fifth of all choices were stall keeping. A stall sells and
+    // its till pays without its keeper, so three times a day is enough.
+    let stalled = c.thoughts.iter().filter(|t| t.tick >= day_start && t.failed.is_none() && t.action.starts_with("keep your one stall")).count();
+    if stalled >= 3 {
+        out.retain(|ch| ch.template["verb"] != "stall");
+    }
     out
 }
 
