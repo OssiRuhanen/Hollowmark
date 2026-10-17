@@ -189,7 +189,8 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     .filter(|(_, _, s)| &s.kind == b && s.faction.as_deref() == Some(&c.faction))
                     .map(|(pid, p, s)| {
                         let at = if *pid == c.place { "here".into() } else { world.route(&c.place, pid).map_or("far".into(), |(h, _)| format!("{h}h away")) };
-                        format!("#{} at {} ({at})", s.id, p.name)
+                        let wants = if s.needed.is_empty() { String::new() } else { format!(", still wanting {}: work on it with them in hand, or bring them", content.bag_text(&s.needed)) };
+                        format!("#{} at {} ({at}{wants})", s.id, p.name)
                     })
                     .collect();
                 if !sites.is_empty() {
@@ -350,7 +351,11 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
             }
         }
     }
-    let _ = writeln!(s, "Carrying: {}; {} coins.", content.bag_text(&c.inventory), c.coins);
+    let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins.", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
+    // Packs got a weight in session 150: people were told days ahead to take their hoards home.
+    if world.tick < world.pack_from && content.weight(&c.inventory) > content.pack(&c.inventory) {
+        let _ = writeln!(s, "FROM {} A PACK CARRIES ONLY WEIGHT {}: you carry {}. Take what you do not need to your stockpile, sell or give it before then; what you cannot carry then goes home to the stockpile by itself.", clock(world.pack_from).to_uppercase(), content.pack(&c.inventory), content.weight(&c.inventory));
+    }
     // Ivo Kestrel died of thirst at Tidewood cutting planks for a day at thirst 100
     // (w1, tick 4054): only hunger had an alarm naming where to get it.
     let needs: [(f32, &str, &str, fn(&crate::content::ItemDef) -> bool); 2] = [
@@ -425,7 +430,8 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     }
     for site in &p.sites {
         let what = site.upgrade.map_or(String::new(), |b| format!(" (upgrade of #{b})"));
-        let _ = writeln!(s, "Under construction: {}{what} #{} ({:.0}/{:.0} work).", site.kind, site.id, site.work_done, site.work_needed);
+        let wants = if site.needed.is_empty() { String::new() } else { format!("; still wants {}: whoever works on it puts in what they carry, or the stockpile's at home", content.bag_text(&site.needed)) };
+        let _ = writeln!(s, "Under construction: {}{what} #{} ({:.0}/{:.0} work{wants}).", site.kind, site.id, site.work_done, site.work_needed);
     }
     for (_, f) in world.factions.iter().filter(|(_, f)| f.home == c.place) {
         let fid = fid_of(world, f);
@@ -594,7 +600,7 @@ fn repeats(world: &World, c: &Character) -> String {
             None => seen.push((key, 1, t.failed.is_some() as u32, t.failed.clone())),
         }
     }
-    let work = ["gather", "craft", "work", "build", "upgrade", "deposit"];
+    let work = ["gather", "craft", "work", "supply", "build", "upgrade", "deposit"];
     let mut s = String::new();
     for (key, n, failed, why) in seen {
         if failed >= 2 {
@@ -725,6 +731,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     }
     let names = |f: fn(&crate::content::ItemDef) -> bool| content.items.values().filter(|d| f(d)).map(|d| d.name.as_str()).collect::<Vec<_>>().join(", ");
     let _ = writeln!(s, "Food: {} feed you; {} quench thirst. People eat and drink automatically from what they carry; raw meat and fish are eaten raw only when starving (hunger 85+). Food spoils: each day 10-20% of every stack of food rots, so store only what will be eaten soon.", names(|d| d.hunger > 0 && d.kind != "raw_food"), names(|d| d.thirst > 0));
+    let _ = writeln!(s, "A pack carries weight {} (stone, ore, iron, mail, casks and the like weigh 2, most goods 1, coins nothing; a handcart adds 200). With a full pack you cannot gather, buy, withdraw or pick up more: store goods in a stockpile, sell, give or use them, and bring building materials to a construction a load at a time.", crate::content::PACK);
     s
 }
 

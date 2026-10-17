@@ -40,6 +40,12 @@ pub struct ItemDef {
     /// source of it does not store it.
     #[serde(default)]
     pub drawn: bool,
+    /// How much one piece weighs in a pack (coins weigh nothing).
+    #[serde(default = "one")]
+    pub weight: u32,
+    /// Room it adds to its carrier's pack (a handcart); the best one counts.
+    #[serde(default)]
+    pub carry: u32,
     /// Carried into a raid, it gets the raider over the walls: they count once,
     /// not three times. The raid uses one up.
     #[serde(default)]
@@ -347,7 +353,46 @@ fn read<T: for<'de> Deserialize<'de>>(path: &Path) -> anyhow::Result<T> {
     serde_json::from_str(&text).map_err(|e| anyhow::anyhow!("parsing {}: {e}", path.display()))
 }
 
+fn one() -> u32 {
+    1
+}
+
+/// What anyone can carry with no cart.
+pub const PACK: u32 = 100;
+
 impl Content {
+    pub fn weight(&self, bag: &Bag) -> u32 {
+        bag.iter().filter(|(k, _)| *k != crate::state::COINS).map(|(k, v)| v * self.items.get(k).map_or(1, |d| d.weight)).sum()
+    }
+
+    /// How much a pack holding `bag` can carry.
+    pub fn pack(&self, bag: &Bag) -> u32 {
+        PACK + bag.keys().filter_map(|k| self.items.get(k)).map(|d| d.carry).max().unwrap_or(0)
+    }
+
+    pub fn room(&self, bag: &Bag) -> u32 {
+        self.pack(bag).saturating_sub(self.weight(bag))
+    }
+
+    /// What of `more` fits into a pack holding `bag` (coins always do), or why nothing does.
+    pub fn fit(&self, bag: &Bag, more: &Bag) -> Result<Bag, String> {
+        let mut room = self.room(bag);
+        let mut out = Bag::new();
+        for (k, v) in more {
+            let w = if k == crate::state::COINS { 0 } else { self.items.get(k).map_or(1, |d| d.weight) };
+            let n = if w == 0 { *v } else { (*v).min(room / w) };
+            room -= n * w;
+            if n > 0 {
+                out.insert(k.clone(), n);
+            }
+        }
+        if out.is_empty() && !more.is_empty() {
+            return Err(format!("your pack is full (weight {} of {}); store, sell, give or use goods first", self.weight(bag), self.pack(bag)));
+        }
+        Ok(out)
+    }
+
+
     pub fn load(dir: &Path) -> anyhow::Result<Content> {
         let content = Content {
             items: read(&dir.join("items.json"))?,

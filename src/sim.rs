@@ -65,6 +65,9 @@ impl<'a> Sim<'a> {
     }
 
     pub fn run(&mut self, ticks: u64) -> anyhow::Result<()> {
+        if self.world.tick >= self.world.pack_from {
+            self.unburden();
+        }
         // Characters without a plan (new arrivals, a fresh world) plan before acting.
         let unplanned: Vec<String> = self.world.characters.values().filter(|c| c.alive && c.mind.plan.is_empty()).map(|c| c.id.clone()).collect();
         if !unplanned.is_empty() && !is_night(self.world.tick + 1) {
@@ -90,6 +93,73 @@ impl<'a> Sim<'a> {
         Ok(())
     }
 
+    /// A pack over its weight (packs had none before session 109; a trade or a craft
+    /// can still overfill one) sends the rest to its people's stockpile: gear and
+    /// food and drink are kept first.
+    fn unburden(&mut self) {
+        let content = self.content;
+        let tick = self.world.tick;
+        let mut sent = vec![];
+        for c in self.world.characters.values_mut().filter(|c| c.alive && content.room(&c.inventory) == 0) {
+            // One of each tool, weapon and armor, ten of each food and drink, then other goods,
+            // up to three fifths of the pack so there is room left to work.
+            let (pack, fill) = (content.pack(&c.inventory), content.pack(&c.inventory) * 3 / 5);
+            let rank = |k: &str| content.items.get(k).map_or(2, |d| if d.power > 0 || d.work > 0.0 || d.carry > 0 { 0 } else if d.hunger > 0 || d.thirst > 0 { 1 } else { 2 });
+            let mut keys: Vec<String> = c.inventory.keys().cloned().collect();
+            keys.sort_by_key(|k| rank(k));
+            let (mut used, mut over) = (0, Bag::new());
+            for k in keys {
+                let w = content.items.get(&k).map_or(1, |d| d.weight).max(1);
+                let (most, cap) = match rank(&k) { 0 => (1, pack), 1 => (10, fill), _ => (u32::MAX, fill) };
+                let keep = c.inventory[&k].min(most).min(cap.saturating_sub(used) / w);
+                used += keep * w;
+                if keep < c.inventory[&k] {
+                    bag_add(&mut over, &k, c.inventory[&k] - keep);
+                }
+            }
+            if !over.is_empty() {
+                for (k, v) in &over {
+                    bag_take(&mut c.inventory, k, *v);
+                }
+                sent.push((c.id.clone(), c.name.clone(), c.faction.clone(), c.place.clone(), over));
+            }
+        }
+        // Drawn water is poured out; what the stockpile has no room for is left on the ground at home.
+        for (id, name, fid, place, over) in sent {
+            let Some(home) = self.world.factions.get(&fid).map(|f| f.home.clone()) else { continue };
+            let mut room = self.world.stock_capacity(&fid, content).saturating_sub(self.world.stock_held(&fid, content));
+            let (mut stored, mut ground) = (Bag::new(), Bag::new());
+            for (k, v) in over.iter().filter(|(k, _)| !content.items.get(*k).is_some_and(|d| d.drawn)) {
+                let n = (*v).min(room);
+                room -= n;
+                bag_add(&mut stored, k, n);
+                bag_add(&mut ground, k, v - n);
+            }
+            stored.retain(|_, v| *v > 0);
+            ground.retain(|_, v| *v > 0);
+            let f = self.world.factions.get_mut(&fid).unwrap();
+            for (k, v) in &stored {
+                bag_add(&mut f.stockpile, k, *v);
+            }
+            let heap = &mut self.world.places.get_mut(&home).unwrap().ground;
+            for (k, v) in &ground {
+                bag_add(heap, k, *v);
+            }
+            let poured: Bag = over.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.drawn)).map(|(k, v)| (k.clone(), *v)).collect();
+            let mut parts = vec![];
+            if !stored.is_empty() {
+                parts.push(format!("sends {} home to the stockpile", content.bag_text(&stored)));
+            }
+            if !ground.is_empty() {
+                parts.push(format!("leaves {} on the ground at {}, the stockpile being full", content.bag_text(&ground), self.world.place_name(&home)));
+            }
+            if !poured.is_empty() {
+                parts.push(format!("pours out {}", content.bag_text(&poured)));
+            }
+            self.log.push(tick, "deposit", Some(&place), &[&id], format!("{name} cannot carry it all and {}.", parts.join("; ")));
+        }
+    }
+
     /// Five calls in a row failing at the model service (not a bad reply)
     /// mean it is down: stop instead of playing on.
     fn check_brain<T>(&mut self, replies: &[anyhow::Result<T>]) {
@@ -113,6 +183,9 @@ impl<'a> Sim<'a> {
 
         self.needs();
         self.finish_activities();
+        if tick == self.world.pack_from {
+            self.unburden();
+        }
         crate::creatures::step(&mut self.world, self.content, &mut self.log);
         self.ambushes();
         if hour_of(tick) == 0 {

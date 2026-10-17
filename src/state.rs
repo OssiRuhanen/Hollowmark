@@ -26,6 +26,9 @@ pub struct World {
     pub ambushes: Vec<Ambush>,
     pub contracts: Vec<Contract>,
     pub species_needs: BTreeMap<String, bool>,
+    /// From this tick a pack over its weight sends the rest home; until then people are warned.
+    #[serde(default)]
+    pub pack_from: u64,
     #[serde(default)]
     pub news: Vec<News>,
     /// Player groups waiting for Logos to shape the region they described.
@@ -140,6 +143,20 @@ pub struct Site {
     /// The building this work upgrades, if it is not a new one.
     #[serde(default)]
     pub upgrade: Option<u64>,
+    /// Materials it still wants; anyone may bring them, and the work goes only as far as they allow.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub needed: Bag,
+    /// How many pieces of material it takes in all (0: all were there when it was laid).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub materials: u32,
+}
+
+impl Site {
+    /// The work its materials so far allow: half of them brought, half the work.
+    pub fn work_allowed(&self) -> f32 {
+        if self.materials == 0 { return self.work_needed }
+        self.work_needed * (1.0 - self.needed.values().sum::<u32>() as f32 / self.materials as f32)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -576,6 +593,7 @@ impl World {
             ambushes: vec![],
             contracts: vec![],
             species_needs: def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect(),
+            pack_from: 0,
             news: vec![],
             region_requests: vec![],
             departed: vec![],
@@ -1172,4 +1190,8 @@ impl World {
         }
         (c.name, c.place)
     }
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }

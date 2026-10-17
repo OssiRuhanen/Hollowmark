@@ -2,7 +2,7 @@
 //! proposed action, and its effects. Model output is untrusted; everything is
 //! checked here before it touches the world.
 
-use crate::content::{Bag, Content};
+use crate::content::{Bag, Content, RecipeDef};
 use crate::events::Log;
 use crate::state::*;
 use rand::Rng;
@@ -27,6 +27,8 @@ pub enum Action {
     Build { building: String },
     Upgrade { building: u64 },
     Work { site: u64, #[serde(default = "two")] hours: u32 },
+    /// Bring materials a construction still wants (all you can, if items is empty).
+    Supply { site: u64, #[serde(default)] items: Bag },
     Demolish { building: u64 },
     Talk { to: String, #[serde(default)] about: String },
     Give { to: String, items: Bag },
@@ -428,6 +430,30 @@ fn missing_text(world: &World, content: &Content, c: &Character, missing: &Bag) 
 
 /// Everything usable for building/crafting at this place: own inventory plus
 /// the faction stockpile when at home.
+/// A foundation costs nothing to lay: the builder puts in what they have of its cost and the
+/// rest comes as people work on it or bring it (Action::Supply). With packs of weight 100 a
+/// new quarter's 1600 stone can only come a load at a time, and building must not become
+/// carrying goods about (the user, session 150).
+fn lay(world: &mut World, cid: &str, cost: &Bag) -> Bag {
+    let usable = usable_bag(world, &world.characters[cid]);
+    let take: Bag = cost.iter().map(|(k, v)| (k.clone(), usable.get(k).copied().unwrap_or(0).min(*v))).filter(|(_, v)| *v > 0).collect();
+    consume(world, cid, &take);
+    bag_missing(&take, cost)
+}
+
+/// Working on a construction brings what the worker has at hand of what it still wants.
+fn bring(world: &mut World, cid: &str, here: &str, site: u64) -> Bag {
+    let usable = usable_bag(world, &world.characters[cid]);
+    let Some(s) = world.places[here].sites.iter().find(|s| s.id == site) else { return Bag::new() };
+    let got: Bag = s.needed.iter().map(|(k, v)| (k.clone(), (*v).min(usable.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
+    consume(world, cid, &got);
+    let s = world.places.get_mut(here).unwrap().sites.iter_mut().find(|s| s.id == site).unwrap();
+    for (k, v) in &got {
+        bag_take(&mut s.needed, k, *v);
+    }
+    got
+}
+
 pub fn usable_bag(world: &World, c: &Character) -> Bag {
     let mut bag = c.inventory.clone();
     // A recipe may cost coins (hiring a sellsword); they come from the purse.
@@ -636,7 +662,23 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     if r.creature.is_some() && world.minion_room(&c.faction, content) == 0 {
         return Some("no room for more minions; an ossuary houses 3 a level, an inn 1 a level".into());
     }
+    if !craft_fits(content, c, r, 1) {
+        return Some(format!("your pack is full (weight {} of {}); store, sell, give or use goods first", content.weight(&c.inventory), content.pack(&c.inventory)));
+    }
     None
+}
+
+/// Whether `n` batches' output fits the pack once their inputs are out of it.
+fn craft_fits(content: &Content, c: &Character, r: &RecipeDef, n: u32) -> bool {
+    let used: Bag = r.inputs.iter().map(|(k, v)| (k.clone(), (v * n).min(c.inventory.get(k).copied().unwrap_or(0)))).collect();
+    content.weight(&r.outputs) * n <= content.room(&c.inventory) + content.weight(&used)
+}
+
+/// How many of `item` a pack has room for; a drawn drink (water at a well) can always be taken for the day.
+fn pack_room_for(content: &Content, c: &Character, item: &str) -> u32 {
+    let d = content.items.get(item);
+    let room = content.room(&c.inventory) / d.map_or(1, |d| d.weight.max(1));
+    if d.is_some_and(|d| d.drawn) { room.max(6) } else { room }
 }
 
 fn in_enemy_home(world: &World, c: &Character) -> bool {
@@ -685,7 +727,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             continue;
         }
         listed.push(&r.def.item);
-        let y = gather_yield(c, content, r, 2);
+        let y = gather_yield(c, content, r, 2).min(pack_room_for(content, c, &r.def.item));
         if y > 0 {
             // Wells and farms carry no source text; name the building instead.
             let from = match r.building.and_then(|id| place.buildings.iter().find(|b| b.id == id)) {
@@ -768,6 +810,16 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
                 });
             }
         }
+        // Short of materials, a foundation still costs nothing: they come as people work on it.
+        let waiting = place.sites.iter().any(|s| !s.needed.is_empty() && s.faction.as_deref() == Some(&c.faction));
+        let short = content.buildings.iter().any(|(id, b)| !bag_has(&usable, &b.cost) && build_blocker(world, content, c, &c.place, id).is_none());
+        if short && !waiting {
+            out.push(Choice {
+                label: "lay the foundations of a building here though its materials are not at hand (it costs nothing now; whoever works on it puts in what they carry, or what the stockpile holds at home, and the work goes as far as the materials allow)".into(),
+                template: json!({"verb":"build","building":""}),
+                args: "building (a building id from the night list)",
+            });
+        }
         // Alike buildings share one entry, "well #121 #125": with the plan gone every one is offered.
         let mut ups: BTreeMap<&str, String> = BTreeMap::new();
         for b in place.buildings.iter().filter(|b| b.faction.as_deref() == Some(&c.faction) && b.level < MAX_LEVEL && content.buildings.get(&b.kind).is_some_and(|d| d.levels())) {
@@ -803,6 +855,20 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         }
     }
     for s in &place.sites {
+        let name = content.buildings.get(&s.kind).map_or(s.kind.clone(), |b| b.name.clone());
+        if !s.needed.is_empty() {
+            let have: Bag = s.needed.iter().filter_map(|(k, v)| usable.get(k).map(|u| (k.clone(), (*u).min(*v)))).filter(|(_, v)| *v > 0).collect();
+            if have.is_empty() && s.work_done + 0.01 >= s.work_allowed() {
+                continue;
+            }
+            let brings = if have.is_empty() { String::new() } else { format!("; working puts in your {}", content.bag_text(&have)) };
+            out.push(Choice {
+                label: format!("work on the {name} construction ({:.0}/{:.0} work done; it still wants {}{brings})", s.work_done, s.work_needed, content.bag_text(&s.needed)),
+                template: json!({"verb":"work","site":s.id,"hours":3}),
+                args: "hours 1-6",
+            });
+            continue;
+        }
         out.push(Choice {
             label: format!(
                 "work on the {} construction ({:.0}/{:.0} work done)",
@@ -838,18 +904,21 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     if let Some(f) = world.factions.get(&c.faction) {
         if f.home == c.place {
             let the = if f.name.starts_with("The ") { "" } else { "the " };
+            // A full pack or stockpile is said, and what cannot be done is not offered.
+            let room = world.stock_capacity(&c.faction, content).saturating_sub(world.stock_held(&c.faction, content));
+            let pack = content.room(&c.inventory);
             // "your stockpile" read as a private store: in session 111 Liora put her
             // own winter wheat in it seven times "to keep it from Edda".
-            if !c.inventory.is_empty() {
+            if !c.inventory.is_empty() && room > 0 {
                 out.push(Choice {
-                    label: format!("deposit items into {the}{} stockpile, shared: any of your people may take them (what you keep for yourself stays in your pack)", f.name),
+                    label: format!("deposit items into {the}{} stockpile, shared: any of your people may take them (what you keep for yourself stays in your pack; room for {room} more)", f.name),
                     template: json!({"verb":"deposit","items":{}}),
                     args: "items {item: n}",
                 });
             }
-            if !f.stockpile.is_empty() {
+            if !f.stockpile.is_empty() && pack > 0 {
                 out.push(Choice {
-                    label: format!("take items from {the}{} stockpile (everyone sees it)", f.name),
+                    label: format!("take items from {the}{} stockpile (everyone sees it; your pack has room for weight {pack})", f.name),
                     template: json!({"verb":"withdraw","items":{}}),
                     args: "items {item: n}",
                 });
@@ -865,7 +934,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
                 args: "items {item: n}",
             });
         }
-        if !world.caravan.stock.is_empty() {
+        if !world.caravan.stock.is_empty() && content.room(&c.inventory) > 0 {
             out.push(Choice {
                 label: format!("buy from the caravan (you have {} coins): {}", c.coins, caravan_wares(content, &world.caravan.stock)),
                 template: json!({"verb":"buy","items":{}}),
@@ -884,7 +953,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         .filter(|(o, st)| **o != c.id && st.place == c.place && !st.goods.is_empty())
         .map(|(o, st)| format!("{} [{o}]: {}", st.name, stall_wares(content, st)))
         .collect();
-    if !stalls.is_empty() {
+    if !stalls.is_empty() && content.room(&c.inventory) > 0 {
         out.push(Choice {
             label: format!("buy from a stall here, its owner gets the coins (you have {}): {}", c.coins, stalls.join("; ")),
             template: json!({"verb":"buy","from":"","items":{}}),
@@ -901,10 +970,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "put {item: n}, prices {item: coins}, take {item: n}, name",
         });
     }
-    if !place.ground.is_empty() {
+    if !place.ground.is_empty() && (content.room(&c.inventory) > 0 || place.ground.contains_key(COINS)) {
         // Dead characters' belongings lay on the ground for good: nothing could lift them (balance study).
         out.push(Choice {
-            label: format!("pick up what lies on the ground here ({})", bag_text_coins(content, &place.ground)),
+            label: format!("pick up what lies on the ground here (your pack has room for weight {}): {}", content.room(&c.inventory), bag_text_coins(content, &place.ground)),
             template: json!({"verb":"pickup","items":{}}),
             args: "items {item: n} (empty: all)",
         });
@@ -1186,6 +1255,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Offer { to, give, want, pay_later_hours } => Action::Offer { to: find_char(world, &to), give: norm_bag(content, &give), want: norm_bag(content, &want), pay_later_hours },
         Action::Deposit { items } => Action::Deposit { items: norm_bag(content, &items) },
         Action::Withdraw { items } => Action::Withdraw { items: norm_bag(content, &items) },
+        Action::Supply { site, items } => Action::Supply { site, items: norm_bag(content, &items) },
         Action::Sell { items } => Action::Sell { items: norm_bag(content, &items) },
         Action::Buy { items, from } => Action::Buy { items: norm_bag(content, &items), from: if from.is_empty() || norm(&from) == "caravan" { String::new() } else { find_char(world, &from) } },
         Action::Stall { put, prices, take, name } => Action::Stall { put: norm_bag(content, &put), prices: norm_bag(content, &prices), take: norm_bag(content, &take), name },
@@ -1235,7 +1305,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 .ok_or(format!("there is no {item} to gather here"))?;
             let r = &mut place.resources[i];
             let at = r.building;
-            let got = gather_yield(&c, content, r, hours);
+            let room = pack_room_for(content, &c, &item);
+            if room == 0 {
+                return Err(format!("your pack is full (weight {} of {}); store, sell, give or use goods first", content.weight(&c.inventory), content.pack(&c.inventory)));
+            }
+            let got = gather_yield(&c, content, r, hours).min(room);
             if got == 0 {
                 return Err(format!("{hours}h is too little time to gather any {item} at your skill; try more hours"));
             }
@@ -1252,7 +1326,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Err(why);
             }
             let r = content.recipes[&recipe].clone();
-            let times = times.clamp(1, 5);
+            // As many batches as the pack can hold (craft_blocker made sure of one).
+            let times = (1..=times.clamp(1, 5)).rev().find(|n| craft_fits(content, &c, &r, *n)).unwrap_or(1);
             let mut need = Bag::new();
             for (k, v) in &r.inputs {
                 bag_add(&mut need, k, v * times);
@@ -1295,11 +1370,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if let Some(why) = build_blocker(world, content, &c, &here, &building) {
                 return Err(why);
             }
-            let cost = &b.cost;
-            if !consume(world, cid, &cost) {
-                let missing = bag_missing(&usable_bag(world, &c), &cost);
-                return Err(missing_text(world, content, &c, &missing));
+            // One construction waiting on materials at a time, or free foundations would fill every plot.
+            if let Some(w) = world.places[&here].sites.iter().find(|s| !s.needed.is_empty() && s.faction.as_deref() == Some(&c.faction)).filter(|_| !bag_has(&usable_bag(world, &c), &b.cost)) {
+                return Err(format!("your people's {} #{} here still wants {}; work on it or bring materials before laying another foundation without them", content.buildings.get(&w.kind).map_or(w.kind.as_str(), |d| d.name.as_str()), w.id, content.bag_text(&w.needed)));
             }
+            let needed = lay(world, cid, &b.cost);
             let id = world.new_id();
             world.places.get_mut(&here).unwrap().sites.push(Site {
                 id,
@@ -1309,8 +1384,15 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 work_done: 0.0,
                 work_needed: b.work as f32,
                 upgrade: None,
+                materials: if needed.is_empty() { 0 } else { b.cost.values().sum() },
+                needed: needed.clone(),
             });
-            log.push(tick, "build_start", Some(&here), &[cid], format!("{me} lays the foundations of a {} at {}.", b.name, world.place_name(&here)));
+            let rest = if needed.is_empty() { String::new() } else { format!(" It still wants {}; anyone may bring it.", content.bag_text(&needed)) };
+            log.push(tick, "build_start", Some(&here), &[cid], format!("{me} lays the foundations of a {} at {}.{rest}", b.name, world.place_name(&here)));
+            if needed == b.cost {
+                start(world, cid, Action::Supply { site: id, items: Bag::new() }, format!("laying the foundations of a {}", b.name), 1, why, Bag::new());
+                return Ok(());
+            }
             let hours = (b.work as u64).min(4);
             start(world, cid, Action::Work { site: id, hours: hours as u32 }, format!("building a {}", b.name), hours, why, Bag::new());
         }
@@ -1340,10 +1422,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Err(format!("upgrading a {} needs building level {} (yours {lvl})", def.name, def.min_skill));
             }
             let cost = World::upgrade_cost(&def, b.level);
-            if !consume(world, cid, &cost) {
-                let missing = bag_missing(&usable_bag(world, &c), &cost);
-                return Err(format!("upgrading the {} to level {} needs {}; {}", def.name, b.level + 1, content.bag_text(&cost), missing_text(world, content, &c, &missing)));
-            }
+            let needed = lay(world, cid, &cost);
             let id = world.new_id();
             world.places.get_mut(&here).unwrap().sites.push(Site {
                 id,
@@ -1353,8 +1432,15 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 work_done: 0.0,
                 work_needed: (def.work * b.level) as f32,
                 upgrade: Some(building),
+                materials: if needed.is_empty() { 0 } else { cost.values().sum() },
+                needed: needed.clone(),
             });
-            log.push(tick, "build_start", Some(&here), &[cid], format!("{me} begins upgrading the {} #{building} at {} to level {}.", def.name, world.place_name(&here), b.level + 1));
+            let rest = if needed.is_empty() { String::new() } else { format!(" It still wants {}; anyone may bring it.", content.bag_text(&needed)) };
+            log.push(tick, "build_start", Some(&here), &[cid], format!("{me} begins upgrading the {} #{building} at {} to level {}.{rest}", def.name, world.place_name(&here), b.level + 1));
+            if needed == cost {
+                start(world, cid, Action::Supply { site: id, items: Bag::new() }, format!("laying out the {} upgrade", def.name), 1, why, Bag::new());
+                return Ok(());
+            }
             let hours = (def.work as u64).min(4);
             start(world, cid, Action::Work { site: id, hours: hours as u32 }, format!("upgrading the {}", def.name), hours, why, Bag::new());
         }
@@ -1362,7 +1448,37 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let hours = hours.clamp(1, 6);
             let s = world.places[&here].sites.iter().find(|s| s.id == site).ok_or("there is no such construction here")?;
             let name = content.buildings.get(&s.kind).map_or(s.kind.clone(), |b| b.name.clone());
+            if !s.needed.is_empty() {
+                let got = bring(world, cid, &here, site);
+                let s = world.places[&here].sites.iter().find(|s| s.id == site).unwrap();
+                if !got.is_empty() {
+                    let rest = if s.needed.is_empty() { String::new() } else { format!("; it still wants {}", content.bag_text(&s.needed)) };
+                    log.push(tick, "supply", Some(&here), &[cid], format!("{me} puts {} into the {name} #{site}{rest}.", content.bag_text(&got)));
+                } else if s.work_done + 0.01 >= s.work_allowed() {
+                    return Err(format!("the {name} #{site} has had all the work its materials allow; it still wants {}, and you have none of it at hand", content.bag_text(&s.needed)));
+                }
+            }
             start(world, cid, action, format!("building a {name}"), hours as u64, why, Bag::new());
+        }
+        Action::Supply { site, items } => {
+            let s = world.places[&here].sites.iter().find(|s| s.id == site).ok_or("there is no such construction here")?;
+            let name = content.buildings.get(&s.kind).map_or(s.kind.clone(), |b| b.name.clone());
+            let usable = usable_bag(world, &c);
+            let want = if items.is_empty() { s.needed.clone() } else { items };
+            let bring: Bag = want.iter()
+                .map(|(k, v)| (k.clone(), (*v).min(s.needed.get(k).copied().unwrap_or(0)).min(usable.get(k).copied().unwrap_or(0))))
+                .filter(|(_, v)| *v > 0).collect();
+            if bring.is_empty() {
+                return Err(format!("the {name} #{site} wants {}, and you have none of it at hand", content.bag_text(&s.needed)));
+            }
+            consume(world, cid, &bring);
+            let s = world.places.get_mut(&here).unwrap().sites.iter_mut().find(|s| s.id == site).unwrap();
+            for (k, v) in &bring {
+                bag_take(&mut s.needed, k, *v);
+            }
+            let rest = if s.needed.is_empty() { "; it has all it needs, the work can go on".to_string() } else { format!("; it still wants {}", content.bag_text(&s.needed)) };
+            log.push(tick, "supply", Some(&here), &[cid], format!("{me} brings {} to the {name} #{site}{rest}.", content.bag_text(&bring)));
+            start(world, cid, Action::Supply { site, items: bring }, format!("carrying materials to the {name}"), 1, why, Bag::new());
         }
         Action::Demolish { building } => {
             if let Some(s) = world.places[&here].sites.iter().find(|s| s.id == building && s.faction.as_deref() == Some(&c.faction)).cloned() {
@@ -1406,6 +1522,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // gifts to "grey_wardens" away from the Crossroads were told no such people lived.
             if let Some(f) = world.factions.get(&to).filter(|f| f.home != here) {
                 return Err(format!("the {} stockpile is at {}; give it there, or to someone here", f.name, world.place_name(&f.home)));
+            }
+            // Giving to one's own stockpile is depositing (which pours drawn water out).
+            if to == c.faction {
+                return begin(world, content, cid, Action::Deposit { items }, why, log);
             }
             if world.factions.contains_key(&to) {
                 let fid = to.clone();
@@ -1462,6 +1582,23 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if f.home != here {
                 return Err("you can only deposit at your home settlement".into());
             }
+            // Drawn water is not stored but poured out: people emptied their packs of it 23 times
+            // in vain once packs had a weight (lab).
+            let (poured, items): (Bag, Bag) = items.into_iter().partition(|(k, _)| content.items.get(k).is_some_and(|d| d.drawn));
+            if !poured.is_empty() {
+                if !char_has(&c, &poured) {
+                    return Err(format!("you do not carry {}", content.bag_text(&poured)));
+                }
+                let me_c = world.characters.get_mut(cid).unwrap();
+                for (k, v) in &poured {
+                    bag_take(&mut me_c.inventory, k, *v);
+                }
+                log.push(tick, "deposit", Some(&here), &[cid], format!("{me} pours out {}.", content.bag_text(&poured)));
+                if items.is_empty() {
+                    start(world, cid, Action::Deposit { items: poured }, "pouring out water".into(), 1, why, Bag::new());
+                    return Ok(());
+                }
+            }
             stock_room(world, content, cid, &c.faction, &items)?;
             hand_out(world, content, cid, &items)?;
             let f = world.factions.get_mut(&c.faction).unwrap();
@@ -1515,6 +1652,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if items.contains_key(COINS) || !bag_has(&st.goods, &items) {
                 return Err(format!("{} has only {}", st.name, stall_wares(content, st)));
             }
+            let items = content.fit(&c.inventory, &items)?;
             let cost: u32 = items.iter().map(|(k, n)| st.prices[k] * n).sum();
             if c.coins < cost {
                 return Err(format!("that costs {cost} coins and you have {}", c.coins));
@@ -1613,6 +1751,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if items.contains_key(COINS) || !bag_has(&world.caravan.stock, &items) {
                 return Err(format!("the caravan has only {} for sale", caravan_wares(content, &world.caravan.stock)));
             }
+            let items = content.fit(&c.inventory, &items)?;
             let cost: u32 = items.iter().map(|(k, n)| caravan_asks(content, k) * n).sum();
             if c.coins < cost {
                 return Err(format!("that costs {cost} coins and you have {}", c.coins));
@@ -1640,6 +1779,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let goods: Bag = items.iter().filter(|(k, _)| *k != COINS).map(|(k, v)| (k.clone(), *v)).collect();
             if f.treasury < coins || !bag_has(&f.stockpile, &goods) {
                 return Err(format!("the stockpile does not hold {}", bag_text_coins(content, &items)));
+            }
+            let goods = content.fit(&c.inventory, &goods)?;
+            let mut items = goods.clone();
+            if coins > 0 {
+                items.insert(COINS.into(), coins);
             }
             f.treasury -= coins;
             for (k, v) in &goods {
@@ -1858,14 +2002,17 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let ground = &mut world.places.get_mut(&here).unwrap().ground;
             let want = if items.is_empty() { ground.clone() } else { norm_bag(content, &items) };
             let mut got = Bag::new();
+            let mut room = content.room(&c.inventory);
             for (k, v) in &want {
-                let n = ground.get(k).copied().unwrap_or(0).min(*v);
+                let w = if k == COINS { 0 } else { content.items.get(k).map_or(1, |d| d.weight) };
+                let n = ground.get(k).copied().unwrap_or(0).min(*v).min(if w == 0 { u32::MAX } else { room / w });
+                room -= n * w;
                 bag_take(ground, k, n);
                 bag_add(&mut got, k, n);
             }
             got.retain(|_, v| *v > 0);
             if got.is_empty() {
-                return Err("nothing of that lies on the ground here".into());
+                return Err(if want.iter().any(|(k, _)| ground.get(k).is_some_and(|n| *n > 0)) { format!("your pack is full (weight {} of {}); store, sell, give or use goods first", content.weight(&c.inventory), content.pack(&c.inventory)) } else { "nothing of that lies on the ground here".into() });
             }
             char_give(world.characters.get_mut(cid).unwrap(), &got);
             log.push(tick, "gathered", Some(&here), &[cid], format!("{me} picks up {} from the ground.", bag_text_coins(content, &got)));
@@ -2699,8 +2846,8 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             wear(world, content, cid, Some("building"), log);
             let place = world.places.get_mut(&here).unwrap();
             if let Some(s) = place.sites.iter_mut().find(|s| s.id == *site) {
-                s.work_done += hours * speed;
-                if s.work_done >= s.work_needed {
+                s.work_done = (s.work_done + hours * speed).min(s.work_allowed().max(s.work_done));
+                if s.work_done >= s.work_needed && s.needed.is_empty() {
                     let s = s.clone();
                     place.sites.retain(|x| x.id != s.id);
                     let def = &content.buildings[&s.kind];
@@ -2946,6 +3093,30 @@ mod tests {
         assert_eq!(w.characters["edda"].coins, 1008);
     }
 
+    // Rule: a foundation costs nothing, working puts in what the worker carries, and the work
+    // goes only as far as the materials allow (building must not become carrying goods about).
+    #[test]
+    fn foundations_are_free_and_work_follows_materials() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.factions.get_mut("ashford").unwrap().stockpile.clear();
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.skills.insert("building".into(), 100.0);
+        edda.inventory.clear();
+        begin(&mut w, &c, "edda", Action::Build { building: "storehouse".into() }, "", &mut log).unwrap();
+        let site = w.places["ashford"].sites[0].id;
+        assert_eq!(w.places["ashford"].sites[0].needed, c.buildings["storehouse"].cost);
+        w.characters.get_mut("edda").unwrap().activity = None;
+        assert!(begin(&mut w, &c, "edda", Action::Work { site, hours: 6 }, "", &mut log).is_err());
+        w.characters.get_mut("edda").unwrap().inventory.extend([("plank".to_string(), 60), ("stone".to_string(), 20)]);
+        begin(&mut w, &c, "edda", Action::Work { site, hours: 6 }, "", &mut log).unwrap();
+        w.places.get_mut("ashford").unwrap().sites[0].work_done = 0.0;
+        w.tick += 99;
+        complete(&mut w, &c, "edda", &mut log);
+        let s = &w.places["ashford"].sites[0];
+        assert!(s.work_done <= s.work_needed / 2.0 + 0.01 && !w.places["ashford"].buildings.iter().any(|b| b.id == site));
+    }
+
     // Rule: an upgrade takes no plot and multiplies what the building gives.
     #[test]
     fn upgrades_take_no_plot() {
@@ -2998,6 +3169,8 @@ mod tests {
         assert!(w.caravan.bought["bread"] < 500 && w.caravan.purse < fresh && w.characters["edda"].coins + w.caravan.purse == 48);
         assert!(caravan_pays(&w, &c, "bread") < fresh);
         w.characters.get_mut("edda").unwrap().activity = None;
+        // The unsold bread would leave no room in her pack to buy.
+        w.characters.get_mut("edda").unwrap().inventory.insert("bread".into(), 1);
         assert!(begin(&mut w, &c, "edda", Action::Buy { items: [("iron_ingot".to_string(), 99)].into(), from: String::new() }, "", &mut log).is_err());
         begin(&mut w, &c, "edda", Action::Buy { items: [("iron_ingot".to_string(), 1)].into(), from: String::new() }, "", &mut log).unwrap();
         w.tick += d.stays_hours;
