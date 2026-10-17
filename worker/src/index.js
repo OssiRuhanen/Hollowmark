@@ -266,9 +266,9 @@ async function message(env, req) {
     const recent = await env.DB.prepare("SELECT 1 FROM messages WHERE kind = 'whisper' AND target = ? AND created > ?").bind(body.to, now() - 3600).first();
     if (recent) return json({ error: "one whisper an hour per character" }, 429);
   } else if (kind === "proposal") {
-    if (!text || text.length > 400) return json({ error: "a proposal is 1-400 characters" }, 400);
+    if (!text || text.length > 1000) return json({ error: "a proposal is 1-1000 characters" }, 400);
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE kind = 'proposal' AND code = ? AND created > ?").bind(code, now() - 86400).first();
-    if (n.n >= 3) return json({ error: "three proposals a day per group" }, 429);
+    if (n.n >= 10) return json({ error: "ten proposals a day per group" }, 429);
   } else return json({ error: "kind is whisper or proposal" }, 400);
   await env.DB.prepare("INSERT INTO messages (kind, code, target, text, created) VALUES (?, ?, ?, ?, ?)")
     .bind(kind, code, kind === "whisper" ? body.to : null, text, now())

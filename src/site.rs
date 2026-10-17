@@ -176,7 +176,7 @@ impl Site {
         let tick = world.tick;
         for m in msgs {
             world.mailbox_seen = world.mailbox_seen.max(m["id"].as_u64().unwrap_or(0));
-            let text: String = m["text"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(400).collect();
+            let text: String = m["text"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(1000).collect();
             let to = m["to"].as_str().unwrap_or("");
             match m["kind"].as_str() {
                 Some("whisper") => {
