@@ -58,6 +58,10 @@ pub struct ItemDef {
     /// once. Lost if the thief is caught.
     #[serde(default)]
     pub picks: u32,
+    /// Kept in a people's stockpile, only a thief with lockpicks robs it, and
+    /// each picking breaks one.
+    #[serde(default)]
+    pub locks: bool,
     /// Slipped into someone's food (poison verb), they sleep this many hours:
     /// they see nothing and a thief need fear only those awake.
     #[serde(default)]
@@ -560,6 +564,8 @@ impl Content {
             " (a raid with it counts the walls once, not x3)".into()
         } else if i.picks > 0 {
             format!(" (steal x{} from a stockpile; lost if caught)", i.picks)
+        } else if i.locks {
+            " (deposit in your people's stockpile: only a thief with lockpicks can rob it, and each picking breaks one)".into()
         } else {
             // A material few recipes take says which, so its maker knows why to make it.
             let uses: Vec<&str> = self.recipes.iter().filter(|(_, r)| r.inputs.contains_key(id)).map(|(k, _)| k.as_str()).collect();

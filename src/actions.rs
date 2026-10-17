@@ -1125,8 +1125,9 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let stole_today = c.thoughts.iter().any(|t| t.tick >= world.tick - hour_of(world.tick) && t.action.starts_with("steal") && t.failed.is_none());
     // A people whose creed forbids it never rob each other or their own store (the Brotherhood of Thieves).
     let kin = |fid: &str| fid == c.faction && content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within);
+    let locked = |f: &Faction| picks(c, content).is_none() && lock(&f.stockpile, content).is_some();
     let from: Vec<String> = others.iter().filter(|o| !kin(&o.faction)).map(|o| o.id.clone())
-        .chain(world.factions.iter().filter(|(fid, f)| f.home == c.place && !kin(fid)).map(|(fid, _)| fid.clone()))
+        .chain(world.factions.iter().filter(|(fid, f)| f.home == c.place && !kin(fid)).map(|(fid, f)| if locked(f) { format!("{fid} (padlocked: lockpicks only)") } else { fid.clone() }))
         .collect();
     if !stole_today && !from.is_empty() {
         let picked = match picks(c, content).filter(|_| stockpile_here) {
@@ -2830,6 +2831,11 @@ pub fn picks(c: &Character, content: &Content) -> Option<(String, u32)> {
     c.inventory.iter().filter(|(_, n)| **n > 0).find_map(|(k, _)| content.items.get(k).filter(|d| d.picks > 0).map(|d| (k.clone(), d.picks)))
 }
 
+/// A padlock a people keep in their stockpile.
+pub fn lock(stockpile: &Bag, content: &Content) -> Option<String> {
+    stockpile.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.locks)).map(|(k, _)| k.clone())
+}
+
 /// A cloak: a tool made for `stealth` (iron tools, good for all work, are not).
 fn cloak<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
     tool(c, content, "stealth").filter(|(k, _)| content.items[*k].skills.iter().any(|s| s == "stealth"))
@@ -2865,6 +2871,9 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
                 return Err(format!("that stockpile does not hold {}", bag_text_coins(content, items)));
             }
             let the = if f.name.starts_with("The ") { "" } else { "the " };
+            if picks.is_none() && lock(&f.stockpile, content).is_some() {
+                return Err(format!("{the}{} stockpile is padlocked; only lockpicks open it", f.name));
+            }
             (format!("{the}{} stockpile", f.name), false)
         }
         None => {
@@ -2916,7 +2925,14 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
             for (k, v) in &goods {
                 bag_take(&mut f.stockpile, k, *v);
             }
-            log.push_data(tick, "theft", None, &[], format!("{} has gone missing from {victim_name}.", bag_text_coins(content, items)), json!({"news_for": fid}));
+            let forced = match lock(&f.stockpile, content) {
+                Some(l) => {
+                    bag_take(&mut f.stockpile, &l, 1);
+                    format!(", its {} forced", content.item_name(&l))
+                }
+                None => String::new(),
+            };
+            log.push_data(tick, "theft", None, &[], format!("{} has gone missing from {victim_name}{forced}.", bag_text_coins(content, items)), json!({"news_for": fid}));
         }
         None => {
             char_take(world.characters.get_mut(from).unwrap(), items);
@@ -3614,13 +3630,14 @@ mod tests {
         assert_eq!(to, "vel");
     }
 
-    // Rule: lockpicks open a stockpile for five handfuls, not a pack.
+    // Rule: lockpicks open a stockpile for five handfuls, not a pack; a
+    // padlock turns away a thief without them, and the picking breaks it.
     #[test]
     fn lockpicks_open_a_stockpile() {
         let (mut w, c) = world();
         let mut log = Log::default();
         let home = w.factions["vel"].home.clone();
-        w.factions.get_mut("vel").unwrap().stockpile.insert("bones".into(), 30);
+        w.factions.get_mut("vel").unwrap().stockpile.extend([("bones".into(), 30), ("padlock".into(), 1)]);
         for o in w.characters.values_mut() {
             o.asleep = true;
         }
@@ -3628,9 +3645,12 @@ mod tests {
         (edda.place, edda.asleep) = (home, false);
         let steal = || Action::Steal { from: "vel".into(), items: Bag::from([("bones".to_string(), 20)]) };
         assert!(begin(&mut w, &c, "edda", steal(), "", &mut log).is_err());
+        let one = Action::Steal { from: "vel".into(), items: Bag::from([("bones".to_string(), 1)]) };
+        assert!(begin(&mut w, &c, "edda", one, "", &mut log).is_err());
         w.characters.get_mut("edda").unwrap().inventory = Bag::from([("picks".to_string(), 1)]);
         begin(&mut w, &c, "edda", steal(), "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory.get("bones"), Some(&20));
+        assert_eq!(w.factions["vel"].stockpile.get("padlock").copied().unwrap_or(0), 0);
     }
 
     // Rule: only a cloak hides a thief; iron tools, good for all work, do not.
