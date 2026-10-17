@@ -420,13 +420,8 @@ impl Content {
         PACK + bag.keys().filter_map(|k| self.items.get(k)).map(|d| d.carry).max().unwrap_or(0)
     }
 
-    pub fn room(&self, bag: &Bag) -> u32 {
-        self.pack(bag).saturating_sub(self.weight(bag))
-    }
-
-    /// What of `more` fits into a pack holding `bag` (coins always do), or why nothing does.
-    pub fn fit(&self, bag: &Bag, more: &Bag) -> Result<Bag, String> {
-        let mut room = self.room(bag);
+    /// As much of `more` as weighs `room` or less.
+    pub fn cut(&self, mut room: u32, more: &Bag) -> Bag {
         let mut out = Bag::new();
         for (k, v) in more {
             let w = if k == crate::state::COINS { 0 } else { self.items.get(k).map_or(1, |d| d.weight) };
@@ -436,6 +431,16 @@ impl Content {
                 out.insert(k.clone(), n);
             }
         }
+        out
+    }
+
+    pub fn room(&self, bag: &Bag) -> u32 {
+        self.pack(bag).saturating_sub(self.weight(bag))
+    }
+
+    /// What of `more` fits into a pack holding `bag` (coins always do), or why nothing does.
+    pub fn fit(&self, bag: &Bag, more: &Bag) -> Result<Bag, String> {
+        let out = self.cut(self.room(bag), more);
         if out.is_empty() && !more.is_empty() {
             return Err(format!("your pack is full (weight {} of {}); store, sell, give or use goods first", self.weight(bag), self.pack(bag)));
         }

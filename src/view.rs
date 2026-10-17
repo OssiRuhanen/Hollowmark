@@ -416,7 +416,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
     }
     if let Some(st) = world.stalls.get(&c.id).filter(|st| st.till > 0 || !st.goods.is_empty()) {
         let till = if st.till > 0 { format!("; {} coins in its till wait for you there", st.till) } else { String::new() };
-        let _ = writeln!(s, "Your stall \"{}\" at {}: {}{till}.", st.name, world.place_name(&st.place), actions::stall_wares(content, st));
+        let _ = writeln!(s, "Your stall \"{}\" at {} (weight {} of {}): {}{till}.", st.name, world.place_name(&st.place), content.weight(&st.goods), actions::STALL_HOLDS, actions::stall_wares(content, st));
     }
     s
 }

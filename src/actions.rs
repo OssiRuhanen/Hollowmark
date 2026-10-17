@@ -1885,6 +1885,13 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if !take_asked.is_empty() && take.is_empty() {
                 return Err(format!("your stall holds only {}", stall_wares(content, &st)));
             }
+            // A stall holds weight 300 like a cart, not everything: Mira's held 14,820 planks,
+            // a store beyond any pack or stockpile, and the valley's gluts sat on stalls (w1, session 161).
+            let room = STALL_HOLDS.saturating_sub(content.weight(&st.goods).saturating_sub(content.weight(&take)));
+            let (carried, put) = (put.clone(), content.cut(room, &put));
+            if !carried.is_empty() && put.is_empty() && take.is_empty() && prices.is_empty() {
+                return Err(format!("your stall is full (it holds weight {STALL_HOLDS}); sell goods or take them back first"));
+            }
             if !put_asked.is_empty() && put.is_empty() && !put_asked.keys().any(|k| st.goods.contains_key(k)) {
                 return Err(format!("you do not carry {}", content.bag_text(&put_asked)));
             }
@@ -2782,6 +2789,7 @@ pub fn caravan_wares(content: &Content, stock: &Bag) -> String {
     stock.iter().map(|(k, n)| format!("{} {}c ({n} left)", content.item_name(k), caravan_asks(content, k))).collect::<Vec<_>>().join(", ")
 }
 
+pub const STALL_HOLDS: u32 = 300;
 pub const PILFER_ITEMS: u32 = 4;
 pub const PILFER_COINS: u32 = 10;
 
@@ -3201,6 +3209,19 @@ mod tests {
         assert_eq!(w.characters["edda"].inventory["bread"], had + 3);
         let none = Action::Withdraw { items: Bag::from([("salve".into(), 2)]) };
         assert!(begin(&mut w, &c, "edda", none, "", &mut log).is_err());
+    }
+
+    // Bug seen in w1: a stall was a store without bounds (Mira's held 14,820 planks).
+    #[test]
+    fn a_stall_holds_only_so_much() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("edda").unwrap().inventory.insert("bread".into(), STALL_HOLDS + 50);
+        let put = |n: u32| Action::Stall { put: [("bread".to_string(), n)].into(), prices: [("bread".to_string(), 3)].into(), take: Bag::new(), name: String::new() };
+        begin(&mut w, &c, "edda", put(STALL_HOLDS + 50), "", &mut log).unwrap();
+        assert_eq!(c.weight(&w.stalls["edda"].goods), STALL_HOLDS);
+        let more = Action::Stall { put: [("bread".to_string(), 10)].into(), prices: Bag::new(), take: Bag::new(), name: String::new() };
+        assert!(begin(&mut w, &c, "edda", more, "", &mut log).is_err());
     }
 
     // Rule: a player group always fits; non-player characters leave for it,
