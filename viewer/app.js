@@ -638,6 +638,17 @@ function drawRealms() {
 }
 
 // ---------- reports and Logos ----------
+// One group's chapters only, if the reader picked one (kept in this browser).
+let chapters = [];
+function drawStories() {
+  const g = $("#f-group").value;
+  try { localStorage.setItem("hollowmark-group", g); } catch {}
+  $("#stories").innerHTML = chapters.filter((x) => !g || x.fid === g).map((x) => {
+    const [title, ...rest] = x.text.split("\n");
+    return `<h3>${esc(title.replace(/^#\s*/, ""))}</h3><div class="muted">${esc(state?.factions?.[x.fid]?.name || x.fid)}, session ${reportNum(x)}</div>${rest.join("\n").split(/\n\s*\n/).filter((p) => p.trim()).map((p) => `<p>${esc(p.trim())}</p>`).join("")}`;
+  }).join("") || "<div class='muted'>No chapters yet. They appear after a session in which a player's group took part.</div>";
+}
+$("#f-group").addEventListener("change", drawStories);
 // Session numbers sort as numbers: session-10 after session-9.
 const reportNum = (x) => +(x.name.match(/(\d+)\.md$/)?.[1] || 0);
 async function loadReports() {
@@ -646,11 +657,12 @@ async function loadReports() {
     const show = (list) => list.map((x) => `<h3>${esc(x.name)}</h3><pre>${esc(x.text)}</pre>`).join("");
     $("#reports").innerHTML = show(r.filter((x) => !/^(logos|chronicle)-/.test(x.name))) || "<div class='muted'>No reports yet.</div>";
     // Chapters are named chronicle-<faction>-<session>.md and start with "# title".
-    $("#stories").innerHTML = r.filter((x) => x.name.startsWith("chronicle-")).map((x) => {
-      const fid = x.name.replace(/^chronicle-/, "").replace(/-\d+\.md$/, "");
-      const [title, ...rest] = x.text.split("\n");
-      return `<h3>${esc(title.replace(/^#\s*/, ""))}</h3><div class="muted">${esc(state?.factions?.[fid]?.name || fid)}, session ${reportNum(x)}</div>${rest.join("\n").split(/\n\s*\n/).filter((p) => p.trim()).map((p) => `<p>${esc(p.trim())}</p>`).join("")}`;
-    }).join("") || "<div class='muted'>No chapters yet. They appear after a session in which a player's group took part.</div>";
+    chapters = r.filter((x) => x.name.startsWith("chronicle-")).map((x) => ({ ...x, fid: x.name.replace(/^chronicle-/, "").replace(/-\d+\.md$/, "") }));
+    const sel = $("#f-group"), groups = [...new Set(chapters.map((x) => x.fid))];
+    const pick = sel.value || (() => { try { return localStorage.getItem("hollowmark-group") || ""; } catch { return ""; } })();
+    sel.innerHTML = `<option value="">All groups</option>` + groups.map((f) => `<option value="${esc(f)}">${esc(state?.factions?.[f]?.name || f)}</option>`).join("");
+    sel.value = groups.includes(pick) ? pick : "";
+    drawStories();
     // A short line per change: what went live (the commit, without its "since" story and
     // parentheses), or the first sentence of what it did.
     const logos = r.filter((x) => x.name.startsWith("logos-"));
