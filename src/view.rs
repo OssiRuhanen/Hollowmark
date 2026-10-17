@@ -195,6 +195,12 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     .collect();
                 if !sites.is_empty() {
                     let _ = writeln!(out, "  - {}: started as {}; work on it there.", def.name, sites.join(", "));
+                    // Eight builders planned the quarters four nights, told only "still wanting 144 iron
+                    // ingot, 2539 stone", while Mirelake's clay and the warcamp's 90 bars lay untouched (s168).
+                    let need = world.places.values().flat_map(|p| &p.sites).find(|s| &s.kind == b && s.faction.as_deref() == Some(&c.faction) && !s.needed.is_empty());
+                    if let Some(s) = need {
+                        missing_lines(world, content, c, &bag_missing(&usable, &s.needed), &mut out);
+                    }
                     continue;
                 }
                 // A second oven at one place is pointless; a second ossuary or house adds capacity.
