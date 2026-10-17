@@ -613,9 +613,13 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         // The three latest lines about others, the six latest of your deeds and
         // the three latest of your words. A cap on both hid "Cerys catches Edda
         // stealing" from Edda (lab, Day 98); one talk's quoted lines hid Liora's
-        // own deposit, and she tried it again and again (session 96).
+        // own deposit, and she tried it again and again (session 96). Your own
+        // failures stand below with their reasons; here, clipped before the
+        // reason, they pushed Grist's deposit of 80 stone out and he tried 17
+        // times to deposit stone he no longer had (session 120).
+        let tried = format!("{} tried: ", c.name);
         let mut seen = [0, 0, 0];
-        let mut keep: Vec<&String> = c.mind.today.iter().rev().filter(|line| {
+        let mut keep: Vec<&String> = c.mind.today.iter().rev().filter(|line| !line.contains(&tried)).filter(|line| {
             let kind = match (line.contains(&c.name), line.contains(": \"") || line.ends_with("talk quietly.")) {
                 (false, _) => 0,
                 (true, false) => 1,
