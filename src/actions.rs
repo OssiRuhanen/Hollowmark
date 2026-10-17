@@ -54,6 +54,8 @@ pub enum Action {
     Tend { who: String },
     /// Call a fallen one's spirit back at home.
     Recall { who: String },
+    /// Forswear one's people and join the people whose home this is.
+    Defect { to: String },
     Command { order: String, #[serde(default)] place: String, #[serde(default)] item: String, #[serde(default)] count: u32 },
     /// Old saves may hold an accept or decline (offers are answered at once now); they load as an hour's rest.
     #[serde(alias = "accept", alias = "decline")]
@@ -1337,6 +1339,16 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             });
         }
     }
+    if let Some((fid, f)) = world.factions.iter().find(|(k, f)| f.home == c.place && **k != c.faction) {
+        let backers = backers(world, c, fid);
+        if !backers.is_empty() {
+            out.push(Choice {
+                label: format!("forswear {} and join {} ({} would take you in): your people will count you a traitor", world.factions[&c.faction].name, f.name, backers.join(", ")),
+                template: json!({"verb":"defect","to":fid}),
+                args: "",
+            });
+        }
+    }
     out.push(Choice { label: "rest".into(), template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
     // Inventing repeats itself when the wanted action does not exist (seen
     // with drainage work): once a day is enough for the makers to hear it.
@@ -1581,6 +1593,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Poison { target, item } => Action::Poison { target: find_char(world, &target), item: find_item(content, &item) },
         Action::Tend { who } => Action::Tend { who: find_char(world, &who) },
         Action::Recall { who } => Action::Recall { who: find_char(world, &who) },
+        Action::Defect { to } => Action::Defect { to: find_faction(world, &to) },
         Action::Command { order, place, item, count } => Action::Command { order: norm(&order), place: find_place(world, &place), item: find_item(content, &item), count },
         other => other,
     }
@@ -2303,6 +2316,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             log.push(tick, "recall", Some(&here), &[cid, &who], format!("{} calls back the spirit of {}, who rises again at {} ({} spent).", c.name, d.name, world.place_name(&here), bag_text_coins(content, &cost)));
             start(world, cid, Action::Recall { who }, "calling back a spirit".into(), 2, why, Bag::new());
+        }
+        Action::Defect { to } => {
+            defect(world, cid, &to, log)?;
+            start(world, cid, Action::Defect { to }, "taking new oaths".into(), 1, why, Bag::new());
         }
         Action::Rest { hours } => {
             let hours = hours.clamp(1, 4);
@@ -3189,6 +3206,44 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     Ok(())
 }
 
+/// Who of `fid` here, awake, trusts `c` enough to take them in.
+fn backers(world: &World, c: &Character, fid: &str) -> Vec<String> {
+    present(world, &c.id).iter().filter(|o| o.faction == fid && !o.asleep && o.mind.relations.get(&c.id).is_some_and(|r| r.trust >= 3)).map(|o| o.name.clone()).collect()
+}
+
+/// Sister Ysolde, undead, lived among Ashford's folk while sworn to Vel
+/// (w1, Day 633): one may change sides openly, at the new people's home, if
+/// one of them vouches. The old people learn of it and trust the turncoat less.
+fn defect(world: &mut World, cid: &str, to: &str, log: &mut Log) -> Result<(), String> {
+    let c = world.characters[cid].clone();
+    let f = world.factions.get(to).filter(|f| f.home == c.place && to != c.faction).ok_or("you can join a people only at their home, among them")?;
+    let new = f.name.clone();
+    if backers(world, &c, to).is_empty() {
+        return Err(format!("none of {new} here trusts you enough to take you in (trust 3); win one of them first"));
+    }
+    let old = c.faction.clone();
+    if !world.characters.values().any(|o| o.alive && o.faction == old && o.id != cid) {
+        return Err(format!("you are the last of {}; there is nobody to forswear", world.factions[&old].name));
+    }
+    let r = world.characters.get_mut(cid).unwrap();
+    (r.faction, r.leader) = (to.to_string(), false);
+    if c.leader {
+        world.pass_leadership(&old);
+    }
+    // Minions keep to the house that raised them.
+    for m in world.creatures.iter_mut().filter(|m| m.owner.as_deref() == Some(cid)) {
+        m.owner = None;
+    }
+    for o in world.characters.values_mut().filter(|o| o.faction == old) {
+        o.mind.relations.entry(cid.to_string()).or_default().trust -= 5;
+    }
+    let text = format!("{} forswears {} and is taken in by {new}.", c.name, world.factions[&old].name);
+    let tick = world.tick;
+    log.push(tick, "defect", Some(&c.place), &[cid], text.clone());
+    world.news.push(News { tick, place: Some(c.place.clone()), text });
+    Ok(())
+}
+
 /// Unseen, the victim only falls sick and the death, if it comes, names the
 /// poison, not the poisoner; seen, the victim and the onlooker learn who.
 /// A sleeping draught puts them to sleep instead.
@@ -3780,6 +3835,25 @@ mod tests {
         assert!(m.alive && !m.spirit && m.place == home);
         assert_eq!(w.factions["vel"].stockpile["bones"], 40);
         assert!(w.characters.values().all(|o| o.faction != "vel" || o.leader == (o.id == "mordekai")));
+    }
+
+    // Rule: one changes sides only at the new people's home with one of them vouching; a defecting
+    // leader leaves the crown behind and the old people trust the turncoat less.
+    #[test]
+    fn a_defector_needs_a_backer_and_leaves_the_crown() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        for o in w.characters.values_mut() {
+            (o.place, o.asleep, o.activity) = (home.clone(), false, None);
+        }
+        assert!(begin(&mut w, &c, "mordekai", Action::Defect { to: "ashford".into() }, "", &mut log).is_err());
+        w.characters.get_mut("edda").unwrap().mind.relations.entry("mordekai".into()).or_default().trust = 3;
+        begin(&mut w, &c, "mordekai", Action::Defect { to: "Ashford Folk".into() }, "", &mut log).unwrap();
+        let m = &w.characters["mordekai"];
+        assert!(m.faction == "ashford" && !m.leader);
+        assert!(w.characters.values().any(|o| o.faction == "vel" && o.leader));
+        assert!(w.characters["grist"].mind.relations["mordekai"].trust <= -5);
     }
 
     // Rule: a foundation costs nothing, working puts in what the worker carries, and the work
