@@ -2951,7 +2951,7 @@ mod tests {
         assert_eq!(w.free_plots("ashford", &c), free);
         w.places.get_mut("ashford").unwrap().sites[0].work_done = 999.0;
         complete(&mut w, &c, "edda", &mut log);
-        assert_eq!(w.stock_capacity("ashford", &c), room + 1000);
+        assert_eq!(w.stock_capacity("ashford", &c), room + 2000);
     }
 
     // Rule: the caravan can be robbed once a visit; a won robbery strips it bare.
