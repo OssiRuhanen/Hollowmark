@@ -901,6 +901,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         let relevant = bag_has(&c.inventory, &r.inputs)
             || r.creature.is_some()
             || r.feast
+            || r.rite.is_some()
             || top.contains(&&r.skill)
             || meets_need
             || r.outputs.keys().any(|k| aims.contains(k.as_str()) || aims.contains(&content.item_name(k).to_lowercase()));
@@ -911,6 +912,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         let out_text = match &r.creature {
             Some(k) => format!("a {k} (strength {}; you command it{})", world.creature_kinds.get(k).map_or(3, |d| d.strength), keep_text(world, content, k)),
             None if r.feast => format!("a feast for the {} others here: they eat and drink their fill and trust you more", present(world, &c.id).len()),
+            None if r.rite.is_some() => r.rite.as_ref().unwrap().text(),
             None => content.bag_text(&r.outputs),
         };
         let hours = (10.0 * r.hours as f32 / r.station.as_ref().map_or(1, |st| world.station_level(&c.place, st, content)) as f32).round() / 10.0;
@@ -2413,7 +2415,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // Severine sent nine skeletons (36) at the Crossroads and all fell in one hour (lab).
             if let Order::Raid { place } = &new {
                 let fid = world.factions.iter().find(|(_, f)| &f.home == place).map(|(k, _)| k.clone()).unwrap_or_default();
-                let atk: i32 = world.creatures.iter().filter(|m| chosen.contains(&m.id) || m.order == new).map(|m| world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength)).sum();
+                let atk: i32 = world.creatures.iter().filter(|m| chosen.contains(&m.id) || m.order == new).map(|m| world.minion_strength(m)).sum();
                 let def = settlement_defense(world, content, &fid, place);
                 if !raid_winnable(atk, def) {
                     return Err(format!("{} minions (strength {atk}) cannot beat {}'s defense {def} even at their best; hold a place outside it instead", chosen.len(), world.place_name(place)));
@@ -2924,7 +2926,7 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
     for (k, n) in &ev.beasts {
         for _ in 0..*n {
             let id = world.new_id();
-            world.creatures.push(Creature { id, kind: k.clone(), faction: None, place: place.clone().unwrap(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None });
+            world.creatures.push(Creature { id, kind: k.clone(), faction: None, place: place.clone().unwrap(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None, empower: 0, empowered_until: 0 });
         }
     }
     if let Some(r) = &ev.resource {
@@ -3005,7 +3007,7 @@ pub fn raid_winnable(atk: i32, def: i32) -> bool {
 /// the enemy faction, my attack, its defense, my minions there, its defenders.
 pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) -> Option<(String, i32, i32, Vec<u64>, Vec<String>)> {
     let fid = world.factions.iter().find(|(fid, f)| f.home == here && world.is_hostile(fid, &me.faction)).map(|(k, _)| k.clone())?;
-    let kind_str = |m: &Creature| world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength);
+    let kind_str = |m: &Creature| world.minion_strength(m);
     let mine: Vec<&Creature> = world
         .creatures
         .iter()
@@ -3026,7 +3028,7 @@ pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) 
 
 /// What minions raiding the settlement of `fid` at `place` must beat, before the dice.
 pub fn settlement_defense(world: &World, content: &Content, fid: &str, place: &str) -> i32 {
-    let kin = |m: &Creature| world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength);
+    let kin = |m: &Creature| world.minion_strength(m);
     world.characters.values().filter(|c| c.alive && c.place == place && c.faction == fid && !travelling(c)).map(|c| strength(c, content)).sum::<i32>()
         + world.creatures.iter().filter(|m| m.place == place && m.heading.is_none() && m.faction.as_deref() == Some(fid)).map(kin).sum::<i32>()
         + world.defense_at(place, content) * 3
@@ -3034,7 +3036,7 @@ pub fn settlement_defense(world: &World, content: &Content, fid: &str, place: &s
 
 /// The strength of the minions `c` commands, all of them.
 pub fn command_strength(world: &World, c: &Character) -> i32 {
-    world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength)).sum()
+    world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| world.minion_strength(m)).sum()
 }
 
 /// A scaling ladder (or the like) the raider carries.
@@ -3101,7 +3103,7 @@ pub fn rob_sides(world: &World, content: &Content, me: &Character) -> Option<(i3
     }
     let mine: i32 = world.creatures.iter()
         .filter(|m| m.place == me.place && m.busy_until <= world.tick && m.faction.as_deref() == Some(&me.faction))
-        .map(|m| world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength))
+        .map(|m| world.minion_strength(m))
         .sum();
     Some((strength(me, content) + mine, guards))
 }
@@ -3365,6 +3367,35 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     Ok(())
 }
 
+/// A rite's work on those at the caster's place.
+fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::content::RiteDef, log: &mut Log) {
+    let (tick, c) = (world.tick, world.characters[cid].clone());
+    let mut told = vec![];
+    if rite.empower > 0 {
+        let mut n = 0;
+        for m in world.creatures.iter_mut().filter(|m| m.place == c.place && m.heading.is_none() && m.faction.as_deref() == Some(&c.faction)) {
+            (m.empower, m.empowered_until, n) = (rite.empower, tick + rite.hours, n + 1);
+        }
+        told.push(format!("{n} of their minions here swell with dread power"));
+    }
+    if rite.mend > 0.0 {
+        for o in world.characters.values_mut().filter(|o| o.alive && o.place == c.place && o.faction == c.faction) {
+            o.health = (o.health + rite.mend).min(100.0);
+        }
+        for m in world.creatures.iter_mut().filter(|m| m.place == c.place && m.faction.as_deref() == Some(&c.faction)) {
+            m.health = 30.0;
+        }
+        told.push("their people's wounds and broken bones knit".into());
+    }
+    if rite.curse {
+        let foes: Vec<String> = world.characters.values().filter(|o| o.alive && o.place == c.place && world.is_hostile(&o.faction, &c.faction) && world.has_needs(o) && o.fever.is_none()).map(|o| o.id.clone()).collect();
+        let sick: Vec<&String> = foes.iter().filter(|id| fall_ill(world, content, id, log)).collect();
+        let sick: Vec<String> = sick.iter().map(|id| world.char_name(id)).collect();
+        told.push(if sick.is_empty() { "the curse finds no one to sicken".into() } else { format!("{} burn with a sudden fever", sick.join(", ")) });
+    }
+    log.push(tick, "rite", Some(&c.place), &[cid], format!("{} works a rite of the dead at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
+}
+
 /// Who of `fid` here, awake, trusts `c` enough to take them in.
 fn backers(world: &World, c: &Character, fid: &str) -> Vec<String> {
     present(world, &c.id).iter().filter(|o| o.faction == fid && !o.asleep && o.mind.relations.get(&c.id).is_some_and(|r| r.trust >= 3)).map(|o| o.name.clone()).collect()
@@ -3527,10 +3558,14 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                         busy_until: 0,
                         heading: None,
                         owner: Some(cid.to_string()),
+                        empower: 0,
+                        empowered_until: 0,
                     });
                 }
                 let how = if spent.contains_key(COINS) { "hires" } else { "raises" };
                 log.push(tick, "raised", Some(&here), &[cid], format!("{name} {how} {done} {kind}(s); they take orders from {name}."));
+            } else if let Some(rite) = content.recipes.get(recipe).and_then(|r| r.rite.as_ref()).filter(|_| done > 0) {
+                rite_done(world, content, cid, rite, log);
             } else if content.recipes.get(recipe).is_some_and(|r| r.feast) {
                 if done > 0 {
                     let guests: Vec<String> = present(world, cid).iter().map(|o| o.id.clone()).collect();
@@ -3704,6 +3739,34 @@ mod tests {
         }
     }
 
+    // Rule: a rite of dread makes one's minions here stronger for a while, and a curse
+    // sickens the living enemies here but not the dead (who cannot fall ill).
+    #[test]
+    fn rites_empower_minions_and_curse_the_living() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        for id in ["mordekai", "edda", "grist"] {
+            let o = w.characters.get_mut(id).unwrap();
+            (o.place, o.activity, o.asleep, o.species) = ("necropolis".into(), None, false, if id == "edda" { "human" } else { "undead" }.into());
+        }
+        w.characters.get_mut("grist").unwrap().faction = "ashford".into();
+        let m = w.characters.get_mut("mordekai").unwrap();
+        m.skills.insert("necromancy".into(), 100.0);
+        m.inventory = Bag::from([("bones".into(), 18), ("candle".into(), 4), ("grave_gold".into(), 1)]);
+        let before: i32 = w.creatures.iter().filter(|x| x.place == "necropolis").map(|x| w.minion_strength(x)).sum();
+        for rite in ["rite_of_dread", "wasting_curse"] {
+            w.characters.get_mut("mordekai").unwrap().activity = None;
+            begin(&mut w, &c, "mordekai", Action::Craft { recipe: rite.into(), times: 1 }, "", &mut log).unwrap();
+            w.tick += 2;
+            complete(&mut w, &c, "mordekai", &mut log);
+        }
+        let after: i32 = w.creatures.iter().filter(|x| x.place == "necropolis").map(|x| w.minion_strength(x)).sum();
+        assert_eq!(after, before * 3 / 2);
+        assert!(w.characters["edda"].fever.is_some() && w.characters["grist"].fever.is_none());
+        w.tick += 24;
+        assert_eq!(w.creatures.iter().filter(|x| x.place == "necropolis").map(|x| w.minion_strength(x)).sum::<i32>(), before);
+    }
+
     // Rule: an order's pay is held until delivery, and goods left for someone away wait
     // where they ordered them until they come (easy to break: pay twice, or goods lost).
     #[test]
@@ -3867,7 +3930,7 @@ mod tests {
         let mut log = Log::default();
         w.creature_kinds.get_mut("sellsword").unwrap().upkeep = Bag::from([(COINS.to_string(), 3)]);
         let id = w.new_id();
-        w.creatures.push(Creature { id, kind: "sellsword".into(), faction: Some("ashford".into()), place: "ashford".into(), order: Order::Guard, carrying: Bag::new(), health: 100.0, busy_until: 0, heading: None, owner: Some("edda".into()) });
+        w.creatures.push(Creature { id, kind: "sellsword".into(), faction: Some("ashford".into()), place: "ashford".into(), order: Order::Guard, carrying: Bag::new(), health: 100.0, busy_until: 0, heading: None, owner: Some("edda".into()), empower: 0, empowered_until: 0 });
         w.characters.get_mut("edda").unwrap().coins = 3;
         w.factions.get_mut("ashford").unwrap().treasury = 0;
         crate::creatures::upkeep(&mut w, &c, &mut log);
@@ -3950,7 +4013,7 @@ mod tests {
         let id = w.new_id();
         w.places.get_mut(&place).unwrap().buildings.push(Building { id, kind: "crypt".into(), faction: Some("vel".into()), built_tick: 0, level: 1 });
         let guard = w.new_id();
-        w.creatures.push(Creature { id: guard, kind: "skeleton".into(), faction: Some("vel".into()), place: place.clone(), order: Order::Hold { place: place.clone() }, carrying: Bag::new(), health: 100.0, busy_until: 0, heading: None, owner: None });
+        w.creatures.push(Creature { id: guard, kind: "skeleton".into(), faction: Some("vel".into()), place: place.clone(), order: Order::Hold { place: place.clone() }, carrying: Bag::new(), health: 100.0, busy_until: 0, heading: None, owner: None, empower: 0, empowered_until: 0 });
         assert!(begin(&mut w, &c, "edda", Action::Raze { building: "crypt".into() }, "", &mut log).is_err());
         w.creatures.retain(|m| m.id != guard);
         begin(&mut w, &c, "edda", Action::Raze { building: "crypt".into() }, "", &mut log).unwrap();
@@ -4067,7 +4130,7 @@ mod tests {
         let mut log = Log::default();
         for _ in 0..50 {
             let id = w.new_id();
-            w.creatures.push(Creature { id, kind: "wight".into(), faction: None, place: "ashford".into(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None });
+            w.creatures.push(Creature { id, kind: "wight".into(), faction: None, place: "ashford".into(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None, empower: 0, empowered_until: 0 });
             w.characters.get_mut("edda").unwrap().health = 12.0;
             crate::creatures::fight_wild(&mut w, &c, id, "edda", true, &mut log);
             assert!(w.characters["edda"].alive);
@@ -4082,7 +4145,7 @@ mod tests {
         w.creatures.clear();
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.place, edda.coins) = ("ashford".into(), 100_000);
-        w.creatures.push(Creature { id: 999, kind: "wyrm".into(), faction: None, place: "ashford".into(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None });
+        w.creatures.push(Creature { id: 999, kind: "wyrm".into(), faction: None, place: "ashford".into(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None, empower: 0, empowered_until: 0 });
         crate::creatures::step(&mut w, &c, &mut log);
         assert_eq!(w.characters["edda"].coins, 100_000 - 100);
     }
@@ -4104,7 +4167,7 @@ mod tests {
                 break;
             }
             if w.creatures.is_empty() {
-                w.creatures.push(Creature { id: 999, kind: "highwayman".into(), faction: None, place: place.clone(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None });
+                w.creatures.push(Creature { id: 999, kind: "highwayman".into(), faction: None, place: place.clone(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None, empower: 0, empowered_until: 0 });
             }
             *w.characters.get_mut("edda").unwrap() = edda0.clone();
             w.characters.get_mut("edda").unwrap().coins = 1000;

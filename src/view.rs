@@ -329,7 +329,7 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 });
                 if let Some((item, n, fname)) = glut {
                     // Session 124: 4168 candles sat in Ashford's store and Mara kept dipping more.
-                    let mut uses: Vec<String> = content.recipes.iter().filter(|(id, u)| *id != rid && u.inputs.contains_key(item) && !u.feast && u.creature.is_none()).map(|(id, u)| format!("{id} ({} -> {})", content.bag_text(&u.inputs), content.bag_text(&u.outputs))).collect();
+                    let mut uses: Vec<String> = content.recipes.iter().filter(|(id, u)| *id != rid && u.inputs.contains_key(item) && !u.feast && u.rite.is_none() && u.creature.is_none()).map(|(id, u)| format!("{id} ({} -> {})", content.bag_text(&u.inputs), content.bag_text(&u.outputs))).collect();
                     uses.truncate(3);
                     let uses = if uses.is_empty() { String::new() } else { format!(", make it into {}", uses.join(", ")) };
                     let _ = writeln!(out, "{line}; {fname} stockpile already holds {n} {} - more is waste: sell the surplus on your stall, to the caravan or to other folk{uses}, or turn to other work", content.item_name(item));
@@ -881,7 +881,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
             other.entry(r.skill.as_str()).or_default().push(rid);
             continue;
         }
-        let outp = r.creature.as_ref().map(|k| format!("a {k}")).or(r.feast.then(|| "a feast that fills all here and wins their trust".into())).unwrap_or_else(|| content.bag_text(&r.outputs) + &r.outputs.keys().map(|k| content.item_use(k)).collect::<String>());
+        let outp = r.creature.as_ref().map(|k| format!("a {k}")).or(r.feast.then(|| "a feast that fills all here and wins their trust".into())).or(r.rite.as_ref().map(|x| x.text())).unwrap_or_else(|| content.bag_text(&r.outputs) + &r.outputs.keys().map(|k| content.item_use(k)).collect::<String>());
         let master = if r.min_skill >= 10 { format!(" ; master work, {} {}", r.skill, r.min_skill) } else { String::new() };
         let _ = writeln!(s, "- {rid}: {} -> {} ; {}{master}", content.bag_text(&r.inputs), outp, r.station.as_deref().unwrap_or("anywhere"));
     }

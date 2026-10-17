@@ -101,6 +101,41 @@ pub struct RecipeDef {
     /// Served at once: everyone here eats their fill and trusts the host more.
     #[serde(default)]
     pub feast: bool,
+    /// A rite: it makes no goods but works on those here.
+    #[serde(default)]
+    pub rite: Option<RiteDef>,
+}
+
+/// What a rite does to those here when it is done.
+#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+pub struct RiteDef {
+    /// One's people's minions here fight this many percent stronger for `hours`.
+    #[serde(default)]
+    pub empower: u32,
+    #[serde(default)]
+    pub hours: u64,
+    /// Health given back to one's people here, and their minions made whole.
+    #[serde(default)]
+    pub mend: f32,
+    /// Every living enemy here takes a fever (a ward holds it off).
+    #[serde(default)]
+    pub curse: bool,
+}
+
+impl RiteDef {
+    pub fn text(&self) -> String {
+        let mut parts = vec![];
+        if self.empower > 0 {
+            parts.push(format!("your people's minions here fight {}% stronger for {}h", self.empower, self.hours));
+        }
+        if self.mend > 0.0 {
+            parts.push(format!("your people here regain {:.0} health and their minions are made whole", self.mend));
+        }
+        if self.curse {
+            parts.push("every living enemy here takes a fever".to_string());
+        }
+        parts.join("; ")
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

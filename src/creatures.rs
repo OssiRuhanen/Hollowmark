@@ -169,7 +169,7 @@ pub fn holders(world: &World, faction: &str, place: &str) -> Vec<u64> {
 }
 
 pub fn holders_strength(world: &World, ids: &[u64]) -> i32 {
-    world.creatures.iter().filter(|m| ids.contains(&m.id)).map(|m| world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength)).sum()
+    world.creatures.iter().filter(|m| ids.contains(&m.id)).map(|m| world.minion_strength(m)).sum()
 }
 
 /// Minions holding a place fall on the weakest enemy band there, with any of their own
@@ -317,7 +317,7 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
         bag_add(&mut world.creatures.iter_mut().find(|c| c.id == x.id).unwrap().carrying, &k, n);
         battered += &format!("The {} swoops over the walls and carries off {}{from}. ", content.wild[&x.kind].name, actions::bag_text_coins(content, &[(k, n)].into()));
     }
-    let kin = |x: &Creature| world.creature_kinds.get(&x.kind).map_or(3, |k| k.strength);
+    let kin = |x: &Creature| world.minion_strength(x);
     let defenders = band(world, fid, place);
     let def = band_strength(world, content, &defenders)
         + world.creatures.iter().filter(|x| x.place == place && x.heading.is_none() && x.faction.as_deref() == Some(fid)).map(kin).sum::<i32>()
@@ -426,7 +426,7 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         if let Some(k) = kinds.choose(&mut rng) {
             for _ in 0..if content.wild[*k].roams { 3 } else { 1 } {
                 let id = world.new_id();
-                world.creatures.push(Creature { id, kind: (*k).clone(), faction: None, place: pid.clone(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None });
+                world.creatures.push(Creature { id, kind: (*k).clone(), faction: None, place: pid.clone(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None, empower: 0, empowered_until: 0 });
             }
         }
     }
@@ -617,8 +617,8 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                     let target = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone());
                     if let Some(fid) = target {
                         // Raiders at the target fight together; alone a skeleton almost always fell (review).
-                        let kin = |x: &Creature| world.creature_kinds.get(&x.kind).map_or(3, |k| k.strength);
-                        let strength = kind.as_ref().map_or(3, |k| k.strength)
+                        let kin = |x: &Creature| world.minion_strength(x);
+                        let strength = world.minion_strength(&m)
                             + world.creatures.iter().filter(|x| x.id != m.id && x.place == place && x.heading.is_none() && x.faction == m.faction && x.order == m.order).map(kin).sum::<i32>();
                         let defenders = actions::settlement_defense(world, content, &fid, &place);
                         let atk = strength + rng.gen_range(1..=20);

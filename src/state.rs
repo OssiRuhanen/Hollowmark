@@ -464,6 +464,11 @@ pub struct Creature {
     /// Who raised or hired it: they command it even without leading the faction.
     #[serde(default)]
     pub owner: Option<String>,
+    /// A rite of dread makes it this many percent stronger until `empowered_until`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub empower: u32,
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub empowered_until: u64,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -673,6 +678,8 @@ impl World {
                 busy_until: 0,
                 heading: None,
                 owner: None,
+                empower: 0,
+                empowered_until: 0,
             })
             .collect();
         World {
@@ -988,6 +995,12 @@ impl World {
     pub fn minion_limit(&self, faction: &str) -> u32 {
         // A necromancer holds more of the dead in thrall: one more for every four levels.
         self.characters.values().filter(|c| c.alive && c.faction == faction).map(|c| MINIONS_PER_MEMBER + level(c.skills.get("necromancy").copied().unwrap_or(0.0)) / 4).sum()
+    }
+
+    /// A minion's strength in a fight, a dread rite's boost included.
+    pub fn minion_strength(&self, m: &Creature) -> i32 {
+        let base = self.creature_kinds.get(&m.kind).map_or(3, |k| k.strength);
+        if self.tick < m.empowered_until { base * (100 + m.empower as i32) / 100 } else { base }
     }
 
     pub fn minion_count(&self, faction: &str) -> u32 {
@@ -1307,6 +1320,10 @@ impl World {
         }
         (c.name, c.place)
     }
+}
+
+fn is_zero64(n: &u64) -> bool {
+    *n == 0
 }
 
 fn is_zero(n: &u32) -> bool {
