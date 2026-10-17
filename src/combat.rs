@@ -188,17 +188,13 @@ impl Fight {
         match answer {
             "flee" if rng.gen_bool(self.fighters[i].flee.clamp(0.0, 1.0)) => {
                 self.fighters[i].out = Out::Fled;
-                self.notes.push(format!("{name} runs"));
             }
             "flee" => self.notes.push(format!("{name} tries to run but is cut off")),
             "yield" => {
                 let side = self.fighters[i].side;
                 match self.standing(1 - side).into_iter().find(|f| self.fighters[*f].person && self.fighters[*f].mercy == "kill") {
                     Some(k) => self.notes.push(format!("{name} yields but {} will not hear of it", self.fighters[k].name)),
-                    None => {
-                        self.fighters[i].out = Out::Yielded;
-                        self.notes.push(format!("{name} yields"));
-                    }
+                    None => self.fighters[i].out = Out::Yielded,
                 }
             }
             _ => {}
@@ -239,7 +235,7 @@ pub fn side_text(fight: &Fight, side: usize) -> String {
             kinds.push((f.name.clone(), 1));
         }
     }
-    people.extend(kinds.into_iter().map(|(k, n)| if n > 1 { format!("{n} {k}s") } else { format!("a {k}") }));
+    people.extend(kinds.into_iter().map(|(k, n)| if n > 1 { format!("{n} {k}s") } else { a(&k) }));
     match people.len() {
         0 => "no one".into(),
         1 => people.remove(0),
@@ -342,7 +338,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
             c.activity = Some(Activity { action: actions::Action::Rest { hours: SENSELESS as u32 }, label: SENSELESS_LABEL.into(), started: tick, ends: tick + SENSELESS, why: String::new(), pending: Bag::new(), spent: Bag::new() });
         }
     }
-    fates.extend(crumbled.into_iter().map(|(k, n)| if n == 1 { format!("a {k} crumbles") } else { format!("{n} {k}s crumble") }));
+    fates.extend(crumbled.into_iter().map(|(k, n)| if n == 1 { format!("{} crumbles", a(&k)) } else { format!("{n} {k}s crumble") }));
     let end = match win {
         Some(s) => format!("{} win{}", side_text(fight, s), if fight.fighters.iter().filter(|f| f.side == s).count() == 1 { "s" } else { "" }),
         None if fight.fighters.iter().any(|f| f.out == Out::Fled) => "the fight breaks up".into(),
@@ -366,7 +362,12 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
     log.push_data(tick, "combat", Some(place), &people, text, data);
 }
 
-fn capital(s: &str) -> String {
+/// "a skeleton", "an oathsworn".
+pub fn a(noun: &str) -> String {
+    format!("{} {noun}", if noun.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" })
+}
+
+pub fn capital(s: &str) -> String {
     let mut c = s.chars();
     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
 }

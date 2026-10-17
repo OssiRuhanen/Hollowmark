@@ -702,7 +702,7 @@ impl<'a> Sim<'a> {
             match fighters.iter().position(|f| f.id == *id) {
                 Some(i) => fighters[i] = me,
                 None => {
-                    joined.push(format!("{} stands with {}", c.name, if side == 0 { &fighters[0].name } else { &fighters[victim.unwrap_or(fighters.len() - 1)].name }));
+                    joined.push(format!("{} stands with {}", c.name, fighters.iter().find(|f| f.side == side).map_or("", |f| f.name.as_str())));
                     fighters.push(me);
                 }
             }

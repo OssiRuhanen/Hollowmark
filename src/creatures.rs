@@ -138,7 +138,7 @@ pub fn fight_wild(world: &mut World, content: &Content, mid: u64, cid: &str, amb
     let mut fight = combat::Fight::new(fighters);
     fight.run(&mut rand::thread_rng());
     let (me, name, here) = (world.char_name(cid), fight.fighters.last().unwrap().name.clone(), world.place_name(&m.place));
-    let opening = if ambush { format!("A {name} falls on {me} at {here}") } else { format!("{me} goes after a {name} at {here}") };
+    let opening = if ambush { format!("{} falls on {me} at {here}", combat::capital(&combat::a(&name))) } else { format!("{me} goes after {} at {here}", combat::a(&name)) };
     combat::settle(world, content, &fight, &m.place, &opening, log);
 }
 
