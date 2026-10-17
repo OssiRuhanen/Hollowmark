@@ -261,6 +261,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
     // Creatures that win take what plunderers take, and holds rob goods; beasts spare.
     let beasts: Vec<u64> = win.map_or(vec![], |s| fight.fighters.iter().filter(|f| f.side == s && f.out == Out::Standing).filter_map(|f| f.id.strip_prefix("creature:")?.parse().ok()).collect());
     let mut fates = vec![];
+    let mut crumbled: Vec<(String, u32)> = vec![];
     let mut news = None;
     for f in &fight.fighters {
         if let Some(mid) = f.id.strip_prefix("creature:").and_then(|m| m.parse::<u64>().ok()) {
@@ -283,7 +284,10 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
                 fates.push(format!("the {} dies{}", f.name, if loot.is_empty() { String::new() } else { format!(" ({})", content.bag_text(&loot)) }));
             } else {
                 crate::creatures::fall(world, mid);
-                fates.push(format!("a {} crumbles", f.name));
+                match crumbled.iter_mut().find(|k: &&mut (String, u32)| k.0 == f.name) {
+                    Some(k) => k.1 += 1,
+                    None => crumbled.push((f.name.clone(), 1)),
+                }
             }
             continue;
         }
@@ -338,6 +342,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
             c.activity = Some(Activity { action: actions::Action::Rest { hours: SENSELESS as u32 }, label: SENSELESS_LABEL.into(), started: tick, ends: tick + SENSELESS, why: String::new(), pending: Bag::new(), spent: Bag::new() });
         }
     }
+    fates.extend(crumbled.into_iter().map(|(k, n)| if n == 1 { format!("a {k} crumbles") } else { format!("{n} {k}s crumble") }));
     let end = match win {
         Some(s) => format!("{} win{}", side_text(fight, s), if fight.fighters.iter().filter(|f| f.side == s).count() == 1 { "s" } else { "" }),
         None if fight.fighters.iter().any(|f| f.out == Out::Fled) => "the fight breaks up".into(),
