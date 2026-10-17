@@ -211,10 +211,11 @@ pub fn hold_carry(world: &World, ids: &[u64]) -> u32 {
     world.creatures.iter().filter(|m| ids.contains(&m.id)).map(|m| world.creature_kinds.get(&m.kind).map_or(4, |k| k.carry)).sum()
 }
 
-/// Chance to get away from a hold: a heavy load slows you.
+/// Chance to get away from a hold: a heavy load slows you, stealth helps
+/// you slip off (2 points a level).
 pub fn flee_chance(c: &Character) -> f64 {
     let load: u32 = c.inventory.values().sum();
-    0.65 - 0.35 * (load as f64 / 80.0).min(1.0)
+    (0.65 - 0.35 * (load as f64 / 80.0).min(1.0) + 0.2 * (actions::sly(c) - 1.0)).min(0.9)
 }
 
 pub fn rob_goods(world: &mut World, content: &Content, ids: &[u64], victim: &str) -> String {

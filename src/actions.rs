@@ -1138,6 +1138,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             Some((k, w)) => format!("{picked}; your {} cuts that {w}-fold", content.item_name(k)),
             None => picked,
         };
+        let picked = match skill_level(c, "stealth") {
+            0 => format!("{picked}; each try teaches stealth, which cuts it further"),
+            l => format!("{picked}; your stealth {l} cuts it {:.1}-fold", sly(c)),
+        };
         // Thieves named the absent (18 times) and stockpiles elsewhere (11) in sessions 163-165.
         out.push(Choice {
             label: format!("steal up to {PILFER_ITEMS} items or {PILFER_COINS} coins here from {}, once a day (unseen, just found gone; more awake, likelier caught{picked})", from.join(", ")),
@@ -2841,11 +2845,22 @@ fn cloak<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
     tool(c, content, "stealth").filter(|(k, _)| content.items[*k].skills.iter().any(|s| s == "stealth"))
 }
 
-/// How much a cloak divides the chance of being caught; it frays with each use.
+/// Stealth, learnt by stealing and slipping doses, divides the chance of
+/// being caught: 1.5-fold at level 5, 2-fold at 10 (a players' proposal, session 171).
+pub fn sly(c: &Character) -> f64 {
+    1.0 + 0.1 * skill_level(c, "stealth") as f64
+}
+
+/// How much a cloak and one's stealth divide the chance of being caught; the
+/// cloak frays with each use, the skill grows.
 fn hood(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> f64 {
-    let Some((_, w)) = cloak(&world.characters[cid], content) else { return 1.0 };
+    let tick = world.tick;
+    let c = world.characters.get_mut(cid).unwrap();
+    let s = sly(c);
+    practice(tick, c, "stealth", 2.0);
+    let Some((_, w)) = cloak(&world.characters[cid], content) else { return s };
     wear(world, content, cid, Some("stealth"), log);
-    w as f64
+    s * w as f64
 }
 
 /// Unseen, the thief keeps the goods and the victim only learns they are
