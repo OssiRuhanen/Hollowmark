@@ -6,6 +6,7 @@
   "bear":   { "name": "bear",          "strength": 14, "aggressive": true, "haunts": ["forest", "wilds"], "loot": { "raw_meat": 6, "hide": 3 } },
   "bandit": { "name": "bandit",        "strength": 11, "aggressive": true, "haunts": ["wilds", "quarry", "crossroads"], "loot": { "coins": 6 } },
   "drowned":{ "name": "drowned one",   "strength": 12, "aggressive": true, "haunts": ["coast", "lake"], "loot": { "coins": 4, "bones": 2 } },
+  "highwayman": { "name": "highwayman", "strength": 13, "aggressive": true, "plunders": true, "haunts": ["crossroads", "wilds", "fields"], "loot": { "coins": 8, "sword": 1 } },
   "goblin": { "name": "goblin",        "strength": 5,  "aggressive": true, "roams": true, "haunts": ["wilds", "quarry"], "loot": { "coins": 2, "hide": 1 } },
   "restless_dead": { "name": "restless dead", "strength": 4, "aggressive": true, "roams": true, "haunts": ["barrow"], "loot": { "bones": 3 } },
   "troll":  { "name": "cave troll",    "strength": 18, "aggressive": true, "haunts": ["mine"], "loot": { "coins": 12, "iron_ore": 4, "hide": 3 } },

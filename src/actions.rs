@@ -2878,6 +2878,27 @@ mod tests {
         assert_eq!(w.characters["edda"].coins, 100_000 - 100);
     }
 
+    // Rule: a plunderer that beats someone cuts a quarter of their purse (at most 100) and its killer gets it back.
+    #[test]
+    fn highwayman_cuts_purse_for_its_killer() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.creatures.clear();
+        let place = "fields".to_string();
+        w.characters.get_mut("edda").unwrap().place = place.clone();
+        // A lucky win kills it before it robs her: set it loose again.
+        while w.characters["edda"].coins != 900 {
+            if w.creatures.is_empty() {
+                w.creatures.push(Creature { id: 999, kind: "highwayman".into(), faction: None, place: place.clone(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None });
+            }
+            w.characters.get_mut("edda").unwrap().coins = 1000;
+            crate::creatures::fight_wild(&mut w, &c, 999, "edda", true, &mut log);
+        }
+        w.characters.get_mut("edda").unwrap().skills.insert("combat".into(), 1e6);
+        crate::creatures::fight_wild(&mut w, &c, 999, "edda", false, &mut log);
+        assert_eq!(w.characters["edda"].coins, 1008);
+    }
+
     // Rule: an upgrade takes no plot and multiplies what the building gives.
     #[test]
     fn upgrades_take_no_plot() {

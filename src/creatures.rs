@@ -102,6 +102,14 @@ pub fn fight_wild(world: &mut World, content: &Content, mid: u64, cid: &str, amb
             format!("{me}{with} kills a {} at {here} and takes {loot}.", def.name)
         }
     } else if def.aggressive || def.strength >= 8 {
+        // A plunderer cuts a quarter of the purse (at most 100) and keeps it for its killer:
+        // Mira walked the Fields with 11648 coins and nothing on the roads could touch them (w1, session 146).
+        let took = if def.plunders { (world.characters[cid].coins / 4).min(100) } else { 0 };
+        if took > 0 {
+            world.characters.get_mut(cid).unwrap().coins -= took;
+            bag_add(&mut world.creatures.iter_mut().find(|x| x.id == mid).unwrap().carrying, COINS, took);
+            log.push(world.tick, "theft", Some(&m.place), &[cid], format!("The {} cuts {took} coins from {me}'s purse and keeps them.", def.name));
+        }
         if maul(world, content, cid, def.strength as f32 + 4.0, &format!("a {}", def.name), log) {
             format!("A {} wounds {me}{with} at {here}.", def.name)
         } else {
