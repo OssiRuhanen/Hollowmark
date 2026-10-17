@@ -406,7 +406,7 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         for (_, id) in ids.into_iter().take(over as usize) {
             fall(world, id);
         }
-        let text = format!("{over} of {}'s minions crumble or walk off: it can keep only {} ({} for each of its people, and room for them).", world.factions[&fid].name, world.minion_capacity(&fid, content), crate::state::MINIONS_PER_MEMBER);
+        let text = format!("{over} of {}'s minions crumble or walk off: it can keep only {} ({} for each of its people, more for necromancers, and room for them).", world.factions[&fid].name, world.minion_capacity(&fid, content), crate::state::MINIONS_PER_MEMBER);
         log.push_data(world.tick, "beasts", None, &[], text, serde_json::json!({"news_for": fid}));
     }
     let mut rng = rand::thread_rng();

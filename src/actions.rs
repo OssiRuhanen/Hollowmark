@@ -8,7 +8,7 @@ use crate::state::*;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn one() -> u32 {
     1
@@ -66,7 +66,8 @@ pub enum Action {
     Recall { who: String },
     /// Forswear one's people and join the people whose home this is.
     Defect { to: String },
-    Command { order: String, #[serde(default)] place: String, #[serde(default)] item: String, #[serde(default)] count: u32 },
+    /// `kind` picks which minions (bone knights to raid, skeletons to gather); empty: any.
+    Command { order: String, #[serde(default)] place: String, #[serde(default)] item: String, #[serde(default)] count: u32, #[serde(default, skip_serializing_if = "String::is_empty")] kind: String },
     /// Old saves may hold an accept or decline (offers are answered at once now); they load as an hour's rest.
     #[serde(alias = "accept", alias = "decline")]
     Rest { #[serde(default = "one")] hours: u32 },
@@ -1260,7 +1261,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             // Mordekai re-sent standing orders "so as not to waste the hour" (10-15 failures a session).
             label: format!("command your faction's minions (now: {}; they keep an order until you change it, so never repeat one): order gather (place+item), guard (home, or a place outside any settlement: they hold it and fall on enemies who come), raid (place = enemy home) or idle", now.join("; ")),
             template: json!({"verb":"command","order":"","place":"","item":"","count":0}),
-            args: "order, place, item, count (0 = all)",
+            args: if world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| &m.kind).collect::<BTreeSet<_>>().len() > 1 { "order, place, item, count (0 = all), kind (which of them; empty = any)" } else { "order, place, item, count (0 = all)" },
         });
     }
     order_choices(world, content, c, &mut out);
@@ -1289,7 +1290,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             }
             b
         };
-        let kin: Vec<&String> = content.wild.values().filter(|d| d.species == c.species).map(|d| &d.name).collect();
+        let kin: BTreeSet<&String> = content.wild.values().filter(|d| d.species == c.species).map(|d| &d.name).collect();
         let fight = |p: &str| {
             let (theirs, foes): (Vec<_>, Vec<_>) = beasts(p).into_iter().map(|(k, n)| (kin.contains(&&k), format!("{n} {k}"))).partition(|x| x.0);
             let list = |v: Vec<(bool, String)>| v.into_iter().map(|x| x.1).collect::<Vec<_>>().join(", ");
@@ -1640,7 +1641,12 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Order { item, count, pay, maker } => Action::Order { item: find_item(content, &item), count, pay, maker: if maker.trim().is_empty() { String::new() } else { find_char(world, &maker) } },
         Action::Recall { who } => Action::Recall { who: find_char(world, &who) },
         Action::Defect { to } => Action::Defect { to: find_faction(world, &to) },
-        Action::Command { order, place, item, count } => Action::Command { order: norm(&order), place: find_place(world, &place), item: find_item(content, &item), count },
+        Action::Command { order, place, item, count, kind } => {
+            // "bone knight", "bone knights" and "bone_knight" all name the kind.
+            let k = norm(&kind);
+            let kind = world.creature_kinds.iter().find(|(id, d)| [id.as_str(), norm(&d.name).as_str()].iter().any(|n| k == *n || k.strip_suffix('s') == Some(n))).map_or(k.clone(), |(id, _)| id.clone());
+            Action::Command { order: norm(&order), place: find_place(world, &place), item: find_item(content, &item), count, kind }
+        }
         other => other,
     }
 }
@@ -2331,7 +2337,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             slip_poison(world, content, cid, target, item, log)?;
             start(world, cid, action, "lingering".into(), 1, why, Bag::new());
         }
-        Action::Command { order, place, item, count } => {
+        Action::Command { order, place, item, count, kind } => {
             if !can_command(world, &c) {
                 return Err("you cannot command any minions".into());
             }
@@ -2392,9 +2398,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 .iter()
                 // Minions already on this order are not taken again: "1 to hold Old Barrow"
                 // took the quarry's guard, and Severine moved one skeleton back and forth 22 times (lab).
-                .filter(|m| commands(world, &c, m) && m.order != new)
+                .filter(|m| commands(world, &c, m) && m.order != new && (kind.is_empty() || m.kind == kind))
                 .map(|m| (m.order != Order::Idle, m.id))
                 .collect();
+            if ids.is_empty() && !kind.is_empty() && !world.creatures.iter().any(|m| commands(world, &c, m) && m.kind == kind) {
+                return Err(format!("you command no {kind}"));
+            }
             if ids.is_empty() {
                 return Err(format!("every minion you command already has that order: {}", order_text(world, content, &new)));
             }
@@ -3670,6 +3679,29 @@ mod tests {
         let content = Content::load(&dir).unwrap();
         let def = crate::content::load_world_def(&dir, &content).unwrap();
         (World::from_def(&def, &content), content)
+    }
+
+    // Rule: necromancy binds stronger dead, a necromancer may keep more, and an order by kind
+    // moves only that kind (easy to break: knights sent gathering with the skeletons).
+    #[test]
+    fn necromancers_bind_knights_and_command_them_by_kind() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let before = w.minion_limit("vel");
+        let m = w.characters.get_mut("mordekai").unwrap();
+        (m.species, m.place, m.activity) = ("undead".into(), "necropolis".into(), None);
+        m.skills.insert("necromancy".into(), 16.0);
+        m.inventory = Bag::from([("bones".into(), 6), ("iron_ingot".into(), 2)]);
+        assert_eq!(w.minion_limit("vel"), before + 1);
+        begin(&mut w, &c, "mordekai", Action::Craft { recipe: "bind_bone_knight".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick += 4;
+        complete(&mut w, &c, "mordekai", &mut log);
+        assert!(w.creatures.iter().any(|x| x.kind == "bone_knight"));
+        w.characters.get_mut("mordekai").unwrap().activity = None;
+        begin(&mut w, &c, "mordekai", Action::Command { order: "guard".into(), place: "barrow".into(), item: String::new(), count: 0, kind: "bone knights".into() }, "", &mut log).unwrap();
+        for x in w.creatures.iter().filter(|x| x.faction.as_deref() == Some("vel")) {
+            assert_eq!(matches!(x.order, Order::Hold { .. }), x.kind == "bone_knight");
+        }
     }
 
     // Rule: an order's pay is held until delivery, and goods left for someone away wait

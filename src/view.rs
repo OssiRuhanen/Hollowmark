@@ -631,7 +631,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
             let list: Vec<String> = mine.iter().map(|(k, n)| format!("{n} {k}")).collect();
             // Severine raised four ossuaries in a session and still kept nine skeletons (w1, session 144).
             let cap = world.minion_capacity(&c.faction, content);
-            let full = if cap == world.minion_limit(&c.faction) { format!(", the most your people can keep: {} for each living one, and more ossuaries or kennels add none", crate::state::MINIONS_PER_MEMBER) } else { String::new() };
+            let full = if cap == world.minion_limit(&c.faction) { format!(", the most your people can keep: {} for each living one and 1 more for every 4 levels of a necromancer's skill; more ossuaries or kennels add none", crate::state::MINIONS_PER_MEMBER) } else { String::new() };
             let _ = writeln!(s, "Your faction's minions ({}/{cap} capacity{full}): {}", world.minion_count(&c.faction), list.join("; "));
             // Severine spread four skeletons one to a place, and none ever matched a passer-by (lab).
             let holds: BTreeSet<&String> = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction)).filter_map(|m| match &m.order { Order::Hold { place } => Some(place), _ => None }).collect();

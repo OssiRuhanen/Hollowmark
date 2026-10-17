@@ -972,7 +972,7 @@ impl World {
             .unwrap_or(0)
     }
 
-    /// What a faction's buildings house, at most MINIONS_PER_MEMBER for each of its living people:
+    /// What a faction's buildings house, at most MINIONS_PER_MEMBER for each of its living people (more for necromancers):
     /// Vel's 24 ossuaries held 109 skeletons for four people (w1, session 118).
     pub fn minion_capacity(&self, faction: &str, content: &crate::content::Content) -> u32 {
         let housed: u32 = self.places
@@ -986,7 +986,8 @@ impl World {
 
     /// Minions a faction's living people can keep however much they build.
     pub fn minion_limit(&self, faction: &str) -> u32 {
-        MINIONS_PER_MEMBER * self.characters.values().filter(|c| c.alive && c.faction == faction).count() as u32
+        // A necromancer holds more of the dead in thrall: one more for every four levels.
+        self.characters.values().filter(|c| c.alive && c.faction == faction).map(|c| MINIONS_PER_MEMBER + level(c.skills.get("necromancy").copied().unwrap_or(0.0)) / 4).sum()
     }
 
     pub fn minion_count(&self, faction: &str) -> u32 {
