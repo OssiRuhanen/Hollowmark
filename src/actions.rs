@@ -1184,12 +1184,29 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             g if g.is_empty() => String::new(),
             g => format!(" (lying there for whoever comes: {})", bag_text_coins(content, g)),
         };
+        // Raivo, the one who hunts the dead, walked Old Barrow and the Kings' Barrow
+        // empty while a ghoul, drowned, trolls and an ashen sat unfought (session 159).
+        let mine = strength(c, content);
+        let beasts = |p: &str| {
+            let mut b: BTreeMap<String, u32> = BTreeMap::new();
+            for m in world.creatures.iter().filter(|m| m.place == p && m.faction.is_none()) {
+                if let Some(d) = content.wild.get(&m.kind).filter(|d| d.aggressive && crate::creatures::odds(mine, d.strength) != "risky") {
+                    *b.entry(d.name.clone()).or_default() += 1;
+                }
+            }
+            b
+        };
+        let fight = |p: &str| match beasts(p) {
+            b if b.is_empty() => String::new(),
+            b => format!(" ({} to fight)", b.iter().map(|(k, n)| format!("{n} {k}")).collect::<Vec<_>>().join(", ")),
+        };
+        let hunts: Vec<&String> = dests.iter().map(|(_, p)| p).filter(|p| !beasts(p).is_empty()).take(3).collect();
         // Hester at Ashford saw all 27 places to 12h away every hour. The nearest,
-        // those her plan or goals name and those with goods lying there are listed.
+        // those her plan or goals name, with goods lying there or the nearest beasts to fight are listed.
         let (near, far): (Vec<_>, Vec<_>) = dests.iter().enumerate().partition(|(i, (_, p))| {
-            *i < 8 || !world.places[p].ground.is_empty() || aims.contains(p.as_str()) || aims.contains(&world.place_name(p).to_lowercase())
+            *i < 8 || !world.places[p].ground.is_empty() || hunts.contains(&p) || aims.contains(p.as_str()) || aims.contains(&world.place_name(p).to_lowercase())
         });
-        let list: Vec<String> = near.iter().map(|(_, (h, p))| format!("{} {h}h{}", world.place_name(p), lying(p))).collect();
+        let list: Vec<String> = near.iter().map(|(_, (h, p))| format!("{} {h}h{}{}", world.place_name(p), lying(p), fight(p))).collect();
         let far = if far.is_empty() { String::new() } else { format!(", or {} places farther (name any)", far.len()) };
         out.push(Choice {
             label: format!("travel to {}{far}", list.join(", ")),
