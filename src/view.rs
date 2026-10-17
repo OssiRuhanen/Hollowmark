@@ -521,8 +521,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let held = enemy_hold(world, c, &c.place);
     if !held.is_empty() {
         let side: Vec<String> = world.characters.values().filter(|o| o.alive && o.place == c.place && !crate::actions::travelling(o) && world.factions.keys().any(|f| crate::creatures::holders(world, f, &c.place).len() > 0 && world.is_hostile(f, &c.faction) && world.is_hostile(f, &o.faction))).map(|o| o.id.clone()).collect();
-        let ours = crate::creatures::band_strength(world, content, &side);
-        let _ = writeln!(s, "ENEMY HOLD: this place is{}; they fall on one of you a day, who may fight, flee or yield. Everyone here against them fights together: strength {ours} with {} of you. Bring others and break them, or go.", held.trim_start_matches(';'), side.len());
+        let _ = writeln!(s, "ENEMY HOLD: this place is{}; they fall on one of you a day, who may fight, flee or yield, and anyone here may join in. A band wins far more often than one alone ({} here against them). Bring others and break them, or go.", held.trim_start_matches(';'), side.len());
     }
     // Old notices fade from the board after a day (they stay in the archive).
     for n in p.notices.iter().rev().filter(|n| world.tick < n.tick + 24).take(2) {

@@ -1,0 +1,460 @@
+//! Fights: two sides of people and creatures trade blows round by round, all
+//! within one hour. A model chooses how a character fights (stance, what to do
+//! with the fallen, and once, below half health, whether to go on); the engine
+//! rolls the dice. One d20 against strengths of 40-80 decided every fight before.
+
+use crate::actions;
+use crate::content::{Bag, Content};
+use crate::events::Log;
+use crate::state::*;
+use rand::seq::SliceRandom;
+use rand::{Rng, SeedableRng};
+use serde_json::json;
+
+/// A fight still going after this many rounds ends with both sides drawing off.
+const ROUNDS: u32 = 30;
+/// Hours someone beaten down lies senseless before waking, hurt.
+const SENSELESS: u64 = 4;
+pub const SENSELESS_LABEL: &str = "lying senseless";
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Out {
+    Standing,
+    Down,
+    Fled,
+    Yielded,
+}
+
+#[derive(Clone, Debug)]
+pub struct Fighter {
+    /// A character's id, or "creature:<id>".
+    pub id: String,
+    pub name: String,
+    pub side: usize,
+    pub hp: f32,
+    pub max: f32,
+    /// Added to a d20 to land a blow.
+    pub hit: i32,
+    /// What the d20 plus `hit` must reach to land a blow on this one.
+    pub ac: i32,
+    /// Damage dice (count, sides), plus `bonus`.
+    pub dice: (u32, u32),
+    pub bonus: i32,
+    pub out: Out,
+    /// People run at a quarter of their health; one with a say is asked once, below half.
+    pub person: bool,
+    pub say: bool,
+    pub turned: bool,
+    pub flee: f64,
+    /// What this one does with fallen foes when their side wins: spare, rob or kill.
+    pub mercy: String,
+}
+
+/// A character as a fighter. Weapons deal 2d(2 x power), armor, shields and wards
+/// add half their power to what a blow must reach; combat skill helps both.
+pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy: &str) -> Fighter {
+    let lvl = actions::skill_level(c, "combat") as i32;
+    let gear = actions::gear(c, content);
+    let of = |kind: &str| gear.iter().filter(|(id, _)| content.items[*id].kind == kind).map(|g| g.1).max().unwrap_or(0);
+    let (sh, sa) = match stance {
+        "bold" => (2, -2),
+        "careful" => (-2, 2),
+        _ => (0, 0),
+    };
+    let weapon = of("weapon") as u32;
+    Fighter {
+        id: c.id.clone(),
+        name: c.name.clone(),
+        side,
+        hp: c.health,
+        max: 100.0,
+        hit: lvl / 3 + sh,
+        ac: 10 + of("armor") / 2 + of("shield") / 2 + of("ward") / 2 + sa,
+        dice: if weapon > 0 { (2, 2 * weapon) } else { (1, 8) },
+        bonus: lvl / 2 + of("ammo"),
+        out: if c.activity.as_ref().is_some_and(|a| a.label == SENSELESS_LABEL) { Out::Down } else { Out::Standing },
+        person: true,
+        say: false,
+        turned: false,
+        flee: crate::creatures::flee_chance(c),
+        mercy: if ["spare", "rob", "kill"].contains(&mercy) { mercy.into() } else { "rob".into() },
+    }
+}
+
+/// A creature as a fighter, from its strength (a skeleton 10, the Barrow King 80).
+pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> Fighter {
+    let (name, s) = match content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
+        Some(d) => (d.name.clone(), d.strength),
+        None => (m.kind.clone(), world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength)),
+    };
+    // Fit so that one person meets the odds the old single roll gave (a bear, a troll, the
+    // Barrow King against Raivo about even); a band, though, now beats more than its sum.
+    let hp = 10.0 + 1.5 * s as f32;
+    Fighter {
+        id: format!("creature:{}", m.id),
+        name,
+        side,
+        hp,
+        max: hp,
+        hit: (s / 3).min(8),
+        ac: 10 + (s / 4).min(8),
+        dice: (1, 8),
+        bonus: s / 4,
+        out: Out::Standing,
+        person: false,
+        say: false,
+        turned: false,
+        flee: 0.0,
+        mercy: "rob".into(),
+    }
+}
+
+pub struct Fight {
+    pub fighters: Vec<Fighter>,
+    pub round: u32,
+    /// Every blow: [round, attacker, target, d20, damage], indexes into `fighters`.
+    pub blows: Vec<serde_json::Value>,
+    /// What happened besides blows: runs, yields, refused mercy.
+    pub notes: Vec<String>,
+}
+
+impl Fight {
+    pub fn new(fighters: Vec<Fighter>) -> Self {
+        Fight { fighters, round: 0, blows: vec![], notes: vec![] }
+    }
+
+    fn standing(&self, side: usize) -> Vec<usize> {
+        (0..self.fighters.len()).filter(|i| self.fighters[*i].side == side && self.fighters[*i].out == Out::Standing).collect()
+    }
+
+    pub fn over(&self) -> bool {
+        self.round >= ROUNDS || self.standing(0).is_empty() || self.standing(1).is_empty()
+    }
+
+    pub fn winner(&self) -> Option<usize> {
+        (0..2).find(|s| !self.standing(*s).is_empty() && self.standing(1 - s).is_empty())
+    }
+
+    /// Fight on until it is over, or until a character with a say has fallen below half
+    /// health: then their index, to be asked whether they go on, run or yield.
+    pub fn run(&mut self, rng: &mut impl Rng) -> Option<usize> {
+        loop {
+            for i in 0..self.fighters.len() {
+                let f = &self.fighters[i];
+                if !f.person || f.turned || f.out != Out::Standing || self.over() {
+                    continue;
+                }
+                if f.say && f.hp < f.max / 2.0 {
+                    self.fighters[i].turned = true;
+                    return Some(i);
+                }
+                if !f.say && f.hp < f.max / 4.0 {
+                    self.fighters[i].turned = true;
+                    self.choose(i, "flee", rng);
+                }
+            }
+            if self.over() {
+                return None;
+            }
+            self.round += 1;
+            let mut order = [self.standing(0), self.standing(1)].concat();
+            order.shuffle(rng);
+            for i in order {
+                if self.fighters[i].out != Out::Standing {
+                    continue;
+                }
+                let Some(&t) = self.standing(1 - self.fighters[i].side).choose(rng) else { break };
+                let (a, roll) = (&self.fighters[i], rng.gen_range(1..=20));
+                let dmg = if roll == 20 || (roll > 1 && roll + a.hit >= self.fighters[t].ac) {
+                    let n = a.dice.0 * if roll == 20 { 2 } else { 1 };
+                    ((0..n).map(|_| rng.gen_range(1..=a.dice.1) as i32).sum::<i32>() + a.bonus).max(1)
+                } else {
+                    0
+                };
+                let d = &mut self.fighters[t];
+                d.hp = (d.hp - dmg as f32).max(0.0);
+                if d.hp <= 0.0 {
+                    d.out = Out::Down;
+                }
+                self.blows.push(json!([self.round, i, t, roll, dmg]));
+            }
+        }
+    }
+
+    /// A fighter's choice at the turning point: fight on, run (and maybe be cut off) or
+    /// yield (refused if a foe still standing means to kill).
+    pub fn choose(&mut self, i: usize, answer: &str, rng: &mut impl Rng) {
+        let name = self.fighters[i].name.clone();
+        match answer {
+            "flee" if rng.gen_bool(self.fighters[i].flee.clamp(0.0, 1.0)) => {
+                self.fighters[i].out = Out::Fled;
+                self.notes.push(format!("{name} runs"));
+            }
+            "flee" => self.notes.push(format!("{name} tries to run but is cut off")),
+            "yield" => {
+                let side = self.fighters[i].side;
+                match self.standing(1 - side).into_iter().find(|f| self.fighters[*f].person && self.fighters[*f].mercy == "kill") {
+                    Some(k) => self.notes.push(format!("{name} yields but {} will not hear of it", self.fighters[k].name)),
+                    None => {
+                        self.fighters[i].out = Out::Yielded;
+                        self.notes.push(format!("{name} yields"));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The chance side 0 wins, from fights played out with no one asked (people run at a
+/// quarter of their health). Seeded, so the same sides read the same odds.
+pub fn chance(fighters: &[Fighter]) -> f32 {
+    let mut rng = rand::rngs::StdRng::seed_from_u64(7);
+    let quiet: Vec<Fighter> = fighters.iter().cloned().map(|mut f| {
+        f.say = false;
+        f
+    }).collect();
+    let wins = (0..200).filter(|_| {
+        let mut f = Fight::new(quiet.clone());
+        f.run(&mut rng);
+        f.winner() == Some(0)
+    }).count();
+    wins as f32 / 200.0
+}
+
+pub fn percent(p: f32) -> String {
+    format!("about {}%", ((p * 20.0).round() * 5.0) as u32)
+}
+
+/// One side in a few words: "Edda and Mara", "3 skeletons".
+pub fn side_text(fight: &Fight, side: usize) -> String {
+    let mut people = vec![];
+    let mut kinds: Vec<(String, u32)> = vec![];
+    for f in fight.fighters.iter().filter(|f| f.side == side) {
+        if f.person {
+            people.push(f.name.clone());
+        } else if let Some(k) = kinds.iter_mut().find(|k| k.0 == f.name) {
+            k.1 += 1;
+        } else {
+            kinds.push((f.name.clone(), 1));
+        }
+    }
+    people.extend(kinds.into_iter().map(|(k, n)| if n > 1 { format!("{n} {k}s") } else { format!("a {k}") }));
+    match people.len() {
+        0 => "no one".into(),
+        1 => people.remove(0),
+        _ => {
+            let last = people.pop().unwrap();
+            format!("{} and {last}", people.join(", "))
+        }
+    }
+}
+
+/// What a finished fight leaves: health, the fallen woken later, robbed or killed as
+/// the winners chose, broken creatures, runners gone to a neighbouring place. Logged
+/// with every blow for a later viewer.
+pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, opening: &str, log: &mut Log) {
+    let mut rng = rand::thread_rng();
+    let tick = world.tick;
+    let win = fight.winner();
+    let taker = win.and_then(|s| fight.fighters.iter().find(|f| f.side == s && f.person && f.out == Out::Standing)).map(|f| (f.id.clone(), f.mercy.clone()));
+    // Creatures that win take what plunderers take, and holds rob goods; beasts spare.
+    let beasts: Vec<u64> = win.map_or(vec![], |s| fight.fighters.iter().filter(|f| f.side == s && f.out == Out::Standing).filter_map(|f| f.id.strip_prefix("creature:")?.parse().ok()).collect());
+    let mut fates = vec![];
+    let mut news = None;
+    for f in &fight.fighters {
+        if let Some(mid) = f.id.strip_prefix("creature:").and_then(|m| m.parse::<u64>().ok()) {
+            let Some(m) = world.creatures.iter().find(|m| m.id == mid).cloned() else { continue };
+            news = news.or(m.faction.clone());
+            if f.out != Out::Down {
+                continue;
+            }
+            if m.faction.is_none() {
+                world.creatures.retain(|x| x.id != mid);
+                let loot = crate::creatures::drops(content, &m);
+                match &taker {
+                    Some((t, _)) => actions::char_give(world.characters.get_mut(t).unwrap(), &loot),
+                    None => {
+                        for (k, v) in &loot {
+                            bag_add(&mut world.places.get_mut(place).unwrap().ground, k, *v);
+                        }
+                    }
+                }
+                fates.push(format!("the {} dies{}", f.name, if loot.is_empty() { String::new() } else { format!(" ({})", content.bag_text(&loot)) }));
+            } else {
+                crate::creatures::fall(world, mid);
+                fates.push(format!("a {} crumbles", f.name));
+            }
+            continue;
+        }
+        let Some(c) = world.characters.get_mut(&f.id) else { continue };
+        news = news.or(Some(c.faction.clone()));
+        c.health = if f.out == Out::Down { f.hp.max(5.0) } else { f.hp.max(1.0) };
+        if fight.round > 0 {
+            actions::practice(tick, c, "combat", 1.0 + fight.round as f32 / 4.0);
+            actions::wear(world, content, &f.id, None, log);
+        }
+        let lost = win.is_some_and(|s| s != f.side) && matches!(f.out, Out::Down | Out::Yielded);
+        match (&taker, f.out) {
+            (Some((k, mercy)), Out::Down) if lost && mercy == "kill" => {
+                let (killer, victim) = (world.characters[k].clone(), world.characters[&f.id].clone());
+                actions::hurt(world, content, &f.id, 1000.0, &killer.name, log);
+                // Killing an enemy is war; killing anyone else makes a murderer in every witness's eyes.
+                if !world.is_hostile(&killer.faction, &victim.faction) {
+                    world.characters.get_mut(k).unwrap().reputation -= 20;
+                    for w in world.characters.values_mut().filter(|w| w.alive && w.place == place && w.id != *k) {
+                        w.mind.relations.entry(k.clone()).or_default().trust -= 10;
+                    }
+                }
+                fates.push(format!("{} kills {}", killer.name, victim.name));
+                continue;
+            }
+            (Some((k, mercy)), _) if lost && mercy == "rob" => {
+                let took = rob(world, content, &f.id, k);
+                fates.push(format!("{} {}{took}", f.name, if f.out == Out::Down { "falls" } else { "yields" }));
+            }
+            (None, _) if lost => {
+                let took = beasts.iter().map(|b| plunder(world, content, *b, &f.id, log)).collect::<String>();
+                fates.push(format!("{} {}{took}", f.name, if f.out == Out::Down { "falls" } else { "yields" }));
+            }
+            (_, Out::Down) => fates.push(format!("{} falls", f.name)),
+            (_, Out::Fled) => {
+                if let Some(to) = world.neighbors(place).choose(&mut rng).cloned() {
+                    fates.push(format!("{} gets away to {}", f.name, world.place_name(&to)));
+                    let c = world.characters.get_mut(&f.id).unwrap();
+                    (c.place, c.activity) = (to, None);
+                }
+                continue;
+            }
+            _ => {}
+        }
+        if f.out == Out::Down {
+            let c = world.characters.get_mut(&f.id).unwrap();
+            c.activity = Some(Activity { action: actions::Action::Rest { hours: SENSELESS as u32 }, label: SENSELESS_LABEL.into(), started: tick, ends: tick + SENSELESS, why: String::new(), pending: Bag::new(), spent: Bag::new() });
+        }
+    }
+    let end = match win {
+        Some(s) => format!("{} win{}", side_text(fight, s), if fight.fighters.iter().filter(|f| f.side == s).count() == 1 { "s" } else { "" }),
+        None if fight.fighters.iter().any(|f| f.out == Out::Fled) => "the fight breaks up".into(),
+        None => "both sides draw off".into(),
+    };
+    let notes = if fight.notes.is_empty() { String::new() } else { format!(" {}.", capital(&fight.notes.join("; "))) };
+    let end = if fight.round == 0 { capital(&end) } else { end };
+    let fates = if fates.is_empty() { String::new() } else { format!(" {}.", capital(&fates.join("; "))) };
+    let after = match fight.round {
+        0 => String::new(),
+        1 => "After one round, ".into(),
+        n => format!("After {n} rounds, "),
+    };
+    let text = format!("{opening}.{notes} {}{end}.{fates}", capital(&after));
+    let people: Vec<&str> = fight.fighters.iter().filter(|f| f.person).map(|f| f.id.as_str()).collect();
+    let data = json!({
+        "news_for": news,
+        "fighters": fight.fighters.iter().map(|f| json!({"id": f.id, "name": f.name, "side": f.side, "hp": f.hp, "max": f.max, "out": format!("{:?}", f.out)})).collect::<Vec<_>>(),
+        "blows": fight.blows,
+    });
+    log.push_data(tick, "combat", Some(place), &people, text, data);
+}
+
+fn capital(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+}
+
+/// A winner takes the loser's goods (not their gear) and coins, as much as their pack holds.
+fn rob(world: &mut World, content: &Content, victim: &str, winner: &str) -> String {
+    let goods: Bag = world.characters[victim].inventory.iter().filter(|(k, _)| content.items.get(*k).is_none_or(|i| i.power == 0 && i.work == 0.0)).map(|(k, n)| (k.clone(), *n)).collect();
+    let mut got = content.fit(&world.characters[winner].inventory, &goods).unwrap_or_default();
+    for (k, n) in &got {
+        bag_take(&mut world.characters.get_mut(victim).unwrap().inventory, k, *n);
+        bag_add(&mut world.characters.get_mut(winner).unwrap().inventory, k, *n);
+    }
+    let coins = std::mem::take(&mut world.characters.get_mut(victim).unwrap().coins);
+    world.characters.get_mut(winner).unwrap().coins += coins;
+    bag_add(&mut got, COINS, coins);
+    if got.is_empty() { String::new() } else { format!(" and is robbed of {}", actions::bag_text_coins(content, &got)) }
+}
+
+/// What a creature that wins takes from someone beaten: a hold's minions goods they can
+/// carry, a plunderer a quarter of the purse (at most 100), a seeker the thing it seeks.
+fn plunder(world: &mut World, content: &Content, mid: u64, victim: &str, log: &mut Log) -> String {
+    let Some(m) = world.creatures.iter().find(|m| m.id == mid).cloned() else { return String::new() };
+    let Some(def) = content.wild.get(&m.kind).filter(|_| m.faction.is_none()) else {
+        return crate::creatures::rob_goods(world, content, &[mid], victim);
+    };
+    let me = world.char_name(victim);
+    let took = if def.plunders { (world.characters[victim].coins / 4).min(100) } else { 0 };
+    if took > 0 {
+        world.characters.get_mut(victim).unwrap().coins -= took;
+        bag_add(&mut world.creatures.iter_mut().find(|x| x.id == mid).unwrap().carrying, COINS, took);
+        log.push(world.tick, "theft", Some(&m.place), &[victim], format!("The {} cuts {took} coins from {me}'s purse and keeps them.", def.name));
+    }
+    if let Some(item) = def.seeks.as_ref().filter(|i| world.characters[victim].inventory.contains_key(*i)) {
+        bag_take(&mut world.characters.get_mut(victim).unwrap().inventory, item, 1);
+        bag_add(&mut world.creatures.iter_mut().find(|x| x.id == mid).unwrap().carrying, item, 1);
+        log.push(world.tick, "theft", Some(&m.place), &[victim], format!("The {} tears {} from {me}'s hands and keeps it.", def.name, content.item_name(item)));
+    }
+    String::new()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fighter(side: usize, hp: f32, hit: i32, ac: i32, dice: (u32, u32), bonus: i32) -> Fighter {
+        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into() }
+    }
+
+    // Rule: a weaker fighter keeps a real chance (the old single roll gave none past a gap of 20),
+    // and the same seed plays the same fight.
+    #[test]
+    #[ignore]
+    fn calibrate() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let mk = |lvl: u32, gear: &[&str]| {
+            let mut c = w.characters.values().next().unwrap().clone();
+            c.inventory.clear();
+            c.skills.clear();
+            c.name = format!("L{lvl} {}", gear.join("+"));
+            c.id = c.name.clone();
+            c.health = 100.0;
+            c.skills.insert("combat".into(), (lvl * lvl) as f32);
+            for g in gear {
+                c.inventory.insert(g.to_string(), 1);
+            }
+            c
+        };
+        let people = [mk(7, &[]), mk(10, &["sword"]), mk(14, &["sword", "leather_armor"]), mk(17, &["sword", "mail", "whetstone"]), mk(24, &["kings_blade", "mail", "shield"])];
+        for a in &people {
+            for b in &people {
+                let p = chance(&[person(a, &content, 0, "steady", ""), person(b, &content, 1, "steady", "")]);
+                print!("{:>5.2}", p);
+            }
+            println!("   {} (old strength {})", a.name, actions::strength(a, &content));
+        }
+        let beast = |kind: &str, n: usize| -> Vec<Fighter> {
+            (0..n).map(|i| creature(&w, &content, &Creature { id: i as u64, kind: kind.into(), faction: None, place: String::new(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None }, 1)).collect()
+        };
+        for (k, n) in [("wolf", 1), ("bear", 1), ("highwayman", 1), ("troll", 1), ("ashen", 1), ("giant", 1), ("barrow_king", 1)] {
+            let row: Vec<String> = people.iter().map(|a| format!("{:>5.2}", chance(&[vec![person(a, &content, 0, "steady", "")], beast(k, n)].concat()))).collect();
+            println!("{} vs {n} {k}", row.join(""));
+        }
+    }
+
+    #[test]
+    fn the_weak_keep_a_chance_and_seeds_repeat() {
+        // Combat 14 with a sword against 17 with mail: strength 46 against 58.
+        let weak = fighter(0, 100.0, 4, 10, (2, 12), 7);
+        let strong = fighter(1, 100.0, 5, 13, (2, 12), 10);
+        let p = chance(&[weak.clone(), strong.clone()]);
+        assert!(p > 0.12 && p < 0.4, "weak won {p}");
+        let play = |seed| {
+            let mut f = Fight::new(vec![weak.clone(), strong.clone()]);
+            f.run(&mut rand::rngs::StdRng::seed_from_u64(seed));
+            f.blows
+        };
+        assert_eq!(play(3), play(3));
+    }
+}

@@ -421,11 +421,17 @@ pub struct Creature {
     pub owner: Option<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Ambush {
+    /// The faction whose minions are fought: a hold that falls on someone, or the one attacked.
     pub faction: String,
     pub place: String,
+    /// A character's id, or "creature:<id>".
     pub victim: String,
+    /// The character who strikes; empty when a hold falls on someone.
+    pub attacker: String,
+    pub stance: String,
+    pub mercy: String,
 }
 
 #[derive(Debug, Clone)]

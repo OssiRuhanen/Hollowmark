@@ -2,6 +2,7 @@
 //! actions have durations. Nights are for sleep, reflection and planning.
 
 use crate::actions::{self, Action};
+use crate::combat::{self, Fighter};
 use crate::brain::{Brain, Decision};
 use crate::content::{Bag, Content};
 use crate::events::Log;
@@ -187,7 +188,7 @@ impl<'a> Sim<'a> {
             self.unburden();
         }
         crate::creatures::step(&mut self.world, self.content, &mut self.log);
-        self.ambushes();
+        self.fights();
         if hour_of(tick) == 0 {
             self.daily();
         }
@@ -214,6 +215,7 @@ impl<'a> Sim<'a> {
         if !is_night(tick) {
             self.decide_all()?;
             self.handshakes();
+            self.fights();
         }
         self.witness(first_event);
         self.log.flush(&self.dir)?;
@@ -662,15 +664,65 @@ impl<'a> Sim<'a> {
         Ok(())
     }
 
-    /// Each person a hold fell on this hour says at once whether they fight, flee or yield.
-    fn ambushes(&mut self) {
-        let ambushes = std::mem::take(&mut self.world.ambushes);
-        let (world, content, brain) = (&self.world, self.content, self.brain);
-        let answers = par_map(&ambushes, self.parallel, |a| answer_ambush(world, content, brain, a));
-        for (a, (answer, said)) in ambushes.iter().zip(answers) {
-            self.trace.push(json!({"tick": self.world.tick, "ambush": a.victim, "at": a.place, "answer": answer, "say": said}));
-            crate::creatures::ambush(&mut self.world, self.content, a, &answer, &said, &mut self.log);
+    /// Each fight queued this hour is fought out: the one attacked answers and anyone else at
+    /// hand may join either side, then the engine plays the rounds, asking each character once,
+    /// below half health, whether to go on, run or yield. Oswin and Jaquki had no say (w1).
+    fn fights(&mut self) {
+        for a in std::mem::take(&mut self.world.ambushes) {
+            self.fight(&a);
         }
+    }
+
+    fn fight(&mut self, a: &Ambush) {
+        let Some((mut fighters, opening)) = sides(&self.world, self.content, a) else { return };
+        let (tick, content, brain) = (self.world.tick, self.content, self.brain);
+        let world = &self.world;
+        let ids: Vec<String> = fighters.iter().map(|f| f.id.clone()).collect();
+        let awake = |c: &Character| c.alive && c.place == a.place && !c.asleep && !actions::travelling(c) && c.activity.as_ref().is_none_or(|x| x.label != combat::SENSELESS_LABEL);
+        let victim = fighters.iter().position(|f| f.id == a.victim && f.person && awake(&world.characters[&f.id]));
+        let asks: Vec<String> = victim.map(|_| a.victim.clone()).into_iter().chain(world.characters.values().filter(|c| awake(c) && !ids.contains(&c.id)).map(|c| c.id.clone())).collect();
+        let answers = par_map(&asks, self.parallel, |id| ask_fight(world, content, brain, a, &fighters, &opening, id));
+        let (mut joined, mut first) = (vec![], String::new());
+        for (id, v) in asks.iter().zip(answers) {
+            let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_lowercase();
+            self.trace.push(json!({"tick": tick, "fight": a.victim, "at": a.place, "who": id, "reply": v}));
+            let said: String = v.get("say").and_then(|x| x.as_str()).unwrap_or("").chars().take(200).collect();
+            let c = &self.world.characters[id];
+            let side = if *id == a.victim {
+                first = s("answer");
+                1
+            } else {
+                match s("join").as_str() {
+                    "a" => 0,
+                    "b" => 1,
+                    _ => continue,
+                }
+            };
+            let me = Fighter { say: true, ..combat::person(c, content, side, &s("stance"), &s("mercy")) };
+            match fighters.iter().position(|f| f.id == *id) {
+                Some(i) => fighters[i] = me,
+                None => {
+                    joined.push(format!("{} stands with {}", c.name, if side == 0 { &fighters[0].name } else { &fighters[victim.unwrap_or(fighters.len() - 1)].name }));
+                    fighters.push(me);
+                }
+            }
+            if !said.is_empty() {
+                self.log.push(tick, "say", Some(&a.place), &[id], format!("{}: \"{said}\"", c.name));
+            }
+        }
+        let mut rng = rand::thread_rng();
+        let mut fight = combat::Fight::new(fighters);
+        if let Some(i) = victim {
+            fight.choose(i, &first, &mut rng);
+        }
+        while let Some(i) = fight.run(&mut rng) {
+            let v = ask_turn(&self.world, content, brain, &fight, i, &opening);
+            let answer = v.get("answer").and_then(|x| x.as_str()).unwrap_or("fight").to_lowercase();
+            self.trace.push(json!({"tick": tick, "fight": a.victim, "at": a.place, "who": fight.fighters[i].id, "turn": v}));
+            fight.choose(i, &answer, &mut rng);
+        }
+        let opening = if joined.is_empty() { opening } else { format!("{opening} ({})", joined.join("; ")) };
+        combat::settle(&mut self.world, content, &fight, &a.place, &opening, &mut self.log);
     }
 
     /// Every offer is answered at once: yes, no, or one counter-offer that
@@ -914,32 +966,102 @@ fn answer(world: &World, content: &Content, brain: &dyn Brain, o: &Offer, said: 
     (verdict == "yes", line, terms)
 }
 
-fn answer_ambush(world: &World, content: &Content, brain: &dyn Brain, a: &crate::state::Ambush) -> (String, String) {
+/// Who stands where as a fight starts, and how it starts in words; None when it can no longer
+/// happen (someone left or died, the minions are gone).
+fn sides(world: &World, content: &Content, a: &Ambush) -> Option<(Vec<Fighter>, String)> {
     use crate::creatures as cr;
-    let c = &world.characters[&a.victim];
-    let ids = cr::holders(world, &a.faction, &a.place);
-    let theirs = cr::holders_strength(world, &ids) + cr::band_strength(world, content, &cr::band(world, &a.faction, &a.place));
-    let side = cr::against(world, &a.faction, &a.place);
-    let mine = cr::band_strength(world, content, &side);
-    let with: Vec<String> = side.iter().filter(|b| **b != c.id).map(|b| world.char_name(b)).collect();
-    let with = if with.is_empty() { "you alone".to_string() } else { format!("you with {} who stand with you", with.join(", ")) };
-    let kind = world.creatures.iter().find(|m| Some(&m.id) == ids.first()).map_or("minion".into(), |m| m.kind.clone());
-    let s = format!(
-        "{}. You are {} [{}]: {}\nYour goals: {}\n{}{}\n{} {kind}s of {} holding {} fall upon you. Their strength {theirs}; {with}: {mine} (each side adds 1-20; strength is combat skill, weapons, armor and health; more fighters on your side add theirs).\n\
-         - fight: if your side rolls higher they are beaten off and some crumble (the more you beat them by, the more); if lower, you are beaten down to {} health and robbed of up to {} goods.\n\
-         - flee: about {:.0}% to get away with all you carry (a heavy load slows you); caught, you are beaten and robbed.\n\
-         - yield: hand over up to {} goods (not your gear) and go unhurt.\n\
-         Reply with only JSON: {{\"answer\": \"fight\"|\"flee\"|\"yield\", \"say\": \"a few words: what you do and why\"}}",
+    let here = world.place_name(&a.place);
+    let present = |id: &str| world.characters.get(id).is_some_and(|c| c.alive && c.place == a.place && !actions::travelling(c));
+    let group = |ids: &[u64], side| -> (Vec<Fighter>, String) {
+        let ms: Vec<&Creature> = ids.iter().filter_map(|id| world.creatures.iter().find(|m| m.id == *id)).collect();
+        let kind = ms.first().map_or("minion".into(), |m| m.kind.clone());
+        let text = format!("{} {kind}{} of {}", ms.len(), if ms.len() > 1 { "s" } else { "" }, world.factions.get(&a.faction).map_or("", |f| &f.name));
+        (ms.iter().map(|m| combat::creature(world, content, m, side)).collect(), text)
+    };
+    if a.attacker.is_empty() {
+        let ids = cr::holders(world, &a.faction, &a.place);
+        if ids.is_empty() || !present(&a.victim) {
+            return None;
+        }
+        let (mut fighters, what) = group(&ids, 0);
+        fighters.push(combat::person(&world.characters[&a.victim], content, 1, "steady", "rob"));
+        return Some((fighters, format!("{what}, holding {here}, fall on {}", world.char_name(&a.victim))));
+    }
+    if !present(&a.attacker) {
+        return None;
+    }
+    let me = &world.characters[&a.attacker];
+    let mut fighters = vec![Fighter { say: true, ..combat::person(me, content, 0, &a.stance, &a.mercy) }];
+    let opening = match a.victim.strip_prefix("creature:") {
+        Some(mid) => {
+            let mid: u64 = mid.parse().ok()?;
+            world.creatures.iter().find(|m| m.id == mid && m.place == a.place)?;
+            let held = cr::holders(world, &a.faction, &a.place);
+            let holding = held.contains(&mid);
+            let (foes, what) = group(if holding { &held } else { std::slice::from_ref(&mid) }, 1);
+            fighters.extend(foes);
+            format!("{} attacks {what}{} at {here}", me.name, if holding { " holding the place" } else { "" })
+        }
+        None if present(&a.victim) => {
+            let them = &world.characters[&a.victim];
+            fighters.push(combat::person(them, content, 1, "steady", "rob"));
+            let unprovoked = if world.is_hostile(&me.faction, &them.faction) { "" } else { " (an unprovoked assault)" };
+            format!("{} attacks {}{unprovoked} at {here}", me.name, them.name)
+        }
+        None => return None,
+    };
+    Some((fighters, opening))
+}
+
+const STANCE: &str = "Stance: bold (+2 to hit, but easier to hit), steady, or careful (-2 to hit, harder to hit). Blows are rolled one by one; once below half health you choose again whether to go on, run or yield.";
+const MERCY: &str = "If your side wins, foes who fell are at your mercy: spare, rob (their goods and coins, not gear) or kill (killing anyone not your enemy makes you a murderer in everyone's eyes).";
+
+/// The one attacked chooses fight, flee or yield; anyone else here chooses a side or none.
+fn ask_fight(world: &World, content: &Content, brain: &dyn Brain, a: &Ambush, fighters: &[Fighter], opening: &str, id: &str) -> Value {
+    let c = &world.characters[id];
+    let head = format!(
+        "{}. You are {} [{}]: {}\nYour goals: {}\n{}{}\n{opening}, here and now.\n",
         clock(world.tick), c.name, c.id, c.persona,
         c.mind.goals.iter().map(|g| g.text.clone()).collect::<Vec<_>>().join(" | "),
         view::secret_line(c), view::status_block(world, content, c),
-        ids.len(), world.factions.get(&a.faction).map_or("", |f| &f.name), world.place_name(&a.place),
-        cr::WILD_FLOOR, cr::hold_carry(world, &ids), cr::flee_chance(c) * 100.0, cr::hold_carry(world, &ids),
     );
-    let Ok(v) = brain.say(c, TALK_SYSTEM, &s) else { return ("fight".into(), String::new()) };
-    let answer = v.get("answer").and_then(|a| a.as_str()).unwrap_or("fight").to_lowercase();
-    let said = v.get("say").and_then(|x| x.as_str()).unwrap_or("").chars().take(200).collect();
-    (if ["fight", "flee", "yield"].contains(&answer.as_str()) { answer } else { "fight".into() }, said)
+    let with = |side| -> Vec<Fighter> { fighters.iter().cloned().chain(std::iter::once(combat::person(c, content, side, "steady", ""))).collect() };
+    let s = if id == a.victim {
+        let people = fighters.iter().any(|f| f.side == 0 && f.person);
+        let given = if people { "they decide: spare you, rob you, or kill you (they may refuse your surrender)".to_string() } else { format!("they take up to {} goods (not your gear) and let you go unhurt", crate::creatures::hold_carry(world, &crate::creatures::holders(world, &a.faction, &a.place))) };
+        format!(
+            "{head}Others here may still join either side. As it stands your side wins {}.\n- fight: {STANCE}\n- flee: about {:.0}% to get away to a neighbouring place (a heavy load slows you); cut off, you must fight.\n- yield: {given}.\n{}\nReply with only JSON: {{\"answer\": \"fight\"|\"flee\"|\"yield\", \"stance\": \"bold\"|\"steady\"|\"careful\", \"mercy\": \"spare\"|\"rob\"|\"kill\", \"say\": \"a few words: what you do and why\"}}",
+            combat::percent(1.0 - combat::chance(fighters)), crate::creatures::flee_chance(c) * 100.0, if people { MERCY } else { "" },
+        )
+    } else {
+        let fight = combat::Fight::new(fighters.to_vec());
+        format!(
+            "{head}On one side (A): {}. On the other (B): {}. You may join either side, or stay out of it. Without you A wins {}; with you A wins {}; with you B wins {}.\n{STANCE}\n{MERCY}\nReply with only JSON: {{\"join\": \"A\"|\"B\"|\"none\", \"stance\": \"bold\"|\"steady\"|\"careful\", \"mercy\": \"spare\"|\"rob\"|\"kill\", \"say\": \"a few words: what you do and why\"}}",
+            combat::side_text(&fight, 0), combat::side_text(&fight, 1),
+            combat::percent(combat::chance(fighters)), combat::percent(combat::chance(&with(0))), combat::percent(1.0 - combat::chance(&with(1))),
+        )
+    };
+    brain.say(c, TALK_SYSTEM, &s).unwrap_or(json!({}))
+}
+
+/// Below half health, once: go on, run or yield.
+fn ask_turn(world: &World, content: &Content, brain: &dyn Brain, fight: &combat::Fight, i: usize, opening: &str) -> Value {
+    let f = &fight.fighters[i];
+    let c = &world.characters[&f.id];
+    let up = |side: usize| fight.fighters.iter().filter(|x| x.side == side && x.out == combat::Out::Standing).map(|x| format!("{} ({:.0}/{:.0})", x.name, x.hp, x.max)).collect::<Vec<_>>().join(", ");
+    let p = combat::chance(&fight.fighters);
+    let p = if f.side == 0 { p } else { 1.0 - p };
+    let people = fight.fighters.iter().any(|x| x.side != f.side && x.person && x.out == combat::Out::Standing);
+    let notes = if fight.notes.is_empty() { String::new() } else { format!(" ({})", fight.notes.join("; ")) };
+    let s = format!(
+        "{}. You are {} [{}]: {}\nYour goals: {}\n{opening}{notes}. After {} rounds you are down to {:.0} health of 100.\nStill standing with you: {}. Against you: {}.\nAs it stands your side wins {}.\n- fight: go on to the end.\n- flee: about {:.0}% to get away to a neighbouring place; cut off, you fight on.\n- yield: {}.\nReply with only JSON: {{\"answer\": \"fight\"|\"flee\"|\"yield\", \"say\": \"a few words\"}}",
+        clock(world.tick), c.name, c.id, c.persona,
+        c.mind.goals.iter().map(|g| g.text.clone()).collect::<Vec<_>>().join(" | "),
+        fight.round, f.hp, up(f.side), up(1 - f.side), combat::percent(p), f.flee * 100.0,
+        if people { "they decide: spare, rob or kill you (they may refuse)" } else { "they rob your goods (not gear) and leave you" },
+    );
+    let _ = content;
+    brain.say(c, TALK_SYSTEM, &s).unwrap_or(json!({}))
 }
 
 /// Who you are and whom you face, for talk and for answering an offer.

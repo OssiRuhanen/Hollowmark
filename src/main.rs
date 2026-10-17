@@ -2,6 +2,7 @@ mod actions;
 mod brain;
 mod chronicle;
 mod codex;
+mod combat;
 mod content;
 mod creatures;
 mod events;

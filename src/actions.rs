@@ -42,7 +42,7 @@ pub enum Action {
     /// Set goods out on one's own stall here, price them, or take them back.
     Stall { #[serde(default)] put: Bag, #[serde(default)] prices: Bag, #[serde(default)] take: Bag, #[serde(default)] name: String },
     Post { text: String },
-    Attack { target: String },
+    Attack { target: String, #[serde(default)] stance: String, #[serde(default)] mercy: String },
     Raid { #[serde(default)] want: Bag },
     /// Fall on the caravan's guards for its purse and wares.
     Rob,
@@ -350,7 +350,7 @@ pub fn journey(c: &Character, content: &Content, hours: u64) -> u64 {
 }
 
 /// The best weapon, armor, shield, ammo and ward (a lantern) held.
-fn gear<'a>(c: &Character, content: &'a Content) -> Vec<(&'a str, i32)> {
+pub fn gear<'a>(c: &Character, content: &'a Content) -> Vec<(&'a str, i32)> {
     let has = |id: &String| c.inventory.get(id).is_some_and(|n| *n > 0);
     ["weapon", "armor", "shield", "ammo", "ward"]
         .iter()
@@ -1073,15 +1073,16 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     for o in &others {
         if world.is_hostile(&o.faction, &c.faction) {
+            let p = crate::combat::chance(&[crate::combat::person(c, content, 0, "steady", ""), crate::combat::person(o, content, 1, "steady", "")]);
             out.push(Choice {
-                label: format!("attack {} (enemy)", o.name),
-                template: json!({"verb":"attack","target":o.id}),
-                args: "",
+                label: format!("attack {} (enemy; you alone win {}, blow by blow; anyone here may join either side; they may fight, run or yield)", o.name, crate::combat::percent(p)),
+                template: json!({"verb":"attack","target":o.id,"stance":"steady","mercy":"rob"}),
+                args: FIGHT_ARGS,
             });
         }
     }
     let band = crate::creatures::band(world, &c.faction, &c.place);
-    let ours = crate::creatures::band_strength(world, content, &band);
+    let people = |ids: &[String]| -> Vec<crate::combat::Fighter> { ids.iter().map(|b| crate::combat::person(&world.characters[b], content, 0, "steady", "")).collect() };
     let company = match band.len() {
         0 | 1 => "alone".to_string(),
         n => format!("with {} of yours here", n - 1),
@@ -1097,26 +1098,21 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         if let Some(d) = content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
             let (verb, what) = if d.aggressive { ("fight", "dangerous") } else { ("hunt", "game") };
             out.push(Choice {
-                label: format!("{verb} the {} #{}{more} ({what}; {company}: {}; it drops {})", d.name, m.id, crate::creatures::odds(ours, d.strength), content.bag_text(&crate::creatures::drops(content, m))),
+                label: format!("{verb} the {} #{}{more} ({what}; {company}: win {}; it drops {})", d.name, m.id, crate::combat::percent(crate::combat::chance(&[people(&band), vec![crate::combat::creature(world, content, m, 1)]].concat())), content.bag_text(&crate::creatures::drops(content, m))),
                 template: json!({"verb":"attack","target":format!("creature:{}", m.id)}),
                 args: "",
             });
         }
         if let Some(f) = m.faction.as_deref().filter(|f| world.is_hostile(f, &c.faction)) {
             let holders = crate::creatures::holders(world, f, &c.place);
-            let odds = if holders.contains(&m.id) {
-                // Everyone here who stands against them fights beside you.
-                let side = crate::creatures::against(world, f, &c.place);
-                let (mine, theirs) = (crate::creatures::band_strength(world, content, &side), crate::creatures::holders_strength(world, &holders));
-                let with = if side.len() > 1 { format!("you and {} others here who stand against them", side.len() - 1) } else { "you alone".into() };
-                format!(" (they hold this place and fight together, strength {theirs}; {with}: {mine}, each +1-20; win and the more you beat them by the more crumble, lose and you are wounded)")
-            } else {
-                String::new()
-            };
+            let foes: Vec<&Creature> = if holders.contains(&m.id) { here.iter().copied().filter(|x| holders.contains(&x.id)).collect() } else { vec![*m] };
+            let foes: Vec<crate::combat::Fighter> = foes.iter().map(|x| crate::combat::creature(world, content, x, 1)).collect();
+            let p = crate::combat::chance(&[people(&[c.id.clone()]), foes.clone()].concat());
+            let odds = if foes.len() > 1 { format!(" (they hold this place and fight together; you alone win {}, others here may join you)", crate::combat::percent(p)) } else { format!(" (you alone win {})", crate::combat::percent(p)) };
             out.push(Choice {
                 label: format!("attack the enemy {} #{}{more}{odds}", m.kind, m.id),
-                template: json!({"verb":"attack","target":format!("creature:{}", m.id)}),
-                args: "",
+                template: json!({"verb":"attack","target":format!("creature:{}", m.id),"stance":"steady","mercy":"rob"}),
+                args: FIGHT_ARGS,
             });
         }
     }
@@ -1451,7 +1447,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Buy { items, from } => Action::Buy { items: norm_bag(content, &items), from: if from.is_empty() || norm(&from) == "caravan" { String::new() } else { find_char(world, &from) } },
         Action::Stall { put, prices, take, name } => Action::Stall { put: norm_bag(content, &put), prices: norm_bag(content, &prices), take: norm_bag(content, &take), name },
         Action::Propose { motion, building, to, coins, faction, why } => Action::Propose { motion: norm(&motion), building, to: find_char(world, &to), coins, faction: find_faction(world, &faction), why },
-        Action::Attack { target } => Action::Attack { target: find_char(world, &target) },
+        Action::Attack { target, stance, mercy } => Action::Attack { target: find_char(world, &target), stance: norm(&stance), mercy: norm(&mercy) },
         Action::Raid { want } => Action::Raid { want: norm_bag(content, &want) },
         Action::Steal { from, items } => {
             let f = find_faction(world, &from);
@@ -2029,8 +2025,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             log.push(tick, "notice", Some(&here), &[cid], format!("{me} posts a notice: \"{text}\""));
             start(world, cid, action, "writing a notice".into(), 1, why, Bag::new());
         }
-        Action::Attack { target } => {
-            attack(world, content, cid, &target, log)?;
+        Action::Attack { target, stance, mercy } => {
+            attack(world, content, cid, &target, &stance, &mercy, log)?;
             start(world, cid, action, "fighting".into(), 1, why, Bag::new());
         }
         Action::Raid { want } => {
@@ -2351,83 +2347,38 @@ fn settle_debts(world: &mut World, content: &Content, from: &str, to: &str, item
     let _ = content;
 }
 
+/// How one fights, chosen with an attack.
+pub const FIGHT_ARGS: &str = "stance: bold (+2 to hit, easier hit) | steady | careful (-2 to hit, harder hit); mercy: spare | rob | kill, for foes who fall (killing anyone not your enemy makes you a murderer)";
+
 pub fn strength(c: &Character, content: &Content) -> i32 {
     5 + 2 * skill_level(c, "combat") as i32 + gear(c, content).iter().map(|g| g.1).sum::<i32>() + (c.health / 25.0) as i32
 }
 
-fn attack(world: &mut World, content: &Content, cid: &str, target: &str, log: &mut Log) -> Result<(), String> {
-    let tick = world.tick;
-    let mut rng = rand::thread_rng();
-    let me = world.characters[cid].clone();
-    let here = me.place.clone();
-    let mine = strength(&me, content) + rng.gen_range(1..=20);
+/// A wild beast is fought at once; a person or minions are fought within the hour, once the
+/// one attacked has answered and others here have chosen sides (sim::fights).
+fn attack(world: &mut World, content: &Content, cid: &str, target: &str, stance: &str, mercy: &str, log: &mut Log) -> Result<(), String> {
+    let here = world.characters[cid].place.clone();
+    let mut a = Ambush { place: here.clone(), victim: target.to_string(), attacker: cid.to_string(), stance: stance.to_string(), mercy: mercy.to_string(), ..Default::default() };
     if let Some(mid) = target.strip_prefix("creature:") {
         let mid: u64 = mid.parse().map_err(|_| "bad creature id")?;
         let m = world.creatures.iter().find(|m| m.id == mid && m.place == here).cloned().ok_or("that creature is not here")?;
-        if m.faction.is_none() && content.wild.contains_key(&m.kind) {
+        let Some(f) = m.faction.clone() else {
             crate::creatures::fight_wild(world, content, mid, cid, false, log);
             return Ok(());
-        }
-        // Minions holding a place stand together, and so do the people who come to clear it.
-        let (mine, theirs) = match (&m.order, &m.faction) {
-            (Order::Hold { .. } | Order::Guard, Some(f)) if crate::creatures::holders(world, f, &here).contains(&mid) => {
-                let side = crate::creatures::against(world, f, &here);
-                (crate::creatures::band_strength(world, content, &side) + rng.gen_range(1..=20), crate::creatures::holders_strength(world, &crate::creatures::holders(world, f, &here)) + rng.gen_range(1..=20))
-            }
-            _ => (mine, world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength) + rng.gen_range(1..=20)),
         };
-        if mine >= theirs {
-            // A hold broken by many falls by many: the more the living beat it by, the more crumble.
-            let held = m.faction.as_deref().map(|f| crate::creatures::holders(world, f, &here)).filter(|h| h.contains(&mid)).unwrap_or_default();
-            let n = if held.is_empty() { 1 } else { crate::creatures::broken(world, &held, mine - theirs) };
-            let side: Vec<String> = m.faction.as_deref().filter(|_| !held.is_empty()).map(|f| crate::creatures::against(world, f, &here)).unwrap_or_else(|| vec![cid.to_string()]);
-            let ids: Vec<u64> = std::iter::once(mid).chain(held.into_iter().filter(|h| *h != mid)).take(n).collect();
-            for id in &ids {
-                crate::creatures::fall(world, *id);
-            }
-            // The minion's masters feel the loss even far away.
-            let news = m.faction.as_ref().map_or(serde_json::Value::Null, |f| serde_json::json!({"news_for": f}));
-            let who = side.iter().map(|b| world.char_name(b)).collect::<Vec<_>>().join(", ");
-            let actors: Vec<&str> = side.iter().map(|b| b.as_str()).collect();
-            log.push_data(tick, "combat", Some(&here), &actors, format!("{who} destroy{} {} {}{} of {} at {}.", if side.len() == 1 { "s" } else { "" }, n, m.kind, if n > 1 { "s" } else { "" }, m.faction.as_ref().and_then(|f| world.factions.get(f)).map_or("nobody".into(), |f| f.name.clone()), world.place_name(&here)), news);
-        } else {
-            hurt(world, content, cid, 12.0, &format!("a {}", m.kind), log);
-            log.push(tick, "combat", Some(&here), &[cid], format!("{} fights a {} and is wounded.", me.name, m.kind));
+        a.faction = f;
+    } else {
+        if !is_present(world, cid, target) {
+            return Err(not_here(world, target));
         }
-        practice(world.tick, world.characters.get_mut(cid).unwrap(), "combat", 1.0);
-        return Ok(());
-    }
-    if !is_present(world, cid, target) {
-        return Err(not_here(world, target));
-    }
-    let them = world.characters[target].clone();
-    let theirs = strength(&them, content) + rng.gen_range(1..=20);
-    let hostile = world.is_hostile(&me.faction, &them.faction);
-    if !hostile {
-        world.characters.get_mut(cid).unwrap().reputation -= 5;
-    }
-    let dmg = 10.0 + (mine - theirs).abs() as f32;
-    let (winner, loser) = if mine >= theirs { (cid, target) } else { (target, cid) };
-    log.push(
-        tick,
-        "combat",
-        Some(&here),
-        &[cid, target],
-        format!(
-            "{} attacks {}{}! {} gets the better of it.",
-            me.name, them.name, if hostile { "" } else { " (an unprovoked assault)" }, world.char_name(winner)
-        ),
-    );
-    hurt(world, content, loser, dmg, &world.char_name(winner), log);
-    practice(world.tick, world.characters.get_mut(cid).unwrap(), "combat", 1.0);
-    practice(world.tick, world.characters.get_mut(target).unwrap(), "combat", 1.0);
-    wear(world, content, cid, None, log);
-    wear(world, content, target, None, log);
-    if let Some(t) = world.characters.get_mut(target) {
-        if t.alive {
+        if !world.is_hostile(&world.characters[cid].faction, &world.characters[target].faction) {
+            world.characters.get_mut(cid).unwrap().reputation -= 5;
+        }
+        if let Some(t) = world.characters.get_mut(target) {
             t.mind.relations.entry(cid.to_string()).or_default().trust -= 3;
         }
     }
+    world.ambushes.push(a);
     Ok(())
 }
 
@@ -3406,6 +3357,8 @@ mod tests {
             crate::creatures::fight_wild(&mut w, &c, 999, "edda", true, &mut log);
         }
         assert_eq!(w.characters["edda"].coins, 900, "the highwayman never won in 500 fights");
+        // Beaten, she lay senseless; she gets up before going after it again.
+        *w.characters.get_mut("edda").unwrap() = Character { coins: 900, ..edda0.clone() };
         w.characters.get_mut("edda").unwrap().skills.insert("combat".into(), 1e6);
         crate::creatures::fight_wild(&mut w, &c, 999, "edda", false, &mut log);
         assert_eq!(w.characters["edda"].coins, 1008);
