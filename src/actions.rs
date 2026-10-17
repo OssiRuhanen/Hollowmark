@@ -460,8 +460,26 @@ pub fn fading_skill(c: &Character) -> Option<String> {
 }
 
 /// Expected units from gathering `hours` at a resource.
-pub fn gather_yield(c: &Character, content: &Content, r: &Resource, hours: u32) -> u32 {
-    let rate = skill_mult(c, &r.def.skill) * tool_mult(c, content, &r.def.skill) / r.def.hours_per_unit;
+/// Where a people's bone shrine stands and its minions hold the place, the land is the
+/// dead's: the living gather there at 60%, the dead at 125%, until the guards are broken.
+pub fn dead_land(world: &World, content: &Content, place: &str) -> Option<String> {
+    world.places[place].buildings.iter()
+        .filter(|b| content.buildings.get(&b.kind).is_some_and(|d| d.blights))
+        .filter_map(|b| b.faction.clone())
+        .find(|f| !crate::creatures::holders(world, f, place).is_empty())
+}
+
+pub fn land_mult(world: &World, content: &Content, c: &Character) -> f32 {
+    match dead_land(world, content, &c.place) {
+        None => 1.0,
+        Some(_) if world.has_needs(c) => 0.6,
+        Some(_) => 1.25,
+    }
+}
+
+/// `land`: land_mult where the gatherer stands.
+pub fn gather_yield(c: &Character, content: &Content, r: &Resource, hours: u32, land: f32) -> u32 {
+    let rate = skill_mult(c, &r.def.skill) * tool_mult(c, content, &r.def.skill) * land / r.def.hours_per_unit;
     ((rate * hours as f32).floor() as u32).min(r.def.stock.floor() as u32)
 }
 
@@ -867,7 +885,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             continue;
         }
         listed.push(&r.def.item);
-        let y = gather_yield(c, content, r, 2).min(pack_room_for(content, c, &r.def.item));
+        let y = gather_yield(c, content, r, 2, land_mult(world, content, c)).min(pack_room_for(content, c, &r.def.item));
         if y > 0 {
             // Wells and farms carry no source text; name the building instead.
             let from = match r.building.and_then(|id| place.buildings.iter().find(|b| b.id == id)) {
@@ -1677,6 +1695,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Gather { item, hours, at } => {
             let hours = hours.clamp(1, 6);
+            let land = land_mult(world, content, &c);
             let place = world.places.get_mut(&here).unwrap();
             // The source the option named; the richest other one if it is gone.
             let i = place.resources.iter().position(|r| r.def.item == item && r.building == at && r.def.stock >= 1.0)
@@ -1688,7 +1707,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if room == 0 {
                 return Err(format!("your pack is full (weight {} of {}); store, sell, give or use goods first", content.weight(&c.inventory), content.pack(&c.inventory)));
             }
-            let got = gather_yield(&c, content, r, hours).min(room);
+            let got = gather_yield(&c, content, r, hours, land).min(room);
             if got == 0 {
                 return Err(format!("{hours}h is too little time to gather any {item} at your skill; try more hours"));
             }
@@ -3765,6 +3784,20 @@ mod tests {
         assert!(w.characters["edda"].fever.is_some() && w.characters["grist"].fever.is_none());
         w.tick += 24;
         assert_eq!(w.creatures.iter().filter(|x| x.place == "necropolis").map(|x| w.minion_strength(x)).sum::<i32>(), before);
+    }
+
+    // Rule: a bone shrine makes the dead's land only while its people's minions hold the place.
+    #[test]
+    fn dead_land_needs_shrine_and_holders() {
+        let (mut w, c) = world();
+        let id = w.new_id();
+        w.places.get_mut("quarry").unwrap().buildings.push(Building { id, kind: "bone_shrine".into(), faction: Some("vel".into()), built_tick: 0, level: 1 });
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.place = "quarry".into();
+        assert_eq!(land_mult(&w, &c, &w.characters["edda"]), 1.0);
+        let m = w.creatures.iter_mut().find(|m| m.faction.as_deref() == Some("vel")).unwrap();
+        (m.place, m.order) = ("quarry".into(), Order::Hold { place: "quarry".into() });
+        assert_eq!(land_mult(&w, &c, &w.characters["edda"]), 0.6);
     }
 
     // Rule: an order's pay is held until delivery, and goods left for someone away wait

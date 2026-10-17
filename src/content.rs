@@ -194,6 +194,9 @@ pub struct BuildingDef {
     /// Its faction's minions may be sent their leash from here, as from home.
     #[serde(default)]
     pub anchor: bool,
+    /// While its faction's minions hold the place, the land is the dead's (see actions::dead_land).
+    #[serde(default)]
+    pub blights: bool,
 }
 
 impl BuildingDef {

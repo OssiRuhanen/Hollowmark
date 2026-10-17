@@ -541,6 +541,11 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let names: Vec<String> = fierce.into_iter().collect();
         let _ = writeln!(s, "DANGER: {} here falls on someone about twice a day, however wounded; hunt it with others, or go.", names.join(" and "));
     }
+    if let Some(f) = actions::dead_land(world, content, &c.place) {
+        let rate = if world.has_needs(c) { "the living gather here at 60%, the dead at 125%" } else { "you, being dead, gather here at 125%" };
+        let whose = if f == c.faction { "your people's bone shrine and guards hold it" } else { &format!("{}'s bone shrine and guards hold it until the guards are broken", world.factions[&f].name) };
+        let _ = writeln!(s, "The dead's land: {whose}; {rate}.");
+    }
     let held = enemy_hold(world, c, &c.place);
     if !held.is_empty() {
         let side: Vec<String> = world.characters.values().filter(|o| o.alive && o.place == c.place && !crate::actions::travelling(o) && world.factions.keys().any(|f| crate::creatures::holders(world, f, &c.place).len() > 0 && world.is_hostile(f, &c.faction) && world.is_hostile(f, &o.faction))).map(|o| o.id.clone()).collect();
