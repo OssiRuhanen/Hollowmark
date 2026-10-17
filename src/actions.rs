@@ -658,7 +658,7 @@ fn bag_parse_check(content: &Content, bag: &Bag) -> Result<(), String> {
             return Err(format!("'{k}' is not a known item"));
         }
         if *v == 0 {
-            return Err(format!("amount of '{k}' must be at least 1"));
+            return Err(format!("an amount of 0 moves nothing: say how many {} (at least 1), e.g. {{\"{k}\": 5}}", if k == COINS { "coins".into() } else { content.item_name(k) }));
         }
     }
     if bag.is_empty() {
@@ -1148,9 +1148,11 @@ pub fn find_item(content: &Content, s: &str) -> String {
 }
 
 pub fn norm_bag(content: &Content, b: &Bag) -> Bag {
+    // An amount of 0 stays so validation can name it: thirteen sent {"coins": 0} or
+    // {"stone": 0} and were told only "no items named" (session 180).
     let mut out = Bag::new();
     for (k, v) in b {
-        bag_add(&mut out, &find_item(content, k), *v);
+        *out.entry(find_item(content, k)).or_insert(0) += v;
     }
     out
 }
@@ -1183,7 +1185,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Attack { target, stance, mercy } => Action::Attack { target: find_char(world, &target), stance: norm(&stance), mercy: norm(&mercy) },
         Action::Backstab { target, mercy } => Action::Backstab { target: find_char(world, &target), mercy: norm(&mercy) },
         Action::Coat { item } => Action::Coat { item: find_item(content, &item) },
-        Action::Raid { want } => Action::Raid { want: norm_bag(content, &want) },
+        Action::Raid { want } => Action::Raid { want: norm_bag(content, &want).into_iter().filter(|(_, v)| *v > 0).collect() },
         Action::Steal { from, items } => {
             let f = find_faction(world, &from);
             let from = if world.factions.contains_key(&f) { f } else { find_char(world, &from) };
@@ -1399,6 +1401,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if !give.is_empty() {
                 bag_parse_check(content, &give)?;
             }
+            // Asking nothing back is a gift: Ysolde's plank and coins for Liora failed so (session 180).
+            if !give.is_empty() && want.values().all(|v| *v == 0) {
+                return begin(world, content, cid, normalize(world, content, Action::Give { to, items: give }), why, log);
+            }
             bag_parse_check(content, &want)?;
             let pay_later_hours = if give.is_empty() { 0 } else { pay_later_hours };
             if !is_present(world, cid, &to) {
@@ -1488,7 +1494,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         // "buy" with no seller named and no caravan here: the stall here that has it.
         Action::Buy { items, from } if from.is_empty() && !caravan_here(world, content, &here) => {
-            let Some(from) = world.stalls.iter().find(|(o, st)| st.place == here && *o != cid && bag_has(&st.goods, &items)).map(|(o, _)| o.clone()) else {
+            let Some(from) = world.stalls.iter().find(|(o, st)| st.place == here && *o != cid && items.keys().all(|k| st.goods.contains_key(k))).map(|(o, _)| o.clone()) else {
                 return caravan_open(world, content, &here);
             };
             return begin(world, content, cid, Action::Buy { items, from }, why, log);
@@ -1496,9 +1502,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Buy { items, from } if !from.is_empty() => {
             bag_parse_check(content, &items)?;
             let st = world.stalls.get(&from).filter(|st| st.place == here && from != cid).ok_or(format!("{} keeps no stall here", world.char_name(&from)))?;
-            if items.contains_key(COINS) || !bag_has(&st.goods, &items) {
+            if items.contains_key(COINS) || !items.keys().all(|k| st.goods.contains_key(k)) {
                 return Err(format!("{} has only {}", st.name, stall_wares(content, st)));
             }
+            // One buys what is left: Jaquki asked 14 of Tobias's 5 bread and got none (session 180).
+            let items: Bag = items.iter().map(|(k, n)| (k.clone(), (*n).min(st.goods[k]))).collect();
             let items = content.fit(&c.inventory, &items)?;
             let cost: u32 = items.iter().map(|(k, n)| st.prices[k] * n).sum();
             if c.coins < cost {
@@ -1981,7 +1989,8 @@ fn stall(world: &mut World, content: &Content, cid: &str, put: Bag, prices: Bag,
     };
     let (put_asked, put) = (put.clone(), clamp(&put, &c.inventory));
     let (take_asked, take) = (take.clone(), clamp(&take, &st.goods));
-    if !take_asked.is_empty() && take.is_empty() {
+    // A take of goods not on it does not void a put: Jaquki's linen stayed in his pack five times (session 180).
+    if !take_asked.is_empty() && take.is_empty() && put_asked.is_empty() {
         return Err(format!("your stall holds only {}", stall_wares(content, &st)));
     }
     // A stall holds weight 300 like a cart, not everything: Mira's held 14,820 planks,
@@ -4481,6 +4490,15 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Stall { put: [("bread".to_string(), 5)].into(), prices: [("bread".to_string(), 3)].into(), take: Bag::new(), name: String::new() }, "", &mut log).unwrap();
         begin(&mut w, &c, "brann", Action::Buy { items: [("bread".to_string(), 2)].into(), from: "edda".into() }, "", &mut log).unwrap();
         assert_eq!((w.stalls["edda"].till, w.stalls["edda"].goods["bread"], w.characters["brann"].coins, w.characters["edda"].coins), (6, 3, 4, coins));
+        // Session 180: asking 14 of a stall's 5 bread bought none; one buys what is left.
+        w.characters.get_mut("brann").unwrap().activity = None;
+        begin(&mut w, &c, "brann", Action::Buy { items: [("bread".to_string(), 1)].into(), from: "edda".into() }, "", &mut log).unwrap();
+        w.characters.get_mut("brann").unwrap().activity = None;
+        w.characters.get_mut("brann").unwrap().coins = 10;
+        begin(&mut w, &c, "brann", Action::Buy { items: [("bread".to_string(), 14)].into(), from: "edda".into() }, "", &mut log).unwrap();
+        assert!(!w.stalls["edda"].goods.contains_key("bread"));
+        let st = w.stalls.get_mut("edda").unwrap();
+        (st.goods, st.till) = ([("bread".to_string(), 3)].into(), 6);
         // Session 60: keepers restated stock already out ("put 39 ale", none carried) to
         // change a price, and failed 30 times; the price changes and the stock stays.
         w.characters.get_mut("edda").unwrap().activity = None;
