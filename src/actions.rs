@@ -1333,7 +1333,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     // Vel spread 80 buildings over 14 places at no risk (w1).
     let burnable = razable(world, c);
     if !burnable.is_empty() {
-        let list: BTreeSet<String> = burnable.iter().map(|b| format!("{} ({})", content.buildings.get(&b.kind).map_or(b.kind.clone(), |d| d.name.clone()), world.factions.get(b.faction.as_deref().unwrap_or("")).map_or("", |f| f.name.as_str()))).collect();
+        let list: std::collections::BTreeSet<String> = burnable.iter().map(|b| format!("{} ({})", content.buildings.get(&b.kind).map_or(b.kind.clone(), |d| d.name.clone()), world.factions.get(b.faction.as_deref().unwrap_or("")).map_or("", |f| f.name.as_str()))).collect();
         let list: Vec<String> = list.into_iter().collect();
         out.push(Choice {
             label: format!("burn down an enemy building here, none of its people or guards standing by: {} (4h; you carry off what you can of it; its owners will hear)", list.join(", ")),
