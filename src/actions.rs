@@ -320,6 +320,22 @@ fn tool_mult(c: &Character, content: &Content, skill: &str) -> f32 {
     tool(c, content, skill).map_or(1.0, |t| t.1)
 }
 
+/// Boots name "travel" in their skills; iron tools do not shorten a road.
+fn boots<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
+    c.inventory
+        .iter()
+        .filter(|(_, n)| **n > 0)
+        .filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
+        .filter(|(_, i)| i.work > 0.0 && i.skills.iter().any(|s| s == "travel"))
+        .map(|(id, i)| (id.as_str(), i.work))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+/// A journey's hours, cut by the boots one wears.
+pub fn journey(c: &Character, content: &Content, hours: u64) -> u64 {
+    boots(c, content).map_or(hours, |(_, w)| ((hours as f32 / w).round() as u64).max(1))
+}
+
 /// The best weapon, armor, shield and ammo held.
 fn gear<'a>(c: &Character, content: &'a Content) -> Vec<(&'a str, i32)> {
     let has = |id: &String| c.inventory.get(id).is_some_and(|n| *n > 0);
@@ -342,6 +358,7 @@ fn gear<'a>(c: &Character, content: &'a Content) -> Vec<(&'a str, i32)> {
 pub fn wear(world: &mut World, content: &Content, cid: &str, skill: Option<&str>, log: &mut Log) {
     let c = &world.characters[cid];
     let used: Vec<&str> = match skill {
+        Some("travel") => boots(c, content).map(|t| t.0).into_iter().collect(),
         Some(s) => tool(c, content, s).map(|t| t.0).into_iter().collect(),
         None => gear(c, content).into_iter().map(|g| g.0).collect(),
     };
@@ -954,7 +971,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         .places
         .keys()
         .filter(|p| **p != c.place)
-        .filter_map(|p| world.route(&c.place, p).map(|(h, _)| (h, p.clone())))
+        .filter_map(|p| world.route(&c.place, p).map(|(h, _)| (journey(c, content, h), p.clone())))
         .collect();
     dests.sort();
     if !dests.is_empty() {
@@ -1144,6 +1161,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Err("you are already there".into());
             }
             let (hours, _) = world.route(&here, &to).ok_or("no road leads there")?;
+            let hours = journey(&c, content, hours);
+            wear(world, content, cid, Some("travel"), log);
             log.push(tick, "depart", Some(&here), &[cid], format!("{me} sets off for {} ({hours}h).", world.place_name(&to)));
             start(world, cid, action, format!("travelling to {}", world.place_name(&to)), hours, why, Bag::new());
         }
@@ -2992,6 +3011,17 @@ mod tests {
         let a = normalize(&w, &c, Action::Tend { who: "yourself".into() });
         begin(&mut w, &c, "edda", a, "", &mut log).unwrap();
         assert_eq!((w.characters["edda"].fever, w.characters["edda"].inventory.get("salve")), (None, None));
+    }
+
+    // Rule: boots cut a journey; iron tools ("all work") do not.
+    #[test]
+    fn boots_shorten_roads_tools_do_not() {
+        let (w, c) = world();
+        let mut edda = w.characters["edda"].clone();
+        edda.inventory = Bag::from([("tools".to_string(), 1)]);
+        assert_eq!(journey(&edda, &c, 9), 9);
+        edda.inventory.insert("boots".into(), 1);
+        assert_eq!(journey(&edda, &c, 9), 6);
     }
 
     // Rule: a sellsword is paid from the purse (coins are not in the pack)
