@@ -71,6 +71,7 @@
   "salt_meat": {"name": "salt meat", "kind": "food", "hunger": 40, "value": 7, "spoils": 0.01},
   "salt_fish": {"name": "salt fish", "kind": "food", "hunger": 30, "value": 5, "spoils": 0.01},
   "star_iron": {"name": "star iron", "kind": "material", "value": 15},
+  "grave_gold": {"name": "grave gold", "kind": "material", "value": 14},
   "star_blade": {"name": "star-iron blade", "kind": "weapon", "value": 70, "power": 11, "wear": 0.02},
   "flax": {"name": "flax", "kind": "material", "value": 1},
   "linen": {"name": "linen", "kind": "material", "value": 6},
