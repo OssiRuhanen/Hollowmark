@@ -41,6 +41,9 @@ pub struct World {
     /// archive keeps one person per id.
     #[serde(default)]
     pub departed: Vec<String>,
+    /// Thefts nobody saw, kept a week for whoever investigates them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clues: Vec<Clue>,
     /// Relics already found: each is found once.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub relics_found: BTreeSet<String>,
@@ -260,6 +263,19 @@ pub struct Goal {
 pub struct Memory {
     pub tick: u64,
     pub text: String,
+}
+
+/// A theft nobody saw: its traces stay at the place a week.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Clue {
+    pub tick: u64,
+    pub place: String,
+    pub thief: String,
+    pub victim: String,
+    pub items: Bag,
+    /// Those who have worked out who did it.
+    #[serde(default)]
+    pub solved_by: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -644,6 +660,7 @@ impl World {
             region_requests: vec![],
             departed: vec![],
             relics_found: BTreeSet::new(),
+            clues: vec![],
             creature_kinds: def.creatures.clone(),
             provisions: def.provisions.clone(),
             verdicts: BTreeMap::new(),

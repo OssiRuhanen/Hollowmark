@@ -61,6 +61,7 @@ pub enum Action {
     Invent { text: String },
     Perform { act: String },
     Explore,
+    Investigate,
     /// Take what lies on the ground here (all of it when items is empty).
     Pickup { #[serde(default)] items: Bag },
     /// A motion for the council's evening vote (see state::Motion).
@@ -1310,6 +1311,15 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     // with drainage work): once a day is enough for the makers to hear it.
     let day_start = world.tick - hour_of(world.tick);
     let invented_today = c.thoughts.iter().any(|t| t.tick >= day_start && t.action.starts_with("try to invent") && t.failed.is_none());
+    // A theft nobody saw left nothing to find: an investigator works out who did it.
+    let open = world.clues.iter().filter(|k| k.place == c.place && k.thief != c.id && !k.solved_by.contains(&c.id) && world.tick < k.tick + CLUE_DAYS * 24).count();
+    if open > 0 {
+        out.push(Choice {
+            label: format!("investigate the {open} unseen theft{} done here this week (2h; your investigation {}; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep)", if open > 1 { "s" } else { "" }, skill_level(c, "investigation")),
+            template: json!({"verb":"investigate"}),
+            args: "",
+        });
+    }
     // Viihdyttäjä Aki, an entertainer, rested 36 hours of 147 with nothing to perform (sessions 170-172).
     let performed = c.thoughts.iter().filter(|t| t.tick >= day_start && t.action.starts_with("perform for") && t.failed.is_none()).count();
     if performed < 2 && others.iter().any(|o| !o.asleep) {
@@ -2363,6 +2373,35 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             start(world, cid, action, "exploring".into(), 4, why, Bag::new());
         }
+        Action::Investigate => {
+            let Some(i) = world.clues.iter().rposition(|k| k.place == here && k.thief != cid && !k.solved_by.iter().any(|s| s == cid) && tick < k.tick + CLUE_DAYS * 24) else {
+                return Err("no theft here this week is left for you to unravel".into());
+            };
+            let k = world.clues[i].clone();
+            let thief = world.characters[&k.thief].clone();
+            let odds = (0.35 + 0.06 * skill_level(&c, "investigation") as f64 - 0.04 * skill_level(&thief, "stealth") as f64).clamp(0.1, 0.9);
+            practice(tick, world.characters.get_mut(cid).unwrap(), "investigation", 2.0);
+            let what = format!("the {} taken from {} at {}", bag_text_coins(content, &k.items), k.victim, clock(k.tick));
+            let mut rng = rand::thread_rng();
+            let text = if rng.gen_bool(odds) {
+                world.clues[i].solved_by.push(cid.to_string());
+                let found = format!("{} stole {what}", thief.name);
+                world.characters.get_mut(cid).unwrap().mind.knowledge.push(format!("{found} (I worked it out)."));
+                format!("{me} works it out: {found}.")
+            } else {
+                let people = world.factions.get(&thief.faction).map_or("strangers".to_string(), |f| f.name.clone());
+                let hint = match rng.gen_range(0..3) {
+                    0 => format!("the trail leads toward {}", world.factions.get(&thief.faction).map_or("the wilds".to_string(), |f| world.place_name(&f.home))),
+                    1 => format!("the thief is likely one of {people}"),
+                    _ if cloak(&thief, content).is_some() => "the thief went hooded and cloaked".to_string(),
+                    _ => format!("the thief was {}", if thief.species == "undead" { "cold-handed, one of the dead" } else { "of the living" }),
+                };
+                format!("{me} studies {what} and finds only a hint: {hint}.")
+            };
+            // Only the investigator learns it; what they do with it is theirs.
+            log.push(tick, "investigate", None, &[cid], text);
+            start(world, cid, action, "investigating".into(), 2, why, Bag::new());
+        }
         Action::Perform { act } => {
             let act: String = act.trim().chars().take(200).collect();
             if act.is_empty() {
@@ -2909,6 +2948,7 @@ pub fn caravan_wares(content: &Content, stock: &Bag) -> String {
 }
 
 pub const STALL_HOLDS: u32 = 300;
+pub const CLUE_DAYS: u64 = 7;
 pub const PILFER_ITEMS: u32 = 4;
 pub const PILFER_COINS: u32 = 10;
 
@@ -3043,6 +3083,9 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     }
     char_give(world.characters.get_mut(cid).unwrap(), items);
     log.push(tick, "steal", None, &[cid], format!("{me} quietly takes {} from {victim_name}, unseen.", bag_text_coins(content, items)));
+    // Unseen is not untraceable: whoever investigates here within a week may work it out.
+    world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
+    world.clues.push(Clue { tick, place: here, thief: cid.to_string(), victim: victim_name, items: items.clone(), solved_by: vec![] });
     Ok(())
 }
 
@@ -3428,6 +3471,36 @@ mod tests {
             begin(&mut w, &c, "edda", Action::Steal { from: stranger.clone(), items: Bag::from([(COINS.to_string(), 1)]) }, "", &mut log).unwrap();
             assert_eq!(w.characters["edda"].coins, before + 1);
         }
+    }
+
+    // Rule: a theft nobody saw leaves a clue at the place, and investigating there can name the thief.
+    #[test]
+    fn an_unseen_theft_can_be_traced() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        for o in w.characters.values_mut() {
+            o.asleep = o.id != "edda";
+        }
+        let victim = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        w.characters.get_mut(&victim).unwrap().place = place.clone();
+        w.characters.get_mut(&victim).unwrap().coins = 50;
+        begin(&mut w, &c, "edda", Action::Steal { from: victim.clone(), items: Bag::from([(COINS.to_string(), 2)]) }, "", &mut log).unwrap();
+        assert_eq!(w.clues.len(), 1);
+        let sleuth = w.characters.keys().find(|k| **k != "edda" && **k != victim).unwrap().clone();
+        let s = w.characters.get_mut(&sleuth).unwrap();
+        s.place = place;
+        s.asleep = false;
+        s.skills.insert("investigation".into(), 10000.0);
+        for _ in 0..40 {
+            if !w.clues[0].solved_by.is_empty() {
+                break;
+            }
+            begin(&mut w, &c, &sleuth, Action::Investigate, "", &mut log).unwrap();
+        }
+        assert_eq!(w.clues[0].solved_by, vec![sleuth.clone()]);
+        assert!(w.characters[&sleuth].mind.knowledge.iter().any(|k| k.contains(&w.characters["edda"].name)));
+        assert!(begin(&mut w, &c, &sleuth, Action::Investigate, "", &mut log).is_err());
     }
 
     // Rule: a player group always fits; non-player characters leave for it,
