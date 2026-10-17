@@ -369,6 +369,47 @@ pub struct Character {
     pub kin_of: String,
 }
 
+impl Character {
+    /// Someone new to the valley: fed, whole, awake, with nothing yet but their first goal.
+    pub fn new(id: &str, name: &str, faction: &str, species: &str, place: &str, persona: &str, seed_goal: &str) -> Character {
+        Character {
+            id: id.into(),
+            player: false,
+            name: name.into(),
+            faction: faction.into(),
+            species: species.into(),
+            place: place.into(),
+            persona: persona.into(),
+            seed_goal: seed_goal.into(),
+            leader: false,
+            skills: BTreeMap::new(),
+            skill_used: BTreeMap::new(),
+            inventory: Bag::new(),
+            coins: 0,
+            hunger: 20.0,
+            thirst: 20.0,
+            health: 100.0,
+            alive: true,
+            asleep: false,
+            reputation: 0,
+            activity: None,
+            last_failure: None,
+            mind: Mind { goals: vec![Goal { text: seed_goal.into(), targets: vec![] }], ..Default::default() },
+            thoughts: VecDeque::new(),
+            whisper: None,
+            coated: None,
+            whispers: vec![],
+            secret: String::new(),
+            fever: None,
+            held_up: 0,
+            spirit: false,
+            died: 0,
+            died_of: String::new(),
+            kin_of: String::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Whisper {
     pub tick: u64,
@@ -460,6 +501,13 @@ pub struct Creature {
     pub empower: u32,
     #[serde(default, skip_serializing_if = "is_zero64")]
     pub empowered_until: u64,
+}
+
+impl Creature {
+    /// A new one, idle and unhurt as creatures start.
+    pub fn new(id: u64, kind: &str, faction: Option<&str>, place: &str) -> Creature {
+        Creature { id, kind: kind.into(), faction: faction.map(str::to_string), place: place.into(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None, empower: 0, empowered_until: 0 }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -607,48 +655,15 @@ impl World {
             .characters
             .iter()
             .map(|(cid, c)| {
-                let mind = Mind {
-                    goals: vec![Goal { text: c.seed_goal.clone(), targets: vec![] }],
-                    plan: String::new(),
-                    ..Default::default()
-                };
                 (
                     cid.clone(),
                     Character {
-                        id: cid.clone(),
-                        player: false,
-                        name: c.name.clone(),
-                        faction: c.faction.clone(),
-                        species: c.species.clone(),
-                        place: c.place.clone(),
-                        persona: c.persona.clone(),
-                        seed_goal: c.seed_goal.clone(),
                         leader: c.leader,
                         // Starting skill level L means L*L practice hours.
                         skills: c.skills.iter().map(|(k, v)| (k.clone(), (*v * *v) as f32)).collect(),
-                        skill_used: BTreeMap::new(),
                         inventory: c.inventory.clone(),
                         coins: c.coins,
-                        hunger: 20.0,
-                        thirst: 20.0,
-                        health: 100.0,
-                        alive: true,
-                        asleep: false,
-                        reputation: 0,
-                        activity: None,
-                        last_failure: None,
-                        mind,
-                        thoughts: VecDeque::new(),
-                        whisper: None,
-                        coated: None,
-                        whispers: vec![],
-                        secret: String::new(),
-                        fever: None,
-                        held_up: 0,
-                        spirit: false,
-                        died: 0,
-                        died_of: String::new(),
-                        kin_of: String::new(),
+                        ..Character::new(cid, &c.name, &c.faction, &c.species, &c.place, &c.persona, &c.seed_goal)
                     },
                 )
             })
@@ -656,20 +671,7 @@ impl World {
         let creatures = def
             .start_creatures
             .iter()
-            .map(|s| Creature {
-                id: id(),
-                kind: s.kind.clone(),
-                faction: Some(s.faction.clone()),
-                place: s.place.clone(),
-                order: Order::Idle,
-                carrying: Bag::new(),
-                health: 30.0,
-                busy_until: 0,
-                heading: None,
-                owner: None,
-                empower: 0,
-                empowered_until: 0,
-            })
+            .map(|s| Creature::new(id(), &s.kind, Some(&s.faction), &s.place))
             .collect();
         World {
             name: def.name.clone(),
@@ -1214,42 +1216,17 @@ impl World {
                 id.push('_');
             }
             let text = |s: &str, n: usize| s.chars().filter(|c| !c.is_control()).take(n).collect::<String>();
+            let species = if self.species_needs.contains_key(&nc.species) { &nc.species } else { "human" };
             self.characters.insert(
                 id.clone(),
                 Character {
-                    id: id.clone(),
                     player: g.player,
-                    name: text(&nc.name, 60),
-                    faction: fid.clone(),
-                    species: if self.species_needs.contains_key(&nc.species) { nc.species.clone() } else { "human".into() },
-                    place: g.home.clone(),
-                    persona: text(&nc.persona, 500),
-                    seed_goal: text(&nc.seed_goal, 300),
                     leader: i == 0 && g.governance == "despot" && !led,
-                    skills: BTreeMap::new(),
-                    skill_used: BTreeMap::new(),
                     inventory: self.provisions.clone(),
                     coins: 5,
-                    hunger: 20.0,
-                    thirst: 20.0,
-                    health: 100.0,
-                    alive: true,
                     asleep: crate::sim::is_night(self.tick),
-                    reputation: 0,
-                    activity: None,
-                    last_failure: None,
-                    mind: Mind { goals: vec![Goal { text: text(&nc.seed_goal, 300), targets: vec![] }], ..Default::default() },
-                    thoughts: VecDeque::new(),
-                    whisper: None,
-                    coated: None,
-                    whispers: vec![],
                     secret: text(&nc.secret, 300),
-                    fever: None,
-                    held_up: 0,
-                    spirit: false,
-                    died: 0,
-                    died_of: String::new(),
-                    kin_of: String::new(),
+                    ..Character::new(&id, &text(&nc.name, 60), &fid, species, &g.home, &text(&nc.persona, 500), &text(&nc.seed_goal, 300))
                 },
             );
             ids.push(id);

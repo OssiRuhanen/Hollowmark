@@ -481,7 +481,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     // a thousand characters at Ashford, and options name a building by its kind.
     let mut b: BTreeMap<String, u32> = BTreeMap::new();
     for x in &p.buildings {
-        let mut name = content.buildings.get(&x.kind).map_or(x.kind.clone(), |d| d.name.clone());
+        let mut name = content.building_name(&x.kind);
         // Mordekai tore down his stone wall to free a plot and lost ten (session 29).
         if let Some(d) = content.buildings.get(&x.kind).filter(|d| d.plots > 0) {
             let n = d.plots * x.level;
@@ -1015,7 +1015,7 @@ pub fn newcomer_prompt(world: &World, content: &Content, fid: &str) -> String {
     let p = &world.places[&f.home];
     let members: Vec<String> = world.characters.values().filter(|c| c.alive && c.faction == fid).map(|c| format!("- {}: {}", c.name, c.persona)).collect();
     let species = world.characters.values().find(|c| c.alive && c.faction == fid).map_or("human".to_string(), |c| c.species.clone());
-    let buildings: Vec<String> = p.buildings.iter().map(|b| content.buildings.get(&b.kind).map_or(b.kind.clone(), |d| d.name.clone())).collect();
+    let buildings: Vec<String> = p.buildings.iter().map(|b| content.building_name(&b.kind)).collect();
     let mut all = String::new();
     for c in world.characters.values() {
         let _ = write!(all, "{}, ", c.name);

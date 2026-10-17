@@ -316,12 +316,8 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
         bag_add(&mut world.creatures.iter_mut().find(|c| c.id == x.id).unwrap().carrying, &k, n);
         battered += &format!("The {} swoops over the walls and carries off {}{from}. ", content.wild[&x.kind].name, actions::bag_text_coins(content, &[(k, n)].into()));
     }
-    let kin = |x: &Creature| world.minion_strength(x);
     let defenders = band(world, fid, place);
-    let def = band_strength(world, content, &defenders)
-        + world.creatures.iter().filter(|x| x.place == place && x.heading.is_none() && x.faction.as_deref() == Some(fid)).map(kin).sum::<i32>()
-        + world.defense_at(place, content) * 3
-        + rng.gen_range(1..=20);
+    let def = actions::settlement_defense(world, content, fid, place) + rng.gen_range(1..=20);
     let atk = pack.iter().map(|x| content.wild[&x.kind].strength).sum::<i32>() + rng.gen_range(1..=20);
     let names = pack.iter().map(|x| content.wild[&x.kind].name.clone()).collect::<Vec<_>>().join(", ");
     let fname = world.factions[fid].name.clone();
@@ -425,7 +421,7 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         if let Some(k) = kinds.choose(&mut rng) {
             for _ in 0..if content.wild[*k].roams { 3 } else { 1 } {
                 let id = world.new_id();
-                world.creatures.push(Creature { id, kind: (*k).clone(), faction: None, place: pid.clone(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None, empower: 0, empowered_until: 0 });
+                world.creatures.push(Creature::new(id, k, None, pid));
             }
         }
     }

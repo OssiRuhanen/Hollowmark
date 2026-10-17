@@ -522,9 +522,14 @@ impl Content {
     pub fn fit(&self, bag: &Bag, more: &Bag) -> Result<Bag, String> {
         let out = self.cut(self.room(bag), more);
         if out.is_empty() && !more.is_empty() {
-            return Err(format!("your pack is full (weight {} of {}); store, sell, give or use goods first", self.weight(bag), self.pack(bag)));
+            return Err(self.full(bag));
         }
         Ok(out)
+    }
+
+    /// Why a pack holding `bag` takes nothing more.
+    pub fn full(&self, bag: &Bag) -> String {
+        format!("your pack is full (weight {} of {}); store, sell, give or use goods first", self.weight(bag), self.pack(bag))
     }
 
 
@@ -598,6 +603,10 @@ impl Content {
 
     pub fn item_name(&self, id: &str) -> String {
         self.items.get(id).map(|i| i.name.clone()).unwrap_or_else(|| id.to_string())
+    }
+
+    pub fn building_name(&self, kind: &str) -> String {
+        self.buildings.get(kind).map_or(kind.to_string(), |d| d.name.clone())
     }
 
     /// What a tool, weapon or armor does, for craft options: " (woodcutting x2)".

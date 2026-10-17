@@ -505,7 +505,7 @@ mod tests {
             println!("   {} (old strength {})", a.name, actions::strength(a, &content));
         }
         let beast = |kind: &str, n: usize| -> Vec<Fighter> {
-            (0..n).map(|i| creature(&w, &content, &Creature { id: i as u64, kind: kind.into(), faction: None, place: String::new(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None, empower: 0, empowered_until: 0 }, 1)).collect()
+            (0..n).map(|i| creature(&w, &content, &Creature::new(i as u64, kind, None, ""), 1)).collect()
         };
         for (k, n) in [("goblin", 1), ("wolf", 1), ("bear", 1), ("highwayman", 1), ("troll", 1), ("ashen", 1), ("giant", 1), ("barrow_king", 1), ("skeleton", 3)] {
             let row: Vec<String> = people.iter().map(|a| format!("{:>5.2}", chance(&[vec![person(a, &content, 0, "steady", "")], beast(k, n)].concat()))).collect();
