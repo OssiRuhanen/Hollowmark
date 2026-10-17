@@ -178,9 +178,11 @@ pub fn holders_strength(world: &World, ids: &[u64]) -> i32 {
 /// the wild floor) and robbed of goods (not gear) the band can carry, which go home; lost, one falls.
 fn hold_fight(world: &mut World, content: &Content, faction: &str, place: &str, log: &mut Log) {
     let ids = holders(world, faction, place);
-    let ours = holders_strength(world, &ids) + band_strength(world, content, &band(world, faction, place));
     let side = against(world, faction, place);
-    if side.is_empty() || odds(ours, band_strength(world, content, &side)) == "risky" {
+    // They strike only when they would beat everyone here who stands against them.
+    let us = ids.iter().filter_map(|id| world.creatures.iter().find(|m| m.id == *id)).map(|m| combat::creature(world, content, m, 0));
+    let them = side.iter().map(|id| combat::person(&world.characters[id], content, 1, "steady", ""));
+    if side.is_empty() || combat::chance(&us.chain(them).collect::<Vec<_>>()) < 0.5 {
         return;
     }
     // A toll, not a death trap: once a day a person, and never one in fever (holds beat Oswin
