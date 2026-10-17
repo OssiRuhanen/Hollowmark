@@ -127,5 +127,8 @@
   "flute": {"name": "bone flute", "kind": "tool", "value": 7, "work": 1.8, "skills": ["performing"], "wear": 0.06},
   "lute": {"name": "lute", "kind": "tool", "value": 32, "work": 2.5, "skills": ["performing"], "wear": 0.03},
   "dagger": {"name": "iron dagger", "kind": "weapon", "value": 12, "power": 4, "light": true, "wear": 0.03},
-  "stiletto": {"name": "thieves' stiletto", "kind": "weapon", "value": 25, "power": 5, "light": true, "wear": 0.02}
+  "stiletto": {"name": "thieves' stiletto", "kind": "weapon", "value": 25, "power": 5, "light": true, "wear": 0.02},
+  "crock": {"name": "baker's crock", "kind": "tool", "value": 9, "work": 2.0, "skills": ["baking", "milling"], "wear": 0.05},
+  "smoker": {"name": "bee smoker", "kind": "tool", "value": 10, "work": 2.0, "skills": ["beekeeping"], "wear": 0.05},
+  "jar": {"weight": 2, "name": "glazed jar", "kind": "material", "value": 16}
 }
