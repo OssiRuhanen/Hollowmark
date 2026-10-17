@@ -110,6 +110,11 @@ pub fn fight_wild(world: &mut World, content: &Content, mid: u64, cid: &str, amb
             bag_add(&mut world.creatures.iter_mut().find(|x| x.id == mid).unwrap().carrying, COINS, took);
             log.push(world.tick, "theft", Some(&m.place), &[cid], format!("The {} cuts {took} coins from {me}'s purse and keeps them.", def.name));
         }
+        if let Some(item) = def.seeks.as_ref().filter(|i| world.characters[cid].inventory.contains_key(*i)) {
+            bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, item, 1);
+            bag_add(&mut world.creatures.iter_mut().find(|x| x.id == mid).unwrap().carrying, item, 1);
+            log.push(world.tick, "theft", Some(&m.place), &[cid], format!("The {} tears {} from {me}'s hands and keeps it.", def.name, content.item_name(item)));
+        }
         if maul(world, content, cid, def.strength as f32 + 4.0, &format!("a {}", def.name), log) {
             format!("A {} wounds {me}{with} at {here}.", def.name)
         } else {
@@ -505,6 +510,33 @@ fn wander(world: &mut World, content: &Content, id: u64, rng: &mut impl Rng) {
     }
 }
 
+/// Who carries what a seeking creature hunts, while it does not hold it itself.
+pub fn quarry(world: &World, content: &Content, m: &Creature) -> Option<String> {
+    let item = content.wild.get(&m.kind)?.seeks.as_ref().filter(|i| !m.carrying.contains_key(*i))?;
+    world.characters.values().find(|c| c.alive && c.inventory.contains_key(item)).map(|c| c.id.clone())
+}
+
+/// A seeking creature goes road by road to whoever carries its quarry, a little slower
+/// than a walker, and there falls on them (with their people at hand) a few times a day,
+/// behind walls or not. True when it acted.
+fn hunt(world: &mut World, content: &Content, id: u64, rng: &mut impl Rng, log: &mut Log) -> bool {
+    let m = world.creatures.iter().find(|m| m.id == id).unwrap().clone();
+    let Some(who) = quarry(world, content, &m) else { return false };
+    let there = world.characters[&who].place.clone();
+    if there == m.place {
+        if !actions::travelling(&world.characters[&who]) && rng.gen_bool(0.25) {
+            fight_wild(world, content, id, &who, true, log);
+        }
+        return true;
+    }
+    let Some(next) = world.route(&m.place, &there).and_then(|(_, p)| p.first().cloned()) else { return false };
+    let until = world.tick + world.road_hours(&m.place, &next) + 2;
+    let x = world.creatures.iter_mut().find(|x| x.id == id).unwrap();
+    x.busy_until = until;
+    x.heading = Some(next);
+    true
+}
+
 pub fn step(world: &mut World, content: &Content, log: &mut Log) {
     let tick = world.tick;
     let mut rng = rand::thread_rng();
@@ -523,6 +555,9 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
             if let Some(def) = content.wild.get(&m.kind) {
                 let place = m.place.clone();
                 world.creatures[idx] = m;
+                if hunt(world, content, id, &mut rng, log) {
+                    continue;
+                }
                 if let Some(fid) = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone()).filter(|_| def.aggressive) {
                     beasts_attack(world, content, &fid, &place, log);
                 } else if rng.gen_bool(if def.roams { ROAM } else { WANDER }) {

@@ -387,6 +387,10 @@ pub struct WildDef {
     /// richest store before the fight; beaten back, it flies off to come again.
     #[serde(default)]
     pub hoards: bool,
+    /// An item it hunts: it follows whoever carries it, road by road, and
+    /// beating them takes it back, to keep until someone kills it.
+    #[serde(default)]
+    pub seeks: Option<String>,
     /// Place kinds it lives in.
     pub haunts: Vec<String>,
     /// What the one who kills it takes (coins too).

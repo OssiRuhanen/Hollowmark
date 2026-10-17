@@ -366,6 +366,12 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
         }
     }
     let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins.", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
+    for m in world.creatures.iter().filter(|m| crate::creatures::quarry(world, content, m).as_deref() == Some(c.id.as_str())) {
+        let d = &content.wild[&m.kind];
+        let at = m.heading.as_deref().unwrap_or(&m.place);
+        let near = if at == c.place { "here".to_string() } else { format!("at {}, {}h away", world.place_name(at), world.route(&c.place, at).map_or(0, |r| r.0)) };
+        let _ = writeln!(s, "The {} (strength {}) hunts whoever carries {item}: it is {near}. If it beats you it takes {item} back; kill it for what it carries, or give, sell or store {item}.", d.name, d.strength, item = content.item_name(d.seeks.as_deref().unwrap_or("")));
+    }
     // Packs got a weight in session 150: people were told days ahead to take their hoards home.
     if world.tick < world.pack_from && content.weight(&c.inventory) > content.pack(&c.inventory) {
         let _ = writeln!(s, "FROM {} A PACK CARRIES ONLY WEIGHT {}: you carry {}. Take what you do not need to your stockpile, sell or give it before then; what you cannot carry then goes home to the stockpile by itself.", clock(world.pack_from).to_uppercase(), content.pack(&c.inventory), content.weight(&c.inventory));
