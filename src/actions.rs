@@ -975,7 +975,12 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         .collect();
     dests.sort();
     if !dests.is_empty() {
-        let list: Vec<String> = dests.iter().map(|(h, p)| format!("{} {h}h", world.place_name(p))).collect();
+        // The Saltmere wreck lay unclaimed a whole session once its news was a day old (session 126).
+        let lying = |p: &str| match &world.places[p].ground {
+            g if g.is_empty() => String::new(),
+            g => format!(" (lying there for whoever comes: {})", bag_text_coins(content, g)),
+        };
+        let list: Vec<String> = dests.iter().map(|(h, p)| format!("{} {h}h{}", world.place_name(p), lying(p))).collect();
         out.push(Choice {
             label: format!("travel to {}", list.join(", ")),
             template: json!({"verb":"move","to":""}),
