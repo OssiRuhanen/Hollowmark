@@ -1819,7 +1819,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if sold.is_empty() {
                 let buys = caravan_offers(world, content, &c.inventory);
                 let buys = if buys.is_empty() { "nothing you carry".into() } else { buys };
-                return Err(format!("the caravan will not pay for that (its purse holds {} coins); it would buy {buys}", world.caravan.purse));
+                // Session 165: sellers came back to a spent purse 23 times; name who here could buy.
+                let mut rich: Vec<_> = world.characters.values().filter(|o| o.place == here && o.id != cid && o.alive && o.coins >= 50).collect();
+                rich.sort_by_key(|o| std::cmp::Reverse(o.coins));
+                let rich: Vec<_> = rich.iter().take(3).map(|o| o.name.as_str()).collect();
+                let rich = if rich.is_empty() { "; or".into() } else { format!("; {} here carry coins: offer them a trade, or", rich.join(", ")) };
+                return Err(format!("the caravan will not pay for that (its purse holds {} coins); it would buy {buys}{rich} put it on a stall of your own", world.caravan.purse));
             }
             let seller = world.characters.get_mut(cid).unwrap();
             char_take(seller, &sold);

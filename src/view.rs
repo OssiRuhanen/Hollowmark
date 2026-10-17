@@ -607,15 +607,25 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
     let stay = d.stay(world.tick);
     let at = world.place_name(&d.place);
     if let Some(h) = stay.filter(|_| c.place == d.place) {
-        return format!("A caravan is here until {}: trade with it below.\n", clock(world.tick + d.stays_hours - h));
+        return format!("A caravan is here until {} with {} coins to buy: trade with it below.\n", clock(world.tick + d.stays_hours - h), world.caravan.purse);
     }
     let mut pays: Vec<(u32, String)> = c.inventory.keys()
         .map(|k| (actions::caravan_pays(world, content, k), content.item_name(k)))
         .filter(|(p, _)| *p > 0)
         .collect();
+    // Session 165: the purse ran dry and the line still said it "buys anything of
+    // worth" at full prices; 23 sales to it failed. What its purse cannot pay is not said.
+    let any = !pays.is_empty();
+    pays.retain(|(p, _)| stay.is_none() || *p <= world.caravan.purse);
     pays.sort_by(|a, b| b.0.cmp(&a.0));
     let pays: Vec<String> = pays.iter().take(3).map(|(p, n)| format!("{n} {p}c")).collect();
-    let pays = if pays.is_empty() { String::new() } else { format!("; for yours: {}", pays.join(", ")) };
+    let pays = if !pays.is_empty() {
+        format!("buys anything of worth; for yours: {}", pays.join(", "))
+    } else if any && stay.is_some() {
+        format!("its purse ({}c) pays for nothing of yours: sell to people until it comes again {}", world.caravan.purse, clock(d.next(world.tick)))
+    } else {
+        "buys anything of worth".into()
+    };
     let when = match stay {
         Some(h) => format!("Caravan at {at} until {}, purse {}c", clock(world.tick + d.stays_hours - h), world.caravan.purse),
         None => format!("Caravan at {at} from {} for {}h", clock(d.next(world.tick)), d.stays_hours),
@@ -623,7 +633,7 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
     let stock = if stay.is_some() { &world.caravan.stock } else { &d.sells };
     let wares: Vec<String> = stock.keys().map(|k| format!("{} {}c", content.item_name(k), actions::caravan_asks(content, k))).collect();
     let sells = if wares.is_empty() { String::new() } else { format!("sells {}; ", wares.join(", ")) };
-    format!("{when}: {sells}buys anything of worth{pays}.\n")
+    format!("{when}: {sells}{pays}.\n")
 }
 
 /// The character's secret aim, for their own prompts only.
