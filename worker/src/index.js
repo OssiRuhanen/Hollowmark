@@ -54,10 +54,13 @@ async function eventCount(env) {
 }
 
 async function events(env, since) {
-  const from = Math.min(since, await eventCount(env));
+  const count = await eventCount(env);
+  const from = Math.min(since, count);
   const first = Math.floor(from / LINES);
   const { results } = await env.DB.prepare("SELECT page, lines FROM event_pages WHERE page >= ? ORDER BY page LIMIT ?").bind(first, Math.ceil(EVENT_PAGE / LINES) + 1).all();
-  const lines = results.flatMap((r) => r.lines.split("\n")).slice(from - first * LINES, from - first * LINES + EVENT_PAGE);
+  // Only the lines held from the start, never a gap's empty places: a page written past a
+  // gap after the deploy sent "[,,,]" and the viewer could not read the log at all.
+  const lines = results.flatMap((r) => r.lines.split("\n")).slice(from - first * LINES, from - first * LINES + Math.min(EVENT_PAGE, count - from));
   // "total" is where the next poll continues, so a long log arrives in pages.
   return `{"from":${from},"total":${from + lines.length},"events":[${lines.join(",")}]}`;
 }
