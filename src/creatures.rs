@@ -616,15 +616,20 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
             }
             Order::Gather { place, item } => {
                 // Minions stop when the stockpile already holds plenty; the leader re-tasks them.
+                // A site at home still wanting it draws the stockpile, so that is not plenty: Petra's
+                // eight sellswords stopped at 30 stone while the Crossroads quarter wanted 2949 (w1, session 162).
+                let wanted = |w: &World, fid: &str| w.factions.get(fid).is_some_and(|f| w.places[&f.home].sites.iter().any(|s| s.faction.as_deref() == Some(fid) && s.needed.contains_key(&item)));
                 let enough = m.faction.as_ref().and_then(|f| world.factions.get(f).map(|d| (f, d))).is_some_and(|(fid, f)| {
-                    f.stockpile.get(&item).copied().unwrap_or(0) >= STOCK_ENOUGH || world.stock_held(fid, content) >= world.stock_capacity(fid, content)
+                    (f.stockpile.get(&item).copied().unwrap_or(0) >= STOCK_ENOUGH && !wanted(world, fid)) || world.stock_held(fid, content) >= world.stock_capacity(fid, content)
                 });
                 if enough {
                     m.order = Order::Idle;
                     log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: the stockpile holds plenty.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
                 } else if m.place != place {
                     travel(world, &mut m, &place);
-                } else if let Some(r) = world.places.get_mut(&place).and_then(|p| p.resources.iter_mut().find(|r| r.def.item == item)) {
+                // The richest source: the Verge's bare roadside stone held 1 while its two pits held 100,
+                // and the sellswords dug the bare one (w1, session 162).
+                } else if let Some(r) = world.places.get_mut(&place).and_then(|p| p.resources.iter_mut().filter(|r| r.def.item == item).max_by(|a, b| a.def.stock.total_cmp(&b.def.stock))) {
                     let rate = kind.as_ref().map_or(0.5, |k| k.gather_rate) / r.def.hours_per_unit;
                     let got = if rng.gen_bool((rate.fract() as f64).clamp(0.0, 1.0)) { rate.ceil() } else { rate.floor() } as u32;
                     let got = got.min(r.def.stock.floor() as u32);
