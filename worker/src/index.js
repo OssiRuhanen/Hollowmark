@@ -391,6 +391,12 @@ export default {
       if (req.method === "POST" && path === "/api/messages") return await message(env, req);
       if (req.method === "POST" && path === "/api/portraits") return await portrait(env, req);
       if (req.method === "POST" && path === "/api/characters") return await addCharacter(env, req);
+      // A code's own whispers and proposals, newest first, so its player sees what was sent.
+      if (req.method === "GET" && path.startsWith("/api/messages/")) {
+        const code = decodeURIComponent(path.slice("/api/messages/".length)).trim().toLowerCase();
+        const { results } = await env.DB.prepare("SELECT id, kind, target, text, created FROM messages WHERE code = ? ORDER BY id DESC LIMIT 20").bind(code).all();
+        return json(results);
+      }
       // Which characters have a portrait, and since when (the viewer's cache key).
       if (req.method === "GET" && path === "/api/portraits") {
         const { results } = await env.DB.prepare("SELECT id, updated FROM portraits WHERE id NOT LIKE 'pending:%'").all();

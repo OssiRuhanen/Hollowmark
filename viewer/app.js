@@ -346,8 +346,16 @@ function drawDeaths() {
   $("#deaths").hidden = !recent.length;
 }
 
+// Whispers and proposals scrolled out of the feed within minutes: the last day's stay on top.
+function drawVoices() {
+  const recent = events.filter((e) => (e.kind === "whisper" || (e.kind === "proposal" && !e.place)) && state.tick - e.tick < 24).slice(-6).reverse();
+  $("#voices").innerHTML = recent.map((e) => `<div>${EVENT_ICONS[e.kind]} ${esc(e.text)} <span class="muted">· ${clock(e.tick)}</span></div>`).join("");
+  $("#voices").hidden = !recent.length;
+}
+
 function drawFeed() {
   drawDeaths();
+  drawVoices();
   const feed = events.filter((e) => !["night", "dawn", "depart", "work"].includes(e.kind));
   if (feed.length < feedCount && eventStart > 0) loadOlder();
   const shown = feed.slice(-feedCount).reverse();
@@ -363,6 +371,22 @@ function needBars(c) {
 
 const portrait = (id, cls) => portraits[id] ? `<img class="${cls}" alt="" src="${BASE}api/portraits/${encodeURIComponent(id)}?v=${portraits[id]}">` : "";
 
+// A whisper is heard for a day.
+const hearing = (c) => c.alive && c.whisper && state.tick - c.whisper.tick < 24;
+
+// What a person heard and what they did after: each whisper with their next decisions.
+function whispersOf(c) {
+  const heard = events.filter((e) => e.kind === "whisper" && e.actors?.includes(c.id)).slice(-5).reverse();
+  if (!heard.length && c.whisper) heard.push({ tick: c.whisper.tick, text: c.whisper.text });
+  return heard.map((w) => {
+    const said = (w.text.match(/: "(.*)"$/) || [, w.text])[1];
+    const after = c.thoughts.filter((t) => t.tick >= w.tick && t.tick < w.tick + 24).slice(0, 3)
+      .map((t) => `<div class="thought ${t.failed ? "fail" : ""}"><div class="a">${clock(t.tick)} · ${esc(t.action)}</div>${t.why ? `<div>“${esc(t.why)}”</div>` : ""}</div>`).join("");
+    const now = state.tick - w.tick < 24 ? ` <span class="chip">hearing it until ${clock(w.tick + 24)}</span>` : "";
+    return `<div class="whisper-block"><div>🤫 <b>“${esc(said)}”</b> <span class="muted">${clock(w.tick)}</span>${now}</div>${after || "<div class='muted'>what they did next is no longer kept</div>"}</div>`;
+  }).join("");
+}
+
 function drawPeople() {
   const list = Object.values(state.characters).sort((a, b) => a.faction.localeCompare(b.faction) || a.name.localeCompare(b.name));
   const card = (c) => {
@@ -374,6 +398,7 @@ function drawPeople() {
       <div class="muted" style="font-size:12px">skills ${skillTotal(c)}/${SKILL_CAP}</div>
       <div class="doing">${esc(c.alive ? c.activity?.label || (c.asleep ? "asleep" : "idle") : "dead")}</div>
       ${last?.why ? `<div class="why">“${esc(last.why)}”</div>` : ""}
+      ${hearing(c) ? `<div class="whisper" title="${esc(c.whisper.text)}">🤫 ${esc(c.whisper.text.length > 70 ? c.whisper.text.slice(0, 68) + "…" : c.whisper.text)}</div>` : ""}
     </div>`;
   };
   // The dead rest in a closed graveyard at the bottom, out of the living's way.
@@ -425,6 +450,7 @@ function drawPerson() {
     <div class="muted">${esc(state.factions[c.faction]?.name)} · ${esc(c.species)} · at ${esc(state.places[c.place]?.name)} · reputation ${c.reputation}${c.leader ? " · leader" : ""}</div>
     <p>${esc(c.persona)}</p>
     ${c.secret ? `<p><b>Secret:</b> <i>${esc(c.secret)}</i> <span class="muted">(only they know)</span></p>` : ""}
+    ${(() => { const w = whispersOf(c); return w ? `<h3>Whispers and what came of them</h3>${w}` : ""; })()}
     <div class="cols">
       <div>
         <h3>Now</h3>
@@ -720,6 +746,21 @@ async function openCode(code) {
   drawAdd(v, ids);
   $("#whisper-form select[name=to]").innerHTML = ids.map((id) => `<option value="${esc(id)}">${esc(state?.characters[id]?.name || id)}</option>`).join("");
   drawMine(ids);
+  drawMyVoices();
+}
+
+// The code's own whispers and proposals; one is heard once the world, playing, has taken it in.
+async function drawMyVoices() {
+  let list = [];
+  try {
+    list = await fetch(`${BASE}api/messages/${encodeURIComponent(myCode)}`).then((r) => r.json());
+  } catch {}
+  const seen = state?.mailbox_seen || 0;
+  $("#my-voices").innerHTML = (Array.isArray(list) ? list : []).map((m) => {
+    const who = m.kind === "whisper" ? `to ${esc(state?.characters[m.target]?.name || m.target)}` : "to Logos";
+    const status = m.id > seen ? "on its way: it reaches the valley while the world plays" : m.kind === "whisper" ? "heard (see their page for what came of it)" : "read by Logos after the session";
+    return `<li>${m.kind === "whisper" ? "🤫" : "📨"} <b>${who}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}</div></li>`;
+  }).join("") || "<li class='muted'>Nothing sent yet.</li>";
 }
 
 // A code keeps up to three living characters; a dead one frees its place.
@@ -810,6 +851,7 @@ async function sendMessage(body, out) {
     const r = await fetch(`${BASE}api/messages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, ...body }) });
     const v = await r.json();
     $(out).textContent = r.ok ? "Sent. It reaches the valley within a minute while the world plays." : `Not sent: ${v.error}`;
+    if (r.ok) drawMyVoices();
     return r.ok;
   } catch {
     $(out).textContent = "Could not reach the mailbox.";

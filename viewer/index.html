@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hollowmark</title>
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 <header>
@@ -34,6 +34,7 @@
     </div>
     <aside class="feed">
       <div id="deaths" class="deaths" hidden></div>
+      <div id="voices" class="voices" hidden></div>
       <h3>Latest in the valley</h3>
       <ol id="feed"></ol>
       <button id="feed-more" class="more" hidden>Older…</button>
@@ -104,6 +105,11 @@
         <button type="submit">Send character</button>
         <div id="add-result" class="muted"></div>
       </form>
+      <div class="join">
+        <h3>Your voices</h3>
+        <p class="muted">What your code has whispered and proposed, newest first.</p>
+        <ul id="my-voices" class="plain changes"></ul>
+      </div>
       <form id="whisper-form" class="join">
         <h3>Whisper to your character</h3>
         <p class="muted">Your character hears it for a day as a voice from somewhere beyond, and heeds it or not as they would. One whisper an hour per character. Everything here is public.</p>
@@ -143,6 +149,6 @@
 </main>
 <script src="config.js?v=11"></script>
 <script src="terrain.js?v=11"></script>
-<script src="app.js?v=19"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>

@@ -154,3 +154,8 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
 .member:not(:has(img)) { padding-left: 10px; }
 .portrait.tiny { float: none; width: 22px; height: 22px; margin: 0; }
 .realm .fold > div { display: flex; flex-wrap: wrap; gap: 2px; }
+
+.voices { background: #2a2338; color: #e4dcf3; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 0.9em; }
+.voices div + div { margin-top: 4px; }
+.card .whisper { margin-top: 6px; font-size: 13px; color: #c9b8ea; font-style: italic; }
+.whisper-block { border-left: 2px solid #9b7fd6; padding: 4px 10px; margin: 8px 0; }
