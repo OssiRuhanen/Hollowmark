@@ -85,5 +85,9 @@
   "whetstone": {"name": "whetstone", "kind": "ammo", "value": 5, "power": 2, "wear": 0.25, "with": ["sword", "war_axe", "star_blade"]},
   "quicklime": {"name": "quicklime", "kind": "material", "value": 4},
   "lime_mortar": {"name": "tub of lime mortar", "kind": "tool", "value": 8, "work": 2.5, "skills": ["building"], "wear": 0.15},
-  "lime_pot": {"name": "lime pot", "kind": "weapon", "value": 7, "power": 8, "wear": 0.5}
+  "lime_pot": {"name": "lime pot", "kind": "weapon", "value": 7, "power": 8, "wear": 0.5},
+  "rope": {"name": "flax rope", "kind": "material", "value": 4},
+  "net": {"name": "fishing net", "kind": "tool", "value": 14, "work": 2.5, "skills": ["fishing"], "wear": 0.05},
+  "grapnel": {"name": "grappling line", "kind": "material", "value": 18, "scales": true},
+  "hoist": {"name": "rope hoist", "kind": "tool", "value": 22, "work": 2.2, "skills": ["building", "mining"], "wear": 0.03}
 }

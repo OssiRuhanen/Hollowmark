@@ -75,6 +75,10 @@
   "boil_bone_black": {"inputs": {"bones": 2, "charcoal": 1, "water": 1}, "outputs": {"dye": 2}, "hours": 1, "skill": "weaving", "station": "hearth"},
   "sew_dark_cloak": {"inputs": {"linen": 3, "dye": 1}, "outputs": {"cloak": 1}, "hours": 3, "skill": "weaving", "min_skill": 1},
   "fill_firepot": {"inputs": {"candle": 4, "charcoal": 1, "linen": 1}, "outputs": {"firepot": 2}, "hours": 1, "skill": "beekeeping", "station": "hearth"},
+  "twist_rope":    {"inputs": {"flax": 3}, "outputs": {"rope": 2}, "hours": 2, "skill": "weaving"},
+  "knot_net":      {"inputs": {"rope": 3}, "outputs": {"net": 1}, "hours": 2, "skill": "weaving"},
+  "tie_grapnel":   {"inputs": {"rope": 3, "hoops": 1}, "outputs": {"grapnel": 1}, "hours": 1, "skill": "weaving", "min_skill": 1},
+  "rig_hoist":     {"inputs": {"rope": 4, "plank": 2, "hoops": 1}, "outputs": {"hoist": 1}, "hours": 3, "skill": "carpentry", "min_skill": 2},
   "lay_feast": {"inputs": {"flour": 12, "honey": 6, "candle": 10, "water": 6}, "outputs": {}, "hours": 3, "skill": "cooking", "station": "inn", "feast": true},
   "hire_sellsword": {"inputs": {"coins": 80, "bread": 2}, "outputs": {}, "creature": "sellsword", "hours": 1, "skill": "combat", "station": "inn"}
 }
