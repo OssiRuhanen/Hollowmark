@@ -180,135 +180,142 @@ fn missing_lines(world: &World, content: &Content, c: &Character, missing: &Bag,
     }
 }
 
+/// The plan for a goal to build `b`: where it stands or is begun, what it costs and where
+/// that is to be had. True when that is all this target needs said.
+fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usable: &Bag, hours: &BTreeMap<String, u64>, out: &mut String) -> bool {
+    if !content.buildings.contains_key(b) { return true }
+    // Grist planned Father's house four more nights, told only that his kind
+    // raises a crypt, and tore down five storehouses for its stone (s138):
+    // plan the crypt, with its costs and where to get them.
+    let b = &actions::own_kind(content, &c.species, b).map_or(b.clone(), str::to_string);
+    let def = &content.buildings[b];
+    let built: Vec<String> = world
+        .places
+        .values()
+        .filter(|p| p.buildings.iter().any(|x| &x.kind == b && x.faction.as_deref() == Some(&c.faction)))
+        .map(|p| p.name.clone())
+        .collect();
+    // Aldric shuttled planks in and out of the Ashford stockpile for a session,
+    // his watchtower site waiting unnamed at Mirelake (wild session 73).
+    let sites: Vec<String> = world.places.iter()
+        .flat_map(|(pid, p)| p.sites.iter().map(move |s| (pid, p, s)))
+        .filter(|(_, _, s)| &s.kind == b && s.faction.as_deref() == Some(&c.faction))
+        .map(|(pid, p, s)| {
+            let at = if *pid == c.place { "here".into() } else { hours.get(pid).map_or("far".into(), |h| format!("{h}h away")) };
+            let wants = if s.needed.is_empty() { String::new() } else { format!(", still wanting {}: work on it with them in hand, or bring them", content.bag_text(&s.needed)) };
+            format!("#{} at {} ({at}{wants})", s.id, p.name)
+        })
+        .collect();
+    if !sites.is_empty() {
+        let _ = writeln!(out, "  - {}: started as {}; work on it there.", def.name, sites.join(", "));
+        // Eight builders planned the quarters four nights, told only "still wanting 144 iron
+        // ingot, 2539 stone", while Mirelake's clay and the warcamp's 90 bars lay untouched (s168).
+        let need = world.places.values().flat_map(|p| &p.sites).find(|s| &s.kind == b && s.faction.as_deref() == Some(&c.faction) && !s.needed.is_empty());
+        if let Some(s) = need {
+            missing_lines(world, content, c, &bag_missing(usable, &s.needed), out);
+        }
+        return true;
+    }
+    // A second oven at one place is pointless; a second ossuary or house adds capacity.
+    // Hester planned Tidewood's oven four nights running, told only that
+    // Ashford's made her target done (session 63): name where another can go.
+    // Grist shuttled 3 plank and 1 stone in and out of Vel's stockpile all
+    // session, told "use it" of the watchtower he stood under (session 69):
+    // a finished wall or tower here is done, its next step an upgrade.
+    let mine_here = world.places[&c.place].buildings.iter()
+        .filter(|x| &x.kind == b && x.faction.as_deref() == Some(&c.faction) && x.level < MAX_LEVEL)
+        .min_by_key(|x| x.level);
+    if let Some(x) = mine_here.filter(|_| !def.stacks()) {
+        // Severine was told "UPGRADE IT NOW" of her bone shrine and failed 8 times
+        // on "a bone shrine does the same at every level" (session 153).
+        if !def.levels() {
+            let _ = writeln!(out, "  - {}: done, your people's #{} stands here and does the same at every level; this goal is met, turn to the next.", def.name, x.id);
+            return true;
+        }
+        let cost = World::upgrade_cost(def, x.level);
+        let missing = bag_missing(usable, &cost);
+        let now = if missing.is_empty() { "; you have everything, UPGRADE IT NOW" } else { "" };
+        let _ = writeln!(out, "  - {}: done, your people's #{} stands here; to strengthen it, upgrade it to level {} (costs {}){now}.", def.name, x.id, x.level + 1, content.bag_text(&cost));
+        missing_lines(world, content, c, &missing, out);
+        return true;
+    }
+    // Brann was told "your people have a stone wall at Hartsfell Downs; use it"
+    // four nights while he gathered stone for Ashford's (session 87): one that can
+    // go up at home is planned there.
+    let fhome = world.factions.get(&c.faction).map(|f| f.home.clone()).filter(|h| !h.is_empty()).unwrap_or(c.place.clone());
+    let home_open = actions::build_blocker(world, content, c, &fhome, b).is_none();
+    if !built.is_empty() && !def.stacks() && !home_open {
+        let mut room: Vec<(u64, String)> = world.places.keys()
+            .filter(|p| actions::build_blocker(world, content, c, p, b).is_none())
+            .filter_map(|p| hours.get(p).map(|&h| (h, if *p == c.place { "here".into() } else { format!("at {} ({h}h)", world.places[p].name) })))
+            .collect();
+        room.sort();
+        let more = if room.is_empty() { String::new() } else {
+            format!("; another can go up {}", room.iter().take(3).map(|r| r.1.as_str()).collect::<Vec<_>>().join(", "))
+        };
+        let not_here = actions::build_blocker(world, content, c, &c.place, b).map_or(String::new(), |w| format!("; not here: {w}"));
+        let _ = writeln!(out, "  - {}: your people have one at {}; use it{more}{not_here}.", def.name, built.join(", "));
+        return true;
+    }
+    if !built.is_empty() && def.stacks() {
+        if def.housing == 0 && def.storage == 0 && world.minion_capacity(&c.faction, content) == world.minion_limit(&c.faction) {
+            let _ = writeln!(out, "  - {}: done, your people have {} ({}); another houses no more minions, your people keep all they can.", def.name, built.len(), built.join(", "));
+            return true;
+        }
+        let _ = writeln!(out, "  - (your people already have {} {}: {})", built.len(), def.name, built.join(", "));
+    }
+    let mut home = fhome;
+    // A second ditch or tower is wanted beside the first, not at home (session 93).
+    let again_here = !def.stacks() && world.places[&c.place].buildings.iter().any(|x| &x.kind == b)
+        && actions::build_blocker(world, content, c, &c.place, b).is_none();
+    if again_here {
+        home = c.place.clone();
+    }
+    // Wren stood in Greenwood three days with planks for a coppice, told
+    // "not at Ashford", never that she lacked a second tool: land-bound
+    // buildings are planned at the nearest place whose land fits.
+    // Nella stood on the open East Road Verge four nights, her cart shed
+    // told only "no free plot at The Crossroads", never that she lacked
+    // 9 plank (session 66): a full home plans at the nearest open ground.
+    if !again_here && (def.needs_land.is_some() || actions::build_blocker(world, content, c, &home, b).is_some()) {
+        if let Some((_, p)) = world.places.keys()
+            .filter(|p| actions::build_blocker(world, content, c, p, b).is_none())
+            .filter_map(|p| hours.get(p).map(|&h| (h, p.clone())))
+            .min() { home = p; }
+    }
+    if let Some(why) = actions::build_blocker(world, content, c, &home, b) {
+        let _ = writeln!(out, "  - {}: not yet - {why}.", def.name);
+        return true;
+    }
+    let cost = def.cost.clone();
+    // Building elsewhere takes only what is carried there, not the stockpile here.
+    let missing = bag_missing(if c.place == home { usable } else { &c.inventory }, &cost);
+    // Severine carried stone and plank toward full Ashford for her house, told
+    // only "build a house (costs ...)" of a site planned elsewhere (session 72).
+    let h = hours.get(&home).copied().unwrap_or(0);
+    let not_here = actions::build_blocker(world, content, c, &c.place, b).map_or(String::new(), |w| format!("; not here: {w}"));
+    if missing.is_empty() {
+        if c.place == home {
+            let _ = writeln!(out, "  - {}: you have everything (costs {}); BUILD IT NOW, no more gathering needed.", def.name, content.bag_text(&cost));
+        } else {
+            let _ = writeln!(out, "  - {}: you carry everything it costs ({}); stop gathering, travel to {} ({h}h) and build it there{not_here}.", def.name, content.bag_text(&cost), world.place_name(&home));
+        }
+    } else {
+        let at = if c.place == home { String::new() } else { format!(" at {} ({h}h away)", world.place_name(&home)) };
+        let _ = writeln!(out, "  - build a {}{at} (costs {}{not_here}):", def.name, content.bag_text(&cost));
+        missing_lines(world, content, c, &missing, out);
+    }
+    false
+}
+
 pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
     let mut out = String::new();
     let usable = actions::usable_bag(world, c);
     let hours = world.distances(&c.place);
     for g in &c.mind.goals {
         for t in &g.targets {
-            if let Some(b) = &t.build {
-                if !content.buildings.contains_key(b) { continue }
-                // Grist planned Father's house four more nights, told only that his kind
-                // raises a crypt, and tore down five storehouses for its stone (s138):
-                // plan the crypt, with its costs and where to get them.
-                let b = &actions::own_kind(content, &c.species, b).map_or(b.clone(), str::to_string);
-                let def = &content.buildings[b];
-                let built: Vec<String> = world
-                    .places
-                    .values()
-                    .filter(|p| p.buildings.iter().any(|x| &x.kind == b && x.faction.as_deref() == Some(&c.faction)))
-                    .map(|p| p.name.clone())
-                    .collect();
-                // Aldric shuttled planks in and out of the Ashford stockpile for a session,
-                // his watchtower site waiting unnamed at Mirelake (wild session 73).
-                let sites: Vec<String> = world.places.iter()
-                    .flat_map(|(pid, p)| p.sites.iter().map(move |s| (pid, p, s)))
-                    .filter(|(_, _, s)| &s.kind == b && s.faction.as_deref() == Some(&c.faction))
-                    .map(|(pid, p, s)| {
-                        let at = if *pid == c.place { "here".into() } else { hours.get(pid).map_or("far".into(), |h| format!("{h}h away")) };
-                        let wants = if s.needed.is_empty() { String::new() } else { format!(", still wanting {}: work on it with them in hand, or bring them", content.bag_text(&s.needed)) };
-                        format!("#{} at {} ({at}{wants})", s.id, p.name)
-                    })
-                    .collect();
-                if !sites.is_empty() {
-                    let _ = writeln!(out, "  - {}: started as {}; work on it there.", def.name, sites.join(", "));
-                    // Eight builders planned the quarters four nights, told only "still wanting 144 iron
-                    // ingot, 2539 stone", while Mirelake's clay and the warcamp's 90 bars lay untouched (s168).
-                    let need = world.places.values().flat_map(|p| &p.sites).find(|s| &s.kind == b && s.faction.as_deref() == Some(&c.faction) && !s.needed.is_empty());
-                    if let Some(s) = need {
-                        missing_lines(world, content, c, &bag_missing(&usable, &s.needed), &mut out);
-                    }
-                    continue;
-                }
-                // A second oven at one place is pointless; a second ossuary or house adds capacity.
-                // Hester planned Tidewood's oven four nights running, told only that
-                // Ashford's made her target done (session 63): name where another can go.
-                // Grist shuttled 3 plank and 1 stone in and out of Vel's stockpile all
-                // session, told "use it" of the watchtower he stood under (session 69):
-                // a finished wall or tower here is done, its next step an upgrade.
-                let mine_here = world.places[&c.place].buildings.iter()
-                    .filter(|x| &x.kind == b && x.faction.as_deref() == Some(&c.faction) && x.level < MAX_LEVEL)
-                    .min_by_key(|x| x.level);
-                if let Some(x) = mine_here.filter(|_| !def.stacks()) {
-                    // Severine was told "UPGRADE IT NOW" of her bone shrine and failed 8 times
-                    // on "a bone shrine does the same at every level" (session 153).
-                    if !def.levels() {
-                        let _ = writeln!(out, "  - {}: done, your people's #{} stands here and does the same at every level; this goal is met, turn to the next.", def.name, x.id);
-                        continue;
-                    }
-                    let cost = World::upgrade_cost(def, x.level);
-                    let missing = bag_missing(&usable, &cost);
-                    let now = if missing.is_empty() { "; you have everything, UPGRADE IT NOW" } else { "" };
-                    let _ = writeln!(out, "  - {}: done, your people's #{} stands here; to strengthen it, upgrade it to level {} (costs {}){now}.", def.name, x.id, x.level + 1, content.bag_text(&cost));
-                    missing_lines(world, content, c, &missing, &mut out);
-                    continue;
-                }
-                // Brann was told "your people have a stone wall at Hartsfell Downs; use it"
-                // four nights while he gathered stone for Ashford's (session 87): one that can
-                // go up at home is planned there.
-                let fhome = world.factions.get(&c.faction).map(|f| f.home.clone()).filter(|h| !h.is_empty()).unwrap_or(c.place.clone());
-                let home_open = actions::build_blocker(world, content, c, &fhome, b).is_none();
-                if !built.is_empty() && !def.stacks() && !home_open {
-                    let mut room: Vec<(u64, String)> = world.places.keys()
-                        .filter(|p| actions::build_blocker(world, content, c, p, b).is_none())
-                        .filter_map(|p| hours.get(p).map(|&h| (h, if *p == c.place { "here".into() } else { format!("at {} ({h}h)", world.places[p].name) })))
-                        .collect();
-                    room.sort();
-                    let more = if room.is_empty() { String::new() } else {
-                        format!("; another can go up {}", room.iter().take(3).map(|r| r.1.as_str()).collect::<Vec<_>>().join(", "))
-                    };
-                    let not_here = actions::build_blocker(world, content, c, &c.place, b).map_or(String::new(), |w| format!("; not here: {w}"));
-                    let _ = writeln!(out, "  - {}: your people have one at {}; use it{more}{not_here}.", def.name, built.join(", "));
-                    continue;
-                }
-                if !built.is_empty() && def.stacks() {
-                    if def.housing == 0 && def.storage == 0 && world.minion_capacity(&c.faction, content) == world.minion_limit(&c.faction) {
-                        let _ = writeln!(out, "  - {}: done, your people have {} ({}); another houses no more minions, your people keep all they can.", def.name, built.len(), built.join(", "));
-                        continue;
-                    }
-                    let _ = writeln!(out, "  - (your people already have {} {}: {})", built.len(), def.name, built.join(", "));
-                }
-                let mut home = fhome;
-                // A second ditch or tower is wanted beside the first, not at home (session 93).
-                let again_here = !def.stacks() && world.places[&c.place].buildings.iter().any(|x| &x.kind == b)
-                    && actions::build_blocker(world, content, c, &c.place, b).is_none();
-                if again_here {
-                    home = c.place.clone();
-                }
-                // Wren stood in Greenwood three days with planks for a coppice, told
-                // "not at Ashford", never that she lacked a second tool: land-bound
-                // buildings are planned at the nearest place whose land fits.
-                // Nella stood on the open East Road Verge four nights, her cart shed
-                // told only "no free plot at The Crossroads", never that she lacked
-                // 9 plank (session 66): a full home plans at the nearest open ground.
-                if !again_here && (def.needs_land.is_some() || actions::build_blocker(world, content, c, &home, b).is_some()) {
-                    if let Some((_, p)) = world.places.keys()
-                        .filter(|p| actions::build_blocker(world, content, c, p, b).is_none())
-                        .filter_map(|p| hours.get(p).map(|&h| (h, p.clone())))
-                        .min() { home = p; }
-                }
-                if let Some(why) = actions::build_blocker(world, content, c, &home, b) {
-                    let _ = writeln!(out, "  - {}: not yet - {why}.", def.name);
-                    continue;
-                }
-                let cost = def.cost.clone();
-                // Building elsewhere takes only what is carried there, not the stockpile here.
-                let missing = bag_missing(if c.place == home { &usable } else { &c.inventory }, &cost);
-                // Severine carried stone and plank toward full Ashford for her house, told
-                // only "build a house (costs ...)" of a site planned elsewhere (session 72).
-                let h = hours.get(&home).copied().unwrap_or(0);
-                let not_here = actions::build_blocker(world, content, c, &c.place, b).map_or(String::new(), |w| format!("; not here: {w}"));
-                if missing.is_empty() {
-                    if c.place == home {
-                        let _ = writeln!(out, "  - {}: you have everything (costs {}); BUILD IT NOW, no more gathering needed.", def.name, content.bag_text(&cost));
-                    } else {
-                        let _ = writeln!(out, "  - {}: you carry everything it costs ({}); stop gathering, travel to {} ({h}h) and build it there{not_here}.", def.name, content.bag_text(&cost), world.place_name(&home));
-                    }
-                } else {
-                    let at = if c.place == home { String::new() } else { format!(" at {} ({h}h away)", world.place_name(&home)) };
-                    let _ = writeln!(out, "  - build a {}{at} (costs {}{not_here}):", def.name, content.bag_text(&cost));
-                    missing_lines(world, content, c, &missing, &mut out);
-                }
+            if let Some(b) = &t.build && build_hint(world, content, c, b, &usable, &hours, &mut out) {
+                continue;
             }
             if let Some(rid) = &t.craft {
                 let Some(r) = content.recipes.get(rid) else { continue };

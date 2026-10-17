@@ -925,493 +925,16 @@ const SUPPLIES: u32 = 3;
 /// right now are listed; plan hints (view.rs) cover what is missing.
 pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let c = &world.characters[cid];
-    let place = &world.places[&c.place];
     let mut out = vec![];
-    let usable = usable_bag(world, c);
-
-    // Gathering takes from the fullest source of an item here, so one option per item.
-    let mut listed = vec![];
-    let mut fullest: Vec<&Resource> = place.resources.iter().filter(|r| r.def.stock >= 1.0).collect();
-    fullest.sort_by(|a, b| b.def.stock.total_cmp(&a.def.stock));
-    for r in fullest {
-        if listed.contains(&&r.def.item) {
-            continue;
-        }
-        listed.push(&r.def.item);
-        let y = gather_yield(c, content, r, 2, land_mult(world, content, c)).min(pack_room_for(content, c, &r.def.item));
-        if y > 0 {
-            // Wells and farms carry no source text; name the building instead.
-            let from = match r.building.and_then(|id| place.buildings.iter().find(|b| b.id == id)) {
-                Some(b) => format!("{} #{}", content.buildings[&b.kind].name, b.id),
-                None => r.def.source.clone(),
-            };
-            out.push(Choice {
-                label: format!(
-                    "gather {} from {} ({} left; {} per 2h)",
-                    content.item_name(&r.def.item), from, r.def.stock.floor(), y
-                ),
-                template: json!({"verb":"gather","item":r.def.item,"hours":2,"at":r.building}),
-                args: "hours 1-6",
-            });
-        }
-    }
-    // A workshop town offered Mara 22 recipes in a 39-line list (w1, session 69). Those
-    // that touch her pack, best skills, goals or needs get a full line; the rest one line of names.
-    let top = top_skills(c);
-    let aims = aims(c);
-    let mut others = vec![];
-    for (rid, r) in &content.recipes {
-        if craft_blocker(world, content, c, rid).is_some() {
-            continue;
-        }
-        let max = r.inputs.iter().map(|(k, v)| usable.get(k).copied().unwrap_or(0) / v).min().unwrap_or(0);
-        if max == 0 {
-            continue;
-        }
-        let meets_need = r.outputs.keys().filter_map(|k| content.items.get(k)).any(|d| (c.hunger >= 50.0 && d.kind == "food") || (c.thirst >= 50.0 && d.thirst > 0));
-        let relevant = bag_has(&c.inventory, &r.inputs)
-            || r.creature.is_some()
-            || r.feast
-            || r.rite.is_some()
-            || top.contains(&&r.skill)
-            || meets_need
-            || r.outputs.keys().any(|k| aims.contains(k.as_str()) || aims.contains(&content.item_name(k).to_lowercase()));
-        if !relevant {
-            others.push(rid.as_str());
-            continue;
-        }
-        let out_text = match &r.creature {
-            Some(k) => format!("a {k} (strength {}; you command it{})", world.creature_kinds.get(k).map_or(3, |d| d.strength), keep_text(world, content, k)),
-            None if r.feast => format!("a feast for the {} others here: they eat and drink their fill and trust you more", present(world, &c.id).len()),
-            None if r.rite.is_some() => r.rite.as_ref().unwrap().text(),
-            None => content.bag_text(&r.outputs),
-        };
-        let hours = (10.0 * r.hours as f32 / r.station.as_ref().map_or(1, |st| world.station_level(&c.place, st, content)) as f32).round() / 10.0;
-        out.push(Choice {
-            label: format!(
-                "craft {rid}: {} -> {} ({hours}h each, max {})",
-                content.bag_text(&r.inputs), out_text + &r.outputs.keys().map(|k| content.item_use(k)).collect::<String>(), max.min(5)
-            ),
-            template: json!({"verb":"craft","recipe":rid,"times":1}),
-            args: "times",
-        });
-    }
-    if !others.is_empty() {
-        out.push(Choice {
-            label: format!("craft something else here: {}", others.join(", ")),
-            template: json!({"verb":"craft","recipe":"","times":1}),
-            args: "recipe, times",
-        });
-    }
-    let hostile_home = in_enemy_home(world, c);
-    if !hostile_home {
-        for (bid, b) in &content.buildings {
-            let cost = b.cost.clone();
-            if bag_has(&usable, &cost) && build_blocker(world, content, c, &c.place, bid).is_none() {
-                // Session 2 built a second oven right after the first was finished.
-                let existing = place.buildings.iter().filter(|x| &x.kind == bid).count();
-                let mut note = if existing > 0 { format!(" - NOTE: {existing} already stand here") } else { String::new() };
-                if b.minion_capacity > 0 && world.minion_capacity(&c.faction, content) == world.minion_limit(&c.faction) {
-                    note += " - NOTE: houses no more minions, your people keep all they can";
-                }
-                out.push(Choice {
-                    label: format!("build a {} here ({}; {} work hours){note}", b.name, content.bag_text(&cost), b.work),
-                    template: json!({"verb":"build","building":bid}),
-                    args: "",
-                });
-            }
-        }
-        // Short of materials, a foundation still costs nothing: they come as people work on it.
-        let waiting = place.sites.iter().any(|s| !s.needed.is_empty() && s.faction.as_deref() == Some(&c.faction));
-        let short = content.buildings.iter().any(|(id, b)| !bag_has(&usable, &b.cost) && build_blocker(world, content, c, &c.place, id).is_none());
-        if short && !waiting {
-            out.push(Choice {
-                label: "lay the foundations of a building here though its materials are not at hand (free now; the work puts them in as they come)".into(),
-                template: json!({"verb":"build","building":""}),
-                args: "building (a building id from the night list)",
-            });
-        }
-        // Alike buildings share one entry, "well #121 #125": with the plan gone every one is offered.
-        let mut ups: BTreeMap<&str, u32> = BTreeMap::new();
-        for b in place.buildings.iter().filter(|b| b.faction.as_deref() == Some(&c.faction) && b.level < MAX_LEVEL && content.buildings.get(&b.kind).is_some_and(|d| d.levels())) {
-            *ups.entry(&content.buildings[&b.kind].name).or_default() += 1;
-        }
-        if !ups.is_empty() {
-            let ups: Vec<String> = ups.iter().map(|(n, k)| if *k > 1 { format!("{n} x{k}") } else { n.to_string() }).collect();
-            out.push(Choice {
-                label: format!("upgrade one of your buildings here below level {MAX_LEVEL}: {} (no plot; level n yields, holds plots, costs and takes n times)", ups.join(", ")),
-                template: json!({"verb":"upgrade","building":0}),
-                args: "building (its kind; the lowest level goes first)",
-            });
-        }
-    }
-    if place.buildings.iter().any(|b| b.faction.as_deref() == Some(&c.faction)) {
-        let label = match world.factions.get(&c.faction).map(|f| f.governance.as_str()) {
-            Some("despot") if c.leader => Some("tear down one of your faction's buildings here (half its cost comes back; frees its plot, but a wall takes its plots with it), or abandon an unfinished foundation by its #id"),
-            Some("despot") => None,
-            _ if place.sites.iter().any(|s| s.faction.as_deref() == Some(&c.faction)) => Some("abandon an unfinished foundation you laid by its #id"),
-            _ => None,
-        };
-        if let Some(label) = label {
-            out.push(Choice { label: label.into(), template: json!({"verb":"demolish","building":0}), args: "building (its kind, or a foundation's #id)" });
-        }
-    }
-    if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance != "despot" && f.home == c.place) {
-        if !f.proposals.iter().any(|p| p.by == cid) {
-            out.push(Choice {
-                label: format!("propose a council motion (vote at {}): tear down, pay from the treasury ({} coins), war or peace", next_council(world), f.treasury),
-                template: json!({"verb":"propose","motion":"","why":""}),
-                args: "motion (demolish|pay|war|peace), building (its kind) or to + coins or faction, why",
-            });
-        }
-    }
-    for s in &place.sites {
-        let name = content.building_name(&s.kind);
-        if !s.needed.is_empty() {
-            let have: Bag = s.needed.iter().filter_map(|(k, v)| usable.get(k).map(|u| (k.clone(), (*u).min(*v)))).filter(|(_, v)| *v > 0).collect();
-            if have.is_empty() && s.work_done + 0.01 >= s.work_allowed() {
-                continue;
-            }
-            let brings = if have.is_empty() { String::new() } else { format!("; working puts in your {}", content.bag_text(&have)) };
-            out.push(Choice {
-                label: format!("work on the {name} construction ({:.0}/{:.0} work done; it still wants {}{brings})", s.work_done, s.work_needed, content.bag_text(&s.needed)),
-                template: json!({"verb":"work","site":s.id,"hours":3}),
-                args: "hours 1-6",
-            });
-            continue;
-        }
-        out.push(Choice {
-            label: format!(
-                "work on the {} construction ({:.0}/{:.0} work done)",
-                content.building_name(&s.kind), s.work_done, s.work_needed
-            ),
-            template: json!({"verb":"work","site":s.id,"hours":3}),
-            args: "hours 1-6",
-        });
-    }
-    let others = present(world, cid);
-    let talkable: Vec<&str> = others.iter().filter(|o| can_talk(world, c, o)).map(|o| o.id.as_str()).collect();
-    if !talkable.is_empty() {
-        out.push(Choice {
-            label: format!("talk with someone here: {}", talkable.join(", ")),
-            template: json!({"verb":"talk","to":talkable[0],"about":""}),
-            args: "to, about",
-        });
-    }
-    let stockpile_here = world.factions.values().any(|f| f.home == c.place);
-    if !others.is_empty() {
-        out.push(Choice {
-            // Most failed gives went to someone elsewhere (27 in sessions 172-174): name who is here.
-            label: format!("give items or coins to someone here ({}; you carry {}; {} coins)", others.iter().map(|o| o.id.as_str()).collect::<Vec<_>>().join(", "), goods_text(content, c), c.coins),
-            template: json!({"verb":"give","to":"","items":{}}),
-            // Away from home, Mordekai gave planks to "house_of_vel" 6 times in 8 (lab, Day 98).
-            args: if stockpile_here { "to (character id, or a faction id here for its stockpile), items {item: n, \"coins\": n}" } else { "to (character id), items {item: n, \"coins\": n}" },
-        });
-        out.push(Choice {
-            label: "offer someone here a trade, answered at once (pay_later_hours > 0: get yours now, pay later; give {}: beg it as a gift)".into(),
-            template: json!({"verb":"offer","to":"","give":{},"want":{},"pay_later_hours":0}),
-            args: "to, give {item: n}, want {item: n}, pay_later_hours",
-        });
-    }
-    if let Some(f) = world.factions.get(&c.faction) {
-        if f.home == c.place {
-            let the = if f.name.starts_with("The ") { "" } else { "the " };
-            // A full pack or stockpile is said, and what cannot be done is not offered.
-            let room = world.stock_capacity(&c.faction, content).saturating_sub(world.stock_held(&c.faction, content));
-            let pack = content.room(&c.inventory);
-            // "your stockpile" read as a private store: in session 111 Liora put her
-            // own winter wheat in it seven times "to keep it from Edda".
-            if !c.inventory.is_empty() && room > 0 {
-                out.push(Choice {
-                    label: format!("deposit items into {the}{} stockpile, shared: any of your people may take them (you carry {}; what you keep stays in your pack; room for {room} more)", f.name, goods_text(content, c)),
-                    template: json!({"verb":"deposit","items":{}}),
-                    args: "items {item: n}",
-                });
-            }
-            if !f.stockpile.is_empty() && pack > 0 {
-                out.push(Choice {
-                    label: format!("take items from {the}{} stockpile (everyone sees it; your pack has room for weight {pack})", f.name),
-                    template: json!({"verb":"withdraw","items":{}}),
-                    args: "items {item: n}",
-                });
-            }
-        }
-    }
-    if caravan_here(world, content, &c.place) {
-        let pays = caravan_offers(world, content, c);
-        if !pays.is_empty() {
-            out.push(Choice {
-                label: format!("sell to the caravan for coin (each: {pays}{}; each one sold lowers its price; its purse holds {} coins)", match skill_level(c, "trading") { 0 => String::new(), l => format!(", {:.0}% more for your trading {l}", (haggle(c) - 1.0) * 100.0) }, world.caravan.purse),
-                template: json!({"verb":"sell","items":{}}),
-                args: "items {item: n}",
-            });
-        }
-        if !world.caravan.stock.is_empty() && content.room(&c.inventory) > 0 {
-            out.push(Choice {
-                label: format!("buy from the caravan (you have {} coins): {}", c.coins, caravan_wares(world, content, &world.caravan.stock, Some(c))),
-                template: json!({"verb":"buy","items":{}}),
-                args: "items {item: n}",
-            });
-        }
-        if let Some((atk, def)) = rob_sides(world, content, c).filter(|(a, d)| raid_winnable(*a, *d)) {
-            out.push(Choice {
-                label: format!("rob the caravan (once a visit; all here see it): your side {atk} vs its guards {def}, each +1-20; higher takes a quarter of its purse and its {ROB_WARES} costliest wares and it flees, lower costs you 15 health"),
-                template: json!({"verb":"rob"}),
-                args: "",
-            });
-        }
-    }
-    let stalls: Vec<String> = world.stalls.iter()
-        .filter(|(o, st)| **o != c.id && st.place == c.place && !st.goods.is_empty())
-        .map(|(o, st)| {
-            // Hesk's stall alone listed seven wares, and a market's ran past a thousand characters.
-            let (shown, rest): (Vec<_>, Vec<_>) = st.goods.keys().partition(|k| wanted(content, &aims, &top, k));
-            let mut w: Vec<String> = shown.iter().map(|k| format!("{} {}c ({} left)", content.item_name(k), st.prices[*k], st.goods[*k])).collect();
-            if !rest.is_empty() {
-                w.push(format!("{} other wares", rest.len()));
-            }
-            format!("{} [{o}]: {}", st.name, w.join(", "))
-        })
-        .collect();
-    if !stalls.is_empty() && c.coins > 0 && content.room(&c.inventory) > 0 {
-        out.push(Choice {
-            label: format!("buy from a stall here, its owner gets the coins (you have {}): {}", c.coins, stalls.join("; ")),
-            template: json!({"verb":"buy","from":"","items":{}}),
-            args: "from (owner id), items {item: n}",
-        });
-    }
-    // One stall each: one with goods elsewhere must be cleared there first.
-    let mine = world.stalls.get(&c.id).filter(|st| !st.goods.is_empty());
-    if mine.map_or(!c.inventory.is_empty(), |st| st.place == c.place) {
-        // Wild session 72: a pre-filled put rode along on every take or price call.
-        out.push(Choice {
-            label: "keep your one stall here: others buy at your prices while you are away".into(),
-            template: json!({"verb":"stall"}),
-            args: "put {item: n}, prices {item: coins}, take {item: n}, name",
-        });
-    }
-    if !place.ground.is_empty() && (content.room(&c.inventory) > 0 || place.ground.contains_key(COINS)) {
-        // Dead characters' belongings lay on the ground for good: nothing could lift them (balance study).
-        out.push(Choice {
-            label: format!("pick up what lies on the ground here (your pack has room for weight {}): {}", content.room(&c.inventory), bag_text_coins(content, &place.ground)),
-            template: json!({"verb":"pickup","items":{}}),
-            args: "items {item: n} (empty: all)",
-        });
-    }
-    if !posted_today(world, cid) {
-        out.push(Choice {
-            label: format!("post a notice on the {} board (one a day)", place.name),
-            template: json!({"verb":"post","text":""}),
-            args: "text",
-        });
-    }
-    // One option for every enemy here: ten Ashford folk made ten long options for Severine (lab).
-    let foes: Vec<String> = others
-        .iter()
-        .filter(|o| world.is_hostile(&o.faction, &c.faction))
-        .map(|o| format!("{} [{}] {}", o.name, o.id, crate::combat::percent(crate::combat::chance(&[crate::combat::person(c, content, 0, "steady", ""), crate::combat::person(o, content, 1, "steady", "")])).trim_start_matches("about ")))
-        .collect();
-    if !foes.is_empty() {
-        out.push(Choice {
-            label: format!("attack an enemy here; you alone would win against {} (blow by blow; anyone here may join either side; they may fight, run or yield)", foes.join(", ")),
-            template: json!({"verb":"attack","target":"","stance":"steady","mercy":"rob"}),
-            args: FOE_ARGS,
-        });
-    }
-    let band = crate::creatures::band(world, &c.faction, &c.place);
-    let people = |ids: &[String]| -> Vec<crate::combat::Fighter> { ids.iter().map(|b| crate::combat::person(&world.characters[b], content, 0, "steady", "")).collect() };
-    let company = match band.len() {
-        0 | 1 => "alone".to_string(),
-        n => format!("with {} of yours here", n - 1),
-    };
-    // One option per kind and owner: twenty skeletons made twenty options (session 46).
-    let here: Vec<&Creature> = world.creatures.iter().filter(|m| m.place == c.place && m.busy_until <= world.tick).collect();
-    for (i, m) in here.iter().enumerate() {
-        if here[..i].iter().any(|o| o.kind == m.kind && o.faction == m.faction) {
-            continue;
-        }
-        let n = here.iter().filter(|o| o.kind == m.kind && o.faction == m.faction).count();
-        let more = if n > 1 { format!(" ({n} here)") } else { String::new() };
-        if let Some(d) = content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
-            let (verb, what) = if d.aggressive { ("fight", "dangerous") } else { ("hunt", "game") };
-            out.push(Choice {
-                label: format!("{verb} the {} #{}{more} ({what}; {company}: win {}; it drops {})", d.name, m.id, crate::combat::percent(crate::combat::chance(&[people(&band), vec![crate::combat::creature(world, content, m, 1)]].concat())), content.bag_text(&crate::creatures::drops(content, m))),
-                template: json!({"verb":"attack","target":format!("creature:{}", m.id)}),
-                args: "",
-            });
-        }
-        if let Some(f) = m.faction.as_deref().filter(|f| world.is_hostile(f, &c.faction)) {
-            let holders = crate::creatures::holders(world, f, &c.place);
-            let foes: Vec<&Creature> = if holders.contains(&m.id) { here.iter().copied().filter(|x| holders.contains(&x.id)).collect() } else { vec![*m] };
-            let foes: Vec<crate::combat::Fighter> = foes.iter().map(|x| crate::combat::creature(world, content, x, 1)).collect();
-            let p = crate::combat::chance(&[people(&[c.id.clone()]), foes.clone()].concat());
-            let odds = if foes.len() > 1 { format!(" (they hold this place and fight together; you alone win {}, others here may join you)", crate::combat::percent(p)) } else { format!(" (you alone win {})", crate::combat::percent(p)) };
-            out.push(Choice {
-                label: format!("attack the enemy {} #{}{more}{odds}", m.kind, m.id),
-                template: json!({"verb":"attack","target":format!("creature:{}", m.id),"stance":"steady","mercy":"rob"}),
-                args: FIGHT_ARGS,
-            });
-        }
-    }
-    // Once a day: in the first lab run Wren emptied a treasury in five straight hours.
-    let stole_today = done_today(world, c, "steal") > 0;
-    // A people whose creed forbids it never rob each other or their own store (the Brotherhood of Thieves).
-    let locked = |f: &Faction| picks(c, content).is_none() && lock(&f.stockpile, content).is_some();
-    let from: Vec<String> = others.iter().filter(|o| !sworn(content, c, &o.faction)).map(|o| o.id.clone())
-        .chain(world.factions.iter().filter(|(fid, f)| f.home == c.place && !sworn(content, c, fid)).map(|(fid, f)| if locked(f) { format!("{fid} (padlocked: lockpicks only)") } else { fid.clone() }))
-        .collect();
-    if !stole_today && !from.is_empty() {
-        let picked = match picks(c, content).filter(|_| stockpile_here) {
-            Some((k, n)) => {
-                let (i, m) = haul(c, n);
-                format!("; with your {} up to {i} items or {m} coins from the stockpile, lost if caught", content.item_name(&k))
-            }
-            None => String::new(),
-        };
-        let picked = match cloak(c, content) {
-            Some((k, w)) => format!("{picked}; your {} cuts that {w}-fold", content.item_name(k)),
-            None => picked,
-        };
-        let picked = match skill_level(c, "stealth") {
-            0 => format!("{picked}; each try teaches stealth, which cuts it further"),
-            l => format!("{picked}; your stealth {l} cuts it {:.1}-fold", sly(c)),
-        };
-        let picked = match shows(world, &c.id) {
-            0 => picked,
-            n => format!("{picked}; a show here draws the eyes, cutting it {}-fold", n + 1),
-        };
-        // Thieves named the absent (18 times) and stockpiles elsewhere (11) in sessions 163-165.
-        out.push(Choice {
-            label: format!("steal up to {} items or {} coins here from {}, once a day (your stealing {} sets how much; unseen, just found gone; more awake, likelier caught{picked})", haul(c, 1).0, haul(c, 1).1, from.join(", "), skill_level(c, "stealing")),
-            template: json!({"verb":"steal","from":"","items":{}}),
-            args: "from (character or faction id), items {item: n, \"coins\": n}",
-        });
-    }
-    let eaters = others.iter().any(|o| world.has_needs(o));
-    if eaters && c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.harm > 0)) {
-        out.push(Choice {
-            label: "slip poison into the food of someone here (if unseen, they only fall sick; each onlooker awake may catch you)".into(),
-            template: json!({"verb":"poison","target":""}),
-            args: "target (character id)",
-        });
-    }
-    if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.sleep > 0)).filter(|_| eaters) {
-        let d = &content.items[k];
-        out.push(Choice {
-            label: format!("drug someone here with {} (they sleep {}h, seeing nothing; then steal from them or their stockpile with fewer eyes awake)", d.name, d.sleep),
-            template: json!({"verb":"poison","target":"","item":k}),
-            args: "target (character id), item",
-        });
-    }
-    if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.fever)).filter(|_| eaters) {
-        out.push(Choice {
-            label: format!("sicken someone here with {} (fever for {}h, -{} health an hour until someone tends it; spreads to those sleeping beside them; a fever ward keeps it off)", content.item_name(k), content.fever.hours, content.fever.harm),
-            template: json!({"verb":"poison","target":"","item":k}),
-            args: "target (character id), item",
-        });
-    }
-    // Severine raided Ashford seven times at ~25 against ~120 though the odds
-    // were on the option (lab, Day 241): a raid no roll can win is not offered.
-    if let Some((_, atk, def, _, _)) = raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| raid_winnable(*a, *d)) {
-        // Mordekai raided Ashford seven times at ~25 against ~210 and died of it
-        // (w1, tick 3308): the odds and the wound must be on the option.
-        let over = ladder(c, content).into_iter().chain(firepot(c, content)).map(|l| format!(" (your {} takes you past their walls and is used up)", content.item_name(&l))).collect::<String>();
-        out.push(Choice {
-            label: format!("raid this settlement's stockpile: your side {atk} vs their defense {def}{over}, each +1-20; higher wins goods, lower costs you 15 health"),
-            template: json!({"verb":"raid","want":{}}),
-            args: "want {item: n} (optional)",
-        });
-    }
-    if can_command(world, c) {
-        // Severine re-sent the same hold eight times, Raivo six (sessions 163-165): say what they do now.
-        let mut now: BTreeMap<String, u32> = BTreeMap::new();
-        for m in world.creatures.iter().filter(|m| commands(world, c, m)) {
-            *now.entry(format!("{} {}", m.kind, order_text(world, content, &m.order))).or_default() += 1;
-        }
-        let now: Vec<String> = now.iter().map(|(k, n)| format!("{n} {k}")).collect();
-        out.push(Choice {
-            // Mordekai re-sent standing orders "so as not to waste the hour" (10-15 failures a session).
-            label: format!("command your faction's minions (now: {}; they keep an order until you change it, so never repeat one): order gather (place+item), guard (home, or a place outside any settlement: they hold it and fall on enemies who come), raid (place = enemy home) or idle", now.join("; ")),
-            template: json!({"verb":"command","order":"","place":"","item":"","count":0}),
-            args: if world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| &m.kind).collect::<BTreeSet<_>>().len() > 1 { "order, place, item, count (0 = all), kind (which of them; empty = any)" } else { "order, place, item, count (0 = all)" },
-        });
-    }
+    work_choices(world, content, c, &mut out);
+    build_choices(world, content, c, &mut out);
+    trade_choices(world, content, c, &mut out);
+    fight_choices(world, content, c, &mut out);
+    crime_choices(world, content, c, &mut out);
+    command_choices(world, content, c, &mut out);
     order_choices(world, content, c, &mut out);
-    let hours = world.distances(&c.place);
-    let mut dests: Vec<(u64, String)> = world
-        .places
-        .keys()
-        .filter(|p| **p != c.place)
-        .filter_map(|p| hours.get(p).map(|&h| (journey(c, content, h), p.clone())))
-        .collect();
-    dests.sort();
-    if !dests.is_empty() {
-        // The Saltmere wreck lay unclaimed a whole session once its news was a day old (session 126).
-        let lying = |p: &str| match &world.places[p].ground {
-            g if g.is_empty() => String::new(),
-            g => format!(" (lying there for whoever comes: {})", bag_text_coins(content, g)),
-        };
-        // Raivo, the one who hunts the dead, walked Old Barrow and the Kings' Barrow
-        // empty while a ghoul, drowned, trolls and an ashen sat unfought (session 159).
-        let mine = strength(c, content);
-        let beasts = |p: &str| {
-            let mut b: BTreeMap<String, u32> = BTreeMap::new();
-            for m in world.creatures.iter().filter(|m| m.place == p && m.faction.is_none()) {
-                if let Some(d) = content.wild.get(&m.kind).filter(|d| d.aggressive && crate::creatures::odds(mine, d.strength) != "risky") {
-                    *b.entry(d.name.clone()).or_default() += 1;
-                }
-            }
-            b
-        };
-        let kin: BTreeSet<&String> = content.wild.values().filter(|d| d.species == c.species).map(|d| &d.name).collect();
-        let fight = |p: &str| {
-            let (theirs, foes): (Vec<_>, Vec<_>) = beasts(p).into_iter().map(|(k, n)| (kin.contains(&&k), format!("{n} {k}"))).partition(|x| x.0);
-            let list = |v: Vec<(bool, String)>| v.into_iter().map(|x| x.1).collect::<Vec<_>>().join(", ");
-            match (foes.is_empty(), theirs.is_empty()) {
-                (true, true) => String::new(),
-                (false, true) => format!(" ({} to fight)", list(foes)),
-                (true, false) => format!(" ({}: your kind, they leave you be)", list(theirs)),
-                (false, false) => format!(" ({} to fight; {}: your kind)", list(foes), list(theirs)),
-            }
-        };
-        let hunts: Vec<&String> = dests.iter().map(|(_, p)| p).filter(|p| !beasts(p).is_empty()).take(3).collect();
-        // Hester at Ashford saw all 27 places to 12h away every hour. The nearest,
-        // those her plan or goals name, with goods lying there or the nearest beasts to fight are listed.
-        let (near, far): (Vec<_>, Vec<_>) = dests.iter().enumerate().partition(|(i, (_, p))| {
-            *i < 8 || !world.places[p].ground.is_empty() || hunts.contains(&p) || aims.contains(p.as_str()) || aims.contains(&world.place_name(p).to_lowercase())
-        });
-        let list: Vec<String> = near.iter().map(|(_, (h, p))| format!("{} {h}h{}{}", world.place_name(p), lying(p), fight(p))).collect();
-        let far = if far.is_empty() { String::new() } else { format!(", or {} places farther (name any)", far.len()) };
-        out.push(Choice {
-            label: format!("travel to {}{far}", list.join(", ")),
-            template: json!({"verb":"move","to":""}),
-            args: "to",
-        });
-    }
-    // Raivo tried to explore Old Barrow three times with no food for the road (lab).
-    let supplied = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|i| i.kind == "food")).map(|(_, n)| *n).sum::<u32>() >= SUPPLIES;
-    if supplied && world.roads_from(&c.place).iter().any(|p| world.places[p].hidden) {
-        out.push(Choice {
-            label: format!("explore the wild country beyond {} (4h; takes {SUPPLIES} food from your pack for the road; overgrown tracks lead somewhere unknown; exploring skill {})", place.name, skill_level(c, "exploring")),
-            template: json!({"verb":"explore"}),
-            args: "",
-        });
-    } else if supplied && finds_left(world, content, &c.place) > 0 {
-        out.push(Choice {
-            label: format!(
-                "explore the country around {} (4h; takes {SUPPLIES} food for the road; {} finds still hidden here: {}a shorter road, a vein or a lost cache; your exploring skill {} finds rarer things the higher it is)",
-                place.name,
-                finds_left(world, content, &c.place),
-                untold_relic(world, content, &c.place).map_or(String::new(), |r| {
-                    let skill = if r.min_skill > skill_level(c, "exploring") { format!(", found only by an explorer of level {}", r.min_skill) } else { String::new() };
-                    format!("tales say {}{}{skill}; ", r.tale, content.item_use(&r.item))
-                }),
-                skill_level(c, "exploring")
-            ),
-            template: json!({"verb":"explore"}),
-            args: "",
-        });
-    }
+    travel_choices(world, content, c, &mut out);
+    let others = present(world, cid);
     let sick: Vec<&Character> = std::iter::once(c).chain(others.iter().copied()).filter(|o| o.fever.is_some()).collect();
     if let (Some(cure), false) = (remedy(c, content), sick.is_empty()) {
         let names: Vec<String> = sick.iter().map(|o| if o.id == c.id { "yourself".to_string() } else { o.name.clone() }).collect();
@@ -1445,51 +968,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     // Inventing repeats itself when the wanted action does not exist (seen
     // with drainage work): once a day is enough for the makers to hear it.
     let invented_today = done_today(world, c, "try to invent") > 0;
-    // A blade from the shadows: unseen, the first blow lands before the one attacked can act.
-    // Only enemies and those one bears a grudge against (trust -2 or less), and only with a weapon in hand.
-    // A practised hand (stealth 10) with a small blade: the stab is a thief's art, not everyone's.
-    let armed = skill_level(c, "stealth") >= BACKSTAB_STEALTH && blade(c, content).is_some();
-    let grudge = |o: &Character| world.is_hostile(&o.faction, &c.faction) || c.mind.relations.get(&o.id).is_some_and(|r| r.trust <= -2);
-    let marks: Vec<String> = others.iter().filter(|o| !sworn(content, c, &o.faction) && grudge(o)).map(|o| o.id.clone()).collect();
-    if armed && !marks.is_empty() {
-        let stealth = skill_level(c, "stealth");
-        // Liora drew on Brann twice in a full Ashford and was seen both times (lab): say who would see.
-        let eyes = others.iter().filter(|o| !o.asleep && !sworn(content, c, &o.faction)).count();
-        out.push(Choice {
-            label: format!("strike unseen at someone here: {} (if no one awake sees you coming, your first blow lands before they can act, +{}d6; on a sleeper it cannot miss; {eyes} awake here could see you, so a quiet place or the night is surer; your stealth {stealth}; seen, it is an open fight)", marks.join(", "), 1 + stealth / 3),
-            template: json!({"verb":"backstab","target":"","mercy":"rob"}),
-            args: "target, mercy (spare|rob|kill)",
-        });
-    }
-    let poisons: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.fever)).map(|(k, _)| k).collect();
-    if c.coated.is_none() && !poisons.is_empty() && gear(c, content).iter().any(|(k, _)| content.items[*k].kind == "weapon") {
-        out.push(Choice {
-            label: format!("coat your weapon with poison: {} (1h; the next {} blows that land carry it, 1d6 more each; your poisoning {})", poisons.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", "), 3 + skill_level(c, "poisoning") / 5, skill_level(c, "poisoning")),
-            template: json!({"verb":"coat","item":""}),
-            args: "item",
-        });
-    }
-    // An enemy's building away from its home, with none of its people or guards here, can be burnt down:
-    // Vel spread 80 buildings over 14 places at no risk (w1).
-    let burnable = razable(world, c);
-    if !burnable.is_empty() {
-        let list: std::collections::BTreeSet<String> = burnable.iter().map(|b| format!("{} ({})", content.building_name(&b.kind), world.factions.get(b.faction.as_deref().unwrap_or("")).map_or("", |f| f.name.as_str()))).collect();
-        let list: Vec<String> = list.into_iter().collect();
-        out.push(Choice {
-            label: format!("burn down an enemy building here, none of its people or guards standing by: {} (4h; you carry off what you can of it; its owners will hear)", list.join(", ")),
-            template: json!({"verb":"raze","building":""}),
-            args: "building (its kind)",
-        });
-    }
-    // A theft nobody saw left nothing to find: an investigator works out who did it.
-    let open = world.clues.iter().filter(|k| k.place == c.place && k.thief != c.id && !k.solved_by.contains(&c.id) && world.tick < k.tick + CLUE_DAYS * 24).count();
-    if open > 0 {
-        out.push(Choice {
-            label: format!("investigate the {open} unseen theft{} done here this week (2h; your investigation {}; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep)", if open > 1 { "s" } else { "" }, skill_level(c, "investigation")),
-            template: json!({"verb":"investigate"}),
-            args: "",
-        });
-    }
+    covert_choices(world, content, c, &mut out);
     // Viihdyttäjä Aki, an entertainer, rested 36 hours of 147 with nothing to perform (sessions 170-172).
     let performed = done_today(world, c, "perform for");
     if performed < 2 && others.iter().any(|o| !o.asleep) {
@@ -1824,52 +1303,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             world.characters.get_mut(cid).unwrap().activity.as_mut().unwrap().spent = need;
         }
         Action::Build { building } => {
-            let b = content.buildings.get(&building).ok_or(format!("no building type '{building}'"))?.clone();
-            if in_enemy_home(world, &c) {
-                return Err("you cannot build in an enemy settlement".into());
-            }
-            // Two people deciding in the same hour would otherwise lay two foundations.
-            if let Some(site) = world.places[&here].sites.iter().find(|s| s.kind == building && s.upgrade.is_none() && s.faction.as_deref() == Some(&c.faction)).map(|s| s.id) {
-                let hours = (b.work as u64).min(4);
-                log.push(tick, "work", Some(&here), &[cid], format!("{me} joins the work on the {} already begun here.", b.name));
-                start(world, cid, Action::Work { site, hours: hours as u32 }, format!("building a {}", b.name), hours, why, Bag::new());
-                return Ok(());
-            }
-            if let Some(why) = build_blocker(world, content, &c, &here, &building) {
-                return Err(why);
-            }
-            // One construction waiting on materials at a time, or free foundations would fill every plot.
-            if let Some(w) = world.places[&here].sites.iter().find(|s| !s.needed.is_empty() && s.faction.as_deref() == Some(&c.faction)).filter(|_| !bag_has(&usable_bag(world, &c), &b.cost)) {
-                return Err(format!("your people's {} #{} here still wants {}; work on it or bring materials before laying another foundation without them", content.building_name(&w.kind), w.id, content.bag_text(&w.needed)));
-            }
-            lay_site(world, content, cid, why, log, &building, None, &b.cost, b.work);
+            build(world, content, cid, building, why, log)?;
         }
         Action::Upgrade { building } => {
-            if in_enemy_home(world, &c) {
-                return Err("you cannot build in an enemy settlement".into());
-            }
-            let b = world.places[&here].buildings.iter().find(|b| b.id == building).cloned().ok_or(format!("there is no building #{building} here"))?;
-            let def = content.buildings[&b.kind].clone();
-            if b.faction.as_deref() != Some(&c.faction) {
-                return Err(format!("the {} #{building} is not your faction's", def.name));
-            }
-            if !def.levels() {
-                return Err(format!("a {} does the same at every level", def.name));
-            }
-            if let Some(site) = world.places[&here].sites.iter().find(|s| s.upgrade == Some(building)).map(|s| s.id) {
-                let hours = (def.work as u64).min(4);
-                log.push(tick, "work", Some(&here), &[cid], format!("{me} joins the work on upgrading the {}.", def.name));
-                start(world, cid, Action::Work { site, hours: hours as u32 }, format!("upgrading the {}", def.name), hours, why, Bag::new());
-                return Ok(());
-            }
-            if b.level >= MAX_LEVEL {
-                return Err(format!("the {} is already at the highest level ({MAX_LEVEL})", def.name));
-            }
-            let lvl = skill_level(&c, "building");
-            if lvl < def.min_skill {
-                return Err(format!("upgrading a {} needs building level {} (yours {lvl})", def.name, def.min_skill));
-            }
-            lay_site(world, content, cid, why, log, &b.kind, Some(&b), &World::upgrade_cost(&def, b.level), def.work * b.level);
+            upgrade(world, content, cid, building, why, log)?;
         }
         Action::Work { site, hours } => {
             let hours = hours.clamp(1, 6);
@@ -2074,87 +1511,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             log.push(tick, "market", Some(&here), &[cid, &from], format!("{me} buys {} at {name} for {cost} coins.", content.bag_text(&items)));
             start(world, cid, action, "buying at a stall".into(), 1, why, Bag::new());
         }
-        Action::Stall { put, prices, mut take, name } => {
-            // Keepers ask for their till as take {"coins": n} (12 failures in session
-            // 105): any such ask empties the till here into the purse.
-            let wants_till = take.remove(COINS).is_some();
-            let mut st = world.stalls.get(cid).cloned().unwrap_or_default();
-            if wants_till && st.place != here {
-                return Err("you keep no stall here to take coins from".into());
-            }
-            let till = if wants_till || st.place != here { std::mem::take(&mut st.till) } else { 0 };
-            if wants_till && put.is_empty() && prices.is_empty() && take.is_empty() && name.trim().is_empty() {
-                let owner = world.characters.get_mut(cid).unwrap();
-                owner.coins += till;
-                let text = format!("{me} takes up {till} coins from the till of {} (purse now {}).", st.name, owner.coins);
-                world.stalls.insert(cid.to_string(), st);
-                log.push(tick, "stall", Some(&here), &[cid], text);
-                start(world, cid, action, "minding the stall".into(), 1, why, Bag::new());
-                return Ok(());
-            }
-            for b in [&put, &prices, &take].into_iter().filter(|b| !b.is_empty()) {
-                bag_parse_check(content, b)?;
-                if b.contains_key(COINS) {
-                    return Err(format!("a stall sells goods, not coins; what buyers pay goes into your purse whenever you stand at your stall (you carry {} coins)", c.coins));
-                }
-            }
-            if put.is_empty() && prices.is_empty() && take.is_empty() && name.trim().is_empty() {
-                return Err("say what to put out (put), at what price (prices), or what to take back (take)".into());
-            }
-            if st.place != here && !st.goods.is_empty() {
-                return Err(format!("your stall stands at {} with {} on it; take them back there first (one stall each)", world.place_name(&st.place), content.bag_text(&st.goods)));
-            }
-            // An empty stall elsewhere moves here; its owner pockets its till.
-            st.place = here.clone();
-            // Keepers restate their whole stall ("put 39 ale" with 41 already out and
-            // none in the pack): put what they carry, take what it holds, and let
-            // prices and name change; fail only for goods neither carried nor on it.
-            let clamp = |b: &Bag, have: &Bag| -> Bag {
-                b.iter().map(|(k, n)| (k.clone(), (*n).min(have.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect()
-            };
-            let (put_asked, put) = (put.clone(), clamp(&put, &c.inventory));
-            let (take_asked, take) = (take.clone(), clamp(&take, &st.goods));
-            if !take_asked.is_empty() && take.is_empty() {
-                return Err(format!("your stall holds only {}", stall_wares(content, &st)));
-            }
-            // A stall holds weight 300 like a cart, not everything: Mira's held 14,820 planks,
-            // a store beyond any pack or stockpile, and the valley's gluts sat on stalls (w1, session 161).
-            let room = STALL_HOLDS.saturating_sub(content.weight(&st.goods).saturating_sub(content.weight(&take)));
-            let (carried, put) = (put.clone(), content.cut(room, &put));
-            if !carried.is_empty() && put.is_empty() && take.is_empty() && prices.is_empty() {
-                return Err(format!("your stall is full (it holds weight {STALL_HOLDS}); sell goods or take them back first"));
-            }
-            if !put_asked.is_empty() && put.is_empty() && !put_asked.keys().any(|k| st.goods.contains_key(k)) {
-                return Err(format!("you do not carry {}", content.bag_text(&put_asked)));
-            }
-            st.prices.extend(prices);
-            if let Some(k) = put.keys().find(|k| !st.prices.contains_key(*k)) {
-                return Err(format!("name a price for {}: prices {{\"{k}\": coins each}}", content.item_name(k)));
-            }
-            for (k, n) in &take {
-                bag_take(&mut st.goods, k, *n);
-            }
-            for (k, n) in &put {
-                bag_add(&mut st.goods, k, *n);
-            }
-            st.prices.retain(|k, _| st.goods.contains_key(k));
-            if !name.trim().is_empty() {
-                st.name = name.trim().chars().take(40).collect();
-            }
-            if st.name.is_empty() {
-                st.name = format!("{me}'s stall");
-            }
-            let owner = world.characters.get_mut(cid).unwrap();
-            char_take(owner, &put);
-            char_give(owner, &take);
-            owner.coins += till;
-            let text = if st.goods.is_empty() {
-                format!("{me} clears {} at {}.", st.name, world.place_name(&here))
-            } else {
-                format!("{me} keeps {} at {}: {}.", st.name, world.place_name(&here), stall_wares(content, &st))
-            };
-            world.stalls.insert(cid.to_string(), st);
-            log.push(tick, "stall", Some(&here), &[cid], text);
+        Action::Stall { put, prices, take, name } => {
+            stall(world, content, cid, put, prices, take, name, log)?;
             start(world, cid, action, "minding the stall".into(), 1, why, Bag::new());
         }
         Action::Buy { items, .. } => {
@@ -2180,38 +1538,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "trading with the caravan".into(), 1, why, Bag::new());
         }
         Action::Withdraw { items } => {
-            bag_parse_check(content, &items)?;
-            let f = world.factions.get_mut(&c.faction).ok_or("you have no faction")?;
-            if f.home != here {
-                return Err("the stockpile is at your home settlement".into());
-            }
-            let coins = items.get(COINS).copied().unwrap_or(0);
-            if coins > 0 && f.governance != "despot" {
-                return Err(format!("the treasury is spent only by council vote: propose a payment (motion pay, to, coins); the council meets at {}", next_council(world)));
-            }
-            if f.treasury < coins {
-                return Err(format!("the treasury holds only {} coins", f.treasury));
-            }
-            // What the stockpile holds of what was asked is taken: Jory's twelve bandages stayed
-            // in a store of 205 because it had no salve, and half of all withdrawals failed (session 158).
-            let held = |k: &String| f.stockpile.get(k).copied().unwrap_or(0);
-            let goods: Bag = items.iter().filter(|(k, _)| *k != COINS && held(k) > 0).map(|(k, v)| (k.clone(), (*v).min(held(k)))).collect();
-            let none: Vec<String> = items.iter().filter(|(k, v)| *k != COINS && held(k) < **v).map(|(k, _)| content.item_name(k)).collect();
-            if goods.is_empty() && coins == 0 {
-                return Err(format!("the stockpile holds no {}: it must be gathered, made or bought first", none.join(", no ")));
-            }
-            let goods = content.fit(&c.inventory, &goods)?;
-            let mut items = goods.clone();
-            if coins > 0 {
-                items.insert(COINS.into(), coins);
-            }
-            f.treasury -= coins;
-            for (k, v) in &goods {
-                bag_take(&mut f.stockpile, k, *v);
-            }
-            char_give(world.characters.get_mut(cid).unwrap(), &items);
-            let short = if none.is_empty() { String::new() } else { format!(" (it had no more {})", none.join(", ")) };
-            log.push(tick, "withdraw", Some(&here), &[cid], format!("{me} takes {} from the stockpile{short}.", bag_text_coins(content, &items)));
+            withdraw(world, content, cid, items, log)?;
             start(world, cid, action, "taking goods".into(), 1, why, Bag::new());
         }
         Action::Order { item, count, pay, maker } => {
@@ -2356,92 +1683,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "lingering".into(), 1, why, Bag::new());
         }
         Action::Command { order, place, item, count, kind } => {
-            if !can_command(world, &c) {
-                return Err("you cannot command any minions".into());
-            }
-            if world.places.contains_key(&place) && matches!(order.as_str(), "gather" | "raid") && world.route(&here, &place).is_none() {
-                return Err(format!("no known road leads to {}", world.place_name(&place)));
-            }
-            let new = match order.as_str() {
-                "gather" => {
-                    let p = world.places.get(&place).ok_or(format!("'{place}' is not a place"))?;
-                    if !p.resources.iter().any(|r| r.def.item == item) {
-                        return Err(format!("there is no {item} at {}", p.name));
-                    }
-                    if p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock).sum::<f32>() < 1.0 {
-                        return Err(format!("{} has no {item} left to gather; an enemy stockpile may hold some", p.name));
-                    }
-                    Order::Gather { place: place.clone(), item: item.clone() }
-                }
-                // The option says "guard (home, ...)", and Nella sent the place "home" (session 160).
-                "guard" if place.is_empty() || place == "home" || world.factions.get(&c.faction).is_some_and(|f| f.home == place) => Order::Guard,
-                "guard" => {
-                    if !world.places.contains_key(&place) {
-                        return Err(format!("'{place}' is not a place"));
-                    }
-                    if world.factions.values().any(|f| f.home == place) {
-                        return Err(format!("{} is a settlement: raid it, or hold a place outside it", world.place_name(&place)));
-                    }
-                    Order::Hold { place: place.clone() }
-                }
-                "idle" => Order::Idle,
-                "raid" => {
-                    let target = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone());
-                    match target {
-                        Some(t) if world.is_hostile(&t, &c.faction) => Order::Raid { place: place.clone() },
-                        _ => return Err(format!("'{place}' is not an enemy settlement")),
-                    }
-                }
-                _ => return Err("order must be gather, guard, raid or idle".into()),
-            };
-            // Skeletons that wandered to Tidewood would be no one's: the dead stay near their house.
-            // Home and the faction's shrines anchor them: an outpost is how a house of the dead grows.
-            if let (Some(to), Some(home)) = (order_place(&new), world.factions.get(&c.faction).map(|f| f.home.clone())) {
-                let anchors: Vec<String> = std::iter::once(home.clone())
-                    .chain(world.places.iter().filter(|(_, p)| p.buildings.iter().any(|b| b.faction.as_deref() == Some(&c.faction) && content.buildings.get(&b.kind).is_some_and(|d| d.anchor))).map(|(pid, _)| pid.clone()))
-                    .collect();
-                let far = anchors.iter().map(|a| world.route(a, to).map_or(0, |(h, _)| h)).min().unwrap_or(0);
-                let leashed = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction)).filter_map(|m| world.creature_kinds.get(&m.kind)).filter(|k| k.leash > 0).map(|k| k.leash).min();
-                if let Some(leash) = leashed.filter(|l| far > *l) {
-                    let from: Vec<String> = anchors.iter().map(|a| world.place_name(a)).collect();
-                    let reach: Vec<&str> = content.buildings.values().filter(|d| d.anchor).map(|d| d.name.as_str()).collect();
-                    let nearer = if reach.is_empty() { String::new() } else { format!(" (a {} of yours nearer would reach it)", reach.join(" or ")) };
-                    return Err(format!("your minions go at most {leash}h from {}; {} is {far}h away{nearer}", from.join(" or "), world.place_name(to)));
-                }
-            }
-            // Idle minions take new orders first, so "1 to gather bones, 1 to gather
-            // stone" assigns two different skeletons (bug seen in session 1).
-            let mut ids: Vec<(bool, u64)> = world
-                .creatures
-                .iter()
-                // Minions already on this order are not taken again: "1 to hold Old Barrow"
-                // took the quarry's guard, and Severine moved one skeleton back and forth 22 times (lab).
-                .filter(|m| commands(world, &c, m) && m.order != new && (kind.is_empty() || m.kind == kind))
-                .map(|m| (m.order != Order::Idle, m.id))
-                .collect();
-            if ids.is_empty() && !kind.is_empty() && !world.creatures.iter().any(|m| commands(world, &c, m) && m.kind == kind) {
-                return Err(format!("you command no {kind}"));
-            }
-            if ids.is_empty() {
-                return Err(format!("every minion you command already has that order: {}", order_text(world, content, &new)));
-            }
-            ids.sort();
-            let take = if count == 0 { ids.len() } else { count as usize };
-            let chosen: Vec<u64> = ids.into_iter().take(take).map(|(_, id)| id).collect();
-            // Severine sent nine skeletons (36) at the Crossroads and all fell in one hour (lab).
-            if let Order::Raid { place } = &new {
-                let fid = world.factions.iter().find(|(_, f)| &f.home == place).map(|(k, _)| k.clone()).unwrap_or_default();
-                let atk: i32 = world.creatures.iter().filter(|m| chosen.contains(&m.id) || m.order == new).map(|m| world.minion_strength(m)).sum();
-                let def = settlement_defense(world, content, &fid, place);
-                if !raid_winnable(atk, def) {
-                    return Err(format!("{} minions (strength {atk}) cannot beat {}'s defense {def} even at their best; hold a place outside it instead", chosen.len(), world.place_name(place)));
-                }
-            }
-            for m in world.creatures.iter_mut().filter(|m| chosen.contains(&m.id)) {
-                m.order = new.clone();
-            }
-            let n = chosen.len();
-            log.push(tick, "command", Some(&here), &[cid], format!("{me} orders {n} minions: {}.", order_text(world, content, &new)));
+            command(world, content, cid, order, place, item, count, kind, log)?;
             start(world, cid, action, "giving orders".into(), 1, why, Bag::new());
         }
         Action::Tend { who } => {
@@ -2496,56 +1738,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, Action::Rest { hours }, "resting".into(), hours as u64, why, Bag::new());
         }
         Action::Propose { motion, building, to, coins, faction, why: reason } => {
-            let f = world.factions.get(&c.faction).ok_or("you have no faction")?;
-            if f.governance == "despot" {
-                return Err("your leader decides alone; there is no council to propose to".into());
-            }
-            if f.home != here {
-                return Err(format!("motions are made at {}, where the council meets", world.place_name(&f.home)));
-            }
-            if let Some(p) = f.proposals.iter().find(|p| p.by == cid) {
-                return Err(format!("your motion #{} is still waiting for the council", p.id));
-            }
-            // Session 135: Cerys put a 400-wheat reserve to a vote as "pay" seven times and
-            // Brann a leader choice as "peace" with his own faction; no motion does either.
-            let no_vote = "the council votes only on tearing down, paying out coins, war and peace; it cannot set goods aside or choose a leader, so no vote is needed: do it yourself or agree it in talk, then get back to work";
-            let motion = match motion.as_str() {
-                "pay" if coins == 0 && !world.characters.contains_key(&to) => return Err(no_vote.into()),
-                "war" | "peace" if faction.is_empty() || faction == c.faction => return Err(no_vote.into()),
-                "demolish" => {
-                    world.places[&here].buildings.iter().find(|b| b.id == building && b.faction.as_deref() == Some(&c.faction)).ok_or(format!("your faction has no building #{building} here"))?;
-                    Motion::Demolish { building }
-                }
-                "pay" => {
-                    if coins == 0 || coins > f.treasury {
-                        return Err(format!("the treasury holds {} coins; name 1-{} coins", f.treasury, f.treasury));
-                    }
-                    if !world.characters.get(&to).is_some_and(|o| o.alive) {
-                        return Err(not_here(world, &to));
-                    }
-                    Motion::Pay { to, coins }
-                }
-                "war" | "peace" => {
-                    if !world.factions.contains_key(&faction) || faction == c.faction {
-                        return Err(format!("'{faction}' is not another faction"));
-                    }
-                    let at_war = f.hostile.contains(&faction);
-                    match (motion.as_str(), at_war) {
-                        ("war", false) => Motion::War { faction },
-                        ("peace", true) => Motion::Peace { faction },
-                        ("war", true) => return Err(format!("you are already at war with {}", world.factions[&faction].name)),
-                        _ => return Err(format!("you are not at war with {}", world.factions[&faction].name)),
-                    }
-                }
-                _ => return Err("motion must be demolish, pay, war or peace; building needs nobody's leave".into()),
-            };
-            let council = f.name.clone();
-            let id = world.new_id();
-            let reason: String = reason.trim().chars().take(200).collect();
-            let text = format!("{me} puts a motion #{id} to the {council} council: {} - \"{reason}\". The council votes at {}.", motion_text(world, content, &motion), next_council(world));
-            let fid = c.faction.clone();
-            world.factions.get_mut(&fid).unwrap().proposals.push(Proposal { id, by: cid.into(), motion, why: reason, tick });
-            log.push_data(tick, "council", Some(&here), &[cid], text, json!({"news_for": fid}));
+            propose(world, content, cid, motion, building, to, coins, faction, reason, log)?;
             start(world, cid, action, "putting a motion to the council".into(), 1, why, Bag::new());
         }
         Action::Pickup { items } => {
@@ -2569,41 +1762,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "picking things up".into(), 1, why, Bag::new());
         }
         Action::Explore => {
-            let unknown: Vec<String> = world.roads_from(&here).into_iter().filter(|p| world.places[p].hidden).collect();
-            let left = finds_left(world, content, &here);
-            if unknown.is_empty() && left == 0 {
-                return Err(format!("the country around {} is charted; nothing more is hidden here", world.place_name(&here)));
-            }
-            // Supplies for the road: whatever food the explorer carries most of.
-            let mut food: Vec<(String, u32)> = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|i| i.kind == "food")).map(|(k, v)| (k.clone(), *v)).collect();
-            food.sort_by(|a, b| b.1.cmp(&a.1));
-            if food.iter().map(|(_, v)| v).sum::<u32>() < SUPPLIES {
-                return Err(format!("exploring takes {SUPPLIES} food for the road (bread, cooked fish...); carry some first"));
-            }
-            let mut need = SUPPLIES;
-            let me_c = world.characters.get_mut(cid).unwrap();
-            for (k, v) in food {
-                let n = v.min(need);
-                bag_take(&mut me_c.inventory, &k, n);
-                need -= n;
-                if need == 0 {
-                    break;
-                }
-            }
-            practice(world.tick, world.characters.get_mut(cid).unwrap(), "exploring", 4.0);
-            let chance = 0.25 + 0.1 * skill_level(&c, "exploring") as f64;
-            if unknown.is_empty() && rand::thread_rng().gen_bool(chance.min(0.8)) {
-                world.places.get_mut(&here).unwrap().finds = Some(left - 1);
-                let text = find(world, content, &here, cid, &me, skill_level(&c, "exploring"));
-                log.push(tick, "discovered", Some(&here), &[cid], text);
-            } else if !unknown.is_empty() && rand::thread_rng().gen_bool(chance.min(0.8)) {
-                let found = &unknown[0];
-                world.places.get_mut(found).unwrap().hidden = false;
-                let p = &world.places[found];
-                log.push(tick, "discovered", Some(&here), &[cid], format!("{me} finds a way from {} to a place no one knew: {}. {}", world.place_name(&here), p.name, p.description));
-            } else {
-                log.push(tick, "explore", Some(&here), &[cid], format!("{me} searches the wild country beyond {} and finds only old tracks.", world.place_name(&here)));
-            }
+            explore(world, content, cid, log)?;
             start(world, cid, action, "exploring".into(), 4, why, Bag::new());
         }
         Action::Raze { building } => {
@@ -2703,6 +1862,395 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             log.push(tick, "invent", Some(&here), &[cid], format!("{me} tinkers with an idea: \"{text}\""));
             start(world, cid, action, "thinking up something new".into(), 2, why, Bag::new());
         }
+    }
+    Ok(())
+}
+
+/// Lay the foundations of a building here, or join the work on one begun.
+fn build(world: &mut World, content: &Content, cid: &str, building: String, why: &str, log: &mut Log) -> Result<(), String> {
+    let tick = world.tick;
+    let c = world.characters[cid].clone();
+    let here = c.place.clone();
+    let me = c.name.clone();
+    let b = content.buildings.get(&building).ok_or(format!("no building type '{building}'"))?.clone();
+    if in_enemy_home(world, &c) {
+        return Err("you cannot build in an enemy settlement".into());
+    }
+    // Two people deciding in the same hour would otherwise lay two foundations.
+    if let Some(site) = world.places[&here].sites.iter().find(|s| s.kind == building && s.upgrade.is_none() && s.faction.as_deref() == Some(&c.faction)).map(|s| s.id) {
+        let hours = (b.work as u64).min(4);
+        log.push(tick, "work", Some(&here), &[cid], format!("{me} joins the work on the {} already begun here.", b.name));
+        start(world, cid, Action::Work { site, hours: hours as u32 }, format!("building a {}", b.name), hours, why, Bag::new());
+        return Ok(());
+    }
+    if let Some(why) = build_blocker(world, content, &c, &here, &building) {
+        return Err(why);
+    }
+    // One construction waiting on materials at a time, or free foundations would fill every plot.
+    if let Some(w) = world.places[&here].sites.iter().find(|s| !s.needed.is_empty() && s.faction.as_deref() == Some(&c.faction)).filter(|_| !bag_has(&usable_bag(world, &c), &b.cost)) {
+        return Err(format!("your people's {} #{} here still wants {}; work on it or bring materials before laying another foundation without them", content.building_name(&w.kind), w.id, content.bag_text(&w.needed)));
+    }
+    lay_site(world, content, cid, why, log, &building, None, &b.cost, b.work);
+    Ok(())
+}
+
+/// Begin raising one of one's buildings here a level, or join the work on it.
+fn upgrade(world: &mut World, content: &Content, cid: &str, building: u64, why: &str, log: &mut Log) -> Result<(), String> {
+    let tick = world.tick;
+    let c = world.characters[cid].clone();
+    let here = c.place.clone();
+    let me = c.name.clone();
+    if in_enemy_home(world, &c) {
+        return Err("you cannot build in an enemy settlement".into());
+    }
+    let b = world.places[&here].buildings.iter().find(|b| b.id == building).cloned().ok_or(format!("there is no building #{building} here"))?;
+    let def = content.buildings[&b.kind].clone();
+    if b.faction.as_deref() != Some(&c.faction) {
+        return Err(format!("the {} #{building} is not your faction's", def.name));
+    }
+    if !def.levels() {
+        return Err(format!("a {} does the same at every level", def.name));
+    }
+    if let Some(site) = world.places[&here].sites.iter().find(|s| s.upgrade == Some(building)).map(|s| s.id) {
+        let hours = (def.work as u64).min(4);
+        log.push(tick, "work", Some(&here), &[cid], format!("{me} joins the work on upgrading the {}.", def.name));
+        start(world, cid, Action::Work { site, hours: hours as u32 }, format!("upgrading the {}", def.name), hours, why, Bag::new());
+        return Ok(());
+    }
+    if b.level >= MAX_LEVEL {
+        return Err(format!("the {} is already at the highest level ({MAX_LEVEL})", def.name));
+    }
+    let lvl = skill_level(&c, "building");
+    if lvl < def.min_skill {
+        return Err(format!("upgrading a {} needs building level {} (yours {lvl})", def.name, def.min_skill));
+    }
+    lay_site(world, content, cid, why, log, &b.kind, Some(&b), &World::upgrade_cost(&def, b.level), def.work * b.level);
+    Ok(())
+}
+
+/// Set out, price or take back goods on one's stall here, or empty its till.
+fn stall(world: &mut World, content: &Content, cid: &str, put: Bag, prices: Bag, mut take: Bag, name: String, log: &mut Log) -> Result<(), String> {
+    let tick = world.tick;
+    let c = world.characters[cid].clone();
+    let here = c.place.clone();
+    let me = c.name.clone();
+    // Keepers ask for their till as take {"coins": n} (12 failures in session
+    // 105): any such ask empties the till here into the purse.
+    let wants_till = take.remove(COINS).is_some();
+    let mut st = world.stalls.get(cid).cloned().unwrap_or_default();
+    if wants_till && st.place != here {
+        return Err("you keep no stall here to take coins from".into());
+    }
+    let till = if wants_till || st.place != here { std::mem::take(&mut st.till) } else { 0 };
+    if wants_till && put.is_empty() && prices.is_empty() && take.is_empty() && name.trim().is_empty() {
+        let owner = world.characters.get_mut(cid).unwrap();
+        owner.coins += till;
+        let text = format!("{me} takes up {till} coins from the till of {} (purse now {}).", st.name, owner.coins);
+        world.stalls.insert(cid.to_string(), st);
+        log.push(tick, "stall", Some(&here), &[cid], text);
+        return Ok(());
+    }
+    for b in [&put, &prices, &take].into_iter().filter(|b| !b.is_empty()) {
+        bag_parse_check(content, b)?;
+        if b.contains_key(COINS) {
+            return Err(format!("a stall sells goods, not coins; what buyers pay goes into your purse whenever you stand at your stall (you carry {} coins)", c.coins));
+        }
+    }
+    if put.is_empty() && prices.is_empty() && take.is_empty() && name.trim().is_empty() {
+        return Err("say what to put out (put), at what price (prices), or what to take back (take)".into());
+    }
+    if st.place != here && !st.goods.is_empty() {
+        return Err(format!("your stall stands at {} with {} on it; take them back there first (one stall each)", world.place_name(&st.place), content.bag_text(&st.goods)));
+    }
+    // An empty stall elsewhere moves here; its owner pockets its till.
+    st.place = here.clone();
+    // Keepers restate their whole stall ("put 39 ale" with 41 already out and
+    // none in the pack): put what they carry, take what it holds, and let
+    // prices and name change; fail only for goods neither carried nor on it.
+    let clamp = |b: &Bag, have: &Bag| -> Bag {
+        b.iter().map(|(k, n)| (k.clone(), (*n).min(have.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect()
+    };
+    let (put_asked, put) = (put.clone(), clamp(&put, &c.inventory));
+    let (take_asked, take) = (take.clone(), clamp(&take, &st.goods));
+    if !take_asked.is_empty() && take.is_empty() {
+        return Err(format!("your stall holds only {}", stall_wares(content, &st)));
+    }
+    // A stall holds weight 300 like a cart, not everything: Mira's held 14,820 planks,
+    // a store beyond any pack or stockpile, and the valley's gluts sat on stalls (w1, session 161).
+    let room = STALL_HOLDS.saturating_sub(content.weight(&st.goods).saturating_sub(content.weight(&take)));
+    let (carried, put) = (put.clone(), content.cut(room, &put));
+    if !carried.is_empty() && put.is_empty() && take.is_empty() && prices.is_empty() {
+        return Err(format!("your stall is full (it holds weight {STALL_HOLDS}); sell goods or take them back first"));
+    }
+    if !put_asked.is_empty() && put.is_empty() && !put_asked.keys().any(|k| st.goods.contains_key(k)) {
+        return Err(format!("you do not carry {}", content.bag_text(&put_asked)));
+    }
+    st.prices.extend(prices);
+    if let Some(k) = put.keys().find(|k| !st.prices.contains_key(*k)) {
+        return Err(format!("name a price for {}: prices {{\"{k}\": coins each}}", content.item_name(k)));
+    }
+    for (k, n) in &take {
+        bag_take(&mut st.goods, k, *n);
+    }
+    for (k, n) in &put {
+        bag_add(&mut st.goods, k, *n);
+    }
+    st.prices.retain(|k, _| st.goods.contains_key(k));
+    if !name.trim().is_empty() {
+        st.name = name.trim().chars().take(40).collect();
+    }
+    if st.name.is_empty() {
+        st.name = format!("{me}'s stall");
+    }
+    let owner = world.characters.get_mut(cid).unwrap();
+    char_take(owner, &put);
+    char_give(owner, &take);
+    owner.coins += till;
+    let text = if st.goods.is_empty() {
+        format!("{me} clears {} at {}.", st.name, world.place_name(&here))
+    } else {
+        format!("{me} keeps {} at {}: {}.", st.name, world.place_name(&here), stall_wares(content, &st))
+    };
+    world.stalls.insert(cid.to_string(), st);
+    log.push(tick, "stall", Some(&here), &[cid], text);
+    Ok(())
+}
+
+/// Take goods (and, under a leader, coins) from one's people's stockpile.
+fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &mut Log) -> Result<(), String> {
+    let tick = world.tick;
+    let c = world.characters[cid].clone();
+    let here = c.place.clone();
+    let me = c.name.clone();
+    bag_parse_check(content, &items)?;
+    let f = world.factions.get_mut(&c.faction).ok_or("you have no faction")?;
+    if f.home != here {
+        return Err("the stockpile is at your home settlement".into());
+    }
+    let coins = items.get(COINS).copied().unwrap_or(0);
+    if coins > 0 && f.governance != "despot" {
+        return Err(format!("the treasury is spent only by council vote: propose a payment (motion pay, to, coins); the council meets at {}", next_council(world)));
+    }
+    if f.treasury < coins {
+        return Err(format!("the treasury holds only {} coins", f.treasury));
+    }
+    // What the stockpile holds of what was asked is taken: Jory's twelve bandages stayed
+    // in a store of 205 because it had no salve, and half of all withdrawals failed (session 158).
+    let held = |k: &String| f.stockpile.get(k).copied().unwrap_or(0);
+    let goods: Bag = items.iter().filter(|(k, _)| *k != COINS && held(k) > 0).map(|(k, v)| (k.clone(), (*v).min(held(k)))).collect();
+    let none: Vec<String> = items.iter().filter(|(k, v)| *k != COINS && held(k) < **v).map(|(k, _)| content.item_name(k)).collect();
+    if goods.is_empty() && coins == 0 {
+        return Err(format!("the stockpile holds no {}: it must be gathered, made or bought first", none.join(", no ")));
+    }
+    let goods = content.fit(&c.inventory, &goods)?;
+    let mut items = goods.clone();
+    if coins > 0 {
+        items.insert(COINS.into(), coins);
+    }
+    f.treasury -= coins;
+    for (k, v) in &goods {
+        bag_take(&mut f.stockpile, k, *v);
+    }
+    char_give(world.characters.get_mut(cid).unwrap(), &items);
+    let short = if none.is_empty() { String::new() } else { format!(" (it had no more {})", none.join(", ")) };
+    log.push(tick, "withdraw", Some(&here), &[cid], format!("{me} takes {} from the stockpile{short}.", bag_text_coins(content, &items)));
+    Ok(())
+}
+
+/// Give the minions one commands a new order.
+fn command(world: &mut World, content: &Content, cid: &str, order: String, place: String, item: String, count: u32, kind: String, log: &mut Log) -> Result<(), String> {
+    let tick = world.tick;
+    let c = world.characters[cid].clone();
+    let here = c.place.clone();
+    let me = c.name.clone();
+    if !can_command(world, &c) {
+        return Err("you cannot command any minions".into());
+    }
+    if world.places.contains_key(&place) && matches!(order.as_str(), "gather" | "raid") && world.route(&here, &place).is_none() {
+        return Err(format!("no known road leads to {}", world.place_name(&place)));
+    }
+    let new = match order.as_str() {
+        "gather" => {
+            let p = world.places.get(&place).ok_or(format!("'{place}' is not a place"))?;
+            if !p.resources.iter().any(|r| r.def.item == item) {
+                return Err(format!("there is no {item} at {}", p.name));
+            }
+            if p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock).sum::<f32>() < 1.0 {
+                return Err(format!("{} has no {item} left to gather; an enemy stockpile may hold some", p.name));
+            }
+            Order::Gather { place: place.clone(), item: item.clone() }
+        }
+        // The option says "guard (home, ...)", and Nella sent the place "home" (session 160).
+        "guard" if place.is_empty() || place == "home" || world.factions.get(&c.faction).is_some_and(|f| f.home == place) => Order::Guard,
+        "guard" => {
+            if !world.places.contains_key(&place) {
+                return Err(format!("'{place}' is not a place"));
+            }
+            if world.factions.values().any(|f| f.home == place) {
+                return Err(format!("{} is a settlement: raid it, or hold a place outside it", world.place_name(&place)));
+            }
+            Order::Hold { place: place.clone() }
+        }
+        "idle" => Order::Idle,
+        "raid" => {
+            let target = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone());
+            match target {
+                Some(t) if world.is_hostile(&t, &c.faction) => Order::Raid { place: place.clone() },
+                _ => return Err(format!("'{place}' is not an enemy settlement")),
+            }
+        }
+        _ => return Err("order must be gather, guard, raid or idle".into()),
+    };
+    // Skeletons that wandered to Tidewood would be no one's: the dead stay near their house.
+    // Home and the faction's shrines anchor them: an outpost is how a house of the dead grows.
+    if let (Some(to), Some(home)) = (order_place(&new), world.factions.get(&c.faction).map(|f| f.home.clone())) {
+        let anchors: Vec<String> = std::iter::once(home.clone())
+            .chain(world.places.iter().filter(|(_, p)| p.buildings.iter().any(|b| b.faction.as_deref() == Some(&c.faction) && content.buildings.get(&b.kind).is_some_and(|d| d.anchor))).map(|(pid, _)| pid.clone()))
+            .collect();
+        let far = anchors.iter().map(|a| world.route(a, to).map_or(0, |(h, _)| h)).min().unwrap_or(0);
+        let leashed = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction)).filter_map(|m| world.creature_kinds.get(&m.kind)).filter(|k| k.leash > 0).map(|k| k.leash).min();
+        if let Some(leash) = leashed.filter(|l| far > *l) {
+            let from: Vec<String> = anchors.iter().map(|a| world.place_name(a)).collect();
+            let reach: Vec<&str> = content.buildings.values().filter(|d| d.anchor).map(|d| d.name.as_str()).collect();
+            let nearer = if reach.is_empty() { String::new() } else { format!(" (a {} of yours nearer would reach it)", reach.join(" or ")) };
+            return Err(format!("your minions go at most {leash}h from {}; {} is {far}h away{nearer}", from.join(" or "), world.place_name(to)));
+        }
+    }
+    // Idle minions take new orders first, so "1 to gather bones, 1 to gather
+    // stone" assigns two different skeletons (bug seen in session 1).
+    let mut ids: Vec<(bool, u64)> = world
+        .creatures
+        .iter()
+        // Minions already on this order are not taken again: "1 to hold Old Barrow"
+        // took the quarry's guard, and Severine moved one skeleton back and forth 22 times (lab).
+        .filter(|m| commands(world, &c, m) && m.order != new && (kind.is_empty() || m.kind == kind))
+        .map(|m| (m.order != Order::Idle, m.id))
+        .collect();
+    if ids.is_empty() && !kind.is_empty() && !world.creatures.iter().any(|m| commands(world, &c, m) && m.kind == kind) {
+        return Err(format!("you command no {kind}"));
+    }
+    if ids.is_empty() {
+        return Err(format!("every minion you command already has that order: {}", order_text(world, content, &new)));
+    }
+    ids.sort();
+    let take = if count == 0 { ids.len() } else { count as usize };
+    let chosen: Vec<u64> = ids.into_iter().take(take).map(|(_, id)| id).collect();
+    // Severine sent nine skeletons (36) at the Crossroads and all fell in one hour (lab).
+    if let Order::Raid { place } = &new {
+        let fid = world.factions.iter().find(|(_, f)| &f.home == place).map(|(k, _)| k.clone()).unwrap_or_default();
+        let atk: i32 = world.creatures.iter().filter(|m| chosen.contains(&m.id) || m.order == new).map(|m| world.minion_strength(m)).sum();
+        let def = settlement_defense(world, content, &fid, place);
+        if !raid_winnable(atk, def) {
+            return Err(format!("{} minions (strength {atk}) cannot beat {}'s defense {def} even at their best; hold a place outside it instead", chosen.len(), world.place_name(place)));
+        }
+    }
+    for m in world.creatures.iter_mut().filter(|m| chosen.contains(&m.id)) {
+        m.order = new.clone();
+    }
+    let n = chosen.len();
+    log.push(tick, "command", Some(&here), &[cid], format!("{me} orders {n} minions: {}.", order_text(world, content, &new)));
+    Ok(())
+}
+
+/// Put a motion to one's council for its next meeting.
+fn propose(world: &mut World, content: &Content, cid: &str, motion: String, building: u64, to: String, coins: u32, faction: String, reason: String, log: &mut Log) -> Result<(), String> {
+    let tick = world.tick;
+    let c = world.characters[cid].clone();
+    let here = c.place.clone();
+    let me = c.name.clone();
+    let f = world.factions.get(&c.faction).ok_or("you have no faction")?;
+    if f.governance == "despot" {
+        return Err("your leader decides alone; there is no council to propose to".into());
+    }
+    if f.home != here {
+        return Err(format!("motions are made at {}, where the council meets", world.place_name(&f.home)));
+    }
+    if let Some(p) = f.proposals.iter().find(|p| p.by == cid) {
+        return Err(format!("your motion #{} is still waiting for the council", p.id));
+    }
+    // Session 135: Cerys put a 400-wheat reserve to a vote as "pay" seven times and
+    // Brann a leader choice as "peace" with his own faction; no motion does either.
+    let no_vote = "the council votes only on tearing down, paying out coins, war and peace; it cannot set goods aside or choose a leader, so no vote is needed: do it yourself or agree it in talk, then get back to work";
+    let motion = match motion.as_str() {
+        "pay" if coins == 0 && !world.characters.contains_key(&to) => return Err(no_vote.into()),
+        "war" | "peace" if faction.is_empty() || faction == c.faction => return Err(no_vote.into()),
+        "demolish" => {
+            world.places[&here].buildings.iter().find(|b| b.id == building && b.faction.as_deref() == Some(&c.faction)).ok_or(format!("your faction has no building #{building} here"))?;
+            Motion::Demolish { building }
+        }
+        "pay" => {
+            if coins == 0 || coins > f.treasury {
+                return Err(format!("the treasury holds {} coins; name 1-{} coins", f.treasury, f.treasury));
+            }
+            if !world.characters.get(&to).is_some_and(|o| o.alive) {
+                return Err(not_here(world, &to));
+            }
+            Motion::Pay { to, coins }
+        }
+        "war" | "peace" => {
+            if !world.factions.contains_key(&faction) || faction == c.faction {
+                return Err(format!("'{faction}' is not another faction"));
+            }
+            let at_war = f.hostile.contains(&faction);
+            match (motion.as_str(), at_war) {
+                ("war", false) => Motion::War { faction },
+                ("peace", true) => Motion::Peace { faction },
+                ("war", true) => return Err(format!("you are already at war with {}", world.factions[&faction].name)),
+                _ => return Err(format!("you are not at war with {}", world.factions[&faction].name)),
+            }
+        }
+        _ => return Err("motion must be demolish, pay, war or peace; building needs nobody's leave".into()),
+    };
+    let council = f.name.clone();
+    let id = world.new_id();
+    let reason: String = reason.trim().chars().take(200).collect();
+    let text = format!("{me} puts a motion #{id} to the {council} council: {} - \"{reason}\". The council votes at {}.", motion_text(world, content, &motion), next_council(world));
+    let fid = c.faction.clone();
+    world.factions.get_mut(&fid).unwrap().proposals.push(Proposal { id, by: cid.into(), motion, why: reason, tick });
+    log.push_data(tick, "council", Some(&here), &[cid], text, json!({"news_for": fid}));
+    Ok(())
+}
+
+/// Search the wild country around here, eating supplies for the road.
+fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result<(), String> {
+    let tick = world.tick;
+    let c = world.characters[cid].clone();
+    let here = c.place.clone();
+    let me = c.name.clone();
+    let unknown: Vec<String> = world.roads_from(&here).into_iter().filter(|p| world.places[p].hidden).collect();
+    let left = finds_left(world, content, &here);
+    if unknown.is_empty() && left == 0 {
+        return Err(format!("the country around {} is charted; nothing more is hidden here", world.place_name(&here)));
+    }
+    // Supplies for the road: whatever food the explorer carries most of.
+    let mut food: Vec<(String, u32)> = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|i| i.kind == "food")).map(|(k, v)| (k.clone(), *v)).collect();
+    food.sort_by(|a, b| b.1.cmp(&a.1));
+    if food.iter().map(|(_, v)| v).sum::<u32>() < SUPPLIES {
+        return Err(format!("exploring takes {SUPPLIES} food for the road (bread, cooked fish...); carry some first"));
+    }
+    let mut need = SUPPLIES;
+    let me_c = world.characters.get_mut(cid).unwrap();
+    for (k, v) in food {
+        let n = v.min(need);
+        bag_take(&mut me_c.inventory, &k, n);
+        need -= n;
+        if need == 0 {
+            break;
+        }
+    }
+    practice(world.tick, world.characters.get_mut(cid).unwrap(), "exploring", 4.0);
+    let chance = 0.25 + 0.1 * skill_level(&c, "exploring") as f64;
+    if unknown.is_empty() && rand::thread_rng().gen_bool(chance.min(0.8)) {
+        world.places.get_mut(&here).unwrap().finds = Some(left - 1);
+        let text = find(world, content, &here, cid, &me, skill_level(&c, "exploring"));
+        log.push(tick, "discovered", Some(&here), &[cid], text);
+    } else if !unknown.is_empty() && rand::thread_rng().gen_bool(chance.min(0.8)) {
+        let found = &unknown[0];
+        world.places.get_mut(found).unwrap().hidden = false;
+        let p = &world.places[found];
+        log.push(tick, "discovered", Some(&here), &[cid], format!("{me} finds a way from {} to a place no one knew: {}. {}", world.place_name(&here), p.name, p.description));
+    } else {
+        log.push(tick, "explore", Some(&here), &[cid], format!("{me} searches the wild country beyond {} and finds only old tracks.", world.place_name(&here)));
     }
     Ok(())
 }
@@ -3637,6 +3185,580 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             c.asleep = crate::sim::is_night(tick);
         }
         _ => {}
+    }
+}
+
+/// Gathering and crafting here.
+fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
+    let place = &world.places[&c.place];
+    let usable = usable_bag(world, c);
+    // Gathering takes from the fullest source of an item here, so one option per item.
+    let mut listed = vec![];
+    let mut fullest: Vec<&Resource> = place.resources.iter().filter(|r| r.def.stock >= 1.0).collect();
+    fullest.sort_by(|a, b| b.def.stock.total_cmp(&a.def.stock));
+    for r in fullest {
+        if listed.contains(&&r.def.item) {
+            continue;
+        }
+        listed.push(&r.def.item);
+        let y = gather_yield(c, content, r, 2, land_mult(world, content, c)).min(pack_room_for(content, c, &r.def.item));
+        if y > 0 {
+            // Wells and farms carry no source text; name the building instead.
+            let from = match r.building.and_then(|id| place.buildings.iter().find(|b| b.id == id)) {
+                Some(b) => format!("{} #{}", content.buildings[&b.kind].name, b.id),
+                None => r.def.source.clone(),
+            };
+            out.push(Choice {
+                label: format!(
+                    "gather {} from {} ({} left; {} per 2h)",
+                    content.item_name(&r.def.item), from, r.def.stock.floor(), y
+                ),
+                template: json!({"verb":"gather","item":r.def.item,"hours":2,"at":r.building}),
+                args: "hours 1-6",
+            });
+        }
+    }
+    // A workshop town offered Mara 22 recipes in a 39-line list (w1, session 69). Those
+    // that touch her pack, best skills, goals or needs get a full line; the rest one line of names.
+    let top = top_skills(c);
+    let aims = aims(c);
+    let mut others = vec![];
+    for (rid, r) in &content.recipes {
+        if craft_blocker(world, content, c, rid).is_some() {
+            continue;
+        }
+        let max = r.inputs.iter().map(|(k, v)| usable.get(k).copied().unwrap_or(0) / v).min().unwrap_or(0);
+        if max == 0 {
+            continue;
+        }
+        let meets_need = r.outputs.keys().filter_map(|k| content.items.get(k)).any(|d| (c.hunger >= 50.0 && d.kind == "food") || (c.thirst >= 50.0 && d.thirst > 0));
+        let relevant = bag_has(&c.inventory, &r.inputs)
+            || r.creature.is_some()
+            || r.feast
+            || r.rite.is_some()
+            || top.contains(&&r.skill)
+            || meets_need
+            || r.outputs.keys().any(|k| aims.contains(k.as_str()) || aims.contains(&content.item_name(k).to_lowercase()));
+        if !relevant {
+            others.push(rid.as_str());
+            continue;
+        }
+        let out_text = match &r.creature {
+            Some(k) => format!("a {k} (strength {}; you command it{})", world.creature_kinds.get(k).map_or(3, |d| d.strength), keep_text(world, content, k)),
+            None if r.feast => format!("a feast for the {} others here: they eat and drink their fill and trust you more", present(world, &c.id).len()),
+            None if r.rite.is_some() => r.rite.as_ref().unwrap().text(),
+            None => content.bag_text(&r.outputs),
+        };
+        let hours = (10.0 * r.hours as f32 / r.station.as_ref().map_or(1, |st| world.station_level(&c.place, st, content)) as f32).round() / 10.0;
+        out.push(Choice {
+            label: format!(
+                "craft {rid}: {} -> {} ({hours}h each, max {})",
+                content.bag_text(&r.inputs), out_text + &r.outputs.keys().map(|k| content.item_use(k)).collect::<String>(), max.min(5)
+            ),
+            template: json!({"verb":"craft","recipe":rid,"times":1}),
+            args: "times",
+        });
+    }
+    if !others.is_empty() {
+        out.push(Choice {
+            label: format!("craft something else here: {}", others.join(", ")),
+            template: json!({"verb":"craft","recipe":"","times":1}),
+            args: "recipe, times",
+        });
+    }
+}
+
+/// Building, upgrading, tearing down and council motions here, and work on sites.
+fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
+    let cid = c.id.as_str();
+    let place = &world.places[&c.place];
+    let usable = usable_bag(world, c);
+    let hostile_home = in_enemy_home(world, c);
+    if !hostile_home {
+        for (bid, b) in &content.buildings {
+            let cost = b.cost.clone();
+            if bag_has(&usable, &cost) && build_blocker(world, content, c, &c.place, bid).is_none() {
+                // Session 2 built a second oven right after the first was finished.
+                let existing = place.buildings.iter().filter(|x| &x.kind == bid).count();
+                let mut note = if existing > 0 { format!(" - NOTE: {existing} already stand here") } else { String::new() };
+                if b.minion_capacity > 0 && world.minion_capacity(&c.faction, content) == world.minion_limit(&c.faction) {
+                    note += " - NOTE: houses no more minions, your people keep all they can";
+                }
+                out.push(Choice {
+                    label: format!("build a {} here ({}; {} work hours){note}", b.name, content.bag_text(&cost), b.work),
+                    template: json!({"verb":"build","building":bid}),
+                    args: "",
+                });
+            }
+        }
+        // Short of materials, a foundation still costs nothing: they come as people work on it.
+        let waiting = place.sites.iter().any(|s| !s.needed.is_empty() && s.faction.as_deref() == Some(&c.faction));
+        let short = content.buildings.iter().any(|(id, b)| !bag_has(&usable, &b.cost) && build_blocker(world, content, c, &c.place, id).is_none());
+        if short && !waiting {
+            out.push(Choice {
+                label: "lay the foundations of a building here though its materials are not at hand (free now; the work puts them in as they come)".into(),
+                template: json!({"verb":"build","building":""}),
+                args: "building (a building id from the night list)",
+            });
+        }
+        // Alike buildings share one entry, "well #121 #125": with the plan gone every one is offered.
+        let mut ups: BTreeMap<&str, u32> = BTreeMap::new();
+        for b in place.buildings.iter().filter(|b| b.faction.as_deref() == Some(&c.faction) && b.level < MAX_LEVEL && content.buildings.get(&b.kind).is_some_and(|d| d.levels())) {
+            *ups.entry(&content.buildings[&b.kind].name).or_default() += 1;
+        }
+        if !ups.is_empty() {
+            let ups: Vec<String> = ups.iter().map(|(n, k)| if *k > 1 { format!("{n} x{k}") } else { n.to_string() }).collect();
+            out.push(Choice {
+                label: format!("upgrade one of your buildings here below level {MAX_LEVEL}: {} (no plot; level n yields, holds plots, costs and takes n times)", ups.join(", ")),
+                template: json!({"verb":"upgrade","building":0}),
+                args: "building (its kind; the lowest level goes first)",
+            });
+        }
+    }
+    if place.buildings.iter().any(|b| b.faction.as_deref() == Some(&c.faction)) {
+        let label = match world.factions.get(&c.faction).map(|f| f.governance.as_str()) {
+            Some("despot") if c.leader => Some("tear down one of your faction's buildings here (half its cost comes back; frees its plot, but a wall takes its plots with it), or abandon an unfinished foundation by its #id"),
+            Some("despot") => None,
+            _ if place.sites.iter().any(|s| s.faction.as_deref() == Some(&c.faction)) => Some("abandon an unfinished foundation you laid by its #id"),
+            _ => None,
+        };
+        if let Some(label) = label {
+            out.push(Choice { label: label.into(), template: json!({"verb":"demolish","building":0}), args: "building (its kind, or a foundation's #id)" });
+        }
+    }
+    if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance != "despot" && f.home == c.place) {
+        if !f.proposals.iter().any(|p| p.by == cid) {
+            out.push(Choice {
+                label: format!("propose a council motion (vote at {}): tear down, pay from the treasury ({} coins), war or peace", next_council(world), f.treasury),
+                template: json!({"verb":"propose","motion":"","why":""}),
+                args: "motion (demolish|pay|war|peace), building (its kind) or to + coins or faction, why",
+            });
+        }
+    }
+    for s in &place.sites {
+        let name = content.building_name(&s.kind);
+        if !s.needed.is_empty() {
+            let have: Bag = s.needed.iter().filter_map(|(k, v)| usable.get(k).map(|u| (k.clone(), (*u).min(*v)))).filter(|(_, v)| *v > 0).collect();
+            if have.is_empty() && s.work_done + 0.01 >= s.work_allowed() {
+                continue;
+            }
+            let brings = if have.is_empty() { String::new() } else { format!("; working puts in your {}", content.bag_text(&have)) };
+            out.push(Choice {
+                label: format!("work on the {name} construction ({:.0}/{:.0} work done; it still wants {}{brings})", s.work_done, s.work_needed, content.bag_text(&s.needed)),
+                template: json!({"verb":"work","site":s.id,"hours":3}),
+                args: "hours 1-6",
+            });
+            continue;
+        }
+        out.push(Choice {
+            label: format!(
+                "work on the {} construction ({:.0}/{:.0} work done)",
+                content.building_name(&s.kind), s.work_done, s.work_needed
+            ),
+            template: json!({"verb":"work","site":s.id,"hours":3}),
+            args: "hours 1-6",
+        });
+    }
+}
+
+/// Talking, giving and trading: with those here, the stockpile, the caravan and stalls; the ground and the board.
+fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
+    let cid = c.id.as_str();
+    let place = &world.places[&c.place];
+    let top = top_skills(c);
+    let aims = aims(c);
+    let others = present(world, cid);
+    let talkable: Vec<&str> = others.iter().filter(|o| can_talk(world, c, o)).map(|o| o.id.as_str()).collect();
+    if !talkable.is_empty() {
+        out.push(Choice {
+            label: format!("talk with someone here: {}", talkable.join(", ")),
+            template: json!({"verb":"talk","to":talkable[0],"about":""}),
+            args: "to, about",
+        });
+    }
+    let stockpile_here = world.factions.values().any(|f| f.home == c.place);
+    if !others.is_empty() {
+        out.push(Choice {
+            // Most failed gives went to someone elsewhere (27 in sessions 172-174): name who is here.
+            label: format!("give items or coins to someone here ({}; you carry {}; {} coins)", others.iter().map(|o| o.id.as_str()).collect::<Vec<_>>().join(", "), goods_text(content, c), c.coins),
+            template: json!({"verb":"give","to":"","items":{}}),
+            // Away from home, Mordekai gave planks to "house_of_vel" 6 times in 8 (lab, Day 98).
+            args: if stockpile_here { "to (character id, or a faction id here for its stockpile), items {item: n, \"coins\": n}" } else { "to (character id), items {item: n, \"coins\": n}" },
+        });
+        out.push(Choice {
+            label: "offer someone here a trade, answered at once (pay_later_hours > 0: get yours now, pay later; give {}: beg it as a gift)".into(),
+            template: json!({"verb":"offer","to":"","give":{},"want":{},"pay_later_hours":0}),
+            args: "to, give {item: n}, want {item: n}, pay_later_hours",
+        });
+    }
+    if let Some(f) = world.factions.get(&c.faction) {
+        if f.home == c.place {
+            let the = if f.name.starts_with("The ") { "" } else { "the " };
+            // A full pack or stockpile is said, and what cannot be done is not offered.
+            let room = world.stock_capacity(&c.faction, content).saturating_sub(world.stock_held(&c.faction, content));
+            let pack = content.room(&c.inventory);
+            // "your stockpile" read as a private store: in session 111 Liora put her
+            // own winter wheat in it seven times "to keep it from Edda".
+            if !c.inventory.is_empty() && room > 0 {
+                out.push(Choice {
+                    label: format!("deposit items into {the}{} stockpile, shared: any of your people may take them (you carry {}; what you keep stays in your pack; room for {room} more)", f.name, goods_text(content, c)),
+                    template: json!({"verb":"deposit","items":{}}),
+                    args: "items {item: n}",
+                });
+            }
+            if !f.stockpile.is_empty() && pack > 0 {
+                out.push(Choice {
+                    label: format!("take items from {the}{} stockpile (everyone sees it; your pack has room for weight {pack})", f.name),
+                    template: json!({"verb":"withdraw","items":{}}),
+                    args: "items {item: n}",
+                });
+            }
+        }
+    }
+    if caravan_here(world, content, &c.place) {
+        let pays = caravan_offers(world, content, c);
+        if !pays.is_empty() {
+            out.push(Choice {
+                label: format!("sell to the caravan for coin (each: {pays}{}; each one sold lowers its price; its purse holds {} coins)", match skill_level(c, "trading") { 0 => String::new(), l => format!(", {:.0}% more for your trading {l}", (haggle(c) - 1.0) * 100.0) }, world.caravan.purse),
+                template: json!({"verb":"sell","items":{}}),
+                args: "items {item: n}",
+            });
+        }
+        if !world.caravan.stock.is_empty() && content.room(&c.inventory) > 0 {
+            out.push(Choice {
+                label: format!("buy from the caravan (you have {} coins): {}", c.coins, caravan_wares(world, content, &world.caravan.stock, Some(c))),
+                template: json!({"verb":"buy","items":{}}),
+                args: "items {item: n}",
+            });
+        }
+        if let Some((atk, def)) = rob_sides(world, content, c).filter(|(a, d)| raid_winnable(*a, *d)) {
+            out.push(Choice {
+                label: format!("rob the caravan (once a visit; all here see it): your side {atk} vs its guards {def}, each +1-20; higher takes a quarter of its purse and its {ROB_WARES} costliest wares and it flees, lower costs you 15 health"),
+                template: json!({"verb":"rob"}),
+                args: "",
+            });
+        }
+    }
+    let stalls: Vec<String> = world.stalls.iter()
+        .filter(|(o, st)| **o != c.id && st.place == c.place && !st.goods.is_empty())
+        .map(|(o, st)| {
+            // Hesk's stall alone listed seven wares, and a market's ran past a thousand characters.
+            let (shown, rest): (Vec<_>, Vec<_>) = st.goods.keys().partition(|k| wanted(content, &aims, &top, k));
+            let mut w: Vec<String> = shown.iter().map(|k| format!("{} {}c ({} left)", content.item_name(k), st.prices[*k], st.goods[*k])).collect();
+            if !rest.is_empty() {
+                w.push(format!("{} other wares", rest.len()));
+            }
+            format!("{} [{o}]: {}", st.name, w.join(", "))
+        })
+        .collect();
+    if !stalls.is_empty() && c.coins > 0 && content.room(&c.inventory) > 0 {
+        out.push(Choice {
+            label: format!("buy from a stall here, its owner gets the coins (you have {}): {}", c.coins, stalls.join("; ")),
+            template: json!({"verb":"buy","from":"","items":{}}),
+            args: "from (owner id), items {item: n}",
+        });
+    }
+    // One stall each: one with goods elsewhere must be cleared there first.
+    let mine = world.stalls.get(&c.id).filter(|st| !st.goods.is_empty());
+    if mine.map_or(!c.inventory.is_empty(), |st| st.place == c.place) {
+        // Wild session 72: a pre-filled put rode along on every take or price call.
+        out.push(Choice {
+            label: "keep your one stall here: others buy at your prices while you are away".into(),
+            template: json!({"verb":"stall"}),
+            args: "put {item: n}, prices {item: coins}, take {item: n}, name",
+        });
+    }
+    if !place.ground.is_empty() && (content.room(&c.inventory) > 0 || place.ground.contains_key(COINS)) {
+        // Dead characters' belongings lay on the ground for good: nothing could lift them (balance study).
+        out.push(Choice {
+            label: format!("pick up what lies on the ground here (your pack has room for weight {}): {}", content.room(&c.inventory), bag_text_coins(content, &place.ground)),
+            template: json!({"verb":"pickup","items":{}}),
+            args: "items {item: n} (empty: all)",
+        });
+    }
+    if !posted_today(world, cid) {
+        out.push(Choice {
+            label: format!("post a notice on the {} board (one a day)", place.name),
+            template: json!({"verb":"post","text":""}),
+            args: "text",
+        });
+    }
+}
+
+/// Fights to pick here: enemies, beasts and enemy minions.
+fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
+    let others = present(world, &c.id);
+    // One option for every enemy here: ten Ashford folk made ten long options for Severine (lab).
+    let foes: Vec<String> = others
+        .iter()
+        .filter(|o| world.is_hostile(&o.faction, &c.faction))
+        .map(|o| format!("{} [{}] {}", o.name, o.id, crate::combat::percent(crate::combat::chance(&[crate::combat::person(c, content, 0, "steady", ""), crate::combat::person(o, content, 1, "steady", "")])).trim_start_matches("about ")))
+        .collect();
+    if !foes.is_empty() {
+        out.push(Choice {
+            label: format!("attack an enemy here; you alone would win against {} (blow by blow; anyone here may join either side; they may fight, run or yield)", foes.join(", ")),
+            template: json!({"verb":"attack","target":"","stance":"steady","mercy":"rob"}),
+            args: FOE_ARGS,
+        });
+    }
+    let band = crate::creatures::band(world, &c.faction, &c.place);
+    let people = |ids: &[String]| -> Vec<crate::combat::Fighter> { ids.iter().map(|b| crate::combat::person(&world.characters[b], content, 0, "steady", "")).collect() };
+    let company = match band.len() {
+        0 | 1 => "alone".to_string(),
+        n => format!("with {} of yours here", n - 1),
+    };
+    // One option per kind and owner: twenty skeletons made twenty options (session 46).
+    let here: Vec<&Creature> = world.creatures.iter().filter(|m| m.place == c.place && m.busy_until <= world.tick).collect();
+    for (i, m) in here.iter().enumerate() {
+        if here[..i].iter().any(|o| o.kind == m.kind && o.faction == m.faction) {
+            continue;
+        }
+        let n = here.iter().filter(|o| o.kind == m.kind && o.faction == m.faction).count();
+        let more = if n > 1 { format!(" ({n} here)") } else { String::new() };
+        if let Some(d) = content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
+            let (verb, what) = if d.aggressive { ("fight", "dangerous") } else { ("hunt", "game") };
+            out.push(Choice {
+                label: format!("{verb} the {} #{}{more} ({what}; {company}: win {}; it drops {})", d.name, m.id, crate::combat::percent(crate::combat::chance(&[people(&band), vec![crate::combat::creature(world, content, m, 1)]].concat())), content.bag_text(&crate::creatures::drops(content, m))),
+                template: json!({"verb":"attack","target":format!("creature:{}", m.id)}),
+                args: "",
+            });
+        }
+        if let Some(f) = m.faction.as_deref().filter(|f| world.is_hostile(f, &c.faction)) {
+            let holders = crate::creatures::holders(world, f, &c.place);
+            let foes: Vec<&Creature> = if holders.contains(&m.id) { here.iter().copied().filter(|x| holders.contains(&x.id)).collect() } else { vec![*m] };
+            let foes: Vec<crate::combat::Fighter> = foes.iter().map(|x| crate::combat::creature(world, content, x, 1)).collect();
+            let p = crate::combat::chance(&[people(&[c.id.clone()]), foes.clone()].concat());
+            let odds = if foes.len() > 1 { format!(" (they hold this place and fight together; you alone win {}, others here may join you)", crate::combat::percent(p)) } else { format!(" (you alone win {})", crate::combat::percent(p)) };
+            out.push(Choice {
+                label: format!("attack the enemy {} #{}{more}{odds}", m.kind, m.id),
+                template: json!({"verb":"attack","target":format!("creature:{}", m.id),"stance":"steady","mercy":"rob"}),
+                args: FIGHT_ARGS,
+            });
+        }
+    }
+}
+
+/// Stealing, poisoning and raiding here.
+fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
+    let others = present(world, &c.id);
+    let stockpile_here = world.factions.values().any(|f| f.home == c.place);
+    // Once a day: in the first lab run Wren emptied a treasury in five straight hours.
+    let stole_today = done_today(world, c, "steal") > 0;
+    // A people whose creed forbids it never rob each other or their own store (the Brotherhood of Thieves).
+    let locked = |f: &Faction| picks(c, content).is_none() && lock(&f.stockpile, content).is_some();
+    let from: Vec<String> = others.iter().filter(|o| !sworn(content, c, &o.faction)).map(|o| o.id.clone())
+        .chain(world.factions.iter().filter(|(fid, f)| f.home == c.place && !sworn(content, c, fid)).map(|(fid, f)| if locked(f) { format!("{fid} (padlocked: lockpicks only)") } else { fid.clone() }))
+        .collect();
+    if !stole_today && !from.is_empty() {
+        let picked = match picks(c, content).filter(|_| stockpile_here) {
+            Some((k, n)) => {
+                let (i, m) = haul(c, n);
+                format!("; with your {} up to {i} items or {m} coins from the stockpile, lost if caught", content.item_name(&k))
+            }
+            None => String::new(),
+        };
+        let picked = match cloak(c, content) {
+            Some((k, w)) => format!("{picked}; your {} cuts that {w}-fold", content.item_name(k)),
+            None => picked,
+        };
+        let picked = match skill_level(c, "stealth") {
+            0 => format!("{picked}; each try teaches stealth, which cuts it further"),
+            l => format!("{picked}; your stealth {l} cuts it {:.1}-fold", sly(c)),
+        };
+        let picked = match shows(world, &c.id) {
+            0 => picked,
+            n => format!("{picked}; a show here draws the eyes, cutting it {}-fold", n + 1),
+        };
+        // Thieves named the absent (18 times) and stockpiles elsewhere (11) in sessions 163-165.
+        out.push(Choice {
+            label: format!("steal up to {} items or {} coins here from {}, once a day (your stealing {} sets how much; unseen, just found gone; more awake, likelier caught{picked})", haul(c, 1).0, haul(c, 1).1, from.join(", "), skill_level(c, "stealing")),
+            template: json!({"verb":"steal","from":"","items":{}}),
+            args: "from (character or faction id), items {item: n, \"coins\": n}",
+        });
+    }
+    let eaters = others.iter().any(|o| world.has_needs(o));
+    if eaters && c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.harm > 0)) {
+        out.push(Choice {
+            label: "slip poison into the food of someone here (if unseen, they only fall sick; each onlooker awake may catch you)".into(),
+            template: json!({"verb":"poison","target":""}),
+            args: "target (character id)",
+        });
+    }
+    if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.sleep > 0)).filter(|_| eaters) {
+        let d = &content.items[k];
+        out.push(Choice {
+            label: format!("drug someone here with {} (they sleep {}h, seeing nothing; then steal from them or their stockpile with fewer eyes awake)", d.name, d.sleep),
+            template: json!({"verb":"poison","target":"","item":k}),
+            args: "target (character id), item",
+        });
+    }
+    if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.fever)).filter(|_| eaters) {
+        out.push(Choice {
+            label: format!("sicken someone here with {} (fever for {}h, -{} health an hour until someone tends it; spreads to those sleeping beside them; a fever ward keeps it off)", content.item_name(k), content.fever.hours, content.fever.harm),
+            template: json!({"verb":"poison","target":"","item":k}),
+            args: "target (character id), item",
+        });
+    }
+    // Severine raided Ashford seven times at ~25 against ~120 though the odds
+    // were on the option (lab, Day 241): a raid no roll can win is not offered.
+    if let Some((_, atk, def, _, _)) = raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| raid_winnable(*a, *d)) {
+        // Mordekai raided Ashford seven times at ~25 against ~210 and died of it
+        // (w1, tick 3308): the odds and the wound must be on the option.
+        let over = ladder(c, content).into_iter().chain(firepot(c, content)).map(|l| format!(" (your {} takes you past their walls and is used up)", content.item_name(&l))).collect::<String>();
+        out.push(Choice {
+            label: format!("raid this settlement's stockpile: your side {atk} vs their defense {def}{over}, each +1-20; higher wins goods, lower costs you 15 health"),
+            template: json!({"verb":"raid","want":{}}),
+            args: "want {item: n} (optional)",
+        });
+    }
+}
+
+/// Orders for the minions one commands.
+fn command_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
+    if can_command(world, c) {
+        // Severine re-sent the same hold eight times, Raivo six (sessions 163-165): say what they do now.
+        let mut now: BTreeMap<String, u32> = BTreeMap::new();
+        for m in world.creatures.iter().filter(|m| commands(world, c, m)) {
+            *now.entry(format!("{} {}", m.kind, order_text(world, content, &m.order))).or_default() += 1;
+        }
+        let now: Vec<String> = now.iter().map(|(k, n)| format!("{n} {k}")).collect();
+        out.push(Choice {
+            // Mordekai re-sent standing orders "so as not to waste the hour" (10-15 failures a session).
+            label: format!("command your faction's minions (now: {}; they keep an order until you change it, so never repeat one): order gather (place+item), guard (home, or a place outside any settlement: they hold it and fall on enemies who come), raid (place = enemy home) or idle", now.join("; ")),
+            template: json!({"verb":"command","order":"","place":"","item":"","count":0}),
+            args: if world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| &m.kind).collect::<BTreeSet<_>>().len() > 1 { "order, place, item, count (0 = all), kind (which of them; empty = any)" } else { "order, place, item, count (0 = all)" },
+        });
+    }
+}
+
+/// Where to travel, and the wild country to explore.
+fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
+    let place = &world.places[&c.place];
+    let aims = aims(c);
+    let hours = world.distances(&c.place);
+    let mut dests: Vec<(u64, String)> = world
+        .places
+        .keys()
+        .filter(|p| **p != c.place)
+        .filter_map(|p| hours.get(p).map(|&h| (journey(c, content, h), p.clone())))
+        .collect();
+    dests.sort();
+    if !dests.is_empty() {
+        // The Saltmere wreck lay unclaimed a whole session once its news was a day old (session 126).
+        let lying = |p: &str| match &world.places[p].ground {
+            g if g.is_empty() => String::new(),
+            g => format!(" (lying there for whoever comes: {})", bag_text_coins(content, g)),
+        };
+        // Raivo, the one who hunts the dead, walked Old Barrow and the Kings' Barrow
+        // empty while a ghoul, drowned, trolls and an ashen sat unfought (session 159).
+        let mine = strength(c, content);
+        let beasts = |p: &str| {
+            let mut b: BTreeMap<String, u32> = BTreeMap::new();
+            for m in world.creatures.iter().filter(|m| m.place == p && m.faction.is_none()) {
+                if let Some(d) = content.wild.get(&m.kind).filter(|d| d.aggressive && crate::creatures::odds(mine, d.strength) != "risky") {
+                    *b.entry(d.name.clone()).or_default() += 1;
+                }
+            }
+            b
+        };
+        let kin: BTreeSet<&String> = content.wild.values().filter(|d| d.species == c.species).map(|d| &d.name).collect();
+        let fight = |p: &str| {
+            let (theirs, foes): (Vec<_>, Vec<_>) = beasts(p).into_iter().map(|(k, n)| (kin.contains(&&k), format!("{n} {k}"))).partition(|x| x.0);
+            let list = |v: Vec<(bool, String)>| v.into_iter().map(|x| x.1).collect::<Vec<_>>().join(", ");
+            match (foes.is_empty(), theirs.is_empty()) {
+                (true, true) => String::new(),
+                (false, true) => format!(" ({} to fight)", list(foes)),
+                (true, false) => format!(" ({}: your kind, they leave you be)", list(theirs)),
+                (false, false) => format!(" ({} to fight; {}: your kind)", list(foes), list(theirs)),
+            }
+        };
+        let hunts: Vec<&String> = dests.iter().map(|(_, p)| p).filter(|p| !beasts(p).is_empty()).take(3).collect();
+        // Hester at Ashford saw all 27 places to 12h away every hour. The nearest,
+        // those her plan or goals name, with goods lying there or the nearest beasts to fight are listed.
+        let (near, far): (Vec<_>, Vec<_>) = dests.iter().enumerate().partition(|(i, (_, p))| {
+            *i < 8 || !world.places[p].ground.is_empty() || hunts.contains(&p) || aims.contains(p.as_str()) || aims.contains(&world.place_name(p).to_lowercase())
+        });
+        let list: Vec<String> = near.iter().map(|(_, (h, p))| format!("{} {h}h{}{}", world.place_name(p), lying(p), fight(p))).collect();
+        let far = if far.is_empty() { String::new() } else { format!(", or {} places farther (name any)", far.len()) };
+        out.push(Choice {
+            label: format!("travel to {}{far}", list.join(", ")),
+            template: json!({"verb":"move","to":""}),
+            args: "to",
+        });
+    }
+    // Raivo tried to explore Old Barrow three times with no food for the road (lab).
+    let supplied = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|i| i.kind == "food")).map(|(_, n)| *n).sum::<u32>() >= SUPPLIES;
+    if supplied && world.roads_from(&c.place).iter().any(|p| world.places[p].hidden) {
+        out.push(Choice {
+            label: format!("explore the wild country beyond {} (4h; takes {SUPPLIES} food from your pack for the road; overgrown tracks lead somewhere unknown; exploring skill {})", place.name, skill_level(c, "exploring")),
+            template: json!({"verb":"explore"}),
+            args: "",
+        });
+    } else if supplied && finds_left(world, content, &c.place) > 0 {
+        out.push(Choice {
+            label: format!(
+                "explore the country around {} (4h; takes {SUPPLIES} food for the road; {} finds still hidden here: {}a shorter road, a vein or a lost cache; your exploring skill {} finds rarer things the higher it is)",
+                place.name,
+                finds_left(world, content, &c.place),
+                untold_relic(world, content, &c.place).map_or(String::new(), |r| {
+                    let skill = if r.min_skill > skill_level(c, "exploring") { format!(", found only by an explorer of level {}", r.min_skill) } else { String::new() };
+                    format!("tales say {}{}{skill}; ", r.tale, content.item_use(&r.item))
+                }),
+                skill_level(c, "exploring")
+            ),
+            template: json!({"verb":"explore"}),
+            args: "",
+        });
+    }
+}
+
+/// Blows from hiding, poisoned blades, burning enemy buildings, and tracing thieves.
+fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
+    let others = present(world, &c.id);
+    // A blade from the shadows: unseen, the first blow lands before the one attacked can act.
+    // Only enemies and those one bears a grudge against (trust -2 or less), and only with a weapon in hand.
+    // A practised hand (stealth 10) with a small blade: the stab is a thief's art, not everyone's.
+    let armed = skill_level(c, "stealth") >= BACKSTAB_STEALTH && blade(c, content).is_some();
+    let grudge = |o: &Character| world.is_hostile(&o.faction, &c.faction) || c.mind.relations.get(&o.id).is_some_and(|r| r.trust <= -2);
+    let marks: Vec<String> = others.iter().filter(|o| !sworn(content, c, &o.faction) && grudge(o)).map(|o| o.id.clone()).collect();
+    if armed && !marks.is_empty() {
+        let stealth = skill_level(c, "stealth");
+        // Liora drew on Brann twice in a full Ashford and was seen both times (lab): say who would see.
+        let eyes = others.iter().filter(|o| !o.asleep && !sworn(content, c, &o.faction)).count();
+        out.push(Choice {
+            label: format!("strike unseen at someone here: {} (if no one awake sees you coming, your first blow lands before they can act, +{}d6; on a sleeper it cannot miss; {eyes} awake here could see you, so a quiet place or the night is surer; your stealth {stealth}; seen, it is an open fight)", marks.join(", "), 1 + stealth / 3),
+            template: json!({"verb":"backstab","target":"","mercy":"rob"}),
+            args: "target, mercy (spare|rob|kill)",
+        });
+    }
+    let poisons: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.fever)).map(|(k, _)| k).collect();
+    if c.coated.is_none() && !poisons.is_empty() && gear(c, content).iter().any(|(k, _)| content.items[*k].kind == "weapon") {
+        out.push(Choice {
+            label: format!("coat your weapon with poison: {} (1h; the next {} blows that land carry it, 1d6 more each; your poisoning {})", poisons.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", "), 3 + skill_level(c, "poisoning") / 5, skill_level(c, "poisoning")),
+            template: json!({"verb":"coat","item":""}),
+            args: "item",
+        });
+    }
+    // An enemy's building away from its home, with none of its people or guards here, can be burnt down:
+    // Vel spread 80 buildings over 14 places at no risk (w1).
+    let burnable = razable(world, c);
+    if !burnable.is_empty() {
+        let list: std::collections::BTreeSet<String> = burnable.iter().map(|b| format!("{} ({})", content.building_name(&b.kind), world.factions.get(b.faction.as_deref().unwrap_or("")).map_or("", |f| f.name.as_str()))).collect();
+        let list: Vec<String> = list.into_iter().collect();
+        out.push(Choice {
+            label: format!("burn down an enemy building here, none of its people or guards standing by: {} (4h; you carry off what you can of it; its owners will hear)", list.join(", ")),
+            template: json!({"verb":"raze","building":""}),
+            args: "building (its kind)",
+        });
+    }
+    // A theft nobody saw left nothing to find: an investigator works out who did it.
+    let open = world.clues.iter().filter(|k| k.place == c.place && k.thief != c.id && !k.solved_by.contains(&c.id) && world.tick < k.tick + CLUE_DAYS * 24).count();
+    if open > 0 {
+        out.push(Choice {
+            label: format!("investigate the {open} unseen theft{} done here this week (2h; your investigation {}; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep)", if open > 1 { "s" } else { "" }, skill_level(c, "investigation")),
+            template: json!({"verb":"investigate"}),
+            args: "",
+        });
     }
 }
 
