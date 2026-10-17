@@ -704,6 +704,63 @@ fn pack_room_for(content: &Content, c: &Character, item: &str) -> u32 {
     if d.is_some_and(|d| d.drawn) { room.max(6) } else { room }
 }
 
+/// A relic not yet found that the tales place in country like this.
+pub fn untold_relic<'a>(world: &World, content: &'a Content, pid: &str) -> Option<&'a crate::content::RelicDef> {
+    let kind = &world.places[pid].kind;
+    content.explore.relics.iter().find(|r| r.kinds.contains(kind) && !world.relics_found.contains(&r.item))
+}
+
+/// Finds still hidden in the country around a place.
+pub fn finds_left(world: &World, content: &Content, pid: &str) -> u32 {
+    let p = &world.places[pid];
+    p.finds.unwrap_or_else(|| content.explore.finds.get(&p.kind).copied().unwrap_or(0))
+}
+
+/// One find spent from the country around `here`: a shorter road first (once
+/// a place), else a vein its kind can hold or a cache left on the ground.
+fn find(world: &mut World, content: &Content, here: &str, cid: &str, me: &str, lvl: u32) -> String {
+    let e = &content.explore;
+    if let Some(r) = untold_relic(world, content, here).filter(|r| r.min_skill <= lvl && rand::thread_rng().gen_bool(0.5)) {
+        world.relics_found.insert(r.item.clone());
+        let c = world.characters.get_mut(cid).unwrap();
+        bag_add(&mut c.inventory, &r.item, 1);
+        c.reputation += 5;
+        return format!("{me} finds {} near {}, as the tales told: {}. There is no other like it.", content.item_name(&r.item), world.place_name(here), r.tale);
+    }
+    if !world.places[here].found_road {
+        let known = world.roads_from(here);
+        let best = world.places.iter()
+            .filter(|(p, q)| *p != here && !q.hidden && !known.contains(p))
+            .filter_map(|(p, _)| {
+                let (hours, _) = world.route(here, p)?;
+                let direct = world.road_hours(here, p);
+                (direct as f32 <= hours as f32 * e.shortcut).then(|| (hours - direct, direct, p.clone()))
+            })
+            .max_by_key(|x| x.0);
+        if let Some((saved, direct, to)) = best {
+            world.routes.push((here.to_string(), to.clone()));
+            world.places.get_mut(here).unwrap().found_road = true;
+            return format!("{me} finds a straighter way from {} to {}: {direct}h, {saved}h shorter than any road before.", world.place_name(here), world.place_name(&to));
+        }
+    }
+    use rand::seq::SliceRandom;
+    let mut rng = rand::thread_rng();
+    let place = &world.places[here];
+    let veins: Vec<&crate::content::VeinDef> = e.veins.iter().filter(|v| v.kinds.contains(&place.kind) && v.min_skill <= lvl && !place.resources.iter().any(|r| r.found)).collect();
+    let caches: Vec<&crate::content::CacheDef> = e.caches.iter().filter(|c| c.min_skill <= lvl).collect();
+    if let Some(v) = veins.choose(&mut rng).filter(|_| caches.is_empty() || rng.gen_bool(0.5)) {
+        let def = crate::content::ResourceDef { item: v.item.clone(), stock: v.stock, max: v.stock, regen_per_day: 0.0, hours_per_unit: v.hours_per_unit, skill: v.skill.clone(), source: v.source.clone() };
+        world.places.get_mut(here).unwrap().resources.push(Resource { def, building: None, found: true });
+        return format!("{me} finds {} {} in the country around {}: anyone may dig it out, and it does not grow back.", v.stock, content.item_name(&v.item), world.place_name(here));
+    }
+    let Some(c) = caches.choose(&mut rng) else { return format!("{me} charts the country around {}.", world.place_name(here)) };
+    let ground = &mut world.places.get_mut(here).unwrap().ground;
+    for (k, n) in &c.bag {
+        bag_add(ground, k, *n);
+    }
+    format!("{me} finds {} near {}: {}, left lying for the taking.", c.text, world.place_name(here), bag_text_coins(content, &c.bag))
+}
+
 fn in_enemy_home(world: &World, c: &Character) -> bool {
     world.factions.iter().any(|(fid, f)| f.home == c.place && world.is_hostile(fid, &c.faction))
 }
@@ -1128,9 +1185,23 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "to",
         });
     }
-    if world.roads_from(&c.place).iter().any(|p| world.places[p].hidden) {
+    // Raivo tried to explore Old Barrow three times with no food for the road (lab).
+    let supplied = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|i| i.kind == "food")).map(|(_, n)| *n).sum::<u32>() >= SUPPLIES;
+    if supplied && world.roads_from(&c.place).iter().any(|p| world.places[p].hidden) {
         out.push(Choice {
             label: format!("explore the wild country beyond {} (4h; takes {SUPPLIES} food from your pack for the road; overgrown tracks lead somewhere unknown; exploring skill {})", place.name, skill_level(c, "exploring")),
+            template: json!({"verb":"explore"}),
+            args: "",
+        });
+    } else if supplied && finds_left(world, content, &c.place) > 0 {
+        out.push(Choice {
+            label: format!(
+                "explore the country around {} (4h; takes {SUPPLIES} food for the road; {} finds still hidden here: {}a shorter road, a vein or a lost cache; your exploring skill {} finds rarer things the higher it is)",
+                place.name,
+                finds_left(world, content, &c.place),
+                untold_relic(world, content, &c.place).map_or(String::new(), |r| format!("tales say {}{}; ", r.tale, content.item_use(&r.item))),
+                skill_level(c, "exploring")
+            ),
             template: json!({"verb":"explore"}),
             args: "",
         });
@@ -2043,8 +2114,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Explore => {
             let unknown: Vec<String> = world.roads_from(&here).into_iter().filter(|p| world.places[p].hidden).collect();
-            if unknown.is_empty() {
-                return Err("every track from here is already known".into());
+            let left = finds_left(world, content, &here);
+            if unknown.is_empty() && left == 0 {
+                return Err(format!("the country around {} is charted; nothing more is hidden here", world.place_name(&here)));
             }
             // Supplies for the road: whatever food the explorer carries most of.
             let mut food: Vec<(String, u32)> = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|i| i.kind == "food")).map(|(k, v)| (k.clone(), *v)).collect();
@@ -2064,7 +2136,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             practice(world.tick, world.characters.get_mut(cid).unwrap(), "exploring", 4.0);
             let chance = 0.25 + 0.1 * skill_level(&c, "exploring") as f64;
-            if rand::thread_rng().gen_bool(chance.min(0.8)) {
+            if unknown.is_empty() && rand::thread_rng().gen_bool(chance.min(0.8)) {
+                world.places.get_mut(&here).unwrap().finds = Some(left - 1);
+                let text = find(world, content, &here, cid, &me, skill_level(&c, "exploring"));
+                log.push(tick, "discovered", Some(&here), &[cid], text);
+            } else if !unknown.is_empty() && rand::thread_rng().gen_bool(chance.min(0.8)) {
                 let found = &unknown[0];
                 world.places.get_mut(found).unwrap().hidden = false;
                 let p = &world.places[found];
@@ -2893,7 +2969,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                     if let Some(r) = &def.resource {
                         let mut r = r.clone();
                         r.stock = r.max / 2.0;
-                        place.resources.push(Resource { def: r, building: Some(s.id) });
+                        place.resources.push(Resource { def: r, building: Some(s.id), found: false });
                     }
                     log.push_data(tick, "built", Some(&here), &[cid], format!("The {} at {} is finished! ({name} completed the work.)", def.name, world.place_name(&here)), json!({"building": s.kind}));
                 } else {
@@ -2997,6 +3073,28 @@ mod tests {
         }
         assert!(w.route("quarry", "rustwater").is_some());
         assert!(w.route("quarry", "cairnridge").is_none());
+    }
+
+    // Rule: the country around a place holds a few finds and no more: at most
+    // one shorter road and one vein, then exploring there is refused.
+    #[test]
+    fn exploring_spends_a_place_s_finds() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let roads = w.roads_from("downs").len();
+        let grist = w.characters.get_mut("grist").unwrap();
+        grist.place = "downs".into();
+        grist.inventory.insert("bread".into(), 400);
+        for _ in 0..80 {
+            if finds_left(&w, &c, "downs") == 0 {
+                break;
+            }
+            begin(&mut w, &c, "grist", Action::Explore, "", &mut log).unwrap();
+        }
+        assert_eq!(finds_left(&w, &c, "downs"), 0);
+        assert!(w.roads_from("downs").len() <= roads + 1);
+        assert!(w.places["downs"].resources.iter().filter(|r| r.found).count() <= 1);
+        assert!(begin(&mut w, &c, "grist", Action::Explore, "", &mut log).is_err());
     }
 
     // Rule: a player group always fits; non-player characters leave for it,

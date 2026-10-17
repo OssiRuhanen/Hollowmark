@@ -741,7 +741,11 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let _ = writeln!(s, "Places (travel hours from roads; resources):");
     for (pid, p) in world.places.iter().filter(|(pid, _)| world.route(&c.place, pid).is_some()) {
         let res: Vec<String> = p.resources.iter().map(|r| format!("{} ({})", r.def.item, r.def.stock.floor())).collect();
-        let _ = writeln!(s, "- {} [{pid}] {}: {}", p.name, p.kind, if res.is_empty() { "-".into() } else { res.join(", ") });
+        let finds = match actions::finds_left(world, content, pid) {
+            0 => String::new(),
+            n => format!(" ; {n} hidden finds to explore{}", actions::untold_relic(world, content, pid).map_or(String::new(), |r| format!(", perhaps {}", content.item_name(&r.item)))),
+        };
+        let _ = writeln!(s, "- {} [{pid}] {}: {}{finds}", p.name, p.kind, if res.is_empty() { "-".into() } else { res.join(", ") });
     }
     let _ = writeln!(s, "Buildings (base cost; work hours; what must stand there first; building skill to start it). Every building takes one plot of its place; walls add plots, one of each kind a place, and raising a wall's level costs double each time. A full village grows only by a new quarter.");
     for (bid, b) in &content.buildings {

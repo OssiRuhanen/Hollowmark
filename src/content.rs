@@ -265,6 +265,52 @@ pub struct Content {
     pub wild: BTreeMap<String, WildDef>,
     pub caravan: CaravanDef,
     pub fever: FeverDef,
+    pub explore: ExploreDef,
+}
+
+/// What exploring finds once a place's hidden roads are known. A place holds
+/// a few finds by its kind, and each is spent for good: a shorter road (one a
+/// place), a vein that does not grow back, or a cache left on the ground.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct ExploreDef {
+    /// Finds a place of this kind holds; kinds not named hold none.
+    pub finds: BTreeMap<String, u32>,
+    /// A found road must cut the way between its ends to this share or less.
+    pub shortcut: f32,
+    pub veins: Vec<VeinDef>,
+    pub caches: Vec<CacheDef>,
+    /// One of a kind: found once in the whole world, told of where it may lie.
+    #[serde(default)]
+    pub relics: Vec<RelicDef>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct RelicDef {
+    pub item: String,
+    pub kinds: Vec<String>,
+    pub tale: String,
+    #[serde(default)]
+    pub min_skill: u32,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct VeinDef {
+    pub item: String,
+    pub stock: f32,
+    pub hours_per_unit: f32,
+    pub skill: String,
+    pub source: String,
+    pub kinds: Vec<String>,
+    #[serde(default)]
+    pub min_skill: u32,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct CacheDef {
+    pub bag: Bag,
+    pub text: String,
+    #[serde(default)]
+    pub min_skill: u32,
 }
 
 /// A sickness caught at night, likelier where the sick sleep. Tending with
@@ -401,6 +447,7 @@ impl Content {
             wild: read(&dir.join("creatures.json"))?,
             caravan: read(&dir.join("caravan.json"))?,
             fever: read(&dir.join("fever.json"))?,
+            explore: read(&dir.join("explore.json"))?,
         };
         content.check()?;
         Ok(content)
@@ -415,6 +462,12 @@ impl Content {
                 Err(anyhow::anyhow!("{ctx}: unknown item '{id}'"))
             }
         };
+        for v in self.explore.veins.iter().map(|v| &v.item).chain(self.explore.relics.iter().map(|r| &r.item)) {
+            item(v, "explore.json")?;
+        }
+        for k in self.explore.caches.iter().flat_map(|c| c.bag.keys()) {
+            item(k, "explore.json cache")?;
+        }
         for (id, r) in &self.recipes {
             for k in r.inputs.keys().chain(r.outputs.keys()) {
                 item(k, &format!("recipe {id}"))?;

@@ -308,6 +308,7 @@ impl<'a> Sim<'a> {
             for r in &mut p.resources {
                 r.def.stock = (r.def.stock + r.def.regen_per_day).min(r.def.max);
             }
+            p.resources.retain(|r| !r.found || r.def.stock >= 1.0);
         }
         self.catch_fever();
         // Food rots: hoarding hundreds of loaves is pointless.

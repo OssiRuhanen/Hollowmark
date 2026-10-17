@@ -2,7 +2,7 @@
 
 use crate::content::{Bag, ResourceDef, WorldDef};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::Path;
 
 pub const COINS: &str = "coins";
@@ -38,6 +38,9 @@ pub struct World {
     /// archive keeps one person per id.
     #[serde(default)]
     pub departed: Vec<String>,
+    /// Relics already found: each is found once.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub relics_found: BTreeSet<String>,
     pub creature_kinds: BTreeMap<String, crate::content::CreatureDef>,
     /// Answers for the mailbox about submitted groups (invite code -> verdict),
     /// kept until the mailbox has them: saved with the admission itself, so a
@@ -103,6 +106,12 @@ pub struct Place {
     /// Roads into a hidden place are unknown until someone explores them.
     #[serde(default)]
     pub hidden: bool,
+    /// Finds still hidden in the country around (None: its kind's share, none spent yet).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finds: Option<u32>,
+    /// Exploring here has already found a shorter road.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub found_road: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -112,6 +121,9 @@ pub struct Resource {
     /// Set when the resource comes from a building (a farm, a well).
     #[serde(default)]
     pub building: Option<u64>,
+    /// Found by exploring: it does not grow back and is gone once dug out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub found: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -467,13 +479,15 @@ fn new_place(p: &crate::content::PlaceDef, owner: Option<String>, content: &crat
         y: p.y,
         kind: p.kind.clone(),
         description: p.description.clone(),
-        resources: p.resources.iter().map(|r| Resource { def: r.clone(), building: None }).collect(),
+        resources: p.resources.iter().map(|r| Resource { def: r.clone(), building: None, found: false }).collect(),
         buildings: vec![],
         sites: vec![],
         notices: vec![],
         ground: Bag::new(),
         plots: p.plots,
         hidden: p.hidden,
+        finds: None,
+        found_road: false,
     };
     for b in &p.buildings {
         let bid = id();
@@ -481,7 +495,7 @@ fn new_place(p: &crate::content::PlaceDef, owner: Option<String>, content: &crat
         if let Some(r) = content.buildings.get(b).and_then(|d| d.resource.clone()) {
             let mut r = r;
             r.stock = r.max;
-            place.resources.push(Resource { def: r, building: Some(bid) });
+            place.resources.push(Resource { def: r, building: Some(bid), found: false });
         }
     }
     place
@@ -601,6 +615,7 @@ impl World {
             news: vec![],
             region_requests: vec![],
             departed: vec![],
+            relics_found: BTreeSet::new(),
             creature_kinds: def.creatures.clone(),
             provisions: def.provisions.clone(),
             verdicts: BTreeMap::new(),
@@ -640,12 +655,12 @@ impl World {
             for b in &place.buildings {
                 if let Some(mut r) = content.buildings.get(&b.kind).and_then(|d| d.resource.clone()).filter(|_| !place.resources.iter().any(|r| r.building == Some(b.id))) {
                     r.stock = 0.0;
-                    place.resources.push(Resource { def: r, building: Some(b.id) });
+                    place.resources.push(Resource { def: r, building: Some(b.id), found: false });
                 }
             }
             let levels: BTreeMap<u64, (String, u32)> = place.buildings.iter().map(|b| (b.id, (b.kind.clone(), b.level))).collect();
             for r in &mut place.resources {
-                let rule = match r.building {
+                let rule = if r.found { None } else { match r.building {
                     Some(bid) => levels.get(&bid).and_then(|(kind, lvl)| {
                         let mut d = content.buildings.get(kind)?.resource.clone()?;
                         d.max *= *lvl as f32;
@@ -653,7 +668,7 @@ impl World {
                         Some(d)
                     }),
                     None => def.places.get(pid).and_then(|p| p.resources.iter().find(|x| x.item == r.def.item)).or_else(|| template(&r.def.item)).cloned(),
-                };
+                } };
                 if let Some(d) = rule {
                     r.def.max = d.max;
                     r.def.regen_per_day = d.regen_per_day;
@@ -667,7 +682,7 @@ impl World {
                 let new: Vec<ResourceDef> = p.resources.iter().filter(|d| !place.resources.iter().any(|r| r.building.is_none() && r.def.item == d.item)).cloned().collect();
                 for mut d in new {
                     d.stock = d.max;
-                    place.resources.push(Resource { def: d, building: None });
+                    place.resources.push(Resource { def: d, building: None, found: false });
                 }
             }
         }
@@ -716,7 +731,7 @@ impl World {
             id
         };
         let blank = |name: String, x: f32, y: f32, kind: &str, description: String, plots: u32, hidden: bool| Place {
-            name, x, y, kind: kind.into(), description, resources: vec![], buildings: vec![], sites: vec![], notices: vec![], ground: Bag::new(), plots, hidden,
+            name, x, y, kind: kind.into(), description, resources: vec![], buildings: vec![], sites: vec![], notices: vec![], ground: Bag::new(), plots, hidden, finds: None, found_road: false,
         };
         // The hidden road: four wild places named from a word list.
         const FIRST: [&str; 10] = ["Mist", "Briar", "Raven", "Hollow", "Ash", "Fern", "Wolf", "Cinder", "Thorn", "Grey"];
@@ -748,7 +763,7 @@ impl World {
                 let mut def = template(&r.item).unwrap();
                 def.stock = def.max;
                 def.source = r.source.chars().take(60).collect();
-                place.resources.push(Resource { def, building: None });
+                place.resources.push(Resource { def, building: None, found: false });
             }
             self.places.insert(id.clone(), place);
             ids.push(id);
