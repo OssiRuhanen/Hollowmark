@@ -40,7 +40,7 @@ enum Cmd {
         brain: String,
         #[arg(long, default_value = "gpt-6-luna")]
         day_model: String,
-        #[arg(long, default_value = "gpt-6-sol")]
+        #[arg(long, default_value = "gpt-6.1-sol")]
         night_model: String,
         #[arg(long, default_value_t = 16)]
         parallel: usize,
@@ -76,7 +76,7 @@ enum Cmd {
     /// (a slow model is fine: it runs beside play), then send them to the mirror.
     Chronicle {
         world: PathBuf,
-        #[arg(long, default_value = "gpt-6-astra")]
+        #[arg(long, default_value = "gpt-6.1-sol")]
         model: String,
         #[arg(long)]
         publish: bool,
