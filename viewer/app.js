@@ -170,6 +170,42 @@ function drawLand(proj) {
   landKey = key;
 }
 
+// Who holds each place: its people's home, their guards holding it, or most of its buildings.
+function territory() {
+  const t = {};
+  for (const [pid, p] of known()) {
+    const home = homeOf(pid);
+    if (home) { t[pid] = [home, 1]; continue; }
+    const held = state.creatures.find((m) => m.faction && m.place === pid && m.order?.order === "hold" && m.order.place === pid);
+    if (held) { t[pid] = [held.faction, 0.8]; continue; }
+    const n = {};
+    for (const b of p.buildings) if (b.faction) n[b.faction] = (n[b.faction] || 0) + 1;
+    const [first, second] = Object.entries(n).sort((a, b) => b[1] - a[1]);
+    if (first && first[1] >= 2 && first[1] > (second?.[1] || 0)) t[pid] = [first[0], Math.min(0.6, 0.25 + 0.04 * first[1])];
+  }
+  return t;
+}
+
+// The dead's land is a violet fog that drifts; the living's a soft glow in their colour.
+const TERRITORY_FOG = { vel: "#7b4fd6" };
+function territoryLayer(places) {
+  const t = territory();
+  const fids = [...new Set(Object.values(t).map(([f]) => f))];
+  let defs = "", glow = "", fog = "";
+  for (const fid of fids) {
+    const col = TERRITORY_FOG[fid] || factionColor[fid] || "#999";
+    defs += `<radialGradient id="terr-${fid}"><stop offset="0" stop-color="${col}" stop-opacity="0.55"/><stop offset="0.6" stop-color="${col}" stop-opacity="0.22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient>`;
+  }
+  for (const { pid, x, y } of places) {
+    if (!t[pid]) continue;
+    const [fid, w] = t[pid];
+    const circle = `<circle cx="${x}" cy="${y}" r="${60 + 70 * w}" fill="url(#terr-${fid})" opacity="${0.45 + 0.55 * w}"><title>${esc(state.factions[fid]?.name || fid)}'s land</title></circle>`;
+    if (TERRITORY_FOG[fid]) fog += circle; else glow += circle;
+  }
+  defs += `<filter id="fog" x="-30%" y="-30%" width="160%" height="160%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="7"><animate attributeName="baseFrequency" values="0.018;0.026;0.018" dur="16s" repeatCount="indefinite"/></feTurbulence><feDisplacementMap in="SourceGraphic" scale="55"/><feGaussianBlur stdDeviation="4"/></filter>`;
+  return `<defs>${defs}</defs><g class="territory">${glow}</g><g class="territory" filter="url(#fog)">${fog}</g>`;
+}
+
 function drawMap() {
   const base = projector();
   const svg = $("#map");
@@ -221,6 +257,7 @@ function drawMap() {
     boxes.push(best.box);
     labels[pl.pid] = best;
   }
+  out += territoryLayer(places);
   for (const { pid, p, x, y, sub } of places) {
     const home = homeOf(pid);
     const l = labels[pid];

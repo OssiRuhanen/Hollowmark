@@ -171,3 +171,4 @@ table.wiki th { text-align: left; color: var(--gold); font-weight: normal; font-
 table.wiki td { padding: 5px 8px; border-top: 1px solid #2e271e; vertical-align: top; }
 #wiki-q { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font: inherit; width: min(420px, 100%); }
 @media (max-width: 700px) { table.wiki { display: block; overflow-x: auto; } }
+.territory { pointer-events: none; mix-blend-mode: multiply; }
