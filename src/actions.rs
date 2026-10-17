@@ -310,8 +310,10 @@ pub fn skill_level(c: &Character, skill: &str) -> u32 {
     level(c.skills.get(skill).copied().unwrap_or(0.0))
 }
 
+/// A master works faster with a flattening curve: level 9 2.5x, 25 3.5x, 100 6x. At
+/// 1 + 0.2 a level Edda milled 10.4 times a novice at level 47 and Ashford held 2000 flour (session 146).
 fn skill_mult(c: &Character, skill: &str) -> f32 {
-    1.0 + 0.2 * skill_level(c, skill) as f32
+    1.0 + 0.5 * (skill_level(c, skill) as f32).sqrt()
 }
 
 /// The best tool held for a skill.
@@ -394,8 +396,10 @@ fn remedy(c: &Character, content: &Content) -> Option<String> {
     c.inventory.keys().filter(|k| content.items.get(*k).is_some_and(|d| d.heal > 0)).min_by_key(|k| content.items[*k].heal).cloned()
 }
 
+/// Practice teaches less the more one knows: a third as much at level 50.
 pub fn practice(c: &mut Character, skill: &str, hours: f32) {
-    *c.skills.entry(skill.to_string()).or_insert(0.0) += hours;
+    let slow = 1.0 + skill_level(c, skill) as f32 / 25.0;
+    *c.skills.entry(skill.to_string()).or_insert(0.0) += hours / slow;
 }
 
 /// Expected units from gathering `hours` at a resource.
