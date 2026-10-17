@@ -81,5 +81,6 @@
   "firepot": {"name": "wax firepot", "kind": "weapon", "value": 6, "power": 7, "wear": 0.5, "burns": true},
   "arrows": {"name": "sheaf of arrows", "kind": "ammo", "value": 5, "power": 3, "wear": 0.3, "with": ["bow", "backed_bow"]},
   "boots": {"name": "waxed road boots", "kind": "tool", "value": 16, "work": 1.5, "skills": ["travel"], "wear": 0.05},
-  "lantern": {"name": "watch lantern", "kind": "ward", "value": 28, "power": 3, "wear": 0.25}
+  "lantern": {"name": "watch lantern", "kind": "ward", "value": 28, "power": 3, "wear": 0.25},
+  "whetstone": {"name": "whetstone", "kind": "ammo", "value": 5, "power": 2, "wear": 0.25, "with": ["sword", "war_axe", "star_blade"]}
 }
