@@ -1177,7 +1177,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         .collect();
     if !stole_today && !from.is_empty() {
         let picked = match picks(c, content).filter(|_| stockpile_here) {
-            Some((k, n)) => format!("; with your {} up to {} items or {} coins from the stockpile, lost if caught", content.item_name(&k), PILFER_ITEMS * n, PILFER_COINS * n),
+            Some((k, n)) => {
+                let (i, m) = haul(c, n);
+                format!("; with your {} up to {i} items or {m} coins from the stockpile, lost if caught", content.item_name(&k))
+            }
             None => String::new(),
         };
         let picked = match cloak(c, content) {
@@ -1194,7 +1197,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         };
         // Thieves named the absent (18 times) and stockpiles elsewhere (11) in sessions 163-165.
         out.push(Choice {
-            label: format!("steal up to {PILFER_ITEMS} items or {PILFER_COINS} coins here from {}, once a day (unseen, just found gone; more awake, likelier caught{picked})", from.join(", ")),
+            label: format!("steal up to {} items or {} coins here from {}, once a day (your stealing {} sets how much; unseen, just found gone; more awake, likelier caught{picked})", haul(c, 1).0, haul(c, 1).1, from.join(", "), skill_level(c, "stealing")),
             template: json!({"verb":"steal","from":"","items":{}}),
             args: "from (character or faction id), items {item: n, \"coins\": n}",
         });
@@ -3027,6 +3030,14 @@ pub const CLUE_DAYS: u64 = 7;
 pub const PILFER_ITEMS: u32 = 4;
 pub const PILFER_COINS: u32 = 10;
 
+/// What one theft can carry off: 4 items or 10 coins, 10% more for each level of
+/// stealing (learnt by stealing), times one's picks against a stockpile. Stealth
+/// decides whether one is caught; stealing, how much one gets away with.
+pub fn haul(c: &Character, n: u32) -> (u32, u32) {
+    let lvl = skill_level(c, "stealing");
+    ((PILFER_ITEMS + PILFER_ITEMS * lvl / 10) * n, (PILFER_COINS + PILFER_COINS * lvl / 10) * n)
+}
+
 /// Lockpicks (or the like) the thief carries, and how many handfuls they open.
 pub fn picks(c: &Character, content: &Content) -> Option<(String, u32)> {
     c.inventory.iter().filter(|(_, n)| **n > 0).find_map(|(k, _)| content.items.get(k).filter(|d| d.picks > 0).map(|d| (k.clone(), d.picks)))
@@ -3083,9 +3094,11 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     let victim_faction = world.factions.get(from).filter(|f| f.home == here).map(|_| from.to_string());
     let picks = picks(&world.characters[cid], content).filter(|_| victim_faction.is_some());
     let n = picks.as_ref().map_or(1, |p| p.1);
-    if count + coins == 0 || count > PILFER_ITEMS * n || coins > PILFER_COINS * n {
-        return Err(format!("you can slip away with up to {} items or {} coins", PILFER_ITEMS * n, PILFER_COINS * n));
+    let (most, purse) = haul(&world.characters[cid], n);
+    if count + coins == 0 || count > most || coins > purse {
+        return Err(format!("you can slip away with up to {most} items or {purse} coins"));
     }
+    practice(tick, world.characters.get_mut(cid).unwrap(), "stealing", 2.0);
     let (victim_name, victim_awake) = match &victim_faction {
         Some(fid) => {
             let f = &world.factions[fid];
