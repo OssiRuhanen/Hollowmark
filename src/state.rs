@@ -325,6 +325,9 @@ pub struct Character {
     /// The player's last whisper; heard for a day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub whisper: Option<Whisper>,
+    /// Earlier whispers with what came of them, newest last (the last four).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub whispers: Vec<Whisper>,
     /// A private aim nobody else is told; it can set the character against
     /// friends. Shown only in their own prompts.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -352,6 +355,12 @@ pub struct Character {
 pub struct Whisper {
     pub tick: u64,
     pub text: String,
+    /// What came of it, kept with it because thoughts are trimmed within days: the
+    /// decisions of the day it was heard, and that night their own word on it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub did: Vec<Thought>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub answer: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -587,6 +596,7 @@ impl World {
                         mind,
                         thoughts: VecDeque::new(),
                         whisper: None,
+                        whispers: vec![],
                         secret: String::new(),
                         fever: None,
                         held_up: 0,
@@ -1168,6 +1178,7 @@ impl World {
                     mind: Mind { goals: vec![Goal { text: text(&nc.seed_goal, 300), targets: vec![] }], ..Default::default() },
                     thoughts: VecDeque::new(),
                     whisper: None,
+                    whispers: vec![],
                     secret: text(&nc.secret, 300),
                     fever: None,
                     held_up: 0,

@@ -893,10 +893,16 @@ whom do you trust, and who may be lying to you or stealing? A good plan names pl
   \"knowledge\": [\"up to 8 facts you believe about the world (replaces the old list)\"],
   \"lessons\": [\"up to 4 lessons from experience, e.g. what failed and why (replaces the old list)\"],
   \"goals\": [{{\"text\": \"a goal in your own words\", \"targets\": [{{\"build\": \"<building id>\"}}, {{\"craft\": \"<recipe id>\"}}, {{\"have\": {{\"<item id>\": <n>}}}}]}}],
-  \"plan\": \"tomorrow's concrete steps in order, under 400 characters\"
+  \"plan\": \"tomorrow's concrete steps in order, under 400 characters\"{whisper}
 }}
 Keep 1-3 goals; long-term goals may last many days. Targets must use ids from the lists above.",
         name = c.name,
+        // The player hears back: their word on the whisper is shown beside it.
+        whisper = if c.whisper.as_ref().is_some_and(|w| w.answer.is_empty() && world.tick < w.tick + 30) {
+            ",\n  \"whisper\": \"one or two sentences, first person: what you made of today's whisper and what you did or will do about it, or why you let it be\""
+        } else {
+            ""
+        },
     );
     s
 }

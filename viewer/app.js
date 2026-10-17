@@ -374,16 +374,23 @@ const portrait = (id, cls) => portraits[id] ? `<img class="${cls}" alt="" src="$
 // A whisper is heard for a day.
 const hearing = (c) => c.alive && c.whisper && state.tick - c.whisper.tick < 24;
 
-// What a person heard and what they did after: each whisper with their next decisions.
+// A person's whispers, newest first; each keeps what came of it (older ones only what thoughts still hold).
+const heardBy = (c) => [c.whisper, ...(c.whispers || []).slice().reverse()].filter(Boolean);
+const whisperFor = (c, text) => c && heardBy(c).find((w) => w.text.slice(0, 60) === text.slice(0, 60));
+
+// What came of a whisper: their own word on it that night, and the day's decisions after it.
+function cameOf(c, w, n) {
+  const did = (w.did?.length ? w.did : c.thoughts.filter((t) => t.tick >= w.tick && t.tick < w.tick + 24)).slice(0, n)
+    .map((t) => `<div class="thought ${t.failed ? "fail" : ""}"><div class="a">${clock(t.tick)} · ${esc(t.action)}${t.failed ? ` · failed: ${esc(t.failed)}` : ""}</div>${t.why ? `<div>“${esc(t.why)}”</div>` : ""}</div>`).join("");
+  const answer = w.answer ? `<div class="answer">💬 ${esc(c.name)}: “${esc(w.answer)}”</div>` : "";
+  const waiting = state.tick - w.tick < 24 ? "<div class='muted'>their word on it comes tonight</div>" : "<div class='muted'>what they did next is no longer kept</div>";
+  return answer + did || waiting;
+}
+
 function whispersOf(c) {
-  const heard = events.filter((e) => e.kind === "whisper" && e.actors?.includes(c.id)).slice(-5).reverse();
-  if (!heard.length && c.whisper) heard.push({ tick: c.whisper.tick, text: c.whisper.text });
-  return heard.map((w) => {
-    const said = (w.text.match(/: "(.*)"$/) || [, w.text])[1];
-    const after = c.thoughts.filter((t) => t.tick >= w.tick && t.tick < w.tick + 24).slice(0, 3)
-      .map((t) => `<div class="thought ${t.failed ? "fail" : ""}"><div class="a">${clock(t.tick)} · ${esc(t.action)}</div>${t.why ? `<div>“${esc(t.why)}”</div>` : ""}</div>`).join("");
+  return heardBy(c).map((w) => {
     const now = state.tick - w.tick < 24 ? ` <span class="chip">hearing it until ${clock(w.tick + 24)}</span>` : "";
-    return `<div class="whisper-block"><div>🤫 <b>“${esc(said)}”</b> <span class="muted">${clock(w.tick)}</span>${now}</div>${after || "<div class='muted'>what they did next is no longer kept</div>"}</div>`;
+    return `<div class="whisper-block"><div>🤫 <b>“${esc(w.text)}”</b> <span class="muted">${clock(w.tick)}</span>${now}</div>${cameOf(c, w, 6)}</div>`;
   }).join("");
 }
 
@@ -398,7 +405,7 @@ function drawPeople() {
       <div class="muted" style="font-size:12px">skills ${skillTotal(c)}/${SKILL_CAP}</div>
       <div class="doing">${esc(c.alive ? c.activity?.label || (c.asleep ? "asleep" : "idle") : "dead")}</div>
       ${last?.why ? `<div class="why">“${esc(last.why)}”</div>` : ""}
-      ${hearing(c) ? `<div class="whisper" title="${esc(c.whisper.text)}">🤫 ${esc(c.whisper.text.length > 70 ? c.whisper.text.slice(0, 68) + "…" : c.whisper.text)}</div>` : ""}
+      ${hearing(c) || c.whisper?.answer && state.tick - c.whisper.tick < 48 ? `<div class="whisper" title="${esc(c.whisper.text)}">🤫 ${esc(c.whisper.text.length > 70 ? c.whisper.text.slice(0, 68) + "…" : c.whisper.text)}${c.whisper.answer ? `<div class="answer">💬 “${esc(c.whisper.answer)}”</div>` : ""}</div>` : ""}
     </div>`;
   };
   // The dead rest in a closed graveyard at the bottom, out of the living's way.
@@ -758,8 +765,10 @@ async function drawMyVoices() {
   const seen = state?.mailbox_seen || 0;
   $("#my-voices").innerHTML = (Array.isArray(list) ? list : []).map((m) => {
     const who = m.kind === "whisper" ? `to ${esc(state?.characters[m.target]?.name || m.target)}` : "to Logos";
-    const status = m.id > seen ? "on its way: it reaches the valley while the world plays" : m.kind === "whisper" ? "heard (see their page for what came of it)" : "read by Logos after the session";
-    return `<li>${m.kind === "whisper" ? "🤫" : "📨"} <b>${who}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}</div></li>`;
+    const status = m.id > seen ? "on its way: it reaches the valley while the world plays" : m.kind === "whisper" ? "heard" : "read by Logos after the session";
+    const c = m.kind === "whisper" && m.id <= seen && state?.characters[m.target];
+    const w = whisperFor(c, m.text);
+    return `<li>${m.kind === "whisper" ? "🤫" : "📨"} <b>${who}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}</div>${w ? `<div class="came">${cameOf(c, w, 3)}</div>` : ""}</li>`;
   }).join("") || "<li class='muted'>Nothing sent yet.</li>";
 }
 

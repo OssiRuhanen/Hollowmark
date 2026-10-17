@@ -627,7 +627,11 @@ impl<'a> Sim<'a> {
             };
             let c = self.world.characters.get_mut(&id).unwrap();
             let failed_reason = outcome.as_ref().err().cloned();
-            c.thoughts.push_back(Thought { tick, action: action_text.clone(), why: why.clone(), failed: failed_reason.clone() });
+            let thought = Thought { tick, action: action_text.clone(), why: why.clone(), failed: failed_reason.clone() };
+            if let Some(w) = c.whisper.as_mut().filter(|w| tick < w.tick + 24 && w.did.len() < 6) {
+                w.did.push(thought.clone());
+            }
+            c.thoughts.push_back(thought);
             while c.thoughts.len() > 40 {
                 c.thoughts.pop_front();
             }
@@ -1177,6 +1181,9 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     }
     if let Some(p) = v.get("plan").and_then(|p| p.as_str()) {
         c.mind.plan = p.chars().take(800).collect();
+    }
+    if let (Some(w), Some(a)) = (c.whisper.as_mut().filter(|w| w.answer.is_empty()), v.get("whisper").and_then(|a| a.as_str()).map(str::trim).filter(|a| !a.is_empty())) {
+        w.answer = a.chars().take(300).collect();
     }
 }
 

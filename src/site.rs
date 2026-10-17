@@ -181,7 +181,12 @@ impl Site {
             match m["kind"].as_str() {
                 Some("whisper") => {
                     if let Some(c) = world.characters.get_mut(to) {
-                        c.whisper = Some(Whisper { tick, text: text.clone() });
+                        if let Some(old) = c.whisper.replace(Whisper { tick, text: text.clone(), did: vec![], answer: String::new() }) {
+                            c.whispers.push(old);
+                            if c.whispers.len() > 4 {
+                                c.whispers.remove(0);
+                            }
+                        }
                         log.push(tick, "whisper", Some(&c.place), &[to], format!("A whisper reaches {}: \"{text}\"", c.name));
                     }
                 }

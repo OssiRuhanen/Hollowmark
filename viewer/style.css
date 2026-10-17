@@ -159,3 +159,5 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
 .voices div + div { margin-top: 4px; }
 .card .whisper { margin-top: 6px; font-size: 13px; color: #c9b8ea; font-style: italic; }
 .whisper-block { border-left: 2px solid #9b7fd6; padding: 4px 10px; margin: 8px 0; }
+.answer { margin: 4px 0; color: #e6dcc4; font-style: normal; }
+#my-voices .came { margin: 4px 0 0 10px; border-left: 2px solid #9b7fd6; padding-left: 8px; }
