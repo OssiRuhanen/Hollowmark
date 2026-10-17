@@ -2797,12 +2797,24 @@ pub fn lock(stockpile: &Bag, content: &Content) -> Option<String> {
 
 /// A cloak: a tool made for `stealth` (iron tools, good for all work, are not).
 fn cloak<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
-    tool(c, content, "stealth").filter(|(k, _)| content.items[*k].skills.iter().any(|s| s == "stealth"))
+    made_for(c, content, "stealth")
 }
 
 /// An instrument: a tool made for `performing` (iron tools play no tune).
 fn instrument<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
-    tool(c, content, "performing").filter(|(k, _)| content.items[*k].skills.iter().any(|s| s == "performing"))
+    made_for(c, content, "performing")
+}
+
+/// The best item carried that is made for `skill`; all-purpose tools do not count (a performer
+/// with fine tools and a flute played without the flute: the tools outranked it, then failed the test).
+fn made_for<'a>(c: &Character, content: &'a Content, skill: &str) -> Option<(&'a str, f32)> {
+    c.inventory
+        .iter()
+        .filter(|(_, n)| **n > 0)
+        .filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
+        .filter(|(_, i)| i.work > 0.0 && i.skills.iter().any(|s| s == skill))
+        .map(|(id, i)| (id.as_str(), i.work))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
 /// How many here are playing to a crowd: eyes on a show are off the purses.
