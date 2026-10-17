@@ -40,7 +40,7 @@ main { padding: 16px 18px; }
 #tab-map.active { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; }
 @media (max-width: 900px) { #tab-map.active { grid-template-columns: 1fr; } }
 
-.map-wrap { position: relative; background: #a8946c; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; touch-action: none; cursor: grab; }
+.map-wrap { position: relative; align-self: start; background: #a8946c; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; touch-action: none; cursor: grab; }
 .map-wrap:active { cursor: grabbing; }
 .map-zoom { position: absolute; inset: 0; transform-origin: 0 0; }
 .zoom-buttons { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; z-index: 2; }
