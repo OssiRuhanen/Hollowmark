@@ -21,6 +21,9 @@ pub struct World {
     /// Offers made this hour; each is answered at once and never saved (old saves' waiting offers are dropped).
     #[serde(skip)]
     pub offers: Vec<Offer>,
+    /// Holds that fell on someone this hour; each victim answers at once (fight, flee or yield).
+    #[serde(skip)]
+    pub ambushes: Vec<Ambush>,
     pub contracts: Vec<Contract>,
     pub species_needs: BTreeMap<String, bool>,
     #[serde(default)]
@@ -387,6 +390,13 @@ pub struct Creature {
 }
 
 #[derive(Debug, Clone)]
+pub struct Ambush {
+    pub faction: String,
+    pub place: String,
+    pub victim: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct Offer {
     pub from: String,
     pub to: String,
@@ -563,6 +573,7 @@ impl World {
             characters,
             creatures,
             offers: vec![],
+            ambushes: vec![],
             contracts: vec![],
             species_needs: def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect(),
             news: vec![],

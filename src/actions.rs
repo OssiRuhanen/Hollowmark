@@ -925,7 +925,11 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         if let Some(f) = m.faction.as_deref().filter(|f| world.is_hostile(f, &c.faction)) {
             let holders = crate::creatures::holders(world, f, &c.place);
             let odds = if holders.contains(&m.id) {
-                format!(" (they hold this place and fight together; {company}: {}; one falls if you win)", crate::creatures::odds(ours, crate::creatures::holders_strength(world, &holders)))
+                // Everyone here who stands against them fights beside you.
+                let side = crate::creatures::against(world, f, &c.place);
+                let (mine, theirs) = (crate::creatures::band_strength(world, content, &side), crate::creatures::holders_strength(world, &holders));
+                let with = if side.len() > 1 { format!("you and {} others here who stand against them", side.len() - 1) } else { "you alone".into() };
+                format!(" (they hold this place and fight together, strength {theirs}; {with}: {mine}, each +1-20; win and the more you beat them by the more crumble, lose and you are wounded)")
             } else {
                 String::new()
             };
@@ -1963,16 +1967,25 @@ fn attack(world: &mut World, content: &Content, cid: &str, target: &str, log: &m
         // Minions holding a place stand together, and so do the people who come to clear it.
         let (mine, theirs) = match (&m.order, &m.faction) {
             (Order::Hold { .. } | Order::Guard, Some(f)) if crate::creatures::holders(world, f, &here).contains(&mid) => {
-                let band = crate::creatures::band(world, &me.faction, &here);
-                (crate::creatures::band_strength(world, content, &band) + rng.gen_range(1..=20), crate::creatures::holders_strength(world, &crate::creatures::holders(world, f, &here)) + rng.gen_range(1..=20))
+                let side = crate::creatures::against(world, f, &here);
+                (crate::creatures::band_strength(world, content, &side) + rng.gen_range(1..=20), crate::creatures::holders_strength(world, &crate::creatures::holders(world, f, &here)) + rng.gen_range(1..=20))
             }
             _ => (mine, world.creature_kinds.get(&m.kind).map_or(3, |k| k.strength) + rng.gen_range(1..=20)),
         };
         if mine >= theirs {
-            crate::creatures::fall(world, mid);
+            // A hold broken by many falls by many: the more the living beat it by, the more crumble.
+            let held = m.faction.as_deref().map(|f| crate::creatures::holders(world, f, &here)).filter(|h| h.contains(&mid)).unwrap_or_default();
+            let n = if held.is_empty() { 1 } else { crate::creatures::broken(world, &held, mine - theirs) };
+            let side: Vec<String> = m.faction.as_deref().filter(|_| !held.is_empty()).map(|f| crate::creatures::against(world, f, &here)).unwrap_or_else(|| vec![cid.to_string()]);
+            let ids: Vec<u64> = std::iter::once(mid).chain(held.into_iter().filter(|h| *h != mid)).take(n).collect();
+            for id in &ids {
+                crate::creatures::fall(world, *id);
+            }
             // The minion's masters feel the loss even far away.
             let news = m.faction.as_ref().map_or(serde_json::Value::Null, |f| serde_json::json!({"news_for": f}));
-            log.push_data(tick, "combat", Some(&here), &[cid], format!("{} destroys a {} of {} at {}.", me.name, m.kind, m.faction.as_ref().and_then(|f| world.factions.get(f)).map_or("nobody".into(), |f| f.name.clone()), world.place_name(&here)), news);
+            let who = side.iter().map(|b| world.char_name(b)).collect::<Vec<_>>().join(", ");
+            let actors: Vec<&str> = side.iter().map(|b| b.as_str()).collect();
+            log.push_data(tick, "combat", Some(&here), &actors, format!("{who} destroy{} {} {}{} of {} at {}.", if side.len() == 1 { "s" } else { "" }, n, m.kind, if n > 1 { "s" } else { "" }, m.faction.as_ref().and_then(|f| world.factions.get(f)).map_or("nobody".into(), |f| f.name.clone()), world.place_name(&here)), news);
         } else {
             hurt(world, content, cid, 12.0, &format!("a {}", m.kind), log);
             log.push(tick, "combat", Some(&here), &[cid], format!("{} fights a {} and is wounded.", me.name, m.kind));

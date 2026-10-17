@@ -27,7 +27,9 @@ fn enemy_hold(world: &World, c: &Character, place: &str) -> String {
         .filter_map(|(fid, f)| {
             let ids = crate::creatures::holders(world, fid, place);
             let kind = world.creatures.iter().find(|m| Some(&m.id) == ids.first())?.kind.clone();
-            Some(format!("{} {kind}{} of {}, strength {}", ids.len(), if ids.len() > 1 { "s" } else { "" }, f.name, crate::creatures::holders_strength(world, &ids)))
+            let loot: u32 = world.creatures.iter().filter(|m| ids.contains(&m.id)).flat_map(|m| m.carrying.values()).sum();
+            let loot = if loot > 0 { format!(", carrying {loot} goods taken from travellers") } else { String::new() };
+            Some(format!("{} {kind}{} of {}, strength {}{loot}", ids.len(), if ids.len() > 1 { "s" } else { "" }, f.name, crate::creatures::holders_strength(world, &ids)))
         })
         .collect();
     if held.is_empty() { String::new() } else { format!("; held by {}", held.join(" and ")) }
@@ -452,8 +454,9 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     }
     let held = enemy_hold(world, c, &c.place);
     if !held.is_empty() {
-        let ours = crate::creatures::band_strength(world, content, &crate::creatures::band(world, &c.faction, &c.place));
-        let _ = writeln!(s, "ENEMY HOLD: this place is{}; they fall on enemies who stay. Your side here: strength {ours}. Fight them together or go.", held.trim_start_matches(';'));
+        let side: Vec<String> = world.characters.values().filter(|o| o.alive && o.place == c.place && !crate::actions::travelling(o) && world.factions.keys().any(|f| crate::creatures::holders(world, f, &c.place).len() > 0 && world.is_hostile(f, &c.faction) && world.is_hostile(f, &o.faction))).map(|o| o.id.clone()).collect();
+        let ours = crate::creatures::band_strength(world, content, &side);
+        let _ = writeln!(s, "ENEMY HOLD: this place is{}; they fall on one of you a day, who may fight, flee or yield. Everyone here against them fights together: strength {ours} with {} of you. Bring others and break them, or go.", held.trim_start_matches(';'), side.len());
     }
     // Old notices fade from the board after a day (they stay in the archive).
     for n in p.notices.iter().rev().filter(|n| world.tick < n.tick + 24).take(2) {
@@ -758,6 +761,17 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c));
     let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && world.route(&c.place, &o.place).is_some()).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();
     let _ = writeln!(s, "People of the valley: {}", people.join(", "));
+    // A hold no one can break alone: the night is when people plan to go together.
+    let holds: Vec<(String, String)> = world.places.keys().flat_map(|pid| world.factions.keys().filter(|f| world.is_hostile(f, &c.faction)).map(move |f| (f.clone(), pid.clone()))).filter(|(f, pid)| !crate::creatures::holders(world, f, pid).is_empty()).collect();
+    if !holds.is_empty() {
+        let mut pids: Vec<&String> = holds.iter().map(|(_, pid)| pid).collect();
+        pids.dedup();
+        let lines: Vec<String> = pids.into_iter().map(|pid| format!("{}{}", world.place_name(pid), enemy_hold(world, c, pid).replacen(';', ":", 1).replacen(": held by", " held by", 1))).collect();
+        let mut fighters: Vec<(i32, String)> = world.characters.values().filter(|o| o.alive && holds.iter().any(|(f, _)| world.is_hostile(f, &o.faction))).map(|o| (crate::actions::strength(o, content), if o.id == c.id { "you".to_string() } else { o.name.clone() })).collect();
+        fighters.sort_by(|a, b| b.0.cmp(&a.0));
+        let top: Vec<String> = fighters.iter().take(6).map(|(n, w)| format!("{w} {n}")).collect();
+        let _ = writeln!(s, "Enemy holds: {}. Who could stand against them (strength): {}; any who are there together fight as one.", lines.join("; "), top.join(", "));
+    }
     let _ = writeln!(s, "\n== HOW THE WORLD WORKS ==\n{}", catalog(world, content, c));
     let _ = writeln!(
         s,

@@ -19,7 +19,7 @@ fn travel(world: &World, m: &mut Creature, to: &str) {
 }
 
 /// A wild beast leaves a character this much health: people can always flee.
-const WILD_FLOOR: f32 = 10.0;
+pub const WILD_FLOOR: f32 = 10.0;
 /// At most this many wild creatures live at a place.
 const WILD_PER_PLACE: usize = 3;
 /// Chance an hour that a dangerous creature falls on someone at its place.
@@ -156,59 +156,133 @@ pub fn holders_strength(world: &World, ids: &[u64]) -> i32 {
 /// Cerys one by one and were gone in 17 hours (lab). Won, the enemy is hurt (never below
 /// the wild floor) and robbed of goods (not gear) the band can carry, which go home; lost, one falls.
 fn hold_fight(world: &mut World, content: &Content, faction: &str, place: &str, log: &mut Log) {
-    let mut rng = rand::thread_rng();
     let ids = holders(world, faction, place);
     let ours = holders_strength(world, &ids) + band_strength(world, content, &band(world, faction, place));
-    let weakest = world
-        .characters
-        .values()
-        .filter(|c| c.alive && c.place == place && !actions::travelling(c) && c.health > WILD_FLOOR && world.is_hostile(&c.faction, faction))
-        // A toll, not a death trap: once a day a person, and never one in fever (holds beat Oswin
-        // ten times in ten hours and Jaquki three in six, and a fever finished each, w1 sessions 113, 118).
-        .filter(|c| c.fever.is_none() && world.tick >= c.held_up + 24)
-        .map(|c| (band_strength(world, content, &band(world, &c.faction, place)), c.id.clone()))
-        .min();
-    let Some((theirs, victim)) = weakest.filter(|(t, _)| odds(ours, *t) != "risky") else { return };
-    let theirs_band = band(world, &world.characters[&victim].faction, place);
+    let side = against(world, faction, place);
+    if side.is_empty() || odds(ours, band_strength(world, content, &side)) == "risky" {
+        return;
+    }
+    // A toll, not a death trap: once a day a person, and never one in fever (holds beat Oswin
+    // ten times in ten hours and Jaquki three in six, and a fever finished each, w1 sessions 113, 118).
+    let Some(victim) = side
+        .iter()
+        .map(|id| &world.characters[id])
+        .filter(|c| c.health > WILD_FLOOR && c.fever.is_none() && world.tick >= c.held_up + 24)
+        .min_by_key(|c| actions::strength(c, content))
+        .map(|c| c.id.clone())
+    else {
+        return;
+    };
     world.characters.get_mut(&victim).unwrap().held_up = world.tick;
-    let (ours, theirs) = (ours + rng.gen_range(1..=20), theirs + rng.gen_range(1..=20));
-    let (fname, vname, here) = (world.factions.get(faction).map_or(String::new(), |f| f.name.clone()), world.char_name(&victim), world.place_name(place));
-    let what = format!("{} {}{} of {fname}", ids.len(), world.creatures.iter().find(|m| m.id == ids[0]).map_or("minion".into(), |m| m.kind.clone()), if ids.len() > 1 { "s" } else { "" });
-    for b in &theirs_band {
-        actions::practice(world.characters.get_mut(b).unwrap(), "combat", 1.0);
-    }
-    let actors: Vec<&str> = theirs_band.iter().map(|b| b.as_str()).collect();
-    // The victim's people hear of it wherever they are: a village can only answer a threat it knows.
-    let news = serde_json::json!({"news_for": world.characters[&victim].faction});
-    if ours > theirs {
-        maul(world, content, &victim, 6.0 + (ours - theirs).min(10) as f32, &what, log);
-        let carry: u32 = world.creatures.iter().filter(|m| ids.contains(&m.id)).map(|m| world.creature_kinds.get(&m.kind).map_or(4, |k| k.carry)).sum();
-        let mut loot = Bag::new();
-        let v = world.characters.get_mut(&victim).unwrap();
-        // Goods, not gear: a robbed traveller keeps their weapons and tools.
-        for (k, n) in v.inventory.clone() {
-            if content.items.get(&k).is_some_and(|i| i.power > 0 || i.work > 0.0) {
-                continue;
-            }
-            let left = carry - loot.values().sum::<u32>();
-            if left == 0 {
-                break;
-            }
-            let take = n.min(left);
-            bag_add(&mut loot, &k, take);
-            bag_take(&mut v.inventory, &k, take);
-        }
-        let took = if loot.is_empty() { String::new() } else { format!(" and carry off {}", content.bag_text(&loot)) };
-        if let Some(m) = world.creatures.iter_mut().find(|m| m.id == ids[0]) {
-            for (k, n) in loot {
-                bag_add(&mut m.carrying, &k, n);
-            }
-        }
-        log.push_data(world.tick, "combat", Some(place), &actors, format!("{what}, holding {here}, fall on {vname}{took}."), news);
+    let a = Ambush { faction: faction.into(), place: place.into(), victim };
+    // The sleeping cannot choose: they wake fighting.
+    if world.characters[&a.victim].asleep {
+        ambush(world, content, &a, "fight", "", log);
     } else {
-        fall(world, ids[0]);
-        log.push_data(world.tick, "combat", Some(place), &actors, format!("{what}, holding {here}, fall on {vname} and are beaten off; one crumbles."), news);
+        world.ambushes.push(a);
     }
+}
+
+/// Everyone at `place` who stands against `enemy`: the living stand together against the dead.
+pub fn against(world: &World, enemy: &str, place: &str) -> Vec<String> {
+    world.characters.values().filter(|c| c.alive && c.place == place && !actions::travelling(c) && world.is_hostile(&c.faction, enemy)).map(|c| c.id.clone()).collect()
+}
+
+/// How many holders a won fight breaks: one, and one more for each holder's worth the winners beat them by.
+pub fn broken(world: &World, ids: &[u64], margin: i32) -> usize {
+    let each = (holders_strength(world, ids) / ids.len().max(1) as i32).max(1);
+    (1 + (margin.max(0) / each) as usize).min(ids.len())
+}
+
+/// The goods (not gear) the holders can carry off, and how many that is.
+pub fn hold_carry(world: &World, ids: &[u64]) -> u32 {
+    world.creatures.iter().filter(|m| ids.contains(&m.id)).map(|m| world.creature_kinds.get(&m.kind).map_or(4, |k| k.carry)).sum()
+}
+
+/// Chance to get away from a hold: a heavy load slows you.
+pub fn flee_chance(c: &Character) -> f64 {
+    let load: u32 = c.inventory.values().sum();
+    0.65 - 0.35 * (load as f64 / 80.0).min(1.0)
+}
+
+fn rob_goods(world: &mut World, content: &Content, ids: &[u64], victim: &str) -> String {
+    let carry = hold_carry(world, ids);
+    let mut loot = Bag::new();
+    let v = world.characters.get_mut(victim).unwrap();
+    // Goods, not gear: a robbed traveller keeps their weapons and tools.
+    for (k, n) in v.inventory.clone() {
+        if content.items.get(&k).is_some_and(|i| i.power > 0 || i.work > 0.0) {
+            continue;
+        }
+        let left = carry - loot.values().sum::<u32>();
+        if left == 0 {
+            break;
+        }
+        let take = n.min(left);
+        bag_add(&mut loot, &k, take);
+        bag_take(&mut v.inventory, &k, take);
+    }
+    let took = if loot.is_empty() { String::new() } else { format!(" and carry off {}", content.bag_text(&loot)) };
+    if let Some(m) = world.creatures.iter_mut().find(|m| m.id == ids[0]) {
+        for (k, n) in loot {
+            bag_add(&mut m.carrying, &k, n);
+        }
+    }
+    took
+}
+
+/// A hold falls on someone, who answers: fight (with everyone here who stands against the
+/// holders), flee, or yield their goods unhurt. Oswin and Jaquki had no say (w1).
+pub fn ambush(world: &mut World, content: &Content, a: &Ambush, answer: &str, said: &str, log: &mut Log) {
+    let mut rng = rand::thread_rng();
+    let ids = holders(world, &a.faction, &a.place);
+    if ids.is_empty() || !world.characters[&a.victim].alive {
+        return;
+    }
+    let side = against(world, &a.faction, &a.place);
+    let (fname, vname, here) = (world.factions.get(&a.faction).map_or(String::new(), |f| f.name.clone()), world.char_name(&a.victim), world.place_name(&a.place));
+    let what = format!("{} {}{} of {fname}", ids.len(), world.creatures.iter().find(|m| m.id == ids[0]).map_or("minion".into(), |m| m.kind.clone()), if ids.len() > 1 { "s" } else { "" });
+    let said = if said.is_empty() { String::new() } else { format!(" (\"{said}\")") };
+    // The victim's people hear of it wherever they are: a village can only answer a threat it knows.
+    let news = serde_json::json!({"news_for": world.characters[&a.victim].faction});
+    let victim = a.victim.as_str();
+    let text = match answer {
+        "yield" => {
+            let took = rob_goods(world, content, &ids, victim);
+            format!("{what}, holding {here}, fall on {vname}, who yields{said}; they let them go unhurt{took}.")
+        }
+        "flee" if rng.gen_bool(flee_chance(&world.characters[victim])) => {
+            world.characters.get_mut(victim).unwrap().activity = None;
+            format!("{what}, holding {here}, fall on {vname}, who runs{said} and gets away with all they carry.")
+        }
+        _ => {
+            let fled = answer == "flee";
+            let (mine, theirs) = if fled { (0, 1) } else {
+                let ours = holders_strength(world, &ids) + band_strength(world, content, &band(world, &a.faction, &a.place)) + rng.gen_range(1..=20);
+                (band_strength(world, content, &side) + rng.gen_range(1..=20), ours)
+            };
+            if !fled {
+                for b in &side {
+                    actions::practice(world.characters.get_mut(b).unwrap(), "combat", 1.0);
+                }
+            }
+            if mine > theirs {
+                let n = broken(world, &ids, mine - theirs);
+                for id in ids.iter().take(n) {
+                    fall(world, *id);
+                }
+                let with: Vec<String> = side.iter().filter(|b| b.as_str() != victim).map(|b| world.char_name(b)).collect();
+                let with = if with.is_empty() { String::new() } else { format!(" with {}", with.join(", ")) };
+                format!("{what}, holding {here}, fall on {vname}, who stands and fights{said}{with}; they are beaten off and {n} crumble.")
+            } else {
+                maul(world, content, victim, 6.0 + (theirs - mine).min(10) as f32, &what, log);
+                let took = rob_goods(world, content, &ids, victim);
+                if fled { format!("{what}, holding {here}, fall on {vname}, who tries to run{said} and is caught{took}.") } else { format!("{what}, holding {here}, fall on {vname}, who fights{said} and is beaten down{took}.") }
+            }
+        }
+    };
+    let actors: Vec<&str> = side.iter().map(|b| b.as_str()).collect();
+    log.push_data(world.tick, "combat", Some(&a.place), &actors, text, news);
 }
 
 /// Minions of hostile factions holding the same place fight every hour, with their

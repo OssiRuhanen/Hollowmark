@@ -114,6 +114,7 @@ impl<'a> Sim<'a> {
         self.needs();
         self.finish_activities();
         crate::creatures::step(&mut self.world, self.content, &mut self.log);
+        self.ambushes();
         if hour_of(tick) == 0 {
             self.daily();
         }
@@ -573,6 +574,17 @@ impl<'a> Sim<'a> {
         Ok(())
     }
 
+    /// Each person a hold fell on this hour says at once whether they fight, flee or yield.
+    fn ambushes(&mut self) {
+        let ambushes = std::mem::take(&mut self.world.ambushes);
+        let (world, content, brain) = (&self.world, self.content, self.brain);
+        let answers = par_map(&ambushes, self.parallel, |a| answer_ambush(world, content, brain, a));
+        for (a, (answer, said)) in ambushes.iter().zip(answers) {
+            self.trace.push(json!({"tick": self.world.tick, "ambush": a.victim, "at": a.place, "answer": answer, "say": said}));
+            crate::creatures::ambush(&mut self.world, self.content, a, &answer, &said, &mut self.log);
+        }
+    }
+
     /// Every offer is answered at once: yes, no, or one counter-offer that
     /// the offerer then takes or leaves. In wild session 55, 40 of 43 waiting
     /// offers expired unanswered.
@@ -812,6 +824,34 @@ fn answer(world: &World, content: &Content, brain: &dyn Brain, o: &Offer, said: 
     let bag = |k: &str| v.get(k).and_then(|g| serde_json::from_value::<Bag>(g.clone()).ok()).map(|b| actions::norm_bag(content, &b)).unwrap_or_default();
     let terms = (verdict == "counter" && said.is_none()).then(|| (bag("give"), bag("want"))).filter(|(g, w)| !g.is_empty() || !w.is_empty());
     (verdict == "yes", line, terms)
+}
+
+fn answer_ambush(world: &World, content: &Content, brain: &dyn Brain, a: &crate::state::Ambush) -> (String, String) {
+    use crate::creatures as cr;
+    let c = &world.characters[&a.victim];
+    let ids = cr::holders(world, &a.faction, &a.place);
+    let theirs = cr::holders_strength(world, &ids) + cr::band_strength(world, content, &cr::band(world, &a.faction, &a.place));
+    let side = cr::against(world, &a.faction, &a.place);
+    let mine = cr::band_strength(world, content, &side);
+    let with: Vec<String> = side.iter().filter(|b| **b != c.id).map(|b| world.char_name(b)).collect();
+    let with = if with.is_empty() { "you alone".to_string() } else { format!("you with {} who stand with you", with.join(", ")) };
+    let kind = world.creatures.iter().find(|m| Some(&m.id) == ids.first()).map_or("minion".into(), |m| m.kind.clone());
+    let s = format!(
+        "{}. You are {} [{}]: {}\nYour goals: {}\n{}{}\n{} {kind}s of {} holding {} fall upon you. Their strength {theirs}; {with}: {mine} (each side adds 1-20; strength is combat skill, weapons, armor and health; more fighters on your side add theirs).\n\
+         - fight: if your side rolls higher they are beaten off and some crumble (the more you beat them by, the more); if lower, you are beaten down to {} health and robbed of up to {} goods.\n\
+         - flee: about {:.0}% to get away with all you carry (a heavy load slows you); caught, you are beaten and robbed.\n\
+         - yield: hand over up to {} goods (not your gear) and go unhurt.\n\
+         Reply with only JSON: {{\"answer\": \"fight\"|\"flee\"|\"yield\", \"say\": \"a few words: what you do and why\"}}",
+        clock(world.tick), c.name, c.id, c.persona,
+        c.mind.goals.iter().map(|g| g.text.clone()).collect::<Vec<_>>().join(" | "),
+        view::secret_line(c), view::status_block(world, content, c),
+        ids.len(), world.factions.get(&a.faction).map_or("", |f| &f.name), world.place_name(&a.place),
+        cr::WILD_FLOOR, cr::hold_carry(world, &ids), cr::flee_chance(c) * 100.0, cr::hold_carry(world, &ids),
+    );
+    let Ok(v) = brain.say(c, TALK_SYSTEM, &s) else { return ("fight".into(), String::new()) };
+    let answer = v.get("answer").and_then(|a| a.as_str()).unwrap_or("fight").to_lowercase();
+    let said = v.get("say").and_then(|x| x.as_str()).unwrap_or("").chars().take(200).collect();
+    (if ["fight", "flee", "yield"].contains(&answer.as_str()) { answer } else { "fight".into() }, said)
 }
 
 /// Who you are and whom you face, for talk and for answering an offer.
