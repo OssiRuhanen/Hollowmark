@@ -1373,8 +1373,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let marks: Vec<String> = others.iter().filter(|o| !brothers(o) && grudge(o)).map(|o| o.id.clone()).collect();
     if armed && !marks.is_empty() {
         let stealth = skill_level(c, "stealth");
+        // Liora drew on Brann twice in a full Ashford and was seen both times (lab): say who would see.
+        let eyes = others.iter().filter(|o| !o.asleep && !brothers(o)).count();
         out.push(Choice {
-            label: format!("strike unseen at someone here: {} (if no one awake sees you coming, your first blow lands before they can act, +{}d6; on a sleeper it cannot miss; your stealth {stealth}; seen, it is an open fight)", marks.join(", "), 1 + stealth / 3),
+            label: format!("strike unseen at someone here: {} (if no one awake sees you coming, your first blow lands before they can act, +{}d6; on a sleeper it cannot miss; {eyes} awake here could see you, so a quiet place or the night is surer; your stealth {stealth}; seen, it is an open fight)", marks.join(", "), 1 + stealth / 3),
             template: json!({"verb":"backstab","target":"","mercy":"rob"}),
             args: "target, mercy (spare|rob|kill)",
         });
