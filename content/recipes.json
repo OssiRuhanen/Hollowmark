@@ -102,5 +102,7 @@
   "lace_lamellar": {"inputs": {"bones": 12, "linen": 2, "glue": 1}, "outputs": {"lamellar": 1}, "hours": 4, "skill": "carving", "min_skill": 2},
   "fold_steel":    {"inputs": {"iron_ingot": 2, "charcoal": 2}, "outputs": {"steel": 1}, "hours": 3, "skill": "smithing", "station": "forge", "min_skill": 8},
   "forge_greataxe": {"inputs": {"steel": 3, "plank": 1, "leather": 1}, "outputs": {"greataxe": 1}, "hours": 5, "skill": "smithing", "station": "forge", "min_skill": 12},
-  "forge_chisels": {"inputs": {"steel": 1, "plank": 1}, "outputs": {"chisels": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 8}
+  "forge_chisels": {"inputs": {"steel": 1, "plank": 1}, "outputs": {"chisels": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 8},
+  "forge_tongs":   {"inputs": {"steel": 1, "leather": 1}, "outputs": {"tongs": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 6},
+  "quilt_brigandine": {"inputs": {"linen": 8, "hoops": 8, "leather": 1}, "outputs": {"brigandine": 1}, "hours": 4, "skill": "weaving", "station": "loom", "min_skill": 8}
 }
