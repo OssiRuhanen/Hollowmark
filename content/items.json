@@ -103,6 +103,8 @@
   "elixir": {"name": "golden elixir", "kind": "medicine", "heal": 90, "value": 30},
   "waybread": {"name": "waybread", "kind": "food", "hunger": 50, "value": 8, "spoils": 0.005},
   "shadow_cloak": {"name": "shadow cloak", "kind": "tool", "value": 50, "work": 3.0, "skills": ["stealth"], "wear": 0.05},
+  "needles": {"name": "bone needles", "kind": "tool", "value": 5, "work": 2.0, "skills": ["weaving", "leatherwork"], "wear": 0.05},
+  "lamellar": {"weight": 2, "name": "bone lamellar", "kind": "armor", "value": 24, "power": 5, "wear": 0.04},
   "kings_blade": {"name": "the Barrow King's Blade", "kind": "weapon", "value": 300, "power": 13, "wear": 0},
   "star_hammer": {"name": "the Star-Forged Hammer", "kind": "tool", "value": 300, "work": 3.5, "skills": ["smithing", "building"], "wear": 0},
   "green_sickle": {"name": "the Green Lady's Sickle", "kind": "tool", "value": 300, "work": 3.5, "skills": ["farming", "herbalism"], "wear": 0},

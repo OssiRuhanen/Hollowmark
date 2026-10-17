@@ -97,5 +97,7 @@
   "carve_longbow": {"inputs": {"plank": 3, "rope": 1, "glue": 1}, "outputs": {"longbow": 1}, "hours": 3, "skill": "carpentry", "min_skill": 30},
   "brew_elixir": {"inputs": {"mirewort": 2, "honey": 1, "spirit": 1}, "outputs": {"elixir": 1}, "hours": 2, "skill": "herbalism", "min_skill": 30},
   "bake_waybread": {"inputs": {"flour": 3, "honey": 1}, "outputs": {"waybread": 3}, "hours": 2, "skill": "baking", "station": "oven", "min_skill": 30},
-  "weave_shadow_cloak": {"inputs": {"linen": 4, "dye": 2}, "outputs": {"shadow_cloak": 1}, "hours": 3, "skill": "weaving", "min_skill": 30}
+  "weave_shadow_cloak": {"inputs": {"linen": 4, "dye": 2}, "outputs": {"shadow_cloak": 1}, "hours": 3, "skill": "weaving", "min_skill": 30},
+  "carve_needles": {"inputs": {"bones": 2}, "outputs": {"needles": 2}, "hours": 1, "skill": "carving"},
+  "lace_lamellar": {"inputs": {"bones": 12, "linen": 2, "glue": 1}, "outputs": {"lamellar": 1}, "hours": 4, "skill": "carving", "min_skill": 2}
 }
