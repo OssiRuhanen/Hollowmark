@@ -112,6 +112,7 @@
   "chisels": {"name": "steel chisels", "kind": "tool", "value": 26, "work": 2.5, "skills": ["building", "carving"], "wear": 0.03},
   "brigandine": {"weight": 2, "name": "linen brigandine", "kind": "armor", "value": 50, "power": 8, "wear": 0.03},
   "tongs": {"name": "smith's tongs", "kind": "tool", "value": 30, "work": 2.0, "skills": ["smithing"], "wear": 0.03},
+  "bellows": {"name": "forge bellows", "kind": "tool", "value": 18, "work": 1.7, "skills": ["smithing", "woodcutting"], "wear": 0.04},
   "kings_blade": {"name": "the Barrow King's Blade", "kind": "weapon", "value": 300, "power": 13, "wear": 0},
   "star_hammer": {"name": "the Star-Forged Hammer", "kind": "tool", "value": 300, "work": 3.5, "skills": ["smithing", "building"], "wear": 0},
   "green_sickle": {"name": "the Green Lady's Sickle", "kind": "tool", "value": 300, "work": 3.5, "skills": ["farming", "herbalism"], "wear": 0},
