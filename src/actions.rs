@@ -774,16 +774,19 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     if let Some(f) = world.factions.get(&c.faction) {
         if f.home == c.place {
+            let the = if f.name.starts_with("The ") { "" } else { "the " };
+            // "your stockpile" read as a private store: in session 111 Liora put her
+            // own winter wheat in it seven times "to keep it from Edda".
             if !c.inventory.is_empty() {
                 out.push(Choice {
-                    label: "deposit items into your stockpile".into(),
+                    label: format!("deposit items into {the}{} stockpile, shared: any of your people may take them (what you keep for yourself stays in your pack)", f.name),
                     template: json!({"verb":"deposit","items":{}}),
                     args: "items {item: n}",
                 });
             }
             if !f.stockpile.is_empty() {
                 out.push(Choice {
-                    label: "take items from your stockpile (everyone sees it)".into(),
+                    label: format!("take items from {the}{} stockpile (everyone sees it)", f.name),
                     template: json!({"verb":"withdraw","items":{}}),
                     args: "items {item: n}",
                 });
