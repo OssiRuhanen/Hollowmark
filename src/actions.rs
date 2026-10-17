@@ -1255,9 +1255,9 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     if world.factions.get(&c.faction).is_some_and(|f| f.home == c.place) {
         for d in world.characters.values().filter(|d| d.spirit && d.faction == c.faction) {
-            let cost = &world.spirit_cost[&d.species];
+            let cost = &world.spirit_cost.get(&d.species).cloned().unwrap_or_default();
             out.push(Choice {
-                label: format!("call back the spirit of {}, who fell {}: they rise here again, hurt (costs {} from your pack and the stockpile{})", d.name, crate::view::death(d), bag_text_coins(content, cost), if bag_has(&usable_bag(world, c), cost) { "" } else { "; not enough yet" }),
+                label: format!("call back the spirit of {} ({}): they rise here again, hurt (costs {} from your pack and the stockpile{})", d.name, crate::view::death(d), bag_text_coins(content, cost), if bag_has(&usable_bag(world, c), cost) { "" } else { "; not enough yet" }),
                 template: json!({"verb":"recall","who":d.id}),
                 args: "",
             });

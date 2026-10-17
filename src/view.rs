@@ -544,6 +544,11 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
     if !dead.is_empty() {
         let _ = writeln!(s, "Dead: {}.", dead.join(", "));
     }
+    if let Some(f) = world.factions.get(&c.faction) {
+        for d in world.characters.values().filter(|d| d.spirit && d.faction == c.faction) {
+            let _ = writeln!(s, "The spirit of {} waits at {}: any of you there can call them back for {}.", d.name, world.place_name(&f.home), bag_text_coins(content, &world.spirit_cost.get(&d.species).cloned().unwrap_or_default()));
+        }
+    }
     for k in world.contracts.iter().filter(|k| k.status == Deal::Open) {
         if k.debtor == c.id {
             let _ = writeln!(s, "You OWE {} {} by {} (give it to them to repay).", world.char_name(&k.creditor), bag_text_coins(content, &k.owed), clock(k.due));
