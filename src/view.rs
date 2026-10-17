@@ -34,24 +34,29 @@ fn enemy_hold(world: &World, c: &Character, place: &str) -> String {
 }
 
 pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> Vec<String> {
-    let mut out = vec![];
+    // Hester, 190 of 200 stone in her cart, was shown 9 quarries and 8 pit sites for
+    // the last 10, a thousand characters (session 117): only the nearest few are named.
+    let (mut gather, mut pits) = (vec![], vec![]);
     for (pid, p) in &world.places {
         let Some((dist, _)) = world.route(&c.place, pid) else { continue };
         let left: Vec<f32> = p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock.floor()).collect();
         // Mordekai sent skeletons to "gather at Ashford (0 left)" five times in a session.
         if left.iter().sum::<f32>() >= 1.0 {
             let here = if *pid == c.place { "here".to_string() } else { format!("{dist}h away") };
-            out.push(format!("gather at {} ({}, {} left{})", p.name, here, left.iter().sum::<f32>(), enemy_hold(world, c, pid)));
+            gather.push((dist, format!("gather at {} ({}, {} left{})", p.name, here, left.iter().sum::<f32>(), enemy_hold(world, c, pid))));
         }
         // Nobody thought of a stone pit while the quarry sat empty: name it where it could go.
         if !p.resources.iter().any(|r| r.building.is_none() && r.def.item == item) { continue }
         for (bid, d) in content.buildings.iter().filter(|(_, d)| d.resource.is_some() && d.needs_land.as_deref() == Some(item)) {
             if actions::build_blocker(world, content, c, pid, bid).is_none() {
                 let regen = d.resource.as_ref().map(|r| r.regen_per_day).unwrap_or_default();
-                out.push(format!("build a {} at {} ({}; +{regen} {item} a day)", d.name, p.name, content.bag_text(&world.build_cost(pid, d))));
+                pits.push((dist, format!("build a {} at {} ({}; +{regen} {item} a day)", d.name, p.name, content.bag_text(&world.build_cost(pid, d)))));
             }
         }
     }
+    gather.sort();
+    pits.sort();
+    let mut out: Vec<String> = gather.into_iter().take(3).chain(pits.into_iter().take(2)).map(|x| x.1).collect();
     // Grey Quarry sat empty while nobody explored past Rustwater Gully for 1400 ticks; the cliffs of stone lie beyond.
     if !out.iter().any(|s| s.starts_with("gather at")) && world.places.values().any(|p| p.resources.iter().any(|r| r.def.item == item)) {
         for (pid, p) in world.places.iter().filter(|(pid, p)| !p.hidden && world.roads_from(pid).iter().any(|q| world.places[q].hidden)) {
