@@ -170,5 +170,10 @@
   "bone_knife": {"name": "bone knife", "kind": "weapon", "value": 9, "power": 3, "light": true, "work": 1.6, "skills": ["hunting", "cooking", "leatherwork"], "wear": 0.06},
   "ward_charm": {"name": "bone ward-charm", "kind": "ward", "value": 14, "power": 2, "wear": 0.15},
   "horn_bow": {"name": "horn bow", "kind": "weapon", "value": 32, "power": 6, "work": 2.8, "skills": ["hunting"], "wear": 0.03},
-  "scrimshaw": {"name": "scrimshaw casket", "kind": "material", "value": 55}
+  "scrimshaw": {"name": "scrimshaw casket", "kind": "material", "value": 55},
+  "jerky": {"name": "smoked jerky", "kind": "food", "hunger": 30, "value": 6, "spoils": 0.005},
+  "boar_spear": {"name": "boar spear", "kind": "weapon", "value": 14, "power": 5, "work": 2.0, "skills": ["hunting"], "wear": 0.05},
+  "hide_mantle": {"name": "hide mantle", "kind": "armor", "value": 18, "power": 4, "wear": 0.04},
+  "beast_lure": {"name": "beast lure", "kind": "tool", "value": 10, "work": 3.5, "skills": ["hunting"], "wear": 0.3},
+  "trophy": {"name": "mounted trophy", "kind": "material", "value": 50}
 }
