@@ -15,7 +15,6 @@
   "weaver": { "text": "linen, rope, nets, cloaks and quilted armour", "skills": ["weaving"] },
   "tanner": { "text": "leather, armour, boots, saddles and glue", "skills": ["leatherwork"] },
   "herbalist": { "text": "herbs into salves, tonics, bandages, draughts and poisons", "skills": ["herbalism"] },
-  "merchant": { "text": "buying and selling: the caravan pays a trader more and asks less", "skills": ["trading"] },
   "thief": { "text": "lifting purses and stores unseen, slipping doses, the knife in the back; a thief may steal every day", "skills": ["stealing", "stealth", "poisoning"] },
   "sleuth": { "text": "tracing unseen thieves", "skills": ["investigation"] },
   "minstrel": { "text": "music, tales and tricks for those who gather to hear", "skills": ["performing"] },

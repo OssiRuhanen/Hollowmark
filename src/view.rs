@@ -375,12 +375,13 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
     out
 }
 
-/// The best living hand at each skill among the people one can reach, from level 15.
-fn masters<'a>(world: &'a World, c: &Character) -> BTreeMap<&'a str, (&'a Character, u32)> {
+/// The best living hand at each profession's skill among the people one can reach, from level 15
+/// (a skill no trade names any more, as trading, is nobody's mastery).
+fn masters<'a>(world: &'a World, content: &Content, c: &Character) -> BTreeMap<&'a str, (&'a Character, u32)> {
     let mut best: BTreeMap<&str, (&Character, u32)> = BTreeMap::new();
     let reach = world.distances(&c.place);
     for o in world.characters.values().filter(|o| o.alive && reach.contains_key(&o.place)) {
-        for (k, x) in &o.skills {
+        for (k, x) in o.skills.iter().filter(|(k, _)| content.professions.values().any(|d| d.skills.contains(k))) {
             let l = level(*x);
             if l >= 15 && best.get(k.as_str()).is_none_or(|b| l > b.1) {
                 best.insert(k, (o, l));
@@ -447,7 +448,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
         ways.sort_by_key(hours);
         let _ = writeln!(s, "{alarm}: at 100 you lose health and can die. Ways to get {what}, before anything else:\n  - {}", ways.iter().take(10).cloned().collect::<Vec<_>>().join("\n  - "));
     }
-    let best = masters(world, c);
+    let best = masters(world, content, c);
     let skills: Vec<String> = c.skills.iter().filter(|(_, x)| level(**x) > 2).map(|(k, x)| {
         let top = if best.get(k.as_str()).is_some_and(|b| b.0.id == c.id) { " (best in the valley)" } else { "" };
         format!("{k} {}{top}", level(*x))
@@ -698,7 +699,7 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
         return format!("A caravan is here until {} with {} coins to buy: trade with it below.\n", clock(world.tick + d.stays_hours - h), world.caravan.purse);
     }
     let mut pays: Vec<(u32, String)> = c.inventory.keys()
-        .map(|k| (actions::caravan_pays(world, content, k, c), content.item_name(k)))
+        .map(|k| (actions::caravan_pays(world, content, k), content.item_name(k)))
         .filter(|(p, _)| *p > 0)
         .collect();
     // Session 165: the purse ran dry and the line still said it "buys anything of
@@ -719,7 +720,7 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
         None => format!("Caravan at {at} from {} for {}h", clock(d.next(world.tick)), d.stays_hours),
     };
     let stock = if stay.is_some() { &world.caravan.stock } else { &d.sells };
-    let wares: Vec<String> = stock.keys().map(|k| format!("{} {}c", content.item_name(k), actions::caravan_asks(world, content, k, Some(c)))).collect();
+    let wares: Vec<String> = stock.keys().map(|k| format!("{} {}c", content.item_name(k), actions::caravan_asks(content, k))).collect();
     let sells = if wares.is_empty() { String::new() } else { format!("sells {}; ", wares.join(", ")) };
     format!("{when}: {sells}{pays}.\n")
 }
@@ -792,7 +793,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         }
     }
     // A master's name tells whom to ask for their work, so skills can be traded.
-    let best: Vec<String> = masters(world, c).into_iter().map(|(k, (o, l))| format!("{k} {} {l}", if o.id == c.id { "you" } else { &o.id })).collect();
+    let best: Vec<String> = masters(world, content, c).into_iter().map(|(k, (o, l))| format!("{k} {} {l}", if o.id == c.id { "you" } else { &o.id })).collect();
     if !best.is_empty() {
         let _ = writeln!(s, "\nBest hands in the valley (ask them for their work, or trade for it): {}.", best.join(", "));
     }

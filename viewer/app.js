@@ -479,6 +479,7 @@ function drawPeople() {
     return `<div class="card" data-person="${c.id}" style="border-top-color:${factionColor[c.faction]}">
       ${portrait(c.id, "portrait")}<h4>${sig(c.faction)}${esc(c.name)} ${c.alive ? "" : "☠️"}</h4>
       ${titleOf(c) ? `<div class="epithet">${esc(titleOf(c))}</div>` : ""}
+      ${c.professions?.length ? `<div class="meta">⚒ ${c.professions.map(esc).join(" · ")}</div>` : ""}
       <div class="meta">${esc(state.factions[c.faction]?.name || "")} · ${c.alive ? esc(state.places[c.place]?.name) : `died of ${esc(c.died_of || "unknown causes at " + (state.places[c.place]?.name || ""))}${c.died ? ` · ${clock(c.died)}` : ""}`}</div>
       ${c.alive ? needBars(c) : ""}
       <div class="muted" style="font-size:12px">skills ${skillTotal(c)}/${SKILL_CAP}</div>
@@ -544,6 +545,7 @@ function drawPerson() {
         <h3>Now</h3>
         ${needBars(c)}
         <div><b>Doing:</b> ${esc(c.activity?.label || (c.asleep ? "asleep" : "idle"))}</div>
+        ${c.professions?.length ? `<div><b>Professions:</b> ${c.professions.map((p) => `<span class="chip">${esc(p)}</span>`).join("")} <span class="muted">since ${clock(c.professed)}</span></div>` : ""}
         <div><b>Carrying:</b> ${esc(bag(c.inventory))}; ${c.coins} coins</div>
         <div><b>Skills</b> <span class="muted">${skillTotal(c)}/${SKILL_CAP}</span><b>:</b> ${skills}</div>
         ${mine.length ? `<h3 style="margin-top:12px">Minions · ${mine.length}${upkeepText(mine)}</h3><ul class="plain">${troopLines(mine, false).join("")}</ul>` : ""}
