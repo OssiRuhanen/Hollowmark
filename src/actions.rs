@@ -3353,7 +3353,23 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                         r.trust = (r.trust + 2 * done as i32).min(5);
                     }
                     let names: Vec<String> = guests.iter().map(|g| world.char_name(g)).collect();
-                    let who = if names.is_empty() { "no one comes to eat it".into() } else { format!("{} eat and drink their fill and think better of {name}", names.join(", ")) };
+                    let mut who = if names.is_empty() { "no one comes to eat it".into() } else { format!("{} eat and drink their fill and think better of {name}", names.join(", ")) };
+                    // A carouse: the guests brawl in good fun, grow closer, and sleep off the drink
+                    // while a sober host does as they please. The Brotherhood asked for it in session 237.
+                    let drunk = content.recipes[recipe].drunk;
+                    if drunk > 0 && !guests.is_empty() {
+                        for g in &guests {
+                            complete(world, content, g, log);
+                            start(world, g, Action::Rest { hours: drunk as u32 }, "asleep".into(), drunk, "", Bag::new());
+                            let o = world.characters.get_mut(g).unwrap();
+                            (o.asleep, o.health) = (true, (o.health - 5.0).max(1.0));
+                            for h in guests.iter().filter(|h| *h != g) {
+                                let r = o.mind.relations.entry(h.clone()).or_default();
+                                r.trust = (r.trust + 1).min(5);
+                            }
+                        }
+                        who += &format!("; they drink deep, brawl in good fun and fall asleep drunk for {drunk}h");
+                    }
                     let ids: Vec<&str> = std::iter::once(cid).chain(guests.iter().map(|g| g.as_str())).collect();
                     log.push(tick, "feast", Some(&here), &ids, format!("{name} lays a feast at {}: {who}.", world.place_name(&here)));
                 }
@@ -3479,6 +3495,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
         }
         let out_text = match &r.creature {
             Some(k) => format!("a {k} (strength {}; you command it{})", world.creature_kinds.get(k).map_or(3, |d| d.strength), keep_text(world, content, k)),
+            None if r.feast && r.drunk > 0 => format!("a carouse for the {} others here: they eat and drink their fill, trust you and each other more, and sleep it off {}h while you stay sober", present(world, &c.id).len(), r.drunk),
             None if r.feast => format!("a feast for the {} others here: they eat and drink their fill and trust you more", present(world, &c.id).len()),
             None if r.rite.is_some() => r.rite.as_ref().unwrap().text(),
             None => content.bag_text(&r.outputs),

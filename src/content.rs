@@ -126,6 +126,9 @@ pub struct RecipeDef {
     /// Served at once: everyone here eats their fill and trusts the host more.
     #[serde(default)]
     pub feast: bool,
+    /// A feast with drink: the guests (not the host) brawl, grow closer and sleep it off this many hours.
+    #[serde(default)]
+    pub drunk: u64,
     /// A rite: it makes no goods but works on those here.
     #[serde(default)]
     pub rite: Option<RiteDef>,

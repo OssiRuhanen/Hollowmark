@@ -996,7 +996,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
             other.entry(r.skill.as_str()).or_default().push(rid);
             continue;
         }
-        let outp = r.creature.as_ref().map(|k| format!("a {k}")).or(r.feast.then(|| "a feast that fills all here and wins their trust".into())).or(r.rite.as_ref().map(|x| x.text())).unwrap_or_else(|| content.bag_text(&r.outputs) + &r.outputs.keys().map(|k| content.item_use(k)).collect::<String>());
+        let outp = r.creature.as_ref().map(|k| format!("a {k}")).or(r.feast.then(|| if r.drunk > 0 { format!("a carouse that fills all here, binds them and sends them to sleep {}h", r.drunk) } else { "a feast that fills all here and wins their trust".into() })).or(r.rite.as_ref().map(|x| x.text())).unwrap_or_else(|| content.bag_text(&r.outputs) + &r.outputs.keys().map(|k| content.item_use(k)).collect::<String>());
         let master = match r.min_skill {
             0 => String::new(),
             m if m >= 30 => format!(" ; master work, {} {m}", r.skill),
