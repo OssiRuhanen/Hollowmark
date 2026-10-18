@@ -758,8 +758,11 @@ pub fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, fid: 
         });
     }
     if !b.stacks() && world.has_building(at, bid, content) && let Some(x) = place.buildings.iter().find(|x| x.kind == bid && mine(x) && x.level < MAX_LEVEL) {
+        // Mordekai gathered stone for "the shrine's next elevation" all session 192, told to
+        // upgrade a bone shrine, which has no levels: say so, and where another may go.
         return Some(match owner(x) {
             Some(o) => format!("{} already has a {}, {o}: anyone may use it, only they upgrade it", place.name, b.name),
+            None if !b.levels() => format!("{} already has a {}, and it has no levels to raise: one is all a place needs, so lay another at a different place", place.name, b.name),
             None => format!("{} already has a {}; use it, or upgrade it for more", place.name, b.name),
         });
     }
