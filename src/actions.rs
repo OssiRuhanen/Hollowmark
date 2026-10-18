@@ -1503,8 +1503,19 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Err(format!("{} is asleep", world.char_name(&to)));
             }
             // Grist offered Mordekai coins for a bone he did not have 6 times (wild session 57).
-            if !char_has(&world.characters[&to], &want) {
-                return Err(format!("{} doesn't carry {}", world.char_name(&to), bag_text_coins(content, &want)));
+            // Session 234: Cerys asked Hester for 11, 23, 50, 5 and 9 plank blind, and Mordekai for 4, 2, 3;
+            // say what they hold, and what their stall here sells.
+            let t = &world.characters[&to];
+            if !char_has(t, &want) {
+                let have: Bag = want.keys().map(|k| (k.clone(), if k == COINS { t.coins } else { t.inventory.get(k).copied().unwrap_or(0) })).collect();
+                let mut e = format!("{} doesn't carry {}; they carry {}", t.name, bag_text_coins(content, &want), bag_text_coins(content, &have));
+                if let Some(st) = world.stalls.get(&to).filter(|st| st.place == here) {
+                    let sold: Bag = want.keys().filter_map(|k| st.goods.get(k).map(|n| (k.clone(), *n))).collect();
+                    if !sold.is_empty() {
+                        e += &format!(", and their stall here sells {}: buy it", content.bag_text(&sold));
+                    }
+                }
+                return Err(e);
             }
             let pay_later_hours = pay_later_hours.min(96);
             let later = if pay_later_hours > 0 { format!(" (paid within {pay_later_hours}h)") } else { String::new() };
