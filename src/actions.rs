@@ -3230,7 +3230,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                     let names: Vec<String> = guests.iter().map(|g| world.char_name(g)).collect();
                     let who = if names.is_empty() { "no one comes to eat it".into() } else { format!("{} eat and drink their fill and think better of {name}", names.join(", ")) };
                     let ids: Vec<&str> = std::iter::once(cid).chain(guests.iter().map(|g| g.as_str())).collect();
-                    log.push(tick, "feast", Some(&here), &ids, format!("{name} lays a feast by candlelight at {}: {who}.", world.place_name(&here)));
+                    log.push(tick, "feast", Some(&here), &ids, format!("{name} lays a feast at {}: {who}.", world.place_name(&here)));
                 }
             } else if done > 0 {
                 let mut made = Bag::new();
