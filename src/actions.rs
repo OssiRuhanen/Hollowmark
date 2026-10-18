@@ -1946,7 +1946,11 @@ fn upgrade(world: &mut World, content: &Content, cid: &str, building: u64, why: 
 }
 
 /// Set out, price or take back goods on one's stall here, or empty its till.
-fn stall(world: &mut World, content: &Content, cid: &str, put: Bag, prices: Bag, mut take: Bag, name: String, log: &mut Log) -> Result<(), String> {
+fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, prices: Bag, mut take: Bag, name: String, log: &mut Log) -> Result<(), String> {
+    // Keepers list every ware with 0 for "none of it" ({"put": {"bread": 0, "flour": 0}},
+    // take {"linen": 0} beside put 12 linen): nine stalls failed so in session 183.
+    put.retain(|_, v| *v > 0);
+    take.retain(|_, v| *v > 0);
     let tick = world.tick;
     let c = world.characters[cid].clone();
     let here = c.place.clone();
@@ -4509,6 +4513,11 @@ mod tests {
         w.characters.get_mut("edda").unwrap().activity = None;
         begin(&mut w, &c, "edda", Action::Stall { put: Bag::new(), prices: [("bread".to_string(), 4)].into(), take: [("coins".to_string(), 99)].into(), name: String::new() }, "", &mut log).unwrap();
         assert_eq!((w.stalls["edda"].till, w.characters["edda"].coins, w.stalls["edda"].prices["bread"]), (0, coins + 6, 4));
+        // Session 183: a 0 in put or take means none of it, not a failed stall.
+        w.characters.get_mut("edda").unwrap().activity = None;
+        let zero: Bag = [("bread".to_string(), 0)].into();
+        begin(&mut w, &c, "edda", Action::Stall { put: zero.clone(), prices: [("bread".to_string(), 5)].into(), take: zero, name: String::new() }, "", &mut log).unwrap();
+        assert_eq!(w.stalls["edda"].prices["bread"], 5);
     }
 
     // Session 123: Mara deposited 18 candles she no longer carried 20 times; after
