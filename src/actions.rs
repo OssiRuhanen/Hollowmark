@@ -484,10 +484,8 @@ pub const SKILL_CAP: u32 = 700;
 /// Past the cap, the skill longest unused fades a level at a time.
 pub fn practice(tick: u64, c: &mut Character, skill: &str, hours: f32) {
     c.skill_used.insert(skill.to_string(), tick);
-    // One's professions give a direction, not a fence: any other skill grows too, at half the pace.
-    let aside = !c.professions.is_empty() && !c.profession_skills.iter().any(|s| s == skill);
     let slow = 1.0 + skill_level(c, skill) as f32 / 25.0;
-    *c.skills.entry(skill.to_string()).or_insert(0.0) += hours / slow / if aside { ASIDE_PACE } else { 1.0 };
+    *c.skills.entry(skill.to_string()).or_insert(0.0) += hours / slow;
     while skill_total(c) > SKILL_CAP {
         let Some(old) = fading_skill(c).filter(|k| k != skill) else { break };
         let l = skill_level(c, &old) - 1;
@@ -499,8 +497,6 @@ pub fn practice(tick: u64, c: &mut Character, skill: &str, hours: f32) {
     }
 }
 
-/// How much slower a skill outside one's professions grows.
-pub const ASIDE_PACE: f32 = 2.0;
 /// Days one keeps one's professions before changing them again.
 pub const PROFESSION_DAYS: u64 = 3;
 
@@ -4427,21 +4423,14 @@ mod tests {
         assert!(offered(&w));
     }
 
-    // Rule: past one's two professions a skill grows at half the pace but without a ceiling, and a
-    // deed a profession names (a builder's foundations) is that trade's alone.
+    // Rule: a deed a profession names (a builder's foundations) is that trade's alone.
     #[test]
-    fn professions_steer_growth_and_trade_deeds() {
+    fn a_trade_deed_is_that_professions_alone() {
         let (mut w, c) = world();
         let mut log = Log::default();
         let e = w.characters.get_mut("edda").unwrap();
         e.professions = vec!["baker".into(), "farmer".into()];
         e.profession_skills = vec!["baking".into(), "milling".into(), "farming".into(), "husbandry".into()];
-        e.skills.clear();
-        practice(0, e, "baking", 4.0);
-        practice(0, e, "smithing", 8.0);
-        assert_eq!((skill_level(e, "baking"), skill_level(e, "smithing")), (2, 2));
-        practice(0, e, "smithing", 500.0);
-        assert!(skill_level(e, "smithing") > 10);
         let err = begin(&mut w, &c, "edda", Action::Build { building: "well".into() }, "", &mut log).unwrap_err();
         assert!(err.contains("builder"), "{err}");
         assert!(set_aside(&c, &w.characters["edda"], "offer").is_none());
