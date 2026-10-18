@@ -411,6 +411,21 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
                 let _ = writeln!(s, "You carry no healing item; your stockpile at {} holds {}: take one and tend yourself.", world.place_name(&f.home), held.join(", "));
             }
         }
+        // Rufus died of fever at the Crossroads with 12 coins, buying honey and bread, while
+        // Hesk's stall there sold bandages at 5 coins (w1 session 219).
+        if heals(&c.inventory).is_empty() {
+            let heal = |k: &String| content.items.get(k).is_some_and(|d| d.heal > 0);
+            let mut near: Vec<String> = world.stalls.iter().filter(|(o, st)| st.place == c.place && **o != c.id).flat_map(|(o, st)| {
+                st.goods.iter().filter(|(k, n)| **n > 0 && heal(k)).map(move |(k, _)| format!("{} {}c at {}'s stall (buy)", content.item_name(k), st.prices.get(k).copied().unwrap_or(0), world.char_name(o)))
+            }).collect();
+            let carry: Vec<&str> = world.characters.values().filter(|o| o.alive && o.place == c.place && o.id != c.id && o.inventory.iter().any(|(k, n)| *n > 0 && heal(k))).map(|o| o.name.as_str()).collect();
+            if !carry.is_empty() {
+                near.push(format!("{} {} some (offer a trade, or ask to be tended)", carry.join(", "), if carry.len() == 1 { "carries" } else { "carry" }));
+            }
+            if !near.is_empty() {
+                let _ = writeln!(s, "Healing here: {}.", near.join("; "));
+            }
+        }
     }
     let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins.", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
     for m in world.creatures.iter().filter(|m| crate::creatures::quarry(world, content, m).as_deref() == Some(c.id.as_str())) {
