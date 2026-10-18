@@ -187,6 +187,7 @@
   "shuck_pearls": {"inputs": {"fish": 8}, "outputs": {"pearl": 1}, "hours": 3, "skill": "fishing", "min_skill": 25},
   "carve_fishhooks": {"inputs": {"bones": 2, "rope": 1}, "outputs": {"fishhooks": 2}, "hours": 1, "skill": "carving"},
   "carve_bone_knife": {"inputs": {"bones": 3, "wood": 1}, "outputs": {"bone_knife": 1}, "hours": 1, "skill": "carving", "min_skill": 5},
+  "rebury_the_dead": {"inputs": {"bones": 10, "candle": 1}, "outputs": {"consecrated_earth": 2}, "hours": 2, "skill": "devotion", "species": ["human"]},
   "carve_ward_charm": {"inputs": {"bones": 4, "candle": 2}, "outputs": {"ward_charm": 1}, "hours": 2, "skill": "carving", "min_skill": 10},
   "carve_horn_bow": {"inputs": {"bones": 6, "plank": 1, "glue": 1, "rope": 1}, "outputs": {"horn_bow": 1}, "hours": 3, "skill": "carving", "min_skill": 15},
   "carve_scrimshaw": {"inputs": {"bones": 8, "dye": 2, "grave_gold": 1}, "outputs": {"scrimshaw": 1}, "hours": 4, "skill": "carving", "min_skill": 25},

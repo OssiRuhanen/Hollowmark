@@ -166,6 +166,7 @@
   "barleywine": {"name": "fortified barley wine", "kind": "drink", "thirst": 30, "value": 22, "spoils": 0.004, "hearty": 24},
   "reserve_cask": {"weight": 3, "name": "cask of brewer's reserve", "kind": "material", "value": 180},
   "honey_meat": {"name": "honey-cured meat", "kind": "food", "hunger": 40, "value": 8, "spoils": 0.005},
+  "consecrated_earth": {"name": "consecrated grave earth", "kind": "material", "value": 8, "hallows": true},
   "tapers": {"name": "hallowed tapers", "kind": "material", "value": 9, "hallows": true},
   "swarm_pot": {"arm": "throwing", "ranged": true, "name": "swarm pot", "kind": "weapon", "value": 12, "power": 9, "wear": 0.5},
   "royal_jelly": {"name": "royal jelly", "kind": "medicine", "heal": 60, "value": 40, "spoils": 0.02},
