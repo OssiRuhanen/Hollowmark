@@ -382,9 +382,15 @@ pub struct Character {
     /// The dead character whose heir this one is; the dead get one heir.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub kin_of: String,
-    /// The two callings chosen last night; until the first choice, everything is open.
+    /// The two trades taken up at night; until the first choice every skill grows in full.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub callings: Vec<String>,
+    pub professions: Vec<String>,
+    /// Their skills, as content named them that night.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub profession_skills: Vec<String>,
+    /// When the trades were last changed: a few days must pass before the next change.
+    #[serde(default)]
+    pub professed: u64,
 }
 
 impl Character {
@@ -428,7 +434,9 @@ impl Character {
             died: 0,
             died_of: String::new(),
             kin_of: String::new(),
-            callings: vec![],
+            professions: vec![],
+            profession_skills: vec![],
+            professed: 0,
         }
     }
 }

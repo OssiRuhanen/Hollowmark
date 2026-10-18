@@ -352,19 +352,20 @@ pub struct Content {
     pub creeds: BTreeMap<String, CreedDef>,
     /// A people's sign (an emoji) by faction id; founders may pick their own.
     pub sigils: BTreeMap<String, String>,
-    /// The ways of life one chooses two of each night; a skill or verb no calling names is everyone's.
-    pub callings: BTreeMap<String, CallingDef>,
+    /// Trades one takes up two of: their skills grow in full, any other only a little.
+    pub professions: BTreeMap<String, ProfessionDef>,
     /// What a life is called by the skill held highest ("smithing": "the Smith"); skills not named give none.
     pub titles: BTreeMap<String, String>,
     pub fever: FeverDef,
     pub explore: ExploreDef,
 }
 
-/// A calling: the gathering and crafts of its skills and the deeds of its verbs.
 #[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct CallingDef {
+pub struct ProfessionDef {
     pub text: String,
     pub skills: Vec<String>,
+    /// Deeds only this trade may do (a builder lays foundations); deeds no trade names are anyone's.
+    #[serde(default)]
     pub verbs: Vec<String>,
 }
 
@@ -582,7 +583,7 @@ impl Content {
             explore: read(&dir.join("explore.json"))?,
             creeds: read(&dir.join("creeds.json"))?,
             sigils: read(&dir.join("sigils.json"))?,
-            callings: read(&dir.join("callings.json"))?,
+            professions: read(&dir.join("professions.json"))?,
             titles: read(&dir.join("titles.json"))?,
         };
         content.check()?;

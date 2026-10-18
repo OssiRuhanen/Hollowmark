@@ -855,8 +855,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     }
     s.push_str(&rep);
     let _ = writeln!(s, "\n== WHAT YOU CAN DO NOW ==");
-    if !c.callings.is_empty() {
-        let _ = writeln!(s, "Your callings: {}. Other callings' work waits until you choose again tonight.", c.callings.join(" and "));
+    if !c.professions.is_empty() {
+        let _ = writeln!(s, "Your professions: {}. Anything else you may try, but it teaches little and no more than level {}.", c.professions.join(" and "), crate::actions::TRIED_LEVEL);
     }
     for (i, ch) in choices.iter().enumerate() {
         let args = if ch.args.is_empty() { String::new() } else { format!(" [args: {}]", ch.args) };
@@ -904,9 +904,8 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let wanted: Vec<&String> = targets.iter().flat_map(|t| t.have.iter().flat_map(|h| h.keys()).chain(t.build.iter().filter_map(|b| content.buildings.get(b)).flat_map(|b| b.cost.keys()))).collect();
     let mut best: Vec<(&String, &f32)> = c.skills.iter().collect();
     best.sort_by(|a, b| b.1.total_cmp(a.1));
-    // One's callings decide whose recipes are told in full; before the first choice, the four best skills.
-    let called: Vec<&String> = c.callings.iter().filter_map(|k| content.callings.get(k)).flat_map(|d| &d.skills).collect();
-    let best: Vec<&String> = if called.is_empty() { best.into_iter().take(4).map(|(k, _)| k).collect() } else { called };
+    // Recipes in full for one's professions; before taking any up, for the four best skills.
+    let best: Vec<&String> = if c.profession_skills.is_empty() { best.into_iter().take(4).map(|(k, _)| k).collect() } else { c.profession_skills.iter().collect() };
     for (bid, b) in content.buildings.iter().filter(|(_, b)| ours(&b.factions)) {
         let mut req: Vec<String> = b.requires.clone();
         if b.min_skill > 0 {
@@ -993,14 +992,15 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         let top: Vec<String> = fighters.iter().take(6).map(|(n, w)| format!("{w} {n}")).collect();
         let _ = writeln!(s, "Enemy holds: {}. Who could stand against them (strength): {}; any who are there together fight as one.", lines.join("; "), top.join(", "));
     }
-    let _ = writeln!(s, "\n== YOUR CALLINGS ==");
-    let _ = writeln!(s, "Each night you choose two callings for tomorrow; only their gathering, crafts and deeds are open to you by day. Trade, talk, gifts, travel, stores, orders, council, foraging and whatever no calling names are open to all. Keep a calling to grow in it, or choose again.");
-    let _ = writeln!(s, "Now: {}", if c.callings.is_empty() { "none chosen yet".to_string() } else { c.callings.join(", ") });
-    for (k, d) in &content.callings {
-        let mut what: Vec<String> = d.skills.iter().map(|x| format!("{x} {}", crate::actions::skill_level(c, x))).collect();
-        what.extend(d.verbs.iter().cloned());
-        let _ = writeln!(s, "- {k}: {} ({})", d.text, what.join(", "));
-    }
+    let _ = writeln!(s, "\n== YOUR PROFESSIONS ==");
+    let change = c.professed + crate::actions::PROFESSION_DAYS * 24;
+    let _ = writeln!(s, "You follow two trades. Their skills grow in full; anything else you may still do and try, but it grows slowly and no further than level {}. {}", crate::actions::TRIED_LEVEL, match (c.professions.is_empty(), world.tick >= change) {
+        (true, _) => "Choose your two now.".to_string(),
+        (false, true) => format!("Now: {}. Keep them to master them, or change them now.", c.professions.join(", ")),
+        (false, false) => format!("Now: {}; you may change them from {}.", c.professions.join(", "), clock(change)),
+    });
+    let line: Vec<String> = content.professions.iter().map(|(k, d)| format!("{k} ({}: {})", d.skills.iter().map(|x| format!("{x} {}", crate::actions::skill_level(c, x))).collect::<Vec<_>>().join(", "), d.text)).collect();
+    let _ = writeln!(s, "Trades: {}", line.join("; "));
     let _ = writeln!(s, "\n== HOW THE WORLD WORKS ==\n{}", catalog(world, content, c));
     let _ = writeln!(
         s,
@@ -1013,7 +1013,7 @@ whom do you trust, and who may be lying to you or stealing? A good plan names pl
   \"knowledge\": [\"up to 8 facts you believe about the world (replaces the old list)\"],
   \"lessons\": [\"up to 4 lessons from experience, e.g. what failed and why (replaces the old list)\"],
   \"goals\": [{{\"text\": \"a goal in your own words\", \"targets\": [{{\"build\": \"<building id>\"}}, {{\"craft\": \"<recipe id>\"}}, {{\"have\": {{\"<item id>\": <n>}}}}]}}],
-  \"callings\": [\"two calling ids for tomorrow\"],
+  \"professions\": [\"your two trades\"],
   \"plan\": \"tomorrow's concrete steps in order, under 400 characters\"{whisper}
 }}
 Keep 1-3 goals; long-term goals may last many days. Targets must use ids from the lists above.",

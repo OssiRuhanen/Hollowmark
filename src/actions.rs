@@ -106,7 +106,7 @@ pub const THIEF_WEEK: u64 = 7 * 24;
 fn steal_again(content: &Content, c: &Character) -> u64 {
     match c.stole {
         0 => 0,
-        t if content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within) => t - hour_of(t) + 24,
+        t if content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within) || c.profession_skills.iter().any(|s| s == "stealing") => t - hour_of(t) + 24,
         t => t + THIEF_WEEK,
     }
 }
@@ -458,9 +458,19 @@ pub const SKILL_CAP: u32 = 700;
 /// Practice teaches less the more one knows: a third as much at level 50.
 /// Past the cap, the skill longest unused fades a level at a time.
 pub fn practice(tick: u64, c: &mut Character, skill: &str, hours: f32) {
-    let slow = 1.0 + skill_level(c, skill) as f32 / 25.0;
-    *c.skills.entry(skill.to_string()).or_insert(0.0) += hours / slow;
     c.skill_used.insert(skill.to_string(), tick);
+    // Outside one's professions a skill is only tried: it grows a quarter as fast and stops at
+    // level 5. Everyone did everything (6-15 skills over level 10 each in w1).
+    let tried = !c.professions.is_empty() && !c.profession_skills.iter().any(|s| s == skill);
+    if tried && skill_level(c, skill) >= TRIED_LEVEL {
+        return;
+    }
+    let slow = 1.0 + skill_level(c, skill) as f32 / 25.0;
+    let x = c.skills.entry(skill.to_string()).or_insert(0.0);
+    *x += hours / slow / if tried { 4.0 } else { 1.0 };
+    if tried {
+        *x = x.min((TRIED_LEVEL * TRIED_LEVEL) as f32);
+    }
     while skill_total(c) > SKILL_CAP {
         let Some(old) = fading_skill(c).filter(|k| k != skill) else { break };
         let l = skill_level(c, &old) - 1;
@@ -470,6 +480,21 @@ pub fn practice(tick: u64, c: &mut Character, skill: &str, hours: f32) {
             c.skills.insert(old, (l * l) as f32);
         }
     }
+}
+
+/// How far a skill outside one's professions grows.
+pub const TRIED_LEVEL: u32 = 5;
+/// Days one keeps one's professions before changing them again.
+pub const PROFESSION_DAYS: u64 = 3;
+
+/// Why `verb` is not this person's to do, or None: a deed some profession names (a builder's
+/// foundations) is open only to that trade; deeds no profession names are anyone's.
+pub fn set_aside(content: &Content, c: &Character, verb: &str) -> Option<String> {
+    let by: Vec<&str> = content.professions.iter().filter(|(_, d)| d.verbs.iter().any(|v| v == verb)).map(|(k, _)| k.as_str()).collect();
+    if by.is_empty() || c.professions.is_empty() || c.professions.iter().any(|p| by.contains(&p.as_str())) {
+        return None;
+    }
+    Some(format!("only a {} may {verb}; you may take up the trade at night", by.join(" or ")))
 }
 
 pub fn skill_total(c: &Character) -> u32 {
@@ -834,28 +859,8 @@ pub fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, fid: 
 
 /// Why a recipe cannot be made here by this character, if it cannot. The
 /// options and `begin` both ask this, so an offered craft does not fail.
-/// Why one's callings set this deed aside today, or None. A skill or verb that no calling names
-/// is everyone's; one that some calling names is open only to those who chose such a calling.
-/// Everyone did everything (7-10 kinds of deed each, 6-15 skills over level 10 in w1), and a thief
-/// traced his own brother's thefts for want of anything better on the list.
-pub fn set_aside(content: &Content, c: &Character, verb: &str, skill: Option<&str>) -> Option<String> {
-    if c.callings.is_empty() {
-        return None;
-    }
-    let names = |d: &crate::content::CallingDef, w: &str| d.skills.iter().chain(&d.verbs).any(|x| x == w);
-    let what = [skill.unwrap_or(""), verb].into_iter().find(|w| !w.is_empty() && content.callings.values().any(|d| names(d, w)))?;
-    if c.callings.iter().filter_map(|k| content.callings.get(k)).any(|d| names(d, what)) {
-        return None;
-    }
-    let by: Vec<&str> = content.callings.iter().filter(|(_, d)| names(d, what)).map(|(k, _)| k.as_str()).collect();
-    Some(format!("{what} is {} work and your callings are {}; you may choose others tonight", by.join(" or "), c.callings.join(" and ")))
-}
-
 pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str) -> Option<String> {
     let Some(r) = content.recipes.get(rid) else { return Some(format!("no recipe '{rid}'")) };
-    if let Some(why) = set_aside(content, c, "craft", Some(&r.skill)) {
-        return Some(why);
-    }
     if let Some(st) = r.station.as_ref().filter(|st| world.station_level(&c.place, st, content) == 0) {
         return Some(format!("{rid} needs a {st}, and there is none here"));
     }
@@ -1061,7 +1066,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     if stalled >= 3 {
         out.retain(|ch| ch.template["verb"] != "stall");
     }
-    out.retain(|ch| set_aside(content, c, ch.template["verb"].as_str().unwrap_or(""), None).is_none());
+    out.retain(|ch| set_aside(content, c, ch.template["verb"].as_str().unwrap_or("")).is_none());
     out
 }
 
@@ -1074,8 +1079,11 @@ fn goods_text(content: &Content, c: &Character) -> String {
     if goods.is_empty() { "no goods, only gear".into() } else { content.bag_text(&goods) }
 }
 
-/// One's three best skills.
+/// One's professions' skills, or before taking any up one's three best skills.
 pub fn top_skills(c: &Character) -> Vec<&String> {
+    if !c.profession_skills.is_empty() {
+        return c.profession_skills.iter().collect();
+    }
     let mut top: Vec<(&String, &f32)> = c.skills.iter().collect();
     top.sort_by(|a, b| b.1.total_cmp(a.1));
     top.into_iter().take(3).map(|(k, _)| k).collect()
@@ -1296,7 +1304,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
     let action = normalize(world, content, action);
     let tick = world.tick;
     let c = world.characters[cid].clone();
-    if let Some(aside) = serde_json::to_value(&action).ok().and_then(|v| set_aside(content, &c, v["verb"].as_str()?, None)) {
+    if let Some(aside) = serde_json::to_value(&action).ok().and_then(|v| set_aside(content, &c, v["verb"].as_str()?)) {
         return Err(aside);
     }
     let here = c.place.clone();
@@ -1324,9 +1332,6 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 .or_else(|| place.resources.iter().enumerate().filter(|(_, r)| r.def.item == item && r.def.stock >= 1.0).max_by(|a, b| a.1.def.stock.total_cmp(&b.1.def.stock)).map(|(i, _)| i))
                 .ok_or(format!("there is no {item} to gather here"))?;
             let r = &mut place.resources[i];
-            if let Some(why) = set_aside(content, &c, "gather", Some(&r.def.skill)) {
-                return Err(why);
-            }
             let at = r.building;
             let room = pack_room_for(content, &c, &item);
             if room == 0 {
@@ -3383,7 +3388,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
     let mut fullest: Vec<&Resource> = place.resources.iter().filter(|r| r.def.stock >= 1.0).collect();
     fullest.sort_by(|a, b| b.def.stock.total_cmp(&a.def.stock));
     for r in fullest {
-        if listed.contains(&&r.def.item) || set_aside(content, c, "gather", Some(&r.def.skill)).is_some() {
+        if listed.contains(&&r.def.item) {
             continue;
         }
         listed.push(&r.def.item);
@@ -4367,22 +4372,25 @@ mod tests {
         assert!(offered(&w));
     }
 
-    // Rule: what no chosen calling names is neither offered nor allowed, and what no calling names
-    // (foraging water, trade, talk) stays open to all; everyone did everything before callings.
+    // Rule: past one's two professions a skill grows a quarter as fast and stops at level 5, and a
+    // deed a profession names (a builder's foundations) is that trade's alone; everyone did everything.
     #[test]
-    fn callings_set_other_work_aside() {
+    fn professions_steer_growth_and_trade_deeds() {
         let (mut w, c) = world();
         let mut log = Log::default();
         let e = w.characters.get_mut("edda").unwrap();
-        e.callings = vec!["hearth".into()];
-        e.coins = 50;
-        let steal = choices(&w, &c, "edda").iter().any(|ch| ch.template["verb"] == "steal");
-        assert!(!steal);
-        let err = begin(&mut w, &c, "edda", Action::Steal { from: "brann".into(), items: Bag::from([(COINS.to_string(), 1)]) }, "", &mut log).unwrap_err();
-        assert!(err.contains("shadow"), "{err}");
-        assert!(craft_blocker(&w, &c, &w.characters["edda"], "brew_salve").is_some_and(|e| e.contains("herbalism")));
-        assert!(set_aside(&c, &w.characters["edda"], "gather", Some("foraging")).is_none());
-        assert!(set_aside(&c, &w.characters["edda"], "offer", None).is_none());
+        e.professions = vec!["baker".into(), "farmer".into()];
+        e.profession_skills = vec!["baking".into(), "milling".into(), "farming".into(), "husbandry".into()];
+        e.skills.clear();
+        practice(0, e, "baking", 4.0);
+        practice(0, e, "smithing", 4.0);
+        assert_eq!((skill_level(e, "baking"), skill_level(e, "smithing")), (2, 1));
+        practice(0, e, "smithing", 500.0);
+        practice(0, e, "smithing", 500.0);
+        assert_eq!(skill_level(e, "smithing"), TRIED_LEVEL);
+        let err = begin(&mut w, &c, "edda", Action::Build { building: "well".into() }, "", &mut log).unwrap_err();
+        assert!(err.contains("builder"), "{err}");
+        assert!(set_aside(&c, &w.characters["edda"], "offer").is_none());
     }
 
     // Rule: a theft nobody saw leaves a clue at the place, and investigating there can name the thief.
