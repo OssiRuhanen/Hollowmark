@@ -4385,6 +4385,23 @@ mod tests {
         assert_eq!(w.characters["edda"].coins, 100_000 - 100);
     }
 
+    // Bug: each raider at a settlement raided for itself and only the first moved on, so two
+    // highwaymen broke into Smugglers' Stair twice an hour all evening (w1, session 198).
+    #[test]
+    fn a_raiding_band_raids_once_and_moves_on() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.creatures.clear();
+        for id in 990..996 {
+            w.creatures.push(Creature::new(id, "highwayman", None, "ashford"));
+        }
+        for _ in 0..3 {
+            crate::creatures::step(&mut w, &c, &mut log);
+            w.tick += 1;
+        }
+        assert_eq!(log.events.iter().filter(|e| e.text.starts_with("Raiders")).count(), 1);
+    }
+
     // Rule: a plunderer that beats someone cuts a quarter of their purse (at most 100) and its killer gets it back.
     #[test]
     fn highwayman_cuts_purse_for_its_killer() {

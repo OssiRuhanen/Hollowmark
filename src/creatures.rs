@@ -373,9 +373,16 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
         if let Some(v) = defenders.choose(&mut rng) {
             maul(world, v, 15.0, "raiders", log);
         }
-        // Fed, they move on rather than sack the place every hour.
-        if let Some(first) = pack.first() {
-            wander(world, content, first.id, &mut rng);
+        // Fed, the whole band moves on, or lies low where no road suits it, rather than sack
+        // the place every hour: two highwaymen broke into Smugglers' Stair twice an hour all
+        // evening, each raiding for itself (w1, session 198).
+        for x in &pack {
+            if world.creatures.iter().any(|c| c.id == x.id && c.busy_until <= tick) {
+                wander(world, content, x.id, &mut rng);
+            }
+            if let Some(c) = world.creatures.iter_mut().find(|c| c.id == x.id && c.busy_until <= tick) {
+                c.busy_until = tick + 6;
+            }
         }
         let took = if lost.is_empty() { "find no food to take".to_string() } else { format!("carry off {}", actions::bag_text_coins(content, &lost)) };
         format!("Raiders ({names}) break into {} and {took}.", world.place_name(place))
