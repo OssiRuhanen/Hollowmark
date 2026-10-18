@@ -512,11 +512,31 @@ fn missing_text(world: &World, content: &Content, c: &Character, missing: &Bag) 
 /// A foundation costs nothing to lay: the builder puts in what they have of its cost and the
 /// rest comes as people work on it. With packs of weight 100 a new quarter's 1600 stone can
 /// only come a load at a time, and building must not become carrying goods about (the user, session 150).
-fn lay(world: &mut World, cid: &str, cost: &Bag) -> Bag {
+fn lay(world: &mut World, content: &Content, cid: &str, cost: &Bag) -> Bag {
     let usable = usable_bag(world, &world.characters[cid]);
-    let take: Bag = cost.iter().map(|(k, v)| (k.clone(), usable.get(k).copied().unwrap_or(0).min(*v))).filter(|(_, v)| *v > 0).collect();
-    consume(world, cid, &take);
-    bag_missing(&take, cost)
+    let (give, covered) = cover(content, &usable, cost);
+    consume(world, cid, &give);
+    bag_missing(&covered, cost)
+}
+
+/// What a builder can put in from `usable` of what a construction `needs`: the pieces given,
+/// and what they cover. A timber frame covers 24 plank, so a palisade far from home need not
+/// be carried there 240 plank at a time (11 foundations planned for nights, session 193).
+fn cover(content: &Content, usable: &Bag, needs: &Bag) -> (Bag, Bag) {
+    let (mut give, mut covered) = (Bag::new(), Bag::new());
+    for (k, v) in needs {
+        let mut rest = (*v).min(usable.get(k).copied().unwrap_or(0));
+        bag_add(&mut give, k, rest);
+        for (b, n) in content.items.iter().filter_map(|(b, i)| i.stands_for.get(k).map(|n| (b, *n))) {
+            let pieces = usable.get(b).copied().unwrap_or(0).min((v - rest).div_ceil(n));
+            bag_add(&mut give, b, pieces);
+            rest = (rest + pieces * n).min(*v);
+        }
+        bag_add(&mut covered, k, rest);
+    }
+    give.retain(|_, n| *n > 0);
+    covered.retain(|_, n| *n > 0);
+    (give, covered)
 }
 
 /// Lay out a construction here, a new `kind` or an upgrade of building `of`: the builder puts
@@ -525,7 +545,7 @@ fn lay_site(world: &mut World, content: &Content, cid: &str, why: &str, log: &mu
     let c = &world.characters[cid];
     let (here, me, faction) = (c.place.clone(), c.name.clone(), c.faction.clone());
     let def = &content.buildings[kind];
-    let needed = lay(world, cid, cost);
+    let needed = lay(world, content, cid, cost);
     let id = world.new_id();
     world.places.get_mut(&here).unwrap().sites.push(Site {
         id,
@@ -553,13 +573,13 @@ fn lay_site(world: &mut World, content: &Content, cid: &str, why: &str, log: &mu
 }
 
 /// Working on a construction brings what the worker has at hand of what it still wants.
-fn bring(world: &mut World, cid: &str, here: &str, site: u64) -> Bag {
+fn bring(world: &mut World, content: &Content, cid: &str, here: &str, site: u64) -> Bag {
     let usable = usable_bag(world, &world.characters[cid]);
     let Some(s) = world.places[here].sites.iter().find(|s| s.id == site) else { return Bag::new() };
-    let got: Bag = s.needed.iter().map(|(k, v)| (k.clone(), (*v).min(usable.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
+    let (got, covered) = cover(content, &usable, &s.needed);
     consume(world, cid, &got);
     let s = world.places.get_mut(here).unwrap().sites.iter_mut().find(|s| s.id == site).unwrap();
-    for (k, v) in &got {
+    for (k, v) in &covered {
         bag_take(&mut s.needed, k, *v);
     }
     got
@@ -1326,7 +1346,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let s = world.places[&here].sites.iter().find(|s| s.id == site).ok_or("there is no such construction here")?;
             let name = content.building_name(&s.kind);
             if !s.needed.is_empty() {
-                let got = bring(world, cid, &here, site);
+                let got = bring(world, content, cid, &here, site);
                 let s = world.places[&here].sites.iter().find(|s| s.id == site).unwrap();
                 if !got.is_empty() {
                     let rest = if s.needed.is_empty() { String::new() } else { format!("; it still wants {}", content.bag_text(&s.needed)) };
@@ -3395,7 +3415,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     for s in &place.sites {
         let name = content.building_name(&s.kind);
         if !s.needed.is_empty() {
-            let have: Bag = s.needed.iter().filter_map(|(k, v)| usable.get(k).map(|u| (k.clone(), (*u).min(*v)))).filter(|(_, v)| *v > 0).collect();
+            let have = cover(content, &usable, &s.needed).0;
             if have.is_empty() && s.work_done + 0.01 >= s.work_allowed() {
                 continue;
             }
@@ -3891,6 +3911,16 @@ mod tests {
         let content = Content::load(&dir).unwrap();
         let def = crate::content::load_world_def(&dir, &content).unwrap();
         (World::from_def(&def, &content), content)
+    }
+
+    // Rule: a timber frame worked into a site covers 24 plank, and only as many go in as it wants.
+    #[test]
+    fn frames_stand_for_plank_in_a_construction() {
+        let (_, c) = world();
+        let have = Bag::from([("plank".into(), 5), ("timber_frame".into(), 9)]);
+        let (give, covered) = cover(&c, &have, &Bag::from([("plank".into(), 60), ("stone".into(), 4)]));
+        assert_eq!(give, Bag::from([("plank".into(), 5), ("timber_frame".into(), 3)]));
+        assert_eq!(covered, Bag::from([("plank".into(), 60)]));
     }
 
     // Rule: necromancy binds stronger dead, a necromancer may keep more, and an order by kind

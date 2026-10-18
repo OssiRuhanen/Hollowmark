@@ -136,5 +136,7 @@
   "jar": {"weight": 2, "name": "glazed jar", "kind": "material", "value": 16},
   "wyrm_scale": {"name": "wyrm scale", "kind": "material", "value": 20},
   "scale_coat": {"weight": 2, "name": "wyrm-scale coat", "kind": "armor", "value": 110, "power": 9, "wear": 0.02},
-  "hallowed_salt": {"name": "hallowed salt", "kind": "material", "value": 9, "hallows": true}
+  "hallowed_salt": {"name": "hallowed salt", "kind": "material", "value": 9, "hallows": true},
+  "timber_frame": {"weight": 6, "name": "pegged timber frame", "kind": "material", "value": 80, "stands_for": {"plank": 24}},
+  "ashlar": {"weight": 8, "name": "dressed ashlar", "kind": "material", "value": 30, "stands_for": {"stone": 12}}
 }

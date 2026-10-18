@@ -134,5 +134,7 @@
   "throw_crock":   {"inputs": {"clay": 3, "wood": 1}, "outputs": {"crock": 1}, "hours": 2, "skill": "pottery", "station": "kiln"},
   "fire_smoker":   {"inputs": {"clay": 2, "linen": 1, "charcoal": 1}, "outputs": {"smoker": 1}, "hours": 2, "skill": "pottery", "station": "kiln", "min_skill": 5},
   "glaze_jar":     {"inputs": {"clay": 3, "beeswax": 2, "bones": 1}, "outputs": {"jar": 1}, "hours": 3, "skill": "pottery", "station": "kiln", "min_skill": 10},
-  "hallow_salt":   {"inputs": {"salt": 2, "herbs": 1, "candle": 2}, "outputs": {"hallowed_salt": 2}, "hours": 2, "skill": "herbalism", "station": "infirmary", "min_skill": 10}
+  "peg_frame":     {"inputs": {"plank": 20, "glue": 1}, "outputs": {"timber_frame": 1}, "hours": 3, "skill": "carpentry", "min_skill": 10},
+  "dress_ashlar":  {"inputs": {"stone": 10}, "outputs": {"ashlar": 1}, "hours": 2, "skill": "building", "min_skill": 10},
+  "hallow_salt":  {"inputs": {"salt": 2, "herbs": 1, "candle": 2}, "outputs": {"hallowed_salt": 2}, "hours": 2, "skill": "herbalism", "station": "infirmary", "min_skill": 10}
 }

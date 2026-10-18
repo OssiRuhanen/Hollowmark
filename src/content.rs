@@ -83,6 +83,10 @@ pub struct ItemDef {
     /// bite the dead harder; a fight against the dead spends one.
     #[serde(default)]
     pub hallows: bool,
+    /// Worked into a construction, one stands for this much of what it still wants
+    /// (a timber frame for 24 plank) and weighs far less on the road there.
+    #[serde(default)]
+    pub stands_for: Bag,
     /// Gear that counts only while one of these is carried too (arrows need a bow).
     #[serde(default)]
     pub with: Vec<String>,
@@ -659,6 +663,8 @@ impl Content {
             " (carried, only a thief with lockpicks can take your coins, and each picking breaks one)".into()
         } else if i.locks {
             " (deposit in your people's stockpile: only a thief with lockpicks can rob it, and each picking breaks one)".into()
+        } else if !i.stands_for.is_empty() {
+            format!(" (worked into a building, stands for {}, and weighs {})", self.bag_text(&i.stands_for), i.weight)
         } else {
             // A material few recipes take says which, so its maker knows why to make it.
             let uses: Vec<&str> = self.recipes.iter().filter(|(_, r)| r.inputs.contains_key(id)).map(|(k, _)| k.as_str()).collect();
