@@ -176,5 +176,10 @@
   "haft_boar_spear": {"inputs": {"plank": 1, "bones": 2, "rope": 1}, "outputs": {"boar_spear": 1}, "hours": 2, "skill": "hunting", "min_skill": 5},
   "sew_hide_mantle": {"inputs": {"hide": 6, "bones": 1, "rope": 1}, "outputs": {"hide_mantle": 1}, "hours": 3, "skill": "hunting", "min_skill": 10},
   "mix_beast_lure": {"inputs": {"raw_meat": 2, "honey": 1, "herbs": 1}, "outputs": {"beast_lure": 1}, "hours": 1, "skill": "hunting", "min_skill": 15},
-  "mount_trophy": {"inputs": {"hide": 6, "bones": 6, "glue": 1, "plank": 1}, "outputs": {"trophy": 1}, "hours": 4, "skill": "hunting", "min_skill": 25}
+  "mount_trophy": {"inputs": {"hide": 6, "bones": 6, "glue": 1, "plank": 1}, "outputs": {"trophy": 1}, "hours": 4, "skill": "hunting", "min_skill": 25},
+  "parch_wheat": {"inputs": {"wheat": 4, "wood": 1}, "outputs": {"parched_grain": 3}, "hours": 1, "skill": "farming"},
+  "plait_skep": {"inputs": {"wheat": 6, "rope": 1}, "outputs": {"straw_skep": 1}, "hours": 2, "skill": "farming", "min_skill": 5},
+  "grind_bone_meal": {"inputs": {"bones": 6}, "outputs": {"bone_meal": 1}, "hours": 1, "skill": "farming", "min_skill": 10},
+  "build_seed_drill": {"inputs": {"plank": 4, "iron_ingot": 2, "hoops": 1, "wheat": 6}, "outputs": {"seed_drill": 1}, "hours": 4, "skill": "farming", "station": "farm", "min_skill": 25},
+  "plait_harvest_crown": {"inputs": {"wheat": 12, "flax": 3, "honey": 1, "linen": 1}, "outputs": {"harvest_crown": 1}, "hours": 4, "skill": "farming", "min_skill": 30}
 }

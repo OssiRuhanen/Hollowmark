@@ -175,5 +175,10 @@
   "boar_spear": {"name": "boar spear", "kind": "weapon", "value": 14, "power": 5, "work": 2.0, "skills": ["hunting"], "wear": 0.05},
   "hide_mantle": {"name": "hide mantle", "kind": "armor", "value": 18, "power": 4, "wear": 0.04},
   "beast_lure": {"name": "beast lure", "kind": "tool", "value": 10, "work": 3.5, "skills": ["hunting"], "wear": 0.3},
-  "trophy": {"name": "mounted trophy", "kind": "material", "value": 50}
+  "trophy": {"name": "mounted trophy", "kind": "material", "value": 50},
+  "parched_grain": {"name": "parched grain", "kind": "food", "hunger": 25, "value": 3, "spoils": 0.01},
+  "straw_skep": {"name": "straw skep", "kind": "tool", "value": 8, "work": 1.8, "skills": ["beekeeping"], "wear": 0.06},
+  "bone_meal": {"name": "sack of bone meal", "kind": "tool", "value": 6, "work": 3.0, "skills": ["farming"], "wear": 0.25},
+  "seed_drill": {"name": "seed drill", "kind": "tool", "value": 45, "work": 3.2, "skills": ["farming"], "wear": 0.02},
+  "harvest_crown": {"name": "harvest crown", "kind": "material", "value": 60}
 }
