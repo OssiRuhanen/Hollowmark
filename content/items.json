@@ -157,5 +157,9 @@
   "royal_jelly": {"name": "royal jelly", "kind": "medicine", "heal": 60, "value": 40, "spoils": 0.02},
   "thatch": {"weight": 2, "name": "thatch bundle", "kind": "material", "value": 5, "stands_for": {"plank": 2}},
   "flail": {"name": "threshing flail", "kind": "weapon", "value": 16, "power": 5, "work": 2.0, "skills": ["farming"], "wear": 0.04},
-  "war_scythe": {"name": "war scythe", "kind": "weapon", "value": 40, "power": 8, "work": 2.5, "skills": ["farming", "herbalism"], "wear": 0.03}
+  "war_scythe": {"name": "war scythe", "kind": "weapon", "value": 40, "power": 8, "work": 2.5, "skills": ["farming", "herbalism"], "wear": 0.03},
+  "ironstone": {"weight": 6, "name": "ironstone block", "kind": "material", "value": 14, "stands_for": {"stone": 8}},
+  "plug_feathers": {"name": "plug and feathers", "kind": "tool", "value": 30, "work": 3.0, "skills": ["mining", "building"], "wear": 0.03},
+  "millstone": {"weight": 10, "name": "millstone", "kind": "tool", "value": 60, "work": 3.0, "skills": ["milling"], "wear": 0.01},
+  "star_pick": {"name": "star-iron pick", "kind": "weapon", "value": 70, "power": 7, "work": 3.2, "skills": ["mining", "digging"], "wear": 0.02}
 }
