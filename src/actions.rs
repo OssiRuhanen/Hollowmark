@@ -2115,6 +2115,15 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
     if !can_command(world, &c) {
         return Err("you cannot command any minions".into());
     }
+    // Petra and Cerys re-sent "idle" to four sellswords 13 times, each costing 12 coins a dawn,
+    // since nothing let them go (session 201).
+    if order == "dismiss" {
+        let mut ids: Vec<u64> = world.creatures.iter().filter(|m| commands(world, &c, m) && (kind.is_empty() || m.kind == kind)).map(|m| m.id).collect();
+        ids.truncate(if count == 0 { ids.len() } else { count as usize });
+        world.creatures.retain(|m| !ids.contains(&m.id));
+        log.push(tick, "command", Some(&here), &[cid], format!("{me} sends {} minions away; they owe and are owed nothing.", ids.len()));
+        return Ok(());
+    }
     if world.places.contains_key(&place) && matches!(order.as_str(), "gather" | "raid") && world.route(&here, &place).is_none() {
         return Err(format!("no known road leads to {}", world.place_name(&place)));
     }
@@ -2148,7 +2157,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 _ => return Err(format!("'{place}' is not an enemy settlement")),
             }
         }
-        _ => return Err("order must be gather, guard, raid or idle".into()),
+        _ => return Err("order must be gather, guard, raid, idle or dismiss".into()),
     };
     // Skeletons that wandered to Tidewood would be no one's: the dead stay near their house.
     // Home and the faction's shrines anchor them: an outpost is how a house of the dead grows.
@@ -3701,7 +3710,7 @@ fn command_choices(world: &World, content: &Content, c: &Character, out: &mut Ve
         let now: Vec<String> = now.iter().map(|(k, n)| format!("{n} {k}")).collect();
         out.push(Choice {
             // Mordekai re-sent standing orders "so as not to waste the hour" (10-15 failures a session).
-            label: format!("command your faction's minions (now: {}; they keep an order until you change it, so never repeat one): order gather (place+item), guard (home, or a place outside any settlement: they hold it and fall on enemies who come), raid (place = enemy home) or idle", now.join("; ")),
+            label: format!("command your faction's minions (now: {}; they keep an order until you change it, so never repeat one): order gather (place+item), guard (home, or a place outside any settlement: they hold it and fall on enemies who come), raid (place = enemy home), idle, or dismiss (send them away for good; no more keep)", now.join("; ")),
             template: json!({"verb":"command","order":"","place":"","item":"","count":0}),
             args: if world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| &m.kind).collect::<BTreeSet<_>>().len() > 1 { "order, place, item, count (0 = all), kind (which of them; empty = any)" } else { "order, place, item, count (0 = all)" },
         });
@@ -4172,6 +4181,19 @@ mod tests {
         assert!(w.creatures.iter().any(|m| m.id == id));
         assert_eq!(w.characters["edda"].coins, 0);
         crate::creatures::upkeep(&mut w, &c, &mut log);
+        assert!(!w.creatures.iter().any(|m| m.id == id));
+    }
+
+    // Bug: Petra could not let her idle sellswords go and paid them every dawn (session 201).
+    #[test]
+    fn a_hired_sellsword_can_be_dismissed() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let id = w.new_id();
+        let place = w.characters["edda"].place.clone();
+        w.creatures.push(Creature { owner: Some("edda".into()), ..Creature::new(id, "sellsword", Some(&w.characters["edda"].faction.clone()), &place) });
+        let dismiss = Action::Command { order: "dismiss".into(), place: String::new(), item: String::new(), count: 0, kind: String::new() };
+        begin(&mut w, &c, "edda", dismiss, "", &mut log).unwrap();
         assert!(!w.creatures.iter().any(|m| m.id == id));
     }
 
