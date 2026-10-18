@@ -1044,11 +1044,21 @@ const MERCY: &str = "If your side wins, foes who fell are at your mercy: spare, 
 /// The one attacked chooses fight, flee or yield; anyone else here chooses a side or none.
 fn ask_fight(world: &World, content: &Content, brain: &dyn Brain, a: &Ambush, fighters: &[Fighter], opening: &str, id: &str) -> Value {
     let c = &world.characters[id];
+    // Slimey stood with a Warden against his own brother Adanneon for his loose coin,
+    // told only their names (session 239).
+    let who: Vec<String> = fighters.iter().filter(|f| f.person && f.id != c.id).filter_map(|f| {
+        let o = world.characters.get(&f.id)?;
+        let side = if f.side == 0 { "A" } else { "B" };
+        let of = if o.faction == c.faction { "your own people".to_string() } else { world.factions.get(&o.faction).map_or(String::new(), |x| format!("of {}", x.name)) };
+        let trust = c.mind.relations.get(&o.id).map_or(String::new(), |r| format!(", you trust them {}", r.trust));
+        Some(format!("{} ({side}) {of}{trust}", o.name))
+    }).collect();
     let head = format!(
-        "{}. You are {} [{}]: {}\nYour goals: {}\n{}{}\n{opening}, here and now.\n",
+        "{}. You are {} [{}]: {}\nYour goals: {}\n{}{}{}\n{opening}, here and now.{}\n",
         clock(world.tick), c.name, c.id, c.persona,
         c.mind.goals.iter().map(|g| g.text.clone()).collect::<Vec<_>>().join(" | "),
-        view::secret_line(c), view::status_block(world, content, c),
+        view::creed_line(content, c), view::secret_line(c), view::status_block(world, content, c),
+        if who.is_empty() { String::new() } else { format!(" Who they are: {}.", who.join("; ")) },
     );
     let with = |side| -> Vec<Fighter> { fighters.iter().cloned().chain(std::iter::once(combat::person(c, content, side, "steady", ""))).collect() };
     let s = if id == a.victim {
