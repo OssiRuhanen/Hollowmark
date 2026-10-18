@@ -49,11 +49,17 @@ const putBlob = (env, key, value) =>
 
 // Lines held from the start; a gap (pages written after a deploy by an engine that kept
 // counting) reads as none, so the engine's next start sends the whole log and fills it.
+// Kept in a blob: counting the pages read every one of them on each viewer's poll, and
+// 640 pages every 15 s ran through D1's 5 million free reads a day (2026-10-18).
 async function eventCount(env) {
+  const kept = await blob(env, "event_count");
+  if (kept != null) return +kept;
   const last = await env.DB.prepare("SELECT page, lines FROM event_pages ORDER BY page DESC LIMIT 1").first();
   if (!last) return 0;
   const pages = await env.DB.prepare("SELECT COUNT(*) AS n FROM event_pages").first();
-  return pages.n === last.page + 1 ? last.page * LINES + last.lines.split("\n").length : 0;
+  const n = pages.n === last.page + 1 ? last.page * LINES + last.lines.split("\n").length : 0;
+  await putBlob(env, "event_count", String(n));
+  return n;
 }
 
 async function events(env, since) {
@@ -325,6 +331,9 @@ async function admin(env, req, path, ctx) {
       writes.push(env.DB.prepare("INSERT OR REPLACE INTO event_pages (page, lines) VALUES (?, ?)").bind(+page, have.join("\n")));
     }
     if (writes.length) await env.DB.batch(writes);
+    // Lines that follow on from those held extend the count; ones past a gap leave it where it was.
+    const held = await eventCount(env);
+    if (from <= held) await putBlob(env, "event_count", String(Math.max(held, from + lines.length)));
     return json({ ok: true, n: from + lines.length });
   }
   if (m === "POST" && path === "/admin/reset") {
