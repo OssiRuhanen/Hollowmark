@@ -2569,6 +2569,7 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
     }
     let mut text = text.to_string();
     let mut rotted: Vec<String> = Vec::new();
+    let mut fields = false;
     for (k, share) in &ev.blight {
         let rot = |n: &mut u32| {
             let r = (*n as f32 * share).round() as u32;
@@ -2594,12 +2595,14 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
         }
         for r in world.places.values_mut().flat_map(|p| p.resources.iter_mut()).filter(|r| &r.def.item == k) {
             r.def.stock = 0.0;
+            fields = true;
         }
         let name = &content.items[k].name;
         rotted.extend(lost.iter().map(|(who, n)| format!("{who} {n} {name}")));
     }
     if !ev.blight.is_empty() {
-        text += &format!(" Rotted in store: {}; what stood in the fields is gone.", if rotted.is_empty() { "nothing".into() } else { rotted.join(", ") });
+        let lost = if rotted.is_empty() { "nothing".into() } else { rotted.join(", ") };
+        text += &format!(" Rotted in store: {lost}{}.", if fields { "; what stood in the fields is gone" } else { "" });
     }
     if !ev.ground.is_empty() {
         let p = place.as_ref().unwrap();
