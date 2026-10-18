@@ -143,5 +143,8 @@
   "supper": {"name": "traveller's supper", "kind": "food", "hunger": 50, "value": 12, "spoils": 0.1, "hearty": 10},
   "pack_frame": {"carry": 50, "name": "porter's pack frame", "kind": "tool", "value": 20, "work": 1.3, "skills": ["mining", "woodcutting", "foraging", "farming"], "wear": 0.03},
   "sledge": {"weight": 3, "carry": 120, "name": "stone sledge", "kind": "tool", "value": 40, "work": 1.5, "skills": ["mining", "digging", "building"], "wear": 0.02},
-  "roast":{"name": "honey-glazed roast", "kind": "food", "hunger": 60, "value": 16, "spoils": 0.1, "hearty": 16}
+  "roast":{"name": "honey-glazed roast", "kind": "food", "hunger": 60, "value": 16, "spoils": 0.1, "hearty": 16},
+  "malt": {"name": "malted wheat", "kind": "material", "value": 3, "spoils": 0.03},
+  "stout": {"name": "dark stout", "kind": "drink", "thirst": 35, "value": 7, "spoils": 0.03, "hearty": 8},
+  "metheglin": {"name": "spiced metheglin", "kind": "drink", "thirst": 30, "value": 14, "spoils": 0.01, "hearty": 14}
 }

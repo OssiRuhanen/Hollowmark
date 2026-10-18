@@ -947,9 +947,12 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
 /// Eat and drink automatically from what one carries.
 fn auto_consume(c: &mut Character, content: &Content) {
     if c.thirst >= 50.0 {
-        if let Some(item) = best(c, content, |d| d.thirst) {
+        // A brewer's hearty drink goes first, as a cook's dish does.
+        if let Some(item) = best(c, content, |d| if d.thirst > 0 && d.hearty > 0 { 1 } else { d.thirst }) {
             bag_take(&mut c.inventory, &item, 1);
-            c.thirst = (c.thirst - content.items[&item].thirst as f32).max(0.0);
+            let d = &content.items[&item];
+            c.thirst = (c.thirst - d.thirst as f32).max(0.0);
+            c.fed = c.fed.max(d.hearty);
         }
     }
     if c.hunger >= 50.0 {
@@ -1260,5 +1263,9 @@ mod tests {
         (c.hunger, c.inventory) = (60.0, Bag::from([("bread".into(), 2), ("porridge".into(), 1)]));
         auto_consume(c, &content);
         assert_eq!((c.inventory.get("porridge"), c.fed), (None, content.items["porridge"].hearty));
+        // The same for a brewer's drink before water.
+        (c.thirst, c.fed, c.inventory) = (60.0, 0, Bag::from([("water".into(), 2), ("stout".into(), 1)]));
+        auto_consume(c, &content);
+        assert_eq!((c.inventory.get("stout"), c.fed), (None, content.items["stout"].hearty));
     }
 }

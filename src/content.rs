@@ -652,6 +652,8 @@ impl Content {
             format!(" (+{} strength; a small blade, the one to strike from hiding with)", i.power)
         } else if i.power > 0 {
             format!(" (+{} strength)", i.power)
+        } else if i.hearty > 0 && i.thirst > 0 {
+            format!(" (quenches {}, then you work x{WELL_FED} for {}h; drunk first)", i.thirst, i.hearty)
         } else if i.hearty > 0 {
             format!(" (feeds {}, then you work x{WELL_FED} for {}h; eaten first)", i.hunger, i.hearty)
         } else if i.hunger > 0 && i.kind == "food" {

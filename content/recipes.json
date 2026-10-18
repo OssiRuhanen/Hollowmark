@@ -141,5 +141,8 @@
   "serve_supper":  {"inputs": {"bread": 2, "salt_fish": 1, "ale": 1}, "outputs": {"supper": 3}, "hours": 1, "skill": "cooking", "station": "inn", "min_skill": 10},
   "sew_pack_frame": {"inputs": {"linen": 3, "plank": 2, "rope": 1}, "outputs": {"pack_frame": 1}, "hours": 2, "skill": "weaving", "min_skill": 5},
   "build_sledge":  {"inputs": {"plank": 8, "rope": 2, "hoops": 2, "glue": 1}, "outputs": {"sledge": 1}, "hours": 3, "skill": "carpentry", "min_skill": 15},
-  "glaze_roast":  {"inputs": {"raw_meat": 2, "honey": 2, "herbs": 1}, "outputs": {"roast": 2}, "hours": 2, "skill": "cooking", "station": "hearth", "min_skill": 15}
+  "glaze_roast":  {"inputs": {"raw_meat": 2, "honey": 2, "herbs": 1}, "outputs": {"roast": 2}, "hours": 2, "skill": "cooking", "station": "hearth", "min_skill": 15},
+  "malt_wheat":   {"inputs": {"wheat": 6, "water": 2}, "outputs": {"malt": 4}, "hours": 2, "skill": "milling", "station": "mill", "min_skill": 10},
+  "brew_stout":   {"inputs": {"malt": 3, "water": 3, "honey": 1}, "outputs": {"stout": 4}, "hours": 3, "skill": "brewing", "station": "inn", "min_skill": 10},
+  "brew_metheglin": {"inputs": {"honey": 3, "herbs": 1, "water": 2}, "outputs": {"metheglin": 3}, "hours": 3, "skill": "brewing", "station": "inn", "min_skill": 15}
 }
