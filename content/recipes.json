@@ -161,5 +161,10 @@
   "lay_ironstone": {"inputs": {"iron_ore": 4}, "outputs": {"ironstone": 1}, "hours": 2, "skill": "mining", "min_skill": 10},
   "forge_plug_feathers": {"inputs": {"iron_ingot": 2, "charcoal": 1}, "outputs": {"plug_feathers": 1}, "hours": 2, "skill": "mining", "station": "forge", "min_skill": 15},
   "cut_millstone": {"inputs": {"stone": 12, "hoops": 1}, "outputs": {"millstone": 1}, "hours": 4, "skill": "mining", "min_skill": 20},
-  "set_star_pick": {"inputs": {"star_iron": 3, "plank": 1, "leather": 1}, "outputs": {"star_pick": 1}, "hours": 3, "skill": "mining", "station": "forge", "min_skill": 25}
+  "set_star_pick": {"inputs": {"star_iron": 3, "plank": 1, "leather": 1}, "outputs": {"star_pick": 1}, "hours": 3, "skill": "mining", "station": "forge", "min_skill": 25},
+  "hang_stockfish": {"inputs": {"fish": 4}, "outputs": {"stockfish": 3}, "hours": 1, "skill": "fishing"},
+  "boil_isinglass": {"inputs": {"fish": 3, "water": 1}, "outputs": {"glue": 2}, "hours": 1, "skill": "fishing", "station": "hearth", "min_skill": 5},
+  "weave_eel_trap": {"inputs": {"wood": 3, "linen": 2}, "outputs": {"eel_trap": 1}, "hours": 2, "skill": "fishing", "min_skill": 10},
+  "forge_harpoon": {"inputs": {"iron_ingot": 1, "plank": 1, "linen": 1}, "outputs": {"harpoon": 1}, "hours": 2, "skill": "fishing", "station": "forge", "min_skill": 15},
+  "shuck_pearls": {"inputs": {"fish": 8}, "outputs": {"pearl": 1}, "hours": 3, "skill": "fishing", "min_skill": 25}
 }

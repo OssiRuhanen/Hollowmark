@@ -4,7 +4,7 @@
   "cook": { "text": "stews, roasts, broths, cured and smoked meat and fish, feasts", "skills": ["cooking"] },
   "farmer": { "text": "wheat and flax fields, swine and horses", "skills": ["farming", "husbandry"] },
   "beekeeper": { "text": "hives, honey, wax and candles", "skills": ["beekeeping"] },
-  "fisher": { "text": "nets and the catch of lake and cove", "skills": ["fishing"] },
+  "fisher": { "text": "nets, eel traps and harpoons; the catch of lake and cove hung to stockfish, boiled to glue, opened for pearls", "skills": ["fishing"] },
   "hunter": { "text": "game, snares, hides and hounds", "skills": ["hunting"] },
   "miner": { "text": "stone, ore, clay and what lies buried", "skills": ["mining", "digging"] },
   "smith": { "text": "iron: tools, blades, mail, hoops, locks", "skills": ["smithing"] },
