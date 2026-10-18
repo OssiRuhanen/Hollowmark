@@ -13,7 +13,7 @@
   "carver": { "text": "bone and wood: needles, flutes, fish-hooks, knives, ward-charms, horn bows, lamellar, scrimshaw", "skills": ["carving"] },
   "builder": { "text": "laying foundations and raising buildings a level; dressing stone and mortar", "skills": ["building"], "verbs": ["build", "upgrade"] },
   "weaver": { "text": "linen, rope, nets, cloaks and quilted armour", "skills": ["weaving"] },
-  "tanner": { "text": "leather, armour, boots, saddles and glue", "skills": ["leatherwork"] },
+  "tanner": { "text": "leather, armour, boots, saddles and glue; currier's knives, laced saddlebags, riveted coats and the master's waxed cuir cuirass", "skills": ["leatherwork"] },
   "herbalist": { "text": "herbs into salves, tonics, bandages, draughts and poisons", "skills": ["herbalism"] },
   "thief": { "text": "lifting purses and stores unseen, slipping doses, the knife in the back", "skills": ["stealing", "stealth", "poisoning"], "factions": ["brotherhood_of_thieves"] },
   "sleuth": { "text": "tracing unseen thieves", "skills": ["investigation"] },
