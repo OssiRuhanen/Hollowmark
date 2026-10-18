@@ -1664,17 +1664,30 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if count == 0 || pay == 0 {
                 return Err("an order names 1-50 of an item and a pay of at least 1 coin".into());
             }
-            if pay > c.coins {
-                return Err(format!("the pay is held from your purse now, and you have {} coins", c.coins));
+            // Aki posted three orders for the same 3 planks within two hours, then called them off one by one (lab).
+            // A new order for an item already on order replaces it: Ansel asked Enna for the 6 iron ingots
+            // he had ordered from Tobias, and 14 such re-orders failed in session 240.
+            let old = world.orders.iter().find(|o| o.by == cid && o.item == item).cloned();
+            if let Some(o) = &old {
+                if o.ready {
+                    return Err(format!("your {} {} wait for you at {}; collect them first", o.count, content.item_name(&item), world.place_name(&o.place)));
+                }
+                if (o.count, o.pay, &o.maker, &o.place) == (count, pay, &maker, &here) {
+                    return Err(format!("your order #{} stands just so already; waiting for it takes no action, so do other work", o.id));
+                }
+            }
+            let purse = c.coins + old.as_ref().map_or(0, |o| o.pay);
+            if pay > purse {
+                return Err(format!("the pay is held from your purse now, and you have {purse} coins"));
             }
             if !maker.is_empty() && (maker == cid || !world.characters.get(&maker).is_some_and(|m| m.alive)) {
                 return Err(format!("'{maker}' is nobody living you could order from; leave maker empty to post it on the board here"));
             }
-            // Aki posted three orders for the same 3 planks within two hours, then called them off one by one (lab).
-            if let Some(o) = world.orders.iter().find(|o| o.by == cid && o.item == item) {
-                return Err(format!("your order #{} for {} {} still stands; wait for it, or call it off first", o.id, o.count, content.item_name(&item)));
-            }
-            if world.orders.iter().filter(|o| o.by == cid).count() >= 3 {
+            if let Some(o) = &old {
+                world.orders.retain(|x| x.id != o.id);
+                world.characters.get_mut(cid).unwrap().coins += o.pay;
+                log.push(tick, "order", Some(&here), &[cid], format!("{me} calls off order #{} for {} {}; the {} coins come back.", o.id, o.count, content.item_name(&o.item), o.pay));
+            } else if world.orders.iter().filter(|o| o.by == cid).count() >= 3 {
                 return Err("you have three orders open already; call one off or wait for it".into());
             }
             let id = world.new_id();
@@ -4013,7 +4026,7 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let mine: Vec<String> = world.orders.iter().filter(|o| o.by == c.id).map(|o| content.item_name(&o.item)).collect();
     if c.coins > 0 && mine.len() < 3 {
         // Session 228: Ansel picked this nine times "to wait for" his standing order of matched weights, and failed each time.
-        let standing = if mine.is_empty() { String::new() } else { format!(" (only for a NEW item: you already have {} on order, and waiting for it takes no action, so do other work meanwhile)", mine.join(", ")) };
+        let standing = if mine.is_empty() { String::new() } else { format!(" (you have {} on order: waiting for it takes no action, so do other work meanwhile; ordering it again with another maker, count or pay replaces that order)", mine.join(", ")) };
         out.push(Choice {
             label: format!("order goods you cannot make or would rather not: from a maker by id (anywhere in the valley), or with no maker on the board here for anyone; the pay leaves your purse now and goes to whoever delivers{standing}"),
             template: json!({"verb":"order","item":"","count":1,"pay":0,"maker":""}),
@@ -4208,6 +4221,19 @@ mod tests {
         w.characters.get_mut("edda").unwrap().place = home;
         settle_orders(&mut w, &c, &mut log);
         assert!(w.orders.is_empty() && w.characters["edda"].inventory["sword"] == 1);
+    }
+
+    // Rule: ordering an item again replaces the standing order and its held pay comes back
+    // (14 re-orders to change maker or pay failed in session 240; easy to break: pay twice).
+    #[test]
+    fn a_new_order_for_the_same_item_replaces_the_old() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("edda").unwrap().coins = 50;
+        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: "brann".into() }, "", &mut log).unwrap();
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 45, maker: String::new() }, "", &mut log).unwrap();
+        assert_eq!((w.orders.len(), w.orders[0].pay, w.characters["edda"].coins), (1, 45, 5));
     }
 
     // Bug seen in the first live session: Luna wrote "Old Barrow" for a place id.
