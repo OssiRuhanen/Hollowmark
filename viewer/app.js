@@ -721,7 +721,14 @@ async function loadReports() {
       const full = what;
       what = what.replace(/\s*\([^)]*\)/g, "");
       if (what.length > 90) what = what.slice(0, what.lastIndexOf(" ", 87)).replace(/[,;:]$/, "") + "…";
-      return what ? `<li title="${esc(full)}"><span class="muted">${reportNum(x)}</span> ${wake[did.match(/^(\w+) wake/)?.[1]] || "⚙️"} ${esc(what)}</li>` : "";
+      // A change taken from a player's proposal says whose, by the first word of the group named
+      // nearest before "taken".
+      const prop = x.text.match(/^\*\*Proposals:\*\*([\s\S]*?)(?=^\*\*|$(?![\s\S]))/m)?.[1] || "";
+      const before = prop.match(/^[\s\S]*?(?=\btaken\b)/i)?.[0];
+      const by = before != null && (Object.values(state?.factions || {}).map((f) => f.name.replace(/^The\s+/, "").split(" ")[0])
+        .sort((a, b) => before.lastIndexOf(b) - before.lastIndexOf(a)).find((w) => before.includes(w)) || "A player");
+      const icon = by ? "📨" : wake[did.match(/^(\w+) wake/)?.[1]] || "⚙️";
+      return what ? `<li title="${esc(full)}"><span class="muted">${reportNum(x)}</span> ${icon} ${by ? `<b>${esc(by)}:</b> ` : ""}${esc(what)}</li>` : "";
     }).filter(Boolean).slice(0, 15).join("") || "<li class='muted'>No changes yet.</li>";
     $("#logos").innerHTML = show(logos.map((x) => ({ name: "", text: x.text }))) ||
       "<div class='muted'>Logos has not looked at the valley yet. It wakes when a session ends.</div>";
