@@ -4241,8 +4241,23 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         });
         let list: Vec<String> = near.iter().map(|(_, (h, p))| format!("{} {h}h{}{}", world.place_name(p), lying(p), fight(p))).collect();
         let far = if far.is_empty() { String::new() } else { format!(", or {} places farther (name any)", far.len()) };
+        // Björn set off 6h to Old Barrow at hunger 69 with no food, was beaten down there and starved (session 241).
+        let carries = |f: fn(&crate::content::ItemDef) -> bool| c.inventory.keys().any(|k| content.items.get(k).is_some_and(f));
+        let mut short = vec![];
+        if c.hunger >= 50.0 && !carries(|d| d.hunger > 0) {
+            short.push(("food", (100.0 - c.hunger) / 2.5));
+        }
+        if c.thirst >= 50.0 && !carries(|d| d.thirst > 0) {
+            short.push(("water", (100.0 - c.thirst) / 3.0));
+        }
+        let warn = if world.has_needs(c) && !short.is_empty() {
+            let hours = short.iter().map(|x| x.1).fold(f32::MAX, f32::min);
+            format!(" (WARNING: you carry no {}; you will be starving in about {hours:.0}h awake, and a fall on the road leaves you little to live on; take some first)", short.iter().map(|x| x.0).collect::<Vec<_>>().join(" or "))
+        } else {
+            String::new()
+        };
         out.push(Choice {
-            label: format!("travel to {}{far}", list.join(", ")),
+            label: format!("travel to {}{far}{warn}", list.join(", ")),
             template: json!({"verb":"move","to":""}),
             args: "to",
         });

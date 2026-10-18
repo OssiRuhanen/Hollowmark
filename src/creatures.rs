@@ -221,9 +221,10 @@ pub fn rob_goods(world: &mut World, content: &Content, ids: &[u64], victim: &str
     let carry = hold_carry(world, ids);
     let mut loot = Bag::new();
     let v = world.characters.get_mut(victim).unwrap();
-    // Goods, not gear: a robbed traveller keeps their weapons and tools.
+    // Goods, not gear: a robbed traveller keeps their weapons and tools, and food and drink,
+    // which the dead do not eat: Raivo and Björn, beaten down and robbed of their water, starved.
     for (k, n) in v.inventory.clone() {
-        if content.items.get(&k).is_some_and(|i| i.power > 0 || i.work > 0.0) {
+        if content.items.get(&k).is_some_and(|i| i.power > 0 || i.work > 0.0 || i.hunger > 0 || i.thirst > 0) {
             continue;
         }
         let left = carry - loot.values().sum::<u32>();
