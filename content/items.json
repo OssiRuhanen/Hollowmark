@@ -84,7 +84,7 @@
   "dye": {"name": "bone-black dye", "kind": "material", "value": 4},
   "cloak": {"name": "dark hooded cloak", "kind": "tool", "value": 20, "work": 2.0, "skills": ["stealth"], "wear": 0.15},
   "firepot": {"name": "wax firepot", "kind": "weapon", "value": 6, "power": 7, "wear": 0.5, "burns": true},
-  "arrows": {"name": "sheaf of arrows", "kind": "ammo", "value": 5, "power": 3, "wear": 0.3, "with": ["bow", "backed_bow"]},
+  "arrows": {"name": "sheaf of arrows", "kind": "ammo", "value": 5, "power": 3, "wear": 0.3, "with": ["bow", "backed_bow", "horn_bow"]},
   "boots": {"name": "waxed road boots", "kind": "tool", "value": 16, "work": 1.5, "skills": ["travel"], "wear": 0.05},
   "lantern": {"name": "watch lantern", "kind": "ward", "value": 28, "power": 3, "wear": 0.25},
   "whetstone": {"name": "whetstone", "kind": "ammo", "value": 5, "power": 2, "wear": 0.25, "with": ["sword", "war_axe", "star_blade"]},
@@ -165,5 +165,10 @@
   "stockfish": {"name": "stockfish", "kind": "food", "hunger": 25, "value": 5, "spoils": 0.005},
   "eel_trap": {"name": "eel trap", "kind": "tool", "value": 12, "work": 3.0, "skills": ["fishing"], "wear": 0.03},
   "harpoon": {"name": "harpoon", "kind": "weapon", "value": 28, "power": 6, "work": 2.5, "skills": ["fishing", "hunting"], "wear": 0.04},
-  "pearl": {"name": "lake pearl", "kind": "material", "value": 45}
+  "pearl": {"name": "lake pearl", "kind": "material", "value": 45},
+  "fishhooks": {"name": "bone fish-hooks", "kind": "tool", "value": 4, "work": 2.2, "skills": ["fishing"], "wear": 0.08},
+  "bone_knife": {"name": "bone knife", "kind": "weapon", "value": 9, "power": 3, "light": true, "work": 1.6, "skills": ["hunting", "cooking", "leatherwork"], "wear": 0.06},
+  "ward_charm": {"name": "bone ward-charm", "kind": "ward", "value": 14, "power": 2, "wear": 0.15},
+  "horn_bow": {"name": "horn bow", "kind": "weapon", "value": 32, "power": 6, "work": 2.8, "skills": ["hunting"], "wear": 0.03},
+  "scrimshaw": {"name": "scrimshaw casket", "kind": "material", "value": 55}
 }
