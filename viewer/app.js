@@ -904,8 +904,9 @@ async function drawMyVoices() {
   }).join("") || "<li class='muted'>Nothing sent yet.</li>";
 }
 
-// A code keeps up to three living characters; a dead one frees its place.
-const MAX_CHARS = 3;
+// A code keeps up to six living characters in at most two peoples it founded; a dead one frees its place.
+const MAX_CHARS = 6;
+const MAX_PEOPLES = 2;
 function drawAdd(v, ids) {
   const living = ids.filter((id) => state?.characters[id]?.alive).length;
   const waiting = (v.additions || []).filter((a) => a.status === "pending");
@@ -918,9 +919,15 @@ function drawAdd(v, ids) {
   const own = state?.characters[ids[0]]?.faction;
   $("#add-join").hidden = room <= 0;
   $("#add-form select[name=add-join]").innerHTML = Object.entries(state?.factions || {}).sort(([a], [b]) => (b === own) - (a === own))
-    .map(([id, f]) => `<option value="${id === own ? "" : esc(id)}">${id === own ? `Your people: ${sig(id)}${esc(f.name)}` : `Join ${sig(id)}${esc(f.name)}`}</option>`).join("");
+    .map(([id, f]) => `<option value="${id === own ? "" : esc(id)}">${id === own ? `Your people: ${sig(id)}${esc(f.name)}` : `Join ${sig(id)}${esc(f.name)}`}</option>`).join("") +
+    ((v.founded || 1) < MAX_PEOPLES ? `<option value="__found">✦ Found a second people of your own</option>` : "");
+  $("#add-form select[name=f-home]").innerHTML = known().map(([id, p]) => `<option value="${esc(id)}">${esc(p.name)}</option>`).join("");
+  $("#add-hostile").innerHTML = Object.entries(state?.factions || {}).map(([id, f]) => `<label class="inline"><input type="checkbox" value="${esc(id)}"> ${esc(f.name)}</label>`).join("");
   $("#add-form button[type=submit]").hidden = room <= 0;
 }
+
+// A disabled fieldset is neither shown nor required.
+$("#add-form select[name=add-join]").addEventListener("change", (ev) => ($("#add-found").disabled = $("#add-found").hidden = ev.target.value !== "__found"));
 
 $("#add-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
@@ -931,8 +938,10 @@ $("#add-form").addEventListener("submit", async (ev) => {
   const character = { name: val("c-name"), species: val("c-species"), persona: val("c-persona"), seed_goal: val("c-goal"), secret: val("c-secret"), portrait: photo || (f.querySelector("[name=c-paint]").checked ? "auto" : undefined) };
   $("#add-result").textContent = "Sending...";
   try {
-    const join = f.querySelector("[name=add-join]").value;
-    const r = await fetch(`${BASE}api/characters`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, character, join }) });
+    const pick = f.querySelector("[name=add-join]").value;
+    const found = pick === "__found" ? { name: val("f-name"), home: val("f-home"), governance: val("f-governance"), sigil: val("f-sigil").trim() || undefined, hostile: [...$("#add-hostile").querySelectorAll("input:checked")].map((x) => x.value) } : undefined;
+    const join = found ? undefined : pick;
+    const r = await fetch(`${BASE}api/characters`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, character, join, found }) });
     const v = await r.json();
     $("#add-result").textContent = r.ok ? "Received. They arrive at their faction's home at the start of the next session." : `Not sent: ${v.error}`;
     if (r.ok) openCode(myCode);

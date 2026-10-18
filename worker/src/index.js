@@ -13,7 +13,10 @@ const CORS = {
   "Access-Control-Allow-Headers": "Content-Type",
 };
 const LIMITS = { groupName: 60, name: 60, persona: 500, goal: 300 };
-const MAX_CHARS = 3;
+// A code keeps up to six living characters in at most two peoples of its own; a group arrives with 1-3.
+const MAX_CHARS = 6;
+const GROUP_CHARS = 3;
+const MAX_PEOPLES = 2;
 const EVENT_PAGE = 4000;
 // Events are kept 500 to a row: one row each sent a line cost ~95,000 D1 row writes
 // a day (the free tier allows 100,000), a page a row costs one write per push.
@@ -80,7 +83,7 @@ function checkGroup(g) {
     if (!Array.isArray(g.hostile) || g.hostile.length > 8 || !g.hostile.every((h) => str(h, 40))) return "bad hostile list";
     if (g.sigil !== undefined && (typeof g.sigil !== "string" || g.sigil.length > 8)) return "a sigil is one emoji";
   }
-  if (!Array.isArray(g.characters) || g.characters.length < 1 || g.characters.length > MAX_CHARS) return `a group has 1-${MAX_CHARS} characters`;
+  if (!Array.isArray(g.characters) || g.characters.length < 1 || g.characters.length > GROUP_CHARS) return `a group has 1-${GROUP_CHARS} characters`;
   for (const c of g.characters) {
     const err = checkChar(c);
     if (err) return err;
@@ -103,7 +106,8 @@ const cleanChar = (c) => ({ name: c.name.trim(), persona: c.persona.trim(), seed
 const portraitOf = (c) => (c.portrait === "auto" ? { mime: "auto", data: "" } : c.portrait && image(c.portrait));
 
 // A player adds a character to their group in the world, while it keeps fewer
-// than three living; a dead one frees its place (players' dead have no heirs).
+// than six living; a dead one frees its place (players' dead have no heirs). With
+// `found` the character founds the code's second people instead of joining one.
 async function addCharacter(env, req) {
   let body;
   try {
@@ -118,17 +122,31 @@ async function addCharacter(env, req) {
   if (err) return json({ error: err }, 400);
   const join = body.join === undefined || body.join === "" ? undefined : body.join;
   if (join !== undefined && !str(join, 40)) return json({ error: "pick a faction to join" }, 400);
+  const f = body.found;
+  let found;
+  if (f !== undefined) {
+    const ferr = f && f.home === "new" ? "a second people settles in the known valley" : checkGroup({ ...f, characters: [body.character] });
+    if (ferr) return json({ error: ferr }, 400);
+    if ((await founded(env, code)) >= MAX_PEOPLES) return json({ error: `a code founds at most ${MAX_PEOPLES} peoples` }, 409);
+    found = { name: f.name.trim(), home: f.home, governance: f.governance, hostile: f.hostile, sigil: (f.sigil || "").trim() };
+  }
   const state = JSON.parse((await blob(env, "state")) ?? "null");
   const living = JSON.parse(g.ids || "[]").filter((id) => state?.characters?.[id]?.alive).length;
   const waiting = (await env.DB.prepare("SELECT COUNT(*) AS n FROM additions WHERE code = ? AND status = 'pending'").bind(code).first()).n;
   if (living + waiting >= MAX_CHARS) return json({ error: `a code keeps at most ${MAX_CHARS} living characters` }, 409);
   const t = now();
   const r = await env.DB.prepare("INSERT INTO additions (code, body, status, submitted, updated) VALUES (?, ?, 'pending', ?, ?)")
-    .bind(code, JSON.stringify({ ...cleanChar(body.character), ...(join ? { join } : {}) }), t, t)
+    .bind(code, JSON.stringify({ ...cleanChar(body.character), ...(found ? { found } : join ? { join } : {}) }), t, t)
     .run();
   const img = portraitOf(body.character);
   if (img) await putPortrait(env, `pending:add:${r.meta.last_row_id}`, img).run();
   return json({ status: "pending" });
+}
+
+// Peoples a code has founded: its first group, and any second one sent or taken in.
+async function founded(env, code) {
+  const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM additions WHERE code = ? AND status IN ('pending', 'accepted') AND json_extract(body, '$.found') IS NOT NULL").bind(code).first();
+  return 1 + r.n;
 }
 
 async function submit(env, req) {
@@ -414,7 +432,7 @@ export default {
         if (!r) return json({ status: "none" });
         const { results: adds } = await env.DB.prepare("SELECT body, status, reason FROM additions WHERE code = ? ORDER BY id DESC LIMIT 6").bind(code).all();
         const additions = adds.map((a) => ({ name: JSON.parse(a.body).name, status: a.status, reason: a.reason }));
-        return json({ status: r.status, reason: r.reason, ids: r.ids ? JSON.parse(r.ids) : [], group: JSON.parse(r.body), additions });
+        return json({ status: r.status, reason: r.reason, ids: r.ids ? JSON.parse(r.ids) : [], group: JSON.parse(r.body), additions, founded: await founded(env, code) });
       }
       return json({ error: "not found" }, 404);
     } catch (e) {

@@ -108,6 +108,13 @@
         <h3>Bring another character</h3>
         <p class="muted" id="add-room"></p>
         <label id="add-join">Faction <select name="add-join"></select></label>
+        <fieldset id="add-found" class="plain" hidden disabled>
+        <label>Name of your second people <input name="f-name" required maxlength="60"></label>
+        <label>Sigil <input name="f-sigil" maxlength="8" placeholder="🔔"></label>
+        <label>Home <select name="f-home" required></select></label>
+        <label>Governance <select name="f-governance"><option value="council">council</option><option value="despot">despot</option></select></label>
+        <fieldset><legend>Hostile to</legend><div id="add-hostile"></div></fieldset>
+        </fieldset>
         <div id="add-char"></div>
         <button type="submit">Send character</button>
         <div id="add-result" class="muted"></div>
@@ -136,7 +143,7 @@
     <form id="join-form" class="join" hidden>
       <h3>Bring a group into the valley</h3>
       <p class="muted">1-3 characters join a faction already in the valley or found a new one. Models play them; you write who they are.
-        The world host takes new groups in between sessions. One group per invite code; a rejected group can be fixed and sent again.</p>
+        The world host takes new groups in between sessions. One group per invite code; a rejected group can be fixed and sent again. Once it is in, the code may bring more characters, up to six living, and found one more people of its own.</p>
       <label>Faction <select name="join"><option value="">✦ A new faction of our own</option></select></label>
       <fieldset id="join-new" class="plain">
       <label>Group name <input name="name" required maxlength="60" placeholder="The Grey Wardens"></label>
@@ -156,7 +163,7 @@
 </main>
 <script src="config.js?v=11"></script>
 <script src="terrain.js?v=11"></script>
-<script src="app.js?v=33"></script>
-<script src="wiki.js?v=23"></script>
+<script src="app.js?v=34"></script>
+<script src="wiki.js?v=24"></script>
 </body>
 </html>

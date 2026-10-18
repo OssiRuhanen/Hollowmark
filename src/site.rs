@@ -141,9 +141,17 @@ impl Site {
                 continue;
             }
             let faction = a["character"]["join"].as_str().map(String::from).or_else(|| a["owner"].as_str().and_then(|o| world.characters.get(o)).map(|c| c.faction.clone()));
-            let result = match faction {
-                Some(f) => admit(world, &json!({"join": f, "characters": [a["character"]]}), log),
-                None => Err(anyhow::anyhow!("the group's people are gone from the valley")),
+            // A player's second people: the character founds it, as a group of one.
+            let found = &a["character"]["found"];
+            let result = if found.is_object() {
+                let mut g = found.clone();
+                g["characters"] = json!([a["character"]]);
+                admit(world, &g, log)
+            } else {
+                match faction {
+                    Some(f) => admit(world, &json!({"join": f, "characters": [a["character"]]}), log),
+                    None => Err(anyhow::anyhow!("the group's people are gone from the valley")),
+                }
             };
             world.verdicts.insert(key, verdict(&result));
             let name = a["character"]["name"].as_str().unwrap_or("?");
