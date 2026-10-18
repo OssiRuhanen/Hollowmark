@@ -142,10 +142,69 @@ pub struct Building {
     /// Upgrades multiply what the building gives (1-3).
     #[serde(default = "first_level")]
     pub level: u32,
+    /// One of its people who owns it; none, it is theirs in common. Its people defend it either way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    /// Who may use it: "" anyone, "people" its people, "owner" its owner alone.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub rule: String,
+    /// Coins each use, paid to its owner, or to its people's treasury when it is theirs in common.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub fee: u32,
+    /// 100 new; it wears a little each day and works at half below 50, until a builder repairs it.
+    #[serde(default = "sound")]
+    pub condition: f32,
+    /// Coins an hour its keeper pays whoever repairs it.
+    #[serde(default = "repair_wage")]
+    pub wage: u32,
+    /// Asked for it: anyone of its people may buy it for this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price: Option<u32>,
 }
 
 fn first_level() -> u32 {
     1
+}
+
+fn sound() -> f32 {
+    100.0
+}
+
+fn repair_wage() -> u32 {
+    REPAIR_WAGE
+}
+
+/// What a keeper pays a repairer an hour, until they set otherwise.
+pub const REPAIR_WAGE: u32 = 3;
+
+impl Default for Building {
+    fn default() -> Self {
+        Building { id: 0, kind: String::new(), faction: None, level: 1, owner: None, rule: String::new(), fee: 0, condition: sound(), wage: REPAIR_WAGE, price: None }
+    }
+}
+
+impl Building {
+    pub fn open_to(&self, c: &Character) -> bool {
+        match self.rule.as_str() {
+            "people" => self.faction.as_deref() == Some(c.faction.as_str()),
+            "owner" => self.owner.as_deref() == Some(c.id.as_str()) || self.owner.is_none() && self.faction.as_deref() == Some(c.faction.as_str()),
+            _ => true,
+        }
+    }
+
+    /// What `c` pays to use it: nothing to one's own.
+    pub fn fee_for(&self, c: &Character) -> u32 {
+        if self.owner.as_deref() == Some(c.id.as_str()) { 0 } else { self.fee }
+    }
+
+    pub fn worn(&self) -> bool {
+        self.condition < 50.0
+    }
+
+    /// What it gives: its level, halved while worn.
+    pub fn power(&self) -> f32 {
+        self.level as f32 * if self.worn() { 0.5 } else { 1.0 }
+    }
 }
 
 /// Highest level a building can be upgraded to.
@@ -162,6 +221,9 @@ pub struct Site {
     /// The building this work upgrades, if it is not a new one.
     #[serde(default)]
     pub upgrade: Option<u64>,
+    /// Whose it will be when it stands; none, its people's in common.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
     /// Materials it still wants; anyone may bring them, and the work goes only as far as they allow.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub needed: Bag,
@@ -214,6 +276,10 @@ pub struct Faction {
 #[serde(tag = "motion", rename_all = "snake_case")]
 pub enum Motion {
     Demolish { building: u64 },
+    /// Who may use a common building, what a use costs, what its repairers are paid.
+    Terms { building: u64, rule: String, fee: u32, wage: u32 },
+    /// A common building goes to one of its people for coins into the treasury.
+    Sell { building: u64, to: String, coins: u32 },
     Pay { to: String, coins: u32 },
     War { faction: String },
     Peace { faction: String },
@@ -639,7 +705,7 @@ fn new_place(p: &crate::content::PlaceDef, owner: Option<String>, content: &crat
     };
     for b in &p.buildings {
         let bid = id();
-        place.buildings.push(Building { id: bid, kind: b.clone(), faction: owner.clone(), level: 1 });
+        place.buildings.push(Building { id: bid, kind: b.clone(), faction: owner.clone(), ..Default::default() });
         if let Some(r) = content.buildings.get(b).and_then(|d| d.resource.clone()) {
             let mut r = r;
             r.stock = r.max;
@@ -998,6 +1064,15 @@ impl World {
         }
         path.reverse();
         Some((total, path))
+    }
+
+    /// The best station of this kind here that `c` may use and pay for.
+    pub fn station_for(&self, c: &Character, station: &str, content: &crate::content::Content) -> Option<&Building> {
+        self.places[&c.place]
+            .buildings
+            .iter()
+            .filter(|b| content.buildings.get(&b.kind).and_then(|d| d.station.as_deref()) == Some(station) && b.open_to(c) && b.fee_for(c) <= c.coins)
+            .max_by(|a, b| a.power().total_cmp(&b.power()))
     }
 
     /// The level of the best station of this kind here; 0 when there is none.

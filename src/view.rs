@@ -569,12 +569,17 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         if x.level > 1 {
             name += &format!(" level {}", x.level);
         }
+        // One kept, charged for or worn is named apart, with whose it is.
+        if x.owner.is_some() || !x.rule.is_empty() || x.fee > 0 || x.worn() {
+            name += &format!(" #{} ({})", x.id, actions::keeper_terms(world, x));
+        }
         *b.entry(name).or_default() += 1;
     }
     if !b.is_empty() {
         let b: Vec<String> = b.iter().map(|(n, k)| if *k > 1 { format!("{n} x{k}") } else { n.clone() }).collect();
-        // Twenty sessions spent "repairing" house #2's imagined split wall and "finishing" farm #575, built at level 3 (session 51).
-        let _ = writeln!(s, "Buildings, all finished and sound ({} plots free): {}.", world.free_plots(&c.place, content).max(0), b.join(", "));
+        // Twenty sessions spent "repairing" house #2's imagined split wall and "finishing" farm #575, built at level 3 (session 51):
+        // all are finished, and only those named worn want mending.
+        let _ = writeln!(s, "Buildings, all finished ({} plots free; a worn one works at half until a builder repairs it): {}.", world.free_plots(&c.place, content).max(0), b.join(", "));
     }
     for site in &p.sites {
         let what = site.upgrade.map_or(String::new(), |b| format!(" (upgrade of #{b})"));

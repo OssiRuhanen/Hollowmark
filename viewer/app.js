@@ -664,7 +664,11 @@ function drawRealms() {
       for (const b of own) (kinds[b.kind] ||= []).push(b.level || 1);
       const list = Object.entries(kinds).map(([k, lv]) => `${esc(k.replace(/_/g, " "))}${lv.length > 1 ? ` ×${lv.length}` : ""}${Math.max(...lv) > 1 ? ` <span class="muted">(${lv.length > 1 ? "up to " : ""}lvl ${Math.max(...lv)})</span>` : ""}`);
       const plots = p.plots_total ? ` · place plots ${p.plots_used}/${p.plots_total}${p.plots_used >= p.plots_total ? " full" : ""}` : "";
-      return `<details class="fold"><summary>${esc(p.name)} · ${own.length} building${own.length > 1 ? "s" : ""}${plots}</summary><div>${list.join(", ")}</div></details>`;
+      // Who owns what privately, and what wants mending.
+      const held = own.filter((b) => b.owner).map((b) => `${esc(b.kind.replace(/_/g, " "))} (${esc(state.characters[b.owner]?.name || b.owner)}${b.fee ? `, ${b.fee}c a use` : ""}${b.price ? `, for sale ${b.price}c` : ""})`);
+      const worn = own.filter((b) => (b.condition ?? 100) < 50).length;
+      const more = (held.length ? `<div><b>Owned:</b> ${held.join(", ")}</div>` : "") + (worn ? `<div class="muted">${worn} worn, working at half until repaired</div>` : "");
+      return `<details class="fold"><summary>${esc(p.name)} · ${own.length} building${own.length > 1 ? "s" : ""}${plots}</summary><div>${list.join(", ")}</div>${more}</details>`;
     }).join("");
     return `<div class="realm" style="border-top-color:${factionColor[fid]}">
       <h2>${sig(fid)}${esc(f.name)}</h2>

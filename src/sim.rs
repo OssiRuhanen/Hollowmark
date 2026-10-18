@@ -329,8 +329,13 @@ impl<'a> Sim<'a> {
             c.mind.relations.retain(|who, _| !gone.contains(who));
         }
         for p in self.world.places.values_mut() {
+            // Buildings wear; a worn farm or well gives half, until a builder repairs it.
+            for b in &mut p.buildings {
+                b.condition = (b.condition - actions::WEAR_PER_DAY).max(0.0);
+            }
             for r in &mut p.resources {
-                r.def.stock = (r.def.stock + r.def.regen_per_day).min(r.def.max);
+                let worn = r.building.is_some_and(|id| p.buildings.iter().any(|b| b.id == id && b.worn()));
+                r.def.stock = (r.def.stock + r.def.regen_per_day * if worn { 0.5 } else { 1.0 }).min(r.def.max);
             }
             p.resources.retain(|r| !r.found || r.def.stock >= 1.0);
         }
