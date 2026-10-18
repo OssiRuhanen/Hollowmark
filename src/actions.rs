@@ -2855,6 +2855,10 @@ pub fn caravan_pays(world: &World, content: &Content, item: &str) -> u32 {
     (v * 0.5f32.powf(bought as f32 / d.depth)).round() as u32
 }
 
+/// Below this the caravan's purse is spent: in session 225 five sellers at a time chose
+/// against a 5- or 13-coin purse, one got it and 15 sales failed.
+pub const CARAVAN_SPENT: u32 = 20;
+
 /// What in a pack the caravan would buy one of now, with its price: "bread 2c, hide 1c".
 fn caravan_offers(world: &World, content: &Content, c: &Character) -> String {
     c.inventory.keys()
@@ -3600,7 +3604,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     if caravan_here(world, content, &c.place) {
         let pays = caravan_offers(world, content, c);
-        if !pays.is_empty() {
+        if !pays.is_empty() && world.caravan.purse >= CARAVAN_SPENT {
             out.push(Choice {
                 label: format!("sell to the caravan for coin (each: {pays}; each one sold lowers its price; its purse holds {} coins)", world.caravan.purse),
                 template: json!({"verb":"sell","items":{}}),

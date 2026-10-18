@@ -711,6 +711,9 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
     let stay = d.stay(world.tick);
     let at = world.place_name(&d.place);
     if let Some(h) = stay.filter(|_| c.place == d.place) {
+        if world.caravan.purse < actions::CARAVAN_SPENT {
+            return format!("A caravan is here until {}, its purse spent ({}c): it buys nothing more; sell to people here or on a stall.\n", clock(world.tick + d.stays_hours - h), world.caravan.purse);
+        }
         return format!("A caravan is here until {} with {} coins to buy: trade with it below.\n", clock(world.tick + d.stays_hours - h), world.caravan.purse);
     }
     let mut pays: Vec<(u32, String)> = c.inventory.keys()
@@ -720,7 +723,7 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
     // Session 165: the purse ran dry and the line still said it "buys anything of
     // worth" at full prices; 23 sales to it failed. What its purse cannot pay is not said.
     let any = !pays.is_empty();
-    pays.retain(|(p, _)| stay.is_none() || *p <= world.caravan.purse);
+    pays.retain(|(p, _)| stay.is_none() || (*p <= world.caravan.purse && world.caravan.purse >= actions::CARAVAN_SPENT));
     pays.sort_by(|a, b| b.0.cmp(&a.0));
     let pays: Vec<String> = pays.iter().take(3).map(|(p, n)| format!("{n} {p}c")).collect();
     let pays = if !pays.is_empty() {
