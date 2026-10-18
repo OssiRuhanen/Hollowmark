@@ -149,7 +149,11 @@ pub fn talk_note(world: &World, cid: &str) -> Option<String> {
 /// for Mira's planks 7 times while she worked at Tidewood.
 fn not_here(world: &World, id: &str) -> String {
     match world.characters.get(id) {
-        None => format!("no one called {id} lives in the valley now"),
+        // Rufus gave to "brotherhood" twice to pay his people their share (session 231).
+        None => match world.factions.iter().find(|(k, _)| k.starts_with(id)) {
+            Some((_, f)) => format!("{} are a people, not a person: deposit into their store at {}, or give to one of them", f.name, world.place_name(&f.home)),
+            None => format!("no one called {id} lives in the valley now"),
+        },
         Some(o) if !o.alive => format!("{} is dead", o.name),
         Some(o) => match o.activity.as_ref().filter(|a| a.label.starts_with("travelling")) {
             Some(a) => format!("{} is not here: last seen leaving {}, {}", o.name, world.place_name(&o.place), a.label),
