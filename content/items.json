@@ -198,5 +198,10 @@
   "straw_skep": {"name": "straw skep", "kind": "tool", "value": 8, "work": 1.8, "skills": ["beekeeping"], "wear": 0.06},
   "bone_meal": {"name": "sack of bone meal", "kind": "tool", "value": 6, "work": 3.0, "skills": ["farming"], "wear": 0.25},
   "seed_drill": {"name": "seed drill", "kind": "tool", "value": 45, "work": 3.2, "skills": ["farming"], "wear": 0.02},
-  "harvest_crown": {"name": "harvest crown", "kind": "material", "value": 60}
+  "harvest_crown": {"name": "harvest crown", "kind": "material", "value": 60},
+  "bark_flour": {"name": "bark flour", "kind": "material", "value": 1, "spoils": 0.01},
+  "bark_bread": {"name": "bark bread", "kind": "food", "hunger": 25, "value": 3, "spoils": 0.03},
+  "hand_quern": {"weight": 4, "name": "hand quern", "kind": "tool", "value": 14, "work": 1.8, "skills": ["milling"], "wear": 0.02},
+  "white_flour": {"name": "white flour", "kind": "material", "value": 6, "spoils": 0.02},
+  "manchet": {"name": "manchet loaf", "kind": "food", "hunger": 40, "value": 16, "spoils": 0.03, "hearty": 14}
 }
