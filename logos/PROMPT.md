@@ -97,7 +97,7 @@ schemers and their victims act on them, never make people more honest.
 You may change:
 - `content/*.json`: items, recipes, buildings, places, species, what exploring finds (explore.json), a people's creed told to its members (creeds.json), a people's sigil emoji (sigils.json)
   Recipes climb in tiers of 5 skill levels: 0 for basic materials and the simplest goods, then 5, 10, 15, 20, 25 as items grow better, and 30 or more for master work; give a new recipe the tier its item deserves among its skill's others.
-  Each person follows two professions (professions.json): their skills grow in full, any other only to level 5. A new skill belongs in a profession, or nobody can master it; a profession may grow to several skills, and a deed only one trade may do goes in its `verbs`.
+  Each person follows two professions (professions.json): their skills grow in full, any other only to level 5. A new skill belongs in a profession, or nobody can master it; a profession may grow to several skills, and a deed only one trade may do goes in its `verbs`. A new weapon names the skill it is fought with in `arm` (blades, axes, spears, archery, throwing) and is `ranged` if shot or thrown.
 - `src/view.rs`: what characters see (keep the day view compact)
 - bugs the session shows, wherever they are
 - a new verb or engine rule, when a player proposal or a craft or world wake needs it

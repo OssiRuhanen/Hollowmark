@@ -346,7 +346,10 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
             if k == COINS { f.treasury += v } else { bag_add(&mut f.stockpile, k, *v) }
         }
         for b in &defenders {
-            actions::practice(world.tick, world.characters.get_mut(b).unwrap(), "combat", 2.0);
+            let c = world.characters.get_mut(b).unwrap();
+            if let Some(a) = actions::arm(c, content) {
+                actions::practice(world.tick, c, a, 2.0);
+            }
             actions::wear(world, content, b, None, log);
         }
         format!("Raiders ({names}) fall on {} and are slain, leaving {} for the settlement's stores.", world.place_name(place), actions::bag_text_coins(content, &loot))

@@ -64,6 +64,12 @@ pub struct ItemDef {
     /// A small blade (a dagger, a stiletto): the only kind a backstab is struck with.
     #[serde(default)]
     pub light: bool,
+    /// The skill a weapon is fought with (blades, axes, spears, archery, throwing).
+    #[serde(default)]
+    pub arm: String,
+    /// Shoots or is thrown: strikes in the opening round, and is not reached while a friend stands in front.
+    #[serde(default)]
+    pub ranged: bool,
     /// Kept in a people's stockpile, only a thief with lockpicks robs it, and
     /// each picking breaks one.
     #[serde(default)]
@@ -662,6 +668,12 @@ impl Content {
 
     /// What a tool, weapon or armor does, for craft options: " (woodcutting x2)".
     pub fn item_use(&self, id: &str) -> String {
+        let Some(i) = self.items.get(id).filter(|i| !i.arm.is_empty()) else { return self.item_use_plain(id) };
+        let reach = if i.ranged { ", strikes first from behind your line" } else { "" };
+        format!(" ({} weapon{reach}){}", i.arm, self.item_use_plain(id))
+    }
+
+    fn item_use_plain(&self, id: &str) -> String {
         let Some(i) = self.items.get(id) else { return String::new() };
         if i.burns {
             format!(" (+{} strength, breaks half the fights; a raid with it counts the walls once fewer)", i.power)

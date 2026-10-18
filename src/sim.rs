@@ -66,6 +66,13 @@ impl<'a> Sim<'a> {
     }
 
     pub fn run(&mut self, ticks: u64) -> anyhow::Result<()> {
+        // The one combat skill became weapon skills: what was learnt goes to the weapon one carries.
+        for c in self.world.characters.values_mut() {
+            if let Some(x) = c.skills.remove("combat") {
+                let a = actions::arm(c, self.content).unwrap_or("blades").to_string();
+                *c.skills.entry(a).or_default() += x;
+            }
+        }
         if self.world.tick >= self.world.pack_from {
             self.unburden();
         }

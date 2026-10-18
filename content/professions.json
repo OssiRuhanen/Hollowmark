@@ -18,7 +18,8 @@
   "thief": { "text": "lifting purses and stores unseen, slipping doses, the knife in the back", "skills": ["stealing", "stealth", "poisoning"], "factions": ["brotherhood_of_thieves"] },
   "sleuth": { "text": "tracing unseen thieves", "skills": ["investigation"] },
   "minstrel": { "text": "music, tales and tricks for those who gather to hear", "skills": ["performing"] },
-  "warrior": { "text": "fighting beasts and foes, raids, holding ground", "skills": ["combat"] },
+  "warrior": { "text": "the front line with blade, axe or spear (each grows only by fighting with it), raids, holding ground", "skills": ["blades", "axes", "spears"] },
+  "archer": { "text": "bows, crossbows and thrown pots from behind the line", "skills": ["archery", "throwing"] },
   "necromancer": { "text": "raising and binding the dead, rites over them", "skills": ["necromancy"] },
   "explorer": { "text": "the wild country beyond the roads: hidden ways, veins, relics", "skills": ["exploring"] }
 }

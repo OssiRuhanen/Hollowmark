@@ -54,15 +54,17 @@ pub struct Fighter {
     /// One of the dead, and one of the living carrying hallowed salt against them.
     pub undead: bool,
     pub hallowed: bool,
+    /// Bow or thrown pot: strikes in the opening round, and is reached only once no friend stands in front.
+    pub ranged: bool,
 }
 
 /// What hallowed salt is worth against the dead: on what their blows must reach, and on each blow struck at them.
 const HALLOW: i32 = 4;
 
 /// A character as a fighter. Weapons deal 2d(2 x power), armor, shields and wards
-/// add half their power to what a blow must reach; combat skill helps both.
+/// add half their power to what a blow must reach; the weapon's skill helps both.
 pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy: &str) -> Fighter {
-    let lvl = actions::skill_level(c, "combat") as i32;
+    let lvl = actions::arm_level(c, content) as i32;
     let gear = actions::gear(c, content);
     let of = |kind: &str| gear.iter().filter(|(id, _)| content.items[*id].kind == kind).map(|g| g.1).max().unwrap_or(0);
     let (sh, sa) = match stance {
@@ -91,6 +93,7 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         venom_power: 1.0 + 0.05 * actions::skill_level(c, "poisoning") as f32,
         undead: c.species == "undead",
         hallowed: c.species != "undead" && hallowed(c, content).is_some(),
+        ranged: gear.iter().any(|(id, _)| content.items[*id].kind == "weapon" && content.items[*id].ranged),
     }
 }
 
@@ -123,6 +126,7 @@ pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> 
         venom_power: 1.0,
         undead,
         hallowed: false,
+        ranged: false,
     }
 }
 
@@ -181,11 +185,16 @@ impl Fight {
             self.round += 1;
             let mut order = [self.standing(0), self.standing(1)].concat();
             order.shuffle(rng);
+            let volley = self.round == 1 && order.iter().any(|i| self.fighters[*i].ranged);
             for i in order {
-                if self.fighters[i].out != Out::Standing {
+                if self.fighters[i].out != Out::Standing || volley && !self.fighters[i].ranged {
                     continue;
                 }
-                let Some(&t) = self.standing(1 - self.fighters[i].side).choose(rng) else { break };
+                // Blades reach the archers only through the line in front of them.
+                let foes = self.standing(1 - self.fighters[i].side);
+                let front: Vec<usize> = foes.iter().copied().filter(|t| !self.fighters[*t].ranged).collect();
+                let reach = if self.fighters[i].ranged || front.is_empty() { foes } else { front };
+                let Some(&t) = reach.choose(rng) else { break };
                 let (a, d, roll) = (&self.fighters[i], &self.fighters[t], rng.gen_range(1..=20));
                 let (warded, bites) = (if a.undead && d.hallowed { HALLOW } else { 0 }, if a.hallowed && d.undead { HALLOW } else { 0 });
                 let dmg = if roll == 20 || (roll > 1 && roll + a.hit >= d.ac + warded) {
@@ -352,8 +361,10 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
         let Some(c) = world.characters.get_mut(&f.id) else { continue };
         news = news.or(Some(c.faction.clone()));
         c.health = if f.out == Out::Down { f.hp.max(5.0) } else { f.hp.max(1.0) };
+        if let Some(a) = actions::arm(c, content).filter(|_| fight.round > 0) {
+            actions::practice(tick, c, a, 1.0 + fight.round as f32 / 4.0);
+        }
         if fight.round > 0 {
-            actions::practice(tick, c, "combat", 1.0 + fight.round as f32 / 4.0);
             actions::wear(world, content, &f.id, None, log);
             if f.hallowed && fight.fighters.iter().any(|o| o.side != f.side && o.undead) {
                 let c = world.characters.get_mut(&f.id).unwrap();
@@ -489,7 +500,7 @@ mod tests {
     use super::*;
 
     fn fighter(side: usize, hp: f32, hit: i32, ac: i32, dice: (u32, u32), bonus: i32) -> Fighter {
-        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0, undead: false, hallowed: false }
+        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0, undead: false, hallowed: false, ranged: false }
     }
 
     // Rule: a blow from hiding lands on a sleeper before anyone acts, and a poisoned blade
@@ -523,7 +534,7 @@ mod tests {
             c.name = format!("L{lvl} {}", gear.join("+"));
             c.id = c.name.clone();
             c.health = 100.0;
-            c.skills.insert("combat".into(), (lvl * lvl) as f32);
+            c.skills.insert("blades".into(), (lvl * lvl) as f32);
             for g in gear {
                 c.inventory.insert(g.to_string(), 1);
             }
@@ -543,6 +554,31 @@ mod tests {
         for (k, n) in [("goblin", 1), ("wolf", 1), ("bear", 1), ("highwayman", 1), ("troll", 1), ("ashen", 1), ("giant", 1), ("barrow_king", 1), ("skeleton", 3)] {
             let row: Vec<String> = people.iter().map(|a| format!("{:>5.2}", chance(&[vec![person(a, &content, 0, "steady", "")], beast(k, n)].concat()))).collect();
             println!("{} vs {n} {k}", row.join(""));
+        }
+    }
+
+    // Rule: bows and pots strike alone in the opening round, and a blade reaches an archer
+    // only once no friend of theirs stands in front.
+    #[test]
+    fn archers_shoot_first_from_behind_the_line() {
+        let mut rng = rand::rngs::StdRng::seed_from_u64(5);
+        for _ in 0..50 {
+            let front = Fighter { id: "front".into(), ..fighter(0, 100.0, 5, 12, (2, 6), 3) };
+            let archer = Fighter { id: "archer".into(), ranged: true, ..fighter(0, 100.0, 5, 12, (2, 6), 3) };
+            let foe = Fighter { id: "foe".into(), ..fighter(1, 100.0, 5, 12, (2, 6), 3) };
+            let mut f = Fight::new(vec![front, archer, foe]);
+            f.run(&mut rng);
+            let mut front_down = false;
+            for b in &f.blows {
+                let (round, a, t) = (b[0].as_u64().unwrap(), b[1].as_u64().unwrap() as usize, b[2].as_u64().unwrap() as usize);
+                if round == 1 {
+                    assert_eq!(a, 1, "only the archer strikes in the opening round");
+                }
+                if a == 2 && t == 1 {
+                    assert!(front_down, "the foe reached the archer past a standing friend");
+                }
+                front_down |= t == 0 && f.blows.iter().take_while(|x| *x != b).filter(|x| x[2] == 0).map(|x| x[4].as_i64().unwrap()).sum::<i64>() + b[4].as_i64().unwrap() >= 100;
+            }
         }
     }
 

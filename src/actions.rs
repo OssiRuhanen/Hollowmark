@@ -402,6 +402,19 @@ pub fn journey(c: &Character, content: &Content, hours: u64) -> u64 {
 }
 
 /// The best weapon, armor, shield, ammo and ward (a lantern) held.
+/// The skill one's weapon (the strongest carried) is fought with; bare hands have none.
+pub fn arm<'a>(c: &Character, content: &'a Content) -> Option<&'a str> {
+    gear(c, content).into_iter().find(|(id, _)| content.items[*id].kind == "weapon").map(|(id, _)| content.items[id].arm.as_str()).filter(|a| !a.is_empty())
+}
+
+/// Bare hands fight at half one's best weapon skill (Corvin, at 20, carried no weapon).
+pub fn arm_level(c: &Character, content: &Content) -> u32 {
+    match arm(c, content) {
+        Some(a) => skill_level(c, a),
+        None => content.items.values().filter(|i| !i.arm.is_empty()).map(|i| skill_level(c, &i.arm)).max().unwrap_or(0) / 2,
+    }
+}
+
 pub fn gear<'a>(c: &Character, content: &'a Content) -> Vec<(&'a str, i32)> {
     let has = |id: &String| c.inventory.get(id).is_some_and(|n| *n > 0);
     ["weapon", "armor", "shield", "ammo", "ward"]
@@ -2477,7 +2490,7 @@ pub const FOE_ARGS: &str = "target (their id), stance (bold: +2 to hit, easier h
 pub const FIGHT_ARGS: &str = "stance (bold: +2 to hit, easier hit | steady | careful), mercy for the fallen (spare | rob | kill; killing a non-enemy makes you a murderer)";
 
 pub fn strength(c: &Character, content: &Content) -> i32 {
-    5 + 2 * skill_level(c, "combat") as i32 + gear(c, content).iter().map(|g| g.1).sum::<i32>() + (c.health / 25.0) as i32
+    5 + 2 * arm_level(c, content) as i32 + gear(c, content).iter().map(|g| g.1).sum::<i32>() + (c.health / 25.0) as i32
 }
 
 /// A wild beast is fought at once; a person or minions are fought within the hour, once the
@@ -4655,7 +4668,8 @@ mod tests {
         assert_eq!(w.characters["edda"].coins, 900, "the highwayman never won in 500 fights");
         // Beaten, she lay senseless; she gets up before going after it again.
         *w.characters.get_mut("edda").unwrap() = Character { coins: 900, ..edda0.clone() };
-        w.characters.get_mut("edda").unwrap().skills.insert("combat".into(), 1e6);
+        w.characters.get_mut("edda").unwrap().skills.insert("blades".into(), 1e6);
+        w.characters.get_mut("edda").unwrap().inventory.insert("sword".into(), 1);
         crate::creatures::fight_wild(&mut w, &c, 999, "edda", false, &mut log);
         assert_eq!(w.characters["edda"].coins, 1008);
     }
@@ -4785,7 +4799,8 @@ mod tests {
         w.tick = d.next(w.tick);
         let edda = w.characters.get_mut("edda").unwrap();
         edda.place = d.place.clone();
-        edda.skills.insert("combat".into(), 1e6);
+        edda.skills.insert("blades".into(), 1e6);
+        edda.inventory.insert("sword".into(), 1);
         w.caravan = Caravan { arrived: w.tick, purse: 400, stock: d.sells.clone(), bought: Bag::new(), robbed: false };
         let coins = w.characters["edda"].coins;
         begin(&mut w, &c, "edda", Action::Rob, "", &mut log).unwrap();

@@ -46,7 +46,7 @@ const calendar = (t) => {
 const level = (xp) => Math.floor(Math.sqrt(Math.max(0, xp)));
 // A sign for each skill on a person's page; one Logos adds later shows a plain dot.
 const SKILL_ICONS = {
-  baking: "🍞", beekeeping: "🐝", brewing: "🍺", building: "🧱", carpentry: "🪚", carving: "🦴", combat: "⚔️", cooking: "🍲",
+  baking: "🍞", beekeeping: "🐝", brewing: "🍺", building: "🧱", carpentry: "🪚", carving: "🦴", combat: "⚔️", blades: "🗡️", axes: "🪓", spears: "🔱", archery: "🏹", throwing: "💣", cooking: "🍲",
   digging: "🕳️", exploring: "🧭", farming: "🌾", fishing: "🎣", foraging: "🍄", forgery: "📜", herbalism: "🌿", hunting: "🏹",
   husbandry: "🐖", investigation: "🔎", leatherwork: "🥾", milling: "🥣", mining: "⛏️", necromancy: "💀", performing: "🎭",
   poisoning: "🧪", smithing: "⚒️", stealing: "🫳", stealth: "🥷", trading: "🪙", weaving: "🧵", woodcutting: "🪓",
