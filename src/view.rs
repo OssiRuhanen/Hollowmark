@@ -527,11 +527,35 @@ fn heard(world: &World, c: &Character) -> String {
     s
 }
 
+/// Talk at an inn or a crossroads: who carries a heavy purse, who has a good or bad
+/// name. Thieves asked each other for "a rich outsider" for days and nobody knew one.
+fn gossip(world: &World, c: &Character) -> String {
+    let p = &world.places[&c.place];
+    if p.kind != "crossroads" && !p.buildings.iter().any(|b| b.kind == "inn") {
+        return String::new();
+    }
+    let others: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.id != c.id).collect();
+    let mut rich: Vec<&&Character> = others.iter().filter(|o| o.coins >= 300).collect();
+    rich.sort_by_key(|o| std::cmp::Reverse(o.coins));
+    let mut talk: Vec<String> = rich.iter().take(3).map(|o| {
+        let purse = if o.coins >= 1000 { "a heavy purse" } else { "a fat purse" };
+        format!("{} [{}] carries {purse}, lately at {}", o.name, o.id, world.place_name(&o.place))
+    }).collect();
+    let mut names: Vec<&&Character> = others.iter().filter(|o| o.reputation <= -8 || o.reputation >= 5).collect();
+    names.sort_by_key(|o| std::cmp::Reverse(o.reputation.abs()));
+    talk.extend(names.iter().take(3).map(|o| format!("{} {}", o.name, if o.reputation < 0 { "has a bad name (broken deals, theft, plunder)" } else { "is spoken well of" })));
+    if talk.is_empty() {
+        return String::new();
+    }
+    format!("Talk here has it: {}.\n", talk.join("; "))
+}
+
 fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let p = &world.places[&c.place];
     let mut s = String::new();
     let _ = writeln!(s, "You are at {}.", p.name);
     s.push_str(&heard(world, c));
+    s.push_str(&gossip(world, c));
     // Alike buildings share one entry, "storehouse level 3 x6": ten wells' ids took
     // a thousand characters at Ashford, and options name a building by its kind.
     let mut b: BTreeMap<String, u32> = BTreeMap::new();
