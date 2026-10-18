@@ -367,6 +367,15 @@ pub struct ProfessionDef {
     /// Deeds only this trade may do (a builder lays foundations); deeds no trade names are anyone's.
     #[serde(default)]
     pub verbs: Vec<String>,
+    /// Only these peoples may take it up; none named, anyone.
+    #[serde(default)]
+    pub factions: Vec<String>,
+}
+
+impl ProfessionDef {
+    pub fn open_to(&self, faction: &str) -> bool {
+        self.factions.is_empty() || self.factions.iter().any(|f| f == faction)
+    }
 }
 
 /// What exploring finds once a place's hidden roads are known. A place holds

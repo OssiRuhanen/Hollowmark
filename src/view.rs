@@ -995,12 +995,14 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     }
     let _ = writeln!(s, "\n== YOUR PROFESSIONS ==");
     let change = c.professed + crate::actions::PROFESSION_DAYS * 24;
-    let _ = writeln!(s, "You follow two trades. Their skills grow in full; anything else you may still do and try, but it grows slowly and no further than level {}. {}", crate::actions::TRIED_LEVEL, match (c.professions.is_empty(), world.tick >= change) {
-        (true, _) => "Choose your two now.".to_string(),
-        (false, true) => format!("Now: {}. Keep them to master them, or change them now.", c.professions.join(", ")),
-        (false, false) => format!("Now: {}; you may change them from {}.", c.professions.join(", "), clock(change)),
+    let now: Vec<&str> = c.professions.iter().filter(|k| content.professions.get(*k).is_some_and(|d| d.open_to(&c.faction))).map(String::as_str).collect();
+    let _ = writeln!(s, "You follow two trades. Their skills grow in full; anything else you may still do and try, but it grows slowly and no further than level {}. {}", crate::actions::TRIED_LEVEL, match (now.len() < 2, world.tick >= change) {
+        (true, _) if now.is_empty() => "Choose your two now.".to_string(),
+        (true, _) => format!("Now: {}. Choose your second now.", now.join(", ")),
+        (false, true) => format!("Now: {}. Keep them to master them, or change them now.", now.join(", ")),
+        (false, false) => format!("Now: {}; you may change them from {}.", now.join(", "), clock(change)),
     });
-    let line: Vec<String> = content.professions.iter().map(|(k, d)| format!("{k} ({}: {})", d.skills.iter().map(|x| format!("{x} {}", crate::actions::skill_level(c, x))).collect::<Vec<_>>().join(", "), d.text)).collect();
+    let line: Vec<String> = content.professions.iter().filter(|(_, d)| d.open_to(&c.faction)).map(|(k, d)| format!("{k} ({}: {})", d.skills.iter().map(|x| format!("{x} {}", crate::actions::skill_level(c, x))).collect::<Vec<_>>().join(", "), d.text)).collect();
     let _ = writeln!(s, "Trades: {}", line.join("; "));
     let _ = writeln!(s, "\n== HOW THE WORLD WORKS ==\n{}", catalog(world, content, c));
     let _ = writeln!(

@@ -106,7 +106,7 @@ pub const THIEF_WEEK: u64 = 7 * 24;
 fn steal_again(content: &Content, c: &Character) -> u64 {
     match c.stole {
         0 => 0,
-        t if content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within) || c.profession_skills.iter().any(|s| s == "stealing") => t - hour_of(t) + 24,
+        t if content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within) => t - hour_of(t) + 24,
         t => t + THIEF_WEEK,
     }
 }

@@ -1211,17 +1211,18 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
         c.mind.plan = p.chars().take(800).collect();
     }
     if let Some(mut p) = str_list(v, "professions", 2) {
-        p.retain(|k| content.professions.contains_key(k));
+        p.retain(|k| content.professions.get(k).is_some_and(|d| d.open_to(&c.faction)));
         p.sort();
         p.dedup();
-        let mut now = c.professions.clone();
+        let mut now: Vec<String> = c.professions.iter().filter(|k| content.professions.get(*k).is_some_and(|d| d.open_to(&c.faction))).cloned().collect();
         now.sort();
-        if !p.is_empty() && p != now && (now.is_empty() || tick >= c.professed + actions::PROFESSION_DAYS * 24) {
+        if !p.is_empty() && p != now && (now.len() < 2 || tick >= c.professed + actions::PROFESSION_DAYS * 24) {
             c.professions = p;
             c.professed = tick;
         }
     }
-    // Content may widen a trade; its skills follow each night.
+    // Content may widen or close a trade; its skills follow each night.
+    c.professions.retain(|k| content.professions.get(k).is_some_and(|d| d.open_to(&c.faction)));
     c.profession_skills = c.professions.iter().filter_map(|k| content.professions.get(k)).flat_map(|d| d.skills.clone()).collect();
     if let (Some(w), Some(a)) = (c.whisper.as_mut().filter(|w| w.answer.is_empty()), v.get("whisper").and_then(|a| a.as_str()).map(str::trim).filter(|a| !a.is_empty())) {
         w.answer = a.chars().take(300).collect();
