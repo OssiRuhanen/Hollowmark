@@ -2813,6 +2813,11 @@ pub fn lock(stockpile: &Bag, content: &Content) -> Option<String> {
     stockpile.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.locks)).map(|(k, _)| k.clone())
 }
 
+/// A coffer someone carries their coins in.
+pub fn coffer(c: &Character, content: &Content) -> Option<String> {
+    c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.coffer)).map(|(k, _)| k.clone())
+}
+
 /// The best cloak carried, for stealth.
 fn cloak<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
     tool(c, content, "stealth")
@@ -2858,8 +2863,10 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     let goods: Bag = items.iter().filter(|(k, v)| *k != COINS && **v > 0).map(|(k, v)| (k.clone(), *v)).collect();
     let count: u32 = goods.values().sum();
     let victim_faction = world.factions.get(from).filter(|f| f.home == here).map(|_| from.to_string());
-    let picks = picks(&world.characters[cid], content).filter(|_| victim_faction.is_some());
-    let n = picks.as_ref().map_or(1, |p| p.1);
+    let coffer = world.characters.get(from).filter(|_| victim_faction.is_none() && coins > 0).and_then(|v| coffer(v, content));
+    let picks = picks(&world.characters[cid], content).filter(|_| victim_faction.is_some() || coffer.is_some());
+    // Picks open a stockpile's many handfuls; on a coffer they only open it.
+    let n = picks.as_ref().filter(|_| victim_faction.is_some()).map_or(1, |p| p.1);
     let (most, purse) = haul(&world.characters[cid], n);
     if count + coins == 0 || count > most || coins > purse {
         return Err(format!("you can slip away with up to {most} items or {purse} coins"));
@@ -2888,6 +2895,9 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
             let v = &world.characters[from];
             if !char_has(v, items) {
                 return Err(format!("{} does not carry {}", v.name, bag_text_coins(content, items)));
+            }
+            if let (Some(k), None) = (&coffer, &picks) {
+                return Err(format!("{}'s coins are locked in a {}; only lockpicks open it, or take goods instead", v.name, content.item_name(k)));
             }
             (v.name.clone(), !v.asleep)
         }
@@ -2941,8 +2951,20 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
             log.push_data(tick, "theft", None, &[], format!("{} has gone missing from {victim_name}{forced}.", bag_text_coins(content, items)), json!({"news_for": fid}));
         }
         None => {
-            char_take(world.characters.get_mut(from).unwrap(), items);
-            log.push(tick, "theft", None, &[from], format!("{victim_name} finds {} missing from their pack.", bag_text_coins(content, items)));
+            let v = world.characters.get_mut(from).unwrap();
+            char_take(v, items);
+            let forced = match &coffer {
+                Some(k) => {
+                    bag_take(&mut v.inventory, k, 1);
+                    format!(", their {} forced", content.item_name(k))
+                }
+                // The robbed are told what would have kept their coins: Tobias and Mordekai lost 18 at a time (session 187).
+                None => match content.items.iter().find(|(_, d)| d.coffer).filter(|_| coins > 0) {
+                    Some((_, d)) => format!("; a {} carried would have kept the coins", d.name),
+                    None => String::new(),
+                },
+            };
+            log.push(tick, "theft", None, &[from], format!("{victim_name} finds {} missing from their pack{forced}.", bag_text_coins(content, items)));
         }
     }
     char_give(world.characters.get_mut(cid).unwrap(), items);
@@ -3573,7 +3595,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let stole_today = done_today(world, c, "steal") > 0;
     // A people whose creed forbids it never rob each other or their own store (the Brotherhood of Thieves).
     let locked = |f: &Faction| picks(c, content).is_none() && lock(&f.stockpile, content).is_some();
-    let from: Vec<String> = others.iter().filter(|o| !sworn(content, c, &o.faction)).map(|o| o.id.clone())
+    let from: Vec<String> = others.iter().filter(|o| !sworn(content, c, &o.faction)).map(|o| if picks(c, content).is_none() && coffer(o, content).is_some() { format!("{} (coins in a coffer: lockpicks only)", o.id) } else { o.id.clone() })
         .chain(world.factions.iter().filter(|(fid, f)| f.home == c.place && !sworn(content, c, fid)).map(|(fid, f)| if locked(f) { format!("{fid} (padlocked: lockpicks only)") } else { fid.clone() }))
         .collect();
     if !stole_today && !from.is_empty() {
@@ -4613,6 +4635,28 @@ mod tests {
         begin(&mut w, &c, "edda", steal(), "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory.get("bones"), Some(&20));
         assert_eq!(w.factions["vel"].stockpile.get("padlock").copied().unwrap_or(0), 0);
+    }
+
+    // Rule: a carried coffer turns away a thief after coins unless they have
+    // lockpicks, which open it once (no five handfuls from a pack) and break it.
+    #[test]
+    fn a_coffer_keeps_coins() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let vid = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        for o in w.characters.values_mut() {
+            o.asleep = true;
+        }
+        let place = w.characters[&vid].place.clone();
+        w.characters.get_mut(&vid).unwrap().inventory = Bag::from([(COINS.to_string(), 100), ("coffer".to_string(), 1)]);
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.place, edda.asleep) = (place, false);
+        let steal = |n| Action::Steal { from: vid.clone(), items: Bag::from([(COINS.to_string(), n)]) };
+        assert!(begin(&mut w, &c, "edda", steal(5), "", &mut log).is_err());
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("picks".to_string(), 1)]);
+        assert!(begin(&mut w, &c, "edda", steal(40), "", &mut log).is_err());
+        begin(&mut w, &c, "edda", steal(5), "", &mut log).unwrap();
+        assert_eq!(w.characters[&vid].inventory.get("coffer").copied().unwrap_or(0), 0);
     }
 
     // Rule: only a cloak hides a thief; iron tools do not.

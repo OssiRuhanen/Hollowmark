@@ -65,6 +65,10 @@ pub struct ItemDef {
     /// each picking breaks one.
     #[serde(default)]
     pub locks: bool,
+    /// Carried, only a thief with lockpicks takes coins from one's pack, and
+    /// each picking breaks one.
+    #[serde(default)]
+    pub coffer: bool,
     /// Slipped into someone's food (poison verb), they sleep this many hours:
     /// they see nothing and a thief need fear only those awake.
     #[serde(default)]
@@ -642,6 +646,8 @@ impl Content {
             " (carried, keeps off one fever, caught or slipped in food)".into()
         } else if i.fever {
             " (slipped into food, gives a fever)".into()
+        } else if i.coffer {
+            " (carried, only a thief with lockpicks can take your coins, and each picking breaks one)".into()
         } else if i.locks {
             " (deposit in your people's stockpile: only a thief with lockpicks can rob it, and each picking breaks one)".into()
         } else {
