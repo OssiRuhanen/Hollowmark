@@ -3238,8 +3238,18 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             if let Some(r) = world.places.get_mut(&here).and_then(|p| p.resources.iter_mut().find(|r| &r.def.item == item && r.building == *at)) {
                 r.def.stock += (planned - got) as f32;
             }
+            // Who draws water drinks their fill first: Cerys drew water "to drink" at thirst 43 six
+            // times in session 213, then poured it out unwanted, her thirst no lower.
+            let mut drunk = 0;
+            if let Some(d) = content.items.get(item).filter(|d| d.drawn && d.thirst > 0 && world.has_needs(&world.characters[cid])) {
+                let c = world.characters.get_mut(cid).unwrap();
+                drunk = ((c.thirst / d.thirst as f32).ceil() as u32).min(got);
+                c.thirst = (c.thirst - (drunk * d.thirst as u32) as f32).max(0.0);
+            }
+            let got = got - drunk;
             bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, item, got);
-            log.push(tick, "gathered", Some(&here), &[cid], format!("{name} gathers {got} {}.", content.item_name(item)));
+            let drank = if drunk > 0 { " drinks their fill and" } else { "" };
+            log.push(tick, "gathered", Some(&here), &[cid], format!("{name}{drank} gathers {got} {}.", content.item_name(item)));
         }
         Action::Craft { recipe, times } => {
             // Crafting cut short (e.g. by nightfall) makes only the finished batches; the rest's inputs come back.
