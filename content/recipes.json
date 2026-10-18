@@ -139,5 +139,7 @@
   "hallow_salt":  {"inputs": {"salt": 2, "herbs": 1, "candle": 2}, "outputs": {"hallowed_salt": 2}, "hours": 2, "skill": "herbalism", "station": "infirmary", "min_skill": 10},
   "stir_porridge": {"inputs": {"wheat": 3, "honey": 1, "water": 2}, "outputs": {"porridge": 3}, "hours": 1, "skill": "cooking", "station": "hearth"},
   "serve_supper":  {"inputs": {"bread": 2, "salt_fish": 1, "ale": 1}, "outputs": {"supper": 3}, "hours": 1, "skill": "cooking", "station": "inn", "min_skill": 10},
-  "glaze_roast":   {"inputs": {"raw_meat": 2, "honey": 2, "herbs": 1}, "outputs": {"roast": 2}, "hours": 2, "skill": "cooking", "station": "hearth", "min_skill": 15}
+  "sew_pack_frame": {"inputs": {"linen": 3, "plank": 2, "rope": 1}, "outputs": {"pack_frame": 1}, "hours": 2, "skill": "weaving", "min_skill": 5},
+  "build_sledge":  {"inputs": {"plank": 8, "rope": 2, "hoops": 2, "glue": 1}, "outputs": {"sledge": 1}, "hours": 3, "skill": "carpentry", "min_skill": 15},
+  "glaze_roast":  {"inputs": {"raw_meat": 2, "honey": 2, "herbs": 1}, "outputs": {"roast": 2}, "hours": 2, "skill": "cooking", "station": "hearth", "min_skill": 15}
 }
