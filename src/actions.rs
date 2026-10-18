@@ -582,7 +582,7 @@ pub fn gather_yield(c: &Character, content: &Content, r: &Resource, hours: u32, 
 fn missing_text(world: &World, content: &Content, c: &Character, missing: &Bag) -> String {
     let mut s = format!("missing {}", content.bag_text(missing));
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.home == c.place) {
-        s += &format!(" even counting the {} stockpile here", f.name);
+        s += &format!(" even counting {} here", stockpile_of(&f.name));
     }
     for item in missing.keys().filter(|k| *k != COINS) {
         let mut src = crate::view::missing_sources(world, content, c, item);
@@ -1275,6 +1275,30 @@ pub fn norm_bag(content: &Content, b: &Bag) -> Bag {
     out
 }
 
+/// Asked to move more than there is, one moves what there is: 241 of 590 failures in w1
+/// sessions 238-242 named goods not at hand, often only too many of them.
+fn fit(world: &World, c: &Character, a: Action) -> Action {
+    let clamp = |want: &Bag, have: &Bag| -> Option<Bag> {
+        let got: Bag = want.iter().map(|(k, v)| (k.clone(), (*v).min(have.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
+        (got.len() == want.len() && got != *want).then_some(got)
+    };
+    let mut pack = c.inventory.clone();
+    if c.coins > 0 {
+        pack.insert(COINS.into(), c.coins);
+    }
+    let store = world.factions.get(&c.faction).filter(|f| f.home == c.place).map(|f| f.stockpile.clone());
+    match a {
+        Action::Deposit { items } => Action::Deposit { items: clamp(&items, &pack).unwrap_or(items) },
+        Action::Give { to, items } => Action::Give { items: clamp(&items, &pack).unwrap_or(items), to },
+        Action::Sell { items } => Action::Sell { items: clamp(&items, &c.inventory).unwrap_or(items) },
+        Action::Withdraw { items } => match &store {
+            Some(s) => Action::Withdraw { items: clamp(&items, s).unwrap_or(items) },
+            None => Action::Withdraw { items },
+        },
+        a => a,
+    }
+}
+
 /// Models often use names instead of ids; map them before validation.
 pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
     match a {
@@ -1354,6 +1378,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
     let action = normalize(world, content, action);
     let tick = world.tick;
     let c = world.characters[cid].clone();
+    let action = fit(world, &c, action);
     if let Some(aside) = serde_json::to_value(&action).ok().and_then(|v| set_aside(content, &c, v["verb"].as_str()?)) {
         return Err(aside);
     }
@@ -1524,7 +1549,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // Giving to a settlement (any faction, at its home) fills its stockpile. In session 36
             // gifts to "grey_wardens" away from the Crossroads were told no such people lived.
             if let Some(f) = world.factions.get(&to).filter(|f| f.home != here) {
-                return Err(format!("the {} stockpile is at {}; give it there, or to someone here", f.name, world.place_name(&f.home)));
+                return Err(format!("{} is at {}; give it there, or to someone here", stockpile_of(&f.name), world.place_name(&f.home)));
             }
             // Giving to one's own stockpile is depositing (which pours drawn water out).
             if to == c.faction {
@@ -1532,7 +1557,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             if world.factions.contains_key(&to) {
                 store(world, content, cid, &to, &items)?;
-                log.push(tick, "give", Some(&here), &[cid], format!("{me} gives {} to the {} stockpile.", bag_text_coins(content, &items), world.factions[&to].name));
+                log.push(tick, "give", Some(&here), &[cid], format!("{me} gives {} to {}.", bag_text_coins(content, &items), stockpile_of(&world.factions[&to].name)));
                 start(world, cid, action, "giving".into(), 1, why, Bag::new());
                 return Ok(());
             }
@@ -2088,6 +2113,11 @@ pub fn keeper_terms(world: &World, b: &Building) -> String {
 /// "the Ashford Folk treasury", "The Grey Wardens' treasury".
 fn treasury_of(people: &str) -> String {
     if people.starts_with("The ") { format!("{people}' treasury") } else { format!("the {people} treasury") }
+}
+
+/// "the Ashford Folk stockpile", "The Grey Wardens' stockpile".
+fn stockpile_of(people: &str) -> String {
+    if people.starts_with("The ") { format!("{people}' stockpile") } else { format!("the {people} stockpile") }
 }
 
 /// The fee for a use goes to the owner, or to its people's treasury when it is theirs in common.
@@ -3299,7 +3329,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         None => {
             // Edda tried Ashford's store from the Crossroads 11 times (wild session 76).
             if let Some(f) = world.factions.get(from) {
-                return Err(format!("the {} stockpile is at {}, not here", f.name, world.place_name(&f.home)));
+                return Err(format!("{} is at {}, not here", stockpile_of(&f.name), world.place_name(&f.home)));
             }
             // Tobias reached for Petra's wood 8 times while she was at Greenwood (session 216): say where.
             if !is_present(world, cid, from) {
@@ -3932,7 +3962,9 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let top = top_skills(c);
     let aims = aims(c);
     let others = present(world, cid);
-    let talkable: Vec<&str> = others.iter().filter(|o| can_talk(world, c, o)).map(|o| o.id.as_str()).collect();
+    // A sleeper hears no talk and answers no offer (Slimey Jaimie and Adanneon were offered trades asleep).
+    let talkable: Vec<&str> = others.iter().filter(|o| !o.asleep && can_talk(world, c, o)).map(|o| o.id.as_str()).collect();
+    let awake: Vec<&str> = others.iter().filter(|o| !o.asleep).map(|o| o.id.as_str()).collect();
     if !talkable.is_empty() {
         out.push(Choice {
             label: format!("talk with someone here: {}", talkable.join(", ")),
@@ -3949,8 +3981,10 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             // Away from home, Mordekai gave planks to "house_of_vel" 6 times in 8 (lab, Day 98).
             args: if stockpile_here { "to (character id, or a faction id here to put it into their stockpile: this gives, never takes), items {item: n, \"coins\": n}" } else { "to (character id), items {item: n, \"coins\": n}" },
         });
+    }
+    if !awake.is_empty() {
         out.push(Choice {
-            label: "offer someone here a trade, answered at once (pay_later_hours > 0: get yours now, pay later; give {}: beg it as a gift)".into(),
+            label: format!("offer someone awake here a trade ({}), answered at once (pay_later_hours > 0: get yours now, pay later; give {{}}: beg it as a gift)", awake.join(", ")),
             template: json!({"verb":"offer","to":"","give":{},"want":{},"pay_later_hours":0}),
             args: "to, give {item: n}, want {item: n}, pay_later_hours",
         });
@@ -4008,7 +4042,12 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         .map(|(o, st)| {
             // Hesk's stall alone listed seven wares, and a market's ran past a thousand characters.
             let (shown, rest): (Vec<_>, Vec<_>) = st.goods.keys().partition(|k| wanted(content, &aims, &top, k));
-            let mut w: Vec<String> = shown.iter().map(|k| format!("{} {}c ({} left)", content.item_name(k), st.prices[*k], st.goods[*k])).collect();
+            // What one cannot pay for is named apart, so it is known where it is sold (sessions 238-242: 70 buys failed on the purse).
+            let (can, dear): (Vec<_>, Vec<_>) = shown.into_iter().partition(|k| st.prices[*k] <= c.coins);
+            let mut w: Vec<String> = can.iter().map(|k| format!("{} {}c ({} left)", content.item_name(k), st.prices[*k], st.goods[*k])).collect();
+            if !dear.is_empty() {
+                w.push(format!("beyond your purse: {}", dear.iter().map(|k| format!("{} {}c", content.item_name(k), st.prices[*k])).collect::<Vec<_>>().join(", ")));
+            }
             if !rest.is_empty() {
                 w.push(format!("{} other wares", rest.len()));
             }
@@ -4421,6 +4460,18 @@ mod tests {
         let content = Content::load(&dir).unwrap();
         let def = crate::content::load_world_def(&dir, &content).unwrap();
         (World::from_def(&def, &content), content)
+    }
+
+    // Rule: asked to move more than one has, one moves what one has; with none of it, it still fails.
+    #[test]
+    fn too_many_moves_what_there_is() {
+        let (w, _) = world();
+        let mut c = w.characters["edda"].clone();
+        c.inventory = Bag::from([("wheat".to_string(), 10)]);
+        let Action::Deposit { items } = fit(&w, &c, Action::Deposit { items: Bag::from([("wheat".to_string(), 37)]) }) else { panic!() };
+        assert_eq!(items, Bag::from([("wheat".to_string(), 10)]));
+        let Action::Deposit { items } = fit(&w, &c, Action::Deposit { items: Bag::from([("stone".to_string(), 5)]) }) else { panic!() };
+        assert_eq!(items, Bag::from([("stone".to_string(), 5)]));
     }
 
     // Rule: a use of someone's building pays its owner the fee, and one they keep for themselves is shut to others.

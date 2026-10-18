@@ -581,6 +581,15 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         // all are finished, and only those named worn want mending.
         let _ = writeln!(s, "Buildings, all finished ({} plots free; a worn one works at half until a builder repairs it): {}.", world.free_plots(&c.place, content).max(0), b.join(", "));
     }
+    // With no coin there is no buying, but one still knows what is sold here.
+    if c.coins == 0 {
+        let sold: Vec<String> = world.stalls.iter().filter(|(o, st)| **o != c.id && st.place == c.place && !st.goods.is_empty())
+            .map(|(o, st)| format!("{} ({})", world.char_name(o), st.goods.keys().take(4).map(|k| format!("{} {}c", content.item_name(k), st.prices.get(k).copied().unwrap_or(0))).collect::<Vec<_>>().join(", ")))
+            .collect();
+        if !sold.is_empty() {
+            let _ = writeln!(s, "Stalls here sell (you have no coins to buy; earn or trade first): {}.", sold.join("; "));
+        }
+    }
     for site in &p.sites {
         let what = site.upgrade.map_or(String::new(), |b| format!(" (upgrade of #{b})"));
         let wants = if site.needed.is_empty() { String::new() } else { format!("; still wants {}: whoever works on it puts in what they carry, or the stockpile's at home", content.bag_text(&site.needed)) };
