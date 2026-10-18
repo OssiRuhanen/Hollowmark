@@ -1201,7 +1201,8 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
             let to = if world.factions.contains_key(&f) { f } else { find_char(world, &to) };
             Action::Give { to, items: norm_bag(content, &items) }
         }
-        Action::Offer { to, give, want, pay_later_hours } => Action::Offer { to: find_char(world, &to), give: norm_bag(content, &give), want: norm_bag(content, &want), pay_later_hours },
+        // Petra and Ansel, out of coin, offered {"coins": 0} for a flour 4 times: giving nothing is a plea (session 210).
+        Action::Offer { to, give, want, pay_later_hours } => Action::Offer { to: find_char(world, &to), give: norm_bag(content, &give).into_iter().filter(|(_, n)| *n > 0).collect(), want: norm_bag(content, &want), pay_later_hours },
         Action::Deposit { items } => Action::Deposit { items: norm_bag(content, &items) },
         Action::Withdraw { items } => Action::Withdraw { items: norm_bag(content, &items) },
         Action::Sell { items } => Action::Sell { items: norm_bag(content, &items) },
@@ -4532,6 +4533,21 @@ mod tests {
         assert!(m.faction == "ashford" && !m.leader);
         assert!(w.characters.values().any(|o| o.faction == "vel" && o.leader));
         assert!(w.characters["grist"].mind.relations["mordekai"].trust <= -5);
+    }
+
+    // Bug: Petra and Ansel, out of coin, offered {"coins": 0} for a flour and failed 4 times (session 210).
+    #[test]
+    fn offering_zero_coins_is_a_plea() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.place, brann.activity, brann.asleep) = (place, None, false);
+        brann.inventory.insert("flour".into(), 3);
+        w.characters.get_mut("edda").unwrap().activity = None;
+        let offer = Action::Offer { to: "brann".into(), give: Bag::from([("coins".into(), 0)]), want: Bag::from([("flour".into(), 1)]), pay_later_hours: 0 };
+        begin(&mut w, &c, "edda", offer, "", &mut log).unwrap();
+        assert!(w.offers[0].give.is_empty());
     }
 
     // Rule: a foundation costs nothing, working puts in what the worker carries, and the work
