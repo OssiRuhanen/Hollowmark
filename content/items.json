@@ -135,5 +135,6 @@
   "smoker": {"name": "bee smoker", "kind": "tool", "value": 10, "work": 2.0, "skills": ["beekeeping"], "wear": 0.05},
   "jar": {"weight": 2, "name": "glazed jar", "kind": "material", "value": 16},
   "wyrm_scale": {"name": "wyrm scale", "kind": "material", "value": 20},
-  "scale_coat": {"weight": 2, "name": "wyrm-scale coat", "kind": "armor", "value": 110, "power": 9, "wear": 0.02}
+  "scale_coat": {"weight": 2, "name": "wyrm-scale coat", "kind": "armor", "value": 110, "power": 9, "wear": 0.02},
+  "hallowed_salt": {"name": "hallowed salt", "kind": "material", "value": 9, "hallows": true}
 }

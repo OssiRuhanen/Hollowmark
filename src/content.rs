@@ -79,6 +79,10 @@ pub struct ItemDef {
     /// Carried, it keeps off one fever, caught or slipped, and is used up.
     #[serde(default)]
     pub wards_fever: bool,
+    /// Carried by one of the living, the dead's blows land on them less and theirs
+    /// bite the dead harder; a fight against the dead spends one.
+    #[serde(default)]
+    pub hallows: bool,
     /// Gear that counts only while one of these is carried too (arrows need a bow).
     #[serde(default)]
     pub with: Vec<String>,
@@ -295,6 +299,9 @@ pub struct CreatureDef {
     /// stores; unpaid, it leaves.
     #[serde(default, skip_serializing_if = "Bag::is_empty")]
     pub upkeep: Bag,
+    /// Raised from the dead: hallowed salt keeps it off.
+    #[serde(default)]
+    pub undead: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -644,6 +651,8 @@ impl Content {
             format!(" (steal x{} from a stockpile; lost if caught)", i.picks)
         } else if i.wards_fever {
             " (carried, keeps off one fever, caught or slipped in food)".into()
+        } else if i.hallows {
+            " (carried, skeletons and the other dead hit you less often and you hit them harder; a fight with the dead spends one)".into()
         } else if i.fever {
             " (slipped into food, gives a fever)".into()
         } else if i.coffer {

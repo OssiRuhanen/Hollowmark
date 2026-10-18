@@ -200,10 +200,10 @@
                   "skills": { "mining": 1, "digging": 1 }, "coins": 0, "inventory": {} }
   },
   "creatures": {
-    "skeleton": { "name": "skeleton", "strength": 10, "carry": 6, "gather_rate": 0.6, "leash": 5, "remains": { "bones": 2 } },
-    "bone_knight": { "name": "bone knight", "strength": 18, "carry": 4, "gather_rate": 0.3, "leash": 5, "remains": { "bones": 3, "iron_ingot": 1 } },
-    "wraith": { "name": "wraith", "strength": 24, "carry": 2, "gather_rate": 0.1, "leash": 5, "remains": { "grave_gold": 1 } },
-    "colossus": { "name": "bone colossus", "strength": 45, "carry": 12, "gather_rate": 0.8, "leash": 5, "remains": { "bones": 20 } },
+    "skeleton": { "name": "skeleton", "undead": true, "strength": 10, "carry": 6, "gather_rate": 0.6, "leash": 5, "remains": { "bones": 2 } },
+    "bone_knight": { "name": "bone knight", "undead": true, "strength": 18, "carry": 4, "gather_rate": 0.3, "leash": 5, "remains": { "bones": 3, "iron_ingot": 1 } },
+    "wraith": { "name": "wraith", "undead": true, "strength": 24, "carry": 2, "gather_rate": 0.1, "leash": 5, "remains": { "grave_gold": 1 } },
+    "colossus": { "name": "bone colossus", "undead": true, "strength": 45, "carry": 12, "gather_rate": 0.8, "leash": 5, "remains": { "bones": 20 } },
     "sellsword": { "name": "sellsword", "strength": 12, "carry": 8, "gather_rate": 0.4, "upkeep": { "coins": 3 } },
     "hound": { "name": "hound", "strength": 7, "carry": 3, "gather_rate": 0.75, "remains": { "hide": 1 } },
     "oathsworn": { "name": "oathsworn", "strength": 13, "carry": 6, "gather_rate": 0.5, "upkeep": { "bread": 1 } }

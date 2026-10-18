@@ -51,7 +51,13 @@ pub struct Fighter {
     /// Poisoned blows left on one's weapon, and how strongly the poison bites (×).
     pub venom: u32,
     pub venom_power: f32,
+    /// One of the dead, and one of the living carrying hallowed salt against them.
+    pub undead: bool,
+    pub hallowed: bool,
 }
+
+/// What hallowed salt is worth against the dead: on what their blows must reach, and on each blow struck at them.
+const HALLOW: i32 = 4;
 
 /// A character as a fighter. Weapons deal 2d(2 x power), armor, shields and wards
 /// add half their power to what a blow must reach; combat skill helps both.
@@ -83,14 +89,16 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         mercy: if ["spare", "rob", "kill"].contains(&mercy) { mercy.into() } else { "rob".into() },
         venom: c.coated.as_ref().map_or(0, |k| k.hits),
         venom_power: 1.0 + 0.05 * actions::skill_level(c, "poisoning") as f32,
+        undead: c.species == "undead",
+        hallowed: c.species != "undead" && hallowed(c, content).is_some(),
     }
 }
 
 /// A creature as a fighter, from its strength (a skeleton 10, the Barrow King 80).
 pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> Fighter {
-    let (name, s) = match content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
-        Some(d) => (d.name.clone(), d.strength),
-        None => (m.kind.clone(), world.minion_strength(m)),
+    let (name, s, undead) = match content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
+        Some(d) => (d.name.clone(), d.strength, d.species == "undead"),
+        None => (m.kind.clone(), world.minion_strength(m), world.creature_kinds.get(&m.kind).is_some_and(|k| k.undead)),
     };
     // Hares, goblins and wolves are easy pickings for anyone, to learn on; a bear is an even
     // fight for a beginner and a troll for a swordsman, a giant needs a veteran or a band.
@@ -113,7 +121,14 @@ pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> 
         mercy: "rob".into(),
         venom: 0,
         venom_power: 1.0,
+        undead,
+        hallowed: false,
     }
+}
+
+/// The hallowed salt someone carries.
+pub fn hallowed(c: &Character, content: &Content) -> Option<String> {
+    c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.hallows)).map(|(k, _)| k.clone())
 }
 
 pub struct Fight {
@@ -171,10 +186,11 @@ impl Fight {
                     continue;
                 }
                 let Some(&t) = self.standing(1 - self.fighters[i].side).choose(rng) else { break };
-                let (a, roll) = (&self.fighters[i], rng.gen_range(1..=20));
-                let dmg = if roll == 20 || (roll > 1 && roll + a.hit >= self.fighters[t].ac) {
+                let (a, d, roll) = (&self.fighters[i], &self.fighters[t], rng.gen_range(1..=20));
+                let (warded, bites) = (if a.undead && d.hallowed { HALLOW } else { 0 }, if a.hallowed && d.undead { HALLOW } else { 0 });
+                let dmg = if roll == 20 || (roll > 1 && roll + a.hit >= d.ac + warded) {
                     let n = a.dice.0 * if roll == 20 { 2 } else { 1 };
-                    ((0..n).map(|_| rng.gen_range(1..=a.dice.1) as i32).sum::<i32>() + a.bonus).max(1)
+                    ((0..n).map(|_| rng.gen_range(1..=a.dice.1) as i32).sum::<i32>() + a.bonus + bites).max(1)
                 } else {
                     0
                 };
@@ -339,6 +355,12 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
         if fight.round > 0 {
             actions::practice(tick, c, "combat", 1.0 + fight.round as f32 / 4.0);
             actions::wear(world, content, &f.id, None, log);
+            if f.hallowed && fight.fighters.iter().any(|o| o.side != f.side && o.undead) {
+                let c = world.characters.get_mut(&f.id).unwrap();
+                if let Some(k) = hallowed(c, content) {
+                    bag_take(&mut c.inventory, &k, 1);
+                }
+            }
         }
         let lost = win.is_some_and(|s| s != f.side) && matches!(f.out, Out::Down | Out::Yielded);
         match (&taker, f.out) {
@@ -392,6 +414,13 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
     };
     let notes = if fight.notes.is_empty() { String::new() } else { format!(" {}.", capital(&fight.notes.join("; "))) };
     let end = if fight.round == 0 { capital(&end) } else { end };
+    // The living beaten by the dead are told what keeps them off, made of what (a hold robbed Corvin twice in session 190).
+    let dead_won = win.is_some_and(|s| fight.fighters.iter().any(|o| o.side == s && o.undead));
+    if dead_won && fight.fighters.iter().any(|f| f.person && !f.undead && !f.hallowed && Some(f.side) != win) {
+        if let Some((id, r)) = content.recipes.values().find_map(|r| r.outputs.keys().find(|k| content.items.get(*k).is_some_and(|d| d.hallows)).map(|k| (k, r))) {
+            fates.push(format!("{} would have kept the dead off ({}, a healer's work)", content.item_name(id), content.bag_text(&r.inputs)));
+        }
+    }
     let fates = if fates.is_empty() { String::new() } else { format!(" {}.", capital(&fates.join("; "))) };
     let after = match fight.round {
         0 => String::new(),
@@ -456,7 +485,7 @@ mod tests {
     use super::*;
 
     fn fighter(side: usize, hp: f32, hit: i32, ac: i32, dice: (u32, u32), bonus: i32) -> Fighter {
-        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0 }
+        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0, undead: false, hallowed: false }
     }
 
     // Rule: a blow from hiding lands on a sleeper before anyone acts, and a poisoned blade
@@ -511,6 +540,17 @@ mod tests {
             let row: Vec<String> = people.iter().map(|a| format!("{:>5.2}", chance(&[vec![person(a, &content, 0, "steady", "")], beast(k, n)].concat()))).collect();
             println!("{} vs {n} {k}", row.join(""));
         }
+    }
+
+    // Rule: hallowed salt turns a fight against the dead (13 skeletons held the East Road
+    // Verge and robbed Corvin, Hester and Tilda on the road in session 190).
+    #[test]
+    fn hallowed_salt_keeps_the_dead_off() {
+        let me = fighter(0, 100.0, 4, 11, (2, 12), 7);
+        let dead: Vec<Fighter> = (0..7).map(|i| Fighter { id: format!("d{i}"), undead: true, ..fighter(1, 20.0, 5, 13, (1, 8), 5) }).collect();
+        let plain = chance(&[vec![me.clone()], dead.clone()].concat());
+        let salted = chance(&[vec![Fighter { hallowed: true, ..me }], dead].concat());
+        assert!(salted > plain + 0.15, "plain {plain}, salted {salted}");
     }
 
     #[test]
