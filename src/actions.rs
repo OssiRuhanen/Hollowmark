@@ -1309,7 +1309,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
     match action.clone() {
         Action::Move { to } => {
             if !world.places.contains_key(&to) {
-                return Err(format!("'{to}' is not a place"));
+                // Merrin set off 9 times for a "care_house" by Ashford's east well while at Ashford (session 216).
+                return Err(format!("'{to}' is not a place; a house, well or other building is part of the place it stands in, and you are at {}", world.place_name(&here)));
             }
             if to == here {
                 return Err("you are already there".into());
@@ -2991,8 +2992,9 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
             if let Some(f) = world.factions.get(from) {
                 return Err(format!("the {} stockpile is at {}, not here", f.name, world.place_name(&f.home)));
             }
+            // Tobias reached for Petra's wood 8 times while she was at Greenwood (session 216): say where.
             if !is_present(world, cid, from) {
-                return Err(format!("'{from}' is neither someone here nor a stockpile here"));
+                return Err(if world.characters.contains_key(from) { not_here(world, from) } else { format!("'{from}' is neither someone here nor a stockpile here") });
             }
             let v = &world.characters[from];
             if let (Some(k), None) = (&coffer, &picks) {
