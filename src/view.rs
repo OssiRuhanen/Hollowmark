@@ -930,7 +930,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     s.push_str(&rep);
     let _ = writeln!(s, "\n== WHAT YOU CAN DO NOW ==");
     if !c.professions.is_empty() {
-        let _ = writeln!(s, "Your professions: {}. Anything else you may try, but it teaches little and no more than level {}.", c.professions.join(" and "), crate::actions::TRIED_LEVEL);
+        let _ = writeln!(s, "Your professions: {}. Anything else you may do and learn too, at half the pace.", c.professions.join(" and "));
     }
     for (i, ch) in choices.iter().enumerate() {
         let args = if ch.args.is_empty() { String::new() } else { format!(" [args: {}]", ch.args) };
@@ -1070,7 +1070,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let _ = writeln!(s, "\n== YOUR PROFESSIONS ==");
     let change = c.professed + crate::actions::PROFESSION_DAYS * 24;
     let now: Vec<&str> = c.professions.iter().filter(|k| content.professions.get(*k).is_some_and(|d| d.open_to(&c.faction))).map(String::as_str).collect();
-    let _ = writeln!(s, "You follow two trades. Their skills grow in full; anything else you may still do and try, but it grows slowly and no further than level {}. {}", crate::actions::TRIED_LEVEL, match (now.len() < 2, world.tick >= change) {
+    let _ = writeln!(s, "You follow two trades: they give your days a direction. Their skills grow in full; anything else you may still do and learn, at half the pace. {}", match (now.len() < 2, world.tick >= change) {
         (true, _) if now.is_empty() => "Choose your two now.".to_string(),
         (true, _) => format!("Now: {}. Choose your second now.", now.join(", ")),
         (false, true) => format!("Now: {}. Keep them to master them, or change them now.", now.join(", ")),
