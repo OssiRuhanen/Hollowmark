@@ -1855,8 +1855,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "burning a building".into(), 4, why, Bag::new());
         }
         Action::Investigate => {
-            let Some(i) = world.clues.iter().rposition(|k| k.place == here && k.thief != cid && !k.solved_by.iter().any(|s| s == cid) && tick < k.tick + CLUE_DAYS * 24) else {
-                return Err("no theft here this week is left for you to unravel".into());
+            let Some(i) = world.clues.iter().rposition(|k| traceable(world, &c, k)) else {
+                return Err("no theft here this week is left for you to unravel (your own people's you know already)".into());
             };
             let k = world.clues[i].clone();
             let thief = world.characters[&k.thief].clone();
@@ -3901,7 +3901,7 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         });
     }
     // A theft nobody saw left nothing to find: an investigator works out who did it.
-    let open = world.clues.iter().filter(|k| k.place == c.place && k.thief != c.id && !k.solved_by.contains(&c.id) && world.tick < k.tick + CLUE_DAYS * 24).count();
+    let open = world.clues.iter().filter(|k| traceable(world, c, k)).count();
     if open > 0 {
         out.push(Choice {
             label: format!("investigate the {open} unseen theft{} done here this week (2h; your investigation {}{}; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep)", if open > 1 { "s" } else { "" }, skill_level(c, "investigation"),
@@ -3910,6 +3910,12 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
             args: "",
         });
     }
+}
+
+/// A theft here this week that this person may still unravel: not their own people's (they know that work,
+/// and Rufus traced his brother Alban 13 times for nothing), nor one they have solved.
+fn traceable(world: &World, c: &Character, k: &Clue) -> bool {
+    k.place == c.place && world.characters.get(&k.thief).is_some_and(|t| t.faction != c.faction) && !k.solved_by.contains(&c.id) && world.tick < k.tick + CLUE_DAYS * 24
 }
 
 /// What a person may do about orders: order goods, fill one they carry the goods for, call one off.
@@ -4338,7 +4344,12 @@ mod tests {
         w.characters.get_mut(&victim).unwrap().coins = 50;
         begin(&mut w, &c, "edda", Action::Steal { from: victim.clone(), items: Bag::from([(COINS.to_string(), 2)]) }, "", &mut log).unwrap();
         assert_eq!(w.clues.len(), 1);
-        let sleuth = w.characters.keys().find(|k| **k != "edda" && **k != victim).unwrap().clone();
+        // One's own people's thefts are known work, not a case: only an outsider traces Edda.
+        let kin = w.characters.values().find(|o| o.id != "edda" && o.faction == w.characters["edda"].faction).unwrap().id.clone();
+        w.characters.get_mut(&kin).unwrap().place = place.clone();
+        w.characters.get_mut(&kin).unwrap().asleep = false;
+        assert!(begin(&mut w, &c, &kin, Action::Investigate, "", &mut log).is_err());
+        let sleuth = w.characters.values().find(|o| o.id != victim && o.faction != w.characters["edda"].faction).unwrap().id.clone();
         let s = w.characters.get_mut(&sleuth).unwrap();
         s.place = place;
         s.asleep = false;
