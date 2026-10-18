@@ -168,6 +168,9 @@ pub struct Site {
     /// How many pieces of material it takes in all (0: all were there when it was laid).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub materials: u32,
+    /// Who put work or materials in, so all of them hear when it stands.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hands: Vec<String>,
 }
 
 impl Site {

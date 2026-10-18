@@ -557,6 +557,7 @@ fn lay_site(world: &mut World, content: &Content, cid: &str, why: &str, log: &mu
         upgrade: of.map(|b| b.id),
         materials: if needed.is_empty() { 0 } else { cost.values().sum() },
         needed: needed.clone(),
+        hands: vec![cid.to_string()],
     });
     let rest = if needed.is_empty() { String::new() } else { format!(" It still wants {}; anyone may bring it.", content.bag_text(&needed)) };
     let (said, laying, working) = match of {
@@ -1354,6 +1355,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 } else if s.work_done + 0.01 >= s.work_allowed() {
                     return Err(format!("the {name} #{site} has had all the work its materials allow; it still wants {}, and you have none of it at hand", content.bag_text(&s.needed)));
                 }
+            }
+            let s = world.places.get_mut(&here).unwrap().sites.iter_mut().find(|s| s.id == site).unwrap();
+            if !s.hands.iter().any(|h| h == cid) {
+                s.hands.push(cid.to_string());
             }
             start(world, cid, action, format!("building a {name}"), hours as u64, why, Bag::new());
         }
@@ -3234,6 +3239,8 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                     let s = s.clone();
                     place.sites.retain(|x| x.id != s.id);
                     let def = &content.buildings[&s.kind];
+                    // Liora kept "completing" oven #8574 for four nights after Petra finished it (session 204): everyone who put in hears, by its number.
+                    let hands: Vec<&str> = std::iter::once(cid).chain(s.hands.iter().map(|h| h.as_str()).filter(|h| *h != cid)).collect();
                     if let Some(bid) = s.upgrade {
                         let Some(b) = place.buildings.iter_mut().find(|b| b.id == bid) else { return };
                         let scale = (b.level + 1) as f32 / b.level as f32;
@@ -3243,7 +3250,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                             r.def.max *= scale;
                             r.def.regen_per_day *= scale;
                         }
-                        log.push_data(tick, "built", Some(&here), &[cid], format!("The {} at {} is upgraded to level {lvl}! ({name} completed the work.)", def.name, world.place_name(&here)), json!({"building": s.kind}));
+                        log.push_data(tick, "built", Some(&here), &hands, format!("The {} #{bid} at {} is upgraded to level {lvl}: construction #{} is done, it wants nothing more. ({name} completed the work.)", def.name, world.place_name(&here), s.id), json!({"building": s.kind}));
                         return;
                     }
                     if let Some(old) = &def.replaces {
@@ -3255,7 +3262,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                         r.stock = r.max / 2.0;
                         place.resources.push(Resource { def: r, building: Some(s.id), found: false });
                     }
-                    log.push_data(tick, "built", Some(&here), &[cid], format!("The {} at {} is finished! ({name} completed the work.)", def.name, world.place_name(&here)), json!({"building": s.kind}));
+                    log.push_data(tick, "built", Some(&here), &hands, format!("The {} #{} at {} is finished! ({name} completed the work.)", def.name, s.id, world.place_name(&here)), json!({"building": s.kind}));
                 } else {
                     log.push(tick, "work", Some(&here), &[cid], format!("{name} works on the {} ({:.0}/{:.0}).", s.kind, s.work_done, s.work_needed));
                 }
@@ -4535,6 +4542,26 @@ mod tests {
         w.places.get_mut("ashford").unwrap().sites[0].work_done = 999.0;
         complete(&mut w, &c, "edda", &mut log);
         assert_eq!(w.stock_capacity("ashford", &c), room + 2000);
+    }
+
+    // Bug (session 204): Liora worked oven #8574 four more nights after Petra
+    // finished it, since only the finisher heard and not by its number.
+    #[test]
+    fn every_hand_hears_its_site_finished() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "storehouse".into(), faction: Some("ashford".into()), level: 1 });
+        for who in ["edda", "brann"] {
+            w.characters.get_mut(who).unwrap().skills.insert("building".into(), 100.0);
+        }
+        w.characters.get_mut("edda").unwrap().inventory.extend([("plank".to_string(), 999), ("stone".to_string(), 999)]);
+        begin(&mut w, &c, "edda", Action::Upgrade { building: 998 }, "", &mut log).unwrap();
+        let site = w.places["ashford"].sites[0].id;
+        begin(&mut w, &c, "brann", Action::Work { site, hours: 1 }, "", &mut log).unwrap();
+        w.places.get_mut("ashford").unwrap().sites[0].work_done = 999.0;
+        complete(&mut w, &c, "edda", &mut log);
+        let e = log.events.last().unwrap();
+        assert!(e.kind == "built" && e.actors.contains(&"brann".to_string()) && e.text.contains(&format!("#{site}")));
     }
 
     // Rule: the caravan can be robbed once a visit; a won robbery strips it bare.
