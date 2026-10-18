@@ -905,7 +905,11 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
         let who = &speakers[turn % 2];
         let other = &speakers[(turn + 1) % 2];
         let c = &world.characters[who];
-        let transcript: Vec<String> = lines.iter().map(|(w, _, l, _)| format!("{}: {l}", world.char_name(w))).collect();
+        // Björn "reclaimed" 36 coins by giving Jaquki another 36, and nobody saw a hand-over in the words (session 240).
+        let transcript: Vec<String> = lines.iter().map(|(w, _, l, g)| {
+            let hand = g.as_ref().map_or(String::new(), |g| format!(" [hands over {}]", actions::bag_text_coins(content, g)));
+            format!("{}: {l}{hand}", world.char_name(w))
+        }).collect();
         let prompt = talk_prompt(world, content, c, other, about, &transcript, turn == 0);
         let (line, end, give) = match brain.say(c, TALK_SYSTEM, &prompt) {
             Ok(v) => (
@@ -1101,7 +1105,19 @@ fn ask_turn(world: &World, brain: &dyn Brain, fight: &combat::Fight, i: usize, o
 /// Who you are and whom you face, for talk and for answering an offer.
 fn who_prompt(world: &World, content: &Content, c: &Character, other: &str) -> String {
     let o = &world.characters[other];
-    let rel = c.mind.relations.get(other).map(|r| format!("You feel {} about them (trust {}): {}", r.feeling, r.trust, r.note)).unwrap_or_else(|| "You don't know them well.".into());
+    let mut rel = c.mind.relations.get(other).map(|r| format!("You feel {} about them (trust {}): {}", r.feeling, r.trust, r.note)).unwrap_or_else(|| "You don't know them well.".into());
+    // What is owed and what already changed hands today, so a debt is not paid twice.
+    for k in world.contracts.iter().filter(|k| k.status == Deal::Open) {
+        if k.debtor == c.id && k.creditor == other {
+            rel += &format!("\nYou owe them {} by {}.", actions::bag_text_coins(content, &k.owed), clock(k.due));
+        } else if k.debtor == other && k.creditor == c.id {
+            rel += &format!("\nThey owe you {} by {}.", actions::bag_text_coins(content, &k.owed), clock(k.due));
+        }
+    }
+    let gives: Vec<&str> = c.mind.today.iter().filter(|l| l.contains(" gives ") && l.contains(&c.name) && l.contains(&o.name)).map(|l| l.as_str()).collect();
+    if !gives.is_empty() {
+        rel += &format!("\nAlready handed over between you today: {}", gives[gives.len().saturating_sub(4)..].join(" "));
+    }
     format!(
         "{}. You are {} [{}]: {}\nYour goals: {}\nYour plan: {}\n{}{}You are at {}. You are talking with {} [{}] of {} ({}).\n{rel}\n",
         clock(world.tick),
@@ -1130,7 +1146,7 @@ fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, abo
             s += &format!("{l}\n");
         }
     }
-    s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, or an offer they answer at once), but you can hand over what you carry right now with \"give\". End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"end\": true|false (true when you are done talking)}";
+    s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, or an offer they answer at once), but you can hand over what you carry right now with \"give\": it leaves your pack for theirs (to get something back, they must give it). End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"end\": true|false (true when you are done talking)}";
     s
 }
 
