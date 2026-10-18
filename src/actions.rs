@@ -3958,10 +3958,12 @@ fn traceable(world: &World, c: &Character, k: &Clue) -> bool {
 
 /// What a person may do about orders: order goods, fill one they carry the goods for, call one off.
 fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
-    let mine = world.orders.iter().filter(|o| o.by == c.id).count();
-    if c.coins > 0 && mine < 3 {
+    let mine: Vec<String> = world.orders.iter().filter(|o| o.by == c.id).map(|o| content.item_name(&o.item)).collect();
+    if c.coins > 0 && mine.len() < 3 {
+        // Session 228: Ansel picked this nine times "to wait for" his standing order of matched weights, and failed each time.
+        let standing = if mine.is_empty() { String::new() } else { format!(" (only for a NEW item: you already have {} on order, and waiting for it takes no action, so do other work meanwhile)", mine.join(", ")) };
         out.push(Choice {
-            label: "order goods you cannot make or would rather not: from a maker by id (anywhere in the valley), or with no maker on the board here for anyone; the pay leaves your purse now and goes to whoever delivers".into(),
+            label: format!("order goods you cannot make or would rather not: from a maker by id (anywhere in the valley), or with no maker on the board here for anyone; the pay leaves your purse now and goes to whoever delivers{standing}"),
             template: json!({"verb":"order","item":"","count":1,"pay":0,"maker":""}),
             args: "item, count (1-50), pay (coins), maker (character id, optional)",
         });
