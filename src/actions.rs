@@ -1065,7 +1065,9 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
             if k != "verb" && !val.is_null() && !fixed {
                 // Ids and counts sent as "1653", "#1653" (session 29) or "mill #304" (session 45) are numbers.
                 let num = val.as_str().and_then(|s| s.rsplit('#').next()?.trim().parse::<u64>().ok());
-                let numeric = matches!(k.as_str(), "site" | "building" | "hours" | "times" | "count" | "coins" | "pay_later_hours");
+                // An order id too: "#8420" failed 6 call-offs in sessions 185-186; a minion's order is a word.
+                let numeric = matches!(k.as_str(), "site" | "building" | "hours" | "times" | "count" | "coins" | "pay_later_hours")
+                    || (k == "order" && obj["verb"] != "command");
                 obj.insert(k.clone(), num.filter(|_| numeric).map_or_else(|| val.clone(), Value::from));
             }
         }
@@ -4575,6 +4577,10 @@ mod tests {
         // Session 45: the upgrade option lists "mill #304", and models sent that whole label.
         let Ok(Action::Demolish { building }) = resolve(&ch, &json!({"building":"mill #304"})) else { panic!() };
         assert_eq!(building, 304);
+        // Session 186: Nella and Hester sent "#8420" to call off their orders.
+        let ch = Choice { label: String::new(), template: json!({"verb":"unorder","order":0}), args: "order (#id)" };
+        let Ok(Action::Unorder { order }) = resolve(&ch, &json!({"order":"#8420"})) else { panic!() };
+        assert_eq!(order, 8420);
     }
 
     // Bug found in review: "vel" (the faction) resolved to Lord Mordekai Vel.
