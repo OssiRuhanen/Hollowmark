@@ -1376,6 +1376,10 @@ impl World {
         }
         self.contracts.retain(|k| k.debtor != id && k.creditor != id);
         self.stalls.remove(id);
+        // What they owned stays with their people.
+        for b in self.places.values_mut().flat_map(|p| p.buildings.iter_mut()).filter(|b| b.owner.as_deref() == Some(id)) {
+            (b.owner, b.price) = (None, None);
+        }
         self.news.push(News { tick: self.tick, place: Some(c.place.clone()), text: format!("{} has left the valley for good.", c.name) });
         let fid = c.faction.clone();
         if c.leader {

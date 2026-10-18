@@ -2098,7 +2098,7 @@ fn pay_fee(world: &mut World, content: &Content, cid: &str, b: &Building, log: &
     }
     world.characters.get_mut(cid).unwrap().coins -= fee;
     let to = match (&b.owner, &b.faction) {
-        (Some(o), _) if world.characters.contains_key(o) => {
+        (Some(o), _) if world.characters.get(o).is_some_and(|o| o.alive) => {
             world.characters.get_mut(o).unwrap().coins += fee;
             world.char_name(o)
         }
@@ -2538,7 +2538,7 @@ fn acquire(world: &mut World, content: &Content, cid: &str, building: u64, log: 
         return Err(format!("the {name} #{building} costs {price} coins and you have {}", c.coins));
     }
     world.characters.get_mut(cid).unwrap().coins -= price;
-    let seller = match b.owner.as_ref().filter(|o| world.characters.contains_key(*o)) {
+    let seller = match b.owner.as_ref().filter(|o| world.characters.get(*o).is_some_and(|o| o.alive)) {
         Some(o) => {
             world.characters.get_mut(o).unwrap().coins += price;
             world.char_name(o)
@@ -2555,7 +2555,7 @@ fn acquire(world: &mut World, content: &Content, cid: &str, building: u64, log: 
     Ok(())
 }
 
-/// One who dies or leaves their people gives back what they owned: it is their people's in common again.
+/// One who leaves their people, or dies with no kin to come after them, gives back what they owned: it is their people's in common again.
 pub fn release(world: &mut World, cid: &str) {
     for b in world.places.values_mut().flat_map(|p| p.buildings.iter_mut()).filter(|b| b.owner.as_deref() == Some(cid)) {
         (b.owner, b.price) = (None, None);
@@ -2981,7 +2981,10 @@ pub fn hurt(world: &mut World, cid: &str, dmg: f32, by: &str, log: &mut Log) {
         if leader {
             world.pass_leadership(&faction);
         }
-        release(world, cid);
+        // A player's character has no kin to come after them; others' buildings wait for their heir (sim::heirs).
+        if world.characters[cid].player {
+            release(world, cid);
+        }
         log.push(tick, "death", Some(&place), &[cid], format!("{name} dies, killed by {by}. Their belongings lie on the ground at {}.{spirit}", world.place_name(&place)));
     }
 }

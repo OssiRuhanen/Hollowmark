@@ -328,6 +328,10 @@ impl<'a> Sim<'a> {
         for c in self.world.characters.values_mut() {
             c.mind.relations.retain(|who, _| !gone.contains(who));
         }
+        // A week with no kin come after them, and what they owned is their people's in common.
+        for id in &gone {
+            actions::release(&mut self.world, id);
+        }
         for p in self.world.places.values_mut() {
             // Buildings wear; a worn farm or well gives half, until a builder repairs it.
             for b in &mut p.buildings {
@@ -398,6 +402,12 @@ impl<'a> Sim<'a> {
             let home = self.world.place_name(&g.home);
             let h = self.world.characters.get_mut(&ids[0]).unwrap();
             h.kin_of = d.id.clone();
+            let heir = h.id.clone();
+            // What the dead owned is the heir's now.
+            for b in self.world.places.values_mut().flat_map(|p| p.buildings.iter_mut()).filter(|b| b.owner.as_deref() == Some(d.id.as_str())) {
+                b.owner = Some(heir.clone());
+            }
+            let h = self.world.characters.get_mut(&ids[0]).unwrap();
             h.skills = d.skills.iter().map(|(k, v)| (k.clone(), v / 2.0)).collect();
             h.mind.memories.push(Memory { tick, text: format!("My kin {} {}. I came to {home} to take up what they left undone.", d.name, view::death(&d)) });
             for m in d.mind.memories.iter().rev().take(3).rev() {
