@@ -922,7 +922,7 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
 }
 
 /// Eat and drink automatically from what one carries.
-fn auto_consume(c: &mut Character, content: &Content) {
+pub fn auto_consume(c: &mut Character, content: &Content) {
     if c.thirst >= 50.0 {
         // A brewer's hearty drink goes first, as a cook's dish does.
         if let Some(item) = best(c, content, |d| if d.thirst > 0 && d.hearty > 0 { 1 } else { d.thirst }) {

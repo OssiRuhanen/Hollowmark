@@ -321,6 +321,8 @@ pub fn settle(world: &mut World, content: &Content, o: &Offer, log: &mut Log) ->
     }
     char_take(world.characters.get_mut(&o.to).unwrap(), &o.want);
     char_give(world.characters.get_mut(&o.from).unwrap(), &o.want);
+    eat_now(world, content, &o.from);
+    eat_now(world, content, &o.to);
     // "accepts offer #2142: 4 bread for 2 wheat" left Edda handing Petra the bread again (lab, Day 98).
     let (give, want) = (bag_text_coins(content, &o.give), bag_text_coins(content, &o.want));
     let done = if o.pay_later_hours > 0 { format!("{from_name} gets {want} now and owes {to_name} {give} within {}h", o.pay_later_hours) } else { format!("{to_name} got {give}, {from_name} got {want}") };
@@ -338,10 +340,19 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
     }
     hand_out(world, content, from, &items)?;
     char_give(world.characters.get_mut(to).unwrap(), &items);
+    eat_now(world, content, to);
     let text = format!("{} gives {} to {}.", world.char_name(from), bag_text_coins(content, &items), world.char_name(to));
     log.push(world.tick, "give", Some(&world.characters[from].place.clone()), &[from, to], text);
     settle_debts(world, from, to, &items, log);
     Ok(())
+}
+
+/// The hungry eat what they are handed at once. Rufus Slyshread, hunger 100, was given a
+/// loaf and in the same hour gave it to the Wardens' stockpile, then starved (session 231).
+fn eat_now(world: &mut World, content: &Content, cid: &str) {
+    if world.has_needs(&world.characters[cid]) {
+        crate::sim::auto_consume(world.characters.get_mut(cid).unwrap(), content);
+    }
 }
 
 pub fn skill_level(c: &Character, skill: &str) -> u32 {
@@ -3570,7 +3581,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             label: format!("give items or coins to someone here ({}; you carry {}; {} coins)", others.iter().map(|o| o.id.as_str()).collect::<Vec<_>>().join(", "), goods_text(content, c), c.coins),
             template: json!({"verb":"give","to":"","items":{}}),
             // Away from home, Mordekai gave planks to "house_of_vel" 6 times in 8 (lab, Day 98).
-            args: if stockpile_here { "to (character id, or a faction id here for its stockpile), items {item: n, \"coins\": n}" } else { "to (character id), items {item: n, \"coins\": n}" },
+            args: if stockpile_here { "to (character id, or a faction id here to put it into their stockpile: this gives, never takes), items {item: n, \"coins\": n}" } else { "to (character id), items {item: n, \"coins\": n}" },
         });
         out.push(Choice {
             label: "offer someone here a trade, answered at once (pay_later_hours > 0: get yours now, pay later; give {}: beg it as a gift)".into(),
@@ -5048,6 +5059,18 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         assert_eq!(w.characters["edda"].coins, 20);
         assert!(can_command(&w, &w.characters["edda"]) && !can_command(&w, &w.characters["brann"]));
+    }
+
+    // Bug (session 231): Rufus starved after giving away, the same hour, the loaf he was handed.
+    #[test]
+    fn the_starving_eat_what_they_are_handed() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.place, brann.hunger, brann.inventory) = ("ashford".into(), 100.0, Bag::new());
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("bread".to_string(), 1)]);
+        begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("bread".to_string(), 1)]) }, "", &mut log).unwrap();
+        assert!(w.characters["brann"].hunger < 100.0 && w.characters["brann"].inventory.is_empty());
     }
 
     // Rule: a feast is served at once, filling the guests and winning their trust.
