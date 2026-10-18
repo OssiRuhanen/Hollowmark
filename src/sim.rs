@@ -281,8 +281,10 @@ impl<'a> Sim<'a> {
             }
             let c = &self.world.characters[&id];
             let sick = c.fever.is_some();
-            if sick {
-                actions::hurt(&mut self.world, &id, self.content.fever.harm, "fever", &mut self.log);
+            // A fever weakens but does not kill: it took Aldric, Björn and Rufus, each for want of a salve.
+            let harm = self.content.fever.harm.min(c.health - 10.0);
+            if sick && harm > 0.0 {
+                actions::hurt(&mut self.world, &id, harm, "fever", &mut self.log);
             }
             let c = &self.world.characters[&id];
             let starving = c.hunger >= 100.0 || c.thirst >= 100.0;
@@ -325,7 +327,6 @@ impl<'a> Sim<'a> {
             }
             p.resources.retain(|r| !r.found || r.def.stock >= 1.0);
         }
-        self.catch_fever();
         // Food rots: hoarding hundreds of loaves is pointless.
         let mut rng = rand::thread_rng();
         let content = self.content;
@@ -354,30 +355,6 @@ impl<'a> Sim<'a> {
         }
         for st in self.world.stalls.values_mut() {
             rot(&mut st.goods);
-        }
-    }
-
-    /// At midnight each well person may fall ill, likelier for every sick
-    /// person sleeping at the same place.
-    fn catch_fever(&mut self) {
-        let (tick, f) = (self.world.tick, &self.content.fever);
-        let content = self.content;
-        let living: Vec<&Character> = self.world.characters.values().filter(|c| c.alive && self.world.has_needs(c)).collect();
-        let ill: Vec<(String, String)> = living
-            .iter()
-            .filter(|c| c.fever.is_none())
-            .filter(|c| {
-                let near = living.iter().filter(|o| o.fever.is_some() && o.place == c.place).count() as f32;
-                rand::random::<f32>() < f.chance + f.spread * near
-            })
-            .map(|c| (c.id.clone(), c.place.clone()))
-            .collect();
-        for (id, place) in ill {
-            if !actions::fall_ill(&mut self.world, content, &id, &mut self.log) {
-                continue;
-            }
-            let text = format!("{} wakes in the night burning with fever at {}.", self.world.char_name(&id), self.world.place_name(&place));
-            self.log.push(tick, "fever", Some(&place), &[&id], text);
         }
     }
 

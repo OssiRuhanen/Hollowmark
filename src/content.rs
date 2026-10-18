@@ -438,9 +438,6 @@ pub struct CreedDef {
 /// any healing item breaks it by a chance the skill raises.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct FeverDef {
-    /// Each person's chance a night, plus `spread` for each sick person sleeping at the same place.
-    pub chance: f32,
-    pub spread: f32,
     pub hours: u64,
     /// Health lost each hour while it lasts; rest and sleep do not heal the sick.
     pub harm: f32,

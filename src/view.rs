@@ -402,7 +402,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "You are undead: no hunger or thirst. Health {:.0}/100.", c.health);
     }
     if let Some(t) = c.fever {
-        let _ = writeln!(s, "FEVER until {}: -{} health an hour, rest does not heal. Anyone with a healing item can tend it (more {} is surer); it spreads to those sleeping where you sleep.", clock(t), content.fever.harm, content.fever.skill);
+        let _ = writeln!(s, "FEVER until {}: -{} health an hour down to 10, rest does not heal. Anyone with a healing item can tend it (more {} is surer).", clock(t), content.fever.harm, content.fever.skill);
         // Aldric died of fever in Ashford, carrying no salve, beside a stockpile holding 78.
         let heals = |b: &Bag| b.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.heal > 0)).map(|(k, v)| format!("{v} {}", content.item_name(k))).collect::<Vec<_>>();
         if let Some(f) = world.factions.get(&c.faction).filter(|_| heals(&c.inventory).is_empty()) {
