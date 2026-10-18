@@ -97,6 +97,20 @@ fn sworn(content: &Content, c: &Character, fid: &str) -> bool {
     fid == c.faction && content.creeds.get(fid).is_some_and(|d| d.no_theft_within)
 }
 
+/// A thief's name sticks for a week, and so does a bar from one's own store.
+pub const THIEF_WEEK: u64 = 7 * 24;
+
+/// When `c` may next try stealing. To the Brotherhood it is a trade, done daily; anyone
+/// else needs a week's nerve: in w1 sessions 175-208, 24 of 26 people stole, Liora and Merrin
+/// some 60 times each, because the option stood in every prompt.
+fn steal_again(content: &Content, c: &Character) -> u64 {
+    match c.stole {
+        0 => 0,
+        t if content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within) => t - hour_of(t) + 24,
+        t => t + THIEF_WEEK,
+    }
+}
+
 /// How often today `c` did what begins with `what`, failures not counted.
 fn done_today(world: &World, c: &Character, what: &str) -> usize {
     let day_start = world.tick - hour_of(world.tick);
@@ -1722,6 +1736,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if sworn(content, &c, fid) {
                 return Err("your people's creed forbids robbing a brother or your own store; take from outsiders".into());
             }
+            let again = steal_again(content, &c);
+            if world.tick < again {
+                return Err(format!("your nerve for stealing is spent; it returns at {}", clock(again)));
+            }
             pilfer(world, content, cid, &from, &items, log)?;
             // Onlookers see only this.
             start(world, cid, action, "lingering".into(), 1, why, Bag::new());
@@ -2081,6 +2099,9 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     let f = world.factions.get_mut(&c.faction).ok_or("you have no faction")?;
     if f.home != here {
         return Err("the stockpile is at your home settlement".into());
+    }
+    if tick < c.barred {
+        return Err(format!("your people bar you from their store until {} for the theft they caught you at", clock(c.barred)));
     }
     let coins = items.get(COINS).copied().unwrap_or(0);
     if coins > 0 && f.governance != "despot" {
@@ -2971,6 +2992,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     let lookouts = present(world, cid).iter().filter(|o| !o.asleep && o.id != from && sworn(content, me_c, &o.faction)).count();
     // A show halves the risk: a thief and a player can work a crowd together.
     let risk = risk / hood(world, content, cid, log) / (1.0 + 0.5 * lookouts as f64) / (1 + shows(world, cid)) as f64;
+    world.characters.get_mut(cid).unwrap().stole = tick;
     let mut rng = rand::thread_rng();
     if rng.gen_bool(risk) {
         let catcher = if victim_awake && (watchers.is_empty() || rng.gen_bool(0.5)) { from.to_string() } else { watchers[rng.gen_range(0..watchers.len())].clone() };
@@ -2981,7 +3003,24 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
             }
             None => String::new(),
         };
-        log.push(tick, "steal", Some(&here), &[cid, &catcher], format!("{} catches {me} trying to steal {} from {victim_name}{tools}!", world.char_name(&catcher), bag_text_coins(content, items)));
+        // Caught cost only trust, so stealing was free (w1, sessions 175-208): the thief pays
+        // what they reached for, as far as their purse goes, and is known for a week.
+        let worth = coins + goods.iter().map(|(k, v)| v * content.items.get(k).map_or(0, |d| d.value)).sum::<u32>();
+        let t = world.characters.get_mut(cid).unwrap();
+        let pay = worth.min(t.coins);
+        t.coins -= pay;
+        t.caught = tick;
+        let own = victim_faction.as_deref() == Some(t.faction.as_str());
+        if own {
+            t.barred = tick + THIEF_WEEK;
+        }
+        match &victim_faction {
+            Some(fid) => world.factions.get_mut(fid).unwrap().treasury += pay,
+            None => world.characters.get_mut(from).unwrap().coins += pay,
+        }
+        let pays = if pay > 0 { format!("; they pay {pay} coins for it") } else { String::new() };
+        let barred = if own { "; their own people bar them from the store for a week" } else { "" };
+        log.push(tick, "steal", Some(&here), &[cid, &catcher], format!("{} catches {me} trying to steal {} from {victim_name}{tools}{pays}{barred}, and all will know them as a thief for a week!", world.char_name(&catcher), bag_text_coins(content, items)));
         let wronged: Vec<String> = match &victim_faction {
             Some(fid) => world.characters.values().filter(|c| &c.faction == fid).map(|c| c.id.clone()).collect(),
             None => vec![from.to_string()],
@@ -3516,7 +3555,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                     args: "items {item: n}",
                 });
             }
-            if !f.stockpile.is_empty() && pack > 0 {
+            if !f.stockpile.is_empty() && pack > 0 && world.tick >= c.barred {
                 out.push(Choice {
                     label: format!("take items from {the}{} stockpile (everyone sees it; your pack has room for weight {pack})", f.name),
                     template: json!({"verb":"withdraw","items":{}}),
@@ -3652,14 +3691,14 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
 fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
     let others = present(world, &c.id);
     let stockpile_here = world.factions.values().any(|f| f.home == c.place);
-    // Once a day: in the first lab run Wren emptied a treasury in five straight hours.
-    let stole_today = done_today(world, c, "steal") > 0;
+    // Not offered at all until the nerve returns; in the first lab run Wren emptied a treasury in five straight hours.
+    let trade = content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within);
     // A people whose creed forbids it never rob each other or their own store (the Brotherhood of Thieves).
     let locked = |f: &Faction| picks(c, content).is_none() && lock(&f.stockpile, content).is_some();
     let from: Vec<String> = others.iter().filter(|o| !sworn(content, c, &o.faction)).map(|o| if picks(c, content).is_none() && coffer(o, content).is_some() { format!("{} (coins in a coffer: lockpicks only)", o.id) } else { o.id.clone() })
         .chain(world.factions.iter().filter(|(fid, f)| f.home == c.place && !sworn(content, c, fid)).map(|(fid, f)| if locked(f) { format!("{fid} (padlocked: lockpicks only)") } else { fid.clone() }))
         .collect();
-    if !stole_today && !from.is_empty() {
+    if world.tick >= steal_again(content, c) && !from.is_empty() {
         let picked = match picks(c, content).filter(|_| stockpile_here) {
             Some((k, n)) => {
                 let (i, m) = haul(c, n);
@@ -3681,7 +3720,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         };
         // Thieves named the absent (18 times) and stockpiles elsewhere (11) in sessions 163-165.
         out.push(Choice {
-            label: format!("steal up to {} items or {} coins here from {}, once a day (your stealing {} sets how much; unseen, just found gone; more awake, likelier caught{picked})", haul(c, 1).0, haul(c, 1).1, from.join(", "), skill_level(c, "stealing")),
+            label: format!("steal up to {} items or {} coins here from {}, then not again for a {} (your stealing {} sets how much; unseen, just found gone; more awake, likelier caught, and the caught pay for what they reached for and are known as thieves for a week{picked})", haul(c, 1).0, haul(c, 1).1, from.join(", "), if trade { "day" } else { "week" }, skill_level(c, "stealing")),
             template: json!({"verb":"steal","from":"","items":{}}),
             args: "from (character or faction id), items {item: n, \"coins\": n}",
         });
@@ -4259,11 +4298,30 @@ mod tests {
         w.characters.get_mut(&stranger).unwrap().faction = "vel".into();
         w.characters.get_mut(&stranger).unwrap().coins = 100;
         for _ in 0..20 {
-            w.characters.get_mut("edda").unwrap().thoughts.clear();
+            w.characters.get_mut("edda").unwrap().stole = 0;
             let before = w.characters["edda"].coins;
             begin(&mut w, &c, "edda", Action::Steal { from: stranger.clone(), items: Bag::from([(COINS.to_string(), 1)]) }, "", &mut log).unwrap();
             assert_eq!(w.characters["edda"].coins, before + 1);
         }
+    }
+
+    // Rule: outside the Brotherhood one tries stealing once a week, caught or not, and is
+    // not even offered it before then (24 of 26 people in w1 stole, sessions 175-208).
+    #[test]
+    fn a_thief_outside_the_brotherhood_waits_a_week() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        w.characters.get_mut("brann").unwrap().place = place;
+        w.characters.get_mut("brann").unwrap().coins = 100;
+        let offered = |w: &World| choices(w, &c, "edda").into_iter().any(|ch| ch.template["verb"] == "steal");
+        assert!(offered(&w));
+        begin(&mut w, &c, "edda", Action::Steal { from: "brann".into(), items: Bag::from([(COINS.to_string(), 1)]) }, "", &mut log).unwrap();
+        w.tick += THIEF_WEEK - 1;
+        assert!(!offered(&w));
+        assert!(begin(&mut w, &c, "edda", Action::Steal { from: "brann".into(), items: Bag::from([(COINS.to_string(), 1)]) }, "", &mut log).is_err());
+        w.tick += 1;
+        assert!(offered(&w));
     }
 
     // Rule: a theft nobody saw leaves a clue at the place, and investigating there can name the thief.

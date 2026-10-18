@@ -362,6 +362,15 @@ pub struct Character {
     /// The tick a hold last fell on them: once a day at most.
     #[serde(default)]
     pub held_up: u64,
+    /// The tick of one's last try at stealing, caught or not.
+    #[serde(default)]
+    pub stole: u64,
+    /// The tick one was last caught stealing: known as a thief for a week.
+    #[serde(default)]
+    pub caught: u64,
+    /// Caught robbing one's own people's store: barred from it until this tick.
+    #[serde(default)]
+    pub barred: u64,
     /// Dead, but their spirit waits at their people's home to be called back.
     #[serde(default)]
     pub spirit: bool,
@@ -409,6 +418,9 @@ impl Character {
             fever: None,
             fed: 0,
             held_up: 0,
+            stole: 0,
+            caught: 0,
+            barred: 0,
             spirit: false,
             died: 0,
             died_of: String::new(),

@@ -549,7 +549,8 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let enemy = if world.is_hostile(&o.faction, &c.faction) { " ENEMY" } else { "" };
         let of = if o.faction == c.faction { String::new() } else { format!(" of {}", world.factions.get(&o.faction).map_or("", |f| &f.name)) };
         let sick = if o.fever.is_some() { " (FEVERISH)" } else { "" };
-        let _ = writeln!(s, "- {} [{}]{of}{enemy}: {doing}{sick}{rel}", o.name, o.id);
+        let thief = if o.caught > 0 && world.tick < o.caught + actions::THIEF_WEEK { format!(" (caught stealing {})", clock(o.caught)) } else { String::new() };
+        let _ = writeln!(s, "- {} [{}]{of}{enemy}: {doing}{sick}{thief}{rel}", o.name, o.id);
     }
     // Wild beasts are named by the hunt and fight options. One entry per kind and owner:
     // 33 skeletons took 1,400 characters (test world, session 77).
