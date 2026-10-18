@@ -882,7 +882,8 @@ pub fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, fid: 
     if b.plots == 0 && world.free_plots(at, content) < 1 {
         // Name the walls that could go up here next: nobody guessed them.
         let walls: Vec<String> = content.buildings.iter()
-            .filter(|(id, d)| d.plots > 0 && !world.has_building(at, id, content) && d.requires.iter().all(|r| world.has_building(at, r, content)))
+            // Hester at full Ashford was told to raise the Brotherhood's thieves' den (session 243).
+            .filter(|(id, d)| d.plots > 0 && (d.factions.is_empty() || d.factions.iter().any(|f| f == fid)) && !world.has_building(at, id, content) && d.requires.iter().all(|r| world.has_building(at, r, content)))
             .map(|(_, d)| format!("build a {} (+{} plots; {})", d.name, d.plots, content.bag_text(&d.cost)))
             // Session 75: Ashford and the Fields sat full while their own
             // palisades could be raised a level for more room.
@@ -2167,6 +2168,8 @@ fn build(world: &mut World, content: &Content, cid: &str, building: String, owne
         return Err(format!("your people's {} #{} here still wants {}; work on it or bring materials before laying another foundation without them", content.building_name(&w.kind), w.id, content.bag_text(&w.needed)));
     }
     // Built for one of its people, it is theirs; its materials then come from packs, not the common store.
+    // Mordekai and Corvin built for "you", meaning themselves (session 243).
+    let owner = if matches!(owner.as_str(), "you" | "me" | "myself" | "self") { cid.to_string() } else { owner };
     let owner = match world.characters.get(&owner) {
         _ if owner.is_empty() => None,
         Some(o) if o.alive && o.faction == c.faction => Some(owner),
