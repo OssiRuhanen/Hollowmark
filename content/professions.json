@@ -1,7 +1,7 @@
 {
   "baker": { "text": "bread, pies, cakes and waybread; grinding the flour for them", "skills": ["baking", "milling"] },
   "brewer": { "text": "ale, mead, stout and spirits; malting the grain", "skills": ["brewing", "milling"] },
-  "cook": { "text": "stews, roasts, broths, cured and smoked meat and fish, feasts", "skills": ["cooking"] },
+  "cook": { "text": "stews, roasts, broths, cured and smoked meat and fish, feasts; bone brawn, stockpots, wax-sealed potted meat, campaign rations and the master's boar's head", "skills": ["cooking"] },
   "farmer": { "text": "wheat and flax fields, swine and horses; parched grain, straw skeps, bone meal, seed drills and harvest crowns", "skills": ["farming", "husbandry"] },
   "beekeeper": { "text": "hives, honey, wax and candles; bee veils, boxed comb, great altar candles and the master's queen hive", "skills": ["beekeeping"] },
   "fisher": { "text": "nets, eel traps and harpoons; the catch of lake and cove hung to stockfish, boiled to glue, opened for pearls", "skills": ["fishing"] },
