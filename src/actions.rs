@@ -3071,6 +3071,9 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         }
         return Ok(());
     }
+    let mine = &world.characters[cid].faction;
+    let card = content.creeds.get(mine).filter(|d| d.calling_card).and_then(|_| world.factions.get(mine)).map(|f| format!("{}{}", if f.name.starts_with("The ") { "" } else { "the " }, f.name));
+    let sign = card.as_ref().map_or(String::new(), |p| format!("; {p}'s mark is left in its place"));
     match &victim_faction {
         Some(fid) => {
             let f = world.factions.get_mut(fid).unwrap();
@@ -3085,7 +3088,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
                 }
                 None => String::new(),
             };
-            log.push_data(tick, "theft", None, &[], format!("{} has gone missing from {victim_name}{forced}.", bag_text_coins(content, items)), json!({"news_for": fid}));
+            log.push_data(tick, "theft", None, &[], format!("{} has gone missing from {victim_name}{forced}{sign}.", bag_text_coins(content, items)), json!({"news_for": fid}));
         }
         None => {
             let v = world.characters.get_mut(from).unwrap();
@@ -3101,8 +3104,13 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
                     None => String::new(),
                 },
             };
-            log.push(tick, "theft", None, &[from], format!("{victim_name} finds {} missing from their pack{forced}.", bag_text_coins(content, items)));
+            log.push(tick, "theft", None, &[from], format!("{victim_name} finds {} missing from their pack{forced}{sign}.", bag_text_coins(content, items)));
         }
+    }
+    if let Some(p) = card {
+        let text = format!("Word goes round {}: {p} has robbed {victim_name} of {}.", world.place_name(&here), bag_text_coins(content, items));
+        world.news.retain(|n| tick < n.tick + 24);
+        world.news.push(News { tick, place: Some(here.clone()), text });
     }
     char_give(world.characters.get_mut(cid).unwrap(), items);
     log.push(tick, "steal", None, &[cid], format!("{me} quietly takes {} from {victim_name}, unseen.", bag_text_coins(content, items)));
@@ -4332,7 +4340,7 @@ mod tests {
     fn a_creed_keeps_brothers_from_robbing_each_other() {
         let (mut w, mut c) = world();
         let mut log = Log::default();
-        c.creeds.insert("ashford".into(), crate::content::CreedDef { text: "honour".into(), no_theft_within: true, kin_known: false });
+        c.creeds.insert("ashford".into(), crate::content::CreedDef { text: "honour".into(), no_theft_within: true, kin_known: false, calling_card: false });
         let place = w.characters["edda"].place.clone();
         w.characters.get_mut("brann").unwrap().place = place.clone();
         let steal = choices(&w, &c, "edda").into_iter().find(|ch| ch.template["verb"] == "steal");
@@ -4355,6 +4363,12 @@ mod tests {
             begin(&mut w, &c, "edda", Action::Steal { from: stranger.clone(), items: Bag::from([(COINS.to_string(), 1)]) }, "", &mut log).unwrap();
             assert_eq!(w.characters["edda"].coins, before + 1);
         }
+        // Rule: a calling card names the people to the valley, never the brother.
+        c.creeds.get_mut("ashford").unwrap().calling_card = true;
+        w.characters.get_mut("edda").unwrap().stole = 0;
+        begin(&mut w, &c, "edda", Action::Steal { from: stranger.clone(), items: Bag::from([(COINS.to_string(), 1)]) }, "", &mut log).unwrap();
+        let word = &w.news.last().unwrap().text;
+        assert!(word.contains(&w.factions["ashford"].name) && !word.contains(&w.characters["edda"].name), "{word}");
     }
 
     // Rule: outside the Brotherhood one tries stealing once a week, caught or not, and is
@@ -4475,7 +4489,7 @@ mod tests {
         assert!(a.sneak >= 1 && a.sure && a.victim == mark);
         let fid = w.characters["edda"].faction.clone();
         w.characters.get_mut(&mark).unwrap().faction = fid.clone();
-        c.creeds.insert(fid, crate::content::CreedDef { text: "honour".into(), no_theft_within: true, kin_known: false });
+        c.creeds.insert(fid, crate::content::CreedDef { text: "honour".into(), no_theft_within: true, kin_known: false, calling_card: false });
         assert!(begin(&mut w, &c, "edda", Action::Backstab { target: mark, mercy: "rob".into() }, "", &mut log).is_err());
     }
 

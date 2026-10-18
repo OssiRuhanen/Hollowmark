@@ -432,6 +432,10 @@ pub struct CreedDef {
     /// Its members know where each other are and what they are doing, to plan jobs together.
     #[serde(default)]
     pub kin_known: bool,
+    /// Its members' unseen thefts leave its mark: the robbed and the valley learn which people
+    /// did it, never which of them (a player asked the Brotherhood be feared, session 233).
+    #[serde(default)]
+    pub calling_card: bool,
 }
 
 /// A sickness caught at night, likelier where the sick sleep. Tending with
