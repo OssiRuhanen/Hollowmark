@@ -241,6 +241,7 @@ impl<'a> Sim<'a> {
                 let (h, t) = if c.asleep { (1.0, 1.0) } else { (2.5, 3.0) };
                 c.hunger = (c.hunger + h).min(100.0);
                 c.thirst = (c.thirst + t).min(100.0);
+                c.fed = c.fed.saturating_sub(1);
                 auto_consume(c, self.content);
                 // At home, people eat from the shared stockpile when their own pack is empty.
                 let c = self.world.characters.get_mut(&id).unwrap();
@@ -952,11 +953,13 @@ fn auto_consume(c: &mut Character, content: &Content) {
         }
     }
     if c.hunger >= 50.0 {
-        // Raw meat and fish are kept for cooking unless someone is starving.
+        // Raw meat and fish are kept for cooking unless someone is starving; a cook's dish goes first.
         let desperate = c.hunger >= 85.0;
-        if let Some(item) = best(c, content, |d| if d.kind == "raw_food" && !desperate { 0 } else { d.hunger }) {
+        if let Some(item) = best(c, content, |d| if d.kind == "raw_food" && !desperate { 0 } else if d.hearty > 0 { 1 } else { d.hunger }) {
             bag_take(&mut c.inventory, &item, 1);
-            c.hunger = (c.hunger - content.items[&item].hunger as f32).max(0.0);
+            let d = &content.items[&item];
+            c.hunger = (c.hunger - d.hunger as f32).max(0.0);
+            c.fed = c.fed.max(d.hearty);
         }
     }
 }
@@ -1244,5 +1247,18 @@ mod tests {
         sim.handshakes();
         let (e, p) = (&sim.world.characters["edda"], &sim.world.characters["wren"]);
         assert_eq!((e.coins, e.inventory.get("bread"), p.coins, p.inventory.get("bread")), (4, Some(&2), 5, None));
+    }
+
+    // Rule: a hungry person eats a cook's dish before bread, and it speeds their work for its hours
+    // (easy to break: the cheapest food went first and nobody ever got the dish's effect).
+    #[test]
+    fn a_cooks_dish_is_eaten_first_and_feeds_the_work() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let c = w.characters.get_mut("edda").unwrap();
+        (c.hunger, c.inventory) = (60.0, Bag::from([("bread".into(), 2), ("porridge".into(), 1)]));
+        auto_consume(c, &content);
+        assert_eq!((c.inventory.get("porridge"), c.fed), (None, content.items["porridge"].hearty));
     }
 }

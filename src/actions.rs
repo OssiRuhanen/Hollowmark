@@ -340,7 +340,7 @@ pub fn skill_level(c: &Character, skill: &str) -> u32 {
 /// A master works faster with a flattening curve: level 9 2.5x, 25 3.5x, 100 6x. At
 /// 1 + 0.2 a level Edda milled 10.4 times a novice at level 47 and Ashford held 2000 flour (session 146).
 fn skill_mult(c: &Character, skill: &str) -> f32 {
-    1.0 + 0.5 * (skill_level(c, skill) as f32).sqrt()
+    (1.0 + 0.5 * (skill_level(c, skill) as f32).sqrt()) * if c.fed > 0 { crate::content::WELL_FED } else { 1.0 }
 }
 
 /// The best tool held for a skill.

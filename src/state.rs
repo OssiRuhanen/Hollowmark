@@ -353,6 +353,9 @@ pub struct Character {
     /// The tick a fever breaks by itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fever: Option<u64>,
+    /// Hours left of being well fed by a cook's dish.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub fed: u32,
     /// The tick a hold last fell on them: once a day at most.
     #[serde(default)]
     pub held_up: u64,
@@ -401,6 +404,7 @@ impl Character {
             whispers: vec![],
             secret: String::new(),
             fever: None,
+            fed: 0,
             held_up: 0,
             spirit: false,
             died: 0,

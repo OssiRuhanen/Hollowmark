@@ -138,5 +138,8 @@
   "scale_coat": {"weight": 2, "name": "wyrm-scale coat", "kind": "armor", "value": 110, "power": 9, "wear": 0.02},
   "hallowed_salt": {"name": "hallowed salt", "kind": "material", "value": 9, "hallows": true},
   "timber_frame": {"weight": 6, "name": "pegged timber frame", "kind": "material", "value": 80, "stands_for": {"plank": 24}},
-  "ashlar": {"weight": 8, "name": "dressed ashlar", "kind": "material", "value": 30, "stands_for": {"stone": 12}}
+  "ashlar": {"weight": 8, "name": "dressed ashlar", "kind": "material", "value": 30, "stands_for": {"stone": 12}},
+  "porridge": {"name": "honeyed porridge", "kind": "food", "hunger": 35, "value": 6, "spoils": 0.1, "hearty": 6},
+  "supper": {"name": "traveller's supper", "kind": "food", "hunger": 50, "value": 12, "spoils": 0.1, "hearty": 10},
+  "roast": {"name": "honey-glazed roast", "kind": "food", "hunger": 60, "value": 16, "spoils": 0.1, "hearty": 16}
 }

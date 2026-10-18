@@ -394,6 +394,9 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
     if world.has_needs(c) {
         let _ = writeln!(s, "Hunger {:.0}/100 ({}), thirst {:.0}/100 ({}), health {:.0}/100.", c.hunger, need_word(c.hunger), c.thirst, need_word(c.thirst), c.health);
+        if c.fed > 0 {
+            let _ = writeln!(s, "Well fed by a cook's dish: you gather, craft and build x{} for {} more hours.", crate::content::WELL_FED, c.fed);
+        }
     } else {
         let _ = writeln!(s, "You are undead: no hunger or thirst. Health {:.0}/100.", c.health);
     }

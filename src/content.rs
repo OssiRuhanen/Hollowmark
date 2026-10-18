@@ -7,6 +7,9 @@ use std::path::Path;
 
 pub type Bag = BTreeMap<String, u32>;
 
+/// How much faster one gathers, crafts and builds while well fed by a cook's dish.
+pub const WELL_FED: f32 = 1.3;
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ItemDef {
     pub name: String,
@@ -87,6 +90,10 @@ pub struct ItemDef {
     /// (a timber frame for 24 plank) and weighs far less on the road there.
     #[serde(default)]
     pub stands_for: Bag,
+    /// Eaten, a cook's dish keeps one well fed this many hours: gathering, crafting
+    /// and building go faster.
+    #[serde(default)]
+    pub hearty: u32,
     /// Gear that counts only while one of these is carried too (arrows need a bow).
     #[serde(default)]
     pub with: Vec<String>,
@@ -644,6 +651,8 @@ impl Content {
             format!(" (+{} strength; a small blade, the one to strike from hiding with)", i.power)
         } else if i.power > 0 {
             format!(" (+{} strength)", i.power)
+        } else if i.hearty > 0 {
+            format!(" (feeds {}, then you work x{WELL_FED} for {}h; eaten first)", i.hunger, i.hearty)
         } else if i.hunger > 0 && i.kind == "food" {
             format!(" (feeds {}{})", i.hunger, if i.spoils < 0.05 { ", keeps for days" } else { "" })
         } else if i.spoils > 0.0 && i.hunger == 0 && i.thirst == 0 {
