@@ -417,8 +417,12 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
     // The living beaten by the dead are told what keeps them off, made of what (a hold robbed Corvin twice in session 190).
     let dead_won = win.is_some_and(|s| fight.fighters.iter().any(|o| o.side == s && o.undead));
     if dead_won && fight.fighters.iter().any(|f| f.person && !f.undead && !f.hallowed && Some(f.side) != win) {
-        if let Some((id, r)) = content.recipes.values().find_map(|r| r.outputs.keys().find(|k| content.items.get(*k).is_some_and(|d| d.hallows)).map(|k| (k, r))) {
-            fates.push(format!("{} would have kept the dead off ({}, a healer's work)", content.item_name(id), content.bag_text(&r.inputs)));
+        let wards: Vec<String> = content.recipes.values()
+            .flat_map(|r| r.outputs.keys().filter(|k| content.items.get(*k).is_some_and(|d| d.hallows)).map(move |k| (k, r)))
+            .map(|(k, r)| format!("{} ({}, {} {})", content.item_name(k), content.bag_text(&r.inputs), r.skill, r.min_skill))
+            .collect();
+        if !wards.is_empty() {
+            fates.push(format!("{} would have kept the dead off", wards.join(" or ")));
         }
     }
     let fates = if fates.is_empty() { String::new() } else { format!(" {}.", capital(&fates.join("; "))) };
