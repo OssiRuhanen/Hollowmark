@@ -7,6 +7,7 @@ mod content;
 mod creatures;
 mod events;
 mod health;
+mod lives;
 mod server;
 mod sim;
 mod site;
@@ -85,6 +86,9 @@ enum Cmd {
         #[arg(long)]
         session: Option<u64>,
     },
+    /// Count every character's, people's and the valley's life from the archive into reports/lives.json
+    /// (done after each session; this rebuilds it by hand).
+    Lives { world: PathBuf },
     /// Build the region a player group asked for (JSON: places, see logos/PROMPT.md) and admit the group.
     /// With --check only says whether it would work and changes nothing.
     Region {
@@ -196,6 +200,7 @@ fn main() -> anyhow::Result<()> {
             s.run(ticks)?;
             let report = health::report(&world, &content, Some(session))?;
             println!("{report}");
+            lives::write(&world, &content)?;
             if let Some(site) = s.site.as_mut() {
                 site.push(&world, &content, true)?;
             }
@@ -307,6 +312,7 @@ fn main() -> anyhow::Result<()> {
         }
         Cmd::Serve { world, port, viewer } => server::serve(&world, &viewer, port)?,
         Cmd::Login => codex::login()?,
+        Cmd::Lives { world } => lives::write(&world, &content)?,
         Cmd::Chronicle { world, model, publish, session } => {
             chronicle::write(&world, &model, session)?;
             if publish {

@@ -2,14 +2,14 @@
 // people, a chronicle and settlements. No build step.
 
 const BASE = window.HOLLOWMARK_API || "";
-const API = { state: `${BASE}api/state`, events: `${BASE}api/log`, reports: `${BASE}api/reports`, groups: `${BASE}api/groups` };
+const API = { state: `${BASE}api/state`, events: `${BASE}api/log`, reports: `${BASE}api/reports`, lives: `${BASE}api/lives`, groups: `${BASE}api/groups` };
 const FACTION_COLORS = ["#d9a441", "#9b7fd6", "#5b9bd5", "#7fae5b", "#c9573f", "#d27fb0"];
 const PLACE_ICONS = { village: "🏘️", fields: "🌾", forest: "🌲", quarry: "⛏️", lake: "🌊", crossroads: "✦", barrow: "⚱️", necropolis: "💀", coast: "⚓", wilds: "🌫️", abbey: "⛪", crater: "☄️", deepwood: "🌳", mine: "⚒️", ruin: "🏚️", warcamp: "⛺" };
 const EVENT_ICONS = {
   say: "💬", arrive: "👣", depart: "🚶", gathered: "🧺", crafted: "🔨", build_start: "📐", work: "🪚", built: "🏛️",
   trade: "🤝", offer: "📜", decline: "✋", give: "🎁", notice: "📌", raid: "⚔️", combat: "🗡️", beasts: "🐺", death: "☠️",
   raised: "🦴", command: "📯", invent: "💡", failed: "✗", debt_paid: "🪙", debt_broken: "💔", deposit: "📦",
-  withdraw: "📤", council: "🏛️", night: "🌙", dawn: "🌅", logos_wake: "⚙️", logos: "⚙️", explore: "🧭", discovered: "🗺️", whisper: "🤫", proposal: "📨", order: "🧾", deliver: "📦", world_event: "⚡", leave: "🧳", arrival: "🎒", caravan: "🐫", market: "🪙", stall: "🏪", fever: "🤒", tend: "🌿", steal: "🫳", perform: "🎭", investigate: "🔎", raze: "🔥",
+  withdraw: "📤", council: "🏛️", night: "🌙", dawn: "🌅", logos_wake: "⚙️", logos: "⚙️", explore: "🧭", discovered: "🗺️", whisper: "🤫", proposal: "📨", order: "🧾", deliver: "📦", world_event: "⚡", leave: "🧳", arrival: "🎒", caravan: "🐫", market: "🪙", stall: "🏪", fever: "🤒", tend: "🌿", steal: "🫳", perform: "🎭", investigate: "🔎", raze: "🔥", feast: "🍖", defect: "🏳️", rite: "🕯️", poison: "🧪",
 };
 
 // Event kinds that are a person's own deeds, for their "What they did" list.
@@ -17,6 +17,8 @@ const DEEDS = new Set(["perform", "investigate", "gathered", "crafted", "built",
 
 let state = null;
 let events = [];
+// Every life counted from the whole archive after each session (reports/lives.json), fetched every few minutes.
+let lives = null, livesAt = 0;
 let eventTotal = 0;
 // The log is long: a visit loads the latest events and older ones only when asked.
 const RECENT = 3000, OLDER = 3000;
@@ -84,6 +86,10 @@ async function poll() {
     }
     state = s;
     if (BASE) portraits = await fetch(`${BASE}api/portraits`).then((r) => r.json()).catch(() => portraits);
+    if (Date.now() - livesAt > 300000) {
+      livesAt = Date.now();
+      lives = await fetch(API.lives, { cache: "no-store" }).then((r) => r.json()).catch(() => lives);
+    }
     // A static export ignores ?since= and always sends everything from 0.
     if (e.from === 0) { events = e.events; eventStart = 0; }
     else events.push(...e.events);
@@ -439,12 +445,40 @@ function whispersOf(c) {
   }).join("");
 }
 
+// ---------- lives ----------
+// A life's deeds, most telling first; a deed never done is left out.
+const DEED_NAMES = [
+  ["made", "🔨", "made"], ["gathered", "🧺", "gathered"], ["built", "🏛️", "buildings and levels raised"], ["trades", "🤝", "trades"],
+  ["delivered", "📦", "orders delivered"], ["gifts", "🎁", "gifts"], ["feasts", "🍖", "feasts laid"], ["performed", "🎭", "performances"],
+  ["fights", "🗡️", "fights"], ["slain", "🐺", "foes slain"], ["beaten", "🩸", "people struck down"], ["raids", "⚔️", "raids"], ["razed", "🔥", "buildings burned"],
+  ["stole", "🫳", "thefts unseen"], ["caught", "🚨", "times caught stealing"], ["poisoned", "🧪", "poisonings"], ["solved", "🔎", "thefts solved"],
+  ["raised", "🦴", "minions raised or hired"], ["rites", "🕯️", "rites"], ["found", "🗺️", "ways found"], ["debts_broken", "💔", "debts broken"],
+];
+const num = (x) => x.toLocaleString("en");
+const marksList = (marks) => [...marks].reverse().map((m) => {
+  const t = m.text.length > 160 ? m.text.slice(0, m.text.lastIndexOf(" ", 157)) + "…" : m.text;
+  return `<li title="${esc(m.text)}"><span class="muted">Day ${Math.floor(m.tick / 24) + 1}</span> ${EVENT_ICONS[m.kind] || "•"} ${esc(t)}</li>`;
+}).join("");
+const titleOf = (c) => lives?.people?.[c.id]?.title || "";
+function lifeOf(c) {
+  const l = lives?.people?.[c.id];
+  if (!l) return "";
+  const from = Math.floor(l.first / 24) + 1, to = Math.floor((c.alive ? state.tick : c.died || l.last) / 24) + 1;
+  const goods = (list) => list.length ? ` <span class="muted">(${list.map(([k, x]) => `${esc(k)} ${num(x)}`).join(" · ")})</span>` : "";
+  const deeds = DEED_NAMES.filter(([k]) => l.deeds[k]).map(([k, icon, name]) =>
+    `<span class="chip">${icon} ${num(l.deeds[k])} ${name}${k === "made" ? goods(l.made) : k === "gathered" ? goods(l.gathered) : ""}</span>`).join("");
+  return `<div class="life"><h3>Life <span class="muted">· Day ${from}–${to}${c.alive ? "" : " ☠️"}, ${to - from + 1} days</span></h3>
+    <div>${deeds || "<span class='muted'>nothing done yet</span>"}</div>
+    ${l.marks.length ? `<details class="fold" open><summary>Milestones · ${l.marks.length}</summary><ul class="plain changes">${marksList(l.marks)}</ul></details>` : ""}</div>`;
+}
+
 function drawPeople() {
   const list = Object.values(state.characters).sort((a, b) => a.faction.localeCompare(b.faction) || a.name.localeCompare(b.name));
   const card = (c) => {
     const last = c.thoughts[c.thoughts.length - 1];
     return `<div class="card" data-person="${c.id}" style="border-top-color:${factionColor[c.faction]}">
       ${portrait(c.id, "portrait")}<h4>${sig(c.faction)}${esc(c.name)} ${c.alive ? "" : "☠️"}</h4>
+      ${titleOf(c) ? `<div class="epithet">${esc(titleOf(c))}</div>` : ""}
       <div class="meta">${esc(state.factions[c.faction]?.name || "")} · ${c.alive ? esc(state.places[c.place]?.name) : `died of ${esc(c.died_of || "unknown causes at " + (state.places[c.place]?.name || ""))}${c.died ? ` · ${clock(c.died)}` : ""}`}</div>
       ${c.alive ? needBars(c) : ""}
       <div class="muted" style="font-size:12px">skills ${skillTotal(c)}/${SKILL_CAP}</div>
@@ -499,10 +533,11 @@ function drawPerson() {
     return `<li title="${esc(d.text)}"><span class="muted">${clock(d.tick)}</span> ${EVENT_ICONS[d.kind] || "•"} ${esc(t)}${d.n > 1 ? ` <span class="muted">×${d.n}</span>` : ""}</li>`;
   }).join("");
   el.innerHTML = `<button class="close" onclick="document.getElementById('person').hidden=true">×</button>
-    ${portrait(c.id, "portrait big")}<h2 style="color:${factionColor[c.faction]}">${sig(c.faction)}${esc(c.name)}</h2>
+    ${portrait(c.id, "portrait big")}<h2 style="color:${factionColor[c.faction]}">${sig(c.faction)}${esc(c.name)}${titleOf(c) ? `<span class="epithet">, ${esc(titleOf(c))}</span>` : ""}</h2>
     <div class="muted">${esc(state.factions[c.faction]?.name)} · ${esc(c.species)} · at ${esc(state.places[c.place]?.name)} · reputation ${c.reputation}${c.leader ? " · leader" : ""}</div>
     <p>${esc(c.persona)}</p>
     ${c.secret ? `<p><b>Secret:</b> <i>${esc(c.secret)}</i> <span class="muted">(only they know)</span></p>` : ""}
+    ${lifeOf(c)}
     ${(() => { const w = whispersOf(c); return w ? `<h3>Whispers and what came of them</h3>${w}` : ""; })()}
     <div class="cols">
       <div>
@@ -634,6 +669,7 @@ function drawRealms() {
       <details class="fold"><summary>Stockpile · ${stockN.toLocaleString("en")} goods · treasury ${f.treasury} coins</summary>
         <div>${stock.map(([k, n]) => `<span class="chip">${n.toLocaleString("en")} ${esc(k.replace(/_/g, " "))}</span>`).join("") || "<span class='muted'>empty</span>"}</div></details>
       <h3>Buildings</h3>${blds || "<div class='muted'>none</div>"}
+      ${lives?.peoples?.[fid]?.length ? `<details class="fold"><summary>History · ${lives.peoples[fid].length}</summary><ul class="plain changes">${marksList(lives.peoples[fid])}</ul></details>` : ""}
       ${sites.map((s) => `<div class="site">🚧 ${esc(s.kind)} at ${esc(s.at)} <span class="muted">${Math.round(s.work_done)}/${s.work_needed} work</span><div class="bar"><i style="width:${(100 * s.work_done) / s.work_needed}%;background:var(--gold)"></i></div></div>`).join("")}
       ${troops.length ? `<h3>Minions · ${minions.length}${upkeepText(minions)}</h3><ul class="plain">${troops.join("")}</ul>` : ""}
       ${home?.notices?.length ? `<h3 style="margin-top:10px">Notice board</h3>` + home.notices.slice().reverse().map((n) => `<div class="notice">${esc(n.text)}<div style="font-size:11px;opacity:.7">— ${esc(state.characters[n.by]?.name)}, ${clock(n.tick)}</div></div>`).join("") : ""}
@@ -647,6 +683,8 @@ function drawRealms() {
 // One group's chapters only, if the reader picked one (kept in this browser).
 let chapters = [];
 function drawStories() {
+  $("#valley-history").innerHTML = lives?.valley?.length ? `<details class="fold" open><summary>The valley so far · ${lives.valley.length}</summary><ul class="plain changes">${marksList(lives.valley)}</ul></details>` : "";
+  keepFolds($("#valley-history"));
   const g = $("#f-group").value;
   try { localStorage.setItem("hollowmark-group", g); } catch {}
   $("#stories").innerHTML = chapters.filter((x) => !g || x.fid === g).map((x) => {

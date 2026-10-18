@@ -32,6 +32,7 @@ pub fn serve(world: &Path, viewer: &Path, port: u16) -> anyhow::Result<()> {
                 Some((format!("{{\"from\":{},\"total\":{},\"events\":[{tail}]}}", since.min(lines.len()), lines.len()).into_bytes(), "application/json"))
             }
             "/api/reports" => Some((serde_json::to_vec(&reports(world))?, "application/json")),
+            "/api/lives" => Some((lives(world), "application/json")),
             _ => {
                 let rel = if path == "/" { "index.html" } else { path.trim_start_matches('/') };
                 if rel.contains("..") {
@@ -68,6 +69,11 @@ pub fn reports(world: &Path) -> Vec<serde_json::Value> {
     out
 }
 
+/// Every life counted after the last session (lives.rs), or null before the first.
+pub fn lives(world: &Path) -> Vec<u8> {
+    std::fs::read(world.join("reports/lives.json")).unwrap_or_else(|_| b"null".to_vec())
+}
+
 /// Write the viewer and a snapshot of the world as static files (GitHub Pages).
 pub fn export(world: &Path, viewer: &Path, out: &Path, content: &crate::content::Content) -> anyhow::Result<()> {
     std::fs::create_dir_all(out.join("api"))?;
@@ -79,5 +85,6 @@ pub fn export(world: &Path, viewer: &Path, out: &Path, content: &crate::content:
     let lines: Vec<&str> = text.lines().collect();
     std::fs::write(out.join("api/log"), format!("{{\"from\":0,\"total\":{},\"events\":[{}]}}", lines.len(), lines.join(",")))?;
     std::fs::write(out.join("api/reports"), serde_json::to_vec(&reports(world))?)?;
+    std::fs::write(out.join("api/lives"), lives(world))?;
     Ok(())
 }

@@ -1,0 +1,228 @@
+//! Lives: what each character, each people and the valley did over all their
+//! days, counted from the event archive after a session (never during play)
+//! into reports/lives.json for the viewer's cards.
+
+use crate::content::Content;
+use crate::events::Event;
+use crate::state::World;
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::BufRead;
+use std::path::Path;
+
+#[derive(Serialize)]
+struct Mark {
+    tick: u64,
+    kind: String,
+    text: String,
+}
+
+#[derive(Default, Serialize)]
+struct Life {
+    first: u64,
+    last: u64,
+    title: String,
+    deeds: BTreeMap<&'static str, u32>,
+    made: Vec<(String, u32)>,
+    gathered: Vec<(String, u32)>,
+    marks: Vec<Mark>,
+    #[serde(skip)]
+    made_all: BTreeMap<String, u32>,
+    #[serde(skip)]
+    gathered_all: BTreeMap<String, u32>,
+    /// Deeds already marked once ("perform", "built:mill").
+    #[serde(skip)]
+    firsts: BTreeSet<String>,
+}
+
+#[derive(Default, Serialize)]
+struct Lives {
+    tick: u64,
+    people: BTreeMap<String, Life>,
+    peoples: BTreeMap<String, Vec<Mark>>,
+    valley: Vec<Mark>,
+}
+
+/// "makes 1 beeswax, 2 honey." -> [(1, "beeswax"), (2, "honey")]
+fn amounts<'a>(text: &'a str, verb: &str) -> Vec<(u32, &'a str)> {
+    let Some(at) = text.find(verb) else { return vec![] };
+    let rest = text[at + verb.len()..].trim_end_matches('.');
+    rest.split(", ").filter_map(|x| x.split_once(' ')).filter_map(|(n, item)| Some((n.parse().ok()?, item))).collect()
+}
+
+/// Count and mark every life in the archive; a pass over w1's 280,000 events takes 0.2s.
+pub fn write(dir: &Path, content: &Content) -> anyhow::Result<()> {
+    let world = World::load(dir)?;
+    let mut out = Lives { tick: world.tick, ..Default::default() };
+    let mut firsts: BTreeSet<String> = BTreeSet::new();
+    let file = std::fs::File::open(dir.join("events.jsonl"))?;
+    for line in std::io::BufReader::new(file).lines() {
+        let Ok(e) = serde_json::from_str::<Event>(&line?) else { continue };
+        let mark = || Mark { tick: e.tick, kind: e.kind.clone(), text: e.text.clone() };
+        let a = e.actors.first().filter(|a| world.characters.contains_key(*a)).cloned();
+        let fid = |id: &str| world.characters.get(id).map(|c| c.faction.clone());
+        let news = e.data.get("news_for").and_then(|v| v.as_str()).map(str::to_string);
+        for id in e.actors.iter().filter(|id| world.characters.contains_key(*id)) {
+            let l = out.people.entry(id.clone()).or_default();
+            if l.first == 0 {
+                l.first = e.tick.max(1);
+            }
+            l.last = e.tick;
+        }
+        // What a life, its people and the valley keep: `always` marks every time, else the first time only.
+        let big = |out: &mut Lives, id: &str, key: String, always: bool, people: bool, valley: bool| {
+            let l = out.people.get_mut(id).unwrap();
+            if always || l.firsts.insert(key) {
+                l.marks.push(mark());
+                if let Some(f) = people.then(|| fid(id)).flatten() {
+                    out.peoples.entry(f).or_default().push(mark());
+                }
+                if valley {
+                    out.valley.push(mark());
+                }
+            }
+        };
+        let add = |out: &mut Lives, id: &str, deed: &'static str, n: u32| {
+            if let Some(l) = out.people.get_mut(id) {
+                *l.deeds.entry(deed).or_default() += n;
+            }
+        };
+        match (e.kind.as_str(), a.as_deref()) {
+            ("crafted", Some(a)) => {
+                for (n, item) in amounts(&e.text, " makes ") {
+                    add(&mut out, a, "made", n);
+                    *out.people.get_mut(a).unwrap().made_all.entry(item.to_string()).or_default() += n;
+                }
+            }
+            ("gathered", Some(a)) => {
+                for (n, item) in amounts(&e.text, " gathers ") {
+                    add(&mut out, a, "gathered", n);
+                    *out.people.get_mut(a).unwrap().gathered_all.entry(item.to_string()).or_default() += n;
+                }
+            }
+            ("built", Some(a)) => {
+                add(&mut out, a, "built", 1);
+                // Older events name the building only in the text: "The well at Ashford is finished!"
+                let b = e.text.strip_prefix("The ").and_then(|t| t.split_once(" at ")).map_or("", |x| x.0).to_string();
+                if e.text.contains(" finished") {
+                    let ever = firsts.insert(format!("built:{b}"));
+                    let theirs = fid(a).is_some_and(|f| firsts.insert(format!("built:{f}:{b}")));
+                    big(&mut out, a, format!("built:{b}"), false, theirs, ever);
+                }
+            }
+            ("trade", _) | ("market", _) => {
+                for id in &e.actors {
+                    add(&mut out, id, "trades", 1);
+                }
+            }
+            ("deliver", Some(a)) => add(&mut out, a, "delivered", 1),
+            ("give", Some(a)) if e.actors.len() > 1 => add(&mut out, a, "gifts", 1),
+            ("steal", Some(a)) if e.text.contains(" catches ") => {
+                // The catcher comes first in the text, the thief first in the actors.
+                add(&mut out, a, "caught", 1);
+                big(&mut out, a, "caught".into(), false, false, false);
+            }
+            ("steal", Some(a)) => {
+                add(&mut out, a, "stole", 1);
+                big(&mut out, a, "stole".into(), false, false, false);
+            }
+            ("raid", Some(a)) => {
+                add(&mut out, a, "raids", 1);
+                // A people robbed is the valley's tale each time; the caravan and a raid driven off only the first time.
+                let won = e.data.get("success").and_then(|v| v.as_bool()).unwrap_or(false);
+                let town = won && !e.text.contains("caravan");
+                big(&mut out, a, if won { "raid:won".into() } else { "raid".into() }, town, town, town);
+            }
+            ("raze", Some(a)) => {
+                add(&mut out, a, "razed", 1);
+                big(&mut out, a, String::new(), true, true, true);
+                if let Some(f) = news {
+                    out.peoples.entry(f).or_default().push(mark());
+                }
+            }
+            ("combat", _) => {
+                let Some(fighters) = e.data.get("fighters").and_then(|v| v.as_array()) else { continue };
+                let side = |f: &serde_json::Value| f["side"].as_u64();
+                for f in fighters {
+                    let id = f["id"].as_str().unwrap_or("");
+                    if !world.characters.contains_key(id) {
+                        continue;
+                    }
+                    add(&mut out, id, "fights", 1);
+                    let down: Vec<bool> = fighters.iter().filter(|g| side(g) != side(f) && g["out"] == "Down").map(|g| g["id"].as_str().unwrap_or("").starts_with("creature:")).collect();
+                    let people = down.iter().filter(|beast| !**beast).count() as u32;
+                    add(&mut out, id, "slain", down.len() as u32 - people);
+                    if people > 0 {
+                        add(&mut out, id, "beaten", people);
+                        big(&mut out, id, String::new(), true, false, false);
+                    }
+                }
+            }
+            // A hireling who walks off unpaid is not a life's turn.
+            ("leave", _) if e.text.contains(" goes unpaid") => {}
+            ("death" | "arrival" | "leave" | "defect", Some(a)) => big(&mut out, a, String::new(), true, true, true),
+            // Those who left the valley for good are no longer in the state, but the valley remembers them.
+            ("death" | "arrival" | "leave" | "defect", None) => out.valley.push(mark()),
+            ("feast", Some(a)) => {
+                add(&mut out, a, "feasts", 1);
+                big(&mut out, a, "feast".into(), false, true, false);
+            }
+            ("debt_broken", Some(a)) => {
+                add(&mut out, a, "debts_broken", 1);
+                big(&mut out, a, "debt_broken".into(), false, false, false);
+            }
+            ("discovered", Some(a)) => {
+                add(&mut out, a, "found", 1);
+                big(&mut out, a, String::new(), true, false, e.text.contains("no one knew"));
+            }
+            ("poison", Some(a)) if e.text.contains(" slips ") => {
+                add(&mut out, a, "poisoned", 1);
+                big(&mut out, a, "poison".into(), false, false, false);
+            }
+            ("investigate", Some(a)) if e.text.contains("works it out") => {
+                add(&mut out, a, "solved", 1);
+                big(&mut out, a, "solved".into(), false, false, false);
+            }
+            ("perform", Some(a)) => {
+                add(&mut out, a, "performed", 1);
+                big(&mut out, a, "perform".into(), false, false, false);
+            }
+            ("raised", Some(a)) => {
+                add(&mut out, a, "raised", amounts(&e.text, " raises ").first().map_or(1, |x| x.0));
+                big(&mut out, a, "raised".into(), false, false, false);
+            }
+            ("rite", Some(a)) => {
+                add(&mut out, a, "rites", 1);
+                big(&mut out, a, "rite".into(), false, false, false);
+            }
+            ("stall", Some(a)) if e.text.contains(" keeps ") => big(&mut out, a, "stall".into(), false, false, false),
+            // A people's own vote goes to the valley; the word sent to the other side only to them.
+            ("council", _) if e.text.contains("passes motion") && (e.text.contains("to declare war") || e.text.contains("to make peace")) || e.text.ends_with("declared war on you.") || e.text.ends_with("offer peace.") => {
+                if e.text.contains("passes motion") {
+                    out.valley.push(mark());
+                }
+                if let Some(f) = news {
+                    out.peoples.entry(f).or_default().push(mark());
+                }
+            }
+            ("world_event", _) => out.valley.push(mark()),
+            _ => {}
+        }
+    }
+    let top = |m: &BTreeMap<String, u32>| {
+        let mut v: Vec<(String, u32)> = m.iter().map(|(k, n)| (k.clone(), *n)).collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1));
+        v.truncate(5);
+        v
+    };
+    for (id, l) in out.people.iter_mut() {
+        l.made = top(&l.made_all);
+        l.gathered = top(&l.gathered_all);
+        // Named for the skill they hold highest that has a name (content/titles.json).
+        let c = &world.characters[id];
+        l.title = c.skills.iter().filter(|(s, x)| content.titles.contains_key(*s) && **x >= 9.0).max_by(|a, b| a.1.total_cmp(b.1)).map(|(s, _)| content.titles[s].clone()).unwrap_or_default();
+    }
+    std::fs::create_dir_all(dir.join("reports"))?;
+    std::fs::write(dir.join("reports/lives.json"), serde_json::to_vec(&out)?)?;
+    Ok(())
+}

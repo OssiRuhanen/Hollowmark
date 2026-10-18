@@ -1,6 +1,6 @@
 // Hollowmark mailbox and public mirror.
 //
-// Public: the viewer reads the world (state, events, reports) and friends
+// Public: the viewer reads the world (state, events, reports, lives) and friends
 // submit a group with an invite code; with the same code they whisper to
 // their own characters and propose world events. Admin (Bearer ADMIN_KEY): the world
 // host pushes the world and pulls pending groups. Portraits live here only:
@@ -287,6 +287,10 @@ async function admin(env, req, path, ctx) {
     await putBlob(env, "reports", await req.text());
     return json({ ok: true });
   }
+  if (m === "PUT" && path === "/admin/lives") {
+    await putBlob(env, "lives", await req.text());
+    return json({ ok: true });
+  }
   if (m === "GET" && path === "/admin/events/count") {
     return json({ n: await eventCount(env) });
   }
@@ -383,6 +387,7 @@ export default {
       if (path.startsWith("/admin/")) return await admin(env, req, path, ctx);
       if (req.method === "GET" && path === "/api/state") return raw((await blob(env, "state")) ?? "null", 10);
       if (req.method === "GET" && path === "/api/reports") return raw((await blob(env, "reports")) ?? "[]", 60);
+      if (req.method === "GET" && path === "/api/lives") return raw((await blob(env, "lives")) ?? "null", 60);
       // /api/log: content blockers drop paths like /api/events as analytics.
       if (req.method === "GET" && (path === "/api/log" || path === "/api/events")) {
         return raw(await events(env, Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0)), 5);

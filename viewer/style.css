@@ -172,3 +172,9 @@ table.wiki td { padding: 5px 8px; border-top: 1px solid #2e271e; vertical-align:
 #wiki-q { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font: inherit; width: min(420px, 100%); }
 @media (max-width: 700px) { table.wiki { display: block; overflow-x: auto; } }
 .territory { pointer-events: none; mix-blend-mode: multiply; }
+.epithet { font-style: italic; color: var(--muted); font-size: 13px; }
+h2 .epithet { font-size: 0.7em; }
+.life { margin: 10px 0 4px; }
+.life h3 { margin: 0 0 6px; }
+.life .changes, .realm .changes, #valley-history .changes { max-height: 300px; overflow-y: auto; scrollbar-color: var(--line) transparent; }
+#valley-history:empty { display: none; }

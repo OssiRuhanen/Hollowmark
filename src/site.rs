@@ -81,14 +81,18 @@ impl Site {
         self.pushed = Some((from, offset + whole as u64));
         self.req("PUT", "/admin/state").set("Content-Type", "application/json").send_bytes(&public_state(dir, content)?)?;
         if force {
-            self.req("PUT", "/admin/reports").set("Content-Type", "application/json").send_bytes(&serde_json::to_vec(&crate::server::reports(dir))?)?;
+            self.push_reports(dir)?;
         }
         Ok(())
     }
 
-    /// Send only the reports (the chronicler runs beside play, which owns the rest).
+    /// Send only the reports and lives (the chronicler runs beside play, which owns the rest).
     pub fn push_reports(&self, dir: &Path) -> anyhow::Result<()> {
         self.req("PUT", "/admin/reports").set("Content-Type", "application/json").send_bytes(&serde_json::to_vec(&crate::server::reports(dir))?)?;
+        // A mirror not yet redeployed with /admin/lives must not stop play.
+        if let Err(e) = self.req("PUT", "/admin/lives").set("Content-Type", "application/json").send_bytes(&crate::server::lives(dir)) {
+            eprintln!("lives not pushed: {e}");
+        }
         Ok(())
     }
 

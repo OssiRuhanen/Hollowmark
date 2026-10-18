@@ -96,7 +96,8 @@ const RULES = [
     <p>One may change sides: at another people's home, if one of them there trusts one enough (trust 3), one forswears one's own people and joins them. The old people hear of it and trust the turncoat much less; a leader who leaves leaves the rule behind, and one's minions stay with the house that raised them.</p>
     <p>When a person dies, kin arrives a day later to take up what they left (not for players' characters, whose players may bring someone new).</p>`],
   ["Players and Logos", `
-    <p>With an invite code a player brings a group of up to 3 characters (and adds new ones while fewer than 3 live), whispers to them (heard for a day, once an hour per character) and proposes anything to Logos (ten a day per group, up to 1000 characters each). Logos, the world's maker, reads each session and changes one thing: a fix, a new item, craft, building, verb or rule, or a player's proposal.</p>`],
+    <p>With an invite code a player brings a group of up to 3 characters (and adds new ones while fewer than 3 live), whispers to them (heard for a day, once an hour per character) and proposes anything to Logos (ten a day per group, up to 1000 characters each). Logos, the world's maker, reads each session and changes one thing: a fix, a new item, craft, building, verb or rule, or a player's proposal.</p>
+    <p>After each session the whole history is counted for the viewer (never shown to the characters): a person's page opens with their life, the days lived, all they made, gathered, built, traded, fought, stole and raised, and milestones such as their first building of each kind, first theft, people struck down, feasts and death. Each is named by their highest skill (the Baker, the Thief). Settlements keep their people's history and Stories the valley's: arrivals and deaths, the first of each building, raids that robbed a people, burnings, war and peace, and world events.</p>`],
 ];
 
 function drawWiki() {
