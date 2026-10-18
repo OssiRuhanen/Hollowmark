@@ -1811,8 +1811,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             };
             let k = world.clues[i].clone();
             let thief = world.characters[&k.thief].clone();
-            let odds = (0.35 + 0.06 * skill_level(&c, "investigation") as f64 - 0.04 * skill_level(&thief, "stealth") as f64).clamp(0.1, 0.9);
+            // A tool for investigation (a dark lantern) multiplies the odds and may burn out.
+            let odds = ((0.35 + 0.06 * skill_level(&c, "investigation") as f64 - 0.04 * skill_level(&thief, "stealth") as f64) * tool_mult(&c, content, "investigation") as f64).clamp(0.1, 0.9);
             practice(tick, world.characters.get_mut(cid).unwrap(), "investigation", 2.0);
+            wear(world, content, cid, Some("investigation"), log);
             let what = format!("the {} taken from {} at {}", bag_text_coins(content, &k.items), k.victim, clock(k.tick));
             let mut rng = rand::thread_rng();
             let text = if rng.gen_bool(odds) {
@@ -3778,7 +3780,8 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     let open = world.clues.iter().filter(|k| k.place == c.place && k.thief != c.id && !k.solved_by.contains(&c.id) && world.tick < k.tick + CLUE_DAYS * 24).count();
     if open > 0 {
         out.push(Choice {
-            label: format!("investigate the {open} unseen theft{} done here this week (2h; your investigation {}; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep)", if open > 1 { "s" } else { "" }, skill_level(c, "investigation")),
+            label: format!("investigate the {open} unseen theft{} done here this week (2h; your investigation {}{}; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep)", if open > 1 { "s" } else { "" }, skill_level(c, "investigation"),
+                tool(c, content, "investigation").map_or(", a smith's dark lantern would help".to_string(), |t| format!(", your {} x{}", content.item_name(t.0), t.1))),
             template: json!({"verb":"investigate"}),
             args: "",
         });
