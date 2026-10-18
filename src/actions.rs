@@ -2859,6 +2859,17 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     let tick = world.tick;
     let me = world.characters[cid].name.clone();
     let here = world.characters[cid].place.clone();
+    // A thief cannot see into a pack or a store, so they take what is there, up to what they reach
+    // for: "Brann does not carry 7 wheat", "Björn does not carry 19 coins" failed 20 thefts (session 189).
+    let held = |k: &str| match world.factions.get(from).filter(|f| f.home == here) {
+        Some(f) => if k == COINS { f.treasury } else { f.stockpile.get(k).copied().unwrap_or(0) },
+        None => world.characters.get(from).filter(|_| is_present(world, cid, from)).map_or(u32::MAX, |v| if k == COINS { v.coins } else { v.inventory.get(k).copied().unwrap_or(0) }),
+    };
+    let reach = items;
+    let items: &Bag = &reach.iter().map(|(k, v)| (k.clone(), (*v).min(held(k)))).filter(|(_, v)| *v > 0).collect();
+    if items.is_empty() && reach.values().any(|v| *v > 0) {
+        return Err(format!("you reach for {} but find none of it to take", bag_text_coins(content, reach)));
+    }
     let coins = items.get(COINS).copied().unwrap_or(0);
     let goods: Bag = items.iter().filter(|(k, v)| *k != COINS && **v > 0).map(|(k, v)| (k.clone(), *v)).collect();
     let count: u32 = goods.values().sum();
@@ -2875,9 +2886,6 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     let (victim_name, victim_awake) = match &victim_faction {
         Some(fid) => {
             let f = &world.factions[fid];
-            if f.treasury < coins || !bag_has(&f.stockpile, &goods) {
-                return Err(format!("that stockpile does not hold {}", bag_text_coins(content, items)));
-            }
             let the = if f.name.starts_with("The ") { "" } else { "the " };
             if picks.is_none() && lock(&f.stockpile, content).is_some() {
                 return Err(format!("{the}{} stockpile is padlocked; only lockpicks open it", f.name));
@@ -2893,9 +2901,6 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
                 return Err(format!("'{from}' is neither someone here nor a stockpile here"));
             }
             let v = &world.characters[from];
-            if !char_has(v, items) {
-                return Err(format!("{} does not carry {}", v.name, bag_text_coins(content, items)));
-            }
             if let (Some(k), None) = (&coffer, &picks) {
                 return Err(format!("{}'s coins are locked in a {}; only lockpicks open it, or take goods instead", v.name, content.item_name(k)));
             }
@@ -4657,6 +4662,24 @@ mod tests {
         assert!(begin(&mut w, &c, "edda", steal(40), "", &mut log).is_err());
         begin(&mut w, &c, "edda", steal(5), "", &mut log).unwrap();
         assert_eq!(w.characters[&vid].inventory.get("coffer").copied().unwrap_or(0), 0);
+    }
+
+    // Bug: "Brann Holt does not carry 7 wheat" failed thefts 20 times (session 189); a thief takes what is there.
+    #[test]
+    fn a_thief_takes_what_is_there() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let vid = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        for o in w.characters.values_mut() {
+            o.asleep = true;
+        }
+        let place = w.characters[&vid].place.clone();
+        w.characters.get_mut(&vid).unwrap().inventory = Bag::from([("wheat".to_string(), 3)]);
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.place, edda.asleep, edda.inventory) = (place, false, Bag::new());
+        begin(&mut w, &c, "edda", Action::Steal { from: vid.clone(), items: Bag::from([("wheat".to_string(), 7)]) }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory.get("wheat"), Some(&3));
+        assert!(begin(&mut w, &c, "edda", Action::Steal { from: vid, items: Bag::from([("wheat".to_string(), 7)]) }, "", &mut log).is_err());
     }
 
     // Rule: only a cloak hides a thief; iron tools do not.
