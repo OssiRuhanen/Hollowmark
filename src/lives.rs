@@ -41,6 +41,15 @@ struct Lives {
     people: BTreeMap<String, Life>,
     peoples: BTreeMap<String, Vec<Mark>>,
     valley: Vec<Mark>,
+    /// Every player's proposal and the session after which Logos read it (none yet: waiting).
+    proposals: Vec<Proposal>,
+}
+
+#[derive(Serialize)]
+struct Proposal {
+    tick: u64,
+    text: String,
+    session: Option<u64>,
 }
 
 /// "makes 1 beeswax, 2 honey." -> [(1, "beeswax"), (2, "honey")]
@@ -206,6 +215,14 @@ pub fn write(dir: &Path, content: &Content) -> anyhow::Result<()> {
                 }
             }
             ("world_event", _) => out.valley.push(mark()),
+            ("proposal", _) if e.place.is_none() => out.proposals.push(Proposal { tick: e.tick, text: e.text.clone(), session: None }),
+            // "Logos wakes to look at session 238."
+            ("logos_wake", _) => {
+                let n = e.text.trim_end_matches('.').rsplit(' ').next().and_then(|n| n.parse().ok());
+                for p in out.proposals.iter_mut().rev().take_while(|p| p.session.is_none()) {
+                    p.session = n;
+                }
+            }
             _ => {}
         }
     }

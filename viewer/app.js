@@ -19,6 +19,8 @@ let state = null;
 let events = [];
 // Every life counted from the whole archive after each session (reports/lives.json), fetched every few minutes.
 let lives = null, livesAt = 0;
+// What Logos said of proposals, by session: the lines under "**Proposals:**" in logos-N.md.
+let logosSaid = {}, logosChange = {};
 let eventTotal = 0;
 // The log is long: a visit loads the latest events and older ones only when asked.
 const RECENT = 3000, OLDER = 3000;
@@ -712,6 +714,9 @@ async function loadReports() {
     // A short line per change: what went live (the commit, without its "since" story and
     // parentheses), or the first sentence of what it did.
     const logos = r.filter((x) => x.name.startsWith("logos-"));
+    const proposalsOf = (x) => x.text.match(/^\*\*Proposals:\*\*([\s\S]*?)(?=^\*\*|$(?![\s\S]))/m)?.[1].trim() || "";
+    logosSaid = Object.fromEntries(logos.map((x) => [reportNum(x), proposalsOf(x)]).filter(([, t]) => t && !/^none/i.test(t))
+      .map(([n, t]) => [n, t.split(/\n(?=- )/).map((b) => b.replace(/^- /, "").trim())]));
     const wake = { Fix: "🔧", Craft: "⚒️", World: "🌍" };
     $("#logos-changes").innerHTML = logos.map((x) => {
       const did = x.text.match(/^\*\*Did:\*\*\s*(.*)$/m)?.[1] || "";
@@ -723,21 +728,41 @@ async function loadReports() {
       if (what.length > 90) what = what.slice(0, what.lastIndexOf(" ", 87)).replace(/[,;:]$/, "") + "…";
       // A change taken from a player's proposal says whose, by the first word of the group named
       // nearest before "taken".
-      const prop = x.text.match(/^\*\*Proposals:\*\*([\s\S]*?)(?=^\*\*|$(?![\s\S]))/m)?.[1] || "";
+      const prop = proposalsOf(x);
       const before = prop.match(/^[\s\S]*?(?=\btaken\b)/i)?.[0];
       const by = before != null && (Object.values(state?.factions || {}).map((f) => f.name.replace(/^The\s+/, "").split(" ")[0])
         .sort((a, b) => before.lastIndexOf(b) - before.lastIndexOf(a)).find((w) => before.includes(w)) || "A player");
+      logosChange[reportNum(x)] = what;
       const icon = by ? "📨" : wake[did.match(/^(\w+) wake/)?.[1]] || "⚙️";
       return what ? `<li title="${esc(full)}"><span class="muted">${reportNum(x)}</span> ${icon} ${by ? `<b>${esc(by)}:</b> ` : ""}${esc(what)}</li>` : "";
     }).filter(Boolean).slice(0, 15).join("") || "<li class='muted'>No changes yet.</li>";
+    drawIdeas();
     $("#logos").innerHTML = show(logos.map((x) => ({ name: "", text: x.text }))) ||
       "<div class='muted'>Logos has not looked at the valley yet. It wakes when a session ends.</div>";
   } catch { $("#reports").textContent = $("#logos").textContent = "Could not load reports."; }
 }
 
 function drawIdeas() {
-  const props = events.filter((e) => e.kind === "proposal" && !e.place).slice(-30).reverse();
-  $("#proposals").innerHTML = props.map((e) => `<li><span class="muted">${clock(e.tick)}</span> ${esc(e.text)}</li>`).join("") || "<li class='muted'>No proposals yet. Players propose under Players.</li>";
+  // Every proposal (lives.json, with the session after which Logos read it) and the newest from
+  // the log. Each line Logos wrote of proposals, in that session or the next three, goes to the
+  // one it shares the most words with; one matched by none gets all of its session's lines.
+  const seen = lives?.tick ?? -1;
+  const props = [...(lives?.proposals || []), ...events.filter((e) => e.kind === "proposal" && !e.place && e.tick > seen)].map((p) => ({ ...p, notes: [] }));
+  const words = (t) => new Set(t.toLowerCase().match(/[a-z]{5,}/g) || []);
+  for (const [n, lines] of Object.entries(logosSaid)) for (const line of lines) {
+    const w = words(line);
+    const best = props.filter((p) => p.session != null && p.session <= n && n <= p.session + 3)
+      .map((p) => ({ p, k: [...words(p.text.split(" propose: ")[1] || p.text)].filter((x) => w.has(x)).length }))
+      .sort((a, b) => b.k - a.k || b.p.session - a.p.session)[0];
+    if (best?.k) best.p.notes.push([n, line]);
+  }
+  for (const p of props) if (!p.notes.length) p.notes = (logosSaid[p.session] || []).map((line) => [p.session, line]);
+  $("#proposals").innerHTML = props.reverse().map((p) => {
+    const [who, what] = p.text.includes(" propose: ") ? p.text.split(" propose: ") : ["", p.text];
+    const short = what.length > 240 ? what.slice(0, what.lastIndexOf(" ", 237)) + "…" : what;
+    const notes = p.session == null ? "waiting for Logos" : p.notes.length ? p.notes.map(([n, line]) => `${n}: ${esc(logosChange[n] ? line.replace(/\s*\(above\)|\s+as above/, ` (${logosChange[n]})`) : line)}`).join("<br>") : `read after session ${p.session}; Logos left no word on it`;
+    return `<li title="${esc(what)}"><span class="muted">${clock(p.tick)}</span> ${who ? `<b>${esc(who)}:</b> ` : ""}${esc(short)}<div class="muted">↳ ${notes}</div></li>`;
+  }).join("") || "<li class='muted'>No proposals yet. Players propose under Players.</li>";
   const ideas = events.filter((e) => e.kind === "invent").slice(-40).reverse();
   $("#ideas").innerHTML = ideas.map((e) => `<li><span class="muted">${clock(e.tick)}</span> ${esc(e.text)}</li>`).join("") || "<li class='muted'>No ideas yet.</li>";
 }
