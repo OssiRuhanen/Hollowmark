@@ -751,6 +751,20 @@ pub fn secret_line(c: &Character) -> String {
     if c.secret.is_empty() { String::new() } else { format!("Your secret (nobody knows it; you want it more than your public goals): {} Act on it with real deeds (stealing, lying, sabotage, dealing in the dark) when the chance comes, and keep it hidden.\n", c.secret) }
 }
 
+/// Who the character's goals, plan and memories name but who is gone for good.
+/// Petra walked between Ashford and the Crossroads 8 times, and Corvin held back
+/// his stone, waiting on Jory, who had left the valley some 195 days before (w1, session 222).
+fn gone_line(world: &World, c: &Character) -> String {
+    let m = &c.mind;
+    let texts = m.goals.iter().map(|g| &g.text).chain(m.memories.iter().map(|x| &x.text)).chain(&m.lessons).chain(&m.knowledge).chain([&m.plan]);
+    let words: BTreeSet<&str> = texts.flat_map(|t| t.split(|ch: char| !ch.is_alphanumeric())).collect();
+    // A departed person is gone from the state; their id is their first name.
+    let left = world.departed.iter().map(|id| id[..1].to_uppercase() + &id[1..]).filter(|n| words.contains(n.as_str())).map(|n| format!("{n} has left the valley for good"));
+    let dead = world.characters.values().filter(|o| !o.alive && o.name.split(' ').next().is_some_and(|n| words.contains(n))).map(|o| format!("{} is dead", o.name));
+    let gone: Vec<String> = left.chain(dead).collect();
+    if gone.is_empty() { String::new() } else { format!("Gone, whatever you remember: {}. Nobody can answer, pay or meet for them.\n", gone.join("; ")) }
+}
+
 /// What the character keeps doing today, said plainly: a model that does not
 /// notice it is repeating itself loops (asking a stockpile for wood it lacks,
 /// walking back and forth). The label up to its parenthesis plus the args
@@ -807,6 +821,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
             let _ = writeln!(s, "- ({}) {}", clock(m.tick), m.text);
         }
     }
+    s.push_str(&gone_line(world, c));
     // A master's name tells whom to ask for their work, so skills can be traded.
     let best: Vec<String> = masters(world, content, c).into_iter().map(|(k, (o, l))| format!("{k} {} {l}", if o.id == c.id { "you" } else { &o.id })).collect();
     if !best.is_empty() {
@@ -993,6 +1008,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     for l in &c.mind.lessons {
         let _ = writeln!(s, "Lesson: {l}");
     }
+    s.push_str(&gone_line(world, c));
     let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c));
     let reach = world.distances(&c.place);
     let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && reach.contains_key(&o.place)).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();
