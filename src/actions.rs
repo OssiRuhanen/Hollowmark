@@ -2192,8 +2192,24 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
     if ids.is_empty() && !kind.is_empty() && !world.creatures.iter().any(|m| commands(world, &c, m) && m.kind == kind) {
         return Err(format!("you command no {kind}"));
     }
+    // Severine sent "3 to hold Old Barrow" five times with her one skeleton already there, the
+    // other 13 being Mordekai's; the bare "already has that order" never said whose they were (session 207).
     if ids.is_empty() {
-        return Err(format!("every minion you command already has that order: {}", order_text(world, content, &new)));
+        let mut others: Vec<(String, usize)> = Vec::new();
+        for m in world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction) && !commands(world, &c, m)) {
+            let o = m.owner.as_deref().and_then(|o| world.characters.get(o)).map_or("nobody".into(), |x| format!("{} [{}]", x.name, x.id));
+            match others.iter_mut().find(|(n, _)| *n == o) {
+                Some(e) => e.1 += 1,
+                None => others.push((o, 1)),
+            }
+        }
+        let theirs = if others.is_empty() {
+            String::new()
+        } else {
+            let list: Vec<String> = others.iter().map(|(o, n)| format!("{n} answer to {o}")).collect();
+            format!("; of your people's other minions {}: ask them, or raise or hire more of your own", list.join(", "))
+        };
+        return Err(format!("every minion you command already has that order: {}{theirs}", order_text(world, content, &new)));
     }
     ids.sort();
     let take = if count == 0 { ids.len() } else { count as usize };
@@ -3960,6 +3976,21 @@ mod tests {
         for x in w.creatures.iter().filter(|x| x.faction.as_deref() == Some("vel")) {
             assert_eq!(matches!(x.order, Order::Hold { .. }), x.kind == "bone_knight");
         }
+    }
+
+    // Bug: Severine repeated "3 to hold Old Barrow" with her one skeleton there, never told the
+    // rest were Mordekai's (session 207).
+    #[test]
+    fn a_repeated_order_names_who_commands_the_rest() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("edda").unwrap().faction = "vel".into();
+        let id = w.new_id();
+        w.creatures.push(Creature { order: Order::Hold { place: "barrow".into() }, owner: Some("edda".into()), ..Creature::new(id, "skeleton", Some("vel"), "barrow") });
+        let id = w.new_id();
+        w.creatures.push(Creature { owner: Some("mordekai".into()), ..Creature::new(id, "skeleton", Some("vel"), "necropolis") });
+        let e = command(&mut w, &c, "edda", "guard".into(), "barrow".into(), String::new(), 3, String::new(), &mut log).unwrap_err();
+        assert!(e.contains("1 answer to Lord Mordekai Vel [mordekai]"), "{e}");
     }
 
     // Rule: a rite of dread makes one's minions here stronger for a while, and a curse
