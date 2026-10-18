@@ -293,8 +293,9 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
     let mut battered = if battered.is_empty() { String::new() } else { format!("They batter the {} down a level. ", battered.join(" and the ")) };
     // A wyrm takes a quarter of the store worth most, or of the fattest purse there if that is worth more,
     // at most 100, whatever the walls; its killer gets it back. Mira sat on 3349 coins in Ashford (w1, session 95).
+    // Only treasure, worth 5 a piece or more: it carried off 100 of Vel's water (lab, session 182).
     for x in pack.iter().filter(|x| content.wild[&x.kind].hoards) {
-        let worth = |k: &str, n: u32| n * if k == COINS { 1 } else { content.items.get(k).map_or(0, |d| d.value) };
+        let worth = |k: &str, n: u32| n * if k == COINS { 1 } else { content.items.get(k).map_or(0, |d| if d.value >= 5 { d.value } else { 0 }) };
         let f = &world.factions[fid];
         let (k, n) = f.stockpile.iter().map(|(k, v)| (k.clone(), *v)).chain([(COINS.to_string(), f.treasury)]).max_by_key(|(k, v)| worth(k, *v)).unwrap();
         let rich = world.characters.values().filter(|c| c.alive && c.place == place && !actions::travelling(c)).max_by_key(|c| c.coins).filter(|c| c.coins > worth(&k, n)).map(|c| c.id.clone());
