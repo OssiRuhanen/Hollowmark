@@ -834,8 +834,28 @@ pub fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, fid: 
 
 /// Why a recipe cannot be made here by this character, if it cannot. The
 /// options and `begin` both ask this, so an offered craft does not fail.
+/// Why one's callings set this deed aside today, or None. A skill or verb that no calling names
+/// is everyone's; one that some calling names is open only to those who chose such a calling.
+/// Everyone did everything (7-10 kinds of deed each, 6-15 skills over level 10 in w1), and a thief
+/// traced his own brother's thefts for want of anything better on the list.
+pub fn set_aside(content: &Content, c: &Character, verb: &str, skill: Option<&str>) -> Option<String> {
+    if c.callings.is_empty() {
+        return None;
+    }
+    let names = |d: &crate::content::CallingDef, w: &str| d.skills.iter().chain(&d.verbs).any(|x| x == w);
+    let what = [skill.unwrap_or(""), verb].into_iter().find(|w| !w.is_empty() && content.callings.values().any(|d| names(d, w)))?;
+    if c.callings.iter().filter_map(|k| content.callings.get(k)).any(|d| names(d, what)) {
+        return None;
+    }
+    let by: Vec<&str> = content.callings.iter().filter(|(_, d)| names(d, what)).map(|(k, _)| k.as_str()).collect();
+    Some(format!("{what} is {} work and your callings are {}; you may choose others tonight", by.join(" or "), c.callings.join(" and ")))
+}
+
 pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str) -> Option<String> {
     let Some(r) = content.recipes.get(rid) else { return Some(format!("no recipe '{rid}'")) };
+    if let Some(why) = set_aside(content, c, "craft", Some(&r.skill)) {
+        return Some(why);
+    }
     if let Some(st) = r.station.as_ref().filter(|st| world.station_level(&c.place, st, content) == 0) {
         return Some(format!("{rid} needs a {st}, and there is none here"));
     }
@@ -1041,6 +1061,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     if stalled >= 3 {
         out.retain(|ch| ch.template["verb"] != "stall");
     }
+    out.retain(|ch| set_aside(content, c, ch.template["verb"].as_str().unwrap_or(""), None).is_none());
     out
 }
 
@@ -1275,6 +1296,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
     let action = normalize(world, content, action);
     let tick = world.tick;
     let c = world.characters[cid].clone();
+    if let Some(aside) = serde_json::to_value(&action).ok().and_then(|v| set_aside(content, &c, v["verb"].as_str()?, None)) {
+        return Err(aside);
+    }
     let here = c.place.clone();
     let me = c.name.clone();
     match action.clone() {
@@ -1300,6 +1324,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 .or_else(|| place.resources.iter().enumerate().filter(|(_, r)| r.def.item == item && r.def.stock >= 1.0).max_by(|a, b| a.1.def.stock.total_cmp(&b.1.def.stock)).map(|(i, _)| i))
                 .ok_or(format!("there is no {item} to gather here"))?;
             let r = &mut place.resources[i];
+            if let Some(why) = set_aside(content, &c, "gather", Some(&r.def.skill)) {
+                return Err(why);
+            }
             let at = r.building;
             let room = pack_room_for(content, &c, &item);
             if room == 0 {
@@ -3356,7 +3383,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
     let mut fullest: Vec<&Resource> = place.resources.iter().filter(|r| r.def.stock >= 1.0).collect();
     fullest.sort_by(|a, b| b.def.stock.total_cmp(&a.def.stock));
     for r in fullest {
-        if listed.contains(&&r.def.item) {
+        if listed.contains(&&r.def.item) || set_aside(content, c, "gather", Some(&r.def.skill)).is_some() {
             continue;
         }
         listed.push(&r.def.item);
@@ -4338,6 +4365,24 @@ mod tests {
         assert!(begin(&mut w, &c, "edda", Action::Steal { from: "brann".into(), items: Bag::from([(COINS.to_string(), 1)]) }, "", &mut log).is_err());
         w.tick += 1;
         assert!(offered(&w));
+    }
+
+    // Rule: what no chosen calling names is neither offered nor allowed, and what no calling names
+    // (foraging water, trade, talk) stays open to all; everyone did everything before callings.
+    #[test]
+    fn callings_set_other_work_aside() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let e = w.characters.get_mut("edda").unwrap();
+        e.callings = vec!["hearth".into()];
+        e.coins = 50;
+        let steal = choices(&w, &c, "edda").iter().any(|ch| ch.template["verb"] == "steal");
+        assert!(!steal);
+        let err = begin(&mut w, &c, "edda", Action::Steal { from: "brann".into(), items: Bag::from([(COINS.to_string(), 1)]) }, "", &mut log).unwrap_err();
+        assert!(err.contains("shadow"), "{err}");
+        assert!(craft_blocker(&w, &c, &w.characters["edda"], "brew_salve").is_some_and(|e| e.contains("herbalism")));
+        assert!(set_aside(&c, &w.characters["edda"], "gather", Some("foraging")).is_none());
+        assert!(set_aside(&c, &w.characters["edda"], "offer", None).is_none());
     }
 
     // Rule: a theft nobody saw leaves a clue at the place, and investigating there can name the thief.

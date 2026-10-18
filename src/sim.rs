@@ -1210,6 +1210,13 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     if let Some(p) = v.get("plan").and_then(|p| p.as_str()) {
         c.mind.plan = p.chars().take(800).collect();
     }
+    if let Some(mut k) = str_list(v, "callings", 2) {
+        k.retain(|k| content.callings.contains_key(k));
+        k.dedup();
+        if !k.is_empty() {
+            c.callings = k;
+        }
+    }
     if let (Some(w), Some(a)) = (c.whisper.as_mut().filter(|w| w.answer.is_empty()), v.get("whisper").and_then(|a| a.as_str()).map(str::trim).filter(|a| !a.is_empty())) {
         w.answer = a.chars().take(300).collect();
     }

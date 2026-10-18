@@ -382,6 +382,9 @@ pub struct Character {
     /// The dead character whose heir this one is; the dead get one heir.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub kin_of: String,
+    /// The two callings chosen last night; until the first choice, everything is open.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub callings: Vec<String>,
 }
 
 impl Character {
@@ -425,6 +428,7 @@ impl Character {
             died: 0,
             died_of: String::new(),
             kin_of: String::new(),
+            callings: vec![],
         }
     }
 }

@@ -1,0 +1,13 @@
+{
+  "hearth": { "text": "food and drink: fields, mill, oven, kitchen, brewhouse, bees, nets and sties", "skills": ["farming", "milling", "baking", "cooking", "brewing", "beekeeping", "fishing", "husbandry"], "verbs": [] },
+  "smith": { "text": "ore, iron and fired clay: mine, forge and kiln; tools, blades, mail, locks", "skills": ["mining", "smithing", "digging", "pottery"], "verbs": [] },
+  "woodwright": { "text": "timber and what is made of it: planks, carts, bows, shields, casks, instruments", "skills": ["woodcutting", "carpentry", "carving"], "verbs": [] },
+  "builder": { "text": "raising and upgrading buildings and working on constructions; quarrying, felling, dressing stone and mortar", "skills": ["building", "mining", "woodcutting", "digging", "pottery"], "verbs": ["build", "upgrade", "work"] },
+  "clothier": { "text": "flax, linen, rope and cloaks; hides, leather, armour, boots and saddles; snares for the hides", "skills": ["farming", "weaving", "leatherwork", "hunting"], "verbs": [] },
+  "healer": { "text": "herbs and bees: salves, tonics, bandages, fever wards and every brew of the herb-table", "skills": ["herbalism", "beekeeping"], "verbs": [] },
+  "shadow": { "text": "theft, poison and forgery: herbs and the poisons brewed from them, slipping a dose, coating a blade, the knife in the back, lifting purses and stores", "skills": ["stealing", "stealth", "poisoning", "herbalism", "forgery"], "verbs": ["steal", "rob", "backstab", "poison", "coat"] },
+  "seeker": { "text": "finding out: tracing unseen thieves, exploring the wild country for hidden ways, veins and relics", "skills": ["investigation", "exploring"], "verbs": ["investigate", "explore"] },
+  "minstrel": { "text": "music, tales and tricks for those who gather to hear, and the flutes and lutes to play them", "skills": ["performing", "carving"], "verbs": ["perform"] },
+  "warrior": { "text": "the hunt and the fight: beasts and foes, raids, burning enemy buildings, hiring and swearing fighters", "skills": ["combat", "hunting"], "verbs": ["attack", "raid", "raze"] },
+  "necromancer": { "text": "the dead: bones dug from graves, raising and binding the dead, rites over them", "skills": ["necromancy", "digging"], "verbs": [] }
+}
