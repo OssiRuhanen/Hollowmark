@@ -152,7 +152,12 @@
                    "description": "Steps cut into the cliffs long ago, leading down to a hidden cove where night-boats from beyond the valley still put in with untaxed spirit for whoever knows the lamp signal; a spring runs down the steps and fish crowd the cove.",
                    "resources": [ { "item": "spirit", "stock": 12, "max": 20, "regen_per_day": 3, "hours_per_unit": 1, "skill": "stealth", "source": "untaxed spirit landed by the night-boats" },
                                   { "item": "fish", "stock": 20, "max": 25, "regen_per_day": 6, "hours_per_unit": 0.75, "skill": "fishing", "source": "the hidden cove" },
-                                  { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "a spring down the cliff steps" } ] }
+                                  { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "a spring down the cliff steps" } ] },
+    "beeoaks":   { "name": "The Bee-Oaks", "x": -6.5, "y": 0.5, "kind": "grove", "plots": 1,
+                   "description": "A stand of hollow oaks west of Ashford, between the Greenwood and the Downs, where a great wild swarm has settled and the trunks run with comb; the honey-bears of the hills have come down for it. No house holds it yet.",
+                   "resources": [ { "item": "honeycomb", "stock": 40, "max": 40, "regen_per_day": 8, "hours_per_unit": 1, "skill": "beekeeping", "source": "wild comb in the hollow oaks" },
+                                  { "item": "berries", "stock": 15, "max": 20, "regen_per_day": 5, "hours_per_unit": 0.5, "skill": "foraging", "source": "brambles under the oaks" },
+                                  { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "a brook through the roots" } ] }
   },
   "routes": [
     ["ashford", "fields"], ["ashford", "greenwood"], ["ashford", "crossroads"], ["ashford", "mirelake"],
@@ -170,7 +175,8 @@
     ["ashford", "howe"], ["fields", "howe"], ["crossroads", "howe"],
     ["ashford", "sunkmeadow"], ["mirelake", "sunkmeadow"], ["barge", "sunkmeadow"],
     ["quarry", "rustwater"], ["rustwater", "greymoor"], ["greymoor", "cairnridge"], ["cairnridge", "smugglers"], ["smugglers", "gullcliff"],
-    ["quarry", "crowfield"], ["blackthorn", "crowfield"], ["necropolis", "crowfield"]
+    ["quarry", "crowfield"], ["blackthorn", "crowfield"], ["necropolis", "crowfield"],
+    ["ashford", "beeoaks"], ["greenwood", "beeoaks"], ["downs", "beeoaks"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",
