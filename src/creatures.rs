@@ -538,7 +538,10 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 } else if rng.gen_bool(if def.roams { ROAM } else { WANDER }) {
                     wander(world, content, id, &mut rng);
                 } else if def.aggressive && rng.gen_bool(AMBUSH) {
-                    let near: Vec<String> = world.characters.values().filter(|c| c.alive && c.place == place && !actions::travelling(c) && !kin(c)).map(|c| c.id.clone()).collect();
+                    // A beast leaves the senseless lie: a troll felled Mordekai six times in a day at the
+                    // Deep Stair, each fall keeping him down for the next, so he never woke to flee (w1, session 261).
+                    let down = |c: &Character| c.activity.as_ref().is_some_and(|a| a.label == combat::SENSELESS_LABEL);
+                    let near: Vec<String> = world.characters.values().filter(|c| c.alive && c.place == place && !actions::travelling(c) && !kin(c) && !down(c)).map(|c| c.id.clone()).collect();
                     if let Some(v) = near.choose(&mut rng) {
                         fight_wild(world, content, id, v, true, log);
                     }
