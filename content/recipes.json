@@ -225,5 +225,10 @@
   "bind_torches": {"inputs": {"pitch": 1, "linen": 1, "wood": 1}, "outputs": {"pitch_torch": 3}, "hours": 1, "skill": "woodcutting", "min_skill": 10},
   "rive_shingles": {"inputs": {"wood": 5, "pitch": 1}, "outputs": {"shingles": 2}, "hours": 2, "skill": "woodcutting", "min_skill": 15},
   "haft_broadaxe": {"inputs": {"iron_ingot": 2, "plank": 1, "pitch": 1}, "outputs": {"broadaxe": 1}, "hours": 3, "skill": "woodcutting", "station": "forge", "min_skill": 20},
-  "season_oak": {"inputs": {"wood": 30, "pitch": 2}, "outputs": {"oak_bole": 1}, "hours": 6, "skill": "woodcutting", "min_skill": 25}
+  "season_oak": {"inputs": {"wood": 30, "pitch": 2}, "outputs": {"oak_bole": 1}, "hours": 6, "skill": "woodcutting", "min_skill": 25},
+  "file_slip_picks": {"inputs": {"bones": 3, "linen": 1}, "outputs": {"slip_picks": 2}, "hours": 1, "skill": "stealing"},
+  "drug_spirit": {"inputs": {"spirit": 2, "draught": 1}, "outputs": {"drugged_spirit": 2}, "hours": 1, "skill": "stealing", "min_skill": 5},
+  "cast_wax_keys": {"inputs": {"candle": 4, "iron_ingot": 1, "charcoal": 1}, "outputs": {"wax_keys": 1}, "hours": 2, "skill": "stealing", "min_skill": 10},
+  "felt_soles": {"inputs": {"hide": 2, "linen": 1}, "outputs": {"felt_soles": 1}, "hours": 2, "skill": "stealing", "min_skill": 15},
+  "melt_the_take": {"inputs": {"grave_gold": 5, "charcoal": 1}, "outputs": {"fence_bar": 1}, "hours": 3, "skill": "stealing", "min_skill": 20}
 }

@@ -15,7 +15,7 @@
   "weaver": { "text": "linen, rope, nets, cloaks and quilted armour; a shuttle that speeds the loom, smudged veils that keep off a fever, knotted rope ladders that carry raiders over walls, and the master's hunting arras, rich enough for the caravan", "skills": ["weaving"] },
   "tanner": { "text": "leather, armour, boots, saddles and glue; currier's knives, laced saddlebags, riveted coats and the master's waxed cuir cuirass", "skills": ["leatherwork"] },
   "herbalist": { "text": "herbs into salves, tonics, bandages, draughts and poisons; feverfew possets that keep off a fever, nightshade drops, and the master's physic satchel", "skills": ["herbalism"] },
-  "thief": { "text": "lifting purses and stores unseen, slipping doses, the knife in the back", "skills": ["stealing", "stealth", "poisoning"], "factions": ["brotherhood_of_thieves"] },
+  "thief": { "text": "lifting purses and stores unseen, slipping doses, the knife in the back; with no den needed, bone slip-picks, spirit drugged to sleep a mark 8h, false keys cast from stolen candle wax, felted soles that hush a step, and the master fence's unmarked gold bar melted from grave gold, rich enough for the caravan", "skills": ["stealing", "stealth", "poisoning"], "factions": ["brotherhood_of_thieves"] },
   "priest": {"text": "burying the dead for good; vigils that knit one's people's wounds at an infirmary, alms suppers that feed and win the hungry, holy water against the dead, crusades preached at a shrine that embolden one's people's fighters, and the master's enshrined saint's bones", "skills": ["devotion"]},
   "sleuth": { "text": "tracing unseen thieves", "skills": ["investigation"] },
   "minstrel": { "text": "music, tales and tricks for those who gather to hear", "skills": ["performing"] },
