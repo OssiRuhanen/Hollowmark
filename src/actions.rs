@@ -819,6 +819,11 @@ fn why_no_room(world: &World, content: &Content, c: &Character) -> String {
 /// but the materials stops them. Shared by options, validation and goal hints.
 pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, bid: &str) -> Option<String> {
     let b = &content.buildings[bid];
+    // Adanneon carried all a cliff hideout costs to Smugglers' Stair four nights,
+    // told "BUILD IT NOW" with no build choice: he was no builder (session 278).
+    if let Some(why) = set_aside(content, c, "build") {
+        return Some(format!("{why}, or a builder of your people lays the foundations and anyone then works on it"));
+    }
     if !b.species.is_empty() && !b.species.contains(&c.species) {
         // Severine and Grist, both undead, traded planks for a human house four nights running (s131).
         let instead = own_kind(content, &c.species, bid).map(|o| format!("; your kind raises a {} instead", content.buildings[o].name)).unwrap_or_default();
