@@ -2480,6 +2480,16 @@ pub const REPAIR_SHARE: f32 = 0.05;
 /// What a building wears each day.
 pub const WEAR_PER_DAY: f32 = 1.0;
 
+/// The materials mending a building `mended` points takes.
+fn mend_need(content: &Content, b: &Building, mended: f32) -> Bag {
+    content.buildings[&b.kind].cost.iter().filter(|(k, _)| k.as_str() != COINS).map(|(k, v)| (k.clone(), (*v as f32 * mended / 100.0 * REPAIR_SHARE).ceil() as u32)).filter(|(_, v)| *v > 0).collect()
+}
+
+/// Where a mending's materials come from: an owned building's from the pack, a common one's from the pack and the people's store here.
+fn mend_stores(world: &World, c: &Character, b: &Building) -> Bag {
+    if b.owner.is_some() { c.inventory.clone() } else { usable_bag(world, c) }
+}
+
 /// Mend one of one's people's buildings here; its keeper pays the wage, as far as their purse or treasury goes.
 fn repair(world: &mut World, content: &Content, cid: &str, building: u64, hours: u32, why: &str, log: &mut Log) -> Result<(), String> {
     let c = world.characters[cid].clone();
@@ -2495,8 +2505,8 @@ fn repair(world: &mut World, content: &Content, cid: &str, building: u64, hours:
     let hours = hours.clamp(1, 6);
     let speed = skill_mult(&c, "building") * tool_mult(&c, content, "building");
     let mended = (REPAIR_PER_HOUR * hours as f32 * speed).min(100.0 - b.condition);
-    let need: Bag = def.cost.iter().filter(|(k, _)| k.as_str() != COINS).map(|(k, v)| (k.clone(), (*v as f32 * mended / 100.0 * REPAIR_SHARE).ceil() as u32)).filter(|(_, v)| *v > 0).collect();
-    let usable = if b.owner.is_some() { c.inventory.clone() } else { usable_bag(world, &c) };
+    let need = mend_need(content, &b, mended);
+    let usable = mend_stores(world, &c, &b);
     if !bag_has(&usable, &need) {
         return Err(format!("mending the {} {:.0} points takes {}{}", def.name, mended, content.bag_text(&need), if b.owner.is_some() { " from your pack (it is its owner's, not your people's store)" } else { "" }));
     }
@@ -3887,20 +3897,28 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         }
     }
     // Wear: the most worn of one's people's buildings here, and who pays for the mending.
-    let mut worn: Vec<&Building> = place.buildings.iter().filter(|b| b.condition < 80.0 && b.faction.as_deref() == Some(c.faction.as_str())).collect();
-    worn.sort_by(|a, b| a.condition.total_cmp(&b.condition));
+    // In sessions 255-258 builders tried 15 repairs and mended once: the list never said what
+    // an hour takes, and nobody carried it. Those mendable with what is at hand come first.
+    let hour = REPAIR_PER_HOUR * skill_mult(c, "building") * tool_mult(c, content, "building");
+    let mut worn: Vec<(&Building, Bag, bool)> = place.buildings.iter().filter(|b| b.condition < 80.0 && b.faction.as_deref() == Some(c.faction.as_str())).map(|b| {
+        let need = mend_need(content, b, hour);
+        let ready = bag_has(&mend_stores(world, c, b), &need);
+        (b, need, ready)
+    }).collect();
+    worn.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.condition.total_cmp(&b.0.condition)));
     if !worn.is_empty() {
-        let list: Vec<String> = worn.iter().take(5).map(|b| {
+        let list: Vec<String> = worn.iter().take(5).map(|(b, need, ready)| {
             let payer = match &b.owner {
                 Some(o) if o == cid => "yours".to_string(),
                 Some(o) => format!("{} pays {}c/h", world.char_name(o), b.wage),
                 None => format!("the treasury pays {}c/h", b.wage),
             };
-            format!("{} #{} {:.0}% ({payer})", content.building_name(&b.kind), b.id, b.condition)
+            let short = if *ready { "" } else { ", not at hand: bring it" };
+            format!("{} #{} {:.0}% ({payer}; an hour takes {}{short})", content.building_name(&b.kind), b.id, b.condition, content.bag_text(need))
         }).collect();
         out.push(Choice {
-            label: format!("repair a building here: {} (below 50% it works at half; an hour mends about {:.0} points and takes a little of its materials)", list.join(", "), REPAIR_PER_HOUR * skill_mult(c, "building") * tool_mult(c, content, "building")),
-            template: json!({"verb":"repair","building":worn[0].id,"hours":2}),
+            label: format!("repair a building here: {} (below 50% it works at half; an hour mends about {hour:.0} points)", list.join(", ")),
+            template: json!({"verb":"repair","building":worn[0].0.id,"hours":2}),
             args: "building (#id), hours 1-6",
         });
     }
