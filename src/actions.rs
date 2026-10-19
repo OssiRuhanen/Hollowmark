@@ -4163,9 +4163,13 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let trade = content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within);
     // A people whose creed forbids it never rob each other or their own store (the Brotherhood of Thieves).
     let locked = |f: &Faction| picks(c, content).is_none() && lock(&f.stockpile, content).is_some();
+    let stores: Vec<(&String, &Faction)> = world.factions.iter().filter(|(fid, f)| f.home == c.place && !sworn(content, c, fid)).collect();
+    // A padlocked store is not a target without lockpicks: listed as one, Slimey,
+    // Alban and Adanneon tried the Wardens' padlock 12 times (session 252).
     let from: Vec<String> = others.iter().filter(|o| !sworn(content, c, &o.faction)).map(|o| if picks(c, content).is_none() && coffer(o, content).is_some() { format!("{} (coins in a coffer: lockpicks only)", o.id) } else { o.id.clone() })
-        .chain(world.factions.iter().filter(|(fid, f)| f.home == c.place && !sworn(content, c, fid)).map(|(fid, f)| if locked(f) { format!("{fid} (padlocked: lockpicks only)") } else { fid.clone() }))
+        .chain(stores.iter().filter(|(_, f)| !locked(f)).map(|(fid, _)| fid.to_string()))
         .collect();
+    let padlocked: Vec<String> = stores.iter().filter(|(_, f)| locked(f)).map(|(_, f)| stockpile_of(&f.name)).collect();
     if world.tick >= steal_again(content, c) && !from.is_empty() {
         let picked = match picks(c, content).filter(|_| stockpile_here) {
             Some((k, n)) => {
@@ -4186,6 +4190,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             0 => picked,
             n => format!("{picked}; a show here draws the eyes, cutting it {}-fold", n + 1),
         };
+        let picked = if padlocked.is_empty() { picked } else { format!("{picked}; {} is padlocked: only lockpicks open it", padlocked.join(" and ")) };
         // Thieves named the absent (18 times) and stockpiles elsewhere (11) in sessions 163-165.
         out.push(Choice {
             label: format!("steal up to {} items or {} coins here from {}, then not again for a {} (your stealing {} sets how much; unseen, just found gone; more awake, likelier caught, and the caught pay for what they reached for and are known as thieves for a week{picked})", haul(c, 1).0, haul(c, 1).1, from.join(", "), if trade { "day" } else { "week" }, skill_level(c, "stealing")),
