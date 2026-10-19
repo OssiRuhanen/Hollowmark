@@ -97,8 +97,10 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             gather.push((dist, format!("gather at {} ({}, {} left{})", p.name, here, left.iter().sum::<f32>(), enemy_hold(world, c, pid))));
         }
         // Nobody thought of a stone pit while the quarry sat empty: name it where it could go.
-        if !p.resources.iter().any(|r| r.building.is_none() && r.def.item == item) { continue }
-        for (bid, d) in content.buildings.iter().filter(|(_, d)| d.resource.is_some() && d.needs_land.as_deref() == Some(item)) {
+        // A kiln burns charcoal from woodland, so the land need not be the item it gives.
+        for (bid, d) in content.buildings.iter().filter(|(_, d)| d.resource.as_ref().is_some_and(|r| r.item == item)) {
+            let Some(land) = &d.needs_land else { continue };
+            if !p.resources.iter().any(|r| r.building.is_none() && &r.def.item == land) { continue }
             if actions::build_blocker(world, content, c, pid, bid).is_none() {
                 let regen = d.resource.as_ref().map(|r| r.regen_per_day).unwrap_or_default();
                 pits.push((dist, format!("build a {} at {} ({}; +{regen} {item} a day)", d.name, p.name, content.bag_text(&d.cost))));
