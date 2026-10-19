@@ -17,6 +17,8 @@ pub const SLEEP_HOUR: u64 = 22;
 pub const WAKE_HOUR: u64 = 6;
 /// Food a faction must have stored before newcomers settle in its housing.
 pub const NEWCOMER_FOOD: u32 = 10;
+/// Chance an hour that a sleeper beside the fevered catches it: about one in five a night.
+const CONTAGION: f64 = 0.03;
 
 pub struct Sim<'a> {
     pub world: World,
@@ -284,6 +286,17 @@ impl<'a> Sim<'a> {
             if c.fever.is_some_and(|t| t <= tick) {
                 c.fever = None;
                 let (place, text) = (c.place.clone(), format!("{}'s fever breaks.", c.name));
+                self.log.push(tick, "fever", Some(&place), &[&id], text);
+            }
+            // The fever passes between sleepers: a poisoner's label promised it, and nothing did it.
+            let c = &self.world.characters[&id];
+            if has_needs && c.asleep && c.fever.is_none()
+                && self.world.characters.values().any(|o| o.alive && o.asleep && o.id != id && o.place == c.place && o.fever.is_some())
+                && rand::Rng::gen_bool(&mut rand::thread_rng(), CONTAGION)
+                && actions::fall_ill(&mut self.world, self.content, &id, &mut self.log)
+            {
+                let c = &self.world.characters[&id];
+                let (place, text) = (c.place.clone(), format!("{} wakes hot and shivering: the fever of those sleeping beside them has taken hold.", c.name));
                 self.log.push(tick, "fever", Some(&place), &[&id], text);
             }
             let c = &self.world.characters[&id];

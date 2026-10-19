@@ -438,7 +438,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "You are undead: no hunger or thirst. Health {:.0}/100.", c.health);
     }
     if let Some(t) = c.fever {
-        let _ = writeln!(s, "FEVER until {}: -{} health an hour down to 10, rest does not heal. Anyone with a healing item can tend it (more {} is surer).", clock(t), content.fever.harm, content.fever.skill);
+        let _ = writeln!(s, "FEVER until {}: -{} health an hour down to 10, rest does not heal; it passes to those who sleep beside you. Anyone with a healing item can tend it (more {} is surer).", clock(t), content.fever.harm, content.fever.skill);
         if !c.inventory.iter().any(|(k, _)| content.items.get(k).is_some_and(|d| d.heal > 0)) {
             let near = help_near(world, content, c, |d| d.heal > 0);
             let _ = writeln!(s, "You carry no healing item.{}", if near.is_empty() { String::new() } else { format!(" Healing: {}.", near.join("; ")) });

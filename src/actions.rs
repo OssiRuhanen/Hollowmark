@@ -2850,6 +2850,9 @@ pub struct WorldEvent {
     /// Health everyone at the place loses (a sickness, an attack); at most 40.
     #[serde(default)]
     pub harm: f32,
+    /// A sickness at the place: each of the living there takes a fever, unless a ward holds it off.
+    #[serde(default)]
+    pub fever: bool,
     /// Wild creatures set loose at the place: kind -> how many, at most 6.
     #[serde(default)]
     pub beasts: Bag,
@@ -2898,7 +2901,7 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
             return Err(format!("unknown item {k}"));
         }
     }
-    if ev.harm > 0.0 {
+    if ev.harm > 0.0 || ev.fever {
         needs_place()?;
     }
     if !ev.beasts.is_empty() {
@@ -2981,6 +2984,14 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
             *held = (*held as i64 + v).max(0) as u32;
         }
         f.stockpile.retain(|_, v| *v > 0);
+    }
+    if ev.fever {
+        let p = place.as_ref().unwrap();
+        let here: Vec<String> = world.characters.values().filter(|c| c.alive && &c.place == p && world.has_needs(c) && c.fever.is_none()).map(|c| c.id.clone()).collect();
+        let sick: Vec<String> = here.into_iter().filter(|id| fall_ill(world, content, id, log)).collect();
+        if !sick.is_empty() {
+            text += &format!(" Taken by the fever: {}.", sick.iter().map(|id| world.char_name(id)).collect::<Vec<_>>().join(", "));
+        }
     }
     log.push(tick, "world_event", place.as_deref(), &[], text.clone());
     if ev.harm > 0.0 {
@@ -5610,6 +5621,21 @@ mod tests {
         assert_eq!((w.characters[&v].fever, w.characters[&v].inventory.get("fever_ward")), (None, None));
         begin(&mut w, &c, "edda", dose(), "", &mut log).unwrap();
         assert!(w.characters[&v].fever.is_some());
+    }
+
+    // Rule: a fever event sickens the living at its place, not the dead, who cannot fall ill.
+    #[test]
+    fn fever_event_takes_the_living() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        for (id, sp) in [("edda", "human"), ("grist", "undead")] {
+            let o = w.characters.get_mut(id).unwrap();
+            (o.place, o.species, o.fever, o.inventory) = (place.clone(), sp.into(), None, Bag::new());
+        }
+        let ev: WorldEvent = serde_json::from_value(json!({"text": "A fever.", "place": place, "fever": true})).unwrap();
+        world_event(&mut w, &c, &ev, &mut log).unwrap();
+        assert!(w.characters["edda"].fever.is_some() && w.characters["grist"].fever.is_none());
     }
 
     // Rule: tending spends a healing item and a sure hand breaks the fever.
