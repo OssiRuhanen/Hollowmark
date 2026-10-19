@@ -65,6 +65,7 @@
   "ladder": {"weight": 2, "name": "scaling ladder", "kind": "material", "value": 20, "scales": true},
   "picks": {"name": "lockpicks", "kind": "material", "value": 14, "picks": 5},
   "padlock": {"name": "iron padlock", "kind": "material", "value": 18, "locks": true},
+  "spring_trap": {"name": "spring trap", "kind": "material", "weight": 2, "value": 22, "trap": 30, "note": "set in a stockpile, your home's stash or your pack: it springs on a thief who reaches in and does not spot it (30 harm, nothing taken); a thief who spots it takes it"},
   "coffer": {"weight": 2, "name": "iron-bound coffer", "kind": "material", "value": 30, "coffer": true},
   "draught": {"name": "sleeping draught", "kind": "poison", "value": 10, "sleep": 6},
   "ledger": {"name": "ledger board", "kind": "material", "value": 20},

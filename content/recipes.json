@@ -77,6 +77,7 @@
   "steep_draught": {"inputs": {"honey": 2, "herbs": 1}, "outputs": {"draught": 2}, "hours": 2, "skill": "herbalism", "min_skill": 5},
   "file_picks":   {"inputs": {"iron_ingot": 1, "hide": 1}, "outputs": {"picks": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 5},
   "forge_padlock": {"inputs": {"hoops": 2, "charcoal": 1}, "outputs": {"padlock": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 10},
+  "forge_spring_trap": {"inputs": {"iron_ingot": 1, "hoops": 1}, "outputs": {"spring_trap": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 6},
   "rivet_coffer":  {"inputs": {"plank": 3, "hoops": 3, "charcoal": 1}, "outputs": {"coffer": 1}, "hours": 3, "skill": "smithing", "station": "forge", "min_skill": 10},
   "make_ledger_board": {"inputs": {"plank": 2, "charcoal": 1, "candle": 2}, "outputs": {"ledger": 1}, "hours": 2, "skill": "carpentry", "min_skill": 5},
   "bind_account_book": {"inputs": {"ledger": 2, "leather": 1, "glue": 1}, "outputs": {"account_book": 1}, "hours": 3, "skill": "leatherwork", "station": "tannery", "min_skill": 10},

@@ -82,6 +82,10 @@ pub struct ItemDef {
     /// much more chance they are caught, even with nobody watching. Each attempt springs one.
     #[serde(default)]
     pub alarm: f32,
+    /// Set in a stockpile, a home's stash or a pack, it springs on a thief who reaches in and
+    /// does not spot it: this much harm, nothing taken. Spotted, the thief takes it.
+    #[serde(default)]
+    pub trap: f32,
     /// Slipped into someone's food (poison verb), they sleep this many hours:
     /// they see nothing and a thief need fear only those awake.
     #[serde(default)]

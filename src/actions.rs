@@ -3647,6 +3647,17 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
             (v.name.clone(), !v.asleep)
         }
     };
+    // Lockpicks opened every lock they met: now a lock may hold.
+    let locked = match &victim_faction {
+        Some(fid) => lock(&world.factions[fid].stockpile, content).is_some(),
+        None => coffer.is_some(),
+    };
+    if locked && rand::random::<f64>() >= pick_odds(&world.characters[cid]) {
+        world.characters.get_mut(cid).unwrap().stole = tick;
+        log.push(tick, "steal", None, &[cid], format!("{me} works at the lock on {victim_name}, but it holds."));
+        return Ok(());
+    }
+    let wary = spot_odds(&world.characters[cid]);
     // Bells ring with nobody watching, and reaching in springs them: Alban took 60 coins
     // from Vel's unwatched store with nothing to fear (session 265).
     let bag = match &victim_faction {
@@ -3657,6 +3668,22 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     if let Some((k, _)) = &bells {
         bag_take(bag, k, 1);
     }
+    let sprung = spring(bag, content, wary);
+    let disarmed = match sprung {
+        Some((k, None)) => {
+            char_give(world.characters.get_mut(cid).unwrap(), &Bag::from([(k.clone(), 1)]));
+            format!(", spotting and taking the {} set there", content.item_name(&k))
+        }
+        Some((k, Some(harm))) => {
+            let told: Vec<String> = match &victim_faction {
+                Some(fid) => world.characters.values().filter(|o| &o.faction == fid).map(|o| o.id.clone()).collect(),
+                None => vec![from.to_string()],
+            };
+            snared(world, content, cid, &k, harm, &victim_name, &told, log);
+            return Ok(());
+        }
+        None => String::new(),
+    };
     // A brother whose creed binds them looks away: Rufus caught Alban stealing from the Wardens (session 170).
     let me_c = &world.characters[cid];
     let watchers: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && o.id != from && !sworn(content, me_c, &o.faction)).map(|o| o.id.clone()).collect();
@@ -3756,11 +3783,40 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         world.news.push(News { tick, place: Some(here.clone()), text });
     }
     char_give(world.characters.get_mut(cid).unwrap(), items);
-    log.push(tick, "steal", None, &[cid], format!("{me} quietly takes {} from {victim_name}, unseen.", bag_text_coins(content, items)));
+    log.push(tick, "steal", None, &[cid], format!("{me} quietly takes {} from {victim_name}{disarmed}, unseen.", bag_text_coins(content, items)));
     // Unseen is not untraceable: whoever investigates here within a week may work it out.
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
     world.clues.push(Clue { tick, place: here, thief: cid.to_string(), victim: victim_name, items: items.clone(), solved_by: vec![] });
     Ok(())
+}
+
+/// The chance lockpicks open one lock: stealing raises it.
+fn pick_odds(c: &Character) -> f64 {
+    (0.4 + 0.05 * skill_level(c, "stealing") as f64).min(0.95)
+}
+
+/// The chance a thief spots a trap before reaching in: stealth raises it.
+fn spot_odds(c: &Character) -> f64 {
+    (0.1 + 0.05 * skill_level(c, "stealth") as f64).min(0.8)
+}
+
+/// A trap set in a store, a stash or a pack: it is used up either way, and springs (with its
+/// harm) unless the thief spots it, who then takes it.
+fn spring(bag: &mut Bag, content: &Content, spot: f64) -> Option<(String, Option<f32>)> {
+    let (k, harm) = bag.iter().filter(|(_, n)| **n > 0).find_map(|(k, _)| content.items.get(k).filter(|d| d.trap > 0.0).map(|d| (k.clone(), d.trap)))?;
+    bag_take(bag, &k, 1);
+    Some((k, (rand::random::<f64>() >= spot).then_some(harm)))
+}
+
+/// A thief caught in a trap: hurt (never to death), nothing taken; the robbed learn a thief tried, not who.
+fn snared(world: &mut World, content: &Content, cid: &str, trap: &str, harm: f32, victim: &str, told: &[String], log: &mut Log) {
+    let tick = world.tick;
+    let name = content.item_name(trap);
+    let dmg = harm.min(world.characters[cid].health - 5.0).max(0.0);
+    log.push(tick, "steal", None, &[cid], format!("{} reaches into {victim} and a {name} snaps shut on them; they flee hurt and empty-handed.", world.char_name(cid)));
+    let told: Vec<&str> = told.iter().map(|s| s.as_str()).collect();
+    log.push(tick, "theft", None, &told, format!("The {name} in {victim} has sprung on someone's hand; blood, but nothing taken."));
+    hurt(world, cid, dmg, name.as_str(), log);
 }
 
 /// Even odds four levels of husbandry above what a beast asks; never sure, never hopeless.
@@ -3830,11 +3886,39 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     }
     practice(tick, world.characters.get_mut(cid).unwrap(), "stealing", 2.0);
     world.characters.get_mut(cid).unwrap().stole = tick;
+    // Its door's lock, and a padlock inside if one is kept there.
+    let locks = 1 + lock(&h.stash, content).is_some() as i32;
+    if (0..locks).any(|_| rand::random::<f64>() >= pick_odds(&c)) {
+        log.push(tick, "steal", None, &[cid], format!("{} works at the lock on {victim}, but it holds.", c.name));
+        return Ok(());
+    }
+    let b = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|b| b.id == home).unwrap();
+    let bells = alarm(&b.stash, content);
+    if let Some((k, _)) = &bells {
+        bag_take(&mut b.stash, k, 1);
+    }
+    let disarmed = match spring(&mut b.stash, content, spot_odds(&c)) {
+        Some((k, None)) => {
+            char_give(world.characters.get_mut(cid).unwrap(), &Bag::from([(k.clone(), 1)]));
+            format!(", spotting and taking the {} set there", content.item_name(&k))
+        }
+        Some((k, Some(harm))) => {
+            snared(world, content, cid, &k, harm, &victim, std::slice::from_ref(&owner), log);
+            return Ok(());
+        }
+        None => String::new(),
+    };
     let watchers: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && !sworn(content, &c, &o.faction)).map(|o| o.id.clone()).collect();
-    let risk = if watchers.is_empty() { 0.0 } else { (0.1 + 0.15 * watchers.len() as f64 + if watchers.contains(&owner) { 0.35 } else { 0.0 }).min(0.9) };
+    let ring = bells.map_or(0.0, |b| b.1);
+    let risk = if watchers.is_empty() && ring == 0.0 { 0.0 } else { (0.1 + 0.15 * watchers.len() as f64 + if watchers.contains(&owner) { 0.35 } else { 0.0 } + ring).min(0.9) };
     let risk = risk / hood(world, content, cid, log) / (1 + shows(world, cid)) as f64;
     let mut rng = rand::thread_rng();
     if rng.gen_bool(risk) {
+        // Bells with nobody near: the thief only flees.
+        if watchers.is_empty() {
+            log.push(tick, "theft", None, &[&owner], format!("Bells ring out at {victim}; whoever reached in slips off empty-handed and unseen."));
+            return Ok(());
+        }
         let catcher = if watchers.contains(&owner) { owner.clone() } else { watchers[rng.gen_range(0..watchers.len())].clone() };
         let worth = coins + items.iter().map(|(k, v)| v * content.items.get(k).map_or(0, |d| d.value)).sum::<u32>();
         let t = world.characters.get_mut(cid).unwrap();
@@ -3856,7 +3940,7 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     }
     char_give(world.characters.get_mut(cid).unwrap(), &items);
     log.push(tick, "theft", None, &[&owner], format!("{} finds {} missing from their home, its lock picked.", world.char_name(&owner), bag_text_coins(content, &items)));
-    log.push(tick, "steal", None, &[cid], format!("{} quietly takes {} from {victim}, unseen.", c.name, bag_text_coins(content, &items)));
+    log.push(tick, "steal", None, &[cid], format!("{} quietly takes {} from {victim}{disarmed}, unseen.", c.name, bag_text_coins(content, &items)));
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
     world.clues.push(Clue { tick, place: here, thief: cid.to_string(), victim, items, solved_by: vec![] });
     Ok(())
@@ -4370,7 +4454,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         Some((pid, h)) if pid == c.place => {
             let room = content.buildings[&h.kind].stash * h.level;
             out.push(Choice {
-                label: format!("put goods or coins away in your home #{}, or take them out (only you open it, but a thief with lockpicks may break in; it holds {} of weight {room})", h.id, if h.stash.is_empty() { "nothing".to_string() } else { format!("{} (weight {})", bag_text_coins(content, &h.stash), content.weight(&h.stash)) }),
+                label: format!("put goods or coins away in your home #{}, or take them out (only you open it, but a thief with lockpicks may break in: a padlock, bells or a spring trap kept in it guard it; it holds {} of weight {room})", h.id, if h.stash.is_empty() { "nothing".to_string() } else { format!("{} (weight {})", bag_text_coins(content, &h.stash), content.weight(&h.stash)) }),
                 template: json!({"verb":"stash","put":{},"take":{}}),
                 args: "put {item: n, \"coins\": n}, take {item: n, \"coins\": n}",
             });
@@ -4674,6 +4758,10 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let picked = match cloak(c, content) {
             Some((k, w)) => format!("{picked}; your {} cuts that {w}-fold", content.item_name(k)),
             None => picked,
+        };
+        let picked = match picks(c, content) {
+            Some(_) => format!("{picked}; your picks open a lock {:.0}% of the time; you spot a trap set inside {:.0}% of the time", 100.0 * pick_odds(c), 100.0 * spot_odds(c)),
+            None => format!("{picked}; you spot a trap set inside {:.0}% of the time", 100.0 * spot_odds(c)),
         };
         let picked = match skill_level(c, "stealth") {
             0 => format!("{picked}; each try teaches stealth, which cuts it further"),
@@ -5952,6 +6040,29 @@ mod tests {
         assert!(begin(&mut w, &c, "edda", deposit, "", &mut log).unwrap_err().contains("storing is done"));
     }
 
+    // Rule: a trap in a store is used up on a thief: spotted, the thief takes it; sprung, they are
+    // hurt (never to death) and take nothing.
+    #[test]
+    fn a_spring_trap_takes_its_toll() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        for o in w.characters.values_mut() {
+            o.place = if o.id == "mordekai" { home.clone() } else { "necropolis".into() };
+        }
+        let f = w.factions.get_mut("ashford").unwrap();
+        f.stockpile = Bag::from([("spring_trap".to_string(), 1), ("bread".to_string(), 3)]);
+        let m = w.characters.get_mut("mordekai").unwrap();
+        (m.health, m.inventory) = (20.0, Bag::new());
+        begin(&mut w, &c, "mordekai", Action::Steal { from: "ashford".into(), items: Bag::from([("bread".to_string(), 3)]) }, "", &mut log).unwrap();
+        let m = &w.characters["mordekai"];
+        assert!(!w.factions["ashford"].stockpile.contains_key("spring_trap"));
+        assert!(m.alive);
+        if !m.inventory.contains_key("spring_trap") {
+            assert!(m.health < 20.0 && !m.inventory.contains_key("bread"));
+        }
+    }
+
     // Rule: a tamed beast is its tamer's minion, of their people; the bait goes either way.
     #[test]
     fn a_tamed_wolf_follows_its_tamer() {
@@ -6124,7 +6235,12 @@ mod tests {
         let one = Action::Steal { from: "vel".into(), items: Bag::from([("bones".to_string(), 1)]) };
         assert!(begin(&mut w, &c, "edda", one, "", &mut log).is_err());
         w.characters.get_mut("edda").unwrap().inventory = Bag::from([("picks".to_string(), 1)]);
-        begin(&mut w, &c, "edda", steal(), "", &mut log).unwrap();
+        // A lock may hold; tried again, it gives.
+        while !w.characters["edda"].inventory.contains_key("bones") {
+            let e = w.characters.get_mut("edda").unwrap();
+            (e.stole, e.activity) = (0, None);
+            begin(&mut w, &c, "edda", steal(), "", &mut log).unwrap();
+        }
         assert_eq!(w.characters["edda"].inventory.get("bones"), Some(&20));
         assert_eq!(w.factions["vel"].stockpile.get("padlock").copied().unwrap_or(0), 0);
     }
@@ -6166,7 +6282,12 @@ mod tests {
         assert!(begin(&mut w, &c, "edda", steal(5), "", &mut log).is_err());
         w.characters.get_mut("edda").unwrap().inventory = Bag::from([("picks".to_string(), 1)]);
         assert!(begin(&mut w, &c, "edda", steal(40), "", &mut log).is_err());
-        begin(&mut w, &c, "edda", steal(5), "", &mut log).unwrap();
+        // A lock may hold; tried again, it gives.
+        while w.characters[&vid].inventory.contains_key("coffer") {
+            let e = w.characters.get_mut("edda").unwrap();
+            (e.stole, e.activity) = (0, None);
+            begin(&mut w, &c, "edda", steal(5), "", &mut log).unwrap();
+        }
         assert_eq!(w.characters[&vid].inventory.get("coffer").copied().unwrap_or(0), 0);
     }
 
