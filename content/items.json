@@ -122,6 +122,7 @@
   "kings_blade": {"arm": "blades", "name": "the Barrow King's Blade", "kind": "weapon", "value": 300, "power": 13, "wear": 0},
   "mere_pearl": {"name": "the Mere-Witch's Pearl", "kind": "ward", "value": 180, "power": 6, "wear": 0},
   "troll_ember": {"name": "the Troll-Mother's Ember", "kind": "material", "value": 400},
+  "thane_torc": {"name": "the Howe-Thane's Torc", "kind": "ward", "value": 350, "power": 10, "wear": 0},
   "star_hammer": {"name": "the Star-Forged Hammer", "kind": "tool", "value": 300, "work": 3.5, "skills": ["smithing", "building"], "wear": 0},
   "green_sickle": {"name": "the Green Lady's Sickle", "kind": "tool", "value": 300, "work": 3.5, "skills": ["farming", "herbalism"], "wear": 0},
   "deep_lamp": {"name": "the Deepdelver's Lamp", "kind": "tool", "value": 300, "work": 3.5, "skills": ["mining", "digging"], "wear": 0},

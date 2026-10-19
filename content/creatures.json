@@ -27,5 +27,6 @@
   "giant":  { "name": "hill giant",   "strength": 32, "aggressive": true, "roams": true, "breaches": true, "haunts": [], "loot": { "coins": 50, "iron_ingot": 6, "hide": 6, "stone": 40 } },
   "barrow_king": { "name": "Barrow King", "strength": 80, "aggressive": true, "seeks": "kings_blade", "rests": "kingsbarrow", "haunts": [], "loot": { "coins": 60, "grave_gold": 6, "bones": 8 } },
   "mere_witch": { "name": "Mere-Witch", "strength": 40, "aggressive": true, "seeks": "mere_pearl", "rests": "mirelake", "haunts": [], "loot": { "coins": 45, "fish": 6, "bones": 4 } },
-  "troll_mother": { "name": "Troll-Mother", "strength": 45, "aggressive": true, "seeks": "troll_ember", "rests": "deepstair", "haunts": [], "loot": { "coins": 60, "iron_ore": 8, "hide": 4 } }
+  "troll_mother": { "name": "Troll-Mother", "strength": 45, "aggressive": true, "seeks": "troll_ember", "rests": "deepstair", "haunts": [], "loot": { "coins": 60, "iron_ore": 8, "hide": 4 } },
+  "howe_thane": { "name": "Howe-Thane", "species": "undead", "strength": 44, "aggressive": true, "seeks": "thane_torc", "rests": "howe", "haunts": [], "loot": { "coins": 60, "grave_gold": 10, "bones": 8 } }
 }
