@@ -4619,8 +4619,9 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             if !dear.is_empty() {
                 w.push(format!("beyond your purse: {}", dear.iter().map(|k| format!("{} {}c", content.item_name(k), st.prices[*k])).collect::<Vec<_>>().join(", ")));
             }
+            // Named without prices: buyers guessed at "3 other wares" (session 297: 8 failed buys at Hester's stall).
             if !rest.is_empty() {
-                w.push(format!("{} other wares", rest.len()));
+                w.push(format!("also {}", rest.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ")));
             }
             format!("{} [{o}]: {}", st.name, w.join(", "))
         })
