@@ -130,7 +130,7 @@ function drawWiki() {
   const creatures = Object.entries(wiki.world?.creatures || {}).map(([id, c]) => [`<b>${esc(c.name)}</b>`, c.strength, wbag(c.upkeep) === "—" ? "none" : `${wbag(c.upkeep)} a day`, c.leash ? `${c.leash}h from home or a shrine` : "anywhere"]).filter(keep);
   const relics = (wiki.explore?.relics || []).map((r) => [`<b>${esc(wname(r.item))}</b>`, esc(r.kinds.join(", ")), esc(r.tale), itemEffect(wiki.items?.[r.item] || {})]).filter(keep);
   const veins = (wiki.explore?.veins || []).map((v) => [`<b>${esc(wname(v.item))}</b>`, v.stock, esc(v.kinds.join(", ")), v.min_skill ? `exploring ${v.min_skill}+` : ""]).filter(keep);
-  const factions = Object.entries(state?.factions || {}).map(([fid, f]) => [`${esc(wiki.sigils?.[fid] || f.sigil || "")} <b>${esc(f.name)}</b>`, esc(state.places[f.home]?.name || f.home), esc(f.governance), esc((f.hostile || []).map((h) => state.factions[h]?.name || h).join(", ")), esc(wiki.creeds?.[fid]?.text || "")]).filter(keep);
+  const factions = Object.entries(state?.factions || {}).map(([fid, f]) => [`${esc(wiki.sigils?.[fid] || f.sigil || "")} <b>${esc(f.name)}</b>`, esc(state.places[f.home]?.name || f.home), esc(f.governance), esc(Object.entries(state.factions).filter(([h, o]) => (f.hostile || []).includes(h) || (o.hostile || []).includes(fid)).map(([, o]) => o.name).join(", ")), esc(wiki.creeds?.[fid]?.text || "")]).filter(keep);
   const trades = Object.entries(wiki.professions || {}).map(([k, d]) => [`<b>${esc(k)}</b>`, esc(d.skills.join(", ")), esc(d.text) + (d.factions?.length ? ` (only ${esc(d.factions.join(", ").replaceAll("_", " "))})` : "")]).filter(keep);
   const rules = RULES.filter(([t, h]) => !q || (t + h).toLowerCase().includes(q));
   $("#wiki").innerHTML = `

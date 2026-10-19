@@ -1136,7 +1136,9 @@ pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: 
     let mut s = String::new();
     let _ = writeln!(s, "{}. You are {} [{}]: {}", clock(world.tick), c.name, c.id, c.persona);
     let _ = writeln!(s, "Your goals: {}", c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" | "));
-    let enemies: Vec<&str> = f.hostile.iter().filter_map(|h| world.factions.get(h)).map(|o| o.name.as_str()).collect();
+    // A war either side declared: the Grey Wardens' council read "at war with nobody" while the
+    // House of Vel and the Brotherhood were at war with them.
+    let enemies: Vec<String> = world.factions.iter().filter(|(h, _)| world.is_hostile(h, &c.faction)).map(|(h, o)| if f.hostile.contains(h) { o.name.clone() } else { format!("{} (their war: only they can end it)", o.name) }).collect();
     let _ = writeln!(s, "The {} council meets at {}. Treasury: {} coins. At war with: {}.", f.name, world.place_name(&f.home), f.treasury, if enemies.is_empty() { "nobody".into() } else { enemies.join(", ") });
     let _ = writeln!(s, "Stockpile: {}.", content.bag_text(&f.stockpile));
     let _ = writeln!(s, "Motions:");
