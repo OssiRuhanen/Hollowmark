@@ -16,6 +16,7 @@
   "rat_king": { "name": "Rat King", "strength": 22, "aggressive": true, "haunts": ["abbey", "fields"], "loot": { "wheat": 40, "salt_meat": 4, "hide": 2, "coins": 10 } },
   "unburied": { "name": "unburied knight", "species": "undead", "strength": 17, "aggressive": true, "haunts": ["battlefield"], "loot": { "iron_ingot": 2, "bones": 3, "coins": 5 } },
   "honey_bear": { "name": "honey-bear", "strength": 20, "aggressive": true, "haunts": ["grove"], "loot": { "raw_meat": 8, "hide": 4, "honeycomb": 6 } },
+  "plague_rats": { "name": "plague-rat swarm", "strength": 12, "aggressive": true, "haunts": ["grave"], "loot": { "hide": 1, "bones": 2 } },
   "spider": { "name": "thorn spider", "strength": 13, "aggressive": true, "haunts": ["deepwood"], "loot": { "bones": 3, "coins": 7 } },
   "drake":  { "name": "ember drake",   "strength": 18, "aggressive": true, "haunts": ["crater"], "loot": { "star_iron": 3, "hide": 2 } },
   "ashen":  { "name": "forge-wight", "species": "undead", "strength": 24, "aggressive": true, "haunts": ["ruin"], "loot": { "iron_ingot": 3, "coins": 12, "bones": 3 } },

@@ -157,7 +157,11 @@
                    "description": "A stand of hollow oaks west of Ashford, between the Greenwood and the Downs, where a great wild swarm has settled and the trunks run with comb; the honey-bears of the hills have come down for it. No house holds it yet.",
                    "resources": [ { "item": "honeycomb", "stock": 40, "max": 40, "regen_per_day": 8, "hours_per_unit": 1, "skill": "beekeeping", "source": "wild comb in the hollow oaks" },
                                   { "item": "berries", "stock": 15, "max": 20, "regen_per_day": 5, "hours_per_unit": 0.5, "skill": "foraging", "source": "brambles under the oaks" },
-                                  { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "a brook through the roots" } ] }
+                                  { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "a brook through the roots" } ] },
+    "plaguepit": { "name": "The Plague Pit", "x": 7.5, "y": -1, "kind": "grave", "plots": 1,
+                   "description": "Between the Crossroads and the Necropolis the spring floods have torn open the pit where a forgotten town buried its plague dead, with their rings and coins; bones by the hundred lie in the mud and the plague rats swarm over them. The Vel would raise them, the devout would rebury them, and anyone would take the gold.",
+                   "resources": [ { "item": "bones", "stock": 120, "max": 120, "regen_per_day": 3, "hours_per_unit": 0.5, "skill": "digging", "source": "the plague dead in the flooded pit" },
+                                  { "item": "grave_gold", "stock": 15, "max": 15, "regen_per_day": 0, "hours_per_unit": 2, "skill": "digging", "source": "rings and coins buried with the dead (never refills)" } ] }
   },
   "routes": [
     ["ashford", "fields"], ["ashford", "greenwood"], ["ashford", "crossroads"], ["ashford", "mirelake"],
@@ -176,7 +180,8 @@
     ["ashford", "sunkmeadow"], ["mirelake", "sunkmeadow"], ["barge", "sunkmeadow"],
     ["quarry", "rustwater"], ["rustwater", "greymoor"], ["greymoor", "cairnridge"], ["cairnridge", "smugglers"], ["smugglers", "gullcliff"],
     ["quarry", "crowfield"], ["blackthorn", "crowfield"], ["necropolis", "crowfield"],
-    ["ashford", "beeoaks"], ["greenwood", "beeoaks"], ["downs", "beeoaks"]
+    ["ashford", "beeoaks"], ["greenwood", "beeoaks"], ["downs", "beeoaks"],
+    ["crossroads", "plaguepit"], ["necropolis", "plaguepit"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",
