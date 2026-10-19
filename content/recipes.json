@@ -213,5 +213,8 @@
   "bake_manchet": {"inputs": {"white_flour": 3, "honey": 1, "water": 1}, "outputs": {"manchet": 3}, "hours": 2, "skill": "baking", "station": "oven", "min_skill": 15},
   "bond_iron_course": {"inputs": {"ironstone": 2, "lime_mortar": 2}, "outputs": {"iron_course": 1}, "hours": 3, "skill": "building", "min_skill": 15},
   "turn_vault_arch": {"inputs": {"ashlar": 4, "lime_mortar": 2}, "outputs": {"vault_arch": 1}, "hours": 4, "skill": "building", "min_skill": 20},
-  "carve_effigy": {"inputs": {"ashlar": 3, "grave_gold": 2, "dye": 1}, "outputs": {"effigy": 1}, "hours": 6, "skill": "building", "min_skill": 30}
+  "carve_effigy": {"inputs": {"ashlar": 3, "grave_gold": 2, "dye": 1}, "outputs": {"effigy": 1}, "hours": 6, "skill": "building", "min_skill": 30},
+  "brew_feverfew": {"inputs": {"herbs": 3, "honey": 1, "water": 1}, "outputs": {"feverfew": 2}, "hours": 2, "skill": "herbalism", "station": "infirmary", "min_skill": 15},
+  "steep_nightshade": {"inputs": {"berries": 3, "mirewort": 2, "spirit": 1}, "outputs": {"nightshade": 2}, "hours": 2, "skill": "herbalism", "min_skill": 20},
+  "sew_physic_satchel": {"inputs": {"leather": 2, "linen": 2, "needles": 2, "herbs": 2}, "outputs": {"physic_satchel": 1}, "hours": 3, "skill": "herbalism", "min_skill": 25}
 }
