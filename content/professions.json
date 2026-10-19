@@ -8,7 +8,7 @@
   "hunter": { "text": "game, snares and hounds; jerky, boar spears, hide mantles, lures and mounted trophies", "skills": ["hunting"] },
   "miner": { "text": "stone, ore, clay and what lies buried; candle caps that light a gallery, hide slings and knapped ore shot for them, and the master's ironstone maul that splits rock and skulls alike", "skills": ["mining", "digging"] },
   "smith": { "text": "iron: tools, blades, mail, hoops, locks", "skills": ["smithing"] },
-  "potter": { "text": "kilns, bricks, crocks and jars", "skills": ["pottery"] },
+  "potter": { "text": "a kiln anywhere, fed with Mirelake's blue clay: bricks, crocks, bee smokers, salt-glazed brewing crocks, glazed jars and honey sealed in them to keep, fireclay crucibles for smiths, alembics for herbalists and brewers, and the master's black funeral urn of grave gold, rich enough for the caravan", "skills": ["pottery"] },
   "carpenter": { "text": "felling and sawing timber; carts, bows, shields, casks, frames; pine pitch rendered at a hearth, pitch torches hurled over a raided gate, tarred shingles that roof for light, the forester's broadaxe, and the master's seasoned oak bole, rich enough for the caravan", "skills": ["carpentry", "woodcutting"] },
   "carver": { "text": "bone and wood: needles, flutes, fish-hooks, knives, ward-charms, horn bows, lamellar, scrimshaw", "skills": ["carving"] },
   "builder": { "text": "laying foundations, raising buildings a level and repairing them for a wage; dressing stone and mortar; iron-bonded courses that stand for a wall's iron, vaulted arches that stand for its timber, and the master's tomb effigy", "skills": ["building"], "verbs": ["build", "upgrade", "repair"] },
