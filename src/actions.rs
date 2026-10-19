@@ -586,7 +586,7 @@ fn missing_text(world: &World, content: &Content, c: &Character, missing: &Bag) 
     }
     for item in missing.keys().filter(|k| *k != COINS) {
         let mut src = crate::view::missing_sources(world, content, c, item);
-        src.sort_by_key(|x| ["stockpile", "buy", "trade", "craft"].iter().position(|w| x.contains(w)).unwrap_or(4));
+        src.sort_by_key(|x| ["your order", "stockpile", "buy", "trade", "craft"].iter().position(|w| x.contains(w)).unwrap_or(4));
         if !src.is_empty() {
             s += &format!("; {}: {}",content.item_name(item), src.iter().take(3).cloned().collect::<Vec<_>>().join(", "));
         }

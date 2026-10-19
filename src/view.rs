@@ -116,6 +116,11 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             out.push(format!("explore the wild country beyond {} ({here}): unknown land may hold some", p.name));
         }
     }
+    // Alban ordered the same 2 hide four times, told only how to make or steal hide (session 264).
+    for o in world.orders.iter().filter(|o| o.by == c.id && o.item == item) {
+        let state = if o.ready { format!("READY: go to {} to collect", world.place_name(&o.place)) } else { "on its way: do other work".into() };
+        out.insert(0, format!("your order #{} for {} is {state}", o.id, o.count));
+    }
     let usable = actions::usable_bag(world, c);
     for (rid, r) in &content.recipes {
         if r.outputs.contains_key(item) {
