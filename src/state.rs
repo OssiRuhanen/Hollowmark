@@ -867,8 +867,11 @@ impl World {
                     r.def.stock = r.def.stock.min(d.max);
                 }
             }
-            // A resource the world file has since given a place appears there.
+            // A resource the world file has since given a place appears there, and its
+            // description follows the file: six of Logos's, the Howe-Thane's among them,
+            // never reached w1 (session 281). Plots stay the world's own, set by hand.
             if let Some(p) = def.places.get(pid) {
+                place.description = p.description.clone();
                 let new: Vec<ResourceDef> = p.resources.iter().filter(|d| !place.resources.iter().any(|r| r.building.is_none() && r.def.item == d.item)).cloned().collect();
                 for mut d in new {
                     d.stock = d.max;
