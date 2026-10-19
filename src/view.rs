@@ -507,9 +507,11 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
     if n > 0 {
         let _ = writeln!(s, "Your {n} hired or sworn minions take {} each dawn, from you or else your people's stores; unpaid, they leave.", actions::bag_text_coins(content, &keep));
     }
-    if let Some(st) = world.stalls.get(&c.id).filter(|st| st.till > 0 || !st.goods.is_empty()) {
+    if let Some(st) = world.stalls.get(&c.id) {
         let till = if st.till > 0 { format!("; {} coins in its till wait for you there", st.till) } else { String::new() };
-        let _ = writeln!(s, "Your stall \"{}\" at {} (weight {} of {}): {}{till}.", st.name, world.place_name(&st.place), content.weight(&st.goods), actions::STALL_HOLDS, actions::stall_wares(content, st));
+        // Tobias's sold-out stall vanished from his view, and four customers asked it for bread seven times (session 255).
+        let wares = if st.goods.is_empty() { "sold out, so buyers walk away: put goods on it".to_string() } else { actions::stall_wares(content, st) };
+        let _ = writeln!(s, "Your stall \"{}\" at {} (weight {} of {}): {wares}{till}.", st.name, world.place_name(&st.place), content.weight(&st.goods), actions::STALL_HOLDS);
     }
     s
 }
@@ -846,7 +848,8 @@ fn repeats(world: &World, c: &Character) -> String {
             None => seen.push((key, 1, t.failed.is_some() as u32, t.failed.clone())),
         }
     }
-    let work = ["gather", "craft", "work", "supply", "build", "upgrade", "deposit"];
+    // Restocking a stall that sold out changes everything (session 255).
+    let work = ["gather", "craft", "work", "supply", "build", "upgrade", "deposit", "keep your one stall"];
     let mut s = String::new();
     for (key, n, failed, why) in seen {
         if failed >= 2 {

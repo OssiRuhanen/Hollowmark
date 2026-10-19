@@ -1112,8 +1112,11 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     // Mara kept her stall 61 times in session 156, moving the same 7 bandages
     // in and out; a fifth of all choices were stall keeping. A stall sells and
     // its till pays without its keeper, so three times a day is enough.
+    // But a stall that sold out may be filled again: Tobias's bread sold out by
+    // noon and he stood with 6 loaves while customers asked for them (session 255).
+    let sold_out = world.stalls.get(&c.id).is_some_and(|st| st.goods.is_empty());
     let stalled = done_today(world, c, "keep your one stall");
-    if stalled >= 3 {
+    if stalled >= 3 && !sold_out {
         out.retain(|ch| ch.template["verb"] != "stall");
     }
     out.retain(|ch| set_aside(content, c, ch.template["verb"].as_str().unwrap_or("")).is_none());
