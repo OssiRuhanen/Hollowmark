@@ -1683,9 +1683,16 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
             }
             // What one carries of it is stored; the rest is named, or the deed is already done.
-            let items = keep_back(content, &c, carried_of(&c, items));
+            // Cerys stored parched grain she did not carry and her last 2 cooked fish 10 times,
+            // told only that she kept 2 food (session 288): name what she has, or that she has none.
+            let carried = carried_of(&c, items);
+            let items = keep_back(content, &c, carried.clone());
             if items.is_empty() {
-                return Err(format!("you keep {KEEP_COINS} coins and {KEEP_FOOD} food in your pack, and you carry no more than that of it"));
+                if !char_has(&c, &carried) {
+                    let have: Bag = carried.keys().map(|k| (k.clone(), if k == COINS { c.coins } else { c.inventory.get(k).copied().unwrap_or(0) })).collect();
+                    return Err(format!("you carry {}: nothing of it to store", bag_text_coins(content, &have)));
+                }
+                return Err(format!("your last {KEEP_FOOD} food and {KEEP_COINS} coins never leave your pack, so {} stays with you; gather, cook or buy more before you store any", bag_text_coins(content, &carried)));
             }
             store(world, content, cid, &c.faction, &items)?;
             log.push(tick, "deposit", Some(&here), &[cid], format!("{me} adds {} to the stockpile.", bag_text_coins(content, &items)));
