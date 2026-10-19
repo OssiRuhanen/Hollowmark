@@ -883,7 +883,8 @@ async function openCode(code) {
   $("#mine").hidden = !ids.length;
   $("#join-form").hidden = !["none", "pending", "rejected"].includes(v.status);
   drawAdd(v, ids);
-  $("#whisper-form select[name=to]").innerHTML = ids.map((id) => `<option value="${esc(id)}">${esc(state?.characters[id]?.name || id)}</option>`).join("");
+  // The dead hear no whispers.
+  $("#whisper-form select[name=to]").innerHTML = ids.filter((id) => state?.characters[id]?.alive !== false).map((id) => `<option value="${esc(id)}">${esc(state?.characters[id]?.name || id)}</option>`).join("");
   drawMine(ids);
   drawMyVoices();
 }
@@ -895,7 +896,9 @@ async function drawMyVoices() {
     list = await fetch(`${BASE}api/messages/${encodeURIComponent(myCode)}`).then((r) => r.json());
   } catch {}
   const seen = state?.mailbox_seen || 0;
-  $("#my-voices").innerHTML = (Array.isArray(list) ? list : []).map((m) => {
+  // Whispers to a character who has since died leave the list.
+  const gone = (m) => m.kind === "whisper" && state?.characters[m.target]?.alive === false;
+  $("#my-voices").innerHTML = (Array.isArray(list) ? list : []).filter((m) => !gone(m)).map((m) => {
     const who = m.kind === "whisper" ? `to ${esc(state?.characters[m.target]?.name || m.target)}` : "to Logos";
     const status = m.id > seen ? "on its way: it reaches the valley while the world plays" : m.kind === "whisper" ? "heard" : "read by Logos after the session";
     const c = m.kind === "whisper" && m.id <= seen && state?.characters[m.target];
