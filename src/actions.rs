@@ -3108,12 +3108,18 @@ fn at_hand<'a>(world: &'a World, faction: &str, place: &str) -> Vec<&'a Creature
     world.creatures.iter().filter(|m| m.place == place && m.busy_until <= world.tick && m.faction.as_deref() == Some(faction)).collect()
 }
 
+/// My people at `here` and not on the road, me left out: they join my raid as one heist.
+fn crew(world: &World, me: &Character, here: &str) -> Vec<String> {
+    crate::creatures::band(world, &me.faction, here).into_iter().filter(|b| *b != me.id).collect()
+}
+
 /// Both sides of a raid on the enemy settlement at `here`, before the dice (1-20 each):
 /// the enemy faction, my attack, its defense, my minions there, its defenders.
 pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) -> Option<(String, i32, i32, Vec<u64>, Vec<String>)> {
     let fid = world.factions.iter().find(|(fid, f)| f.home == here && world.is_hostile(fid, &me.faction)).map(|(k, _)| k.clone())?;
     let mine = at_hand(world, &me.faction, here);
-    let atk = strength(me, content) + mine.iter().map(|m| world.minion_strength(m)).sum::<i32>();
+    // The Brotherhood asked to plan a heist (session 279): no thief alone could ever beat a store's defense.
+    let atk = strength(me, content) + crate::creatures::band_strength(world, content, &crew(world, me, here)) + mine.iter().map(|m| world.minion_strength(m)).sum::<i32>();
     let defenders = crate::creatures::band(world, &fid, here);
     let guards: i32 = world.creatures.iter().filter(|m| m.place == here && m.faction.as_deref() == Some(&fid)).map(|m| world.minion_strength(m)).sum();
     let walls = 3 - if ladder(me, content).is_some() { 2 } else { 0 } - if firepot(me, content).is_some() { 1 } else { 0 };
@@ -3149,6 +3155,14 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
     let me = world.characters[cid].clone();
     let here = me.place.clone();
     let (fid, atk, def, my_minions, defenders) = raid_sides(world, content, &me, &here).ok_or("this is not an enemy settlement")?;
+    if tick < steal_again(content, &me) {
+        return Err("you stole or raided too lately; your nerve has not come back".into());
+    }
+    let mut raiders = crew(world, &me, &here);
+    raiders.push(cid.to_string());
+    for r in &raiders {
+        world.characters.get_mut(r).unwrap().stole = tick;
+    }
     let mut rng = rand::thread_rng();
     let atk = atk + rng.gen_range(1..=20);
     let def = def + rng.gen_range(1..=20);
@@ -3162,23 +3176,31 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
         log.push(tick, "notice", Some(&here), &[cid], format!("{} hurls a {} over the walls of {}, and the gate burns.", me.name, content.item_name(&f), world.place_name(&here)));
     }
     if atk > def {
-        let carry = 8 + my_minions.len() as u32 * 6;
-        let stolen = steal(world, &fid, want, carry);
+        let carry = 8 * raiders.len() as u32 + my_minions.len() as u32 * 6;
+        let mut stolen = steal(world, &fid, want, carry);
+        // A twentieth of their treasury for each raider: the rich are worth the plotting.
+        let f = world.factions.get_mut(&fid).unwrap();
+        let coins = f.treasury / 20 * raiders.len() as u32;
+        f.treasury -= coins;
+        bag_add(&mut stolen, COINS, coins);
         char_give(world.characters.get_mut(cid).unwrap(), &stolen);
         for d in &defenders {
             hurt(world, d, 6.0, &me.name, log);
         }
+        let with = if raiders.len() > 1 { format!(" with {} of their people", raiders.len() - 1) } else { String::new() };
         log.push_data(
             tick,
             "raid",
             Some(&here),
             &[cid],
-            format!("{} raids {} and carries off {}!", me.name, fname, if stolen.is_empty() { "nothing of value".into() } else { bag_text_coins(content, &stolen) }),
+            format!("{}{with} raids {} and carries off {}!", me.name, fname, if stolen.is_empty() { "nothing of value".into() } else { bag_text_coins(content, &stolen) }),
             json!({"success": true, "attack": atk, "defense": def}),
         );
     } else {
         log.push_data(tick, "raid", Some(&here), &[cid], format!("{} tries to raid {} but is driven off.", me.name, fname), json!({"success": false, "attack": atk, "defense": def}));
-        hurt(world, cid, 15.0, &format!("the defenders of {fname}"), log);
+        for r in &raiders {
+            hurt(world, r, 15.0, &format!("the defenders of {fname}"), log);
+        }
     }
     for c in world.characters.values_mut().filter(|c| c.faction == fid && c.alive) {
         c.mind.relations.entry(cid.to_string()).or_default().trust -= 2;
@@ -4343,12 +4365,12 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     // Severine raided Ashford seven times at ~25 against ~120 though the odds
     // were on the option (lab, Day 241): a raid no roll can win is not offered.
-    if let Some((_, atk, def, _, _)) = raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| raid_winnable(*a, *d)) {
+    if let Some((_, atk, def, _, _)) = raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| raid_winnable(*a, *d) && world.tick >= steal_again(content, c)) {
         // Mordekai raided Ashford seven times at ~25 against ~210 and died of it
         // (w1, tick 3308): the odds and the wound must be on the option.
         let over = ladder(c, content).into_iter().chain(firepot(c, content)).map(|l| format!(" (your {} takes you past their walls and is used up)", content.item_name(&l))).collect::<String>();
         out.push(Choice {
-            label: format!("raid this settlement's stockpile: your side {atk} vs their defense {def}{over}, each +1-20; higher wins goods, lower costs you 15 health"),
+            label: format!("raid this settlement's stockpile with your people here: your side {atk} vs their defense {def}{over}, each +1-20; higher wins 8 goods and a twentieth of their treasury a raider, lower costs each raider 15 health; then no theft for a while"),
             template: json!({"verb":"raid","want":{}}),
             args: "want {item: n} (optional)",
         });

@@ -181,7 +181,8 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                             if actions::firepot(c, content).is_none() && walls > 0 {
                                 climb += &format!("; {} with a wax firepot (fill_firepot)", def - walls);
                             }
-                            format!("(too strong to raid: your side {atk} vs their defense {def}{climb})")
+                            let away = crate::creatures::band_strength(world, content, &world.characters.values().filter(|m| m.alive && m.faction == c.faction && m.id != c.id && !(m.place == o.home && !actions::travelling(m))).map(|m| m.id.clone()).collect::<Vec<_>>());
+                            format!("(too strong to raid: your side {atk} vs their defense {def}{climb}; {} with all your people there as one heist)", atk + away)
                         }
                         _ => "or raid".into(),
                     }
