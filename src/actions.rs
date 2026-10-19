@@ -634,7 +634,7 @@ fn lay_site(world: &mut World, content: &Content, cid: &str, why: &str, log: &mu
     let c = &world.characters[cid];
     let (here, me, faction) = (c.place.clone(), c.name.clone(), c.faction.clone());
     let def = &content.buildings[kind];
-    let needed = lay(world, content, cid, cost, owner.is_some());
+    let needed = lay(world, content, cid, cost, owner.is_some() && !def.common());
     let id = world.new_id();
     world.places.get_mut(&here).unwrap().sites.push(Site {
         id,
@@ -664,9 +664,14 @@ fn lay_site(world: &mut World, content: &Content, cid: &str, why: &str, log: &mu
 }
 
 /// Working on a construction brings what the worker has at hand of what it still wants.
+/// A construction of one's own takes only what its workers carry; a common one takes from stores too.
+fn own_site(content: &Content, s: &Site) -> bool {
+    s.owner.is_some() && !content.buildings[&s.kind].common()
+}
+
 fn bring(world: &mut World, content: &Content, cid: &str, here: &str, site: u64) -> Bag {
     let Some(s) = world.places[here].sites.iter().find(|s| s.id == site) else { return Bag::new() };
-    let usable = if s.owner.is_some() { world.characters[cid].inventory.clone() } else { usable_bag(world, &world.characters[cid]) };
+    let usable = if own_site(content, s) { world.characters[cid].inventory.clone() } else { usable_bag(world, &world.characters[cid]) };
     let (got, covered) = cover(content, &usable, &s.needed);
     consume(world, cid, &got);
     let s = world.places.get_mut(here).unwrap().sites.iter_mut().find(|s| s.id == site).unwrap();
@@ -1584,7 +1589,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     let rest = if s.needed.is_empty() { String::new() } else { format!("; it still wants {}", content.bag_text(&s.needed)) };
                     log.push(tick, "supply", Some(&here), &[cid], format!("{me} puts {} into the {name} #{site}{rest}.", content.bag_text(&got)));
                 } else if s.work_done + 0.01 >= s.work_allowed() {
-                    let stores = if s.owner.is_some() && !cover(content, &usable_bag(world, &c), &s.needed).0.is_empty() { "; your people's stores do not go into a building of one's own: withdraw what it wants first" } else { "" };
+                    let stores = if own_site(content, s) && !cover(content, &usable_bag(world, &c), &s.needed).0.is_empty() { "; your people's stores do not go into a building of one's own: withdraw what it wants first" } else { "" };
                     return Err(format!("the {name} #{site} has had all the work its materials allow; it still wants {}, and you have none of it at hand{stores}", content.bag_text(&s.needed)));
                 }
             }
@@ -2308,7 +2313,7 @@ fn build(world: &mut World, content: &Content, cid: &str, building: String, owne
     // Mordekai and Corvin built for "you", meaning themselves (session 243).
     let owner = if matches!(owner.as_str(), "you" | "me" | "myself" | "self") { cid.to_string() } else { owner };
     let owner = match world.characters.get(&owner) {
-        _ if owner.is_empty() => None,
+        _ if owner.is_empty() || b.common() => None,
         Some(o) if o.alive && o.faction == c.faction => Some(owner),
         _ => return Err(format!("'{owner}' is not one of your people; build for yourself, another of your people, or in common")),
     };
@@ -4082,7 +4087,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                     if let Some(old) = &def.replaces {
                         place.buildings.retain(|b| &b.kind != old);
                     }
-                    place.buildings.push(Building { id: s.id, kind: s.kind.clone(), faction: s.faction.clone(), owner: s.owner.clone(), ..Default::default() });
+                    place.buildings.push(Building { id: s.id, kind: s.kind.clone(), faction: s.faction.clone(), owner: s.owner.clone().filter(|_| !def.common()), ..Default::default() });
                     if let Some(r) = &def.resource {
                         let mut r = r.clone();
                         r.stock = r.max / 2.0;
@@ -4353,8 +4358,8 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         if !s.needed.is_empty() {
             // A building of one's own takes only what one carries, as `bring` does: Mordekai's
             // ossuary was offered the House's 166 ashlar and nine works failed (session 246).
-            let have = cover(content, if s.owner.is_some() { &c.inventory } else { &usable }, &s.needed).0;
-            let stored = if s.owner.is_some() && have.is_empty() { cover(content, &usable, &s.needed).0 } else { Bag::new() };
+            let have = cover(content, if own_site(content, s) { &c.inventory } else { &usable }, &s.needed).0;
+            let stored = if own_site(content, s) && have.is_empty() { cover(content, &usable, &s.needed).0 } else { Bag::new() };
             if have.is_empty() && stored.is_empty() && s.work_done + 0.01 >= s.work_allowed() {
                 continue;
             }

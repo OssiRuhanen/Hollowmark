@@ -255,6 +255,13 @@ impl BuildingDef {
     pub fn levels(&self) -> bool {
         self.stacks() || self.defense > 0 || self.plots > 0 || self.station.is_some() || self.resource.is_some()
     }
+
+    /// Walls and defences serve the whole place, so they are never one's own: Cerys laid
+    /// Ashford's stone wall for herself, it took only what was carried, and five people's
+    /// work on its 763 stone failed eight times in a session (session 291).
+    pub fn common(&self) -> bool {
+        self.plots > 0 || self.defense > 0
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
