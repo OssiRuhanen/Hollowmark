@@ -1375,6 +1375,25 @@ fn carried_of(c: &Character, items: Bag) -> Bag {
     if carried.is_empty() { items } else { carried }
 }
 
+/// What one keeps back from the shared store: Brother Malachias went to the Tithe Barn
+/// with no coin and no bread, and begged and stole for it (w1 session 266).
+const KEEP_COINS: u32 = 10;
+const KEEP_FOOD: u32 = 2;
+
+fn keep_back(content: &Content, c: &Character, mut items: Bag) -> Bag {
+    let food = |k: &str| content.items.get(k).is_some_and(|d| d.kind == "food" && d.hunger > 0);
+    if let Some(n) = items.get_mut(COINS) {
+        *n = (*n).min(c.coins.saturating_sub(KEEP_COINS));
+    }
+    let mut spare = c.inventory.iter().filter(|(k, _)| food(k)).map(|(_, v)| v).sum::<u32>().saturating_sub(KEEP_FOOD);
+    for (_, n) in items.iter_mut().filter(|(k, _)| food(k)) {
+        *n = (*n).min(spare);
+        spare -= *n;
+    }
+    items.retain(|_, n| *n > 0);
+    items
+}
+
 /// Put goods into a faction's stockpile, coins into its treasury, if it has room for them.
 fn store(world: &mut World, content: &Content, cid: &str, fid: &str, items: &Bag) -> Result<(), String> {
     stock_room(world, content, cid, fid, items)?;
@@ -1648,7 +1667,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
             }
             // What one carries of it is stored; the rest is named, or the deed is already done.
-            let items = carried_of(&c, items);
+            let items = keep_back(content, &c, carried_of(&c, items));
+            if items.is_empty() {
+                return Err(format!("you keep {KEEP_COINS} coins and {KEEP_FOOD} food in your pack, and you carry no more than that of it"));
+            }
             store(world, content, cid, &c.faction, &items)?;
             log.push(tick, "deposit", Some(&here), &[cid], format!("{me} adds {} to the stockpile.", bag_text_coins(content, &items)));
             start(world, cid, action, "storing goods".into(), 1, why, Bag::new());
@@ -4096,7 +4118,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             // own winter wheat in it seven times "to keep it from Edda".
             if !c.inventory.is_empty() && room > 0 {
                 out.push(Choice {
-                    label: format!("deposit items into {the}{} stockpile, shared: any of your people may take them (you carry {}; what you keep stays in your pack; room for {room} more)", f.name, goods_text(content, c)),
+                    label: format!("deposit items into {the}{} stockpile, shared: any of your people may take them (you carry {}; you always keep {KEEP_COINS} coins and {KEEP_FOOD} food; room for {room} more)", f.name, goods_text(content, c)),
                     template: json!({"verb":"deposit","items":{}}),
                     args: "items {item: n}",
                 });
@@ -5524,6 +5546,20 @@ mod tests {
         begin(&mut w, &c, "edda", deposit.clone(), "", &mut log).unwrap();
         w.characters.get_mut("edda").unwrap().activity = None;
         assert!(begin(&mut w, &c, "edda", deposit, "", &mut log).unwrap_err().contains("storing is done"));
+    }
+
+    // Session 266: Brother Malachias stored his food and coin and went begging; a deposit keeps some back.
+    #[test]
+    fn a_deposit_keeps_coins_and_food_back() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        let e = w.characters.get_mut("edda").unwrap();
+        e.place = home;
+        e.inventory = Bag::from([("bread".into(), 5)]);
+        e.coins = 15;
+        begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("bread".into(), 5), (COINS.into(), 15)]) }, "", &mut log).unwrap();
+        assert_eq!((w.characters["edda"].inventory["bread"], w.characters["edda"].coins), (KEEP_FOOD, KEEP_COINS));
     }
 
     // Bug seen in session 22: payments sent as {"to":..,"items":{},"coins":1} failed "no items given";

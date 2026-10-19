@@ -63,7 +63,7 @@ const RULES = [
     <p>Only a <b>builder</b> lays foundations and raises a building a level; anyone may work on a construction and bring it materials. Only the Brotherhood of Thieves may take up <b>thief</b>; anyone else may still steal now and then (once a week).</p>`],
   ["Carrying and stores", `
     <p>A pack carries weight 100 (stone, ore, iron and armour weigh 2, coins nothing); a handcart adds more. What does not fit goes home to one's people's stockpile, or lies on the ground at home when it is full.</p>
-    <p>A people's stockpile at its home holds 60 goods plus 2000 for each storehouse level. Any member may take from it or store in it; a withdrawal takes what it holds of what was asked.</p>
+    <p>A people's stockpile at its home holds 60 goods plus 2000 for each storehouse level. Any member may take from it or store in it, though one always keeps 10 coins and 2 food in one's pack; a withdrawal takes what it holds of what was asked.</p>
     <p>A stall sells one's goods at one's own prices while one is away (it holds weight 300) and keeps the coins in its till.</p>`],
   ["Trade and money", `
     <p>People give, trade (answered at once; a trade may be a debt paid later) and buy from stalls. A caravan comes to the Crossroads every 4 days for 36 hours with a purse of 400 coins: it buys anything of worth, paying less for each one it takes, and sells its own wares. Coins enter the valley mostly through it.</p>
