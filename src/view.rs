@@ -138,7 +138,14 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             // untouched, told only "craft smelt_iron from 2 iron ore" (session 113): name the richest seam.
             let mut held = held;
             let named: Vec<String> = r.inputs.keys().filter(|k| held.iter().any(|h| h.ends_with(&content.item_name(k)))).cloned().collect();
-            for k in r.inputs.keys().filter(|k| !named.contains(k)) {
+            for (k, n) in r.inputs.iter().filter(|(k, _)| !named.contains(k)) {
+                // Mordekai's palisade wanted 44 plank, told wood was "most at Tidewood (13h away)"
+                // while his people's stockpile at the Necropolis, 3h off, held 126 (session 270).
+                let f = world.factions.get(&c.faction).filter(|f| f.home != c.place);
+                if let Some((f, m, h)) = f.and_then(|f| Some((f, f.stockpile.get(k).filter(|m| *m >= n)?, hours.get(&f.home)?))) {
+                    held.push(format!("{} stockpile at {} ({h}h away) has {m} {}", f.name, world.place_name(&f.home), content.item_name(k)));
+                    continue;
+                }
                 let best = world.places.iter().filter_map(|(pid, p)| {
                     let left = p.resources.iter().filter(|x| &x.def.item == k).map(|x| x.def.stock.floor()).sum::<f32>();
                     hours.get(pid).filter(|_| left >= 10.0).map(|&h| (left as u64, h, p))
