@@ -1089,7 +1089,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         out.push(Choice {
             label: format!("perform for those here: music, tricks, a tale, a sermon (2h; who enjoys it trusts you more and, unless hungry, tips up to a tenth of their purse; the better your performing, now {}, the more enjoy it; {}; while you play, eyes are off purses; twice a day)", skill_level(c, "performing"), match instrument(c, content) {
                 Some((k, w)) => format!("your {} plays {w}-fold", content.item_name(k)),
-                None => "a bone flute (carve 2 bones) or a lute (a carpenter's) draws more and fuller tips".into(),
+                None => "a tabor (stretch_tabor: hide and wood), a bone flute or a lute draws more and fuller tips".into(),
             }),
             template: json!({"verb":"perform","act":""}),
             args: "act (what you perform, in a few words)",
@@ -3535,7 +3535,19 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         let sick: Vec<String> = sick.iter().map(|id| world.char_name(id)).collect();
         told.push(if sick.is_empty() { "the curse finds no one to sicken".into() } else { format!("{} burn with a sudden fever", sick.join(", ")) });
     }
-    log.push(tick, "rite", Some(&c.place), &[cid], format!("{} works a rite {of} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
+    // A minstrel's lullaby, the singer's own carouse: a thief's partner sings while the thief works.
+    if rite.lull > 0 {
+        let heard: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| o.id.clone()).collect();
+        for g in &heard {
+            complete(world, content, g, log);
+            start(world, g, Action::Rest { hours: rite.lull as u32 }, "asleep".into(), rite.lull, "", Bag::new());
+            world.characters.get_mut(g).unwrap().asleep = true;
+        }
+        let names: Vec<String> = heard.iter().map(|g| world.char_name(g)).collect();
+        told.push(if names.is_empty() { "no one is awake to hear it".into() } else { format!("{} drift off to sleep for {}h", names.join(", "), rite.lull) });
+    }
+    let what = if rite.lull > 0 { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
+    log.push(tick, "rite", Some(&c.place), &[cid], format!("{} {what} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
 
 /// Who of `fid` here, awake, trusts `c` enough to take them in.
@@ -4673,6 +4685,24 @@ mod tests {
         assert!(w.characters["edda"].fever.is_some() && w.characters["grist"].fever.is_none());
         w.tick += 24;
         assert_eq!(w.creatures.iter().filter(|x| x.place == "necropolis").map(|x| w.minion_strength(x)).sum::<i32>(), before);
+    }
+
+    // Rule: a lullaby puts everyone else here to sleep, never the singer (session 268).
+    #[test]
+    fn a_lullaby_sleeps_all_but_the_singer() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        for id in ["mordekai", "edda", "grist"] {
+            let o = w.characters.get_mut(id).unwrap();
+            (o.place, o.activity, o.asleep) = ("necropolis".into(), None, false);
+        }
+        let m = w.characters.get_mut("edda").unwrap();
+        m.skills.insert("performing".into(), 1000.0);
+        m.inventory = Bag::from([("candle".into(), 2), ("honey".into(), 1)]);
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "sing_lullaby".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick += 1;
+        complete(&mut w, &c, "edda", &mut log);
+        assert!(w.characters["mordekai"].asleep && w.characters["grist"].asleep && !w.characters["edda"].asleep);
     }
 
     // Rule: a bone shrine makes the dead's land only while its people's minions hold the place.

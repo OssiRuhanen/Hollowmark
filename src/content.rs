@@ -152,6 +152,9 @@ pub struct RiteDef {
     /// Every living enemy here takes a fever (a ward holds it off).
     #[serde(default)]
     pub curse: bool,
+    /// A lullaby: everyone else here awake falls asleep this many hours.
+    #[serde(default)]
+    pub lull: u64,
 }
 
 impl RiteDef {
@@ -165,6 +168,9 @@ impl RiteDef {
         }
         if self.curse {
             parts.push("every living enemy here takes a fever".to_string());
+        }
+        if self.lull > 0 {
+            parts.push(format!("everyone else here awake falls asleep {}h, seeing nothing while purses and stores lie open", self.lull));
         }
         parts.join("; ")
     }

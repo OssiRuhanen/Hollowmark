@@ -238,5 +238,10 @@
   "dust_soot": {"inputs": {"candle": 2, "charcoal": 1}, "outputs": {"soot_dust": 2}, "hours": 1, "skill": "investigation"},
   "string_tell_bells": {"inputs": {"hoops": 1, "rope": 1}, "outputs": {"tell_bells": 2}, "hours": 1, "skill": "investigation", "min_skill": 5},
   "bind_casebook": {"inputs": {"ledger": 1, "leather": 1, "dye": 1, "candle": 2}, "outputs": {"casebook": 1}, "hours": 3, "skill": "investigation", "min_skill": 15},
-  "hang_rattle_chain": {"inputs": {"steel": 1, "hoops": 4, "rope": 2}, "outputs": {"alarm_chain": 1}, "hours": 3, "skill": "investigation", "min_skill": 25}
+  "hang_rattle_chain": {"inputs": {"steel": 1, "hoops": 4, "rope": 2}, "outputs": {"alarm_chain": 1}, "hours": 3, "skill": "investigation", "min_skill": 25},
+  "stretch_tabor": {"inputs": {"hide": 1, "wood": 1}, "outputs": {"tabor": 1}, "hours": 1, "skill": "performing"},
+  "beat_war_drums": {"inputs": {"tabor": 1}, "outputs": {}, "rite": {"empower": 25, "hours": 12}, "hours": 2, "skill": "performing", "min_skill": 5},
+  "sing_lullaby": {"inputs": {"candle": 2, "honey": 1}, "outputs": {}, "rite": {"lull": 3}, "hours": 1, "skill": "performing", "min_skill": 10},
+  "string_harp": {"inputs": {"plank": 3, "hoops": 2, "glue": 1}, "outputs": {"harp": 1}, "hours": 4, "skill": "performing", "min_skill": 20},
+  "illuminate_songbook": {"inputs": {"linen": 2, "dye": 2, "candle": 4, "grave_gold": 1}, "outputs": {"songbook": 1}, "hours": 4, "skill": "performing", "min_skill": 30}
 }
