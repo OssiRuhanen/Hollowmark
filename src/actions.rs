@@ -1184,8 +1184,14 @@ pub fn name_building(world: &World, content: &Content, c: &Character, choice: &C
         return;
     }
     let n = norm(s);
+    // To demolish, a foundation one laid comes before a finished building.
+    let kind = |k: &str| norm(k) == n || content.buildings.get(k).is_some_and(|d| norm(&d.name) == n);
+    if let Some(site) = world.places[&c.place].sites.iter().find(|x| choice.template["verb"] == "demolish" && x.started_by == c.id && kind(&x.kind)) {
+        args["building"] = Value::from(site.id);
+        return;
+    }
     let pick = world.places[&c.place].buildings.iter()
-        .filter(|b| norm(&b.kind) == n || content.buildings.get(&b.kind).is_some_and(|d| norm(&d.name) == n))
+        .filter(|b| kind(&b.kind))
         .min_by_key(|b| (b.faction.as_deref() != Some(c.faction.as_str()), b.level));
     if let Some(b) = pick {
         args["building"] = Value::from(b.id);
@@ -4009,15 +4015,18 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             });
         }
     }
+    // In session 285 Aki, who laid nothing, tried 4 times to "abandon" a house to put timber into
+    // one, and his "house" fell on a finished house: the option names the foundations one laid.
+    let laid: Vec<String> = place.sites.iter().filter(|s| s.started_by == c.id).map(|s| format!("{} #{}", content.building_name(&s.kind), s.id)).collect();
     if place.buildings.iter().any(|b| b.faction.as_deref() == Some(&c.faction)) {
         let label = match world.factions.get(&c.faction).map(|f| f.governance.as_str()) {
-            Some("despot") if c.leader => Some("tear down one of your faction's buildings here (half its cost comes back; frees its plot, but a wall takes its plots with it), or abandon an unfinished foundation by its #id"),
+            Some("despot") if c.leader => Some("tear down one of your faction's buildings here (half its cost comes back; frees its plot, but a wall takes its plots with it), or abandon an unfinished foundation by its #id".to_string()),
             Some("despot") => None,
-            _ if place.sites.iter().any(|s| s.faction.as_deref() == Some(&c.faction)) => Some("abandon an unfinished foundation you laid by its #id"),
+            _ if !laid.is_empty() => Some(format!("abandon an unfinished foundation you laid, its materials lost: {}", laid.join(", "))),
             _ => None,
         };
         if let Some(label) = label {
-            out.push(Choice { label: label.into(), template: json!({"verb":"demolish","building":0}), args: "building (its kind, or a foundation's #id)" });
+            out.push(Choice { label, template: json!({"verb":"demolish","building":0}), args: "building (its kind, or a foundation's #id)" });
         }
     }
     // Wear: the most worn of one's people's buildings here, and who pays for the mending.
@@ -5203,6 +5212,18 @@ mod tests {
         assert_eq!((ids.len(), left.len()), (3, 3));
         assert_eq!(w.characters.values().filter(|c| c.player).count(), 6);
         assert_eq!(w.characters.values().filter(|c| c.alive).count(), MAX_CHARACTERS);
+    }
+
+    // Bug (session 285): "abandon {"building":"house"}" fell on a finished house, not one's own foundation.
+    #[test]
+    fn abandoning_a_kind_finds_ones_foundation() {
+        let (mut w, c) = world();
+        let site: Site = serde_json::from_value(json!({"id": 999, "kind": "house", "faction": "ashford", "started_by": "edda", "work_done": 0.0, "work_needed": 10.0})).unwrap();
+        w.places.get_mut("ashford").unwrap().sites.push(site);
+        let choice = Choice { label: String::new(), template: json!({"verb":"demolish","building":0}), args: "building" };
+        let mut args = json!({"building": "house"});
+        name_building(&w, &c, &w.characters["edda"], &choice, &mut args);
+        assert_eq!(args["building"], 999);
     }
 
     // Rule: in a council a building comes down only by the evening vote, and
