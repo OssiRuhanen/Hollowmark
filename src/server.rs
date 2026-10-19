@@ -66,6 +66,13 @@ pub fn reports(world: &Path) -> Vec<serde_json::Value> {
         }
     }
     out.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+    // The last 20 session reports only: with all 267 (6.3 MB) the reports passed the mirror's 8 MiB
+    // a blob, and from session 270 on the viewer showed day 1001's.
+    let num = |v: &serde_json::Value| v["name"].as_str().and_then(|n| n.strip_prefix("session-")?.strip_suffix(".md")?.parse::<u64>().ok());
+    let mut sessions: Vec<u64> = out.iter().filter_map(num).collect();
+    sessions.sort_unstable();
+    let from = sessions.iter().rev().nth(19).copied().unwrap_or(0);
+    out.retain(|v| num(v).is_none_or(|n| n >= from));
     out
 }
 
