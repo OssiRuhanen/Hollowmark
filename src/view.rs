@@ -456,7 +456,9 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
         let near = help_near(world, content, c, |d| d.hunger > 0);
         let _ = writeln!(s, "You carry no food.{}", if near.is_empty() { " None is near: go where food is sold or grows.".to_string() } else { format!(" Food: {}.", near.join("; ")) });
     }
-    let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins.", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
+    // Corvin coated his dagger, never saw it, and kept inventing the coating (session 295).
+    let coat = c.coated.as_ref().map_or(String::new(), |k| format!(" Your blade is coated with {}: the next {} blows that land carry it.", content.item_name(&k.item), k.hits));
+    let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins.{coat}", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
     for m in world.creatures.iter().filter(|m| crate::creatures::quarry(world, content, m).as_deref() == Some(c.id.as_str())) {
         let d = &content.wild[&m.kind];
         let at = m.heading.as_deref().unwrap_or(&m.place);
