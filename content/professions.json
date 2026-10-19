@@ -6,7 +6,7 @@
   "beekeeper": { "text": "hives, honey, wax and candles; bee veils, boxed comb, great altar candles and the master's queen hive", "skills": ["beekeeping"] },
   "fisher": { "text": "nets, eel traps and harpoons; the catch of lake and cove hung to stockfish, boiled to glue, opened for pearls", "skills": ["fishing"] },
   "hunter": { "text": "game, snares and hounds; jerky, boar spears, hide mantles, lures and mounted trophies", "skills": ["hunting"] },
-  "miner": { "text": "stone, ore, clay and what lies buried", "skills": ["mining", "digging"] },
+  "miner": { "text": "stone, ore, clay and what lies buried; candle caps that light a gallery, hide slings and knapped ore shot for them, and the master's ironstone maul that splits rock and skulls alike", "skills": ["mining", "digging"] },
   "smith": { "text": "iron: tools, blades, mail, hoops, locks", "skills": ["smithing"] },
   "potter": { "text": "kilns, bricks, crocks and jars", "skills": ["pottery"] },
   "carpenter": { "text": "felling and sawing timber; carts, bows, shields, casks, frames; pine pitch rendered at a hearth, pitch torches hurled over a raided gate, tarred shingles that roof for light, the forester's broadaxe, and the master's seasoned oak bole, rich enough for the caravan", "skills": ["carpentry", "woodcutting"] },
