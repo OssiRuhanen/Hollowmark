@@ -248,5 +248,11 @@
   "bodkins": {"name": "sheaf of bodkin arrows", "kind": "ammo", "value": 9, "power": 5, "wear": 0.3, "with": ["bow", "backed_bow", "horn_bow", "longbow", "warbow"]},
   "fire_arrows": {"name": "sheaf of fire arrows", "kind": "ammo", "value": 8, "power": 4, "wear": 0.5, "burns": true, "with": ["bow", "backed_bow", "horn_bow", "longbow", "warbow"]},
   "pavise": {"weight": 2, "name": "archer's pavise", "kind": "shield", "value": 30, "power": 5, "wear": 0.04},
-  "warbow": {"arm": "archery", "ranged": true, "name": "wyrm-horn warbow", "kind": "weapon", "value": 150, "power": 10, "work": 3.4, "skills": ["hunting"], "wear": 0.02}
+  "warbow": {"arm": "archery", "ranged": true, "name": "wyrm-horn warbow", "kind": "weapon", "value": 150, "power": 10, "work": 3.4, "skills": ["hunting"], "wear": 0.02},
+  "goat_milk": {"name": "goat's milk", "kind": "drink", "thirst": 30, "value": 2, "spoils": 0.3},
+  "cheese": {"name": "hard cheese", "kind": "food", "hunger": 35, "value": 6, "spoils": 0.005},
+  "sheepdog": {"name": "trained sheepdog", "kind": "tool", "value": 25, "work": 2.2, "skills": ["husbandry", "hunting"], "wear": 0.02},
+  "ox": {"name": "draught ox", "kind": "tool", "value": 70, "carry": 250, "work": 2.6, "skills": ["farming", "woodcutting", "mining", "building"], "wear": 0.01},
+  "cheese_wheel": {"name": "wax-rinded cheese wheel", "kind": "food", "hunger": 60, "value": 24, "spoils": 0.002, "hearty": 16},
+  "prize_boar": {"weight": 3, "name": "prize breeding boar", "kind": "tool", "value": 130, "work": 3.0, "skills": ["husbandry"], "wear": 0.01}
 }

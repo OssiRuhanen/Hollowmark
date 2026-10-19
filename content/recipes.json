@@ -253,5 +253,11 @@
   "fletch_bodkins": {"inputs": {"iron_ingot": 1, "wood": 1, "linen": 1}, "outputs": {"bodkins": 4}, "hours": 2, "skill": "archery", "station": "forge", "min_skill": 5},
   "dip_fire_arrows": {"inputs": {"arrows": 2, "candle": 2, "linen": 1}, "outputs": {"fire_arrows": 3}, "hours": 1, "skill": "archery", "min_skill": 10},
   "raise_pavise": {"inputs": {"plank": 2, "hide": 3, "glue": 1}, "outputs": {"pavise": 1}, "hours": 3, "skill": "archery", "min_skill": 15},
-  "string_warbow": {"inputs": {"horn_bow": 1, "wyrm_scale": 2, "rope": 1, "glue": 1}, "outputs": {"warbow": 1}, "hours": 4, "skill": "archery", "min_skill": 30}
+  "string_warbow": {"inputs": {"horn_bow": 1, "wyrm_scale": 2, "rope": 1, "glue": 1}, "outputs": {"warbow": 1}, "hours": 4, "skill": "archery", "min_skill": 30},
+  "milk_goats": {"inputs": {"wheat": 2, "water": 2}, "outputs": {"goat_milk": 3}, "hours": 1, "skill": "husbandry", "station": "farm"},
+  "press_cheese": {"inputs": {"goat_milk": 4, "salt": 1}, "outputs": {"cheese": 3}, "hours": 2, "skill": "husbandry", "min_skill": 5},
+  "train_sheepdog": {"inputs": {"raw_meat": 3, "bones": 2, "rope": 1}, "outputs": {"sheepdog": 1}, "hours": 3, "skill": "husbandry", "station": "farm", "min_skill": 10},
+  "rear_ox": {"inputs": {"wheat": 30, "water": 10, "plank": 2}, "outputs": {"ox": 1}, "hours": 6, "skill": "husbandry", "station": "farm", "min_skill": 15},
+  "rind_cheese": {"inputs": {"cheese": 6, "beeswax": 2, "salt": 1}, "outputs": {"cheese_wheel": 2}, "hours": 3, "skill": "husbandry", "min_skill": 20},
+  "breed_prize_boar": {"inputs": {"wheat": 40, "water": 12, "salt": 2, "cheese": 2}, "outputs": {"prize_boar": 1}, "hours": 8, "skill": "husbandry", "station": "sty", "min_skill": 30}
 }
