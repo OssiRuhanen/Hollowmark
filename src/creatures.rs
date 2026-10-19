@@ -615,6 +615,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                     let got = if rng.gen_bool((rate.fract() as f64).clamp(0.0, 1.0)) { rate.ceil() } else { rate.floor() } as u32;
                     let got = got.min(r.def.stock.floor() as u32);
                     r.def.stock -= got as f32;
+                    r.used = tick;
                     bag_add(&mut m.carrying, &item, got);
                 }
             }

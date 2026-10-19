@@ -526,6 +526,10 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
         let wares = if st.goods.is_empty() { "sold out, so buyers walk away: put goods on it".to_string() } else { actions::stall_wares(content, st) };
         let _ = writeln!(s, "Your stall \"{}\" at {} (weight {} of {}): {wares}{till}.", st.name, world.place_name(&st.place), content.weight(&st.goods), actions::STALL_HOLDS);
     }
+    if let Some((pid, h)) = actions::home_of(world, content, &c.id) {
+        let held = if h.stash.is_empty() { "nothing".to_string() } else { actions::bag_text_coins(content, &h.stash) };
+        let _ = writeln!(s, "Your home, {} #{} at {}, holds {held}.", content.building_name(&h.kind), h.id, world.place_name(pid));
+    }
     s
 }
 

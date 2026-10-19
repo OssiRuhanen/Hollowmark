@@ -238,6 +238,9 @@ pub struct BuildingDef {
     /// Its people at its place, and their store there, are unseen by outsiders (World::hideout).
     #[serde(default)]
     pub hides: bool,
+    /// A home: one of its people may hold it as their own and keep this much weight a level in it.
+    #[serde(default)]
+    pub stash: u32,
 }
 
 impl BuildingDef {
@@ -458,6 +461,9 @@ pub struct CreedDef {
     /// did it, never which of them (a player asked the Brotherhood be feared, session 233).
     #[serde(default)]
     pub calling_card: bool,
+    /// What a member has is the people's: no home or stash of one's own (the Brotherhood's den).
+    #[serde(default)]
+    pub shared_goods: bool,
 }
 
 /// A sickness caught at night, likelier where the sick sleep. Tending with

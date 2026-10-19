@@ -135,6 +135,9 @@ pub struct Resource {
     /// Found by exploring: it does not grow back and is gone once dug out.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub found: bool,
+    /// When it was last gathered from; 0 until it was first kept (set at load).
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub used: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -163,6 +166,9 @@ pub struct Building {
     /// Asked for it: anyone of its people may buy it for this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub price: Option<u32>,
+    /// What its owner keeps in it, coins too (a home's stash).
+    #[serde(default, skip_serializing_if = "Bag::is_empty")]
+    pub stash: Bag,
 }
 
 fn first_level() -> u32 {
@@ -182,7 +188,7 @@ pub const REPAIR_WAGE: u32 = 3;
 
 impl Default for Building {
     fn default() -> Self {
-        Building { id: 0, kind: String::new(), faction: None, level: 1, owner: None, rule: String::new(), fee: 0, condition: sound(), wage: REPAIR_WAGE, price: None }
+        Building { id: 0, kind: String::new(), faction: None, level: 1, owner: None, rule: String::new(), fee: 0, condition: sound(), wage: REPAIR_WAGE, price: None, stash: Bag::new() }
     }
 }
 
@@ -696,7 +702,7 @@ fn new_place(p: &crate::content::PlaceDef, owner: Option<String>, content: &crat
         y: p.y,
         kind: p.kind.clone(),
         description: p.description.clone(),
-        resources: p.resources.iter().map(|r| Resource { def: r.clone(), building: None, found: false }).collect(),
+        resources: p.resources.iter().map(|r| Resource { def: r.clone(), building: None, found: false, used: 0 }).collect(),
         buildings: vec![],
         sites: vec![],
         notices: vec![],
@@ -712,7 +718,7 @@ fn new_place(p: &crate::content::PlaceDef, owner: Option<String>, content: &crat
         if let Some(r) = content.buildings.get(b).and_then(|d| d.resource.clone()) {
             let mut r = r;
             r.stock = r.max;
-            place.resources.push(Resource { def: r, building: Some(bid), found: false });
+            place.resources.push(Resource { def: r, building: Some(bid), found: false, used: 0 });
         }
     }
     place
@@ -811,6 +817,11 @@ impl World {
     /// Only amounts (stock) are the world's own. Without this a changed farm
     /// yield reached new farms only.
     pub fn sync_rules(&mut self, def: &WorldDef, content: &crate::content::Content) {
+        // A source counts as worked when it was first kept, so none is idle on the day it is.
+        let tick = self.tick;
+        for r in self.places.values_mut().flat_map(|p| p.resources.iter_mut()).filter(|r| r.used == 0) {
+            r.used = tick;
+        }
         for (pid, p) in &def.places {
             if !self.places.contains_key(pid) {
                 let place = new_place(p, None, content, &mut || {
@@ -842,7 +853,7 @@ impl World {
             for b in &place.buildings {
                 if let Some(mut r) = content.buildings.get(&b.kind).and_then(|d| d.resource.clone()).filter(|_| !place.resources.iter().any(|r| r.building == Some(b.id))) {
                     r.stock = 0.0;
-                    place.resources.push(Resource { def: r, building: Some(b.id), found: false });
+                    place.resources.push(Resource { def: r, building: Some(b.id), found: false, used: 0 });
                 }
             }
             let levels: BTreeMap<u64, (String, u32)> = place.buildings.iter().map(|b| (b.id, (b.kind.clone(), b.level))).collect();
@@ -875,7 +886,7 @@ impl World {
                 let new: Vec<ResourceDef> = p.resources.iter().filter(|d| !place.resources.iter().any(|r| r.building.is_none() && r.def.item == d.item)).cloned().collect();
                 for mut d in new {
                     d.stock = d.max;
-                    place.resources.push(Resource { def: d, building: None, found: false });
+                    place.resources.push(Resource { def: d, building: None, found: false, used: 0 });
                 }
             }
         }
@@ -956,7 +967,7 @@ impl World {
                 let mut def = template(&r.item).unwrap();
                 def.stock = def.max;
                 def.source = r.source.chars().take(60).collect();
-                place.resources.push(Resource { def, building: None, found: false });
+                place.resources.push(Resource { def, building: None, found: false, used: 0 });
             }
             self.places.insert(id.clone(), place);
             ids.push(id);
