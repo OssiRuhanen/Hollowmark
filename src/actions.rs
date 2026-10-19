@@ -2732,6 +2732,9 @@ fn acquire(world: &mut World, content: &Content, cid: &str, building: u64, log: 
     if c.coins < price {
         return Err(format!("the {name} #{building} costs {price} coins and you have {}", c.coins));
     }
+    if content.buildings[&b.kind].stash > 0 {
+        home_blocker(world, content, &c)?;
+    }
     world.characters.get_mut(cid).unwrap().coins -= price;
     let seller = match b.owner.as_ref().filter(|o| world.characters.get(*o).is_some_and(|o| o.alive)) {
         Some(o) => {
@@ -2777,8 +2780,12 @@ fn home_blocker(world: &World, content: &Content, c: &Character) -> Result<(), S
     if content.creeds.get(&c.faction).is_some_and(|d| d.shared_goods) {
         return Err("your people hold everything in common: no brother has a home or stash of their own; the den is all of yours".into());
     }
-    match home_of(world, content, &c.id) {
-        Some((pid, h)) => Err(format!("{} already has a home, the {} #{} at {}: one each", c.name, content.building_name(&h.kind), h.id, world.place_name(pid))),
+    if let Some((pid, h)) = home_of(world, content, &c.id) {
+        return Err(format!("{} already has a home, the {} #{} at {}: one each", c.name, content.building_name(&h.kind), h.id, world.place_name(pid)));
+    }
+    // One going up counts as well.
+    match world.places.iter().find_map(|(pid, p)| p.sites.iter().find(|s| s.owner.as_deref() == Some(c.id.as_str()) && content.buildings.get(&s.kind).is_some_and(|d| d.stash > 0)).map(|s| (pid, s))) {
+        Some((pid, s)) => Err(format!("{}'s own {} #{} is going up at {}: one home each", c.name, content.building_name(&s.kind), s.id, world.place_name(pid))),
         None => Ok(()),
     }
 }
