@@ -1087,7 +1087,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let performed = done_today(world, c, "perform for");
     if performed < 2 && others.iter().any(|o| !o.asleep) {
         out.push(Choice {
-            label: format!("perform for those here: music, tricks, a tale, a sermon (2h; who enjoys it trusts you more and tips a coin or two; the better your performing, now {}, the more enjoy it; {}; while you play, eyes are off purses; twice a day)", skill_level(c, "performing"), match instrument(c, content) {
+            label: format!("perform for those here: music, tricks, a tale, a sermon (2h; who enjoys it trusts you more and, unless hungry, tips up to a tenth of their purse; the better your performing, now {}, the more enjoy it; {}; while you play, eyes are off purses; twice a day)", skill_level(c, "performing"), match instrument(c, content) {
                 Some((k, w)) => format!("your {} plays {w}-fold", content.item_name(k)),
                 None => "a bone flute (carve 2 bones) or a lute (a carpenter's) draws more and fuller tips".into(),
             }),
@@ -2072,7 +2072,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
                 liked += 1;
                 let fan = world.characters.get_mut(o).unwrap();
-                let tip = fan.coins.min(((1 + lvl / 10) as f64 * horn).round() as u32);
+                // A hungry fan tips nothing and no one more than a tenth of their purse: Viihdyttäjä Aki's
+                // shows took Brother Malachias's last 16 coins while he bought bread (session 260).
+                let spare = if fan.hunger >= 50.0 { 0 } else { fan.coins / 10 };
+                let tip = spare.min(((1 + lvl / 10) as f64 * horn).round() as u32);
                 fan.coins -= tip;
                 tips += tip;
                 let r = fan.mind.relations.entry(cid.to_string()).or_default();
