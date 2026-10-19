@@ -1493,7 +1493,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     let rest = if s.needed.is_empty() { String::new() } else { format!("; it still wants {}", content.bag_text(&s.needed)) };
                     log.push(tick, "supply", Some(&here), &[cid], format!("{me} puts {} into the {name} #{site}{rest}.", content.bag_text(&got)));
                 } else if s.work_done + 0.01 >= s.work_allowed() {
-                    return Err(format!("the {name} #{site} has had all the work its materials allow; it still wants {}, and you have none of it at hand", content.bag_text(&s.needed)));
+                    let stores = if s.owner.is_some() && !cover(content, &usable_bag(world, &c), &s.needed).0.is_empty() { "; your people's stores do not go into a building of one's own: withdraw what it wants first" } else { "" };
+                    return Err(format!("the {name} #{site} has had all the work its materials allow; it still wants {}, and you have none of it at hand{stores}", content.bag_text(&s.needed)));
                 }
             }
             let s = world.places.get_mut(&here).unwrap().sites.iter_mut().find(|s| s.id == site).unwrap();
@@ -3935,11 +3936,20 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     for s in &place.sites {
         let name = content.building_name(&s.kind);
         if !s.needed.is_empty() {
-            let have = cover(content, &usable, &s.needed).0;
-            if have.is_empty() && s.work_done + 0.01 >= s.work_allowed() {
+            // A building of one's own takes only what one carries, as `bring` does: Mordekai's
+            // ossuary was offered the House's 166 ashlar and nine works failed (session 246).
+            let have = cover(content, if s.owner.is_some() { &c.inventory } else { &usable }, &s.needed).0;
+            let stored = if s.owner.is_some() && have.is_empty() { cover(content, &usable, &s.needed).0 } else { Bag::new() };
+            if have.is_empty() && stored.is_empty() && s.work_done + 0.01 >= s.work_allowed() {
                 continue;
             }
-            let brings = if have.is_empty() { String::new() } else { format!("; working puts in your {}", content.bag_text(&have)) };
+            let brings = if !have.is_empty() {
+                format!("; working puts in your {}", content.bag_text(&have))
+            } else if !stored.is_empty() {
+                format!("; it is {}'s own, so it takes only what is carried: withdraw {} from your people's stores first", world.char_name(s.owner.as_ref().unwrap()), content.bag_text(&stored))
+            } else {
+                String::new()
+            };
             out.push(Choice {
                 label: format!("work on the {name} construction ({:.0}/{:.0} work done; it still wants {}{brings})", s.work_done, s.work_needed, content.bag_text(&s.needed)),
                 template: json!({"verb":"work","site":s.id,"hours":3}),
@@ -5190,6 +5200,22 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         let s = &w.places["ashford"].sites[0];
         assert!(s.work_done <= s.work_needed / 2.0 + 0.01 && !w.places["ashford"].buildings.iter().any(|b| b.id == site));
+    }
+
+    // Bug seen in session 246: work on Mordekai's own ossuary was offered the House's stored
+    // ashlar, which only a common building takes, and nine works failed.
+    #[test]
+    fn work_on_ones_own_building_is_not_offered_the_stores() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.skills.insert("building".into(), 100.0);
+        edda.inventory.clear();
+        begin(&mut w, &c, "edda", Action::Build { building: "storehouse".into(), owner: "edda".into() }, "", &mut log).unwrap();
+        w.characters.get_mut("edda").unwrap().activity = None;
+        w.factions.get_mut("ashford").unwrap().stockpile.extend([("plank".to_string(), 999), ("stone".to_string(), 999)]);
+        let work = choices(&w, &c, "edda").into_iter().find(|o| o.label.starts_with("work on")).unwrap();
+        assert!(!work.label.contains("working puts in") && work.label.contains("withdraw"), "{}", work.label);
     }
 
     // Rule: an upgrade takes no plot and multiplies what the building gives.
