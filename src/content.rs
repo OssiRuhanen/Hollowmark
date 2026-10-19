@@ -345,6 +345,16 @@ pub struct CreatureDef {
     /// Raised from the dead: hallowed salt keeps it off.
     #[serde(default)]
     pub undead: bool,
+    /// The gathering skills it has the wits for (a hound hunts; the mindless dead dig, quarry,
+    /// cut wood and forage); none listed, any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gathers: Option<Vec<String>>,
+}
+
+impl CreatureDef {
+    pub fn can_gather(&self, skill: &str) -> bool {
+        self.gathers.as_ref().is_none_or(|g| g.iter().any(|s| s == skill))
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

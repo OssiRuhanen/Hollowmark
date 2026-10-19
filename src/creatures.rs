@@ -610,7 +610,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                     travel(world, &mut m, &place);
                 // The richest source: the Verge's bare roadside stone held 1 while its two pits held 100,
                 // and the sellswords dug the bare one (w1, session 162).
-                } else if let Some(r) = world.places.get_mut(&place).and_then(|p| p.resources.iter_mut().filter(|r| r.def.item == item).max_by(|a, b| a.def.stock.total_cmp(&b.def.stock))) {
+                } else if let Some(r) = world.places.get_mut(&place).and_then(|p| p.resources.iter_mut().filter(|r| r.def.item == item && kind.as_ref().is_none_or(|k| k.can_gather(&r.def.skill))).max_by(|a, b| a.def.stock.total_cmp(&b.def.stock))) {
                     let rate = kind.as_ref().map_or(0.5, |k| k.gather_rate) / r.def.hours_per_unit;
                     let got = if rng.gen_bool((rate.fract() as f64).clamp(0.0, 1.0)) { rate.ceil() } else { rate.floor() } as u32;
                     let got = got.min(r.def.stock.floor() as u32);

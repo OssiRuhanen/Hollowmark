@@ -2530,6 +2530,14 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
             if p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock).sum::<f32>() < 1.0 {
                 return Err(format!("{} has no {item} left to gather; an enemy stockpile may hold some", p.name));
             }
+            // A hound does not quarry stone: each kind gathers only what it has the wits for.
+            let skills: BTreeSet<&str> = p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.skill.as_str()).collect();
+            let able = |m: &Creature| world.creature_kinds.get(&m.kind).is_none_or(|k| skills.iter().any(|s| k.can_gather(s)));
+            let skill = skills.iter().copied().collect::<Vec<_>>().join(" or ");
+            if !world.creatures.iter().any(|m| commands(world, &c, m) && (kind.is_empty() || m.kind == kind) && able(m)) {
+                let can: Vec<String> = world.creatures.iter().filter(|m| commands(world, &c, m)).filter_map(|m| world.creature_kinds.get(&m.kind)).map(|k| format!("a {} {}", k.name, k.gathers.as_ref().map_or("gathers anything".into(), |g| if g.is_empty() { "gathers nothing".into() } else { format!("gathers only by {}", g.join(", ")) }))).collect::<BTreeSet<_>>().into_iter().collect();
+                return Err(format!("none of your minions has the wits to gather {item} ({skill}): {}", can.join("; ")));
+            }
             Order::Gather { place: place.clone(), item: item.clone() }
         }
         // The option says "guard (home, ...)", and Nella sent the place "home" (session 160).
@@ -2576,6 +2584,10 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
         // Minions already on this order are not taken again: "1 to hold Old Barrow"
         // took the quarry's guard, and Severine moved one skeleton back and forth 22 times (lab).
         .filter(|m| commands(world, &c, m) && m.order != new && (kind.is_empty() || m.kind == kind))
+        .filter(|m| match &new {
+            Order::Gather { place, item } => world.creature_kinds.get(&m.kind).is_none_or(|k| world.places[place].resources.iter().any(|r| &r.def.item == item && k.can_gather(&r.def.skill))),
+            _ => true,
+        })
         .map(|m| (m.order != Order::Idle, m.id))
         .collect();
     if ids.is_empty() && !kind.is_empty() && !world.creatures.iter().any(|m| commands(world, &c, m) && m.kind == kind) {
@@ -4674,9 +4686,11 @@ fn command_choices(world: &World, content: &Content, c: &Character, out: &mut Ve
             *now.entry(format!("{} {}", m.kind, order_text(world, content, &m.order))).or_default() += 1;
         }
         let now: Vec<String> = now.iter().map(|(k, n)| format!("{n} {k}")).collect();
+        let wits: Vec<String> = world.creatures.iter().filter(|m| commands(world, c, m)).filter_map(|m| world.creature_kinds.get(&m.kind)).filter_map(|k| k.gathers.as_ref().map(|g| format!("{} {}", k.name, g.join(", ")))).collect::<BTreeSet<_>>().into_iter().collect();
+        let wits = if wits.is_empty() { String::new() } else { format!("; each only what it has the wits for: {}", wits.join("; ")) };
         out.push(Choice {
             // Mordekai re-sent standing orders "so as not to waste the hour" (10-15 failures a session).
-            label: format!("command your faction's minions (now: {}; they keep an order until you change it, so never repeat one): order gather (place+item), guard (home, or a place outside any settlement: they hold it and fall on enemies who come), raid (place = enemy home), idle, or dismiss (send them away for good; no more keep)", now.join("; ")),
+            label: format!("command your faction's minions (now: {}; they keep an order until you change it, so never repeat one): order gather (place+item{wits}), guard (home, or a place outside any settlement: they hold it and fall on enemies who come), raid (place = enemy home), idle, or dismiss (send them away for good; no more keep)", now.join("; ")),
             template: json!({"verb":"command","order":"","place":"","item":"","count":0}),
             args: if world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| &m.kind).collect::<BTreeSet<_>>().len() > 1 { "order, place, item, count (0 = all), kind (which of them; empty = any)" } else { "order, place, item, count (0 = all)" },
         });
@@ -5885,6 +5899,28 @@ mod tests {
         begin(&mut w, &c, "edda", deposit.clone(), "", &mut log).unwrap();
         w.characters.get_mut("edda").unwrap().activity = None;
         assert!(begin(&mut w, &c, "edda", deposit, "", &mut log).unwrap_err().contains("storing is done"));
+    }
+
+    // Rule: a minion gathers only what its kind has the wits for: a hound hunts, it does not quarry stone.
+    #[test]
+    fn a_hound_does_not_quarry_stone() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let quarry = w.places.iter().find(|(_, p)| p.resources.iter().any(|r| r.def.item == "stone" && r.def.stock >= 1.0)).map(|(k, _)| k.clone()).unwrap();
+        let home = w.factions["vel"].home.clone();
+        w.characters.get_mut("mordekai").unwrap().place = home.clone();
+        w.creatures.retain(|m| m.faction.as_deref() != Some("vel"));
+        let id = w.next_id;
+        w.next_id += 1;
+        w.creatures.push(Creature { owner: Some("mordekai".into()), ..Creature::new(id, "hound", Some("vel"), &home) });
+        let order = || Action::Command { order: "gather".into(), place: quarry.clone(), item: "stone".into(), count: 0, kind: String::new() };
+        let err = begin(&mut w, &c, "mordekai", order(), "", &mut log).unwrap_err();
+        assert!(err.contains("wits"), "{err}");
+        w.characters.get_mut("mordekai").unwrap().activity = None;
+        w.creatures.push(Creature { owner: Some("mordekai".into()), ..Creature::new(id + 1, "skeleton", Some("vel"), &home) });
+        begin(&mut w, &c, "mordekai", order(), "", &mut log).unwrap();
+        assert!(w.creatures.iter().find(|m| m.id == id).unwrap().order == Order::Idle);
+        assert!(matches!(w.creatures.iter().find(|m| m.id == id + 1).unwrap().order, Order::Gather { .. }));
     }
 
     // Rule: a building nobody needs (a second oven, a source unworked for a week) is anyone's to pull
