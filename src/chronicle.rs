@@ -59,7 +59,7 @@ pub fn write(dir: &Path, model: &str, session: Option<u64>) -> anyhow::Result<()
             clock(end),
             lines.join("\n")
         );
-        match codex.call(model, "high", SYSTEM, &prompt) {
+        match codex.call(model, "high", "chronicle", SYSTEM, &prompt) {
             Ok(text) => std::fs::write(&path, text.trim())?,
             Err(e) => eprintln!("chronicle for {fid} failed: {e}"),
         }

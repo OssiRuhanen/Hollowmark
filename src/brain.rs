@@ -25,6 +25,10 @@ pub trait Brain: Sync {
     fn reflect(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value>;
     /// One line of conversation: {"say": "...", "end": bool}.
     fn say(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value>;
+    /// Tokens used so far, per model.
+    fn usage(&self) -> Value {
+        Value::Null
+    }
 }
 
 /// The model service failed (network, HTTP, a broken stream), as opposed to
@@ -78,7 +82,12 @@ pub fn parse_decision(raw: &str, n: usize) -> anyhow::Result<Decision> {
 
 /// One model call: system prompt plus user prompt in, reply text out.
 pub trait Call: Sync {
-    fn call(&self, model: &str, reasoning: &str, system: &str, prompt: &str) -> anyhow::Result<String>;
+    /// `key` keeps one character's calls on one prompt cache.
+    fn call(&self, model: &str, reasoning: &str, key: &str, system: &str, prompt: &str) -> anyhow::Result<String>;
+    /// Tokens used so far, per model.
+    fn usage(&self) -> Value {
+        Value::Null
+    }
 }
 
 /// A model-backed brain: a day model for decisions and talk, a night model
@@ -92,16 +101,19 @@ pub struct Llm<C: Call> {
 }
 
 impl<C: Call> Brain for Llm<C> {
-    fn decide(&self, _w: &World, _c: &Character, choices: &[Choice], system: &str, prompt: &str) -> anyhow::Result<(Decision, String)> {
-        let raw = self.transport.call(&self.day_model, &self.reasoning_day, system, prompt)?;
+    fn decide(&self, _w: &World, c: &Character, choices: &[Choice], system: &str, prompt: &str) -> anyhow::Result<(Decision, String)> {
+        let raw = self.transport.call(&self.day_model, &self.reasoning_day, &c.id, system, prompt)?;
         let d = parse_decision(&raw, choices.len()).map_err(|e| anyhow::anyhow!("{e}; reply was ({} chars): {}", raw.chars().count(), raw.chars().take(2000).collect::<String>()))?;
         Ok((d, raw))
     }
-    fn reflect(&self, _c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
-        extract_json(&self.transport.call(&self.night_model, &self.reasoning_night, system, prompt)?)
+    fn reflect(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
+        extract_json(&self.transport.call(&self.night_model, &self.reasoning_night, &c.id, system, prompt)?)
     }
-    fn say(&self, _c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
-        extract_json(&self.transport.call(&self.day_model, &self.reasoning_day, system, prompt)?)
+    fn say(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
+        extract_json(&self.transport.call(&self.day_model, &self.reasoning_day, &c.id, system, prompt)?)
+    }
+    fn usage(&self) -> Value {
+        self.transport.usage()
     }
 }
 
@@ -111,7 +123,7 @@ pub struct Hermes {
 }
 
 impl Call for Hermes {
-    fn call(&self, model: &str, reasoning: &str, system: &str, prompt: &str) -> anyhow::Result<String> {
+    fn call(&self, model: &str, reasoning: &str, _key: &str, system: &str, prompt: &str) -> anyhow::Result<String> {
         let tmp = std::env::temp_dir().join(format!("hollowmark-{}-{}", std::process::id(), rand::thread_rng().r#gen::<u64>()));
         std::fs::create_dir_all(&tmp)?;
         let full = format!("{system}\n\n{prompt}");

@@ -9,6 +9,7 @@
 use base64::Engine;
 use serde_json::{Value, json};
 use std::io::BufRead;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -156,11 +157,13 @@ pub struct Codex {
     token: Mutex<Option<String>>,
     /// Optional service tier ("priority" is Codex's Fast mode).
     pub tier: Option<String>,
+    /// Per model: input, cached input, output and reasoning tokens.
+    usage: Mutex<BTreeMap<String, [u64; 4]>>,
 }
 
 impl Codex {
     pub fn new(tier: Option<String>) -> Self {
-        Codex { agent: agent(), token: Mutex::new(None), tier }
+        Codex { agent: agent(), token: Mutex::new(None), tier, usage: Mutex::default() }
     }
 
     fn access_token(&self) -> anyhow::Result<String> {
@@ -191,6 +194,10 @@ impl Codex {
             .set("Accept", "text/event-stream")
             .set("originator", "hollowmark")
             .set("User-Agent", concat!("hollowmark/", env!("CARGO_PKG_VERSION")));
+        // The Codex service routes its prompt cache by session as well as by key.
+        if let Some(k) = body["prompt_cache_key"].as_str() {
+            req = req.set("session_id", k);
+        }
         if let Some(a) = auth["chatgpt_account_id"].as_str() {
             req = req.set("ChatGPT-Account-ID", a);
         }
@@ -216,7 +223,16 @@ impl Codex {
             match ev["type"].as_str().unwrap_or("") {
                 "response.output_text.delta" => out.push_str(ev["delta"].as_str().unwrap_or("")),
                 "response.failed" | "error" => return Err((true, format!("stream error: {}", ev.to_string().chars().take(300).collect::<String>()))),
-                "response.completed" => break,
+                "response.completed" => {
+                    let u = &ev["response"]["usage"];
+                    let n = |v: &Value| v.as_u64().unwrap_or(0);
+                    let mut usage = self.usage.lock().unwrap();
+                    let t = usage.entry(body["model"].as_str().unwrap_or("").to_string()).or_default();
+                    for (t, v) in t.iter_mut().zip([&u["input_tokens"], &u["input_tokens_details"]["cached_tokens"], &u["output_tokens"], &u["output_tokens_details"]["reasoning_tokens"]]) {
+                        *t += n(v);
+                    }
+                    break;
+                }
                 _ => {}
             }
         }
@@ -225,9 +241,10 @@ impl Codex {
 }
 
 impl crate::brain::Call for Codex {
-    fn call(&self, model: &str, reasoning: &str, system: &str, prompt: &str) -> anyhow::Result<String> {
+    fn call(&self, model: &str, reasoning: &str, key: &str, system: &str, prompt: &str) -> anyhow::Result<String> {
         let mut body = json!({
             "model": model, "instructions": system, "store": false, "stream": true,
+            "prompt_cache_key": format!("hollowmark-{key}"),
             "input": [{"role": "user", "content": [{"type": "input_text", "text": prompt}]}],
             "reasoning": {"effort": reasoning},
         });
@@ -257,5 +274,9 @@ impl crate::brain::Call for Codex {
             }
         }
         Err(crate::brain::ServiceDown(format!("codex failed: {last}")).into())
+    }
+    fn usage(&self) -> Value {
+        let usage = self.usage.lock().unwrap();
+        usage.iter().map(|(m, t)| (m.clone(), json!({"input": t[0], "cached": t[1], "output": t[2], "reasoning": t[3]}))).collect()
     }
 }

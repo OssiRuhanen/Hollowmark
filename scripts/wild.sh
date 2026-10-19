@@ -53,7 +53,7 @@ while [ ! -e "$world/STOP" ]; do
   # the state (history cannot rebuild it) can be rolled back by copying one in.
   mkdir -p "$world/backups" && cp "$world/state.json" "$world/backups/state-$((n + 1)).json"
   ls -t "$world/backups"/state-*.json | tail -n +21 | xargs -r rm --
-  if ./target/release/hollowmark run "$world" --ticks "$ticks" --tier priority >> "$world/run.out" 2> "$world/run.err"; then
+  if ./target/release/hollowmark run "$world" --ticks "$ticks" >> "$world/run.out" 2> "$world/run.err"; then
     fails=0
   else
     # Logos sees run.err on its next wake and may fix it; twice in a row stops the loop.

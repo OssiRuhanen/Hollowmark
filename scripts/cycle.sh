@@ -90,7 +90,7 @@ while [ ! -e "$world/STOP" ]; do
   ls -t "$world/backups"/state-*.json | tail -n +21 | xargs -r rm --
   # A failed session (the model service rate-limited or down, or a crash) is waited out, never the end:
   # the next round Logos looks at what happened, so a crash gets fixed, and play goes on.
-  if ! ./target/release/hollowmark run "$world" --ticks "$ticks" --tier priority --publish; then
+  if ! ./target/release/hollowmark run "$world" --ticks "$ticks" --publish; then
     echo "[$(date +%H:%M)] session failed; trying again in 15 min"
     sleep 900
     continue

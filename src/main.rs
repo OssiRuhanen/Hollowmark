@@ -15,6 +15,7 @@ mod state;
 mod view;
 
 use clap::{Parser, Subcommand};
+use std::io::Write;
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -189,7 +190,7 @@ fn main() -> anyhow::Result<()> {
             } else {
                 None
             };
-            let b = brain::make(&brain, &day_model, &night_model, "medium", tier)?;
+            let b = brain::make(&brain, &day_model, &night_model, "medium", tier.clone())?;
             let mut s = sim::Sim::new(w, &content, &world, b.as_ref(), parallel);
             s.site = site;
             s.world.session += 1;
@@ -198,6 +199,12 @@ fn main() -> anyhow::Result<()> {
             health::mark_session(&world, session, start_tick)?;
             eprintln!("Session {session}: {ticks} ticks from {}", state::clock(start_tick));
             s.run(ticks)?;
+            let usage = b.usage();
+            if !usage.is_null() {
+                eprintln!("tokens: {usage}");
+                let mut f = std::fs::OpenOptions::new().create(true).append(true).open(world.join("usage.jsonl"))?;
+                writeln!(f, "{}", serde_json::json!({"session": session, "ticks": ticks, "tier": tier, "tokens": usage}))?;
+            }
             let report = health::report(&world, &content, Some(session))?;
             println!("{report}");
             lives::write(&world, &content)?;
@@ -232,6 +239,7 @@ fn main() -> anyhow::Result<()> {
                     Err(e) => println!("- error: {e}"),
                 }
             }
+            println!("\ntokens: {}", b.usage());
         }
         Cmd::Region { world, code, spec, check } => {
             let mut w = state::World::load(&world)?;
