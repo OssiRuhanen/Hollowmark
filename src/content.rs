@@ -724,6 +724,10 @@ impl Content {
             " (carried, skeletons and the other dead hit you less often and you hit them harder; a fight with the dead spends one)".into()
         } else if i.fever {
             " (slipped into food, gives a fever)".into()
+        } else if i.sleep > 0 {
+            format!(" (slipped into food, sleeps them {}h)", i.sleep)
+        } else if i.harm > 0 {
+            format!(" (slipped into food or coated on a blade, harm {})", i.harm)
         } else if i.coffer {
             " (carried, only a thief with lockpicks can take your coins, and each picking breaks one)".into()
         } else if i.locks {

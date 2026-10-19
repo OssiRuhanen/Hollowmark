@@ -259,5 +259,10 @@
   "sheepdog": {"name": "trained sheepdog", "kind": "tool", "value": 25, "work": 2.2, "skills": ["husbandry", "hunting"], "wear": 0.02},
   "ox": {"name": "draught ox", "kind": "tool", "value": 70, "carry": 250, "work": 2.6, "skills": ["farming", "woodcutting", "mining", "building"], "wear": 0.01},
   "cheese_wheel": {"name": "wax-rinded cheese wheel", "kind": "food", "hunger": 60, "value": 24, "spoils": 0.002, "hearty": 16},
-  "prize_boar": {"weight": 3, "name": "prize breeding boar", "kind": "tool", "value": 130, "work": 3.0, "skills": ["husbandry"], "wear": 0.01}
+  "prize_boar": {"weight": 3, "name": "prize breeding boar", "kind": "tool", "value": 130, "work": 3.0, "skills": ["husbandry"], "wear": 0.01},
+  "grave_rot": {"name": "grave-rot powder", "kind": "poison", "harm": 20, "value": 8},
+  "plague_rag": {"name": "plague-rag scrapings", "kind": "poison", "fever": true, "value": 20},
+  "slumber_wax": {"name": "slumber-wax pastille", "kind": "poison", "sleep": 9, "value": 18},
+  "hellebore": {"name": "black hellebore", "kind": "poison", "harm": 45, "value": 30},
+  "wyrm_gall": {"name": "wyrm-gall venom", "kind": "poison", "harm": 60, "value": 90}
 }
