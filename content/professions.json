@@ -12,7 +12,7 @@
   "carpenter": { "text": "felling and sawing timber; carts, bows, shields, casks, frames", "skills": ["carpentry", "woodcutting"] },
   "carver": { "text": "bone and wood: needles, flutes, fish-hooks, knives, ward-charms, horn bows, lamellar, scrimshaw", "skills": ["carving"] },
   "builder": { "text": "laying foundations, raising buildings a level and repairing them for a wage; dressing stone and mortar; iron-bonded courses that stand for a wall's iron, vaulted arches that stand for its timber, and the master's tomb effigy", "skills": ["building"], "verbs": ["build", "upgrade", "repair"] },
-  "weaver": { "text": "linen, rope, nets, cloaks and quilted armour", "skills": ["weaving"] },
+  "weaver": { "text": "linen, rope, nets, cloaks and quilted armour; a shuttle that speeds the loom, smudged veils that keep off a fever, knotted rope ladders that carry raiders over walls, and the master's hunting arras, rich enough for the caravan", "skills": ["weaving"] },
   "tanner": { "text": "leather, armour, boots, saddles and glue; currier's knives, laced saddlebags, riveted coats and the master's waxed cuir cuirass", "skills": ["leatherwork"] },
   "herbalist": { "text": "herbs into salves, tonics, bandages, draughts and poisons; feverfew possets that keep off a fever, nightshade drops, and the master's physic satchel", "skills": ["herbalism"] },
   "thief": { "text": "lifting purses and stores unseen, slipping doses, the knife in the back", "skills": ["stealing", "stealth", "poisoning"], "factions": ["brotherhood_of_thieves"] },
