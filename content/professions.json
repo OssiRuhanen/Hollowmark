@@ -9,7 +9,7 @@
   "miner": { "text": "stone, ore, clay and what lies buried", "skills": ["mining", "digging"] },
   "smith": { "text": "iron: tools, blades, mail, hoops, locks", "skills": ["smithing"] },
   "potter": { "text": "kilns, bricks, crocks and jars", "skills": ["pottery"] },
-  "carpenter": { "text": "felling and sawing timber; carts, bows, shields, casks, frames", "skills": ["carpentry", "woodcutting"] },
+  "carpenter": { "text": "felling and sawing timber; carts, bows, shields, casks, frames; pine pitch rendered at a hearth, pitch torches hurled over a raided gate, tarred shingles that roof for light, the forester's broadaxe, and the master's seasoned oak bole, rich enough for the caravan", "skills": ["carpentry", "woodcutting"] },
   "carver": { "text": "bone and wood: needles, flutes, fish-hooks, knives, ward-charms, horn bows, lamellar, scrimshaw", "skills": ["carving"] },
   "builder": { "text": "laying foundations, raising buildings a level and repairing them for a wage; dressing stone and mortar; iron-bonded courses that stand for a wall's iron, vaulted arches that stand for its timber, and the master's tomb effigy", "skills": ["building"], "verbs": ["build", "upgrade", "repair"] },
   "weaver": { "text": "linen, rope, nets, cloaks and quilted armour; a shuttle that speeds the loom, smudged veils that keep off a fever, knotted rope ladders that carry raiders over walls, and the master's hunting arras, rich enough for the caravan", "skills": ["weaving"] },

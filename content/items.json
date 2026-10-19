@@ -216,5 +216,10 @@
   "shuttle": {"name": "weaver's shuttle", "kind": "tool", "value": 14, "work": 2.0, "skills": ["weaving"], "wear": 0.04},
   "fever_veil": {"name": "smudged fever veil", "kind": "material", "value": 9, "wards_fever": true},
   "rope_ladder": {"name": "knotted rope ladder", "kind": "material", "value": 24, "scales": true},
-  "arras": {"weight": 2, "name": "hunting arras", "kind": "material", "value": 110}
+  "arras": {"weight": 2, "name": "hunting arras", "kind": "material", "value": 110},
+  "pitch": {"name": "pine pitch", "kind": "material", "value": 4},
+  "pitch_torch": {"arm": "throwing", "ranged": true, "name": "pitch torch", "kind": "weapon", "value": 4, "power": 5, "wear": 0.5, "burns": true},
+  "shingles": {"name": "tarred shingles", "kind": "material", "value": 8, "stands_for": {"plank": 5}},
+  "broadaxe": {"name": "forester's broadaxe", "kind": "tool", "value": 30, "work": 2.5, "skills": ["woodcutting", "carpentry"], "wear": 0.03},
+  "oak_bole": {"weight": 3, "name": "seasoned oak bole", "kind": "material", "value": 75}
 }

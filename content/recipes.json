@@ -220,5 +220,10 @@
   "carve_effigy": {"inputs": {"ashlar": 3, "grave_gold": 2, "dye": 1}, "outputs": {"effigy": 1}, "hours": 6, "skill": "building", "min_skill": 30},
   "brew_feverfew": {"inputs": {"herbs": 3, "honey": 1, "water": 1}, "outputs": {"feverfew": 2}, "hours": 2, "skill": "herbalism", "station": "infirmary", "min_skill": 15},
   "steep_nightshade": {"inputs": {"berries": 3, "mirewort": 2, "spirit": 1}, "outputs": {"nightshade": 2}, "hours": 2, "skill": "herbalism", "min_skill": 20},
-  "sew_physic_satchel": {"inputs": {"leather": 2, "linen": 2, "needles": 2, "herbs": 2}, "outputs": {"physic_satchel": 1}, "hours": 3, "skill": "herbalism", "min_skill": 25}
+  "sew_physic_satchel": {"inputs": {"leather": 2, "linen": 2, "needles": 2, "herbs": 2}, "outputs": {"physic_satchel": 1}, "hours": 3, "skill": "herbalism", "min_skill": 25},
+  "render_pitch": {"inputs": {"wood": 4}, "outputs": {"pitch": 2}, "hours": 2, "skill": "woodcutting", "station": "hearth", "min_skill": 5},
+  "bind_torches": {"inputs": {"pitch": 1, "linen": 1, "wood": 1}, "outputs": {"pitch_torch": 3}, "hours": 1, "skill": "woodcutting", "min_skill": 10},
+  "rive_shingles": {"inputs": {"wood": 5, "pitch": 1}, "outputs": {"shingles": 2}, "hours": 2, "skill": "woodcutting", "min_skill": 15},
+  "haft_broadaxe": {"inputs": {"iron_ingot": 2, "plank": 1, "pitch": 1}, "outputs": {"broadaxe": 1}, "hours": 3, "skill": "woodcutting", "station": "forge", "min_skill": 20},
+  "season_oak": {"inputs": {"wood": 30, "pitch": 2}, "outputs": {"oak_bole": 1}, "hours": 6, "skill": "woodcutting", "min_skill": 25}
 }
