@@ -3449,12 +3449,13 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
 fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::content::RiteDef, log: &mut Log) {
     let (tick, c) = (world.tick, world.characters[cid].clone());
     let mut told = vec![];
+    let (power, of) = if c.species == "undead" { ("dread", "of the dead") } else { ("holy", "of the faithful") };
     if rite.empower > 0 {
         let mut n = 0;
         for m in world.creatures.iter_mut().filter(|m| m.place == c.place && m.heading.is_none() && m.faction.as_deref() == Some(&c.faction)) {
             (m.empower, m.empowered_until, n) = (rite.empower, tick + rite.hours, n + 1);
         }
-        told.push(format!("{n} of their minions here swell with dread power"));
+        told.push(format!("{n} of their minions here swell with {power} power"));
     }
     if rite.mend > 0.0 {
         for o in world.characters.values_mut().filter(|o| o.alive && o.place == c.place && o.faction == c.faction) {
@@ -3471,7 +3472,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         let sick: Vec<String> = sick.iter().map(|id| world.char_name(id)).collect();
         told.push(if sick.is_empty() { "the curse finds no one to sicken".into() } else { format!("{} burn with a sudden fever", sick.join(", ")) });
     }
-    log.push(tick, "rite", Some(&c.place), &[cid], format!("{} works a rite of the dead at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
+    log.push(tick, "rite", Some(&c.place), &[cid], format!("{} works a rite {of} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
 
 /// Who of `fid` here, awake, trusts `c` enough to take them in.
