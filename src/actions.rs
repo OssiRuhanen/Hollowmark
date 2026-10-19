@@ -1310,9 +1310,33 @@ pub fn find_char(world: &World, s: &str) -> String {
         .iter()
         .find(|(id, c)| **id == n || norm(&c.name) == n || c.name.split_whitespace().any(|w| norm(w) == n))
         .map(|(id, _)| id.clone())
+        // Viihdyttäjä Aki's id "viihdyttj" came back as "viihddyttj", "viihdytтj" and three more (session 300):
+        // a name off by a letter or two means the one person it is closest to.
+        .or_else(|| {
+            let near = |c: &crate::state::Character, id: &str| c.name.split_whitespace().map(norm).chain([id.to_string()]).map(|w| edits(&w, &n)).min().unwrap_or(9);
+            let mut d: Vec<(usize, &String)> = world.characters.iter().map(|(id, c)| (near(c, id), id)).filter(|(d, _)| *d <= 2 && n.chars().count() > 4).collect();
+            d.sort();
+            (d.len() == 1 || d.len() > 1 && d[0].0 < d[1].0).then(|| d[0].1.clone())
+        })
         // Beasts sent as "deer #2766" or "2766": 40 hunts failed so in session 46.
         .or_else(|| Some(format!("creature:{}", s.rsplit('#').next()?.trim().parse::<u64>().ok()?)))
         .unwrap_or(n)
+}
+
+/// Letters to add, drop or change to turn `a` into `b`.
+fn edits(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.chars().enumerate() {
+        let mut prev = row[0];
+        row[0] = i + 1;
+        for j in 0..b.len() {
+            let cur = row[j + 1];
+            row[j + 1] = (prev + (x != b[j]) as usize).min(row[j] + 1).min(cur + 1);
+            prev = cur;
+        }
+    }
+    row[b.len()]
 }
 
 /// Ids, display names and their plurals ("iron_tool" for "iron tools",
@@ -5066,6 +5090,15 @@ mod tests {
     }
 
     // Rule: asked to move more than one has, one moves what one has; with none of it, it still fails.
+    #[test]
+    fn a_misspelt_id_finds_the_one_person_closest() {
+        // Viihdyttäjä Aki's "viihdyttj" came back as "viihddyttj" and failed 5 times in session 300.
+        let (w, _) = world();
+        assert_eq!(find_char(&w, "eddda"), "edda");
+        assert_eq!(find_char(&w, "brannn"), "brann");
+        assert_eq!(find_char(&w, "zzzzzz"), "zzzzzz");
+    }
+
     #[test]
     fn too_many_moves_what_there_is() {
         let (w, _) = world();
