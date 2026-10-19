@@ -578,6 +578,10 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     // Alike buildings share one entry, "storehouse level 3 x6": ten wells' ids took
     // a thousand characters at Ashford, and options name a building by its kind.
     let mut b: BTreeMap<String, u32> = BTreeMap::new();
+    // Worn ones stay grouped: by session 294, 362 of 373 had worn to nothing, and each named
+    // apart took 1,900 characters at Ashford; the repair choice names them by id. When most
+    // are worn, the sound ones are marked instead.
+    let most_worn = p.buildings.iter().filter(|x| x.worn()).count() * 2 > p.buildings.len();
     for x in &p.buildings {
         let mut name = content.building_name(&x.kind);
         // Mordekai tore down his stone wall to free a plot and lost ten (session 29).
@@ -588,9 +592,11 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         if x.level > 1 {
             name += &format!(" level {}", x.level);
         }
-        // One kept, charged for or worn is named apart, with whose it is.
-        if x.owner.is_some() || !x.rule.is_empty() || x.fee > 0 || x.worn() {
+        // One kept or charged for is named apart, with whose it is.
+        if x.owner.is_some() || !x.rule.is_empty() || x.fee > 0 {
             name += &format!(" #{} ({})", x.id, actions::keeper_terms(world, x));
+        } else if x.worn() != most_worn {
+            name += if most_worn { " (sound)" } else { " (worn)" };
         }
         *b.entry(name).or_default() += 1;
     }
@@ -598,7 +604,8 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let b: Vec<String> = b.iter().map(|(n, k)| if *k > 1 { format!("{n} x{k}") } else { n.clone() }).collect();
         // Twenty sessions spent "repairing" house #2's imagined split wall and "finishing" farm #575, built at level 3 (session 51):
         // all are finished, and only those named worn want mending.
-        let _ = writeln!(s, "Buildings, all finished ({} plots free; a worn one works at half until a builder repairs it): {}.", world.free_plots(&c.place, content).max(0), b.join(", "));
+        let worn = if most_worn { "most are worn and work at half, all but those marked sound, until a builder repairs them" } else { "a worn one works at half until a builder repairs it" };
+        let _ = writeln!(s, "Buildings, all finished ({} plots free; {worn}): {}.", world.free_plots(&c.place, content).max(0), b.join(", "));
     }
     // With no coin there is no buying, but one still knows what is sold here.
     if c.coins == 0 {
