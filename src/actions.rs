@@ -1232,14 +1232,17 @@ pub fn norm(s: &str) -> String {
 /// Accept ids, display names, "the X" or a first name.
 pub fn find_place(world: &World, s: &str) -> String {
     let n = norm(s);
-    let n2 = n.trim_start_matches("the_").to_string();
+    // Sherlock set off 8 times for "St. Aud’s Tithe Barn" with a curly apostrophe (session 282):
+    // names match without their apostrophes and stops.
+    let key = |s: &str| norm(s).replace(['\'', '’', '‘', '.'], "").trim_start_matches("the_").to_string();
+    let n2 = key(s);
     world
         .places
         .iter()
-        .find(|(id, p)| **id == n || norm(&p.name) == n || norm(&p.name).trim_start_matches("the_") == n2)
+        .find(|(id, p)| **id == n || key(&p.name) == n2)
         .map(|(id, _)| id.clone())
         // "Ashford Infirmary" is a building at Ashford: Mara set off for it eight times (session 171).
-        .or_else(|| world.places.iter().filter(|(_, p)| n2.starts_with(&format!("{}_", norm(&p.name).trim_start_matches("the_")))).max_by_key(|(_, p)| p.name.len()).map(|(id, _)| id.clone()))
+        .or_else(|| world.places.iter().filter(|(_, p)| n2.starts_with(&format!("{}_", key(&p.name)))).max_by_key(|(_, p)| p.name.len()).map(|(id, _)| id.clone()))
         .unwrap_or(n)
 }
 
@@ -4835,6 +4838,8 @@ mod tests {
         assert_eq!(find_place(&w, "Old Barrow"), "barrow");
         assert_eq!(find_place(&w, "the crossroads"), "crossroads");
         assert_eq!(find_place(&w, "Ashford Infirmary"), "ashford");
+        assert_eq!(find_place(&w, "St. Aud’s Tithe Barn"), "abbey");
+        assert_eq!(find_place(&w, "smugglers_stair"), "smugglers");
         assert_eq!(find_char(&w, "Mordekai"), "mordekai");
         assert_eq!(find_char(&w, "Sister Ysolde"), "ysolde");
         assert_eq!(find_char(&w, "deer #2766"), "creature:2766");
