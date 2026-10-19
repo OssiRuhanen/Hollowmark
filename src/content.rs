@@ -78,6 +78,10 @@ pub struct ItemDef {
     /// each picking breaks one.
     #[serde(default)]
     pub coffer: bool,
+    /// Kept in a stockpile or a pack, it rings when a thief reaches in: this
+    /// much more chance they are caught, even with nobody watching. Each attempt springs one.
+    #[serde(default)]
+    pub alarm: f32,
     /// Slipped into someone's food (poison verb), they sleep this many hours:
     /// they see nothing and a thief need fear only those awake.
     #[serde(default)]
@@ -715,6 +719,8 @@ impl Content {
             " (carried, only a thief with lockpicks can take your coins, and each picking breaks one)".into()
         } else if i.locks {
             " (deposit in your people's stockpile: only a thief with lockpicks can rob it, and each picking breaks one)".into()
+        } else if i.alarm > 0.0 {
+            format!(" (carried or in a stockpile, a thief reaching in is +{:.0}% likelier caught, watched or not; each try springs one)", i.alarm * 100.0)
         } else if !i.stands_for.is_empty() {
             format!(" (worked into a building, stands for {}, and weighs {})", self.bag_text(&i.stands_for), i.weight)
         } else {

@@ -3273,6 +3273,11 @@ pub fn coffer(c: &Character, content: &Content) -> Option<String> {
     c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.coffer)).map(|(k, _)| k.clone())
 }
 
+/// The loudest bells strung on a store or a pack.
+fn alarm(bag: &Bag, content: &Content) -> Option<(String, f64)> {
+    bag.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k).filter(|d| d.alarm > 0.0).map(|d| (k.clone(), d.alarm as f64))).max_by(|a, b| a.1.total_cmp(&b.1))
+}
+
 /// The best cloak carried, for stealth.
 fn cloak<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
     tool(c, content, "stealth")
@@ -3363,12 +3368,23 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
             (v.name.clone(), !v.asleep)
         }
     };
+    // Bells ring with nobody watching, and reaching in springs them: Alban took 60 coins
+    // from Vel's unwatched store with nothing to fear (session 265).
+    let bag = match &victim_faction {
+        Some(fid) => &mut world.factions.get_mut(fid).unwrap().stockpile,
+        None => &mut world.characters.get_mut(from).unwrap().inventory,
+    };
+    let bells = alarm(bag, content);
+    if let Some((k, _)) = &bells {
+        bag_take(bag, k, 1);
+    }
     // A brother whose creed binds them looks away: Rufus caught Alban stealing from the Wardens (session 170).
     let me_c = &world.characters[cid];
     let watchers: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && o.id != from && !sworn(content, me_c, &o.faction)).map(|o| o.id.clone()).collect();
     // Nobody awake, nobody to catch the thief: picking a catcher from no
     // watchers crashed session 37.
-    let risk = if watchers.is_empty() && !victim_awake { 0.0 } else { (0.1 + 0.15 * watchers.len() as f64 + if victim_awake { 0.35 } else { 0.0 }).min(0.9) };
+    let ring = bells.as_ref().map_or(0.0, |b| b.1);
+    let risk = if watchers.is_empty() && !victim_awake && ring == 0.0 { 0.0 } else { (0.1 + 0.15 * watchers.len() as f64 + if victim_awake { 0.35 } else { 0.0 } + ring).min(0.9) };
     // A brother awake nearby keeps watch and draws eyes away: a job done together is safer.
     let lookouts = present(world, cid).iter().filter(|o| !o.asleep && o.id != from && sworn(content, me_c, &o.faction)).count();
     // A show halves the risk: a thief and a player can work a crowd together.
@@ -3376,7 +3392,13 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     world.characters.get_mut(cid).unwrap().stole = tick;
     let mut rng = rand::thread_rng();
     if rng.gen_bool(risk) {
-        let catcher = if victim_awake && (watchers.is_empty() || rng.gen_bool(0.5)) { from.to_string() } else { watchers[rng.gen_range(0..watchers.len())].clone() };
+        // Bells on a pack wake its owner; on a store with nobody near, the thief only flees.
+        let woken = victim_awake || (bells.is_some() && victim_faction.is_none());
+        if let (Some(fid), Some((k, _)), true) = (&victim_faction, &bells, watchers.is_empty() && !woken) {
+            log.push_data(tick, "theft", None, &[cid], format!("The {} on {victim_name} ring out; whoever reached in slips off empty-handed and unseen.", content.item_name(k)), json!({"news_for": fid}));
+            return Ok(());
+        }
+        let catcher = if woken && (watchers.is_empty() || rng.gen_bool(0.5)) { from.to_string() } else { watchers[rng.gen_range(0..watchers.len())].clone() };
         let tools = match &picks {
             Some((k, _)) => {
                 bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, k, 1);
@@ -4917,6 +4939,29 @@ mod tests {
         let err = begin(&mut w, &c, "edda", Action::Build { building: "well".into(), owner: String::new() }, "", &mut log).unwrap_err();
         assert!(err.contains("builder"), "{err}");
         assert!(set_aside(&c, &w.characters["edda"], "offer").is_none());
+    }
+
+    // Rule: bells ring at a store with nobody awake to catch the thief; there is no
+    // catcher to pick (an empty pick crashed session 37), so the thief flees, and each try springs one.
+    #[test]
+    fn bells_on_an_unwatched_store_ring_without_a_catcher() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let fid = w.factions.keys().find(|f| **f != w.characters["edda"].faction).unwrap().clone();
+        let f = w.factions.get_mut(&fid).unwrap();
+        f.treasury = 1000;
+        f.stockpile.insert("tell_bells".into(), 30);
+        let home = f.home.clone();
+        for o in w.characters.values_mut() {
+            o.asleep = o.id != "edda";
+        }
+        w.characters.get_mut("edda").unwrap().place = home;
+        for _ in 0..30 {
+            w.characters.get_mut("edda").unwrap().stole = 0;
+            begin(&mut w, &c, "edda", Action::Steal { from: fid.clone(), items: Bag::from([(COINS.to_string(), 2)]) }, "", &mut log).unwrap();
+        }
+        assert_eq!(w.factions[&fid].stockpile.get("tell_bells").copied().unwrap_or(0), 0);
+        assert!(w.factions[&fid].treasury > 1000 - 60, "some tries rang and took nothing");
     }
 
     // Rule: a theft nobody saw leaves a clue at the place, and investigating there can name the thief.
