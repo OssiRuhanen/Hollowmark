@@ -1118,6 +1118,16 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let stalled = done_today(world, c, "keep your one stall");
     if stalled >= 3 && !sold_out {
         out.retain(|ch| ch.template["verb"] != "stall");
+        // But goods may still come back off it: Rowena's 285 wheat sat on her full
+        // stall while she failed 4 times to take wheat for her household from an
+        // empty stockpile, no choice left that could reach it (session 267).
+        if world.stalls.get(&c.id).is_some_and(|st| st.place == c.place) && content.room(&c.inventory) > 0 {
+            out.push(Choice {
+                label: "take goods back off your stall into your pack".into(),
+                template: json!({"verb":"stall","take":{}}),
+                args: "take {item: n}",
+            });
+        }
     }
     out.retain(|ch| set_aside(content, c, ch.template["verb"].as_str().unwrap_or("")).is_none());
     out
@@ -4855,6 +4865,22 @@ mod tests {
         assert_eq!(c.weight(&w.stalls["edda"].goods), STALL_HOLDS);
         let more = Action::Stall { put: [("bread".to_string(), 10)].into(), prices: Bag::new(), take: Bag::new(), name: String::new() };
         assert!(begin(&mut w, &c, "edda", more, "", &mut log).is_err());
+    }
+
+    // Bug seen in w1 session 267: after three stall keepings a day, Rowena could not take her wheat back off her stall.
+    #[test]
+    fn a_kept_stall_still_gives_goods_back() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("edda").unwrap().inventory.insert("bread".into(), 10);
+        begin(&mut w, &c, "edda", Action::Stall { put: [("bread".to_string(), 10)].into(), prices: [("bread".to_string(), 3)].into(), take: Bag::new(), name: String::new() }, "", &mut log).unwrap();
+        let tick = w.tick;
+        let kept = Thought { tick, action: "keep your one stall here".into(), why: String::new(), failed: None };
+        w.characters.get_mut("edda").unwrap().thoughts.extend([kept.clone(), kept.clone(), kept]);
+        let back = choices(&w, &c, "edda").into_iter().find(|ch| ch.template["verb"] == "stall").unwrap();
+        let Ok(take) = resolve(&back, &json!({"take":{"bread":4}})) else { panic!() };
+        begin(&mut w, &c, "edda", take, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory["bread"], 4);
     }
 
     // Rule: a minion that takes upkeep leaves when neither its owner nor its people can pay.
