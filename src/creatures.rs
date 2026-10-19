@@ -327,12 +327,15 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
     let text = if def >= atk {
         let (giants, slain): (Vec<&Creature>, Vec<&Creature>) = pack.iter().partition(|x| content.wild[&x.kind].breaches || content.wild[&x.kind].hoards);
         world.creatures.retain(|x| !slain.iter().any(|p| p.id == x.id));
+        // Only the slain are named slain: a warlord beaten back with his orcs read as dead (lab, session 269).
+        let names = slain.iter().map(|x| content.wild[&x.kind].name.clone()).collect::<Vec<_>>().join(", ");
         if let Some(g) = giants.first() {
             wander(world, content, g.id, &mut rng);
             let gone = giants.iter().map(|x| content.wild[&x.kind].name.clone()).collect::<Vec<_>>().join(", ");
             if slain.is_empty() {
-                return log.push_data(tick, "combat", Some(place), &actors, format!("Raiders ({names}) fall on {}. {battered}Beaten back, the {gone} makes off to come again. ({fname})", world.place_name(place)), serde_json::json!({"news_for": fid}));
+                return log.push_data(tick, "combat", Some(place), &actors, format!("Raiders ({gone}) fall on {}. {battered}Beaten back, the {gone} makes off to come again. ({fname})", world.place_name(place)), serde_json::json!({"news_for": fid}));
             }
+            battered += &format!("Beaten back, the {gone} makes off to come again. ");
         }
         // Into the stockpile: nobody can pick things up from the ground, so
         // a wight's coins lay unclaimed at the Crossroads (w1, day 95).

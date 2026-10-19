@@ -22,7 +22,8 @@
   "reaver": { "name": "reaver",        "strength": 13, "aggressive": true, "roams": true, "haunts": ["wilds", "quarry"], "loot": { "coins": 6 } },
   "orc":    { "name": "Red Hand orc",  "strength": 20, "aggressive": true, "roams": true, "plunders": true, "haunts": ["warcamp"], "loot": { "coins": 4, "iron_ingot": 1, "hide": 1 } },
   "wyrm":   { "name": "hoard wyrm",    "strength": 30, "aggressive": true, "roams": true, "hoards": true, "haunts": [], "loot": { "coins": 70, "iron_ingot": 6, "wyrm_scale": 8, "bones": 8 } },
-  "giant":  { "name": "hill giant",    "strength": 32, "aggressive": true, "roams": true, "breaches": true, "haunts": [], "loot": { "coins": 50, "iron_ingot": 6, "hide": 6, "stone": 40 } },
+  "warlord": { "name": "Red Hand warlord", "strength": 34, "aggressive": true, "roams": true, "plunders": true, "hoards": true, "haunts": [], "loot": { "coins": 40, "iron_ingot": 4, "sword": 2, "hide": 2 } },
+  "giant":  { "name": "hill giant",   "strength": 32, "aggressive": true, "roams": true, "breaches": true, "haunts": [], "loot": { "coins": 50, "iron_ingot": 6, "hide": 6, "stone": 40 } },
   "barrow_king": { "name": "Barrow King", "strength": 80, "aggressive": true, "seeks": "kings_blade", "rests": "kingsbarrow", "haunts": [], "loot": { "coins": 60, "grave_gold": 6, "bones": 8 } },
   "mere_witch": { "name": "Mere-Witch", "strength": 40, "aggressive": true, "seeks": "mere_pearl", "rests": "mirelake", "haunts": [], "loot": { "coins": 45, "fish": 6, "bones": 4 } },
   "troll_mother": { "name": "Troll-Mother", "strength": 45, "aggressive": true, "seeks": "troll_ember", "rests": "deepstair", "haunts": [], "loot": { "coins": 60, "iron_ore": 8, "hide": 4 } }
