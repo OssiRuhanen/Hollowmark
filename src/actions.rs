@@ -1688,6 +1688,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Buy { items, from } if !from.is_empty() => {
             bag_parse_check(content, &items)?;
+            // A stall by a word of its name: 18 buys from Petra's "Lucky the" as "lucky" failed (session 260).
+            let from = if world.stalls.contains_key(&from) { from } else {
+                world.stalls.iter().find(|(_, st)| st.place == here && st.name.split_whitespace().any(|w| norm(w) == from)).map_or(from, |(o, _)| o.clone())
+            };
             let st = world.stalls.get(&from).filter(|st| st.place == here && from != cid).ok_or(format!("{} keeps no stall here", world.char_name(&from)))?;
             if items.contains_key(COINS) || !items.keys().all(|k| st.goods.contains_key(k)) {
                 return Err(format!("{} has only {}", st.name, stall_wares(content, st)));
@@ -5351,6 +5355,12 @@ mod tests {
         w.characters.get_mut("brann").unwrap().coins = 10;
         begin(&mut w, &c, "brann", Action::Buy { items: [("bread".to_string(), 14)].into(), from: "edda".into() }, "", &mut log).unwrap();
         assert!(!w.stalls["edda"].goods.contains_key("bread"));
+        // Session 260: buyers named a stall by its name, not its keeper.
+        w.characters.get_mut("brann").unwrap().activity = None;
+        w.characters.get_mut("brann").unwrap().coins = 10;
+        let st = w.stalls.get_mut("edda").unwrap();
+        (st.goods, st.name) = ([("bread".to_string(), 3)].into(), "Lucky the".into());
+        begin(&mut w, &c, "brann", Action::Buy { items: [("bread".to_string(), 1)].into(), from: "lucky".into() }, "", &mut log).unwrap();
         let st = w.stalls.get_mut("edda").unwrap();
         (st.goods, st.till) = ([("bread".to_string(), 3)].into(), 6);
         // Session 60: keepers restated stock already out ("put 39 ale", none carried) to
