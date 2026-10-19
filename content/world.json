@@ -234,7 +234,11 @@
     "colossus": { "name": "bone colossus", "undead": true, "strength": 45, "carry": 12, "gather_rate": 0.8, "leash": 5, "remains": { "bones": 20 }, "gathers": ["mining", "digging", "woodcutting", "foraging"] },
     "sellsword": { "name": "sellsword", "strength": 12, "carry": 8, "gather_rate": 0.4, "upkeep": { "coins": 3 } },
     "hound": { "name": "hound", "strength": 7, "carry": 3, "gather_rate": 0.75, "remains": { "hide": 1 }, "gathers": ["hunting"] },
-    "oathsworn": { "name": "oathsworn", "strength": 13, "carry": 6, "gather_rate": 0.5, "upkeep": { "bread": 1 } }
+    "oathsworn": { "name": "oathsworn", "strength": 13, "carry": 6, "gather_rate": 0.5, "upkeep": { "bread": 1 } },
+    "tamed_wolf": { "name": "tamed wolf", "strength": 8, "carry": 2, "gather_rate": 0.5, "upkeep": { "raw_meat": 1 }, "remains": { "hide": 2 }, "gathers": ["hunting"] },
+    "tamed_boar": { "name": "tamed boar", "strength": 9, "carry": 0, "gather_rate": 0, "upkeep": { "wheat": 2 }, "remains": { "raw_meat": 5, "hide": 2 }, "gathers": [] },
+    "tamed_bear": { "name": "tamed bear", "strength": 14, "carry": 0, "gather_rate": 0, "upkeep": { "raw_meat": 2 }, "remains": { "raw_meat": 6, "hide": 3 }, "gathers": [] },
+    "tamed_drake": { "name": "tamed drake", "strength": 18, "carry": 0, "gather_rate": 0, "upkeep": { "raw_meat": 3 }, "remains": { "hide": 2 }, "gathers": [] }
   },
   "start_creatures": [
     { "kind": "skeleton", "faction": "vel", "place": "necropolis" },

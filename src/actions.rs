@@ -45,6 +45,8 @@ pub enum Action {
     Buy { items: Bag, #[serde(default)] from: String },
     /// Set goods out on one's own stall here, price them, or take them back.
     Stall { #[serde(default)] put: Bag, #[serde(default)] prices: Bag, #[serde(default)] take: Bag, #[serde(default)] name: String },
+    /// Win a wild beast here over with bait: a creature target ("creature:<id>").
+    Tame { target: String },
     /// Put goods or coins away in one's home, or take them out.
     Stash { #[serde(default)] put: Bag, #[serde(default)] take: Bag },
     Post { text: String },
@@ -1402,6 +1404,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Buy { items, from } => Action::Buy { items: norm_bag(content, &items), from: if from.is_empty() || norm(&from) == "caravan" { String::new() } else { find_char(world, &from) } },
         Action::Stall { put, prices, take, name } => Action::Stall { put: norm_bag(content, &put), prices: norm_bag(content, &prices), take: norm_bag(content, &take), name },
         Action::Stash { put, take } => Action::Stash { put: norm_bag(content, &put), take: norm_bag(content, &take) },
+        Action::Tame { target } => Action::Tame { target: find_char(world, &target) },
         Action::Propose { motion, building, to, coins, faction, why, rule, wage } => Action::Propose { motion: norm(&motion), building, to: find_char(world, &to), coins, faction: find_faction(world, &faction), why, rule: norm(&rule), wage },
         Action::Attack { target, stance, mercy } => Action::Attack { target: find_char(world, &target), stance: norm(&stance), mercy: norm(&mercy) },
         Action::Backstab { target, mercy } => Action::Backstab { target: find_char(world, &target), mercy: norm(&mercy) },
@@ -2095,6 +2098,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Acquire { building } => {
             acquire(world, content, cid, building, log)?;
+        }
+        Action::Tame { ref target } => {
+            tame(world, content, cid, target, log)?;
+            start(world, cid, action, "taming a beast".into(), 2, why, Bag::new());
         }
         Action::Stash { put, take } => {
             stash(world, content, cid, put, take, log)?;
@@ -3756,6 +3763,41 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     Ok(())
 }
 
+/// Even odds four levels of husbandry above what a beast asks; never sure, never hopeless.
+fn tame_odds(c: &Character, need: u32) -> f64 {
+    (0.26 + 0.06 * skill_level(c, "husbandry") as f64 - 0.06 * need as f64).clamp(0.05, 0.9)
+}
+
+/// Win a wild beast over with bait. It becomes one's minion, if one's people have room for
+/// it; failing, it takes the bait and mauls the tamer (never to death).
+fn tame(world: &mut World, content: &Content, cid: &str, target: &str, log: &mut Log) -> Result<(), String> {
+    let (tick, c) = (world.tick, world.characters[cid].clone());
+    let id: u64 = target.strip_prefix("creature:").and_then(|s| s.parse().ok()).ok_or("name the beast by its #id")?;
+    let m = world.creatures.iter().find(|m| m.id == id && m.place == c.place && m.faction.is_none() && m.heading.is_none()).cloned().ok_or("there is no such wild beast here")?;
+    let w = content.wild.get(&m.kind).ok_or("there is no such wild beast here")?.clone();
+    let t = w.tame.clone().ok_or(format!("a {} cannot be tamed", w.name))?;
+    if world.minion_room(&c.faction, content) == 0 {
+        return Err(format!("your people have no room for a tamed beast; {}", why_no_room(world, content, &c)));
+    }
+    if !char_has(&c, &t.bait) {
+        return Err(format!("taming a {} takes {} as bait", w.name, content.bag_text(&t.bait)));
+    }
+    let me = world.characters.get_mut(cid).unwrap();
+    char_take(me, &t.bait);
+    practice(tick, me, "husbandry", 2.0);
+    if rand::random::<f64>() < tame_odds(&c, t.skill) {
+        world.creatures.retain(|x| x.id != id);
+        world.creatures.push(Creature { owner: Some(cid.to_string()), health: m.health, ..Creature::new(id, &t.into, Some(&c.faction), &c.place) });
+        let into = world.creature_kinds.get(&t.into).map_or(t.into.clone(), |k| k.name.clone());
+        log.push(tick, "tame", Some(&c.place), &[cid], format!("{} wins the {} #{id} over with {}: it follows them now, a {into} of {}.", c.name, w.name, content.bag_text(&t.bait), world.factions.get(&c.faction).map_or(String::new(), |f| f.name.clone())));
+    } else {
+        let dmg = (w.strength as f32 * 1.5).min(c.health - 5.0).max(0.0);
+        log.push(tick, "tame", Some(&c.place), &[cid], format!("{} tries to tame the {} #{id}; it takes the bait and turns on them.", c.name, w.name));
+        hurt(world, cid, dmg, &w.name, log);
+    }
+    Ok(())
+}
+
 /// A home here named as "#584" or "house #584" (an id reads as "creature:584" by then), that someone owns.
 fn home_target(world: &World, content: &Content, here: &str, from: &str) -> Option<u64> {
     let id: u64 = from.rsplit(|ch: char| !ch.is_ascii_digit()).next()?.parse().ok()?;
@@ -4564,6 +4606,15 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let n = here.iter().filter(|o| o.kind == m.kind && o.faction == m.faction).count();
         let more = if n > 1 { format!(" ({n} here)") } else { String::new() };
         if let Some(d) = content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
+            // A beast with the bait in one's pack and room for it at home may be won over instead.
+            if let Some(t) = d.tame.as_ref().filter(|t| char_has(c, &t.bait) && world.minion_room(&c.faction, content) > 0) {
+                let does = world.creature_kinds.get(&t.into).map_or(String::new(), |k| format!("it fights, guards and holds for you{}, carries nothing, and eats {} a dawn", k.gathers.as_ref().filter(|g| !g.is_empty()).map_or(String::new(), |g| format!(" and gathers by {}", g.join(", "))), content.bag_text(&k.upkeep)));
+                out.push(Choice {
+                    label: format!("tame the {} #{} with {} as bait (2h; your husbandry {}: about {:.0}%; failing, it mauls you; tamed, {does})", d.name, m.id, content.bag_text(&t.bait), skill_level(c, "husbandry"), 100.0 * tame_odds(c, t.skill)),
+                    template: json!({"verb":"tame","target":format!("creature:{}", m.id)}),
+                    args: "",
+                });
+            }
             let (verb, what) = if d.aggressive { ("fight", "dangerous") } else { ("hunt", "game") };
             out.push(Choice {
                 label: format!("{verb} the {} #{}{more} ({what}; {company}: win {}; it drops {})", d.name, m.id, crate::combat::percent(crate::combat::chance(&[people(&band), vec![crate::combat::creature(world, content, m, 1)]].concat())), content.bag_text(&crate::creatures::drops(content, m))),
@@ -5899,6 +5950,33 @@ mod tests {
         begin(&mut w, &c, "edda", deposit.clone(), "", &mut log).unwrap();
         w.characters.get_mut("edda").unwrap().activity = None;
         assert!(begin(&mut w, &c, "edda", deposit, "", &mut log).unwrap_err().contains("storing is done"));
+    }
+
+    // Rule: a tamed beast is its tamer's minion, of their people; the bait goes either way.
+    #[test]
+    fn a_tamed_wolf_follows_its_tamer() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["vel"].home.clone();
+        w.creatures.retain(|m| m.faction.as_deref() != Some("vel"));
+        let id = w.next_id;
+        w.next_id += 1;
+        w.creatures.push(Creature::new(id, "wolf", None, &home));
+        let m = w.characters.get_mut("mordekai").unwrap();
+        m.place = home.clone();
+        m.skills.insert("husbandry".into(), 1e6);
+        for _ in 0..50 {
+            let m = w.characters.get_mut("mordekai").unwrap();
+            (m.activity, m.health) = (None, 100.0);
+            m.inventory.insert("raw_meat".into(), 2);
+            begin(&mut w, &c, "mordekai", Action::Tame { target: format!("#{id}") }, "", &mut log).unwrap();
+            assert!(!w.characters["mordekai"].inventory.contains_key("raw_meat"));
+            if w.creatures.iter().any(|m| m.id == id && m.faction.is_some()) {
+                break;
+            }
+        }
+        let t = w.creatures.iter().find(|m| m.id == id).unwrap();
+        assert_eq!((t.kind.as_str(), t.faction.as_deref(), t.owner.as_deref()), ("tamed_wolf", Some("vel"), Some("mordekai")));
     }
 
     // Rule: a minion gathers only what its kind has the wits for: a hound hunts, it does not quarry stone.

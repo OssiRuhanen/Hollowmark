@@ -567,8 +567,20 @@ pub struct WildDef {
     pub species: String,
     /// Place kinds it lives in.
     pub haunts: Vec<String>,
+    /// Won over with bait by one with the husbandry for it, it becomes this kind of minion.
+    #[serde(default)]
+    pub tame: Option<TameDef>,
     /// What the one who kills it takes (coins too).
     pub loot: Bag,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct TameDef {
+    /// The minion kind it becomes.
+    pub into: String,
+    /// The husbandry level it is even odds at, less 4.
+    pub skill: u32,
+    pub bait: Bag,
 }
 
 fn read<T: for<'de> Deserialize<'de>>(path: &Path) -> anyhow::Result<T> {
