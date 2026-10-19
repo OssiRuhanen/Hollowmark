@@ -2307,8 +2307,12 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, prices: 
     let (put_asked, put) = (put.clone(), clamp(&put, &c.inventory));
     let (take_asked, take) = (take.clone(), clamp(&take, &st.goods));
     // A take of goods not on it does not void a put: Jaquki's linen stayed in his pack five times (session 180).
+    // Tobias asked ten times for bread his last stall call had already put back in his
+    // pack, told only "your stall holds only ale" (session 276): say where it is.
     if !take_asked.is_empty() && take.is_empty() && put_asked.is_empty() {
-        return Err(format!("your stall holds only {}", stall_wares(content, &st)));
+        let held: Bag = take_asked.keys().filter_map(|k| c.inventory.get(k).filter(|n| **n > 0).map(|n| (k.clone(), *n))).collect();
+        let pack = if held.is_empty() { String::new() } else { format!("; the {} you carry is in your pack already", content.bag_text(&held)) };
+        return Err(format!("your stall holds only {}{pack}", stall_wares(content, &st)));
     }
     // A stall holds weight 300 like a cart, not everything: Mira's held 14,820 planks,
     // a store beyond any pack or stockpile, and the valley's gluts sat on stalls (w1, session 161).
@@ -2341,10 +2345,11 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, prices: 
     char_take(owner, &put);
     char_give(owner, &take);
     owner.coins += till;
+    let took = if take.is_empty() { String::new() } else { format!("takes {} back into the pack and ", content.bag_text(&take)) };
     let text = if st.goods.is_empty() {
-        format!("{me} clears {} at {}.", st.name, world.place_name(&here))
+        format!("{me} {took}clears {} at {}.", st.name, world.place_name(&here))
     } else {
-        format!("{me} keeps {} at {}: {}.", st.name, world.place_name(&here), stall_wares(content, &st))
+        format!("{me} {took}keeps {} at {}: {}.", st.name, world.place_name(&here), stall_wares(content, &st))
     };
     world.stalls.insert(cid.to_string(), st);
     log.push(tick, "stall", Some(&here), &[cid], text);
