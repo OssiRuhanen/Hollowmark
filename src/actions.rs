@@ -163,6 +163,7 @@ fn not_here(world: &World, id: &str) -> String {
             None => format!("no one called {id} lives in the valley now"),
         },
         Some(o) if !o.alive => format!("{} is dead", o.name),
+        Some(o) if world.hideout(&o.faction, &o.place) => format!("{} is nowhere to be seen", o.name),
         Some(o) => match o.activity.as_ref().filter(|a| a.label.starts_with("travelling")) {
             Some(a) => format!("{} is not here: last seen leaving {}, {}", o.name, world.place_name(&o.place), a.label),
             None => format!("{} is not here: they are at {}; go there to deal with them", o.name, world.place_name(&o.place)),
@@ -327,6 +328,7 @@ pub fn present<'a>(world: &'a World, cid: &str) -> Vec<&'a Character> {
         .characters
         .values()
         .filter(|c| c.id != cid && c.alive && c.place == me.place && !travelling(c))
+        .filter(|c| c.faction == me.faction || !world.hideout(&c.faction, &c.place))
         .collect()
 }
 
@@ -3393,6 +3395,9 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         Some(fid) => {
             let f = &world.factions[fid];
             let the = if f.name.starts_with("The ") { "" } else { "the " };
+            if world.hideout(fid, &here) {
+                return Err(format!("{the}{} keep their take hidden in their hideout; you cannot find it", f.name));
+            }
             if picks.is_none() && lock(&f.stockpile, content).is_some() {
                 return Err(format!("{the}{} stockpile is padlocked; only lockpicks open it", f.name));
             }
@@ -4268,7 +4273,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let trade = content.creeds.get(&c.faction).is_some_and(|d| d.no_theft_within);
     // A people whose creed forbids it never rob each other or their own store (the Brotherhood of Thieves).
     let locked = |f: &Faction| picks(c, content).is_none() && lock(&f.stockpile, content).is_some();
-    let stores: Vec<(&String, &Faction)> = world.factions.iter().filter(|(fid, f)| f.home == c.place && !sworn(content, c, fid)).collect();
+    let stores: Vec<(&String, &Faction)> = world.factions.iter().filter(|(fid, f)| f.home == c.place && !sworn(content, c, fid) && !world.hideout(fid, &c.place)).collect();
     // A padlocked store is not a target without lockpicks: listed as one, Slimey,
     // Alban and Adanneon tried the Wardens' padlock 12 times (session 252).
     let from: Vec<String> = others.iter().filter(|o| !sworn(content, c, &o.faction)).map(|o| if picks(c, content).is_none() && coffer(o, content).is_some() { format!("{} (coins in a coffer: lockpicks only)", o.id) } else { o.id.clone() })
@@ -5619,6 +5624,25 @@ mod tests {
         begin(&mut w, &c, "edda", steal(), "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory.get("bones"), Some(&20));
         assert_eq!(w.factions["vel"].stockpile.get("padlock").copied().unwrap_or(0), 0);
+    }
+
+    // Rule: a hideout hides its people at its place from outsiders, not from
+    // each other, and its people's store there from thieves.
+    #[test]
+    fn a_hideout_hides_its_people_and_store() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["vel"].home.clone();
+        let vels: Vec<String> = w.characters.values().filter(|o| o.faction == "vel").map(|o| o.id.clone()).take(2).collect();
+        for id in vels.iter().chain(["edda".to_string()].iter()) {
+            w.characters.get_mut(id).unwrap().place = home.clone();
+        }
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 999, kind: "hideout".into(), faction: Some("vel".into()), ..Default::default() });
+        w.factions.get_mut("vel").unwrap().stockpile.insert("bones".into(), 30);
+        assert!(present(&w, "edda").iter().all(|o| o.faction != "vel"));
+        assert!(present(&w, &vels[0]).iter().any(|o| o.id == vels[1]) && present(&w, &vels[0]).iter().any(|o| o.id == "edda"));
+        let steal = Action::Steal { from: "vel".into(), items: Bag::from([("bones".to_string(), 1)]) };
+        assert!(begin(&mut w, &c, "edda", steal, "", &mut log).unwrap_err().contains("hideout"));
     }
 
     // Rule: a carried coffer turns away a thief after coins unless they have

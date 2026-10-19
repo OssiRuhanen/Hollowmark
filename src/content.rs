@@ -235,6 +235,9 @@ pub struct BuildingDef {
     /// While its faction's minions hold the place, the land is the dead's (see actions::dead_land).
     #[serde(default)]
     pub blights: bool,
+    /// Its people at its place, and their store there, are unseen by outsiders (World::hideout).
+    #[serde(default)]
+    pub hides: bool,
 }
 
 impl BuildingDef {

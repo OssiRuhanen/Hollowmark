@@ -67,6 +67,9 @@ pub struct World {
     /// Each person's one stall, by owner id.
     #[serde(default)]
     pub stalls: BTreeMap<String, Stall>,
+    /// Building kinds that hide their people and store from outsiders (read afresh from content).
+    #[serde(skip)]
+    pub hiding: BTreeSet<String>,
 }
 
 /// Goods left at a place for anyone to buy at the owner's prices.
@@ -798,6 +801,7 @@ impl World {
             mailbox_seen: 0,
             caravan: Caravan::default(),
             stalls: BTreeMap::new(),
+            hiding: content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect(),
         }
     }
 
@@ -824,6 +828,7 @@ impl World {
         self.species_needs = def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect();
         self.spirit_cost = def.species.iter().map(|(k, v)| (k.clone(), v.returns.clone())).collect();
         self.creature_kinds = def.creatures.clone();
+        self.hiding = content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect();
         for (fid, f) in &mut self.factions {
             if let Some(s) = content.sigils.get(fid) {
                 f.sigil = s.clone();
@@ -1132,6 +1137,12 @@ impl World {
     pub fn drawn_at_home(&self, fid: &str, item: &str, content: &crate::content::Content) -> bool {
         content.items.get(item).is_some_and(|d| d.drawn)
             && self.factions.get(fid).is_some_and(|f| self.places[&f.home].resources.iter().any(|r| r.def.item == item))
+    }
+
+    /// Does a hideout of this people stand here? Its people and their store go
+    /// unseen by outsiders (the Brotherhood's proposal, session 273).
+    pub fn hideout(&self, fid: &str, place: &str) -> bool {
+        self.places.get(place).is_some_and(|p| p.buildings.iter().any(|b| b.faction.as_deref() == Some(fid) && self.hiding.contains(&b.kind)))
     }
 
     /// What fills a stockpile's room; drawn items kept from before take none.
