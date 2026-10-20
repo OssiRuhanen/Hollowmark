@@ -259,6 +259,7 @@
   "fence_bar": {"name": "unmarked gold bar", "kind": "material", "value": 90},
   "soot_dust": {"name": "soot dusting powder", "kind": "tool", "value": 4, "work": 1.5, "skills": ["investigation"], "wear": 0.35},
   "tell_bells": {"name": "string of tell-bells", "kind": "material", "value": 8, "alarm": 0.4},
+  "dye_snare": {"name": "dye-snare", "kind": "material", "value": 10, "stains": true},
   "casebook": {"name": "thief-taker's casebook", "kind": "tool", "value": 45, "work": 2.4, "skills": ["investigation"], "wear": 0.04},
   "alarm_chain": {"name": "rattle-chain", "kind": "material", "value": 30, "alarm": 0.8},
   "tabor": {"name": "tabor drum", "kind": "tool", "value": 8, "work": 1.5, "skills": ["performing"], "wear": 0.08},

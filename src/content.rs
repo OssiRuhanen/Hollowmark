@@ -106,6 +106,10 @@ pub struct ItemDef {
     /// they walk off empty-handed but unpunished, and it is used up.
     #[serde(default)]
     pub excuses: bool,
+    /// Kept in a stockpile or a pack, it bursts on a thief who takes from it unseen and does not
+    /// spot it: they keep the take but are known as a thief for a week. Spotted, the thief takes it.
+    #[serde(default)]
+    pub stains: bool,
     /// Carried by one of the living, the dead's blows land on them less and theirs
     /// bite the dead harder; a fight against the dead spends one.
     #[serde(default)]
@@ -787,6 +791,8 @@ impl Content {
             " (carried, only a thief with lockpicks can take your coins, and each picking breaks one)".into()
         } else if i.locks {
             " (deposit in your people's stockpile: only a thief with lockpicks can rob it, and each picking breaks one)".into()
+        } else if i.stains {
+            " (carried or in a stockpile, a thief who takes from it unseen is stained and known as a thief for a week, unless they spot it; one bursts each theft)".into()
         } else if i.alarm > 0.0 {
             format!(" (carried or in a stockpile, a thief reaching in is +{:.0}% likelier caught, watched or not; each try springs one)", i.alarm * 100.0)
         } else if !i.stands_for.is_empty() {

@@ -3884,7 +3884,32 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         world.news.push(News { tick, place: Some(here.clone()), text });
     }
     char_give(world.characters.get_mut(cid).unwrap(), items);
-    log.push(tick, "steal", None, &[cid], format!("{me} quietly takes {} from {victim_name}{disarmed}, unseen.", bag_text_coins(content, items)));
+    // Old Hesk named every Brotherhood thief at the Wardens' store and nothing came of it
+    // (session 328): a dye-snare there bursts on whoever lifts from it, unless they spot it.
+    let bag = match &victim_faction {
+        Some(fid) => &mut world.factions.get_mut(fid).unwrap().stockpile,
+        None => &mut world.characters.get_mut(from).unwrap().inventory,
+    };
+    if let Some(k) = bag.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.stains)).map(|(k, _)| k.clone()) {
+        bag_take(bag, &k, 1);
+        if rng.gen_bool(wary) {
+            char_give(world.characters.get_mut(cid).unwrap(), &Bag::from([(k.clone(), 1)]));
+            log.push(tick, "steal", None, &[cid], format!("{me} quietly takes {} from {victim_name}{disarmed}, spotting and pocketing the {} set there, unseen.", bag_text_coins(content, items), content.item_name(&k)));
+        } else {
+            world.characters.get_mut(cid).unwrap().caught = tick;
+            let wronged: Vec<String> = match &victim_faction {
+                Some(fid) => world.characters.values().filter(|o| &o.faction == fid).map(|o| o.id.clone()).collect(),
+                None => vec![from.to_string()],
+            };
+            for id in &wronged {
+                world.characters.get_mut(id).unwrap().mind.relations.entry(cid.to_string()).or_default().trust -= 2;
+            }
+            let news = json!({"news_for": victim_faction.clone().unwrap_or_default()});
+            log.push_data(tick, "steal", Some(&here), &[cid], format!("{me} takes {} from {victim_name} unseen, but a {} bursts black over their hands: all will know them as a thief for a week!", bag_text_coins(content, items), content.item_name(&k)), news);
+        }
+    } else {
+        log.push(tick, "steal", None, &[cid], format!("{me} quietly takes {} from {victim_name}{disarmed}, unseen.", bag_text_coins(content, items)));
+    }
     // Unseen is not untraceable: whoever investigates here within a week may work it out.
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
     world.clues.push(Clue { tick, place: here, thief: cid.to_string(), victim: victim_name, items: items.clone(), solved_by: vec![] });
