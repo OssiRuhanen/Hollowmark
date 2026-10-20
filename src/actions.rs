@@ -1801,17 +1801,21 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // Session 234: Cerys asked Hester for 11, 23, 50, 5 and 9 plank blind, and Mordekai for 4, 2, 3;
             // say what they hold, and what their stall here sells.
             let t = &world.characters[&to];
+            // Session 363: "Nella doesn't carry 3 iron hoops, 3 plank; they carry 2 iron hoops, 9 plank",
+            // and sellers asked buyers for more coins than their purse 9 times: name only what falls short.
             if !char_has(t, &want) {
-                let have: Bag = want.keys().map(|k| (k.clone(), if k == COINS { t.coins } else { t.inventory.get(k).copied().unwrap_or(0) })).collect();
-                let mut e = format!("{} doesn't carry {}; they carry {}", t.name, bag_text_coins(content, &want), bag_text_coins(content, &have));
+                let held = |k: &String| if k == COINS { t.coins } else { t.inventory.get(k).copied().unwrap_or(0) };
+                let short: Bag = want.iter().filter(|(k, n)| held(k) < **n).map(|(k, n)| (k.clone(), *n)).collect();
+                let have: Bag = short.keys().map(|k| (k.clone(), held(k))).collect();
+                let mut e = format!("{} carries only {} (you asked {}): ask no more than they carry", t.name, bag_text_coins(content, &have), bag_text_coins(content, &short));
                 if let Some(st) = world.stalls.get(&to).filter(|st| st.place == here) {
-                    let sold: Bag = want.keys().filter_map(|k| st.goods.get(k).map(|n| (k.clone(), *n))).collect();
+                    let sold: Bag = short.keys().filter_map(|k| st.goods.get(k).map(|n| (k.clone(), *n))).collect();
                     if !sold.is_empty() {
                         e += &format!(", and their stall here sells {}: buy it", content.bag_text(&sold));
                     }
                 }
                 let me = &world.characters[cid];
-                for h in want.keys().filter_map(|k| home_holds(world, content, me, k)) {
+                for h in short.keys().filter(|k| *k != COINS).filter_map(|k| home_holds(world, content, me, k)) {
                     e += &format!("; {h}");
                 }
                 return Err(e);
