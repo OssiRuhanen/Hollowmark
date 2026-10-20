@@ -1894,7 +1894,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let items = content.fit(&c.inventory, &items)?;
             let cost: u32 = items.iter().map(|(k, n)| st.prices[k] * n).sum();
             if c.coins < cost {
-                return Err(format!("that costs {cost} coins and you have {}", c.coins));
+                return Err(format!("that costs {cost} coins and {}", purse_short(world, content, &c, c.coins)));
             }
             let st = world.stalls.get_mut(&from).unwrap();
             for (k, n) in &items {
@@ -1921,7 +1921,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let items = content.fit(&c.inventory, &items)?;
             let cost: u32 = items.iter().map(|(k, n)| caravan_asks(content, k) * n).sum();
             if c.coins < cost {
-                return Err(format!("that costs {cost} coins and you have {}", c.coins));
+                return Err(format!("that costs {cost} coins and {}", purse_short(world, content, &c, c.coins)));
             }
             for (k, n) in &items {
                 bag_take(&mut world.caravan.stock, k, *n);
@@ -1961,7 +1961,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             let purse = c.coins + old.as_ref().map_or(0, |o| o.pay);
             if pay > purse {
-                return Err(format!("the pay is held from your purse now, and you have {purse} coins"));
+                return Err(format!("the pay is held from your purse now, and {}", purse_short(world, content, &c, purse)));
             }
             if !maker.is_empty() && (maker == cid || !world.characters.get(&maker).is_some_and(|m| m.alive)) {
                 return Err(format!("'{maker}' is nobody living you could order from; leave maker empty to post it on the board here"));
@@ -2826,7 +2826,7 @@ fn acquire(world: &mut World, content: &Content, cid: &str, building: u64, log: 
         return Err(format!("the {name} #{building} is not for sale to you"));
     };
     if c.coins < price {
-        return Err(format!("the {name} #{building} costs {price} coins and you have {}", c.coins));
+        return Err(format!("the {name} #{building} costs {price} coins and {}", purse_short(world, content, &c, c.coins)));
     }
     if content.buildings[&b.kind].stash > 0 {
         home_blocker(world, content, &c)?;
@@ -2878,6 +2878,12 @@ pub fn home_holds(world: &World, content: &Content, c: &Character, item: &str) -
     let n = h.stash.get(item).filter(|n| **n > 0)?;
     let at = if pid == c.place { "here".to_string() } else { world.distances(&c.place).get(pid).map_or("far".into(), |h| format!("{h}h away")) };
     Some(format!("your home #{} at {} ({at}) holds {n} {}: take it out", h.id, world.place_name(pid), content.item_name(item)))
+}
+
+/// "you have 5 coins", with where one's own coins wait: Corvin Slate failed to order 6 coins of charcoal
+/// with 2127 at home, and six of eleven short orders had the coins at home (w1, session 336).
+fn purse_short(world: &World, content: &Content, c: &Character, purse: u32) -> String {
+    home_holds(world, content, c, COINS).map_or(format!("you have {purse} coins"), |h| format!("you have {purse} coins; {h}"))
 }
 
 /// Why `c` may not have a home of their own: one each, and none where a people hold all in common.
