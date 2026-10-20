@@ -123,6 +123,9 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         let state = if o.ready { format!("READY: go to {} to collect", world.place_name(&o.place)) } else { "on its way: do other work".into() };
         out.insert(0, format!("your order #{} for {} is {state}", o.id, o.count));
     }
+    if let Some(h) = actions::home_holds(world, content, c, item) {
+        out.insert(0, h);
+    }
     let usable = actions::usable_bag(world, c);
     for (rid, r) in &content.recipes {
         if r.outputs.contains_key(item) {

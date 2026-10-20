@@ -1785,6 +1785,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                         e += &format!(", and their stall here sells {}: buy it", content.bag_text(&sold));
                     }
                 }
+                let me = &world.characters[cid];
+                for h in want.keys().filter_map(|k| home_holds(world, content, me, k)) {
+                    e += &format!("; {h}");
+                }
                 return Err(e);
             }
             let pay_later_hours = pay_later_hours.min(96);
@@ -2865,6 +2869,15 @@ pub fn release(world: &mut World, cid: &str) {
 /// One's own home and where it stands.
 pub fn home_of<'a>(world: &'a World, content: &Content, cid: &str) -> Option<(&'a str, &'a Building)> {
     world.places.iter().find_map(|(pid, p)| p.buildings.iter().find(|b| b.owner.as_deref() == Some(cid) && content.buildings.get(&b.kind).is_some_and(|d| d.stash > 0)).map(|b| (pid.as_str(), b)))
+}
+
+/// "your home #3970 at Ashford (here) holds 81 honeycomb: take it out", if it holds any.
+/// Aki begged Mara and Jaquki for honeycomb seven times while 81 sat in their own home (session 324).
+pub fn home_holds(world: &World, content: &Content, c: &Character, item: &str) -> Option<String> {
+    let (pid, h) = home_of(world, content, &c.id)?;
+    let n = h.stash.get(item).filter(|n| **n > 0)?;
+    let at = if pid == c.place { "here".to_string() } else { world.distances(&c.place).get(pid).map_or("far".into(), |h| format!("{h}h away")) };
+    Some(format!("your home #{} at {} ({at}) holds {n} {}: take it out", h.id, world.place_name(pid), content.item_name(item)))
 }
 
 /// Why `c` may not have a home of their own: one each, and none where a people hold all in common.
