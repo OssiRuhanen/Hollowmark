@@ -705,7 +705,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let held = enemy_hold(world, c, &c.place);
     if !held.is_empty() {
         let side: Vec<String> = world.characters.values().filter(|o| o.alive && o.place == c.place && !crate::actions::travelling(o) && world.factions.keys().any(|f| crate::creatures::holders(world, f, &c.place).len() > 0 && world.is_hostile(f, &c.faction) && world.is_hostile(f, &o.faction))).map(|o| o.id.clone()).collect();
-        let _ = writeln!(s, "ENEMY HOLD: this place is{}; they fall on one of you a day, who may fight, flee or yield, and anyone here may join in. A band wins far more often than one alone ({} here against them). Bring others and break them, carry a scribe's forged safe-conduct (they let its bearer pass once), or go.", held.trim_start_matches(';'), side.len());
+        let _ = writeln!(s, "ENEMY HOLD: this place is{}; they fall on one of you a day, who may fight, flee or yield, and anyone here may join in. A band wins far more often than one alone ({} here against them). Bring others and break them, carry a scribe's forged safe-conduct or a toll-token of their own necromancers' mark (either lets its bearer pass once), or go.", held.trim_start_matches(';'), side.len());
     }
     let board: Vec<String> = world.orders.iter().filter(|o| o.place == c.place && o.maker.is_empty() && !o.ready && o.by != c.id).map(|o| format!("#{} {} wants {} {} for {} coins", o.id, world.char_name(&o.by), o.count, content.item_name(&o.item), o.pay)).collect();
     if !board.is_empty() {

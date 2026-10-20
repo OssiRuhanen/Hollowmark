@@ -23,6 +23,7 @@
   "raise_skeleton":{ "inputs": { "bones": 3 }, "outputs": {}, "creature": "skeleton", "hours": 3, "skill": "necromancy", "station": "ossuary", "min_skill": 1, "species": ["undead"] },
   "bind_bone_knight": { "inputs": { "bones": 6, "iron_ingot": 2 }, "outputs": {}, "creature": "bone_knight", "hours": 4, "skill": "necromancy", "station": "ossuary", "min_skill": 3, "species": ["undead"] },
   "call_wraith": { "inputs": { "bones": 4, "grave_gold": 2, "candle": 6 }, "outputs": {}, "creature": "wraith", "hours": 4, "skill": "necromancy", "station": "ossuary", "min_skill": 6, "species": ["undead"] },
+  "carve_toll_token": { "inputs": { "bones": 2, "candle": 1 }, "outputs": { "toll_token": 2 }, "hours": 1, "skill": "necromancy", "min_skill": 5, "species": ["undead"] },
   "mend_bones": { "inputs": { "bones": 6 }, "outputs": {}, "rite": { "mend": 40 }, "hours": 1, "skill": "necromancy", "min_skill": 2, "species": ["undead"] },
   "rite_of_dread": { "inputs": { "bones": 10, "candle": 4 }, "outputs": {}, "rite": { "empower": 50, "hours": 24 }, "hours": 2, "skill": "necromancy", "min_skill": 4, "species": ["undead"] },
   "wasting_curse": { "inputs": { "bones": 8, "grave_gold": 1 }, "outputs": {}, "rite": { "curse": true }, "hours": 2, "skill": "necromancy", "min_skill": 8, "species": ["undead"] },

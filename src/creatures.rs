@@ -209,7 +209,8 @@ fn hold_fight(world: &mut World, content: &Content, faction: &str, place: &str, 
     world.characters.get_mut(&victim).unwrap().held_up = world.tick;
     // A sealed safe-conduct turns the toll aside once: Vel's holds fell on Sister Ysolde,
     // Petra, Rowena and Corvin Slate on the roads with nothing to bargain (sessions 317-319).
-    if let Some(w) = world.characters[&victim].inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.passes_hold)).cloned() {
+    // A toll-token passes only the holds of the people whose mark it bears.
+    if let Some(w) = world.characters[&victim].inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.passes_hold && d.pass_of.as_deref().is_none_or(|f| f == faction))).cloned() {
         bag_take(&mut world.characters.get_mut(&victim).unwrap().inventory, &w, 1);
         let fname = world.factions.get(faction).map_or(String::new(), |f| f.name.clone());
         let text = format!("The minions of {fname} holding {} close on {}, who shows them a {}; they read its seal and let them pass.", world.place_name(place), world.char_name(&victim), content.item_name(&w));

@@ -102,6 +102,9 @@ pub struct ItemDef {
     /// Carried, minions holding a place who would fall on one let one pass instead, once.
     #[serde(default)]
     pub passes_hold: bool,
+    /// The one people whose holds honour it (a toll-token bears its maker's mark); none: any.
+    #[serde(default)]
+    pub pass_of: Option<String>,
     /// Carried by a thief caught at a store or a pack, it is shown as leave to take:
     /// they walk off empty-handed but unpunished, and it is used up.
     #[serde(default)]
@@ -778,6 +781,8 @@ impl Content {
             format!(" (steal x{} from a stockpile; lost if caught)", i.picks)
         } else if i.wards_poison {
             " (carried, turns one poison, draught or fever slipped into your food)".into()
+        } else if i.passes_hold && i.pass_of.is_some() {
+            " (carried, the next minions of the people whose mark it bears who would fall on you while holding a place let you pass; used up)".into()
         } else if i.passes_hold {
             " (carried, the next minions holding a place who would fall on you read its seal and let you pass; used up)".into()
         } else if i.excuses {
