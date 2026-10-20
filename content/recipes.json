@@ -284,5 +284,7 @@
   "steep_hellebore": {"inputs": {"berries": 3, "herbs": 2, "spirit": 1}, "outputs": {"hellebore": 2}, "hours": 2, "skill": "poisoning", "min_skill": 15},
   "render_wyrm_gall": {"inputs": {"wyrm_scale": 1, "nightshade": 1, "grave_gold": 2}, "outputs": {"wyrm_gall": 2}, "hours": 3, "skill": "poisoning", "min_skill": 25},
   "steep_rot_dagger": {"inputs": {"dagger": 1, "grave_rot": 4, "hide": 1}, "outputs": {"rot_dagger": 1}, "hours": 2, "skill": "poisoning", "min_skill": 5},
-  "blacken_stiletto": {"inputs": {"stiletto": 1, "hellebore": 2, "candle": 2}, "outputs": {"black_stiletto": 1}, "hours": 3, "skill": "poisoning", "min_skill": 20}
+  "blacken_stiletto": {"inputs": {"stiletto": 1, "hellebore": 2, "candle": 2}, "outputs": {"black_stiletto": 1}, "hours": 3, "skill": "poisoning", "min_skill": 20},
+  "shape_ash_pike": {"inputs": {"plank": 3, "iron_ingot": 1, "glue": 1}, "outputs": {"ash_pike": 1}, "hours": 3, "skill": "carpentry", "min_skill": 20},
+  "join_tower_shield": {"inputs": {"plank": 6, "leather": 2, "hoops": 2, "glue": 1}, "outputs": {"tower_shield": 1}, "hours": 4, "skill": "carpentry", "min_skill": 25}
 }

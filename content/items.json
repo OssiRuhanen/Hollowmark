@@ -276,5 +276,7 @@
   "hellebore": {"name": "black hellebore", "kind": "poison", "harm": 45, "value": 30},
   "wyrm_gall": {"name": "wyrm-gall venom", "kind": "poison", "harm": 60, "value": 90},
   "rot_dagger": {"arm": "blades", "name": "grave-rot dagger", "kind": "weapon", "value": 30, "power": 6, "light": true, "wear": 0.1},
-  "black_stiletto": {"arm": "blades", "name": "hellebore-black stiletto", "kind": "weapon", "value": 65, "power": 9, "light": true, "wear": 0.07}
+  "black_stiletto": {"arm": "blades", "name": "hellebore-black stiletto", "kind": "weapon", "value": 65, "power": 9, "light": true, "wear": 0.07},
+  "ash_pike": {"weight": 2, "arm": "spears", "name": "ash pike", "kind": "weapon", "value": 34, "power": 8, "wear": 0.03},
+  "tower_shield": {"weight": 3, "name": "oak tower shield", "kind": "shield", "value": 55, "power": 7, "wear": 0.02}
 }
