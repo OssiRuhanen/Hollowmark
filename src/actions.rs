@@ -2922,6 +2922,7 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
     // Session 306: Lady Severine, pack and home both nearly full, failed 9 times: a put
     // over the home's room failed whole, a take into a full pack said "say what to take".
     let room = content.buildings[&h.kind].stash * h.level;
+    let putting = !put.is_empty();
     let mut after = h.stash.clone();
     for (k, v) in &content.cut(content.room(&c.inventory) + content.weight(&put), &take) {
         bag_take(&mut after, k, *v);
@@ -2934,7 +2935,11 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
         if full {
             return Err(format!("your pack is full (weight {} of {}); your home holds {held} (weight {} of {room}): use, sell or give goods first", content.weight(&c.inventory), content.pack(&c.inventory), content.weight(&h.stash)));
         }
-        return Err(format!("nothing of that fits or is there; your home holds {held} (weight {} of {room})", content.weight(&h.stash)));
+        // Tobias Reed put 35 stone three times into his home at weight 200 of 200 (session 339).
+        if putting {
+            return Err(format!("your home is full (weight {} of {room}): sell, use or give what it holds ({held}), or upgrade #{} for {} more room", content.weight(&h.stash), h.id, content.buildings[&h.kind].stash));
+        }
+        return Err(format!("your home holds none of that; it holds {held} (weight {} of {room})", content.weight(&h.stash)));
     }
     let mut after = h.stash.clone();
     for (k, v) in &take {
