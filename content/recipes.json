@@ -185,6 +185,8 @@
   "box_comb_honey": {"inputs": {"honeycomb": 4, "plank": 1}, "outputs": {"comb_box": 2}, "hours": 1, "skill": "beekeeping", "min_skill": 15},
   "cast_altar_candle": {"inputs": {"candle": 12, "beeswax": 2, "dye": 1}, "outputs": {"altar_candle": 1}, "hours": 3, "skill": "beekeeping", "min_skill": 20},
   "rear_queen_hive": {"inputs": {"royal_jelly": 2, "straw_skep": 1, "honeycomb": 3, "plank": 2}, "outputs": {"queen_hive": 1}, "hours": 4, "skill": "beekeeping", "min_skill": 35},
+  "cast_vigil_lamp": {"inputs": {"candle": 20, "beeswax": 2, "hoops": 2, "linen": 1}, "outputs": {"vigil_lamp": 1}, "hours": 4, "skill": "beekeeping", "min_skill": 35},
+  "pour_paschal_candle": {"inputs": {"candle": 30, "beeswax": 6, "dye": 1, "grave_gold": 1}, "outputs": {"paschal_candle": 1}, "hours": 5, "skill": "beekeeping", "min_skill": 40},
   "bind_thatch": {"inputs": {"wheat": 8}, "outputs": {"thatch": 2}, "hours": 2, "skill": "farming", "station": "farm", "min_skill": 5},
   "bind_flail": {"inputs": {"plank": 2, "rope": 1, "leather": 1}, "outputs": {"flail": 1}, "hours": 2, "skill": "farming", "station": "farm", "min_skill": 10},
   "hang_war_scythe": {"inputs": {"sickle": 1, "plank": 2, "iron_ingot": 1, "leather": 1}, "outputs": {"war_scythe": 1}, "hours": 3, "skill": "farming", "station": "farm", "min_skill": 20},

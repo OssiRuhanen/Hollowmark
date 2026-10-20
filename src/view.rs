@@ -400,7 +400,11 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 });
                 if let Some((item, n, fname)) = glut {
                     // Session 124: 4168 candles sat in Ashford's store and Mara kept dipping more.
-                    let mut uses: Vec<String> = content.recipes.iter().filter(|(id, u)| *id != rid && u.inputs.contains_key(item) && !u.feast && u.rite.is_none() && u.creature.is_none()).map(|(id, u)| format!("{id} ({} -> {})", content.bag_text(&u.inputs), content.bag_text(&u.outputs))).collect();
+                    let mut uses: Vec<_> = content.recipes.iter().filter(|(id, u)| *id != rid && u.inputs.contains_key(item) && !u.feast && u.rite.is_none() && u.creature.is_none()).collect();
+                    // Session 313: Mara (beekeeping 54) was offered a casebook and a stiletto for
+                    // 1705 Warden candles; her own trade's best reachable work comes first.
+                    uses.sort_by_key(|(_, u)| (u.skill != r.skill, u.min_skill > skill_level(c, &u.skill), std::cmp::Reverse(u.min_skill)));
+                    let mut uses: Vec<String> = uses.iter().map(|(id, u)| format!("{id} ({} -> {})", content.bag_text(&u.inputs), content.bag_text(&u.outputs))).collect();
                     uses.truncate(3);
                     let uses = if uses.is_empty() { String::new() } else { format!(", make it into {}", uses.join(", ")) };
                     let _ = writeln!(out, "{line}; {fname} stockpile already holds {n} {} - more is waste: sell the surplus on your stall, to the caravan or to other folk{uses}, or turn to other work", content.item_name(item));
