@@ -229,6 +229,7 @@
   "iron_course": {"weight": 8, "name": "iron-bonded course", "kind": "material", "value": 40, "stands_for": {"iron_ingot": 5}},
   "vault_arch": {"weight": 10, "name": "vaulted stone arch", "kind": "material", "value": 90, "stands_for": {"plank": 60}},
   "effigy": {"weight": 10, "name": "tomb effigy", "kind": "material", "value": 220},
+  "gargoyle": {"weight": 10, "name": "sneering gargoyle", "kind": "material", "value": 110, "alarm": 0.9},
   "feverfew": {"name": "feverfew posset", "kind": "material", "value": 14, "wards_fever": true},
   "nightshade": {"name": "nightshade drops", "kind": "poison", "harm": 55, "value": 35},
   "physic_satchel": {"name": "physic satchel", "kind": "tool", "value": 45, "work": 3.0, "skills": ["herbalism"], "wear": 0.02},
