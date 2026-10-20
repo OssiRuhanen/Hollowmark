@@ -118,6 +118,7 @@
   "forge_fine_mail": {"inputs": {"iron_ingot": 6, "leather": 2}, "outputs": {"fine_mail": 1}, "hours": 6, "skill": "smithing", "station": "forge", "min_skill": 35},
   "carve_longbow": {"inputs": {"plank": 3, "rope": 1, "glue": 1}, "outputs": {"longbow": 1}, "hours": 3, "skill": "carpentry", "min_skill": 30},
   "brew_elixir": {"inputs": {"mirewort": 2, "honey": 1, "spirit": 1}, "outputs": {"elixir": 1}, "hours": 2, "skill": "herbalism", "min_skill": 30},
+  "compound_theriac": {"inputs": {"herbs": 4, "honey": 2, "mirewort": 1, "salt": 1}, "outputs": {"theriac": 2}, "hours": 3, "skill": "herbalism", "min_skill": 35},
   "bake_waybread": {"inputs": {"flour": 3, "honey": 1}, "outputs": {"waybread": 3}, "hours": 2, "skill": "baking", "station": "oven", "min_skill": 30},
   "bake_biscuit": {"inputs": {"flour": 3, "salt": 1}, "outputs": {"biscuit": 6}, "hours": 2, "skill": "baking", "station": "oven", "min_skill": 5},
   "bake_harvest_loaf": {"inputs": {"flour": 4, "salt": 1, "water": 2}, "outputs": {"harvest_loaf": 3}, "hours": 2, "skill": "baking", "station": "oven", "min_skill": 10},

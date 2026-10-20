@@ -4113,6 +4113,13 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
         }
         return Ok(());
     }
+    // The victim tastes it and knows someone tried; the poisoner learns the dose was wasted.
+    if let Some(w) = world.characters[target].inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.wards_poison)).cloned() {
+        bag_take(&mut world.characters.get_mut(target).unwrap().inventory, &w, 1);
+        log.push(tick, "poison", Some(&here), &[target], format!("{victim}'s food tastes bitter, but their {} turns whatever was in it.", content.item_name(&w)));
+        log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen, but their {} turns it.", content.item_name(&w)));
+        return Ok(());
+    }
     if sleep > 0 {
         // Work in hand wraps up as at nightfall; they wake when the sleep ends.
         complete(world, content, target, log);
@@ -6426,6 +6433,27 @@ mod tests {
         assert_eq!((w.characters[&v].fever, w.characters[&v].inventory.get("fever_ward")), (None, None));
         begin(&mut w, &c, "edda", dose(), "", &mut log).unwrap();
         assert!(w.characters[&v].fever.is_some());
+    }
+
+    // Rule: a theriac turns one sleeping draught and is used up; the next dose takes.
+    #[test]
+    fn theriac_turns_a_dose() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        for o in w.characters.values_mut() {
+            o.asleep = true;
+        }
+        let place = w.characters["edda"].place.clone();
+        let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        let victim = w.characters.get_mut(&v).unwrap();
+        (victim.place, victim.asleep, victim.activity, victim.inventory) = (place, false, None, Bag::from([("theriac".to_string(), 1)]));
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.asleep, edda.inventory) = (false, Bag::from([("draught".to_string(), 2)]));
+        let dose = || Action::Poison { target: v.clone(), item: "draught".into() };
+        begin(&mut w, &c, "edda", dose(), "", &mut log).unwrap();
+        assert_eq!((w.characters[&v].asleep, w.characters[&v].inventory.get("theriac")), (false, None));
+        begin(&mut w, &c, "edda", dose(), "", &mut log).unwrap();
+        assert!(w.characters[&v].asleep);
     }
 
     // Rule: a fever event sickens the living at its place, not the dead, who cannot fall ill.

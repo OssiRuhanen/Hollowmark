@@ -406,7 +406,15 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     uses.sort_by_key(|(_, u)| (u.skill != r.skill, u.min_skill > skill_level(c, &u.skill), std::cmp::Reverse(u.min_skill)));
                     let mut uses: Vec<String> = uses.iter().map(|(id, u)| format!("{id} ({} -> {})", content.bag_text(&u.inputs), content.bag_text(&u.outputs))).collect();
                     uses.truncate(3);
-                    let uses = if uses.is_empty() { String::new() } else { format!(", make it into {}", uses.join(", ")) };
+                    // Session 316: Hesk (herbalism 42) was told only to turn to other work for 94 Warden salves;
+                    // a glut nothing takes names the trade's best work within reach.
+                    let best = content.recipes.iter().filter(|(id, u)| *id != rid && u.skill == r.skill && u.min_skill <= skill_level(c, &u.skill) && u.creature.is_none()
+                        && u.outputs.keys().all(|k| world.factions.get(&c.faction).is_none_or(|f| f.stockpile.get(k).copied().unwrap_or(0) < 50))).max_by_key(|(_, u)| u.min_skill);
+                    let uses = match best {
+                        _ if !uses.is_empty() => format!(", make it into {}", uses.join(", ")),
+                        Some((id, u)) => format!(", or make {id} ({} -> {}) instead", content.bag_text(&u.inputs), content.bag_text(&u.outputs)),
+                        None => String::new(),
+                    };
                     let _ = writeln!(out, "{line}; {fname} stockpile already holds {n} {} - more is waste: sell the surplus on your stall, to the caravan or to other folk{uses}, or turn to other work", content.item_name(item));
                     continue;
                 }

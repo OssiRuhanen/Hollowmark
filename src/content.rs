@@ -96,6 +96,9 @@ pub struct ItemDef {
     /// Carried, it keeps off one fever, caught or slipped, and is used up.
     #[serde(default)]
     pub wards_fever: bool,
+    /// Carried, it turns one dose slipped into one's food (poison, draught or fever) and is used up.
+    #[serde(default)]
+    pub wards_poison: bool,
     /// Carried by one of the living, the dead's blows land on them less and theirs
     /// bite the dead harder; a fight against the dead spends one.
     #[serde(default)]
@@ -757,6 +760,8 @@ impl Content {
             " (a raid with it counts the walls once, not x3)".into()
         } else if i.picks > 0 {
             format!(" (steal x{} from a stockpile; lost if caught)", i.picks)
+        } else if i.wards_poison {
+            " (carried, turns one poison, draught or fever slipped into your food)".into()
         } else if i.wards_fever {
             " (carried, keeps off one fever, caught or slipped in food)".into()
         } else if i.hallows {
