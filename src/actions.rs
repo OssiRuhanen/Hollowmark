@@ -3679,9 +3679,11 @@ pub fn haul(c: &Character, n: u32) -> (u32, u32) {
     ((PILFER_ITEMS + PILFER_ITEMS * lvl / 10) * n, (PILFER_COINS + PILFER_COINS * lvl / 10) * n)
 }
 
-/// Lockpicks (or the like) the thief carries, and how many handfuls they open.
+/// The best lockpicks (or the like) the thief carries, and how many handfuls
+/// they open. Rufus and Adanneon carried slip-picks (x2) and false keys (x6)
+/// and would rob with the slip-picks, first by name (session 367).
 pub fn picks(c: &Character, content: &Content) -> Option<(String, u32)> {
-    c.inventory.iter().filter(|(_, n)| **n > 0).find_map(|(k, _)| content.items.get(k).filter(|d| d.picks > 0).map(|d| (k.clone(), d.picks)))
+    c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k).filter(|d| d.picks > 0).map(|d| (k.clone(), d.picks))).max_by_key(|p| p.1)
 }
 
 /// A padlock a people keep in their stockpile.
