@@ -499,11 +499,13 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
     }
     // Ivo Kestrel died of thirst at Tidewood cutting planks for a day at thirst 100
     // (w1, tick 4054): only hunger had an alarm naming where to get it.
-    let needs: [(f32, &str, &str, fn(&crate::content::ItemDef) -> bool); 2] = [
-        (c.hunger, "HUNGRY AND NO FOOD", "food", |d| d.kind == "food" || d.kind == "raw_food"),
-        (c.thirst, "THIRSTY AND NOTHING TO DRINK", "drink", |d| d.thirst > 0),
+    // Mara Sedgewick, hunger 97 and health 20 at the Old Delving, was told food lay 4h away
+    // but not that she had 5 hours to live, and worked on a well until she starved (session 336).
+    let needs: [(f32, f32, &str, &str, fn(&crate::content::ItemDef) -> bool); 2] = [
+        (c.hunger, 2.5, "HUNGRY AND NO FOOD", "food", |d| d.kind == "food" || d.kind == "raw_food"),
+        (c.thirst, 3.0, "THIRSTY AND NOTHING TO DRINK", "drink", |d| d.thirst > 0),
     ];
-    for (level, alarm, what, fits) in needs {
+    for (level, rise, alarm, what, fits) in needs {
         let carried = c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| fits(d) && d.kind != "raw_food"));
         if !world.has_needs(c) || level < 60.0 || carried {
             continue;
@@ -519,7 +521,10 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
             None => 99,
         };
         ways.sort_by_key(hours);
-        let _ = writeln!(s, "{alarm}: at 100 you lose health and can die. Ways to get {what}, before anything else:\n  - {}", ways.iter().take(10).cloned().collect::<Vec<_>>().join("\n  - "));
+        let left = ((100.0 - level) / rise + c.health / 4.0).floor() as u32;
+        let nearest = ways.first().map_or(99, hours);
+        let go = if nearest == 0 { String::new() } else if nearest + 2 >= left { format!("; the nearest is {nearest}h away: go now, or you die on the way or here") } else { format!("; the nearest is {nearest}h away") };
+        let _ = writeln!(s, "{alarm}: at 100 you lose 4 health an hour; you have about {left} hours to live{go}. Ways to get {what}, before anything else:\n  - {}", ways.iter().take(10).cloned().collect::<Vec<_>>().join("\n  - "));
     }
     let best = masters(world, content, c);
     let skills: Vec<String> = c.skills.iter().filter(|(_, x)| level(**x) > 2).map(|(k, x)| {

@@ -50,7 +50,7 @@ const table = (head, rows) => `<table class="wiki"><thead><tr>${head.map((h) => 
 
 const RULES = [
   ["Days and needs", `
-    <p>An hour passes each turn; people sleep from 22:00 to 06:00. Hunger and thirst rise through the day; at 100 a person loses 4 health an hour and can die. They eat and drink by themselves from what they carry, so carry food and water: setting off hungry or thirsty with none, one is warned how long until one starves. Food rots a little each day. The undead neither eat nor drink.</p>
+    <p>An hour passes each turn; people sleep from 22:00 to 06:00. Hunger and thirst rise through the day; at 100 a person loses 4 health an hour and can die. They eat and drink by themselves from what they carry, so carry food and water: setting off hungry or thirsty with none, one is warned how long until one starves, and the hungry with none are told how many hours they have to live and how far the nearest food or water is. Food rots a little each day. The undead neither eat nor drink.</p>
     <p>Each night a person thinks over the day: memories, lessons, feelings about others, goals and a plan for tomorrow. By day they may rewrite the rest of that plan as things change.</p>`],
   ["Skills", `
     <p>A skill's level is the square root of the hours practised: 1 hour gives level 1, 4 hours level 2, 100 hours level 10. Doing the work is the only way to learn it, and practice teaches less the more one knows (a third as much at level 50).</p>
