@@ -6001,9 +6001,9 @@ mod tests {
         assert!(w.characters["brann"].spirit);
         let home = w.factions["ashford"].home.clone();
         let edda = w.characters.get_mut("edda").unwrap();
-        (edda.place, edda.coins) = (home, 4999);
+        (edda.place, edda.coins) = (home, 2499);
         assert!(begin(&mut w, &c, "edda", Action::Recall { who: "brann".into() }, "", &mut log).is_err());
-        w.characters.get_mut("edda").unwrap().coins = 5000;
+        w.characters.get_mut("edda").unwrap().coins = 2500;
         begin(&mut w, &c, "edda", Action::Recall { who: "brann".into() }, "", &mut log).unwrap();
         assert!(w.characters["brann"].alive && w.characters["edda"].coins == 0);
     }
