@@ -435,6 +435,11 @@ fn tool_mult(c: &Character, content: &Content, skill: &str) -> f32 {
     tool(c, content, skill).map_or(1.0, |t| t.1)
 }
 
+/// An explorer's kit, chart or needle counts as levels of exploring: work 1.3 is +3.
+fn explore_level(c: &Character, content: &Content) -> u32 {
+    skill_level(c, "exploring") + ((tool_mult(c, content, "exploring") - 1.0) * 10.0).round() as u32
+}
+
 /// Boots name "travel" in their skills; iron tools do not shorten a road.
 fn boots<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
     c.inventory
@@ -3084,10 +3089,12 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
         }
     }
     practice(world.tick, world.characters.get_mut(cid).unwrap(), "exploring", 4.0);
-    let chance = 0.25 + 0.1 * skill_level(&c, "exploring") as f64;
+    let level = explore_level(&c, content);
+    wear(world, content, cid, Some("exploring"), log);
+    let chance = 0.25 + 0.1 * level as f64;
     if unknown.is_empty() && rand::thread_rng().gen_bool(chance.min(0.8)) {
         world.places.get_mut(&here).unwrap().finds = Some(left - 1);
-        let text = find(world, content, &here, cid, &me, skill_level(&c, "exploring"));
+        let text = find(world, content, &here, cid, &me, level);
         log.push(tick, "discovered", Some(&here), &[cid], text);
     } else if !unknown.is_empty() && rand::thread_rng().gen_bool(chance.min(0.8)) {
         let found = &unknown[0];
@@ -5093,21 +5100,21 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     let supplied = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|i| i.kind == "food")).map(|(_, n)| *n).sum::<u32>() >= SUPPLIES;
     if supplied && world.roads_from(&c.place).iter().any(|p| world.places[p].hidden) {
         out.push(Choice {
-            label: format!("explore the wild country beyond {} (4h; takes {SUPPLIES} food from your pack for the road; overgrown tracks lead somewhere unknown; exploring skill {})", place.name, skill_level(c, "exploring")),
+            label: format!("explore the wild country beyond {} (4h; takes {SUPPLIES} food from your pack for the road; overgrown tracks lead somewhere unknown; exploring {} with your kit)", place.name, explore_level(c, content)),
             template: json!({"verb":"explore"}),
             args: "",
         });
     } else if supplied && finds_left(world, content, &c.place) > 0 {
         out.push(Choice {
             label: format!(
-                "explore the country around {} (4h; takes {SUPPLIES} food for the road; {} finds still hidden here: {}a shorter road, a vein or a lost cache; your exploring skill {} finds rarer things the higher it is)",
+                "explore the country around {} (4h; takes {SUPPLIES} food for the road; {} finds still hidden here: {}a shorter road, a vein or a lost cache; your exploring {} with your kit finds rarer things the higher it is; a wayfinder's kit, chart or lodestone needle adds to it)",
                 place.name,
                 finds_left(world, content, &c.place),
                 untold_relic(world, content, &c.place).map_or(String::new(), |r| {
-                    let skill = if r.min_skill > skill_level(c, "exploring") { format!(", found only by an explorer of level {}", r.min_skill) } else { String::new() };
+                    let skill = if r.min_skill > explore_level(c, content) { format!(", found only by an explorer of level {}", r.min_skill) } else { String::new() };
                     format!("tales say {}{}{skill}; ", r.tale, content.item_use(&r.item))
                 }),
-                skill_level(c, "exploring")
+                explore_level(c, content)
             ),
             template: json!({"verb":"explore"}),
             args: "",
