@@ -4189,6 +4189,19 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         let names: Vec<String> = heard.iter().map(|g| world.char_name(g)).collect();
         told.push(if names.is_empty() { "no one is awake to hear it".into() } else { format!("{} drift off to sleep for {}h", names.join(", "), rite.lull) });
     }
+    // Malachias and Ysolde meant to put bones beyond Mordekai's summons, and only fought his skeletons and lost (session 373).
+    if rite.lay > 0 {
+        let mut dead: Vec<(i32, u64)> = world.creatures.iter()
+            .filter(|m| m.place == c.place && m.heading.is_none() && m.faction.as_ref().is_some_and(|f| *f != c.faction))
+            .filter_map(|m| world.creature_kinds.get(&m.kind).filter(|k| k.undead).map(|k| (k.strength, m.id)))
+            .collect();
+        dead.sort();
+        dead.truncate(rite.lay as usize);
+        for (_, id) in &dead {
+            crate::creatures::fall(world, *id);
+        }
+        told.push(if dead.is_empty() { "no other people's dead stand here to lay".into() } else { format!("{} of other peoples' dead crumble where they stand, their bones left on the ground for burial", dead.len()) });
+    }
     let what = if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
     log.push(tick, "rite", Some(&c.place), &[cid], format!("{} {what} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
@@ -5427,6 +5440,28 @@ mod tests {
         assert!(w.characters["edda"].fever.is_some() && w.characters["grist"].fever.is_none());
         w.tick += 24;
         assert_eq!(w.creatures.iter().filter(|x| x.place == "necropolis").map(|x| w.minion_strength(x)).sum::<i32>(), before);
+    }
+
+    // Rule: a requiem lays other peoples' dead, weakest first, never one's own, and leaves their bones (session 373).
+    #[test]
+    fn a_requiem_lays_only_other_peoples_dead() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.activity, e.asleep) = ("necropolis".into(), None, false);
+        e.skills.insert("devotion".into(), 1000.0);
+        e.inventory = Bag::from([("holy_water".into(), 2), ("tapers".into(), 2), ("candle".into(), 6)]);
+        let fid = e.faction.clone();
+        w.creatures.retain(|m| m.place != "necropolis");
+        for (i, (kind, f)) in [("colossus", "vel"), ("skeleton", "vel"), ("bone_knight", "vel"), ("skeleton", "vel"), ("skeleton", fid.as_str())].iter().enumerate() {
+            w.creatures.push(Creature::new(9000 + i as u64, kind, Some(f), "necropolis"));
+        }
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "sing_requiem".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick += 2;
+        complete(&mut w, &c, "edda", &mut log);
+        let left: Vec<(&str, &str)> = w.creatures.iter().filter(|m| m.place == "necropolis").map(|m| (m.kind.as_str(), m.faction.as_deref().unwrap())).collect();
+        assert_eq!(left, [("colossus", "vel"), ("skeleton", fid.as_str())]);
+        assert_eq!(w.places["necropolis"].ground.get("bones"), Some(&7));
     }
 
     // Rule: a lullaby puts everyone else here to sleep, never the singer (session 268).

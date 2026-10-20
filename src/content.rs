@@ -182,6 +182,9 @@ pub struct RiteDef {
     /// A lullaby: everyone else here awake falls asleep this many hours.
     #[serde(default)]
     pub lull: u64,
+    /// A requiem: this many of other peoples' undead minions here crumble to bones, weakest first.
+    #[serde(default)]
+    pub lay: u32,
 }
 
 impl RiteDef {
@@ -198,6 +201,9 @@ impl RiteDef {
         }
         if self.lull > 0 {
             parts.push(format!("everyone else here awake falls asleep {}h, seeing nothing while purses and stores lie open", self.lull));
+        }
+        if self.lay > 0 {
+            parts.push(format!("up to {} of other peoples' undead minions here, weakest first, crumble to bones on the ground, to be picked up and reburied beyond any summons", self.lay));
         }
         parts.join("; ")
     }

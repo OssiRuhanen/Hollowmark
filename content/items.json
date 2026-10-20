@@ -112,6 +112,7 @@
   "festival_cake": {"name": "festival cake", "kind": "food", "hunger": 50, "value": 24, "spoils": 0.01, "hearty": 16},
   "shadow_cloak": {"name": "shadow cloak", "kind": "tool", "value": 50, "work": 3.0, "skills": ["stealth"], "wear": 0.05},
   "needles": {"name": "bone needles", "kind": "tool", "value": 5, "work": 2.0, "skills": ["weaving", "leatherwork"], "wear": 0.05},
+  "paternoster": {"name": "bone paternoster", "kind": "tool", "value": 8, "work": 2.0, "skills": ["devotion"], "wear": 0.05},
   "lamellar": {"weight": 2, "name": "bone lamellar", "kind": "armor", "value": 24, "power": 5, "wear": 0.04},
   "steel": {"weight": 2, "name": "valley steel", "kind": "material", "value": 22},
   "greataxe": {"arm": "axes", "weight": 2, "name": "valley-steel greataxe", "kind": "weapon", "value": 80, "power": 12, "wear": 0.02},
