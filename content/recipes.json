@@ -122,6 +122,8 @@
   "bake_biscuit": {"inputs": {"flour": 3, "salt": 1}, "outputs": {"biscuit": 6}, "hours": 2, "skill": "baking", "station": "oven", "min_skill": 5},
   "bake_harvest_loaf": {"inputs": {"flour": 4, "salt": 1, "water": 2}, "outputs": {"harvest_loaf": 3}, "hours": 2, "skill": "baking", "station": "oven", "min_skill": 10},
   "raise_pie": {"inputs": {"flour": 3, "raw_meat": 2, "salt": 1}, "outputs": {"raised_pie": 3}, "hours": 3, "skill": "baking", "station": "oven", "min_skill": 15},
+  "bake_gingerbread": {"inputs": {"white_flour": 3, "honey": 2, "herbs": 1}, "outputs": {"gingerbread": 4}, "hours": 3, "skill": "baking", "station": "oven", "min_skill": 35},
+  "raise_subtlety": {"inputs": {"white_flour": 6, "honey": 6, "beeswax": 2, "dye": 1, "grave_gold": 1}, "outputs": {"subtlety": 1}, "hours": 6, "skill": "baking", "station": "oven", "min_skill": 40},
   "bake_festival_cake": {"inputs": {"flour": 4, "honey": 2, "ale": 1}, "outputs": {"festival_cake": 2}, "hours": 3, "skill": "baking", "station": "oven", "min_skill": 20},
   "bake_harvest_home": {"inputs": {"flour": 16, "honey": 4, "ale": 6}, "outputs": {}, "hours": 3, "skill": "baking", "station": "oven", "min_skill": 25, "feast": true},
   "weave_shadow_cloak": {"inputs": {"linen": 4, "dye": 2}, "outputs": {"shadow_cloak": 1}, "hours": 3, "skill": "weaving", "min_skill": 30},
