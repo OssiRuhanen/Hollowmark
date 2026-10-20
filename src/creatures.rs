@@ -186,7 +186,7 @@ pub fn holders_strength(world: &World, ids: &[u64]) -> i32 {
 /// people at hand, but only when the fight looks even or better: six skeletons fell on
 /// Cerys one by one and were gone in 17 hours (lab). They queue an ambush, fought out
 /// in rounds like any fight.
-fn hold_fight(world: &mut World, content: &Content, faction: &str, place: &str) {
+fn hold_fight(world: &mut World, content: &Content, faction: &str, place: &str, log: &mut Log) {
     let ids = holders(world, faction, place);
     let side = against(world, faction, place);
     // They strike only when they would beat everyone here who stands against them.
@@ -207,6 +207,15 @@ fn hold_fight(world: &mut World, content: &Content, faction: &str, place: &str) 
         return;
     };
     world.characters.get_mut(&victim).unwrap().held_up = world.tick;
+    // A sealed safe-conduct turns the toll aside once: Vel's holds fell on Sister Ysolde,
+    // Petra, Rowena and Corvin Slate on the roads with nothing to bargain (sessions 317-319).
+    if let Some(w) = world.characters[&victim].inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.passes_hold)).cloned() {
+        bag_take(&mut world.characters.get_mut(&victim).unwrap().inventory, &w, 1);
+        let fname = world.factions.get(faction).map_or(String::new(), |f| f.name.clone());
+        let text = format!("The minions of {fname} holding {} close on {}, who shows them a {}; they read its seal and let them pass.", world.place_name(place), world.char_name(&victim), content.item_name(&w));
+        log.push(world.tick, "pass", Some(place), &[&victim], text);
+        return;
+    }
     world.ambushes.push(Ambush { faction: faction.into(), place: place.into(), victim, ..Default::default() });
 }
 
@@ -599,7 +608,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                             continue;
                         }
                         if rng.gen_bool(HOLD_AMBUSH) {
-                            hold_fight(world, content, f, home);
+                            hold_fight(world, content, f, home, log);
                             continue;
                         }
                     }
@@ -633,7 +642,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                         fought.push(place.clone());
                         let f = m.faction.as_deref().unwrap_or("");
                         if !clash(world, content, f, &place, log) && rng.gen_bool(HOLD_AMBUSH) {
-                            hold_fight(world, content, f, &place);
+                            hold_fight(world, content, f, &place, log);
                         }
                     }
                     continue;

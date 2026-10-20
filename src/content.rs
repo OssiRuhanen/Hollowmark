@@ -99,6 +99,9 @@ pub struct ItemDef {
     /// Carried, it turns one dose slipped into one's food (poison, draught or fever) and is used up.
     #[serde(default)]
     pub wards_poison: bool,
+    /// Carried, minions holding a place who would fall on one let one pass instead, once.
+    #[serde(default)]
+    pub passes_hold: bool,
     /// Carried by one of the living, the dead's blows land on them less and theirs
     /// bite the dead harder; a fight against the dead spends one.
     #[serde(default)]
@@ -762,6 +765,8 @@ impl Content {
             format!(" (steal x{} from a stockpile; lost if caught)", i.picks)
         } else if i.wards_poison {
             " (carried, turns one poison, draught or fever slipped into your food)".into()
+        } else if i.passes_hold {
+            " (carried, the next minions holding a place who would fall on you read its seal and let you pass; used up)".into()
         } else if i.wards_fever {
             " (carried, keeps off one fever, caught or slipped in food)".into()
         } else if i.hallows {
