@@ -132,10 +132,12 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             let st = r.station.as_ref().map(|s| format!(" at a {s}")).unwrap_or_default();
             // Brann planned Ashford's keep four nights told "craft smelt_iron", while his own
             // people carried 62 iron ore and 20 charcoal unsmelted; 3 ingots were made (session 108).
-            let held: Vec<String> = r.inputs.iter().filter(|(k, n)| usable.get(*k).copied().unwrap_or(0) < **n).filter_map(|(k, _)| {
+            // Hester, best woodcutter in the valley, was told only "Enna Holt carries 1 wood" for a
+            // recipe of 2 wood (session 351): a fellow counts only if they carry enough.
+            let held: Vec<String> = r.inputs.iter().filter(|(k, n)| usable.get(*k).copied().unwrap_or(0) < **n).filter_map(|(k, need)| {
                 world.characters.values()
                     .filter(|o| o.alive && o.id != c.id && o.faction == c.faction)
-                    .filter_map(|o| o.inventory.get(k).filter(|n| **n > 0).map(|n| (*n, o)))
+                    .filter_map(|o| o.inventory.get(k).filter(|n| **n >= *need).map(|n| (*n, o)))
                     .max_by_key(|x| x.0)
                     .map(|(n, o)| format!("{} [{}] carries {n} {}", o.name, o.id, content.item_name(k)))
             }).collect();
@@ -151,12 +153,14 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                     held.push(format!("{} stockpile at {} ({h}h away) has {m} {}", f.name, world.place_name(&f.home), content.item_name(k)));
                     continue;
                 }
+                // Hester stood at a stone pit (43) and a well (120) and was sent to Old Barrow, 9h
+                // off, for "most stone", and 6h for "most water" (session 351): name the nearest.
                 let best = world.places.iter().filter_map(|(pid, p)| {
                     let left = p.resources.iter().filter(|x| &x.def.item == k).map(|x| x.def.stock.floor()).sum::<f32>();
-                    hours.get(pid).filter(|_| left >= 10.0).map(|&h| (left as u64, h, p))
-                }).max_by_key(|x| (x.0, std::cmp::Reverse(x.1)));
-                if let Some((left, h, p)) = best {
-                    held.push(format!("most {} at {} ({}, {left} left)", content.item_name(k), p.name, if h == 0 { "here".into() } else { format!("{h}h away") }));
+                    hours.get(pid).filter(|_| left >= 10.0).map(|&h| (h, std::cmp::Reverse(left as u64), p))
+                }).min_by_key(|x| (x.0, x.1));
+                if let Some((h, std::cmp::Reverse(left), p)) = best {
+                    held.push(format!("nearest {} at {} ({}, {left} left)", content.item_name(k), p.name, if h == 0 { "here".into() } else { format!("{h}h away") }));
                 }
             }
             let held = if held.is_empty() { String::new() } else { format!(" ({})", held.join(", ")) };
