@@ -1762,16 +1762,17 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "giving".into(), 1, why, Bag::new());
         }
         Action::Offer { to, give, want, pay_later_hours } => {
-            // In session 102 Cerys, Brann and Mara asked 7 times for plank, flax or iron with nothing to give back; an empty give is a plea.
-            if !give.is_empty() {
-                bag_parse_check(content, &give)?;
+            // 448 pleas (an empty give) in sessions 338-348 won 6 gifts: Petra, with 776 coins, begged
+            // Edda for flour, Hester for plank and Tobias for 4 coins. Point at what can work instead.
+            if give.is_empty() {
+                return Err(format!("a bare plea is almost always turned down (6 of 448 were taken); offer coins (you have {}) or goods for it, buy it at a stall, order it, or ask in talk, where a gift can change hands; to hand over what you carry, give it", c.coins));
             }
+            bag_parse_check(content, &give)?;
             // Asking nothing back is a gift: Ysolde's plank and coins for Liora failed so (session 180).
             if !give.is_empty() && want.values().all(|v| *v == 0) {
                 return begin(world, content, cid, normalize(world, content, Action::Give { to, items: give }), why, log);
             }
             bag_parse_check(content, &want)?;
-            let pay_later_hours = if give.is_empty() { 0 } else { pay_later_hours };
             if !is_present(world, cid, &to) {
                 return Err(not_here(world, &to));
             }
@@ -4736,7 +4737,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let askable: Vec<&str> = awake.iter().copied().filter(|o| turned_down(world, c, o).is_none()).collect();
     if !askable.is_empty() {
         out.push(Choice {
-            label: format!("offer someone awake here a trade ({}), answered at once (pay_later_hours > 0: get yours now, pay later; give {{}}: beg it as a gift)", askable.join(", ")),
+            label: format!("offer someone awake here a trade ({}), answered at once (pay_later_hours > 0: get yours now, pay later)", askable.join(", ")),
             template: json!({"verb":"offer","to":"","give":{},"want":{},"pay_later_hours":0}),
             args: "to, give {\"<item>\": n}, want {\"<item>\": n}, pay_later_hours",
         });
@@ -6040,9 +6041,9 @@ mod tests {
         assert!(w.characters["grist"].mind.relations["mordekai"].trust <= -5);
     }
 
-    // Bug: Petra and Ansel, out of coin, offered {"coins": 0} for a flour and failed 4 times (session 210).
+    // Rule: a plea (nothing, or {"coins": 0}, given) is no offer: 6 of 448 were taken (sessions 338-348).
     #[test]
-    fn offering_zero_coins_is_a_plea() {
+    fn a_plea_is_no_offer() {
         let (mut w, c) = world();
         let mut log = Log::default();
         let place = w.characters["edda"].place.clone();
@@ -6050,13 +6051,15 @@ mod tests {
         (brann.place, brann.activity, brann.asleep) = (place, None, false);
         brann.inventory.insert("flour".into(), 3);
         w.characters.get_mut("edda").unwrap().activity = None;
-        let offer = Action::Offer { to: "brann".into(), give: Bag::from([("coins".into(), 0)]), want: Bag::from([("flour".into(), 1)]), pay_later_hours: 0 };
-        begin(&mut w, &c, "edda", offer, "", &mut log).unwrap();
-        assert!(w.offers[0].give.is_empty());
+        let plea = Action::Offer { to: "brann".into(), give: Bag::from([("coins".into(), 0)]), want: Bag::from([("flour".into(), 1)]), pay_later_hours: 0 };
+        let plea = normalize(&w, &c, plea);
+        assert!(begin(&mut w, &c, "edda", plea, "", &mut log).unwrap_err().contains("plea"));
+        assert!(w.offers.is_empty());
         // Rule: one turned down asks the same person again only after REFUSED_HOURS (Hester, session 345).
         let tick = w.tick;
         w.characters.get_mut("edda").unwrap().mind.turned_down.insert("brann".into(), tick);
-        let again = Action::Offer { to: "brann".into(), give: Bag::new(), want: Bag::from([("flour".into(), 1)]), pay_later_hours: 0 };
+        w.characters.get_mut("edda").unwrap().coins = 50;
+        let again = Action::Offer { to: "brann".into(), give: Bag::from([("coins".into(), 2)]), want: Bag::from([("flour".into(), 1)]), pay_later_hours: 0 };
         assert!(begin(&mut w, &c, "edda", again, "", &mut log).unwrap_err().contains("turned down"));
     }
 
