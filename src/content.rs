@@ -128,6 +128,9 @@ pub struct ItemDef {
     /// and building go faster.
     #[serde(default)]
     pub hearty: u32,
+    /// Carried, the food in one's pack rots at a quarter the rate; each day it does, one is spent.
+    #[serde(default)]
+    pub keeps: bool,
     /// Gear that counts only while one of these is carried too (arrows need a bow).
     #[serde(default)]
     pub with: Vec<String>,
@@ -790,6 +793,8 @@ impl Content {
             " (carried, the next minions holding a place who would fall on you read its seal and let you pass; used up)".into()
         } else if i.excuses {
             " (carried, the next time you are caught stealing from a store or a pack you show it and walk off unpunished, empty-handed; used up)".into()
+        } else if i.keeps {
+            " (carried, the food in your pack rots a quarter as fast; a day spends one)".into()
         } else if i.wards_fever {
             " (carried, keeps off one fever, caught or slipped in food)".into()
         } else if i.hallows {

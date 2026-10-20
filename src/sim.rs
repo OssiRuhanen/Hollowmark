@@ -359,31 +359,40 @@ impl<'a> Sim<'a> {
         // Food rots: hoarding hundreds of loaves is pointless.
         let mut rng = rand::thread_rng();
         let content = self.content;
-        let mut rot = |bag: &mut Bag| {
+        let mut rot = |bag: &mut Bag, slow: f32| {
+            let mut rotted = false;
             for (k, v) in bag.iter_mut() {
-                let rate = content.items.get(k).map_or(0.0, |d| d.spoils);
+                let rate = content.items.get(k).map_or(0.0, |d| d.spoils) * slow;
                 if rate > 0.0 && *v > 0 {
+                    rotted = true;
                     let lost = *v as f32 * rate;
                     let lost = lost.floor() as u32 + u32::from(rand::Rng::gen_bool(&mut rng, lost.fract() as f64));
                     *v -= lost.min(*v);
                 }
             }
             bag.retain(|_, v| *v > 0);
+            rotted
         };
         for f in self.world.factions.values_mut() {
-            rot(&mut f.stockpile);
+            rot(&mut f.stockpile, 1.0);
         }
         for c in self.world.characters.values_mut() {
-            rot(&mut c.inventory);
+            // A cerecloth wraps the food in one's pack (never a store): a quarter of the rot, and a day spends one.
+            let cloth = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.keeps)).cloned();
+            if rot(&mut c.inventory, if cloth.is_some() { 0.25 } else { 1.0 }) {
+                if let Some(k) = cloth {
+                    crate::state::bag_take(&mut c.inventory, &k, 1);
+                }
+            }
         }
         for p in self.world.places.values_mut() {
-            rot(&mut p.ground);
+            rot(&mut p.ground, 1.0);
         }
         for m in &mut self.world.creatures {
-            rot(&mut m.carrying);
+            rot(&mut m.carrying, 1.0);
         }
         for st in self.world.stalls.values_mut() {
-            rot(&mut st.goods);
+            rot(&mut st.goods, 1.0);
         }
     }
 
