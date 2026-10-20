@@ -2860,11 +2860,23 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
         return Err(format!("you do not carry {}; your home already holds {held}", bag_text_coins(content, &put)));
     }
     let take: Bag = take.iter().map(|(k, v)| (k.clone(), (*v).min(h.stash.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
+    // Session 306: Lady Severine, pack and home both nearly full, failed 9 times: a put
+    // over the home's room failed whole, a take into a full pack said "say what to take".
+    let room = content.buildings[&h.kind].stash * h.level;
+    let mut after = h.stash.clone();
+    for (k, v) in &content.cut(content.room(&c.inventory) + content.weight(&put), &take) {
+        bag_take(&mut after, k, *v);
+    }
+    let put = content.cut(room.saturating_sub(content.weight(&after)), &put);
+    let full = !take.is_empty();
     let take = content.cut(content.room(&c.inventory) + content.weight(&put), &take);
     if put.is_empty() && take.is_empty() {
-        return Err(format!("say what to put away or take out; your home holds {}", if h.stash.is_empty() { "nothing".to_string() } else { bag_text_coins(content, &h.stash) }));
+        let held = if h.stash.is_empty() { "nothing".to_string() } else { bag_text_coins(content, &h.stash) };
+        if full {
+            return Err(format!("your pack is full (weight {} of {}); your home holds {held} (weight {} of {room}): use, sell or give goods first", content.weight(&c.inventory), content.pack(&c.inventory), content.weight(&h.stash)));
+        }
+        return Err(format!("nothing of that fits or is there; your home holds {held} (weight {} of {room})", content.weight(&h.stash)));
     }
-    let room = content.buildings[&h.kind].stash * h.level;
     let mut after = h.stash.clone();
     for (k, v) in &take {
         bag_take(&mut after, k, *v);
