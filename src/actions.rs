@@ -35,6 +35,8 @@ pub enum Action {
     Supply { site: u64 },
     Demolish { building: u64 },
     Talk { to: String, #[serde(default)] about: String },
+    /// Teach someone here a skill one knows better.
+    Teach { to: String, skill: String },
     Give { to: String, items: Bag },
     Offer { to: String, give: Bag, want: Bag, #[serde(default)] pay_later_hours: u32 },
     Deposit { items: Bag },
@@ -1422,6 +1424,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
             Action::Build { building: content.buildings.iter().find(|(id, d)| **id == n || norm(&d.name) == n).map_or(n, |(id, _)| id.clone()), owner }
         }
         Action::Talk { to, about } => Action::Talk { to: find_char(world, &to), about },
+        Action::Teach { to, skill } => Action::Teach { to: find_char(world, &to), skill: norm(&skill) },
         Action::Give { to, items } => {
             // A faction's id or name means its stockpile, even when it is also a word of someone's name ("vel").
             let f = find_faction(world, &to);
@@ -1698,6 +1701,29 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Err(talk_note(world, cid).unwrap_or_default());
             }
             start(world, cid, action, format!("talking with {}", world.char_name(&to)), 1, why, Bag::new());
+        }
+        // A lesson of 2h counts as 2h of practice for each level the teacher leads by, so a
+        // pupil closes in on the teacher but never passes them.
+        Action::Teach { to, skill } => {
+            if !is_present(world, cid, &to) {
+                return Err(not_here(world, &to));
+            }
+            let o = &world.characters[&to];
+            let (mine, theirs) = (skill_level(&c, &skill), skill_level(o, &skill));
+            if o.asleep {
+                return Err(format!("{} is asleep", o.name));
+            }
+            if mine <= theirs {
+                return Err(format!("your {skill} is {mine} and {}'s {theirs}: you can only teach what you know better", o.name));
+            }
+            if done_today(world, &c, "teach") >= 2 {
+                return Err("you have taught twice today; teach again tomorrow".into());
+            }
+            let o = world.characters.get_mut(&to).unwrap();
+            practice(tick, o, &skill, 2.0 * (mine - theirs) as f32);
+            let text = format!("{me} teaches {} {skill} ({} now {}).", o.name, o.name, skill_level(o, &skill));
+            log.push(tick, "teach", Some(&here), &[cid, to.as_str()], text);
+            start(world, cid, action, format!("teaching {}", world.char_name(&to)), 2, why, Bag::new());
         }
         Action::Give { to, items, .. } => {
             bag_parse_check(content, &items)?;
@@ -4604,6 +4630,16 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "to, about",
         });
     }
+    // Mara and Aki agreed a paid queen-rearing lesson, Severine and Grist the mending
+    // rite, through sessions 312-318, and nothing let one teach.
+    if !awake.is_empty() && done_today(world, c, "teach") < 2 {
+        let best: Vec<String> = top.iter().map(|k| format!("{k} {}", skill_level(c, k))).collect();
+        out.push(Choice {
+            label: format!("teach someone awake here a skill you know better than they do (2h; they learn as much as 2h of practice for each level you lead them by; twice a day; your best: {}): {}", best.join(", "), awake.join(", ")),
+            template: json!({"verb":"teach","to":awake[0],"skill":""}),
+            args: "to, skill",
+        });
+    }
     let stockpile_here = world.factions.values().any(|f| f.home == c.place);
     if !others.is_empty() {
         out.push(Choice {
@@ -6095,6 +6131,21 @@ mod tests {
             w.characters.get_mut("edda").unwrap().thoughts.push_back(t);
         }
         assert!(!deposit(&w));
+    }
+
+    // Rule: a lesson closes the gap to the teacher but never lifts the pupil past them.
+    #[test]
+    fn a_pupil_never_passes_the_teacher() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("edda").unwrap().skills.insert("necromancy".into(), 24.0 * 24.0);
+        w.characters.get_mut("aldric").unwrap().skills.remove("necromancy");
+        for _ in 0..30 {
+            w.characters.get_mut("edda").unwrap().activity = None;
+            begin(&mut w, &c, "edda", Action::Teach { to: "aldric".into(), skill: "necromancy".into() }, "", &mut log).unwrap();
+        }
+        let l = skill_level(&w.characters["aldric"], "necromancy");
+        assert!(l > 15 && l < 24, "{l}");
     }
 
     // Bug seen in session 132: Mara stored 240 candles, tried again, took them out and stored them again.
