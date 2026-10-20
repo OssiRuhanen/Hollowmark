@@ -1788,8 +1788,28 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if !is_present(world, cid, &to) {
                 return Err(not_here(world, &to));
             }
+            // Session 369: Nella offered an iron-shod wheel 4 times while hers lay in the Wardens' store
+            // beside her, and Hester 27 and 31 plank while 35 sat on her own stall: say where they are.
             if pay_later_hours == 0 && !char_has(&c, &give) {
-                return Err(format!("you don't have {} to offer", bag_text_coins(content, &give)));
+                let held = |k: &String| if k == COINS { c.coins } else { c.inventory.get(k).copied().unwrap_or(0) };
+                let short: Vec<&String> = give.iter().filter(|(k, n)| held(k) < **n).map(|(k, _)| k).collect();
+                let have: Bag = short.iter().map(|k| ((*k).clone(), held(k))).collect();
+                let mut e = format!("you carry only {}", bag_text_coins(content, &have));
+                for k in short {
+                    let name = content.item_name(k);
+                    if let Some(n) = world.stalls.get(cid).and_then(|st| st.goods.get(k).filter(|n| **n > 0).map(|n| (*n, st.place.clone()))) {
+                        e += &format!("; your stall at {} holds {} {name}: take it off", world.place_name(&n.1), n.0);
+                    }
+                    if let Some(h) = home_holds(world, content, &c, k) {
+                        e += &format!("; {h}");
+                    }
+                    if world.factions.get(&c.faction).is_some_and(|f| f.home == here) && k != COINS {
+                        if let Some(n) = world.factions[&c.faction].stockpile.get(k).filter(|n| **n > 0) {
+                            e += &format!("; your people's stockpile here holds {n} {name}: withdraw it");
+                        }
+                    }
+                }
+                return Err(e);
             }
             if world.characters[&to].asleep {
                 return Err(format!("{} is asleep", world.char_name(&to)));
