@@ -1453,7 +1453,11 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
             // "bone knight", "bone knights" and "bone_knight" all name the kind.
             let k = norm(&kind);
             let kind = world.creature_kinds.iter().find(|(id, d)| [id.as_str(), norm(&d.name).as_str()].iter().any(|n| k == *n || k.strip_suffix('s') == Some(n))).map_or(k.clone(), |(id, _)| id.clone());
-            Action::Command { order: norm(&order), place: find_place(world, &place), item: find_item(content, &item), count, kind }
+            // The day view says "2 bone_knight hold Grey Quarry", and Severine and Mordekai sent
+            // "hold" and "hold Grey Quarry" back four times (session 303): hold is guarding a place.
+            let order = norm(&order).split('_').next().unwrap_or_default().to_string();
+            let order = if order == "hold" { "guard".into() } else { order };
+            Action::Command { order, place: find_place(world, &place), item: find_item(content, &item), count, kind }
         }
         other => other,
     }
@@ -5172,7 +5176,8 @@ mod tests {
         complete(&mut w, &c, "mordekai", &mut log);
         assert!(w.creatures.iter().any(|x| x.kind == "bone_knight"));
         w.characters.get_mut("mordekai").unwrap().activity = None;
-        begin(&mut w, &c, "mordekai", Action::Command { order: "guard".into(), place: "barrow".into(), item: String::new(), count: 0, kind: "bone knights".into() }, "", &mut log).unwrap();
+        // "hold", as the view words a guard order, is guard too (session 303).
+        begin(&mut w, &c, "mordekai", Action::Command { order: "hold Old Barrow".into(), place: "barrow".into(), item: String::new(), count: 0, kind: "bone knights".into() }, "", &mut log).unwrap();
         for x in w.creatures.iter().filter(|x| x.faction.as_deref() == Some("vel")) {
             assert_eq!(matches!(x.order, Order::Hold { .. }), x.kind == "bone_knight");
         }
