@@ -54,6 +54,8 @@ pub struct Fighter {
     /// One of the dead, and one of the living carrying hallowed salt against them.
     pub undead: bool,
     pub hallowed: bool,
+    /// Carries a sanctus bell: hallows everyone of the living on this side.
+    pub blesses: bool,
     /// Bow or thrown pot: strikes in the opening round, and is reached only once no friend stands in front.
     pub ranged: bool,
 }
@@ -93,6 +95,7 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         venom_power: 1.0 + 0.05 * actions::skill_level(c, "poisoning") as f32,
         undead: c.species == "undead",
         hallowed: c.species != "undead" && hallowed(c, content).is_some(),
+        blesses: c.species != "undead" && gear.iter().any(|(id, _)| content.items[*id].blesses),
         ranged: gear.iter().any(|(id, _)| content.items[*id].kind == "weapon" && content.items[*id].ranged),
     }
 }
@@ -126,6 +129,7 @@ pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> 
         venom_power: 1.0,
         undead,
         hallowed: false,
+        blesses: false,
         ranged: false,
     }
 }
@@ -145,7 +149,13 @@ pub struct Fight {
 }
 
 impl Fight {
-    pub fn new(fighters: Vec<Fighter>) -> Self {
+    pub fn new(mut fighters: Vec<Fighter>) -> Self {
+        // A sanctus bell rung on one's side hallows all of the living there (Vel's bone knights
+        // beat Rowena and Sister Ysolde side by side at Ashford Fields, session 331).
+        let blessed: Vec<usize> = fighters.iter().filter(|f| f.blesses).map(|f| f.side).collect();
+        for f in fighters.iter_mut().filter(|f| f.person && !f.undead && blessed.contains(&f.side)) {
+            f.hallowed = true;
+        }
         Fight { fighters, round: 0, blows: vec![], notes: vec![] }
     }
 
@@ -366,7 +376,8 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
         }
         if fight.round > 0 {
             actions::wear(world, content, &f.id, None, log);
-            if f.hallowed && fight.fighters.iter().any(|o| o.side != f.side && o.undead) {
+            let bell = fight.fighters.iter().any(|o| o.side == f.side && o.blesses);
+            if f.hallowed && !bell && fight.fighters.iter().any(|o| o.side != f.side && o.undead) {
                 let c = world.characters.get_mut(&f.id).unwrap();
                 if let Some(k) = hallowed(c, content) {
                     bag_take(&mut c.inventory, &k, 1);
@@ -429,7 +440,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
     let dead_won = win.is_some_and(|s| fight.fighters.iter().any(|o| o.side == s && o.undead));
     if dead_won && fight.fighters.iter().any(|f| f.person && !f.undead && !f.hallowed && Some(f.side) != win) {
         let wards: Vec<String> = content.recipes.values()
-            .flat_map(|r| r.outputs.keys().filter(|k| content.items.get(*k).is_some_and(|d| d.hallows)).map(move |k| (k, r)))
+            .flat_map(|r| r.outputs.keys().filter(|k| content.items.get(*k).is_some_and(|d| d.hallows || d.blesses)).map(move |k| (k, r)))
             .map(|(k, r)| format!("{} ({}, {} {})", content.item_name(k), content.bag_text(&r.inputs), r.skill, r.min_skill))
             .collect();
         if !wards.is_empty() {
@@ -500,7 +511,7 @@ mod tests {
     use super::*;
 
     fn fighter(side: usize, hp: f32, hit: i32, ac: i32, dice: (u32, u32), bonus: i32) -> Fighter {
-        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0, undead: false, hallowed: false, ranged: false }
+        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0, undead: false, hallowed: false, blesses: false, ranged: false }
     }
 
     // Rule: a blow from hiding lands on a sleeper before anyone acts, and a poisoned blade
@@ -591,6 +602,13 @@ mod tests {
         let plain = chance(&[vec![me.clone()], dead.clone()].concat());
         let salted = chance(&[vec![Fighter { hallowed: true, ..me }], dead].concat());
         assert!(salted > plain + 0.15, "plain {plain}, salted {salted}");
+    }
+
+    // Rule: one sanctus bell hallows the bearer's whole side, never the other side.
+    #[test]
+    fn a_sanctus_bell_hallows_its_side() {
+        let f = Fight::new(vec![Fighter { blesses: true, ..fighter(0, 100.0, 4, 11, (2, 12), 7) }, fighter(0, 100.0, 5, 11, (2, 12), 7), fighter(1, 100.0, 6, 11, (2, 12), 7)]);
+        assert_eq!(f.fighters.iter().map(|f| f.hallowed).collect::<Vec<_>>(), [true, true, false]);
     }
 
     #[test]

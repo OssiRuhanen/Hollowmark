@@ -114,6 +114,9 @@ pub struct ItemDef {
     /// bite the dead harder; a fight against the dead spends one.
     #[serde(default)]
     pub hallows: bool,
+    /// Carried by one of the living, everyone on their side of a fight counts as hallowed.
+    #[serde(default)]
+    pub blesses: bool,
     /// Worked into a construction, one stands for this much of what it still wants
     /// (a timber frame for 24 plank) and weighs far less on the road there.
     #[serde(default)]
@@ -746,6 +749,8 @@ impl Content {
         let Some(i) = self.items.get(id) else { return String::new() };
         if i.burns {
             format!(" (+{} strength, breaks half the fights; a raid with it counts the walls once fewer)", i.power)
+        } else if i.blesses {
+            format!(" (+{} strength; carried, you and all who fight beside you hit the dead harder and are hit less, as if hallowed, spending nothing; a fight may wear it out)", i.power)
         } else if i.work > 0.0 {
             let carry = if i.carry > 0 { format!("; carried, your pack holds weight {} more", i.carry) } else { String::new() };
             format!(" ({} x{}{carry})", i.skills.join("/"), i.work)

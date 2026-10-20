@@ -224,6 +224,7 @@
   "keep_vigil": {"inputs": {"candle": 4, "bandage": 1}, "outputs": {}, "rite": {"mend": 25}, "hours": 2, "skill": "devotion", "station": "infirmary", "species": ["human"]},
   "give_alms_supper": {"inputs": {"bread": 6, "water": 6, "candle": 4}, "outputs": {}, "hours": 2, "skill": "devotion", "min_skill": 5, "feast": true, "species": ["human"]},
   "bless_holy_water": {"inputs": {"water": 4, "consecrated_earth": 1, "candle": 2}, "outputs": {"holy_water": 4}, "hours": 2, "skill": "devotion", "min_skill": 10, "species": ["human"]},
+  "ring_sanctus_bell": {"inputs": {"hoops": 2, "holy_water": 2, "candle": 6, "rope": 1}, "outputs": {"sanctus_bell": 1}, "hours": 3, "skill": "devotion", "min_skill": 15, "species": ["human"]},
   "preach_crusade": {"inputs": {"candle": 12, "tapers": 2, "bread": 4}, "outputs": {}, "rite": {"empower": 40, "hours": 24}, "hours": 3, "skill": "devotion", "station": "shrine", "min_skill": 20, "species": ["human"]},
   "enshrine_saint": {"inputs": {"consecrated_earth": 6, "reliquary": 1, "altar_candle": 1, "linen": 2}, "outputs": {"saints_bones": 1}, "hours": 4, "skill": "devotion", "station": "shrine", "min_skill": 30, "species": ["human"]},
   "carve_ward_charm": {"inputs": {"bones": 4, "candle": 2}, "outputs": {"ward_charm": 1}, "hours": 2, "skill": "carving", "min_skill": 10},
