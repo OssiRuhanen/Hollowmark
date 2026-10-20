@@ -4158,7 +4158,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         let names: Vec<String> = heard.iter().map(|g| world.char_name(g)).collect();
         told.push(if names.is_empty() { "no one is awake to hear it".into() } else { format!("{} drift off to sleep for {}h", names.join(", "), rite.lull) });
     }
-    let what = if rite.lull > 0 { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
+    let what = if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
     log.push(tick, "rite", Some(&c.place), &[cid], format!("{} {what} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
 

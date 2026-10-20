@@ -312,5 +312,8 @@
   "star_amulet": {"name": "star-iron amulet", "kind": "ward", "value": 45, "power": 4, "wear": 0.05},
   "toadstone_ring": {"name": "toadstone ring", "kind": "material", "value": 40, "weight": 0, "wards_poison": true},
   "wyrm_gorget": {"name": "wyrm-scale gorget", "kind": "ward", "value": 90, "power": 7, "wear": 0.03},
-  "coronet": {"name": "pearl coronet", "kind": "material", "value": 260}
+  "coronet": {"name": "pearl coronet", "kind": "material", "value": 260},
+  "grave_blade": {"arm": "blades", "name": "grave-cold blade", "kind": "weapon", "value": 50, "power": 9, "wear": 0.03},
+  "death_mask": {"name": "Vel's death-mask", "kind": "ward", "value": 130, "power": 8, "wear": 0.03, "weight": 0},
+  "phylactery": {"name": "phylactery", "kind": "ward", "value": 420, "power": 10, "wear": 0.01}
 }
