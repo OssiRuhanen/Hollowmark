@@ -62,7 +62,9 @@ main { padding: 16px 18px; }
 .token.dead circle { fill: #555 !important; }
 .minion { fill: #cfc6b4; stroke: #16130f; }
 .wild { fill: #8a5a3c; stroke: #16130f; }
-.place-card { position: absolute; z-index: 2; cursor: auto; left: 12px; bottom: 12px; max-width: 360px; background: rgba(33,28,22,.96); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.place-card { position: absolute; z-index: 2; cursor: auto; left: 12px; bottom: 12px; max-width: 360px; max-height: calc(100% - 24px); overflow: auto; background: rgba(33,28,22,.96); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.place-card .close { position: sticky; top: 0; background: rgba(33,28,22,.96); }
+.place-card summary { cursor: pointer; }
 .place-card h4 { margin: 0 0 4px; font-family: var(--serif); font-size: 17px; }
 
 .feed { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; max-height: 78vh; overflow: auto; }

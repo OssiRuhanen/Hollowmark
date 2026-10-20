@@ -376,13 +376,19 @@ function showPlace(pid) {
   const card = $("#place-card");
   const people = Object.values(state.characters).filter((c) => c.place === pid && c.alive);
   const res = p.resources.map((r) => `${r.item} ${Math.floor(r.stock)}/${r.max}`).join(", ") || "none";
-  const blds = p.buildings.map((b) => b.kind).join(", ") || "none";
+  const counts = {};
+  for (const b of p.buildings) counts[b.kind] = (counts[b.kind] || 0) + 1;
+  const blds = Object.entries(counts).map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(", ") || "none";
   const home = homeOf(pid);
   card.innerHTML = `<button class="close" onclick="this.parentElement.hidden=true">×</button>
     <h4>${PLACE_ICONS[p.kind] || ""} ${esc(p.name)}</h4><div class="muted">${esc(p.description)}</div>
     <div><b>Resources:</b> ${esc(res)}</div><div><b>Buildings:</b> ${esc(blds)}</div>
     ${p.sites.map((s) => `<div><b>Building:</b> ${esc(s.kind)} ${Math.round(s.work_done)}/${s.work_needed}</div>`).join("")}
-    ${home ? `<div><b>Stockpile:</b> ${esc(bag(state.factions[home].stockpile))}</div>` : ""}
+    ${home ? (() => {
+      // A long-lived home's stockpile runs to dozens of goods: folded, largest first.
+      const stock = Object.entries(state.factions[home].stockpile).sort((a, b) => b[1] - a[1]);
+      return `<details><summary><b>Stockpile</b> (${stock.length} kinds)</summary>${esc(stock.map(([k, v]) => `${v} ${k.replace(/_/g, " ")}`).join(", ") || "nothing")}</details>`;
+    })() : ""}
     <div><b>Here:</b> ${people.map((c) => esc(c.name)).join(", ") || "nobody"}</div>`;
   card.hidden = false;
 }
