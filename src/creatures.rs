@@ -13,6 +13,16 @@ use rand::Rng;
 /// Stockpile amount at which gathering minions stop.
 pub const STOCK_ENOUGH: u32 = 30;
 
+/// Whether a people's stockpile holds plenty of an item, or is full. A site at home still wanting it
+/// draws the stockpile, so that is not plenty: Petra's eight sellswords stopped at 30 stone while the
+/// Crossroads quarter wanted 2949 (w1, session 162).
+pub fn stock_plenty(world: &World, content: &Content, fid: &str, item: &str) -> bool {
+    world.factions.get(fid).is_some_and(|f| {
+        let wanted = world.places[&f.home].sites.iter().any(|s| s.faction.as_deref() == Some(fid) && s.needed.contains_key(item));
+        (f.stockpile.get(item).copied().unwrap_or(0) >= STOCK_ENOUGH && !wanted) || world.stock_held(fid, content) >= world.stock_capacity(fid, content)
+    })
+}
+
 fn travel(world: &World, m: &mut Creature, to: &str) {
     if let Some((h, _)) = world.route(&m.place, to) {
         m.busy_until = world.tick + h.max(1);
@@ -597,13 +607,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
             }
             Order::Gather { place, item } => {
                 // Minions stop when the stockpile already holds plenty; the leader re-tasks them.
-                // A site at home still wanting it draws the stockpile, so that is not plenty: Petra's
-                // eight sellswords stopped at 30 stone while the Crossroads quarter wanted 2949 (w1, session 162).
-                let wanted = |w: &World, fid: &str| w.factions.get(fid).is_some_and(|f| w.places[&f.home].sites.iter().any(|s| s.faction.as_deref() == Some(fid) && s.needed.contains_key(&item)));
-                let enough = m.faction.as_ref().and_then(|f| world.factions.get(f).map(|d| (f, d))).is_some_and(|(fid, f)| {
-                    (f.stockpile.get(&item).copied().unwrap_or(0) >= STOCK_ENOUGH && !wanted(world, fid)) || world.stock_held(fid, content) >= world.stock_capacity(fid, content)
-                });
-                if enough {
+                if m.faction.as_deref().is_some_and(|f| stock_plenty(world, content, f, &item)) {
                     m.order = Order::Idle;
                     log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: the stockpile holds plenty.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
                 } else if m.place != place {

@@ -2570,6 +2570,12 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
             if !p.resources.iter().any(|r| r.def.item == item) {
                 return Err(format!("there is no {item} at {}", p.name));
             }
+            // Mordekai sent his knights for bones four times while the stockpile held 105; each time they
+            // stopped within the hour and he never learned why (session 315).
+            if crate::creatures::stock_plenty(world, content, &c.faction, &item) {
+                let held = world.factions.get(&c.faction).and_then(|f| f.stockpile.get(&item)).copied().unwrap_or(0);
+                return Err(format!("your people's stockpile already holds {held} {item} (minions stop gathering at {}, or when it is full), so they would quit within the hour; set them to gather something it lacks, hold a road or raid", crate::creatures::STOCK_ENOUGH));
+            }
             if p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock).sum::<f32>() < 1.0 {
                 return Err(format!("{} has no {item} left to gather; an enemy stockpile may hold some", p.name));
             }
