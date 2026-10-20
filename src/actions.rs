@@ -1398,6 +1398,11 @@ pub fn norm_bag(content: &Content, b: &Bag) -> Bag {
     for (k, v) in b {
         *out.entry(find_item(content, k)).or_insert(0) += v;
     }
+    // Beside real amounts a 0 only pads: Gareth's {"bread": 0, "water": 6}, Mordekai's
+    // {"coins": 0, "dressed ashlar": 2} and seven more failed whole for it (session 372).
+    if out.values().any(|v| *v > 0) {
+        out.retain(|_, v| *v > 0);
+    }
     out
 }
 
@@ -6105,6 +6110,15 @@ mod tests {
         w.characters.get_mut("edda").unwrap().coins = 50;
         let again = Action::Offer { to: "brann".into(), give: Bag::from([("coins".into(), 2)]), want: Bag::from([("flour".into(), 1)]), pay_later_hours: 0 };
         assert!(begin(&mut w, &c, "edda", again, "", &mut log).unwrap_err().contains("turned down"));
+    }
+
+    // Rule: a 0 beside real amounts is dropped, not a failure; alone it is still named (session 372).
+    #[test]
+    fn a_zero_beside_real_amounts_is_dropped() {
+        let (_, c) = world();
+        let b = norm_bag(&c, &Bag::from([("coins".into(), 0), ("wood".into(), 2)]));
+        assert_eq!(b, Bag::from([("wood".into(), 2)]));
+        assert_eq!(norm_bag(&c, &Bag::from([("coins".into(), 0)])).len(), 1);
     }
 
     // Rule: a foundation costs nothing, working puts in what the worker carries, and the work
