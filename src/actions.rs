@@ -773,7 +773,7 @@ fn consume(world: &mut World, cid: &str, cost: &Bag) -> bool {
 fn bag_parse_check(content: &Content, bag: &Bag) -> Result<(), String> {
     for (k, v) in bag {
         if k != COINS && !content.items.contains_key(k) {
-            return Err(format!("'{k}' is not a known item"));
+            return Err(format!("'{k}' is not a known item: name the goods themselves, e.g. {{\"plank\": {v}}}"));
         }
         if *v == 0 {
             return Err(format!("an amount of 0 moves nothing: say how many {} (at least 1), e.g. {{\"{k}\": 5}}", if k == COINS { "coins".into() } else { content.item_name(k) }));
@@ -1180,7 +1180,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             out.push(Choice {
                 label: "take goods back off your stall into your pack".into(),
                 template: json!({"verb":"stall","take":{}}),
-                args: "take {item: n}",
+                args: "take {\"<item>\": n}",
             });
         }
     }
@@ -4496,7 +4496,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             out.push(Choice {
                 label: format!("put goods or coins away in your home #{}, or take them out (only you open it, but a thief with lockpicks may break in: a padlock, bells or a spring trap kept in it guard it; it holds {} of weight {room})", h.id, if h.stash.is_empty() { "nothing".to_string() } else { format!("{} (weight {})", bag_text_coins(content, &h.stash), content.weight(&h.stash)) }),
                 template: json!({"verb":"stash","put":{},"take":{}}),
-                args: "put {item: n, \"coins\": n}, take {item: n, \"coins\": n}",
+                args: "put {\"<item>\": n, \"coins\": n}, take {\"<item>\": n, \"coins\": n}",
             });
         }
         Some(_) => {}
@@ -4590,14 +4590,14 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             label: format!("give items or coins to someone here ({}; you carry {}; {} coins)", others.iter().map(|o| o.id.as_str()).collect::<Vec<_>>().join(", "), goods_text(content, c), c.coins),
             template: json!({"verb":"give","to":"","items":{}}),
             // Away from home, Mordekai gave planks to "house_of_vel" 6 times in 8 (lab, Day 98).
-            args: if stockpile_here { "to (character id, or a faction id here to put it into their stockpile: this gives, never takes), items {item: n, \"coins\": n}" } else { "to (character id), items {item: n, \"coins\": n}" },
+            args: if stockpile_here { "to (character id, or a faction id here to put it into their stockpile: this gives, never takes), items {\"<item>\": n, \"coins\": n}" } else { "to (character id), items {\"<item>\": n, \"coins\": n}" },
         });
     }
     if !awake.is_empty() {
         out.push(Choice {
             label: format!("offer someone awake here a trade ({}), answered at once (pay_later_hours > 0: get yours now, pay later; give {{}}: beg it as a gift)", awake.join(", ")),
             template: json!({"verb":"offer","to":"","give":{},"want":{},"pay_later_hours":0}),
-            args: "to, give {item: n}, want {item: n}, pay_later_hours",
+            args: "to, give {\"<item>\": n}, want {\"<item>\": n}, pay_later_hours",
         });
     }
     if let Some(f) = world.factions.get(&c.faction) {
@@ -4612,14 +4612,14 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 out.push(Choice {
                     label: format!("deposit items into {the}{} stockpile, shared: any of your people may take them (you carry {}; you always keep {KEEP_COINS} coins and {KEEP_FOOD} food; room for {room} more)", f.name, goods_text(content, c)),
                     template: json!({"verb":"deposit","items":{}}),
-                    args: "items {item: n}",
+                    args: "items {\"<item>\": n}",
                 });
             }
             if !f.stockpile.is_empty() && pack > 0 && world.tick >= c.barred {
                 out.push(Choice {
                     label: format!("take items from {the}{} stockpile (everyone sees it; your pack has room for weight {pack})", f.name),
                     template: json!({"verb":"withdraw","items":{}}),
-                    args: "items {item: n}",
+                    args: "items {\"<item>\": n}",
                 });
             }
         }
@@ -4630,14 +4630,14 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             out.push(Choice {
                 label: format!("sell to the caravan for coin (each: {pays}; each one sold lowers its price; its purse holds {} coins)", world.caravan.purse),
                 template: json!({"verb":"sell","items":{}}),
-                args: "items {item: n}",
+                args: "items {\"<item>\": n}",
             });
         }
         if !world.caravan.stock.is_empty() && content.room(&c.inventory) > 0 {
             out.push(Choice {
                 label: format!("buy from the caravan (you have {} coins): {}", c.coins, caravan_wares(content, &world.caravan.stock)),
                 template: json!({"verb":"buy","items":{}}),
-                args: "items {item: n}",
+                args: "items {\"<item>\": n}",
             });
         }
         if let Some((atk, def)) = rob_sides(world, content, c).filter(|(a, d)| raid_winnable(*a, *d)) {
@@ -4670,7 +4670,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         out.push(Choice {
             label: format!("buy from a stall here, its owner gets the coins (you have {}): {}", c.coins, stalls.join("; ")),
             template: json!({"verb":"buy","from":"","items":{}}),
-            args: "from (owner id), items {item: n}",
+            args: "from (owner id), items {\"<item>\": n}",
         });
     }
     // One stall each: one with goods elsewhere must be cleared there first.
@@ -4680,7 +4680,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         out.push(Choice {
             label: "keep your one stall here: others buy at your prices while you are away".into(),
             template: json!({"verb":"stall"}),
-            args: "put {item: n}, prices {item: coins}, take {item: n}, name",
+            args: "put {\"<item>\": n}, prices {\"<item>\": coins}, take {\"<item>\": n}, name",
         });
     }
     if !place.ground.is_empty() && (content.room(&c.inventory) > 0 || place.ground.contains_key(COINS)) {
@@ -4688,7 +4688,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         out.push(Choice {
             label: format!("pick up what lies on the ground here (your pack has room for weight {}): {}", content.room(&c.inventory), bag_text_coins(content, &place.ground)),
             template: json!({"verb":"pickup","items":{}}),
-            args: "items {item: n} (empty: all)",
+            args: "items {\"<item>\": n} (empty: all)",
         });
     }
     if !posted_today(world, cid) {
@@ -4817,7 +4817,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         out.push(Choice {
             label: format!("steal up to {} items or {} coins here from {}, then not again for a {} (your stealing {} sets how much; unseen, just found gone; more awake, likelier caught, and the caught pay for what they reached for and are known as thieves for a week{picked})", haul(c, 1).0, haul(c, 1).1, from.join(", "), if trade { "day" } else { "week" }, skill_level(c, "stealing")),
             template: json!({"verb":"steal","from":"","items":{}}),
-            args: "from (character or faction id, or a home's #id), items {item: n, \"coins\": n}",
+            args: "from (character or faction id, or a home's #id), items {\"<item>\": n, \"coins\": n}",
         });
     }
     let eaters = others.iter().any(|o| world.has_needs(o));
@@ -4852,7 +4852,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         out.push(Choice {
             label: format!("raid this settlement's stockpile with your people here: your side {atk} vs their defense {def}{over}, each +1-20; higher wins 8 goods and a twentieth of their treasury a raider, lower costs each raider 15 health; then no theft for a while"),
             template: json!({"verb":"raid","want":{}}),
-            args: "want {item: n} (optional)",
+            args: "want {\"<item>\": n} (optional)",
         });
     }
 }

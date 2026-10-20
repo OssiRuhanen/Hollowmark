@@ -1011,7 +1011,7 @@ fn answer(world: &World, content: &Content, brain: &dyn Brain, o: &Offer, said: 
         Some(line) => format!("You offered {from} a trade. They turned it down and said: \"{line}\"\nThey ask instead: you get {get}, you give {give}.\nTake it or leave it. Reply with only JSON: {{\"answer\": \"yes\"|\"no\", \"say\": \"a few words to them\"}}"),
         None => {
             let debt = if o.pay_later_hours > 0 { format!(" (you hand yours over now; they pay within {}h - a debt they may or may not honour)", o.pay_later_hours) } else { String::new() };
-            format!("{from} offers you a trade: you get {get}, you give {give}{debt}.\nAnswer now: yes, no, or counter with your own terms. Reply with only JSON: {{\"answer\": \"yes\"|\"no\"|\"counter\", \"say\": \"a few words to them\", \"give\": {{\"item\": n}}, \"want\": {{\"item\": n}} (give and want only for a counter: what you would give and get; coins too)}}")
+            format!("{from} offers you a trade: you get {get}, you give {give}{debt}.\nAnswer now: yes, no, or counter with your own terms. Reply with only JSON: {{\"answer\": \"yes\"|\"no\"|\"counter\", \"say\": \"a few words to them\", \"give\": {{\"<item>\": n}}, \"want\": {{\"<item>\": n}} (give and want only for a counter: what you would give and get; coins too)}}")
         }
     };
     let Ok(v) = brain.say(c, TALK_SYSTEM, &s) else { return (false, String::new(), None) };
