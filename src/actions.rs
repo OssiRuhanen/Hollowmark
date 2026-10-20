@@ -1760,8 +1760,15 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Ok(());
             }
             // In session 31 Sabine starved beside bread, "giving" it to herself 14 times.
+            // Cerys "gave" grain to herself five times to keep it behind her own doors, homeless,
+            // her storehouse only room in Ashford's stockpile (session 360): giving to oneself puts away at home.
             if to == cid {
-                return Err("you cannot give to yourself; to get what someone carries, offer them a trade for it".into());
+                let home = home_of(world, content, cid).map(|(pid, h)| (pid.to_string(), h.id));
+                return match home {
+                    Some((pid, _)) if pid == here => begin(world, content, cid, Action::Stash { put: items, take: Bag::new() }, why, log),
+                    Some((pid, id)) => Err(format!("you cannot give to yourself; your own goods keep in your home #{id} at {}: put them away there", world.place_name(&pid))),
+                    None => Err(format!("you cannot give to yourself, and you have no home to keep goods only you open (a storehouse is only room for your people's stockpile): {}", home_blocker(world, content, &c).err().unwrap_or("take an empty house of your people's, or lay the foundations of a house with yourself as owner".into()))),
+                };
             }
             hand_over(world, content, cid, &to, &items, log)?;
             start(world, cid, action, "giving".into(), 1, why, Bag::new());
