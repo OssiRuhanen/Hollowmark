@@ -5199,8 +5199,9 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if c.coins > 0 && mine.len() < 3 {
         // Session 228: Ansel picked this nine times "to wait for" his standing order of matched weights, and failed each time.
         let standing = if mine.is_empty() { String::new() } else { format!(" (you have {} on order: waiting for it takes no action, so do other work meanwhile; ordering it again with another maker, count or pay replaces that order)", mine.join(", ")) };
+        // Session 366: Lyra, 3 coins in purse, ordered 4 bread for 8 five times; Severine offered 89 with 4-10 three times.
         out.push(Choice {
-            label: format!("order goods you cannot make or would rather not: from a maker by id (anywhere in the valley), or with no maker on the board here for anyone; the pay leaves your purse now and goes to whoever delivers{standing}"),
+            label: format!("order goods you cannot make or would rather not: from a maker by id (anywhere in the valley), or with no maker on the board here for anyone; the pay (at most the {} coins in your purse) leaves it now and goes to whoever delivers{standing}", c.coins),
             template: json!({"verb":"order","item":"","count":1,"pay":0,"maker":""}),
             args: "item, count (1-50), pay (coins), maker (character id, optional)",
         });
