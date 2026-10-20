@@ -147,6 +147,8 @@
   "forge_writ": {"inputs": {"linen": 1, "dye": 1, "candle": 1}, "outputs": {"forged_writ": 1}, "hours": 2, "skill": "forgery", "station": "den", "factions": ["brotherhood_of_thieves"]},
   "scrape_parchment": {"inputs": {"hide": 2, "water": 1}, "outputs": {"parchment": 2}, "hours": 2, "skill": "forgery"},
   "seal_safe_conduct": {"inputs": {"parchment": 2, "dye": 1, "beeswax": 1}, "outputs": {"safe_conduct": 1}, "hours": 2, "skill": "forgery", "min_skill": 5},
+  "seal_warrant": {"inputs": {"parchment": 3, "dye": 1, "candle": 2}, "outputs": {"warrant": 1}, "hours": 3, "skill": "forgery", "min_skill": 10},
+  "draw_bill": {"inputs": {"parchment": 4, "dye": 1, "candle": 4}, "outputs": {"bill_of_exchange": 1}, "hours": 4, "skill": "forgery", "min_skill": 15},
   "engross_charter": {"inputs": {"parchment": 6, "dye": 2, "beeswax": 2, "grave_gold": 1}, "outputs": {"charter": 1}, "hours": 5, "skill": "forgery", "min_skill": 25},
   "distil_fever_ward": {"inputs": {"spirit": 1, "mirewort": 1, "honey": 1}, "outputs": {"fever_ward": 3}, "hours": 2, "skill": "herbalism", "station": "lab", "min_skill": 10, "factions": ["brotherhood_of_thieves"]},
   "brew_marsh_fever": {"inputs": {"mirewort": 2, "bones": 2, "water": 1}, "outputs": {"fever_draught": 1}, "hours": 2, "skill": "herbalism", "station": "lab", "min_skill": 15, "factions": ["brotherhood_of_thieves"]},

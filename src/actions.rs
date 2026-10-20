@@ -3785,6 +3785,14 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
             return Ok(());
         }
         let catcher = if woken && (watchers.is_empty() || rng.gen_bool(0.5)) { from.to_string() } else { watchers[rng.gen_range(0..watchers.len())].clone() };
+        // Caught thieves had nothing to say for themselves (Corvin Shadeblade at the Wardens' store,
+        // session 322): a forged warrant lets one bluff their way off, once.
+        let t = world.characters.get_mut(cid).unwrap();
+        if let Some(w) = t.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.excuses)).cloned() {
+            bag_take(&mut t.inventory, &w, 1);
+            log.push(tick, "steal", Some(&here), &[cid, &catcher], format!("{} catches {me} reaching into {victim_name}, but {me} shows a {} and walks off empty-handed, unpunished.", world.char_name(&catcher), content.item_name(&w)));
+            return Ok(());
+        }
         let tools = match &picks {
             Some((k, _)) => {
                 bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, k, 1);

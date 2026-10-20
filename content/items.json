@@ -137,6 +137,8 @@
   "parchment": {"name": "scraped parchment", "kind": "material", "value": 4},
   "safe_conduct": {"name": "forged safe-conduct", "kind": "material", "value": 24, "passes_hold": true},
   "charter": {"name": "sealed charter", "kind": "material", "value": 120},
+  "warrant": {"name": "forged bailiff's warrant", "kind": "material", "value": 30, "excuses": true},
+  "bill_of_exchange": {"name": "forged bill of exchange", "kind": "material", "value": 60},
   "fever_ward": {"name": "fever ward", "kind": "material", "value": 18, "wards_fever": true},
   "theriac": {"name": "theriac", "kind": "material", "value": 30, "wards_poison": true},
   "fever_draught": {"name": "marsh-fever draught", "kind": "poison", "value": 25, "fever": true},

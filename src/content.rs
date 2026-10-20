@@ -102,6 +102,10 @@ pub struct ItemDef {
     /// Carried, minions holding a place who would fall on one let one pass instead, once.
     #[serde(default)]
     pub passes_hold: bool,
+    /// Carried by a thief caught at a store or a pack, it is shown as leave to take:
+    /// they walk off empty-handed but unpunished, and it is used up.
+    #[serde(default)]
+    pub excuses: bool,
     /// Carried by one of the living, the dead's blows land on them less and theirs
     /// bite the dead harder; a fight against the dead spends one.
     #[serde(default)]
@@ -767,6 +771,8 @@ impl Content {
             " (carried, turns one poison, draught or fever slipped into your food)".into()
         } else if i.passes_hold {
             " (carried, the next minions holding a place who would fall on you read its seal and let you pass; used up)".into()
+        } else if i.excuses {
+            " (carried, the next time you are caught stealing from a store or a pack you show it and walk off unpunished, empty-handed; used up)".into()
         } else if i.wards_fever {
             " (carried, keeps off one fever, caught or slipped in food)".into()
         } else if i.hallows {
