@@ -2942,7 +2942,9 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
     // Nella put her coins away, then tried twice more (lab): say they are home already.
     if !char_has(&c, &put) {
         let held = if h.stash.is_empty() { "nothing".to_string() } else { bag_text_coins(content, &h.stash) };
-        return Err(format!("you do not carry {}; your home already holds {held}", bag_text_coins(content, &put)));
+        let stored = put.iter().all(|(k, n)| h.stash.get(k).is_some_and(|s| s >= n));
+        let done = if stored { ", so they are put away already: leave them there and do the next thing" } else { "" };
+        return Err(format!("you do not carry {}; your home already holds {held}{done}", bag_text_coins(content, &put)));
     }
     let take: Bag = take.iter().map(|(k, v)| (k.clone(), (*v).min(h.stash.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
     // Session 306: Lady Severine, pack and home both nearly full, failed 9 times: a put
@@ -4626,7 +4628,8 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         Some((pid, h)) if pid == c.place => {
             let room = content.buildings[&h.kind].stash * h.level;
             out.push(Choice {
-                label: format!("put goods or coins away in your home #{}, or take them out (only you open it, but a thief with lockpicks may break in: a padlock, bells or a spring trap kept in it guard it; it holds {} of weight {room})", h.id, if h.stash.is_empty() { "nothing".to_string() } else { format!("{} (weight {})", bag_text_coins(content, &h.stash), content.weight(&h.stash)) }),
+                // Jaquki, purse empty, tried to put away coins already home 8 times in session 357: say what one carries.
+                label: format!("put goods or coins away in your home #{}, or take them out (only you open it, but a thief with lockpicks may break in: a padlock, bells or a spring trap kept in it guard it; you carry {}; {} coins; it holds {} of weight {room})", h.id, goods_text(content, c), c.coins, if h.stash.is_empty() { "nothing".to_string() } else { format!("{} (weight {})", bag_text_coins(content, &h.stash), content.weight(&h.stash)) }),
                 template: json!({"verb":"stash","put":{},"take":{}}),
                 args: "put {\"<item>\": n, \"coins\": n}, take {\"<item>\": n, \"coins\": n}",
             });
