@@ -1138,6 +1138,13 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     });
     let line: Vec<String> = content.professions.iter().filter(|(_, d)| d.open_to(&c.faction)).map(|(k, d)| format!("{k} ({}: {})", d.skills.iter().map(|x| format!("{x} {}", crate::actions::skill_level(c, x))).collect::<Vec<_>>().join(", "), d.text)).collect();
     let _ = writeln!(s, "Trades: {}", line.join("; "));
+    // Edda (a crypt) and Cerys (a storehouse), bakers both, planned foundations four nights
+    // running; only the day view told them a builder must lay them (session 330).
+    let build = c.mind.goals.iter().flat_map(|g| &g.targets).filter_map(|t| t.build.as_deref()).find(|b| content.buildings.contains_key(*b));
+    if let Some(b) = build.filter(|_| crate::actions::set_aside(content, c, "build").is_some()) {
+        let why = crate::actions::build_blocker(world, content, c, &c.place, b).unwrap_or_default();
+        let _ = writeln!(s, "Your goal's {} will not rise by your hands: {why}; else drop the goal.", content.buildings[b].name);
+    }
     let _ = writeln!(s, "\n== HOW THE WORLD WORKS ==\n{}", catalog(world, content, c));
     let _ = writeln!(
         s,
