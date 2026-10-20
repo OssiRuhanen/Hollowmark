@@ -734,7 +734,9 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
     }
     if let Some(f) = world.factions.get(&c.faction) {
         for d in world.characters.values().filter(|d| d.spirit && d.faction == c.faction) {
-            let _ = writeln!(s, "The spirit of {} waits at {}: any of you there can call them back for {}.", d.name, world.place_name(&f.home), bag_text_coins(content, &world.spirit_cost.get(&d.species).cloned().unwrap_or_default()));
+            let cost = world.recall_cost(d);
+            let purse = if cost.contains_key(COINS) { " (the coins from one purse: give yours to whoever will pay)" } else { "" };
+            let _ = writeln!(s, "The spirit of {} waits at {}: any of you there can call them back for {}{purse}.", d.name, world.place_name(&f.home), bag_text_coins(content, &cost));
         }
     }
     for o in &world.orders {

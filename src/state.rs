@@ -31,6 +31,9 @@ pub struct World {
     /// What calling back a fallen one's spirit costs, by species (read afresh from the world file).
     #[serde(default)]
     pub spirit_cost: BTreeMap<String, Bag>,
+    /// What calling back a player's character costs once their player asks (read afresh from the world file).
+    #[serde(default)]
+    pub resurrect_cost: Bag,
     /// From this tick a pack over its weight sends the rest home; until then people are warned.
     #[serde(default)]
     pub pack_from: u64,
@@ -795,6 +798,7 @@ impl World {
             orders: vec![],
             species_needs: def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect(),
             spirit_cost: def.species.iter().map(|(k, v)| (k.clone(), v.returns.clone())).collect(),
+            resurrect_cost: def.resurrection.clone(),
             pack_from: 0,
             news: vec![],
             region_requests: vec![],
@@ -838,6 +842,7 @@ impl World {
         }
         self.species_needs = def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect();
         self.spirit_cost = def.species.iter().map(|(k, v)| (k.clone(), v.returns.clone())).collect();
+        self.resurrect_cost = def.resurrection.clone();
         self.creature_kinds = def.creatures.clone();
         self.hiding = content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect();
         for (fid, f) in &mut self.factions {
@@ -1002,6 +1007,11 @@ impl World {
 
     pub fn char_name(&self, id: &str) -> String {
         self.characters.get(id).map(|c| c.name.clone()).unwrap_or_else(|| id.to_string())
+    }
+
+    /// What calling a spirit back costs: their kind's price, or else a player's resurrection.
+    pub fn recall_cost(&self, d: &Character) -> Bag {
+        self.spirit_cost.get(&d.species).filter(|b| !b.is_empty()).unwrap_or(&self.resurrect_cost).clone()
     }
 
     pub fn has_needs(&self, c: &Character) -> bool {

@@ -403,6 +403,9 @@ pub struct WorldDef {
     /// What a newcomer carries on arrival; a new faction's stockpile starts with one more of each.
     #[serde(default)]
     pub provisions: Bag,
+    /// What calling back a player's fallen character costs once their player asks (empty: never).
+    #[serde(default)]
+    pub resurrection: Bag,
 }
 
 /// Static rules shared by every world: items, recipes, buildings.

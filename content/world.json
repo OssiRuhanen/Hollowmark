@@ -197,6 +197,7 @@
     "human":  { "needs": true },
     "undead": { "needs": false, "returns": { "bones": 60, "grave_gold": 4 } }
   },
+  "resurrection": { "coins": 5000 },
   "characters": {
     "edda":     { "name": "Edda Marrow", "faction": "ashford", "species": "human", "place": "ashford",
                   "persona": "A warm, stubborn widow who believes a village is only as strong as its bread. Talks a lot, remembers every favour.",

@@ -899,10 +899,11 @@ async function drawMyVoices() {
   // Whispers to a character who has since died leave the list.
   const gone = (m) => m.kind === "whisper" && state?.characters[m.target]?.alive === false;
   $("#my-voices").innerHTML = (Array.isArray(list) ? list : []).filter((m) => !gone(m)).map((m) => {
-    const who = m.kind === "whisper" ? `to ${esc(state?.characters[m.target]?.name || m.target)}` : "to Logos";
-    const status = m.id > seen ? "on its way: it reaches the valley while the world plays" : m.kind === "whisper" ? "heard" : "read by Logos after the session";
+    const who = m.kind === "proposal" ? "to Logos" : `${m.kind === "resurrect" ? "asked back" : "to"} ${esc(state?.characters[m.target]?.name || m.target)}`;
+    const status = m.id > seen ? "on its way: it reaches the valley while the world plays" : m.kind === "whisper" ? "heard" : m.kind === "resurrect" ? "heard" : "read by Logos after the session";
     const c = m.kind === "whisper" && m.id <= seen && state?.characters[m.target];
     const w = whisperFor(c, m.text);
+    if (m.kind === "resurrect") return `<li>🕯️ <b>${who}</b> <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}</div></li>`;
     return `<li>${m.kind === "whisper" ? "🤫" : "📨"} <b>${who}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}</div>${w ? `<div class="came">${cameOf(c, w, 3)}</div>` : ""}</li>`;
   }).join("") || "<li class='muted'>Nothing sent yet.</li>";
 }
@@ -953,6 +954,16 @@ $("#add-form").addEventListener("submit", async (ev) => {
   }
 });
 
+// A fallen character may be asked back unless the player has made them anew; their people then pay to raise them.
+function riseOf(c) {
+  if (!c || c.alive) return "";
+  const cost = Object.entries(state.resurrect_cost || {}).map(([k, n]) => `${n} ${k}`).join(", ");
+  const home = state.places[state.factions[c.faction]?.home]?.name || "their home";
+  if (c.spirit) return `<div class="muted">🕯️ Their spirit waits at ${esc(home)}: one of their people there can raise them for ${esc(cost)}${state.resurrect_cost?.coins ? ", from one purse" : ""}.</div>`;
+  if (!cost || Object.values(state.characters).some((o) => o.alive && o.name.toLowerCase() === c.name.toLowerCase())) return "";
+  return `<button type="button" class="rise">Ask them back</button> <span class="muted">their spirit then waits at ${esc(home)} until their people bring ${esc(cost)} there</span>`;
+}
+
 function drawMine(ids) {
   $("#mine-chars").innerHTML = ids.map((id) => {
     const c = state?.characters[id];
@@ -960,6 +971,7 @@ function drawMine(ids) {
       ${portrait(id, "portrait big") || `<div class="portrait big empty">?</div>`}
       <div><h4>${esc(c?.name || id)}${c && !c.alive ? " ☠️" : ""}</h4>
         <div class="muted">${c ? esc(c.alive ? `${c.activity?.label || (c.asleep ? "asleep" : "idle")} at ${state.places[c.place]?.name}` : "dead") : ""}</div>
+        ${riseOf(c)}
         <label class="button">Upload a picture<input type="file" accept="image/*" hidden></label>
         <button type="button" class="paint">Paint from who they are</button>
         <div class="muted result"></div></div>
@@ -983,6 +995,17 @@ function drawMine(ids) {
       if (file) send({ image: await shrink(file) }, "Sending...");
     });
     el.querySelector(".paint").addEventListener("click", () => send({}, "Painting... (a few seconds)"));
+    el.querySelector(".rise")?.addEventListener("click", async () => {
+      const out = el.querySelector(".result");
+      out.textContent = "Sending...";
+      try {
+        const r = await fetch(`${BASE}api/messages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, kind: "resurrect", to: el.dataset.id }) });
+        out.textContent = r.ok ? "Asked. Their spirit comes home while the world plays." : `Not sent: ${(await r.json()).error}`;
+        if (r.ok) drawMyVoices();
+      } catch {
+        out.textContent = "Could not reach the mailbox.";
+      }
+    });
   });
 }
 

@@ -1125,7 +1125,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     if world.factions.get(&c.faction).is_some_and(|f| f.home == c.place) {
         for d in world.characters.values().filter(|d| d.spirit && d.faction == c.faction) {
-            let cost = &world.spirit_cost.get(&d.species).cloned().unwrap_or_default();
+            let cost = &world.recall_cost(d);
             out.push(Choice {
                 label: format!("call back the spirit of {} ({}): they rise here again, hurt (costs {} from your pack and the stockpile{})", d.name, crate::view::death(d), bag_text_coins(content, cost), if bag_has(&usable_bag(world, c), cost) { "" } else { "; not enough yet" }),
                 template: json!({"verb":"recall","who":d.id}),
@@ -2142,7 +2142,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if world.factions.get(&c.faction).is_none_or(|f| f.home != here) {
                 return Err("a spirit waits at your people's home; go there to call it back".into());
             }
-            let cost = world.spirit_cost.get(&d.species).cloned().unwrap_or_default();
+            let cost = world.recall_cost(&d);
             if !consume(world, cid, &cost) {
                 return Err(format!("calling back {} takes {}, from your pack and the stockpile", d.name, bag_text_coins(content, &cost)));
             }
@@ -5981,6 +5981,31 @@ mod tests {
         assert!(m.alive && !m.spirit && m.place == home);
         assert_eq!(w.factions["vel"].stockpile["bones"], 40);
         assert!(w.characters.values().all(|o| o.faction != "vel" || o.leader == (o.id == "mordekai")));
+    }
+
+    // Rule: a player's fallen character waits to be called back only once their player asks, and
+    // not when the player has made someone of the same name anew (Alban Morina came back as alban_).
+    #[test]
+    fn a_player_asks_for_a_fallen_character_and_their_people_pay() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("brann").unwrap().player = true;
+        hurt(&mut w, "brann", 1000.0, "a cave troll", &mut log);
+        assert!(!w.characters["brann"].spirit);
+        let mut again = w.characters["edda"].clone();
+        (again.id, again.name) = ("brann_".into(), "Brann Holt".into());
+        w.characters.insert("brann_".into(), again);
+        assert!(crate::site::resurrect(&mut w, "brann", &mut log).is_err());
+        w.characters.remove("brann_");
+        crate::site::resurrect(&mut w, "brann", &mut log).unwrap();
+        assert!(w.characters["brann"].spirit);
+        let home = w.factions["ashford"].home.clone();
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.place, edda.coins) = (home, 4999);
+        assert!(begin(&mut w, &c, "edda", Action::Recall { who: "brann".into() }, "", &mut log).is_err());
+        w.characters.get_mut("edda").unwrap().coins = 5000;
+        begin(&mut w, &c, "edda", Action::Recall { who: "brann".into() }, "", &mut log).unwrap();
+        assert!(w.characters["brann"].alive && w.characters["edda"].coins == 0);
     }
 
     // Rule: one changes sides only at the new people's home with one of them vouching; a defecting
