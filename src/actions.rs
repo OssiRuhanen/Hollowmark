@@ -136,6 +136,15 @@ fn talked_lately(world: &World, c: &Character, o: &Character) -> bool {
     c.mind.last_talk.get(&o.id).is_some_and(|t| world.tick < t + 4) || o.mind.last_talk.get(&c.id).is_some_and(|t| world.tick < t + 4)
 }
 
+/// Hours one who turned down an offer hears no other from the same person: Hester offered
+/// Corvin Slate plank 12 hours running, Merrin asked Ysolde 9 times (session 345, 144 of 160 offers refused).
+pub const REFUSED_HOURS: u64 = 6;
+
+/// When `to` last turned down an offer of `c`'s, if within REFUSED_HOURS.
+fn turned_down(world: &World, c: &Character, to: &str) -> Option<u64> {
+    c.mind.turned_down.get(to).copied().filter(|t| world.tick < t + REFUSED_HOURS)
+}
+
 // At most three conversations started per day; in session 2 half of all
 // decisions were talk and plans stalled in coordination.
 fn can_talk(world: &World, c: &Character, o: &Character) -> bool {
@@ -1771,6 +1780,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             if world.characters[&to].asleep {
                 return Err(format!("{} is asleep", world.char_name(&to)));
+            }
+            if let Some(t) = turned_down(world, &c, &to) {
+                return Err(format!("{} turned down your offer {}h ago and will hear no other from you for {}h; trade with someone else, sell at a stall, or order what you need", world.char_name(&to), world.tick - t, t + REFUSED_HOURS - world.tick));
             }
             // Grist offered Mordekai coins for a bone he did not have 6 times (wild session 57).
             // Session 234: Cerys asked Hester for 11, 23, 50, 5 and 9 plank blind, and Mordekai for 4, 2, 3;
@@ -4721,9 +4733,10 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: if stockpile_here { "to (character id, or a faction id here to put it into their stockpile: this gives, never takes), items {\"<item>\": n, \"coins\": n}" } else { "to (character id), items {\"<item>\": n, \"coins\": n}" },
         });
     }
-    if !awake.is_empty() {
+    let askable: Vec<&str> = awake.iter().copied().filter(|o| turned_down(world, c, o).is_none()).collect();
+    if !askable.is_empty() {
         out.push(Choice {
-            label: format!("offer someone awake here a trade ({}), answered at once (pay_later_hours > 0: get yours now, pay later; give {{}}: beg it as a gift)", awake.join(", ")),
+            label: format!("offer someone awake here a trade ({}), answered at once (pay_later_hours > 0: get yours now, pay later; give {{}}: beg it as a gift)", askable.join(", ")),
             template: json!({"verb":"offer","to":"","give":{},"want":{},"pay_later_hours":0}),
             args: "to, give {\"<item>\": n}, want {\"<item>\": n}, pay_later_hours",
         });
@@ -6040,6 +6053,11 @@ mod tests {
         let offer = Action::Offer { to: "brann".into(), give: Bag::from([("coins".into(), 0)]), want: Bag::from([("flour".into(), 1)]), pay_later_hours: 0 };
         begin(&mut w, &c, "edda", offer, "", &mut log).unwrap();
         assert!(w.offers[0].give.is_empty());
+        // Rule: one turned down asks the same person again only after REFUSED_HOURS (Hester, session 345).
+        let tick = w.tick;
+        w.characters.get_mut("edda").unwrap().mind.turned_down.insert("brann".into(), tick);
+        let again = Action::Offer { to: "brann".into(), give: Bag::new(), want: Bag::from([("flour".into(), 1)]), pay_later_hours: 0 };
+        assert!(begin(&mut w, &c, "edda", again, "", &mut log).unwrap_err().contains("turned down"));
     }
 
     // Rule: a foundation costs nothing, working puts in what the worker carries, and the work

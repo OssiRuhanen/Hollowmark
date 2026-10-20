@@ -371,6 +371,9 @@ pub struct Mind {
     /// When the character last talked with each person.
     #[serde(default)]
     pub last_talk: BTreeMap<String, u64>,
+    /// When each person last turned down this character's offer.
+    #[serde(default)]
+    pub turned_down: BTreeMap<String, u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

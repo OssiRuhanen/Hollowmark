@@ -811,6 +811,9 @@ impl<'a> Sim<'a> {
                 }
             } else if terms.is_none() {
                 self.log.push(tick, "decline", Some(&place), &[&o.to, &o.from], format!("{to} turns down {from}'s {what}."));
+                let m = &mut self.world.characters.get_mut(&o.from).unwrap().mind;
+                m.turned_down.retain(|_, t| tick < *t + actions::REFUSED_HOURS);
+                m.turned_down.insert(o.to.clone(), tick);
             }
         }
     }
