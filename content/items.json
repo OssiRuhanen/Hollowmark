@@ -306,5 +306,11 @@
   "trail_cake": {"name": "trail cake", "kind": "food", "hunger": 30, "value": 4, "spoils": 0.01},
   "wayfinders_kit": {"name": "wayfinder's kit", "kind": "tool", "value": 12, "work": 1.3, "skills": ["exploring"], "wear": 0.15},
   "survey_chart": {"name": "surveyor's chart", "kind": "tool", "value": 35, "work": 1.6, "skills": ["exploring"], "wear": 0.06},
-  "lodestone_needle": {"name": "lodestone needle", "kind": "tool", "value": 70, "work": 2.0, "skills": ["exploring"], "wear": 0.02}
+  "lodestone_needle": {"name": "lodestone needle", "kind": "tool", "value": 70, "work": 2.0, "skills": ["exploring"], "wear": 0.02},
+  "gold_wire": {"name": "gold wire", "kind": "material", "value": 6, "weight": 0},
+  "gold_ring": {"name": "gold ring", "kind": "material", "value": 18, "weight": 0},
+  "star_amulet": {"name": "star-iron amulet", "kind": "ward", "value": 45, "power": 4, "wear": 0.05},
+  "toadstone_ring": {"name": "toadstone ring", "kind": "material", "value": 40, "weight": 0, "wards_poison": true},
+  "wyrm_gorget": {"name": "wyrm-scale gorget", "kind": "ward", "value": 90, "power": 7, "wear": 0.03},
+  "coronet": {"name": "pearl coronet", "kind": "material", "value": 260}
 }
