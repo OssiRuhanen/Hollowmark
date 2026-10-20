@@ -134,12 +134,20 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             // people carried 62 iron ore and 20 charcoal unsmelted; 3 ingots were made (session 108).
             // Hester, best woodcutter in the valley, was told only "Enna Holt carries 1 wood" for a
             // recipe of 2 wood (session 351): a fellow counts only if they carry enough.
+            // Adanneon waited a session on a charcoal order for his false keys, told wood lay 8h
+            // off at Tidewood, with 3 wood on his own stall beside him (session 354): one's own first.
+            let own = |k: &String, short: u32| {
+                let at = |pid: &str| hours.get(pid).map_or("far".into(), |&h| if h == 0 { "here".to_string() } else { format!("{h}h away") });
+                let name = content.item_name(k);
+                world.stalls.get(&c.id).and_then(|st| st.goods.get(k).filter(|m| **m >= short).map(|m| format!("take it back from your own stall at {} ({}): it has {m} {name}", world.place_name(&st.place), at(&st.place))))
+                    .or_else(|| actions::home_of(world, content, &c.id).and_then(|(pid, h)| h.stash.get(k).filter(|m| **m >= short).map(|m| format!("take it out of your home #{} at {} ({}): it holds {m} {name}", h.id, world.place_name(pid), at(pid)))))
+            };
             let held: Vec<String> = r.inputs.iter().filter(|(k, n)| usable.get(*k).copied().unwrap_or(0) < **n).filter_map(|(k, need)| {
-                world.characters.values()
+                own(k, need - usable.get(k).copied().unwrap_or(0)).or_else(|| world.characters.values()
                     .filter(|o| o.alive && o.id != c.id && o.faction == c.faction)
                     .filter_map(|o| o.inventory.get(k).filter(|n| **n >= *need).map(|n| (*n, o)))
                     .max_by_key(|x| x.0)
-                    .map(|(n, o)| format!("{} [{}] carries {n} {}", o.name, o.id, content.item_name(k)))
+                    .map(|(n, o)| format!("{} [{}] carries {n} {}", o.name, o.id, content.item_name(k))))
             }).collect();
             // Brann went to the Redscar for a 24-ingot keep and dug stone there, its 80 iron ore
             // untouched, told only "craft smelt_iron from 2 iron ore" (session 113): name the richest seam.
