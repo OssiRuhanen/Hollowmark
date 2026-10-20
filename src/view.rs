@@ -257,9 +257,19 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         .collect();
     // Aldric shuttled planks in and out of the Ashford stockpile for a session,
     // his watchtower site waiting unnamed at Mirelake (wild session 73).
+    // Edda worked four nights on Hester's house upgrade #15528, told it was her own
+    // memorial house "started" (session 333): another's own site is theirs, not this goal.
+    let ours = |s: &&crate::state::Site| &s.kind == b && s.faction.as_deref() == Some(&c.faction) && s.owner.as_ref().is_none_or(|o| o == &c.id);
+    let theirs: Vec<String> = world.places.values().flat_map(|p| &p.sites)
+        .filter(|s| &s.kind == b && s.faction.as_deref() == Some(&c.faction) && !ours(s))
+        .map(|s| format!("#{} is {}'s own", s.id, world.char_name(s.owner.as_deref().unwrap_or_default())))
+        .collect();
+    if !theirs.is_empty() {
+        let _ = writeln!(out, "  - ({}: working on it raises theirs, not one of yours)", theirs.join(", "));
+    }
     let sites: Vec<String> = world.places.iter()
         .flat_map(|(pid, p)| p.sites.iter().map(move |s| (pid, p, s)))
-        .filter(|(_, _, s)| &s.kind == b && s.faction.as_deref() == Some(&c.faction))
+        .filter(|(_, _, s)| ours(s))
         .map(|(pid, p, s)| {
             let at = if *pid == c.place { "here".into() } else { hours.get(pid).map_or("far".into(), |h| format!("{h}h away")) };
             let wants = if s.needed.is_empty() { String::new() } else { format!(", still wanting {}: work on it with them in hand, or bring them", content.bag_text(&s.needed)) };
@@ -270,7 +280,7 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         let _ = writeln!(out, "  - {}: started as {}; work on it there.", def.name, sites.join(", "));
         // Eight builders planned the quarters four nights, told only "still wanting 144 iron
         // ingot, 2539 stone", while Mirelake's clay and the warcamp's 90 bars lay untouched (s168).
-        let need = world.places.values().flat_map(|p| &p.sites).find(|s| &s.kind == b && s.faction.as_deref() == Some(&c.faction) && !s.needed.is_empty());
+        let need = world.places.values().flat_map(|p| &p.sites).find(|s| ours(s) && !s.needed.is_empty());
         if let Some(s) = need {
             missing_lines(world, content, c, &bag_missing(usable, &s.needed), out);
         }
