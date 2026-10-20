@@ -4653,11 +4653,17 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     // Mara and Aki agreed a paid queen-rearing lesson, Severine and Grist the mending
     // rite, through sessions 312-318, and nothing let one teach.
-    if !awake.is_empty() && done_today(world, c, "teach") < 2 {
+    // Jaquki (performing 29) tried three times to teach Aki (34), and 7 of 29 lessons failed
+    // so in session 327, the option naming every pupil and none of their levels.
+    let pupils: Vec<(&str, String)> = others.iter().filter(|o| !o.asleep).filter_map(|o| {
+        let lead: Vec<String> = top.iter().filter(|k| skill_level(c, k) > skill_level(o, k)).map(|k| format!("{k} {}", skill_level(o, k))).collect();
+        (!lead.is_empty()).then(|| (o.id.as_str(), format!("{} ({})", o.id, lead.join(", "))))
+    }).collect();
+    if !pupils.is_empty() && done_today(world, c, "teach") < 2 {
         let best: Vec<String> = top.iter().map(|k| format!("{k} {}", skill_level(c, k))).collect();
         out.push(Choice {
-            label: format!("teach someone awake here a skill you know better than they do (2h; they learn as much as 2h of practice for each level you lead them by; twice a day; your best: {}): {}", best.join(", "), awake.join(", ")),
-            template: json!({"verb":"teach","to":awake[0],"skill":""}),
+            label: format!("teach someone awake here a skill you know better than they do (2h; they learn as much as 2h of practice for each level you lead them by; twice a day; your best: {}); who could learn from you, at their level: {}", best.join(", "), pupils.iter().map(|p| p.1.as_str()).collect::<Vec<_>>().join("; ")),
+            template: json!({"verb":"teach","to":pupils[0].0,"skill":""}),
             args: "to, skill",
         });
     }
