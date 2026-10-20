@@ -88,7 +88,7 @@
   "arrows": {"name": "sheaf of arrows", "kind": "ammo", "value": 5, "power": 3, "wear": 0.3, "with": ["bow", "backed_bow", "horn_bow", "longbow", "warbow"]},
   "boots": {"name": "waxed road boots", "kind": "tool", "value": 16, "work": 1.5, "skills": ["travel"], "wear": 0.05},
   "lantern": {"name": "watch lantern", "kind": "ward", "value": 28, "power": 3, "wear": 0.25},
-  "whetstone": {"name": "whetstone", "kind": "ammo", "value": 5, "power": 2, "wear": 0.25, "with": ["sword", "war_axe", "star_blade"]},
+  "whetstone": {"name": "whetstone", "kind": "ammo", "value": 5, "power": 2, "wear": 0.25, "with": ["sword", "war_axe", "star_blade", "longsword"]},
   "quicklime": {"name": "quicklime", "kind": "material", "value": 4},
   "lime_mortar": {"name": "tub of lime mortar", "kind": "tool", "value": 8, "work": 2.5, "skills": ["building"], "wear": 0.15},
   "lime_pot": {"arm": "throwing", "ranged": true, "name": "lime pot", "kind": "weapon", "value": 7, "power": 8, "wear": 0.5},
@@ -297,5 +297,10 @@
   "ash_pike": {"weight": 2, "arm": "spears", "name": "ash pike", "kind": "weapon", "value": 34, "power": 8, "wear": 0.03},
   "tower_shield": {"weight": 3, "name": "oak tower shield", "kind": "shield", "value": 55, "power": 7, "wear": 0.02},
   "gingerbread": {"name": "spiced gingerbread", "kind": "food", "hunger": 40, "value": 18, "spoils": 0.002, "hearty": 20},
-  "subtlety": {"weight": 2, "name": "gilded sugar subtlety", "kind": "material", "value": 150}
+  "subtlety": {"weight": 2, "name": "gilded sugar subtlety", "kind": "material", "value": 150},
+  "edge_wax": {"name": "edge wax", "kind": "ammo", "value": 4, "power": 3, "wear": 0.25, "with": ["sword", "star_blade", "kings_blade", "longsword", "war_axe", "greataxe", "jawbone_axe"]},
+  "hardened_spear": {"arm": "spears", "name": "fire-hardened spear", "kind": "weapon", "value": 6, "power": 4, "wear": 0.06},
+  "jawbone_axe": {"arm": "axes", "name": "jawbone axe", "kind": "weapon", "value": 18, "power": 6, "wear": 0.05},
+  "halberd": {"weight": 2, "arm": "spears", "name": "halberd", "kind": "weapon", "value": 60, "power": 10, "wear": 0.03},
+  "longsword": {"arm": "blades", "name": "tempered longsword", "kind": "weapon", "value": 110, "power": 12, "wear": 0.02}
 }
