@@ -1887,7 +1887,15 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             };
             let st = world.stalls.get(&from).filter(|st| st.place == here && from != cid).ok_or(format!("{} keeps no stall here", world.char_name(&from)))?;
             if items.contains_key(COINS) || !items.keys().all(|k| st.goods.contains_key(k)) {
-                return Err(format!("{} has only {}", st.name, stall_wares(content, st)));
+                // Five asked Ansel's Plank Sale for plank it no longer had, told only what it had (session 342).
+                let mut s = format!("{} has only {}", st.name, stall_wares(content, st));
+                for k in items.keys().filter(|k| *k != COINS && !st.goods.contains_key(*k)) {
+                    let src = crate::view::missing_sources(world, content, &c, k);
+                    if !src.is_empty() {
+                        s += &format!("; {}: {}", content.item_name(k), src.iter().take(3).cloned().collect::<Vec<_>>().join(", "));
+                    }
+                }
+                return Err(s);
             }
             // One buys what is left: Jaquki asked 14 of Tobias's 5 bread and got none (session 180).
             let items: Bag = items.iter().map(|(k, n)| (k.clone(), (*n).min(st.goods[k]))).collect();
