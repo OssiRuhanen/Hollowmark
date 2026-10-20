@@ -867,7 +867,15 @@ pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, 
     // Adanneon carried all a cliff hideout costs to Smugglers' Stair four nights,
     // told "BUILD IT NOW" with no build choice: he was no builder (session 278).
     if let Some(why) = set_aside(content, c, "build") {
-        return Some(format!("{why}, or a builder of your people lays the foundations and anyone then works on it"));
+        // Tobias, Petra, Mara and Ysolde planned houses, an inn, ovens and hearths four nights
+        // running while Corvin, a builder of Tobias's people, stood beside him wanting work (session 312).
+        let mut by: Vec<_> = world.characters.values().filter(|o| o.alive && o.id != c.id && o.faction == c.faction && !o.professions.is_empty() && set_aside(content, o, "build").is_none()).collect();
+        by.sort_by_key(|o| o.place != c.place);
+        let by: Vec<_> = by.iter().take(3).map(|o| format!("{} [{}] at {}", o.name, o.id, world.place_name(&o.place))).collect();
+        if by.is_empty() {
+            return Some(format!("{why}; no builder is among your people"));
+        }
+        return Some(format!("{why}, or pay a builder of your people ({}) to lay its foundations with you as owner, then work on it yourself", by.join(", ")));
     }
     if !b.species.is_empty() && !b.species.contains(&c.species) {
         // Severine and Grist, both undead, traded planks for a human house four nights running (s131).
