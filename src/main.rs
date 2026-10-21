@@ -175,11 +175,14 @@ fn main() -> anyhow::Result<()> {
             println!("Created {} at {}", w.name, world.display());
         }
         Cmd::Run { world, ticks, brain, day_model, night_model, parallel, tier, publish } => {
+            let b = brain::make(&brain, &day_model, &night_model, "medium", tier.clone())?;
+            let mut w = state::World::load(&world)?;
+            // Check both models before intake, session bookkeeping, or any saved changes.
+            b.check_ready()?;
             let paused = world.join("MODEL_PAUSED");
             if paused.exists() {
-                anyhow::bail!("model calls are paused: {}; restore model access, then remove {} to resume", std::fs::read_to_string(&paused)?, paused.display());
+                std::fs::remove_file(&paused)?;
             }
-            let mut w = state::World::load(&world)?;
             w.sync_rules(&content::load_world_def(&cli.content, &content)?, &content);
             let site = if publish {
                 let site = site::Site::load()?;
@@ -195,7 +198,6 @@ fn main() -> anyhow::Result<()> {
             } else {
                 None
             };
-            let b = brain::make(&brain, &day_model, &night_model, "medium", tier.clone())?;
             let mut s = sim::Sim::new(w, &content, &world, b.as_ref(), parallel);
             s.site = site;
             s.world.session += 1;
@@ -203,13 +205,7 @@ fn main() -> anyhow::Result<()> {
             let start_tick = s.world.tick;
             health::mark_session(&world, session, start_tick)?;
             eprintln!("Session {session}: {ticks} ticks from {}", state::clock(start_tick));
-            if let Err(e) = s.run(ticks) {
-                if brain::service_down(&e) {
-                    std::fs::write(&paused, format!("{e}\n"))?;
-                    eprintln!("World paused at its last saved tick. Restore model access, then remove {} to resume.", paused.display());
-                }
-                return Err(e);
-            }
+            s.run(ticks)?;
             let usage = b.usage();
             if !usage.is_null() {
                 eprintln!("tokens: {usage}");

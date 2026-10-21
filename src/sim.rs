@@ -1302,6 +1302,39 @@ mod tests {
         }
     }
 
+    #[test]
+    fn unusable_model_replies_do_not_stop_the_world() {
+        struct Malformed;
+        impl Brain for Malformed {
+            fn decide(&self, _: &World, _: &Character, _: &[actions::Choice], _: &str, _: &str) -> anyhow::Result<(Decision, String)> {
+                Err(anyhow::anyhow!("no JSON object in reply"))
+            }
+            fn reflect(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
+                crate::brain::Scripted.reflect(c, system, prompt)
+            }
+            fn say(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
+                crate::brain::Scripted.say(c, system, prompt)
+            }
+        }
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        world.tick = 8;
+        for c in world.characters.values_mut() {
+            c.mind.plan = "Work on my plans.".into();
+            c.asleep = false;
+        }
+        let dir = std::env::temp_dir().join(format!("hollowmark-malformed-{}-{}", std::process::id(), rand::random::<u64>()));
+        std::fs::create_dir(&dir).unwrap();
+        world.save(&dir).unwrap();
+        let mut sim = Sim::new(world, &content, &dir, &Malformed, 2);
+        sim.run(1).unwrap();
+        assert_eq!(World::load(&dir).unwrap().tick, 9);
+        assert!(sim.world.characters.values().any(|c| c.activity.as_ref().is_some_and(|a| a.label == "hesitating")));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     // Bug: failed night reflections and day decisions advanced and saved the world
     // despite an exhausted model quota. Initial planning must stop equally early.
     #[test]
