@@ -2601,7 +2601,14 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, prices: 
     let clamp = |b: &Bag, have: &Bag| -> Bag {
         b.iter().map(|(k, n)| (k.clone(), (*n).min(have.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect()
     };
-    let (put_asked, put) = (put.clone(), clamp(&put, &c.inventory));
+    // Tobias carried bread home, out, onto the stall and back some 20 times a session (390):
+    // a put draws on the pack, then on one's home here.
+    let home = home_of(world, content, cid).filter(|(p, _)| *p == here).map(|(_, h)| (h.id, h.stash.clone()));
+    let mut have = c.inventory.clone();
+    for (k, n) in home.iter().flat_map(|(_, s)| s) {
+        bag_add(&mut have, k, *n);
+    }
+    let (put_asked, put) = (put.clone(), clamp(&put, &have));
     let (take_asked, take) = (take.clone(), clamp(&take, &st.goods));
     // A take of goods not on it does not void a put: Jaquki's linen stayed in his pack five times (session 180).
     // Tobias asked ten times for bread his last stall call had already put back in his
@@ -2619,8 +2626,9 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, prices: 
         return Err(format!("your stall is full (it holds weight {STALL_HOLDS}); sell goods or take them back first"));
     }
     if !put_asked.is_empty() && put.is_empty() && !put_asked.keys().any(|k| st.goods.contains_key(k)) {
-        return Err(format!("you do not carry {}", content.bag_text(&put_asked)));
+        return Err(format!("you do not carry {}{}", content.bag_text(&put_asked), if home.is_some() { " and your home here holds none" } else { "" }));
     }
+    let from_home: Bag = put.iter().map(|(k, n)| (k.clone(), n.saturating_sub(c.inventory.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
     st.prices.extend(prices);
     if let Some(k) = put.keys().find(|k| !st.prices.contains_key(*k)) {
         return Err(format!("name a price for {}: prices {{\"{k}\": coins each}}", content.item_name(k)));
@@ -2638,8 +2646,14 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, prices: 
     if st.name.is_empty() {
         st.name = format!("{me}'s stall");
     }
+    if let Some((hid, _)) = home.filter(|_| !from_home.is_empty()) {
+        let h = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|b| b.id == hid).unwrap();
+        for (k, n) in &from_home {
+            bag_take(&mut h.stash, k, *n);
+        }
+    }
     let owner = world.characters.get_mut(cid).unwrap();
-    char_take(owner, &put);
+    char_take(owner, &put.iter().map(|(k, n)| (k.clone(), n - from_home.get(k).copied().unwrap_or(0))).filter(|(_, n)| *n > 0).collect());
     char_give(owner, &take);
     owner.coins += till;
     let took = if take.is_empty() { String::new() } else { format!("takes {} back into the pack and ", content.bag_text(&take)) };
@@ -4969,10 +4983,11 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     // One stall each: one with goods elsewhere must be cleared there first.
     let mine = world.stalls.get(&c.id).filter(|st| !st.goods.is_empty());
-    if mine.map_or(!c.inventory.is_empty(), |st| st.place == c.place) {
+    let home_here = home_of(world, content, &c.id).is_some_and(|(p, h)| p == c.place && !h.stash.is_empty());
+    if mine.map_or(!c.inventory.is_empty() || home_here, |st| st.place == c.place) {
         // Wild session 72: a pre-filled put rode along on every take or price call.
         out.push(Choice {
-            label: "keep your one stall here: others buy at your prices while you are away".into(),
+            label: format!("keep your one stall here: others buy at your prices while you are away{}", if home_here { " (a put comes from your pack, then straight from your home here)" } else { "" }),
             template: json!({"verb":"stall"}),
             args: "put {\"<item>\": n}, prices {\"<item>\": coins}, take {\"<item>\": n}, name",
         });
@@ -6652,6 +6667,23 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("bread".to_string(), 5)]) }, "", &mut log).unwrap();
         w.tick += 6;
         begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("plank".to_string(), 3)]) }, "", &mut log).unwrap();
+    }
+
+    // Session 390: Tobias moved bread between home, pack and stall some 20 times; a stall fills from the pack, then the home here.
+    #[test]
+    fn a_stall_fills_from_the_home_here() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        let stash = Bag::from([("bread".to_string(), 8)]);
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 995, kind: "house".into(), owner: Some("edda".into()), stash, ..Default::default() });
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.inventory) = (home, Bag::from([("bread".to_string(), 2)]));
+        let put = Action::Stall { put: [("bread".to_string(), 7)].into(), prices: [("bread".to_string(), 2)].into(), take: Bag::new(), name: String::new() };
+        begin(&mut w, &c, "edda", put, "", &mut log).unwrap();
+        assert_eq!(w.stalls["edda"].goods["bread"], 7);
+        assert!(!w.characters["edda"].inventory.contains_key("bread"));
+        assert_eq!(home_of(&w, &c, "edda").unwrap().1.stash["bread"], 3);
     }
 
     // Session 381: Elspeth carried 60 hive frames out of her home and back 13 times to build beside it.
