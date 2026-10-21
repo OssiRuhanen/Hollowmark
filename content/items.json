@@ -330,5 +330,10 @@
   "coronet": {"name": "pearl coronet", "kind": "material", "value": 260},
   "grave_blade": {"arm": "blades", "name": "grave-cold blade", "kind": "weapon", "value": 50, "power": 9, "wear": 0.03},
   "death_mask": {"name": "Vel's death-mask", "kind": "ward", "value": 130, "power": 8, "wear": 0.03, "weight": 0},
-  "phylactery": {"name": "phylactery", "kind": "ward", "value": 420, "power": 10, "wear": 0.01}
+  "phylactery": {"name": "phylactery", "kind": "ward", "value": 420, "power": 10, "wear": 0.01},
+  "glass": {"name": "green glass", "kind": "material", "value": 4},
+  "reading_lens": {"name": "reading lens", "kind": "tool", "value": 18, "work": 1.8, "skills": ["forgery", "investigation"], "wear": 0.04},
+  "glass_lantern": {"name": "glass lantern", "kind": "ward", "value": 36, "power": 4, "wear": 0.06},
+  "spyglass": {"name": "spyglass", "kind": "tool", "value": 48, "work": 2.4, "skills": ["exploring", "hunting"], "wear": 0.03},
+  "rose_window": {"weight": 6, "name": "rose window", "kind": "material", "value": 160}
 }

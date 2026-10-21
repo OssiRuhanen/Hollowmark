@@ -340,5 +340,10 @@
   "cast_star_amulet": {"inputs": {"gold_wire": 2, "star_iron": 1, "candle": 6}, "outputs": {"star_amulet": 1}, "hours": 3, "skill": "goldsmithing", "station": "forge", "min_skill": 10},
   "set_toadstone_ring": {"inputs": {"gold_ring": 1, "wyrm_scale": 1, "herbs": 1}, "outputs": {"toadstone_ring": 1}, "hours": 2, "skill": "goldsmithing", "min_skill": 15},
   "chase_wyrm_gorget": {"inputs": {"gold_wire": 4, "wyrm_scale": 2, "leather": 1}, "outputs": {"wyrm_gorget": 1}, "hours": 4, "skill": "goldsmithing", "station": "forge", "min_skill": 20},
-  "crown_coronet": {"inputs": {"gold_wire": 8, "pearl": 1, "star_iron": 2, "candle": 10}, "outputs": {"coronet": 1}, "hours": 6, "skill": "goldsmithing", "station": "forge", "min_skill": 30}
+  "crown_coronet": {"inputs": {"gold_wire": 8, "pearl": 1, "star_iron": 2, "candle": 10}, "outputs": {"coronet": 1}, "hours": 6, "skill": "goldsmithing", "station": "forge", "min_skill": 30},
+  "melt_glass": {"inputs": {"stone": 4, "quicklime": 1, "charcoal": 1}, "outputs": {"glass": 2}, "hours": 2, "skill": "glazing", "station": "forge"},
+  "grind_lens": {"inputs": {"glass": 2, "beeswax": 1}, "outputs": {"reading_lens": 1}, "hours": 2, "skill": "glazing", "min_skill": 5},
+  "lead_lantern": {"inputs": {"glass": 2, "hoops": 1, "candle": 4}, "outputs": {"glass_lantern": 1}, "hours": 2, "skill": "glazing", "station": "forge", "min_skill": 10},
+  "draw_spyglass": {"inputs": {"glass": 3, "leather": 1, "hoops": 1}, "outputs": {"spyglass": 1}, "hours": 3, "skill": "glazing", "station": "forge", "min_skill": 20},
+  "lead_rose_window": {"inputs": {"glass": 10, "hoops": 2, "dye": 3, "candle": 6}, "outputs": {"rose_window": 1}, "hours": 6, "skill": "glazing", "station": "forge", "min_skill": 30}
 }
