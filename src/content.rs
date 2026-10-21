@@ -135,6 +135,10 @@ pub struct ItemDef {
     /// Carried by one of the living, everyone on their side of a fight counts as hallowed.
     #[serde(default)]
     pub blesses: bool,
+    /// Carried by one of the living, beasts' blows land on them less and theirs bite beasts
+    /// harder; a fight with beasts spends one, unless it is a dog (a ward), which only wears.
+    #[serde(default)]
+    pub bane: bool,
     /// Worked into a construction, one stands for this much of what it still wants
     /// (a timber frame for 24 plank) and weighs far less on the road there.
     #[serde(default)]
@@ -595,6 +599,9 @@ pub struct WildDef {
     /// Attacks people nearby; otherwise shy game.
     #[serde(default)]
     pub aggressive: bool,
+    /// An animal or vermin, turned by ratsbane and ratting dogs.
+    #[serde(default)]
+    pub beast: bool,
     /// Game: whoever takes the kill dresses a tenth more of its loot per hunting level.
     #[serde(default)]
     pub game: bool,
@@ -797,6 +804,10 @@ impl Content {
         } else if i.power > 0 && !i.with.is_empty() {
             let with: Vec<String> = i.with.iter().map(|w| self.item_name(w)).collect();
             format!(" (+{} strength on top of your weapon while you carry a {}; a fight may spend one)", i.power, with.join(" or "))
+        } else if i.bane && i.kind == "ward" {
+            format!(" (+{} strength; at your heel, rats, wolves, bears and other beasts hit you less often and you hit them harder, spending nothing; a fight may wear it out)", i.power)
+        } else if i.bane {
+            " (carried, rats, wolves, bears and other beasts hit you less often and you hit them harder; a fight with beasts spends one)".into()
         } else if i.power > 0 && i.kind == "ward" {
             format!(" (+{} strength on top of weapon, armor and shield; a fight may burn it down)", i.power)
         } else if i.power > 0 && i.light {

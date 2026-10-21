@@ -56,6 +56,9 @@ pub struct Fighter {
     pub hallowed: bool,
     /// Carries a sanctus bell: hallows everyone of the living on this side.
     pub blesses: bool,
+    /// A wild beast, and one of the living carrying ratsbane or a ratting dog against them.
+    pub beast: bool,
+    pub baned: bool,
     /// Bow or thrown pot: strikes in the opening round, and is reached only once no friend stands in front.
     pub ranged: bool,
 }
@@ -96,15 +99,17 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         undead: c.species == "undead",
         hallowed: c.species != "undead" && hallowed(c, content).is_some(),
         blesses: c.species != "undead" && gear.iter().any(|(id, _)| content.items[*id].blesses),
+        beast: false,
+        baned: c.species != "undead" && baned(c, content).is_some(),
         ranged: gear.iter().any(|(id, _)| content.items[*id].kind == "weapon" && content.items[*id].ranged),
     }
 }
 
 /// A creature as a fighter, from its strength (a skeleton 10, the Barrow King 80).
 pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> Fighter {
-    let (name, s, undead) = match content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
-        Some(d) => (d.name.clone(), d.strength, d.species == "undead"),
-        None => (m.kind.clone(), world.minion_strength(m), world.creature_kinds.get(&m.kind).is_some_and(|k| k.undead)),
+    let (name, s, undead, beast) = match content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
+        Some(d) => (d.name.clone(), d.strength, d.species == "undead", d.beast),
+        None => (m.kind.clone(), world.minion_strength(m), world.creature_kinds.get(&m.kind).is_some_and(|k| k.undead), false),
     };
     // Hares, goblins and wolves are easy pickings for anyone, to learn on; a bear is an even
     // fight for a beginner and a troll for a swordsman, a giant needs a veteran or a band.
@@ -130,6 +135,8 @@ pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> 
         undead,
         hallowed: false,
         blesses: false,
+        beast,
+        baned: false,
         ranged: false,
     }
 }
@@ -137,6 +144,14 @@ pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> 
 /// The hallowed salt someone carries.
 pub fn hallowed(c: &Character, content: &Content) -> Option<String> {
     c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.hallows)).map(|(k, _)| k.clone())
+}
+
+/// What someone carries against beasts, a dog before bait (a dog is not spent).
+pub fn baned(c: &Character, content: &Content) -> Option<String> {
+    let bane = |k: &String| content.items.get(k).is_some_and(|d| d.bane);
+    let mut held: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && bane(k)).map(|(k, _)| k).collect();
+    held.sort_by_key(|k| content.items[*k].kind != "ward");
+    held.first().map(|k| k.to_string())
 }
 
 pub struct Fight {
@@ -206,7 +221,8 @@ impl Fight {
                 let reach = if self.fighters[i].ranged || front.is_empty() { foes } else { front };
                 let Some(&t) = reach.choose(rng) else { break };
                 let (a, d, roll) = (&self.fighters[i], &self.fighters[t], rng.gen_range(1..=20));
-                let (warded, bites) = (if a.undead && d.hallowed { HALLOW } else { 0 }, if a.hallowed && d.undead { HALLOW } else { 0 });
+                let warded = if a.undead && d.hallowed || a.beast && d.baned { HALLOW } else { 0 };
+                let bites = if a.hallowed && d.undead || a.baned && d.beast { HALLOW } else { 0 };
                 let dmg = if roll == 20 || (roll > 1 && roll + a.hit >= d.ac + warded) {
                     let n = a.dice.0 * if roll == 20 { 2 } else { 1 };
                     ((0..n).map(|_| rng.gen_range(1..=a.dice.1) as i32).sum::<i32>() + a.bonus + bites).max(1)
@@ -396,6 +412,12 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
                     bag_take(&mut c.inventory, &k, 1);
                 }
             }
+            if f.baned && fight.fighters.iter().any(|o| o.side != f.side && o.beast) {
+                let c = world.characters.get_mut(&f.id).unwrap();
+                if let Some(k) = baned(c, content).filter(|k| content.items[k].kind != "ward") {
+                    bag_take(&mut c.inventory, &k, 1);
+                }
+            }
         }
         let lost = win.is_some_and(|s| s != f.side) && matches!(f.out, Out::Down | Out::Yielded);
         match (&taker, f.out) {
@@ -468,6 +490,17 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
             .collect();
         if !wards.is_empty() {
             fates.push(format!("{} would have kept the dead off", wards.join(" or ")));
+        }
+    }
+    // Five fell to the Rat King at the fields in session 424, none knowing what turns a beast.
+    let beasts_won = win.is_some_and(|s| fight.fighters.iter().any(|o| o.side == s && o.beast));
+    if beasts_won && fight.fighters.iter().any(|f| f.person && !f.baned && Some(f.side) != win) {
+        let banes: Vec<String> = content.recipes.values()
+            .flat_map(|r| r.outputs.keys().filter(|k| content.items.get(*k).is_some_and(|d| d.bane)).map(move |k| (k, r)))
+            .map(|(k, r)| format!("{} ({}, {} {})", content.item_name(k), content.bag_text(&r.inputs), r.skill, r.min_skill))
+            .collect();
+        if !banes.is_empty() {
+            fates.push(format!("{} would have turned the beast", banes.join(" or ")));
         }
     }
     let fates = if fates.is_empty() { String::new() } else { format!(" {}.", capital(&fates.join("; "))) };
@@ -546,7 +579,7 @@ mod tests {
     use super::*;
 
     fn fighter(side: usize, hp: f32, hit: i32, ac: i32, dice: (u32, u32), bonus: i32) -> Fighter {
-        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0, undead: false, hallowed: false, blesses: false, ranged: false }
+        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, ranged: false }
     }
 
     #[test]
@@ -666,6 +699,22 @@ mod tests {
         let plain = chance(&[vec![me.clone()], dead.clone()].concat());
         let salted = chance(&[vec![Fighter { hallowed: true, ..me }], dead].concat());
         assert!(salted > plain + 0.15, "plain {plain}, salted {salted}");
+    }
+
+    // Rule: ratsbane turns a beast as salt turns the dead (the Rat King beat five people at the
+    // fields in session 424), and a ratting dog is picked before bait so the bait is not spent.
+    #[test]
+    fn ratsbane_turns_the_rat_king() {
+        let me = fighter(0, 100.0, 3, 11, (2, 8), 4);
+        let king = vec![Fighter { id: "rk".into(), beast: true, ..fighter(1, 38.0, 10, 17, (1, 8), 11) }];
+        let plain = chance(&[vec![me.clone()], king.clone()].concat());
+        let baited = chance(&[vec![Fighter { baned: true, ..me }], king].concat());
+        assert!(baited > plain + 0.15, "plain {plain}, baited {baited}");
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut c = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content).characters.into_values().next().unwrap();
+        c.inventory = Bag::from([("ratsbane".to_string(), 2), ("ratter".to_string(), 1)]);
+        assert_eq!(baned(&c, &content).as_deref(), Some("ratter"));
     }
 
     // Rule: a money belt the robber does not find keeps its coins and stays worn; found, it goes too.
