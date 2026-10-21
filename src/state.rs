@@ -1221,6 +1221,25 @@ impl World {
             .map(|b| content.buildings.get(&b.kind).map_or(0, |d| d.defense) * b.level as i32)
             .sum()
     }
+
+    /// The wall standing strongest here, and what one level of it adds.
+    pub fn strongest_wall(&self, place: &str, content: &crate::content::Content) -> Option<(usize, i32)> {
+        let def = |b: &Building| content.buildings.get(&b.kind).map_or(0, |d| d.defense);
+        self.places[place].buildings.iter().enumerate().filter(|(_, b)| def(b) > 0).max_by_key(|(_, b)| def(b) * b.level as i32).map(|(i, b)| (i, def(b)))
+    }
+
+    /// Batter the strongest wall here down a level (a level-1 wall falls); its name.
+    pub fn batter_wall(&mut self, place: &str, content: &crate::content::Content) -> Option<String> {
+        let (i, _) = self.strongest_wall(place, content)?;
+        let p = self.places.get_mut(place).unwrap();
+        let name = content.buildings[&p.buildings[i].kind].name.clone();
+        if p.buildings[i].level > 1 {
+            p.buildings[i].level -= 1;
+        } else {
+            p.buildings.remove(i);
+        }
+        Some(name)
+    }
 }
 
 pub fn bag_add(bag: &mut Bag, item: &str, n: u32) {

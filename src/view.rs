@@ -198,6 +198,10 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                             if actions::firepot(c, content).is_none() && walls > 0 {
                                 climb += &format!("; {} with a wax firepot (fill_firepot)", def - walls);
                             }
+                            if let Some((_, d)) = world.strongest_wall(&o.home, content).filter(|_| actions::ram(c, content).is_none()) {
+                                let mult = 3 - if actions::ladder(c, content).is_some() { 2 } else { 0 } - if actions::firepot(c, content).is_some() { 1 } else { 0 };
+                                climb += &format!("; {} with a battering ram (hew_battering_ram)", def - mult * d);
+                            }
                             let away = crate::creatures::band_strength(world, content, &world.characters.values().filter(|m| m.alive && m.faction == c.faction && m.id != c.id && !(m.place == o.home && !actions::travelling(m))).map(|m| m.id.clone()).collect::<Vec<_>>());
                             format!("(too strong to raid: your side {atk} vs their defense {def}{climb}; {} with all your people there as one heist)", atk + away)
                         }

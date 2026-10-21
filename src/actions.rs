@@ -3495,7 +3495,8 @@ pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) 
     let defenders = crate::creatures::band(world, &fid, here);
     let guards: i32 = world.creatures.iter().filter(|m| m.place == here && m.faction.as_deref() == Some(&fid)).map(|m| world.minion_strength(m)).sum();
     let walls = 3 - if ladder(me, content).is_some() { 2 } else { 0 } - if firepot(me, content).is_some() { 1 } else { 0 };
-    let def = defenders.iter().map(|d| strength(&world.characters[d], content)).sum::<i32>() + guards + world.defense_at(here, content) * walls;
+    let rammed = ram(me, content).and(world.strongest_wall(here, content)).map_or(0, |(_, d)| d);
+    let def = defenders.iter().map(|d| strength(&world.characters[d], content)).sum::<i32>() + guards + (world.defense_at(here, content) - rammed) * walls;
     Some((fid, atk, def, mine.iter().map(|m| m.id).collect(), defenders))
 }
 
@@ -3515,6 +3516,11 @@ pub fn command_strength(world: &World, c: &Character) -> i32 {
 /// A scaling ladder (or the like) the raider carries.
 pub fn ladder(c: &Character, content: &Content) -> Option<String> {
     c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.scales)).cloned()
+}
+
+/// A battering ram (or the like) the raider carries.
+pub fn ram(c: &Character, content: &Content) -> Option<String> {
+    c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.rams)).map(|(k, _)| k.clone())
 }
 
 /// A wax firepot (or the like) the raider carries.
@@ -3546,6 +3552,12 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
     if let Some(f) = firepot(&me, content) {
         bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &f, 1);
         log.push(tick, "notice", Some(&here), &[cid], format!("{} hurls a {} over the walls of {}, and the gate burns.", me.name, content.item_name(&f), world.place_name(&here)));
+    }
+    if let Some(r) = ram(&me, content) {
+        bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &r, 1);
+        if let Some(wall) = world.batter_wall(&here, content) {
+            log.push(tick, "notice", Some(&here), &[cid], format!("{} drives a {} against {}: the {} comes down a level, and the ram splits.", me.name, content.item_name(&r), world.place_name(&here), wall));
+        }
     }
     if atk > def {
         let carry = 8 * raiders.len() as u32 + my_minions.len() as u32 * 6;
@@ -5057,7 +5069,10 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if let Some((_, atk, def, _, _)) = raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| raid_winnable(*a, *d) && world.tick >= steal_again(content, c)) {
         // Mordekai raided Ashford seven times at ~25 against ~210 and died of it
         // (w1, tick 3308): the odds and the wound must be on the option.
-        let over = ladder(c, content).into_iter().chain(firepot(c, content)).map(|l| format!(" (your {} takes you past their walls and is used up)", content.item_name(&l))).collect::<String>();
+        let mut over = ladder(c, content).into_iter().chain(firepot(c, content)).map(|l| format!(" (your {} takes you past their walls and is used up)", content.item_name(&l))).collect::<String>();
+        if let Some(r) = ram(c, content).filter(|_| world.strongest_wall(&c.place, content).is_some()) {
+            over += &format!(" (your {} batters their strongest wall a level down, win or lose, and splits)", content.item_name(&r));
+        }
         out.push(Choice {
             label: format!("raid this settlement's stockpile with your people here: your side {atk} vs their defense {def}{over}, each +1-20; higher wins 8 goods and a twentieth of their treasury a raider, lower costs each raider 15 health; then no theft for a while"),
             template: json!({"verb":"raid","want":{}}),

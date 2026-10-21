@@ -53,6 +53,10 @@ pub struct ItemDef {
     /// not three times. The raid uses one up.
     #[serde(default)]
     pub scales: bool,
+    /// Carried into a raid, it batters the strongest wall a level down before the
+    /// dice (a level-1 wall falls), win or lose. The raid uses one up.
+    #[serde(default)]
+    pub rams: bool,
     /// Hurled over the walls in a raid, it sets the gate burning: they count
     /// one time fewer (with a ladder, not at all). The raid uses one up.
     #[serde(default)]
@@ -787,6 +791,8 @@ impl Content {
         } else if i.spoils > 0.0 && i.hunger == 0 && i.thirst == 0 {
             // Weevils in milled flour: Edda sat on 4962 of it in w1, session 140.
             format!(" (goes bad, {:.0}% a day)", i.spoils * 100.0)
+        } else if i.rams {
+            " (a raid with it batters their strongest wall a level down first, win or lose; a level-1 wall falls; used up)".into()
         } else if i.scales {
             " (a raid with it counts the walls once, not x3)".into()
         } else if i.picks > 0 {

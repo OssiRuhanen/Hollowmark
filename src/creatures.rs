@@ -301,15 +301,8 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
     // A giant batters the strongest wall down a level first; a level-1 wall falls.
     let mut battered = Vec::new();
     for _ in pack.iter().filter(|x| content.wild[&x.kind].breaches) {
-        let p = world.places.get_mut(place).unwrap();
-        let wall = |b: &Building| content.buildings.get(&b.kind).map_or(0, |d| d.defense) * b.level as i32;
-        let Some(i) = (0..p.buildings.len()).filter(|i| wall(&p.buildings[*i]) > 0).max_by_key(|i| wall(&p.buildings[*i])) else { break };
-        battered.push(content.buildings[&p.buildings[i].kind].name.clone());
-        if p.buildings[i].level > 1 {
-            p.buildings[i].level -= 1;
-        } else {
-            p.buildings.remove(i);
-        }
+        let Some(name) = world.batter_wall(place, content) else { break };
+        battered.push(name);
     }
     let mut battered = if battered.is_empty() { String::new() } else { format!("They batter the {} down a level. ", battered.join(" and the ")) };
     // A wyrm takes a quarter of the store worth most, or of the fattest purse there if that is worth more,
