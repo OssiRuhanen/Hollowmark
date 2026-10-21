@@ -345,5 +345,7 @@
   "tilt_wagon": {"carry": 400, "name": "linen-tilted wagon", "kind": "tool", "value": 110, "work": 3.0, "skills": ["farming", "foraging", "woodcutting", "mining", "fishing", "building"], "wear": 0.01},
   "coach": {"carry": 150, "name": "painted coach", "kind": "tool", "value": 200, "work": 3.0, "skills": ["travel"], "wear": 0.01},
   "money_belt": {"name": "money belt", "kind": "material", "value": 12, "belt": 60, "wear": 0.3},
-  "smugglers_girdle": {"name": "smuggler's girdle", "kind": "material", "value": 40, "belt": 250, "wear": 0.1}
+  "smugglers_girdle": {"name": "smuggler's girdle", "kind": "material", "value": 40, "belt": 250, "wear": 0.1},
+  "pigeon": {"name": "messenger pigeon", "kind": "material", "value": 6, "sends": true},
+  "carrion_crow": {"name": "bound carrion crow", "kind": "material", "value": 8, "sends": true}
 }

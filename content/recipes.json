@@ -355,5 +355,7 @@
   "tilt_wagon": {"inputs": {"cart": 1, "linen": 6, "hoops": 4, "plank": 2}, "outputs": {"tilt_wagon": 1}, "hours": 4, "skill": "carpentry", "station": "cart_shed", "min_skill": 20},
   "sew_money_belt": {"inputs": {"leather": 1, "needles": 1, "linen": 1}, "outputs": {"money_belt": 1}, "hours": 2, "skill": "leatherwork", "min_skill": 5},
   "quilt_smugglers_girdle": {"inputs": {"leather": 3, "needles": 2, "glue": 1, "beeswax": 1}, "outputs": {"smugglers_girdle": 1}, "hours": 4, "skill": "leatherwork", "station": "tannery", "min_skill": 20},
-  "build_coach": {"inputs": {"wheel": 4, "plank": 8, "saddle": 1, "leather": 4, "dye": 2}, "outputs": {"coach": 1}, "hours": 8, "skill": "carpentry","station": "cart_shed", "min_skill": 30}
+  "build_coach": {"inputs": {"wheel": 4, "plank": 8, "saddle": 1, "leather": 4, "dye": 2}, "outputs": {"coach": 1}, "hours": 8, "skill": "carpentry","station": "cart_shed", "min_skill": 30},
+  "rear_pigeons": {"inputs": {"wheat": 6, "water": 2}, "outputs": {"pigeon": 3}, "hours": 2, "skill": "husbandry", "station": "farm"},
+  "bind_carrion_crow": {"inputs": {"bones": 3, "candle": 1}, "outputs": {"carrion_crow": 2}, "hours": 2, "skill": "necromancy", "min_skill": 5}
 }

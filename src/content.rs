@@ -146,6 +146,9 @@ pub struct ItemDef {
     /// Carried, the food in one's pack rots at a quarter the rate; each day it does, one is spent.
     #[serde(default)]
     pub keeps: bool,
+    /// Carried, it flies a message to anyone living in the valley, wherever they are (send verb); one is spent.
+    #[serde(default)]
+    pub sends: bool,
     /// Gear that counts only while one of these is carried too (arrows need a bow).
     #[serde(default)]
     pub with: Vec<String>,
