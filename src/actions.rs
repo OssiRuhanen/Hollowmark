@@ -2975,6 +2975,12 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
     if ids.is_empty() && !kind.is_empty() && !world.creatures.iter().any(|m| commands(world, &c, m) && m.kind == kind) {
         return Err(format!("you command no {kind}"));
     }
+    // A count is how many in all should have the order: Severine's "7 to hold Old Barrow", with 7
+    // there already, pulled the 7 off Ashford Fields, and she swapped the two holds 9 times (session 435).
+    let have = world.creatures.iter().filter(|m| commands(world, &c, m) && m.order == new && (kind.is_empty() || m.kind == kind)).count();
+    if count > 0 && have >= count as usize {
+        return Err(format!("{have} of your minions already {}, as many as you asked; the rest keep their orders", order_text(world, content, &new)));
+    }
     // Severine sent "3 to hold Old Barrow" five times with her one skeleton already there, the
     // other 13 being Mordekai's; the bare "already has that order" never said whose they were (session 207).
     if ids.is_empty() {
@@ -2995,7 +3001,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
         return Err(format!("every minion you command already has that order: {}{theirs}", order_text(world, content, &new)));
     }
     ids.sort();
-    let take = if count == 0 { ids.len() } else { count as usize };
+    let take = if count == 0 { ids.len() } else { count as usize - have };
     let chosen: Vec<u64> = ids.into_iter().take(take).map(|(_, id)| id).collect();
     // Severine sent nine skeletons (36) at the Crossroads and all fell in one hour (lab).
     if let Order::Raid { place } = &new {
@@ -5433,7 +5439,7 @@ fn command_choices(world: &World, content: &Content, c: &Character, out: &mut Ve
             // Mordekai re-sent standing orders "so as not to waste the hour" (10-15 failures a session).
             label: format!("command your faction's minions (now: {}; they keep an order until you change it, so never repeat one): order gather (place+item{wits}), guard (home, or a place outside any settlement: they hold it and fall on enemies who come), raid (place = enemy home), idle, or dismiss (send them away for good; no more keep)", now.join("; ")),
             template: json!({"verb":"command","order":"","place":"","item":"","count":0}),
-            args: if world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| &m.kind).collect::<BTreeSet<_>>().len() > 1 { "order, place, item, count (0 = all), kind (which of them; empty = any)" } else { "order, place, item, count (0 = all)" },
+            args: if world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| &m.kind).collect::<BTreeSet<_>>().len() > 1 { "order, place, item, count (how many in all should have this order; 0 = all), kind (which of them; empty = any)" } else { "order, place, item, count (how many in all should have this order; 0 = all)" },
         });
     }
 }
@@ -5800,6 +5806,23 @@ mod tests {
         w.creatures.push(Creature { owner: Some("mordekai".into()), ..Creature::new(id, "skeleton", Some("vel"), "necropolis") });
         let e = command(&mut w, &c, "edda", "guard".into(), "barrow".into(), String::new(), 3, String::new(), &mut log).unwrap_err();
         assert!(e.contains("1 answer to Lord Mordekai Vel [mordekai]"), "{e}");
+    }
+
+    // Bug: a count was how many more, so Severine's "7 to hold Old Barrow" with 7 there pulled the
+    // other 7 off their hold, and she swapped the two holds 9 times (session 435).
+    #[test]
+    fn an_order_count_is_how_many_in_all() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("edda").unwrap().faction = "vel".into();
+        for hold in [true, true, false, false] {
+            let id = w.new_id();
+            let order = if hold { Order::Hold { place: "barrow".into() } } else { Order::Guard };
+            w.creatures.push(Creature { order, owner: Some("edda".into()), ..Creature::new(id, "skeleton", Some("vel"), "barrow") });
+        }
+        assert!(command(&mut w, &c, "edda", "guard".into(), "barrow".into(), String::new(), 2, String::new(), &mut log).is_err());
+        command(&mut w, &c, "edda", "guard".into(), "barrow".into(), String::new(), 3, String::new(), &mut log).unwrap();
+        assert_eq!(w.creatures.iter().filter(|m| m.order == Order::Guard).count(), 1);
     }
 
     // Rule: a rite of dread makes one's minions here stronger for a while, and a curse
