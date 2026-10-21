@@ -264,6 +264,7 @@
   "pour_rubble_core": {"inputs": {"bones": 10, "quicklime": 2, "water": 2}, "outputs": {"rubble_core": 1}, "hours": 3, "skill": "building", "min_skill": 25},
   "carve_effigy": {"inputs": {"ashlar": 3, "grave_gold": 2, "dye": 1}, "outputs": {"effigy": 1}, "hours": 6, "skill": "building", "min_skill": 30},
   "carve_gargoyle": {"inputs": {"ashlar": 2, "lime_mortar": 1, "dye": 1}, "outputs": {"gargoyle": 1}, "hours": 5, "skill": "building", "min_skill": 35},
+  "grind_pepper_dust": {"inputs": {"herbs": 2, "charcoal": 1}, "outputs": {"pepper_dust": 3}, "hours": 1, "skill": "herbalism", "min_skill": 5},
   "brew_feverfew": {"inputs": {"herbs": 3, "honey": 1, "water": 1}, "outputs": {"feverfew": 2}, "hours": 2, "skill": "herbalism", "station": "infirmary", "min_skill": 15},
   "steep_nightshade": {"inputs": {"berries": 3, "mirewort": 2, "spirit": 1}, "outputs": {"nightshade": 2}, "hours": 2, "skill": "herbalism", "min_skill": 20},
   "sew_physic_satchel": {"inputs": {"leather": 2, "linen": 2, "needles": 2, "herbs": 2}, "outputs": {"physic_satchel": 1}, "hours": 3, "skill": "herbalism", "min_skill": 25},
