@@ -1834,9 +1834,15 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             hand_over(world, content, cid, &to, &items, log)?;
             start(world, cid, action, "giving".into(), 1, why, Bag::new());
         }
-        Action::Offer { to, give, want, pay_later_hours } => {
+        Action::Offer { to, mut give, want, pay_later_hours } => {
             // 448 pleas (an empty give) in sessions 338-348 won 6 gifts: Petra, with 776 coins, begged
             // Edda for flour, Hester for plank and Tobias for 4 coins. Point at what can work instead.
+            // Still 15 in session 405, Tilda with 1022 coins asking for one waybread: a plea for goods
+            // from a full purse offers their worth in coins.
+            let worth: u32 = want.iter().map(|(k, n)| n * content.items.get(k).map_or(0, |d| d.value.max(1))).sum();
+            if give.is_empty() && !want.contains_key(COINS) && bag_parse_check(content, &want).is_ok() && (1..=c.coins).contains(&worth) {
+                give.insert(COINS.into(), worth);
+            }
             if give.is_empty() {
                 return Err(format!("a bare plea is almost always turned down (6 of 448 were taken); offer coins (you have {}) or goods for it, buy it at a stall, order it, or ask in talk, where a gift can change hands; to hand over what you carry, give it", c.coins));
             }
@@ -6296,11 +6302,19 @@ mod tests {
         let brann = w.characters.get_mut("brann").unwrap();
         (brann.place, brann.activity, brann.asleep) = (place, None, false);
         brann.inventory.insert("flour".into(), 3);
-        w.characters.get_mut("edda").unwrap().activity = None;
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.activity, edda.coins) = (None, 0);
         let plea = Action::Offer { to: "brann".into(), give: Bag::from([("coins".into(), 0)]), want: Bag::from([("flour".into(), 1)]), pay_later_hours: 0 };
         let plea = normalize(&w, &c, plea);
         assert!(begin(&mut w, &c, "edda", plea, "", &mut log).unwrap_err().contains("plea"));
         assert!(w.offers.is_empty());
+        // Rule: a plea for goods from a full purse offers their worth in coins (Tilda, session 405).
+        w.characters.get_mut("edda").unwrap().coins = 50;
+        let plea = Action::Offer { to: "brann".into(), give: Bag::new(), want: Bag::from([("flour".into(), 1)]), pay_later_hours: 0 };
+        begin(&mut w, &c, "edda", plea, "", &mut log).unwrap();
+        assert_eq!(w.offers[0].give[COINS], c.items["flour"].value.max(1));
+        w.offers.clear();
+        w.characters.get_mut("edda").unwrap().activity = None;
         // Rule: one turned down asks the same person again only after REFUSED_HOURS (Hester, session 345).
         let tick = w.tick;
         w.characters.get_mut("edda").unwrap().mind.turned_down.insert("brann".into(), tick);
