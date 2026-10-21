@@ -889,7 +889,8 @@ impl World {
                     r.def.regen_per_day = d.regen_per_day;
                     r.def.hours_per_unit = d.hours_per_unit;
                     r.def.skill = d.skill;
-                    r.def.stock = r.def.stock.min(d.max);
+                    // Stock above max stays until gathered: an event's windfall is not cut back
+                    // to the cap on load (Grey Quarry's +300 stone shrank to 100, session 398).
                 }
             }
             // A resource the world file has since given a place appears there, and its

@@ -352,7 +352,7 @@ impl<'a> Sim<'a> {
             }
             for r in &mut p.resources {
                 let worn = r.building.is_some_and(|id| p.buildings.iter().any(|b| b.id == id && b.worn()));
-                r.def.stock = (r.def.stock + r.def.regen_per_day * if worn { 0.5 } else { 1.0 }).min(r.def.max);
+                r.def.stock = r.def.stock.max((r.def.stock + r.def.regen_per_day * if worn { 0.5 } else { 1.0 }).min(r.def.max));
             }
             p.resources.retain(|r| !r.found || r.def.stock >= 1.0);
         }
@@ -1331,5 +1331,22 @@ mod tests {
         (c.thirst, c.fed, c.inventory) = (60.0, 0, Bag::from([("water".into(), 2), ("stout".into(), 1)]));
         auto_consume(c, &content);
         assert_eq!((c.inventory.get("stout"), c.fed), (None, content.items["stout"].hearty));
+    }
+
+    // Bug: an event's windfall above a resource's max was cut back to the cap on load and at
+    // dawn: Grey Quarry's +300 stone became 100 (session 398).
+    #[test]
+    fn a_windfall_above_max_outlasts_load_and_dawn() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let def = crate::content::load_world_def(&dir, &content).unwrap();
+        let mut w = World::from_def(&def, &content);
+        let r = w.places.values_mut().flat_map(|p| p.resources.iter_mut()).find(|r| r.def.item == "stone").unwrap();
+        let big = r.def.max + 300.0;
+        r.def.stock = big;
+        w.sync_rules(&def, &content);
+        let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &Haggler, 1);
+        sim.daily();
+        assert!(sim.world.places.values().flat_map(|p| &p.resources).any(|r| r.def.stock == big));
     }
 }
