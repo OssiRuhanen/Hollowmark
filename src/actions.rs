@@ -607,13 +607,17 @@ fn missing_text(world: &World, content: &Content, c: &Character, missing: &Bag) 
         s += &format!(" even counting {} here", stockpile_of(&f.name));
     }
     for item in missing.keys().filter(|k| *k != COINS) {
-        let mut src = crate::view::missing_sources(world, content, c, item);
-        src.sort_by_key(|x| ["your order", "stockpile", "buy", "trade", "craft"].iter().position(|w| x.contains(w)).unwrap_or(4));
-        if !src.is_empty() {
-            s += &format!("; {}: {}",content.item_name(item), src.iter().take(3).cloned().collect::<Vec<_>>().join(", "));
-        }
+        s += &where_to_get(world, content, c, item);
     }
     s
+}
+
+/// "; plank: buy at ..., craft ...": the three nearest ways to come by `item`, or nothing.
+fn where_to_get(world: &World, content: &Content, c: &Character, item: &str) -> String {
+    let mut src = crate::view::missing_sources(world, content, c, item);
+    src.sort_by_key(|x| ["your order", "stockpile", "buy", "trade", "craft"].iter().position(|w| x.contains(w)).unwrap_or(4));
+    if src.is_empty() { return String::new() }
+    format!("; {}: {}", content.item_name(item), src.iter().take(3).cloned().collect::<Vec<_>>().join(", "))
 }
 
 /// A foundation costs nothing to lay: the builder puts in what they have of its cost and the
@@ -1869,6 +1873,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 let me = &world.characters[cid];
                 for h in short.keys().filter(|k| *k != COINS).filter_map(|k| home_holds(world, content, me, k)) {
                     e += &format!("; {h}");
+                }
+                // Session 384: Old Hesk asked Petra (4 times), Lyra and Tobias for a ledger board none
+                // of them had, while the Ashford and Vel stockpiles held 36: say where it is to be had.
+                for k in short.keys().filter(|k| *k != COINS && held(k) == 0 && home_holds(world, content, me, k).is_none()) {
+                    e += &where_to_get(world, content, me, k);
                 }
                 return Err(e);
             }
