@@ -225,9 +225,14 @@ fn stock_room(world: &World, content: &Content, cid: &str, fid: &str, items: &Ba
     }
     let adding: u32 = items.iter().filter(|(k, _)| *k != COINS).map(|(_, v)| v).sum();
     let held = world.stock_held(fid, content);
-    let room = world.stock_capacity(fid, content).saturating_sub(held);
+    let cap = world.stock_capacity(fid, content);
+    let room = cap.saturating_sub(held);
+    // Brother Malachias was told "full (18 items, room for 42 more)" of 47; Rufus
+    // and Velora pushed 50 plank for a storehouse into a full store eight times
+    // and never laid its free foundations (session 432).
     if adding > room {
-        return Err(format!("the stockpile is full ({held} items, room for {room} more); build a storehouse or use what is stored"));
+        let full = if room == 0 { format!("the stockpile is full ({held} of {cap} items)") } else { format!("the stockpile has room for only {room} more items ({held} of {cap}), not {adding}: store {room} or fewer") };
+        return Err(format!("{full}; use what is stored, or lay a storehouse's foundations here (free: build) and carry its materials straight into the work"));
     }
     Ok(())
 }

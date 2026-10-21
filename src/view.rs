@@ -398,7 +398,10 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         }
     } else {
         let at = if c.place == home { String::new() } else { format!(" at {} ({h}h away)", world.place_name(&home)) };
-        let _ = writeln!(out, "  - build a {}{at} (costs {}{not_here}):", def.name, content.bag_text(&cost));
+        // Rufus planned the Stair storehouse two nights, gathering for it, and never
+        // laid the foundations that cost nothing (session 432).
+        let lay = if c.place == home && !world.places[&home].sites.iter().any(|s| &s.kind == b) { "; lay its foundations here now, free, and work the materials in as they come" } else { "" };
+        let _ = writeln!(out, "  - build a {}{at} (costs {}{not_here}{lay}):", def.name, content.bag_text(&cost));
         missing_lines(world, content, c, &missing, true, out);
     }
     false
