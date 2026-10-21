@@ -555,11 +555,12 @@ pub fn fall_ill(world: &mut World, content: &Content, id: &str, log: &mut Log) -
 /// Levels one person can hold in all: seven skills at 100.
 pub const SKILL_CAP: u32 = 700;
 
-/// Practice teaches less the more one knows: a third as much at level 50.
+/// Practice teaches the same up to level 80, then steeply less: a third as much at 88, a sixth at 100.
+/// It once slowed from the first level (a third as much at 50): masters rose a level a month.
 /// Past the cap, the skill longest unused fades a level at a time.
 pub fn practice(tick: u64, c: &mut Character, skill: &str, hours: f32) {
     c.skill_used.insert(skill.to_string(), tick);
-    let slow = 1.0 + skill_level(c, skill) as f32 / 25.0;
+    let slow = 1.0 + skill_level(c, skill).saturating_sub(80) as f32 / 4.0;
     *c.skills.entry(skill.to_string()).or_insert(0.0) += hours / slow;
     while skill_total(c) > SKILL_CAP {
         let Some(old) = fading_skill(c).filter(|k| k != skill) else { break };
