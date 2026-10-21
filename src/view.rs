@@ -901,10 +901,15 @@ fn gone_line(world: &World, c: &Character) -> String {
     let m = &c.mind;
     let texts = m.goals.iter().map(|g| &g.text).chain(m.memories.iter().map(|x| &x.text)).chain(&m.lessons).chain(&m.knowledge).chain([&m.plan]);
     let words: BTreeSet<&str> = texts.flat_map(|t| t.split(|ch: char| !ch.is_alphanumeric())).collect();
+    // A name a living person bears is theirs: Merrin Kestrel and Rufus Slyshread were
+    // told to Cerys and others as gone for good, after an older Merrin left and another Rufus died (w1, session 407).
+    let living: BTreeSet<&str> = world.characters.values().filter(|o| o.alive).filter_map(|o| o.name.split(' ').next()).collect();
+    let words: BTreeSet<&str> = words.difference(&living).copied().collect();
     // A departed person is gone from the state; their id is their first name.
     let left = world.departed.iter().map(|id| id[..1].to_uppercase() + &id[1..]).filter(|n| words.contains(n.as_str())).map(|n| format!("{n} has left the valley for good"));
     let dead = world.characters.values().filter(|o| !o.alive && o.name.split(' ').next().is_some_and(|n| words.contains(n))).map(|o| format!("{} is dead", o.name));
-    let gone: Vec<String> = left.chain(dead).collect();
+    let mut gone: Vec<String> = left.chain(dead).collect();
+    gone.dedup();
     if gone.is_empty() { String::new() } else { format!("Gone, whatever you remember: {}. Nobody can answer, pay or meet for them.\n", gone.join("; ")) }
 }
 
