@@ -3943,6 +3943,15 @@ fn alarm(bag: &Bag, content: &Content) -> Option<(String, f64)> {
     bag.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k).filter(|d| d.alarm > 0.0).map(|d| (k.clone(), d.alarm as f64))).max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
+/// Bells are sprung by every try; a watchdog only now and then falls to a thief
+/// (the Wardens' store was bled unseen every session, 422-427).
+fn spend_alarm(bag: &mut Bag, k: &str, content: &Content) {
+    let wear = content.items[k].wear;
+    if wear == 0.0 || rand::random::<f32>() < wear {
+        bag_take(bag, k, 1);
+    }
+}
+
 /// The best cloak carried, for stealth.
 fn cloak<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
     tool(c, content, "stealth")
@@ -4055,7 +4064,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     };
     let bells = alarm(bag, content);
     if let Some((k, _)) = &bells {
-        bag_take(bag, k, 1);
+        spend_alarm(bag, k, content);
     }
     let sprung = spring(bag, content, wary);
     let disarmed = match sprung {
@@ -4090,7 +4099,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         // Bells on a pack wake its owner; on a store with nobody near, the thief only flees.
         let woken = victim_awake || (bells.is_some() && victim_faction.is_none());
         if let (Some(fid), Some((k, _)), true) = (&victim_faction, &bells, watchers.is_empty() && !woken) {
-            log.push_data(tick, "theft", None, &[cid], format!("The {} on {victim_name} ring out; whoever reached in slips off empty-handed and unseen.", content.item_name(k)), json!({"news_for": fid}));
+            log.push_data(tick, "theft", None, &[cid], format!("The {} on {victim_name} gives the alarm; whoever reached in slips off empty-handed and unseen.", content.item_name(k)), json!({"news_for": fid}));
             return Ok(());
         }
         let catcher = if woken && (watchers.is_empty() || rng.gen_bool(0.5)) { from.to_string() } else { watchers[rng.gen_range(0..watchers.len())].clone() };
@@ -4155,7 +4164,12 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
                 }
                 None => String::new(),
             };
-            log.push_data(tick, "theft", None, &[], format!("{} has gone missing from {victim_name}{forced}{sign}.", bag_text_coins(content, items)), json!({"news_for": fid}));
+            // The robbed are told what would have kept watch, as a pack's owner is told of coffers.
+            let dog = match &bells {
+                None => content.items.values().filter(|d| d.alarm > 0.0 && d.wear > 0.0).min_by_key(|d| d.value).map_or(String::new(), |d| format!("; a {} chained at the store would have bayed", d.name)),
+                Some(_) => String::new(),
+            };
+            log.push_data(tick, "theft", None, &[], format!("{} has gone missing from {victim_name}{forced}{sign}{dog}.", bag_text_coins(content, items)), json!({"news_for": fid}));
         }
         None => {
             let v = world.characters.get_mut(from).unwrap();
@@ -4317,7 +4331,7 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     let b = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|b| b.id == home).unwrap();
     let bells = alarm(&b.stash, content);
     if let Some((k, _)) = &bells {
-        bag_take(&mut b.stash, k, 1);
+        spend_alarm(&mut b.stash, k, content);
     }
     let disarmed = match spring(&mut b.stash, content, spot_odds(&c)) {
         Some((k, None)) => {
@@ -4331,14 +4345,14 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
         None => String::new(),
     };
     let watchers: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && !sworn(content, &c, &o.faction)).map(|o| o.id.clone()).collect();
-    let ring = bells.map_or(0.0, |b| b.1);
+    let ring = bells.as_ref().map_or(0.0, |b| b.1);
     let risk = if watchers.is_empty() && ring == 0.0 { 0.0 } else { (0.1 + 0.15 * watchers.len() as f64 + if watchers.contains(&owner) { 0.35 } else { 0.0 } + ring).min(0.9) };
     let risk = risk / hood(world, content, cid, log) / (1 + shows(world, cid)) as f64;
     let mut rng = rand::thread_rng();
     if rng.gen_bool(risk) {
         // Bells with nobody near: the thief only flees.
         if watchers.is_empty() {
-            log.push(tick, "theft", None, &[&owner], format!("Bells ring out at {victim}; whoever reached in slips off empty-handed and unseen."));
+            log.push(tick, "theft", None, &[&owner], format!("The {} gives the alarm at {victim}; whoever reached in slips off empty-handed and unseen.", bells.as_ref().map_or(String::new(), |b| content.item_name(&b.0))));
             return Ok(());
         }
         let catcher = if watchers.contains(&owner) { owner.clone() } else { watchers[rng.gen_range(0..watchers.len())].clone() };

@@ -859,6 +859,8 @@ impl Content {
             " (deposit in your people's stockpile: only a thief with lockpicks can rob it, and each picking breaks one)".into()
         } else if i.stains {
             " (carried or in a stockpile, a thief who takes from it unseen is stained and known as a thief for a week, unless they spot it; one bursts each theft)".into()
+        } else if i.alarm > 0.0 && i.wear > 0.0 {
+            format!(" (kept in a stockpile, home or pack, it bays when a thief reaches in: +{:.0}% likelier caught, watched or not; it is not spent, but a thief may do for it, {:.0}% a try)", i.alarm * 100.0, i.wear * 100.0)
         } else if i.alarm > 0.0 {
             format!(" (carried or in a stockpile, a thief reaching in is +{:.0}% likelier caught, watched or not; each try springs one)", i.alarm * 100.0)
         } else if !i.stands_for.is_empty() {
