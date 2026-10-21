@@ -1833,6 +1833,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // What one carries of it is given: Liora offered twelve bread she did not have,
             // thirty failed gifts in three sessions (163-165).
             let items = carried_of(&c, items);
+            // Velora, at Smugglers' Stair with 9 wheat spirit, gave to "brotherhood" three times
+            // and was told to deposit there (session 420): a people's name in short is that people.
+            let to = match world.factions.keys().find(|k| !world.characters.contains_key(&to) && k.starts_with(to.as_str())) {
+                Some(k) if !to.is_empty() => k.clone(),
+                _ => to,
+            };
             // Giving to a settlement (any faction, at its home) fills its stockpile. In session 36
             // gifts to "grey_wardens" away from the Crossroads were told no such people lived.
             if let Some(f) = world.factions.get(&to).filter(|f| f.home != here) {
@@ -7226,6 +7232,16 @@ mod tests {
         w.characters.get_mut("edda").unwrap().inventory = Bag::from([("bread".to_string(), 1)]);
         begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("bread".to_string(), 1)]) }, "", &mut log).unwrap();
         assert!(w.characters["brann"].hunger < 100.0 && w.characters["brann"].inventory.is_empty());
+    }
+
+    // Bug (session 420): Velora gave to "brotherhood" at its own store three times and was told to deposit there.
+    #[test]
+    fn a_people_named_in_short_takes_the_gift() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("plank".to_string(), 2)]);
+        begin(&mut w, &c, "edda", Action::Give { to: "ash".into(), items: Bag::from([("plank".to_string(), 2)]) }, "", &mut log).unwrap();
+        assert_eq!(w.factions["ashford"].stockpile.get("plank"), Some(&2));
     }
 
     // Rule: a feast is served at once, filling the guests and winning their trust.
