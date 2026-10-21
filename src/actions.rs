@@ -625,14 +625,15 @@ fn missing_text(world: &World, content: &Content, c: &Character, missing: &Bag) 
         s += &format!(" even counting {} here", stockpile_of(&f.name));
     }
     for item in missing.keys().filter(|k| *k != COINS) {
-        s += &where_to_get(world, content, c, item);
+        s += &where_to_get(world, content, c, item, false);
     }
     s
 }
 
 /// "; plank: buy at ..., craft ...": the three nearest ways to come by `item`, or nothing.
-fn where_to_get(world: &World, content: &Content, c: &Character, item: &str) -> String {
-    let mut src = crate::view::missing_sources(world, content, c, item);
+/// `store`: name one's people's stockpile here too, when what failed did not draw on it.
+fn where_to_get(world: &World, content: &Content, c: &Character, item: &str, store: bool) -> String {
+    let mut src = if store { crate::view::sources(world, content, c, item) } else { crate::view::missing_sources(world, content, c, item) };
     src.sort_by_key(|x| ["your order", "stockpile", "buy", "trade", "craft"].iter().position(|w| x.contains(w)).unwrap_or(4));
     if src.is_empty() { return String::new() }
     format!("; {}: {}", content.item_name(item), src.iter().take(3).cloned().collect::<Vec<_>>().join(", "))
@@ -763,11 +764,17 @@ pub fn char_has(c: &Character, bag: &Bag) -> bool {
 /// Take a bag from someone who gives it away, or say what they do carry: Aldric
 /// deposited 102 wood that was already in eleven times (wild session 88).
 fn hand_out(world: &mut World, content: &Content, cid: &str, items: &Bag) -> Result<(), String> {
-    let c = world.characters.get_mut(cid).unwrap();
-    if char_take(c, items) {
+    if char_take(world.characters.get_mut(cid).unwrap(), items) {
         return Ok(());
     }
-    Err(lacking(content, c, items))
+    // Hester tried four times to hand Cerys six wheat she had put into the Ashford stockpile
+    // beside her, told only "you carry 0 wheat" (session 402): say where it lies.
+    let c = &world.characters[cid];
+    let mut e = lacking(content, c, items);
+    for k in items.keys().filter(|k| *k != COINS && c.inventory.get(*k).copied().unwrap_or(0) < items[*k]) {
+        e += &where_to_get(world, content, c, k, true);
+    }
+    Err(e)
 }
 
 fn lacking(content: &Content, c: &Character, items: &Bag) -> String {
@@ -1895,7 +1902,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 // Session 384: Old Hesk asked Petra (4 times), Lyra and Tobias for a ledger board none
                 // of them had, while the Ashford and Vel stockpiles held 36: say where it is to be had.
                 for k in short.keys().filter(|k| *k != COINS && held(k) == 0 && home_holds(world, content, me, k).is_none()) {
-                    e += &where_to_get(world, content, me, k);
+                    e += &where_to_get(world, content, me, k, false);
                 }
                 return Err(e);
             }
@@ -2700,7 +2707,13 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     let goods: Bag = items.iter().filter(|(k, _)| *k != COINS && held(k) > 0).map(|(k, v)| (k.clone(), (*v).min(held(k)))).collect();
     let none: Vec<String> = items.iter().filter(|(k, v)| *k != COINS && held(k) < **v).map(|(k, _)| content.item_name(k)).collect();
     if goods.is_empty() && coins == 0 {
-        return Err(format!("the stockpile holds no {}: it must be gathered, made or bought first", none.join(", no ")));
+        // Merrin asked an empty store for iron tools four times while Vel held 23 (session 402).
+        let c = &world.characters[cid];
+        let mut e = format!("the stockpile holds no {}: it must be gathered, made or bought first", none.join(", no "));
+        for k in items.keys().filter(|k| *k != COINS) {
+            e += &where_to_get(world, content, c, k, false);
+        }
+        return Err(e);
     }
     let goods = content.fit(&c.inventory, &goods)?;
     let mut items = goods.clone();
