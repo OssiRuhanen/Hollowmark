@@ -349,9 +349,22 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
             }
             if m.faction.is_none() {
                 world.creatures.retain(|x| x.id != mid);
-                let loot = crate::creatures::drops(content, &m);
+                let mut loot = crate::creatures::drops(content, &m);
                 match &taker {
-                    Some((t, _)) => actions::char_give(world.characters.get_mut(t).unwrap(), &loot),
+                    Some((t, _)) => {
+                        // A hunter dresses more of the kill, and the hunt teaches hunting: Merrin took
+                        // 1 meat from every hare, and no one's hunting passed 10 (session 385).
+                        let c = world.characters.get_mut(t).unwrap();
+                        let wild = &content.wild[&m.kind];
+                        if wild.game {
+                            let h = actions::skill_level(c, "hunting");
+                            for (k, v) in &wild.loot {
+                                bag_add(&mut loot, k, v * h / 10);
+                            }
+                            actions::practice(tick, c, "hunting", 2.0);
+                        }
+                        actions::char_give(c, &loot)
+                    }
                     None => {
                         for (k, v) in &loot {
                             bag_add(&mut world.places.get_mut(place).unwrap().ground, k, *v);

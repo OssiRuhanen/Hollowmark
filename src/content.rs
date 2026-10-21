@@ -585,6 +585,9 @@ pub struct WildDef {
     /// Attacks people nearby; otherwise shy game.
     #[serde(default)]
     pub aggressive: bool,
+    /// Game: whoever takes the kill dresses a tenth more of its loot per hunting level.
+    #[serde(default)]
+    pub game: bool,
     /// A raiding band: comes three together, roams anywhere and falls on
     /// settlements it reaches. Other creatures keep to their country.
     #[serde(default)]
