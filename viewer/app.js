@@ -375,7 +375,14 @@ function showPlace(pid) {
   const p = state.places[pid];
   const card = $("#place-card");
   const people = Object.values(state.characters).filter((c) => c.place === pid && c.alive);
-  const res = p.resources.map((r) => `${r.item} ${Math.floor(r.stock)}/${r.max}`).join(", ") || "none";
+  // Nine wells are one "water 360/360", not nine entries.
+  const sums = {};
+  for (const r of p.resources) {
+    const t = (sums[r.item] ||= { stock: 0, max: 0 });
+    t.stock += r.stock;
+    t.max += r.max;
+  }
+  const res = Object.entries(sums).map(([k, t]) => `${k.replace(/_/g, " ")} ${Math.floor(t.stock)}/${Math.round(t.max)}`).join(", ") || "none";
   const counts = {};
   for (const b of p.buildings) counts[b.kind] = (counts[b.kind] || 0) + 1;
   const blds = Object.entries(counts).map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(", ") || "none";
