@@ -226,6 +226,7 @@
   "horn_bow": {"arm": "archery", "ranged": true, "name": "horn bow", "kind": "weapon", "value": 32, "power": 6, "work": 2.8, "skills": ["hunting"], "wear": 0.03},
   "scrimshaw": {"name": "scrimshaw casket", "kind": "material", "value": 55},
   "jerky": {"name": "smoked jerky", "kind": "food", "hunger": 30, "value": 6, "spoils": 0.005},
+  "dripping": {"name": "pot of dripping", "kind": "food", "hunger": 30, "value": 5, "spoils": 0.005},
   "boar_spear": {"arm": "spears", "name": "boar spear", "kind": "weapon", "value": 14, "power": 5, "work": 2.0, "skills": ["hunting"], "wear": 0.05},
   "hide_mantle": {"name": "hide mantle", "kind": "armor", "value": 18, "power": 4, "wear": 0.04},
   "beast_lure": {"name": "beast lure", "kind": "tool", "value": 10, "work": 3.5, "skills": ["hunting"], "wear": 0.3},

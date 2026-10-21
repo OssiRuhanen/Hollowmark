@@ -121,6 +121,7 @@
   "hire_sellsword":{"inputs": {"coins": 80, "bread": 2}, "outputs": {}, "creature": "sellsword", "hours": 1, "skill": "blades", "station": "inn"},
   "fatten_hog":    {"inputs": {"wheat": 16, "water": 6}, "outputs": {"raw_meat": 6, "hide": 1, "bones": 1}, "hours": 4, "skill": "husbandry", "station": "sty"},
   "smoke_ham":     {"inputs": {"raw_meat": 3, "wood": 1}, "outputs": {"ham": 2}, "hours": 2, "skill": "cooking", "station": "hearth"},
+  "render_carcass": {"inputs": {"raw_meat": 3, "water": 1}, "outputs": {"dripping": 2, "bones": 2}, "hours": 2, "skill": "cooking", "station": "hearth"},
   "forge_fine_tools": {"inputs": {"iron_ingot": 3, "leather": 1}, "outputs": {"fine_tools": 1}, "hours": 4, "skill": "smithing", "station": "forge", "min_skill": 30},
   "forge_fine_mail": {"inputs": {"iron_ingot": 6, "leather": 2}, "outputs": {"fine_mail": 1}, "hours": 6, "skill": "smithing", "station": "forge", "min_skill": 35},
   "carve_longbow": {"inputs": {"plank": 3, "rope": 1, "glue": 1}, "outputs": {"longbow": 1}, "hours": 3, "skill": "carpentry", "min_skill": 30},
