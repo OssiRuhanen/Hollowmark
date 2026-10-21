@@ -1,13 +1,16 @@
 //! Controllers: whoever decides for a character. The engine gives a view and
 //! a list of choices and gets back a choice. Real play calls models (Luna by
-//! day, Sol by night) directly on the Codex API or through Hermes; a scripted
-//! brain makes fast offline runs.
+//! day on the Codex API or through Hermes; by night Sol, or a Claude model
+//! through the Claude CLI); a scripted brain makes fast offline runs.
 
 use crate::actions::Choice;
 use crate::state::{Character, World};
 use rand::Rng;
 use serde_json::{Value, json};
-use std::process::Command;
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
 
 #[derive(Debug, Clone)]
 pub struct Decision {
@@ -91,29 +94,80 @@ pub trait Call: Sync {
 }
 
 /// A model-backed brain: a day model for decisions and talk, a night model
-/// for reflection, over any transport.
-pub struct Llm<C: Call> {
-    pub transport: C,
+/// for reflection, each over its own transport.
+pub struct Llm {
+    pub transport: Box<dyn Call>,
+    pub night: Box<dyn Call>,
     pub day_model: String,
     pub night_model: String,
     pub reasoning_day: String,
     pub reasoning_night: String,
 }
 
-impl<C: Call> Brain for Llm<C> {
+impl Brain for Llm {
     fn decide(&self, _w: &World, c: &Character, choices: &[Choice], system: &str, prompt: &str) -> anyhow::Result<(Decision, String)> {
         let raw = self.transport.call(&self.day_model, &self.reasoning_day, &c.id, system, prompt)?;
         let d = parse_decision(&raw, choices.len()).map_err(|e| anyhow::anyhow!("{e}; reply was ({} chars): {}", raw.chars().count(), raw.chars().take(2000).collect::<String>()))?;
         Ok((d, raw))
     }
     fn reflect(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
-        extract_json(&self.transport.call(&self.night_model, &self.reasoning_night, &c.id, system, prompt)?)
+        extract_json(&self.night.call(&self.night_model, &self.reasoning_night, &c.id, system, prompt)?)
     }
     fn say(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
         extract_json(&self.transport.call(&self.day_model, &self.reasoning_day, &c.id, system, prompt)?)
     }
     fn usage(&self) -> Value {
-        self.transport.usage()
+        let mut u = self.transport.usage();
+        if let (Some(day), Value::Object(night)) = (u.as_object_mut(), self.night.usage()) {
+            day.extend(night);
+        }
+        u
+    }
+}
+
+/// The Claude CLI as a transport, on the user's Claude plan: no tools, no
+/// settings or project files, the engine's own system prompt (~3 s a call).
+#[derive(Default)]
+pub struct Claude {
+    usage: Mutex<BTreeMap<String, [u64; 4]>>,
+}
+
+impl Call for Claude {
+    fn call(&self, model: &str, reasoning: &str, _key: &str, system: &str, prompt: &str) -> anyhow::Result<String> {
+        let tmp = std::env::temp_dir().join(format!("hollowmark-{}-{}", std::process::id(), rand::thread_rng().r#gen::<u64>()));
+        std::fs::create_dir_all(&tmp)?;
+        let child = Command::new("timeout")
+            .args(["300", "claude", "-p", "--model", model, "--effort", reasoning, "--system-prompt", system])
+            .args(["--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--output-format", "json"])
+            .current_dir(&tmp)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn();
+        let out = child.and_then(|mut ch| {
+            ch.stdin.take().unwrap().write_all(prompt.as_bytes())?;
+            ch.wait_with_output()
+        });
+        let _ = std::fs::remove_dir_all(&tmp);
+        let out = out?;
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
+        if !out.status.success() || v["is_error"].as_bool() != Some(false) {
+            let why = v["result"].as_str().map(str::to_string).unwrap_or_else(|| String::from_utf8_lossy(&out.stderr).into_owned());
+            return Err(ServiceDown(format!("claude failed ({}): {}", out.status, why.chars().take(300).collect::<String>())).into());
+        }
+        let u = &v["usage"];
+        let n = |k: &str| u[k].as_u64().unwrap_or(0);
+        let t = &mut *self.usage.lock().unwrap();
+        let t = t.entry(model.to_string()).or_default();
+        t[0] += n("input_tokens") + n("cache_read_input_tokens") + n("cache_creation_input_tokens");
+        t[1] += n("cache_read_input_tokens");
+        t[2] += n("output_tokens");
+        t[3] += u["output_tokens_details"]["thinking_tokens"].as_u64().unwrap_or(0);
+        Ok(v["result"].as_str().unwrap_or("").to_string())
+    }
+    fn usage(&self) -> Value {
+        let usage = self.usage.lock().unwrap();
+        usage.iter().map(|(m, t)| (m.clone(), json!({"input": t[0], "cached": t[1], "output": t[2], "reasoning": t[3]}))).collect()
     }
 }
 
@@ -143,17 +197,21 @@ impl Call for Hermes {
     }
 }
 
-/// Build the named brain: codex (direct API), hermes, or scripted.
+/// Build the named brain: codex (direct API), hermes, or scripted. A claude-*
+/// night model goes through the Claude CLI whatever carries the day.
 pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_night: &str, tier: Option<String>) -> anyhow::Result<Box<dyn Brain>> {
-    fn llm<C: Call + 'static>(transport: C, day: &str, night: &str, rn: &str) -> Box<dyn Brain> {
-        Box::new(Llm { transport, day_model: day.into(), night_model: night.into(), reasoning_day: "low".into(), reasoning_night: rn.into() })
+    let transport = |name: &str| -> anyhow::Result<Box<dyn Call>> {
+        Ok(match name {
+            "codex" => Box::new(crate::codex::Codex::new(tier.clone())),
+            "hermes" => Box::new(Hermes { timeout_secs: 180 }),
+            other => anyhow::bail!("unknown brain '{other}'"),
+        })
+    };
+    if name == "scripted" {
+        return Ok(Box::new(Scripted));
     }
-    Ok(match name {
-        "codex" => llm(crate::codex::Codex::new(tier), day_model, night_model, reasoning_night),
-        "hermes" => llm(Hermes { timeout_secs: 180 }, day_model, night_model, reasoning_night),
-        "scripted" => Box::new(Scripted),
-        other => anyhow::bail!("unknown brain '{other}'"),
-    })
+    let night: Box<dyn Call> = if night_model.starts_with("claude-") { Box::new(Claude::default()) } else { transport(name)? };
+    Ok(Box::new(Llm { transport: transport(name)?, night, day_model: day_model.into(), night_model: night_model.into(), reasoning_day: "low".into(), reasoning_night: reasoning_night.into() }))
 }
 
 /// Offline brain: prefers productive options, never calls a model.
