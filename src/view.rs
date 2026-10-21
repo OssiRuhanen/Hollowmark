@@ -247,9 +247,17 @@ pub fn missing_sources(world: &World, content: &Content, c: &Character, item: &s
     src
 }
 
-fn missing_lines(world: &World, content: &Content, c: &Character, missing: &Bag, out: &mut String) {
+fn missing_lines(world: &World, content: &Content, c: &Character, missing: &Bag, build: bool, out: &mut String) {
     for (item, n) in missing {
-        let src = missing_sources(world, content, c, item);
+        let mut src = missing_sources(world, content, c, item);
+        // Hester's tower wanted 954 stone and 355 plank, told of saw_planks and far quarries, never of
+        // the shingles, frames, ashlar or rubble cores a building takes in their stead (session 394).
+        for (rid, r) in content.recipes.iter().filter(|(_, r)| build && skill_level(c, &r.skill) >= r.min_skill) {
+            if let Some((o, m)) = r.outputs.iter().find_map(|(o, m)| Some((o, m * content.items.get(o)?.stands_for.get(item)?))) {
+                let at = src.iter().position(|s| s.starts_with("your enemy")).unwrap_or(src.len());
+                src.insert(at, format!("craft {rid} from {}: {} stands for {m} {}", content.bag_text(&r.inputs), content.item_name(o), content.item_name(item)));
+            }
+        }
         let src = if out.contains(&format!("more {}: ", content.item_name(item))) { "see above".to_string() }
             else if src.is_empty() { "no known source".to_string() } else { src.join("; ") };
         let _ = writeln!(out, "    - need {n} more {}: {src}", content.item_name(item));
@@ -298,7 +306,7 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         // ingot, 2539 stone", while Mirelake's clay and the warcamp's 90 bars lay untouched (s168).
         let need = world.places.values().flat_map(|p| &p.sites).find(|s| ours(s) && !s.needed.is_empty());
         if let Some(s) = need {
-            missing_lines(world, content, c, &bag_missing(usable, &s.needed), out);
+            missing_lines(world, content, c, &bag_missing(usable, &s.needed), true, out);
         }
         return true;
     }
@@ -322,7 +330,7 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         let missing = bag_missing(usable, &cost);
         let now = if missing.is_empty() { "; you have everything, UPGRADE IT NOW" } else { "" };
         let _ = writeln!(out, "  - {}: done, your people's #{} stands here; to strengthen it, upgrade it to level {} (costs {}){now}.", def.name, x.id, x.level + 1, content.bag_text(&cost));
-        missing_lines(world, content, c, &missing, out);
+        missing_lines(world, content, c, &missing, true, out);
         return true;
     }
     // Brann was told "your people have a stone wall at Hartsfell Downs; use it"
@@ -389,7 +397,7 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
     } else {
         let at = if c.place == home { String::new() } else { format!(" at {} ({h}h away)", world.place_name(&home)) };
         let _ = writeln!(out, "  - build a {}{at} (costs {}{not_here}):", def.name, content.bag_text(&cost));
-        missing_lines(world, content, c, &missing, out);
+        missing_lines(world, content, c, &missing, true, out);
     }
     false
 }
@@ -448,13 +456,13 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                     continue;
                 }
                 let _ = writeln!(out, "{line}");
-                missing_lines(world, content, c, &bag_missing(&usable, &r.inputs), &mut out);
+                missing_lines(world, content, c, &bag_missing(&usable, &r.inputs), false, &mut out);
             }
             if let Some(have) = &t.have {
                 let missing = bag_missing(&usable, have);
                 if !missing.is_empty() {
                     let _ = writeln!(out, "  - collect {}:", content.bag_text(have));
-                    missing_lines(world, content, c, &missing, &mut out);
+                    missing_lines(world, content, c, &missing, false, &mut out);
                 }
             }
         }
