@@ -4857,11 +4857,20 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     match home_of(world, content, cid) {
         Some((pid, h)) if pid == c.place => {
             let room = content.buildings[&h.kind].stash * h.level;
+            let held = if h.stash.is_empty() { "nothing".to_string() } else { format!("{} (weight {})", bag_text_coins(content, &h.stash), content.weight(&h.stash)) };
+            // A full home is offered for taking out: Tobias, Lyra and others put goods into a
+            // full one again and again (7 times in sessions 405-410).
+            let full = content.weight(&h.stash) >= room;
+            let (what, args) = if full {
+                (format!("take goods or coins out of your home #{} (it is full, weight {} of {room}: no more goods fit, only coins)", h.id, content.weight(&h.stash)), "take {\"<item>\": n, \"coins\": n}, put {\"coins\": n}")
+            } else {
+                (format!("put goods or coins away in your home #{}, or take them out", h.id), "put {\"<item>\": n, \"coins\": n}, take {\"<item>\": n, \"coins\": n}")
+            };
             out.push(Choice {
                 // Jaquki, purse empty, tried to put away coins already home 8 times in session 357: say what one carries.
-                label: format!("put goods or coins away in your home #{}, or take them out (only you open it, but a thief with lockpicks may break in: a padlock, bells or a spring trap kept in it guard it; crafting and building here draw on it, so leave materials in; you carry {}; {} coins; it holds {} of weight {room})", h.id, goods_text(content, c), c.coins, if h.stash.is_empty() { "nothing".to_string() } else { format!("{} (weight {})", bag_text_coins(content, &h.stash), content.weight(&h.stash)) }),
+                label: format!("{what} (only you open it, but a thief with lockpicks may break in: a padlock, bells or a spring trap kept in it guard it; crafting and building here draw on it, so leave materials in; you carry {}; {} coins; it holds {held}{})", goods_text(content, c), c.coins, if full { String::new() } else { format!(" of weight {room}") }),
                 template: json!({"verb":"stash","put":{},"take":{}}),
-                args: "put {\"<item>\": n, \"coins\": n}, take {\"<item>\": n, \"coins\": n}",
+                args,
             });
         }
         Some(_) => {}
