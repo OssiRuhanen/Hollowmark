@@ -1373,7 +1373,13 @@ pub fn find_item(content: &Content, s: &str) -> String {
         n.retain(|ch| ch.is_alphanumeric() || ch == '_');
         n
     };
+    // A count copied into the name is not part of it: {"1 sneering gargoyle": 1} and
+    // {"3_matched_weights": 3} failed 157 times by session 375; the amount given counts.
     let n = clean(s);
+    let n = match n.trim_start_matches(|ch: char| ch.is_ascii_digit()).strip_prefix('_') {
+        Some(rest) if !rest.is_empty() && n.as_bytes()[0].is_ascii_digit() => rest.to_string(),
+        _ => n,
+    };
     if n == "coin" || n == "coins" || n == "gold" {
         return COINS.into();
     }
@@ -6154,6 +6160,14 @@ mod tests {
         let b = norm_bag(&c, &Bag::from([("coins".into(), 0), ("wood".into(), 2)]));
         assert_eq!(b, Bag::from([("wood".into(), 2)]));
         assert_eq!(norm_bag(&c, &Bag::from([("coins".into(), 0)])).len(), 1);
+    }
+
+    // Bug: a count copied into the name, {"2 wood": 2}, was "not a known item" (session 375).
+    #[test]
+    fn a_count_in_the_item_name_is_dropped() {
+        let (_, c) = world();
+        assert_eq!(find_item(&c, "2 wood"), "wood");
+        assert_eq!(find_item(&c, "12_coins"), COINS);
     }
 
     // Rule: a foundation costs nothing, working puts in what the worker carries, and the work
