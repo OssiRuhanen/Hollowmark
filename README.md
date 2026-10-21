@@ -29,6 +29,11 @@ Other commands:
 | `branch <world> <copy>` | Copy a world to experiment without touching the original |
 | `health <world> [--session N]` | Session report (also written to `<world>/reports/`) |
 
+Health's JSON field `productive` counts successful decisions other than move,
+rest or unknown actions; it does not measure completed goals. `world_changing`
+counts successful decisions for physical actions, including work still in progress.
+The report's `Finished` counts come from completed events.
+
 ## How it works
 
 - **One tick is one hour.** Actions take time (travel, gathering, crafting,
