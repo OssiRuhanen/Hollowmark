@@ -107,6 +107,9 @@ pub struct ItemDef {
     /// Carried, it turns one dose slipped into one's food (poison, draught or fever) and is used up.
     #[serde(default)]
     pub wards_poison: bool,
+    /// Carried, it reads the dregs an unseen poisoning leaves, so investigating can name the poisoner.
+    #[serde(default)]
+    pub assays: bool,
     /// Carried, minions holding a place who would fall on one let one pass instead, once.
     #[serde(default)]
     pub passes_hold: bool,
@@ -776,6 +779,7 @@ impl Content {
             format!(" (+{} strength; carried, you and all who fight beside you hit the dead harder and are hit less, as if hallowed, spending nothing; a fight may wear it out)", i.power)
         } else if i.work > 0.0 {
             let carry = if i.carry > 0 { format!("; carried, your pack holds weight {} more", i.carry) } else { String::new() };
+            let carry = if i.assays { format!("{carry}; carried, investigating can name who slipped poison or a draught into someone's food unseen") } else { carry };
             format!(" ({} x{}{carry})", i.skills.join("/"), i.work)
         } else if i.power > 0 && !i.with.is_empty() {
             let with: Vec<String> = i.with.iter().map(|w| self.item_name(w)).collect();

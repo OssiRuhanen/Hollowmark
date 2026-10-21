@@ -2314,8 +2314,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "burning a building".into(), 4, why, Bag::new());
         }
         Action::Investigate => {
-            let Some(i) = world.clues.iter().rposition(|k| traceable(world, &c, k)) else {
-                return Err("no theft here this week is left for you to unravel (your own people's you know already)".into());
+            let Some(i) = world.clues.iter().rposition(|k| traceable(world, assays(&c, content), &c, k)) else {
+                return Err("no theft here this week is left for you to unravel (your own people's you know already; a poisoning's dregs want an assay case)".into());
             };
             let k = world.clues[i].clone();
             let thief = world.characters[&k.thief].clone();
@@ -2323,11 +2323,19 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let odds = ((0.35 + 0.06 * skill_level(&c, "investigation") as f64 - 0.04 * skill_level(&thief, "stealth") as f64) * tool_mult(&c, content, "investigation") as f64).clamp(0.1, 0.9);
             practice(tick, world.characters.get_mut(cid).unwrap(), "investigation", 2.0);
             wear(world, content, cid, Some("investigation"), log);
-            let what = format!("the {} taken from {} at {}", bag_text_coins(content, &k.items), k.victim, clock(k.tick));
+            let what = if k.poison {
+                format!("the dregs of {} in {}'s food at {}", bag_text_coins(content, &k.items), k.victim, clock(k.tick))
+            } else {
+                format!("the {} taken from {} at {}", bag_text_coins(content, &k.items), k.victim, clock(k.tick))
+            };
             let mut rng = rand::thread_rng();
             let text = if rng.gen_bool(odds) {
                 world.clues[i].solved_by.push(cid.to_string());
-                let found = format!("{} stole {what}", thief.name);
+                let found = if k.poison {
+                    format!("{} slipped {} into {}'s food at {}", thief.name, bag_text_coins(content, &k.items), k.victim, clock(k.tick))
+                } else {
+                    format!("{} stole {what}", thief.name)
+                };
                 world.characters.get_mut(cid).unwrap().mind.knowledge.push(format!("{found} (I worked it out)."));
                 format!("{me} works it out: {found}.")
             } else {
@@ -4044,7 +4052,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     }
     // Unseen is not untraceable: whoever investigates here within a week may work it out.
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
-    world.clues.push(Clue { tick, place: here, thief: cid.to_string(), victim: victim_name, items: items.clone(), solved_by: vec![] });
+    world.clues.push(Clue { tick, place: here, thief: cid.to_string(), victim: victim_name, items: items.clone(), poison: false, solved_by: vec![] });
     Ok(())
 }
 
@@ -4200,7 +4208,7 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     log.push(tick, "theft", None, &[&owner], format!("{} finds {} missing from their home, its lock picked.", world.char_name(&owner), bag_text_coins(content, &items)));
     log.push(tick, "steal", None, &[cid], format!("{} quietly takes {} from {victim}{disarmed}, unseen.", c.name, bag_text_coins(content, &items)));
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
-    world.clues.push(Clue { tick, place: here, thief: cid.to_string(), victim, items, solved_by: vec![] });
+    world.clues.push(Clue { tick, place: here, thief: cid.to_string(), victim, items, poison: false, solved_by: vec![] });
     Ok(())
 }
 
@@ -4330,6 +4338,9 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
         }
         return Ok(());
     }
+    // Unseen, it leaves dregs in the food that an assay case can read within a week.
+    world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
+    world.clues.push(Clue { tick, place: here.clone(), thief: cid.to_string(), victim: victim.clone(), items: Bag::from([(dose.clone(), 1)]), poison: true, solved_by: vec![] });
     // The victim tastes it and knows someone tried; the poisoner learns the dose was wasted.
     if let Some(w) = world.characters[target].inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.wards_poison)).cloned() {
         bag_take(&mut world.characters.get_mut(target).unwrap().inventory, &w, 1);
@@ -5272,10 +5283,14 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         });
     }
     // A theft nobody saw left nothing to find: an investigator works out who did it.
-    let open = world.clues.iter().filter(|k| traceable(world, c, k)).count();
+    // Session 382: Gareth was drugged asleep four times and nobody could ever say by whom.
+    let case = assays(c, content);
+    let open = world.clues.iter().filter(|k| traceable(world, case, c, k)).count();
+    let dregs = if case { 0 } else { world.clues.iter().filter(|k| k.poison && traceable(world, true, c, k)).count() };
     if open > 0 {
+        let unread = if dregs > 0 { format!("; {dregs} poisoning{} here left dregs only a poisoner's assay case (fit_assay_case, investigation 30) reads", if dregs > 1 { "s" } else { "" }) } else { String::new() };
         out.push(Choice {
-            label: format!("investigate the {open} unseen theft{} done here this week (2h; your investigation {}{}; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep)", if open > 1 { "s" } else { "" }, skill_level(c, "investigation"),
+            label: format!("investigate the {open} unseen theft{} or poisoning{} done here this week (2h; your investigation {}{}; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep{unread})", if open != 1 { "s" } else { "" }, if open != 1 { "s" } else { "" }, skill_level(c, "investigation"),
                 tool(c, content, "investigation").map_or(", a smith's dark lantern would help".to_string(), |t| format!(", your {} x{}", content.item_name(t.0), t.1))),
             template: json!({"verb":"investigate"}),
             args: "",
@@ -5285,8 +5300,12 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
 
 /// A theft here this week that this person may still unravel: not their own people's (they know that work,
 /// and Rufus traced his brother Alban 13 times for nothing), nor one they have solved.
-fn traceable(world: &World, c: &Character, k: &Clue) -> bool {
-    k.place == c.place && world.characters.get(&k.thief).is_some_and(|t| t.faction != c.faction) && !k.solved_by.contains(&c.id) && world.tick < k.tick + CLUE_DAYS * 24
+fn assays(c: &Character, content: &Content) -> bool {
+    c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.assays))
+}
+
+fn traceable(world: &World, case: bool, c: &Character, k: &Clue) -> bool {
+    (case || !k.poison) && k.place == c.place && world.characters.get(&k.thief).is_some_and(|t| t.faction != c.faction) && !k.solved_by.contains(&c.id) && world.tick < k.tick + CLUE_DAYS * 24
 }
 
 /// What a person may do about orders: order goods, fill one they carry the goods for, call one off.
@@ -5902,6 +5921,23 @@ mod tests {
         assert_eq!(w.clues[0].solved_by, vec![sleuth.clone()]);
         assert!(w.characters[&sleuth].mind.knowledge.iter().any(|k| k.contains(&w.characters["edda"].name)));
         assert!(begin(&mut w, &c, &sleuth, Action::Investigate, "", &mut log).is_err());
+    }
+
+    // Rule: an unseen poisoning's dregs are read only by someone carrying an assay case (session 382).
+    #[test]
+    fn a_poisoning_is_traced_only_with_an_assay_case() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        let sleuth = w.characters.values().find(|o| o.faction != w.characters["edda"].faction).unwrap().id.clone();
+        w.clues.push(Clue { tick: w.tick, place: place.clone(), thief: "edda".into(), victim: "someone".into(), items: Bag::from([("draught".to_string(), 1)]), poison: true, solved_by: vec![] });
+        let s = w.characters.get_mut(&sleuth).unwrap();
+        s.place = place;
+        s.asleep = false;
+        s.skills.insert("investigation".into(), 10000.0);
+        assert!(begin(&mut w, &c, &sleuth, Action::Investigate, "", &mut log).is_err());
+        w.characters.get_mut(&sleuth).unwrap().inventory.insert("assay_case".into(), 1);
+        assert!(begin(&mut w, &c, &sleuth, Action::Investigate, "", &mut log).is_ok());
     }
 
     // Rule: an enemy building away from its people's home burns only while none of them or their guards stand by.

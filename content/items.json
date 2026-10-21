@@ -272,6 +272,7 @@
   "tell_bells": {"name": "string of tell-bells", "kind": "material", "value": 8, "alarm": 0.4},
   "dye_snare": {"name": "dye-snare", "kind": "material", "value": 10, "stains": true},
   "casebook": {"name": "thief-taker's casebook", "kind": "tool", "value": 45, "work": 2.4, "skills": ["investigation"], "wear": 0.04},
+  "assay_case": {"name": "poisoner's assay case", "kind": "tool", "value": 70, "work": 2.6, "skills": ["investigation"], "wear": 0.06, "assays": true},
   "alarm_chain": {"name": "rattle-chain", "kind": "material", "value": 30, "alarm": 0.8},
   "tabor": {"name": "tabor drum", "kind": "tool", "value": 8, "work": 1.5, "skills": ["performing"], "wear": 0.08},
   "harp": {"weight": 2, "name": "wire-strung harp", "kind": "tool", "value": 60, "work": 3.0, "skills": ["performing"], "wear": 0.02},
