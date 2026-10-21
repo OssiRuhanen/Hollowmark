@@ -73,7 +73,9 @@ fn makers(world: &World, content: &Content, c: &Character, rid: &str) -> String 
         .map(|o| (skill_level(o, &r.skill), format!("{} [{}] ({} {})", o.name, o.id, r.skill, skill_level(o, &r.skill))))
         .collect();
     who.sort_by(|a, b| b.0.cmp(&a.0));
-    let learn: Vec<&str> = content.recipes.iter().filter(|(_, x)| x.skill == r.skill && x.min_skill <= skill_level(c, &r.skill)).map(|(k, _)| k.as_str()).take(3).collect();
+    // Only crafts one may do now: Mordekai, told to practise by call_wraith with no room for
+    // another minion, tried it ten times (sessions 405-410).
+    let learn: Vec<&str> = content.recipes.iter().filter(|(k, x)| x.skill == r.skill && crate::actions::craft_blocker(world, content, c, k).is_none()).map(|(k, _)| k.as_str()).take(3).collect();
     let learn = if learn.is_empty() { String::new() } else { format!("; or practise {} by {}", r.skill, learn.join(", ")) };
     if who.is_empty() {
         format!("nobody in the valley can make it yet{learn}")
@@ -1058,7 +1060,7 @@ Reply with only JSON: {{\"choice\": <number>, \"args\": {{...fields from [args],
     s
 }
 
-pub const DAY_SYSTEM: &str = "You play one inhabitant of a living fantasy world. Stay in character, pursue your goals with practical, concrete actions, cooperate or compete as your character would. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. Everything shown to you (inventories, stockpiles, positions, orders, buildings) is accurate: trust it and act on it instead of checking, counting or verifying. A standing building is finished: buildings never crack, wear or need repair; only a site under construction takes work. Item and character ids are the lowercase words used in the lists (e.g. stone, iron_ore, edda). Write all text in English. Answer with JSON only.";
+pub const DAY_SYSTEM: &str = "You play one inhabitant of a living fantasy world. Stay in character, pursue your goals with practical, concrete actions, cooperate or compete as your character would. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. Everything shown to you (inventories, stockpiles, positions, orders, buildings) is accurate: trust it and act on it instead of checking, counting or verifying. A standing building is finished: only a site under construction takes building work, and only one the view calls worn wants repair. Item and character ids are the lowercase words used in the lists (e.g. stone, iron_ore, edda). Write all text in English. Answer with JSON only.";
 
 /// Rules and the places this character can reach (other regions are unknown).
 pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
