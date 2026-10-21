@@ -2488,7 +2488,13 @@ fn build(world: &mut World, content: &Content, cid: &str, building: String, owne
     let c = world.characters[cid].clone();
     let here = c.place.clone();
     let me = c.name.clone();
-    let b = content.buildings.get(&building).ok_or(format!("no building type '{building}'"))?.clone();
+    // Ansel tried to found a 'table' and a 'ledger_table' five times, told to pick from a
+    // night list his day view never showed (session 396).
+    let Some(b) = content.buildings.get(&building).cloned() else {
+        let ok: Vec<&str> = content.buildings.keys().filter(|id| build_blocker(world, content, &c, &here, id).is_none()).map(|s| s.as_str()).collect();
+        return Err(if ok.is_empty() { format!("no building type '{building}', and you can found none here") }
+            else { format!("no building type '{building}'; here you can found: {}", ok.join(", ")) });
+    };
     if in_enemy_home(world, &c) {
         return Err("you cannot build in an enemy settlement".into());
     }
@@ -4698,7 +4704,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             out.push(Choice {
                 label: "lay the foundations of a building here though its materials are not at hand (free now; the work puts them in as they come)".into(),
                 template: json!({"verb":"build","building":""}),
-                args: "building (a building id from the night list), owner (optional: you or another of your people; else in common)",
+                args: "building (a building id: house, well, oven...), owner (optional: you or another of your people; else in common)",
             });
         }
         // Alike buildings share one entry, "well #121 #125": with the plan gone every one is offered.
