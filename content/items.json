@@ -244,6 +244,8 @@
   "white_flour": {"name": "white flour", "kind": "material", "value": 6, "spoils": 0.02},
   "stamped_ore": {"weight": 2, "name": "stamped ore", "kind": "material", "value": 5},
   "burr_millstone": {"weight": 10, "name": "star-banded burr millstone", "kind": "tool", "value": 110, "work": 4.0, "skills": ["milling"], "wear": 0.005},
+  "frame_saw": {"weight": 6, "name": "great frame saw", "kind": "tool", "value": 120, "work": 3.5, "skills": ["carpentry", "woodcutting"], "wear": 0.01},
+  "gin_pole": {"weight": 8, "name": "gin-pole and tackle", "kind": "tool", "value": 120, "work": 3.5, "skills": ["building", "mining"], "wear": 0.01},
   "manchet": {"name": "manchet loaf", "kind": "food", "hunger": 40, "value": 16, "spoils": 0.03, "hearty": 14},
   "iron_course": {"weight": 8, "name": "iron-bonded course", "kind": "material", "value": 40, "stands_for": {"iron_ingot": 5}},
   "vault_arch": {"weight": 10, "name": "vaulted stone arch", "kind": "material", "value": 90, "stands_for": {"plank": 60}},
