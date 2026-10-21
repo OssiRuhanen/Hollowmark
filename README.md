@@ -52,11 +52,13 @@ The report's `Finished` counts come from completed events.
 - **Minions** (skeletons) are rule-based: they gather, guard or raid on orders.
 - Eating and drinking happen automatically from what a character carries.
 
-If a model service fails (including an exhausted subscription or token quota),
-play stops before saving the failed tick and writes `MODEL_PAUSED` in the world
-directory. The play loop and lab stop retrying. Restore model access, remove
-`<world>/MODEL_PAUSED`, then restart the loop to resume from the last saved tick.
-Malformed model replies still use the usual retries; they do not pause the world.
+Before each model-backed session, small calls check that both the day and night
+models respond, before taking in groups or changing the saved world. This checks
+current access, not the remaining token balance or enough quota for a whole session.
+If a model service fails during play, the failed tick is not saved. The play loop
+retries automatically after 15 minutes, so restored access needs no manual restart.
+Malformed model replies keep their usual retries and fallbacks. Old `MODEL_PAUSED`
+markers are cleared after a successful startup check; new failures never create one.
 
 Files in a world directory:
 

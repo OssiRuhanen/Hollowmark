@@ -5,6 +5,7 @@
 
 use crate::actions::Choice;
 use crate::state::{Character, World};
+use anyhow::Context;
 use rand::Rng;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -22,6 +23,10 @@ pub struct Decision {
 }
 
 pub trait Brain: Sync {
+    /// Check model availability before a session; offline brains need no check.
+    fn check_ready(&self) -> anyhow::Result<()> {
+        Ok(())
+    }
     /// Day decision. Returns the decision and the raw model reply.
     fn decide(&self, world: &World, c: &Character, choices: &[Choice], system: &str, prompt: &str) -> anyhow::Result<(Decision, String)>;
     /// Night reflection: free JSON (see view::night_prompt).
@@ -105,6 +110,21 @@ pub struct Llm {
 }
 
 impl Brain for Llm {
+    fn check_ready(&self) -> anyhow::Result<()> {
+        let check = |transport: &dyn Call, model: &str, reasoning: &str| -> anyhow::Result<()> {
+            let raw = transport.call(model, reasoning, "readiness", "Reply briefly.", "Reply OK.")
+                .with_context(|| format!("model {model} is unavailable"))?;
+            if raw.trim().is_empty() {
+                return Err(ServiceDown(format!("model {model} returned an empty readiness reply")).into());
+            }
+            Ok(())
+        };
+        check(self.transport.as_ref(), &self.day_model, &self.reasoning_day)?;
+        if self.night_model != self.day_model {
+            check(self.night.as_ref(), &self.night_model, &self.reasoning_night)?;
+        }
+        Ok(())
+    }
     fn decide(&self, _w: &World, c: &Character, choices: &[Choice], system: &str, prompt: &str) -> anyhow::Result<(Decision, String)> {
         let raw = self.transport.call(&self.day_model, &self.reasoning_day, &c.id, system, prompt)?;
         let d = parse_decision(&raw, choices.len()).map_err(|e| anyhow::anyhow!("{e}; reply was ({} chars): {}", raw.chars().count(), raw.chars().take(2000).collect::<String>()))?;
@@ -257,6 +277,64 @@ impl Brain for Scripted {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
+
+    struct ProbeCall {
+        calls: Arc<Mutex<Vec<(String, String, String)>>>,
+        transport: &'static str,
+        reply: Option<&'static str>,
+    }
+
+    impl Call for ProbeCall {
+        fn call(&self, model: &str, reasoning: &str, _key: &str, _system: &str, _prompt: &str) -> anyhow::Result<String> {
+            self.calls.lock().unwrap().push((self.transport.into(), model.into(), reasoning.into()));
+            self.reply.map(str::to_string).ok_or_else(|| ServiceDown("usage limit reached".into()).into())
+        }
+    }
+
+    fn probe_brain(day: &str, night: &str, reply: Option<&'static str>) -> (Llm, Arc<Mutex<Vec<(String, String, String)>>>) {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let brain = Llm {
+            transport: Box::new(ProbeCall { calls: calls.clone(), transport: "day", reply: Some("Ready, no JSON needed.") }),
+            night: Box::new(ProbeCall { calls: calls.clone(), transport: "night", reply }),
+            day_model: day.into(), night_model: night.into(), reasoning_day: "low".into(), reasoning_night: "high".into(),
+        };
+        (brain, calls)
+    }
+
+    #[test]
+    fn readiness_checks_both_configured_models_and_accepts_plain_text() {
+        let (brain, calls) = probe_brain("luna", "sol", Some("Available"));
+        brain.check_ready().unwrap();
+        assert_eq!(*calls.lock().unwrap(), vec![("day".into(), "luna".into(), "low".into()), ("night".into(), "sol".into(), "high".into())]);
+    }
+
+    #[test]
+    fn readiness_checks_shared_model_only_once() {
+        let (brain, calls) = probe_brain("sol", "sol", None);
+        brain.check_ready().unwrap();
+        assert_eq!(calls.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn readiness_retains_service_error_and_model_context() {
+        let (brain, _) = probe_brain("luna", "sol", None);
+        let error = brain.check_ready().unwrap_err();
+        assert!(service_down(&error));
+        assert!(format!("{error:#}").contains("sol"));
+        assert!(format!("{error:#}").contains("usage limit reached"));
+    }
+
+    #[test]
+    fn readiness_rejects_empty_service_reply() {
+        let (brain, _) = probe_brain("luna", "sol", Some(" \n"));
+        assert!(service_down(&brain.check_ready().unwrap_err()));
+    }
+
+    #[test]
+    fn scripted_readiness_needs_no_model_service() {
+        make("scripted", "unavailable", "unavailable", "low", None).unwrap().check_ready().unwrap();
+    }
 
     #[test]
     fn truncated_reply_keeps_choice_and_args() {
