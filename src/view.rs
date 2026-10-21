@@ -681,6 +681,16 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let wants = if site.needed.is_empty() { String::new() } else { format!("; still wants {}: whoever works on it puts in what they carry, or the stockpile's at home", content.bag_text(&site.needed)) };
         let _ = writeln!(s, "Under construction: {}{what} #{} ({:.0}/{:.0} work{wants}).", site.kind, site.id, site.work_done, site.work_needed);
     }
+    // Grist walked to Old Barrow and back three times with planks for stone pit #20111, which stands at Grey Quarry (session 426).
+    let hours = world.distances(&c.place);
+    let away: Vec<String> = world.places.iter().filter(|(pid, _)| **pid != c.place)
+        .flat_map(|(pid, q)| q.sites.iter().filter(|x| x.started_by == c.id || x.owner.as_deref() == Some(c.id.as_str()) || x.hands.contains(&c.id)).map(move |x| (pid, q, x)))
+        .take(3)
+        .map(|(pid, q, x)| format!("{} #{} at {} ({}h away; {})", x.kind, x.id, q.name, hours.get(pid).copied().unwrap_or_default(), if x.needed.is_empty() { "all its materials are in".into() } else { format!("still wants {}", content.bag_text(&x.needed)) }))
+        .collect();
+    if !away.is_empty() {
+        let _ = writeln!(s, "Your unfinished work elsewhere: {}.", away.join("; "));
+    }
     for (fid, f) in world.factions.iter().filter(|(_, f)| f.home == c.place) {
         let held = world.stock_held(fid, content);
         // Ashford's store held 50 kinds (1,100 characters); one's needs, aims and best
