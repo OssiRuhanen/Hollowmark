@@ -2947,12 +2947,18 @@ fn repair(world: &mut World, content: &Content, cid: &str, building: u64, hours:
     if b.condition >= 100.0 {
         return Err(format!("the {} #{building} is sound", def.name));
     }
-    let hours = hours.clamp(1, 6);
     let speed = skill_mult(&c, "building") * tool_mult(&c, content, "building");
-    let mended = (REPAIR_PER_HOUR * hours as f32 * speed).min(100.0 - b.condition);
-    let need = mend_need(content, &b, mended);
     let usable = mend_stores(world, &c, &b);
-    if !bag_has(&usable, &need) {
+    // Corvin Slate asked three times to mend his well 36 points with the 2 stone he had (session 417): mend what the materials at hand cover.
+    let mut mended = (REPAIR_PER_HOUR * hours.clamp(1, 6) as f32 * speed).min(100.0 - b.condition);
+    for (k, v) in def.cost.iter().filter(|(k, _)| k.as_str() != COINS) {
+        mended = mended.min((*usable.get(k).unwrap_or(&0) as f32 / (*v as f32 * REPAIR_SHARE / 100.0)).floor());
+    }
+    let hours = ((mended / (REPAIR_PER_HOUR * speed)).ceil() as u32).clamp(1, 6);
+    let need = mend_need(content, &b, mended);
+    if mended < 1.0 || !bag_has(&usable, &need) {
+        let need = mend_need(content, &b, (REPAIR_PER_HOUR * speed).min(100.0 - b.condition));
+        let mended = (REPAIR_PER_HOUR * speed).min(100.0 - b.condition);
         return Err(format!("mending the {} {:.0} points takes {}{}", def.name, mended, content.bag_text(&need), if b.owner.is_some() { " from your pack or home (it is its owner's, not your people's store)" } else { "" }));
     }
     consume(world, cid, &need);
@@ -5572,6 +5578,19 @@ mod tests {
         let b = w.places[&edda.place].buildings.iter().find(|b| b.id == 998).unwrap();
         assert!(b.condition > 40.0);
         assert_eq!((w.factions[&f].treasury, w.characters["edda"].coins), (94, 6));
+    }
+
+    // Bug (session 417): Corvin Slate asked three times to mend his well with too little stone and was refused each time.
+    #[test]
+    fn a_repair_mends_what_the_materials_at_hand_cover() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let edda = w.characters["edda"].clone();
+        w.places.get_mut(&edda.place).unwrap().buildings.push(Building { id: 998, kind: "well".into(), faction: Some(edda.faction.clone()), owner: Some("edda".into()), condition: 40.0, ..Default::default() });
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("stone".to_string(), 2)]);
+        begin(&mut w, &c, "edda", Action::Repair { building: 998, hours: 6 }, "", &mut log).unwrap();
+        assert!(w.places[&edda.place].buildings.iter().find(|b| b.id == 998).unwrap().condition > 40.0);
+        assert_eq!(w.characters["edda"].inventory.get("stone").copied().unwrap_or(0), 0);
     }
 
     // Rule: a timber frame worked into a site covers 24 plank, and only as many go in as it wants.
