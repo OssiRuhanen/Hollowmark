@@ -3085,9 +3085,10 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
     }
     let take: Bag = take.iter().map(|(k, v)| (k.clone(), (*v).min(h.stash.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
     // Session 378: Elspeth carried 30 hive frames out and back in 14 times, Enna 444 coins:
-    // what went in or out within six hours stays put (food and drink excepted).
+    // what went in or out within six hours stays put. Food and drink may always come out, but
+    // not straight back in: Gareth carried bread out and back ten hours running (session 408).
     let back = |k: &String, putting: bool| {
-        content.items.get(k).is_none_or(|d| d.hunger == 0 && d.thirst == 0) && c.mind.stashed.get(k).is_some_and(|&(t, p)| p != putting && world.tick < t + 6)
+        (putting || content.items.get(k).is_none_or(|d| d.hunger == 0 && d.thirst == 0)) && c.mind.stashed.get(k).is_some_and(|&(t, p)| p != putting && world.tick < t + 6)
     };
     let undone: Bag = put.iter().filter(|(k, _)| back(k, true)).chain(take.iter().filter(|(k, _)| back(k, false))).map(|(k, v)| (k.clone(), *v)).collect();
     let put: Bag = put.into_iter().filter(|(k, _)| !undone.contains_key(k)).collect();
@@ -6698,6 +6699,8 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Stash { put: both.clone(), take: Bag::new() }, "", &mut log).unwrap();
         assert!(begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("plank".to_string(), 3)]) }, "", &mut log).unwrap_err().contains("the other way"));
         begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("bread".to_string(), 5)]) }, "", &mut log).unwrap();
+        // Session 408: Gareth carried bread out and back ten hours running.
+        assert!(begin(&mut w, &c, "edda", Action::Stash { put: Bag::from([("bread".to_string(), 5)]), take: Bag::new() }, "", &mut log).unwrap_err().contains("the other way"));
         w.tick += 6;
         begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("plank".to_string(), 3)]) }, "", &mut log).unwrap();
     }
