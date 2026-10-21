@@ -1759,7 +1759,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 start(world, cid, action, format!("clearing the {name} foundations"), 1, why, Bag::new());
                 return Ok(());
             }
-            let b = world.places[&here].buildings.iter().find(|b| b.id == building).ok_or(format!("there is no building #{building} here"))?.clone();
+            let b = building_here(world, content, &here, building)?;
             // An idle building is anyone's to pull down: the salvager carries off what they can.
             if idle(world, content, &here, &b).is_some() {
                 let name = content.building_name(&b.kind);
@@ -2620,7 +2620,7 @@ fn upgrade(world: &mut World, content: &Content, cid: &str, building: u64, why: 
     if in_enemy_home(world, &c) {
         return Err("you cannot build in an enemy settlement".into());
     }
-    let b = world.places[&here].buildings.iter().find(|b| b.id == building).cloned().ok_or(format!("there is no building #{building} here"))?;
+    let b = building_here(world, content, &here, building)?;
     let def = content.buildings[&b.kind].clone();
     if b.faction.as_deref() != Some(&c.faction) {
         return Err(format!("the {} #{building} is not your faction's", def.name));
@@ -2961,11 +2961,24 @@ fn mend_stores(world: &World, c: &Character, b: &Building) -> Bag {
     if b.owner.is_some() { own_goods(world, c) } else { usable_bag(world, c) }
 }
 
+/// A building here by id; if it stands elsewhere, say where.
+/// Hester Rill tried four times from Ashford to repair her cart shed #19660 at The Crossroads, told only "no building here" (session 429).
+fn building_here(world: &World, content: &Content, here: &str, id: u64) -> Result<Building, String> {
+    if let Some(b) = world.places[here].buildings.iter().find(|b| b.id == id) {
+        return Ok(b.clone());
+    }
+    let Some((pid, b)) = world.places.iter().find_map(|(pid, p)| p.buildings.iter().find(|b| b.id == id).map(|b| (pid, b))) else {
+        return Err(format!("there is no building #{id}"));
+    };
+    let far = world.distances(here).get(pid).map_or(String::new(), |h| format!(", {h}h away"));
+    Err(format!("the {} #{id} is at {}{far}, not here: go there to do that", content.building_name(&b.kind), world.place_name(pid)))
+}
+
 /// Mend one of one's people's buildings here; its keeper pays the wage, as far as their purse or treasury goes.
 fn repair(world: &mut World, content: &Content, cid: &str, building: u64, hours: u32, why: &str, log: &mut Log) -> Result<(), String> {
     let c = world.characters[cid].clone();
     let here = c.place.clone();
-    let b = world.places[&here].buildings.iter().find(|b| b.id == building).cloned().ok_or(format!("there is no building #{building} here"))?;
+    let b = building_here(world, content, &here, building)?;
     let def = &content.buildings[&b.kind];
     if b.faction.as_deref() != Some(c.faction.as_str()) {
         return Err(format!("the {} #{building} is not your people's", def.name));
@@ -3053,7 +3066,7 @@ fn manage(world: &mut World, content: &Content, cid: &str, building: u64, rule: 
 /// Buy a building here that its owner (or a lone ruler) offers to its people.
 fn acquire(world: &mut World, content: &Content, cid: &str, building: u64, log: &mut Log) -> Result<(), String> {
     let c = world.characters[cid].clone();
-    let b = world.places[&c.place].buildings.iter().find(|b| b.id == building).cloned().ok_or(format!("there is no building #{building} here"))?;
+    let b = building_here(world, content, &c.place, building)?;
     let name = content.building_name(&b.kind);
     // An empty home of one's people is one's own for the taking.
     if b.price.is_none() && b.owner.is_none() && b.faction.as_deref() == Some(c.faction.as_str()) && content.buildings[&b.kind].stash > 0 {
