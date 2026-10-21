@@ -28,9 +28,6 @@ pub struct Sim<'a> {
     pub log: Log,
     pub parallel: usize,
     trace: Vec<Value>,
-    /// Set when every model call in a batch failed (model service down).
-    brain_down: Option<String>,
-    service_failures: usize,
     /// Public mirror to push to after ticks (run --publish).
     pub site: Option<crate::site::Site>,
 }
@@ -64,7 +61,7 @@ fn par_map<T: Sync, R: Send>(items: &[T], n: usize, f: impl Fn(&T) -> R + Sync) 
 
 impl<'a> Sim<'a> {
     pub fn new(world: World, content: &'a Content, dir: &Path, brain: &'a dyn Brain, parallel: usize) -> Self {
-        Sim { world, content, dir: dir.to_path_buf(), brain, log: Log::default(), parallel, trace: vec![], brain_down: None, service_failures: 0, site: None }
+        Sim { world, content, dir: dir.to_path_buf(), brain, log: Log::default(), parallel, trace: vec![], site: None }
     }
 
     pub fn run(&mut self, ticks: u64) -> anyhow::Result<()> {
@@ -81,7 +78,7 @@ impl<'a> Sim<'a> {
         // Characters without a plan (new arrivals, a fresh world) plan before acting.
         let unplanned: Vec<String> = self.world.characters.values().filter(|c| c.alive && c.mind.plan.is_empty()).map(|c| c.id.clone()).collect();
         if !unplanned.is_empty() && !is_night(self.world.tick + 1) {
-            self.reflect(&unplanned, true);
+            self.reflect(&unplanned, true)?;
             self.flush_trace()?;
             self.world.save(&self.dir)?;
         }
@@ -170,20 +167,17 @@ impl<'a> Sim<'a> {
         }
     }
 
-    /// Five calls in a row failing at the model service (not a bad reply)
-    /// mean it is down: stop instead of playing on.
-    fn check_brain<T>(&mut self, replies: &[anyhow::Result<T>]) {
-        for r in replies {
-            match r {
-                Err(e) if crate::brain::service_down(e) => {
-                    self.service_failures += 1;
-                    if self.service_failures >= 5 {
-                        self.brain_down = Some(e.to_string());
-                    }
+    /// Check the whole batch before applying any replies: service failures must
+    /// stop the tick, rather than leave some characters acting without a model.
+    fn check_brain<T>(&self, replies: &[anyhow::Result<T>]) -> anyhow::Result<()> {
+        for reply in replies {
+            if let Err(e) = reply {
+                if crate::brain::service_down(e) {
+                    return Err(crate::brain::ServiceDown(e.to_string()).into());
                 }
-                _ => self.service_failures = 0,
             }
         }
+        Ok(())
     }
 
     pub fn step(&mut self) -> anyhow::Result<()> {
@@ -197,7 +191,7 @@ impl<'a> Sim<'a> {
             self.unburden();
         }
         crate::creatures::step(&mut self.world, self.content, &mut self.log);
-        self.fights();
+        self.fights()?;
         if hour_of(tick) == 0 {
             self.daily();
         }
@@ -207,7 +201,7 @@ impl<'a> Sim<'a> {
         self.tills();
 
         if hour_of(tick) == SLEEP_HOUR {
-            self.nightfall(first_event);
+            self.nightfall(first_event)?;
             first_event = self.log.events.len();
         }
         if hour_of(tick) == WAKE_HOUR {
@@ -216,24 +210,21 @@ impl<'a> Sim<'a> {
             }
             self.log.push(tick, "dawn", None, &[], format!("Dawn of day {}.", day_of(tick)));
             crate::creatures::upkeep(&mut self.world, self.content, &mut self.log);
-            self.heirs();
-            self.newcomers();
+            self.heirs()?;
+            self.newcomers()?;
         }
         if hour_of(tick) == actions::COUNCIL_HOUR {
-            self.council();
+            self.council()?;
         }
         if !is_night(tick) {
             self.decide_all()?;
-            self.handshakes();
-            self.fights();
+            self.handshakes()?;
+            self.fights()?;
         }
         self.witness(first_event);
         self.log.flush(&self.dir)?;
         self.flush_trace()?;
         self.world.save(&self.dir)?;
-        if let Some(e) = self.brain_down.take() {
-            anyhow::bail!("stopping: the model service is failing ({})", e.chars().take(300).collect::<String>());
-        }
         Ok(())
     }
 
@@ -399,7 +390,7 @@ impl<'a> Sim<'a> {
     /// A day after someone dies, their kin comes to take up what they left: half
     /// their skills, their last memories, a secret born of the death. In the test
     /// world Ashford waited 90 days for dead Cerys; four heirs pressed their grudges within a day.
-    fn heirs(&mut self) {
+    fn heirs(&mut self) -> anyhow::Result<()> {
         let tick = self.world.tick;
         let due: Vec<Character> = self.world.characters.values()
             .filter(|d| !d.alive && !d.spirit && !d.player && tick >= d.died + 24 && self.world.factions.contains_key(&d.faction))
@@ -407,7 +398,7 @@ impl<'a> Sim<'a> {
             .cloned().collect();
         for d in due {
             let Some(host) = self.world.characters.values().find(|c| c.alive && c.faction == d.faction).cloned() else { continue };
-            let nc = self.brain.reflect(&host, view::NEWCOMER_SYSTEM, &view::heir_prompt(&self.world, &d)).ok()
+            let nc = optional_reply(self.brain.reflect(&host, view::NEWCOMER_SYSTEM, &view::heir_prompt(&self.world, &d)))?
                 .and_then(|v| serde_json::from_value::<NewCharacter>(v).ok())
                 .filter(|n| !n.name.trim().is_empty() && !n.persona.trim().is_empty())
                 .unwrap_or_else(|| NewCharacter {
@@ -438,11 +429,12 @@ impl<'a> Sim<'a> {
             let text = format!("{} arrives at {home}, kin of the late {}: {}", h.name, d.name, h.persona);
             self.log.push_data(tick, "arrival", Some(&g.home), &[ids[0].as_str()], text, json!({"news_for": d.faction}));
         }
+        Ok(())
     }
 
     /// Free housing and food in the stockpile draw one newcomer per faction per day,
     /// but only while the valley is nearly empty.
-    fn newcomers(&mut self) {
+    fn newcomers(&mut self) -> anyhow::Result<()> {
         let alive = self.world.characters.values().filter(|c| c.alive).count();
         let mut arrived = vec![];
         for (fid, f) in self.world.factions.clone() {
@@ -462,10 +454,7 @@ impl<'a> Sim<'a> {
                 continue;
             }
             let prompt = view::newcomer_prompt(&self.world, self.content, &fid);
-            let nc = self
-                .brain
-                .reflect(&host, view::NEWCOMER_SYSTEM, &prompt)
-                .ok()
+            let nc = optional_reply(self.brain.reflect(&host, view::NEWCOMER_SYSTEM, &prompt))?
                 .and_then(|v| serde_json::from_value::<NewCharacter>(v).ok())
                 .filter(|n| !n.name.trim().is_empty() && !n.persona.trim().is_empty())
                 .map(|n| NewCharacter { species: host.species.clone(), ..n });
@@ -490,8 +479,9 @@ impl<'a> Sim<'a> {
         // Arrivals, and anyone who joined during the night, plan before their first day.
         let unplanned: Vec<String> = self.world.characters.values().filter(|c| c.alive && c.mind.plan.is_empty()).map(|c| c.id.clone()).collect();
         if !unplanned.is_empty() {
-            self.reflect(&unplanned, true);
+            self.reflect(&unplanned, true)?;
         }
+        Ok(())
     }
 
     /// The caravan comes with fresh goods and purse and goes with what it bought.
@@ -617,17 +607,12 @@ impl<'a> Sim<'a> {
             }
             r
         });
-        self.check_brain(&replies);
+        self.check_brain(&replies)?;
         let mut talks: Vec<(String, String, String)> = vec![];
         for ((id, choices, prompt), reply) in asks.into_iter().zip(replies) {
             let tick = self.world.tick;
             let mut verb = String::from("?");
             let (outcome, action_text, why, raw) = match reply {
-                // The service failing is not the character hesitating: it asks again next hour.
-                Err(e) if crate::brain::service_down(&e) => {
-                    self.trace.push(json!({"tick": tick, "service_error": id, "error": e.to_string()}));
-                    continue;
-                }
                 Err(e) => (Err(format!("{e}")), String::new(), String::new(), String::new()),
                 Ok((d, raw)) => {
                     let ch = &choices[d.choice];
@@ -685,6 +670,7 @@ impl<'a> Sim<'a> {
         let results = par_map(&talks, self.parallel, |(a, b, about)| converse(world, content, brain, a, b, about));
         let tick = self.world.tick;
         for ((a, b, about), lines) in talks.iter().zip(results) {
+            let lines = lines?;
             let place = self.world.characters[a].place.clone();
             // Talk is private: only the two hear the words, the others see them talk.
             if !lines.is_empty() {
@@ -707,14 +693,15 @@ impl<'a> Sim<'a> {
     /// Each fight queued this hour is fought out: the one attacked answers and anyone else at
     /// hand may join either side, then the engine plays the rounds, asking each character once,
     /// below half health, whether to go on, run or yield. Oswin and Jaquki had no say (w1).
-    fn fights(&mut self) {
+    fn fights(&mut self) -> anyhow::Result<()> {
         for a in std::mem::take(&mut self.world.ambushes) {
-            self.fight(&a);
+            self.fight(&a)?;
         }
+        Ok(())
     }
 
-    fn fight(&mut self, a: &Ambush) {
-        let Some((mut fighters, opening)) = sides(&self.world, self.content, a) else { return };
+    fn fight(&mut self, a: &Ambush) -> anyhow::Result<()> {
+        let Some((mut fighters, opening)) = sides(&self.world, self.content, a) else { return Ok(()) };
         let (tick, content, brain) = (self.world.tick, self.content, self.brain);
         let world = &self.world;
         let ids: Vec<String> = fighters.iter().map(|f| f.id.clone()).collect();
@@ -724,6 +711,7 @@ impl<'a> Sim<'a> {
         let answers = par_map(&asks, self.parallel, |id| ask_fight(world, content, brain, a, &fighters, &opening, id));
         let (mut joined, mut first) = (vec![], String::new());
         for (id, v) in asks.iter().zip(answers) {
+            let v = v?;
             let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_lowercase();
             self.trace.push(json!({"tick": tick, "fight": a.victim, "at": a.place, "who": id, "reply": v}));
             let said: String = v.get("say").and_then(|x| x.as_str()).unwrap_or("").chars().take(200).collect();
@@ -761,7 +749,7 @@ impl<'a> Sim<'a> {
             fight.choose(i, &first, &mut rng);
         }
         while let Some(i) = fight.run(&mut rng) {
-            let v = ask_turn(&self.world, brain, &fight, i, &opening);
+            let v = ask_turn(&self.world, brain, &fight, i, &opening)?;
             let answer = v.get("answer").and_then(|x| x.as_str()).unwrap_or("fight").to_lowercase();
             let said: String = v.get("say").and_then(|x| x.as_str()).unwrap_or("").chars().take(200).collect();
             if !said.is_empty() {
@@ -779,23 +767,24 @@ impl<'a> Sim<'a> {
                 c.coated = if f.venom == 0 { None } else { c.coated.take().map(|k| Coat { hits: f.venom, ..k }) };
             }
         }
+        Ok(())
     }
 
     /// Every offer is answered at once: yes, no, or one counter-offer that
     /// the offerer then takes or leaves. In wild session 55, 40 of 43 waiting
     /// offers expired unanswered.
-    fn handshakes(&mut self) {
+    fn handshakes(&mut self) -> anyhow::Result<()> {
         let mut offers = std::mem::take(&mut self.world.offers);
         // Someone killed later in the same hour answers nothing.
         offers.retain(|o| self.world.characters[&o.to].alive);
         let (world, content, brain) = (&self.world, self.content, self.brain);
-        let answers = par_map(&offers, self.parallel, |o| answer(world, content, brain, o, None));
+        let answers = par_map(&offers, self.parallel, |o| answer(world, content, brain, o, None)).into_iter().collect::<anyhow::Result<Vec<_>>>()?;
         let counters: Vec<(Offer, String)> = offers
             .iter()
             .zip(&answers)
             .filter_map(|(o, (_, line, terms))| terms.clone().map(|(give, want)| (Offer { from: o.to.clone(), to: o.from.clone(), give, want, pay_later_hours: 0 }, line.clone())))
             .collect();
-        let replies = par_map(&counters, self.parallel, |(k, line)| answer(world, content, brain, k, Some(line)));
+        let replies = par_map(&counters, self.parallel, |(k, line)| answer(world, content, brain, k, Some(line))).into_iter().collect::<anyhow::Result<Vec<_>>>()?;
         let tick = self.world.tick;
         let rounds = offers.into_iter().zip(answers).map(|(o, a)| (o, a, false)).chain(counters.into_iter().zip(replies).map(|((k, _), a)| (k, a, true)));
         for (o, (yes, line, terms), counter) in rounds {
@@ -816,12 +805,13 @@ impl<'a> Sim<'a> {
                 m.turned_down.insert(o.to.clone(), tick);
             }
         }
+        Ok(())
     }
 
     /// The weekly council: members at home speak and vote on the waiting
     /// motions; with none waiting it does not meet. Proposers speak first; the
     /// rest answer together, having heard them. The meeting is not one of the day's conversations.
-    fn council(&mut self) {
+    fn council(&mut self) -> anyhow::Result<()> {
         let fids: Vec<String> = self.world.factions.iter().filter(|(_, f)| f.governance != "despot" && !f.proposals.is_empty() && actions::council_now(&self.world)).map(|(k, _)| k.clone()).collect();
         for fid in fids {
             let (home, props) = (self.world.factions[&fid].home.clone(), self.world.factions[&fid].proposals.clone());
@@ -835,13 +825,14 @@ impl<'a> Sim<'a> {
             for id in &first {
                 let heard = heard_lines(&self.world, &said);
                 let c = &self.world.characters[id];
-                if let Ok(v) = self.brain.say(c, view::COUNCIL_SYSTEM, &view::council_prompt(&self.world, self.content, c, &props, &heard)) {
+                if let Some(v) = optional_reply(self.brain.say(c, view::COUNCIL_SYSTEM, &view::council_prompt(&self.world, self.content, c, &props, &heard)))? {
                     said.push((id.clone(), v));
                 }
             }
             let heard = heard_lines(&self.world, &said);
             let (world, content, brain) = (&self.world, self.content, self.brain);
             let replies = par_map(&rest, self.parallel, |id| brain.say(&world.characters[id], view::COUNCIL_SYSTEM, &view::council_prompt(world, content, &world.characters[id], &props, &heard)));
+            self.check_brain(&replies)?;
             said.extend(rest.into_iter().zip(replies).filter_map(|(id, r)| r.ok().map(|v| (id, v))));
             let tick = self.world.tick;
             let mut votes: std::collections::BTreeMap<u64, (u32, u32)> = props.iter().map(|p| (p.id, (0, 0))).collect();
@@ -869,9 +860,10 @@ impl<'a> Sim<'a> {
             self.trace.push(json!({"tick": tick, "council": fid, "said": said}));
             actions::settle_motions(&mut self.world, self.content, &fid, &votes, &mut self.log);
         }
+        Ok(())
     }
 
-    fn nightfall(&mut self, first_event: usize) {
+    fn nightfall(&mut self, first_event: usize) -> anyhow::Result<()> {
         let tick = self.world.tick;
         let ids: Vec<String> = self.world.characters.values().filter(|c| c.alive).map(|c| c.id.clone()).collect();
         for id in &ids {
@@ -890,17 +882,18 @@ impl<'a> Sim<'a> {
         for id in &ids {
             self.world.characters.get_mut(id).unwrap().asleep = true;
         }
-        self.reflect(&ids, false);
+        self.reflect(&ids, false)?;
+        Ok(())
     }
 
-    fn reflect(&mut self, ids: &[String], morning: bool) {
+    fn reflect(&mut self, ids: &[String], morning: bool) -> anyhow::Result<()> {
         let tick = self.world.tick;
         let world = &self.world;
         let content = self.content;
         let brain = self.brain;
         let prompts: Vec<(String, String)> = ids.iter().map(|id| (id.clone(), view::night_prompt(world, content, &world.characters[id], morning))).collect();
         let replies = par_map(&prompts, self.parallel, |(id, p)| brain.reflect(&world.characters[id], view::NIGHT_SYSTEM, p));
-        self.check_brain(&replies);
+        self.check_brain(&replies)?;
         for ((id, prompt), reply) in prompts.into_iter().zip(replies) {
             let ok = reply.is_ok();
             match reply {
@@ -918,6 +911,7 @@ impl<'a> Sim<'a> {
                 c.mind.today.clear();
             }
         }
+        Ok(())
     }
 
     fn flush_trace(&mut self) -> anyhow::Result<()> {
@@ -933,12 +927,21 @@ impl<'a> Sim<'a> {
     }
 }
 
+/// A malformed reply may use the existing fallback; a service failure pauses play.
+fn optional_reply<T>(reply: anyhow::Result<T>) -> anyhow::Result<Option<T>> {
+    match reply {
+        Ok(v) => Ok(Some(v)),
+        Err(e) if crate::brain::service_down(&e) => Err(e),
+        Err(_) => Ok(None),
+    }
+}
+
 fn heard_lines(world: &World, said: &[(String, Value)]) -> Vec<String> {
     said.iter().filter_map(|(id, v)| v.get("say").and_then(|x| x.as_str()).map(|l| format!("{}: {l}", world.char_name(id)))).collect()
 }
 
 /// A short conversation (up to six lines) between `a` and `b`.
-fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &str, about: &str) -> Vec<(String, String, String, Option<Bag>)> {
+fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &str, about: &str) -> anyhow::Result<Vec<(String, String, String, Option<Bag>)>> {
     let mut lines: Vec<(String, String, String, Option<Bag>)> = vec![];
     let speakers = [a.to_string(), b.to_string()];
     for turn in 0..6 {
@@ -958,6 +961,9 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
                 v.get("give").and_then(|g| serde_json::from_value::<Bag>(g.clone()).ok()).filter(|g| !g.is_empty()),
             ),
             Err(e) => {
+                if crate::brain::service_down(&e) {
+                    return Err(e);
+                }
                 eprintln!("talk failed for {who}: {e}");
                 break;
             }
@@ -969,7 +975,7 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
             break;
         }
     }
-    lines
+    Ok(lines)
 }
 
 /// Eat and drink automatically from what one carries.
@@ -1008,7 +1014,7 @@ const TALK_SYSTEM: &str = "You speak as one inhabitant of a living fantasy world
 
 /// `o.to` answers an offer from `o.from`: (yes, words, counter terms as (give, want) from `o.to`'s side).
 /// `said` is set when the offer is itself a counter to the answerer's own offer; then there is no further counter.
-fn answer(world: &World, content: &Content, brain: &dyn Brain, o: &Offer, said: Option<&String>) -> (bool, String, Option<(Bag, Bag)>) {
+fn answer(world: &World, content: &Content, brain: &dyn Brain, o: &Offer, said: Option<&String>) -> anyhow::Result<(bool, String, Option<(Bag, Bag)>)> {
     let c = &world.characters[&o.to];
     let from = world.char_name(&o.from);
     // In session 129 Mira refused 30, then 60 coins for one 8c iron ingot ("not at
@@ -1026,12 +1032,12 @@ fn answer(world: &World, content: &Content, brain: &dyn Brain, o: &Offer, said: 
             format!("{from} offers you a trade: you get {get}, you give {give}{debt}.\nAnswer now: yes, no, or counter with your own terms. Reply with only JSON: {{\"answer\": \"yes\"|\"no\"|\"counter\", \"say\": \"a few words to them\", \"give\": {{\"<item>\": n}}, \"want\": {{\"<item>\": n}} (give and want only for a counter: what you would give and get; coins too)}}")
         }
     };
-    let Ok(v) = brain.say(c, TALK_SYSTEM, &s) else { return (false, String::new(), None) };
+    let Some(v) = optional_reply(brain.say(c, TALK_SYSTEM, &s))? else { return Ok((false, String::new(), None)) };
     let verdict = v.get("answer").and_then(|a| a.as_str()).unwrap_or("no").to_lowercase();
     let line = v.get("say").and_then(|x| x.as_str()).unwrap_or("").chars().take(300).collect();
     let bag = |k: &str| v.get(k).and_then(|g| serde_json::from_value::<Bag>(g.clone()).ok()).map(|b| actions::norm_bag(content, &b)).unwrap_or_default();
     let terms = (verdict == "counter" && said.is_none()).then(|| (bag("give"), bag("want"))).filter(|(g, w)| !g.is_empty() || !w.is_empty());
-    (verdict == "yes", line, terms)
+    Ok((verdict == "yes", line, terms))
 }
 
 /// Who stands where as a fight starts, and how it starts in words; None when it can no longer
@@ -1086,7 +1092,7 @@ const STANCE: &str = "Stance: bold (+2 to hit, but easier to hit), steady, or ca
 const MERCY: &str = "If your side wins, foes who fell are at your mercy: spare, rob (their goods and coins, not gear) or kill (killing anyone not your enemy makes you a murderer in everyone's eyes).";
 
 /// The one attacked chooses fight, flee or yield; anyone else here chooses a side or none.
-fn ask_fight(world: &World, content: &Content, brain: &dyn Brain, a: &Ambush, fighters: &[Fighter], opening: &str, id: &str) -> Value {
+fn ask_fight(world: &World, content: &Content, brain: &dyn Brain, a: &Ambush, fighters: &[Fighter], opening: &str, id: &str) -> anyhow::Result<Value> {
     let c = &world.characters[id];
     // Slimey stood with a Warden against his own brother Adanneon for his loose coin,
     // told only their names (session 239).
@@ -1120,11 +1126,11 @@ fn ask_fight(world: &World, content: &Content, brain: &dyn Brain, a: &Ambush, fi
             combat::percent(combat::chance(fighters)), combat::percent(combat::chance(&with(0))), combat::percent(1.0 - combat::chance(&with(1))),
         )
     };
-    brain.say(c, TALK_SYSTEM, &s).unwrap_or(json!({}))
+    Ok(optional_reply(brain.say(c, TALK_SYSTEM, &s))?.unwrap_or(json!({})))
 }
 
 /// Below half health, once: go on, run or yield.
-fn ask_turn(world: &World, brain: &dyn Brain, fight: &combat::Fight, i: usize, opening: &str) -> Value {
+fn ask_turn(world: &World, brain: &dyn Brain, fight: &combat::Fight, i: usize, opening: &str) -> anyhow::Result<Value> {
     let f = &fight.fighters[i];
     let c = &world.characters[&f.id];
     let up = |side: usize| fight.fighters.iter().filter(|x| x.side == side && x.out == combat::Out::Standing).map(|x| format!("{} ({:.0}/{:.0})", x.name, x.hp, x.max)).collect::<Vec<_>>().join(", ");
@@ -1139,7 +1145,7 @@ fn ask_turn(world: &World, brain: &dyn Brain, fight: &combat::Fight, i: usize, o
         fight.round, f.hp, up(f.side), up(1 - f.side), combat::percent(p), f.flee * 100.0,
         if people { "they decide: spare, rob or kill you (they may refuse)" } else { "they rob your goods (not gear) and leave you" },
     );
-    brain.say(c, TALK_SYSTEM, &s).unwrap_or(json!({}))
+    Ok(optional_reply(brain.say(c, TALK_SYSTEM, &s))?.unwrap_or(json!({})))
 }
 
 /// Who you are and whom you face, for talk and for answering an offer.
@@ -1283,6 +1289,68 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
 mod tests {
     use super::*;
 
+    struct Unavailable;
+    impl Brain for Unavailable {
+        fn decide(&self, _: &World, _: &Character, _: &[actions::Choice], _: &str, _: &str) -> anyhow::Result<(Decision, String)> {
+            Err(crate::brain::ServiceDown("token quota exhausted".into()).into())
+        }
+        fn reflect(&self, _: &Character, _: &str, _: &str) -> anyhow::Result<Value> {
+            Err(crate::brain::ServiceDown("token quota exhausted".into()).into())
+        }
+        fn say(&self, _: &Character, _: &str, _: &str) -> anyhow::Result<Value> {
+            Err(crate::brain::ServiceDown("token quota exhausted".into()).into())
+        }
+    }
+
+    // Bug: failed night reflections and day decisions advanced and saved the world
+    // despite an exhausted model quota. Initial planning must stop equally early.
+    #[test]
+    fn model_service_failure_never_saves_a_failed_tick_or_forgets_the_day() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        for (start_tick, unplanned) in [(6, true), (8, false), (21, false)] {
+            let dir = std::env::temp_dir().join(format!("hollowmark-quota-{}-{}", std::process::id(), rand::random::<u64>()));
+            std::fs::create_dir(&dir).unwrap();
+            let mut world = World::from_def(&def, &content);
+            world.tick = start_tick;
+            for c in world.characters.values_mut() {
+                c.mind.plan = "Work on my plans.".into();
+                c.asleep = false;
+                c.activity = None;
+            }
+            let c = world.characters.get_mut("edda").unwrap();
+            c.mind.today.push_back("A promise I must remember.".into());
+            if unplanned {
+                c.mind.plan.clear();
+            }
+            world.save(&dir).unwrap();
+            std::fs::write(dir.join("events.jsonl"), "existing events\n").unwrap();
+            let before = std::fs::read(dir.join("state.json")).unwrap();
+            let mut sim = Sim::new(world, &content, &dir, &Unavailable, 2);
+            let error = sim.run(1).unwrap_err();
+            assert!(crate::brain::service_down(&error), "{error}");
+            assert_eq!(std::fs::read(dir.join("state.json")).unwrap(), before);
+            assert_eq!(std::fs::read_to_string(dir.join("events.jsonl")).unwrap(), "existing events\n");
+            assert!(sim.world.characters["edda"].mind.today.iter().any(|line| line == "A promise I must remember."));
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    // Service errors in secondary calls must not become an empty conversation
+    // or a refused offer while the world carries on.
+    #[test]
+    fn talk_and_trade_propagate_model_service_failures() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let world = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let error = converse(&world, &content, &Unavailable, "edda", "wren", "a promise").unwrap_err();
+        assert!(crate::brain::service_down(&error));
+        let offer = Offer { from: "edda".into(), to: "wren".into(), give: Bag::new(), want: Bag::new(), pay_later_hours: 0 };
+        let error = answer(&world, &content, &Unavailable, &offer, None).unwrap_err();
+        assert!(crate::brain::service_down(&error));
+    }
+
     /// Answers every offer with a counter, and every counter with yes.
     struct Haggler;
     impl Brain for Haggler {
@@ -1311,7 +1379,7 @@ mod tests {
         (edda.inventory, edda.coins) = (Bag::new(), 9);
         w.offers.push(Offer { from: "edda".into(), to: "wren".into(), give: Bag::from([("coins".into(), 1)]), want: Bag::from([("bread".into(), 2)]), pay_later_hours: 0 });
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &Haggler, 1);
-        sim.handshakes();
+        sim.handshakes().unwrap();
         let (e, p) = (&sim.world.characters["edda"], &sim.world.characters["wren"]);
         assert_eq!((e.coins, e.inventory.get("bread"), p.coins, p.inventory.get("bread")), (4, Some(&2), 5, None));
     }

@@ -44,7 +44,7 @@ enum Cmd {
         #[arg(long, default_value = "gpt-6-luna")]
         day_model: String,
         /// A claude-* model runs through the Claude CLI.
-        #[arg(long, default_value = "claude-sonnet-5-5")]
+        #[arg(long, default_value = "gpt-6.1-sol")]
         night_model: String,
         #[arg(long, default_value_t = 16)]
         parallel: usize,
@@ -175,6 +175,10 @@ fn main() -> anyhow::Result<()> {
             println!("Created {} at {}", w.name, world.display());
         }
         Cmd::Run { world, ticks, brain, day_model, night_model, parallel, tier, publish } => {
+            let paused = world.join("MODEL_PAUSED");
+            if paused.exists() {
+                anyhow::bail!("model calls are paused: {}; restore model access, then remove {} to resume", std::fs::read_to_string(&paused)?, paused.display());
+            }
             let mut w = state::World::load(&world)?;
             w.sync_rules(&content::load_world_def(&cli.content, &content)?, &content);
             let site = if publish {
@@ -199,7 +203,13 @@ fn main() -> anyhow::Result<()> {
             let start_tick = s.world.tick;
             health::mark_session(&world, session, start_tick)?;
             eprintln!("Session {session}: {ticks} ticks from {}", state::clock(start_tick));
-            s.run(ticks)?;
+            if let Err(e) = s.run(ticks) {
+                if brain::service_down(&e) {
+                    std::fs::write(&paused, format!("{e}\n"))?;
+                    eprintln!("World paused at its last saved tick. Restore model access, then remove {} to resume.", paused.display());
+                }
+                return Err(e);
+            }
             let usage = b.usage();
             if !usage.is_null() {
                 eprintln!("tokens: {usage}");

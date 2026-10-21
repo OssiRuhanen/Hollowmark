@@ -39,13 +39,19 @@ Other commands:
   choice, arguments and a short in-character reason. Default model: Luna.
 - **Night (22:00)**: everyone sleeps. Each character reflects on the day
   (memories, relations, knowledge, lessons) and writes goals with concrete
-  targets and a plan for tomorrow. Default model: Astra.
+  targets and a plan for tomorrow. Default model: Sol (`gpt-6.1-sol`).
 - **Goals drive hints.** Goal targets (`build`, `craft`, `have`) are turned
   into "you still need X; get it at Y" lines in the day view.
 - **Conversations** happen inside one tick (up to six lines). Deals are then
   made with real actions: `give`, `offer`/`accept`, debts with due dates.
 - **Minions** (skeletons) are rule-based: they gather, guard or raid on orders.
 - Eating and drinking happen automatically from what a character carries.
+
+If a model service fails (including an exhausted subscription or token quota),
+play stops before saving the failed tick and writes `MODEL_PAUSED` in the world
+directory. The play loop and lab stop retrying. Restore model access, remove
+`<world>/MODEL_PAUSED`, then restart the loop to resume from the last saved tick.
+Malformed model replies still use the usual retries; they do not pause the world.
 
 Files in a world directory:
 
