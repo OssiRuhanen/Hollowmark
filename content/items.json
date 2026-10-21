@@ -335,5 +335,8 @@
   "reading_lens": {"name": "reading lens", "kind": "tool", "value": 18, "work": 1.8, "skills": ["forgery", "investigation"], "wear": 0.04},
   "glass_lantern": {"name": "glass lantern", "kind": "ward", "value": 36, "power": 4, "wear": 0.06},
   "spyglass": {"name": "spyglass", "kind": "tool", "value": 48, "work": 2.4, "skills": ["exploring", "hunting"], "wear": 0.03},
-  "rose_window": {"weight": 6, "name": "rose window", "kind": "material", "value": 160}
+  "rose_window": {"weight": 6, "name": "rose window", "kind": "material", "value": 160},
+  "barrow": {"carry": 80, "name": "wheelbarrow", "kind": "tool", "value": 22, "work": 2.0, "skills": ["building", "digging", "mining"], "wear": 0.03},
+  "tilt_wagon": {"carry": 400, "name": "linen-tilted wagon", "kind": "tool", "value": 110, "work": 3.0, "skills": ["farming", "foraging", "woodcutting", "mining", "fishing", "building"], "wear": 0.01},
+  "coach": {"carry": 150, "name": "painted coach", "kind": "tool", "value": 200, "work": 3.0, "skills": ["travel"], "wear": 0.01}
 }

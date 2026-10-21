@@ -345,5 +345,8 @@
   "grind_lens": {"inputs": {"glass": 2, "beeswax": 1}, "outputs": {"reading_lens": 1}, "hours": 2, "skill": "glazing", "min_skill": 5},
   "lead_lantern": {"inputs": {"glass": 2, "hoops": 1, "candle": 4}, "outputs": {"glass_lantern": 1}, "hours": 2, "skill": "glazing", "station": "forge", "min_skill": 10},
   "draw_spyglass": {"inputs": {"glass": 3, "leather": 1, "hoops": 1}, "outputs": {"spyglass": 1}, "hours": 3, "skill": "glazing", "station": "forge", "min_skill": 20},
-  "lead_rose_window": {"inputs": {"glass": 10, "hoops": 2, "dye": 3, "candle": 6}, "outputs": {"rose_window": 1}, "hours": 6, "skill": "glazing", "station": "forge", "min_skill": 30}
+  "lead_rose_window": {"inputs": {"glass": 10, "hoops": 2, "dye": 3, "candle": 6}, "outputs": {"rose_window": 1}, "hours": 6, "skill": "glazing", "station": "forge", "min_skill": 30},
+  "build_barrow": {"inputs": {"wheel": 1, "plank": 2, "hoops": 1}, "outputs": {"barrow": 1}, "hours": 2, "skill": "carpentry", "station": "cart_shed", "min_skill": 5},
+  "tilt_wagon": {"inputs": {"cart": 1, "linen": 6, "hoops": 4, "plank": 2}, "outputs": {"tilt_wagon": 1}, "hours": 4, "skill": "carpentry", "station": "cart_shed", "min_skill": 20},
+  "build_coach": {"inputs": {"wheel": 4, "plank": 8, "saddle": 1, "leather": 4, "dye": 2}, "outputs": {"coach": 1}, "hours": 8, "skill": "carpentry", "station": "cart_shed", "min_skill": 30}
 }
