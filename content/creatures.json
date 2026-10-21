@@ -4,6 +4,7 @@
   "boar":   { "name": "boar",          "strength": 9,  "beast": true, "game": true, "haunts": ["forest", "marsh", "deepwood"], "loot": { "raw_meat": 5, "hide": 2 }, "tame": { "into": "tamed_boar", "skill": 0, "bait": { "wheat": 4 } } },
   "wolf":   { "name": "wolf",          "strength": 8,  "beast": true, "aggressive": true, "game": true, "haunts": ["forest", "wilds"], "loot": { "hide": 2 }, "tame": { "into": "tamed_wolf", "skill": 0, "bait": { "raw_meat": 2 } } },
   "bear":   { "name": "bear",          "strength": 14, "beast": true, "aggressive": true, "game": true, "haunts": ["forest", "wilds"], "loot": { "raw_meat": 6, "hide": 3 }, "tame": { "into": "tamed_bear", "skill": 4, "bait": { "honeycomb": 2 } } },
+  "aurochs": { "name": "wild aurochs", "strength": 15, "beast": true, "game": true, "haunts": ["wilds"], "loot": { "raw_meat": 10, "hide": 4, "bones": 3 } },
   "bandit": { "name": "bandit",        "strength": 11, "aggressive": true, "haunts": ["wilds", "quarry", "crossroads"], "loot": { "coins": 6 } },
   "drowned":{ "name": "drowned one", "species": "undead",   "strength": 12, "aggressive": true, "haunts": ["coast", "lake"], "loot": { "coins": 4, "bones": 2 } },
   "highwayman": { "name": "highwayman", "strength": 13, "aggressive": true, "plunders": true, "haunts": ["crossroads", "wilds", "fields"], "loot": { "coins": 8, "sword": 1 } },
