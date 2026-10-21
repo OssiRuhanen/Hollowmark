@@ -638,7 +638,7 @@ fn missing_text(world: &World, content: &Content, c: &Character, missing: &Bag) 
 /// `store`: name one's people's stockpile here too, when what failed did not draw on it.
 fn where_to_get(world: &World, content: &Content, c: &Character, item: &str, store: bool) -> String {
     let mut src = if store { crate::view::sources(world, content, c, item) } else { crate::view::missing_sources(world, content, c, item) };
-    src.sort_by_key(|x| ["your order", "stockpile", "buy", "trade", "craft"].iter().position(|w| x.contains(w)).unwrap_or(4));
+    src.sort_by_key(|x| ["your order", "your own stall", "stockpile", "buy", "trade", "craft"].iter().position(|w| x.contains(w)).unwrap_or(5));
     if src.is_empty() { return String::new() }
     format!("; {}: {}", content.item_name(item), src.iter().take(3).cloned().collect::<Vec<_>>().join(", "))
 }
@@ -3128,6 +3128,7 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
         let done = if stored { ", so they are put away already: leave them there and do the next thing" } else { "" };
         return Err(format!("you do not carry {}; your home already holds {held}{done}", bag_text_coins(content, &put)));
     }
+    let asked = take.clone();
     let take: Bag = take.iter().map(|(k, v)| (k.clone(), (*v).min(h.stash.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
     // Session 378: Elspeth carried 30 hive frames out and back in 14 times, Enna 444 coins:
     // what went in or out within six hours stays put. Food and drink may always come out, but
@@ -3161,7 +3162,9 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
         if putting {
             return Err(format!("your home is full (weight {} of {room}): sell, use or give what it holds ({held}), or upgrade #{} for {} more room", content.weight(&h.stash), h.id, content.buildings[&h.kind].stash));
         }
-        return Err(format!("your home holds none of that; it holds {held} (weight {} of {room})", content.weight(&h.stash)));
+        // Elspeth asked her home for 23 stone five times while it lay on her own stall (session 411).
+        let elsewhere: String = asked.keys().filter(|k| *k != COINS && !h.stash.contains_key(*k)).map(|k| where_to_get(world, content, &c, k, true)).collect();
+        return Err(format!("your home holds none of that; it holds {held} (weight {} of {room}){elsewhere}", content.weight(&h.stash)));
     }
     let mut after = h.stash.clone();
     for (k, v) in &take {
@@ -6771,6 +6774,10 @@ mod tests {
         assert!(begin(&mut w, &c, "edda", Action::Stash { put: Bag::from([("bread".to_string(), 5)]), take: Bag::new() }, "", &mut log).unwrap_err().contains("the other way"));
         w.tick += 6;
         begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("plank".to_string(), 3)]) }, "", &mut log).unwrap();
+        // Session 411: Elspeth asked her home five times for the stone on her own stall.
+        w.stalls.insert("edda".into(), Stall { place: home.clone(), name: "Edda's".into(), goods: Bag::from([("stone".to_string(), 23)]), prices: Bag::from([("stone".to_string(), 3)]), till: 0 });
+        let e = begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("stone".to_string(), 23)]) }, "", &mut log).unwrap_err();
+        assert!(e.contains("stone: your own stall"), "{e}");
     }
 
     // Session 390: Tobias moved bread between home, pack and stall some 20 times; a stall fills from the pack, then the home here.
