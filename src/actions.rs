@@ -131,6 +131,24 @@ fn done_today(world: &World, c: &Character, what: &str) -> usize {
     c.thoughts.iter().filter(|t| t.tick >= day_start && t.action.starts_with(what) && t.failed.is_none()).count()
 }
 
+/// A craft attempt named by its recipe, however it was chosen: "craft something else here"
+/// lists recipes that change hour to hour, so Aki's weave_linen failed 8 times and Enna's
+/// harden_spear 7 through it, never counted as the same attempt (session 387).
+pub fn craft_key(action: &str) -> Option<String> {
+    let rest = action.strip_prefix("craft ")?;
+    let rid = match rest.strip_prefix("something else here") {
+        Some(_) => action.split("\"recipe\":\"").nth(1)?.split('"').next()?,
+        None => rest.split(':').next()?,
+    };
+    (!rid.is_empty()).then(|| format!("craft {rid}"))
+}
+
+/// What failed three times today leaves the menu until tomorrow.
+fn struck(world: &World, c: &Character, key: &str) -> bool {
+    let day_start = world.tick - hour_of(world.tick);
+    c.thoughts.iter().filter(|t| t.tick >= day_start && t.failed.is_some() && craft_key(&t.action).as_deref() == Some(key)).count() >= 3
+}
+
 // Talking again within a few hours mostly repeats itself (seen in session 1).
 fn talked_lately(world: &World, c: &Character, o: &Character) -> bool {
     c.mind.last_talk.get(&o.id).is_some_and(|t| world.tick < t + 4) || o.mind.last_talk.get(&c.id).is_some_and(|t| world.tick < t + 4)
@@ -4588,7 +4606,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
     let aims = aims(c);
     let mut others = vec![];
     for (rid, r) in &content.recipes {
-        if craft_blocker(world, content, c, rid).is_some() {
+        if craft_blocker(world, content, c, rid).is_some() || struck(world, c, &format!("craft {rid}")) {
             continue;
         }
         let max = r.inputs.iter().map(|(k, v)| usable.get(k).copied().unwrap_or(0) / v).min().unwrap_or(0);
@@ -5401,6 +5419,15 @@ mod tests {
         assert_eq!(find_char(&w, "eddda"), "edda");
         assert_eq!(find_char(&w, "brannn"), "brann");
         assert_eq!(find_char(&w, "zzzzzz"), "zzzzzz");
+    }
+
+    // Bug: Aki failed weave_linen 8 times through a recipe list that changed by the hour (session 387).
+    #[test]
+    fn a_craft_is_counted_by_its_recipe() {
+        assert_eq!(craft_key("craft something else here: bind_thatch, boil_glue {\"recipe\":\"weave_linen\",\"times\":1}").as_deref(), Some("craft weave_linen"));
+        assert_eq!(craft_key("craft something else here: boil_glue, cut_shuttle {\"recipe\":\"weave_linen\",\"times\":2}").as_deref(), Some("craft weave_linen"));
+        assert_eq!(craft_key("craft weave_linen: 3 flax, 1 water -> 2 linen (2h each, max 1) {\"times\":1}").as_deref(), Some("craft weave_linen"));
+        assert_eq!(craft_key("gather flax from a field (9 left) {}"), None);
     }
 
     #[test]

@@ -908,9 +908,10 @@ fn repeats(world: &World, c: &Character) -> String {
     let day_start = world.tick - hour_of(world.tick);
     let mut seen: Vec<(String, u32, u32, Option<String>)> = vec![];
     for t in c.thoughts.iter().filter(|t| t.tick >= day_start) {
-        let key = match t.action.find(" (") {
-            Some(i) => format!("{}{}", &t.action[..i], t.action.rfind(')').map_or("", |j| &t.action[j + 1..])),
-            None => t.action.clone(),
+        let key = match (actions::craft_key(&t.action), t.action.find(" (")) {
+            (Some(k), _) => k,
+            (None, Some(i)) => format!("{}{}", &t.action[..i], t.action.rfind(')').map_or("", |j| &t.action[j + 1..])),
+            (None, None) => t.action.clone(),
         };
         let key = clip(key.trim(), 120);
         match seen.iter_mut().find(|x| x.0 == key) {
