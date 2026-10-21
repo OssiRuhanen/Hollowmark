@@ -374,6 +374,9 @@ pub struct Mind {
     /// When each person last turned down this character's offer.
     #[serde(default)]
     pub turned_down: BTreeMap<String, u64>,
+    /// When each good last went into the home (true) or out of it (false).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub stashed: BTreeMap<String, (u64, bool)>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

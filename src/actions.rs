@@ -2989,6 +2989,17 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
         return Err(format!("you do not carry {}; your home already holds {held}{done}", bag_text_coins(content, &put)));
     }
     let take: Bag = take.iter().map(|(k, v)| (k.clone(), (*v).min(h.stash.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
+    // Session 378: Elspeth carried 30 hive frames out and back in 14 times, Enna 444 coins:
+    // what went in or out within six hours stays put (food and drink excepted).
+    let back = |k: &String, putting: bool| {
+        content.items.get(k).is_none_or(|d| d.hunger == 0 && d.thirst == 0) && c.mind.stashed.get(k).is_some_and(|&(t, p)| p != putting && world.tick < t + 6)
+    };
+    let undone: Bag = put.iter().filter(|(k, _)| back(k, true)).chain(take.iter().filter(|(k, _)| back(k, false))).map(|(k, v)| (k.clone(), *v)).collect();
+    let put: Bag = put.into_iter().filter(|(k, _)| !undone.contains_key(k)).collect();
+    let take: Bag = take.into_iter().filter(|(k, _)| !undone.contains_key(k)).collect();
+    if put.is_empty() && take.is_empty() && !undone.is_empty() {
+        return Err(format!("you moved {} the other way within the last few hours: leave it where it is and do the next thing", bag_text_coins(content, &undone)));
+    }
     // Session 306: Lady Severine, pack and home both nearly full, failed 9 times: a put
     // over the home's room failed whole, a take into a full pack said "say what to take".
     let room = content.buildings[&h.kind].stash * h.level;
@@ -3024,6 +3035,9 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
     let me = world.characters.get_mut(cid).unwrap();
     char_take(me, &put);
     char_give(me, &take);
+    let tick = world.tick;
+    me.mind.stashed.retain(|_, (t, _)| tick < *t + 6);
+    me.mind.stashed.extend(put.keys().map(|k| (k.clone(), (tick, true))).chain(take.keys().map(|k| (k.clone(), (tick, false)))));
     world.places.get_mut(&pid).unwrap().buildings.iter_mut().find(|b| b.id == h.id).unwrap().stash = after;
     let what = [(&put, "puts away"), (&take, "takes out")].iter().filter(|(b, _)| !b.is_empty()).map(|(b, v)| format!("{v} {}", bag_text_coins(content, b))).collect::<Vec<_>>().join(" and ");
     log.push(world.tick, "stash", None, &[cid], format!("{} {what} at home.", c.name));
@@ -6527,6 +6541,24 @@ mod tests {
         assert_eq!(w.factions["ashford"].stockpile["bread"], before + 5);
         c.creeds.insert("ashford".into(), serde_json::from_value(json!({"text": "", "shared_goods": true})).unwrap());
         assert!(begin(&mut w, &c, "aldric", Action::Acquire { building: 996 }, "", &mut log).is_err());
+    }
+
+    // Session 378: Elspeth took 30 hive frames out of her home and put them back 14 times.
+    #[test]
+    fn what_went_home_stays_a_while() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 995, kind: "house".into(), faction: Some("ashford".into()), ..Default::default() });
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.inventory) = (home.clone(), Bag::from([("bread".to_string(), 5), ("plank".to_string(), 3)]));
+        begin(&mut w, &c, "edda", Action::Acquire { building: 995 }, "", &mut log).unwrap();
+        let both = Bag::from([("bread".to_string(), 5), ("plank".to_string(), 3)]);
+        begin(&mut w, &c, "edda", Action::Stash { put: both.clone(), take: Bag::new() }, "", &mut log).unwrap();
+        assert!(begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("plank".to_string(), 3)]) }, "", &mut log).unwrap_err().contains("the other way"));
+        begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("bread".to_string(), 5)]) }, "", &mut log).unwrap();
+        w.tick += 6;
+        begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("plank".to_string(), 3)]) }, "", &mut log).unwrap();
     }
 
     // Session 266: Brother Malachias stored his food and coin and went begging; a deposit keeps some back.
