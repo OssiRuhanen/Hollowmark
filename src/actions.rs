@@ -620,7 +620,7 @@ fn missing_text(world: &World, content: &Content, c: &Character, missing: &Bag) 
 /// rest comes as people work on it. With packs of weight 100 a new quarter's 1600 stone can
 /// only come a load at a time, and building must not become carrying goods about (the user, session 150).
 fn lay(world: &mut World, content: &Content, cid: &str, cost: &Bag, private: bool) -> Bag {
-    let usable = if private { world.characters[cid].inventory.clone() } else { usable_bag(world, &world.characters[cid]) };
+    let usable = if private { own_goods(world, &world.characters[cid]) } else { usable_bag(world, &world.characters[cid]) };
     let (give, covered) = cover(content, &usable, cost);
     consume(world, cid, &give);
     bag_missing(&covered, cost)
@@ -689,7 +689,7 @@ fn own_site(content: &Content, s: &Site) -> bool {
 
 fn bring(world: &mut World, content: &Content, cid: &str, here: &str, site: u64) -> Bag {
     let Some(s) = world.places[here].sites.iter().find(|s| s.id == site) else { return Bag::new() };
-    let usable = if own_site(content, s) { world.characters[cid].inventory.clone() } else { usable_bag(world, &world.characters[cid]) };
+    let usable = if own_site(content, s) { own_goods(world, &world.characters[cid]) } else { usable_bag(world, &world.characters[cid]) };
     let (got, covered) = cover(content, &usable, &s.needed);
     consume(world, cid, &got);
     let s = world.places.get_mut(here).unwrap().sites.iter_mut().find(|s| s.id == site).unwrap();
@@ -699,10 +699,25 @@ fn bring(world: &mut World, content: &Content, cid: &str, here: &str, site: u64)
     got
 }
 
-/// Everything usable for building/crafting at this place: own inventory plus
+/// One's own home if it stands here (only homes have a stash).
+fn home_here<'a>(world: &'a World, c: &Character) -> Option<&'a Building> {
+    world.places[&c.place].buildings.iter().find(|b| b.owner.as_deref() == Some(c.id.as_str()) && !b.stash.is_empty())
+}
+
+/// One's own goods here: the pack, and the home when standing at it. Elspeth carried 60 hive
+/// frames out of her home and back 13 times between laying an apiary and working it (session 381).
+fn own_goods(world: &World, c: &Character) -> Bag {
+    let mut bag = c.inventory.clone();
+    for (k, v) in home_here(world, c).map(|h| &h.stash).into_iter().flatten().filter(|(k, _)| *k != COINS) {
+        bag_add(&mut bag, k, *v);
+    }
+    bag
+}
+
+/// Everything usable for building/crafting at this place: own goods plus
 /// the faction stockpile when at home.
 pub fn usable_bag(world: &World, c: &Character) -> Bag {
-    let mut bag = c.inventory.clone();
+    let mut bag = own_goods(world, c);
     // A recipe may cost coins (hiring a sellsword); they come from the purse.
     if c.coins > 0 {
         bag_add(&mut bag, COINS, c.coins);
@@ -762,14 +777,15 @@ pub fn char_give(c: &mut Character, bag: &Bag) {
     }
 }
 
-/// Consume `cost` from inventory first, then the faction stockpile (at home).
+/// Consume `cost` from inventory first, then one's home here, then the faction stockpile (at home).
 fn consume(world: &mut World, cid: &str, cost: &Bag) -> bool {
     let c = &world.characters[cid];
     if !bag_has(&usable_bag(world, c), cost) {
         return false;
     }
-    let faction = c.faction.clone();
-    let at_home = world.factions.get(&faction).is_some_and(|f| f.home == c.place);
+    let (faction, here) = (c.faction.clone(), c.place.clone());
+    let at_home = world.factions.get(&faction).is_some_and(|f| f.home == here);
+    let home = home_here(world, c).map(|h| h.id);
     for (k, v) in cost {
         let c = world.characters.get_mut(cid).unwrap();
         if k == COINS {
@@ -778,7 +794,12 @@ fn consume(world: &mut World, cid: &str, cost: &Bag) -> bool {
         }
         let own = c.inventory.get(k).copied().unwrap_or(0).min(*v);
         bag_take(&mut c.inventory, k, own);
-        let rest = v - own;
+        let mut rest = v - own;
+        if let Some(h) = home.and_then(|id| world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|b| b.id == id)).filter(|_| rest > 0) {
+            let n = h.stash.get(k).copied().unwrap_or(0).min(rest);
+            bag_take(&mut h.stash, k, n);
+            rest -= n;
+        }
         if rest > 0 && at_home {
             bag_take(&mut world.factions.get_mut(&faction).unwrap().stockpile, k, rest);
         }
@@ -2792,7 +2813,7 @@ fn mend_need(content: &Content, b: &Building, mended: f32) -> Bag {
 
 /// Where a mending's materials come from: an owned building's from the pack, a common one's from the pack and the people's store here.
 fn mend_stores(world: &World, c: &Character, b: &Building) -> Bag {
-    if b.owner.is_some() { c.inventory.clone() } else { usable_bag(world, c) }
+    if b.owner.is_some() { own_goods(world, c) } else { usable_bag(world, c) }
 }
 
 /// Mend one of one's people's buildings here; its keeper pays the wage, as far as their purse or treasury goes.
@@ -2813,7 +2834,7 @@ fn repair(world: &mut World, content: &Content, cid: &str, building: u64, hours:
     let need = mend_need(content, &b, mended);
     let usable = mend_stores(world, &c, &b);
     if !bag_has(&usable, &need) {
-        return Err(format!("mending the {} {:.0} points takes {}{}", def.name, mended, content.bag_text(&need), if b.owner.is_some() { " from your pack (it is its owner's, not your people's store)" } else { "" }));
+        return Err(format!("mending the {} {:.0} points takes {}{}", def.name, mended, content.bag_text(&need), if b.owner.is_some() { " from your pack or home (it is its owner's, not your people's store)" } else { "" }));
     }
     consume(world, cid, &need);
     let wage = b.wage * hours;
@@ -4712,7 +4733,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             let room = content.buildings[&h.kind].stash * h.level;
             out.push(Choice {
                 // Jaquki, purse empty, tried to put away coins already home 8 times in session 357: say what one carries.
-                label: format!("put goods or coins away in your home #{}, or take them out (only you open it, but a thief with lockpicks may break in: a padlock, bells or a spring trap kept in it guard it; you carry {}; {} coins; it holds {} of weight {room})", h.id, goods_text(content, c), c.coins, if h.stash.is_empty() { "nothing".to_string() } else { format!("{} (weight {})", bag_text_coins(content, &h.stash), content.weight(&h.stash)) }),
+                label: format!("put goods or coins away in your home #{}, or take them out (only you open it, but a thief with lockpicks may break in: a padlock, bells or a spring trap kept in it guard it; crafting and building here draw on it, so leave materials in; you carry {}; {} coins; it holds {} of weight {room})", h.id, goods_text(content, c), c.coins, if h.stash.is_empty() { "nothing".to_string() } else { format!("{} (weight {})", bag_text_coins(content, &h.stash), content.weight(&h.stash)) }),
                 template: json!({"verb":"stash","put":{},"take":{}}),
                 args: "put {\"<item>\": n, \"coins\": n}, take {\"<item>\": n, \"coins\": n}",
             });
@@ -6559,6 +6580,20 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("bread".to_string(), 5)]) }, "", &mut log).unwrap();
         w.tick += 6;
         begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("plank".to_string(), 3)]) }, "", &mut log).unwrap();
+    }
+
+    // Session 381: Elspeth carried 60 hive frames out of her home and back 13 times to build beside it.
+    #[test]
+    fn building_and_crafting_draw_on_ones_home_here() {
+        let (mut w, _) = world();
+        let home = w.factions["ashford"].home.clone();
+        w.factions.get_mut("ashford").unwrap().stockpile.remove("plank");
+        let stash = Bag::from([("plank".to_string(), 4)]);
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 995, kind: "house".into(), owner: Some("edda".into()), stash, ..Default::default() });
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.inventory) = (home.clone(), Bag::from([("plank".to_string(), 1)]));
+        assert!(consume(&mut w, "edda", &Bag::from([("plank".to_string(), 3)])));
+        assert_eq!((w.characters["edda"].inventory.get("plank"), w.places[&home].buildings.last().unwrap().stash["plank"]), (None, 2));
     }
 
     // Session 266: Brother Malachias stored his food and coin and went begging; a deposit keeps some back.
