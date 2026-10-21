@@ -310,3 +310,65 @@ fn arrive(world: &mut World, def: &GroupDef, log: &mut Log) -> anyhow::Result<Ve
     log.push(tick, "arrival", Some(&def.home), &ids.iter().map(String::as_str).collect::<Vec<_>>(), format!("{} arrive at {} as {}.", names.join(", "), world.place_name(&def.home), def.name));
     Ok(ids)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::{Character, MAX_CHARACTERS};
+
+    fn full_valley(npcs: usize) -> World {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = crate::content::Content::load(&dir).unwrap();
+        let def = crate::content::load_world_def(&dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        world.characters.clear();
+        for i in 0..MAX_CHARACTERS {
+            let id = format!("resident_{i:02}");
+            let mut c = Character::new(&id, &id, "ashford", "human", "ashford", "p", "g");
+            c.player = i >= npcs;
+            world.characters.insert(id, c);
+        }
+        world
+    }
+
+    fn joining_group() -> Value {
+        json!({"join": "ashford", "characters": [
+            {"name": "One", "persona": "p", "seed_goal": "g"},
+            {"name": "Two", "persona": "p", "seed_goal": "g"},
+            {"name": "Three", "persona": "p", "seed_goal": "g"}
+        ]})
+    }
+
+    #[test]
+    fn rejected_player_group_leaves_the_world_and_log_unchanged() {
+        let mut world = full_valley(1);
+        let before = format!("{world:?}");
+        let mut log = Log::default();
+
+        let err = admit(&mut world, &joining_group(), &mut log).unwrap_err();
+
+        assert!(err.to_string().contains("the valley is full"));
+        assert_eq!(format!("{world:?}"), before);
+        assert!(log.events.is_empty());
+    }
+
+    #[test]
+    fn admitted_player_group_logs_every_npc_departure_before_arrival() {
+        let mut world = full_valley(3);
+        let mut log = Log::default();
+
+        let ids = admit(&mut world, &joining_group(), &mut log).unwrap();
+
+        assert_eq!(ids.len(), 3);
+        assert_eq!(world.characters.values().filter(|c| c.alive).count(), MAX_CHARACTERS);
+        assert!(world.characters.values().all(|c| c.player));
+        assert_eq!(world.departed, ["resident_00", "resident_01", "resident_02"]);
+        assert_eq!(log.events.len(), 4);
+        for (event, id) in log.events.iter().zip(&world.departed) {
+            assert_eq!(event.kind, "leave");
+            assert_eq!(event.actors, [id.clone()]);
+        }
+        assert_eq!(log.events[3].kind, "arrival");
+        assert_eq!(log.events[3].actors, ids);
+    }
+}

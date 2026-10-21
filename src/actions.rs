@@ -1376,7 +1376,7 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
 fn start(world: &mut World, cid: &str, action: Action, label: String, hours: u64, why: &str, pending: Bag) {
     let tick = world.tick;
     let c = world.characters.get_mut(cid).unwrap();
-    c.activity = Some(Activity { action, label, started: tick, ends: tick + hours.max(1), why: why.to_string(), pending, spent: Bag::new() });
+    c.activity = Some(Activity { action, label, started: tick, ends: tick + hours.max(1), why: why.to_string(), pending, spent: Bag::new(), practice: None });
 }
 
 pub fn norm(s: &str) -> String {
@@ -1674,9 +1674,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             let mut pending = Bag::new();
             bag_add(&mut pending, &item, got);
-            practice(world.tick, world.characters.get_mut(cid).unwrap(), &skill, hours as f32);
             wear(world, content, cid, Some(&skill), log);
             start(world, cid, Action::Gather { item: item.clone(), hours, at }, format!("gathering {}", content.item_name(&item)), hours as u64, why, pending);
+            world.characters.get_mut(cid).unwrap().activity.as_mut().unwrap().practice = Some(skill);
         }
         Action::Craft { recipe, times } => {
             if let Some(why) = craft_blocker(world, content, &c, &recipe) {
@@ -1710,11 +1710,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 pay_fee(world, content, cid, b, log);
             }
             let hours = ((r.hours * times) as f32 / speed).ceil() as u64;
-            practice(world.tick, world.characters.get_mut(cid).unwrap(), &r.skill, hours as f32);
             wear(world, content, cid, Some(&r.skill), log);
             start(world, cid, Action::Craft { recipe: recipe.clone(), times }, format!("crafting {recipe} x{times}"), hours, why, pending);
             // What was paid is kept with the work, so a recipe changed meanwhile cannot change it.
-            world.characters.get_mut(cid).unwrap().activity.as_mut().unwrap().spent = need;
+            let act = world.characters.get_mut(cid).unwrap().activity.as_mut().unwrap();
+            act.spent = need;
+            act.practice = Some(r.skill);
         }
         Action::Build { building, owner } => {
             build(world, content, cid, building, owner, why, log)?;
@@ -3594,6 +3595,7 @@ pub fn hurt(world: &mut World, cid: &str, dmg: f32, by: &str, log: &mut Log) {
     if c.health <= 0.0 && c.alive {
         c.alive = false;
         c.health = 0.0;
+        finish_practice(tick, c);
         c.activity = None;
         let inv = std::mem::take(&mut c.inventory);
         let coins = std::mem::take(&mut c.coins);
@@ -4516,10 +4518,22 @@ pub fn steal(world: &mut World, fid: &str, want: &Bag, carry: u32) -> Bag {
     out
 }
 
+/// Credit elapsed work once before completing or discarding an activity.
+pub fn finish_practice(tick: u64, c: &mut Character) {
+    let Some(act) = c.activity.as_mut() else { return };
+    let Some(skill) = act.practice.take() else { return };
+    let hours = act.ends.min(tick) - act.started;
+    if hours > 0 {
+        practice(tick, c, &skill, hours as f32);
+    }
+}
+
 /// Finish an activity whose time is up.
 pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
     let tick = world.tick;
-    let Some(act) = world.characters.get_mut(cid).and_then(|c| c.activity.take()) else { return };
+    let Some(c) = world.characters.get_mut(cid) else { return };
+    finish_practice(tick, c);
+    let Some(act) = c.activity.take() else { return };
     let name = world.characters[cid].name.clone();
     let here = world.characters[cid].place.clone();
     match &act.action {
@@ -5829,6 +5843,94 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         let inv = &w.characters["edda"].inventory;
         assert!(inv["plank"] < 10 && inv["wood"] + inv["plank"] == 20, "{inv:?}");
+    }
+
+    #[test]
+    fn interrupted_gathering_and_crafting_teach_only_elapsed_hours() {
+        for (action, skill) in [
+            (Action::Gather { item: "wood".into(), hours: 6, at: None }, "woodcutting"),
+            (Action::Craft { recipe: "saw_planks".into(), times: 3 }, "carpentry"),
+        ] {
+            for elapsed in [0, 1, 6, 8] {
+                let (mut w, c) = world();
+                let mut log = Log::default();
+                w.tick = 21;
+                let edda = w.characters.get_mut("edda").unwrap();
+                edda.place = "greenwood".into();
+                edda.inventory = Bag::from([("wood".into(), 20)]);
+                begin(&mut w, &c, "edda", action.clone(), "", &mut log).unwrap();
+                assert!(!w.characters["edda"].skills.contains_key(skill));
+                assert!(!w.characters["edda"].skill_used.contains_key(skill));
+                // Deferred practice survives a save and reload mid-activity.
+                let saved = serde_json::to_value(&w.characters["edda"].activity).unwrap();
+                w.characters.get_mut("edda").unwrap().activity = serde_json::from_value(saved).unwrap();
+                w.tick += elapsed;
+                complete(&mut w, &c, "edda", &mut log);
+                assert_eq!(w.characters["edda"].skills.get(skill).copied().unwrap_or(0.0), elapsed.min(6) as f32);
+                if elapsed == 0 {
+                    assert!(!w.characters["edda"].skill_used.contains_key(skill));
+                }
+                // Completing an already-finished activity cannot award it again.
+                complete(&mut w, &c, "edda", &mut log);
+                assert_eq!(w.characters["edda"].skills.get(skill).copied().unwrap_or(0.0), elapsed.min(6) as f32);
+            }
+        }
+    }
+
+    #[test]
+    fn legacy_gathering_and_crafting_do_not_receive_practice_twice() {
+        for (action, skill) in [
+            (Action::Gather { item: "wood".into(), hours: 6, at: None }, "woodcutting"),
+            (Action::Craft { recipe: "saw_planks".into(), times: 3 }, "carpentry"),
+        ] {
+            let (mut w, c) = world();
+            let mut log = Log::default();
+            w.tick = 21;
+            let edda = w.characters.get_mut("edda").unwrap();
+            edda.place = "greenwood".into();
+            edda.inventory = Bag::from([("wood".into(), 20)]);
+            begin(&mut w, &c, "edda", action, "", &mut log).unwrap();
+            // Old saves lack the deferred skill and already received planned practice at begin.
+            let mut saved = serde_json::to_value(w.characters["edda"].activity.as_ref().unwrap()).unwrap();
+            saved.as_object_mut().unwrap().remove("practice");
+            w.characters.get_mut("edda").unwrap().activity = Some(serde_json::from_value(saved).unwrap());
+            practice(w.tick, w.characters.get_mut("edda").unwrap(), skill, 6.0);
+            w.tick += 1;
+            complete(&mut w, &c, "edda", &mut log);
+            assert_eq!(w.characters["edda"].skills[skill], 6.0);
+        }
+    }
+
+    #[test]
+    fn gathering_still_teaches_when_its_source_is_removed() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("edda").unwrap().place = "greenwood".into();
+        begin(&mut w, &c, "edda", Action::Gather { item: "wood".into(), hours: 6, at: None }, "", &mut log).unwrap();
+        w.places.get_mut("greenwood").unwrap().resources.retain(|r| r.def.item != "wood");
+        w.tick += 1;
+        complete(&mut w, &c, "edda", &mut log);
+        assert_eq!(w.characters["edda"].skills["woodcutting"], 1.0);
+    }
+
+    #[test]
+    fn death_preserves_only_elapsed_gathering_and_crafting_practice() {
+        for (action, skill) in [
+            (Action::Gather { item: "wood".into(), hours: 6, at: None }, "woodcutting"),
+            (Action::Craft { recipe: "saw_planks".into(), times: 3 }, "carpentry"),
+        ] {
+            let (mut w, c) = world();
+            let mut log = Log::default();
+            let edda = w.characters.get_mut("edda").unwrap();
+            edda.place = "greenwood".into();
+            edda.inventory = Bag::from([("wood".into(), 20)]);
+            begin(&mut w, &c, "edda", action, "", &mut log).unwrap();
+            w.tick += 1;
+            hurt(&mut w, "edda", 1000.0, "a falling tree", &mut log);
+            assert!(!w.characters["edda"].alive);
+            assert!(w.characters["edda"].activity.is_none());
+            assert_eq!(w.characters["edda"].skills[skill], 1.0);
+        }
     }
 
     // Rule: a region behind hidden places stays out of reach; exploring

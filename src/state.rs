@@ -398,6 +398,9 @@ pub struct Activity {
     /// What the work already used up (a craft's inputs), returned in part if it is cut short.
     #[serde(default, skip_serializing_if = "Bag::is_empty")]
     pub spent: Bag,
+    /// Skill practised at completion; absent for legacy activities already credited at their start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub practice: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1379,17 +1382,18 @@ impl World {
             anyhow::bail!("a group has 1-3 characters");
         }
         let alive = self.characters.values().filter(|c| c.alive).count();
+        let needed = (alive + g.characters.len()).saturating_sub(MAX_CHARACTERS);
+        let available = if g.player { self.characters.values().filter(|c| c.alive && !c.player).count() } else { 0 };
+        if needed > available {
+            anyhow::bail!("the valley is full ({alive}/{MAX_CHARACTERS} living characters)");
+        }
         let mut left = vec![];
         if g.player {
-            for _ in 0..(alive + g.characters.len()).saturating_sub(MAX_CHARACTERS) {
-                let Some(id) = self.least_busy_npc() else { break };
+            for _ in 0..needed {
+                let id = self.least_busy_npc().unwrap();
                 let (name, place) = self.depart(&id);
                 left.push((id, name, place));
             }
-        }
-        let alive = self.characters.values().filter(|c| c.alive).count();
-        if alive + g.characters.len() > MAX_CHARACTERS {
-            anyhow::bail!("the valley is full ({alive}/{MAX_CHARACTERS} living characters)");
         }
         let fid = crate::actions::norm(&g.faction);
         if !self.factions.contains_key(&fid) {

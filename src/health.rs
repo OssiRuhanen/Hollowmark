@@ -95,8 +95,8 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let _ = writeln!(s, "# {} - session {session} health\n", world.name);
     let _ = writeln!(s, "Ticks {} .. {} (now {}).\n", start, world.tick.min(end), clock(world.tick));
     let _ = writeln!(s, "## Decisions\n");
-    let _ = writeln!(s, "- {total} decisions, {failed} failed ({:.0}%), {productive} productive and successful ({:.0}%).", pct(failed), pct(productive));
-    let _ = writeln!(s, "- {world_changing} changed the physical world ({:.0}%: gather, craft, build, trade, raid...).", pct(world_changing));
+    let _ = writeln!(s, "- {total} decisions, {failed} failed ({:.0}%), {productive} successful actions excluding move/rest/? ({:.0}%; not goal completion).", pct(failed), pct(productive));
+    let _ = writeln!(s, "- {world_changing} successful physical-action decisions ({:.0}%: gather, craft, build, trade, raid...; completed results below).", pct(world_changing));
     if !prompt_sizes.is_empty() {
         prompt_sizes.sort();
         let _ = writeln!(s, "- Prompt size: median {} chars, max {}.", prompt_sizes[prompt_sizes.len() / 2], prompt_sizes.last().unwrap());
@@ -110,7 +110,8 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
         let who = n["night"].as_str().unwrap_or("?");
         let mut seen = std::collections::BTreeSet::new();
         for t in n["reply"]["goals"].as_array().into_iter().flatten().flat_map(|g| g["targets"].as_array().into_iter().flatten()) {
-            if let Some(x) = t["build"].as_str() {
+            // Night traces retain raw replies; a site id is not an accepted building-kind target.
+            if let Some(x) = t["build"].as_str().filter(|x| content.buildings.contains_key(*x)) {
                 seen.insert(x.to_string());
             }
         }
@@ -196,4 +197,49 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     std::fs::write(dir.join(format!("reports/session-{session}.md")), &s)?;
     std::fs::write(dir.join(format!("reports/session-{session}.json")), serde_json::to_vec_pretty(&summary)?)?;
     Ok(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Raw night replies can contain site ids that never become accepted goals.
+    // A completed building of the right kind must also clear its builder's warning.
+    #[test]
+    fn stuck_building_goals_ignore_site_ids_and_match_completed_kinds() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        world.session = 1;
+        world.tick = 48;
+        let dir = std::env::temp_dir().join(format!("hollowmark-health-{}-{}", std::process::id(), rand::random::<u64>()));
+        std::fs::create_dir(&dir).unwrap();
+        world.save(&dir).unwrap();
+        mark_session(&dir, 1, 0).unwrap();
+        let mut log = crate::events::Log::default();
+        log.push_data(20, "built", Some("ashford"), &["edda"], "A well is finished.".into(), json!({"building": "well"}));
+        log.push_data(21, "built", Some("ashford"), &["wren"], "Someone else's storehouse is finished.".into(), json!({"building": "storehouse"}));
+        log.flush(&dir).unwrap();
+        let mut trace = std::fs::File::create(dir.join("decisions-1.jsonl")).unwrap();
+        for tick in [22, 46] {
+            writeln!(trace, "{}", json!({"tick": tick, "night": "edda", "reply": {"goals": [{"targets": [
+                {"build": "well"}, {"build": "storehouse"}, {"build": "12345"}, {"build": 12345}
+            ]}]}})).unwrap();
+        }
+        for (verb, failed) in [("talk", Value::Null), ("gather", Value::Null), ("move", Value::Null), ("rest", Value::Null), ("?", Value::Null), ("craft", json!("missing inputs"))] {
+            writeln!(trace, "{}", json!({"tick": 10, "who": "edda", "verb": verb, "failed": failed})).unwrap();
+        }
+        let report = report(&dir, &content, Some(1)).unwrap();
+        let summary: Value = serde_json::from_slice(&std::fs::read(dir.join("reports/session-1.json")).unwrap()).unwrap();
+        assert_eq!(summary["stuck_goals"], 1);
+        assert!(report.contains(&format!("{} storehouse (2 nights)", world.char_name("edda"))));
+        assert!(!report.contains(&format!("{} well (2 nights)", world.char_name("edda"))));
+        assert!(!report.contains("12345"));
+        assert_eq!(summary["productive"], 2);
+        assert_eq!(summary["world_changing"], 1);
+        assert!(report.contains("not goal completion"));
+        assert!(report.contains("Finished: 0 gathers, 0 crafts, 2 buildings"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

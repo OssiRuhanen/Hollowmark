@@ -430,6 +430,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
                 if let Some(to) = world.neighbors(place).choose(&mut rng).cloned() {
                     let name = world.place_name(&to);
                     let c = world.characters.get_mut(&f.id).unwrap();
+                    actions::finish_practice(tick, c);
                     (c.place, c.activity) = (to, None);
                     let cloud = match crate::creatures::smoke(c, content) {
                         Some((k, _)) => {
@@ -446,7 +447,8 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
         }
         if f.out == Out::Down {
             let c = world.characters.get_mut(&f.id).unwrap();
-            c.activity = Some(Activity { action: actions::Action::Rest { hours: SENSELESS as u32 }, label: SENSELESS_LABEL.into(), started: tick, ends: tick + SENSELESS, why: String::new(), pending: Bag::new(), spent: Bag::new() });
+            actions::finish_practice(tick, c);
+            c.activity = Some(Activity { action: actions::Action::Rest { hours: SENSELESS as u32 }, label: SENSELESS_LABEL.into(), started: tick, ends: tick + SENSELESS, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None });
         }
     }
     fates.extend(crumbled.into_iter().map(|(k, n)| if n == 1 { format!("{} crumbles", a(&k)) } else { format!("{n} {k}s crumble") }));
@@ -533,6 +535,35 @@ mod tests {
 
     fn fighter(side: usize, hp: f32, hit: i32, ac: i32, dice: (u32, u32), bonus: i32) -> Fighter {
         Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0, undead: false, hallowed: false, blesses: false, ranged: false }
+    }
+
+    #[test]
+    fn combat_interruption_preserves_only_elapsed_work_practice() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let def = crate::content::load_world_def(&dir, &content).unwrap();
+        for out in [Out::Fled, Out::Down] {
+            for (action, skill) in [
+                (actions::Action::Gather { item: "wood".into(), hours: 6, at: None }, "woodcutting"),
+                (actions::Action::Craft { recipe: "saw_planks".into(), times: 3 }, "carpentry"),
+            ] {
+                let mut world = World::from_def(&def, &content);
+                world.tick = 21;
+                let c = world.characters.get_mut("edda").unwrap();
+                c.place = "greenwood".into();
+                c.inventory = Bag::from([("wood".into(), 20)]);
+                let mut log = Log::default();
+                actions::begin(&mut world, &content, "edda", action, "", &mut log).unwrap();
+                world.tick += 1;
+                let mut worker = person(&world.characters["edda"], &content, 0, "steady", "spare");
+                worker.out = out;
+                let opponent = person(&world.characters["wren"], &content, 1, "steady", "spare");
+                let fight = Fight::new(vec![worker, opponent]);
+                settle(&mut world, &content, &fight, "greenwood", "", &mut log);
+                assert_eq!(world.characters["edda"].skills[skill], 1.0);
+                assert!(world.characters["edda"].activity.as_ref().is_none_or(|a| a.practice.is_none()));
+            }
+        }
     }
 
     // Rule: a blow from hiding lands on a sleeper before anyone acts, and a poisoned blade
