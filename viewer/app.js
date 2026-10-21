@@ -4,7 +4,7 @@
 const BASE = window.HOLLOWMARK_API || "";
 const API = { state: `${BASE}api/state`, events: `${BASE}api/log`, reports: `${BASE}api/reports`, lives: `${BASE}api/lives`, groups: `${BASE}api/groups` };
 const FACTION_COLORS = ["#d9a441", "#9b7fd6", "#5b9bd5", "#7fae5b", "#c9573f", "#d27fb0"];
-const PLACE_ICONS = { village: "🏘️", fields: "🌾", forest: "🌲", quarry: "⛏️", lake: "🌊", crossroads: "✦", barrow: "⚱️", necropolis: "💀", coast: "⚓", wilds: "🌫️", abbey: "⛪", crater: "☄️", deepwood: "🌳", mine: "⚒️", ruin: "🏚️", warcamp: "⛺" };
+const PLACE_ICONS = { village: "🏘️", fields: "🌾", forest: "🌲", quarry: "⛏️", lake: "🌊", crossroads: "✦", barrow: "⚱️", necropolis: "💀", coast: "⚓", wilds: "🌫️", abbey: "⛪", crater: "☄️", altar: "🕯️", deepwood: "🌳", mine: "⚒️", ruin: "🏚️", warcamp: "⛺" };
 const EVENT_ICONS = {
   say: "💬", arrive: "👣", depart: "🚶", gathered: "🧺", crafted: "🔨", build_start: "📐", work: "🪚", built: "🏛️",
   trade: "🤝", offer: "📜", decline: "✋", give: "🎁", notice: "📌", raid: "⚔️", combat: "🗡️", beasts: "🐺", death: "☠️",
@@ -963,11 +963,13 @@ $("#add-form").addEventListener("submit", async (ev) => {
 // A fallen character may be asked back unless the player has made them anew; their people then pay to raise them.
 function riseOf(c) {
   if (!c || c.alive) return "";
-  const cost = Object.entries(state.resurrect_cost || {}).map(([k, n]) => `${n} ${k}`).join(", ");
-  const home = state.places[state.factions[c.faction]?.home]?.name || "their home";
-  if (c.spirit) return `<div class="muted">🕯️ Their spirit waits at ${esc(home)}: one of their people there can raise them for ${esc(cost)}${state.resurrect_cost?.coins ? ", from one purse" : ""}.</div>`;
-  if (!cost || Object.values(state.characters).some((o) => o.alive && o.name.toLowerCase() === c.name.toLowerCase())) return "";
-  return `<div class="rise-line"><button type="button" class="rise">Ask them back</button> <span class="muted">their spirit then waits at ${esc(home)} until their people bring ${esc(cost)} there</span></div>`;
+  const price = state.resurrect_cost?.coins || 0;
+  const altar = state.places[state.altar]?.name || "the altar";
+  const own = Object.entries(state.spirit_cost?.[c.species] || {}).map(([k, n]) => `${n} ${k.replace(/_/g, " ")}`).join(", ");
+  if (c.spirit && own) return `<div class="muted rise-line">🕯️ Their spirit waits at ${esc(state.places[state.factions[c.faction]?.home]?.name || "their home")}: one of their people there can call them back for ${esc(own)}.</div>`;
+  if (c.spirit) return `<div class="muted rise-line">🕯️ Their spirit waits at ${esc(altar)}: ${c.offered || 0} of ${price} coins lie on the altar. Anyone there may add theirs; when it is full they rise there.</div>`;
+  if (!price || Object.values(state.characters).some((o) => o.alive && o.name.toLowerCase() === c.name.toLowerCase())) return "";
+  return `<div class="rise-line"><button type="button" class="rise">Ask them back</button> <span class="muted">their spirit then waits at ${esc(altar)} until ${price} coins lie on the altar there, given by anyone</span></div>`;
 }
 
 function drawMine(ids) {
@@ -1006,7 +1008,7 @@ function drawMine(ids) {
       out.textContent = "Sending...";
       try {
         const r = await fetch(`${BASE}api/messages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, kind: "resurrect", to: el.dataset.id }) });
-        out.textContent = r.ok ? "Asked. Their spirit comes home while the world plays." : `Not sent: ${(await r.json()).error}`;
+        out.textContent = r.ok ? "Asked. Their spirit goes to the altar while the world plays." : `Not sent: ${(await r.json()).error}`;
         if (r.ok) drawMyVoices();
       } catch {
         out.textContent = "Could not reach the mailbox.";

@@ -763,6 +763,10 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
     }
     if let Some(f) = world.factions.get(&c.faction) {
         for d in world.characters.values().filter(|d| d.spirit && d.faction == c.faction) {
+            if world.at_altar(d) {
+                let _ = writeln!(s, "The spirit of {} waits at {}: the gods raise them there once {} coins lie on the altar ({} given so far); anyone there may lay theirs.", d.name, world.place_name(&world.altar), world.altar_price(), d.offered);
+                continue;
+            }
             let cost = world.recall_cost(d);
             let purse = if cost.contains_key(COINS) { " (the coins from one purse: give yours to whoever will pay)" } else { "" };
             let _ = writeln!(s, "The spirit of {} waits at {}: any of you there can call them back for {}{purse}.", d.name, world.place_name(&f.home), bag_text_coins(content, &cost));

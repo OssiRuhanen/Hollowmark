@@ -426,6 +426,9 @@ pub struct WorldDef {
     /// What calling back a player's fallen character costs once their player asks (empty: never).
     #[serde(default)]
     pub resurrection: Bag,
+    /// The place whose gods raise those asked back, once enough is offered there.
+    #[serde(default)]
+    pub altar: String,
 }
 
 /// Static rules shared by every world: items, recipes, buildings.

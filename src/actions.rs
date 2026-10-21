@@ -74,6 +74,8 @@ pub enum Action {
     Tend { who: String },
     /// Call a fallen one's spirit back at home.
     Recall { who: String },
+    /// Lay coins on the altar toward raising someone asked back.
+    Pray { who: String, coins: u32 },
     /// Forswear one's people and join the people whose home this is.
     Defect { to: String },
     /// `kind` picks which minions (bone knights to raid, skeletons to gather); empty: any.
@@ -807,6 +809,18 @@ pub fn char_give(c: &mut Character, bag: &Bag) {
 }
 
 /// Consume `cost` from inventory first, then one's home here, then the faction stockpile (at home).
+/// A spirit called back rises hurt where it was called, and a fallen leader takes the crown back.
+fn rise(world: &mut World, who: &str, here: &str) {
+    let r = world.characters.get_mut(who).unwrap();
+    (r.alive, r.spirit, r.offered, r.health, r.place, r.activity, r.asleep) = (true, false, 0, 40.0, here.to_string(), None, false);
+    if r.leader {
+        let faction = r.faction.clone();
+        for o in world.characters.values_mut().filter(|o| o.faction == faction && o.id != who) {
+            o.leader = false;
+        }
+    }
+}
+
 fn consume(world: &mut World, cid: &str, cost: &Bag) -> bool {
     let c = &world.characters[cid];
     if !bag_has(&usable_bag(world, c), cost) {
@@ -1188,12 +1202,22 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         });
     }
     if world.factions.get(&c.faction).is_some_and(|f| f.home == c.place) {
-        for d in world.characters.values().filter(|d| d.spirit && d.faction == c.faction) {
+        for d in world.characters.values().filter(|d| d.spirit && !world.at_altar(d) && d.faction == c.faction) {
             let cost = &world.recall_cost(d);
             out.push(Choice {
                 label: format!("call back the spirit of {} ({}): they rise here again, hurt (costs {} from your pack and the stockpile{})", d.name, crate::view::death(d), bag_text_coins(content, cost), if bag_has(&usable_bag(world, c), cost) { "" } else { "; not enough yet" }),
                 template: json!({"verb":"recall","who":d.id}),
                 args: "",
+            });
+        }
+    }
+    if c.place == world.altar {
+        let price = world.altar_price();
+        for d in world.characters.values().filter(|d| world.at_altar(d)) {
+            out.push(Choice {
+                label: format!("lay coins on the altar for {} ({} of {price} given; they rise here when it is full; you have {})", d.name, d.offered, c.coins),
+                template: json!({"verb":"pray","who":d.id,"coins":price - d.offered}),
+                args: "coins",
             });
         }
     }
@@ -1534,6 +1558,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
             Action::Order { item: id, count, pay, maker: if maker.trim().is_empty() { String::new() } else { find_char(world, &maker) } }
         }
         Action::Recall { who } => Action::Recall { who: find_char(world, &who) },
+        Action::Pray { who, coins } => Action::Pray { who: find_char(world, &who), coins },
         Action::Defect { to } => Action::Defect { to: find_faction(world, &to) },
         Action::Command { order, place, item, count, kind } => {
             // "bone knight", "bone knights" and "bone_knight" all name the kind.
@@ -2260,6 +2285,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Recall { who } => {
             let d = world.characters.get(&who).filter(|d| d.spirit && d.faction == c.faction).cloned().ok_or("no spirit of your people waits to be called back by that name")?;
+            if world.at_altar(&d) {
+                return Err(format!("{}'s spirit waits at {}: lay coins on the altar there", d.name, world.place_name(&world.altar)));
+            }
             if world.factions.get(&c.faction).is_none_or(|f| f.home != here) {
                 return Err("a spirit waits at your people's home; go there to call it back".into());
             }
@@ -2267,15 +2295,30 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if !consume(world, cid, &cost) {
                 return Err(format!("calling back {} takes {}, from your pack and the stockpile", d.name, bag_text_coins(content, &cost)));
             }
-            let r = world.characters.get_mut(&who).unwrap();
-            (r.alive, r.spirit, r.health, r.place, r.activity, r.asleep) = (true, false, 40.0, here.clone(), None, false);
-            if r.leader {
-                for o in world.characters.values_mut().filter(|o| o.faction == c.faction && o.id != who) {
-                    o.leader = false;
-                }
-            }
+            rise(world, &who, &here);
             log.push(tick, "recall", Some(&here), &[cid, &who], format!("{} calls back the spirit of {}, who rises again at {} ({} spent).", c.name, d.name, world.place_name(&here), bag_text_coins(content, &cost)));
             start(world, cid, Action::Recall { who }, "calling back a spirit".into(), 2, why, Bag::new());
+        }
+        Action::Pray { who, coins } => {
+            let d = world.characters.get(&who).filter(|d| world.at_altar(d)).cloned().ok_or("no spirit asked back waits at the altar by that name")?;
+            if here != world.altar {
+                return Err(format!("{}'s spirit waits at {}; go there to lay coins on the altar", d.name, world.place_name(&world.altar)));
+            }
+            let n = coins.min(c.coins).min(world.altar_price().saturating_sub(d.offered));
+            if n == 0 {
+                return Err("you have no coins to lay on the altar".into());
+            }
+            world.characters.get_mut(cid).unwrap().coins -= n;
+            let offered = d.offered + n;
+            world.characters.get_mut(&who).unwrap().offered = offered;
+            let text = if offered >= world.altar_price() {
+                rise(world, &who, &here);
+                format!("{} lays {n} coins on the altar for {}, and the gods have had enough: {} rises from the stone at {}.", c.name, d.name, d.name, world.place_name(&here))
+            } else {
+                format!("{} lays {n} coins on the altar for {} ({offered} of {} given).", c.name, d.name, world.altar_price())
+            };
+            log.push(tick, "pray", Some(&here), &[cid, &who], text);
+            start(world, cid, Action::Pray { who, coins: n }, "praying at the altar".into(), 1, why, Bag::new());
         }
         Action::Defect { to } => {
             defect(world, cid, &to, log)?;
@@ -6252,8 +6295,9 @@ mod tests {
 
     // Rule: a player's fallen character waits to be called back only once their player asks, and
     // not when the player has made someone of the same name anew (Alban Morina came back as alban_).
+    // The spirit waits at the altar, where anyone's coins add up until the gods raise them there.
     #[test]
-    fn a_player_asks_for_a_fallen_character_and_their_people_pay() {
+    fn a_player_asks_for_a_fallen_character_and_coins_on_the_altar_raise_them() {
         let (mut w, c) = world();
         let mut log = Log::default();
         w.characters.get_mut("brann").unwrap().player = true;
@@ -6268,11 +6312,19 @@ mod tests {
         assert!(w.characters["brann"].spirit);
         let home = w.factions["ashford"].home.clone();
         let edda = w.characters.get_mut("edda").unwrap();
-        (edda.place, edda.coins) = (home, 2499);
+        (edda.place, edda.coins) = (home, 5000);
         assert!(begin(&mut w, &c, "edda", Action::Recall { who: "brann".into() }, "", &mut log).is_err());
-        w.characters.get_mut("edda").unwrap().coins = 2500;
-        begin(&mut w, &c, "edda", Action::Recall { who: "brann".into() }, "", &mut log).unwrap();
-        assert!(w.characters["brann"].alive && w.characters["edda"].coins == 0);
+        let altar = w.altar.clone();
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.place, edda.coins) = (altar.clone(), 1000);
+        begin(&mut w, &c, "edda", Action::Pray { who: "brann".into(), coins: 1000 }, "", &mut log).unwrap();
+        assert!(!w.characters["brann"].alive && w.characters["brann"].offered == 1000);
+        let mordekai = w.characters.get_mut("mordekai").unwrap();
+        (mordekai.place, mordekai.coins, mordekai.activity) = (altar.clone(), 3000, None);
+        begin(&mut w, &c, "mordekai", Action::Pray { who: "brann".into(), coins: 3000 }, "", &mut log).unwrap();
+        let b = &w.characters["brann"];
+        assert!(b.alive && b.place == altar && b.offered == 0);
+        assert_eq!(w.characters["mordekai"].coins, 3000 - (w.altar_price() - 1000));
     }
 
     // Rule: one changes sides only at the new people's home with one of them vouching; a defecting

@@ -34,6 +34,9 @@ pub struct World {
     /// What calling back a player's character costs once their player asks (read afresh from the world file).
     #[serde(default)]
     pub resurrect_cost: Bag,
+    /// Where those asked back wait and rise (read afresh from the world file).
+    #[serde(default)]
+    pub altar: String,
     /// From this tick a pack over its weight sends the rest home; until then people are warned.
     #[serde(default)]
     pub pack_from: u64,
@@ -458,9 +461,13 @@ pub struct Character {
     /// Caught robbing one's own people's store: barred from it until this tick.
     #[serde(default)]
     pub barred: u64,
-    /// Dead, but their spirit waits at their people's home to be called back.
+    /// Dead, but their spirit waits to be called back: the undead's at their people's home,
+    /// those asked back at the altar.
     #[serde(default)]
     pub spirit: bool,
+    /// Coins offered at the altar toward raising this one.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub offered: u32,
     /// When and of what they died ("hunger and thirst at Tidewood"); unknown for the long dead.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub died_of: String,
@@ -518,6 +525,7 @@ impl Character {
             caught: 0,
             barred: 0,
             spirit: false,
+            offered: 0,
             died: 0,
             died_of: String::new(),
             kin_of: String::new(),
@@ -808,6 +816,7 @@ impl World {
             species_needs: def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect(),
             spirit_cost: def.species.iter().map(|(k, v)| (k.clone(), v.returns.clone())).collect(),
             resurrect_cost: def.resurrection.clone(),
+            altar: def.altar.clone(),
             pack_from: 0,
             news: vec![],
             region_requests: vec![],
@@ -852,6 +861,7 @@ impl World {
         self.species_needs = def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect();
         self.spirit_cost = def.species.iter().map(|(k, v)| (k.clone(), v.returns.clone())).collect();
         self.resurrect_cost = def.resurrection.clone();
+        self.altar = def.altar.clone();
         self.creature_kinds = def.creatures.clone();
         self.hiding = content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect();
         for (fid, f) in &mut self.factions {
@@ -1019,9 +1029,19 @@ impl World {
         self.characters.get(id).map(|c| c.name.clone()).unwrap_or_else(|| id.to_string())
     }
 
-    /// What calling a spirit back costs: their kind's price, or else a player's resurrection.
+    /// What calling an undead spirit back at home costs.
     pub fn recall_cost(&self, d: &Character) -> Bag {
-        self.spirit_cost.get(&d.species).filter(|b| !b.is_empty()).unwrap_or(&self.resurrect_cost).clone()
+        self.spirit_cost.get(&d.species).cloned().unwrap_or_default()
+    }
+
+    /// A spirit asked back by its player waits at the altar; an undead one at home.
+    pub fn at_altar(&self, d: &Character) -> bool {
+        d.spirit && self.recall_cost(d).is_empty()
+    }
+
+    /// The coins the gods want at the altar to raise one asked back.
+    pub fn altar_price(&self) -> u32 {
+        self.resurrect_cost.get(COINS).copied().unwrap_or(0)
     }
 
     pub fn has_needs(&self, c: &Character) -> bool {

@@ -166,9 +166,13 @@
                    "description": "West of the Greenwood, a hill of heaped grey stones over the grave of a queen who ruled the valley before the Vel; frost has burst it open, her gold shows between the stones, and her barrow-wights keep it. The nearest stone to Ashford that no skeleton holds. No house holds it yet.",
                    "resources": [ { "item": "stone", "stock": 200, "max": 200, "regen_per_day": 2, "hours_per_unit": 0.5, "skill": "mining", "source": "the cairn's heaped stones" },
                                   { "item": "grave_gold", "stock": 20, "max": 20, "regen_per_day": 0, "hours_per_unit": 2, "skill": "digging", "source": "the queen's grave goods (never refills)" },
-                                  { "item": "bones", "stock": 30, "max": 30, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "digging", "source": "her buried war-band" } ] }
+                                  { "item": "bones", "stock": 30, "max": 30, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "digging", "source": "her buried war-band" } ] },
+    "altar": { "name": "The Hollow Altar", "x": 2.6, "y": -1, "kind": "altar", "plots": 0,
+               "description": "A ring of old standing stones on a bare rise between Ashford Fields and the Howe, black with a thousand years of candle smoke. The valley's gods are said to hear here: coins laid on the altar stone for the fallen are gone by morning, and when the gods have had enough they send the dead back up the rise.",
+               "resources": [ { "item": "water", "stock": 20, "max": 20, "regen_per_day": 20, "hours_per_unit": 0.25, "skill": "foraging", "source": "a spring under the altar stone" } ] }
   },
   "routes": [
+    ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
     ["ashford", "fields"], ["ashford", "greenwood"], ["ashford", "crossroads"], ["ashford", "mirelake"],
     ["fields", "quarry"], ["fields", "crossroads"], ["greenwood", "mirelake"],
     ["crossroads", "quarry"], ["crossroads", "mirelake"], ["crossroads", "necropolis"], ["crossroads", "barrow"],
@@ -204,6 +208,7 @@
     "undead": { "needs": false, "returns": { "bones": 60, "grave_gold": 4 } }
   },
   "resurrection": { "coins": 2500 },
+  "altar": "altar",
   "characters": {
     "edda":     { "name": "Edda Marrow", "faction": "ashford", "species": "human", "place": "ashford",
                   "persona": "A warm, stubborn widow who believes a village is only as strong as its bread. Talks a lot, remembers every favour.",
