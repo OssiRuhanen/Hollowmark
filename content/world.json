@@ -169,7 +169,12 @@
                                   { "item": "bones", "stock": 30, "max": 30, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "digging", "source": "her buried war-band" } ] },
     "altar": { "name": "The Hollow Altar", "x": 2.6, "y": -1, "kind": "altar", "plots": 0,
                "description": "A ring of old standing stones on a bare rise between Ashford Fields and the Howe, black with a thousand years of candle smoke. The valley's gods are said to hear here: coins laid on the altar stone for the fallen are gone by morning, and when the gods have had enough they send the dead back up the rise.",
-               "resources": [ { "item": "water", "stock": 20, "max": 20, "regen_per_day": 20, "hours_per_unit": 0.25, "skill": "foraging", "source": "a spring under the altar stone" } ] }
+               "resources": [ { "item": "water", "stock": 20, "max": 20, "regen_per_day": 20, "hours_per_unit": 0.25, "skill": "foraging", "source": "a spring under the altar stone" } ] },
+    "reevegranary": { "name": "The Reeve's Granary", "x": 7.5, "y": 2.5, "kind": "fields", "plots": 1,
+                      "description": "A squat stone granary in a field gone to thistle between the Crossroads and the Necropolis, sealed by a reeve who died before he could sell; a thaw has split its roof, and forty years of dry grain and salted flitches lie inside, with the rats already at them. It never refills: whoever carries it off eats this winter.",
+                      "resources": [ { "item": "wheat", "stock": 160, "max": 160, "regen_per_day": 0, "hours_per_unit": 0.25, "skill": "farming", "source": "the reeve's sealed grain (never refills)" },
+                                     { "item": "salt_meat", "stock": 25, "max": 25, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "foraging", "source": "salted flitches under the rafters (never refill)" },
+                                     { "item": "water", "stock": 10, "max": 10, "regen_per_day": 6, "hours_per_unit": 0.25, "skill": "foraging", "source": "the granary well" } ] }
   },
   "routes": [
     ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
@@ -191,7 +196,8 @@
     ["quarry", "crowfield"], ["blackthorn", "crowfield"], ["necropolis", "crowfield"],
     ["ashford", "beeoaks"], ["greenwood", "beeoaks"], ["downs", "beeoaks"],
     ["crossroads", "plaguepit"], ["necropolis", "plaguepit"],
-    ["greenwood", "wolfcairn"], ["beeoaks", "wolfcairn"]
+    ["greenwood", "wolfcairn"], ["beeoaks", "wolfcairn"],
+    ["crossroads", "reevegranary"], ["necropolis", "reevegranary"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",
