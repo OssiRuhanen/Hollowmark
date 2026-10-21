@@ -90,6 +90,10 @@ pub struct ItemDef {
     /// does not spot it: this much harm, nothing taken. Spotted, the thief takes it.
     #[serde(default)]
     pub trap: f32,
+    /// Carried, broken underfoot when one runs from a fight: this much more chance to get
+    /// away. A getaway spends one.
+    #[serde(default)]
+    pub smoke: f32,
     /// Slipped into someone's food (poison verb), they sleep this many hours:
     /// they see nothing and a thief need fear only those awake.
     #[serde(default)]
@@ -793,6 +797,8 @@ impl Content {
             format!(" (goes bad, {:.0}% a day)", i.spoils * 100.0)
         } else if i.rams {
             " (a raid with it batters their strongest wall a level down first, win or lose; a level-1 wall falls; used up)".into()
+        } else if i.smoke > 0.0 {
+            format!(" (carried, +{:.0}% to get away when you run from a fight, cut off far less; a getaway spends one)", i.smoke * 100.0)
         } else if i.scales {
             " (a raid with it counts the walls once, not x3)".into()
         } else if i.picks > 0 {

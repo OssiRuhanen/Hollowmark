@@ -231,10 +231,17 @@ pub fn hold_carry(world: &World, ids: &[u64]) -> u32 {
 }
 
 /// Chance to get away from a hold: a heavy load slows you, most from weight 80 on
-/// (a cart pulled along is no lighter), stealth helps you slip off (2 points a level).
+/// (a cart pulled along is no lighter), stealth helps you slip off (2 points a level), and
+/// a smoke pot broken underfoot more (Corvin and Malachias were cut off and fell, session 379).
 pub fn flee_chance(c: &Character, content: &Content) -> f64 {
     let load = content.weight(&c.inventory) as f64 / (0.8 * crate::content::PACK as f64);
-    (0.65 - 0.35 * load.min(1.0) + 0.2 * (actions::sly(c) - 1.0)).min(0.9)
+    let smoke = smoke(c, content).map_or(0.0, |(_, s)| s as f64);
+    ((0.65 - 0.35 * load.min(1.0) + 0.2 * (actions::sly(c) - 1.0)).min(0.9) + smoke).min(0.97)
+}
+
+/// The thickest smoke carried.
+pub fn smoke(c: &Character, content: &Content) -> Option<(String, f32)> {
+    c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k).filter(|d| d.smoke > 0.0).map(|d| (k.clone(), d.smoke))).max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
 pub fn rob_goods(world: &mut World, content: &Content, ids: &[u64], victim: &str) -> String {

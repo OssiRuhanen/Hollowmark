@@ -415,9 +415,17 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
             (_, Out::Down) => fates.push(format!("{} falls", f.name)),
             (_, Out::Fled) => {
                 if let Some(to) = world.neighbors(place).choose(&mut rng).cloned() {
-                    fates.push(format!("{} gets away to {}", f.name, world.place_name(&to)));
+                    let name = world.place_name(&to);
                     let c = world.characters.get_mut(&f.id).unwrap();
                     (c.place, c.activity) = (to, None);
+                    let cloud = match crate::creatures::smoke(c, content) {
+                        Some((k, _)) => {
+                            bag_take(&mut c.inventory, &k, 1);
+                            format!(" in a cloud from a broken {}", content.item_name(&k))
+                        }
+                        None => String::new(),
+                    };
+                    fates.push(format!("{} gets away to {name}{cloud}", f.name));
                 }
                 continue;
             }
