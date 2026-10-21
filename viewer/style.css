@@ -146,6 +146,7 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
 .mine-char { display: flex; padding: 10px 0; border-top: 1px solid var(--line); }
 .mine-char .portrait.big { float: none; margin: 0 16px 0 0; }
 .mine-char h4 { margin: 0; font-family: var(--serif); font-size: 17px; }
+.mine-char .rise-line { margin: 6px 0 10px; }
 .join label.button input { display: none; }
 .join label.button { display: inline-block; color: var(--ink); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; margin: 6px 6px 6px 0; }
 @media (max-width: 520px) { .mine-char { flex-direction: column; } .portrait.big { width: 120px; height: 120px; } }

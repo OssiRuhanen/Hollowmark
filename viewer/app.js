@@ -967,7 +967,7 @@ function riseOf(c) {
   const home = state.places[state.factions[c.faction]?.home]?.name || "their home";
   if (c.spirit) return `<div class="muted">🕯️ Their spirit waits at ${esc(home)}: one of their people there can raise them for ${esc(cost)}${state.resurrect_cost?.coins ? ", from one purse" : ""}.</div>`;
   if (!cost || Object.values(state.characters).some((o) => o.alive && o.name.toLowerCase() === c.name.toLowerCase())) return "";
-  return `<button type="button" class="rise">Ask them back</button> <span class="muted">their spirit then waits at ${esc(home)} until their people bring ${esc(cost)} there</span>`;
+  return `<div class="rise-line"><button type="button" class="rise">Ask them back</button> <span class="muted">their spirit then waits at ${esc(home)} until their people bring ${esc(cost)} there</span></div>`;
 }
 
 function drawMine(ids) {
