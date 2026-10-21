@@ -8,6 +8,7 @@ world=$(realpath "$1"); ticks=${2:-96}
 repo=$(realpath "$(dirname "$0")/..")
 tree=${LOGOS_TREE:-$(dirname "$repo")/hollowmark-logos}
 export PATH=$HOME/.cargo/bin:$PATH
+[ ! -e "$world/MODEL_PAUSED" ] || { cat "$world/MODEL_PAUSED"; echo "model access paused; remove MODEL_PAUSED after restoring access"; exit 1; }
 
 git -C "$repo" fetch -q origin
 [ -d "$tree" ] || git -C "$repo" worktree add -q --detach "$tree" origin/main
@@ -88,9 +89,13 @@ while [ ! -e "$world/STOP" ]; do
   # the state (history cannot rebuild it) can be rolled back by copying one in.
   mkdir -p "$world/backups" && cp "$world/state.json" "$world/backups/state-$((n + 1)).json"
   ls -t "$world/backups"/state-*.json | tail -n +21 | xargs -r rm --
-  # A failed session (the model service rate-limited or down, or a crash) is waited out, never the end:
-  # the next round Logos looks at what happened, so a crash gets fixed, and play goes on.
+  # Model access failures pause play until access is restored. Other crashes
+  # are retried after Logos has had a chance to look at them.
   if ! ./target/release/hollowmark run "$world" --ticks "$ticks" --publish; then
+    if [ -e "$world/MODEL_PAUSED" ]; then
+      echo "[$(date +%H:%M)] model access failed; world paused at its last saved tick (see MODEL_PAUSED)"
+      exit 1
+    fi
     echo "[$(date +%H:%M)] session failed; trying again in 15 min"
     sleep 900
     continue

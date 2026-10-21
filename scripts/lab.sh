@@ -25,12 +25,12 @@ else
 fi
 code="$(git log -1 --format='%h %s' | cut -c1-70)$(git diff --quiet HEAD || echo ' + uncommitted changes')"
 echo "[$(date +%H:%M)] $ticks ticks, $what, code: $code" >> "$lab/lab.log"
-# A failed run (the model service rate-limited, as it is beside the live loops) is waited out
-# and the rest of the ticks played, up to six tries.
+# Crashes are retried up to six times; model access failures leave the lab paused.
 target=$(( $(jq .tick "$lab/state.json") + ticks ))
 setsid nohup bash -c 'for try in 1 2 3 4 5 6; do
   t=$(jq .tick "$0/state.json"); [ "$t" -ge "$1" ] && break
   "$2" run "$0" --ticks $(( $1 - t )) >> "$0/run.out" 2>> "$0/run.err" && break
+  [ ! -e "$0/MODEL_PAUSED" ] || break
   echo "[lab] run failed; trying again in 10 min" >> "$0/run.err"; sleep 600
 done' "$lab" "$target" "$(realpath ./target/release/hollowmark)" > /dev/null 2>&1 < /dev/null &
 echo "lab $name: $ticks ticks, $what (pid $!)"
