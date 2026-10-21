@@ -844,6 +844,10 @@ impl World {
         for r in self.places.values_mut().flat_map(|p| p.resources.iter_mut()).filter(|r| r.used == 0) {
             r.used = tick;
         }
+        let places: Vec<String> = self.places.keys().cloned().collect();
+        for pid in &places {
+            self.orphaned_upgrades(pid, content);
+        }
         for (pid, p) in &def.places {
             if !self.places.contains_key(pid) {
                 let place = new_place(p, None, content, &mut || {
@@ -1264,8 +1268,26 @@ impl World {
             p.buildings[i].level -= 1;
         } else {
             p.buildings.remove(i);
+            self.orphaned_upgrades(place, content);
         }
         Some(name)
+    }
+
+    /// A site upgrading a building that has since fallen builds it anew, what was brought
+    /// counting toward it: a hill giant felled the Stair's palisade, and its upgrade went on
+    /// asking 480 plank to raise a wall no longer there (session 352-410).
+    pub fn orphaned_upgrades(&mut self, place: &str, content: &crate::content::Content) {
+        let p = self.places.get_mut(place).unwrap();
+        let standing: BTreeSet<u64> = p.buildings.iter().map(|b| b.id).collect();
+        for s in p.sites.iter_mut().filter(|s| s.upgrade.is_some_and(|b| !standing.contains(&b))) {
+            let Some(def) = content.buildings.get(&s.kind) else { continue };
+            let base: u32 = def.cost.values().sum();
+            let mult = (s.materials / base.max(1)).max(1);
+            let brought = |k: &str, v: u32| v * mult - s.needed.get(k).copied().unwrap_or(0).min(v * mult);
+            s.needed = def.cost.iter().map(|(k, v)| (k.clone(), v.saturating_sub(brought(k, *v)))).filter(|(_, v)| *v > 0).collect();
+            (s.upgrade, s.materials, s.work_needed) = (None, base, def.work as f32);
+            s.work_done = s.work_done.min(s.work_needed);
+        }
     }
 }
 

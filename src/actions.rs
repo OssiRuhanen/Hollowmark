@@ -285,6 +285,7 @@ pub fn tear_down(world: &mut World, content: &Content, here: &str, building: u64
     let Some(b) = place.buildings.iter().find(|x| x.id == building).cloned() else { return Bag::new() };
     place.buildings.retain(|x| x.id != building);
     place.resources.retain(|r| r.building != Some(building));
+    world.orphaned_upgrades(here, content);
     let back: Bag = content.buildings[&b.kind].cost.iter().map(|(k, v)| (k.clone(), v / 2)).filter(|(_, v)| *v > 0).collect();
     // An owner's salvage lies on the ground for them, not in the common store.
     match b.faction.as_ref().and_then(|fid| world.factions.get_mut(fid)).filter(|f| f.home == here && b.owner.is_none() && !salvage) {
@@ -6271,6 +6272,20 @@ mod tests {
         w.characters.get_mut("edda").unwrap().inventory.insert("sword".into(), 1);
         crate::creatures::fight_wild(&mut w, &c, 999, "edda", false, &mut log);
         assert_eq!(w.characters["edda"].coins, 1008);
+    }
+
+    // Bug: a hill giant felled the Stair's level-1 palisade and its upgrade site went on asking
+    // 480 plank for a wall no longer there; it now builds the wall anew, what was brought counting.
+    #[test]
+    fn a_fallen_walls_upgrade_builds_it_anew() {
+        let (mut w, c) = world();
+        let p = w.places.get_mut("greenwood").unwrap();
+        p.buildings.retain(|b| c.buildings[&b.kind].defense == 0);
+        p.buildings.push(Building { id: 900, kind: "palisade".into(), level: 1, ..Default::default() });
+        p.sites.push(Site { id: 901, kind: "palisade".into(), faction: Some("ashford".into()), started_by: "edda".into(), work_done: 11.0, work_needed: 60.0, upgrade: Some(900), owner: None, needed: Bag::from([("plank".into(), 308)]), materials: 480, hands: vec![] });
+        w.batter_wall("greenwood", &c).unwrap();
+        let s = &w.places["greenwood"].sites[0];
+        assert_eq!((s.upgrade, s.needed["plank"], s.work_needed), (None, 68, 30.0));
     }
 
     // Rule: a killed undead's spirit goes home and their people can call it back there for its price.
