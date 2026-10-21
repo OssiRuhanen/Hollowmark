@@ -3771,6 +3771,14 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
             format!("{}{with} raids {} and carries off {}!", me.name, fname, if stolen.is_empty() { "nothing of value".into() } else { bag_text_coins(content, &stolen) }),
             json!({"success": true, "attack": atk, "defense": def}),
         );
+        // The Brotherhood asked to plunder the dead for their secrets (session 423):
+        // a won raid turns up one raided person's secret aim, told only to the raiders.
+        use rand::seq::SliceRandom;
+        let hidden: Vec<(String, String)> = world.characters.values().filter(|c| c.alive && c.faction == fid && !c.secret.is_empty()).map(|c| (c.name.clone(), c.secret.clone())).collect();
+        if let Some((who, secret)) = hidden.choose(&mut rng) {
+            let ids: Vec<&str> = raiders.iter().map(String::as_str).collect();
+            log.push(tick, "secret", None, &ids, format!("In the raid on {fname}, {} turns up papers that give away what {who} hides: {secret}", me.name));
+        }
     } else {
         log.push_data(tick, "raid", Some(&here), &[cid], format!("{} tries to raid {} but is driven off.", me.name, fname), json!({"success": false, "attack": atk, "defense": def}));
         for r in &raiders {
@@ -5297,7 +5305,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             over += &format!(" (your {} batters their strongest wall a level down, win or lose, and splits)", content.item_name(&r));
         }
         out.push(Choice {
-            label: format!("raid this settlement's stockpile with your people here: your side {atk} vs their defense {def}{over}, each +1-20; higher wins 8 goods and a twentieth of their treasury a raider, lower costs each raider 15 health; then no theft for a while"),
+            label: format!("raid this settlement's stockpile with your people here: your side {atk} vs their defense {def}{over}, each +1-20; higher wins 8 goods, a twentieth of their treasury a raider and one of their people's secrets, lower costs each raider 15 health; then no theft for a while"),
             template: json!({"verb":"raid","want":{}}),
             args: "want {\"<item>\": n} (optional)",
         });
@@ -6373,6 +6381,31 @@ mod tests {
         let _ = begin(&mut w, &c, "grist", Action::Raid { want: Bag::new() }, "", &mut log);
         assert!(!w.characters["grist"].inventory.contains_key("ladder"));
         assert!(!w.characters["grist"].inventory.contains_key("firepot"));
+    }
+
+    // Rule: a won raid tells only the raiders one secret of the raided people.
+    #[test]
+    fn won_raid_turns_up_a_secret() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let fid = w.factions.iter().find(|(_, f)| f.home == "ashford").map(|(k, _)| k.clone()).unwrap();
+        for m in w.characters.values_mut().filter(|m| m.faction == fid) {
+            m.secret = "hides wheat under the mill".into();
+            m.place = "fields".into();
+        }
+        w.creatures.clear();
+        w.characters.get_mut("grist").unwrap().place = "ashford".into();
+        for _ in 0..200 {
+            w.characters.get_mut("grist").unwrap().stole = 0;
+            w.characters.get_mut("grist").unwrap().health = 100.0;
+            w.tick += 1000;
+            let _ = raid(&mut w, &c, "grist", &Bag::new(), &mut log);
+            if log.events.iter().any(|e| e.kind == "secret") {
+                break;
+            }
+        }
+        let e = log.events.iter().find(|e| e.kind == "secret").expect("no raid was won");
+        assert!(e.place.is_none() && e.actors == ["grist"] && e.text.contains("wheat under the mill"));
     }
 
     // Rule: wild beasts wound but never kill, so people can always flee.
