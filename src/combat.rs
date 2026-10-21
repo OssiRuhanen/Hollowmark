@@ -413,7 +413,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
                 continue;
             }
             (Some((k, mercy)), _) if lost && mercy == "rob" => {
-                let took = rob(world, content, &f.id, k);
+                let took = rob(world, content, &f.id, k, &mut rng);
                 fates.push(format!("{} {}{took}", f.name, if f.out == Out::Down { "falls" } else { "yields" }));
             }
             (None, _) if lost => {
@@ -497,17 +497,29 @@ pub fn capital(s: &str) -> String {
 }
 
 /// A winner takes the loser's goods (not their gear) and coins, as much as their pack holds.
-fn rob(world: &mut World, content: &Content, victim: &str, winner: &str) -> String {
-    let goods: Bag = world.characters[victim].inventory.iter().filter(|(k, _)| content.items.get(*k).is_none_or(|i| i.power == 0 && i.work == 0.0)).map(|(k, n)| (k.clone(), *n)).collect();
+/// A money belt they do not find keeps some coins back (a Brotherhood band took all 335 of
+/// Petra Bellweather's in session 418).
+fn rob(world: &mut World, content: &Content, victim: &str, winner: &str, rng: &mut impl Rng) -> String {
+    let belt = world.characters[victim].inventory.keys().filter_map(|k| content.items.get(k).filter(|d| d.belt > 0).map(|d| (k.clone(), d))).max_by_key(|(_, d)| d.belt);
+    let hid = belt.filter(|(_, d)| !rng.gen_bool(d.wear.clamp(0.0, 1.0) as f64));
+    let goods: Bag = world.characters[victim].inventory.iter()
+        .filter(|(k, _)| content.items.get(*k).is_none_or(|i| i.power == 0 && i.work == 0.0) && hid.as_ref().is_none_or(|(b, _)| b != *k))
+        .map(|(k, n)| (k.clone(), *n)).collect();
     let mut got = content.fit(&world.characters[winner].inventory, &goods).unwrap_or_default();
     for (k, n) in &got {
         bag_take(&mut world.characters.get_mut(victim).unwrap().inventory, k, *n);
         bag_add(&mut world.characters.get_mut(winner).unwrap().inventory, k, *n);
     }
-    let coins = std::mem::take(&mut world.characters.get_mut(victim).unwrap().coins);
+    let v = world.characters.get_mut(victim).unwrap();
+    let coins = v.coins.saturating_sub(hid.as_ref().map_or(0, |(_, d)| d.belt));
+    v.coins -= coins;
+    let hidden = match &hid {
+        Some((b, _)) if v.coins > 0 => format!(", but not the {} coins in the {} under their shirt", v.coins, content.item_name(b)),
+        _ => String::new(),
+    };
     world.characters.get_mut(winner).unwrap().coins += coins;
     bag_add(&mut got, COINS, coins);
-    if got.is_empty() { String::new() } else { format!(" and is robbed of {}", actions::bag_text_coins(content, &got)) }
+    if got.is_empty() { String::new() } else { format!(" and is robbed of {}{hidden}", actions::bag_text_coins(content, &got)) }
 }
 
 /// What a creature that wins takes from someone beaten: a hold's minions goods they can
@@ -654,6 +666,26 @@ mod tests {
         let plain = chance(&[vec![me.clone()], dead.clone()].concat());
         let salted = chance(&[vec![Fighter { hallowed: true, ..me }], dead].concat());
         assert!(salted > plain + 0.15, "plain {plain}, salted {salted}");
+    }
+
+    // Rule: a money belt the robber does not find keeps its coins and stays worn; found, it goes too.
+    #[test]
+    fn a_money_belt_keeps_coins_from_a_robber() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut world = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let ids: Vec<String> = world.characters.keys().take(2).cloned().collect();
+        let mut kept = [0, 0];
+        for seed in 0..40 {
+            let v = world.characters.get_mut(&ids[0]).unwrap();
+            (v.coins, v.inventory) = (100, Bag::from([("money_belt".to_string(), 1)]));
+            world.characters.get_mut(&ids[1]).unwrap().inventory.clear();
+            rob(&mut world, &content, &ids[0], &ids[1], &mut rand::rngs::StdRng::seed_from_u64(seed));
+            let v = &world.characters[&ids[0]];
+            assert_eq!(v.inventory.contains_key("money_belt"), v.coins == 60);
+            kept[(v.coins == 60) as usize] += 1;
+        }
+        assert!(kept[0] > 0 && kept[1] > kept[0], "{kept:?}");
     }
 
     // Rule: one sanctus bell hallows the bearer's whole side, never the other side.

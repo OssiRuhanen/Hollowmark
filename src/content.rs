@@ -82,6 +82,10 @@ pub struct ItemDef {
     /// each picking breaks one.
     #[serde(default)]
     pub coffer: bool,
+    /// Worn, it keeps this many coins from whoever beats and robs its bearer in a fight,
+    /// unless they find it (its `wear` is the chance); found, it goes with the rest.
+    #[serde(default)]
+    pub belt: u32,
     /// Kept in a stockpile or a pack, it rings when a thief reaches in: this
     /// much more chance they are caught, even with nobody watching. Each attempt springs one.
     #[serde(default)]
@@ -833,6 +837,8 @@ impl Content {
             format!(" (slipped into food, sleeps them {}h)", i.sleep)
         } else if i.harm > 0 {
             format!(" (slipped into food or coated on a blade, harm {})", i.harm)
+        } else if i.belt > 0 {
+            format!(" (worn, whoever beats and robs you in a fight leaves you {} coins, unless they find it: {:.0}% of the time)", i.belt, i.wear * 100.0)
         } else if i.coffer {
             " (carried, only a thief with lockpicks can take your coins, and each picking breaks one)".into()
         } else if i.locks {
