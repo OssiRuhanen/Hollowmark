@@ -128,6 +128,9 @@ pub struct ItemDef {
     /// spot it: they keep the take but are known as a thief for a week. Spotted, the thief takes it.
     #[serde(default)]
     pub stains: bool,
+    /// Carried by a thief a stain bursts on, it washes the black off before anyone sees; used up.
+    #[serde(default)]
+    pub scrubs: bool,
     /// Carried by one of the living, the dead's blows land on them less and theirs
     /// bite the dead harder; a fight against the dead spends one.
     #[serde(default)]
@@ -841,6 +844,8 @@ impl Content {
             " (carried, the next time you are caught stealing from a store or a pack you show it and walk off unpunished, empty-handed; used up)".into()
         } else if i.keeps {
             " (carried, the food in your pack rots a quarter as fast; a day spends one)".into()
+        } else if i.scrubs {
+            " (carried, keeps off one fever, and a thief a dye-snare bursts on washes the black off before anyone sees; each wash spends one)".into()
         } else if i.wards_fever {
             " (carried, keeps off one fever, caught or slipped in food)".into()
         } else if i.hallows {

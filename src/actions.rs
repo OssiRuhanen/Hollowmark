@@ -4218,6 +4218,9 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         if rng.gen_bool(wary) {
             char_give(world.characters.get_mut(cid).unwrap(), &Bag::from([(k.clone(), 1)]));
             log.push(tick, "steal", None, &[cid], format!("{me} quietly takes {} from {victim_name}{disarmed}, spotting and pocketing the {} set there, unseen.", bag_text_coins(content, items), content.item_name(&k)));
+        } else if let Some(s) = world.characters[cid].inventory.keys().find(|s| content.items.get(*s).is_some_and(|d| d.scrubs)).cloned() {
+            bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &s, 1);
+            log.push(tick, "steal", None, &[cid], format!("{me} quietly takes {} from {victim_name}{disarmed}; a {} bursts black over their hands, but their {} washes it off before anyone sees.", bag_text_coins(content, items), content.item_name(&k), content.item_name(&s)));
         } else {
             world.characters.get_mut(cid).unwrap().caught = tick;
             let wronged: Vec<String> = match &victim_faction {
@@ -4228,7 +4231,9 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
                 world.characters.get_mut(id).unwrap().mind.relations.entry(cid.to_string()).or_default().trust -= 2;
             }
             let news = json!({"news_for": victim_faction.clone().unwrap_or_default()});
-            log.push_data(tick, "steal", Some(&here), &[cid], format!("{me} takes {} from {victim_name} unseen, but a {} bursts black over their hands: all will know them as a thief for a week!", bag_text_coins(content, items), content.item_name(&k)), news);
+            // Tobias Reed was stained lifting an ingot from Petra (session 430): say what washes it off.
+            let soap = content.items.values().find(|d| d.scrubs).map(|d| format!(" (a {} carried would have washed it off)", d.name)).unwrap_or_default();
+            log.push_data(tick, "steal", Some(&here), &[cid], format!("{me} takes {} from {victim_name} unseen, but a {} bursts black over their hands: all will know them as a thief for a week!{soap}", bag_text_coins(content, items), content.item_name(&k)), news);
         }
     } else {
         log.push(tick, "steal", None, &[cid], format!("{me} quietly takes {} from {victim_name}{disarmed}, unseen.", bag_text_coins(content, items)));

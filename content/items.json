@@ -227,6 +227,7 @@
   "scrimshaw": {"name": "scrimshaw casket", "kind": "material", "value": 55},
   "jerky": {"name": "smoked jerky", "kind": "food", "hunger": 30, "value": 6, "spoils": 0.005},
   "dripping": {"name": "pot of dripping", "kind": "food", "hunger": 30, "value": 5, "spoils": 0.005},
+  "soap": {"name": "cake of lye soap", "kind": "material", "value": 5, "scrubs": true, "wards_fever": true},
   "boar_spear": {"arm": "spears", "name": "boar spear", "kind": "weapon", "value": 14, "power": 5, "work": 2.0, "skills": ["hunting"], "wear": 0.05},
   "hide_mantle": {"name": "hide mantle", "kind": "armor", "value": 18, "power": 4, "wear": 0.04},
   "beast_lure": {"name": "beast lure", "kind": "tool", "value": 10, "work": 3.5, "skills": ["hunting"], "wear": 0.3},
