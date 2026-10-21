@@ -131,6 +131,9 @@ pub struct ItemDef {
     /// Carried by a thief a stain bursts on, it washes the black off before anyone sees; used up.
     #[serde(default)]
     pub scrubs: bool,
+    /// Thrown for coins (dice verb), the chance a throw wins; over a half they are loaded and may be spotted.
+    #[serde(default)]
+    pub dice: f32,
     /// Carried by one of the living, the dead's blows land on them less and theirs
     /// bite the dead harder; a fight against the dead spends one.
     #[serde(default)]
@@ -868,6 +871,8 @@ impl Content {
             format!(" (kept in a stockpile, home or pack, it bays when a thief reaches in: +{:.0}% likelier caught, watched or not; it is not spent, but a thief may do for it, {:.0}% a try)", i.alarm * 100.0, i.wear * 100.0)
         } else if i.alarm > 0.0 {
             format!(" (carried or in a stockpile, a thief reaching in is +{:.0}% likelier caught, watched or not; each try springs one)", i.alarm * 100.0)
+        } else if i.dice > 0.0 {
+            format!(" (throw dice for coins with those here: wins {:.0}% of throws{})", i.dice * 100.0, if i.dice > 0.5 { "; loaded, so a sharp eye may spot it" } else { "" })
         } else if !i.stands_for.is_empty() {
             format!(" (worked into a building, stands for {}, and weighs {})", self.bag_text(&i.stands_for), i.weight)
         } else {

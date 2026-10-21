@@ -145,6 +145,8 @@
   "fever_ward": {"name": "fever ward", "kind": "material", "value": 18, "wards_fever": true},
   "theriac": {"name": "theriac", "kind": "material", "value": 30, "wards_poison": true},
   "fever_draught": {"name": "marsh-fever draught", "kind": "poison", "value": 25, "fever": true},
+  "bone_dice": {"name": "bone dice", "kind": "tool", "value": 4, "dice": 0.5, "wear": 0.05},
+  "loaded_dice": {"name": "loaded dice", "kind": "tool", "value": 15, "dice": 0.75, "wear": 0.05},
   "flute": {"name": "bone flute", "kind": "tool", "value": 7, "work": 1.8, "skills": ["performing"], "wear": 0.06},
   "lute": {"name": "lute", "kind": "tool", "value": 32, "work": 2.5, "skills": ["performing"], "wear": 0.03},
   "dagger": {"arm": "blades", "name": "iron dagger", "kind": "weapon", "value": 12, "power": 4, "light": true, "wear": 0.03},

@@ -85,6 +85,8 @@ pub enum Action {
     Rest { #[serde(default = "one")] hours: u32 },
     Invent { text: String },
     Perform { act: String },
+    /// A throw of dice for coins with everyone awake here; loaded dice win more and may be spotted.
+    Dice { stake: u32 },
     Explore,
     Investigate,
     Raze { building: String },
@@ -1255,6 +1257,14 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             }),
             template: json!({"verb":"perform","act":""}),
             args: "act (what you perform, in a few words)",
+        });
+    }
+    if let Some((k, p)) = dice(c, content).filter(|_| done_today(world, c, "throw dice") < 2 && c.coins > 0 && others.iter().any(|o| !o.asleep)) {
+        let loaded = if p > 0.5 { "; loaded, so each player may spot it (their investigation against your stealth): spotted, you pay every stake, lose the dice and are known as a cheat for a week" } else { "" };
+        out.push(Choice {
+            label: format!("throw dice with those here (1h): each awake one not hungry stakes up to `stake` coins (at most a tenth of their purse) against yours, one throw each; your {} win {:.0}% of throws{loaded}; twice a day", content.item_name(k), p * 100.0),
+            template: json!({"verb":"dice","stake":5}),
+            args: "stake (coins a throw)",
         });
     }
     if !invented_today {
@@ -2507,6 +2517,60 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let took = if liked == 0 { "nobody is moved".to_string() } else { format!("{liked} of {} enjoy it and tip {tips} coins", crowd.len()) };
             log.push(tick, "perform", Some(&here), &[cid], format!("{me} performs at {}: {act}. {took}.", world.place_name(&here)));
             start(world, cid, Action::Perform { act }, "performing".into(), 2, why, Bag::new());
+        }
+        Action::Dice { stake } => {
+            let Some((k, p)) = dice(&c, content) else { return Err("you carry no dice: carve_dice makes bone dice".into()) };
+            let k = k.to_string();
+            let stake = stake.clamp(1, 100);
+            // Like a show's tips: the hungry do not play, and no one stakes more than a tenth of their purse.
+            let players: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && o.hunger < 50.0 && o.coins >= 10).map(|o| o.id.clone()).collect();
+            if players.is_empty() {
+                return Err("nobody here awake and fed has coins to stake".into());
+            }
+            let mut rng = rand::thread_rng();
+            let (mut won, mut lines, mut spotted) = (0i64, vec![], None);
+            for o in &players {
+                let (bet, eye) = { let oc = &world.characters[o]; (stake.min(oc.coins / 10).min(world.characters[cid].coins), skill_level(oc, "investigation")) };
+                if bet == 0 {
+                    continue;
+                }
+                if p > 0.5 && spotted.is_none() && rng.gen_bool(((0.05 + 0.02 * eye as f64) / sly(&c)).min(0.9)) {
+                    spotted = Some(o.clone());
+                }
+                let win = rng.gen_bool(p as f64);
+                let (from, to) = if win { (o.as_str(), cid) } else { (cid, o.as_str()) };
+                world.characters.get_mut(from).unwrap().coins -= bet;
+                world.characters.get_mut(to).unwrap().coins += bet;
+                won += if win { bet as i64 } else { -(bet as i64) };
+                lines.push(format!("{} {} {bet}", world.char_name(o), if win { "loses" } else { "wins" }));
+            }
+            let what = content.item_name(&k);
+            let text = match spotted {
+                // Spotted loaded dice: every stake is paid back to every player, the dice are taken and the cheat is known.
+                Some(eye) => {
+                    let mut paid = 0;
+                    for o in &players {
+                        let t = world.characters.get_mut(cid).unwrap();
+                        let bet = stake.min(t.coins);
+                        t.coins -= bet;
+                        paid += bet;
+                        world.characters.get_mut(o).unwrap().coins += bet;
+                        world.characters.get_mut(o).unwrap().mind.relations.entry(cid.to_string()).or_default().trust -= 2;
+                    }
+                    let t = world.characters.get_mut(cid).unwrap();
+                    bag_take(&mut t.inventory, &k, 1);
+                    t.caught = tick;
+                    format!("{} spots that {me}'s {what} are loaded ({}): {me} pays back {paid} coins, the dice are taken, and all will know them as a cheat for a week!", world.char_name(&eye), lines.join(", "))
+                }
+                None => {
+                    if rng.gen_bool(content.items[&k].wear as f64) {
+                        bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &k, 1);
+                    }
+                    format!("{me} throws {what} with those at {}: {}; {me} is {} {} coins.", world.place_name(&here), lines.join(", "), if won >= 0 { "up" } else { "down" }, won.abs())
+                }
+            };
+            log.push(tick, "dice", Some(&here), &[cid], text);
+            start(world, cid, Action::Dice { stake }, "throwing dice".into(), 1, why, Bag::new());
         }
         Action::Invent { text } => {
             let text: String = text.trim().chars().take(400).collect();
@@ -3980,6 +4044,11 @@ fn instrument<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)>
     tool(c, content, "performing")
 }
 
+
+/// The dice carried that win most often, and how often.
+fn dice<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
+    c.inventory.keys().filter_map(|k| content.items.get_key_value(k)).filter(|(_, d)| d.dice > 0.0).map(|(k, d)| (k.as_str(), d.dice)).max_by(|a, b| a.1.total_cmp(&b.1))
+}
 
 /// How many here are playing to a crowd: eyes on a show are off the purses.
 fn shows(world: &World, cid: &str) -> usize {
@@ -5799,6 +5868,25 @@ mod tests {
         w.tick += 1;
         complete(&mut w, &c, "edda", &mut log);
         assert!(w.characters["mordekai"].asleep && w.characters["grist"].asleep && !w.characters["edda"].asleep);
+    }
+
+    // Rule: dice only move coins between the players, a sharp eye spotting loaded dice or not;
+    // a spot chance over 1 from investigation 100 would panic.
+    #[test]
+    fn dice_keep_the_coins_they_move() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        for id in ["mordekai", "edda", "grist"] {
+            let o = w.characters.get_mut(id).unwrap();
+            (o.place, o.activity, o.asleep, o.hunger, o.coins) = ("necropolis".into(), None, false, 0.0, 200);
+            o.skills.insert("investigation".into(), 100000.0);
+        }
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.coins, e.inventory) = (3, Bag::from([("loaded_dice".into(), 1)]));
+        let all = |w: &World| w.characters.values().map(|o| o.coins).sum::<u32>();
+        let before = all(&w);
+        begin(&mut w, &c, "edda", Action::Dice { stake: 50 }, "", &mut log).unwrap();
+        assert_eq!(all(&w), before);
     }
 
     // Rule: a bone shrine makes the dead's land only while its people's minions hold the place.
