@@ -180,6 +180,9 @@ pub struct Building {
     /// What its owner keeps in it, coins too (a home's stash).
     #[serde(default, skip_serializing_if = "Bag::is_empty")]
     pub stash: Bag,
+    /// The last hour someone worked at it or mended it (a source counts its gathering too).
+    #[serde(default)]
+    pub used: u64,
 }
 
 fn first_level() -> u32 {
@@ -199,7 +202,7 @@ pub const REPAIR_WAGE: u32 = 3;
 
 impl Default for Building {
     fn default() -> Self {
-        Building { id: 0, kind: String::new(), faction: None, level: 1, owner: None, rule: String::new(), fee: 0, condition: sound(), wage: REPAIR_WAGE, price: None, stash: Bag::new() }
+        Building { id: 0, kind: String::new(), faction: None, level: 1, owner: None, rule: String::new(), fee: 0, condition: sound(), wage: REPAIR_WAGE, price: None, stash: Bag::new(), used: 0 }
     }
 }
 
@@ -923,6 +926,10 @@ impl World {
         let tick = self.tick;
         for r in self.places.values_mut().flat_map(|p| p.resources.iter_mut()).filter(|r| r.used == 0) {
             r.used = tick;
+        }
+        // Likewise a building: none falls to ruin for want of use it had before use was kept.
+        for b in self.places.values_mut().flat_map(|p| p.buildings.iter_mut()).filter(|b| b.used == 0) {
+            b.used = tick;
         }
         let places: Vec<String> = self.places.keys().cloned().collect();
         for pid in &places {

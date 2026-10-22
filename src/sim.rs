@@ -403,6 +403,24 @@ impl<'a> Sim<'a> {
             }
             p.resources.retain(|r| !r.found || r.def.stock >= 1.0);
         }
+        // One short word to each people of what fell, however much did.
+        let mut fell: std::collections::BTreeMap<Option<String>, (Bag, Vec<String>)> = Default::default();
+        for (pid, id) in actions::ruins(&self.world, self.content) {
+            let b = self.world.places[&pid].buildings.iter().find(|b| b.id == id).cloned().unwrap();
+            actions::tear_down(&mut self.world, self.content, &pid, id, true);
+            let (kinds, places) = fell.entry(b.faction).or_default();
+            bag_add(kinds, &self.content.building_name(&b.kind), 1);
+            let at = self.world.place_name(&pid);
+            if !places.contains(&at) {
+                places.push(at);
+            }
+        }
+        for (fid, (kinds, places)) in fell {
+            let whose = fid.as_ref().and_then(|f| self.world.factions.get(f)).map_or(String::new(), |f| format!("{}'s ", f.name));
+            let what: Vec<String> = kinds.iter().map(|(k, n)| format!("{n} {k}")).collect();
+            let text = format!("Worn to nothing and unused for {} days, {whose}buildings fall to ruin ({}) at {}; half of what they were built of lies in the rubble.", actions::RUIN_DAYS, what.join(", "), places.join(", "));
+            self.log.push_data(tick, "ruin", None, &[], text, serde_json::json!({"news_for": fid}));
+        }
         // Food rots: hoarding hundreds of loaves is pointless.
         let mut rng = rand::thread_rng();
         let content = self.content;

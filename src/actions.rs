@@ -959,6 +959,31 @@ pub fn idle(world: &World, content: &Content, place: &str, b: &Building) -> Opti
 /// A source unworked this long is idle.
 const IDLE_DAYS: u64 = 7;
 
+/// A building worn to nothing and unused this long falls to ruin.
+pub const RUIN_DAYS: u64 = 30;
+
+/// Buildings worn to nothing that nobody has worked at, gathered from or mended for
+/// RUIN_DAYS: they fall in. In w1 (session 475) 328 of 339 buildings stood below 25%
+/// and none had been mended in ten days; about 160 did nothing. Defences, halls that
+/// keep minions or open plots, and stores and homes at their people's home stand on.
+pub fn ruins(world: &World, content: &Content) -> Vec<(String, u64)> {
+    let mut out = vec![];
+    for (pid, p) in &world.places {
+        let home = |b: &Building| b.faction.as_ref().and_then(|f| world.factions.get(f)).is_some_and(|f| &f.home == pid);
+        for b in p.buildings.iter().filter(|b| b.condition <= 0.0) {
+            let Some(d) = content.buildings.get(&b.kind) else { continue };
+            if d.defense != 0 || d.plots > 0 || d.minion_capacity > 0 || d.anchor || d.hides || d.gaol > 0 || (d.storage > 0 || d.housing > 0) && (home(b) || b.owner.is_some()) {
+                continue;
+            }
+            let used = p.resources.iter().filter(|r| r.building == Some(b.id)).map(|r| r.used).fold(b.used, u64::max);
+            if world.tick > used + RUIN_DAYS * 24 {
+                out.push((pid.clone(), b.id));
+            }
+        }
+    }
+    out
+}
+
 /// Enemy buildings here that may be burnt: away from their people's home, with
 /// none of those people awake here and none of their guards holding the place.
 pub fn razable<'a>(world: &'a World, c: &Character) -> Vec<&'a Building> {
@@ -1946,6 +1971,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let speed = skill_mult(&c, &r.skill) * tool_mult(&c, content, &r.skill) * station.as_ref().map_or(1.0, |b| b.power());
             if let Some(b) = &station {
                 pay_fee(world, content, cid, b, log);
+                let tick = world.tick;
+                if let Some(b) = world.places.get_mut(&c.place).unwrap().buildings.iter_mut().find(|x| x.id == b.id) {
+                    b.used = tick;
+                }
             }
             let hours = ((r.hours * times) as f32 / speed).ceil() as u64;
             wear(world, content, cid, Some(&r.skill), log);
@@ -3481,6 +3510,7 @@ fn repair(world: &mut World, content: &Content, cid: &str, building: u64, hours:
     world.characters.get_mut(cid).unwrap().coins += paid;
     let b = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|b| b.id == building).unwrap();
     b.condition += mended;
+    b.used = world.tick;
     let now = b.condition;
     practice(world.tick, world.characters.get_mut(cid).unwrap(), "building", hours as f32);
     wear(world, content, cid, Some("building"), log);
@@ -7815,6 +7845,20 @@ mod tests {
 
     // Rule: a building nobody needs (a second oven, a source unworked for a week) is anyone's to pull
     // down, its salvage in the puller's pack; the best one of its kind stays.
+    #[test]
+    // Rule: only a building worn to nothing and unused for RUIN_DAYS falls; work or mending keeps it,
+    // and a storehouse at its people's home stands regardless.
+    fn a_worn_unused_building_falls_to_ruin() {
+        let (mut w, c) = world();
+        w.tick = RUIN_DAYS * 24 + 100;
+        let home = w.factions["ashford"].home.clone();
+        let b = |id, kind: &str, used| Building { id, kind: kind.into(), faction: Some("ashford".into()), condition: 0.0, used, ..Default::default() };
+        let site = w.places.get_mut(&home).unwrap();
+        site.buildings.extend([b(990, "oven", 50), b(991, "oven", w.tick - 24), b(992, "storehouse", 50)]);
+        let fell: Vec<u64> = ruins(&w, &c).into_iter().map(|(_, id)| id).collect();
+        assert!(fell.contains(&990) && !fell.contains(&991) && !fell.contains(&992));
+    }
+
     #[test]
     fn an_idle_building_is_anyones_to_pull_down() {
         let (mut w, c) = world();
