@@ -1,5 +1,5 @@
 {
-  "place": "crossroads",
+  "route": ["ashford", "crossroads"],
   "day": 3,
   "every_days": 4,
   "arrive_hour": 8,

@@ -255,7 +255,8 @@ impl<'a> Sim<'a> {
                 continue;
             }
             if has_needs {
-                let (h, t) = if c.asleep { (1.0, 1.0) } else { (2.5, 3.0) };
+                // The gaol feeds those it holds.
+                let (h, t) = if c.gaoled > tick { (0.0, 0.0) } else if c.asleep { (1.0, 1.0) } else { (2.5, 3.0) };
                 c.hunger = (c.hunger + h).min(100.0);
                 c.thirst = (c.thirst + t).min(100.0);
                 c.fed = c.fed.saturating_sub(1);
@@ -534,14 +535,15 @@ impl<'a> Sim<'a> {
     fn caravan(&mut self) {
         let d = &self.content.caravan;
         let tick = self.world.tick;
-        let at = self.world.place_name(&d.place);
+        let place = d.place_at(tick).to_string();
+        let at = self.world.place_name(&place);
         if let Some(arrived) = d.stay(tick).map(|h| tick - h).filter(|a| *a != self.world.caravan.arrived) {
             self.world.caravan = Caravan { arrived, purse: d.purse, stock: d.sells.clone(), bought: Bag::new(), robbed: false };
             let wares = actions::caravan_wares(self.content, &d.sells);
-            self.log.push(tick, "caravan", Some(&d.place), &[], format!("A caravan from beyond the valley rolls into {at} until {}, with {} coins to buy goods and {wares} for sale.", clock(arrived + d.stays_hours), d.purse));
+            self.log.push(tick, "caravan", Some(&place), &[], format!("A caravan from beyond the valley rolls into {at} until {}, with {} coins to buy goods and {wares} for sale.", clock(arrived + d.stays_hours), d.purse));
         } else if d.since(tick) == d.stays_hours {
             let bought = self.content.bag_text(&self.world.caravan.bought);
-            self.log.push(tick, "caravan", Some(&d.place), &[], format!("The caravan leaves {at}, carrying off {bought}."));
+            self.log.push(tick, "caravan", Some(&place), &[], format!("The caravan leaves {at}, carrying off {bought}."));
         }
     }
 
@@ -650,7 +652,7 @@ impl<'a> Sim<'a> {
             .world
             .characters
             .values()
-            .filter(|c| c.alive && !c.asleep && c.activity.is_none())
+            .filter(|c| c.alive && !c.asleep && c.activity.is_none() && c.gaoled <= self.world.tick)
             .map(|c| c.id.clone())
             .collect();
         idle.retain(|id| !self.keep_steady(id));

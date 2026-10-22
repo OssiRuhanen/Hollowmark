@@ -510,6 +510,10 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
     if let Some(by) = actions::fettered_by(world, c) {
         let _ = writeln!(s, "IN FETTERS put on you by {} until {}: you cannot travel. They can strike them off (bargain with them), anyone with picks can free you, or wait them out.", world.char_name(by), clock(c.fettered.as_ref().unwrap().0));
     }
+    if c.gaoled > world.tick {
+        let (name, bail) = actions::gaol_at(world, content, &c.place).map_or(("gaol".to_string(), 0), |(_, d)| (d.name.clone(), d.bail));
+        let _ = writeln!(s, "HELD IN THE {} at {} until {}: fed, you can do nothing but wait and talk with whoever comes. Anyone here may pay {bail} coins bail to free you, or a friend with lockpicks break you out; your people have heard.", name.to_uppercase(), world.place_name(&c.place), clock(c.gaoled));
+    }
     // Others saw "(caught stealing)" beside a thief for a week, and the thief never knew it, nor why
     // the store's options were gone when their people barred them.
     if c.caught > 0 && world.tick < c.caught + actions::THIEF_WEEK {
@@ -933,8 +937,8 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
 pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
     let d = &content.caravan;
     let stay = d.stay(world.tick);
-    let at = world.place_name(&d.place);
-    if let Some(h) = stay.filter(|_| c.place == d.place) {
+    let at = world.place_name(d.place_now(world.tick));
+    if let Some(h) = stay.filter(|_| c.place == d.place_at(world.tick)) {
         if world.caravan.purse < actions::CARAVAN_SPENT {
             return format!("A caravan is here until {}, its purse spent ({}c): it buys nothing more; sell to people here or on a stall.\n", clock(world.tick + d.stays_hours - h), world.caravan.purse);
         }

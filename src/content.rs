@@ -314,6 +314,12 @@ pub struct BuildingDef {
     /// Its people at its place, and their store there, are unseen by outsiders (World::hideout).
     #[serde(default)]
     pub hides: bool,
+    /// A gaol: one caught stealing at its place who cannot slip away is held this many hours.
+    #[serde(default)]
+    pub gaol: u64,
+    /// Coins anyone there may pay its people to free one held in it.
+    #[serde(default)]
+    pub bail: u32,
     /// A home: one of its people may hold it as their own and keep this much weight a level in it.
     #[serde(default)]
     pub stash: u32,
@@ -581,7 +587,8 @@ pub struct FeverDef {
 /// Traders from beyond the valley who come and go on a fixed round.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct CaravanDef {
-    pub place: String,
+    /// The places it visits in turn, one a visit.
+    pub route: Vec<String>,
     /// It first arrives on this day (as the clock counts) and every `every_days` after.
     pub day: u64,
     pub every_days: u64,
@@ -613,6 +620,18 @@ impl CaravanDef {
     /// The tick it next arrives.
     pub fn next(&self, tick: u64) -> u64 {
         tick + 24 * self.every_days - self.since(tick)
+    }
+
+    /// Where the visit under way (or the last one) is: the route's places in turn.
+    pub fn place_at(&self, tick: u64) -> &str {
+        let first = 24 * (self.day - 1) + self.arrive_hour;
+        let visit = tick.saturating_sub(first) / (24 * self.every_days);
+        &self.route[visit as usize % self.route.len()]
+    }
+
+    /// Where it is now, or where it comes next.
+    pub fn place_now(&self, tick: u64) -> &str {
+        if self.stay(tick).is_some() { self.place_at(tick) } else { self.place_at(self.next(tick)) }
     }
 }
 
