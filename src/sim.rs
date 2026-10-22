@@ -1426,6 +1426,17 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     if let (Some(w), Some(a)) = (c.whisper.as_mut(), v.get("whisper").and_then(|a| a.as_str()).map(str::trim).filter(|a| !a.is_empty())) {
         w.answer = a.chars().take(300).collect();
     }
+    // Carried until another came, a whisper long done was still weighed every day: the night may
+    // set it down, and it goes among the earlier ones, marked done for the player.
+    if v.get("whisper_done").is_some_and(|d| d.as_bool() == Some(true) || d.as_str() == Some("true")) {
+        if let Some(mut w) = c.whisper.take() {
+            w.done = tick;
+            c.whispers.push(w);
+            if c.whispers.len() > 4 {
+                c.whispers.remove(0);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1478,7 +1489,8 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    // Rule: a player's whisper stays with the character until another comes, its own last word beside it.
+    // Rule: a player's whisper stays with the character until another comes or their night sets it
+    // down as done, its own last word beside it.
     #[test]
     fn a_whisper_goes_with_the_character() {
         let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
@@ -1486,11 +1498,14 @@ mod tests {
         let def = crate::content::load_world_def(&content_dir, &content).unwrap();
         let mut world = World::from_def(&def, &content);
         world.tick = 20 * 24 + 10;
-        world.characters.get_mut("edda").unwrap().whisper = Some(Whisper { tick: 24 + 10, text: "Build the gaol.".into(), did: vec![], answer: "I will.".into() });
+        world.characters.get_mut("edda").unwrap().whisper = Some(Whisper { tick: 24 + 10, text: "Build the gaol.".into(), did: vec![], answer: "I will.".into(), done: 0 });
         let choices = actions::choices(&world, &content, "edda");
         let day = view::day_prompt(&world, &content, &world.characters["edda"], &choices);
         let night = view::night_prompt(&world, &content, &world.characters["edda"], false);
         assert!(day.contains("Build the gaol.") && night.contains("I will.") && night.contains("replaces your last word"));
+        apply_reflection(&mut world, &content, "edda", &json!({"whisper": "The gaol stands.", "whisper_done": true}));
+        let c = &world.characters["edda"];
+        assert!(c.whisper.is_none() && c.whispers.last().is_some_and(|w| w.done > 0 && w.answer == "The gaol stands."));
     }
 
     // Rule: once a character has a story, the night shows only the last three days' memories and

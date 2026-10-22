@@ -457,7 +457,7 @@ function cameOf(c, w, n) {
 
 function whispersOf(c) {
   return heardBy(c).map((w) => {
-    const now = state.tick - w.tick < 24 ? ` <span class="chip">hearing it until ${clock(w.tick + 24)}</span>` : "";
+    const now = w.done ? ` <span class="chip">done ${clock(w.done)}</span>` : w === c.whisper ? ` <span class="chip">carried</span>` : "";
     return `<div class="whisper-block"><div>🤫 <b>“${esc(w.text)}”</b> <span class="muted">${clock(w.tick)}</span>${now}</div>${cameOf(c, w, 6)}</div>`;
   }).join("");
 }
@@ -927,7 +927,7 @@ async function drawMyVoices() {
     const c = m.kind === "whisper" && m.id <= seen && state?.characters[m.target];
     const w = whisperFor(c, m.text);
     if (m.kind === "resurrect") return `<li>🕯️ <b>${who}</b> <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}</div></li>`;
-    return `<li>${m.kind === "whisper" ? "🤫" : "📨"} <b>${who}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}</div>${w ? `<div class="came">${cameOf(c, w, 3)}</div>` : ""}</li>`;
+    return `<li>${m.kind === "whisper" ? "🤫" : "📨"} <b>${who}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}${w?.done ? `, done ${clock(w.done)}` : w === c?.whisper ? ", carried" : ""}</div>${w ? `<div class="came">${cameOf(c, w, 3)}</div>` : ""}</li>`;
   }).join("") || "<li class='muted'>Nothing sent yet.</li>";
 }
 

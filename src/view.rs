@@ -653,7 +653,7 @@ fn heard(world: &World, c: &Character, day: bool) -> String {
         let _ = writeln!(s, "A whisper you cannot place, from somewhere beyond yourself, heard {} and with you still (heed it or not, as you would): \"{}\"{word}", clock(w.tick), w.text);
     }
     if !day && !c.whispers.is_empty() {
-        let old: Vec<String> = c.whispers.iter().rev().take(3).map(|w| format!("{} \"{}\"{}", clock(w.tick), clip(&w.text, 160), if w.answer.is_empty() { String::new() } else { format!(" (you said: {})", clip(&w.answer, 160)) })).collect();
+        let old: Vec<String> = c.whispers.iter().rev().take(3).map(|w| format!("{} \"{}\"{}{}", clock(w.tick), clip(&w.text, 160), if w.answer.is_empty() { String::new() } else { format!(" (you said: {})", clip(&w.answer, 160)) }, if w.done > 0 { format!(", set down as done {}", clock(w.done)) } else { String::new() })).collect();
         let _ = writeln!(s, "Earlier whispers: {}", old.join("; "));
     }
     let reach = world.distances(&c.place);
@@ -1398,7 +1398,7 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
         // The player hears back: their word on the whisper is shown beside it.
         whisper = match &c.whisper {
             Some(w) if w.answer.is_empty() => ",\n  \"whisper\": \"one or two sentences, first person: what you made of the whisper and what you did or will do about it, or why you let it be\"",
-            Some(_) => ",\n  \"whisper\": \"optional, one or two sentences, first person: how you stand now on the whisper you carry, what you did about it or mean to (replaces your last word)\"",
+            Some(_) => ",\n  \"whisper\": \"optional, one or two sentences, first person: how you stand now on the whisper you carry, what you did about it or mean to (replaces your last word)\",\n  \"whisper_done\": \"true only when what the whisper asked is done, or never will be: you then set it down and carry it no more\"",
             None => "",
         },
     );
