@@ -1540,7 +1540,7 @@ carry your schemes as threads, bind allies with oaths sworn in talk, and keep or
   \"memories\": [\"1-4 short first-person memories worth keeping from today\"],
   \"relations\": {{\"<character id>\": {{\"trust\": -5..5, \"feeling\": \"one or two words\", \"note\": \"why\"}}}},
   \"story\": \"your story so far, under 700 characters: who you are becoming and what still matters from your past (promises, debts, grudges, secrets, what the whispers asked of you, turning points); fold in what is worth keeping from the fading memories; debts, orders and oaths are shown true each night, so keep no sums here (replaces the old story)\",
-  \"threads\": [{{\"with\": [\"<character id>\"], \"aim\": \"a scheme, alliance, rivalry or promise you carry over many days, and how it should end\", \"next\": \"the next step and when; to bind others to it, plan to talk with them and swear an oath\"}}] (up to 3; replaces the old list; keep one going until it ends),
+  \"threads\": [{{\"with\": [\"<character id>\"], \"aim\": \"a scheme, alliance, rivalry or promise you carry over many days, and how it should end\", \"next\": \"the next step and when\"}}] (up to 3; replaces the old list; keep one going until it ends),
   \"forsake\": [<oath id fulfilled, or that you break or leave>] (optional; you keep at most 3),
   \"knowledge\": [\"up to 8 facts you believe that this view does not show (stores, packs, sites, orders, debts and the caravan are shown true each night; do not keep them here) (replaces the old list)\"],
   \"lessons\": [\"up to 4 lessons from experience, e.g. what failed and why (replaces the old list)\"],

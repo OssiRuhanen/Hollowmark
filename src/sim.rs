@@ -1437,7 +1437,7 @@ fn who_prompt(world: &World, content: &Content, c: &Character, other: &str) -> S
         }
     }
     for t in c.mind.threads.iter().filter(|t| g.is_none() && t.with.iter().any(|w| w == other)) {
-        rel += &format!("\nYour scheme with them: {}; next: {}{}", t.aim, t.next, if world.oaths.iter().any(|p| p.members.contains(&c.id) && p.members.iter().any(|m| m == other)) { "" } else { " (swear it as an oath, so you both keep the same terms)" });
+        rel += &format!("\nYour scheme with them: {}; next: {}", t.aim, t.next);
     }
     let gives: Vec<&str> = c.mind.today.iter().filter(|l| l.contains(" gives ") && l.contains(&c.name) && l.contains(&o.name)).map(|l| l.as_str()).collect();
     if !gives.is_empty() {
@@ -1471,7 +1471,7 @@ fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, abo
             s += &format!("{l}\n");
         }
     }
-    s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, or an offer they answer at once), but you can hand over what you carry right now with \"give\": it leaves your pack for theirs (to get something back, they must give it). Whatever you two agree that should hold beyond today (a split of every take, a partnership, terms of trade, an alliance against someone, a circle with a secret aim), put forward as an oath, so both of you keep the same words and see them every night: \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} (or {\"join\": <id>} to bring them into an oath of yours); the other swears to it with \"swear\": true. Only its members know an oath; nothing but their word holds them to it. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"oath\": {...} (optional), \"swear\": true (optional), \"end\": true|false (true when you are done talking)}";
+    s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, or an offer they answer at once), but you can hand over what you carry right now with \"give\": it leaves your pack for theirs (to get something back, they must give it). A single trade or job is a deal, done with give, offers and orders, not an oath. What should bind you for many days (a split of every take, an alliance against someone, a circle with a hidden aim, a feud you share) you may swear as an oath, so both of you keep the same words and see them every night: \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} (or {\"join\": <id>} to bring them into an oath of yours); the other swears to it with \"swear\": true. Only its members know an oath; nothing but their word holds them to it. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"oath\": {...} (optional), \"swear\": true (optional), \"end\": true|false (true when you are done talking)}";
     s
 }
 
@@ -1485,8 +1485,20 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     let others: Vec<String> = world.characters.values().filter(|o| o.alive).map(|o| o.id.clone()).collect();
     // An oath forsaken, or left with fewer than two living members, is no more.
     let forsake: Vec<u64> = v.get("forsake").and_then(|f| f.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().or_else(|| x.as_str()?.trim_start_matches('#').parse().ok())).collect()).unwrap_or_default();
+    // The others hear it: leaving an oath is a deed, kept or betrayed (none were let go in a lab,
+    // and three people held three oaths each, done receipts).
+    let (name, hour) = (world.char_name(id), hour_of(world.tick));
+    let mut told: Vec<(String, String)> = vec![];
     for p in world.oaths.iter_mut() {
+        if forsake.contains(&p.id) && p.members.iter().any(|m| m == id) {
+            told.extend(p.members.iter().filter(|m| *m != id).map(|m| (m.clone(), format!("{hour:02}:00 {name} lets go of your oath #{} \"{}\".", p.id, p.name))));
+        }
         p.members.retain(|m| !(m == id && forsake.contains(&p.id)) && others.contains(m));
+    }
+    for (m, line) in told {
+        if let Some(o) = world.characters.get_mut(&m) {
+            o.mind.today.push_back(line);
+        }
     }
     world.oaths.retain(|p| p.members.len() >= 2);
     let c = world.characters.get_mut(id).unwrap();
@@ -1894,6 +1906,7 @@ mod tests {
         swear(&mut w, &mut log, "brann", "wren", &vow(&json!({"oath": {"join": format!("#{id}")}})).unwrap());
         assert_eq!(w.oaths[0].members, ["edda", "wren", "brann"]);
         apply_reflection(&mut w, &content, "brann", &json!({"forsake": [id]}));
+        assert!(w.characters["edda"].mind.today.back().is_some_and(|l| l.contains("lets go of your oath")));
         apply_reflection(&mut w, &content, "wren", &json!({"forsake": [id]}));
         assert!(w.oaths.is_empty());
     }
