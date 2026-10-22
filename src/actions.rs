@@ -2771,15 +2771,15 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let t = world.characters.get(&who).filter(|t| t.alive && t.place == here && t.gaoled > tick).cloned().ok_or("nobody here is held in the gaol by that name")?;
             let (b, d) = gaol_at(world, content, &here).map(|(b, d)| (b.clone(), d.clone())).ok_or("there is no gaol here")?;
             if bail {
-                if c.coins < d.bail {
-                    return Err(format!("{}'s bail is {} coins; you have {}", t.name, d.bail, c.coins));
+                if c.coins < t.bail {
+                    return Err(format!("{}'s bail is {} coins; you have {}", t.name, t.bail, c.coins));
                 }
-                world.characters.get_mut(cid).unwrap().coins -= d.bail;
+                world.characters.get_mut(cid).unwrap().coins -= t.bail;
                 if let Some(f) = b.faction.as_ref().and_then(|f| world.factions.get_mut(f)) {
-                    f.treasury += d.bail;
+                    f.treasury += t.bail;
                 }
                 unhold(world, &who);
-                log.push(tick, "free", Some(&here), &[cid, &who], format!("{me} pays {} coins bail, and {} walks free from the {}.", d.bail, t.name, d.name));
+                log.push(tick, "free", Some(&here), &[cid, &who], format!("{me} pays {} coins bail, and {} walks free from the {}.", t.bail, t.name, d.name));
             } else {
                 picks(&c, content).ok_or("breaking someone out of the gaol takes lockpicks")?;
                 if rand::thread_rng().gen_bool(pick_odds(&c)) {
@@ -2787,7 +2787,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     log.push(tick, "free", Some(&here), &[cid, &who], format!("{me} picks the lock of the {}, and {} slips out.", d.name, t.name));
                 } else {
                     world.characters.get_mut(cid).unwrap().caught = tick;
-                    let held = held_or_slipped(world, content, cid, log);
+                    let held = held_or_slipped(world, content, cid, 0, log);
                     log.push(tick, "steal", Some(&here), &[cid, &who], format!("{me} is caught at the lock of the {} trying to free {}, and all will know them as a thief for a week{held}!", d.name, t.name));
                     if world.characters[cid].gaoled > tick {
                         return Ok(());
@@ -2806,7 +2806,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let text = if !t.asleep && rand::thread_rng().gen_bool(slips_away(&t)) {
                 format!("{me} names {} for {what} and tries to seize them, but they slip away; all will know them as a thief for a week.", t.name)
             } else {
-                format!("{me} names {} for {what} and seizes them{}!", t.name, hold(world, content, &who, log).replacen(", and is put", ", putting them", 1))
+                format!("{me} names {} for {what} and seizes them{}!", t.name, hold(world, content, &who, k.items.iter().map(|(i, n)| if i == COINS { *n } else { n * content.items.get(i).map_or(0, |d| d.value) }).sum(), log).replacen(", and is put", ", putting them", 1))
             };
             log.push(tick, "arrest", Some(&here), &[cid, &who], text);
             start(world, cid, action, "seizing a thief".into(), 1, why, Bag::new());
@@ -4633,7 +4633,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         let pays = if pay > 0 { format!("; they pay {pay} coins for it") } else { String::new() };
         let barred = if own { "; their own people bar them from the store for a week" } else { "" };
         let off = unmask(world, cid);
-        let held = held_or_slipped(world, content, cid, log);
+        let held = held_or_slipped(world, content, cid, worth, log);
         log.push(tick, "steal", Some(&here), &[cid, &catcher], format!("{} catches {me} trying to steal {} from {victim_name}{off}{tools}{pays}{barred}, and all will know them as a thief for a week{held}!", world.char_name(&catcher), bag_text_coins(content, items)));
         let wronged: Vec<String> = match &victim_faction {
             Some(fid) => world.characters.values().filter(|c| &c.faction == fid).map(|c| c.id.clone()).collect(),
@@ -4752,7 +4752,7 @@ fn slips_away(c: &Character) -> f64 {
 /// Where a gaol stands, one caught stealing there is held unless they slip away: the words
 /// that end the catch's line. Stealing cost only coins and a name for a week, and the
 /// Brotherhood got away with 123 of 127 tries in ten sessions (w1, sessions 463-472).
-fn held_or_slipped(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> String {
+fn held_or_slipped(world: &mut World, content: &Content, cid: &str, worth: u32, log: &mut Log) -> String {
     let place = world.characters[cid].place.clone();
     if gaol_at(world, content, &place).is_none() {
         return String::new();
@@ -4760,19 +4760,21 @@ fn held_or_slipped(world: &mut World, content: &Content, cid: &str, log: &mut Lo
     if rand::thread_rng().gen_bool(slips_away(&world.characters[cid])) {
         return ", but slips away before they can be held".into();
     }
-    hold(world, content, cid, log)
+    hold(world, content, cid, worth, log)
 }
 
 /// Put one here in the gaol: they do nothing but wait (fed) until their time is up or someone
-/// frees them. Their own people hear of it, so friends may come with bail or picks.
-fn hold(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> String {
+/// frees them. Their own people hear of it, so friends may come with bail or picks. The time
+/// and the bail grow with the worth of what they reached for.
+fn hold(world: &mut World, content: &Content, cid: &str, worth: u32, log: &mut Log) -> String {
     let tick = world.tick;
     let place = world.characters[cid].place.clone();
     let Some((b, d)) = gaol_at(world, content, &place) else { return String::new() };
-    let (name, bail, hours, until) = (d.name.clone(), d.bail, d.gaol, tick + d.gaol);
+    let hours = (d.gaol + d.gaol_per_coin * worth as u64).min(d.gaol_max.max(d.gaol));
+    let (name, bail, until) = (d.name.clone(), d.bail + d.bail_per_coin * worth, tick + hours);
     let keepers = world.factions.get(b.faction.as_deref().unwrap_or_default()).map_or(String::new(), |f| format!(" of {}", f.name));
     let c = world.characters.get_mut(cid).unwrap();
-    (c.gaoled, c.steady) = (until, None);
+    (c.gaoled, c.bail, c.steady) = (until, bail, None);
     c.activity = Some(Activity { action: Action::Rest { hours: hours as u32 }, label: format!("held in the {name} until {}", clock(until)), started: tick, ends: until, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None });
     let (who, fid) = (c.name.clone(), c.faction.clone());
     log.push_data(tick, "gaol", None, &[], format!("Word comes that {who} is held in the {name} at {} until {} (bail {bail} coins).", world.place_name(&place), clock(until)), json!({"news_for": fid}));
@@ -4920,7 +4922,7 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
             }
         }
         let (me, off) = (world.char_name(cid), unmask(world, cid));
-        let held = held_or_slipped(world, content, cid, log);
+        let held = held_or_slipped(world, content, cid, worth, log);
         log.push(tick, "steal", Some(&here), &[cid, &catcher], format!("{} catches {me} breaking into {victim} for {}{off} and takes the {} off them; they pay {pay} coins for it, and all will know them as a thief for a week{held}!", world.char_name(&catcher), bag_text_coins(content, &items), content.item_name(&k)));
         return Ok(());
     }
@@ -5924,12 +5926,12 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     // The gaol here: free those held in it, or bring in a thief one has worked out.
     if let Some((_, d)) = gaol_at(world, content, &c.place) {
-        let held: Vec<&str> = others.iter().filter(|o| o.gaoled > world.tick).map(|o| o.id.as_str()).collect();
+        let held: Vec<String> = others.iter().filter(|o| o.gaoled > world.tick).map(|o| format!("{} until {}, bail {}", o.id, clock(o.gaoled), o.bail)).collect();
         let lockpicks = picks(c, content).is_some();
-        if !held.is_empty() && (c.coins >= d.bail || lockpicks) {
+        if !held.is_empty() {
             let brk = if lockpicks { format!("; or (bail false) break them out with your lockpicks, your odds {:.0}%, caught at it and you may be held instead", 100.0 * pick_odds(c)) } else { String::new() };
             out.push(Choice {
-                label: format!("free someone held in the {} ({}): pay their {} coins bail to its people{brk}", d.name, held.join(", "), d.bail),
+                label: format!("free someone held in the {} ({}): pay their bail to its people (you have {} coins){brk}", d.name, held.join("; "), c.coins),
                 template: json!({"verb":"free","who":"","bail":true}),
                 args: "who (character id), bail (true or false)",
             });
@@ -5937,7 +5939,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let wanted: Vec<&str> = others.iter().filter(|o| o.gaoled <= world.tick && world.clues.iter().any(|k| k.thief == o.id && !k.poison && k.solved_by.contains(&c.id))).map(|o| o.id.as_str()).collect();
         if !wanted.is_empty() {
             out.push(Choice {
-                label: format!("seize a thief you have worked out ({}) and put them in the {} for {}h; awake, they may slip away", wanted.join(", "), d.name, d.gaol),
+                label: format!("seize a thief you have worked out ({}) and put them in the {}, for longer the more they took; awake, they may slip away", wanted.join(", "), d.name),
                 template: json!({"verb":"arrest","who":""}),
                 args: "who (character id)",
             });
@@ -6257,8 +6259,8 @@ mod tests {
         assert_eq!(pack_room_for(&content, &c, "berries"), 9);
     }
 
-    // Rule: one held in a gaol waits, fed, until bail paid to its people frees them; only one who
-    // has worked out a theft may bring its thief in.
+    // Rule: one held in a gaol waits, fed, until bail paid to its people frees them, both growing
+    // with the worth of the theft up to a month; only one who has worked out a theft may bring its thief in.
     #[test]
     fn a_gaol_holds_a_thief_until_bail() {
         let (mut w, c) = world();
@@ -6270,11 +6272,15 @@ mod tests {
             (o.place, o.asleep, o.activity, o.coins) = (home.clone(), false, None, 100);
         }
         assert!(begin(&mut w, &c, "edda", Action::Arrest { who: "brann".into() }, "", &mut log).is_err());
-        assert!(hold(&mut w, &c, "brann", &mut log).contains("gaol"));
-        assert!(w.characters["brann"].gaoled > w.tick && w.characters["brann"].activity.is_some());
+        assert!(hold(&mut w, &c, "brann", 30, &mut log).contains("gaol"));
+        let d = &c.buildings["gaol"];
+        assert_eq!((w.characters["brann"].gaoled, w.characters["brann"].bail), (w.tick + d.gaol + 30 * d.gaol_per_coin, d.bail + 30 * d.bail_per_coin));
+        assert!(hold(&mut w, &c, "edda", 100_000, &mut log).contains("gaol") && w.characters["edda"].gaoled == w.tick + d.gaol_max);
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.gaoled, edda.activity, edda.coins) = (0, None, 200);
         let before = w.factions["ashford"].treasury;
         begin(&mut w, &c, "edda", Action::Free { who: "brann".into(), bail: true }, "", &mut log).unwrap();
-        assert_eq!((w.characters["brann"].gaoled, w.factions["ashford"].treasury), (0, before + c.buildings["gaol"].bail));
+        assert_eq!((w.characters["brann"].gaoled, w.factions["ashford"].treasury), (0, before + d.bail + 30 * d.bail_per_coin));
     }
 
     // Rule: the caravan visits its route's places in turn.

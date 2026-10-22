@@ -511,9 +511,11 @@ pub struct Character {
     /// When the trades were last changed: a few days must pass before the next change.
     #[serde(default)]
     pub professed: u64,
-    /// Held in a gaol here until this tick.
+    /// Held in a gaol here until this tick, unless someone pays this bail.
     #[serde(default)]
     pub gaoled: u64,
+    #[serde(default)]
+    pub bail: u32,
     /// In fetters until this tick, put on by this one: no travelling till then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fettered: Option<(u64, String)>,
@@ -571,6 +573,7 @@ impl Character {
             coated: None,
             steady: None,
             gaoled: 0,
+            bail: 0,
             stirred: false,
             whispers: vec![],
             secret: String::new(),

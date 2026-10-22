@@ -511,8 +511,8 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "IN FETTERS put on you by {} until {}: you cannot travel. They can strike them off (bargain with them), anyone with picks can free you, or wait them out.", world.char_name(by), clock(c.fettered.as_ref().unwrap().0));
     }
     if c.gaoled > world.tick {
-        let (name, bail) = actions::gaol_at(world, content, &c.place).map_or(("gaol".to_string(), 0), |(_, d)| (d.name.clone(), d.bail));
-        let _ = writeln!(s, "HELD IN THE {} at {} until {}: fed, you can do nothing but wait and talk with whoever comes. Anyone here may pay {bail} coins bail to free you, or a friend with lockpicks break you out; your people have heard.", name.to_uppercase(), world.place_name(&c.place), clock(c.gaoled));
+        let name = actions::gaol_at(world, content, &c.place).map_or("gaol".to_string(), |(_, d)| d.name.clone());
+        let _ = writeln!(s, "HELD IN THE {} at {} until {}: fed, you can do nothing but wait and talk with whoever comes. Anyone here may pay {} coins bail to free you, or a friend with lockpicks break you out; your people have heard.", name.to_uppercase(), world.place_name(&c.place), clock(c.gaoled), c.bail);
     }
     // Others saw "(caught stealing)" beside a thief for a week, and the thief never knew it, nor why
     // the store's options were gone when their people barred them.

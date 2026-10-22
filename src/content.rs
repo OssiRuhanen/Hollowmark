@@ -314,12 +314,19 @@ pub struct BuildingDef {
     /// Its people at its place, and their store there, are unseen by outsiders (World::hideout).
     #[serde(default)]
     pub hides: bool,
-    /// A gaol: one caught stealing at its place who cannot slip away is held this many hours.
+    /// A gaol: one caught stealing at its place who cannot slip away is held this many hours,
+    /// and this many more for every coin of what they reached for, up to the most.
     #[serde(default)]
     pub gaol: u64,
-    /// Coins anyone there may pay its people to free one held in it.
+    #[serde(default)]
+    pub gaol_per_coin: u64,
+    #[serde(default)]
+    pub gaol_max: u64,
+    /// Coins anyone there may pay its people to free one held in it, and more a coin of the theft.
     #[serde(default)]
     pub bail: u32,
+    #[serde(default)]
+    pub bail_per_coin: u32,
     /// A home: one of its people may hold it as their own and keep this much weight a level in it.
     #[serde(default)]
     pub stash: u32,
