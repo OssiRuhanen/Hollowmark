@@ -1080,6 +1080,26 @@ pub fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, fid: 
     None
 }
 
+/// Where a missing station stands, or what raising one takes. Petra tried
+/// distill_mash three times, told only "needs a still, and there is none
+/// here", while no still stood anywhere in the valley (session 450).
+fn station_where(world: &World, content: &Content, c: &Character, st: &str) -> String {
+    let is = |kind: &str| content.buildings.get(kind).and_then(|d| d.station.as_deref()) == Some(st);
+    let hours = world.distances(&c.place);
+    let near = world.places.iter().filter(|(_, p)| p.buildings.iter().any(|b| is(&b.kind)))
+        .filter_map(|(pid, p)| Some((*hours.get(pid)?, &p.name))).min();
+    if let Some((h, name)) = near {
+        return format!("; the nearest stands at {name} ({h}h away)");
+    }
+    if let Some((p, s)) = world.places.values().find_map(|p| Some((p, p.sites.iter().find(|s| is(&s.kind))?))) {
+        return format!("; one is going up at {}, still wanting {}: bring it some", p.name, content.bag_text(&s.needed));
+    }
+    content.buildings.iter().find(|(k, _)| is(k)).map_or(String::new(), |(_, d)| {
+        let by = if d.requires.is_empty() { String::new() } else { format!(", beside a {}", d.requires.iter().map(|r| content.building_name(r)).collect::<Vec<_>>().join(" and ")) };
+        format!("; none stands in the valley: build a {} ({}{by}); its foundations cost nothing and anyone may bring the rest", d.name, content.bag_text(&d.cost))
+    })
+}
+
 /// Why a recipe cannot be made here by this character, if it cannot. The
 /// options and `begin` both ask this, so an offered craft does not fail.
 pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str) -> Option<String> {
@@ -1768,7 +1788,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Craft { recipe, times } => {
             if let Some(why) = craft_blocker(world, content, &c, &recipe) {
-                return Err(why);
+                let st = content.recipes.get(&recipe).and_then(|r| r.station.as_deref()).filter(|_| why.ends_with("there is none here"));
+                return Err(why + &st.map(|st| station_where(world, content, &c, st)).unwrap_or_default());
             }
             let r = content.recipes[&recipe].clone();
             // As many batches as the pack can hold (craft_blocker made sure of one).
