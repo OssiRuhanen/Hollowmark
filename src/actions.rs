@@ -3146,8 +3146,11 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
         }
     }
     // Idle minions take new orders first, so "1 to gather bones, 1 to gather
-    // stone" assigns two different skeletons (bug seen in session 1).
-    let mut ids: Vec<(bool, u64)> = world
+    // stone" assigns two different skeletons (bug seen in session 1). Then the largest
+    // group gives: "8 to hold Grey Quarry" emptied Old Barrow, not the 18 on the East Road
+    // Verge, and Severine swapped the two holds 7 times (session 459).
+    let group = |o: &Order| world.creatures.iter().filter(|x| commands(world, &c, x) && &x.order == o).count();
+    let mut ids: Vec<(bool, std::cmp::Reverse<usize>, u64)> = world
         .creatures
         .iter()
         // Minions already on this order are not taken again: "1 to hold Old Barrow"
@@ -3157,7 +3160,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
             Order::Gather { place, item } => world.creature_kinds.get(&m.kind).is_none_or(|k| world.places[place].resources.iter().any(|r| &r.def.item == item && k.can_gather(&r.def.skill))),
             _ => true,
         })
-        .map(|m| (m.order != Order::Idle, m.id))
+        .map(|m| (m.order != Order::Idle, std::cmp::Reverse(group(&m.order)), m.id))
         .collect();
     if ids.is_empty() && !kind.is_empty() && !world.creatures.iter().any(|m| commands(world, &c, m) && m.kind == kind) {
         return Err(format!("you command no {kind}"));
@@ -3189,7 +3192,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
     }
     ids.sort();
     let take = if count == 0 { ids.len() } else { count as usize - have };
-    let chosen: Vec<u64> = ids.into_iter().take(take).map(|(_, id)| id).collect();
+    let chosen: Vec<u64> = ids.into_iter().take(take).map(|(_, _, id)| id).collect();
     // Severine sent nine skeletons (36) at the Crossroads and all fell in one hour (lab).
     if let Order::Raid { place } = &new {
         let fid = world.factions.iter().find(|(_, f)| &f.home == place).map(|(k, _)| k.clone()).unwrap_or_default();
@@ -6066,6 +6069,23 @@ mod tests {
         assert!(command(&mut w, &c, "edda", "guard".into(), "barrow".into(), String::new(), 2, String::new(), &mut log).is_err());
         command(&mut w, &c, "edda", "guard".into(), "barrow".into(), String::new(), 3, String::new(), &mut log).unwrap();
         assert_eq!(w.creatures.iter().filter(|m| m.order == Order::Guard).count(), 1);
+    }
+
+    // Bug: "2 to hold the quarry" took Old Barrow's two, not two of the four at home, and
+    // Severine swapped the two holds 7 times (session 459).
+    #[test]
+    fn a_new_hold_draws_on_the_largest_group() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("edda").unwrap().faction = "vel".into();
+        for hold in [true, true, false, false, false, false] {
+            let id = w.new_id();
+            let order = if hold { Order::Hold { place: "barrow".into() } } else { Order::Guard };
+            w.creatures.push(Creature { order, owner: Some("edda".into()), ..Creature::new(id, "skeleton", Some("vel"), "barrow") });
+        }
+        command(&mut w, &c, "edda", "guard".into(), "quarry".into(), String::new(), 2, String::new(), &mut log).unwrap();
+        assert_eq!(w.creatures.iter().filter(|m| m.order == Order::Hold { place: "barrow".into() }).count(), 2);
+        assert_eq!(w.creatures.iter().filter(|m| m.order == Order::Guard).count(), 2);
     }
 
     // Rule: a rite of dread makes one's minions here stronger for a while, and a curse
