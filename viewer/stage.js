@@ -126,7 +126,7 @@ function ease(store, targets, dt) {
     s.ox += ((t.ox || 0) - s.ox) * k; s.oy += ((t.oy || 0) - s.oy) * k;
     s.walking = Math.hypot(s.x + s.ox - px, s.y + s.oy - py) / Math.max(dt, 0.001) > 2 || t.walking || t.c?.activity?.action?.verb === "move";
     if (s.walking) s.step += dt * 9;
-    s.c = t.c; s.m = t.m;
+    s.c = t.c; s.m = t.m; s.inside = t.inside;
   }
 }
 
@@ -205,24 +205,36 @@ function drawValley(ctx, W, H, now, dt, season) {
 
 // ---------- a place ----------
 
+// One's home, as the engine finds it: the first building one owns that keeps a stash (a house, a crypt).
+function homeIdOf(cid) {
+  for (const p of Object.values(state.places)) for (const b of p.buildings) if (b.owner === cid && wiki?.buildings?.[b.kind]?.stash > 0) return b.id;
+  return null;
+}
+
 // Lots round the square for each kind of building (and site), roads out to the neighbours, walls.
+// A home stands on a lot of its own, "home:<owner>".
 function layoutOf(pid) {
   const p = state.places[pid];
   const lots = {}, walls = [];
+  for (const b of p.buildings) if (b.owner && homeIdOf(b.owner) === b.id) lots["home:" + b.owner] = { kind: "home:" + b.owner, base: b.kind, home: b.owner, n: 1, f: { [b.faction || ""]: 1 }, site: 0, progress: 0 };
   const add = (kind, b, site) => {
     if (WALLS[kind]) { if (!site && !walls.includes(kind)) walls.push(kind); return; }
     const l = (lots[kind] ||= { kind, n: 0, f: {}, site: 0, progress: 0 });
     if (site) { l.site++; l.progress = Math.max(l.progress, b.work_done / b.work_needed); } else l.n++;
     if (b.faction) l.f[b.faction] = (l.f[b.faction] || 0) + 1;
   };
-  for (const b of p.buildings) add(b.kind, b, false);
+  for (const b of p.buildings) if (!lots["home:" + b.owner] || homeIdOf(b.owner) !== b.id) add(b.kind, b, false);
   for (const s of p.sites) add(s.kind, s, true);
   const proj = projector();
   const [px, py] = proj(p.x, p.y);
   const roads = state.routes.filter((r) => r.includes(pid)).map(([a, b]) => (a === pid ? b : a))
     .filter((o) => state.places[o] && !state.places[o].hidden)
     .map((o) => { const [ox, oy] = proj(state.places[o].x, state.places[o].y); return { to: o, ang: Math.atan2(oy - py, ox - px) }; });
-  const offRoad = (x, y) => roads.every((r) => Math.abs(((Math.atan2(y - SQUARE.y, x - SQUARE.x) - r.ang + 3 * Math.PI) % (2 * Math.PI)) - Math.PI) > 0.2);
+  // Clear of every road leaving the square by a building's half width.
+  const offRoad = (x, y) => roads.every((r) => {
+    const along = Math.cos(r.ang) * (x - SQUARE.x) + Math.sin(r.ang) * (y - SQUARE.y);
+    return along < 0 || Math.abs(Math.sin(r.ang) * (x - SQUARE.x) - Math.cos(r.ang) * (y - SQUARE.y)) > 38;
+  });
   // Water lies to one side of a lake or a shore, where the fewest roads leave.
   let water = null;
   if (WATERY.has(p.kind)) {
@@ -235,14 +247,16 @@ function layoutOf(pid) {
   }
   const dry = (x, y) => !water || ((x - water.x) / (water.rx + 50)) ** 2 + ((y - water.y) / (water.ry + 40)) ** 2 > 1;
   const slots = [];
-  [[175, 110, 8], [295, 185, 12], [405, 245, 16]].forEach(([rx, ry, n], ri) => {
+  // Four rings inside the walls, and a fifth outside them where the last lots (homes, mostly) go.
+  [[172, 108, 11], [258, 163, 16], [342, 214, 21], [425, 262, 26], [530, 305, 30]].forEach(([rx, ry, n], ri) => {
     for (let i = 0; i < n; i++) {
       const a = ((i + 0.5) / n) * 2 * Math.PI + ri * 0.2;
       const x = SQUARE.x + Math.cos(a) * rx, y = SQUARE.y + Math.sin(a) * ry;
-      if (offRoad(x, y) && dry(x, y)) slots.push({ x, y });
+      // Not on a road, not in the water, and not overlapping a lot already laid (the rings run close at top and bottom).
+      if (offRoad(x, y) && dry(x, y) && slots.every((o) => ((o.x - x) / 66) ** 2 + ((o.y - y) / 62) ** 2 > 1)) slots.push({ x, y });
     }
   });
-  Object.values(lots).sort((a, b) => b.n + b.site - a.n - a.site || (a.kind < b.kind ? -1 : 1))
+  Object.values(lots).sort((a, b) => !!a.home - !!b.home || b.n + b.site - a.n - a.site || (a.kind < b.kind ? -1 : 1))
     .forEach((l, i) => {
       if (!slots[i]) return delete lots[l.kind];
       Object.assign(l, slots[i], { owner: Object.entries(l.f).sort((a, b) => b[1] - a[1])[0]?.[0] || "" });
@@ -317,7 +331,7 @@ function paintScene(L, W, H, dpr, season) {
       L.lights.push({ x, y: y - 27, r: 50, col: [255, 190, 110], k: 1, flicker: true });
     } });
   }
-  for (const l of lots) things.push({ y: l.y, draw: () => drawBuilding(ctx, l, wiki?.buildings?.[l.kind] || {}, L, season, l.progress) });
+  for (const l of lots) things.push({ y: l.y, draw: () => l.home ? drawHome(ctx, l, wiki?.buildings?.[l.base] || {}, L, season) : drawBuilding(ctx, l, wiki?.buildings?.[l.kind] || {}, L, season, l.progress) });
   things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
   // A sign where each road leaves the picture; one that would cover another steps in along its road.
   ctx.font = "11px Georgia, serif";
@@ -362,12 +376,16 @@ function sceneTargets(L, now) {
       continue;
     }
     if (c.place !== pid) continue;
+    // Asleep at home, one is indoors; at home otherwise, one stands at its door.
+    const home = L.lots["home:" + c.id];
+    if (home && c.asleep) { out[c.id] = { x: home.x, y: home.y, c, inside: true }; continue; }
     let lot = null;
     if (verb === "craft") lot = lotOf(wiki?.recipes?.[act.recipe]?.station);
     else if (["work", "supply"].includes(verb)) lot = lotOf(byId(act.site)?.kind);
     else if (verb === "build") lot = lotOf(act.building);
     else if (["upgrade", "repair", "demolish", "manage", "acquire"].includes(verb)) lot = lotOf(byId(act.building)?.kind);
     else if (["deposit", "withdraw"].includes(verb)) lot = lotOf("storehouse");
+    else if (home && (verb === "rest" || verb === "stash")) lot = home;
     else if (c.asleep || verb === "rest" || verb === "stash") lot = lotOf("house") || lotOf("inn") || lotOf("hearth");
     if (lot) { put("lot" + lot.kind, lot.x, lot.y + 40, c); continue; }
     if (verb === "gather") {
@@ -414,7 +432,7 @@ function drawScene(ctx, W, H, now, dt, season) {
   const pid = stage.shown, p = state.places[pid];
   if (!p) { stage.shown = stage.scene = null; return null; }
   const dpr = window.devicePixelRatio || 1;
-  const key = JSON.stringify([pid, p.buildings.map((b) => [b.kind, b.faction]), p.sites.map((s) => [s.kind, Math.round(10 * s.work_done / s.work_needed)]), W, H, dpr, season, Object.keys(factionColor).length, !!wiki]);
+  const key = JSON.stringify([pid, p.buildings.map((b) => [b.kind, b.faction, b.owner]), p.sites.map((s) => [s.kind, Math.round(10 * s.work_done / s.work_needed)]), W, H, dpr, season, Object.keys(factionColor).length, !!wiki]);
   if (stage.cache?.key !== key) { stage.layout = layoutOf(pid); stage.cache = { key, cv: paintScene(stage.layout, W, H, dpr, season) }; }
   const L = stage.layout;
   ctx.drawImage(stage.cache.cv, 0, 0, W, H);
@@ -471,6 +489,18 @@ function drawScene(ctx, W, H, now, dt, season) {
   all.sort((a, b) => a.fy - b.fy);
   const fs = 1.3 * f;
   for (const s of all) {
+    if (s.inside) {
+      // Sleeping indoors: no figure, a drift of z's over the roof.
+      s.sx = s.sy = -999; s.feet = undefined;
+      ctx.fillStyle = "rgba(246,240,224,.9)";
+      for (let i = 0; i < 3; i++) {
+        const t = ((now / 2200 + i / 3 + hashOf(s.c.id)) % 1);
+        ctx.globalAlpha = Math.sin(t * Math.PI); ctx.font = `bold ${Math.round((9 + i * 3) * f)}px Georgia, serif`;
+        ctx.fillText("z", s.fx + (8 + t * 14) * f, s.fy - (44 + t * 26) * f);
+      }
+      ctx.globalAlpha = 1;
+      continue;
+    }
     if (s.c) { person(ctx, s, s.fx, s.fy, now, fs); continue; }
     const m = s.m, col = m.faction ? hexRgb(factionColor[m.faction]) || [150, 150, 150] : [96, 84, 70];
     if (UPRIGHT.has(m.kind)) {
@@ -489,9 +519,12 @@ function drawScene(ctx, W, H, now, dt, season) {
     // Each building's name on a plaque at its foot, over the dark, so it reads by night too.
     ctx.font = "bold 11px Georgia, serif";
     for (const l of Object.values(L.lots)) {
-      const label = (wiki?.buildings?.[l.kind]?.name || l.kind.replace(/_/g, " ")) + (l.n > 1 ? ` ×${l.n}` : "") + (l.site ? (l.n ? ", one more going up" : " going up") : "");
+      const owner = l.home && state.characters[l.home];
+      const label = owner ? `${owner.name.split(" ")[0]}'s home${owner.alive && owner.asleep && owner.place === pid ? " 💤" : ""}`
+        : (wiki?.buildings?.[l.kind]?.name || l.kind.replace(/_/g, " ")) + (l.n > 1 ? ` ×${l.n}` : "") + (l.site ? (l.n ? ", one more going up" : " going up") : "");
       const [lx, ly] = toScreen(l.x, l.y + 16), tw = ctx.measureText(label).width + 12;
       ctx.fillStyle = "rgba(30,22,12,.82)"; ctx.beginPath(); ctx.roundRect(lx - tw / 2, ly - 8, tw, 16, 8); ctx.fill();
+      if (owner) { ctx.strokeStyle = factionColor[owner.faction] || "#ccc"; ctx.lineWidth = 1.5; ctx.stroke(); }
       ctx.fillStyle = "#f6ead0"; ctx.fillText(label, lx, ly + 0.5);
     }
     const boxes = [];
@@ -865,6 +898,7 @@ function leavePlace() {
     const id = who(x, y);
     if (id && (stage.scene ? stage.near : stage.actors)[id].c) return cardOpen({ person: id });
     const lot = lotAt(x, y);
+    if (lot?.startsWith("home:")) return cardOpen({ person: lot.slice(5) });
     if (lot) return cardOpen({ building: lot });
     const pl = placeAt(x, y);
     if (pl) enterPlace(pl.pid);

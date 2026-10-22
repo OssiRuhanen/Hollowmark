@@ -712,6 +712,25 @@ function drawBuilding(ctx, l, d, L, season, progress) {
   for (let i = -24; i <= 24; i += 8) { ctx.beginPath(); ctx.moveTo(x + i, y + 10); ctx.lineTo(x + i, y + 2); ctx.stroke(); }
 }
 
+// Someone's own home: a single cottage (or crypt) of their own colours, a little fenced garden before it.
+function drawHome(ctx, l, d, L, season) {
+  const st = styleOf(l.base + l.home, d, Object.keys(l.f)[0]), { x, y } = l;
+  const owner = state.characters[l.home];
+  // Each home its own roof and walls, chosen by its owner.
+  if (!st.dead) { st.roof = ROOFS_HUMAN[Math.floor(hashOf(l.home + "roof") * 4)]; st.wall = WALLS_HUMAN[Math.floor(hashOf(l.home + "wall") * 4)]; }
+  ctx.fillStyle = season === 3 ? "rgba(236,240,246,.6)" : st.dead ? "rgba(90,84,80,.35)" : "rgba(96,140,64,.45)";
+  ctx.beginPath(); ctx.moveTo(x - 30, y + 8); ctx.lineTo(x - 22, y - 4); ctx.lineTo(x + 34, y - 4); ctx.lineTo(x + 26, y + 8); ctx.fill();
+  const o = box(ctx, x, y - 2, { w: 32, h: 20, d: 18, rh: 15, st, season, chimney: !st.dead });
+  for (const li of o.lights) L.lights.push(li);
+  for (const sm of o.smoke) L.smoke.push({ ...sm, k: 0.7, scale: 0.8 });
+  // A low fence and, among the living, a few flowers by the door.
+  ctx.strokeStyle = st.dead ? "#4a4448" : "#7a5a3a"; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.moveTo(x - 30, y + 8); ctx.lineTo(x - 8, y + 8); ctx.moveTo(x + 8, y + 8); ctx.lineTo(x + 26, y + 8); ctx.stroke();
+  for (let i = -30; i <= 26; i += 6) if (Math.abs(i) > 7) { ctx.beginPath(); ctx.moveTo(i + x, y + 10); ctx.lineTo(i + x, y + 4); ctx.stroke(); }
+  if (!st.dead && season < 3) for (let i = 0; i < 4; i++) { ctx.fillStyle = ["#e86a6a", "#f0d050", "#d890e0"][i % 3]; ctx.beginPath(); ctx.arc(x - 16 + i * 4 + (i > 1 ? 20 : 0), y + 3, 1.6, 0, 7); ctx.fill(); }
+  if (owner && factionColor[owner.faction]) L.flags.push({ x: o.ridge[0], y: o.ridge[1], col: factionColor[owner.faction] });
+}
+
 function crate(ctx, x, y) {
   shadow(ctx, x, y, 5, 2);
   ctx.fillStyle = "#9a7448"; ctx.fillRect(x - 5, y - 9, 10, 9);
