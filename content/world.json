@@ -179,7 +179,12 @@
                   "description": "A lightning-split elm on the high ground off the Ashford-Crossroads road, where a wild swarm the size of a cart has settled in the hollow trunk; the comb runs down the bark in sheets, and the honey-bears have smelled it from the hills. No house holds it yet.",
                   "resources": [ { "item": "honeycomb", "stock": 60, "max": 60, "regen_per_day": 6, "hours_per_unit": 1, "skill": "beekeeping", "source": "wild comb in the split trunk" },
                                  { "item": "herbs", "stock": 10, "max": 10, "regen_per_day": 3, "hours_per_unit": 1, "skill": "herbalism", "source": "meadowsweet round the roots" },
-                                 { "item": "water", "stock": 10, "max": 10, "regen_per_day": 6, "hours_per_unit": 0.25, "skill": "foraging", "source": "a seep under the roots" } ] }
+                                 { "item": "water", "stock": 10, "max": 10, "regen_per_day": 6, "hours_per_unit": 0.25, "skill": "foraging", "source": "a seep under the roots" } ] },
+    "burntmint": { "name": "The Burnt Mint", "x": 6.2, "y": -1.9, "kind": "mint", "plots": 1,
+                   "description": "The valley's old coin-house below the Quarry road, burned the night its moneyers were hanged for clipping; the floor has fallen into the melting cellar, where the gold they hid lies in the ash, and the hanged still keep the door. It never refills: whoever digs it out is rich, and whoever robs the diggers is richer.",
+                   "resources": [ { "item": "grave_gold", "stock": 60, "max": 60, "regen_per_day": 0, "hours_per_unit": 1, "skill": "digging", "source": "the moneyers' hidden gold in the cellar ash (never refills)" },
+                                  { "item": "bones", "stock": 20, "max": 20, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "digging", "source": "the hanged moneyers under the gallows-beam (never refill)" },
+                                  { "item": "water", "stock": 8, "max": 8, "regen_per_day": 4, "hours_per_unit": 0.25, "skill": "foraging", "source": "the quench-trough" } ] }
   },
   "routes": [
     ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
@@ -203,7 +208,8 @@
     ["crossroads", "plaguepit"], ["necropolis", "plaguepit"],
     ["greenwood", "wolfcairn"], ["beeoaks", "wolfcairn"],
     ["crossroads", "reevegranary"], ["necropolis", "reevegranary"],
-    ["ashford", "swarmelm"], ["crossroads", "swarmelm"]
+    ["ashford", "swarmelm"], ["crossroads", "swarmelm"],
+    ["crossroads", "burntmint"], ["quarry", "burntmint"], ["crowfield", "burntmint"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",
