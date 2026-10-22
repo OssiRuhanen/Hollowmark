@@ -520,6 +520,9 @@ function openPerson(id) {
   $("#person").scrollIntoView({ behavior: "smooth" });
 }
 
+// A section of the person card that folds away; long ones start closed.
+const fold = (title, body, open) => `<details class="fold"${open ? " open" : ""}><summary>${title}</summary>${body}</details>`;
+
 function drawPerson() {
   const c = state.characters[selectedPerson];
   if (!c) return;
@@ -530,6 +533,9 @@ function drawPerson() {
   const rank = (k) => (state.characters[k]?.alive === false ? 2 : state.characters[k]?.faction === c.faction ? 0 : 1);
   const rel = Object.entries(c.mind.relations).sort(([a], [b]) => rank(a) - rank(b))
     .map(([k, r]) => `<li${state.characters[k]?.alive === false ? ' class="muted"' : ""}><b>${state.characters[k] ? sig(state.characters[k].faction) : ""}${esc(state.characters[k]?.name || k)}</b>${state.characters[k]?.alive === false ? " ☠️" : ""} — ${esc(r.feeling)} (trust ${r.trust}) <span class="muted">${esc(r.note)}</span></li>`).join("");
+  // The living they have formed no view of yet are named too, so the list holds everyone.
+  const unknown = Object.values(state.characters).filter((o) => o.alive && o.id !== c.id && !c.mind.relations[o.id]).map((o) => sig(o.faction) + esc(o.name));
+  const relCount = Object.keys(c.mind.relations).length;
   const goals = c.mind.goals.map((g) => `<li>${esc(g.text)}${g.targets?.length ? `<div class="muted">${g.targets.map((t) => esc(t.build ? "build " + t.build : t.craft ? "craft " + t.craft : "have " + bag(t.have))).join(" · ")}</div>` : ""}</li>`).join("");
   const mine = state.creatures.filter((m) => m.owner === c.id);
   const thoughts = [...c.thoughts].reverse().map((t) => `<div class="thought ${t.failed ? "fail" : ""}"><div class="a">${clock(t.tick)} · ${esc(t.action)}</div>${t.why ? `<div>“${esc(t.why)}”</div>` : ""}${t.failed ? `<div class="muted">✗ ${esc(t.failed)}</div>` : ""}</div>`).join("");
@@ -554,7 +560,7 @@ function drawPerson() {
     <p>${esc(c.persona)}</p>
     ${c.secret ? `<p><b>Secret:</b> <i>${esc(c.secret)}</i> <span class="muted">(only they know)</span></p>` : ""}
     ${lifeOf(c)}
-    ${(() => { const w = whispersOf(c); return w ? `<h3>Whispers and what came of them</h3>${w}` : ""; })()}
+    ${(() => { const w = whispersOf(c); return w ? fold("Whispers and what came of them", w, true) : ""; })()}
     <div class="cols">
       <div>
         <h3>Now</h3>
@@ -564,18 +570,18 @@ function drawPerson() {
         <div><b>Carrying:</b> ${esc(bag(c.inventory))}; ${c.coins} coins</div>
         <div><b>Skills</b> <span class="muted">${skillTotal(c)}/${SKILL_CAP}</span><b>:</b> ${skills}</div>
         ${mine.length ? `<h3 style="margin-top:12px">Minions · ${mine.length}${upkeepText(mine)}</h3><ul class="plain">${troopLines(mine, false).join("")}</ul>` : ""}
-        <h3 style="margin-top:12px">Goals</h3><ul class="plain">${goals}</ul>
-        <h3>Plan</h3><div class="plan">${esc(c.mind.plan || "—")}</div>
+        ${fold(`Goals · ${c.mind.goals.length}`, `<ul class="plain">${goals}</ul>`, true)}
+        ${fold("Plan", `<div class="plan">${esc(c.mind.plan || "—")}</div>`, true)}
       </div>
       <div>
-        <h3>What they did</h3><ul class="plain changes">${done || "<li class='muted'>nothing yet</li>"}</ul>
-        <details class="fold" open><summary>Thoughts & decisions</summary>${thoughts || "<div class='muted'>none yet</div>"}</details>
+        ${fold("What they did", `<ul class="plain changes">${done || "<li class='muted'>nothing yet</li>"}</ul>`, true)}
+        ${fold(`Thoughts & decisions · ${c.thoughts.length}`, thoughts || "<div class='muted'>none yet</div>", false)}
       </div>
       <div>
-        <h3>Relations</h3><ul class="plain">${rel || "<li class='muted'>none yet</li>"}</ul>
-        <h3>Memories</h3><ul class="plain">${mems || "<li class='muted'>none yet</li>"}</ul>
-        <h3>Lessons</h3><ul class="plain">${c.mind.lessons.map((l) => `<li>${esc(l)}</li>`).join("") || "<li class='muted'>none yet</li>"}</ul>
-        <h3>Believes</h3><ul class="plain">${c.mind.knowledge.map((l) => `<li>${esc(l)}</li>`).join("") || "<li class='muted'>—</li>"}</ul>
+        ${fold(`Relations · ${relCount}`, `<ul class="plain">${rel || "<li class='muted'>none yet</li>"}</ul>${unknown.length ? `<div class="muted">No view yet of: ${unknown.join(", ")}</div>` : ""}`, false)}
+        ${fold(`Memories · ${c.mind.memories.length}`, `<ul class="plain">${mems || "<li class='muted'>none yet</li>"}</ul>`, false)}
+        ${fold(`Lessons · ${c.mind.lessons.length}`, `<ul class="plain">${c.mind.lessons.map((l) => `<li>${esc(l)}</li>`).join("") || "<li class='muted'>none yet</li>"}</ul>`, false)}
+        ${fold(`Believes · ${c.mind.knowledge.length}`, `<ul class="plain">${c.mind.knowledge.map((l) => `<li>${esc(l)}</li>`).join("") || "<li class='muted'>—</li>"}</ul>`, false)}
       </div>
     </div>`;
   keepFolds(el);
