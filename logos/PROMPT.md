@@ -37,6 +37,11 @@ loop applies once your turn is over.
 - Session report (start here): {WORLD}/reports/session-{N}.md
 - Ideas characters had this session:
   `jq -r 'select(.tick >= {START} and .kind == "invent") | .text' {WORLD}/events.jsonl`
+- Laws the peoples made for themselves (the engine enforces none of them):
+  `jq -r '.factions[] | select(.laws) | .name + ": " + ([.laws[].text] | join(" | "))' {WORLD}/state.json`
+  A law that is kept, broken or fought over may be given teeth in a fix or
+  world wake: content or a small engine rule that carries it out as the
+  people wrote it (a gaol's terms, a toll, a ban on their land).
 - Your earlier reports, so you neither repeat nor undo yourself:
   the last few {WORLD}/reports/logos-*.md
 - What a character sees: `./target/release/hollowmark prompt {WORLD} <character id>`

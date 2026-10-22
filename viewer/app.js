@@ -697,6 +697,7 @@ function drawRealms() {
       <h2>${sig(fid)}${esc(f.name)}</h2>
       <div class="muted">${esc(f.governance)} · home ${esc(home?.name)} · ${esc(f.governance_note)}</div>
       <div class="members">${members.map((c) => `<span class="member" data-person="${esc(c.id)}">${portrait(c.id, "portrait tiny")}${esc(c.name)}${c.leader ? " 👑" : ""}</span>`).join("") || "<span class='muted'>nobody left</span>"}</div>
+      ${f.laws?.length ? `<h3>Laws</h3><ol class="laws">${f.laws.map((l) => `<li>${esc(l.text)} <span class="muted">since ${clock(l.since)}</span></li>`).join("")}</ol>` : ""}
       <details class="fold"><summary>Stockpile · ${stockN.toLocaleString("en")} goods · treasury ${f.treasury} coins</summary>
         <div>${stock.map(([k, n]) => `<span class="chip">${n.toLocaleString("en")} ${esc(k.replace(/_/g, " "))}</span>`).join("") || "<span class='muted'>empty</span>"}</div></details>
       <h3>Buildings</h3>${blds || "<div class='muted'>none</div>"}

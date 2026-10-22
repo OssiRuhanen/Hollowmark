@@ -298,6 +298,9 @@ pub struct Faction {
     /// Motions waiting for the council's evening meeting.
     #[serde(default)]
     pub proposals: Vec<Proposal>,
+    /// The laws its people made for themselves and their land, newest last (at most LAWS).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub laws: Vec<Law>,
     /// Its sign beside its people's names (an emoji), from content/sigils.json or its founders.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub sigil: String,
@@ -315,6 +318,19 @@ pub enum Motion {
     Pay { to: String, coins: u32 },
     War { faction: String },
     Peace { faction: String },
+    /// A law in their own words, for their people and their land; the engine enforces none.
+    Law { text: String },
+    /// Strike law number `law` (from 1) off the book.
+    Repeal { law: usize },
+}
+
+/// How many laws a people keeps.
+pub const LAWS: usize = 6;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Law {
+    pub text: String,
+    pub since: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -855,6 +871,7 @@ impl World {
                         stockpile: f.stockpile.clone(),
                         newcomers: 0,
                         proposals: vec![],
+                        laws: vec![],
                         sigil: String::new(),
                     },
                 )
@@ -1136,6 +1153,11 @@ impl World {
     /// What calling an undead spirit back at home costs.
     pub fn recall_cost(&self, d: &Character) -> Bag {
         self.spirit_cost.get(&d.species).cloned().unwrap_or_default()
+    }
+
+    /// The peoples whose land a place is: their home, or where their minions hold.
+    pub fn rulers(&self, place: &str) -> Vec<&String> {
+        self.factions.iter().filter(|(fid, f)| f.home == place || self.creatures.iter().any(|m| m.faction.as_deref() == Some(fid.as_str()) && m.place == place && matches!(&m.order, Order::Hold { place: p } if p == place))).map(|(fid, _)| fid).collect()
     }
 
     /// A slain player's character's spirit waits at the altar; an undead one at home.
@@ -1515,12 +1537,13 @@ impl World {
                     name: g.name.clone(),
                     home: g.home.clone(),
                     governance: g.governance.clone(),
-                    governance_note: if g.governance == "despot" { "The leader alone tears down your people's buildings and decides for them.".into() } else { "Members vote at the council on tearing down, paying out coins, war and peace.".into() },
+                    governance_note: if g.governance == "despot" { "The leader alone tears down your people's buildings, makes their laws and decides for them.".into() } else { "Members vote at the council on tearing down, paying out coins, laws, war and peace.".into() },
                     hostile: g.hostile.clone(),
                     treasury: 10,
                     stockpile: self.provisions.iter().map(|(k, v)| (k.clone(), v + 1)).collect(),
                     newcomers: 0,
                     proposals: vec![],
+                    laws: vec![],
                     sigil: g.sigil.chars().take(4).collect(),
                 },
             );

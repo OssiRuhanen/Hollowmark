@@ -838,6 +838,16 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
     format!("{} stockpile at {} ({held}/{} items): {}{rest}; treasury {} coins.{lacks}\n", f.name, p.name, world.stock_capacity(fid, content), content.bag_text(&shown), f.treasury)
 }
 
+fn law_list(f: &crate::state::Faction) -> String {
+    f.laws.iter().enumerate().map(|(i, l)| format!("{}. {}", i + 1, l.text)).collect::<Vec<_>>().join(" ")
+}
+
+/// The laws of the peoples whose land this is, for those not of them.
+fn land_laws(world: &World, c: &Character) -> String {
+    world.rulers(&c.place).into_iter().filter(|fid| **fid != c.faction).filter_map(|fid| world.factions.get(fid).filter(|f| !f.laws.is_empty()))
+        .map(|f| format!("This is the land of {}, under their laws: {}\n", f.name, law_list(f))).collect()
+}
+
 fn social_block(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
     // Ashford waited 90 days for dead Cerys, and people told her heir to "ask Hester",
@@ -892,6 +902,9 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
                 _ => String::new(),
             };
             let _ = writeln!(s, "How your people decide: {}{led}", f.governance_note);
+        }
+        if !f.laws.is_empty() {
+            let _ = writeln!(s, "Your people's laws, for them and their land: {}.", law_list(f));
         }
         if f.governance != "despot" {
             // The propose option names the meeting; say it here only when a motion waits.
@@ -1089,7 +1102,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     if left <= 5 {
         let _ = writeln!(s, "Night falls at {}:00, in {left}h; everyone sleeps and work stops.", crate::sim::SLEEP_HOUR);
     }
-    let _ = writeln!(s, "\n== HERE ==\n{}", place_block(world, content, c));
+    let _ = writeln!(s, "\n== HERE ==\n{}{}", place_block(world, content, c), land_laws(world, c));
     let social = social_block(world, content, c);
     if !social.is_empty() {
         let _ = writeln!(s, "== DEALS AND YOUR PEOPLE ==\n{social}");
@@ -1241,7 +1254,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let _ = writeln!(s, "A pack carries weight {} (stone, ore, iron, mail, casks and the like weigh 2, most goods 1, coins nothing; the best one carried of: {}). With a full pack you cannot gather, buy, withdraw or pick up more: store goods in a stockpile, sell, give or use them, and bring building materials to a construction a load at a time.", crate::content::PACK, haul.join(", "));
     // What may be done at all: a deed the night never named was seldom planned, and the day
     // then passed it by (rumours, seals and masks, unused until the night told of them).
-    let _ = writeln!(s, "Deeds (the day offers each where it can be done): trade with anyone here (answered at once; pay later makes a debt), give, order goods from a maker or on a board, keep a stall that sells while you are away, keep goods in a home only you open; talk, teach a skill you lead in, perform or throw dice for tips; post a notice, send a bird's message; steal from a pack, home or store (locks, bells, traps and watchers guard them), drug or poison food, backstab from hiding with a small blade, fetter the senseless, raid an enemy store (best together, as a heist), rob the caravan, burn an enemy building, investigate a theft; fight enemies, beasts and holds; command your minions; tame a beast with bait; explore beyond the known roads; propose motions at your council; tend the sick and hurt; change sides at another people's home; try to invent what the world lacks.");
+    let _ = writeln!(s, "Deeds (the day offers each where it can be done): trade with anyone here (answered at once; pay later makes a debt), give, order goods from a maker or on a board, keep a stall that sells while you are away, keep goods in a home only you open; talk, teach a skill you lead in, perform or throw dice for tips; post a notice, send a bird's message; steal from a pack, home or store (locks, bells, traps and watchers guard them), drug or poison food, backstab from hiding with a small blade, fetter the senseless, raid an enemy store (best together, as a heist), rob the caravan, burn an enemy building, investigate a theft; fight enemies, beasts and holds; command your minions; tame a beast with bait; explore beyond the known roads; propose motions at your council and make your people's own laws for their land, its crimes and their punishments (a lone ruler decrees them; the laws bind by what people do about them); tend the sick and hurt; change sides at another people's home; try to invent what the world lacks.");
     // Rumours, seals and masks went unused for a lab session while only the day offered them.
     let _ = writeln!(s, "Deceit: at an inn or a crossroads you may spread a rumour, true or false, about anyone, heard there for two days without its teller. A counterfeit seal (cut_false_seal, forgery 0) puts one notice or bird's message under another living person's name. A mummer's mask or masquer's visor lets you go 8h under any name and people, your deeds told under it; caught stealing or poisoning, it is torn off. A sharp eye (investigation) sees through each. Others may do the same to you: weigh what you hear.");
     s
@@ -1265,6 +1278,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&secret_line(c));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c));
     let _ = writeln!(s, "You are at {}.", world.place_name(&c.place));
+    s.push_str(&land_laws(world, c));
     s.push_str(&caravan_line(world, content, c));
     s.push_str(&heard(world, c, false));
     let _ = writeln!(s, "\n== TODAY ==");
