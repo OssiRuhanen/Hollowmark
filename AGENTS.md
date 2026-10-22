@@ -35,8 +35,15 @@ are LLM characters. Treat it like a game engine, not like a bank.
   needs.
 - Prefer fixing why a character fails (view, options, feedback, content) over
   adding rules about it.
-- Keep prompts compact. The day view should stay around a few thousand
-  characters. If you add something to it, remove something less useful.
+- Keep prompts compact, and keep them so in the engine: it decides what a
+  character sees, by what concerns them now (their trade, skills, the night's
+  plan and goals, what happens where they stand and what they must react to).
+  The night plans with the wide view; the day acts on the plan. An option or
+  line that concerns only some (repairs, council motions, whose purse is fat)
+  is shown only to them. The gate warns when the day prompt's median passes
+  15,000 characters (median 13.8k on Oct 22, 2026). If you add something to
+  it, remove something less useful. If the menu keeps growing, nested choices
+  (a category opened by one more call) are the next step, not longer lists.
 
 ## Layout
 

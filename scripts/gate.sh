@@ -22,4 +22,11 @@ cp "$live/state.json" "$tmp/live/"
 # Two quiet night ticks may emit no events; the live world already has an archive.
 touch "$tmp/live/events.jsonl"
 "$bin" run "$tmp/live" --brain scripted --ticks 2 > /dev/null 2> "$tmp/live.err" || { cat "$tmp/live.err"; exit 1; }
+# The day view grows as content does (item uses, recipes, creeds leak into it): it went from
+# 10k to 20k characters in sessions 150-466. A warning, not a stop: cut it in the engine.
+sizes=$(for id in $(jq -r '.characters[] | select(.alive) | .id' "$tmp/live/state.json"); do "$bin" prompt "$tmp/live" "$id" | wc -c; done | sort -n)
+median=$(echo "$sizes" | awk '{a[NR]=$1} END {print a[int((NR+1)/2)]}')
+if [ "${median:-0}" -gt 15000 ]; then
+  echo "WARNING: the day prompt's median is $median characters (over 15000). Show less by relevance in src/view.rs and the options in src/actions.rs (trade, skills, the night's plan) before adding more."
+fi
 echo "gate passed"
