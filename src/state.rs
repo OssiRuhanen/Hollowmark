@@ -262,8 +262,17 @@ impl Site {
 pub struct Notice {
     pub id: u64,
     pub by: String,
+    /// Who really wrote it, when it went up under another's counterfeit seal.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub hand: String,
     pub tick: u64,
     pub text: String,
+}
+
+impl Notice {
+    pub fn hand(&self) -> &str {
+        if self.hand.is_empty() { &self.by } else { &self.hand }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

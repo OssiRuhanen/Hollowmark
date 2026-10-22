@@ -159,6 +159,9 @@ pub struct ItemDef {
     /// Carried, it flies a message to anyone living in the valley, wherever they are (send verb); one is spent.
     #[serde(default)]
     pub sends: bool,
+    /// Carried, a notice or a bird's message may go under another's name and seal; one is spent.
+    #[serde(default)]
+    pub forges: bool,
     /// Gear that counts only while one of these is carried too (arrows need a bow).
     #[serde(default)]
     pub with: Vec<String>,
@@ -843,6 +846,8 @@ impl Content {
             " (carried, the next minions of the people whose mark it bears who would fall on you while holding a place let you pass; used up)".into()
         } else if i.passes_hold {
             " (carried, the next minions holding a place who would fall on you read its seal and let you pass; used up)".into()
+        } else if i.forges {
+            " (carried, a notice you post or a message you send by bird can go under someone else's name and seal, as: them; a sleuth may see the hand is wrong; used up)".into()
         } else if i.excuses {
             " (carried, the next time you are caught stealing from a store or a pack you show it and walk off unpunished, empty-handed; used up)".into()
         } else if i.keeps {

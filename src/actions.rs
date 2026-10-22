@@ -51,9 +51,10 @@ pub enum Action {
     Tame { target: String },
     /// Put goods or coins away in one's home, or take them out.
     Stash { #[serde(default)] put: Bag, #[serde(default)] take: Bag },
-    Post { text: String },
+    /// `as`: under another's name, spending a counterfeit seal.
+    Post { text: String, #[serde(default, rename = "as")] under: String },
     /// Fly a message by pigeon to someone anywhere in the valley.
-    Send { to: String, text: String },
+    Send { to: String, text: String, #[serde(default, rename = "as")] under: String },
     /// Order goods for pay held now: from a maker by id, or on the board here for anyone.
     Order { item: String, #[serde(default = "one")] count: u32, pay: u32, #[serde(default)] maker: String },
     /// Hand over the goods of an order and take its pay.
@@ -1183,7 +1184,19 @@ fn commands(world: &World, c: &Character, m: &Creature) -> bool {
 
 /// One notice a day: boards were a quarter of all decisions.
 fn posted_today(world: &World, cid: &str) -> bool {
-    world.places.values().flat_map(|p| &p.notices).any(|n| n.by == cid && world.tick < n.tick + 24)
+    world.places.values().flat_map(|p| &p.notices).any(|n| n.hand() == cid && world.tick < n.tick + 24)
+}
+
+/// Writing under another living person's name spends a counterfeit seal: (seal, their id).
+fn forged_hand(world: &World, content: &Content, cid: &str, under: &str) -> Result<Option<(String, String)>, String> {
+    if under.is_empty() || under == cid {
+        return Ok(None);
+    }
+    let seal = world.characters[cid].inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.forges)).map(|(k, _)| k.clone());
+    let seal = seal.ok_or("writing in another's name wants a counterfeit seal (cut_false_seal, forgery 5)")?;
+    let name = world.characters.get(under).map(|o| o.name.clone()).unwrap_or_default();
+    let o = world.characters.values().find(|o| o.alive && o.id != cid && (o.id == under || o.name == name)).ok_or(format!("nobody living called {under} to write as"))?;
+    Ok(Some((seal, o.id.clone())))
 }
 
 /// Food an exploring trip eats.
@@ -1542,7 +1555,8 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
             Action::Build { building: content.buildings.iter().find(|(id, d)| **id == n || norm(&d.name) == n).map_or(n, |(id, _)| id.clone()), owner }
         }
         Action::Talk { to, about } => Action::Talk { to: find_char(world, &to), about },
-        Action::Send { to, text } => Action::Send { to: find_char(world, &to), text },
+        Action::Send { to, text, under } => Action::Send { to: find_char(world, &to), text, under: if under.is_empty() { under } else { find_char(world, &under) } },
+        Action::Post { text, under } => Action::Post { text, under: if under.is_empty() { under } else { find_char(world, &under) } },
         Action::Teach { to, skill } => Action::Teach { to: find_char(world, &to), skill: norm(&skill) },
         Action::Give { to, items } => {
             // A faction's id or name means its stockpile, even when it is also a word of someone's name ("vel").
@@ -2198,7 +2212,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             world.characters.get_mut(cid).unwrap().coins += o.pay;
             log.push(tick, "order", Some(&here), &[cid], format!("{me} calls off order #{order} for {} {}; the {} coins come back.", o.count, content.item_name(&o.item), o.pay));
         }
-        Action::Post { text } => {
+        Action::Post { text, under } => {
             let text: String = text.trim().chars().take(300).collect();
             if text.is_empty() {
                 return Err("the notice is empty".into());
@@ -2206,17 +2220,29 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if posted_today(world, cid) {
                 return Err("you already posted a notice today; talk to people instead".into());
             }
+            let forged = forged_hand(world, content, cid, &under)?;
+            if let Some((seal, _)) = &forged {
+                bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, seal, 1);
+            }
             let id = world.new_id();
+            let (by, hand) = forged.as_ref().map_or((cid.to_string(), String::new()), |f| (f.1.clone(), cid.to_string()));
+            let byname = world.char_name(&by);
             let place = world.places.get_mut(&here).unwrap();
-            place.notices.retain(|n| n.by != cid);
-            place.notices.push(Notice { id, by: cid.into(), tick, text: text.clone() });
+            place.notices.retain(|n| n.hand() != cid);
+            place.notices.push(Notice { id, by, hand, tick, text: text.clone() });
             if place.notices.len() > 8 {
                 place.notices.remove(0);
             }
-            log.push(tick, "notice", Some(&here), &[cid], format!("{me} posts a notice: \"{text}\""));
+            if forged.is_some() {
+                // The board names whose seal it bears; only the forger knows whose hand it was.
+                log.push(tick, "notice", Some(&here), &[], format!("A notice goes up under {byname}'s seal: \"{text}\""));
+                log.push(tick, "notice", None, &[cid], format!("{me} pins a notice at {} under {byname}'s name and counterfeit seal.", world.places[&here].name));
+            } else {
+                log.push(tick, "notice", Some(&here), &[cid], format!("{me} posts a notice: \"{text}\""));
+            }
             start(world, cid, action, "writing a notice".into(), 1, why, Bag::new());
         }
-        Action::Send { to, text } => {
+        Action::Send { to, text, under } => {
             let text: String = text.trim().chars().take(300).collect();
             if text.is_empty() {
                 return Err("the message is empty".into());
@@ -2227,10 +2253,23 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let name = world.characters.get(&to).map(|o| o.name.clone()).unwrap_or_default();
             let o = world.characters.values().find(|o| o.alive && o.id != cid && (o.id == to || o.name == name)).ok_or(format!("nobody living called {to} for a bird to find"))?;
             let (oid, oname) = (o.id.clone(), o.name.clone());
-            bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &bird, 1);
+            // A sleuth's eye (investigation 10 over the forger's forgery) sees the hand is wrong.
+            let spotted = skill_level(o, "investigation") > skill_level(&c, "forgery") + 10;
+            let forged = forged_hand(world, content, cid, &under)?;
+            let inv = &mut world.characters.get_mut(cid).unwrap().inventory;
+            bag_take(inv, &bird, 1);
+            let bird = content.item_name(&bird);
             // No place: only the two of them hear of it.
-            log.push(tick, "letter", None, &[cid, &oid], format!("{me}'s {} finds {oname}, a message tied to its leg: \"{text}\"", content.item_name(&bird)));
-            start(world, cid, Action::Send { to: oid, text }, "sending a bird".into(), 1, why, Bag::new());
+            if let Some((seal, vid)) = forged {
+                bag_take(inv, &seal, 1);
+                let vname = world.char_name(&vid);
+                let tell = if spotted { " The hand and the seal are not quite theirs: someone forged it." } else { "" };
+                log.push(tick, "letter", None, &[&oid], format!("{vname}'s {bird} finds {oname}, a message tied to its leg: \"{text}\"{tell}"));
+                log.push(tick, "letter", None, &[cid], format!("{me}'s {bird} finds {oname} with a message under {vname}'s name and counterfeit seal: \"{text}\""));
+            } else {
+                log.push(tick, "letter", None, &[cid, &oid], format!("{me}'s {bird} finds {oname}, a message tied to its leg: \"{text}\""));
+            }
+            start(world, cid, Action::Send { to: oid, text, under: String::new() }, "sending a bird".into(), 1, why, Bag::new());
         }
         Action::Attack { target, stance, mercy } => {
             attack(world, content, cid, &target, &stance, &mercy, (0, false, 0), log)?;
@@ -5248,17 +5287,19 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "items {\"<item>\": n} (empty: all)",
         });
     }
+    let seals = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.forges)).map(|(_, n)| *n).sum::<u32>();
+    let forge = if seals > 0 { format!("; as: someone living, to write it under their name and seal (spends a counterfeit seal, you have {seals})") } else { String::new() };
     if !posted_today(world, cid) {
         out.push(Choice {
-            label: format!("post a notice on the {} board (one a day)", place.name),
-            template: json!({"verb":"post","text":""}),
+            label: format!("post a notice on the {} board (one a day){forge}", place.name),
+            template: if seals > 0 { json!({"verb":"post","text":"","as":""}) } else { json!({"verb":"post","text":""}) },
             args: "text",
         });
     }
     if let Some((bird, n)) = c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.sends)) {
         out.push(Choice {
-            label: format!("send a message by {} to anyone in the valley, wherever they are; only they read it (you have {n})", content.item_name(bird)),
-            template: json!({"verb":"send","to":"","text":""}),
+            label: format!("send a message by {} to anyone in the valley, wherever they are; only they read it (you have {n}){forge}", content.item_name(bird)),
+            template: if seals > 0 { json!({"verb":"send","to":"","text":"","as":""}) } else { json!({"verb":"send","to":"","text":""}) },
             args: "to (a person), text",
         });
     }
@@ -6302,10 +6343,23 @@ mod tests {
         let mut log = Log::default();
         w.characters.get_mut("brann").unwrap().place = "nowhere_near".into();
         w.characters.get_mut("edda").unwrap().inventory.insert("pigeon".into(), 2);
-        begin(&mut w, &c, "edda", Action::Send { to: "brann".into(), text: "meet me at dusk".into() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Send { to: "brann".into(), text: "meet me at dusk".into(), under: String::new() }, "", &mut log).unwrap();
         let e = log.events.last().unwrap();
         assert!(e.place.is_none() && e.actors.contains(&"brann".to_string()) && e.text.contains("meet me at dusk"));
         assert_eq!(w.characters["edda"].inventory["pigeon"], 1);
+    }
+
+    // Rule: a notice forged under another's seal is the forger's one post of the day, not the victim's.
+    #[test]
+    fn a_forged_notice_bears_the_victims_name_but_spends_the_forgers_day() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("edda").unwrap().inventory.insert("false_seal".into(), 1);
+        begin(&mut w, &c, "edda", Action::Post { text: "free bread".into(), under: "brann".into() }, "", &mut log).unwrap();
+        let here = w.characters["edda"].place.clone();
+        assert_eq!(w.places[&here].notices.last().unwrap().by, "brann");
+        assert!(posted_today(&w, "edda") && !posted_today(&w, "brann"));
+        assert!(!w.characters["edda"].inventory.get("false_seal").is_some_and(|n| *n > 0));
     }
 
     // Rule: a deed a profession names (a builder's foundations) is that trade's alone.
