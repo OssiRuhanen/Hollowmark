@@ -4107,7 +4107,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
         let (council, id) = (f.name.clone(), world.new_id());
         let reason: String = reason.trim().chars().take(200).collect();
         let text = format!("{me} puts a motion #{id} to {}: {} - \"{reason}\". The council votes at {}.", council_of(&council), motion_text(world, content, &m), next_council(world));
-        world.factions.get_mut(&fid).unwrap().proposals.push(Proposal { id, by: cid.into(), motion: m, why: reason, tick });
+        world.factions.get_mut(&fid).unwrap().proposals.push(Proposal { id, by: cid.into(), motion: m, why: reason, tick, ballots: BTreeMap::new() });
         log.push_data(tick, "council", Some(&here), &[cid], text, json!({"news_for": fid}));
         return Ok(());
     }
@@ -4174,7 +4174,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
     let reason: String = reason.trim().chars().take(200).collect();
     let text = format!("{me} puts a motion #{id} to {}: {} - \"{reason}\". The council votes at {}.", council_of(&council), motion_text(world, content, &motion), next_council(world));
     let fid = c.faction.clone();
-    world.factions.get_mut(&fid).unwrap().proposals.push(Proposal { id, by: cid.into(), motion, why: reason, tick });
+    world.factions.get_mut(&fid).unwrap().proposals.push(Proposal { id, by: cid.into(), motion, why: reason, tick, ballots: BTreeMap::new() });
     log.push_data(tick, "council", Some(&here), &[cid], text, json!({"news_for": fid}));
     Ok(())
 }
@@ -6846,7 +6846,7 @@ mod tests {
         // Bug: repealing laws 2 and 3 at one meeting struck 2, then the law that had moved up to 3.
         let f = w.factions.get_mut(&council).unwrap();
         f.laws = ["A", "B", "C", "D"].map(|t| Law { text: t.into(), since: 0 }).into();
-        f.proposals = [2, 3].map(|n| Proposal { id: 900 + n as u64, by: member.clone(), motion: Motion::Repeal { law: n }, why: String::new(), tick: 0 }).into();
+        f.proposals = [2, 3].map(|n| Proposal { id: 900 + n as u64, by: member.clone(), motion: Motion::Repeal { law: n }, why: String::new(), tick: 0, ballots: BTreeMap::new() }).into();
         settle_motions(&mut w, &c, &council, &BTreeMap::from([(902, (5, 0)), (903, (5, 0))]), &mut log);
         assert_eq!(w.factions[&council].laws.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["A", "D"]);
         w.factions.get_mut(&council).unwrap().laws.clear();

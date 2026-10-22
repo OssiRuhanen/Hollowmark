@@ -354,6 +354,9 @@ pub struct Proposal {
     pub motion: Motion,
     pub why: String,
     pub tick: u64,
+    /// Votes cast the night before by members who will not be at the meeting (true: yes).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub ballots: BTreeMap<String, bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

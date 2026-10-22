@@ -1425,6 +1425,14 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     }
     s.push_str(&gone_line(world, c));
     let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c));
+    // The council met 6 times in sessions 400-480: who may be away votes tonight.
+    let motions = world.factions.get(&c.faction).filter(|f| f.governance != "despot").map_or(vec![], |f| f.proposals.iter().map(|p| {
+        let cast = p.ballots.get(&c.id).map_or(String::new(), |y| format!(" (you voted {})", if *y { "yes" } else { "no" }));
+        format!("#{} by {}: {} (\"{}\"){cast}", p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why)
+    }).collect());
+    if !motions.is_empty() {
+        let _ = writeln!(s, "Motions before your council, which meets {} at {}; if you may not be there, vote now in \"votes\": {}.", actions::next_council(world), world.place_name(&world.factions[&c.faction].home), motions.join("; "));
+    }
     // The night planned with no sight of its own people's store: Velora kept "my picklock's rolls
     // are in the Brotherhood stockpile" as knowledge (session 472).
     if world.factions.contains_key(&c.faction) {
@@ -1497,7 +1505,7 @@ whom do you trust, and who may be lying to you or stealing? A good plan names pl
   \"goals\": [{{\"text\": \"a goal in your own words\", \"targets\": [{{\"build\": \"<building id>\"}}, {{\"craft\": \"<recipe id>\"}}, {{\"have\": {{\"<item id>\": <n>}}}}]}}],
   \"professions\": [\"your two trades\"],
   \"study\": \"optional: one skill whose recipes you want to see in full from tomorrow night, to learn a new line of work (empty to stop)\",
-  \"plan\": \"your concrete steps after you wake, in order, under 400 characters\"{secret}{whisper}
+  \"plan\": \"your concrete steps after you wake, in order, under 400 characters\"{secret}{whisper}{votes}
 }}
 Keep 1-3 goals; long-term goals may last many days. Targets must use ids from the lists above.",
         name = c.name,
@@ -1512,6 +1520,7 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
             Some(_) => ",\n  \"whisper\": \"optional, one or two sentences, first person: how you stand now on the whisper you carry, what you did about it or mean to (replaces your last word)\",\n  \"whisper_done\": \"true only when what the whisper asked is done, or never will be: you then set it down and carry it no more\"",
             None => "",
         },
+        votes = if motions.is_empty() { "" } else { ",\n  \"votes\": {\"<motion id>\": \"yes or no\"}" },
     );
     s
 }

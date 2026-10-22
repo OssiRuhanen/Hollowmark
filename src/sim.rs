@@ -999,10 +999,13 @@ impl<'a> Sim<'a> {
             let (home, props) = (self.world.factions[&fid].home.clone(), self.world.factions[&fid].proposals.clone());
             let members = self.world.characters.values().filter(|c| c.alive && c.faction == fid).count();
             let present: Vec<String> = self.world.characters.values().filter(|c| c.alive && c.faction == fid && c.place == home && !c.asleep && !actions::travelling(c)).map(|c| c.id.clone()).collect();
-            if present.len() < 2.min(members) {
+            // Who is away votes the night before: the council met 6 times in sessions 400-480, as
+            // two members seldom stood awake at home at 20:00 on the 7th day.
+            let away: std::collections::BTreeSet<&String> = props.iter().flat_map(|p| p.ballots.keys().chain([&p.by])).filter(|id| !present.contains(id) && self.world.characters.get(*id).is_some_and(|c| c.alive && c.faction == fid)).collect();
+            if present.len() + away.len() < 2.min(members) {
                 continue;
             }
-            let (first, rest): (Vec<String>, Vec<String>) = present.into_iter().partition(|id| props.iter().any(|p| &p.by == id));
+            let (first, rest): (Vec<String>, Vec<String>) = present.clone().into_iter().partition(|id| props.iter().any(|p| &p.by == id));
             let mut said: Vec<(String, Value)> = vec![];
             for id in &first {
                 let heard = heard_lines(&self.world, &said);
@@ -1037,6 +1040,15 @@ impl<'a> Sim<'a> {
                         Some(false) => tally.1 += 1,
                         None => {}
                     }
+                }
+            }
+            for p in &props {
+                let tally = votes.get_mut(&p.id).unwrap();
+                for (_, yes) in p.ballots.iter().filter(|(who, _)| !present.contains(who)) {
+                    if *yes { tally.0 += 1 } else { tally.1 += 1 }
+                }
+                if !present.contains(&p.by) && !p.ballots.contains_key(&p.by) {
+                    tally.0 += 1;
                 }
             }
             self.trace.push(json!({"tick": tick, "council": fid, "said": said}));
@@ -1411,6 +1423,22 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     if let Some(k) = str_list(v, "knowledge", 8) {
         c.mind.knowledge = k;
     }
+    // Votes on the motions before one's council, for a meeting one may miss.
+    let fid = c.faction.clone();
+    if let (Some(vs), Some(f)) = (v.get("votes").and_then(|x| x.as_object()), world.factions.get_mut(&fid)) {
+        for p in f.proposals.iter_mut() {
+            let vote = vs.get(&p.id.to_string()).or_else(|| vs.get(&format!("#{}", p.id)));
+            let yes = match vote {
+                Some(Value::Bool(b)) => Some(*b),
+                Some(Value::String(x)) if !x.is_empty() => Some(x.to_lowercase().starts_with('y')),
+                _ => None,
+            };
+            if let Some(yes) = yes {
+                p.ballots.insert(id.to_string(), yes);
+            }
+        }
+    }
+    let c = world.characters.get_mut(id).unwrap();
     if let Some(t) = v.get("story").and_then(|t| t.as_str()).filter(|t| !t.trim().is_empty()) {
         c.mind.story = t.chars().take(900).collect();
     }
