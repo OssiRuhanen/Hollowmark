@@ -446,7 +446,7 @@ function drawScene(ctx, W, H, now, dt, season) {
   ctx.drawImage(stage.cache.cv, 0, 0, W, H);
   const f = Math.min(W / 1000, H / 640);
   const toScreen = (x, y) => [(x - 500) * f + W / 2, (y - 320) * f + H / 2];
-  stage.lotsOnScreen = Object.values(L.lots).map((l) => [l.kind, ...toScreen(l.x, l.y)]);
+  stage.lotsOnScreen = Object.values(L.lots).map((l) => [l.kind, ...toScreen(l.x, l.y), f]);
   // Water glints; flags wave; bees go round their hives.
   if (L.water) {
     const [wx, wy] = toScreen(L.water.x, L.water.y);
@@ -862,7 +862,8 @@ function leavePlace() {
   const placeAt = (x, y) => !stage.scene && stage.places?.find((p) => Math.hypot(p.x - x, p.y - y) < 28);
   // A place's name opens it even when people crowd its middle.
   const nameAt = (x, y) => !stage.scene && stage.placeNames?.find(([, bx, by, bw, bh]) => x > bx && x < bx + bw && y > by && y < by + bh)?.[0];
-  const lotAt = (x, y) => stage.scene && stage.lotsOnScreen?.find(([, lx, ly]) => Math.abs(lx - x) < 40 && y > ly - 60 && y < ly + 20)?.[0];
+  // A building and its plaque; those working or sleeping there stand below it.
+  const lotAt = (x, y) => stage.scene && stage.lotsOnScreen?.find(([, lx, ly, f]) => Math.abs(lx - x) < 46 * f && y > ly - 64 * f && y < ly + 25 * f)?.[0];
   // Two fingers pinch the valley nearer or farther.
   const touches = new Map();
   let pinch = 0;
@@ -890,7 +891,7 @@ function leavePlace() {
       }
     }
     const named = nameAt(x, y);
-    stage.hover = named ? null : who(x, y);
+    stage.hover = named || lotAt(x, y) ? null : who(x, y);
     stage.hoverPlace = named || placeAt(x, y)?.pid;
     const b = stage.backBox;
     const t = stage.titleBox, onTitle = stage.scene && t && x > t[0] && x < t[0] + t[2] && y < t[1] + t[3];
@@ -908,11 +909,10 @@ function leavePlace() {
     if (stage.scene && t && x > t[0] && x < t[0] + t[2] && y < t[1] + t[3]) return cardOpen({ place: stage.scene });
     const named = nameAt(x, y);
     if (named) return enterPlace(named);
+    const lot = lotAt(x, y);
+    if (lot) return cardOpen({ building: lot });
     const id = who(x, y);
     if (id && (stage.scene ? stage.near : stage.actors)[id].c) return cardOpen({ person: id });
-    const lot = lotAt(x, y);
-    if (lot?.startsWith("home:")) return cardOpen({ person: lot.slice(5) });
-    if (lot) return cardOpen({ building: lot });
     const pl = placeAt(x, y);
     if (pl) enterPlace(pl.pid);
   });
@@ -1178,8 +1178,9 @@ function placeCard(pid) {
 function buildingCard(kind) {
   const p = state.places[stage.scene];
   if (!p || !wiki) return "";
+  if (kind.startsWith("home:")) return homeCard(p, kind.slice(5));
   const d = wiki.buildings?.[kind] || {};
-  const bs = p.buildings.filter((b) => b.kind === kind), sites = p.sites.filter((x) => x.kind === kind);
+  const bs = p.buildings.filter((b) => b.kind === kind && !(b.owner && homeIdOf(b.owner) === b.id)), sites = p.sites.filter((x) => x.kind === kind);
   if (!bs.length && !sites.length) return "";
   const owners = {};
   for (const b of bs) owners[b.faction || ""] = (owners[b.faction || ""] || 0) + 1;
@@ -1187,6 +1188,11 @@ function buildingCard(kind) {
   const made = Object.entries(wiki.recipes || {}).filter(([, r]) => r.station === kind)
     .map(([id, r]) => `<li><b>${esc(id.replace(/_/g, " "))}</b> <span class="muted">${wbag(r.inputs)} → ${r.creature ? "a " + esc(r.creature) : r.feast ? "a feast" : wbag(r.outputs)} · ${esc(r.skill)}${r.min_skill ? " " + r.min_skill : ""}</span></li>`);
   const levels = [...new Set(bs.map((b) => b.level))].sort((x, y) => x - y);
+  // Whose each one is (homes stand on lots of their own).
+  const byOwner = {};
+  for (const b of bs) if (b.owner) byOwner[b.owner] = (byOwner[b.owner] || 0) + 1;
+  const owned = Object.keys(byOwner).length ? `<h3>Owned by</h3><div>${Object.entries(byOwner).map(([o, n]) => esc(state.characters[o]?.name || o) + (n > 1 ? ` ×${n}` : "")).join(", ")}</div>` : "";
+  const free = d.stash ? bs.filter((b) => !b.owner).length : 0;
   const working = (stage.atLot?.[kind] || []).map((c) => `<span class="chip" style="border-color:${factionColor[c.faction] || "var(--line)"}">${esc(c.name)}</span>`).join("");
   return `<button class="close" onclick="cardClose()">×</button>
     <div class="who"><div class="face">${BUILDING_ICONS[kind] || "🏠"}</div><div><b>${esc(d.name || kind.replace(/_/g, " "))}</b>${bs.length > 1 ? ` ×${bs.length}` : ""}
@@ -1195,6 +1201,22 @@ function buildingCard(kind) {
     ${d.note ? `<div class="muted" style="margin-top:4px">${esc(d.note)}</div>` : ""}
     ${bs.length ? `<div class="muted" style="margin-top:6px">Level ${levels.join(", ")}${bs[0].wage ? ` · wage ${bs[0].wage}` : ""}</div>` : ""}
     ${sites.map((x) => `<h3>Being built${x.upgrade ? " (a level up)" : ""}</h3><div>${Math.round((100 * x.work_done) / x.work_needed)}% of the work done${Object.keys(x.needed || {}).length ? `; still wants ${wbag(x.needed)}` : ""}</div>`).join("")}
+    ${owned}${free ? `<div class="muted" style="margin-top:6px">${free} nobody's home yet</div>` : ""}
     ${working ? `<h3>Here now</h3><div>${working}</div>` : ""}
     ${made.length ? `<h3>Made here · ${made.length}</h3><ul class="plain">${made.slice(0, 12).join("")}${made.length > 12 ? `<li class="muted">and ${made.length - 12} more (see the Wiki)</li>` : ""}</ul>` : ""}`;
+}
+
+// One's home: whose it is, whether they are in, and what they keep in it.
+function homeCard(p, cid) {
+  const c = state.characters[cid], b = p.buildings.find((x) => x.id === homeIdOf(cid));
+  if (!c || !b) return "";
+  const d = wiki.buildings?.[b.kind] || {};
+  const where = !c.alive ? "dead" : c.place !== stage.scene ? `away at ${esc(state.places[c.place]?.name || c.place)}`
+    : c.asleep ? "asleep inside" : "here";
+  return `<button class="close" onclick="cardClose()">×</button>
+    <div class="who"><div class="face">${BUILDING_ICONS[b.kind] || "🏠"}</div><div><b>${esc(c.name)}'s home</b>
+      <div class="muted">${esc(d.name || b.kind)} at ${esc(p.name)} · level ${b.level}</div></div></div>
+    <div style="margin-top:6px"><span class="chip" style="border-color:${factionColor[c.faction] || "var(--line)"};cursor:pointer" onclick="cardOpen({ person: '${esc(cid)}' })">${esc(c.name)}</span> <span class="muted">${where}</span></div>
+    <h3>Kept here · ${b.stash?.coins || 0} coins</h3>${goodsTable(b.stash)}
+    ${d.stash ? `<div class="muted" style="margin-top:4px">Room for weight ${d.stash * b.level}; only ${esc(c.name.split(" ")[0])} opens it.</div>` : ""}`;
 }
