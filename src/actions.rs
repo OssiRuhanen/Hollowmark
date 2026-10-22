@@ -854,10 +854,19 @@ pub fn char_give(c: &mut Character, bag: &Bag) {
 /// A spirit called back rises hurt where it was called, and a fallen leader takes the crown back.
 /// It rises fed: Brother Malachias, who starved, would have risen at hunger 100 at the Hollow
 /// Altar, where only water grows, and died again within ten hours (session 468).
-fn rise(world: &mut World, who: &str, here: &str) {
+/// The risen remember their death and how long they lay dead, and wake to a new day: Jaquki's
+/// day ended at "turns pale and sick after eating" with her old plan, and nothing told her she
+/// had been killed (session 472).
+pub fn rise(world: &mut World, who: &str, here: &str) {
+    let (tick, at) = (world.tick, world.place_name(here));
     let r = world.characters.get_mut(who).unwrap();
     (r.alive, r.spirit, r.offered, r.health, r.place, r.activity, r.asleep) = (true, false, 0, 40.0, here.to_string(), None, false);
     (r.hunger, r.thirst) = (0.0, 0.0);
+    let days = (tick - r.died) / 24;
+    let text = format!("I {}, and lay dead {days} days; on Day {} the gods raised me at {at}. My goods lay where I fell, and the world has moved on without me.", crate::view::death(r), day_of(tick));
+    r.mind.today.clear();
+    r.mind.plan.clear();
+    r.mind.memories.push(Memory { tick, text });
     if r.leader {
         let faction = r.faction.clone();
         for o in world.characters.values_mut().filter(|o| o.faction == faction && o.id != who) {
@@ -7249,6 +7258,8 @@ mod tests {
         begin(&mut w, &c, "mordekai", Action::Pray { who: "brann".into(), coins: 3000 }, "", &mut log).unwrap();
         let b = &w.characters["brann"];
         assert!(b.alive && b.place == altar && b.offered == 0 && b.hunger == 0.0);
+        // And they remember their death, waking to a new day.
+        assert!(b.mind.memories.last().is_some_and(|m| m.text.contains("a cave troll") && m.text.contains("lay dead")) && b.mind.plan.is_empty());
         assert_eq!(w.characters["mordekai"].coins, 3000 - (w.altar_price() - 1000));
     }
 
