@@ -1345,7 +1345,8 @@ const SUPPLIES: u32 = 3;
 /// The options shown to a character this turn. Only things that can succeed
 /// right now are listed; plan hints (view.rs) cover what is missing.
 pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
-    let c = &world.characters[cid];
+    // At home the home's coins are spent as if carried (see `home_purse`): offer what they buy.
+    let c = &Character { coins: world.characters[cid].coins + world.home_coins(&world.characters[cid]), ..world.characters[cid].clone() };
     let mut out = vec![];
     work_choices(world, content, c, &mut out);
     build_choices(world, content, c, &mut out);
@@ -3616,6 +3617,30 @@ fn home_blocker(world: &World, content: &Content, c: &Character) -> Result<(), S
     }
 }
 
+/// Runs `f` with the coins of `cid`'s home in their purse when they stand at it; after, the purse
+/// is as it was and the rest (less what was spent, plus what was earned) lies at home again.
+/// Corvin took 200 coins out to spend and put the rest back, and Petra put each sale's few coins
+/// away: 394 stash calls in sessions 469-473, 107 failed.
+pub fn home_purse<T>(world: &mut World, cid: &str, f: impl FnOnce(&mut World) -> T) -> T {
+    fn home<'a>(w: &'a mut World, cid: &str, place: &str, pick: impl Fn(&Building) -> bool) -> Option<&'a mut Building> {
+        w.places.get_mut(place)?.buildings.iter_mut().find(|b| b.owner.as_deref() == Some(cid) && pick(b))
+    }
+    let place = world.characters[cid].place.clone();
+    let Some(h) = home(world, cid, &place, |b| b.stash.contains_key(COINS)) else { return f(world) };
+    let (id, held) = (h.id, h.stash.remove(COINS).unwrap_or(0));
+    let purse = world.characters[cid].coins;
+    world.characters.get_mut(cid).unwrap().coins += held;
+    let out = f(world);
+    let c = world.characters.get_mut(cid).unwrap();
+    let back = c.coins.saturating_sub(purse);
+    c.coins -= back;
+    match home(world, cid, &place, |b| b.id == id) {
+        Some(h) => bag_add(&mut h.stash, COINS, back),
+        None => world.characters.get_mut(cid).unwrap().coins += back,
+    }
+    out
+}
+
 /// Put away in one's home, or take out of it: only its owner opens it.
 fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, log: &mut Log) -> Result<(), String> {
     for bag in [&put, &take].into_iter().filter(|b| !b.is_empty()) {
@@ -5526,7 +5551,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             };
             out.push(Choice {
                 // Jaquki, purse empty, tried to put away coins already home 8 times in session 357: say what one carries.
-                label: format!("{what} (only you open it; a padlock, bells or a spring trap in it guard it from thieves; crafting and building here draw on it, so leave materials in; you carry {} coins; it holds weight {}{})", c.coins, content.weight(&h.stash), if full { String::new() } else { format!(" of {room}") }),
+                label: format!("{what} (only you open it; a padlock, bells or a spring trap in it guard it from thieves; crafting, building, buying and paying here draw on it, coins too, and what you earn here goes into it: take coins out only to carry them away; you carry {} coins; it holds weight {}{})", world.characters[cid].coins, content.weight(&h.stash), if full { String::new() } else { format!(" of {room}") }),
                 template: json!({"verb":"stash","put":{},"take":{}}),
                 args,
             });
@@ -7882,6 +7907,28 @@ mod tests {
         assert_eq!(w.stalls["edda"].goods["bread"], 7);
         assert!(!w.characters["edda"].inventory.contains_key("bread"));
         assert_eq!(home_of(&w, &c, "edda").unwrap().1.stash["bread"], 3);
+    }
+
+    // Rule: at home one pays from the home's coins and what one earns goes into it; the purse
+    // stays as it was (394 stash calls in sessions 469-473, coins carried out to spend and back).
+    #[test]
+    fn at_home_the_homes_coins_pay_and_earnings_go_home() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 995, kind: "house".into(), owner: Some("edda".into()), stash: Bag::from([(COINS.to_string(), 50)]), ..Default::default() });
+        w.stalls.insert("aldric".into(), Stall { place: home.clone(), name: "Aldric's".into(), goods: Bag::from([("bread".to_string(), 5)]), prices: Bag::from([("bread".to_string(), 5)]), till: 0 });
+        for id in ["edda", "aldric"] {
+            w.characters.get_mut(id).unwrap().place = home.clone();
+        }
+        w.characters.get_mut("edda").unwrap().coins = 3;
+        assert!(choices(&w, &c, "edda").iter().any(|ch| ch.label.starts_with("buy from a stall") && ch.label.contains("you have 53")));
+        let buy = Action::Buy { items: Bag::from([("bread".to_string(), 2)]), from: "aldric".into() };
+        home_purse(&mut w, "edda", |w| begin(w, &c, "edda", buy, "", &mut log)).unwrap();
+        let coins = |w: &World| (w.characters["edda"].coins, w.home_coins(&w.characters["edda"]));
+        assert_eq!(coins(&w), (3, 40));
+        home_purse(&mut w, "edda", |w| w.characters.get_mut("edda").unwrap().coins += 7);
+        assert_eq!(coins(&w), (3, 47));
     }
 
     // Session 381: Elspeth carried 60 hive frames out of her home and back 13 times to build beside it.

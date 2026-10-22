@@ -1224,6 +1224,11 @@ impl World {
         Some((total, path))
     }
 
+    /// Coins in `c`'s home where they stand: spent there as if carried (`actions::home_purse`).
+    pub fn home_coins(&self, c: &Character) -> u32 {
+        self.places[&c.place].buildings.iter().filter(|b| b.owner.as_deref() == Some(c.id.as_str())).filter_map(|b| b.stash.get(COINS)).sum()
+    }
+
     /// The best station of this kind here that `c` may use and pay for.
     pub fn station_for(&self, c: &Character, station: &str, content: &crate::content::Content) -> Option<&Building> {
         self.places[&c.place]

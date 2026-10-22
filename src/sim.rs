@@ -49,6 +49,14 @@ fn goals_met(world: &World, c: &Character) -> usize {
     c.mind.goals.iter().flat_map(|g| &g.targets).filter_map(|t| t.have.as_ref()).filter(|h| h.iter().all(|(k, n)| usable.get(k).copied().unwrap_or(0) >= *n)).count()
 }
 
+/// A chosen action, paid from one's home when standing at it; moving off and stashing take the purse as it is.
+fn begin(world: &mut World, content: &Content, cid: &str, action: Action, why: &str, log: &mut Log) -> Result<(), String> {
+    match action {
+        Action::Move { .. } | Action::Stash { .. } => actions::begin(world, content, cid, action, why, log),
+        _ => actions::home_purse(world, cid, |w| actions::begin(w, content, cid, action, why, log)),
+    }
+}
+
 pub fn is_night(tick: u64) -> bool {
     let h = hour_of(tick);
     h >= SLEEP_HOUR || h < WAKE_HOUR
@@ -635,7 +643,7 @@ impl<'a> Sim<'a> {
             _ => true,
         };
         let go = fresh && !needs && worth && !c.stirred && c.health >= st.health - 1.0 && goals_met(world, c) == st.met;
-        if go && actions::begin(&mut self.world, self.content, id, st.action.clone(), &st.why, &mut self.log).is_ok() {
+        if go && begin(&mut self.world, self.content, id, st.action.clone(), &st.why, &mut self.log).is_ok() {
             let c = self.world.characters.get_mut(id).unwrap();
             c.thoughts.push_back(Thought { tick, action: st.label.clone(), why: "(keeps at it)".into(), failed: None });
             while c.thoughts.len() > 40 {
@@ -717,7 +725,7 @@ impl<'a> Sim<'a> {
                         Ok(action) => {
                             let action = actions::normalize(&self.world, self.content, action);
                             let label = ch.label.clone();
-                            let r = actions::begin(&mut self.world, self.content, &id, action.clone(), &d.why, &mut self.log);
+                            let r = begin(&mut self.world, self.content, &id, action.clone(), &d.why, &mut self.log);
                             let steady = (r.is_ok() && matches!(action, Action::Craft { .. } | Action::Gather { .. } | Action::Rest { .. })).then(|| {
                                 let c = &self.world.characters[&id];
                                 Steady { action: action.clone(), label: label.clone(), why: d.why.clone(), since: tick, health: c.health, met: goals_met(&self.world, c) }
@@ -915,7 +923,9 @@ impl<'a> Sim<'a> {
             let place = self.world.characters[&o.from].place.clone();
             let what = if counter { "counter-offer" } else { "offer" };
             if yes {
-                if let Err(e) = actions::settle(&mut self.world, self.content, &o, &mut self.log) {
+                let (content, log) = (self.content, &mut self.log);
+                let settled = actions::home_purse(&mut self.world, &o.from, |w| actions::home_purse(w, &o.to, |w| actions::settle(w, content, &o, log)));
+                if let Err(e) = settled {
                     self.log.push(tick, "decline", Some(&place), &[&o.to, &o.from], format!("{to} takes {from}'s {what}, but it falls through: {e}."));
                 }
             } else if terms.is_none() {
