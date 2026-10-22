@@ -184,7 +184,12 @@
                    "description": "The valley's old coin-house below the Quarry road, burned the night its moneyers were hanged for clipping; the floor has fallen into the melting cellar, where the gold they hid lies in the ash, and the hanged still keep the door. It never refills: whoever digs it out is rich, and whoever robs the diggers is richer.",
                    "resources": [ { "item": "grave_gold", "stock": 60, "max": 60, "regen_per_day": 0, "hours_per_unit": 1, "skill": "digging", "source": "the moneyers' hidden gold in the cellar ash (never refills)" },
                                   { "item": "bones", "stock": 20, "max": 20, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "digging", "source": "the hanged moneyers under the gallows-beam (never refill)" },
-                                  { "item": "water", "stock": 8, "max": 8, "regen_per_day": 4, "hours_per_unit": 0.25, "skill": "foraging", "source": "the quench-trough" } ] }
+                                  { "item": "water", "stock": 8, "max": 8, "regen_per_day": 4, "hours_per_unit": 0.25, "skill": "foraging", "source": "the quench-trough" } ] },
+    "pearlshoals": { "name": "The Pearl Shoals", "x": 6, "y": -13.5, "kind": "reef", "plots": 1,
+                   "description": "A drowned reef off the cliffs between Saltmere and the Stair, bared at low water, where a storm tore open oyster beds no diver had reached; great congers lair in the wreck-timbers among them. A pearl a day grows back: whoever dives here is rich by the week, and whoever holds the reef holds the coast.",
+                   "resources": [ { "item": "pearl", "stock": 15, "max": 15, "regen_per_day": 1, "hours_per_unit": 3, "skill": "fishing", "source": "oyster beds torn open by the storm" },
+                                  { "item": "fish", "stock": 25, "max": 25, "regen_per_day": 8, "hours_per_unit": 0.5, "skill": "fishing", "source": "rock pools on the reef" },
+                                  { "item": "water", "stock": 8, "max": 8, "regen_per_day": 4, "hours_per_unit": 0.25, "skill": "foraging", "source": "rain caught in the wreck's hold" } ] }
   },
   "routes": [
     ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
@@ -209,7 +214,8 @@
     ["greenwood", "wolfcairn"], ["beeoaks", "wolfcairn"],
     ["crossroads", "reevegranary"], ["necropolis", "reevegranary"],
     ["ashford", "swarmelm"], ["crossroads", "swarmelm"],
-    ["crossroads", "burntmint"], ["quarry", "burntmint"], ["crowfield", "burntmint"]
+    ["crossroads", "burntmint"], ["quarry", "burntmint"], ["crowfield", "burntmint"],
+    ["saltmere", "pearlshoals"], ["gullcliff", "pearlshoals"], ["smugglers", "pearlshoals"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",
