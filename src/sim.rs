@@ -1413,7 +1413,7 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     // Content may widen or close a trade; its skills follow each night.
     c.professions.retain(|k| content.professions.get(k).is_some_and(|d| d.open_to(&c.faction)));
     c.profession_skills = c.professions.iter().filter_map(|k| content.professions.get(k)).flat_map(|d| d.skills.clone()).collect();
-    if let (Some(w), Some(a)) = (c.whisper.as_mut().filter(|w| w.answer.is_empty()), v.get("whisper").and_then(|a| a.as_str()).map(str::trim).filter(|a| !a.is_empty())) {
+    if let (Some(w), Some(a)) = (c.whisper.as_mut(), v.get("whisper").and_then(|a| a.as_str()).map(str::trim).filter(|a| !a.is_empty())) {
         w.answer = a.chars().take(300).collect();
     }
 }
@@ -1466,6 +1466,21 @@ mod tests {
         assert_eq!(World::load(&dir).unwrap().tick, 9);
         assert!(sim.world.characters.values().any(|c| c.activity.as_ref().is_some_and(|a| a.label == "hesitating")));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // Rule: a player's whisper stays with the character until another comes, its own last word beside it.
+    #[test]
+    fn a_whisper_goes_with_the_character() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        world.tick = 20 * 24 + 10;
+        world.characters.get_mut("edda").unwrap().whisper = Some(Whisper { tick: 24 + 10, text: "Build the gaol.".into(), did: vec![], answer: "I will.".into() });
+        let choices = actions::choices(&world, &content, "edda");
+        let day = view::day_prompt(&world, &content, &world.characters["edda"], &choices);
+        let night = view::night_prompt(&world, &content, &world.characters["edda"], false);
+        assert!(day.contains("Build the gaol.") && night.contains("I will.") && night.contains("replaces your last word"));
     }
 
     // Rule: once a character has a story, the night shows only the last three days' memories and

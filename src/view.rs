@@ -645,8 +645,16 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
 /// Crossroads stood in every prompt in the valley (session 466); the night hears it all.
 fn heard(world: &World, c: &Character, day: bool) -> String {
     let mut s = String::new();
-    if let Some(w) = c.whisper.as_ref().filter(|w| world.tick < w.tick + 24) {
-        let _ = writeln!(s, "A whisper you cannot place, from somewhere beyond yourself (heed it or not, as you would): \"{}\"", w.text);
+    // A whisper was heard for a day and gone (the user: it should be a large part of the game and
+    // go with the character): it stays until another comes, with one's own last word on it, and
+    // the night remembers the earlier ones and what was made of them.
+    if let Some(w) = &c.whisper {
+        let word = if w.answer.is_empty() { String::new() } else { format!(" Your own last word on it: \"{}\"", w.answer) };
+        let _ = writeln!(s, "A whisper you cannot place, from somewhere beyond yourself, heard {} and with you still (heed it or not, as you would): \"{}\"{word}", clock(w.tick), w.text);
+    }
+    if !day && !c.whispers.is_empty() {
+        let old: Vec<String> = c.whispers.iter().rev().take(3).map(|w| format!("{} \"{}\"{}", clock(w.tick), clip(&w.text, 160), if w.answer.is_empty() { String::new() } else { format!(" (you said: {})", clip(&w.answer, 160)) })).collect();
+        let _ = writeln!(s, "Earlier whispers: {}", old.join("; "));
     }
     let reach = world.distances(&c.place);
     let people = world.factions.get(&c.faction).map_or("", |f| f.name.as_str());
@@ -1372,7 +1380,7 @@ whom do you trust, and who may be lying to you or stealing? A good plan names pl
 {{
   \"memories\": [\"1-4 short first-person memories worth keeping from today\"],
   \"relations\": {{\"<character id>\": {{\"trust\": -5..5, \"feeling\": \"one or two words\", \"note\": \"why\"}}}},
-  \"story\": \"your story so far, under 700 characters: who you are becoming and what still matters from your past (promises, debts, grudges, secrets, turning points); fold in what is worth keeping from the fading memories (replaces the old story)\",
+  \"story\": \"your story so far, under 700 characters: who you are becoming and what still matters from your past (promises, debts, grudges, secrets, what the whispers asked of you, turning points); fold in what is worth keeping from the fading memories (replaces the old story)\",
   \"knowledge\": [\"up to 8 facts you believe that this view does not show (stores, packs, sites, orders, debts and the caravan are shown true each night; do not keep them here) (replaces the old list)\"],
   \"lessons\": [\"up to 4 lessons from experience, e.g. what failed and why (replaces the old list)\"],
   \"goals\": [{{\"text\": \"a goal in your own words\", \"targets\": [{{\"build\": \"<building id>\"}}, {{\"craft\": \"<recipe id>\"}}, {{\"have\": {{\"<item id>\": <n>}}}}]}}],
@@ -1388,10 +1396,10 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
             ",\n  \"secret\": \"only if your secret aim is fulfilled or can no longer be (its people gone, its day long past): a new secret aim of your own, in a sentence or two; else leave this out\""
         },
         // The player hears back: their word on the whisper is shown beside it.
-        whisper = if c.whisper.as_ref().is_some_and(|w| w.answer.is_empty() && world.tick < w.tick + 30) {
-            ",\n  \"whisper\": \"one or two sentences, first person: what you made of today's whisper and what you did or will do about it, or why you let it be\""
-        } else {
-            ""
+        whisper = match &c.whisper {
+            Some(w) if w.answer.is_empty() => ",\n  \"whisper\": \"one or two sentences, first person: what you made of the whisper and what you did or will do about it, or why you let it be\"",
+            Some(_) => ",\n  \"whisper\": \"optional, one or two sentences, first person: how you stand now on the whisper you carry, what you did about it or mean to (replaces your last word)\"",
+            None => "",
         },
     );
     s

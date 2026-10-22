@@ -439,8 +439,8 @@ function needBars(c) {
 
 const portrait = (id, cls) => portraits[id] ? `<img class="${cls}" alt="" src="${BASE}api/portraits/${encodeURIComponent(id)}?v=${portraits[id]}">` : "";
 
-// A whisper is heard for a day.
-const hearing = (c) => c.alive && c.whisper && state.tick - c.whisper.tick < 24;
+// A whisper stays with them until another comes.
+const hearing = (c) => c.alive && c.whisper;
 
 // A person's whispers, newest first; each keeps what came of it (older ones only what thoughts still hold).
 const heardBy = (c) => [c.whisper, ...(c.whispers || []).slice().reverse()].filter(Boolean);
