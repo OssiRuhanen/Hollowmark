@@ -7399,7 +7399,7 @@ mod tests {
         assert!(w.characters.values().all(|o| o.faction != "vel" || o.leader == (o.id == "mordekai")));
     }
 
-    // Rule: a slain player's character waits at the altar for three months, where anyone's coins add up
+    // Rule: a slain player's character waits at the altar for twenty days, where anyone's coins add up
     // until the gods raise them there; others leave kin, not a spirit.
     #[test]
     fn a_slain_players_character_waits_at_the_altar_and_coins_raise_them() {
@@ -7410,7 +7410,7 @@ mod tests {
         w.characters.get_mut("brann").unwrap().player = true;
         w.characters.get_mut("brann").unwrap().hunger = 100.0;
         hurt(&mut w, "brann", 1000.0, "a cave troll", &mut log);
-        assert_eq!(w.altar_until(&w.characters["brann"]), Some(w.characters["brann"].died + 90 * 24));
+        assert_eq!(w.altar_until(&w.characters["brann"]), Some(w.characters["brann"].died + crate::state::ALTAR_DAYS * 24));
         let home = w.factions["ashford"].home.clone();
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.place, edda.coins) = (home, 5000);

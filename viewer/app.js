@@ -977,13 +977,13 @@ $("#add-form").addEventListener("submit", async (ev) => {
   }
 });
 
-// A slain character's spirit waits to be raised: an undead one at home, a player's at the altar for 90 days.
+// A slain character's spirit waits to be raised: an undead one at home, a player's at the altar for 20 days, then rises anyway.
 function riseOf(c) {
   if (!c || c.alive || !c.spirit) return "";
   const own = Object.entries(state.spirit_cost?.[c.species] || {}).map(([k, n]) => `${n} ${k.replace(/_/g, " ")}`).join(", ");
   if (own) return `<div class="muted rise-line">🕯️ Their spirit waits at ${esc(state.places[state.factions[c.faction]?.home]?.name || "their home")}: one of their people there can call them back for ${esc(own)}.</div>`;
-  const until = Math.floor((c.died + 90 * 24) / 24) + 1;
-  return `<div class="muted rise-line">🕯️ Their spirit waits at ${esc(state.places[state.altar]?.name || "the altar")} until Day ${until} ends: ${c.offered || 0} of ${state.resurrect_cost?.coins || 0} coins lie on the altar. Anyone there may add theirs; when it is full they rise there.</div>`;
+  const until = Math.floor((c.died + 20 * 24) / 24) + 1;
+  return `<div class="muted rise-line">🕯️ Their spirit waits at ${esc(state.places[state.altar]?.name || "the altar")} until Day ${until} ends: ${c.offered || 0} of ${state.resurrect_cost?.coins || 0} coins lie on the altar. Anyone there may add theirs; when it is full they rise there, and after Day ${until} they rise anyway, their people's treasury paying what it can.</div>`;
 }
 
 function drawMine(ids) {

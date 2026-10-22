@@ -847,7 +847,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
     if let Some(f) = world.factions.get(&c.faction) {
         for d in world.characters.values().filter(|d| d.spirit && d.faction == c.faction) {
             if world.at_altar(d) {
-                let until = world.altar_until(d).map_or(String::new(), |t| format!(" Unless they are raised before Day {} ends, their spirit passes on.", day_of(t)));
+                let until = world.altar_until(d).map_or(String::new(), |t| format!(" Unless raised sooner, they rise on their own after Day {} ends, their people's treasury paying what it can of the rest.", day_of(t)));
                 let _ = writeln!(s, "The spirit of {} waits at {}: the gods raise them there once {} coins lie on the altar ({} given so far); anyone there may lay theirs.{until}", d.name, world.place_name(&world.altar), world.altar_price(), d.offered);
                 continue;
             }

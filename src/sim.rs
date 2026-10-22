@@ -352,23 +352,24 @@ impl<'a> Sim<'a> {
         }
         let tick = self.world.tick;
         let passed: Vec<String> = self.world.characters.values().filter(|d| self.world.altar_until(d).is_some_and(|t| tick > t)).map(|d| d.id.clone()).collect();
-        // Unraised after three months, a player's character is raised from their people's treasury
-        // if it holds the rest of the price (the user's wish: a player's character goes on).
+        // Unraised after 20 days, a player's character rises anyway: their people's treasury pays what
+        // it can of the rest (the user's wish: a player's character comes back; Jaquki waited with
+        // nothing laid for her, session 474).
         for id in passed {
             let (fid, owed) = (self.world.characters[&id].faction.clone(), self.world.altar_price().saturating_sub(self.world.characters[&id].offered));
             let altar = self.world.altar.clone();
-            if let Some(f) = self.world.factions.get_mut(&fid).filter(|f| f.treasury >= owed) {
-                f.treasury -= owed;
-                let fname = f.name.clone();
-                actions::rise(&mut self.world, &id, &altar);
-                let text = format!("{fname}'s treasury lays {owed} coins on the altar for {}, and they rise from the stone at {}.", self.world.char_name(&id), self.world.place_name(&altar));
-                self.log.push(tick, "pray", Some(&altar), &[&id], text);
-                continue;
-            }
-            let d = self.world.characters.get_mut(&id).unwrap();
-            (d.spirit, d.offered) = (false, 0);
-            let text = format!("Nobody raised {} at the altar: their spirit passes on.", d.name);
-            self.log.push(tick, "spirit", Some(&self.world.altar), &[&id], text);
+            let (paid, fname) = match self.world.factions.get_mut(&fid) {
+                Some(f) => {
+                    let paid = owed.min(f.treasury);
+                    f.treasury -= paid;
+                    (paid, f.name.clone())
+                }
+                None => (0, String::new()),
+            };
+            actions::rise(&mut self.world, &id, &altar);
+            let (name, at) = (self.world.char_name(&id), self.world.place_name(&altar));
+            let text = if paid > 0 { format!("{fname}'s treasury lays {paid} coins on the altar for {name}, and they rise from the stone at {at}.") } else { format!("{name}'s time has come: they rise from the stone at {at}.") };
+            self.log.push(tick, "pray", Some(&altar), &[&id], text);
         }
         // A week after a death the dead leave everyone's list of relations (memories keep them):
         // in w1 80 of 498 relations were to the dead, listed as if they lived (session 152).
