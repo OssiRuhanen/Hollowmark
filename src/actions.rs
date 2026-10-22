@@ -565,6 +565,12 @@ fn rousing(c: &Character, content: &Content) -> Option<String> {
     c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.rouses)).map(|(k, _)| k.clone())
 }
 
+/// A healer's hands get more from a remedy than its hurt bearer does: x1 untrained, x2 at
+/// herbalism 25, more with a surgeon's kit (Veyra, herbalism 33, could only hand salves over, session 454).
+fn dressing(c: &Character, content: &Content) -> f32 {
+    (1.0 + skill_level(c, &content.fever.skill) as f32 / 25.0) * tool_mult(c, content, &content.fever.skill)
+}
+
 fn remedy(c: &Character, content: &Content) -> Option<String> {
     c.inventory.keys().filter(|k| content.items.get(*k).is_some_and(|d| d.heal > 0)).min_by_key(|k| content.items[*k].heal).cloned()
 }
@@ -1283,6 +1289,14 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         let names: Vec<String> = sick.iter().map(|o| if o.id == c.id { "yourself".to_string() } else { o.name.clone() }).collect();
         out.push(Choice {
             label: format!("tend a fever: {} (uses a {}; breaks {:.0}% of the time)", names.join(", "), content.item_name(&cure), cure_odds(world, c, content) * 100.0),
+            template: json!({"verb":"tend","who":""}),
+            args: "who",
+        });
+    }
+    let hurt: Vec<String> = others.iter().filter(|o| o.health < 90.0 && o.fever.is_none()).map(|o| format!("{} (health {:.0})", o.name, o.health)).collect();
+    if let (Some(cure), false) = (remedy(c, content), hurt.is_empty()) {
+        out.push(Choice {
+            label: format!("dress someone's wounds: {} (uses a {}; your herbalism heals x{:.1} what it heals its own bearer; ask a fee first)", hurt.join(", "), content.item_name(&cure), dressing(c, content)),
             template: json!({"verb":"tend","who":""}),
             args: "who",
         });
@@ -2463,6 +2477,20 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 (them.asleep, them.activity) = (false, None);
                 log.push(tick, "tend", Some(&here), &[cid, &who], format!("{me} holds {} under {}'s nose; they wake with a start.", content.item_name(&salts), world.char_name(&who)));
                 start(world, cid, Action::Tend { who }, "rousing a sleeper".into(), 1, why, Bag::new());
+                return Ok(());
+            }
+            let health = world.characters[&who].health;
+            if who != cid && world.characters[&who].fever.is_none() && health < 100.0 {
+                let cure = remedy(&c, content).ok_or("dressing wounds takes a healing item from your pack")?;
+                let gain = (content.items[&cure].heal as f32 * dressing(&c, content)).min(100.0 - health);
+                let me_c = world.characters.get_mut(cid).unwrap();
+                bag_take(&mut me_c.inventory, &cure, 1);
+                practice(tick, me_c, &content.fever.skill, 1.0);
+                wear(world, content, cid, Some(&content.fever.skill), log);
+                world.characters.get_mut(&who).unwrap().health = health + gain;
+                let text = format!("{me} dresses {}'s wounds with a {}: health {:.0} -> {:.0}.", world.char_name(&who), content.item_name(&cure), health, health + gain);
+                log.push(tick, "tend", Some(&here), &[cid, &who], text);
+                start(world, cid, Action::Tend { who }, "dressing wounds".into(), 1, why, Bag::new());
                 return Ok(());
             }
             if world.characters.get(&who).is_none_or(|p| p.fever.is_none()) {
@@ -7623,6 +7651,23 @@ mod tests {
         w.characters.get_mut("edda").unwrap().inventory.insert("hartshorn".into(), 1);
         begin(&mut w, &c, "edda", Action::Tend { who: v.clone() }, "", &mut log).unwrap();
         assert!(!w.characters[&v].asleep);
+    }
+
+    // Rule: a healer's dressing of someone else's wounds heals more than the remedy would its bearer.
+    #[test]
+    fn dressing_heals_by_skill() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.tick = 24 * 5 + 9;
+        let place = w.characters["edda"].place.clone();
+        let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        let hurt = w.characters.get_mut(&v).unwrap();
+        (hurt.place, hurt.asleep, hurt.activity, hurt.health, hurt.fever) = (place, false, None, 20.0, None);
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.asleep, edda.activity, edda.inventory) = (false, None, Bag::from([("salve".to_string(), 1)]));
+        edda.skills.insert("herbalism".into(), 1e6);
+        begin(&mut w, &c, "edda", Action::Tend { who: v.clone() }, "", &mut log).unwrap();
+        assert!(w.characters[&v].health > 20.0 + c.items["salve"].heal as f32);
     }
 
     // Rule: a sleeping draught puts its victim to sleep by day, and they wake when it wears off.
