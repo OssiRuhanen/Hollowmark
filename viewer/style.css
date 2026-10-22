@@ -148,6 +148,9 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
 .mine-char .portrait.big { float: none; margin: 0 16px 0 0; }
 .mine-char h4 { margin: 0; font-family: var(--serif); font-size: 17px; }
 .mine-char .rise-line { margin: 6px 0 10px; }
+.mine-char.dead .portrait { filter: grayscale(1); opacity: 0.7; }
+.mine-char .died { color: var(--red); margin-top: 2px; }
+.mine-deaths { border: 1px solid var(--red); border-radius: 6px; padding: 8px 12px; margin: 8px 0; color: var(--red); }
 .join label.button input { display: none; }
 .join label.button { display: inline-block; color: var(--ink); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; margin: 6px 6px 6px 0; }
 @media (max-width: 520px) { .mine-char { flex-direction: column; } .portrait.big { width: 120px; height: 120px; } }

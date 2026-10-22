@@ -1168,7 +1168,13 @@ fn pack_room_for(content: &Content, c: &Character, item: &str) -> u32 {
     let room = content.room(&c.inventory) / d.map_or(1, |d| d.weight.max(1));
     // A full pack may still draw a drink, but not a hoard: Liora, starving, was offered
     // only the well and carried 171 water at weight 276 of 100 (session 177).
-    if d.is_some_and(|d| d.drawn) && c.inventory.get(item).copied().unwrap_or(0) < 6 { room.max(6) } else { room }
+    if d.is_some_and(|d| d.drawn) && c.inventory.get(item).copied().unwrap_or(0) < 6 { return room.max(6); }
+    // So may the hungry gather a meal: Brother Malachias, weight 105 of 100, starved at Tidewood
+    // beside 20 berries his view told him to gather but his options did not offer (session 468).
+    match d.filter(|d| d.hunger > 0 && c.hunger >= 50.0 && (d.kind == "food" || c.hunger >= 85.0)) {
+        Some(d) => room.max((c.hunger / d.hunger as f32).ceil() as u32),
+        None => room,
+    }
 }
 
 /// A relic not yet found that the tales place in country like this.
@@ -5981,6 +5987,17 @@ mod tests {
         let content = Content::load(&dir).unwrap();
         let def = crate::content::load_world_def(&dir, &content).unwrap();
         (World::from_def(&def, &content), content)
+    }
+
+    // Bug: Brother Malachias, his pack over full, starved beside berries he was not offered to gather (session 468).
+    #[test]
+    fn the_hungry_gather_a_meal_into_a_full_pack() {
+        let (w, content) = world();
+        let mut c = w.characters["edda"].clone();
+        c.inventory = Bag::from([("stone".to_string(), 500)]);
+        assert_eq!(pack_room_for(&content, &c, "berries"), 0);
+        c.hunger = 90.0;
+        assert_eq!(pack_room_for(&content, &c, "berries"), 9);
     }
 
     // Rule: asked to move more than one has, one moves what one has; with none of it, it still fails.

@@ -36,6 +36,8 @@ const sig = (fid) => (state?.factions?.[fid]?.sigil ? state.factions[fid].sigil 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const clock = (t) => `Day ${Math.floor(t / 24) + 1} ${String(t % 24).padStart(2, "0")}:00`;
+// How one died, said plainly: a player saw only "dead" under Brother Malachias.
+const deathOf = (c) => `died of ${esc(c.died_of || "unknown causes")}${c.died ? ` · ${clock(c.died)}` : ""}`;
 // The viewer's own calendar (the engine counts days): a 365-day year of four seasons from Day 1, spring.
 const YEAR_DAYS = 365;
 const SEASONS = [["Spring", "🌱"], ["Summer", "☀️"], ["Autumn", "🍂"], ["Winter", "❄️"]];
@@ -408,7 +410,7 @@ function eventRow(e) {
 // A death would scroll out of the feed within hours: the last three days' dead stay on top.
 function drawDeaths() {
   const recent = Object.values(state.characters).filter((c) => !c.alive && c.died && state.tick - c.died < 72).sort((a, b) => b.died - a.died);
-  $("#deaths").innerHTML = recent.map((c) => `<div>☠️ <b>${esc(c.name)}</b> died of ${esc(c.died_of || "unknown causes")} · ${clock(c.died)}</div>`).join("");
+  $("#deaths").innerHTML = recent.map((c) => `<div>☠️ <b>${esc(c.name)}</b> ${deathOf(c)}</div>`).join("");
   $("#deaths").hidden = !recent.length;
 }
 
@@ -983,12 +985,16 @@ function riseOf(c) {
 }
 
 function drawMine(ids) {
+  // A death in the last week stands above the cards, so it is not missed among them.
+  const fresh = ids.map((id) => state?.characters[id]).filter((c) => c && !c.alive && c.died && state.tick - c.died < 7 * 24);
+  $("#mine-deaths").innerHTML = fresh.map((c) => `<div>☠️ <b>${esc(c.name)}</b> ${deathOf(c)}</div>`).join("");
+  $("#mine-deaths").hidden = !fresh.length;
   $("#mine-chars").innerHTML = ids.map((id) => {
     const c = state?.characters[id];
-    return `<div class="mine-char" data-id="${esc(id)}">
+    return `<div class="mine-char${c && !c.alive ? " dead" : ""}" data-id="${esc(id)}">
       ${portrait(id, "portrait big") || `<div class="portrait big empty">?</div>`}
       <div><h4>${esc(c?.name || id)}${c && !c.alive ? " ☠️" : ""}</h4>
-        <div class="muted">${c ? esc(c.alive ? `${c.activity?.label || (c.asleep ? "asleep" : "idle")} at ${state.places[c.place]?.name}` : "dead") : ""}</div>
+        ${!c ? "" : c.alive ? `<div class="muted">${esc(`${c.activity?.label || (c.asleep ? "asleep" : "idle")} at ${state.places[c.place]?.name}`)}</div>` : `<div class="died">☠️ ${deathOf(c)}</div>`}
         ${riseOf(c)}
         <label class="button">Upload a picture<input type="file" accept="image/*" hidden></label>
         <button type="button" class="paint">Paint from who they are</button>
