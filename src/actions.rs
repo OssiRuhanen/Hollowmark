@@ -359,14 +359,15 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
     let (decided, waiting): (Vec<Proposal>, Vec<Proposal>) = std::mem::take(&mut f.proposals).into_iter().partition(|p| votes.contains_key(&p.id));
     f.proposals = waiting;
     let (name, home) = (f.name.clone(), f.home.clone());
+    let head = if name.starts_with("The ") { format!("{name} council") } else { format!("The {name} council") };
     for p in decided {
         let (yes, no) = votes[&p.id];
         let what = motion_text(world, content, &p.motion);
         if yes <= no || yes < 2.min(members) {
-            log.push_data(tick, "council", Some(&home), &[&p.by], format!("The {name} council rejects motion #{} to {what} ({yes} for, {no} against).", p.id), json!({"news_for": fid}));
+            log.push_data(tick, "council", Some(&home), &[&p.by], format!("{} rejects motion #{} to {what} ({yes} for, {no} against).", head, p.id), json!({"news_for": fid}));
             continue;
         }
-        let mut done = format!("The {name} council passes motion #{} to {what} ({yes} for, {no} against).", p.id);
+        let mut done = format!("{} passes motion #{} to {what} ({yes} for, {no} against).", head, p.id);
         match &p.motion {
             Motion::Demolish { building } => {
                 let back = tear_down(world, content, &home, *building, false);
@@ -1296,8 +1297,11 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     }
     if r.sows {
         let out = r.outputs.values().sum::<u32>() as f32;
-        return match sown_field(world, content, c, r) {
-            None => Some(format!("{rid} wants a field of its own here")),
+        return match sown_field(world, content, c, r, false) {
+            None => Some(match sown_field(world, content, c, r, true) {
+                Some(i) => format!("the {} field here was sown today; it takes one sowing a day, the next from {}", r.outputs.keys().next().map_or(String::new(), |k| content.item_name(k)), clock(world.places[&c.place].resources[i].sown + SOW_GAP)),
+                None => format!("{rid} wants a field of its own here"),
+            }),
             Some(i) => {
                 let f = &world.places[&c.place].resources[i];
                 (f.def.stock + out > f.def.max).then(|| format!("the field stands at {:.0} of {:.0} {} already; gather it before sowing", f.def.stock, f.def.max, f.def.item))
@@ -1310,14 +1314,20 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     None
 }
 
-/// The emptiest field here that a sown recipe may go into: the yield of an open station of its kind.
-fn sown_field(world: &World, content: &Content, c: &Character, r: &RecipeDef) -> Option<usize> {
+/// Hours before a field may be sown again.
+const SOW_GAP: u64 = 24;
+
+/// The emptiest field here that a sown recipe may go into: the yield of an open station of
+/// its kind, not sown within the day unless `lately` (Aki sowed Ashford's hives 24 times in
+/// session 479 and carried 136 honey).
+fn sown_field(world: &World, content: &Content, c: &Character, r: &RecipeDef, lately: bool) -> Option<usize> {
     let st = r.station.as_deref()?;
     let item = r.outputs.keys().next()?;
     let place = &world.places[&c.place];
     let open = |id: u64| place.buildings.iter().any(|b| b.id == id && content.buildings.get(&b.kind).and_then(|d| d.station.as_deref()) == Some(st) && b.open_to(c) && b.fee_for(c) <= c.coins);
     place.resources.iter().enumerate()
         .filter(|(_, x)| &x.def.item == item && x.building.is_some_and(open))
+        .filter(|(_, x)| lately || x.sown == 0 || world.tick >= x.sown + SOW_GAP)
         .min_by(|a, b| (a.1.def.stock - a.1.def.max).total_cmp(&(b.1.def.stock - b.1.def.max)))
         .map(|(i, _)| i)
 }
@@ -1390,7 +1400,7 @@ fn find(world: &mut World, content: &Content, here: &str, cid: &str, me: &str, l
     let caches: Vec<&crate::content::CacheDef> = e.caches.iter().filter(|c| c.min_skill <= lvl).collect();
     if let Some(v) = veins.choose(&mut rng).filter(|_| caches.is_empty() || rng.gen_bool(0.5)) {
         let def = crate::content::ResourceDef { item: v.item.clone(), stock: v.stock, max: v.stock, regen_per_day: 0.0, hours_per_unit: v.hours_per_unit, skill: v.skill.clone(), source: v.source.clone() };
-        world.places.get_mut(here).unwrap().resources.push(Resource { def, building: None, found: true, used: 0 });
+        world.places.get_mut(here).unwrap().resources.push(Resource { def, building: None, found: true, used: 0, sown: 0 });
         return format!("{me} finds {} {} in the country around {}: anyone may dig it out, and it does not grow back.", v.stock, content.item_name(&v.item), world.place_name(here));
     }
     let Some(c) = caches.choose(&mut rng) else { return format!("{me} charts the country around {}.", world.place_name(here)) };
@@ -2017,10 +2027,13 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Move { to } => {
             if !world.places.contains_key(&to) {
                 // Merrin set off 9 times for a "care_house" by Ashford's east well while at Ashford (session 216).
-                return Err(format!("'{to}' is not a place; a house, well or other building is part of the place it stands in, and you are at {}", world.place_name(&here)));
+                // Tamsin set off 9 times for "Rufus Slyshread's home" (sessions 475-479).
+                let home = world.characters.values().filter(|o| o.alive && to.contains(&o.name.split(' ').next().unwrap_or(&o.name).to_lowercase())).find_map(|o| home_of(world, content, &o.id).map(|(p, _)| format!("; {}'s home is at {}", o.name, world.place_name(p))));
+                return Err(format!("'{to}' is not a place; a house, well or other building is part of the place it stands in, and you are at {}{}", world.place_name(&here), home.unwrap_or_default()));
             }
             if to == here {
-                return Err("you are already there".into());
+                // Orren set off 10 times for "The Crossroads shed" while at the Crossroads (sessions 475-479).
+                return Err(format!("you are already at {}: its buildings, stores and people are here, so act on them now", world.place_name(&here)));
             }
             if let Some(by) = fettered_by(world, &c) {
                 return Err(format!("you are in fetters {} put on you, until {}: they can strike them off, someone with picks can free you, or bargain for it", world.char_name(by), crate::state::clock(c.fettered.as_ref().unwrap().0)));
@@ -2077,10 +2090,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             let r = content.recipes[&recipe].clone();
             // As many batches as the pack can hold (craft_blocker made sure of one).
-            let field = if r.sows { sown_field(world, content, &c, &r) } else { None };
-            let times = match field.map(|i| &world.places[&here].resources[i].def) {
-                // As many sowings as the field has room for.
-                Some(f) => times.clamp(1, 5).min(((f.max - f.stock) / r.outputs.values().sum::<u32>() as f32) as u32).max(1),
+            let field = if r.sows { sown_field(world, content, &c, &r, false) } else { None };
+            let times = match field {
+                // One sowing a day.
+                Some(_) => 1,
                 None => (1..=times.clamp(1, 5)).rev().find(|n| craft_fits(content, &c, &r, *n)).unwrap_or(1),
             };
             let mut need = Bag::new();
@@ -3183,6 +3196,11 @@ fn treasury_of(people: &str) -> String {
     if people.starts_with("The ") { format!("{people}' treasury") } else { format!("the {people} treasury") }
 }
 
+/// "the Ashford Folk council", "The Crimson Pact council" (not "The The Crimson Pact").
+pub fn council_of(people: &str) -> String {
+    if people.starts_with("The ") { format!("{people} council") } else { format!("the {people} council") }
+}
+
 /// "the Ashford Folk stockpile", "The Grey Wardens' stockpile".
 fn stockpile_of(people: &str) -> String {
     if people.starts_with("The ") { format!("{people}' stockpile") } else { format!("the {people} stockpile") }
@@ -3986,7 +4004,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             }
             let what = motion_text(world, content, &m);
             enact_law(world, &fid, &m);
-            log.push_data(tick, "council", Some(&here), &[cid], format!("{me} decrees for the {}: {what}.", world.factions[&fid].name), json!({"news_for": fid}));
+            log.push_data(tick, "council", Some(&here), &[cid], format!("{me} decrees for {}: {what}.", { let n = &world.factions[&fid].name; if n.starts_with("The ") { n.clone() } else { format!("the {n}") } }), json!({"news_for": fid}));
             return Ok(());
         }
         if let Some(p) = f.proposals.iter().find(|p| p.by == cid) {
@@ -3994,7 +4012,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
         }
         let (council, id) = (f.name.clone(), world.new_id());
         let reason: String = reason.trim().chars().take(200).collect();
-        let text = format!("{me} puts a motion #{id} to the {council} council: {} - \"{reason}\". The council votes at {}.", motion_text(world, content, &m), next_council(world));
+        let text = format!("{me} puts a motion #{id} to {}: {} - \"{reason}\". The council votes at {}.", council_of(&council), motion_text(world, content, &m), next_council(world));
         world.factions.get_mut(&fid).unwrap().proposals.push(Proposal { id, by: cid.into(), motion: m, why: reason, tick });
         log.push_data(tick, "council", Some(&here), &[cid], text, json!({"news_for": fid}));
         return Ok(());
@@ -4060,7 +4078,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
     let council = f.name.clone();
     let id = world.new_id();
     let reason: String = reason.trim().chars().take(200).collect();
-    let text = format!("{me} puts a motion #{id} to the {council} council: {} - \"{reason}\". The council votes at {}.", motion_text(world, content, &motion), next_council(world));
+    let text = format!("{me} puts a motion #{id} to {}: {} - \"{reason}\". The council votes at {}.", council_of(&council), motion_text(world, content, &motion), next_council(world));
     let fid = c.faction.clone();
     world.factions.get_mut(&fid).unwrap().proposals.push(Proposal { id, by: cid.into(), motion, why: reason, tick });
     log.push_data(tick, "council", Some(&here), &[cid], text, json!({"news_for": fid}));
@@ -5541,9 +5559,11 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 }
                 // Sown: the crop stands in the field for anyone who may gather there (Aki tried
                 // three times in session 448 to sow wheat into Tidewood's bare farm).
-                let field = content.recipes.get(recipe).filter(|r| r.sows).and_then(|r| sown_field(world, content, &world.characters[cid], r));
+                let field = content.recipes.get(recipe).filter(|r| r.sows).and_then(|r| sown_field(world, content, &world.characters[cid], r, false));
                 if let Some(i) = field {
-                    world.places.get_mut(&here).unwrap().resources[i].def.stock += made.values().sum::<u32>() as f32;
+                    let f = &mut world.places.get_mut(&here).unwrap().resources[i];
+                    f.def.stock += made.values().sum::<u32>() as f32;
+                    f.sown = tick;
                     log.push(tick, "crafted", Some(&here), &[cid], format!("{name} sows {} in the field to gather.", content.bag_text(&made)));
                 } else {
                     char_give(world.characters.get_mut(cid).unwrap(), &made);
@@ -5586,7 +5606,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                     if let Some(r) = &def.resource {
                         let mut r = r.clone();
                         r.stock = r.max / 2.0;
-                        place.resources.push(Resource { def: r, building: Some(s.id), found: false, used: 0 });
+                        place.resources.push(Resource { def: r, building: Some(s.id), found: false, used: 0, sown: 0 });
                     }
                     log.push_data(tick, "built", Some(&here), &hands, format!("The {} #{} at {} is finished! ({name} completed the work.)", def.name, s.id, world.place_name(&here)), json!({"building": s.kind}));
                 } else {
@@ -7041,7 +7061,7 @@ mod tests {
         let (mut w, c) = world();
         let mut log = Log::default();
         let home = w.characters["edda"].place.clone();
-        let mut field = Resource { def: c.buildings["farm"].resource.clone().unwrap(), building: Some(992), found: false, used: 0 };
+        let mut field = Resource { def: c.buildings["farm"].resource.clone().unwrap(), building: Some(992), found: false, used: 0, sown: 0 };
         field.def.stock = 0.0;
         let p = w.places.get_mut(&home).unwrap();
         p.buildings.push(Building { id: 992, kind: "farm".into(), faction: Some("ashford".into()), ..Default::default() });
@@ -7053,6 +7073,12 @@ mod tests {
         assert_eq!(w.places[&home].resources.iter().find(|r| r.building == Some(992)).unwrap().def.stock, 12.0);
         assert!(!w.characters["edda"].inventory.contains_key("wheat"));
         assert!(craft_blocker(&w, &c, &w.characters["edda"], "sow_wheat").is_some(), "a field of 12 of 20 takes no more 12");
+        // Rule: a field takes one sowing a day (Aki sowed Ashford's hives 24 times in session 479).
+        w.places.get_mut(&home).unwrap().resources.iter_mut().find(|r| r.building == Some(992)).unwrap().def.stock = 0.0;
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("wheat".to_string(), 4)]);
+        assert!(craft_blocker(&w, &c, &w.characters["edda"], "sow_wheat").is_some_and(|why| why.contains("one sowing a day")));
+        w.tick += SOW_GAP;
+        assert_eq!(craft_blocker(&w, &c, &w.characters["edda"], "sow_wheat"), None);
     }
 
     #[test]
@@ -8225,7 +8251,7 @@ mod tests {
         assert!(w.characters["edda"].mind.relations["mordekai"].trust < 0);
         // A well unworked for a week.
         let well = Building { id: 992, kind: "well".into(), faction: Some("ashford".into()), ..Default::default() };
-        let mut r = Resource { def: c.buildings["well"].resource.clone().unwrap(), building: Some(992), found: false, used: 500 };
+        let mut r = Resource { def: c.buildings["well"].resource.clone().unwrap(), building: Some(992), found: false, used: 500, sown: 0 };
         w.places.get_mut(&home).unwrap().buildings.push(well.clone());
         w.places.get_mut(&home).unwrap().resources.push(r.clone());
         assert!(idle(&w, &c, &home, &well).is_some());

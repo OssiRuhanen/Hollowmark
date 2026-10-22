@@ -148,7 +148,8 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
         let _ = writeln!(s, "- {} {}", clock(e.tick), e.text);
     }
     let _ = writeln!(s, "\n## Characters\n");
-    for c in world.characters.values() {
+    // The long dead (16 of 46 in session 480) only hid the living.
+    for c in world.characters.values().filter(|c| c.alive || c.died > start) {
         let skills: Vec<String> = c.skills.iter().filter(|(_, x)| level(**x) > 0).map(|(k, x)| format!("{k} {}", level(*x))).collect();
         let _ = writeln!(
             s,
@@ -165,12 +166,15 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
         );
     }
     let _ = writeln!(s, "\n## Economy\n");
-    for (_, f) in &world.factions {
-        let _ = writeln!(s, "- {}: stockpile {}; treasury {}; minions {}", f.name, content.bag_text(&f.stockpile), f.treasury, world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&f.home) || world.factions.get(m.faction.as_deref().unwrap_or("")).is_some_and(|x| x.name == f.name)).count());
+    for (fid, f) in &world.factions {
+        let _ = writeln!(s, "- {}: stockpile {}; treasury {}; minions {}", f.name, content.bag_text(&f.stockpile), f.treasury, world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid)).count());
     }
     for (pid, p) in &world.places {
-        for r in p.resources.iter().filter(|r| r.def.stock < 1.0) {
-            let _ = writeln!(s, "- DEPLETED: {} at {}", r.def.item, p.name);
+        let mut gone: Vec<&str> = p.resources.iter().filter(|r| r.def.stock < 1.0).map(|r| r.def.item.as_str()).collect();
+        gone.sort();
+        gone.dedup();
+        if !gone.is_empty() {
+            let _ = writeln!(s, "- DEPLETED at {}: {}", p.name, gone.join(", "));
         }
         if !p.buildings.is_empty() {
             let mut kinds: BTreeMap<&str, u32> = BTreeMap::new();

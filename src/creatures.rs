@@ -565,6 +565,8 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
     let mut rng = rand::thread_rng();
     let ids: Vec<u64> = world.creatures.iter().map(|m| m.id).collect();
     let mut fought: Vec<String> = vec![];
+    // Raiders beaten back, told once a place: Severine's 27 skeletons made 27 lines (session 479).
+    let mut beaten: Vec<(String, String, Option<String>, String, u32)> = vec![];
     for id in ids {
         let Some(idx) = world.creatures.iter().position(|m| m.id == id) else { continue };
         let mut m = world.creatures[idx].clone();
@@ -699,7 +701,10 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                                 m.order = Order::Idle;
                             }
                         } else {
-                            log.push_data(tick, "raid", Some(&place), &[], format!("A raiding {} is beaten back at {} and falls.", m.kind, fname), serde_json::json!({"news_for": m.faction}));
+                            match beaten.iter_mut().find(|b| b.0 == place && b.1 == m.kind && b.2 == m.faction) {
+                                Some(b) => b.4 += 1,
+                                None => beaten.push((place.clone(), m.kind.clone(), m.faction.clone(), fname, 1)),
+                            }
                             let id = m.id;
                             world.creatures[idx] = m;
                             fall(world, id);
@@ -712,5 +717,9 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
             }
         }
         world.creatures[idx] = m;
+    }
+    for (place, kind, faction, fname, n) in beaten {
+        let text = if n == 1 { format!("A raiding {kind} is beaten back at {fname} and falls.") } else { format!("{n} raiding {kind}s are beaten back at {fname} and fall.") };
+        log.push_data(tick, "raid", Some(&place), &[], text, serde_json::json!({"news_for": faction}));
     }
 }

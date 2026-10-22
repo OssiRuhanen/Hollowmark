@@ -269,7 +269,10 @@ impl crate::brain::Call for Codex {
                 break;
             }
             if attempt > 0 {
-                std::thread::sleep(Duration::from_secs(2u64.pow(attempt)));
+                // A rate limit wants longer than a hiccup: session 476 ended on HTTP 429
+                // after 2+4+8 s while labs shared the quota.
+                let base = if last.starts_with("HTTP 429") { 15 } else { 1 };
+                std::thread::sleep(Duration::from_secs(base * 2u64.pow(attempt)));
             }
             match self.post(&body) {
                 Ok(text) => return Ok(text),

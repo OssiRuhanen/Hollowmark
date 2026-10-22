@@ -512,6 +512,11 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
         if c.fed > 0 {
             let _ = writeln!(s, "Well fed by a cook's dish: you gather, craft and build x{} for {} more hours.", crate::content::WELL_FED, c.fed);
         }
+        // Sherlock, hunger 92 with raw meat in hand, tried to craft "eat_raw_meat" (session 480).
+        let raw = |k: &String| content.items.get(k).is_some_and(|d| d.kind == "raw_food");
+        if c.hunger >= 50.0 && c.inventory.iter().any(|(k, n)| *n > 0 && raw(k)) && !c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.kind == "food")) {
+            let _ = writeln!(s, "You eat by yourself what you carry; raw meat and fish only once hunger reaches 85. Cook them to eat sooner.");
+        }
     } else {
         let _ = writeln!(s, "You are undead: no hunger or thirst. Health {:.0}/100.", c.health);
     }
@@ -1442,7 +1447,7 @@ pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: 
     // A war either side declared: the Grey Wardens' council read "at war with nobody" while the
     // House of Vel and the Brotherhood were at war with them.
     let enemies: Vec<String> = world.factions.iter().filter(|(h, _)| world.is_hostile(h, &c.faction)).map(|(h, o)| if f.hostile.contains(h) { o.name.clone() } else { format!("{} (their war: only they can end it)", o.name) }).collect();
-    let _ = writeln!(s, "The {} council meets at {}. Treasury: {} coins. At war with: {}.", f.name, world.place_name(&f.home), f.treasury, if enemies.is_empty() { "nobody".into() } else { enemies.join(", ") });
+    let _ = writeln!(s, "{} meets at {}. Treasury: {} coins. At war with: {}.", { let c = actions::council_of(&f.name); c[..1].to_uppercase() + &c[1..] }, world.place_name(&f.home), f.treasury, if enemies.is_empty() { "nobody".into() } else { enemies.join(", ") });
     let _ = writeln!(s, "Stockpile: {}.", content.bag_text(&f.stockpile));
     let _ = writeln!(s, "Motions:");
     for p in motions {
