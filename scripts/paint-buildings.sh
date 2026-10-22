@@ -6,10 +6,11 @@ set -euo pipefail
 cfg=$HOME/.config/hollowmark/site.json
 url=$(python3 -c "import json;print(json.load(open('$cfg'))['url'].rstrip('/'))")
 key=$(python3 -c "import json;print(json.load(open('$cfg'))['key'])")
-kinds=$(python3 - "$url" "$@" <<'EOF'
-import json, sys, urllib.request
-url, named = sys.argv[1], sys.argv[2:]
-have = json.load(urllib.request.urlopen(url + "/api/art"))
+# The list comes by curl: Cloudflare turns away Python's own user agent.
+have=$(curl -sf "$url/api/art")
+kinds=$(python3 - "$have" "$@" <<'EOF'
+import json, sys
+have, named = json.loads(sys.argv[1]), sys.argv[2:]
 b = json.load(open("content/buildings.json"))
 for k, d in b.items():
     if (k in named) if named else (k not in have):

@@ -430,8 +430,9 @@ function box(ctx, x, y, o) {
 // the lights, smoke and flag it leaves are added to `L`.
 function drawBuilding(ctx, l, d, L, season, progress) {
   const st = styleOf(l.kind, d, l.owner), kind = archetype(l.kind, d), { x, y } = l;
-  const art = l.n && paintedArt(l.kind);
-  if (art) return drawPainted(ctx, l, d, L, art);
+  // Only buildings proper are painted; fields, pits, shrines, ovens and the like keep their drawings.
+  const art = l.n && PAINTED.has(kind) && paintedArt(l.kind);
+  if (art) return drawPainted(ctx, l, d, L, art, st);
   const fire = FIRE.test(l.kind) || !!d.housing;
   const keep = (o, scale = 1) => {
     for (const li of o.lights) L.lights.push(li);
@@ -765,6 +766,7 @@ function site(ctx, x, y, st, progress) {
 // in place of its drawings unless the viewer turned them off (key P).
 const art = { list: {}, ready: {}, loading: {}, v: 0, at: 0, off: (() => { try { return localStorage.getItem("hollowmark-art") === "off"; } catch { return false; } })() };
 const paintedArt = (kind) => !art.off && art.ready[kind];
+const PAINTED = new Set(["house", "workshop", "barn", "inn", "keep", "tower", "crypt", "chapel"]);
 
 function loadArt() {
   if (!BASE || Date.now() - art.at < 300000) return;
@@ -813,12 +815,14 @@ function cutOut(img) {
 }
 
 // A painting standing on its lot, its foot at the lot's line; lights in its windows and smoke as drawn ones have.
-function drawPainted(ctx, l, d, L, img) {
-  const { x, y } = l, wide = /field|farm|pit|well|hives|apiary/.test(l.kind) ? 104 : 92;
+function drawPainted(ctx, l, d, L, img, st) {
+  const { x, y } = l, wide = /keep|inn/.test(l.kind) ? 84 : 72;
   const w = Math.min(wide, (wide * 1.1 * img.width) / img.height), h = (w * img.height) / img.width;
   shadow(ctx, x + w * 0.1, y, w * 0.45, 7);
+  // The dead's buildings in their cold dark stone, as drawn ones are.
+  if (st.dead) ctx.filter = "saturate(0.25) brightness(0.62) hue-rotate(200deg)";
   ctx.drawImage(img, x - w / 2, y - h + 6, w, h);
-  const st = styleOf(l.kind, d, l.owner);
+  ctx.filter = "none";
   for (const dx of [-0.18, 0.18]) L.lights.push({ x: x + dx * w, y: y - h * 0.35, r: 30, col: st.light, k: 0.7 });
   if (FIRE.test(l.kind) || d.housing) L.smoke.push({ x: x + w * 0.18, y: y - h * 0.9, k: 1, scale: 1 });
   if (l.owner && factionColor[l.owner]) L.flags.push({ x: x + w * 0.3, y: y - h * 0.75, col: factionColor[l.owner] });
