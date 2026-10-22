@@ -497,6 +497,9 @@ pub struct Character {
     /// When the trades were last changed: a few days must pass before the next change.
     #[serde(default)]
     pub professed: u64,
+    /// In fetters until this tick, put on by this one: no travelling till then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fettered: Option<(u64, String)>,
 }
 
 impl Character {
@@ -544,6 +547,7 @@ impl Character {
             professions: vec![],
             profession_skills: vec![],
             professed: 0,
+            fettered: None,
         }
     }
 }

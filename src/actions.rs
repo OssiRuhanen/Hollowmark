@@ -73,6 +73,8 @@ pub enum Action {
     Steal { from: String, items: Bag },
     /// Slip a dose of poison (or a sleeping draught) into the food of someone here.
     Poison { target: String, #[serde(default)] item: String },
+    /// Bind someone here asleep or senseless, or take the fetters off someone.
+    Fetter { target: String },
     /// Try to break someone's fever (or your own) with a healing item.
     Tend { who: String },
     /// Call a fallen one's spirit back at home.
@@ -111,6 +113,20 @@ pub struct Choice {
 
 pub fn travelling(c: &Character) -> bool {
     matches!(c.activity.as_ref().map(|a| &a.action), Some(Action::Move { .. }))
+}
+
+/// Who holds `c` in fetters, while they hold; one wasting with hunger or thirst works free.
+pub fn fettered_by<'a>(world: &World, c: &'a Character) -> Option<&'a str> {
+    c.fettered.as_ref().filter(|(t, _)| *t > world.tick && c.hunger < 85.0 && c.thirst < 85.0).map(|(_, by)| by.as_str())
+}
+
+fn senseless(c: &Character) -> bool {
+    c.activity.as_ref().is_some_and(|a| a.label == crate::combat::SENSELESS_LABEL)
+}
+
+/// The longest-holding bonds one carries, and their hours.
+fn binds(c: &Character, content: &Content) -> Option<(String, u64)> {
+    c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k).filter(|d| d.binds > 0).map(|d| (k.clone(), d.binds))).max_by_key(|b| b.1)
 }
 
 /// Is `fid` the people of `c`, sworn by its creed never to steal from each other or their own store?
@@ -1584,6 +1600,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
             Action::Steal { from, items: norm_bag(content, &items) }
         }
         Action::Poison { target, item } => Action::Poison { target: find_char(world, &target), item: find_item(content, &item) },
+        Action::Fetter { target } => Action::Fetter { target: find_char(world, &target) },
         Action::Tend { who } => Action::Tend { who: find_char(world, &who) },
         Action::Order { item, count, pay, maker } => {
             // A recipe's name means what it makes: Severine ordered "lace_lamellar" (session 176).
@@ -1664,6 +1681,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             if to == here {
                 return Err("you are already there".into());
+            }
+            if let Some(by) = fettered_by(world, &c) {
+                return Err(format!("you are in fetters {} put on you, until {}: they can strike them off, someone with picks can free you, or bargain for it", world.char_name(by), crate::state::clock(c.fettered.as_ref().unwrap().0)));
             }
             let (hours, _) = world.route(&here, &to).ok_or("no road leads there")?;
             let hours = journey(&c, content, hours);
@@ -2336,6 +2356,32 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Poison { ref target, ref item } => {
             slip_poison(world, content, cid, target, item, log)?;
             start(world, cid, action, "lingering".into(), 1, why, Bag::new());
+        }
+        Action::Fetter { ref target } => {
+            let them = present(world, cid).into_iter().find(|o| o.id == *target).cloned().ok_or_else(|| not_here(world, target))?;
+            let name = them.name.clone();
+            match fettered_by(world, &them).map(str::to_string) {
+                Some(by) => {
+                    let text = if by == cid {
+                        format!("{me} strikes the fetters off {name}; they are free to go.")
+                    } else {
+                        let (k, _) = picks(&c, content).ok_or_else(|| format!("only {} who put them on, or someone with picks, can take {name}'s fetters off", world.char_name(&by)))?;
+                        format!("{me} picks open the fetters {} put on {name} with {}; they are free to go.", world.char_name(&by), content.item_name(&k))
+                    };
+                    world.characters.get_mut(target).unwrap().fettered = None;
+                    log.push(tick, "fetter", Some(&here), &[cid, target], text);
+                }
+                None => {
+                    if !them.asleep && !senseless(&them) {
+                        return Err(format!("{name} is awake and on their feet; fetters go on someone asleep or lying senseless"));
+                    }
+                    let (k, h) = binds(&c, content).ok_or("binding someone takes fetters or rope in your pack")?;
+                    bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &k, 1);
+                    world.characters.get_mut(target).unwrap().fettered = Some((tick + h, cid.to_string()));
+                    log.push(tick, "fetter", Some(&here), &[cid, target], format!("{me} binds {name} in {} as they lie helpless: they cannot leave {} for {h}h unless {me} lets them go or someone with picks frees them.", content.item_name(&k), world.place_name(&here)));
+                }
+            }
+            start(world, cid, action, "binding".into(), 1, why, Bag::new());
         }
         Action::Command { order, place, item, count, kind } => {
             command(world, content, cid, order, place, item, count, kind, log)?;
@@ -5454,6 +5500,22 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "target (character id), item",
         });
     }
+    let helpless: Vec<&str> = others.iter().filter(|o| (o.asleep || senseless(o)) && fettered_by(world, o).is_none()).map(|o| o.id.as_str()).collect();
+    if let Some((k, h)) = binds(c, content).filter(|_| !helpless.is_empty()) {
+        out.push(Choice {
+            label: format!("bind someone here asleep or senseless ({}) in your {}: they cannot travel for {h}h unless you strike them off or someone with picks frees them; name your price for their freedom", helpless.join(", "), content.item_name(&k)),
+            template: json!({"verb":"fetter","target":""}),
+            args: "target (character id)",
+        });
+    }
+    let bound: Vec<&str> = others.iter().filter(|o| fettered_by(world, o).is_some_and(|by| by == c.id || picks(c, content).is_some())).map(|o| o.id.as_str()).collect();
+    if !bound.is_empty() {
+        out.push(Choice {
+            label: format!("take the fetters off someone here ({}): your own you strike off, another's you pick", bound.join(", ")),
+            template: json!({"verb":"fetter","target":""}),
+            args: "target (character id)",
+        });
+    }
     // Severine raided Ashford seven times at ~25 against ~120 though the odds
     // were on the option (lab, Day 241): a raid no roll can win is not offered.
     if let Some((_, atk, def, _, _)) = raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| raid_winnable(*a, *d) && world.tick >= steal_again(content, c)) {
@@ -7378,6 +7440,27 @@ mod tests {
         assert!(cloak(edda, &c).is_none());
         edda.inventory.insert("cloak".into(), 1);
         assert_eq!(cloak(edda, &c).map(|t| t.0), Some("cloak"));
+    }
+
+    // Rule: fetters keep a captive from travelling, but one wasting with thirst works free (none die bound).
+    #[test]
+    fn fetters_hold_until_thirst() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.tick = 24 * 5 + 9;
+        let place = w.characters["edda"].place.clone();
+        let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        let victim = w.characters.get_mut(&v).unwrap();
+        (victim.place, victim.asleep, victim.activity, victim.thirst) = (place, true, None, 20.0);
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.asleep, edda.activity, edda.inventory) = (false, None, Bag::from([("fetters".to_string(), 1)]));
+        begin(&mut w, &c, "edda", Action::Fetter { target: v.clone() }, "", &mut log).unwrap();
+        let to = w.places.keys().find(|p| **p != w.characters[&v].place && w.route(&w.characters[&v].place, p).is_some()).unwrap().clone();
+        let victim = w.characters.get_mut(&v).unwrap();
+        victim.asleep = false;
+        assert!(begin(&mut w, &c, &v, Action::Move { to: to.clone() }, "", &mut log).is_err());
+        w.characters.get_mut(&v).unwrap().thirst = 90.0;
+        assert!(begin(&mut w, &c, &v, Action::Move { to }, "", &mut log).is_ok());
     }
 
     // Rule: a sleeping draught puts its victim to sleep by day, and they wake when it wears off.

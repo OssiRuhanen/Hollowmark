@@ -505,6 +505,9 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
     } else {
         let _ = writeln!(s, "You are undead: no hunger or thirst. Health {:.0}/100.", c.health);
     }
+    if let Some(by) = actions::fettered_by(world, c) {
+        let _ = writeln!(s, "IN FETTERS put on you by {} until {}: you cannot travel. They can strike them off (bargain with them), anyone with picks can free you, or wait them out.", world.char_name(by), clock(c.fettered.as_ref().unwrap().0));
+    }
     if let Some(t) = c.fever {
         let _ = writeln!(s, "FEVER until {}: -{} health an hour down to 10, rest does not heal; it passes to those who sleep beside you. Anyone with a healing item can tend it (more {} is surer).", clock(t), content.fever.harm, content.fever.skill);
         if !c.inventory.iter().any(|(k, _)| content.items.get(k).is_some_and(|d| d.heal > 0)) {
@@ -734,7 +737,8 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let of = if o.faction == c.faction { String::new() } else { format!(" of {}", world.factions.get(&o.faction).map_or("", |f| &f.name)) };
         let sick = if o.fever.is_some() { " (FEVERISH)" } else { "" };
         let thief = if o.caught > 0 && world.tick < o.caught + actions::THIEF_WEEK { format!(" (caught stealing {})", clock(o.caught)) } else { String::new() };
-        let _ = writeln!(s, "- {} [{}]{of}{enemy}: {doing}{sick}{thief}{rel}", o.name, o.id);
+        let bound = actions::fettered_by(world, o).map_or(String::new(), |by| format!(" (IN FETTERS, {}'s)", world.char_name(by)));
+        let _ = writeln!(s, "- {} [{}]{of}{enemy}: {doing}{sick}{thief}{bound}{rel}", o.name, o.id);
     }
     // Wild beasts are named by the hunt and fight options. One entry per kind and owner:
     // 33 skeletons took 1,400 characters (test world, session 77).

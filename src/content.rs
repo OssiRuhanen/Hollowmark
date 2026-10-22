@@ -162,6 +162,9 @@ pub struct ItemDef {
     /// Carried, a notice or a bird's message may go under another's name and seal; one is spent.
     #[serde(default)]
     pub forges: bool,
+    /// Put on someone asleep or senseless (fetter verb), they cannot travel this many hours; one is spent.
+    #[serde(default)]
+    pub binds: u64,
     /// Gear that counts only while one of these is carried too (arrows need a bow).
     #[serde(default)]
     pub with: Vec<String>,
