@@ -1232,7 +1232,11 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let reach = world.distances(&c.place);
     let mut places: Vec<(&String, &crate::state::Place)> = world.places.iter().filter(|(pid, _)| reach.contains_key(*pid)).collect();
     places.sort_by_key(|(pid, _)| reach[*pid]);
-    for (pid, p) in places {
+    // 288 of 331 places a plan named lay within 6h (sessions 475-479): farther ones are named
+    // in full only when one's goals or plan name them.
+    let aims = actions::aims(c);
+    let (near, far): (Vec<_>, Vec<_>) = places.into_iter().partition(|(pid, p)| reach[*pid] <= 6 || aims.contains(&p.name.to_lowercase()) || aims.contains(pid.as_str()));
+    for (pid, p) in near {
         // One entry an item: Ashford listed water eight times and honeycomb six. What is spent
         // is left out: a quarter of 43 places' entries were "(0)" (session 471).
         let mut stock: BTreeMap<&str, f32> = BTreeMap::new();
@@ -1245,6 +1249,9 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
             n => format!(" ; {n} hidden finds to explore{}", actions::untold_relic(world, content, pid).map_or(String::new(), |r| format!(", perhaps {}", content.item_name(&r.item)))),
         };
         let _ = writeln!(s, "- {} [{pid}] {}, {}h: {}{finds}", p.name, p.kind, reach[pid], if res.is_empty() { "-".into() } else { res.join(", ") });
+    }
+    if !far.is_empty() {
+        let _ = writeln!(s, "Farther: {} (the day tells what grows there when you are near).", far.iter().map(|(pid, p)| format!("{} [{pid}] {}h", p.name, reach[*pid])).collect::<Vec<_>>().join(", "));
     }
     // A people's own buildings and crafts are told to them alone.
     let ours = |f: &[String]| f.is_empty() || f.contains(&c.faction);
@@ -1270,7 +1277,13 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         let names: Vec<&str> = content.buildings.iter().filter(|(bid, b)| ours(&b.factions) && !goal_build(bid)).map(|(bid, _)| bid.as_str()).collect();
         let _ = writeln!(s, "Buildings, raised by builders (ask one, or take up building): {}", names.join(", "));
     }
-    for (bid, b) in content.buildings.iter().filter(|(bid, b)| ours(&b.factions) && (builder || goal_build(bid))) {
+    // A builder read every building's cost a night, 11% of them building the next day (sessions
+    // 475-479): those one's people already have are named, their costs the day gives where they stand.
+    let standing: Vec<&str> = content.buildings.iter().filter(|(bid, b)| builder && ours(&b.factions) && owned.contains(&bid.as_str()) && !goal_build(bid)).map(|(bid, _)| bid.as_str()).collect();
+    if !standing.is_empty() {
+        let _ = writeln!(s, "Your people already have (to raise again or upgrade): {}", standing.join(", "));
+    }
+    for (bid, b) in content.buildings.iter().filter(|(bid, b)| ours(&b.factions) && (goal_build(bid) || builder && !standing.contains(&bid.as_str()))) {
         let mut req: Vec<String> = b.requires.clone();
         if b.min_skill > 0 {
             req.push(format!("building {}", b.min_skill));
@@ -1285,18 +1298,27 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     }
     let _ = writeln!(s, "Recipes (inputs -> outputs; station), in full for your best skills ({}) and goals:", best.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(", "));
     let mut other: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    let mut beyond: Vec<String> = vec![];
     for (rid, r) in content.recipes.iter().filter(|(_, r)| ours(&r.factions)) {
         if !best.contains(&&r.skill) && !targets.iter().any(|t| t.craft.as_deref() == Some(rid)) && !r.outputs.keys().any(|k| wanted.contains(&k)) {
             other.entry(r.skill.as_str()).or_default().push(rid);
             continue;
         }
         let outp = r.creature.as_ref().map(|k| format!("a {k}")).or(r.feast.then(|| if r.drunk > 0 { format!("a carouse that fills all here, binds them and sends them to sleep {}h", r.drunk) } else { "a feast that fills all here and wins their trust".into() })).or(r.rite.as_ref().map(|x| x.text())).unwrap_or_else(|| content.bag_text(&r.outputs) + &r.outputs.keys().map(|k| content.item_use(k)).collect::<String>());
+        // Master works far past one's hand are named, not spelled out (a fifth of a builder's recipe lines).
+        if r.min_skill > crate::actions::skill_level(c, &r.skill) + 5 && !targets.iter().any(|t| t.craft.as_deref() == Some(rid)) {
+            beyond.push(format!("{rid} ({} {})", r.skill, r.min_skill));
+            continue;
+        }
         let master = match r.min_skill {
             0 => String::new(),
             m if m >= 30 => format!(" ; master work, {} {m}", r.skill),
             m => format!(" ; needs {} {m}", r.skill),
         };
         let _ = writeln!(s, "- {rid}: {} -> {} ; {}{master}", content.bag_text(&r.inputs), outp, r.station.as_deref().unwrap_or("anywhere"));
+    }
+    if !beyond.is_empty() {
+        let _ = writeln!(s, "Master work beyond your hand yet: {}.", beyond.join(", "));
     }
     // Every other skill's recipe names ran to 5.9k characters a night (session 471). One needs
     // only to know the work is there and how to take it up.
@@ -1340,8 +1362,13 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     if c.mind.today.is_empty() {
         let _ = writeln!(s, "(nothing of note)");
     }
-    for line in &c.mind.today {
-        let _ = writeln!(s, "{line}");
+    // Others' comings and goings and one's own failed tries in full, option label and all, filled
+    // the day's account (sessions 475-479): what others did that touched no one is left to the day.
+    for line in c.mind.today.iter().filter(|l| l.contains(&c.name) || ![" arrives at ", " sets off for ", " talk quietly"].iter().any(|w| l.contains(w))) {
+        match (line.find(" tried: "), line.find(" {")) {
+            (Some(a), Some(b)) if a < b => { let _ = writeln!(s, "{} tried{}", &line[..a], &line[b..]); }
+            _ => { let _ = writeln!(s, "{line}"); }
+        }
     }
     let _ = writeln!(s, "\n== YOUR MIND SO FAR ==");
     let _ = writeln!(s, "Goals: {}", c.mind.goals.iter().map(|g| g.text.clone()).collect::<Vec<_>>().join(" | "));
@@ -1428,9 +1455,16 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     });
     // One's own trades in full, the others by their first clause: every trade's whole line ran to
     // 12,600 characters a night by session 470, as each grew a list of its master work.
+    // Every other trade's first clause still ran to 4.1k characters a night, while trades changed
+    // 3 times in 395 nights (sessions 475-479): they are named with their skills unless one is choosing.
+    let choosing = now.len() < 2;
     let line: Vec<String> = content.professions.iter().filter(|(_, d)| d.open_to(&c.faction)).map(|(k, d)| {
-        let text = if c.professions.contains(k) { d.text.as_str() } else { d.text.split(';').next().unwrap_or_default() };
-        format!("{k} ({}: {text})", d.skills.iter().map(|x| format!("{x} {}", crate::actions::skill_level(c, x))).collect::<Vec<_>>().join(", "))
+        let skills = d.skills.iter().map(|x| format!("{x} {}", crate::actions::skill_level(c, x))).collect::<Vec<_>>().join(", ");
+        match () {
+            _ if c.professions.contains(k) => format!("{k} ({skills}: {})", d.text),
+            _ if choosing => format!("{k} ({skills}: {})", d.text.split(';').next().unwrap_or_default()),
+            _ => format!("{k} ({skills})"),
+        }
     }).collect();
     let _ = writeln!(s, "Trades: {}", line.join("; "));
     // Edda (a crypt) and Cerys (a storehouse), bakers both, planned foundations four nights
