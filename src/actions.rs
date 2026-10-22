@@ -3922,10 +3922,10 @@ pub fn hurt(world: &mut World, cid: &str, dmg: f32, by: &str, log: &mut Log) {
             bag_add(ground, COINS, st.till);
         }
         // The undead do not end: the spirit goes home, where their people can call it back.
-        // Anyone else's waits at the altar for their people to raise it (sim::daily lets it pass on).
+        // A player's character's waits at the altar to be raised (sim::daily lets it pass on); others leave kin.
         let undead = world.spirit_cost.get(&world.characters[cid].species).is_some_and(|b| !b.is_empty());
         let home = world.factions.get(&faction).map(|f| f.home.clone()).filter(|_| undead);
-        let altar = !undead && world.has_altar();
+        let altar = !undead && world.characters[cid].player && world.altar_price() > 0 && world.places.contains_key(&world.altar);
         let spirit = match &home {
             Some(h) => format!(" Their spirit flees to {}, where their people can call it back.", world.place_name(h)),
             None if altar => format!(" Their spirit waits at {}: once {} coins lie on the altar they rise there.", world.place_name(&world.altar), world.altar_price()),
@@ -7003,27 +7003,17 @@ mod tests {
         assert!(w.characters.values().all(|o| o.faction != "vel" || o.leader == (o.id == "mordekai")));
     }
 
-    // Rule: the slain wait at the altar at once, so their people can raise them there with anyone's coins;
-    // another's spirit passes on after three days (and an heir may come), a player's waits as long as it takes.
-    // Those fallen before the altar (spirit gone) come back only when their player asks, and not when the
-    // player has made someone of the same name anew (Alban Morina came back as alban_).
+    // Rule: a slain player's character waits at the altar for three months, where anyone's coins add up
+    // until the gods raise them there; others leave kin, not a spirit.
     #[test]
-    fn the_slain_wait_at_the_altar_and_coins_raise_them() {
+    fn a_slain_players_character_waits_at_the_altar_and_coins_raise_them() {
         let (mut w, c) = world();
         let mut log = Log::default();
-        hurt(&mut w, "brann", 1000.0, "a cave troll", &mut log);
-        assert!(w.at_altar(&w.characters["brann"]));
-        assert_eq!(w.altar_until(&w.characters["brann"]), Some(w.characters["brann"].died + 72));
+        hurt(&mut w, "aldric", 1000.0, "a cave troll", &mut log);
+        assert!(!w.characters["aldric"].spirit);
         w.characters.get_mut("brann").unwrap().player = true;
-        assert_eq!(w.altar_until(&w.characters["brann"]), None);
-        w.characters.get_mut("brann").unwrap().spirit = false;
-        let mut again = w.characters["edda"].clone();
-        (again.id, again.name) = ("brann_".into(), "Brann Holt".into());
-        w.characters.insert("brann_".into(), again);
-        assert!(crate::site::resurrect(&mut w, "brann", &mut log).is_err());
-        w.characters.remove("brann_");
-        crate::site::resurrect(&mut w, "brann", &mut log).unwrap();
-        assert!(w.characters["brann"].spirit);
+        hurt(&mut w, "brann", 1000.0, "a cave troll", &mut log);
+        assert_eq!(w.altar_until(&w.characters["brann"]), Some(w.characters["brann"].died + 90 * 24));
         let home = w.factions["ashford"].home.clone();
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.place, edda.coins) = (home, 5000);

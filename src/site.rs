@@ -203,11 +203,6 @@ impl Site {
                     }
                 }
                 Some("proposal") => log.push(tick, "proposal", None, &[], format!("{} propose: {text}", m["group"].as_str().unwrap_or("A player"))),
-                Some("resurrect") => {
-                    if let Err(e) = resurrect(world, to, log) {
-                        eprintln!("resurrection of {to} refused: {e}");
-                    }
-                }
                 _ => {}
             }
         }
@@ -225,23 +220,6 @@ impl Site {
     pub fn codes(&self) -> anyhow::Result<Vec<Value>> {
         Ok(self.req("GET", "/admin/codes").call()?.into_json()?)
     }
-}
-
-/// A player asks for their fallen character back: the spirit waits at the altar until
-/// enough coins are laid there, by anyone. Not once the player has made them anew.
-pub fn resurrect(world: &mut World, cid: &str, log: &mut Log) -> anyhow::Result<()> {
-    let Some(c) = world.characters.get(cid).filter(|c| c.player && !c.alive && !c.spirit) else { anyhow::bail!("not a fallen player's character") };
-    if !world.has_altar() {
-        anyhow::bail!("this world has no resurrection");
-    }
-    if world.characters.values().any(|o| o.alive && o.name.eq_ignore_ascii_case(&c.name)) {
-        anyhow::bail!("{} lives in the valley again", c.name);
-    }
-    let altar = world.altar.clone();
-    let text = format!("A voice from beyond calls {} back: their spirit waits at {}, and the gods raise them there once {} coins lie on the altar.", c.name, world.place_name(&altar), world.altar_price());
-    world.characters.get_mut(cid).unwrap().spirit = true;
-    log.push(world.tick, "spirit", Some(&altar), &[cid], text);
-    Ok(())
 }
 
 pub fn verdict(result: &anyhow::Result<Vec<String>>) -> Value {

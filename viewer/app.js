@@ -967,16 +967,13 @@ $("#add-form").addEventListener("submit", async (ev) => {
   }
 });
 
-// A fallen character may be asked back unless the player has made them anew; their people then pay to raise them.
+// A slain character's spirit waits to be raised: an undead one at home, a player's at the altar for 90 days.
 function riseOf(c) {
-  if (!c || c.alive) return "";
-  const price = state.resurrect_cost?.coins || 0;
-  const altar = state.places[state.altar]?.name || "the altar";
+  if (!c || c.alive || !c.spirit) return "";
   const own = Object.entries(state.spirit_cost?.[c.species] || {}).map(([k, n]) => `${n} ${k.replace(/_/g, " ")}`).join(", ");
-  if (c.spirit && own) return `<div class="muted rise-line">🕯️ Their spirit waits at ${esc(state.places[state.factions[c.faction]?.home]?.name || "their home")}: one of their people there can call them back for ${esc(own)}.</div>`;
-  if (c.spirit) return `<div class="muted rise-line">🕯️ Their spirit waits at ${esc(altar)}: ${c.offered || 0} of ${price} coins lie on the altar. Anyone there may add theirs; when it is full they rise there.</div>`;
-  if (!price || Object.values(state.characters).some((o) => o.alive && o.name.toLowerCase() === c.name.toLowerCase())) return "";
-  return `<div class="rise-line"><button type="button" class="rise">Ask them back</button> <span class="muted">their spirit then waits at ${esc(altar)} until ${price} coins lie on the altar there, given by anyone</span></div>`;
+  if (own) return `<div class="muted rise-line">🕯️ Their spirit waits at ${esc(state.places[state.factions[c.faction]?.home]?.name || "their home")}: one of their people there can call them back for ${esc(own)}.</div>`;
+  const until = Math.floor((c.died + 90 * 24) / 24) + 1;
+  return `<div class="muted rise-line">🕯️ Their spirit waits at ${esc(state.places[state.altar]?.name || "the altar")} until Day ${until} ends: ${c.offered || 0} of ${state.resurrect_cost?.coins || 0} coins lie on the altar. Anyone there may add theirs; when it is full they rise there.</div>`;
 }
 
 function drawMine(ids) {
@@ -1010,17 +1007,6 @@ function drawMine(ids) {
       if (file) send({ image: await shrink(file) }, "Sending...");
     });
     el.querySelector(".paint").addEventListener("click", () => send({}, "Painting... (a few seconds)"));
-    el.querySelector(".rise")?.addEventListener("click", async () => {
-      const out = el.querySelector(".result");
-      out.textContent = "Sending...";
-      try {
-        const r = await fetch(`${BASE}api/messages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, kind: "resurrect", to: el.dataset.id }) });
-        out.textContent = r.ok ? "Asked. Their spirit goes to the altar while the world plays." : `Not sent: ${(await r.json()).error}`;
-        if (r.ok) drawMyVoices();
-      } catch {
-        out.textContent = "Could not reach the mailbox.";
-      }
-    });
   });
 }
 
