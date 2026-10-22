@@ -4421,10 +4421,10 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         None => world.characters.get(from).filter(|_| is_present(world, cid, from)).map_or(u32::MAX, |v| if k == COINS { v.coins } else { v.inventory.get(k).copied().unwrap_or(0) }),
     };
     let reach = items;
-    let items: &Bag = &reach.iter().map(|(k, v)| (k.clone(), (*v).min(held(k)))).filter(|(_, v)| *v > 0).collect();
+    let mut items: Bag = reach.iter().map(|(k, v)| (k.clone(), (*v).min(held(k)))).filter(|(_, v)| *v > 0).collect();
     if items.is_empty() && reach.values().any(|v| *v > 0) {
-        // Having reached in, the thief feels what does lie there: five blind grabs at the
-        // Wardens' empty treasury and at coinless packs failed in session 444.
+        // Having reached in, the thief grabs what is worth most there instead: told what lay there,
+        // thieves still reached for the Wardens' empty treasury 9 times in session 471.
         let empty = Bag::new();
         let bag = match world.factions.get(from).filter(|f| f.home == here) {
             Some(f) => &f.stockpile,
@@ -4432,9 +4432,18 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         };
         let mut best: Vec<(&String, &u32)> = bag.iter().filter(|(k, n)| **n > 0 && content.items.contains_key(*k)).collect();
         best.sort_by_key(|(k, _)| std::cmp::Reverse(content.items[*k].value));
-        let best: Bag = best.into_iter().take(5).map(|(k, n)| (k.clone(), *n)).collect();
-        return Err(format!("you reach for {} but find none of it; the most worth taking there: {}",bag_text_coins(content, reach), content.bag_text(&best)));
+        let mut room = haul(&world.characters[cid], 1).0;
+        for (k, n) in best {
+            let n = (*n).min(room);
+            if n == 0 { break; }
+            items.insert(k.clone(), n);
+            room -= n;
+        }
+        if items.is_empty() {
+            return Err(format!("you reach for {} but find nothing worth taking there", bag_text_coins(content, reach)));
+        }
     }
+    let items = &items;
     let coins = items.get(COINS).copied().unwrap_or(0);
     let goods: Bag = items.iter().filter(|(k, v)| *k != COINS && **v > 0).map(|(k, v)| (k.clone(), *v)).collect();
     let count: u32 = goods.values().sum();
