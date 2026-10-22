@@ -545,21 +545,35 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
         if !world.has_needs(c) || level < 60.0 || carried {
             continue;
         }
+        // Nearest first: in item order, ale and mead pushed the nearest well to the tenth line.
+        // Brother Malachias, 7 hours to live at the Sunken Forge, saw nine bakes "here" for their
+        // water, with no flour or oven near, and berries 3h off last; he rested and starved (session 468):
+        // a craft is as near as the farthest of its station and the inputs he lacks.
+        let dist = world.distances(&c.place);
+        let usable = actions::usable_bag(world, c);
+        let nearest_where = |ok: &dyn Fn(&crate::state::Place) -> bool| world.places.iter().filter(|(_, p)| ok(p)).filter_map(|(pid, _)| dist.get(pid).copied()).min().unwrap_or(99);
+        let hours = |w: &str| -> u64 {
+            if let Some(r) = w.strip_prefix("craft ").and_then(|w| content.recipes.get(w.split(' ').next()?)) {
+                let st = r.station.as_deref().map_or(0, |s| nearest_where(&|p| p.buildings.iter().any(|b| content.buildings.get(&b.kind).and_then(|d| d.station.as_deref()) == Some(s))));
+                return r.inputs.iter().filter_map(|(k, n)| n.checked_sub(usable.get(k).copied().unwrap_or(0)).filter(|m| *m > 0).map(|m| (k, m)))
+                    .map(|(k, m)| nearest_where(&|p| p.resources.iter().filter(|x| &x.def.item == k).map(|x| x.def.stock).sum::<f32>() >= m as f32))
+                    .fold(st, u64::max);
+            }
+            match w.find("h away") {
+                _ if w.contains("(here") => 0,
+                Some(i) => w[..i].rsplit(|ch: char| !ch.is_ascii_digit()).next().and_then(|n| n.parse().ok()).unwrap_or(99),
+                None => 99,
+            }
+        };
         let mut ways = vec![];
         for (id, d) in content.items.iter().filter(|(_, d)| fits(d)) {
-            ways.extend(sources(world, content, c, id).into_iter().map(|w| format!("{}: {w}", d.name)));
+            ways.extend(sources(world, content, c, id).into_iter().map(|w| (hours(&w), format!("{}: {w}", d.name))));
         }
-        // Nearest first: in item order, ale and mead pushed the nearest well to the tenth line.
-        let hours = |w: &String| match w.find("h away") {
-            _ if w.contains("(here") => 0,
-            Some(i) => w[..i].rsplit(|ch: char| !ch.is_ascii_digit()).next().and_then(|n| n.parse().ok()).unwrap_or(99),
-            None => 99,
-        };
-        ways.sort_by_key(hours);
-        let left = ((100.0 - level) / rise + c.health / 4.0).floor() as u32;
-        let nearest = ways.first().map_or(99, hours);
+        ways.sort_by_key(|w| w.0);
+        let left = ((100.0 - level) / rise + c.health / 4.0).floor() as u64;
+        let nearest = ways.first().map_or(99, |w| w.0);
         let go = if nearest == 0 { String::new() } else if nearest + 2 >= left { format!("; the nearest is {nearest}h away: go now, or you die on the way or here") } else { format!("; the nearest is {nearest}h away") };
-        let _ = writeln!(s, "{alarm}: at 100 you lose 4 health an hour; you have about {left} hours to live{go}. Ways to get {what}, before anything else:\n  - {}", ways.iter().take(10).cloned().collect::<Vec<_>>().join("\n  - "));
+        let _ = writeln!(s, "{alarm}: at 100 you lose 4 health an hour; you have about {left} hours to live{go}. Ways to get {what}, before anything else:\n  - {}", ways.iter().take(10).map(|w| w.1.clone()).collect::<Vec<_>>().join("\n  - "));
     }
     let best = masters(world, content, c);
     let skills: Vec<String> = c.skills.iter().filter(|(_, x)| level(**x) > 2).map(|(k, x)| {
