@@ -1580,6 +1580,15 @@ pub fn aims(c: &Character) -> String {
     format!("{} {}", c.mind.plan, c.mind.goals.iter().map(|g| format!("{} {}", g.text, json!(g.targets))).collect::<String>()).to_lowercase()
 }
 
+/// What an item goes for: the middle of the prices stalls in the valley ask, else its worth in
+/// content. Worth alone put most goods at 0c in the answer to an offer: a comb of honey asked for
+/// 2 coins looked fair, and four offers in five were turned down (sessions 469-473).
+pub fn going_price(world: &World, content: &Content, item: &str) -> u32 {
+    let mut asked: Vec<u32> = world.stalls.values().filter_map(|s| s.prices.get(item).copied()).filter(|p| *p > 0).collect();
+    asked.sort();
+    asked.get(asked.len() / 2).copied().unwrap_or_else(|| content.items.get(item).map_or(0, |d| d.value))
+}
+
 /// Whether goods are worth naming to someone: food, drink and remedies, what
 /// their plan or goals name, or what their best skills work with.
 pub fn wanted(content: &Content, aims: &str, top: &[&String], k: &str) -> bool {

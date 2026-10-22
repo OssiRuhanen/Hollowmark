@@ -1167,7 +1167,7 @@ fn answer(world: &World, content: &Content, brain: &dyn Brain, o: &Offer, said: 
     let from = world.char_name(&o.from);
     // In session 129 Mira refused 30, then 60 coins for one 8c iron ingot ("not at
     // that price") and the valley made no trade; each side now shows its worth.
-    let worth = |b: &Bag| b.iter().map(|(k, n)| n * if k == COINS { 1 } else { content.items.get(k).map_or(0, |d| d.value) }).sum::<u32>();
+    let worth = |b: &Bag| b.iter().map(|(k, n)| n * if k == COINS { 1 } else { actions::going_price(world, content, k) }).sum::<u32>();
     let (get, give) = (
         format!("{} (worth about {}c)", actions::bag_text_coins(content, &o.give), worth(&o.give)),
         format!("{} (worth about {}c)", actions::bag_text_coins(content, &o.want), worth(&o.want)),
