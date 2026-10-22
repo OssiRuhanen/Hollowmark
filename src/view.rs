@@ -198,19 +198,10 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                 let raid = if actions::can_command(world, c) {
                     format!("or order your minions to raid place {} (all yours {} vs their defense {})", o.home, actions::command_strength(world, c), actions::settlement_defense(world, content, fid, &o.home))
                 } else {
+                    // The ladder, firepot and ram sums stood after every enemy store for every missing
+                    // item, 400 characters a prompt (session 466); the raid option and the night say them.
                     match actions::raid_sides(world, content, c, &o.home) {
-                        Some((_, atk, def, _, _)) if !actions::raid_winnable(atk, def) => {
-                            let walls = world.defense_at(&o.home, content);
-                            let mut climb = if actions::ladder(c, content).is_none() && walls > 0 { format!("; {} with a scaling ladder (lash_ladder)", def - 2 * walls) } else { String::new() };
-                            if actions::firepot(c, content).is_none() && walls > 0 {
-                                climb += &format!("; {} with a wax firepot (fill_firepot)", def - walls);
-                            }
-                            if let Some((_, d)) = world.strongest_wall(&o.home, content).filter(|_| actions::ram(c, content).is_none()) {
-                                let mult = 3 - if actions::ladder(c, content).is_some() { 2 } else { 0 } - if actions::firepot(c, content).is_some() { 1 } else { 0 };
-                                climb += &format!("; {} with a battering ram (hew_battering_ram)", def - mult * d);
-                            }
-                            format!("(too strong to raid: your side {atk} vs their defense {def}{climb}; {} with all your people there as one heist)", atk + heist_help(world, content, c, &o.home))
-                        }
+                        Some((_, atk, def, _, _)) if !actions::raid_winnable(atk, def) => format!("(too strong to raid: you {atk} vs {def})"),
                         _ => "or raid".into(),
                     }
                 };
@@ -259,6 +250,10 @@ pub fn missing_sources(world: &World, content: &Content, c: &Character, item: &s
 fn missing_lines(world: &World, content: &Content, c: &Character, missing: &Bag, build: bool, out: &mut String) {
     for (item, n) in missing {
         let mut src = missing_sources(world, content, c, item);
+        // Four ways, those at hand first: Cerys's three wants ran to 1,900 characters of far
+        // fields, stalls and enemy stores (session 466); the night plans the rest.
+        src.sort_by_key(|x| !(x.contains("(here") || x.contains("here,") || x.starts_with("your ")));
+        src.truncate(4);
         // Hester's tower wanted 954 stone and 355 plank, told of saw_planks and far quarries, never of
         // the shingles, frames, ashlar or rubble cores a building takes in their stead (session 394).
         for (rid, r) in content.recipes.iter().filter(|(_, r)| build && skill_level(c, &r.skill) >= r.min_skill) {
@@ -431,11 +426,12 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 }
                 let mut line = format!("  - {rid} ({} -> {})", content.bag_text(&r.inputs), if r.creature.is_some() { "a minion".into() } else { content.bag_text(&r.outputs) });
                 if let Some(st) = &r.station {
-                    let at: Vec<String> = world.places.iter().filter(|(pid, _)| world.station_level(pid, st, content) > 0).map(|(_, p)| p.name.clone()).collect();
+                    let mut at: Vec<(u64, String)> = world.places.iter().filter(|(pid, _)| world.station_level(pid, st, content) > 0).filter_map(|(pid, p)| Some((*hours.get(pid)?, p.name.clone()))).collect();
+                    at.sort();
                     if at.is_empty() {
                         let _ = write!(line, "; needs a {st} and none exists yet - build one");
                     } else {
-                        let _ = write!(line, "; {st} at {}", at.join(", "));
+                        let _ = write!(line, "; nearest {st} at {}", at.iter().take(2).map(|(h, n)| if *h == 0 { "here".to_string() } else { format!("{n} ({h}h)") }).collect::<Vec<_>>().join(", "));
                     }
                 }
                 // Aki planned to carve a flute night after night at carving 1, told only the level it needs (w1).
@@ -606,17 +602,28 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
     s
 }
 
-/// What reaches a character from beyond: their player's whisper, the news.
-fn heard(world: &World, c: &Character) -> String {
+/// What reaches a character from beyond: their player's whisper, the news. By day only the
+/// news of here and of oneself or one's people: a day of the Brotherhood's thefts at the
+/// Crossroads stood in every prompt in the valley (session 466); the night hears it all.
+fn heard(world: &World, c: &Character, day: bool) -> String {
     let mut s = String::new();
     if let Some(w) = c.whisper.as_ref().filter(|w| world.tick < w.tick + 24) {
         let _ = writeln!(s, "A whisper you cannot place, from somewhere beyond yourself (heed it or not, as you would): \"{}\"", w.text);
     }
     let reach = world.distances(&c.place);
-    for n in world.news.iter().filter(|n| world.tick < n.tick + 24 && n.place.as_ref().is_none_or(|p| reach.contains_key(p))) {
+    let people = world.factions.get(&c.faction).map_or("", |f| f.name.as_str());
+    let mine = |n: &News| n.place.as_deref() == Some(c.place.as_str()) || n.text.contains(&c.name) || (!people.is_empty() && n.text.contains(people));
+    for n in world.news.iter().filter(|n| world.tick < n.tick + 24 && n.place.as_ref().is_none_or(|p| reach.contains_key(p)) && (!day || mine(n))) {
         let _ = writeln!(s, "News: {}", n.text);
     }
     s
+}
+
+/// Whether one lives by taking: a thief by trade or by skill, or one whose plan or goals mean to
+/// steal or raid. Only they are told whose purse is fat and which enemy hoard is richest.
+fn taker(c: &Character) -> bool {
+    let aims = actions::aims(c);
+    actions::top_skills(c).iter().any(|k| *k == "stealing") || ["steal", "rob", "raid", "heist", "lift", "purse"].iter().any(|w| aims.contains(w))
 }
 
 /// Talk at an inn or a crossroads: who carries a heavy purse, who has a good or bad
@@ -629,7 +636,7 @@ fn gossip(world: &World, c: &Character) -> String {
     let others: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.id != c.id).collect();
     let mut rich: Vec<&&Character> = others.iter().filter(|o| o.coins >= 300).collect();
     rich.sort_by_key(|o| std::cmp::Reverse(o.coins));
-    let mut talk: Vec<String> = rich.iter().take(3).map(|o| {
+    let mut talk: Vec<String> = rich.iter().take(if taker(c) { 3 } else { 0 }).map(|o| {
         let purse = if o.coins >= 1000 { "a heavy purse" } else { "a fat purse" };
         format!("{} [{}] carries {purse}, lately at {}", o.name, o.id, world.place_name(&o.place))
     }).collect();
@@ -646,39 +653,17 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let p = &world.places[&c.place];
     let mut s = String::new();
     let _ = writeln!(s, "You are at {}.", p.name);
-    s.push_str(&heard(world, c));
+    s.push_str(&heard(world, c, true));
     s.push_str(&gossip(world, c));
-    // Alike buildings share one entry, "storehouse level 3 x6": ten wells' ids took
-    // a thousand characters at Ashford, and options name a building by its kind.
+    // Kinds and counts only: by session 466 the list named every house, well and owner
+    // (1,200 characters at the Crossroads); the options name what one may use, mend or upgrade.
     let mut b: BTreeMap<String, u32> = BTreeMap::new();
-    // Worn ones stay grouped: by session 294, 362 of 373 had worn to nothing, and each named
-    // apart took 1,900 characters at Ashford; the repair choice names them by id. When most
-    // are worn, the sound ones are marked instead.
-    let most_worn = p.buildings.iter().filter(|x| x.worn()).count() * 2 > p.buildings.len();
     for x in &p.buildings {
-        let mut name = content.building_name(&x.kind);
-        // Mordekai tore down his stone wall to free a plot and lost ten (session 29).
-        if let Some(d) = content.buildings.get(&x.kind).filter(|d| d.plots > 0) {
-            let n = d.plots * x.level;
-            name += &format!(" (holds {n} plot{})", if n == 1 { "" } else { "s" });
-        }
-        if x.level > 1 {
-            name += &format!(" level {}", x.level);
-        }
-        // One kept or charged for is named apart, with whose it is.
-        if x.owner.is_some() || !x.rule.is_empty() || x.fee > 0 {
-            name += &format!(" #{} ({})", x.id, actions::keeper_terms(world, x));
-        } else if x.worn() != most_worn {
-            name += if most_worn { " (sound)" } else { " (worn)" };
-        }
-        *b.entry(name).or_default() += 1;
+        *b.entry(content.building_name(&x.kind)).or_default() += 1;
     }
     if !b.is_empty() {
         let b: Vec<String> = b.iter().map(|(n, k)| if *k > 1 { format!("{n} x{k}") } else { n.clone() }).collect();
-        // Twenty sessions spent "repairing" house #2's imagined split wall and "finishing" farm #575, built at level 3 (session 51):
-        // all are finished, and only those named worn want mending.
-        let worn = if most_worn { "most are worn and work at half, all but those marked sound, until a builder repairs them" } else { "a worn one works at half until a builder repairs it" };
-        let _ = writeln!(s, "Buildings, all finished ({} plots free; {worn}): {}.", world.free_plots(&c.place, content).max(0), b.join(", "));
+        let _ = writeln!(s, "Buildings, all finished ({} plots free): {}.", world.free_plots(&c.place, content).max(0), b.join(", "));
     }
     // With no coin there is no buying, but one still knows what is sold here.
     if c.coins == 0 {
@@ -724,7 +709,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         .filter(|(fid, o)| actions::raid_sides(world, content, c, &o.home).is_some_and(|x| &x.0 == *fid))
         .max_by_key(|(_, o)| o.treasury);
     // Only a raid in person takes coins; minions carry off goods.
-    if let Some((_, o)) = purse {
+    if let Some((_, o)) = purse.filter(|_| taker(c)) {
         let (_, atk, def, _, _) = actions::raid_sides(world, content, c, &o.home).unwrap();
         let at = hours.get(&o.home).map_or(String::new(), |h| format!(" ({h}h away)"));
         let _ = writeln!(s, "Richest enemy purse: {} keeps {} coins at {}{at} [{}]; a won raid there in person carries off a twentieth of it for each raider (you {atk}, all your people as one heist {}, vs their defense {def}).", o.name, o.treasury, world.place_name(&o.home), o.home, atk + heist_help(world, content, c, &o.home));
@@ -927,8 +912,8 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
 
 /// Their people's creed: the Brotherhood of Thieves robbed each other and their
 /// own store until it was said (w1, session 169).
-pub fn creed_line(content: &Content, c: &Character) -> String {
-    content.creeds.get(&c.faction).map_or(String::new(), |d| format!("Your people's creed, which you keep: {}\n", d.text))
+pub fn creed_line(content: &Content, c: &Character, day: bool) -> String {
+    content.creeds.get(&c.faction).map_or(String::new(), |d| format!("Your people's creed, which you keep: {}\n", if day && !d.day.is_empty() { &d.day } else { &d.text }))
 }
 
 /// The character's secret aim, for their own prompts only.
@@ -1002,7 +987,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     for g in &c.mind.goals {
         let _ = writeln!(s, "- {}", g.text);
     }
-    s.push_str(&creed_line(content, c));
+    s.push_str(&creed_line(content, c, true));
     s.push_str(&secret_line(c));
     if !c.mind.lessons.is_empty() || !c.mind.memories.is_empty() {
         let _ = writeln!(s, "\n== YOU REMEMBER ==");
@@ -1014,11 +999,6 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         }
     }
     s.push_str(&gone_line(world, c));
-    // A master's name tells whom to ask for their work, so skills can be traded.
-    let best: Vec<String> = masters(world, content, c).into_iter().map(|(k, (o, l))| format!("{k} {} {l}", if o.id == c.id { "you" } else { &o.id })).collect();
-    if !best.is_empty() {
-        let _ = writeln!(s, "\nBest hands in the valley (ask them for their work, or trade for it): {}.", best.join(", "));
-    }
     let _ = writeln!(s, "\n== {} ==", clock(world.tick));
     // By day only while it is here or due within a day; plans are made at night.
     let d = &content.caravan;
@@ -1036,7 +1016,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     }
     if !c.mind.today.is_empty() {
         let _ = writeln!(s, "\n== EARLIER TODAY ==");
-        // The three latest lines about others, the six latest of your deeds and
+        // The five latest lines about others, the six latest of your deeds and
         // the two latest of your words. A cap on both hid "Cerys catches Edda
         // stealing" from Edda (lab, Day 98); one talk's quoted lines hid Liora's
         // own deposit, and she tried it again and again (session 96). Your own
@@ -1052,7 +1032,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
                 (true, true) => 2,
             };
             seen[kind] += 1;
-            seen[kind] <= [3, 6, 2][kind]
+            seen[kind] <= [5, 6, 2][kind]
         }).collect();
         keep.reverse();
         for line in keep {
@@ -1171,12 +1151,17 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     }
     let _ = writeln!(s, "Who you are: {}", c.persona);
     let _ = writeln!(s, "Your original ambition: {}", c.seed_goal);
-    s.push_str(&creed_line(content, c));
+    s.push_str(&creed_line(content, c, false));
+    // A master's name tells whom to ask for their work, so skills can be traded.
+    let best: Vec<String> = masters(world, content, c).into_iter().map(|(k, (o, l))| format!("{k} {} {l}", if o.id == c.id { "you" } else { &o.id })).collect();
+    if !best.is_empty() {
+        let _ = writeln!(s, "Best hands in the valley (ask them for their work, or trade for it): {}.", best.join(", "));
+    }
     s.push_str(&secret_line(c));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c));
     let _ = writeln!(s, "You are at {}.", world.place_name(&c.place));
     s.push_str(&caravan_line(world, content, c));
-    s.push_str(&heard(world, c));
+    s.push_str(&heard(world, c, false));
     let _ = writeln!(s, "\n== TODAY ==");
     if c.mind.today.is_empty() {
         let _ = writeln!(s, "(nothing of note)");

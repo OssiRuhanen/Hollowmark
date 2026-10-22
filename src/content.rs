@@ -547,6 +547,9 @@ pub struct CacheDef {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct CreedDef {
     pub text: String,
+    /// The creed in short, for the day view; the night has it in full.
+    #[serde(default)]
+    pub day: String,
     /// Its members never steal from each other or their own store: not offered, not allowed.
     #[serde(default)]
     pub no_theft_within: bool,

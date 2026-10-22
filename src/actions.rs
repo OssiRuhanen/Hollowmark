@@ -1401,6 +1401,27 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         }
     }
     out.retain(|ch| set_aside(content, c, ch.template["verb"].as_str().unwrap_or("")).is_none());
+    // What one's trade, skills, plan and goals never touch is not offered: in sessions 464-466 a
+    // council motion was picked 0 times in 1,453 offers, pulling down an idle building 0 in 1,219,
+    // razing 0 in 895, setting terms 8 in 2,577, repairs 5 in 1,506 and upgrades 5 in 1,492, and
+    // only the sleuth investigated. The night's plan names the rest. Thieves and carpenters who play
+    // keep the stage (eyes off purses), and teaching stays, which a lab without it lost (13 to 0).
+    let aims = aims(c);
+    let means = |words: &[&str]| words.iter().any(|w| aims.contains(w));
+    let skilled = |k: &str| top_skills(c).iter().any(|s| *s == k);
+    let council_day = day_of(world.tick) % COUNCIL_EVERY == 0;
+    out.retain(|ch| match ch.template["verb"].as_str().unwrap_or("") {
+        "perform" => skilled("performing") || skill_level(c, "performing") >= 10 || means(&["perform", "song", "sing", "music", "tale", "audience", "tips"]),
+        "investigate" => skilled("investigation") || means(&["investigat", "culprit", "who stole", "thief who"]),
+        "propose" => council_day || means(&["council", "motion", "vote"]),
+        "demolish" => means(&["tear down", "pull down", "demolish", "salvage", "abandon"]),
+        "raze" => means(&["burn", "raze", "arson", "torch"]),
+        "manage" => means(&["fee", "terms", "rent", "wage", "price"]),
+        "repair" => means(&["repair", "mend"]),
+        "upgrade" => means(&["upgrade", "\"build\""]),
+        "build" if ch.template["building"] == "" => means(&["build", "foundation"]),
+        _ => true,
+    });
     out
 }
 
@@ -1415,8 +1436,15 @@ fn goods_text(content: &Content, c: &Character) -> String {
 
 /// One's professions' skills, or before taking any up one's three best skills.
 pub fn top_skills(c: &Character) -> Vec<&String> {
+    // Two trades may share a skill: a baker and brewer both mill (Cerys, session 466).
     if !c.profession_skills.is_empty() {
-        return c.profession_skills.iter().collect();
+        let mut top: Vec<&String> = vec![];
+        for k in &c.profession_skills {
+            if !top.contains(&k) {
+                top.push(k);
+            }
+        }
+        return top;
     }
     let mut top: Vec<(&String, &f32)> = c.skills.iter().collect();
     top.sort_by(|a, b| b.1.total_cmp(a.1));
@@ -5098,8 +5126,9 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             continue;
         }
         let meets_need = r.outputs.keys().filter_map(|k| content.items.get(k)).any(|d| (c.hunger >= 50.0 && d.kind == "food") || (c.thirst >= 50.0 && d.thirst > 0));
-        let relevant = bag_has(&c.inventory, &r.inputs)
-            || r.creature.is_some()
+        // Carrying the inputs no longer earns a line: nine full crafts a prompt (session 466)
+        // drew people off their trades; the rest are counted below and made by id.
+        let relevant = r.creature.is_some()
             || r.feast
             || r.rite.is_some()
             || top.contains(&&r.skill)
@@ -5130,9 +5159,11 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             args: "times",
         });
     }
+    // Every other recipe by id ran to 1,500 characters for Mordekai (session 466): the night
+    // catalog names them, and the day only says that more can be made.
     if !others.is_empty() {
         out.push(Choice {
-            label: format!("craft something else here: {}", others.join(", ")),
+            label: format!("craft another recipe by its id ({} more can be made here now from what you can reach)", others.len()),
             template: json!({"verb":"craft","recipe":"","times":1}),
             args: "recipe, times",
         });
@@ -5242,7 +5273,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         mine.extend(place.buildings.iter().filter(|b| b.owner.is_none() && b.faction.as_deref() == Some(c.faction.as_str()) && content.buildings.get(&b.kind).is_some_and(|d| d.station.is_some() || d.resource.is_some())));
     }
     if !mine.is_empty() {
-        let list: Vec<String> = mine.iter().take(6).map(|b| format!("{} #{} ({}; repairs {}c/h{})", content.building_name(&b.kind), b.id, keeper_terms(world, b), b.wage, b.price.map_or(String::new(), |p| format!("; for sale {p}c")))).collect();
+        let list: Vec<String> = mine.iter().take(6).map(|b| format!("{} #{}", content.building_name(&b.kind), b.id)).collect();
         out.push(Choice {
             label: format!("set the terms of a building you hold: {}", list.join(", ")),
             template: json!({"verb":"manage","building":mine[0].id}),
@@ -5254,7 +5285,6 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     match home_of(world, content, cid) {
         Some((pid, h)) if pid == c.place => {
             let room = content.buildings[&h.kind].stash * h.level;
-            let held = if h.stash.is_empty() { "nothing".to_string() } else { format!("{} (weight {})", bag_text_coins(content, &h.stash), content.weight(&h.stash)) };
             // A full home is offered for taking out: Tobias, Lyra and others put goods into a
             // full one again and again (7 times in sessions 405-410).
             let full = content.weight(&h.stash) >= room;
@@ -5265,7 +5295,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             };
             out.push(Choice {
                 // Jaquki, purse empty, tried to put away coins already home 8 times in session 357: say what one carries.
-                label: format!("{what} (only you open it, but a thief with lockpicks may break in: a padlock, bells or a spring trap kept in it guard it; crafting and building here draw on it, so leave materials in; you carry {}; {} coins; it holds {held}{})", goods_text(content, c), c.coins, if full { String::new() } else { format!(" of weight {room}") }),
+                label: format!("{what} (only you open it; a padlock, bells or a spring trap in it guard it from thieves; crafting and building here draw on it, so leave materials in; you carry {} coins; it holds weight {}{})", c.coins, content.weight(&h.stash), if full { String::new() } else { format!(" of {room}") }),
                 template: json!({"verb":"stash","put":{},"take":{}}),
                 args,
             });
@@ -5370,15 +5400,19 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     // rite, through sessions 312-318, and nothing let one teach.
     // Jaquki (performing 29) tried three times to teach Aki (34), and 7 of 29 lessons failed
     // so in session 327, the option naming every pupil and none of their levels.
-    let pupils: Vec<(&str, String)> = others.iter().filter(|o| !o.asleep).filter_map(|o| {
-        let lead: Vec<String> = top.iter().filter(|k| skill_level(c, k) > skill_level(o, k)).map(|k| format!("{k} {}", skill_level(o, k))).collect();
-        (!lead.is_empty()).then(|| (o.id.as_str(), format!("{} ({})", o.id, lead.join(", "))))
-    }).collect();
-    if !pupils.is_empty() && done_today(world, c, "teach") < 2 {
+    // Grouped by what they could learn: the same four skills after each of thirteen names (session 466).
+    let mut pupils: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    for o in others.iter().filter(|o| !o.asleep) {
+        let lead: Vec<&str> = top.iter().filter(|k| skill_level(c, k) > skill_level(o, k)).map(|k| k.as_str()).collect();
+        if !lead.is_empty() {
+            pupils.entry(lead.join(", ")).or_default().push(&o.id);
+        }
+    }
+    if let Some(first) = pupils.values().next().map(|v| v[0]).filter(|_| done_today(world, c, "teach") < 2) {
         let best: Vec<String> = top.iter().map(|k| format!("{k} {}", skill_level(c, k))).collect();
         out.push(Choice {
-            label: format!("teach someone awake here a skill you know better than they do (2h; they learn as much as 2h of practice for each level you lead them by; twice a day; your best: {}); who could learn from you, at their level: {}", best.join(", "), pupils.iter().map(|p| p.1.as_str()).collect::<Vec<_>>().join("; ")),
-            template: json!({"verb":"teach","to":pupils[0].0,"skill":""}),
+            label: format!("teach someone awake here a skill you know better than they do (2h; they learn 2h of practice for each level you lead by; twice a day; your best: {}); who could learn what: {}", best.join(", "), pupils.iter().map(|(k, ids)| format!("{k} to {}", ids.join(", "))).collect::<Vec<_>>().join("; ")),
+            template: json!({"verb":"teach","to":first,"skill":""}),
             args: "to, skill",
         });
     }
@@ -5450,7 +5484,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     let stalls: Vec<String> = world.stalls.iter()
         .filter(|(o, st)| **o != c.id && st.place == c.place && !st.goods.is_empty())
-        .map(|(o, st)| {
+        .filter_map(|(o, st)| {
             // Hesk's stall alone listed seven wares, and a market's ran past a thousand characters.
             let (shown, rest): (Vec<_>, Vec<_>) = st.goods.keys().partition(|k| wanted(content, &aims, &top, k));
             // What one cannot pay for is named apart, so it is known where it is sold (sessions 238-242: 70 buys failed on the purse).
@@ -5459,11 +5493,12 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             if !dear.is_empty() {
                 w.push(format!("beyond your purse: {}", dear.iter().map(|k| format!("{} {}c", content.item_name(k), st.prices[*k])).collect::<Vec<_>>().join(", ")));
             }
-            // Named without prices: buyers guessed at "3 other wares" (session 297: 8 failed buys at Hester's stall).
-            if !rest.is_empty() {
-                w.push(format!("also {}", rest.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ")));
+            // Buyers guessed at "3 other wares" (session 297: 8 failed buys at Hester's stall), so the
+            // rest are not hinted at; a stall with nothing one wants is left out.
+            if w.is_empty() && !rest.is_empty() {
+                return None;
             }
-            format!("{} [{o}]: {}", st.name, w.join(", "))
+            Some(format!("{} [{o}]: {}", st.name, w.join(", ")))
         })
         .collect();
     if !stalls.is_empty() && c.coins > 0 && content.room(&c.inventory) > 0 {
@@ -5514,14 +5549,16 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
 fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
     let others = present(world, &c.id);
     // One option for every enemy here: ten Ashford folk made ten long options for Severine (lab).
-    let foes: Vec<String> = others
-        .iter()
-        .filter(|o| world.is_hostile(&o.faction, &c.faction))
-        .map(|o| format!("{} [{}] {}", o.name, o.id, crate::combat::percent(crate::combat::chance(&[crate::combat::person(c, content, 0, "steady", ""), crate::combat::person(o, content, 1, "steady", "")])).trim_start_matches("about ")))
-        .collect();
+    // Grouped by the odds, by id (the people here are named above): "0%: cerys_, corvin, enna".
+    let mut odds: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    for o in others.iter().filter(|o| world.is_hostile(&o.faction, &c.faction)) {
+        let p = crate::combat::percent(crate::combat::chance(&[crate::combat::person(c, content, 0, "steady", ""), crate::combat::person(o, content, 1, "steady", "")]));
+        odds.entry(p.trim_start_matches("about ").to_string()).or_default().push(&o.id);
+    }
+    let foes: Vec<String> = odds.iter().map(|(p, ids)| format!("{p}: {}", ids.join(", "))).collect();
     if !foes.is_empty() {
         out.push(Choice {
-            label: format!("attack an enemy here; you alone would win against {} (blow by blow; anyone here may join either side; they may fight, run or yield)", foes.join(", ")),
+            label: format!("attack an enemy here; you alone would win against {} (blow by blow; anyone here may join either side; they may fight, run or yield)", foes.join("; ")),
             template: json!({"verb":"attack","target":"","stance":"steady","mercy":"rob"}),
             args: FOE_ARGS,
         });
@@ -6562,7 +6599,7 @@ mod tests {
     fn a_creed_keeps_brothers_from_robbing_each_other() {
         let (mut w, mut c) = world();
         let mut log = Log::default();
-        c.creeds.insert("ashford".into(), crate::content::CreedDef { text: "honour".into(), no_theft_within: true, kin_known: false, calling_card: false, shared_goods: false });
+        c.creeds.insert("ashford".into(), crate::content::CreedDef { text: "honour".into(), day: String::new(), no_theft_within: true, kin_known: false, calling_card: false, shared_goods: false });
         let place = w.characters["edda"].place.clone();
         w.characters.get_mut("brann").unwrap().place = place.clone();
         let steal = choices(&w, &c, "edda").into_iter().find(|ch| ch.template["verb"] == "steal");
@@ -6774,7 +6811,7 @@ mod tests {
         assert!(a.sneak >= 1 && a.sure && a.victim == mark);
         let fid = w.characters["edda"].faction.clone();
         w.characters.get_mut(&mark).unwrap().faction = fid.clone();
-        c.creeds.insert(fid, crate::content::CreedDef { text: "honour".into(), no_theft_within: true, kin_known: false, calling_card: false, shared_goods: false });
+        c.creeds.insert(fid, crate::content::CreedDef { text: "honour".into(), day: String::new(), no_theft_within: true, kin_known: false, calling_card: false, shared_goods: false });
         assert!(begin(&mut w, &c, "edda", Action::Backstab { target: mark, mercy: "rob".into() }, "", &mut log).is_err());
     }
 
