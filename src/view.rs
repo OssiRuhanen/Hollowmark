@@ -65,12 +65,12 @@ fn enemy_hold(world: &World, c: &Character, place: &str) -> String {
     if held.is_empty() { String::new() } else { format!("; held by {}", held.join(" and ")) }
 }
 
-/// Who could make a recipe one cannot yet: order it from them, or practise up to it.
 /// What all of `c`'s people not already at `home` add to a raid there, gathered as one heist.
 fn heist_help(world: &World, content: &Content, c: &Character, home: &str) -> i32 {
     crate::creatures::band_strength(world, content, &world.characters.values().filter(|m| m.alive && m.faction == c.faction && m.id != c.id && !(m.place == home && !actions::travelling(m))).map(|m| m.id.clone()).collect::<Vec<_>>())
 }
 
+/// Who could make a recipe one cannot yet: order it from them, or practise up to it.
 fn makers(world: &World, content: &Content, c: &Character, rid: &str) -> String {
     let r = &content.recipes[rid];
     let mut who: Vec<(u32, String)> = world.characters.values()
@@ -80,7 +80,18 @@ fn makers(world: &World, content: &Content, c: &Character, rid: &str) -> String 
     who.sort_by(|a, b| b.0.cmp(&a.0));
     // Only crafts one may do now: Mordekai, told to practise by call_wraith with no room for
     // another minion, tried it ten times (sessions 405-410).
-    let learn: Vec<&str> = content.recipes.iter().filter(|(k, x)| x.skill == r.skill && crate::actions::craft_blocker(world, content, c, k).is_none()).map(|(k, _)| k.as_str()).take(3).collect();
+    // Those one has the goods for come first, the rest say what they take: Corvin, told to
+    // practise glazing by melt_glass with no quicklime or stone, tried it hour after hour (session 473).
+    let have = crate::actions::usable_bag(world, c);
+    let mut learn: Vec<(bool, String)> = content.recipes.iter()
+        .filter(|(k, x)| x.skill == r.skill && crate::actions::craft_blocker(world, content, c, k).is_none())
+        .map(|(k, x)| match x.inputs.iter().all(|(i, n)| have.get(i).copied().unwrap_or(0) >= *n) {
+            true => (false, k.clone()),
+            false => (true, format!("{k} (takes {})", content.bag_text(&x.inputs))),
+        })
+        .collect();
+    learn.sort();
+    let learn: Vec<String> = learn.into_iter().take(3).map(|l| l.1).collect();
     let learn = if learn.is_empty() { String::new() } else { format!("; or practise {} by {}", r.skill, learn.join(", ")) };
     if who.is_empty() {
         format!("nobody in the valley can make it yet{learn}")

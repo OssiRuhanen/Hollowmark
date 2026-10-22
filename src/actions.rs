@@ -1129,7 +1129,14 @@ fn station_where(world: &World, content: &Content, c: &Character, st: &str) -> S
 /// Why a recipe cannot be made here by this character, if it cannot. The
 /// options and `begin` both ask this, so an offered craft does not fail.
 pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str) -> Option<String> {
-    let Some(r) = content.recipes.get(rid) else { return Some(format!("no recipe '{rid}'")) };
+    // Elspeth tried to craft "pick_lock" 11 times and Adanneon "cliff_hideout" twice (sessions 470-473).
+    let Some(r) = content.recipes.get(rid) else {
+        let building = content.buildings.iter().find(|(k, d)| *k == rid || d.name.replace(' ', "_") == rid);
+        return Some(match building {
+            Some((k, _)) => format!("{k} is a building, not a recipe: build it"),
+            None => format!("no recipe '{rid}'; craft makes goods by a recipe id from your options, and deeds such as picking a lock or breaking into a store are done by steal"),
+        });
+    };
     if let Some(st) = r.station.as_ref().filter(|st| world.station_for(c, st, content).is_none()) {
         // One stands here but its owner keeps it, or asks more than one has.
         let shut: Vec<String> = world.places[&c.place].buildings.iter().filter(|b| content.buildings.get(&b.kind).and_then(|d| d.station.as_deref()) == Some(st.as_str())).map(|b| keeper_terms(world, b)).collect();
@@ -3354,7 +3361,9 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
     // there already, pulled the 7 off Ashford Fields, and she swapped the two holds 9 times (session 435).
     let have = world.creatures.iter().filter(|m| commands(world, &c, m) && m.order == new && (kind.is_empty() || m.kind == kind)).count();
     if count > 0 && have >= count as usize {
-        return Err(format!("{have} of your minions already {}, as many as you asked; the rest keep their orders", order_text(world, content, &new)));
+        // Mordekai and Severine restated standing orders 30 times in sessions 470-473: say it holds, and how to add.
+        let more = if ids.is_empty() { String::new() } else { format!("; to add some, count is the total, e.g. count {} for one more (at most {})", have + 1, have + ids.len()) };
+        return Err(format!("{have} of your minions already {}, as many as you asked: that order stands until you change it, so do something else{more}", order_text(world, content, &new)));
     }
     // Severine sent "3 to hold Old Barrow" five times with her one skeleton already there, the
     // other 13 being Mordekai's; the bare "already has that order" never said whose they were (session 207).
