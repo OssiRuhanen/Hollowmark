@@ -222,7 +222,15 @@ impl Codex {
             let Ok(ev) = serde_json::from_str::<Value>(data) else { continue };
             match ev["type"].as_str().unwrap_or("") {
                 "response.output_text.delta" => out.push_str(ev["delta"].as_str().unwrap_or("")),
-                "response.failed" | "error" => return Err((true, format!("stream error: {}", ev.to_string().chars().take(300).collect::<String>()))),
+                "response.failed" | "error" => {
+                    let text: String = ev.to_string().chars().take(300).collect();
+                    // A prompt the usage filter flags fails the same way every
+                    // time: one character's turn lost, not the service down.
+                    if [&ev["error"]["code"], &ev["response"]["error"]["code"]].iter().any(|c| c.as_str() == Some("invalid_prompt")) {
+                        return Err((false, format!("refused: {text}")));
+                    }
+                    return Err((true, format!("stream error: {text}")));
+                }
                 "response.completed" => {
                     let u = &ev["response"]["usage"];
                     let n = |v: &Value| v.as_u64().unwrap_or(0);
@@ -266,6 +274,9 @@ impl crate::brain::Call for Codex {
             match self.post(&body) {
                 Ok(text) => return Ok(text),
                 Err((retry, e)) => {
+                    if e.starts_with("refused") {
+                        anyhow::bail!("codex {e}");
+                    }
                     last = e;
                     if !retry {
                         break;
