@@ -491,7 +491,11 @@ function lifeOf(c) {
 }
 
 function drawPeople() {
-  const list = Object.values(state.characters).sort((a, b) => a.faction.localeCompare(b.faction) || a.name.localeCompare(b.name));
+  // Players' peoples (mostly player-made) first, then the valley's own; in each, players' characters first.
+  const all = Object.values(state.characters), lean = {};
+  for (const c of all) lean[c.faction] = (lean[c.faction] || 0) + (c.player ? 1 : -1);
+  const list = all.sort((a, b) => (lean[b.faction] > 0) - (lean[a.faction] > 0) || a.faction.localeCompare(b.faction)
+    || b.player - a.player || a.name.localeCompare(b.name));
   const card = (c) => {
     const last = c.thoughts[c.thoughts.length - 1];
     return `<div class="card" data-person="${c.id}" style="border-top-color:${factionColor[c.faction]}">
