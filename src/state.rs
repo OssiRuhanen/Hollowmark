@@ -1054,9 +1054,20 @@ impl World {
         self.spirit_cost.get(&d.species).cloned().unwrap_or_default()
     }
 
-    /// A spirit asked back by its player waits at the altar; an undead one at home.
+    /// Whether the fallen can be raised at an altar in this world.
+    pub fn has_altar(&self) -> bool {
+        self.altar_price() > 0 && self.places.contains_key(&self.altar)
+    }
+
+    /// A slain one's spirit waits at the altar; an undead one at home.
     pub fn at_altar(&self, d: &Character) -> bool {
         d.spirit && self.recall_cost(d).is_empty()
+    }
+
+    /// The last hour a spirit waits at the altar before it passes on and an heir may come;
+    /// a player's waits as long as it takes.
+    pub fn altar_until(&self, d: &Character) -> Option<u64> {
+        (self.at_altar(d) && !d.player).then_some(d.died + 3 * 24)
     }
 
     /// The coins the gods want at the altar to raise one asked back.

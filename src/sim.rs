@@ -326,6 +326,14 @@ impl<'a> Sim<'a> {
 
     fn daily(&mut self) {
         crate::creatures::daily(&mut self.world, self.content, &mut self.log);
+        let tick = self.world.tick;
+        let passed: Vec<String> = self.world.characters.values().filter(|d| self.world.altar_until(d).is_some_and(|t| tick > t)).map(|d| d.id.clone()).collect();
+        for id in passed {
+            let d = self.world.characters.get_mut(&id).unwrap();
+            (d.spirit, d.offered) = (false, 0);
+            let text = format!("Nobody raised {} at the altar: their spirit passes on.", d.name);
+            self.log.push(tick, "spirit", Some(&self.world.altar), &[&id], text);
+        }
         // A week after a death the dead leave everyone's list of relations (memories keep them):
         // in w1 80 of 498 relations were to the dead, listed as if they lived (session 152).
         let gone: Vec<String> = self.world.characters.values().filter(|c| !c.alive && !c.spirit && self.world.tick >= c.died + 7 * 24).map(|c| c.id.clone()).collect();

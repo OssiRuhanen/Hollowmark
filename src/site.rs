@@ -231,7 +231,7 @@ impl Site {
 /// enough coins are laid there, by anyone. Not once the player has made them anew.
 pub fn resurrect(world: &mut World, cid: &str, log: &mut Log) -> anyhow::Result<()> {
     let Some(c) = world.characters.get(cid).filter(|c| c.player && !c.alive && !c.spirit) else { anyhow::bail!("not a fallen player's character") };
-    if world.altar_price() == 0 || !world.places.contains_key(&world.altar) {
+    if !world.has_altar() {
         anyhow::bail!("this world has no resurrection");
     }
     if world.characters.values().any(|o| o.alive && o.name.eq_ignore_ascii_case(&c.name)) {
