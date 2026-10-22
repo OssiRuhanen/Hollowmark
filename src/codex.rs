@@ -231,6 +231,8 @@ impl Codex {
                     }
                     return Err((true, format!("stream error: {text}")));
                 }
+                // Cut off (a token limit): a partial reply went on as whole and ran with empty args.
+                "response.incomplete" => return Err((false, format!("incomplete: {}", ev["response"]["incomplete_details"]))),
                 "response.completed" => {
                     let u = &ev["response"]["usage"];
                     let n = |v: &Value| v.as_u64().unwrap_or(0);
@@ -239,12 +241,12 @@ impl Codex {
                     for (t, v) in t.iter_mut().zip([&u["input_tokens"], &u["input_tokens_details"]["cached_tokens"], &u["output_tokens"], &u["output_tokens_details"]["reasoning_tokens"]]) {
                         *t += n(v);
                     }
-                    break;
+                    return Ok(out);
                 }
                 _ => {}
             }
         }
-        Ok(out)
+        Err((true, "stream ended before the reply was complete".into()))
     }
 }
 
@@ -277,7 +279,8 @@ impl crate::brain::Call for Codex {
             match self.post(&body) {
                 Ok(text) => return Ok(text),
                 Err((retry, e)) => {
-                    if e.starts_with("refused") {
+                    // One character's turn lost, not the service down.
+                    if e.starts_with("refused") || e.starts_with("incomplete") {
                         anyhow::bail!("codex {e}");
                     }
                     last = e;

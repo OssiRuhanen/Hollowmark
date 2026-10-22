@@ -159,6 +159,7 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
 #join-result, #check-result { margin-top: 8px; }
 
 .more { display: block; margin: 8px auto; background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+.more[hidden] { display: none; }
 .ev .x { overflow-wrap: anywhere; }
 
 .portrait { float: left; width: 44px; height: 44px; border-radius: 50%; object-fit: cover; margin: 0 10px 4px 0; border: 1px solid var(--line); }

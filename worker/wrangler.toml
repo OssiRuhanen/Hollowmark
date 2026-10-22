@@ -17,3 +17,9 @@ remote = true
 # Images shrinks a painting to a portrait's size.
 [images]
 binding = "IMAGES"
+
+# Calls that take an invite code, per address: 30 a minute.
+[[ratelimits]]
+name = "CODES"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }

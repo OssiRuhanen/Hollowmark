@@ -345,6 +345,11 @@ async function admin(env, req, path, ctx) {
     await putPortrait(env, `art:${kind}`, await paintBuilding(env, String(b.name || kind).slice(0, 60), String(b.note || "").slice(0, 300))).run();
     return json({ ok: true, updated: now() });
   }
+  // The chronicler's chapters, a book of sessions at a time (all of them outgrew the reports blob).
+  if (m === "PUT" && /^\/admin\/stories\/\d+$/.test(path)) {
+    await putBlob(env, `stories:${path.split("/").pop()}`, await req.text());
+    return json({ ok: true });
+  }
   if (m === "PUT" && path === "/admin/reports") {
     await putBlob(env, "reports", await req.text());
     return json({ ok: true });
@@ -450,10 +455,19 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
     try {
       if (path.startsWith("/admin/")) return await admin(env, req, path, ctx);
+      // Whatever takes an invite code is rate limited by address: the codes (once one word and four
+      // digits) could otherwise be swept in an hour.
+      const coded = req.method === "POST" || path.startsWith("/api/groups/") || path.startsWith("/api/messages/");
+      if (coded && !(await env.CODES.limit({ key: req.headers.get("CF-Connecting-IP") || "" })).success) return json({ error: "too many tries; wait a minute" }, 429);
       if (req.method === "GET" && path === "/api/state") return await world(env, req, "state");
       // The state without what only a person's page reads, for the map's every poll.
       if (req.method === "GET" && path === "/api/lean") return await world(env, req, "lean");
       if (req.method === "GET" && path === "/api/reports") return raw((await blob(env, "reports")) ?? "[]", 60);
+      if (req.method === "GET" && path === "/api/books") {
+        const { results } = await env.DB.prepare("SELECT key FROM blobs WHERE key LIKE 'stories:%'").all();
+        return json(results.map((r) => +r.key.slice("stories:".length)).sort((a, b) => a - b));
+      }
+      if (req.method === "GET" && /^\/api\/stories\/\d+$/.test(path)) return raw((await blob(env, `stories:${path.split("/").pop()}`)) ?? "[]", 60);
       if (req.method === "GET" && path === "/api/lives") return raw((await blob(env, "lives")) ?? "null", 60);
       // /api/log: content blockers drop paths like /api/events as analytics.
       if (req.method === "GET" && (path === "/api/log" || path === "/api/events")) {
