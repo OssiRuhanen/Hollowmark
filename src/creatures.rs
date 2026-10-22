@@ -336,7 +336,7 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
             String::new()
         };
         bag_add(&mut world.creatures.iter_mut().find(|c| c.id == x.id).unwrap().carrying, &k, n);
-        battered += &format!("The {} swoops over the walls and carries off {}{from}. ", content.wild[&x.kind].name, actions::bag_text_coins(content, &[(k, n)].into()));
+        battered += &format!("The {} gets over the walls and carries off {}{from}. ", content.wild[&x.kind].name, actions::bag_text_coins(content, &[(k, n)].into()));
     }
     let defenders = band(world, fid, place);
     let def = actions::settlement_defense(world, content, fid, place) + rng.gen_range(1..=20);

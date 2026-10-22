@@ -34,5 +34,7 @@
   "howe_thane": { "name": "Howe-Thane", "species": "undead", "strength": 44, "aggressive": true, "seeks": "thane_torc", "rests": "howe", "haunts": [], "loot": { "coins": 60, "grave_gold": 10, "bones": 8 } },
   "sexton": { "name": "Hooded Sexton", "strength": 38, "aggressive": true, "seeks": "aud_bell", "rests": "abbey", "haunts": [], "loot": { "coins": 50, "candle": 12, "linen": 4 } },
   "conger_queen": { "name": "Conger Queen", "strength": 40, "beast": true, "aggressive": true, "seeks": "drowned_keys", "rests": "pearlshoals", "haunts": [], "loot": { "coins": 40, "pearl": 4, "fish": 10, "hide": 4 } },
-  "gilt_wyrm": { "name": "Gilt Wyrm", "strength": 34, "beast": true, "aggressive": true, "roams": true, "hoards": true, "haunts": [], "loot": { "coins": 90, "wyrm_scale": 10, "grave_gold": 3, "bones": 8 } }
+  "gilt_wyrm": { "name": "Gilt Wyrm", "strength": 34, "beast": true, "aggressive": true, "roams": true, "hoards": true, "haunts": [], "loot": { "coins": 90, "wyrm_scale": 10, "grave_gold": 3, "bones": 8 } },
+  "free_captain": { "name": "Free Company captain", "strength": 28, "aggressive": true, "roams": true, "plunders": true, "hoards": true, "haunts": [], "loot": { "coins": 120, "fine_mail": 1, "sword": 2 } },
+  "free_lance": { "name": "Free Company lance", "strength": 22, "aggressive": true, "roams": true, "plunders": true, "haunts": [], "loot": { "coins": 12, "sword": 1, "leather_armor": 1 } }
 }
