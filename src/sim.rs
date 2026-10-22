@@ -336,9 +336,12 @@ impl<'a> Sim<'a> {
         }
         // A week after a death the dead leave everyone's list of relations (memories keep them):
         // in w1 80 of 498 relations were to the dead, listed as if they lived (session 152).
+        // A player's character comes back in time and stays known: the Brotherhood, with nobody
+        // left who knew Alban Morina, gave 433 of the altar's 2500 in a hundred days (session 469).
         let gone: Vec<String> = self.world.characters.values().filter(|c| !c.alive && !c.spirit && self.world.tick >= c.died + 7 * 24).map(|c| c.id.clone()).collect();
+        let forgot: Vec<&String> = gone.iter().filter(|id| !self.world.characters[*id].player).collect();
         for c in self.world.characters.values_mut() {
-            c.mind.relations.retain(|who, _| !gone.contains(who));
+            c.mind.relations.retain(|who, _| !forgot.contains(&who));
         }
         // A week with no kin come after them, and what they owned is their people's in common.
         for id in &gone {
@@ -1341,6 +1344,28 @@ mod tests {
         assert_eq!(World::load(&dir).unwrap().tick, 9);
         assert!(sim.world.characters.values().any(|c| c.activity.as_ref().is_some_and(|a| a.label == "hesitating")));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // Bug: nobody left knew Alban Morina, and the Brotherhood let his spirit wait unraised (session 469).
+    // The dead leave others' relations after a week, a player's character never.
+    #[test]
+    fn a_dead_players_character_stays_in_relations() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        let rel = crate::state::Relation { trust: 3, feeling: "fond".into(), note: String::new() };
+        world.tick = 30 * 24;
+        for (id, player) in [("aldric", false), ("brann", true)] {
+            let d = world.characters.get_mut(id).unwrap();
+            (d.alive, d.player, d.died) = (false, player, 0);
+            world.characters.get_mut("edda").unwrap().mind.relations.insert(id.into(), rel.clone());
+        }
+        let dir = std::env::temp_dir();
+        let mut sim = Sim::new(world, &content, &dir, &crate::brain::Scripted, 1);
+        sim.daily();
+        let rels = &sim.world.characters["edda"].mind.relations;
+        assert!(!rels.contains_key("aldric") && rels.contains_key("brann"));
     }
 
     // Bug: failed night reflections and day decisions advanced and saved the world
