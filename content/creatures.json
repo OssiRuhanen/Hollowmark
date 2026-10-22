@@ -12,6 +12,7 @@
   "goblin": { "name": "goblin",        "strength": 5,  "aggressive": true, "roams": true, "haunts": ["wilds", "quarry"], "loot": { "coins": 2, "hide": 1 } },
   "restless_dead": { "name": "restless dead", "species": "undead", "strength": 4, "aggressive": true, "roams": true, "haunts": ["barrow"], "loot": { "bones": 3 } },
   "troll":  { "name": "cave troll",    "strength": 18, "aggressive": true, "haunts": ["mine"], "loot": { "coins": 12, "iron_ore": 4, "hide": 3 } },
+  "weir_troll": { "name": "weir troll", "strength": 21, "aggressive": true, "haunts": ["weir"], "loot": { "coins": 15, "hoops": 6, "hide": 4, "bones": 6 } },
   "risen":  { "name": "barrow-risen", "species": "undead",  "strength": 15, "aggressive": true, "roams": true, "plunders": true, "haunts": ["barrow"], "loot": { "bones": 4, "coins": 8, "iron_ingot": 1 } },
   "wight": { "name": "barrow wight", "species": "undead",  "strength": 15, "aggressive": true, "haunts": ["barrow"], "loot": { "bones": 4, "coins": 8 } },
   "ghoul":  { "name": "abbey ghoul", "species": "undead",   "strength": 14, "aggressive": true, "haunts": ["abbey"], "loot": { "bones": 3, "coins": 6 } },

@@ -189,7 +189,12 @@
                    "description": "A drowned reef off the cliffs between Saltmere and the Stair, bared at low water, where a storm tore open oyster beds no diver had reached; great congers lair in the wreck-timbers among them. A pearl a day grows back: whoever dives here is rich by the week, and whoever holds the reef holds the coast.",
                    "resources": [ { "item": "pearl", "stock": 15, "max": 15, "regen_per_day": 1, "hours_per_unit": 3, "skill": "fishing", "source": "oyster beds torn open by the storm" },
                                   { "item": "fish", "stock": 25, "max": 25, "regen_per_day": 8, "hours_per_unit": 0.5, "skill": "fishing", "source": "rock pools on the reef" },
-                                  { "item": "water", "stock": 8, "max": 8, "regen_per_day": 4, "hours_per_unit": 0.25, "skill": "foraging", "source": "rain caught in the wreck's hold" } ] }
+                                  { "item": "water", "stock": 8, "max": 8, "regen_per_day": 4, "hours_per_unit": 0.25, "skill": "foraging", "source": "rain caught in the wreck's hold" } ] },
+    "raftjam": { "name": "The Raft-Jam", "x": 3.4, "y": 2.4, "kind": "weir", "plots": 1,
+                 "description": "The old mill-weir below Mirelake, where a sawmill's whole season of rafted planks and a cooper's barge of hooped casks broke loose upriver and jammed against the sluice; a weir troll has made the timber pile its bridge and takes a toll in bone. It will not come again once picked clean: what is carried off here builds the valley's next houses, stills and hideouts.",
+                 "resources": [ { "item": "plank", "stock": 160, "max": 160, "regen_per_day": 0, "hours_per_unit": 0.25, "skill": "woodcutting", "source": "sawn planks jammed against the sluice (never refill)" },
+                                { "item": "hoops", "stock": 48, "max": 48, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "digging", "source": "iron hoops off the burst casks in the mud (never refill)" },
+                                { "item": "oak_bole", "stock": 6, "max": 6, "regen_per_day": 0, "hours_per_unit": 3, "skill": "woodcutting", "source": "seasoned oak boles wedged under the pile (never refill)" } ] }
   },
   "routes": [
     ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
@@ -215,7 +220,8 @@
     ["crossroads", "reevegranary"], ["necropolis", "reevegranary"],
     ["ashford", "swarmelm"], ["crossroads", "swarmelm"],
     ["crossroads", "burntmint"], ["quarry", "burntmint"], ["crowfield", "burntmint"],
-    ["saltmere", "pearlshoals"], ["gullcliff", "pearlshoals"], ["smugglers", "pearlshoals"]
+    ["saltmere", "pearlshoals"], ["gullcliff", "pearlshoals"], ["smugglers", "pearlshoals"],
+    ["crossroads", "raftjam"], ["mirelake", "raftjam"], ["ashford", "raftjam"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",
