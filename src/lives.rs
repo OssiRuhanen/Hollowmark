@@ -169,7 +169,11 @@ pub fn write(dir: &Path, content: &Content) -> anyhow::Result<()> {
             }
             // A hireling who walks off unpaid is not a life's turn.
             ("leave", _) if e.text.contains(" goes unpaid") => {}
-            ("death" | "arrival" | "leave" | "defect", Some(a)) => big(&mut out, a, String::new(), true, true, true),
+            ("death", Some(a)) => {
+                add(&mut out, a, "deaths", 1);
+                big(&mut out, a, String::new(), true, true, true);
+            }
+            ("arrival" | "leave" | "defect", Some(a)) => big(&mut out, a, String::new(), true, true, true),
             // Those who left the valley for good are no longer in the state, but the valley remembers them.
             ("death" | "arrival" | "leave" | "defect", None) => out.valley.push(mark()),
             ("feast", Some(a)) => {

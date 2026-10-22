@@ -470,6 +470,7 @@ const DEED_NAMES = [
   ["fights", "🗡️", "fights"], ["slain", "🐺", "foes slain"], ["beaten", "🩸", "people struck down"], ["raids", "⚔️", "raids"], ["razed", "🔥", "buildings burned"],
   ["stole", "🫳", "thefts unseen"], ["caught", "🚨", "times caught stealing"], ["poisoned", "🧪", "poisonings"], ["solved", "🔎", "thefts solved"],
   ["raised", "🦴", "minions raised or hired"], ["rites", "🕯️", "rites"], ["found", "🗺️", "ways found"], ["debts_broken", "💔", "debts broken"],
+  ["deaths", "☠️", "deaths"],
 ];
 const num = (x) => x.toLocaleString("en");
 const marksList = (marks) => [...marks].reverse().map((m) => {
