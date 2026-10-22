@@ -380,14 +380,16 @@ function sceneTargets(L, now) {
     const home = L.lots["home:" + c.id];
     if (home && c.asleep) { out[c.id] = { x: home.x, y: home.y, c, inside: true }; continue; }
     let lot = null;
-    if (verb === "craft") lot = lotOf(wiki?.recipes?.[act.recipe]?.station);
+    // A craft wanting no workshop is done at home, when home is here.
+    if (verb === "craft") { const st = wiki?.recipes?.[act.recipe]?.station; lot = st ? lotOf(st) : home; }
     else if (["work", "supply"].includes(verb)) lot = lotOf(byId(act.site)?.kind);
     else if (verb === "build") lot = lotOf(act.building);
     else if (["upgrade", "repair", "demolish", "manage", "acquire"].includes(verb)) lot = lotOf(byId(act.building)?.kind);
     else if (["deposit", "withdraw"].includes(verb)) lot = lotOf("storehouse");
     else if (home && (verb === "rest" || verb === "stash")) lot = home;
     else if (c.asleep || verb === "rest" || verb === "stash") lot = lotOf("house") || lotOf("inn") || lotOf("hearth");
-    if (lot) { put("lot" + lot.kind, lot.x, lot.y + 40, c); continue; }
+    // Who works a building stands at its side, at work; who only waits by it stands before it.
+    if (lot) { if (WORKING.has(verb)) put("at" + lot.kind, lot.x + 52, lot.y + 4, c); else put("lot" + lot.kind, lot.x, lot.y + 40, c); continue; }
     if (verb === "gather") {
       const g = hashOf(act.item) * 2 * Math.PI;
       put("g" + act.item, SQUARE.x + Math.cos(g) * 350, SQUARE.y + Math.sin(g) * 215, c);
@@ -405,11 +407,14 @@ function sceneTargets(L, now) {
   stage.atLot = {};
   for (const [key, gr] of Object.entries(groups)) {
     const n = gr.list.length;
-    if (key.startsWith("lot")) stage.atLot[key.slice(3)] = gr.list;
+    if (key.startsWith("lot") || key.startsWith("at")) (stage.atLot[key.replace(/^(lot|at)/, "")] ||= []).push(...gr.list);
     gr.list.sort((a, b) => (a.id < b.id ? -1 : 1)).forEach((c, i) => {
       if (key === "square" && n > 3) {
         const ang = (2 * Math.PI * i) / n - Math.PI / 2;
         out[c.id] = { x: gr.x + Math.cos(ang) * (60 + n * 4), y: gr.y + Math.sin(ang) * (38 + n * 2.5), c };
+      } else if (key.startsWith("at")) {
+        // Workers line up along the building's side, a step apart.
+        out[c.id] = { x: gr.x + (i % 3) * 22, y: gr.y + Math.floor(i / 3) * 30 + (i % 3) * 5, c };
       } else {
         const row = Math.floor(i / 4), m = Math.min(4, n - row * 4);
         out[c.id] = { x: gr.x + (i % 4 - (m - 1) / 2) * 40, y: gr.y + row * 44, c };
