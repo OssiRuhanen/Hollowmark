@@ -22,14 +22,14 @@ fn help_near(world: &World, content: &Content, c: &Character, want: impl Fn(&cra
             out.push(format!("your people's store {at} holds {} (withdraw)", held.join(", ")));
         }
     }
-    for (o, st) in world.stalls.iter().filter(|(o, st)| st.place == c.place && **o != c.id) {
+    for (o, st, pack) in actions::stalls_here(world, c) {
         for (k, _) in st.goods.iter().filter(|(k, n)| **n > 0 && ok(k)).take(2) {
-            out.push(format!("{} {}c at {}'s stall (buy)", content.item_name(k), st.prices.get(k).copied().unwrap_or(0), world.char_name(o)));
+            out.push(format!("{} {}c from {}'s {} (buy)", content.item_name(k), st.prices.get(k).copied().unwrap_or(0), world.char_name(&o), if pack { "pack" } else { "stall" }));
         }
     }
-    let carry: Vec<&str> = world.characters.values().filter(|o| o.alive && o.place == c.place && o.id != c.id && o.inventory.iter().any(|(k, n)| *n > 0 && ok(k))).map(|o| o.name.as_str()).collect();
+    let carry: Vec<&str> = world.characters.values().filter(|o| o.alive && o.place == c.place && o.id != c.id && o.inventory.iter().any(|(k, n)| *n > 0 && ok(k) && !o.wares.contains_key(k))).map(|o| o.name.as_str()).collect();
     if !carry.is_empty() {
-        out.push(format!("{} {} some (offer a trade, or ask)", carry.join(", "), if carry.len() == 1 { "carries" } else { "carry" }));
+        out.push(format!("{} {} some (ask in talk that they cry it for sale, or for it on credit)", carry.join(", "), if carry.len() == 1 { "carries" } else { "carry" }));
     }
     if let Some(p) = world.places.get(&c.place) {
         for r in p.resources.iter().filter(|r| r.def.stock >= 1.0 && ok(&r.def.item)) {
@@ -731,8 +731,8 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     }
     // With no coin there is no buying, but one still knows what is sold here.
     if c.coins == 0 {
-        let sold: Vec<String> = world.stalls.iter().filter(|(o, st)| **o != c.id && st.place == c.place && !st.goods.is_empty())
-            .map(|(o, st)| format!("{} ({})", world.char_name(o), st.goods.keys().take(4).map(|k| format!("{} {}c", content.item_name(k), st.prices.get(k).copied().unwrap_or(0))).collect::<Vec<_>>().join(", ")))
+        let sold: Vec<String> = actions::stalls_here(world, c).iter()
+            .map(|(o, st, _)| format!("{} ({})", world.char_name(o), st.goods.keys().take(4).map(|k| format!("{} {}c", content.item_name(k), st.prices.get(k).copied().unwrap_or(0))).collect::<Vec<_>>().join(", ")))
             .collect();
         if !sold.is_empty() {
             let _ = writeln!(s, "Stalls here sell (you have no coins to buy; earn or trade first): {}.", sold.join("; "));
@@ -1265,7 +1265,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let _ = writeln!(s, "A pack carries weight {} (stone, ore, iron, mail, casks and the like weigh 2, most goods 1, coins nothing; the best one carried of: {}). With a full pack you cannot gather, buy, withdraw or pick up more: store goods in a stockpile, sell, give or use them, and bring building materials to a construction a load at a time.", crate::content::PACK, haul.join(", "));
     // What may be done at all: a deed the night never named was seldom planned, and the day
     // then passed it by (rumours, seals and masks, unused until the night told of them).
-    let _ = writeln!(s, "Deeds (the day offers each where it can be done): trade with anyone here (answered at once; pay later makes a debt), give, order goods from a maker or on a board, keep a stall that sells while you are away, keep goods in a home only you open; talk, teach a skill you lead in, perform or throw dice for tips; post a notice, send a bird's message; steal from a pack, home or store (locks, bells, traps and watchers guard them), drug or poison food, backstab from hiding with a small blade, fetter the senseless, raid an enemy store (best together, as a heist), rob the caravan, burn an enemy building, investigate a theft; fight enemies, beasts and holds; command your minions; tame a beast with bait; explore beyond the known roads; propose motions at your council and make your people's own laws for their land, its crimes and their punishments (a lone ruler decrees them; the laws bind by what people do about them); tend the sick and hurt; change sides at another people's home; try to invent what the world lacks.");
+    let _ = writeln!(s, "Deeds (the day offers each where it can be done): cry prices on goods you carry so anyone you meet buys them at once, buy from others' packs and stalls, ask goods on credit (a debt), give, order goods from a maker or on a board, keep a stall that sells while you are away, keep goods in a home only you open; talk, teach a skill you lead in, perform or throw dice for tips; post a notice, send a bird's message; steal from a pack, home or store (locks, bells, traps and watchers guard them), drug or poison food, backstab from hiding with a small blade, fetter the senseless, raid an enemy store (best together, as a heist), rob the caravan, burn an enemy building, investigate a theft; fight enemies, beasts and holds; command your minions; tame a beast with bait; explore beyond the known roads; propose motions at your council and make your people's own laws for their land, its crimes and their punishments (a lone ruler decrees them; the laws bind by what people do about them); tend the sick and hurt; change sides at another people's home; try to invent what the world lacks.");
     // Rumours, seals and masks went unused for a lab session while only the day offered them.
     let _ = writeln!(s, "Deceit: at an inn or a crossroads you may spread a rumour, true or false, about anyone, heard there for two days without its teller. A counterfeit seal (cut_false_seal, forgery 0) puts one notice or bird's message under another living person's name. A mummer's mask or masquer's visor lets you go 8h under any name and people, your deeds told under it; caught stealing or poisoning, it is torn off. A sharp eye (investigation) sees through each. Others may do the same to you: weigh what you hear.");
     s

@@ -460,6 +460,9 @@ pub struct Character {
     #[serde(default)]
     pub skill_used: BTreeMap<String, u64>,
     pub inventory: Bag,
+    /// Prices cried on goods in one's pack: anyone where one stands buys them at once (`hawk`).
+    #[serde(default, skip_serializing_if = "Bag::is_empty")]
+    pub wares: Bag,
     pub coins: u32,
     pub hunger: f32,
     pub thirst: f32,
@@ -586,6 +589,7 @@ impl Character {
             skills: BTreeMap::new(),
             skill_used: BTreeMap::new(),
             inventory: Bag::new(),
+            wares: Bag::new(),
             coins: 0,
             hunger: 20.0,
             thirst: 20.0,
@@ -896,6 +900,7 @@ impl World {
                         // Starting skill level L means L*L practice hours.
                         skills: c.skills.iter().map(|(k, v)| (k.clone(), (*v * *v) as f32)).collect(),
                         inventory: c.inventory.clone(),
+                        wares: Bag::new(),
                         coins: c.coins,
                         ..Character::new(cid, &c.name, &c.faction, &c.species, &c.place, &c.persona, &c.seed_goal)
                     },
@@ -1577,6 +1582,7 @@ impl World {
                     player: g.player,
                     leader: i == 0 && g.governance == "despot" && !led,
                     inventory: self.provisions.clone(),
+                    wares: Bag::new(),
                     coins: 5,
                     secret: text(&nc.secret, 300),
                     ..Character::new(&id, &text(&nc.name, 60), &fid, species, &g.home, &text(&nc.persona, 500), &text(&nc.seed_goal, 300))

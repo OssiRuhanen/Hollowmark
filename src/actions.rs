@@ -45,6 +45,8 @@ pub enum Action {
     Sell { items: Bag },
     /// From the caravan, or from someone's stall here.
     Buy { items: Bag, #[serde(default)] from: String },
+    /// Cry prices on goods one carries: anyone where one stands may buy them at once (0 takes a price off).
+    Hawk { prices: Bag },
     /// Set goods out on one's own stall here, price them, or take them back.
     Stall { #[serde(default)] put: Bag, #[serde(default)] prices: Bag, #[serde(default)] take: Bag, #[serde(default)] name: String },
     /// Win a wild beast here over with bait: a creature target ("creature:<id>").
@@ -410,6 +412,19 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
         }
         log.push_data(tick, "council", Some(&home), &[&p.by], done, json!({"news_for": fid}));
     }
+}
+
+/// Goods priced in a pack, sold as from a stall to anyone where its owner stands awake.
+pub fn tray(o: &Character) -> Stall {
+    let goods: Bag = o.wares.keys().filter_map(|k| o.inventory.get(k).filter(|n| **n > 0).map(|n| (k.clone(), *n))).collect();
+    Stall { place: o.place.clone(), name: format!("{}'s pack", o.name), goods, prices: o.wares.clone(), till: 0 }
+}
+
+/// What `c` may buy here: the stalls, then the packs of those here who cry their wares (true), by owner.
+pub fn stalls_here(world: &World, c: &Character) -> Vec<(String, Stall, bool)> {
+    let stalls = world.stalls.iter().filter(|(o, st)| **o != c.id && st.place == c.place).map(|(o, st)| (o.clone(), st.clone(), false));
+    let packs = present(world, &c.id).into_iter().filter(|o| !o.asleep && !o.wares.is_empty()).map(|o| (o.id.clone(), tray(o), true));
+    stalls.chain(packs).filter(|(_, st, _)| !st.goods.is_empty()).collect()
 }
 
 pub fn present<'a>(world: &'a World, cid: &str) -> Vec<&'a Character> {
@@ -1909,6 +1924,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Withdraw { items } => Action::Withdraw { items: norm_bag(content, &items) },
         Action::Sell { items } => Action::Sell { items: norm_bag(content, &items) },
         Action::Buy { items, from } => Action::Buy { items: norm_bag(content, &items), from: if from.is_empty() || norm(&from) == "caravan" { String::new() } else { find_char(world, &from) } },
+        Action::Hawk { prices } => Action::Hawk { prices: norm_bag(content, &prices) },
         Action::Stall { put, prices, take, name } => Action::Stall { put: norm_bag(content, &put), prices: norm_bag(content, &prices), take: norm_bag(content, &take), name },
         Action::Stash { put, take } => Action::Stash { put: norm_bag(content, &put), take: norm_bag(content, &take) },
         Action::Tame { target } => Action::Tame { target: find_char(world, &target) },
@@ -2265,6 +2281,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if give.is_empty() && !want.contains_key(COINS) && bag_parse_check(content, &want).is_ok() && (1..=c.coins).contains(&worth) {
                 give.insert(COINS.into(), worth);
             }
+            if pay_later_hours == 0 {
+                return Err("to pay now, buy from a pack or stall here at its prices, or ask in talk that its owner cry them; an offer asks goods on credit, paid within pay_later_hours".into());
+            }
             if give.is_empty() {
                 return Err(format!("a bare plea is almost always turned down (6 of 448 were taken); offer coins (you have {}) or goods for it, buy it at a stall, order it, or ask in talk, where a gift can change hands; to hand over what you carry, give it", c.coins));
             }
@@ -2276,29 +2295,6 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             bag_parse_check(content, &want)?;
             if !is_present(world, cid, &to) {
                 return Err(not_here(world, &to));
-            }
-            // Session 369: Nella offered an iron-shod wheel 4 times while hers lay in the Wardens' store
-            // beside her, and Hester 27 and 31 plank while 35 sat on her own stall: say where they are.
-            if pay_later_hours == 0 && !char_has(&c, &give) {
-                let held = |k: &String| if k == COINS { c.coins } else { c.inventory.get(k).copied().unwrap_or(0) };
-                let short: Vec<&String> = give.iter().filter(|(k, n)| held(k) < **n).map(|(k, _)| k).collect();
-                let have: Bag = short.iter().map(|k| ((*k).clone(), held(k))).collect();
-                let mut e = format!("you carry only {}", bag_text_coins(content, &have));
-                for k in short {
-                    let name = content.item_name(k);
-                    if let Some(n) = world.stalls.get(cid).and_then(|st| st.goods.get(k).filter(|n| **n > 0).map(|n| (*n, st.place.clone()))) {
-                        e += &format!("; your stall at {} holds {} {name}: take it off", world.place_name(&n.1), n.0);
-                    }
-                    if let Some(h) = home_holds(world, content, &c, k) {
-                        e += &format!("; {h}");
-                    }
-                    if world.factions.get(&c.faction).is_some_and(|f| f.home == here) && k != COINS {
-                        if let Some(n) = world.factions[&c.faction].stockpile.get(k).filter(|n| **n > 0) {
-                            e += &format!("; your people's stockpile here holds {n} {name}: withdraw it");
-                        }
-                    }
-                }
-                return Err(e);
             }
             if world.characters[&to].asleep {
                 return Err(format!("{} is asleep", world.char_name(&to)));
@@ -2334,9 +2330,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
                 return Err(e);
             }
-            let pay_later_hours = pay_later_hours.min(96);
-            let later = if pay_later_hours > 0 { format!(" (paid within {pay_later_hours}h)") } else { String::new() };
-            log.push(tick, "offer", Some(&here), &[cid, &to], format!("{me} offers {} {} for {}{later}.", world.char_name(&to), bag_text_coins(content, &give), bag_text_coins(content, &want)));
+            // Hester owed Petra 90 coins "within 1h", one hour of work (lab): a debt runs a day to a week.
+            let pay_later_hours = pay_later_hours.clamp(24, 168);
+            log.push(tick, "offer", Some(&here), &[cid, &to], format!("{me} offers {} {} for {} (paid within {pay_later_hours}h).", world.char_name(&to), bag_text_coins(content, &give), bag_text_coins(content, &want)));
             world.offers.push(Offer { from: cid.into(), to, give, want, pay_later_hours });
             start(world, cid, action, "making an offer".into(), 1, why, Bag::new());
         }
@@ -2417,7 +2413,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         // "buy" with no seller named and no caravan here: the stall here that has it.
         Action::Buy { items, from } if from.is_empty() && !caravan_here(world, content, &here) => {
-            let Some(from) = world.stalls.iter().find(|(o, st)| st.place == here && *o != cid && items.keys().all(|k| st.goods.contains_key(k))).map(|(o, _)| o.clone()) else {
+            let Some(from) = stalls_here(world, &c).into_iter().find(|(_, st, _)| items.keys().all(|k| st.goods.contains_key(k))).map(|(o, _, _)| o) else {
                 return caravan_open(world, content, &here);
             };
             return begin(world, content, cid, Action::Buy { items, from }, why, log);
@@ -2425,10 +2421,15 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Buy { items, from } if !from.is_empty() => {
             bag_parse_check(content, &items)?;
             // A stall by a word of its name: 18 buys from Petra's "Lucky the" as "lucky" failed (session 260).
-            let from = if world.stalls.contains_key(&from) { from } else {
-                world.stalls.iter().find(|(_, st)| st.place == here && st.name.split_whitespace().any(|w| norm(w) == from)).map_or(from, |(o, _)| o.clone())
+            let here_now = stalls_here(world, &c);
+            let from = if here_now.iter().any(|(o, _, _)| *o == from) { from } else {
+                here_now.iter().find(|(_, st, _)| st.name.split_whitespace().any(|w| norm(w) == from)).map_or(from, |(o, _, _)| o.clone())
             };
-            let st = world.stalls.get(&from).filter(|st| st.place == here && from != cid).ok_or(format!("{} keeps no stall here", world.char_name(&from)))?;
+            // One may keep a stall here and cry wares from the pack too: the one that has it all.
+            let mine: Vec<&(String, Stall, bool)> = here_now.iter().filter(|(o, _, _)| *o == from).collect();
+            let (_, st, pack) = mine.iter().find(|(_, st, _)| items.keys().all(|k| st.goods.contains_key(k))).or(mine.first()).copied()
+                .ok_or(format!("{} keeps no stall here and cries no wares", world.char_name(&from)))?;
+            let pack = *pack;
             if items.contains_key(COINS) || !items.keys().all(|k| st.goods.contains_key(k)) {
                 // Five asked Ansel's Plank Sale for plank it no longer had, told only what it had (session 342).
                 let mut s = format!("{} has only {}", st.name, stall_wares(content, st));
@@ -2447,17 +2448,48 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if c.coins < cost {
                 return Err(format!("that costs {cost} coins and {}", purse_short(world, content, &c, c.coins)));
             }
-            let st = world.stalls.get_mut(&from).unwrap();
-            for (k, n) in &items {
-                bag_take(&mut st.goods, k, *n);
-            }
-            st.till += cost;
             let name = st.name.clone();
+            if pack {
+                let seller = world.characters.get_mut(&from).unwrap();
+                char_take(seller, &items);
+                seller.coins += cost;
+            } else {
+                let st = world.stalls.get_mut(&from).unwrap();
+                for (k, n) in &items {
+                    bag_take(&mut st.goods, k, *n);
+                }
+                st.till += cost;
+            }
             let buyer = world.characters.get_mut(cid).unwrap();
             buyer.coins -= cost;
             char_give(buyer, &items);
             log.push(tick, "market", Some(&here), &[cid, &from], format!("{me} buys {} at {name} for {cost} coins.", content.bag_text(&items)));
             start(world, cid, action, "buying at a stall".into(), 1, why, Bag::new());
+        }
+        Action::Hawk { prices } => {
+            // A price of 0 takes a ware off, so 0 is no empty amount here.
+            let mut known = prices.clone();
+            known.values_mut().for_each(|p| *p = 1);
+            bag_parse_check(content, &known)?;
+            // Gareth cried the same bread 8 times and Veyra her candles 4 (lab): it stands until changed.
+            if prices.iter().all(|(k, p)| c.wares.get(k).copied().unwrap_or(0) == *p) {
+                return Err("you cry these wares at these prices already: they stay cried while you do other work, and anyone here buys at once".into());
+            }
+            if prices.contains_key(COINS) {
+                return Err("coins are not wares".into());
+            }
+            // Only what one carries is cried; a price of 0 takes it off.
+            let unheld: Vec<String> = prices.iter().filter(|(k, p)| **p > 0 && !c.inventory.contains_key(*k)).map(|(k, _)| content.item_name(k)).collect();
+            if !unheld.is_empty() {
+                return Err(format!("you carry no {}; you carry {}", unheld.join(", "), goods_text(content, &c)));
+            }
+            let me_ = world.characters.get_mut(cid).unwrap();
+            for (k, p) in &prices {
+                if *p == 0 { me_.wares.remove(k); } else { me_.wares.insert(k.clone(), *p); }
+            }
+            let cried = tray(&world.characters[cid]);
+            log.push(tick, "stall", Some(&here), &[cid], format!("{me} cries their wares: {}.", stall_wares(content, &cried)));
+            start(world, cid, action, "crying wares".into(), 1, why, Bag::new());
         }
         Action::Stall { put, prices, take, name } => {
             stall(world, content, cid, put, prices, take, name, log)?;
@@ -5947,8 +5979,8 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let askable: Vec<&str> = awake.iter().copied().filter(|o| turned_down(world, c, o).is_none()).collect();
     if !askable.is_empty() {
         out.push(Choice {
-            label: format!("offer someone awake here a trade ({}), answered at once (pay_later_hours > 0: get yours now, pay later)", askable.join(", ")),
-            template: json!({"verb":"offer","to":"","give":{},"want":{},"pay_later_hours":0}),
+            label: format!("ask someone awake here for goods on credit ({}): you get them now and pay within pay_later_hours (a day to a week), if they trust you; to pay now, buy from their pack or stall", askable.join(", ")),
+            template: json!({"verb":"offer","to":"","give":{},"want":{},"pay_later_hours":48}),
             args: "to, give {\"<item>\": n}, want {\"<item>\": n}, pay_later_hours",
         });
     }
@@ -6000,9 +6032,8 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             });
         }
     }
-    let stalls: Vec<String> = world.stalls.iter()
-        .filter(|(o, st)| **o != c.id && st.place == c.place && !st.goods.is_empty())
-        .filter_map(|(o, st)| {
+    let stalls: Vec<String> = stalls_here(world, c).iter()
+        .filter_map(|(o, st, _)| {
             // Hesk's stall alone listed seven wares, and a market's ran past a thousand characters.
             let (shown, rest): (Vec<_>, Vec<_>) = st.goods.keys().partition(|k| wanted(content, &aims, &top, k));
             // What one cannot pay for is named apart, so it is known where it is sold (sessions 238-242: 70 buys failed on the purse).
@@ -6021,9 +6052,20 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         .collect();
     if !stalls.is_empty() && c.coins > 0 && content.room(&c.inventory) > 0 {
         out.push(Choice {
-            label: format!("buy from a stall here, its owner gets the coins (you have {}): {}", c.coins, stalls.join("; ")),
+            label: format!("buy from a stall or a pack here, its owner gets the coins (you have {}): {}", c.coins, stalls.join("; ")),
             template: json!({"verb":"buy","from":"","items":{}}),
             args: "from (owner id), items {\"<item>\": n}",
+        });
+    }
+    // Four offers in five were turned down, each a model's answer (sessions 469-473): wares one
+    // cries are bought at once wherever one stands, as from a stall.
+    let goods = goods_text(content, c);
+    if !c.inventory.is_empty() {
+        let cried = if c.wares.is_empty() { String::new() } else { format!("; crying now: {}", stall_wares(content, &tray(c))) };
+        out.push(Choice {
+            label: format!("cry prices on goods you carry: they stay cried while you go about other work, anyone where you stand may buy them at once, and the coins are yours (you carry {goods}{cried})"),
+            template: json!({"verb":"hawk","prices":{}}),
+            args: "prices {\"<item>\": coins for one; 0 takes it off}",
         });
     }
     // One stall each: one with goods elsewhere must be cleared there first.
@@ -7780,13 +7822,13 @@ mod tests {
         brann.inventory.insert("flour".into(), 3);
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.activity, edda.coins) = (None, 0);
-        let plea = Action::Offer { to: "brann".into(), give: Bag::from([("coins".into(), 0)]), want: Bag::from([("flour".into(), 1)]), pay_later_hours: 0 };
+        let plea = Action::Offer { to: "brann".into(), give: Bag::from([("coins".into(), 0)]), want: Bag::from([("flour".into(), 1)]), pay_later_hours: 24 };
         let plea = normalize(&w, &c, plea);
         assert!(begin(&mut w, &c, "edda", plea, "", &mut log).unwrap_err().contains("plea"));
         assert!(w.offers.is_empty());
         // Rule: a plea for goods from a full purse offers their worth in coins (Tilda, session 405).
         w.characters.get_mut("edda").unwrap().coins = 50;
-        let plea = Action::Offer { to: "brann".into(), give: Bag::new(), want: Bag::from([("flour".into(), 1)]), pay_later_hours: 0 };
+        let plea = Action::Offer { to: "brann".into(), give: Bag::new(), want: Bag::from([("flour".into(), 1)]), pay_later_hours: 24 };
         begin(&mut w, &c, "edda", plea, "", &mut log).unwrap();
         assert_eq!(w.offers[0].give[COINS], c.items["flour"].value.max(1));
         w.offers.clear();
@@ -7795,8 +7837,27 @@ mod tests {
         let tick = w.tick;
         w.characters.get_mut("edda").unwrap().mind.turned_down.insert("brann".into(), tick);
         w.characters.get_mut("edda").unwrap().coins = 50;
-        let again = Action::Offer { to: "brann".into(), give: Bag::from([("coins".into(), 2)]), want: Bag::from([("flour".into(), 1)]), pay_later_hours: 0 };
+        let again = Action::Offer { to: "brann".into(), give: Bag::from([("coins".into(), 2)]), want: Bag::from([("flour".into(), 1)]), pay_later_hours: 24 };
         assert!(begin(&mut w, &c, "edda", again, "", &mut log).unwrap_err().contains("turned down"));
+    }
+
+    // Rule: wares cried from a pack are bought at once, the coins to the seller, without asking them
+    // (four offers in five were turned down, each a model's answer, sessions 469-473).
+    #[test]
+    fn cried_wares_sell_from_the_pack() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.place, brann.activity, brann.asleep, brann.coins) = (place, None, false, 0);
+        brann.inventory.insert("flour".into(), 3);
+        begin(&mut w, &c, "brann", Action::Hawk { prices: Bag::from([("flour".into(), 4)]) }, "", &mut log).unwrap();
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.activity, edda.coins) = (None, 20);
+        edda.inventory.remove("flour");
+        begin(&mut w, &c, "edda", Action::Buy { items: Bag::from([("flour".into(), 5)]), from: "brann".into() }, "", &mut log).unwrap();
+        assert_eq!((w.characters["edda"].inventory["flour"], w.characters["edda"].coins, w.characters["brann"].coins), (3, 8, 12));
+        assert!(!w.characters["brann"].inventory.contains_key("flour"));
     }
 
     // Rule: a 0 beside real amounts is dropped, not a failure; alone it is still named (session 372).
