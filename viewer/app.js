@@ -623,6 +623,8 @@ $("#join-form").addEventListener("submit", async (ev) => {
 
 // ---------- your code: your group, its characters, whispers and proposals ----------
 let myCode = "";
+// The ids of the characters this code brought (the map shows them first).
+let myIds = [];
 
 // A picture as a small square JPEG, cut from its middle, before it is sent.
 async function shrink(file) {
@@ -654,6 +656,7 @@ async function openCode(code) {
     rejected: `${v.group?.name} was not taken in: ${v.reason}. Fix it and send again below.`,
   }[v.status] || v.error || "Unknown code.";
   const ids = v.status === "accepted" ? v.ids || [] : [];
+  myIds = ids;
   $("#mine").hidden = !ids.length;
   $("#join-form").hidden = !["none", "pending", "rejected"].includes(v.status);
   drawAdd(v, ids);

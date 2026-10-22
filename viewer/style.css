@@ -55,6 +55,24 @@ main { padding: 16px 18px; }
 .stage-card table.mini td { padding: 1px 4px; border-bottom: 1px solid rgba(61,52,40,.5); vertical-align: middle; }
 .stage-card table.mini td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .stage-card table.mini .bar { min-width: 90px; }
+.stage-card tr.skill { cursor: pointer; }
+.stage-card tr.skill:hover td, .stage-card tr.skill.open td { background: rgba(217,164,65,.08); }
+.stage-card tr.skill-info td { padding: 4px 8px 8px; font-size: 12px; line-height: 1.45; }
+.stage-card tr.skill-info div + div { margin-top: 3px; }
+/* One's own people and a search, low on the left of the map. */
+.stage-hud { position: absolute; left: 12px; bottom: 36px; width: 240px; display: flex; flex-direction: column-reverse; gap: 6px; }
+#stage-find { width: 100%; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: rgba(33,28,22,.92); color: var(--ink); font-size: 13px; }
+#stage-found { list-style: none; margin: 0; padding: 4px; background: rgba(33,28,22,.96); border: 1px solid var(--line); border-radius: 8px; max-height: 260px; overflow: auto; }
+#stage-found li, #stage-mine button { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+#stage-found li { padding: 4px 6px; border-radius: 6px; font-size: 13px; }
+#stage-found li:hover, #stage-found li.on { background: rgba(217,164,65,.15); }
+#stage-found .muted { font-size: 11px; }
+#stage-mine { display: flex; gap: 6px; flex-wrap: wrap; }
+#stage-mine button { padding: 2px 8px 2px 2px; border-radius: 999px; border: 1px solid var(--line); background: rgba(33,28,22,.92); color: var(--ink); font-size: 12px; }
+#stage-mine button.on { border-color: var(--gold); }
+.stage-hud .face { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line); object-fit: cover; display: grid; place-items: center; background: var(--panel2); font-size: 11px; flex: none; }
+@media (max-width: 700px) { .stage-hud { bottom: auto; top: 50px; width: 200px; flex-direction: column; } }
+.stage-card .whisper-now { background: #2a2338; color: #e4dcf3; border-radius: 8px; padding: 6px 9px; margin: 2px 0 6px; }
 @media (max-width: 700px) { .stage-card { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; max-height: 55%; } }
 .stage-wrap { position: relative; min-width: 0; }
 #stage { display: block; width: 100%; height: calc(100vh - 96px); border: 1px solid var(--line); border-radius: 10px; touch-action: none; cursor: grab; }

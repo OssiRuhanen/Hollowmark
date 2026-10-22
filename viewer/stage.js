@@ -55,6 +55,7 @@ function stageSync() {
   const span = (BASE ? 15000 : 4000) * 0.9;
   fresh.forEach((e, i) => stage.queue.push([now + (span * i) / fresh.length, e]));
   if (!stage.on) { stage.on = true; stage.last = now; requestAnimationFrame(stageFrame); }
+  drawMine_();
   // Buildings and recipes come from the content the wiki reads.
   stage.loading ||= wiki ? Promise.resolve() : loadWiki();
   cardRefresh();
@@ -180,7 +181,7 @@ function drawValley(ctx, W, H, now, dt, season) {
   }
   // Players last, so their faces are on top where many crowd.
   people.sort((a, b) => a.c.player - b.c.player || a.sy - b.sy);
-  for (const s of people) if (near) person(ctx, s, s.sx, s.sy + 14, now, 1.1); else token(ctx, s, now, 12);
+  for (const s of people) if (near) person(ctx, s, s.sx, s.sy + 14, now, 1.1); else { s.feet = undefined; token(ctx, s, now, 12); }
   return () => {
     const boxes = [];
     for (const { pid, p, x, y } of places) {
@@ -730,9 +731,15 @@ function leavePlace() {
 {
   const cv = $("#stage");
   const at = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  // How far a point is from a person: from the line between their head and feet, so the whole figure is theirs.
+  const reach = (s, x, y) => {
+    const fy = s.feet ?? s.sy, t = fy > s.sy ? Math.min(1, Math.max(0, (y - s.sy) / (fy - s.sy))) : 0;
+    return Math.hypot(s.sx - x, s.sy + t * (fy - s.sy) - y);
+  };
   const who = (x, y) => {
-    const store = Object.entries(stage.scene ? stage.near : stage.actors), r = stage.scene ? 16 : 14;
-    return store.find(([, s]) => s.c && Math.hypot(s.sx - x, s.sy - y) < r)?.[0] || store.find(([, s]) => s.m && Math.hypot(s.sx - x, s.sy - y) < r / 2)?.[0];
+    const store = Object.entries(stage.scene ? stage.near : stage.actors), r = stage.scene ? 22 : 18;
+    const best = (list, r) => list.map(([id, s]) => [id, reach(s, x, y)]).filter(([, d]) => d < r).sort((a, b) => a[1] - b[1])[0]?.[0];
+    return best(store.filter(([, s]) => s.c), r) || best(store.filter(([, s]) => s.m), r * 0.6);
   };
   const placeAt = (x, y) => !stage.scene && stage.places?.find((p) => Math.hypot(p.x - x, p.y - y) < 28);
   const lotAt = (x, y) => stage.scene && stage.lotsOnScreen?.find(([, lx, ly]) => Math.abs(lx - x) < 40 && y > ly - 60 && y < ly + 20)?.[0];
@@ -787,7 +794,7 @@ function leavePlace() {
   });
   cv.addEventListener("dblclick", () => { if (stage.scene) leavePlace(); else Object.assign(stage.aim, { x: 500, y: 320, s: 1 }); });
   document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || !$("#tab-map").classList.contains("active")) return;
+    if (e.key !== "Escape" || !$("#tab-map").classList.contains("active") || e.target.matches("input, textarea")) return;
     if (stage.card) cardClose(); else leavePlace();
   });
   cv.addEventListener("wheel", (e) => {
@@ -800,6 +807,50 @@ function leavePlace() {
     const r = stage.cam.s / s;
     Object.assign(stage.aim, { s, x: wx - (wx - stage.cam.x) * r, y: wy - (wy - stage.cam.y) * r });
   }, { passive: false });
+}
+
+// ---------- finding people ----------
+
+// A small round face: the portrait, or the initial on their people's colour.
+const faceOf = (c) => portraits[c.id] ? `<img class="face" alt="" src="${BASE}api/portraits/${encodeURIComponent(c.id)}?v=${portraits[c.id]}" style="border-color:${factionColor[c.faction] || "var(--line)"}">` : `<span class="face" style="border-color:${factionColor[c.faction] || "var(--line)"}">${esc(c.name[0])}</span>`;
+
+// Open someone's card and keep the camera with them.
+function followPerson(id) {
+  cardOpen({ person: id });
+  stage.follow = id;
+  cardRefresh(true);
+}
+
+// One's own characters (by the code on the Players tab), a click from being followed.
+function drawMine_() {
+  const mine = myIds.map((id) => state.characters[id]).filter((c) => c?.alive);
+  const html = mine.map((c) => `<button class="${stage.follow === c.id ? "on" : ""}" onclick="followPerson('${esc(c.id)}')" title="Follow ${esc(c.name)}">${faceOf(c)}${esc(c.name.split(" ")[0])}</button>`).join("");
+  if (stage.mineHtml !== html) $("#stage-mine").innerHTML = stage.mineHtml = html;
+}
+
+// Search by name, people or place as one types; Enter or a click follows the first.
+{
+  const input = $("#stage-find"), out = $("#stage-found");
+  const found = () => {
+    const q = input.value.trim().toLowerCase();
+    if (!q || !state) return [];
+    const mine = new Set(myIds);
+    return Object.values(state.characters).filter((c) => c.alive && [c.name, state.factions[c.faction]?.name, state.places[c.place]?.name].some((t) => t?.toLowerCase().includes(q)))
+      .sort((a, b) => mine.has(b.id) - mine.has(a.id) || b.player - a.player || (a.name.toLowerCase().startsWith(q) ? -1 : 1)).slice(0, 8);
+  };
+  const show = () => {
+    const list = found();
+    out.innerHTML = list.map((c, i) => `<li class="${i ? "" : "on"}" data-id="${esc(c.id)}">${faceOf(c)}<div>${esc(c.name)}<div class="muted">${esc(state.factions[c.faction]?.name || "")} · ${esc(state.places[c.place]?.name || "")}</div></div></li>`).join("");
+    out.hidden = !list.length;
+  };
+  const pick = (id) => { followPerson(id); input.value = ""; out.hidden = true; input.blur(); drawMine_(); };
+  input.addEventListener("input", show);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { const id = found()[0]?.id; if (id) pick(id); }
+    if (e.key === "Escape") { input.value = ""; out.hidden = true; e.stopPropagation(); }
+  });
+  out.addEventListener("pointerdown", (e) => { const li = e.target.closest("li"); if (li) { e.preventDefault(); pick(li.dataset.id); } });
+  input.addEventListener("blur", () => setTimeout(() => (out.hidden = true), 150));
 }
 
 // ---------- cards ----------
@@ -824,10 +875,12 @@ function cardOpen(what) {
 function cardClose() {
   stage.card = stage.follow = null;
   $("#stage-card").hidden = true;
+  drawMine_();
 }
 function cardFollow() {
   stage.follow = stage.follow ? null : stage.card?.person;
   cardRefresh(true);
+  drawMine_();
 }
 
 // Rebuilt with each poll; the same text leaves the card (and where it is scrolled) alone.
@@ -844,7 +897,7 @@ const shortAction = (a) => { const t = a.split(/ [({]/)[0]; return t.length > 60
 
 // A person's card: who they are and where, then one of their pages. The open page stays
 // open from person to person, so one can go round comparing packs or skills.
-const CARD_TABS = [["now", "Now"], ["bag", "Bag"], ["skills", "Skills"], ["people", "People"], ["mind", "Mind"], ["deeds", "Deeds"], ["life", "Life"]];
+const CARD_TABS = [["now", "Now"], ["bag", "Bag"], ["skills", "Skills"], ["people", "People"], ["mind", "Mind"], ["deeds", "Deeds"], ["whispers", "Whispers"], ["life", "Life"]];
 function cardTab(t) { stage.cardTab = t; cardRefresh(true); $("#stage-card").scrollTop = 0; }
 
 function personCard(c) {
@@ -852,12 +905,14 @@ function personCard(c) {
   const col = factionColor[c.faction] || "#ccc", a = c.activity;
   const face = portraits[c.id] ? `<img src="${BASE}api/portraits/${encodeURIComponent(c.id)}?v=${portraits[c.id]}" alt="" style="border-color:${col}">` : `<div class="face" style="border-color:${col}">${esc(c.name[0])}</div>`;
   const where = a?.action?.verb === "move" ? `on the road to ${esc(state.places[a.action.to]?.name)}` : `at ${esc(state.places[c.place]?.name)}`;
-  const page = { now: nowTab, bag: bagTab, skills: skillsTab, people: (c) => `<ul class="plain">${relationLines(c) || "<li class='muted'>none yet</li>"}</ul>`, mind: mindTab, deeds: deedsTab, life: lifeTab }[stage.cardTab] || nowTab;
+  const heard = heardBy(c).length;
+  const tabs = CARD_TABS.filter(([t]) => t !== "whispers" || heard);
+  const page = { now: nowTab, bag: bagTab, skills: skillsTab, people: (c) => `<ul class="plain">${relationLines(c) || "<li class='muted'>none yet</li>"}</ul>`, mind: mindTab, deeds: deedsTab, whispers: (c) => whispersOf(c), life: lifeTab }[tabs.some(([t]) => t === stage.cardTab) ? stage.cardTab : "now"];
   return `<button class="close" onclick="cardClose()">×</button>
     <div class="who">${face}<div><b style="color:${col}">${sig(c.faction)}${esc(c.name)}</b>${titleOf(c) ? `<span class="muted">, ${esc(titleOf(c))}</span>` : ""}
       <div class="muted">${esc(state.factions[c.faction]?.name || "")} · ${where}</div></div></div>
     <div class="acts"><button onclick="cardFollow()">${stage.follow === c.id ? "■ Stop following" : "👁 Follow"}</button><button onclick="openPerson('${esc(c.id)}')">Full page →</button></div>
-    <div class="tabs">${CARD_TABS.map(([t, label]) => `<button class="${t === stage.cardTab ? "on" : ""}" onclick="cardTab('${t}')">${label}</button>`).join("")}</div>
+    <div class="tabs">${tabs.map(([t, label]) => `<button class="${t === stage.cardTab ? "on" : ""}" onclick="cardTab('${t}')">${label}${t === "whispers" ? " · " + heard : ""}</button>`).join("")}</div>
     ${page(c)}`;
 }
 
@@ -869,11 +924,13 @@ function nowTab(c) {
     .sort((x, y) => (rel[y.id] ? 1 : 0) - (rel[x.id] ? 1 : 0)).slice(0, 10)
     .map((o) => `<li><b style="color:${factionColor[o.faction] || "#ccc"}">${esc(o.name)}</b> <span class="muted">${esc(o.asleep ? "asleep" : o.activity?.label || "idle")}</span>${rel[o.id] ? `<div>${esc(rel[o.id].feeling)} <span class="muted">· trust ${rel[o.id].trust}</span></div>` : ""}</li>`).join("");
   const memory = c.mind?.memories?.[c.mind.memories.length - 1];
-  return `${needBars(c)}
+  // A whisper they carry steers what they do, so it stands first.
+  const w = c.whisper;
+  const carried = w && !w.done ? `<div class="whisper-now">🤫 <b>Whispered to them</b> <span class="muted">${clock(w.tick)}</span><div class="why">“${esc(w.text)}”</div>${w.answer ? `<div>💬 “${esc(w.answer)}”</div>` : ""}</div>` : "";
+  return `${carried}${needBars(c)}
     <h3>Now</h3><div>${esc(c.asleep ? "asleep" : a?.label || "idle")}</div>${a?.why ? `<div class="why">“${esc(a.why)}”</div>` : ""}
     ${c.mind?.plan ? `<h3>Plan</h3><div>${esc(c.mind.plan)}</div>` : ""}
     ${c.mind?.goals?.length ? `<h3>Wants</h3><div>${esc(c.mind.goals[0].text)}</div>` : ""}
-    <h3>Carrying</h3><div>${esc(bag(c.inventory))}; ${c.coins} coins</div>
     ${about ? `<h3>Around them</h3><ul class="plain">${about}</ul>` : ""}
     <h3>Lately</h3>${c.thoughts.slice(-4).reverse().map((t) => `<div class="thought ${t.failed ? "fail" : ""}"><div class="a">${clock(t.tick).slice(-5)} · ${esc(shortAction(t.action))}</div>${t.why ? `<div>“${esc(t.why)}”</div>` : ""}${t.failed ? `<div class="muted">✗ ${esc(t.failed)}</div>` : ""}</div>`).join("") || "<div class='muted'>nothing yet</div>"}
     ${memory ? `<h3>Last night they remembered</h3><div class="why">${esc(memory.text)}</div>` : ""}`;
@@ -905,9 +962,10 @@ function bagTab(c) {
 // Each skill with how far to the next level; their trades marked.
 function skillsTab(c) {
   const trade = new Set(c.profession_skills || []);
-  const rows = Object.entries(c.skills).filter(([, x]) => x > 0).sort(([, a], [, b]) => b - a).map(([k, x]) => {
-    const l = level(x), f = Math.min(100, (100 * (x - l * l)) / (2 * l + 1));
-    return `<tr><td>${SKILL_ICONS[k] || "·"} ${esc(k)}${trade.has(k) ? " ★" : ""}</td><td class="n">${l}</td><td><div class="bar"><i style="width:${f}%;background:var(--gold)"></i></div></td></tr>`;
+  const rows = Object.entries(c.skills).filter(([, x]) => x > 0).sort(([ka, a], [kb, b]) => trade.has(kb) - trade.has(ka) || b - a).map(([k, x]) => {
+    const l = level(x), f = Math.min(100, (100 * (x - l * l)) / (2 * l + 1)), open = stage.cardSkill === k;
+    return `<tr class="skill${open ? " open" : ""}" onclick="cardSkill('${esc(k)}')"><td>${SKILL_ICONS[k] || "·"} ${esc(k)}${trade.has(k) ? " ★" : ""}</td><td class="n">${l}</td><td><div class="bar"><i style="width:${f}%;background:var(--gold)"></i></div></td></tr>
+      ${open ? `<tr class="skill-info"><td colspan="3">${skillInfo(k, l)}</td></tr>` : ""}`;
   }).join("");
   return `<div class="muted">${skillTotal(c)} of ${SKILL_CAP} levels a mind holds${c.professions?.length ? ` · trades: ${c.professions.map(esc).join(", ")} (★)` : ""}</div>
     ${c.mind?.study ? `<div>Studying <b>${esc(c.mind.study)}</b></div>` : ""}
@@ -926,14 +984,51 @@ function mindTab(c) {
     <h3>Memories</h3><ul class="plain">${memoryLines(c) || "<li class='muted'>none yet</li>"}</ul>`;
 }
 
+function cardSkill(k) { stage.cardSkill = stage.cardSkill === k ? null : k; cardRefresh(true); }
+
+// Rules the content does not tell: what a skill does beyond its crafts and gathering (from the wiki).
+const SKILL_RULES = {
+  stealth: "Divides the chance of being caught stealing or dosing by 1 + 0.1 × level; spots a spring trap (10% + 5% a level); lets a backstab strike unseen (it wants stealth 10).",
+  stealing: "Each theft carries off 10% more a level (4 items or 10 coins at 0); lockpicks open a lock 40% of the time + 5% a level.",
+  investigation: "Traces a theft nobody saw: 35% + 6% a level − 4% a level of the thief's stealth; sees through a rumour whose teller performs worse.",
+  performing: "Each awake listener enjoys it 50% + 5% a level, trusts the performer more and tips a coin or two.",
+  exploring: "Opens hidden roads: 25% + 10% a level, at most 80%; rare finds want a practised explorer (4 to 10).",
+  husbandry: "Tames a wild beast with bait: a wolf or boar easily, a bear at about 4, an ember drake at about 15.",
+  poisoning: "A coated weapon's next 3 blows deal 1d6 more, 1 more blow for every 5 levels.",
+  building: "Lays and works on buildings; some need a level to start.",
+  blades: "A third of the level adds to each blow's roll with a blade, half to its harm.",
+  axes: "A third of the level adds to each blow's roll with an axe, half to its harm.",
+  spears: "A third of the level adds to each blow's roll with a spear, half to its harm.",
+  archery: "A third of the level adds to each shot's roll with a bow, half to its harm.",
+  throwing: "A third of the level adds to each throw's roll, half to its harm.",
+};
+
+// What a skill is for: its rule, the trades it belongs to, what it makes (open or still locked) and where it gathers.
+function skillInfo(k, l) {
+  const trades = Object.entries(wiki?.professions || {}).filter(([, p]) => p.skills?.includes(k)).map(([id]) => esc(id));
+  const recipes = Object.entries(wiki?.recipes || {}).filter(([, r]) => r.skill === k).sort((a, b) => (a[1].min_skill || 0) - (b[1].min_skill || 0));
+  const open = recipes.filter(([, r]) => (r.min_skill || 0) <= l), locked = recipes.filter(([, r]) => (r.min_skill || 0) > l);
+  const name = (id) => esc(id.replace(/_/g, " "));
+  const where = {};
+  for (const p of Object.values(state.places)) if (!p.hidden) for (const r of p.resources) if (r.skill === k) (where[r.item] ||= new Set()).add(p.name);
+  for (const [id, b] of Object.entries(wiki?.buildings || {})) if (b.resource?.skill === k) (where[b.resource.item] ||= new Set()).add(`a ${b.name || id}`);
+  const gathers = Object.entries(where).map(([item, at]) => `${esc(wiki?.items?.[item]?.name || item.replace(/_/g, " "))} <span class="muted">(${[...at].slice(0, 4).map(esc).join(", ")}${at.size > 4 ? "…" : ""})</span>`);
+  return `${SKILL_RULES[k] ? `<div>${SKILL_RULES[k]}</div>` : ""}
+    ${trades.length ? `<div><b>Trades:</b> ${trades.join(", ")}</div>` : ""}
+    ${open.length ? `<div><b>Can make · ${open.length}:</b> ${open.slice(0, 10).map(([id]) => name(id)).join(", ")}${open.length > 10 ? "…" : ""}</div>` : ""}
+    ${locked.length ? `<div class="muted"><b>Next:</b> ${locked.slice(0, 5).map(([id, r]) => `${name(id)} (${r.min_skill})`).join(", ")}${locked.length > 5 ? "…" : ""}</div>` : ""}
+    ${gathers.length ? `<div><b>Gathers:</b> ${gathers.join(", ")}</div>` : ""}
+    ${!SKILL_RULES[k] && !trades.length && !recipes.length && !gathers.length ? "<div class='muted'>Rises by use; nothing in the valley's content names it yet.</div>" : ""}
+    <div class="muted">Level is the square root of practice: ${(l + 1) ** 2} for level ${l + 1}.</div>`;
+}
+
 const deedsTab = (c) => `<h3>What they did</h3><ul class="plain">${deedLines(c, 30) || "<li class='muted'>nothing yet</li>"}</ul>
   <h3>Thoughts and decisions</h3>${thoughtLines(c) || "<div class='muted'>none yet</div>"}`;
 
 const lifeTab = (c) => `<div>${esc(c.species)} · ${esc(c.persona)}</div>
   ${c.seed_goal ? `<div class="muted">Came seeking: ${esc(c.seed_goal)}</div>` : ""}
   ${c.secret ? `<p><b>Secret:</b> <i>${esc(c.secret)}</i> <span class="muted">(only they know)</span></p>` : ""}
-  ${lifeOf(c)}
-  ${(() => { const w = whispersOf(c); return w ? `<h3>Whispers and what came of them</h3>${w}` : ""; })()}`;
+  ${lifeOf(c)}`;
 
 // A place: what it is, what can be gathered there, its people's stockpile, what is going up and who is here.
 function placeCard(pid) {
