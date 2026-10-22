@@ -305,6 +305,10 @@ pub struct Faction {
     /// The laws its people made for themselves and their land, newest last (at most LAWS).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub laws: Vec<Law>,
+    /// The creed its people wrote for themselves (the user's wish: peoples write and rewrite their
+    /// own by how they live); it stands in place of content's creed text.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub creed: String,
     /// Its sign beside its people's names (an emoji), from content/sigils.json or its founders.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub sigil: String,
@@ -326,6 +330,8 @@ pub enum Motion {
     Law { text: String },
     /// Strike law number `law` (from 1) off the book.
     Repeal { law: usize },
+    /// Write or rewrite their people's creed.
+    Creed { text: String },
 }
 
 /// How many laws a people keeps.
@@ -888,6 +894,7 @@ impl World {
                         newcomers: 0,
                         proposals: vec![],
                         laws: vec![],
+                        creed: String::new(),
                         sigil: String::new(),
                     },
                 )
@@ -1559,13 +1566,14 @@ impl World {
                     name: g.name.clone(),
                     home: g.home.clone(),
                     governance: g.governance.clone(),
-                    governance_note: if g.governance == "despot" { "The leader alone tears down your people's buildings, makes their laws and decides for them.".into() } else { "Members vote at the council on tearing down, paying out coins, laws, war and peace.".into() },
+                    governance_note: if g.governance == "despot" { "The leader alone tears down your people's buildings, makes their laws and creed and decides for them.".into() } else { "Members vote at the council on tearing down, paying out coins, laws, their creed, war and peace.".into() },
                     hostile: g.hostile.clone(),
                     treasury: 10,
                     stockpile: self.provisions.iter().map(|(k, v)| (k.clone(), v + 1)).collect(),
                     newcomers: 0,
                     proposals: vec![],
                     laws: vec![],
+                    creed: String::new(),
                     sigil: g.sigil.chars().take(4).collect(),
                 },
             );

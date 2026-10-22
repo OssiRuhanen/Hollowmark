@@ -1283,7 +1283,7 @@ fn ask_fight(world: &World, content: &Content, brain: &dyn Brain, a: &Ambush, fi
         "{}. You are {} [{}]: {}\nYour goals: {}\n{}{}{}\n{opening}, here and now.{}\n",
         clock(world.tick), c.name, c.id, c.persona,
         c.mind.goals.iter().map(|g| g.text.clone()).collect::<Vec<_>>().join(" | "),
-        view::creed_line(content, c, true), view::secret_line(c), view::status_block(world, content, c),
+        view::creed_line(world, content, c, true), view::secret_line(c), view::status_block(world, content, c),
         if who.is_empty() { String::new() } else { format!(" Who they are: {}.", who.join("; ")) },
     );
     let with = |side| -> Vec<Fighter> { fighters.iter().cloned().chain(std::iter::once(combat::person(c, content, side, "steady", ""))).collect() };

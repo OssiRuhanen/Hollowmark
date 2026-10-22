@@ -322,6 +322,7 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
         Motion::Peace { faction } => format!("make peace with {}", world.factions.get(faction).map_or(faction.as_str(), |f| &f.name)),
         Motion::Law { text } => format!("make it law: \"{text}\""),
         Motion::Repeal { law } => format!("strike law {law} off the book"),
+        Motion::Creed { text } => format!("make their creed: \"{text}\""),
     }
 }
 
@@ -334,6 +335,7 @@ fn enact_law(world: &mut World, fid: &str, m: &Motion) -> bool {
         Motion::Repeal { law } if (1..=f.laws.len()).contains(law) => {
             f.laws.remove(law - 1);
         }
+        Motion::Creed { text } => f.creed = text.clone(),
         _ => return false,
     }
     true
@@ -415,7 +417,7 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                 world.factions.get_mut(fid).unwrap().hostile.push(faction.clone());
                 log.push_data(tick, "council", None, &[], format!("The {name} have declared war on you."), json!({"news_for": faction}));
             }
-            Motion::Law { .. } | Motion::Repeal { .. } => {
+            Motion::Law { .. } | Motion::Repeal { .. } | Motion::Creed { .. } => {
                 if !enact_law(world, fid, &p.motion) {
                     done += if matches!(p.motion, Motion::Law { .. }) { " But the book of laws is full." } else { " But that law is already gone." };
                 }
@@ -1674,7 +1676,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     out.retain(|ch| match ch.template["verb"].as_str().unwrap_or("") {
         "perform" => skilled("performing") || skill_level(c, "performing") >= 10 || means(&["perform", "song", "sing", "music", "tale", "audience", "tips"]),
         "investigate" => skilled("investigation") || means(&["investigat", "culprit", "who stole", "thief who"]),
-        "propose" => council_day || means(&["council", "motion", "vote", "law", "decree", "statute", "forbid", "outlaw"]),
+        "propose" => council_day || means(&["council", "motion", "vote", "law", "decree", "statute", "forbid", "outlaw", "creed"]),
         "demolish" => means(&["tear down", "pull down", "demolish", "salvage", "abandon"]),
         "raze" => means(&["burn", "raze", "arson", "torch"]),
         "manage" => means(&["fee", "terms", "rent", "wage", "price"]),
@@ -3230,6 +3232,12 @@ fn treasury_of(people: &str) -> String {
     if people.starts_with("The ") { format!("{people}' treasury") } else { format!("the {people} treasury") }
 }
 
+/// "A guarding bone knight" at the head of a sentence.
+fn cap_first(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
+}
+
 /// "the Ashford Folk council", "The Crimson Pact council" (not "The The Crimson Pact").
 pub fn council_of(people: &str) -> String {
     if people.starts_with("The ") { format!("{people} council") } else { format!("the {people} council") }
@@ -4019,6 +4027,9 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
     Ok(())
 }
 
+/// How long a people's own creed may run.
+pub const CREED: usize = 500;
+
 /// Put a motion to one's council for its next meeting.
 fn propose(world: &mut World, content: &Content, cid: &str, motion: String, building: u64, to: String, coins: u32, faction: String, reason: String, rule: String, wage: u32, law: String, log: &mut Log) -> Result<(), String> {
     let tick = world.tick;
@@ -4027,11 +4038,17 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
     let me = world.char_name(&c.id);
     let f = world.factions.get(&c.faction).ok_or("you have no faction")?;
     // A people makes its own laws: a council votes on them, a lone ruler decrees them.
-    if motion == "law" || motion == "repeal" {
+    if motion == "law" || motion == "repeal" || motion == "creed" {
         if f.home != here {
-            return Err(format!("laws are made at {}", world.place_name(&f.home)));
+            return Err(format!("laws and creeds are made at {}", world.place_name(&f.home)));
         }
-        let m = if motion == "law" {
+        let m = if motion == "creed" {
+            let text: String = law.trim().chars().take(CREED).collect();
+            if text.is_empty() {
+                return Err(format!("write the creed itself (law), up to {CREED} characters: what your people live by and for"));
+            }
+            Motion::Creed { text }
+        } else if motion == "law" {
             let text: String = law.trim().chars().take(200).collect();
             if text.is_empty() {
                 return Err("write the law itself (law), in a sentence".into());
@@ -4047,7 +4064,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
         let fid = c.faction.clone();
         if f.governance == "despot" {
             if !c.leader {
-                return Err("only your leader makes your people's laws".into());
+                return Err("only your leader makes your people's laws and creed".into());
             }
             let what = motion_text(world, content, &m);
             enact_law(world, &fid, &m);
@@ -4963,7 +4980,18 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     // Nobody awake, nobody to catch the thief: picking a catcher from no
     // watchers crashed session 37.
     let ring = bells.as_ref().map_or(0.0, |b| b.1);
-    let risk = if watchers.is_empty() && !victim_awake && ring == 0.0 { 0.0 } else { (0.1 + 0.15 * watchers.len() as f64 + if victim_awake { 0.35 } else { 0.0 } + ring).min(0.9) };
+    // A people's store is watched by its guards and towers too: the Brotherhood was caught 3 times
+    // in about 136 tries, and Seraphine took 288 coins from Vel's store under 24 bone knights
+    // (sessions 470-480). A minion guarding it counts as one awake (at most three), a watchtower
+    // or lookout standing over it adds 0.1.
+    let sentry = victim_faction.as_deref().filter(|fid| world.factions[*fid].home == here).and_then(|fid| {
+        let guards = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid) && m.place == here && m.busy_until <= tick && (m.order == crate::state::Order::Guard || m.order == crate::state::Order::Hold { place: here.clone() })).count().min(3);
+        let tower = world.places[&here].buildings.iter().any(|b| b.faction.as_deref() == Some(fid) && (b.kind == "watchtower" || b.kind == "lookout"));
+        let kind = world.creatures.iter().find(|m| m.faction.as_deref() == Some(fid) && m.place == here && m.order == crate::state::Order::Guard).map_or("watchtower's watch".to_string(), |m| format!("guarding {}", m.kind.replace('_', " ")));
+        (guards > 0 || tower).then(|| (0.15 * guards as f64 + if tower { 0.1 } else { 0.0 }, kind))
+    });
+    let watch = sentry.as_ref().map_or(0.0, |x| x.0);
+    let risk = if watchers.is_empty() && !victim_awake && ring == 0.0 && watch == 0.0 { 0.0 } else { (0.1 + 0.15 * watchers.len() as f64 + if victim_awake { 0.35 } else { 0.0 } + ring + watch).min(0.9) };
     // A brother awake nearby keeps watch and draws eyes away: a job done together is safer.
     let lookouts = present(world, cid).iter().filter(|o| !o.asleep && o.id != from && sworn(content, me_c, &o.faction)).count();
     // A show halves the risk: a thief and a player can work a crowd together.
@@ -4973,17 +5001,25 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     if rng.gen_bool(risk) {
         // Bells on a pack wake its owner; on a store with nobody near, the thief only flees.
         let woken = victim_awake || (bells.is_some() && victim_faction.is_none());
-        if let (Some(fid), Some((k, _)), true) = (&victim_faction, &bells, watchers.is_empty() && !woken) {
+        if let (Some(fid), Some((k, _)), true, None) = (&victim_faction, &bells, watchers.is_empty() && !woken, &sentry) {
             log.push_data(tick, "theft", None, &[cid], format!("The {} on {victim_name} gives the alarm; whoever reached in slips off empty-handed and unseen.", content.item_name(k)), json!({"news_for": fid}));
             return Ok(());
         }
-        let catcher = if woken && (watchers.is_empty() || rng.gen_bool(0.5)) { from.to_string() } else { watchers[rng.gen_range(0..watchers.len())].clone() };
+        // With nobody awake by the store, its guard or tower's watch is who catches them.
+        let guard = sentry.as_ref().filter(|_| watchers.is_empty() && !woken).map(|x| format!("a {}", x.1));
+        let catcher = match &guard {
+            Some(_) => String::new(),
+            None if woken && (watchers.is_empty() || rng.gen_bool(0.5)) => from.to_string(),
+            None => watchers[rng.gen_range(0..watchers.len())].clone(),
+        };
+        let catcher_name = guard.clone().unwrap_or_else(|| world.char_name(&catcher));
+        let seen_by: Vec<&str> = [cid, catcher.as_str()].into_iter().filter(|x| !x.is_empty()).collect();
         // Caught thieves had nothing to say for themselves (Corvin Shadeblade at the Wardens' store,
         // session 322): a forged warrant lets one bluff their way off, once.
         let t = world.characters.get_mut(cid).unwrap();
         if let Some(w) = t.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.excuses)).cloned() {
             bag_take(&mut t.inventory, &w, 1);
-            log.push(tick, "steal", Some(&here), &[cid, &catcher], format!("{} catches {me} reaching into {victim_name}, but {me} shows a {} and walks off empty-handed, unpunished.", world.char_name(&catcher), content.item_name(&w)));
+            log.push(tick, "steal", Some(&here), &seen_by, format!("{} catches {me} reaching into {victim_name}, but {me} shows a {} and walks off empty-handed, unpunished.", cap_first(&catcher_name), content.item_name(&w)));
             return Ok(());
         }
         let tools = match &picks {
@@ -5012,13 +5048,13 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         let barred = if own { "; their own people bar them from the store for a week" } else { "" };
         let off = unmask(world, cid);
         let held = held_or_slipped(world, content, cid, worth, log);
-        log.push(tick, "steal", Some(&here), &[cid, &catcher], format!("{} catches {me} trying to steal {} from {victim_name}{off}{tools}{pays}{barred}, and all will know them as a thief for a week{held}!", world.char_name(&catcher), bag_text_coins(content, items)));
+        log.push(tick, "steal", Some(&here), &seen_by, format!("{} catches {me} trying to steal {} from {victim_name}{off}{tools}{pays}{barred}, and all will know them as a thief for a week{held}!", cap_first(&catcher_name), bag_text_coins(content, items)));
         let wronged: Vec<String> = match &victim_faction {
             Some(fid) => world.characters.values().filter(|c| &c.faction == fid).map(|c| c.id.clone()).collect(),
             None => vec![from.to_string()],
         };
         for id in wronged.iter().chain([&catcher]) {
-            if id != cid {
+            if id != cid && !id.is_empty() {
                 world.characters.get_mut(id).unwrap().mind.relations.entry(cid.to_string()).or_default().trust -= 2;
             }
         }
@@ -5956,17 +5992,17 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance != "despot" && f.home == c.place) {
         if !f.proposals.iter().any(|p| p.by == cid) {
             out.push(Choice {
-                label: format!("propose a council motion (vote at {}): tear down, pay from the treasury ({} coins), set a common building's terms or sell it to one of you, make or repeal a law for your people and land ({} of {LAWS}), war or peace", next_council(world), f.treasury, f.laws.len()),
+                label: format!("propose a council motion (vote at {}): tear down, pay from the treasury ({} coins), set a common building's terms or sell it to one of you, make or repeal a law for your people and land ({} of {LAWS}), write or rewrite your people's creed, war or peace", next_council(world), f.treasury, f.laws.len()),
                 template: json!({"verb":"propose","motion":"","why":""}),
-                args: "motion (demolish|pay|terms|sell|law|repeal|war|peace), building (#id) or to + coins or faction, why; terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words); repeal: law (its number)",
+                args: "motion (demolish|pay|terms|sell|law|repeal|creed|war|peace), building (#id) or to + coins or faction, why; terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words); repeal: law (its number); creed: law (the creed's words, up to 500 characters)",
             });
         }
     }
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance == "despot" && f.home == c.place && c.leader) {
         out.push(Choice {
-            label: format!("decree a law for your people and land ({} of {LAWS}), or strike one off", f.laws.len()),
+            label: format!("decree a law for your people and land ({} of {LAWS}), strike one off, or write your people's creed", f.laws.len()),
             template: json!({"verb":"propose","motion":"law","law":""}),
-            args: "motion (law|repeal), law (its words, or the number to strike), why",
+            args: "motion (law|repeal|creed), law (its words, the number to strike, or the creed up to 500 characters), why",
         });
     }
     for s in &place.sites {
@@ -6310,6 +6346,11 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             0 => picked,
             n => format!("{picked}; a show here draws the eyes, cutting it {}-fold", n + 1),
         };
+        let watched: Vec<String> = world.factions.iter().filter(|(fid, f)| f.home == c.place && **fid != c.faction).filter(|(fid, _)| {
+            world.creatures.iter().any(|m| m.faction.as_deref() == Some(fid.as_str()) && m.place == c.place && (m.order == crate::state::Order::Guard || m.order == crate::state::Order::Hold { place: c.place.clone() }))
+                || world.places[&c.place].buildings.iter().any(|b| b.faction.as_deref() == Some(fid.as_str()) && (b.kind == "watchtower" || b.kind == "lookout"))
+        }).map(|(_, f)| stockpile_of(&f.name)).collect();
+        let picked = if watched.is_empty() { picked } else { format!("{picked}; {} is watched by guards or a tower, awake or not", watched.join(" and ")) };
         let picked = if padlocked.is_empty() { picked } else { format!("{picked}; {} is padlocked: only lockpicks open it", padlocked.join(" and ")) };
         // Thieves named the absent (18 times) and stockpiles elsewhere (11) in sessions 163-165.
         out.push(Choice {
@@ -6763,6 +6804,9 @@ mod tests {
         w.characters.get_mut(&ruler).unwrap().place = home.clone();
         begin(&mut w, &c, &ruler, law("law", "The dead serve the House."), "", &mut log).unwrap();
         assert_eq!(w.factions[&despot].laws.len(), 1);
+        // Rule: a people writes its own creed, and its members are told it in place of content's.
+        begin(&mut w, &c, &ruler, law("creed", "We keep the old roads."), "", &mut log).unwrap();
+        assert!(crate::view::creed_line(&w, &c, &w.characters[&ruler], false).contains("We keep the old roads."));
         if let Some(sub) = subject {
             w.characters.get_mut(&sub).unwrap().place = home;
             assert!(begin(&mut w, &c, &sub, law("law", "Free bread."), "", &mut log).is_err());
