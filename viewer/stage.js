@@ -12,6 +12,8 @@ const stage = {
   scene: null, shown: null, fade: 0, layout: null, cache: null,
   // The open card ({ person } or { building }), and whom the camera follows.
   card: null, follow: null, cardTab: "now",
+  // Conversations playing (one line at a time each), and what was said lately in each place.
+  talks: {}, heard: {},
 };
 const VERB_ICONS = {
   gather: "🧺", craft: "🔨", build: "🪚", work: "🪚", supply: "🪵", repair: "🔧", rest: "💤", talk: "💬", perform: "🎭", stall: "🪙",
@@ -499,6 +501,7 @@ function drawScene(ctx, W, H, now, dt, season) {
       const s = stage.near[fx.who];
       return s && [s.sx, s.sy - 10];
     }, (fx) => fx.at === pid, 6);
+    talkPanel(ctx, W, H, pid);
     // The name of the place, the way back, and what happened here lately.
     ctx.fillStyle = "rgba(30,22,12,.78)"; ctx.fillRect(0, 0, W, 40);
     ctx.fillStyle = "#f0e2be"; ctx.font = "bold 18px Georgia, serif";
@@ -533,6 +536,39 @@ function drawScene(ctx, W, H, now, dt, season) {
   };
 }
 
+// What was said here lately, oldest above, in a panel down the left: the bubbles come and go, this keeps it.
+function talkPanel(ctx, W, H, pid) {
+  const heard = stage.heard[pid];
+  if (!heard?.length) return;
+  const pw = Math.min(330, W * 0.3), maxH = H * 0.5, x0 = 10, y0 = 50;
+  ctx.font = "12px Georgia, serif"; ctx.textAlign = "left";
+  const wrap = (t) => {
+    const out = []; let line = "";
+    for (const w of t.split(" ")) { if (ctx.measureText(line + " " + w).width > pw - 18 && line) { out.push(line); line = w; } else line = line ? line + " " + w : w; }
+    return [...out, line];
+  };
+  // Newest first until the panel is full, then drawn oldest at the top.
+  const blocks = [];
+  let h = 22;
+  for (let i = heard.length - 1; i >= 0; i--) {
+    const l = heard[i], body = wrap(l.text), bh = 16 + body.length * 15 + 4;
+    if (h + bh > maxH && blocks.length) break;
+    blocks.unshift({ l, body }); h += bh;
+  }
+  ctx.fillStyle = "rgba(30,22,12,.8)"; ctx.beginPath(); ctx.roundRect(x0, y0, pw, h, 8); ctx.fill();
+  ctx.fillStyle = "#d9a441"; ctx.font = "bold 12px Georgia, serif"; ctx.fillText("💬 Said here", x0 + 9, y0 + 12);
+  let y = y0 + 28;
+  for (const { l, body } of blocks) {
+    const c = state.characters[l.who], to = state.characters[l.to];
+    ctx.font = "bold 11px Georgia, serif"; ctx.fillStyle = factionColor[c?.faction] || "#ccc";
+    ctx.fillText(`${c?.name || l.who}${to ? " → " + to.name : ""}`, x0 + 9, y);
+    ctx.font = "12px Georgia, serif"; ctx.fillStyle = "#f0e2be";
+    body.forEach((b, i) => ctx.fillText(b, x0 + 9, y + 15 + i * 15));
+    y += 16 + body.length * 15 + 4;
+  }
+  ctx.textAlign = "center";
+}
+
 // A person as a figure standing at (x, y), working, walking or asleep; s.sx/s.sy become their head, for clicks and bubbles.
 function person(ctx, s, x, y, now, fs) {
   const c = s.c, verb = c.activity?.action?.verb;
@@ -556,9 +592,10 @@ function person(ctx, s, x, y, now, fs) {
 function stagePlay(e, now) {
   const placeOf = (id) => state.characters[id]?.place;
   if (e.kind === "say" && e.actors?.[0]) {
-    const said = e.text.replace(/^[^:]*:\s*/, "").replace(/^"|"$/g, "");
-    stage.fx = stage.fx.filter((f) => !(f.kind === "say" && f.who === e.actors[0]));
-    stage.fx.push({ kind: "say", who: e.actors[0], at: e.place || placeOf(e.actors[0]), text: said.length > 140 ? said.slice(0, 137) + "…" : said, t0: now, life: 6500 });
+    // The lines of one exchange (same hour, same two people) wait their turn.
+    const key = e.tick + "|" + [...e.actors].sort().join("|");
+    const t = (stage.talks[key] ||= { at: e.place || placeOf(e.actors[0]), lines: [] });
+    t.lines.push({ who: e.actors[0], to: e.actors[1], tick: e.tick, text: e.text.replace(/^[^:]*:\s*/, "").replace(/^"|"$/g, "") });
   } else if (FIGHTS.has(e.kind)) {
     for (const id of e.actors || []) for (const store of [stage.actors, stage.near]) if (store[id]) store[id].shake = now;
     if (e.place) stage.fx.push({ kind: "burst", place: e.place, at: e.place, icon: EVENT_ICONS[e.kind] || "⚔️", t0: now, life: 2200 });
@@ -570,19 +607,39 @@ function stagePlay(e, now) {
   if (e.kind !== "say" && e.kind !== "failed") stage.caption = { text: e.text, t0: now };
 }
 
-// Bubbles, bursts and little signs over what happened; the newest few voices speak.
+// Each conversation says its next line when the last has been read long enough (by its length);
+// when lines pile up faster than they can be read, all go quicker. A line said is kept in its place's talk.
+function talkStep(now) {
+  const waiting = Object.values(stage.talks).reduce((n, t) => n + t.lines.length, 0);
+  for (const [key, t] of Object.entries(stage.talks)) {
+    if (t.cur && now - t.t0 < t.dur) continue;
+    if (!t.lines.length) { delete stage.talks[key]; continue; }
+    t.cur = t.lines.shift(); t.t0 = now;
+    t.dur = Math.min(8000, Math.max(2500, 1500 + 45 * t.cur.text.length)) * (waiting > 30 ? 0.4 : waiting > 12 ? 0.65 : 1);
+    const heard = (stage.heard[t.at] ||= []);
+    heard.push(t.cur);
+    if (heard.length > 40) heard.shift();
+  }
+}
+
+// Bubbles, bursts and little signs over what happened; the newest few conversations speak.
 function fxLayer(ctx, W, now, posOf, keep, voices) {
-  const shown = stage.fx.filter(keep);
-  const says = shown.filter((f) => f.kind === "say").slice(-voices);
   const taken = [];
-  for (const f of shown) {
-    if (f.kind === "say" && !says.includes(f)) continue;
+  const talking = Object.values(stage.talks).filter((t) => t.cur && keep({ at: t.at })).slice(-voices);
+  for (const t of talking) {
+    const pos = posOf({ who: t.cur.who });
+    if (!pos) continue;
+    const age = (now - t.t0) / t.dur;
+    ctx.globalAlpha = age > 0.9 ? Math.max(0, (1 - age) * 10) : 1;
+    bubble(ctx, pos[0], pos[1] - 20, t.cur.text, W, taken, state.characters[t.cur.to]?.name);
+    ctx.globalAlpha = 1;
+  }
+  for (const f of stage.fx.filter(keep)) {
     const pos = posOf(f);
     if (!pos) continue;
     const [x, y] = pos, age = (now - f.t0) / f.life;
     ctx.globalAlpha = Math.max(0, age > 0.8 ? (1 - age) * 5 : 1);
-    if (f.kind === "say") bubble(ctx, x, y - 20, f.text, W, taken);
-    else if (f.kind === "burst") {
+    if (f.kind === "burst") {
       const r = 20 + 40 * age;
       ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.strokeStyle = "rgba(200,40,30,.8)"; ctx.lineWidth = 4 * (1 - age); ctx.stroke();
       ctx.font = `${26 + 10 * Math.sin(age * Math.PI)}px serif`; ctx.fillText(f.icon, x, y - 8);
@@ -611,11 +668,12 @@ function stageFrame(now) {
   followStep();
   stage.fx = stage.fx.filter((f) => now - f.t0 < f.life);
   while (stage.queue.length && stage.queue[0][0] <= now) stagePlay(stage.queue.shift()[1], now);
+  talkStep(now);
 
   // The world, then the weather and the light of the hour over it, then names and words on top.
   const weather = weatherOf(state.tick), hour = (state.tick % 24) + Math.min(1, stage.rate * (now - stage.pollAt));
   const light = lightOf(hour, weather);
-  stage.lights = []; stage.smoke = [];
+  stage.lights = []; stage.smoke = []; stage.tags = [];
   const alpha = Math.min(1, stage.fade * 1.4);
   const valley = stage.fade < 0.99 && drawValley(ctx, W, H, now, dt, weather.season);
   let place = null;
@@ -681,6 +739,7 @@ function nameTag(ctx, s, y, boxes) {
   const w = ctx.measureText(name).width + 10, box = [s.sx - w / 2, y - 7, w, 14];
   if (boxes.some((b) => b[0] < box[0] + box[2] && box[0] < b[0] + b[2] && b[1] < box[1] + box[3] && box[1] < b[1] + b[3])) return;
   boxes.push(box);
+  stage.tags.push([...box, c.id]);
   ctx.fillStyle = "rgba(30,22,12,.82)";
   ctx.beginPath(); ctx.roundRect(...box, 7); ctx.fill();
   ctx.fillStyle = factionColor[c.faction] || "#ccc";
@@ -700,12 +759,14 @@ function portraitImage(id) {
 }
 
 // A speech bubble over the speaker; one that would cover an earlier one rises above it.
-function bubble(ctx, x, y, text, W, taken) {
+function bubble(ctx, x, y, text, W, taken, to) {
   ctx.font = "12px Georgia, serif"; ctx.textAlign = "left";
-  const words = text.split(" "), lines = [];
+  const words = text.split(" "), lines = to ? ["→ " + to] : [];
   let line = "";
-  for (const w of words) { if (ctx.measureText(line + " " + w).width > 210 && line) { lines.push(line); line = w; } else line = line ? line + " " + w : w; }
+  for (const w of words) { if (ctx.measureText(line + " " + w).width > 250 && line) { lines.push(line); line = w; } else line = line ? line + " " + w : w; }
   lines.push(line);
+  // A long speech shows its first lines; the place's talk keeps it whole.
+  if (lines.length > 8) { lines.length = 8; lines[7] += " …"; }
   const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 14, h = lines.length * 15 + 8;
   const bx = Math.min(W - w - 4, Math.max(4, x - w / 2));
   let by = y - h - 8;
@@ -720,7 +781,7 @@ function bubble(ctx, x, y, text, W, taken) {
   ctx.beginPath(); ctx.moveTo(x - 4, by + h - 1); ctx.lineTo(x, y + 2); ctx.lineTo(x + 4, by + h - 1); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.roundRect(bx, by, w, h, 7); ctx.fill(); ctx.stroke();
   ctx.fillStyle = "#2a1c0f";
-  lines.forEach((l, i) => ctx.fillText(l, bx + 7, by + 12 + i * 15));
+  lines.forEach((l, i) => { ctx.fillStyle = to && !i ? "#7a6448" : "#2a1c0f"; ctx.fillText(l, bx + 7, by + 12 + i * 15); });
   ctx.textAlign = "center";
 }
 
@@ -750,7 +811,10 @@ function leavePlace() {
     return Math.hypot(s.sx - x, s.sy + t * (fy - s.sy) - y);
   };
   const who = (x, y) => {
-    const store = Object.entries(stage.scene ? stage.near : stage.actors), r = stage.scene ? 22 : 18;
+    // A name tag counts as its person.
+    const tag = stage.tags?.find(([tx, ty, tw, th]) => x >= tx - 2 && x <= tx + tw + 2 && y >= ty - 2 && y <= ty + th + 2);
+    if (tag) return tag[4];
+    const store = Object.entries(stage.scene ? stage.near : stage.actors), r = stage.scene ? 24 : 18;
     const best = (list, r) => list.map(([id, s]) => [id, reach(s, x, y)]).filter(([, d]) => d < r).sort((a, b) => a[1] - b[1])[0]?.[0];
     return best(store.filter(([, s]) => s.c), r) || best(store.filter(([, s]) => s.m), r * 0.6);
   };
