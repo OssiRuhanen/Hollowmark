@@ -10,6 +10,13 @@ set -euo pipefail
 name=$1; ticks=${2:-48}
 main=$(dirname "$(realpath "$(git rev-parse --git-common-dir)")")
 lab=$main/worlds/lab/$name
+# Five runs at once (w1 and four labs) drew HTTP 429 from Codex (Oct 22): at most LAB_MAX labs
+# (default 2, one old/new pair) play at a time, and never the same lab twice.
+running=$(ps -eo args | grep "[f]or try in 1 2 3 4 5 6" | grep -o "$main/worlds/lab/[^ ]*" | sort -u || true)
+if grep -qx "$lab" <<< "$running"; then echo "lab $name is already playing" >&2; exit 1; fi
+if [ "$(grep -c . <<< "$running")" -ge "${LAB_MAX:-2}" ]; then
+  printf 'already %s labs playing (raise LAB_MAX to start more):\n%s\n' "${LAB_MAX:-2}" "$running" >&2; exit 1
+fi
 export PATH=$HOME/.cargo/bin:$PATH
 cargo build --release -q
 if [ -e "$lab/state.json" ]; then
