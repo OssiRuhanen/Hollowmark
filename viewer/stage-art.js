@@ -430,6 +430,8 @@ function box(ctx, x, y, o) {
 // the lights, smoke and flag it leaves are added to `L`.
 function drawBuilding(ctx, l, d, L, season, progress) {
   const st = styleOf(l.kind, d, l.owner), kind = archetype(l.kind, d), { x, y } = l;
+  const art = l.n && paintedArt(l.kind);
+  if (art) return drawPainted(ctx, l, d, L, art);
   const fire = FIRE.test(l.kind) || !!d.housing;
   const keep = (o, scale = 1) => {
     for (const li of o.lights) L.lights.push(li);
@@ -755,6 +757,71 @@ function site(ctx, x, y, st, progress) {
   ctx.stroke();
   ctx.fillStyle = "#b08858"; for (let i = 0; i < 4; i++) ctx.fillRect(x + w / 2 + 6, y - 2 - i * 3, 18, 2.5);
   for (let i = 0; i < 3; i++) rock(ctx, x - w / 2 - 10 + i * 5, y + 4, 0.5, hashOf("s" + i));
+}
+
+// ---------- painted buildings ----------
+
+// Paintings of building kinds (worker /api/art), cut out of their white ground; the map uses them
+// in place of its drawings unless the viewer turned them off (key P).
+const art = { list: {}, ready: {}, loading: {}, v: 0, at: 0, off: (() => { try { return localStorage.getItem("hollowmark-art") === "off"; } catch { return false; } })() };
+const paintedArt = (kind) => !art.off && art.ready[kind];
+
+function loadArt() {
+  if (!BASE || Date.now() - art.at < 300000) return;
+  art.at = Date.now();
+  fetch(`${BASE}api/art`).then((r) => (r.ok ? r.json() : {})).then((list) => {
+    art.list = list;
+    for (const [kind, v] of Object.entries(list)) {
+      if (art.loading[kind] === v) continue;
+      art.loading[kind] = v;
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => { art.ready[kind] = cutOut(img); art.v++; };
+      img.src = `${BASE}api/art/${encodeURIComponent(kind)}?v=${v}`;
+    }
+  }).catch(() => {});
+}
+
+// The white ground taken away by filling in from the edges (white inside the building stays),
+// softened at its rim, and the picture cropped to what is left.
+function cutOut(img) {
+  const W = img.naturalWidth, H = img.naturalHeight, cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const c = cv.getContext("2d");
+  c.drawImage(img, 0, 0);
+  const d = c.getImageData(0, 0, W, H), px = d.data, seen = new Uint8Array(W * H), stack = [];
+  const light = (i) => Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+  for (let x = 0; x < W; x++) stack.push(x, (H - 1) * W + x);
+  for (let y = 0; y < H; y++) stack.push(y * W, y * W + W - 1);
+  while (stack.length) {
+    const i = stack.pop();
+    if (seen[i] || light(i) < 200) continue;
+    seen[i] = 1;
+    px[i * 4 + 3] = light(i) > 232 ? 0 : Math.round((232 - light(i)) * 8);
+    const x = i % W;
+    if (x > 0) stack.push(i - 1); if (x < W - 1) stack.push(i + 1);
+    if (i >= W) stack.push(i - W); if (i < W * (H - 1)) stack.push(i + W);
+  }
+  c.putImageData(d, 0, 0);
+  let x0 = W, y0 = H, x1 = 0, y1 = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (px[(y * W + x) * 4 + 3] > 40) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  if (x1 <= x0 || y1 <= y0) return null;
+  const out = document.createElement("canvas");
+  out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+  out.getContext("2d").drawImage(cv, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+  return out;
+}
+
+// A painting standing on its lot, its foot at the lot's line; lights in its windows and smoke as drawn ones have.
+function drawPainted(ctx, l, d, L, img) {
+  const { x, y } = l, wide = /field|farm|pit|well|hives|apiary/.test(l.kind) ? 104 : 92;
+  const w = Math.min(wide, (wide * 1.1 * img.width) / img.height), h = (w * img.height) / img.width;
+  shadow(ctx, x + w * 0.1, y, w * 0.45, 7);
+  ctx.drawImage(img, x - w / 2, y - h + 6, w, h);
+  const st = styleOf(l.kind, d, l.owner);
+  for (const dx of [-0.18, 0.18]) L.lights.push({ x: x + dx * w, y: y - h * 0.35, r: 30, col: st.light, k: 0.7 });
+  if (FIRE.test(l.kind) || d.housing) L.smoke.push({ x: x + w * 0.18, y: y - h * 0.9, k: 1, scale: 1 });
+  if (l.owner && factionColor[l.owner]) L.flags.push({ x: x + w * 0.3, y: y - h * 0.75, col: factionColor[l.owner] });
 }
 
 // A flag on its pole, waving.

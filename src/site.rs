@@ -27,6 +27,7 @@ pub struct Site {
     /// events.jsonl (None until asked), so a push reads only what is new.
     pushed: Option<(usize, u64)>,
     last_push: Option<Instant>,
+    lean_failed: bool,
 }
 
 impl Site {
@@ -39,6 +40,7 @@ impl Site {
             agent: ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).build(),
             pushed: None,
             last_push: None,
+            lean_failed: false,
         })
     }
 
@@ -79,7 +81,15 @@ impl Site {
             from += chunk.len();
         }
         self.pushed = Some((from, offset + whole as u64));
-        self.req("PUT", "/admin/state").set("Content-Type", "application/json").send_bytes(&public_state(dir, content)?)?;
+        let state = public_value(dir, content)?;
+        self.req("PUT", "/admin/state").set("Content-Type", "application/json").send_bytes(&serde_json::to_vec(&state)?)?;
+        // A mirror not yet redeployed with /admin/lean must not stop play (said once).
+        if let Err(e) = self.req("PUT", "/admin/lean").set("Content-Type", "application/json").send_bytes(&lean_state(&state)?) {
+            if !self.lean_failed {
+                eprintln!("lean state not pushed: {e}");
+                self.lean_failed = true;
+            }
+        }
         if force {
             self.push_reports(dir)?;
         }
@@ -233,6 +243,29 @@ pub fn verdict(result: &anyhow::Result<Vec<String>>) -> Value {
 /// regions and undelivered verdicts are keyed by them), with each place's
 /// plots in use and in all, which the viewer cannot work out without the content.
 pub fn public_state(dir: &Path, content: &crate::content::Content) -> anyhow::Result<Vec<u8>> {
+    Ok(serde_json::to_vec(&public_value(dir, content)?)?)
+}
+
+/// The public state without what only a person's page reads: four fifths of it were
+/// characters' thoughts and minds, fetched by every viewer every 15 s for the map.
+/// Kept: the last four thoughts, and of the mind the plan, goals, study, last memory and feelings.
+fn lean_state(v: &Value) -> anyhow::Result<Vec<u8>> {
+    let mut v = v.clone();
+    for c in v["characters"].as_object_mut().into_iter().flat_map(|m| m.values_mut()) {
+        if let Some(t) = c["thoughts"].as_array_mut() {
+            let n = t.len().saturating_sub(4);
+            t.drain(..n);
+        }
+        let m = &c["mind"];
+        let relations: serde_json::Map<String, Value> = m["relations"].as_object().into_iter().flatten()
+            .map(|(k, r)| (k.clone(), json!({"feeling": r["feeling"], "trust": r["trust"]}))).collect();
+        let last = m["memories"].as_array().and_then(|a| a.last()).cloned();
+        c["mind"] = json!({"plan": m["plan"], "goals": m["goals"], "study": m["study"], "relations": relations, "memories": last.into_iter().collect::<Vec<_>>()});
+    }
+    Ok(serde_json::to_vec(&v)?)
+}
+
+fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result<Value> {
     let world = World::load(dir)?;
     let mut v = serde_json::to_value(&world)?;
     if let Some(o) = v.as_object_mut() {
@@ -246,7 +279,7 @@ pub fn public_state(dir: &Path, content: &crate::content::Content) -> anyhow::Re
         v["places"][pid]["plots_used"] = json!(total - free);
         v["places"][pid]["plots_total"] = json!(total);
     }
-    Ok(serde_json::to_vec(&v)?)
+    Ok(v)
 }
 
 /// A submitted group founds a new faction, or with `join` arrives at an

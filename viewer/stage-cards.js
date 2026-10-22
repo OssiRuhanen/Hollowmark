@@ -63,6 +63,7 @@ function cardOpen(what) {
   stage.card = what;
   if (what.person !== stage.follow) stage.follow = null;
   cardRefresh(true);
+  if (wantWhole()) wholeNow();
 }
 function cardClose() {
   stage.card = stage.follow = null;
@@ -112,7 +113,7 @@ async function cardWhisper(ev, id) {
 // A person's card: who they are and where, then one of their pages. The open page stays
 // open from person to person, so one can go round comparing packs or skills.
 const CARD_TABS = [["now", "Now"], ["bag", "Bag"], ["skills", "Skills"], ["people", "People"], ["mind", "Mind"], ["deeds", "Deeds"], ["whispers", "Whispers"], ["life", "Life"]];
-function cardTab(t) { stage.cardTab = t; cardRefresh(true); $("#stage-card").scrollTop = 0; }
+function cardTab(t) { stage.cardTab = t; cardRefresh(true); $("#stage-card").scrollTop = 0; if (wantWhole()) wholeNow(); }
 
 function personCard(c) {
   if (!c) return "";

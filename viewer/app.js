@@ -2,7 +2,7 @@
 // people, a chronicle and settlements. No build step.
 
 const BASE = window.HOLLOWMARK_API || "";
-const API = { state: `${BASE}api/state`, events: `${BASE}api/log`, reports: `${BASE}api/reports`, lives: `${BASE}api/lives`, groups: `${BASE}api/groups` };
+const API = { state: `${BASE}api/state`, lean: `${BASE}api/lean`, events: `${BASE}api/log`, reports: `${BASE}api/reports`, lives: `${BASE}api/lives`, groups: `${BASE}api/groups` };
 const FACTION_COLORS = ["#d9a441", "#9b7fd6", "#5b9bd5", "#7fae5b", "#c9573f", "#d27fb0"];
 const PLACE_ICONS = { village: "🏘️", fields: "🌾", forest: "🌲", quarry: "⛏️", lake: "🌊", crossroads: "✦", barrow: "⚱️", necropolis: "💀", coast: "⚓", wilds: "🌫️", abbey: "⛪", crater: "☄️", altar: "🕯️", deepwood: "🌳", mine: "⚒️", ruin: "🏚️", warcamp: "⛺" };
 const EVENT_ICONS = {
@@ -66,13 +66,34 @@ document.querySelectorAll("#tabs button").forEach((b) =>
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === `tab-${b.dataset.tab}`));
     if (["reports", "logos", "stories"].includes(b.dataset.tab)) loadReports();
     render();
+    if (wantWhole()) wholeNow();
   }),
 );
 
 // ---------- data ----------
+// The map polls the lean state (no thoughts or minds past the last few); a person's page,
+// the Players tab and the map card's pages of a mind take the whole.
+let leanServed = true;
+const wantWhole = () => ["tab-people", "tab-join"].includes(document.querySelector(".tab.active")?.id) || (stage.card?.person && ["people", "mind", "deeds", "whispers"].includes(stage.cardTab));
+async function fetchState() {
+  if (BASE && leanServed && !wantWhole()) {
+    const r = await fetch(API.lean, { cache: "no-cache" });
+    if (r.ok) return r.json();
+    if (r.status === 404) leanServed = false;
+  }
+  stage.whole = true;
+  return fetch(API.state, { cache: "no-cache" }).then((r) => r.json());
+}
+// Opening something that wants the whole state fetches it at once, not at the next poll.
+async function wholeNow() {
+  if (!BASE || !leanServed || stage.whole === state) return;
+  const s = await fetch(API.state, { cache: "no-cache" }).then((r) => r.json()).catch(() => null);
+  if (s) { state = s; stage.whole = s; render(); }
+}
+
 async function poll() {
   try {
-    const s = await fetch(API.state, { cache: "no-store" }).then((r) => r.json());
+    const s = await fetchState();
     if (!s) throw new Error("no world published yet");
     if (eventStart < 0) {
       // Asking past the end tells where the log ends.
@@ -88,6 +109,7 @@ async function poll() {
       return poll();
     }
     state = s;
+    if (stage.whole === true) stage.whole = s;
     if (BASE) portraits = await fetch(`${BASE}api/portraits`).then((r) => r.json()).catch(() => portraits);
     if (Date.now() - livesAt > 300000) {
       livesAt = Date.now();

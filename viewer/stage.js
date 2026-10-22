@@ -81,6 +81,7 @@ function stageSync() {
   }
   if (!stage.on) { stage.on = true; stage.last = now; requestAnimationFrame(stageFrame); }
   drawMine_();
+  loadArt();
   // Buildings and recipes come from the content the wiki reads.
   stage.loading ||= wiki ? Promise.resolve() : loadWiki();
   cardRefresh();
@@ -557,7 +558,7 @@ function drawScene(ctx, W, H, now, dt, season) {
   const pid = stage.shown, p = state.places[pid];
   if (!p) { stage.shown = stage.scene = null; return null; }
   const dpr = window.devicePixelRatio || 1;
-  const key = JSON.stringify([pid, p.buildings.map((b) => [b.kind, b.faction, b.owner]), p.sites.map((s) => [s.kind, Math.round(10 * s.work_done / s.work_needed)]), W, H, dpr, season, Object.keys(factionColor).length, !!wiki]);
+  const key = JSON.stringify([art.v, art.off, pid, p.buildings.map((b) => [b.kind, b.faction, b.owner]), p.sites.map((s) => [s.kind, Math.round(10 * s.work_done / s.work_needed)]), W, H, dpr, season, Object.keys(factionColor).length, !!wiki]);
   if (stage.cache?.key !== key) { stage.layout = layoutOf(pid); stage.cache = { key, cv: paintScene(stage.layout, W, H, dpr, season) }; }
   const L = stage.layout;
   const f = sceneFit(W, H), { hw, hh } = sceneExt(W, H, f), pan = stage.pan;
@@ -1151,6 +1152,8 @@ function leavePlace() {
     if (/^[1-9]$/.test(e.key) && mine[+e.key - 1]) { followPerson(mine[+e.key - 1]); drawMine_(); return; }
     if (e.key === " " && stage.follow) { e.preventDefault(); stage.follow = null; cardRefresh(true); drawMine_(); return; }
     if (e.key === "/") { e.preventDefault(); $("#stage-find").focus(); return; }
+    // P: painted buildings or drawn ones.
+    if (e.key === "p" || e.key === "P") { art.off = !art.off; try { localStorage.setItem("hollowmark-art", art.off ? "off" : "on"); } catch {} return; }
     if (e.key !== "Escape") return;
     if (stage.card) cardClose(); else leavePlace();
   });

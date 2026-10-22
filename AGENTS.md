@@ -62,6 +62,7 @@ are LLM characters. Treat it like a game engine, not like a bank.
 - `worker/`         Cloudflare worker: public mirror and mailbox (invite codes)
 - `scripts/cycle.sh` the play loop: Logos, then a session, forever
 - `scripts/gate.sh` what every change must pass before it goes live
+- `scripts/paint-buildings.sh` paints building kinds for the map (Workers AI via the mirror)
 - `scripts/lab.sh`  a copy of the live world played with new code, for experiments
 - `logos/`          Logos's prompt and sandbox
 

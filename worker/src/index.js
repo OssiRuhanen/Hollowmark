@@ -1,6 +1,6 @@
 // Hollowmark mailbox and public mirror.
 //
-// Public: the viewer reads the world (state, events, reports, lives) and friends
+// Public: the viewer reads the world (state, a lean state, events, reports, lives, painted buildings) and friends
 // submit a group with an invite code; with the same code they whisper to
 // their own characters and propose world events. Admin (Bearer ADMIN_KEY): the world
 // host pushes the world and pulls pending groups. Portraits live here only:
@@ -41,6 +41,17 @@ function sameKey(a, b) {
 async function blob(env, key) {
   const r = await env.DB.prepare("SELECT value FROM blobs WHERE key = ?").bind(key).first();
   return r?.value;
+}
+
+// The world as the engine last pushed it, with its push time as an ETag: a viewer asking
+// again before the next push (pushes come every 30 s, polls every 15 s) gets a bare 304.
+async function world(env, req, key) {
+  const t = await env.DB.prepare("SELECT updated FROM blobs WHERE key = ?").bind(key).first();
+  // No state yet reads as null, as it always has; no lean state is a 404, so the viewer takes the whole.
+  if (!t) return key === "state" ? raw("null", 10) : json({ error: "not pushed yet" }, 404);
+  const tag = `"${t.updated}"`, h = { "Content-Type": "application/json", "Cache-Control": "no-cache", ETag: tag, ...CORS };
+  if (req.headers.get("If-None-Match") === tag) return new Response(null, { status: 304, headers: h });
+  return new Response(await blob(env, key), { headers: h });
 }
 const putBlob = (env, key, value) =>
   env.DB.prepare("INSERT INTO blobs (key, value, updated) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated = excluded.updated")
@@ -218,6 +229,18 @@ async function paint(env, c) {
   return { mime: "image/jpeg", data: btoa(bin) };
 }
 
+// A building of the valley painted alone on white, which the map cuts out and stands on its lot.
+async function paintBuilding(env, name, note) {
+  const prompt = `A single ${name} of a medieval fantasy village${note ? ` (${note})` : ""}, one small building alone, seen from above at a three-quarter angle, hand-painted storybook game art, warm soft daylight, muted earthy colours, isolated on a plain pure white background, no ground, no people, no text.`;
+  const r = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt, steps: 6 });
+  const big = Uint8Array.from(atob(r.image), (ch) => ch.charCodeAt(0));
+  const out = await env.IMAGES.input(new Blob([big]).stream()).transform({ width: 320, height: 320 }).output({ format: "image/png" });
+  const small = new Uint8Array(await out.response().arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < small.length; i += 0x8000) bin += String.fromCharCode(...small.subarray(i, i + 0x8000));
+  return { mime: "image/png", data: btoa(bin) };
+}
+
 // Once a group is in the world, its waiting portraits go to the characters' ids.
 async function settlePortraits(env, code, ids) {
   const g = await env.DB.prepare("SELECT body FROM groups WHERE code = ?").bind(code).first();
@@ -316,6 +339,18 @@ async function admin(env, req, path, ctx) {
   if (m === "PUT" && path === "/admin/state") {
     await putBlob(env, "state", await req.text());
     return json({ ok: true });
+  }
+  if (m === "PUT" && path === "/admin/lean") {
+    await putBlob(env, "lean", await req.text());
+    return json({ ok: true });
+  }
+  // A building kind's painting, made once (and again when asked) by the world host only.
+  if (m === "POST" && path.startsWith("/admin/art/")) {
+    const kind = decodeURIComponent(path.slice("/admin/art/".length));
+    if (!/^[a-z0-9_]{1,40}$/.test(kind)) return json({ error: "a kind is lowercase letters, digits and _" }, 400);
+    const b = await req.json();
+    await putPortrait(env, `art:${kind}`, await paintBuilding(env, String(b.name || kind).slice(0, 60), String(b.note || "").slice(0, 300))).run();
+    return json({ ok: true, updated: now() });
   }
   if (m === "PUT" && path === "/admin/reports") {
     await putBlob(env, "reports", await req.text());
@@ -422,7 +457,9 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
     try {
       if (path.startsWith("/admin/")) return await admin(env, req, path, ctx);
-      if (req.method === "GET" && path === "/api/state") return raw((await blob(env, "state")) ?? "null", 10);
+      if (req.method === "GET" && path === "/api/state") return await world(env, req, "state");
+      // The state without what only a person's page reads, for the map's every poll.
+      if (req.method === "GET" && path === "/api/lean") return await world(env, req, "lean");
       if (req.method === "GET" && path === "/api/reports") return raw((await blob(env, "reports")) ?? "[]", 60);
       if (req.method === "GET" && path === "/api/lives") return raw((await blob(env, "lives")) ?? "null", 60);
       // /api/log: content blockers drop paths like /api/events as analytics.
@@ -441,10 +478,16 @@ export default {
       }
       // Which characters have a portrait, and since when (the viewer's cache key).
       if (req.method === "GET" && path === "/api/portraits") {
-        const { results } = await env.DB.prepare("SELECT id, updated FROM portraits WHERE id NOT LIKE 'pending:%'").all();
+        const { results } = await env.DB.prepare("SELECT id, updated FROM portraits WHERE id NOT LIKE 'pending:%' AND id NOT LIKE 'art:%'").all();
         return raw(JSON.stringify(Object.fromEntries(results.map((r) => [r.id, r.updated]))), 30);
       }
       if (req.method === "GET" && path.startsWith("/api/portraits/")) return await portraitImage(env, decodeURIComponent(path.slice("/api/portraits/".length)));
+      // Painted buildings: which kinds have one (and since when), and each painting.
+      if (req.method === "GET" && path === "/api/art") {
+        const { results } = await env.DB.prepare("SELECT id, updated FROM portraits WHERE id LIKE 'art:%'").all();
+        return raw(JSON.stringify(Object.fromEntries(results.map((r) => [r.id.slice(4), r.updated]))), 300);
+      }
+      if (req.method === "GET" && path.startsWith("/api/art/")) return await portraitImage(env, "art:" + decodeURIComponent(path.slice("/api/art/".length)));
       if (req.method === "GET" && path.startsWith("/api/groups/")) {
         const code = decodeURIComponent(path.slice("/api/groups/".length)).trim().toLowerCase();
         const r = await env.DB.prepare("SELECT body, status, reason, ids FROM groups WHERE code = ?").bind(code).first();
