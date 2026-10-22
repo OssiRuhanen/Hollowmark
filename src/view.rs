@@ -1180,7 +1180,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         let eyes = if world.has_needs(c) { "you gather at half pace in it (crafting and building go on)" } else { "your dead eyes see in it" };
         let _ = writeln!(s, "Night until {}:00: {eyes}; it hides thieves, and most people sleep.", crate::sim::DAWN_HOUR);
     }
-    let _ = writeln!(s, "\n== HERE ==\n{}{}", place_block(world, content, c), land_laws(world, c));
+    let _ = writeln!(s, "\n== HERE ==\n{}{}{}", place_block(world, content, c), land_laws(world, c), bonds(world, c, Some(&c.place)));
     let social = social_block(world, content, c);
     if !social.is_empty() {
         let _ = writeln!(s, "== DEALS AND YOUR PEOPLE ==\n{social}");
@@ -1355,9 +1355,28 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let _ = writeln!(s, "A pack carries weight {} (stone, ore, iron, mail, casks and the like weigh 2, most goods 1, coins nothing; the best one carried of: {}). With a full pack you cannot gather, buy, withdraw or pick up more: store goods in a stockpile, sell, give or use them, and bring building materials to a construction a load at a time.", crate::content::PACK, haul.join(", "));
     // What may be done at all: a deed the night never named was seldom planned, and the day
     // then passed it by (rumours, seals and masks, unused until the night told of them).
-    let _ = writeln!(s, "Deeds (the day offers each where it can be done): cry prices on goods you carry so anyone you meet buys them at once, buy from others' packs and stalls, ask goods on credit (a debt), give, order goods from a maker or on a board, keep a stall that sells while you are away, keep goods in a home only you open, put coins in a construction's purse to pay whoever builds it; talk, teach a skill you lead in, perform or throw dice for tips; post a notice, send a bird's message; steal from a pack, home or store (locks, bells, traps and watchers guard them), drug or poison food, backstab from hiding with a small blade, fetter the senseless, raid an enemy store (best together, as a heist), rob the caravan, burn an enemy building, investigate a theft; fight enemies, beasts and holds; command your minions; tame a beast with bait; explore beyond the known roads; propose motions at your council, make your people's own laws for their land, its crimes and their punishments, and write or rewrite their creed (a lone ruler decrees them; the laws bind by what people do about them); tend the sick and hurt; change sides at another people's home; try to invent what the world lacks.");
+    let _ = writeln!(s, "Deeds (the day offers each where it can be done): cry prices on goods you carry so anyone you meet buys them at once, buy from others' packs and stalls, ask goods on credit (a debt), give, order goods from a maker or on a board, keep a stall that sells while you are away, keep goods in a home only you open, put coins in a construction's purse to pay whoever builds it; talk, swear oaths in talk (lasting bargains, alliances, secret circles; only members know them), teach a skill you lead in, perform or throw dice for tips; post a notice, send a bird's message; steal from a pack, home or store (locks, bells, traps and watchers guard them), drug or poison food, backstab from hiding with a small blade, fetter the senseless, raid an enemy store (best together, as a heist), rob the caravan, burn an enemy building, investigate a theft; fight enemies, beasts and holds; command your minions; tame a beast with bait; explore beyond the known roads; propose motions at your council, make your people's own laws for their land, its crimes and their punishments, and write or rewrite their creed (a lone ruler decrees them; the laws bind by what people do about them); tend the sick and hurt; change sides at another people's home; try to invent what the world lacks.");
     // Rumours, seals and masks went unused for a lab session while only the day offered them.
     let _ = writeln!(s, "Deceit: at an inn or a crossroads you may spread a rumour, true or false, about anyone, heard there for two days without its teller. A counterfeit seal (cut_false_seal, forgery 0) puts one notice or bird's message under another living person's name. A mummer's mask or masquer's visor lets you go 8h under any name and people, your deeds told under it; caught stealing or poisoning, it is torn off. A sharp eye (investigation) sees through each. Others may do the same to you: weigh what you hear.");
+    s
+}
+
+/// One's oaths and threads: at night all of them; by day (`here`) only those with someone here.
+/// Corvin and Seraphine bargained their shares anew for 50 nights, each keeping their own
+/// version, and a scheme with no one named drifted to a new victim every few days (sessions 467-481).
+pub fn bonds(world: &World, c: &Character, here: Option<&str>) -> String {
+    let mut s = String::new();
+    // The dead drop out of oaths at the next night; a masked one at hand is not known to be there.
+    let near = |w: &String| world.characters.get(w).is_some_and(|o| o.alive && here.is_none_or(|pid| o.place == pid && world.masked(c, o).is_none()));
+    let days = |t: u64| match world.tick.saturating_sub(t) / 24 { 0 => "today".to_string(), 1 => "a day ago".to_string(), n => format!("{n} days ago") };
+    for p in world.oaths.iter().filter(|p| p.members.contains(&c.id) && p.members.iter().any(|m| m != &c.id && near(m))) {
+        let others: Vec<String> = p.members.iter().filter(|m| **m != c.id && near(m)).map(|m| format!("{} [{m}]", world.true_name(m))).collect();
+        let _ = writeln!(s, "Your oath #{} \"{}\" with {} (sworn {}): {}", p.id, p.name, others.join(", "), days(p.since), p.terms);
+    }
+    for t in c.mind.threads.iter().filter(|t| here.is_none() || t.with.iter().any(near)) {
+        let with: Vec<String> = t.with.iter().filter(|w| near(w)).map(|w| format!("{} [{w}]", world.true_name(w))).collect();
+        let _ = writeln!(s, "Your scheme with {} (begun {}): {}; next: {}", if with.is_empty() { "no one".into() } else { with.join(", ") }, days(t.since), t.aim.trim_end_matches('.'), t.next);
+    }
     s
 }
 
@@ -1424,7 +1443,8 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     for (who, r) in &c.mind.relations {
         let dead = world.characters.get(who).filter(|o| !o.alive).map(|o| format!(" (dead since {})", clock(o.died))).unwrap_or_default();
         let met = c.mind.last_talk.get(who).is_some_and(|t| world.tick < t + 3 * 24);
-        if met || dealt(who) || owes(who) || strongest.contains(&who) {
+        let bound = c.mind.threads.iter().any(|t| t.with.contains(who)) || world.oaths.iter().any(|p| p.members.contains(&c.id) && p.members.contains(who));
+        if met || dealt(who) || owes(who) || bound || strongest.contains(&who) {
             let _ = writeln!(s, "About {} [{who}]{dead}: trust {}, {}; {}", world.true_name(who), r.trust, r.feeling, r.note);
         } else {
             brief.push(format!("{} [{who}]{dead} {} {}", world.true_name(who), r.trust, r.feeling));
@@ -1433,6 +1453,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     if !brief.is_empty() {
         let _ = writeln!(s, "Others you know (trust, feeling): {}", brief.join("; "));
     }
+    s.push_str(&bonds(world, c, None));
     for k in &c.mind.knowledge {
         let _ = writeln!(s, "Known: {k}");
     }
@@ -1511,11 +1532,14 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         s,
         "\nReflect as {name}, then plan the coming day. Think like a person with ambitions: \
 what do you want in the long run, what is the next concrete step, who could help or trade with you, \
-whom do you trust, and who may be lying to you or stealing? A good plan names places, items and people. Reply with only JSON:
+whom do you trust, and who may be lying to you or stealing? Great deeds take many days and other people: \
+carry your schemes as threads, bind allies with oaths sworn in talk, and keep or betray them as you see fit. A good plan names places, items and people. Reply with only JSON:
 {{
   \"memories\": [\"1-4 short first-person memories worth keeping from today\"],
   \"relations\": {{\"<character id>\": {{\"trust\": -5..5, \"feeling\": \"one or two words\", \"note\": \"why\"}}}},
-  \"story\": \"your story so far, under 700 characters: who you are becoming and what still matters from your past (promises, debts, grudges, secrets, what the whispers asked of you, turning points); fold in what is worth keeping from the fading memories (replaces the old story)\",
+  \"story\": \"your story so far, under 700 characters: who you are becoming and what still matters from your past (promises, debts, grudges, secrets, what the whispers asked of you, turning points); fold in what is worth keeping from the fading memories; debts, orders and oaths are shown true each night, so keep no sums here (replaces the old story)\",
+  \"threads\": [{{\"with\": [\"<character id>\"], \"aim\": \"a scheme, alliance, rivalry or promise you carry over many days, and how it should end\", \"next\": \"the next step and when; to bind others to it, plan to talk with them and swear an oath\"}}] (up to 3; replaces the old list; keep one going until it ends),
+  \"forsake\": [<oath id fulfilled, or that you break or leave>] (optional; you keep at most 3),
   \"knowledge\": [\"up to 8 facts you believe that this view does not show (stores, packs, sites, orders, debts and the caravan are shown true each night; do not keep them here) (replaces the old list)\"],
   \"lessons\": [\"up to 4 lessons from experience, e.g. what failed and why (replaces the old list)\"],
   \"goals\": [{{\"text\": \"a goal in your own words\", \"targets\": [{{\"build\": \"<building id>\"}}, {{\"craft\": \"<recipe id>\"}}, {{\"have\": {{\"<item id>\": <n>}}}}]}}],

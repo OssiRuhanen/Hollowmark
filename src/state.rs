@@ -58,6 +58,9 @@ pub struct World {
     /// Thefts nobody saw, kept a week for whoever investigates them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clues: Vec<Clue>,
+    /// Oaths people swore to each other in talk: shared terms only their members see.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub oaths: Vec<Oath>,
     /// Relics already found: each is found once.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub relics_found: BTreeSet<String>,
@@ -349,6 +352,31 @@ pub struct Law {
     pub since: u64,
 }
 
+/// An oath sworn in talk: terms its members keep, or break, as they will. The engine
+/// holds the words so every member reads the same ones; nothing enforces them.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Oath {
+    pub id: u64,
+    pub name: String,
+    pub terms: String,
+    pub members: Vec<String>,
+    pub since: u64,
+}
+
+/// How many oaths one may be sworn to, and how many may swear one.
+pub const OATHS: usize = 3;
+pub const THREADS: usize = 3;
+pub const OATH_MEMBERS: usize = 8;
+
+/// A scheme or tie one carries over days, in one's own words.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct Thread {
+    pub with: Vec<String>,
+    pub aim: String,
+    pub next: String,
+    pub since: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Proposal {
     pub id: u64,
@@ -428,6 +456,9 @@ pub struct Mind {
     pub relations: BTreeMap<String, Relation>,
     pub knowledge: Vec<String>,
     pub lessons: Vec<String>,
+    /// Schemes and ties carried over days (at most THREADS), rewritten each night.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub threads: Vec<Thread>,
     pub goals: Vec<Goal>,
     pub plan: String,
     /// What happened to or around the character since the last night.
@@ -969,6 +1000,7 @@ impl World {
             region_requests: vec![],
             departed: vec![],
             relics_found: BTreeSet::new(),
+            oaths: vec![],
             clues: vec![],
             creature_kinds: def.creatures.clone(),
             provisions: def.provisions.clone(),

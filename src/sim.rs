@@ -835,15 +835,23 @@ impl<'a> Sim<'a> {
             if !lines.is_empty() {
                 self.log.push(tick, "talk", Some(&place), &[], format!("{} and {} talk quietly.", self.world.char_name(a), self.world.char_name(b)));
             }
-            for (who, other, line, give) in &lines {
+            let mut put: Option<(&String, &Vow)> = None;
+            for (who, other, line, give, oath) in &lines {
                 let text = format!("{} to {}: \"{line}\"", self.world.char_name(who), self.world.char_name(other));
                 self.log.push(tick, "say", None, &[who, other], text);
                 // In session 32 Jory said "here's a loaf" four times and Sabine starved; a gift in talk now changes hands.
                 if let Some(g) = give {
                     let _ = actions::hand_over(&mut self.world, self.content, who, other, g, &mut self.log);
                 }
+                match oath {
+                    Some(Vow::Swear) => if let Some((by, what)) = put.take().filter(|(by, _)| *by != who) {
+                        swear(&mut self.world, &mut self.log, who, by, what);
+                    },
+                    Some(o) => put = Some((who, o)),
+                    None => {}
+                }
             }
-            let transcript: Vec<String> = lines.iter().map(|(w, _, l, _)| format!("{}: {l}", self.world.char_name(w))).collect();
+            let transcript: Vec<String> = lines.iter().map(|(w, _, l, _, _)| format!("{}: {l}", self.world.char_name(w))).collect();
             self.trace.push(json!({"tick": tick, "talk": [a, b], "about": about, "transcript": transcript}));
         }
         Ok(())
@@ -1134,24 +1142,55 @@ fn heard_lines(world: &World, said: &[(String, Value)]) -> Vec<String> {
 }
 
 /// A short conversation (up to six lines) between `a` and `b`.
-fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &str, about: &str) -> anyhow::Result<Vec<(String, String, String, Option<Bag>)>> {
-    let mut lines: Vec<(String, String, String, Option<Bag>)> = vec![];
+/// What a line of talk does to oaths: put one forward, take the other into one's own, or swear
+/// to what the other put forward.
+#[derive(Clone, Debug)]
+enum Vow {
+    Propose { name: String, terms: String },
+    Join(u64),
+    Swear,
+}
+
+type Line = (String, String, String, Option<Bag>, Option<Vow>);
+
+fn vow(v: &Value) -> Option<Vow> {
+    if v.get("swear").and_then(|s| s.as_bool()) == Some(true) {
+        return Some(Vow::Swear);
+    }
+    let p = v.get("oath")?;
+    if let Some(id) = p.get("join").and_then(|j| j.as_u64().or_else(|| j.as_str()?.trim_start_matches('#').parse().ok())) {
+        return Some(Vow::Join(id));
+    }
+    let terms: String = p.get("terms")?.as_str()?.trim().chars().take(300).collect();
+    let name: String = p.get("name").and_then(|n| n.as_str()).unwrap_or("").trim().chars().take(40).collect();
+    (!terms.is_empty()).then(|| Vow::Propose { name: if name.is_empty() { "an oath".into() } else { name }, terms })
+}
+
+fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &str, about: &str) -> anyhow::Result<Vec<Line>> {
+    let mut lines: Vec<Line> = vec![];
     let speakers = [a.to_string(), b.to_string()];
     for turn in 0..6 {
         let who = &speakers[turn % 2];
         let other = &speakers[(turn + 1) % 2];
         let c = &world.characters[who];
         // Björn "reclaimed" 36 coins by giving Jaquki another 36, and nobody saw a hand-over in the words (session 240).
-        let transcript: Vec<String> = lines.iter().map(|(w, _, l, g)| {
+        let transcript: Vec<String> = lines.iter().map(|(w, _, l, g, o)| {
             let hand = g.as_ref().map_or(String::new(), |g| format!(" [hands over {}]", actions::bag_text_coins(content, g)));
-            format!("{}: {l}{hand}", world.char_name(w))
+            let oath = match o {
+                Some(Vow::Propose { name, terms }) => format!(" [puts forward an oath, \"{name}\": {terms}]"),
+                Some(Vow::Join(id)) => world.oaths.iter().find(|p| p.id == *id).map_or(String::new(), |p| format!(" [asks to bring you into their oath #{id}, \"{}\": {}]", p.name, p.terms)),
+                Some(Vow::Swear) => " [swears to it]".into(),
+                None => String::new(),
+            };
+            format!("{}: {l}{hand}{oath}", world.char_name(w))
         }).collect();
         let prompt = talk_prompt(world, content, c, other, about, &transcript, turn == 0);
-        let (line, end, give) = match brain.say(c, TALK_SYSTEM, &prompt) {
+        let (line, end, give, oath) = match brain.say(c, TALK_SYSTEM, &prompt) {
             Ok(v) => (
                 v.get("say").and_then(|s| s.as_str()).unwrap_or("").chars().take(300).collect::<String>(),
                 v.get("end").and_then(|e| e.as_bool()).unwrap_or(false),
                 v.get("give").and_then(|g| serde_json::from_value::<Bag>(g.clone()).ok()).filter(|g| !g.is_empty()),
+                vow(&v),
             ),
             Err(e) => {
                 if crate::brain::service_down(&e) {
@@ -1161,14 +1200,47 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
                 break;
             }
         };
-        if !line.is_empty() {
-            lines.push((who.clone(), other.clone(), line, give));
+        if !line.is_empty() || oath.is_some() {
+            lines.push((who.clone(), other.clone(), line, give, oath));
         }
         if end && turn >= 1 {
             break;
         }
     }
     Ok(lines)
+}
+
+/// One swears to what the other put forward last: a new oath for the two, or a place in the
+/// other's own. Unknown oaths and full ones are no oath; the words stand as words.
+fn swear(world: &mut World, log: &mut Log, by: &str, to: &str, what: &Vow) {
+    // One swears to whom one sees: an oath to a masked stranger binds no one.
+    let (a, b) = (&world.characters[by], &world.characters[to]);
+    if world.masked(a, b).is_some() || world.masked(b, a).is_some() {
+        return;
+    }
+    let count = |w: &World, id: &str| w.oaths.iter().filter(|p| p.members.iter().any(|m| m == id)).count();
+    let (tick, names) = (world.tick, format!("{} and {}", world.char_name(to), world.char_name(by)));
+    match what {
+        Vow::Propose { name, terms } if count(world, by) < OATHS && count(world, to) < OATHS => {
+            let id = world.next_id;
+            world.next_id += 1;
+            world.oaths.push(Oath { id, name: name.clone(), terms: terms.clone(), members: vec![to.to_string(), by.to_string()], since: tick });
+            log.push(tick, "oath", None, &[to, by], format!("{names} swear an oath, #{id} \"{name}\": {terms}"));
+        }
+        Vow::Join(id) if count(world, by) < OATHS => {
+            let Some(p) = world.oaths.iter_mut().find(|p| p.id == *id && p.members.iter().any(|m| m == to) && !p.members.iter().any(|m| m == by) && p.members.len() < OATH_MEMBERS) else { return };
+            p.members.push(by.to_string());
+            let (name, members) = (p.name.clone(), p.members.clone());
+            let text = format!("{} swears to the oath #{id} \"{name}\", brought in by {}", world.char_name(by), world.char_name(to));
+            log.push(tick, "oath", None, &members.iter().map(String::as_str).collect::<Vec<_>>(), text);
+        }
+        // Said, so a full hand of oaths is let go at night rather than sworn at for nothing.
+        _ if count(world, by) >= OATHS || count(world, to) >= OATHS => {
+            let full = if count(world, by) >= OATHS { world.char_name(by) } else { world.char_name(to) };
+            log.push(tick, "oath", None, &[to, by], format!("{names} would swear an oath, but {full} is bound by {OATHS} already; one must be let go first."));
+        }
+        _ => {}
+    }
 }
 
 /// Eat and drink automatically from what one carries.
@@ -1354,6 +1426,17 @@ fn who_prompt(world: &World, content: &Content, c: &Character, other: &str) -> S
             rel += &format!("\nThey owe you {} by {}.", actions::bag_text_coins(content, &k.owed), clock(k.due));
         }
     }
+    // What binds the two over days: their oaths and one's own threads with them.
+    for p in world.oaths.iter().filter(|p| g.is_none() && p.members.iter().any(|m| m == &c.id)) {
+        if p.members.iter().any(|m| m == other) {
+            rel += &format!("\nYou are bound together by oath #{} \"{}\": {}", p.id, p.name, p.terms);
+        } else {
+            rel += &format!("\nThey are not in your oath #{} \"{}\".", p.id, p.name);
+        }
+    }
+    for t in c.mind.threads.iter().filter(|t| g.is_none() && t.with.iter().any(|w| w == other)) {
+        rel += &format!("\nYour scheme with them: {}; next: {}{}", t.aim, t.next, if world.oaths.iter().any(|p| p.members.contains(&c.id) && p.members.iter().any(|m| m == other)) { "" } else { " (swear it as an oath, so you both keep the same terms)" });
+    }
     let gives: Vec<&str> = c.mind.today.iter().filter(|l| l.contains(" gives ") && l.contains(&c.name) && l.contains(&o.name)).map(|l| l.as_str()).collect();
     if !gives.is_empty() {
         rel += &format!("\nAlready handed over between you today: {}", gives[gives.len().saturating_sub(4)..].join(" "));
@@ -1386,7 +1469,7 @@ fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, abo
             s += &format!("{l}\n");
         }
     }
-    s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, or an offer they answer at once), but you can hand over what you carry right now with \"give\": it leaves your pack for theirs (to get something back, they must give it). End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"end\": true|false (true when you are done talking)}";
+    s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, or an offer they answer at once), but you can hand over what you carry right now with \"give\": it leaves your pack for theirs (to get something back, they must give it). Whatever you two agree that should hold beyond today (a split of every take, a partnership, terms of trade, an alliance against someone, a circle with a secret aim), put forward as an oath, so both of you keep the same words and see them every night: \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} (or {\"join\": <id>} to bring them into an oath of yours); the other swears to it with \"swear\": true. Only its members know an oath; nothing but their word holds them to it. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"oath\": {...} (optional), \"swear\": true (optional), \"end\": true|false (true when you are done talking)}";
     s
 }
 
@@ -1398,6 +1481,12 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     let tick = world.tick;
     // The dead are no longer someone to feel anew about.
     let others: Vec<String> = world.characters.values().filter(|o| o.alive).map(|o| o.id.clone()).collect();
+    // An oath forsaken, or left with fewer than two living members, is no more.
+    let forsake: Vec<u64> = v.get("forsake").and_then(|f| f.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().or_else(|| x.as_str()?.trim_start_matches('#').parse().ok())).collect()).unwrap_or_default();
+    for p in world.oaths.iter_mut() {
+        p.members.retain(|m| !(m == id && forsake.contains(&p.id)) && others.contains(m));
+    }
+    world.oaths.retain(|p| p.members.len() >= 2);
     let c = world.characters.get_mut(id).unwrap();
     if let Some(mems) = str_list(v, "memories", 4) {
         for m in mems {
@@ -1444,6 +1533,16 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
         }
     }
     let c = world.characters.get_mut(id).unwrap();
+    // A thread keeps the day it began while it is carried on with the same people.
+    if let Some(ts) = v.get("threads").and_then(|t| t.as_array()) {
+        let text = |t: &Value, k: &str| t.get(k).and_then(|x| x.as_str()).unwrap_or("").chars().take(200).collect::<String>();
+        c.mind.threads = ts.iter().take(THREADS).filter_map(|t| {
+            let with: Vec<String> = t.get("with")?.as_array()?.iter().filter_map(|w| w.as_str()).filter(|w| others.iter().any(|o| o == w) && *w != id).map(str::to_string).collect();
+            let aim = text(t, "aim");
+            let since = c.mind.threads.iter().find(|o| o.with.iter().any(|w| with.contains(w)) || o.aim == aim).map_or(tick, |o| o.since);
+            Some(Thread { aim, next: text(t, "next"), with, since }).filter(|t| !t.aim.is_empty())
+        }).collect();
+    }
     if let Some(t) = v.get("story").and_then(|t| t.as_str()).filter(|t| !t.trim().is_empty()) {
         c.mind.story = t.chars().take(900).collect();
     }
@@ -1775,6 +1874,26 @@ mod tests {
         let offer = Offer { from: "edda".into(), to: "wren".into(), give: Bag::new(), want: Bag::new(), pay_later_hours: 0 };
         let error = answer(&world, &content, &Unavailable, &offer, None).unwrap_err();
         assert!(crate::brain::service_down(&error));
+    }
+
+    // Rule: an oath binds only those who swore it: one brought in by a member joins it, one
+    // brought into an oath the bringer is not in does not, and an oath left with one member ends.
+    #[test]
+    fn oaths_bind_only_the_sworn() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let mut log = Log::default();
+        let put = vow(&json!({"oath": {"name": "Night Hands", "terms": "We split every lift in halves."}})).unwrap();
+        swear(&mut w, &mut log, "wren", "edda", &put);
+        let id = w.oaths[0].id;
+        assert_eq!(w.oaths[0].members, ["edda", "wren"]);
+        swear(&mut w, &mut log, "grist", "brann", &Vow::Join(id));
+        swear(&mut w, &mut log, "brann", "wren", &vow(&json!({"oath": {"join": format!("#{id}")}})).unwrap());
+        assert_eq!(w.oaths[0].members, ["edda", "wren", "brann"]);
+        apply_reflection(&mut w, &content, "brann", &json!({"forsake": [id]}));
+        apply_reflection(&mut w, &content, "wren", &json!({"forsake": [id]}));
+        assert!(w.oaths.is_empty());
     }
 
     /// Answers every offer with a counter, and every counter with yes.

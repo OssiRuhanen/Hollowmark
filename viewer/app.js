@@ -358,6 +358,7 @@ function drawPerson() {
       <div>
         ${fold(`Relations · ${relCount}`, `<ul class="plain">${rel || "<li class='muted'>none yet</li>"}</ul>${unknown.length ? `<div class="muted">No view yet of: ${unknown.join(", ")}</div>` : ""}`, false)}
         ${c.mind.story ? fold("Their story", `<p>${esc(c.mind.story)}</p>`, false) : ""}
+        ${bondsHtml(c) ? fold("Oaths & schemes", bondsHtml(c), true) : ""}
         ${fold(`Memories · ${c.mind.memories.length}`, `<ul class="plain">${mems || "<li class='muted'>none yet</li>"}</ul>`, false)}
         ${fold(`Lessons · ${(c.mind.lessons || []).length}`, `<ul class="plain">${(c.mind.lessons || []).map((l) => `<li>${esc(l)}</li>`).join("") || "<li class='muted'>none yet</li>"}</ul>`, false)}
         ${fold(`Believes · ${c.mind.knowledge.length}`, `<ul class="plain">${c.mind.knowledge.map((l) => `<li>${esc(l)}</li>`).join("") || "<li class='muted'>—</li>"}</ul>`, false)}
@@ -858,3 +859,13 @@ $("#propose-form").addEventListener("submit", async (ev) => {
 });
 
 $("#chronicle-more").addEventListener("click", loadOlder);
+
+// Oaths sworn in talk (only their members know them) and the schemes a person carries over days.
+function bondsHtml(c) {
+  const nm = (id) => esc(state.characters[id]?.name || id);
+  const days = (t) => Math.floor((state.tick - t) / 24);
+  const oaths = (state.oaths || []).filter((p) => p.members.includes(c.id))
+    .map((p) => `<li><b>🤝 ${esc(p.name)}</b> with ${p.members.filter((m) => m !== c.id).map(nm).join(", ")} <span class="muted">(${days(p.since)} days)</span> — ${esc(p.terms)}</li>`);
+  const threads = (c.mind.threads || []).map((t) => `<li><b>🧵 ${t.with.map(nm).join(", ") || "alone"}</b> <span class="muted">(${days(t.since)} days)</span> — ${esc(t.aim)} <span class="muted">Next: ${esc(t.next)}</span></li>`);
+  return oaths.length || threads.length ? `<ul class="plain">${oaths.join("")}${threads.join("")}</ul>` : "";
+}
