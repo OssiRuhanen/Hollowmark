@@ -13,7 +13,9 @@ const stage = {
   // The open card ({ person } or { building }), and whom the camera follows.
   card: null, follow: null, cardTab: "now",
   // Conversations playing (one line at a time each), and what was said lately in each place.
-  talks: {}, heard: {},
+  talks: {}, heard: {}, pan: { x: 0, y: 0 },
+  // The dead's graves for two days, and buildings finished in that time (by id).
+  graves: [], newIds: new Set(),
 };
 const VERB_ICONS = {
   gather: "🧺", craft: "🔨", build: "🪚", work: "🪚", supply: "🪵", repair: "🔧", rest: "💤", talk: "💬", perform: "🎭", stall: "🪙",
@@ -39,7 +41,8 @@ const WALLS = { stone_wall: ["#6e6a62", 7, []], palisade: ["#6b4a2a", 5, [6, 3]]
 const UPRIGHT = new Set(["skeleton", "bone_knight", "wight", "unburied", "drowned", "ashen", "wraith", "orc", "troll", "weir_troll", "bandit", "highwayman", "sellsword", "oathsworn", "moneyer", "collier", "brazen_warden", "colossus"]);
 const RISEN = new Set(["skeleton", "bone_knight", "wight", "unburied", "drowned", "ashen", "wraith", "colossus"]);
 const WORKING = new Set(["craft", "build", "work", "repair", "gather", "supply", "upgrade", "demolish", "tend", "perform"]);
-const FIGHTS = new Set(["combat", "raid", "beasts", "steal", "poison"]);
+const FIGHTS = new Set(["combat", "raid", "beasts", "backstab"]);
+const HANDED = { give: "🎁", trade: "🤝", market: "🪙", deliver: "📦" };
 const POPS = new Set(["crafted", "gathered", "built", "trade", "give", "market", "invent", "discovered", "feast", "perform", "rite", "raised", "debt_paid", "deposit", "withdraw"]);
 const SQUARE = { x: 500, y: 330 };
 
@@ -49,18 +52,70 @@ function stageSync() {
   // Ticks per millisecond, so walkers keep going between polls.
   if (stage.pollAt && state.tick > stage.pollTick) stage.rate = (state.tick - stage.pollTick) / (now - stage.pollAt);
   if (state.tick !== stage.pollTick) { stage.pollAt = now; stage.pollTick = state.tick; }
-  // New lines from the log play out over the time until the next poll.
+  // New lines from the log play out over the time until the next batch is due: the mirror sends
+  // two or three hours' lines at once every half minute or so, and the time between batches is measured.
   if (stage.seen < 0) stage.seen = eventTotal;
   // Back on the tab after a while, only the latest of what was missed plays.
-  const fresh = events.slice(Math.max(0, events.length - Math.min(120, eventTotal - stage.seen)));
+  const n = Math.min(120, eventTotal - stage.seen), first = events.length - n, fresh = events.slice(Math.max(0, first));
   stage.seen = eventTotal;
-  const span = (BASE ? 15000 : 4000) * 0.9;
-  fresh.forEach((e, i) => stage.queue.push([now + (span * i) / fresh.length, e]));
+  if (!stage.seeded) {
+    stage.seeded = true;
+    // Opened from a link: follow that person, or step into that place.
+    const [, what, id] = /^#(follow|place)=(.+)$/.exec(decodeURIComponent(location.hash)) || [];
+    if (what === "follow" && state.characters[id]) setTimeout(() => followPerson(id), 300);
+    if (what === "place" && state.places[id]) setTimeout(() => enterPlace(id), 300);
+    for (const e of events) if (state.tick - e.tick < 48) remember(e);
+  }
+  if (fresh.length) {
+    if (stage.batchAt) stage.gap = Math.min(120000, Math.max(3000, 0.6 * (stage.gap || now - stage.batchAt) + 0.4 * (now - stage.batchAt)));
+    stage.batchAt = now;
+    const span = 0.9 * (stage.gap || (BASE ? 30000 : 4000));
+    // What is left of the last batch hurries through first.
+    const left = stage.queue.length, hurry = Math.min(3000, left * 150);
+    stage.queue.forEach((q, i) => (q[0] = now + (hurry * i) / Math.max(1, left)));
+    // A line said keeps where its speaker was then (the log says where they last went before it).
+    fresh.forEach((e, i) => {
+      if (e.kind === "say" && !e.place) e.at = whereAt(e.actors?.[0], first + i);
+      stage.queue.push([now + hurry + (span * i) / fresh.length, e]);
+    });
+  }
   if (!stage.on) { stage.on = true; stage.last = now; requestAnimationFrame(stageFrame); }
   drawMine_();
   // Buildings and recipes come from the content the wiki reads.
   stage.loading ||= wiki ? Promise.resolve() : loadWiki();
   cardRefresh();
+}
+
+// A narrow screen (a phone held upright) gets its own framing.
+const narrow = (W) => W < 700;
+// The whole valley: on a phone the map fills the screen's height, and one drags along it.
+const homeView = (W, H) => ({ x: 500, y: 320, s: narrow(W) ? Math.min(3, Math.max(1, (H / 640) / (W / 1000))) : 1 });
+// How a place's 1000x640 is scaled: all of it on a wide screen; on a phone its height, dragged sideways.
+const sceneFit = (W, H) => (narrow(W) ? Math.max(W / 1000, (H * 0.85) / 640) : Math.min(W / 1000, H / 640));
+// The painted part of a place, around its 1000x640: as far as the screen shows, and the outer ring past the walls.
+const sceneExt = (W, H, f) => ({ hw: Math.max(W / 2 / f, 580) + 20, hh: Math.max(H / 2 / f, 340) + 20 });
+
+// What stays after a line is played: a grave for two days, a building new for two days.
+function remember(e) {
+  if (e.kind === "death" && e.actors?.[0] && e.place) stage.graves.push({ who: e.actors[0], at: e.place, tick: e.tick });
+  if (e.kind === "built") { const id = +(/#(\d+)/.exec(e.text)?.[1]); if (id) stage.newIds.add(id); }
+}
+
+// A first visit gets a line of help, until a place is stepped into or it is closed.
+function hideHint() {
+  $("#stage-hint").hidden = true;
+  try { localStorage.setItem("hollowmark-hint", "1"); } catch {}
+}
+try { if (!localStorage.getItem("hollowmark-hint")) $("#stage-hint").hidden = false; } catch {}
+
+// Where someone was at the log's line i: the place of their latest line before it that names one
+// (a departure names where they left from), or where they are now.
+function whereAt(cid, i) {
+  for (let j = Math.min(i, events.length) - 1; j >= 0 && j > i - 600; j--) {
+    const e = events[j];
+    if (e.place && e.actors?.[0] === cid) return e.place;
+  }
+  return state.characters[cid]?.place;
 }
 
 // A number in [0, 1) from a string; the last mixing keeps "a1" and "a2" apart (trees stood in lines without it).
@@ -102,7 +157,17 @@ function valleyTargets(proj, now) {
     });
   }
   const beasts = {};
-  for (const m of state.creatures) (beasts[m.place] ||= []).push(m);
+  for (const m of state.creatures) {
+    // A creature on its way walks the road from where it was to where it heads (half an hour a map unit).
+    const a = state.places[m.place], b = state.places[m.heading];
+    if (a && b && m.busy_until > state.tick) {
+      const hours = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y) * 0.5), f = Math.min(1, Math.max(0, 1 - (m.busy_until - tick) / hours));
+      const [ax, ay] = proj(a.x, a.y), [bx, by] = proj(b.x, b.y);
+      out["m" + m.id] = { x: ax + (bx - ax) * f, y: ay + (by - ay) * f, ox: (hashOf(m.id) - 0.5) * 18, oy: (hashOf(m.id + "y") - 0.5) * 18, m, walking: true };
+      continue;
+    }
+    (beasts[m.place] ||= []).push(m);
+  }
   for (const [pid, ms] of Object.entries(beasts)) {
     if (!state.places[pid]) continue;
     const [x, y] = proj(state.places[pid].x, state.places[pid].y);
@@ -128,6 +193,18 @@ function ease(store, targets, dt) {
     if (s.walking) s.step += dt * 9;
     s.c = t.c; s.m = t.m; s.inside = t.inside;
   }
+}
+
+// Who holds a place, and how firmly: its people's home, their guards holding it, or most of its buildings.
+function holderOf(pid) {
+  const home = homeOf(pid);
+  if (home) return [home, 1];
+  const held = state.creatures.find((m) => m.faction && m.place === pid && m.order?.order === "hold" && m.order.place === pid);
+  if (held) return [held.faction, 0.8];
+  const n = {};
+  for (const b of state.places[pid].buildings) if (b.faction) n[b.faction] = (n[b.faction] || 0) + 1;
+  const [first, second] = Object.entries(n).sort((a, b) => b[1] - a[1]);
+  return first && first[1] >= 2 && first[1] > (second?.[1] || 0) ? [first[0], Math.min(0.6, 0.25 + 0.04 * first[1])] : [null, 0];
 }
 
 // The valley's land, drawn at three times the map's size so it stays sharp when near.
@@ -162,6 +239,15 @@ function drawValley(ctx, W, H, now, dt, season) {
 
   const places = known().map(([pid, p]) => { const [wx, wy] = proj(p.x, p.y); const [x, y] = toScreen(wx, wy); return { pid, p, x, y }; });
   stage.places = places;
+  // Whose land: a soft glow of a people's colour round its home and the places it holds or has built up.
+  for (const { pid, x, y } of places) {
+    const [fid, w] = holderOf(pid);
+    if (!fid) continue;
+    const col = hexRgb(TERRITORY_FOG[fid] || factionColor[fid]) || [150, 150, 150], r = (40 + 50 * w) * Math.min(2.5, cam.s);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(${col},${0.32 * w + 0.08})`); g.addColorStop(1, `rgba(${col},0)`);
+    ctx.fillStyle = g; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
   for (const { p, x, y } of places) {
     const set = settlement(ctx, x, y, p, cam.s, now);
     if (!set) { ctx.font = `${Math.round(18 + 4 * Math.min(2, cam.s - 1))}px serif`; ctx.fillText(PLACE_ICONS[p.kind] || "◆", x, y); continue; }
@@ -175,16 +261,47 @@ function drawValley(ctx, W, H, now, dt, season) {
     let [x, y] = toScreen(s.x, s.y);
     x += s.ox; y += s.oy;
     if (s.walking && !near) y -= Math.abs(Math.sin(s.step)) * 3;
-    if (s.shake && now - s.shake < 1500) x += Math.sin(now / 25) * 3;
+    if (s.shake && now - s.shake < 3200) { x += Math.sin(now / 45 + s.step) * 4; y -= Math.abs(Math.cos(now / 60 + s.step)) * 3; }
     s.sx = x; s.sy = y;
     if (!s.m) { people.push(s); continue; }
     if (cam.s < 1.5) { s.sx = -99; continue; }
     if (cam.s > 2.2) { ctx.font = "14px serif"; ctx.fillText(BEAST_ICONS[s.m.kind] || "🐾", x, y); }
     else { ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 7); ctx.fillStyle = s.m.faction ? (factionColor[s.m.faction] || "#ddd") : "#5a4632"; ctx.fill(); }
   }
+  // A band on the march (a people's minions bound for one place) goes under its banner.
+  const bands = {};
+  for (const s of Object.values(stage.actors)) if (s.m?.faction && s.m.heading && s.walking) (bands[s.m.faction + "|" + s.m.heading] ||= []).push(s);
+  for (const [key, band] of Object.entries(bands)) {
+    if (band.length < 2) continue;
+    const [x, y] = toScreen(band.reduce((t, s) => t + s.x, 0) / band.length, band.reduce((t, s) => t + s.y, 0) / band.length);
+    const col = factionColor[key.split("|")[0]] || "#ccc";
+    ctx.strokeStyle = "#3a2a1a"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 26); ctx.stroke();
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, y - 26); ctx.lineTo(x + 16, y - 22 + Math.sin(now / 200) * 2); ctx.lineTo(x, y - 17); ctx.fill();
+    ctx.font = "bold 11px Georgia, serif"; outlined(ctx, `×${band.length}`, x + 12, y - 8);
+  }
+  if (cam.s > 1.3) for (const g of stage.graves) {
+    if (state.tick - g.tick >= 48 || !state.places[g.at]) continue;
+    const [gx, gy] = toScreen(...proj(state.places[g.at].x, state.places[g.at].y));
+    ctx.font = "13px serif"; ctx.fillText("✝", gx + 26 + hashOf(g.who) * 10, gy - 14);
+  }
   // Players last, so their faces are on top where many crowd.
   people.sort((a, b) => a.c.player - b.c.player || a.sy - b.sy);
-  for (const s of people) if (near) person(ctx, s, s.sx, s.sy + 14, now, 1.1); else { s.feet = undefined; token(ctx, s, now, 12); }
+  // Seen from afar, a crowd at a place is one pill with a few faces and how many; a click steps in.
+  const crowds = {};
+  if (cam.s < 1.6) for (const s of people) if (s.c.activity?.action?.verb !== "move" && s.c.id !== stage.follow && s.c.id !== stage.card?.person) (crowds[s.c.place] ||= []).push(s);
+  stage.crowdBoxes = [];
+  for (const [pid, cs] of Object.entries(crowds)) {
+    if (cs.length < 5) continue;
+    const pl = places.find((p) => p.pid === pid);
+    if (!pl) continue;
+    for (const s of cs) { s.sx = s.sy = -999; s.hidden = true; }
+    const faces = cs.filter((s) => portraits[s.c.id]).slice(0, 3), w = 26 + faces.length * 16 + 22, x = pl.x - w / 2, y = pl.y - 52;
+    ctx.fillStyle = "rgba(30,22,12,.88)"; ctx.beginPath(); ctx.roundRect(x, y, w, 26, 13); ctx.fill();
+    faces.forEach((s, i) => { const img = portraitImage(s.c.id); ctx.save(); ctx.beginPath(); ctx.arc(x + 16 + i * 16, y + 13, 10, 0, 7); ctx.clip(); if (img.complete && img.naturalWidth) ctx.drawImage(img, x + 6 + i * 16, y + 3, 20, 20); ctx.restore(); });
+    ctx.fillStyle = "#f0e2be"; ctx.font = "bold 12px Georgia, serif"; ctx.fillText(`👤${cs.length}`, x + w - 20, y + 13.5);
+    stage.crowdBoxes.push([x, y, w, 26, pid]);
+  }
+  for (const s of people) if (s.hidden) s.hidden = false; else if (near) person(ctx, s, s.sx, s.sy + 14, now, 1.1); else { s.feet = undefined; token(ctx, s, now, 12); }
   return () => {
     const boxes = [];
     stage.placeNames = [];
@@ -219,11 +336,11 @@ function homeIdOf(cid) {
 function layoutOf(pid) {
   const p = state.places[pid];
   const lots = {}, walls = [];
-  for (const b of p.buildings) if (b.owner && homeIdOf(b.owner) === b.id) lots["home:" + b.owner] = { kind: "home:" + b.owner, base: b.kind, home: b.owner, n: 1, f: { [b.faction || ""]: 1 }, site: 0, progress: 0 };
+  for (const b of p.buildings) if (b.owner && homeIdOf(b.owner) === b.id) lots["home:" + b.owner] = { kind: "home:" + b.owner, base: b.kind, home: b.owner, n: 1, f: { [b.faction || ""]: 1 }, site: 0, progress: 0, ids: [b.id] };
   const add = (kind, b, site) => {
     if (WALLS[kind]) { if (!site && !walls.includes(kind)) walls.push(kind); return; }
-    const l = (lots[kind] ||= { kind, n: 0, f: {}, site: 0, progress: 0 });
-    if (site) { l.site++; l.progress = Math.max(l.progress, b.work_done / b.work_needed); } else l.n++;
+    const l = (lots[kind] ||= { kind, n: 0, f: {}, site: 0, progress: 0, ids: [] });
+    if (site) { l.site++; l.progress = Math.max(l.progress, b.work_done / b.work_needed); } else { l.n++; l.ids.push(b.id); }
     if (b.faction) l.f[b.faction] = (l.f[b.faction] || 0) + 1;
   };
   for (const b of p.buildings) if (!lots["home:" + b.owner] || homeIdOf(b.owner) !== b.id) add(b.kind, b, false);
@@ -271,13 +388,13 @@ function layoutOf(pid) {
 // trees and stones, walls and buildings, nearest last. What lights up, smokes or waves is kept on L.
 function paintScene(L, W, H, dpr, season) {
   const p = state.places[L.pid];
+  const f = sceneFit(W, H), { hw, hh } = sceneExt(W, H, f);
   const cv = document.createElement("canvas");
-  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  cv.width = Math.round(2 * hw * f * dpr); cv.height = Math.round(2 * hh * f * dpr);
   const ctx = cv.getContext("2d");
-  const f = Math.min(W / 1000, H / 640);
-  ctx.setTransform(dpr * f, 0, 0, dpr * f, dpr * (W / 2 - 500 * f), dpr * (H / 2 - 320 * f));
+  ctx.setTransform(dpr * f, 0, 0, dpr * f, dpr * (hw - 500) * f, dpr * (hh - 320) * f);
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  const x0 = 500 - W / 2 / f - 10, y0 = 320 - H / 2 / f - 10, w = W / f + 20, h = H / f + 20;
+  const x0 = 500 - hw, y0 = 320 - hh, w = 2 * hw, h = 2 * hh;
   const seed = Math.floor(hashOf(L.pid) * 1e9);
   const [, , earth] = groundOf(p.kind, season);
   Object.assign(L, { lights: [], smoke: [], flags: [], bees: [], sails: [] });
@@ -338,7 +455,7 @@ function paintScene(L, W, H, dpr, season) {
   things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
   // A sign where each road leaves the picture; one that would cover another steps in along its road.
   ctx.font = "11px Georgia, serif";
-  const hx = W / 2 / f - 14, top = SQUARE.y - (320 - H / 2 / f + 54 / f), bottom = 320 + H / 2 / f - 14 / f - SQUARE.y;
+  const hx = Math.max(W / 2 / f, 500) - 14, top = SQUARE.y - (320 - Math.max(H / 2 / f, 320) + 54 / f), bottom = 320 + Math.max(H / 2 / f, 320) - 14 / f - SQUARE.y;
   const signs = [];
   for (const rd of L.roads) {
     const name = state.places[rd.to].name, sw = ctx.measureText(name).width + 10;
@@ -443,9 +560,13 @@ function drawScene(ctx, W, H, now, dt, season) {
   const key = JSON.stringify([pid, p.buildings.map((b) => [b.kind, b.faction, b.owner]), p.sites.map((s) => [s.kind, Math.round(10 * s.work_done / s.work_needed)]), W, H, dpr, season, Object.keys(factionColor).length, !!wiki]);
   if (stage.cache?.key !== key) { stage.layout = layoutOf(pid); stage.cache = { key, cv: paintScene(stage.layout, W, H, dpr, season) }; }
   const L = stage.layout;
-  ctx.drawImage(stage.cache.cv, 0, 0, W, H);
-  const f = Math.min(W / 1000, H / 640);
-  const toScreen = (x, y) => [(x - 500) * f + W / 2, (y - 320) * f + H / 2];
+  const f = sceneFit(W, H), { hw, hh } = sceneExt(W, H, f), pan = stage.pan;
+  // A phone shows part of a place; dragging moves along it, no further than its painted edge.
+  pan.x = Math.max(-(hw - 20 - W / 2 / f), Math.min(hw - 20 - W / 2 / f, pan.x));
+  pan.y = Math.max(-(hh - 20 - H / 2 / f), Math.min(hh - 20 - H / 2 / f, pan.y));
+  const toScreen = (x, y) => [(x - 500 - pan.x) * f + W / 2, (y - 320 - pan.y) * f + H / 2];
+  const [cx0, cy0] = toScreen(500 - hw, 320 - hh);
+  ctx.drawImage(stage.cache.cv, cx0, cy0, 2 * hw * f, 2 * hh * f);
   stage.lotsOnScreen = Object.values(L.lots).map((l) => [l.kind, ...toScreen(l.x, l.y), f]);
   // Water glints; flags wave; bees go round their hives.
   if (L.water) {
@@ -486,11 +607,22 @@ function drawScene(ctx, W, H, now, dt, season) {
     ctx.beginPath(); ctx.ellipse(x, y - 2, 48 * f, 16 * f, 0, 0, 7); ctx.stroke();
   }
 
+  // The dead of the last two days lie in graves round the square.
+  const graves = stage.graves.filter((g) => g.at === pid && state.tick - g.tick < 48);
+  for (const g of graves) {
+    const a = hashOf(g.who) * 2 * Math.PI, [gx, gy] = toScreen(SQUARE.x + Math.cos(a) * 168, SQUARE.y + Math.sin(a) * 108);
+    ctx.fillStyle = "rgba(90,70,48,.6)"; ctx.beginPath(); ctx.ellipse(gx, gy + 4 * f, 14 * f, 5 * f, 0, 0, 7); ctx.fill();
+    grave(ctx, gx, gy, 1.5 * f, 0.8);
+    ctx.fillStyle = "#e86a6a"; ctx.beginPath(); ctx.arc(gx - 8 * f, gy + 3 * f, 1.8 * f, 0, 7); ctx.fill();
+  }
   ease(stage.near, sceneTargets(L, now), dt);
+  // On a phone the one followed is kept in sight.
+  const fol = narrow(W) && stage.near[stage.follow];
+  if (fol) { pan.x += (fol.x + fol.ox - 500 - pan.x) * 0.05; pan.y += (fol.y - 320 - pan.y) * 0.05; }
   const all = [];
   for (const s of Object.values(stage.near)) {
     let [x, y] = toScreen(s.x + s.ox, s.y);
-    if (s.shake && now - s.shake < 1500) x += Math.sin(now / 25) * 4;
+    if (s.shake && now - s.shake < 3200) { x += Math.sin(now / 45 + s.step) * 6; y -= Math.abs(Math.cos(now / 60 + s.step)) * 4; }
     s.fx = x; s.fy = y;
     all.push(s);
   }
@@ -509,7 +641,11 @@ function drawScene(ctx, W, H, now, dt, season) {
       ctx.globalAlpha = 1;
       continue;
     }
-    if (s.c) { person(ctx, s, s.fx, s.fy, now, fs); continue; }
+    if (s.c) {
+      person(ctx, s, s.fx, s.fy, now, fs);
+      if (s.shake && now - s.shake < 3200 && Math.sin(now / 110 + s.step) > 0.6) { ctx.fillStyle = "rgba(220,40,30,.35)"; ctx.beginPath(); ctx.arc(s.sx, s.sy + 10 * fs, 16 * fs, 0, 7); ctx.fill(); }
+      continue;
+    }
     const m = s.m, col = m.faction ? hexRgb(factionColor[m.faction]) || [150, 150, 150] : [96, 84, 70];
     if (UPRIGHT.has(m.kind)) {
       const big = /troll|colossus/.test(m.kind) ? 1.5 : 1;
@@ -522,46 +658,68 @@ function drawScene(ctx, W, H, now, dt, season) {
     }
   }
 
-  stage.view = { ox: W / 2 - 500 * f, oy: H / 2 - 320 * f, k: f };
+  stage.view = { ox: toScreen(0, 0)[0], oy: toScreen(0, 0)[1], k: f };
   return () => {
     // Each building's name on a plaque at its foot, over the dark, so it reads by night too.
     ctx.font = "bold 11px Georgia, serif";
     for (const l of Object.values(L.lots)) {
       const owner = l.home && state.characters[l.home];
-      const label = owner ? `${owner.name.split(" ")[0]}'s home${owner.alive && owner.asleep && owner.place === pid ? " 💤" : ""}`
-        : (wiki?.buildings?.[l.kind]?.name || l.kind.replace(/_/g, " ")) + (l.n > 1 ? ` ×${l.n}` : "") + (l.site ? (l.n ? ", one more going up" : " going up") : "");
+      const fresh = l.ids?.some((id) => stage.newIds.has(id));
+      const label = (fresh ? "✨ " : "") + (owner ? `${owner.name.split(" ")[0]}'s home${owner.alive && owner.asleep && owner.place === pid ? " 💤" : ""}`
+        : (wiki?.buildings?.[l.kind]?.name || l.kind.replace(/_/g, " ")) + (l.n > 1 ? ` ×${l.n}` : "") + (l.site ? (l.n ? ", one more going up" : " going up") : ""));
       const [lx, ly] = toScreen(l.x, l.y + 16), tw = ctx.measureText(label).width + 12;
       ctx.fillStyle = "rgba(30,22,12,.82)"; ctx.beginPath(); ctx.roundRect(lx - tw / 2, ly - 8, tw, 16, 8); ctx.fill();
-      if (owner) { ctx.strokeStyle = factionColor[owner.faction] || "#ccc"; ctx.lineWidth = 1.5; ctx.stroke(); }
+      if (owner || fresh) { ctx.strokeStyle = fresh ? "#e8c060" : factionColor[owner.faction] || "#ccc"; ctx.lineWidth = 1.5; ctx.stroke(); }
       ctx.fillStyle = "#f6ead0"; ctx.fillText(label, lx, ly + 0.5);
+      // A building finished in the last two days glints; one going up shows how far it has come.
+      if (fresh) for (let i = 0; i < 3; i++) {
+        const t = (now / 1400 + i / 3) % 1, [sx, sy] = toScreen(l.x - 20 + i * 20, l.y - 46 - 10 * i);
+        ctx.globalAlpha = Math.sin(t * Math.PI); ctx.fillStyle = "#ffe8a0"; ctx.beginPath();
+        for (let k = 0; k < 8; k++) { const r = k % 2 ? 1.5 : 5 * f, a = (k * Math.PI) / 4; ctx.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r); }
+        ctx.fill(); ctx.globalAlpha = 1;
+      }
+      if (l.site) {
+        ctx.fillStyle = "rgba(30,22,12,.82)"; ctx.fillRect(lx - 26, ly + 10, 52, 6);
+        ctx.fillStyle = "#d9a441"; ctx.fillRect(lx - 25, ly + 11, 50 * Math.min(1, l.progress), 4);
+      }
+    }
+    ctx.font = "italic 10px Georgia, serif"; ctx.fillStyle = "#f0e2be";
+    for (const g of graves) {
+      const a = hashOf(g.who) * 2 * Math.PI, [gx, gy] = toScreen(SQUARE.x + Math.cos(a) * 168, SQUARE.y + Math.sin(a) * 108);
+      outlined(ctx, "† " + (state.characters[g.who]?.name || g.who), gx, gy + 14 * f);
     }
     const boxes = [];
     for (const s of [...all].reverse()) if (s.c) nameTag(ctx, s, s.feet + 10, boxes);
     fxLayer(ctx, W, now, (fx) => {
+      if (fx.kind === "built") { const l = Object.values(L.lots).find((l) => l.ids.includes(fx.id)); if (l) return toScreen(l.x, l.y); }
       if (fx.place) return toScreen(SQUARE.x, SQUARE.y);
       const s = stage.near[fx.who];
       return s && [s.sx, s.sy - 10];
     }, (fx) => fx.at === pid, 6);
     talkPanel(ctx, W, H, pid);
     // The name of the place, the way back, and what happened here lately.
-    ctx.fillStyle = "rgba(30,22,12,.78)"; ctx.fillRect(0, 0, W, 40);
-    ctx.fillStyle = "#f0e2be"; ctx.font = "bold 18px Georgia, serif";
+    // On a phone the bar is two rows: the way back and the name, then the hour.
+    const small = narrow(W), barH = small ? 56 : 40;
+    ctx.fillStyle = "rgba(30,22,12,.78)"; ctx.fillRect(0, 0, W, barH);
+    ctx.fillStyle = "#f0e2be"; ctx.font = `bold ${small ? 15 : 18}px Georgia, serif`;
     const owner = homeOf(pid);
-    const title = `${PLACE_ICONS[p.kind] || ""} ${p.name}${owner ? " · " + sig(owner) + (state.factions[owner]?.name || "") : ""}  ⓘ`;
-    ctx.fillText(title, W / 2, 21);
+    let title = `${PLACE_ICONS[p.kind] || ""} ${p.name}${owner && !small ? " · " + sig(owner) + (state.factions[owner]?.name || "") : ""}  ⓘ`;
+    while (small && ctx.measureText(title).width > W - 60 && title.length > 8) title = title.slice(0, -4) + "…ⓘ";
+    const tx = small ? (W + 44) / 2 : W / 2;
+    ctx.fillText(title, tx, 21);
     const tw = ctx.measureText(title).width;
-    stage.titleBox = [W / 2 - tw / 2, 4, tw, 32];
+    stage.titleBox = [tx - tw / 2, 4, tw, 32];
     ctx.textAlign = "left"; ctx.font = "13px Georgia, serif";
-    stage.backBox = [8, 7, 92, 26];
+    stage.backBox = small ? [8, 7, 34, 28] : [8, 7, 92, 26];
     ctx.strokeStyle = "#f0e2be"; ctx.lineWidth = 1; ctx.strokeRect(...stage.backBox);
-    ctx.fillText("← The valley", 15, 21);
+    ctx.fillText(small ? " ←" : "← The valley", 15, 21);
     const playedTo = events.length - stage.queue.length;
     const lines = [];
     for (let i = playedTo - 1; i >= 0 && lines.length < 6; i--) {
       const e = events[i];
       if (e.place === pid && e.kind !== "failed") lines.push(`${EVENT_ICONS[e.kind] || "·"} ${clock(e.tick).slice(-5)} ${e.text}`);
     }
-    if (lines.length) {
+    if (lines.length && !narrow(W)) {
       const lw = Math.min(420, W * 0.4), lh = 18;
       // Left of an open card, so both can be read.
       const bx = W - lw - 10 - ($("#stage-card").hidden ? 0 : Math.min(W - lw - 20, 390)), by = H - lines.length * lh - 18;
@@ -581,7 +739,7 @@ function drawScene(ctx, W, H, now, dt, season) {
 function talkPanel(ctx, W, H, pid) {
   const heard = stage.heard[pid];
   if (!heard?.length) return;
-  const pw = Math.min(330, W * 0.3), maxH = H * 0.5, x0 = 10, y0 = 50;
+  const small = narrow(W), pw = small ? W - 20 : Math.min(330, W * 0.3), maxH = small ? H * 0.25 : H * 0.5, x0 = 10, y0 = small ? 64 : 50;
   ctx.font = "12px Georgia, serif"; ctx.textAlign = "left";
   const wrap = (t) => {
     const out = []; let line = "";
@@ -635,13 +793,29 @@ function stagePlay(e, now) {
   if (e.kind === "say" && e.actors?.[0]) {
     // The lines of one exchange (same hour, same two people) wait their turn.
     const key = e.tick + "|" + [...e.actors].sort().join("|");
-    const t = (stage.talks[key] ||= { at: e.place || placeOf(e.actors[0]), lines: [] });
+    const t = (stage.talks[key] ||= { at: e.place || e.at || placeOf(e.actors[0]), lines: [] });
     t.lines.push({ who: e.actors[0], to: e.actors[1], tick: e.tick, text: e.text.replace(/^[^:]*:\s*/, "").replace(/^"|"$/g, "") });
   } else if (FIGHTS.has(e.kind)) {
-    for (const id of e.actors || []) for (const store of [stage.actors, stage.near]) if (store[id]) store[id].shake = now;
-    if (e.place) stage.fx.push({ kind: "burst", place: e.place, at: e.place, icon: EVENT_ICONS[e.kind] || "⚔️", t0: now, life: 2200 });
+    // A brawl: those in it scuffle in a cloud of dust and sparks.
+    const actors = e.actors || [], at = e.place || e.at || placeOf(actors[0]);
+    for (const id of actors) for (const store of [stage.actors, stage.near]) if (store[id]) store[id].shake = now;
+    stage.fx.push({ kind: "brawl", who: actors, at, place: at, t0: now, life: 3200 });
+  } else if (HANDED[e.kind] && e.actors?.length > 1) {
+    // Goods and coins fly from hand to hand; a trade both ways.
+    const at = e.place || e.at || placeOf(e.actors[0]);
+    stage.fx.push({ kind: "arc", from: e.actors[0], to: e.actors[1], at, icon: HANDED[e.kind], t0: now, life: 1500 });
+    if (e.kind === "trade") stage.fx.push({ kind: "arc", from: e.actors[1], to: e.actors[0], at, icon: "🪙", t0: now + 200, life: 1500 });
+  } else if (e.kind === "steal" && e.actors?.[0]) {
+    // Unseen, a thief melts into shadow; seen, a red mark over them.
+    stage.fx.push({ kind: /unseen/.test(e.text) ? "sneak" : "caught", who: e.actors[0], at: e.place || e.at || placeOf(e.actors[0]), t0: now, life: 3000 });
+  } else if (e.kind === "theft" && e.actors?.[0]) {
+    stage.fx.push({ kind: "pop", who: e.actors[0], at: e.place || e.at || placeOf(e.actors[0]), icon: "❓", t0: now, life: 3000 });
   } else if (e.kind === "death" && e.place) {
+    remember(e);
     stage.fx.push({ kind: "pop", place: e.place, at: e.place, icon: "☠️", t0: now, life: 4000 });
+  } else if (e.kind === "built") {
+    remember(e);
+    stage.fx.push({ kind: "built", id: +(/#(\d+)/.exec(e.text)?.[1]), place: e.place, at: e.place, t0: now, life: 4000 });
   } else if (POPS.has(e.kind) && e.actors?.[0]) {
     stage.fx.push({ kind: "pop", who: e.actors[0], at: e.place || placeOf(e.actors[0]), icon: EVENT_ICONS[e.kind] || "✦", t0: now, life: 2200 });
   }
@@ -676,14 +850,46 @@ function fxLayer(ctx, W, now, posOf, keep, voices) {
     ctx.globalAlpha = 1;
   }
   for (const f of stage.fx.filter(keep)) {
-    const pos = posOf(f);
+    const age = (now - f.t0) / f.life;
+    if (age < 0) continue;
+    let pos;
+    if (f.kind === "arc") {
+      const a = posOf({ who: f.from }), b = posOf({ who: f.to });
+      if (!a || !b) continue;
+      ctx.globalAlpha = Math.min(1, (1 - age) * 4);
+      ctx.font = "16px serif"; ctx.fillText(f.icon, a[0] + (b[0] - a[0]) * age, a[1] + (b[1] - a[1]) * age - Math.sin(age * Math.PI) * 40);
+      ctx.globalAlpha = 1;
+      continue;
+    }
+    if (f.kind === "brawl") {
+      // Where the fighters stand, or the place itself when beasts or raiders came.
+      const ps = f.who.map((id) => posOf({ who: id })).filter(Boolean);
+      pos = ps.length ? [ps.reduce((s, p) => s + p[0], 0) / ps.length, ps.reduce((s, p) => s + p[1], 0) / ps.length] : posOf({ place: f.place });
+    } else pos = posOf(f);
     if (!pos) continue;
-    const [x, y] = pos, age = (now - f.t0) / f.life;
+    const [x, y] = pos;
     ctx.globalAlpha = Math.max(0, age > 0.8 ? (1 - age) * 5 : 1);
-    if (f.kind === "burst") {
-      const r = 20 + 40 * age;
-      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.strokeStyle = "rgba(200,40,30,.8)"; ctx.lineWidth = 4 * (1 - age); ctx.stroke();
-      ctx.font = `${26 + 10 * Math.sin(age * Math.PI)}px serif`; ctx.fillText(f.icon, x, y - 8);
+    if (f.kind === "brawl") {
+      for (let i = 0; i < 8; i++) {
+        const a = i * 0.8 + now / 300, r = 14 + 10 * Math.sin(now / 170 + i);
+        ctx.fillStyle = "rgba(160,138,104,.35)"; ctx.beginPath(); ctx.arc(x + Math.cos(a) * r * 1.5, y + Math.sin(a) * r * 0.8, 18 + (i % 3) * 6, 0, 7); ctx.fill();
+      }
+      ctx.strokeStyle = "rgba(255,220,120,.9)"; ctx.lineWidth = 1.5;
+      for (let i = 0; i < 5; i++) {
+        const a = Math.random() * 7, r0 = 6 + Math.random() * 10;
+        ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r0, y - 8 + Math.sin(a) * r0); ctx.lineTo(x + Math.cos(a) * (r0 + 8), y - 8 + Math.sin(a) * (r0 + 8)); ctx.stroke();
+      }
+      ctx.font = `${22 + 6 * Math.abs(Math.sin(now / 150))}px serif`; ctx.fillText("⚔️", x, y - 28);
+    } else if (f.kind === "sneak") {
+      for (let i = 0; i < 6; i++) { const a = i * 1.05, r = 6 + 22 * age; ctx.fillStyle = `rgba(30,24,36,${0.5 * (1 - age)})`; ctx.beginPath(); ctx.arc(x + Math.cos(a) * r, y + 10 + Math.sin(a) * r * 0.5, 9, 0, 7); ctx.fill(); }
+      ctx.font = "16px serif"; ctx.fillText("🫳", x + 14, y - 18 - 16 * age);
+    } else if (f.kind === "caught") {
+      ctx.font = "bold 28px Georgia, serif"; ctx.fillStyle = "#e0402a"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(30,20,12,.8)";
+      const by = y - 30 - Math.abs(Math.sin(now / 160)) * 6; ctx.strokeText("!", x, by); ctx.fillText("!", x, by);
+    } else if (f.kind === "built") {
+      ctx.strokeStyle = "rgba(255,214,120,.8)"; ctx.lineWidth = 2;
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * 2 * Math.PI + now / 900, r0 = 22 + 20 * age; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r0, y - 20 + Math.sin(a) * r0); ctx.lineTo(x + Math.cos(a) * (r0 + 14), y - 20 + Math.sin(a) * (r0 + 14)); ctx.stroke(); }
+      ctx.font = "22px serif"; ctx.fillText("✨", x, y - 50 - 10 * age);
     } else { ctx.font = "18px serif"; ctx.fillText(f.icon, x + 12, y - 22 - 30 * age); }
     ctx.globalAlpha = 1;
   }
@@ -700,6 +906,7 @@ function stageFrame(now) {
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  if (!stage.framed) { stage.framed = true; Object.assign(stage.cam, homeView(W, H)); Object.assign(stage.aim, homeView(W, H)); }
 
   // The camera glides where it is asked; stepping into a place, the valley fades behind it.
   const k = 1 - Math.exp(-dt * 5);
@@ -710,6 +917,13 @@ function stageFrame(now) {
   stage.fx = stage.fx.filter((f) => now - f.t0 < f.life);
   while (stage.queue.length && stage.queue[0][0] <= now) stagePlay(stage.queue.shift()[1], now);
   talkStep(now);
+
+  // The address says what is shown, so it can be sent on: #follow=<id> or #place=<id>.
+  const hash = stage.follow ? `#follow=${stage.follow}` : stage.scene ? `#place=${stage.scene}` : "";
+  if (hash !== stage.hash) {
+    if (hash || /^#(follow|place)=/.test(location.hash)) history.replaceState(null, "", hash || "#map");
+    stage.hash = hash;
+  }
 
   // The world, then the weather and the light of the hour over it, then names and words on top.
   const weather = weatherOf(state.tick), hour = (state.tick % 24) + Math.min(1, stage.rate * (now - stage.pollAt));
@@ -735,7 +949,8 @@ function stageFrame(now) {
   }
   ctx.font = "12px Georgia, serif"; ctx.fillStyle = "#f0e2be"; ctx.textAlign = "right";
   const sky_ = weather.snow ? " · ❄ snow" : weather.rain ? " · 🌧 rain" : light.dark > 0.4 ? "" : " · fair";
-  ctx.fillText(`${calendar(state.tick)} · ${clock(state.tick)}${sky_}`, W - 10, stage.scene ? 21 : 14);
+  if (stage.scene && narrow(W)) { ctx.textAlign = "center"; ctx.fillText(`${clock(state.tick)}${sky_}`, W / 2, 45); }
+  else ctx.fillText(`${calendar(state.tick)} · ${clock(state.tick)}${sky_}`, W - 10, stage.scene ? 21 : 14);
   ctx.textAlign = "center";
   const s = (stage.scene ? stage.near : stage.actors)[stage.hover];
   if (s) {
@@ -827,17 +1042,19 @@ function bubble(ctx, x, y, text, W, taken, to) {
 }
 
 function enterPlace(pid) {
+  hideHint();
   const pl = stage.places?.find((p) => p.pid === pid);
   if (pl) { const [wx, wy] = stage.toWorld(pl.x, pl.y); stage.back = { ...stage.aim }; Object.assign(stage.aim, { x: wx, y: wy, s: 5 }); }
   stage.scene = stage.shown = pid;
   stage.near = {};
+  stage.pan = { x: 0, y: 0 };
   stage.hover = null;
 }
 function leavePlace() {
   if (!stage.scene) return;
   stage.follow = null;
   stage.scene = null;
-  Object.assign(stage.aim, stage.back || { x: 500, y: 320, s: 1 });
+  Object.assign(stage.aim, stage.back || homeView($("#stage").clientWidth, $("#stage").clientHeight));
   stage.hover = null;
 }
 
@@ -882,6 +1099,15 @@ function leavePlace() {
       pinch = d;
       return;
     }
+    if (stage.drag && stage.scene) {
+      const [dx, dy] = [x - stage.drag.p[0], y - stage.drag.p[1]];
+      if (Math.hypot(dx, dy) > 4) stage.drag.moved = true;
+      if (stage.drag.moved) {
+        const f = sceneFit(cv.clientWidth, cv.clientHeight);
+        stage.drag.pan ||= { ...stage.pan };
+        stage.pan.x = stage.drag.pan.x - dx / f; stage.pan.y = stage.drag.pan.y - dy / f;
+      }
+    }
     if (stage.drag && !stage.scene) {
       const [dx, dy] = [x - stage.drag.p[0], y - stage.drag.p[1]];
       if (Math.hypot(dx, dy) > 4) stage.drag.moved = true;
@@ -913,12 +1139,19 @@ function leavePlace() {
     if (lot) return cardOpen({ building: lot });
     const id = who(x, y);
     if (id && (stage.scene ? stage.near : stage.actors)[id].c) return cardOpen({ person: id });
+    const crowd = !stage.scene && stage.crowdBoxes?.find(([bx, by, bw, bh]) => x >= bx && x <= bx + bw && y >= by && y <= by + bh);
+    if (crowd) return enterPlace(crowd[4]);
     const pl = placeAt(x, y);
     if (pl) enterPlace(pl.pid);
   });
-  cv.addEventListener("dblclick", () => { if (stage.scene) leavePlace(); else Object.assign(stage.aim, { x: 500, y: 320, s: 1 }); });
+  cv.addEventListener("dblclick", () => { if (stage.scene) leavePlace(); else Object.assign(stage.aim, homeView(cv.clientWidth, cv.clientHeight)); });
   document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || !$("#tab-map").classList.contains("active") || e.target.matches("input, textarea")) return;
+    if (!$("#tab-map").classList.contains("active") || e.target.matches("input, textarea, select")) return;
+    const mine = myIds.filter((id) => state?.characters[id]?.alive);
+    if (/^[1-9]$/.test(e.key) && mine[+e.key - 1]) { followPerson(mine[+e.key - 1]); drawMine_(); return; }
+    if (e.key === " " && stage.follow) { e.preventDefault(); stage.follow = null; cardRefresh(true); drawMine_(); return; }
+    if (e.key === "/") { e.preventDefault(); $("#stage-find").focus(); return; }
+    if (e.key !== "Escape") return;
     if (stage.card) cardClose(); else leavePlace();
   });
   cv.addEventListener("wheel", (e) => {
@@ -931,292 +1164,4 @@ function leavePlace() {
     const r = stage.cam.s / s;
     Object.assign(stage.aim, { s, x: wx - (wx - stage.cam.x) * r, y: wy - (wy - stage.cam.y) * r });
   }, { passive: false });
-}
-
-// ---------- finding people ----------
-
-// A small round face: the portrait, or the initial on their people's colour.
-const faceOf = (c) => portraits[c.id] ? `<img class="face" alt="" src="${BASE}api/portraits/${encodeURIComponent(c.id)}?v=${portraits[c.id]}" style="border-color:${factionColor[c.faction] || "var(--line)"}">` : `<span class="face" style="border-color:${factionColor[c.faction] || "var(--line)"}">${esc(c.name[0])}</span>`;
-
-// Open someone's card and keep the camera with them.
-function followPerson(id) {
-  cardOpen({ person: id });
-  stage.follow = id;
-  cardRefresh(true);
-}
-
-// One's own characters (by the code on the Players tab), a click from being followed.
-function drawMine_() {
-  const mine = myIds.map((id) => state.characters[id]).filter((c) => c?.alive);
-  const html = mine.map((c) => `<button class="${stage.follow === c.id ? "on" : ""}" onclick="followPerson('${esc(c.id)}')" title="Follow ${esc(c.name)}">${faceOf(c)}${esc(c.name.split(" ")[0])}</button>`).join("");
-  if (stage.mineHtml !== html) $("#stage-mine").innerHTML = stage.mineHtml = html;
-}
-
-// Search by name, people or place as one types; Enter or a click follows the first.
-{
-  const input = $("#stage-find"), out = $("#stage-found");
-  const found = () => {
-    const q = input.value.trim().toLowerCase();
-    if (!q || !state) return [];
-    const mine = new Set(myIds);
-    return Object.values(state.characters).filter((c) => c.alive && [c.name, state.factions[c.faction]?.name, state.places[c.place]?.name].some((t) => t?.toLowerCase().includes(q)))
-      .sort((a, b) => mine.has(b.id) - mine.has(a.id) || b.player - a.player || (a.name.toLowerCase().startsWith(q) ? -1 : 1)).slice(0, 8);
-  };
-  const show = () => {
-    const list = found();
-    out.innerHTML = list.map((c, i) => `<li class="${i ? "" : "on"}" data-id="${esc(c.id)}">${faceOf(c)}<div>${esc(c.name)}<div class="muted">${esc(state.factions[c.faction]?.name || "")} · ${esc(state.places[c.place]?.name || "")}</div></div></li>`).join("");
-    out.hidden = !list.length;
-  };
-  const pick = (id) => { followPerson(id); input.value = ""; out.hidden = true; input.blur(); drawMine_(); };
-  input.addEventListener("input", show);
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { const id = found()[0]?.id; if (id) pick(id); }
-    if (e.key === "Escape") { input.value = ""; out.hidden = true; e.stopPropagation(); }
-  });
-  out.addEventListener("pointerdown", (e) => { const li = e.target.closest("li"); if (li) { e.preventDefault(); pick(li.dataset.id); } });
-  input.addEventListener("blur", () => setTimeout(() => (out.hidden = true), 150));
-}
-
-// ---------- cards ----------
-
-// The camera keeps with the one followed: into each place they stop at, along the road between.
-function followStep() {
-  const c = state.characters[stage.follow];
-  if (!c) return;
-  if (!c.alive) { stage.follow = null; return; }
-  if (c.activity?.action?.verb === "move") {
-    if (stage.scene) { stage.scene = null; stage.near = {}; }
-    const s = stage.actors[c.id];
-    if (s) Object.assign(stage.aim, { x: s.x, y: s.y, s: 3 });
-  } else if (stage.scene !== c.place) enterPlace(c.place);
-}
-
-function cardOpen(what) {
-  stage.card = what;
-  if (what.person !== stage.follow) stage.follow = null;
-  cardRefresh(true);
-}
-function cardClose() {
-  stage.card = stage.follow = null;
-  $("#stage-card").hidden = true;
-  drawMine_();
-}
-function cardFollow() {
-  stage.follow = stage.follow ? null : stage.card?.person;
-  cardRefresh(true);
-  drawMine_();
-}
-
-// Rebuilt with each poll; the same text leaves the card (and where it is scrolled) alone.
-function cardRefresh(force) {
-  const el = $("#stage-card");
-  if (!stage.card || !state) return;
-  const html = stage.card.person ? personCard(state.characters[stage.card.person]) : stage.card.place ? placeCard(stage.card.place) : buildingCard(stage.card.building);
-  if (!html) return cardClose();
-  if (force || stage.cardHtml !== html) el.innerHTML = stage.cardHtml = html;
-  el.hidden = false;
-}
-
-const shortAction = (a) => { const t = a.split(/ [({]/)[0]; return t.length > 60 ? t.slice(0, 57) + "…" : t; };
-
-// A person's card: who they are and where, then one of their pages. The open page stays
-// open from person to person, so one can go round comparing packs or skills.
-const CARD_TABS = [["now", "Now"], ["bag", "Bag"], ["skills", "Skills"], ["people", "People"], ["mind", "Mind"], ["deeds", "Deeds"], ["whispers", "Whispers"], ["life", "Life"]];
-function cardTab(t) { stage.cardTab = t; cardRefresh(true); $("#stage-card").scrollTop = 0; }
-
-function personCard(c) {
-  if (!c) return "";
-  const col = factionColor[c.faction] || "#ccc", a = c.activity;
-  const face = portraits[c.id] ? `<img src="${BASE}api/portraits/${encodeURIComponent(c.id)}?v=${portraits[c.id]}" alt="" style="border-color:${col}">` : `<div class="face" style="border-color:${col}">${esc(c.name[0])}</div>`;
-  const where = a?.action?.verb === "move" ? `on the road to ${esc(state.places[a.action.to]?.name)}` : `at ${esc(state.places[c.place]?.name)}`;
-  const heard = heardBy(c).length;
-  const tabs = CARD_TABS.filter(([t]) => t !== "whispers" || heard);
-  const page = { now: nowTab, bag: bagTab, skills: skillsTab, people: (c) => `<ul class="plain">${relationLines(c) || "<li class='muted'>none yet</li>"}</ul>`, mind: mindTab, deeds: deedsTab, whispers: (c) => whispersOf(c), life: lifeTab }[tabs.some(([t]) => t === stage.cardTab) ? stage.cardTab : "now"];
-  return `<button class="close" onclick="cardClose()">×</button>
-    <div class="who">${face}<div><b style="color:${col}">${sig(c.faction)}${esc(c.name)}</b>${titleOf(c) ? `<span class="muted">, ${esc(titleOf(c))}</span>` : ""}
-      <div class="muted">${esc(state.factions[c.faction]?.name || "")} · ${where}</div></div></div>
-    <div class="acts"><button onclick="cardFollow()">${stage.follow === c.id ? "■ Stop following" : "👁 Follow"}</button><button onclick="openPerson('${esc(c.id)}')">Full page →</button></div>
-    <div class="tabs">${tabs.map(([t, label]) => `<button class="${t === stage.cardTab ? "on" : ""}" onclick="cardTab('${t}')">${label}${t === "whispers" ? " · " + heard : ""}</button>`).join("")}</div>
-    ${page(c)}`;
-}
-
-// What they are at and why, their plan, who is about and what they make of them.
-function nowTab(c) {
-  const a = c.activity, rel = c.mind?.relations || {};
-  const about = Object.values(state.characters)
-    .filter((o) => o.alive && o.id !== c.id && o.place === c.place && o.activity?.action?.verb !== "move")
-    .sort((x, y) => (rel[y.id] ? 1 : 0) - (rel[x.id] ? 1 : 0)).slice(0, 10)
-    .map((o) => `<li><b style="color:${factionColor[o.faction] || "#ccc"}">${esc(o.name)}</b> <span class="muted">${esc(o.asleep ? "asleep" : o.activity?.label || "idle")}</span>${rel[o.id] ? `<div>${esc(rel[o.id].feeling)} <span class="muted">· trust ${rel[o.id].trust}</span></div>` : ""}</li>`).join("");
-  const memory = c.mind?.memories?.[c.mind.memories.length - 1];
-  // A whisper they carry steers what they do, so it stands first.
-  const w = c.whisper;
-  const carried = w && !w.done ? `<div class="whisper-now">🤫 <b>Whispered to them</b> <span class="muted">${clock(w.tick)}</span><div class="why">“${esc(w.text)}”</div>${w.answer ? `<div>💬 “${esc(w.answer)}”</div>` : ""}</div>` : "";
-  return `${carried}${needBars(c)}
-    <h3>Now</h3><div>${esc(c.asleep ? "asleep" : a?.label || "idle")}</div>${a?.why ? `<div class="why">“${esc(a.why)}”</div>` : ""}
-    ${c.mind?.plan ? `<h3>Plan</h3><div>${esc(c.mind.plan)}</div>` : ""}
-    ${c.mind?.goals?.length ? `<h3>Wants</h3><div>${esc(c.mind.goals[0].text)}</div>` : ""}
-    ${about ? `<h3>Around them</h3><ul class="plain">${about}</ul>` : ""}
-    <h3>Lately</h3>${c.thoughts.slice(-4).reverse().map((t) => `<div class="thought ${t.failed ? "fail" : ""}"><div class="a">${clock(t.tick).slice(-5)} · ${esc(shortAction(t.action))}</div>${t.why ? `<div>“${esc(t.why)}”</div>` : ""}${t.failed ? `<div class="muted">✗ ${esc(t.failed)}</div>` : ""}</div>`).join("") || "<div class='muted'>nothing yet</div>"}
-    ${memory ? `<h3>Last night they remembered</h3><div class="why">${esc(memory.text)}</div>` : ""}`;
-}
-
-// Goods as a small table, by kind, with what they are worth.
-function goodsTable(b) {
-  const rows = Object.entries(b || {}).filter(([k, n]) => k !== "coins" && n > 0).map(([k, n]) => [k, n, wiki?.items?.[k]])
-    .sort(([ka, , a], [kb, , b]) => (a?.kind || "zz").localeCompare(b?.kind || "zz") || ka.localeCompare(kb));
-  if (!rows.length) return "<div class='muted'>nothing</div>";
-  const worth = rows.reduce((s, [, n, d]) => s + (d?.value || 0) * n, 0);
-  return `<table class="mini"><tbody>${rows.map(([k, n, d]) => `<tr><td>${esc(d?.name || k.replace(/_/g, " "))}</td><td class="n">${n}</td><td class="muted">${esc(d?.kind || "")}</td></tr>`).join("")}</tbody></table>
-    <div class="muted">worth about ${worth} coins</div>`;
-}
-
-// What they carry, keep at home, sell at a stall, ordered and command.
-function bagTab(c) {
-  const homes = Object.values(state.places).flatMap((p) => p.buildings.filter((b) => b.owner === c.id && b.stash).map((b) => [p, b]));
-  const stall = state.stalls?.[c.id];
-  const orders = (state.orders || []).filter((o) => o.by === c.id || o.maker === c.id);
-  const mine = state.creatures.filter((m) => m.owner === c.id);
-  return `<h3>Carrying · ${c.coins} coins</h3>${goodsTable(c.inventory)}
-    ${homes.map(([p, b]) => `<h3>Home at ${esc(p.name)} · ${b.stash.coins || 0} coins</h3>${goodsTable(b.stash)}`).join("")}
-    ${stall ? `<h3>Stall: ${esc(stall.name || "")} <span class="muted">at ${esc(state.places[stall.place]?.name || "")}</span></h3><table class="mini"><tbody>${Object.entries(stall.goods || {}).map(([k, n]) => `<tr><td>${esc(wiki?.items?.[k]?.name || k.replace(/_/g, " "))}</td><td class="n">${n}</td><td class="muted">${stall.prices?.[k] ?? "?"} each</td></tr>`).join("")}</tbody></table>` : ""}
-    ${orders.length ? `<h3>Orders</h3><ul class="plain">${orders.map((o) => `<li>${o.by === c.id ? "wants" : "makes for " + esc(state.characters[o.by]?.name || o.by) + ":"} ${o.count} ${esc(o.item.replace(/_/g, " "))} for ${o.pay} coins at ${esc(state.places[o.place]?.name || o.place)}${o.ready ? " · ready" : ""}</li>`).join("")}</ul>` : ""}
-    ${mine.length ? `<h3>Minions · ${mine.length}${upkeepText(mine)}</h3><ul class="plain">${troopLines(mine, false).join("")}</ul>` : ""}`;
-}
-
-// Each skill with how far to the next level; their trades marked.
-function skillsTab(c) {
-  const trade = new Set(c.profession_skills || []);
-  const rows = Object.entries(c.skills).filter(([, x]) => x > 0).sort(([ka, a], [kb, b]) => trade.has(kb) - trade.has(ka) || b - a).map(([k, x]) => {
-    const l = level(x), f = Math.min(100, (100 * (x - l * l)) / (2 * l + 1)), open = stage.cardSkill === k;
-    return `<tr class="skill${open ? " open" : ""}" onclick="cardSkill('${esc(k)}')"><td>${SKILL_ICONS[k] || "·"} ${esc(k)}${trade.has(k) ? " ★" : ""}</td><td class="n">${l}</td><td><div class="bar"><i style="width:${f}%;background:var(--gold)"></i></div></td></tr>
-      ${open ? `<tr class="skill-info"><td colspan="3">${skillInfo(k, l)}</td></tr>` : ""}`;
-  }).join("");
-  return `<div class="muted">${skillTotal(c)} of ${SKILL_CAP} levels a mind holds${c.professions?.length ? ` · trades: ${c.professions.map(esc).join(", ")} (★)` : ""}</div>
-    ${c.mind?.study ? `<div>Studying <b>${esc(c.mind.study)}</b></div>` : ""}
-    <table class="mini"><tbody>${rows || "<tr><td class='muted'>none yet</td></tr>"}</tbody></table>`;
-}
-
-function mindTab(c) {
-  const m = c.mind || {};
-  const list = (xs) => `<ul class="plain">${xs.map((x) => `<li>${esc(x)}</li>`).join("") || "<li class='muted'>—</li>"}</ul>`;
-  return `${m.story ? `<h3>Their story</h3><div class="why">${esc(m.story)}</div>` : ""}
-    <h3>Plan</h3><div>${esc(m.plan || "—")}</div>
-    <h3>Goals</h3><ul class="plain">${goalLines(c) || "<li class='muted'>—</li>"}</ul>
-    ${m.today?.length ? `<h3>Today</h3>${list(m.today)}` : ""}
-    <h3>Lessons</h3>${list(m.lessons || [])}
-    <h3>Believes</h3>${list(m.knowledge || [])}
-    <h3>Memories</h3><ul class="plain">${memoryLines(c) || "<li class='muted'>none yet</li>"}</ul>`;
-}
-
-function cardSkill(k) { stage.cardSkill = stage.cardSkill === k ? null : k; cardRefresh(true); }
-
-// Rules the content does not tell: what a skill does beyond its crafts and gathering (from the wiki).
-const SKILL_RULES = {
-  stealth: "Divides the chance of being caught stealing or dosing by 1 + 0.1 × level; spots a spring trap (10% + 5% a level); lets a backstab strike unseen (it wants stealth 10).",
-  stealing: "Each theft carries off 10% more a level (4 items or 10 coins at 0); lockpicks open a lock 40% of the time + 5% a level.",
-  investigation: "Traces a theft nobody saw: 35% + 6% a level − 4% a level of the thief's stealth; sees through a rumour whose teller performs worse.",
-  performing: "Each awake listener enjoys it 50% + 5% a level, trusts the performer more and tips a coin or two.",
-  exploring: "Opens hidden roads: 25% + 10% a level, at most 80%; rare finds want a practised explorer (4 to 10).",
-  husbandry: "Tames a wild beast with bait: a wolf or boar easily, a bear at about 4, an ember drake at about 15.",
-  poisoning: "A coated weapon's next 3 blows deal 1d6 more, 1 more blow for every 5 levels.",
-  building: "Lays and works on buildings; some need a level to start.",
-  blades: "A third of the level adds to each blow's roll with a blade, half to its harm.",
-  axes: "A third of the level adds to each blow's roll with an axe, half to its harm.",
-  spears: "A third of the level adds to each blow's roll with a spear, half to its harm.",
-  archery: "A third of the level adds to each shot's roll with a bow, half to its harm.",
-  throwing: "A third of the level adds to each throw's roll, half to its harm.",
-};
-
-// What a skill is for: its rule, the trades it belongs to, what it makes (open or still locked) and where it gathers.
-function skillInfo(k, l) {
-  const trades = Object.entries(wiki?.professions || {}).filter(([, p]) => p.skills?.includes(k)).map(([id]) => esc(id));
-  const recipes = Object.entries(wiki?.recipes || {}).filter(([, r]) => r.skill === k).sort((a, b) => (a[1].min_skill || 0) - (b[1].min_skill || 0));
-  const open = recipes.filter(([, r]) => (r.min_skill || 0) <= l), locked = recipes.filter(([, r]) => (r.min_skill || 0) > l);
-  const name = (id) => esc(id.replace(/_/g, " "));
-  const where = {};
-  for (const p of Object.values(state.places)) if (!p.hidden) for (const r of p.resources) if (r.skill === k) (where[r.item] ||= new Set()).add(p.name);
-  for (const [id, b] of Object.entries(wiki?.buildings || {})) if (b.resource?.skill === k) (where[b.resource.item] ||= new Set()).add(`a ${b.name || id}`);
-  const gathers = Object.entries(where).map(([item, at]) => `${esc(wiki?.items?.[item]?.name || item.replace(/_/g, " "))} <span class="muted">(${[...at].slice(0, 4).map(esc).join(", ")}${at.size > 4 ? "…" : ""})</span>`);
-  return `${SKILL_RULES[k] ? `<div>${SKILL_RULES[k]}</div>` : ""}
-    ${trades.length ? `<div><b>Trades:</b> ${trades.join(", ")}</div>` : ""}
-    ${open.length ? `<div><b>Can make · ${open.length}:</b> ${open.slice(0, 10).map(([id]) => name(id)).join(", ")}${open.length > 10 ? "…" : ""}</div>` : ""}
-    ${locked.length ? `<div class="muted"><b>Next:</b> ${locked.slice(0, 5).map(([id, r]) => `${name(id)} (${r.min_skill})`).join(", ")}${locked.length > 5 ? "…" : ""}</div>` : ""}
-    ${gathers.length ? `<div><b>Gathers:</b> ${gathers.join(", ")}</div>` : ""}
-    ${!SKILL_RULES[k] && !trades.length && !recipes.length && !gathers.length ? "<div class='muted'>Rises by use; nothing in the valley's content names it yet.</div>" : ""}
-    <div class="muted">Level is the square root of practice: ${(l + 1) ** 2} for level ${l + 1}.</div>`;
-}
-
-const deedsTab = (c) => `<h3>What they did</h3><ul class="plain">${deedLines(c, 30) || "<li class='muted'>nothing yet</li>"}</ul>
-  <h3>Thoughts and decisions</h3>${thoughtLines(c) || "<div class='muted'>none yet</div>"}`;
-
-const lifeTab = (c) => `<div>${esc(c.species)} · ${esc(c.persona)}</div>
-  ${c.seed_goal ? `<div class="muted">Came seeking: ${esc(c.seed_goal)}</div>` : ""}
-  ${c.secret ? `<p><b>Secret:</b> <i>${esc(c.secret)}</i> <span class="muted">(only they know)</span></p>` : ""}
-  ${lifeOf(c)}`;
-
-// A place: what it is, what can be gathered there, its people's stockpile, what is going up and who is here.
-function placeCard(pid) {
-  const p = state.places[pid];
-  if (!p) return "";
-  const home = homeOf(pid);
-  const people = Object.values(state.characters).filter((c) => c.place === pid && c.alive);
-  // A place's wells, fields and pits of one yield count as one.
-  const sum = {};
-  for (const r of p.resources) { const t = (sum[r.item] ||= [0, 0]); t[0] += r.stock; t[1] += r.max; }
-  const res = Object.entries(sum).map(([k, [n, max]]) => `<tr><td>${esc(wiki?.items?.[k]?.name || k.replace(/_/g, " "))}</td><td class="n">${Math.floor(n)} / ${max}</td></tr>`).join("");
-  return `<button class="close" onclick="cardClose()">×</button>
-    <div class="who"><div class="face">${PLACE_ICONS[p.kind] || "◆"}</div><div><b>${esc(p.name)}</b>
-      <div class="muted">${home ? sig(home) + esc(state.factions[home]?.name || "") + "'s home" : esc(p.kind)}</div></div></div>
-    <div class="why">${esc(p.description)}</div>
-    ${res ? `<h3>To gather</h3><table class="mini"><tbody>${res}</tbody></table>` : ""}
-    ${p.sites.map((x) => `<h3>Going up: ${esc(wiki?.buildings?.[x.kind]?.name || x.kind)}</h3><div>${Math.round((100 * x.work_done) / x.work_needed)}% done${Object.keys(x.needed || {}).length ? `; still wants ${wbag(x.needed)}` : ""}</div>`).join("")}
-    ${home ? `<h3>Stockpile</h3>${goodsTable(state.factions[home].stockpile)}` : ""}
-    <h3>Here · ${people.length}</h3><div>${people.map((c) => `<span class="chip" style="border-color:${factionColor[c.faction] || "var(--line)"}">${esc(c.name)}</span>`).join("") || "<span class='muted'>nobody</span>"}</div>`;
-}
-
-// A kind of building in the place: what it is for, what is made in it, whose it is and who works there now.
-function buildingCard(kind) {
-  const p = state.places[stage.scene];
-  if (!p || !wiki) return "";
-  if (kind.startsWith("home:")) return homeCard(p, kind.slice(5));
-  const d = wiki.buildings?.[kind] || {};
-  const bs = p.buildings.filter((b) => b.kind === kind && !(b.owner && homeIdOf(b.owner) === b.id)), sites = p.sites.filter((x) => x.kind === kind);
-  if (!bs.length && !sites.length) return "";
-  const owners = {};
-  for (const b of bs) owners[b.faction || ""] = (owners[b.faction || ""] || 0) + 1;
-  const whose = Object.entries(owners).map(([f, n]) => `<span style="color:${factionColor[f] || "inherit"}">${f ? esc(state.factions[f]?.name || f) : "common"}</span>${n > 1 ? ` ×${n}` : ""}`).join(", ");
-  const made = Object.entries(wiki.recipes || {}).filter(([, r]) => r.station === kind)
-    .map(([id, r]) => `<li><b>${esc(id.replace(/_/g, " "))}</b> <span class="muted">${wbag(r.inputs)} → ${r.creature ? "a " + esc(r.creature) : r.feast ? "a feast" : wbag(r.outputs)} · ${esc(r.skill)}${r.min_skill ? " " + r.min_skill : ""}</span></li>`);
-  const levels = [...new Set(bs.map((b) => b.level))].sort((x, y) => x - y);
-  // Whose each one is (homes stand on lots of their own).
-  const byOwner = {};
-  for (const b of bs) if (b.owner) byOwner[b.owner] = (byOwner[b.owner] || 0) + 1;
-  const owned = Object.keys(byOwner).length ? `<h3>Owned by</h3><div>${Object.entries(byOwner).map(([o, n]) => esc(state.characters[o]?.name || o) + (n > 1 ? ` ×${n}` : "")).join(", ")}</div>` : "";
-  const free = d.stash ? bs.filter((b) => !b.owner).length : 0;
-  const working = (stage.atLot?.[kind] || []).map((c) => `<span class="chip" style="border-color:${factionColor[c.faction] || "var(--line)"}">${esc(c.name)}</span>`).join("");
-  return `<button class="close" onclick="cardClose()">×</button>
-    <div class="who"><div class="face">${BUILDING_ICONS[kind] || "🏠"}</div><div><b>${esc(d.name || kind.replace(/_/g, " "))}</b>${bs.length > 1 ? ` ×${bs.length}` : ""}
-      <div class="muted">${esc(p.name)}${whose ? " · " + whose : ""}</div></div></div>
-    ${buildingEffect(d) ? `<h3>What it does</h3><div>${buildingEffect(d)}</div>` : ""}
-    ${d.note ? `<div class="muted" style="margin-top:4px">${esc(d.note)}</div>` : ""}
-    ${bs.length ? `<div class="muted" style="margin-top:6px">Level ${levels.join(", ")}${bs[0].wage ? ` · wage ${bs[0].wage}` : ""}</div>` : ""}
-    ${sites.map((x) => `<h3>Being built${x.upgrade ? " (a level up)" : ""}</h3><div>${Math.round((100 * x.work_done) / x.work_needed)}% of the work done${Object.keys(x.needed || {}).length ? `; still wants ${wbag(x.needed)}` : ""}</div>`).join("")}
-    ${owned}${free ? `<div class="muted" style="margin-top:6px">${free} nobody's home yet</div>` : ""}
-    ${working ? `<h3>Here now</h3><div>${working}</div>` : ""}
-    ${made.length ? `<h3>Made here · ${made.length}</h3><ul class="plain">${made.slice(0, 12).join("")}${made.length > 12 ? `<li class="muted">and ${made.length - 12} more (see the Wiki)</li>` : ""}</ul>` : ""}`;
-}
-
-// One's home: whose it is, whether they are in, and what they keep in it.
-function homeCard(p, cid) {
-  const c = state.characters[cid], b = p.buildings.find((x) => x.id === homeIdOf(cid));
-  if (!c || !b) return "";
-  const d = wiki.buildings?.[b.kind] || {};
-  const where = !c.alive ? "dead" : c.place !== stage.scene ? `away at ${esc(state.places[c.place]?.name || c.place)}`
-    : c.asleep ? "asleep inside" : "here";
-  return `<button class="close" onclick="cardClose()">×</button>
-    <div class="who"><div class="face">${BUILDING_ICONS[b.kind] || "🏠"}</div><div><b>${esc(c.name)}'s home</b>
-      <div class="muted">${esc(d.name || b.kind)} at ${esc(p.name)} · level ${b.level}</div></div></div>
-    <div style="margin-top:6px"><span class="chip" style="border-color:${factionColor[c.faction] || "var(--line)"};cursor:pointer" onclick="cardOpen({ person: '${esc(cid)}' })">${esc(c.name)}</span> <span class="muted">${where}</span></div>
-    <h3>Kept here · ${b.stash?.coins || 0} coins</h3>${goodsTable(b.stash)}
-    ${d.stash ? `<div class="muted" style="margin-top:4px">Room for weight ${d.stash * b.level}; only ${esc(c.name.split(" ")[0])} opens it.</div>` : ""}`;
 }

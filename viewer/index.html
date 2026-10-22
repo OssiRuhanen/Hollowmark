@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hollowmark</title>
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
 <header>
@@ -35,6 +35,7 @@
         <input id="stage-find" type="search" placeholder="Find someone…" autocomplete="off">
         <ol id="stage-found" hidden></ol>
       </div>
+      <div id="stage-hint" class="stage-hint" hidden>Click a place to step in · click anyone for their card · drag and scroll to move · keys: 1–6 your own, / to find, space to let go <button onclick="hideHint()">×</button></div>
     </div>
   </section>
 
@@ -162,7 +163,8 @@
 <script src="terrain.js?v=11"></script>
 <script src="app.js?v=54"></script>
 <script src="stage-art.js?v=4"></script>
-<script src="stage.js?v=14"></script>
-<script src="wiki.js?v=70"></script>
+<script src="stage.js?v=16"></script>
+<script src="stage-cards.js?v=2"></script>
+<script src="wiki.js?v=71"></script>
 </body>
 </html>

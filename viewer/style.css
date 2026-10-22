@@ -37,7 +37,7 @@ nav button.active { color: var(--ink); border-color: var(--line); background: va
 main { padding: 16px 18px; }
 .tab { display: none; }
 .tab.active { display: block; }
-@media (max-width: 900px) { #stage { height: 70vh; } }
+@media (max-width: 900px) { #stage { height: calc(100dvh - 150px); min-height: 420px; } }
 
 /* A person's or a building's card over the stage; on a phone, along the bottom. */
 .stage-card { position: absolute; top: 50px; right: 12px; width: 370px; max-height: calc(100% - 70px); overflow: auto; background: rgba(33,28,22,.96); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 13px; line-height: 1.4; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
@@ -45,6 +45,7 @@ main { padding: 16px 18px; }
 .stage-card .who { display: flex; gap: 10px; align-items: center; }
 .stage-card .who img, .stage-card .who .face { width: 52px; height: 52px; flex: none; border-radius: 50%; border: 3px solid var(--line); object-fit: cover; display: grid; place-items: center; background: var(--panel2); font-size: 24px; }
 .stage-card .why { font-style: italic; color: var(--ink); }
+.stage-card h3 .face { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); object-fit: cover; vertical-align: middle; display: inline-grid; place-items: center; font-size: 11px; background: var(--panel2); }
 .stage-card .acts { display: flex; gap: 6px; margin: 8px 0; }
 .stage-card .acts button { background: var(--panel2); border: 1px solid var(--line); color: var(--ink); border-radius: 6px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
 .stage-card ul.plain li { margin: 3px 0; }
@@ -59,6 +60,10 @@ main { padding: 16px 18px; }
 .stage-card tr.skill:hover td, .stage-card tr.skill.open td { background: rgba(217,164,65,.08); }
 .stage-card tr.skill-info td { padding: 4px 8px 8px; font-size: 12px; line-height: 1.45; }
 .stage-card tr.skill-info div + div { margin-top: 3px; }
+.stage-hint { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); max-width: calc(100% - 24px); background: rgba(33,28,22,.94); border: 1px solid var(--gold); color: var(--ink); border-radius: 10px; padding: 7px 12px; font-size: 13px; }
+.stage-hint button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 15px; margin-left: 6px; }
+.stage-card .card-whisper textarea { width: 100%; background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px; font: inherit; resize: vertical; }
+.stage-card .card-whisper button { margin-top: 4px; background: var(--panel2); border: 1px solid #9b7fd6; color: var(--ink); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
 /* One's own people and a search, low on the left of the map. */
 .stage-hud { position: absolute; left: 12px; bottom: 36px; width: 240px; display: flex; flex-direction: column-reverse; gap: 6px; }
 #stage-find { width: 100%; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: rgba(33,28,22,.92); color: var(--ink); font-size: 13px; }
@@ -71,7 +76,16 @@ main { padding: 16px 18px; }
 #stage-mine button { padding: 2px 8px 2px 2px; border-radius: 999px; border: 1px solid var(--line); background: rgba(33,28,22,.92); color: var(--ink); font-size: 12px; }
 #stage-mine button.on { border-color: var(--gold); }
 .stage-hud .face { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line); object-fit: cover; display: grid; place-items: center; background: var(--panel2); font-size: 11px; flex: none; }
-@media (max-width: 700px) { .stage-hud { bottom: auto; top: 50px; width: 200px; flex-direction: column; } }
+@media (max-width: 700px) {
+  .stage-hud { left: 8px; right: 8px; bottom: 8px; width: auto; }
+  .stage-card:not([hidden]) ~ .stage-hud { display: none; }
+  /* The tabs keep to one row that scrolls, so the map has the screen. */
+  nav#tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  nav#tabs button { flex: none; }
+  header { gap: 4px 10px; padding: 8px 10px; }
+  .brand { font-size: 18px; }
+  .clock { font-size: 13px; min-width: 0; }
+}
 .stage-card .whisper-now { background: #2a2338; color: #e4dcf3; border-radius: 8px; padding: 6px 9px; margin: 2px 0 6px; }
 @media (max-width: 700px) { .stage-card { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; max-height: 55%; } }
 .stage-wrap { position: relative; min-width: 0; }
