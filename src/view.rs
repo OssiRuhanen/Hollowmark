@@ -510,6 +510,12 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
     if let Some(by) = actions::fettered_by(world, c) {
         let _ = writeln!(s, "IN FETTERS put on you by {} until {}: you cannot travel. They can strike them off (bargain with them), anyone with picks can free you, or wait them out.", world.char_name(by), clock(c.fettered.as_ref().unwrap().0));
     }
+    // Others saw "(caught stealing)" beside a thief for a week, and the thief never knew it, nor why
+    // the store's options were gone when their people barred them.
+    if c.caught > 0 && world.tick < c.caught + actions::THIEF_WEEK {
+        let barred = if world.tick < c.barred { format!("; your people bar you from their store until {}", clock(c.barred)) } else { String::new() };
+        let _ = writeln!(s, "KNOWN AS A THIEF until {}: everyone who meets you sees you were caught stealing{barred}.", clock(c.caught + actions::THIEF_WEEK));
+    }
     if let Some(t) = c.fever {
         let _ = writeln!(s, "FEVER until {}: -{} health an hour down to 10, rest does not heal; it passes to those who sleep beside you. Anyone with a healing item can tend it (more {} is surer).", clock(t), content.fever.harm, content.fever.skill);
         if !c.inventory.iter().any(|(k, _)| content.items.get(k).is_some_and(|d| d.heal > 0)) {
@@ -714,19 +720,8 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     if !away.is_empty() {
         let _ = writeln!(s, "Your unfinished work elsewhere: {}.", away.join("; "));
     }
-    for (fid, f) in world.factions.iter().filter(|(_, f)| f.home == c.place) {
-        let held = world.stock_held(fid, content);
-        // Ashford's store held 50 kinds (1,100 characters); one's needs, aims and best
-        // skills pick what is named, and any other can still be taken by name.
-        let aims = actions::aims(c);
-        let top = actions::top_skills(c);
-        let wanted = |k: &str| actions::wanted(content, &aims, &top, k) || p.sites.iter().any(|x| x.needed.contains_key(k));
-        let (shown, rest): (Bag, Bag) = f.stockpile.iter().map(|(k, v)| (k.clone(), *v)).partition(|(k, _)| wanted(k));
-        let rest = if rest.is_empty() { String::new() } else { format!(" and {} other kinds (take any by name)", rest.len()) };
-        // Tobias and Liora asked it 35 times for stone and planks the quarter wanted and it never held.
-        let lacks: BTreeSet<String> = p.sites.iter().filter(|x| x.faction.as_deref() == Some(fid.as_str())).flat_map(|x| x.needed.keys()).filter(|k| !f.stockpile.contains_key(*k)).map(|k| content.item_name(k)).collect();
-        let lacks = if lacks.is_empty() { String::new() } else { format!(" It holds no {} for the work here: gather, make or buy them.", lacks.into_iter().collect::<Vec<_>>().join(", no ")) };
-        let _ = writeln!(s, "{} stockpile ({held}/{} items): {}{rest}; treasury {} coins.{lacks}", f.name, world.stock_capacity(fid, content), content.bag_text(&shown), f.treasury);
+    for fid in world.factions.iter().filter(|(_, f)| f.home == c.place).map(|(fid, _)| fid) {
+        s.push_str(&store_line(world, content, c, fid));
     }
     // The Brotherhood bled the Wardens down to 196 coins on 30,708 of its own, and no Warden ever
     // saw that hoard: an enemy store is named only for an item one needs (session 437).
@@ -802,6 +797,24 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     s
 }
 
+/// A people's store and treasury as one who might use them sees it.
+fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> String {
+    let f = &world.factions[fid];
+    let p = &world.places[&f.home];
+    let held = world.stock_held(fid, content);
+    // Ashford's store held 50 kinds (1,100 characters); one's needs, aims and best
+    // skills pick what is named, and any other can still be taken by name.
+    let aims = actions::aims(c);
+    let top = actions::top_skills(c);
+    let wanted = |k: &str| actions::wanted(content, &aims, &top, k) || p.sites.iter().any(|x| x.needed.contains_key(k));
+    let (shown, rest): (Bag, Bag) = f.stockpile.iter().map(|(k, v)| (k.clone(), *v)).partition(|(k, _)| wanted(k));
+    let rest = if rest.is_empty() { String::new() } else { format!(" and {} other kinds (take any by name)", rest.len()) };
+    // Tobias and Liora asked it 35 times for stone and planks the quarter wanted and it never held.
+    let lacks: BTreeSet<String> = p.sites.iter().filter(|x| x.faction.as_deref() == Some(fid)).flat_map(|x| x.needed.keys()).filter(|k| !f.stockpile.contains_key(*k)).map(|k| content.item_name(k)).collect();
+    let lacks = if lacks.is_empty() { String::new() } else { format!(" It holds no {} for the work there: gather, make or buy them.", lacks.into_iter().collect::<Vec<_>>().join(", no ")) };
+    format!("{} stockpile at {} ({held}/{} items): {}{rest}; treasury {} coins.{lacks}\n", f.name, p.name, world.stock_capacity(fid, content), content.bag_text(&shown), f.treasury)
+}
+
 fn social_block(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
     // Ashford waited 90 days for dead Cerys, and people told her heir to "ask Hester",
@@ -846,6 +859,17 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
         }
     }
     if let Some(f) = world.factions.get(&c.faction) {
+        // Who decides was written into every people and told to no one: Vel's members never read
+        // that only their Lord tears down and decides (session 472).
+        if !f.governance_note.is_empty() {
+            let ruler = world.characters.values().find(|o| o.alive && o.faction == c.faction && o.leader);
+            let led = match ruler {
+                Some(o) if o.id == c.id => " You lead them.".to_string(),
+                Some(o) if f.governance == "despot" => format!(" {} [{}] leads them.", o.name, o.id),
+                _ => String::new(),
+            };
+            let _ = writeln!(s, "How your people decide: {}{led}", f.governance_note);
+        }
         if f.governance != "despot" {
             // The propose option names the meeting; say it here only when a motion waits.
             let council = if f.proposals.is_empty() { String::new() } else { format!("Your council votes at {} at {}. ", actions::next_council(world), world.place_name(&f.home)) };
@@ -1228,6 +1252,11 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     }
     s.push_str(&gone_line(world, c));
     let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c));
+    // The night planned with no sight of its own people's store: Velora kept "my picklock's rolls
+    // are in the Brotherhood stockpile" as knowledge (session 472).
+    if world.factions.contains_key(&c.faction) {
+        s.push_str(&store_line(world, content, c, &c.faction));
+    }
     let reach = world.distances(&c.place);
     let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && reach.contains_key(&o.place)).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();
     let _ = writeln!(s, "People of the valley: {}", people.join(", "));

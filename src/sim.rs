@@ -343,6 +343,12 @@ impl<'a> Sim<'a> {
 
     fn daily(&mut self) {
         crate::creatures::daily(&mut self.world, self.content, &mut self.log);
+        // A lone ruler's people never go unruled: the Last Dawn's leader died while Brother Malachias
+        // lay dead, and raised, its only member led no one and none could rule its buildings.
+        let unruled: Vec<String> = self.world.factions.iter().filter(|(fid, f)| f.governance == "despot" && !self.world.characters.values().any(|o| o.alive && &o.faction == *fid && o.leader)).map(|(fid, _)| fid.clone()).collect();
+        for fid in unruled {
+            self.world.pass_leadership(&fid);
+        }
         let tick = self.world.tick;
         let passed: Vec<String> = self.world.characters.values().filter(|d| self.world.altar_until(d).is_some_and(|t| tick > t)).map(|d| d.id.clone()).collect();
         for id in passed {
@@ -1431,6 +1437,23 @@ mod tests {
         let c = sim.world.characters.get_mut("edda").unwrap();
         (c.steady, c.hunger, c.stirred) = (st, 0.0, true);
         assert!(!sim.keep_steady("edda"));
+    }
+
+    // Bug: the Last Dawn, a despotism, had a living member and no leader after its leader died
+    // while he lay dead; by the next day someone leads it.
+    #[test]
+    fn a_lone_rulers_people_never_go_unruled() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        let fid = world.factions.iter().find(|(_, f)| f.governance == "despot").map(|(k, _)| k.clone()).unwrap();
+        for o in world.characters.values_mut().filter(|o| o.faction == fid) {
+            o.leader = false;
+        }
+        let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        sim.daily();
+        assert_eq!(sim.world.characters.values().filter(|o| o.alive && o.faction == fid && o.leader).count(), 1);
     }
 
     // Bug: nobody left knew Alban Morina, and the Brotherhood let his spirit wait unraised (session 469).
