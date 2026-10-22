@@ -567,6 +567,7 @@ pub fn wear(world: &mut World, content: &Content, cid: &str, skill: Option<&str>
     let c = &world.characters[cid];
     let used: Vec<&str> = match skill {
         Some("travel") => boots(c, content).map(|t| t.0).into_iter().collect(),
+        Some("sleep") => bedding(c, content).filter(|b| b.1 > shelter(world, content, c).0).map(|b| b.0).into_iter().collect(),
         Some(s) => tool(c, content, s).map(|t| t.0).into_iter().collect(),
         None => gear(c, content).into_iter().map(|g| g.0).collect(),
     };
@@ -700,8 +701,21 @@ pub fn pace(world: &World, content: &Content, c: &Character) -> f32 {
 
 /// Where one would sleep here and how much tiredness an hour of it gives back: one's own home
 /// best, a roof of one's people's or an inn open to one well, the bare ground poorly. An inn
-/// that charges is named, to be paid.
+/// that charges is named, to be paid. Bedding one carries (a bedroll, a tent) beats a poorer one.
 pub fn bed<'a>(world: &'a World, content: &Content, c: &Character) -> (f32, String, Option<&'a Building>) {
+    let (rate, at, inn) = shelter(world, content, c);
+    match bedding(c, content) {
+        Some((id, beds)) if beds > rate => (beds, format!("in your {}", content.item_name(id)), None),
+        _ => (rate, at, inn),
+    }
+}
+
+/// The best bedding one carries and how much an hour asleep in it rests.
+fn bedding<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
+    c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get_key_value(k).filter(|(_, d)| d.beds > 0.0).map(|(id, d)| (id.as_str(), d.beds))).max_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+fn shelter<'a>(world: &'a World, content: &Content, c: &Character) -> (f32, String, Option<&'a Building>) {
     if home_of(world, content, &c.id).is_some_and(|(pid, _)| pid == c.place) {
         return (3.0, "in your own home".into(), None);
     }
@@ -1528,7 +1542,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         // Twelve hours on the bare ground were offered as resting Hester from 39h awake; it gave back 12 (lab).
         let rests = if h as f32 * rate >= c.tired { "rests you".to_string() } else { format!("rests only {:.0} of", h as f32 * rate) };
         out.push(Choice {
-            label: format!("sleep {at}: {h}h {rests} your {:.0}h awake (an hour asleep rests 3h in one's own home, 2h under a roof of one's people's, in their hideout or at an inn, 1.5h on the bare ground)", c.tired),
+            label: format!("sleep {at}: {h}h {rests} your {:.0}h awake (an hour asleep rests 3h in one's own home, 2h under a roof of one's people's, in their hideout or at an inn, 1.5h on the bare ground, 2-3h in a bedroll, tent or sleeping furs one carries)", c.tired),
             template: json!({"verb":"sleep","hours":0}),
             args: "hours 1-12, or 0 until rested",
         });
@@ -2849,6 +2863,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if let Some(b) = bed(world, content, &c).2.cloned() {
                 pay_fee(world, content, cid, &b, log);
             }
+            wear(world, content, cid, Some("sleep"), log);
             start(world, cid, Action::Sleep { hours }, "asleep".into(), hours as u64, why, Bag::new());
             world.characters.get_mut(cid).unwrap().asleep = true;
         }

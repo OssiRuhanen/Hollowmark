@@ -171,6 +171,10 @@ pub struct ItemDef {
     /// Put on someone asleep or senseless (fetter verb), they cannot travel this many hours; one is spent.
     #[serde(default)]
     pub binds: u64,
+    /// Carried, an hour asleep in it rests this many hours where no better bed is; the best counts,
+    /// and each sleep in it may wear it out.
+    #[serde(default)]
+    pub beds: f32,
     /// Gear that counts only while one of these is carried too (arrows need a bow).
     #[serde(default)]
     pub with: Vec<String>,
