@@ -25,7 +25,6 @@ let eventTotal = 0;
 // The log is long: a visit loads the latest events and older ones only when asked.
 const RECENT = 3000, OLDER = 3000;
 let eventStart = -1;
-let feedCount = 60;
 let selectedPerson = null;
 // Character id -> when their portrait last changed (public mirror only).
 let portraits = {};
@@ -138,7 +137,7 @@ function render() {
   $("#world-name").textContent = state.name;
   $("#clock").textContent = `${calendar(state.tick)} · ${clock(state.tick)}`;
   const active = document.querySelector(".tab.active").id;
-  if (active === "tab-map") { drawMap(); drawFeed(); }
+  if (active === "tab-map") stageSync();
   if (active === "tab-people") drawPeople();
   if (active === "tab-chronicle") drawChronicle();
   if (active === "tab-realms") drawRealms();
@@ -146,7 +145,7 @@ function render() {
   if (active === "tab-wiki" && !$("#wiki").innerHTML) drawWiki();
 }
 
-// ---------- map ----------
+// ---------- places ----------
 // Hidden places stay off the map (and out of the join form) until explored.
 const known = () => Object.entries(state.places).filter(([, p]) => !p.hidden);
 
@@ -163,272 +162,12 @@ function homeOf(pid) {
   return Object.entries(state.factions).find(([, f]) => f.home === pid)?.[0];
 }
 
-function charPosition(c, proj) {
-  const here = state.places[c.place];
-  let [x, y] = proj(here.x, here.y);
-  const a = c.activity;
-  if (a && a.action.verb === "move") {
-    const to = state.places[a.action.to];
-    const [tx, ty] = proj(to.x, to.y);
-    const f = Math.min(1, Math.max(0, (state.tick - a.started) / Math.max(1, a.ends - a.started)));
-    return [x + (tx - x) * f, y + (ty - y) * f, true];
-  }
-  return [x, y, false];
-}
-
-// The land behind the map is redrawn only when places or roads change.
-let landKey = "";
-function drawLand(proj) {
-  const ids = known().map(([id]) => id);
-  const places = known().map(([, p]) => { const [x, y] = proj(p.x, p.y); return { x, y, kind: p.kind }; });
-  const roads = state.routes.map(([a, b]) => [ids.indexOf(a), ids.indexOf(b)]).filter(([a, b]) => a >= 0 && b >= 0);
-  const key = JSON.stringify([places, roads]);
-  if (key !== landKey) drawTerrain($("#terrain"), places, roads, state.name);
-  landKey = key;
-}
-
-// Who holds each place: its people's home, their guards holding it, or most of its buildings.
-function territory() {
-  const t = {};
-  for (const [pid, p] of known()) {
-    const home = homeOf(pid);
-    if (home) { t[pid] = [home, 1]; continue; }
-    const held = state.creatures.find((m) => m.faction && m.place === pid && m.order?.order === "hold" && m.order.place === pid);
-    if (held) { t[pid] = [held.faction, 0.8]; continue; }
-    const n = {};
-    for (const b of p.buildings) if (b.faction) n[b.faction] = (n[b.faction] || 0) + 1;
-    const [first, second] = Object.entries(n).sort((a, b) => b[1] - a[1]);
-    if (first && first[1] >= 2 && first[1] > (second?.[1] || 0)) t[pid] = [first[0], Math.min(0.6, 0.25 + 0.04 * first[1])];
-  }
-  return t;
-}
-
-// The dead's land is a violet fog that drifts; the living's a soft glow in their colour.
+// The dead's buildings and land are drawn in their own colours (stage-art.js).
 const TERRITORY_FOG = { vel: "#7b4fd6" };
-function territoryLayer(places) {
-  const t = territory();
-  const fids = [...new Set(Object.values(t).map(([f]) => f))];
-  let defs = "", glow = "", fog = "";
-  for (const fid of fids) {
-    const col = TERRITORY_FOG[fid] || factionColor[fid] || "#999";
-    defs += `<radialGradient id="terr-${fid}"><stop offset="0" stop-color="${col}" stop-opacity="0.55"/><stop offset="0.6" stop-color="${col}" stop-opacity="0.22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient>`;
-  }
-  for (const { pid, x, y } of places) {
-    if (!t[pid]) continue;
-    const [fid, w] = t[pid];
-    const circle = `<circle cx="${x}" cy="${y}" r="${60 + 70 * w}" fill="url(#terr-${fid})" opacity="${0.45 + 0.55 * w}"><title>${esc(state.factions[fid]?.name || fid)}'s land</title></circle>`;
-    if (TERRITORY_FOG[fid]) fog += circle; else glow += circle;
-  }
-  defs += `<filter id="fog" x="-30%" y="-30%" width="160%" height="160%"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="7"><animate attributeName="baseFrequency" values="0.018;0.026;0.018" dur="16s" repeatCount="indefinite"/></feTurbulence><feDisplacementMap in="SourceGraphic" scale="55"/><feGaussianBlur stdDeviation="4"/></filter>`;
-  return `<defs>${defs}</defs><g class="territory">${glow}</g><g class="territory" filter="url(#fog)">${fog}</g>`;
-}
-
-function drawMap() {
-  const base = projector();
-  const svg = $("#map");
-  drawLand(base);
-  // Zoomed, places spread apart while names and tokens keep their size.
-  const k = 1000 / ($(".map-wrap").clientWidth || 1000);
-  const proj = (x, y) => { const [a, b] = base(x, y); return [a * view.s + view.x * k, b * view.s + view.y * k]; };
-  let out = "";
-  const places = known().map(([pid, p]) => {
-    const [x, y] = proj(p.x, p.y);
-    const nb = p.buildings.length, ns = p.sites.length;
-    const sub = [nb ? `${nb} building${nb > 1 ? "s" : ""}` : "", ns ? `${ns} under construction` : ""].filter(Boolean).join(" · ");
-    return { pid, p, x, y, sub };
-  });
-  // Names go below their place unless that covers another place or name; then
-  // right, left, lower or above, whichever covers least (Crossroads' neighbours overlapped).
-  // Other places' rings weigh three times what a token does, names twice.
-  const boxes = places.map(({ x, y }) => [x - 26, y - 26, 52, 52, 3]);
-  for (const { pid, x, y } of places) {
-    const n = state.creatures.filter((m) => m.place === pid).length;
-    if (n) boxes.push([x + 32, y + 16, n * 11 + 4, 12, 1]);
-    if (Object.values(state.characters).some((c) => c.alive && c.place === pid && c.activity?.action?.verb !== "move")) boxes.push([x - 60, y - 60, 120, 68, 1]);
-  }
-  const overlap = (a, b) => Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
-  const labels = {};
-  // The busiest places choose first.
-  for (const pl of [...places].sort((a, b) => b.p.buildings.length - a.p.buildings.length)) {
-    const nameW = pl.p.name.length * 9.6 + 4, subW = pl.sub.length * 6.2;
-    let best = null;
-    // A crowded place keeps its name and drops the count of its buildings.
-    for (const withSub of pl.sub ? [true, false] : [false]) {
-      const w = withSub ? Math.max(nameW, subW) : nameW, h = withSub ? 34 : 18;
-      const spots = [
-        ["middle", pl.x, pl.y + 34], ["start", pl.x + 38, pl.y - h / 2], ["end", pl.x - 38, pl.y - h / 2],
-        ["start", pl.x + 22, pl.y + 28], ["end", pl.x - 22, pl.y + 28], ["middle", pl.x, pl.y + 62], ["middle", pl.x, pl.y - 66 - h],
-      ];
-      for (const [anchor, lx, ty] of spots) {
-        const left = anchor === "middle" ? lx - w / 2 : anchor === "start" ? lx : lx - w;
-        const box = [left, ty, w, h, 2];
-        // Inside the map's painted frame.
-        const out = Math.max(0, 24 - left) + Math.max(0, left + w - 976) + Math.max(0, 24 - ty) + Math.max(0, ty + h - 616);
-        const cost = boxes.reduce((s, b) => s + overlap(box, b) * b[4], 0) + out * h * 20 + (withSub ? 0 : 200);
-        if (!best || cost < best.cost) best = { cost, anchor, lx, ty, box, withSub };
-      }
-      if (best.cost === 0) break;
-    }
-    // Where nothing fits, a lesser place's name waits for a closer zoom (and shows on hover).
-    if (best.cost > 1500 && !homeOf(pl.pid)) continue;
-    boxes.push(best.box);
-    labels[pl.pid] = best;
-  }
-  out += territoryLayer(places);
-  for (const { pid, p, x, y, sub } of places) {
-    const home = homeOf(pid);
-    const l = labels[pid];
-    out += `<g class="place ${home ? "home-" + home : ""}" data-place="${pid}"><title>${esc(p.name)}${sub ? " · " + esc(sub) : ""}</title>
-      <circle class="ring" cx="${x}" cy="${y}" r="30"/>
-      <text class="icon" x="${x}" y="${y}">${PLACE_ICONS[p.kind] || "◆"}</text>
-      ${l ? `<text class="label" x="${l.lx}" y="${l.ty + 14}" style="text-anchor:${l.anchor}">${esc(p.name)}</text>` : ""}
-      ${l?.withSub ? `<text class="sub" x="${l.lx}" y="${l.ty + 29}" style="text-anchor:${l.anchor}">${esc(sub)}</text>` : ""}</g>`;
-  }
-  // minions as small bones around their place
-  const minionsAt = {};
-  for (const m of state.creatures) (minionsAt[m.place] ||= []).push(m);
-  for (const [pid, ms] of Object.entries(minionsAt)) {
-    const [x, y] = proj(state.places[pid].x, state.places[pid].y);
-    ms.forEach((m, i) => {
-      out += `<circle class="${m.faction ? "minion" : "wild"}" cx="${x + 38 + i * 11}" cy="${y + 22}" r="5"><title>${esc(m.kind)} #${m.id}</title></circle>`;
-    });
-  }
-  // characters: spread around their place
-  const byPlace = {};
-  for (const c of Object.values(state.characters).filter((c) => c.alive)) {
-    const [x, y, moving] = charPosition(c, proj);
-    const key = moving ? `${x},${y}` : c.place;
-    (byPlace[key] ||= []).push([c, x, y]);
-  }
-  for (const group of Object.values(byPlace)) {
-    group.forEach(([c, x, y], i) => {
-      // Fan tokens over the top of the place so labels below stay readable.
-      const n = group.length;
-      const ang = n === 1 ? -Math.PI / 2 : Math.PI * (1.05 + (0.9 * i) / (n - 1));
-      const r = 46;
-      const cx = x + Math.cos(ang) * r, cy = y + Math.sin(ang) * r;
-      const col = factionColor[c.faction] || "#ccc";
-      out += `<g class="token ${c.alive ? "" : "dead"}" data-person="${c.id}">
-        <circle cx="${cx}" cy="${cy}" r="12" fill="${col}"/>
-        <text x="${cx}" y="${cy}">${esc(c.name[0])}</text>
-        <title>${esc(c.name)} — ${esc(c.activity?.label || (c.asleep ? "asleep" : "idle"))}</title></g>`;
-    });
-  }
-  svg.innerHTML = out;
-  svg.querySelectorAll(".place").forEach((g) => g.addEventListener("click", () => showPlace(g.dataset.place)));
-  svg.querySelectorAll(".token").forEach((g) => g.addEventListener("click", () => openPerson(g.dataset.person)));
-}
-
-// Zoom with the wheel (or pinch, or the buttons) around the pointer, drag to pan,
-// double-click to see the whole valley: the map grew crowded as new places came.
-const view = { s: 1, x: 0, y: 0 };
-function applyZoom() {
-  const wrap = $(".map-wrap"), w = wrap.clientWidth, h = wrap.clientHeight;
-  view.s = Math.min(4, Math.max(1, view.s));
-  view.x = Math.min(0, Math.max(w - w * view.s, view.x));
-  view.y = Math.min(0, Math.max(h - h * view.s, view.y));
-  $("#map-zoom").style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.s})`;
-  if (state) drawMap();
-}
-function zoomAt(px, py, f) {
-  const s = Math.min(4, Math.max(1, view.s * f));
-  view.x = px - (px - view.x) * (s / view.s);
-  view.y = py - (py - view.y) * (s / view.s);
-  view.s = s;
-  applyZoom();
-}
-function setupZoom() {
-  const wrap = $(".map-wrap");
-  const at = (e) => { const r = wrap.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  wrap.addEventListener("wheel", (e) => { e.preventDefault(); zoomAt(...at(e), Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
-  const down = new Map();
-  let moved = 0, pinch = 0;
-  wrap.addEventListener("pointerdown", (e) => { if (e.target.closest(".place-card, .zoom-buttons")) return; down.set(e.pointerId, at(e)); moved = 0; });
-  wrap.addEventListener("pointermove", (e) => {
-    if (!down.has(e.pointerId)) return;
-    const [px, py] = at(e), [ox, oy] = down.get(e.pointerId);
-    down.set(e.pointerId, [px, py]);
-    if (down.size === 2) {
-      const [a, b] = [...down.values()];
-      const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (pinch) zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, d / pinch);
-      pinch = d;
-      moved = 99;
-      return;
-    }
-    moved += Math.abs(px - ox) + Math.abs(py - oy);
-    if (moved > 4) { wrap.setPointerCapture(e.pointerId); view.x += px - ox; view.y += py - oy; applyZoom(); }
-  });
-  const up = (e) => { down.delete(e.pointerId); if (down.size < 2) pinch = 0; };
-  wrap.addEventListener("pointerup", up);
-  wrap.addEventListener("pointercancel", up);
-  // A drag is not a click on whatever it ended over.
-  wrap.addEventListener("click", (e) => { if (moved > 4) { e.stopPropagation(); e.preventDefault(); moved = 0; } }, true);
-  wrap.addEventListener("dblclick", () => { Object.assign(view, { s: 1, x: 0, y: 0 }); applyZoom(); });
-  wrap.querySelector(".zoom-buttons").addEventListener("click", (e) => {
-    const f = { in: 1.5, out: 1 / 1.5 }[e.target.dataset.zoom];
-    if (f) zoomAt(wrap.clientWidth / 2, wrap.clientHeight / 2, f);
-    else if (e.target.dataset.zoom === "reset") { Object.assign(view, { s: 1, x: 0, y: 0 }); applyZoom(); }
-  });
-  window.addEventListener("resize", applyZoom);
-}
-
-function showPlace(pid) {
-  const p = state.places[pid];
-  const card = $("#place-card");
-  const people = Object.values(state.characters).filter((c) => c.place === pid && c.alive);
-  // Nine wells are one "water 360/360", not nine entries.
-  const sums = {};
-  for (const r of p.resources) {
-    const t = (sums[r.item] ||= { stock: 0, max: 0 });
-    t.stock += r.stock;
-    t.max += r.max;
-  }
-  const res = Object.entries(sums).map(([k, t]) => `${k.replace(/_/g, " ")} ${Math.floor(t.stock)}/${Math.round(t.max)}`).join(", ") || "none";
-  const counts = {};
-  for (const b of p.buildings) counts[b.kind] = (counts[b.kind] || 0) + 1;
-  const blds = Object.entries(counts).map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(", ") || "none";
-  const home = homeOf(pid);
-  card.innerHTML = `<button class="close" onclick="this.parentElement.hidden=true">×</button>
-    <h4>${PLACE_ICONS[p.kind] || ""} ${esc(p.name)}</h4><div class="muted">${esc(p.description)}</div>
-    <div><b>Resources:</b> ${esc(res)}</div><div><b>Buildings:</b> ${esc(blds)}</div>
-    ${p.sites.map((s) => `<div><b>Building:</b> ${esc(s.kind)} ${Math.round(s.work_done)}/${s.work_needed}</div>`).join("")}
-    ${home ? (() => {
-      // A long-lived home's stockpile runs to dozens of goods: folded, largest first.
-      const stock = Object.entries(state.factions[home].stockpile).sort((a, b) => b[1] - a[1]);
-      return `<details><summary><b>Stockpile</b> (${stock.length} kinds)</summary>${esc(stock.map(([k, v]) => `${v} ${k.replace(/_/g, " ")}`).join(", ") || "nothing")}</details>`;
-    })() : ""}
-    <div><b>Here:</b> ${people.map((c) => esc(c.name)).join(", ") || "nobody"}</div>`;
-  card.hidden = false;
-}
 
 function eventRow(e) {
   const who = (e.actors || []).map((a) => state.characters[a]?.name).filter(Boolean);
   return `<li class="ev ${e.kind}"><span class="t">${clock(e.tick)}</span><span class="i">${EVENT_ICONS[e.kind] || "·"}</span><span class="x">${esc(e.text)}</span></li>`;
-}
-
-// A death would scroll out of the feed within hours: the last three days' dead stay on top.
-function drawDeaths() {
-  const recent = Object.values(state.characters).filter((c) => !c.alive && c.died && state.tick - c.died < 72).sort((a, b) => b.died - a.died);
-  $("#deaths").innerHTML = recent.map((c) => `<div>☠️ <b>${esc(c.name)}</b> ${deathOf(c)}</div>`).join("");
-  $("#deaths").hidden = !recent.length;
-}
-
-// Whispers and proposals scrolled out of the feed within minutes: the last day's stay on top.
-function drawVoices() {
-  const recent = events.filter((e) => (e.kind === "whisper" || (e.kind === "proposal" && !e.place)) && state.tick - e.tick < 24).slice(-6).reverse();
-  $("#voices").innerHTML = recent.map((e) => `<div>${EVENT_ICONS[e.kind]} ${esc(e.text)} <span class="muted">· ${clock(e.tick)}</span></div>`).join("");
-  $("#voices").hidden = !recent.length;
-}
-
-function drawFeed() {
-  drawDeaths();
-  drawVoices();
-  const feed = events.filter((e) => !["night", "dawn", "depart", "work"].includes(e.kind));
-  if (feed.length < feedCount && eventStart > 0) loadOlder();
-  const shown = feed.slice(-feedCount).reverse();
-  $("#feed-more").hidden = feed.length <= feedCount && eventStart <= 0;
-  $("#feed").innerHTML = shown.map(eventRow).join("") || `<li class="muted">Nothing yet.</li>`;
 }
 
 // ---------- people ----------
@@ -530,25 +269,20 @@ function openPerson(id) {
 // A section of the person card that folds away; long ones start closed.
 const fold = (title, body, open) => `<details class="fold"${open ? " open" : ""}><summary>${title}</summary>${body}</details>`;
 
-function drawPerson() {
-  const c = state.characters[selectedPerson];
-  if (!c) return;
-  const el = $("#person");
-  el.hidden = false;
-  const skills = Object.entries(c.skills).filter(([, x]) => level(x) > 0).sort(([, a], [, b]) => b - a).map(([k, x]) => `<span class="chip">${SKILL_ICONS[k] || "·"} ${esc(k)} ${level(x)}</span>`).join("") || "<span class='muted'>none</span>";
+// A person's page in parts, which the map's card shows too.
+const skillChips = (c) => Object.entries(c.skills).filter(([, x]) => level(x) > 0).sort(([, a], [, b]) => b - a).map(([k, x]) => `<span class="chip">${SKILL_ICONS[k] || "·"} ${esc(k)} ${level(x)}</span>`).join("") || "<span class='muted'>none</span>";
+function relationLines(c) {
   // Their own people first (with the sigil), the dead last, marked; a week after a death the engine drops them.
   const rank = (k) => (state.characters[k]?.alive === false ? 2 : state.characters[k]?.faction === c.faction ? 0 : 1);
-  const rel = Object.entries(c.mind.relations).sort(([a], [b]) => rank(a) - rank(b))
+  return Object.entries(c.mind.relations).sort(([a], [b]) => rank(a) - rank(b))
     .map(([k, r]) => `<li${state.characters[k]?.alive === false ? ' class="muted"' : ""}><b>${state.characters[k] ? sig(state.characters[k].faction) : ""}${esc(state.characters[k]?.name || k)}</b>${state.characters[k]?.alive === false ? " ☠️" : ""} — ${esc(r.feeling)} (trust ${r.trust}) <span class="muted">${esc(r.note)}</span></li>`).join("");
-  // The living they have formed no view of yet are named too, so the list holds everyone.
-  const unknown = Object.values(state.characters).filter((o) => o.alive && o.id !== c.id && !c.mind.relations[o.id]).map((o) => sig(o.faction) + esc(o.name));
-  const relCount = Object.keys(c.mind.relations).length;
-  const goals = c.mind.goals.map((g) => `<li>${esc(g.text)}${g.targets?.length ? `<div class="muted">${g.targets.map((t) => esc(t.build ? "build " + t.build : t.craft ? "craft " + t.craft : "have " + bag(t.have))).join(" · ")}</div>` : ""}</li>`).join("");
-  const mine = state.creatures.filter((m) => m.owner === c.id);
-  const thoughts = [...c.thoughts].reverse().map((t) => `<div class="thought ${t.failed ? "fail" : ""}"><div class="a">${clock(t.tick)} · ${esc(t.action)}</div>${t.why ? `<div>“${esc(t.why)}”</div>` : ""}${t.failed ? `<div class="muted">✗ ${esc(t.failed)}</div>` : ""}</div>`).join("");
-  // Memories are written at night, so the day they belong to says more than the hour.
-  const mems = [...c.mind.memories].reverse().map((m) => `<li><span class="muted">Day ${Math.floor(m.tick / 24) + 1}</span> ${esc(m.text)}</li>`).join("");
-  // What they did, a short line each, the same deed in a row counted once.
+}
+const goalLines = (c) => c.mind.goals.map((g) => `<li>${esc(g.text)}${g.targets?.length ? `<div class="muted">${g.targets.map((t) => esc(t.build ? "build " + t.build : t.craft ? "craft " + t.craft : "have " + bag(t.have))).join(" · ")}</div>` : ""}</li>`).join("");
+const thoughtLines = (c, n = Infinity) => c.thoughts.slice(-n).reverse().map((t) => `<div class="thought ${t.failed ? "fail" : ""}"><div class="a">${clock(t.tick)} · ${esc(t.action)}</div>${t.why ? `<div>“${esc(t.why)}”</div>` : ""}${t.failed ? `<div class="muted">✗ ${esc(t.failed)}</div>` : ""}</div>`).join("");
+// Memories are written at night, so the day they belong to says more than the hour.
+const memoryLines = (c) => [...c.mind.memories].reverse().map((m) => `<li><span class="muted">Day ${Math.floor(m.tick / 24) + 1}</span> ${esc(m.text)}</li>`).join("");
+// What they did, a short line each, the same deed in a row counted once.
+function deedLines(c, n) {
   const deeds = [];
   for (const e of events) {
     if (e.actors?.[0] !== c.id || !DEEDS.has(e.kind)) continue;
@@ -557,10 +291,22 @@ function drawPerson() {
     if (last?.text === text) last.n++;
     else deeds.push({ tick: e.tick, kind: e.kind, text, n: 1 });
   }
-  const done = deeds.slice(-15).reverse().map((d) => {
+  return deeds.slice(-n).reverse().map((d) => {
     const t = d.text.length > 90 ? d.text.slice(0, d.text.lastIndexOf(" ", 87)) + "…" : d.text;
     return `<li title="${esc(d.text)}"><span class="muted">${clock(d.tick)}</span> ${EVENT_ICONS[d.kind] || "•"} ${esc(t)}${d.n > 1 ? ` <span class="muted">×${d.n}</span>` : ""}</li>`;
   }).join("");
+}
+
+function drawPerson() {
+  const c = state.characters[selectedPerson];
+  if (!c) return;
+  const el = $("#person");
+  el.hidden = false;
+  const skills = skillChips(c), rel = relationLines(c), goals = goalLines(c), thoughts = thoughtLines(c), mems = memoryLines(c), done = deedLines(c, 15);
+  // The living they have formed no view of yet are named too, so the list holds everyone.
+  const unknown = Object.values(state.characters).filter((o) => o.alive && o.id !== c.id && !c.mind.relations[o.id]).map((o) => sig(o.faction) + esc(o.name));
+  const relCount = Object.keys(c.mind.relations).length;
+  const mine = state.creatures.filter((m) => m.owner === c.id);
   el.innerHTML = `<button class="close" onclick="document.getElementById('person').hidden=true">×</button>
     ${portrait(c.id, "portrait big")}<h2 style="color:${factionColor[c.faction]}">${sig(c.faction)}${esc(c.name)}${titleOf(c) ? `<span class="epithet">, ${esc(titleOf(c))}</span>` : ""}</h2>
     <div class="muted">${esc(state.factions[c.faction]?.name)} · ${esc(c.species)} · at ${esc(state.places[c.place]?.name)} · reputation ${c.reputation}${c.leader ? " · leader" : ""}</div>
@@ -1066,6 +812,4 @@ $("#propose-form").addEventListener("submit", async (ev) => {
   if (await sendMessage({ kind: "proposal", text: f.elements.text.value }, "#propose-result")) f.elements.text.value = "";
 });
 
-setupZoom();
-$("#feed-more").addEventListener("click", () => { feedCount += 60; drawFeed(); });
 $("#chronicle-more").addEventListener("click", loadOlder);

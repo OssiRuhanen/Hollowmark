@@ -37,39 +37,29 @@ nav button.active { color: var(--ink); border-color: var(--line); background: va
 main { padding: 16px 18px; }
 .tab { display: none; }
 .tab.active { display: block; }
-/* The map is as wide as the window's height allows (1000x640), so it never needs scrolling; the feed matches it. */
-#tab-map.active { display: grid; grid-template-columns: minmax(0, calc((100vh - 96px) * 1.5625)) 360px; justify-content: center; gap: 16px; }
-#tab-map .feed { max-height: calc(100vh - 96px); }
-@media (max-width: 900px) { #tab-map.active { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { #stage { height: 70vh; } }
 
-.map-wrap { position: relative; align-self: start; background: #a8946c; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; touch-action: none; cursor: grab; }
-.map-wrap:active { cursor: grabbing; }
-.map-zoom { position: absolute; inset: 0; transform-origin: 0 0; }
-.zoom-buttons { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; z-index: 2; }
-.zoom-buttons button { width: 30px; height: 30px; border-radius: 6px; border: 1px solid #3c2a19; background: rgba(232,216,178,.9); color: #2a1c0f; font-size: 16px; line-height: 1; cursor: pointer; }
-#terrain { position: absolute; inset: 0; width: 100%; height: 100%; }
-#map { position: relative; width: 100%; height: auto; display: block; }
-.place circle.ring { fill: rgba(232,216,178,.85); stroke: #3c2a19; stroke-width: 2; }
-.place.home-ashford circle.ring { stroke: var(--gold); }
-.place.home-vel circle.ring { stroke: var(--violet); }
-.place text.icon { font-size: 26px; text-anchor: middle; dominant-baseline: central; }
-.place text.label { font-family: var(--serif); font-size: 16px; font-weight: 700; fill: #2a1c0f; text-anchor: middle; paint-order: stroke; stroke: rgba(236,222,188,.9); stroke-width: 4px; }
-.place text.sub { font-size: 11px; fill: #5a4228; text-anchor: middle; paint-order: stroke; stroke: rgba(236,222,188,.9); stroke-width: 3px; }
-.place { cursor: pointer; }
-.token { cursor: pointer; transition: transform 1.2s ease; }
-.token circle { stroke: #16130f; stroke-width: 2; }
-.token text { font-size: 10px; font-weight: 700; fill: #16130f; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
-.token.dead circle { fill: #555 !important; }
-.minion { fill: #cfc6b4; stroke: #16130f; }
-.wild { fill: #8a5a3c; stroke: #16130f; }
-.place-card { position: absolute; z-index: 2; cursor: auto; left: 12px; bottom: 12px; max-width: 360px; max-height: calc(100% - 24px); overflow: auto; background: rgba(33,28,22,.96); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
-.place-card .close { position: sticky; top: 0; background: rgba(33,28,22,.96); }
-.place-card summary { cursor: pointer; }
-.place-card h4 { margin: 0 0 4px; font-family: var(--serif); font-size: 17px; }
+/* A person's or a building's card over the stage; on a phone, along the bottom. */
+.stage-card { position: absolute; top: 50px; right: 12px; width: 370px; max-height: calc(100% - 70px); overflow: auto; background: rgba(33,28,22,.96); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 13px; line-height: 1.4; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
+.stage-card h3 { margin: 10px 0 3px; font-size: 13px; color: var(--gold); }
+.stage-card .who { display: flex; gap: 10px; align-items: center; }
+.stage-card .who img, .stage-card .who .face { width: 52px; height: 52px; flex: none; border-radius: 50%; border: 3px solid var(--line); object-fit: cover; display: grid; place-items: center; background: var(--panel2); font-size: 24px; }
+.stage-card .why { font-style: italic; color: var(--ink); }
+.stage-card .acts { display: flex; gap: 6px; margin: 8px 0; }
+.stage-card .acts button { background: var(--panel2); border: 1px solid var(--line); color: var(--ink); border-radius: 6px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
+.stage-card ul.plain li { margin: 3px 0; }
+.stage-card .tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line); margin: 4px 0 6px; }
+.stage-card .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 4px 7px; cursor: pointer; font-size: 12px; }
+.stage-card .tabs button.on { color: var(--ink); border-bottom-color: var(--gold); }
+.stage-card table.mini { width: 100%; border-collapse: collapse; margin: 2px 0; }
+.stage-card table.mini td { padding: 1px 4px; border-bottom: 1px solid rgba(61,52,40,.5); vertical-align: middle; }
+.stage-card table.mini td.n { text-align: right; font-variant-numeric: tabular-nums; }
+.stage-card table.mini .bar { min-width: 90px; }
+@media (max-width: 700px) { .stage-card { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; max-height: 55%; } }
+.stage-wrap { position: relative; min-width: 0; }
+#stage { display: block; width: 100%; height: calc(100vh - 96px); border: 1px solid var(--line); border-radius: 10px; touch-action: none; cursor: grab; }
 
-.feed { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; max-height: 78vh; overflow: auto; }
-.feed h3, h3 { font-family: var(--serif); font-weight: normal; margin: 0 0 8px; color: var(--gold); }
-.feed ol { list-style: none; margin: 0; padding: 0; }
+h3 { font-family: var(--serif); font-weight: normal; margin: 0 0 8px; color: var(--gold); }
 .ev { padding: 6px 0; border-bottom: 1px solid #2e271e; display: flex; gap: 8px; }
 .ev .t { color: var(--muted); font-size: 12px; min-width: 64px; }
 .ev .i { width: 18px; text-align: center; }
@@ -136,8 +126,6 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
 .join button[type=submit] { border-color: var(--gold); }
 #join-result, #check-result { margin-top: 8px; }
 
-.deaths { background: var(--danger-bg, #3a1d1d); color: var(--danger-fg, #f3d6d6); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 0.9em; }
-.deaths div + div { margin-top: 4px; }
 .more { display: block; margin: 8px auto; background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 6px; padding: 4px 12px; cursor: pointer; }
 .ev .x { overflow-wrap: anywhere; }
 
@@ -162,8 +150,6 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
 .portrait.tiny { float: none; width: 22px; height: 22px; margin: 0; }
 .realm .fold > div { display: flex; flex-wrap: wrap; gap: 2px; }
 
-.voices { background: #2a2338; color: #e4dcf3; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 0.9em; }
-.voices div + div { margin-top: 4px; }
 .card .whisper { margin-top: 6px; font-size: 13px; color: #c9b8ea; font-style: italic; }
 .whisper-block { border-left: 2px solid #9b7fd6; padding: 4px 10px; margin: 8px 0; }
 .answer { margin: 4px 0; color: #e6dcc4; font-style: normal; }
@@ -178,7 +164,6 @@ table.wiki th { text-align: left; color: var(--gold); font-weight: normal; font-
 table.wiki td { padding: 5px 8px; border-top: 1px solid #2e271e; vertical-align: top; }
 #wiki-q { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font: inherit; width: min(420px, 100%); }
 @media (max-width: 700px) { table.wiki { display: block; overflow-x: auto; } }
-.territory { pointer-events: none; mix-blend-mode: multiply; }
 .epithet { font-style: italic; color: var(--muted); font-size: 13px; }
 h2 .epithet { font-size: 0.7em; }
 .life { margin: 10px 0 4px; }
