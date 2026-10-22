@@ -200,6 +200,9 @@ pub struct RecipeDef {
     /// A rite: it makes no goods but works on those here.
     #[serde(default)]
     pub rite: Option<RiteDef>,
+    /// Sown: its outputs stand in the emptiest field of its station here, to be gathered, not in the pack.
+    #[serde(default)]
+    pub sows: bool,
 }
 
 /// What a rite does to those here when it is done.

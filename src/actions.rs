@@ -1102,10 +1102,32 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     if r.creature.is_some() && world.minion_room(&c.faction, content) == 0 {
         return Some(format!("no room for more minions; {}", why_no_room(world, content, c)));
     }
+    if r.sows {
+        let out = r.outputs.values().sum::<u32>() as f32;
+        return match sown_field(world, content, c, r) {
+            None => Some(format!("{rid} wants a field of its own here")),
+            Some(i) => {
+                let f = &world.places[&c.place].resources[i];
+                (f.def.stock + out > f.def.max).then(|| format!("the field stands at {:.0} of {:.0} {} already; gather it before sowing", f.def.stock, f.def.max, f.def.item))
+            }
+        };
+    }
     if !craft_fits(content, c, r, 1) {
         return Some(content.full(&c.inventory));
     }
     None
+}
+
+/// The emptiest field here that a sown recipe may go into: the yield of an open station of its kind.
+fn sown_field(world: &World, content: &Content, c: &Character, r: &RecipeDef) -> Option<usize> {
+    let st = r.station.as_deref()?;
+    let item = r.outputs.keys().next()?;
+    let place = &world.places[&c.place];
+    let open = |id: u64| place.buildings.iter().any(|b| b.id == id && content.buildings.get(&b.kind).and_then(|d| d.station.as_deref()) == Some(st) && b.open_to(c) && b.fee_for(c) <= c.coins);
+    place.resources.iter().enumerate()
+        .filter(|(_, x)| &x.def.item == item && x.building.is_some_and(open))
+        .min_by(|a, b| (a.1.def.stock - a.1.def.max).total_cmp(&(b.1.def.stock - b.1.def.max)))
+        .map(|(i, _)| i)
 }
 
 /// Whether `n` batches' output fits the pack once their inputs are out of it.
@@ -1750,7 +1772,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             let r = content.recipes[&recipe].clone();
             // As many batches as the pack can hold (craft_blocker made sure of one).
-            let times = (1..=times.clamp(1, 5)).rev().find(|n| craft_fits(content, &c, &r, *n)).unwrap_or(1);
+            let field = if r.sows { sown_field(world, content, &c, &r) } else { None };
+            let times = match field.map(|i| &world.places[&here].resources[i].def) {
+                // As many sowings as the field has room for.
+                Some(f) => times.clamp(1, 5).min(((f.max - f.stock) / r.outputs.values().sum::<u32>() as f32) as u32).max(1),
+                None => (1..=times.clamp(1, 5)).rev().find(|n| craft_fits(content, &c, &r, *n)).unwrap_or(1),
+            };
             let mut need = Bag::new();
             for (k, v) in &r.inputs {
                 bag_add(&mut need, k, v * times);
@@ -4891,8 +4918,16 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 for (k, v) in &act.pending {
                     bag_add(&mut made, k, v / times * done);
                 }
-                char_give(world.characters.get_mut(cid).unwrap(), &made);
-                log.push(tick, "crafted", Some(&here), &[cid], format!("{name} makes {}.", content.bag_text(&made)));
+                // Sown: the crop stands in the field for anyone who may gather there (Aki tried
+                // three times in session 448 to sow wheat into Tidewood's bare farm).
+                let field = content.recipes.get(recipe).filter(|r| r.sows).and_then(|r| sown_field(world, content, &world.characters[cid], r));
+                if let Some(i) = field {
+                    world.places.get_mut(&here).unwrap().resources[i].def.stock += made.values().sum::<u32>() as f32;
+                    log.push(tick, "crafted", Some(&here), &[cid], format!("{name} sows {} in the field to gather.", content.bag_text(&made)));
+                } else {
+                    char_give(world.characters.get_mut(cid).unwrap(), &made);
+                    log.push(tick, "crafted", Some(&here), &[cid], format!("{name} makes {}.", content.bag_text(&made)));
+                }
             }
         }
         Action::Work { site, .. } => {
@@ -5015,6 +5050,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             None if r.feast && r.drunk > 0 => format!("a carouse for the {} others here: they eat and drink their fill, trust you and each other more, and sleep it off {}h while you stay sober", present(world, &c.id).len(), r.drunk),
             None if r.feast => format!("a feast for the {} others here: they eat and drink their fill and trust you more", present(world, &c.id).len()),
             None if r.rite.is_some() => r.rite.as_ref().unwrap().text(),
+            None if r.sows => format!("{} standing in the field here to gather", content.bag_text(&r.outputs)),
             None => content.bag_text(&r.outputs),
         };
         let at = r.station.as_ref().and_then(|st| world.station_for(c, st, content));
@@ -6184,6 +6220,26 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         let inv = &w.characters["edda"].inventory;
         assert!(inv["plank"] < 10 && inv["wood"] + inv["plank"] == 20, "{inv:?}");
+    }
+
+    // Rule: sown wheat stands in the farm's field to gather, not in the sower's pack (Aki, session 448).
+    #[test]
+    fn sown_wheat_stands_in_the_field() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.characters["edda"].place.clone();
+        let mut field = Resource { def: c.buildings["farm"].resource.clone().unwrap(), building: Some(992), found: false, used: 0 };
+        field.def.stock = 0.0;
+        let p = w.places.get_mut(&home).unwrap();
+        p.buildings.push(Building { id: 992, kind: "farm".into(), faction: Some("ashford".into()), ..Default::default() });
+        p.resources.push(field);
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("wheat".to_string(), 4)]);
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "sow_wheat".into(), times: 5 }, "", &mut log).unwrap();
+        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
+        complete(&mut w, &c, "edda", &mut log);
+        assert_eq!(w.places[&home].resources.iter().find(|r| r.building == Some(992)).unwrap().def.stock, 12.0);
+        assert!(!w.characters["edda"].inventory.contains_key("wheat"));
+        assert!(craft_blocker(&w, &c, &w.characters["edda"], "sow_wheat").is_some(), "a field of 12 of 20 takes no more 12");
     }
 
     #[test]
