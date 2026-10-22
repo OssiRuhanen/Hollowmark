@@ -5300,9 +5300,21 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         if !s.needed.is_empty() {
             // A building of one's own takes only what one carries, as `bring` does: Mordekai's
             // ossuary was offered the House's 166 ashlar and nine works failed (session 246).
-            let have = cover(content, if own_site(content, s) { &c.inventory } else { &usable }, &s.needed).0;
+            let own = own_goods(world, c);
+            let have = cover(content, if own_site(content, s) { &own } else { &usable }, &s.needed).0;
             let stored = if own_site(content, s) && have.is_empty() { cover(content, &usable, &s.needed).0 } else { Bag::new() };
-            if have.is_empty() && stored.is_empty() && s.work_done + 0.01 >= s.work_allowed() {
+            let capped = have.is_empty() && s.work_done + 0.01 >= s.work_allowed();
+            if capped && stored.is_empty() {
+                continue;
+            }
+            // Offered work on Tilda's house that only the stores' plank could feed, she and
+            // Hester worked it seven times for nothing (session 465): offer the withdraw itself.
+            if capped {
+                out.push(Choice {
+                    label: format!("take {} from your people's stores for the {name} #{} ({:.0}/{:.0} work done; it still wants {}; no more work until it is carried in)", content.bag_text(&stored), s.id, s.work_done, s.work_needed, content.bag_text(&s.needed)),
+                    template: json!({"verb":"withdraw","items":stored}),
+                    args: "items {\"<item>\": n}",
+                });
                 continue;
             }
             let brings = if !have.is_empty() {
@@ -7120,8 +7132,11 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Build { building: "storehouse".into(), owner: "edda".into() }, "", &mut log).unwrap();
         w.characters.get_mut("edda").unwrap().activity = None;
         w.factions.get_mut("ashford").unwrap().stockpile.extend([("plank".to_string(), 999), ("stone".to_string(), 999)]);
-        let work = choices(&w, &c, "edda").into_iter().find(|o| o.label.starts_with("work on")).unwrap();
-        assert!(!work.label.contains("working puts in") && work.label.contains("withdraw"), "{}", work.label);
+        // Session 465: with no work left that its materials allow, the stores' share is offered as a withdraw, not as work.
+        let all = choices(&w, &c, "edda");
+        assert!(!all.iter().any(|o| o.label.starts_with("work on")));
+        let take = all.into_iter().find(|o| o.label.contains("for the storehouse")).unwrap();
+        assert!(take.template["verb"] == "withdraw" && take.template["items"]["plank"].as_u64() > Some(0), "{}", take.label);
     }
 
     // Rule: an upgrade takes no plot and multiplies what the building gives.
