@@ -6023,14 +6023,16 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "to, skill",
         });
     }
-    let stockpile_here = world.factions.values().any(|f| f.home == c.place);
+    let stockpile_here = world.factions.iter().find(|(_, f)| f.home == c.place);
     if !others.is_empty() {
         out.push(Choice {
             // Most failed gives went to someone elsewhere (27 in sessions 172-174): name who is here.
-            label: format!("give items or coins to someone here ({}; you carry {}; {} coins)", others.iter().map(|o| o.id.as_str()).collect::<Vec<_>>().join(", "), goods_text(content, c), c.coins),
+            // Thieves at the Crossroads gave to "brotherhood_of_thieves" 17 times, told "a faction id here"
+            // and reading their own (sessions 475-480): name the one whose store this is.
+            label: format!("give items or coins to someone here ({}{}; you carry {}; {} coins)", others.iter().map(|o| o.id.as_str()).collect::<Vec<_>>().join(", "), stockpile_here.map_or(String::new(), |(fid, f)| format!("; or {fid}: into {}, the only people's store here", stockpile_of(&f.name))), goods_text(content, c), c.coins),
             template: json!({"verb":"give","to":"","items":{}}),
             // Away from home, Mordekai gave planks to "house_of_vel" 6 times in 8 (lab, Day 98).
-            args: if stockpile_here { "to (character id, or a faction id here to put it into their stockpile: this gives, never takes), items {\"<item>\": n, \"coins\": n}" } else { "to (character id), items {\"<item>\": n, \"coins\": n}" },
+            args: if stockpile_here.is_some() { "to (character id, or the people's id named here to put it into their stockpile: this gives, never takes), items {\"<item>\": n, \"coins\": n}" } else { "to (character id), items {\"<item>\": n, \"coins\": n}" },
         });
     }
     let askable: Vec<&str> = awake.iter().copied().filter(|o| turned_down(world, c, o).is_none()).collect();
