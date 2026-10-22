@@ -854,6 +854,7 @@ impl<'a> Sim<'a> {
         }
         let opening = if joined.is_empty() { opening } else { format!("{opening} ({})", joined.join("; ")) };
         combat::settle(&mut self.world, content, &fight, &a.place, &opening, &mut self.log);
+        self.gaol_after(&fight, a);
         // Poison spent on blows that landed is gone from the blade.
         for f in fight.fighters.iter().filter(|f| f.person) {
             if let Some(c) = self.world.characters.get_mut(&f.id).filter(|c| c.coated.is_some()) {
@@ -861,6 +862,31 @@ impl<'a> Sim<'a> {
             }
         }
         Ok(())
+    }
+
+    /// After a fight at a gaol: an attacker beaten by one who is no enemy is held by its people,
+    /// and an attacker whose own people keep it may take the fallen captive, their bail a ransom.
+    fn gaol_after(&mut self, fight: &combat::Fight, a: &Ambush) {
+        let Some((b, d)) = actions::gaol_at(&self.world, self.content, &a.place) else { return };
+        let (keeper, assault, captive) = (b.faction.clone().unwrap_or_default(), d.assault, d.captive);
+        let win = fight.winner();
+        let fallen = |f: &combat::Fighter| f.person && win.is_some_and(|s| s != f.side) && matches!(f.out, combat::Out::Down | combat::Out::Yielded);
+        let Some(attacker) = self.world.characters.get(&a.attacker).filter(|c| c.alive).cloned() else { return };
+        let side = fight.fighters.iter().find(|f| f.id == a.attacker).map(|f| f.side);
+        if a.mercy == "capture" && win == side && attacker.faction == keeper {
+            for f in fight.fighters.iter().filter(|f| fallen(f)) {
+                if self.world.characters.get(&f.id).is_some_and(|c| c.alive) {
+                    let held = actions::hold(&mut self.world, self.content, &f.id, captive, &mut self.log).replacen(", and is put", ", putting them", 1);
+                    self.log.push(self.world.tick, "capture", Some(&a.place), &[&a.attacker, &f.id], format!("{} takes {} captive{held}.", attacker.name, f.name));
+                }
+            }
+        } else if fight.fighters.iter().any(|f| f.id == a.attacker && fallen(f)) {
+            let victim = self.world.characters.get(&a.victim).map(|v| v.faction.clone());
+            if victim.is_some_and(|v| !self.world.is_hostile(&attacker.faction, &v)) {
+                let held = actions::hold(&mut self.world, self.content, &a.attacker, assault, &mut self.log);
+                self.log.push(self.world.tick, "capture", Some(&a.place), &[&a.attacker], format!("{} struck one who was no enemy and lost{held}.", attacker.name));
+            }
+        }
     }
 
     /// Every offer is answered at once: yes, no, or one counter-offer that
@@ -1502,6 +1528,36 @@ mod tests {
         let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         sim.daily();
         assert_eq!(sim.world.characters.values().filter(|o| o.alive && o.faction == fid && o.leader).count(), 1);
+    }
+
+    // Rule: at a gaol, an attacker beaten by one who is no enemy is held, and an attacker whose
+    // own people keep it may take the fallen captive.
+    #[test]
+    fn a_gaol_holds_the_beaten_attacker_and_takes_captives() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        let home = world.factions["ashford"].home.clone();
+        world.places.get_mut(&home).unwrap().buildings.push(Building { id: 997, kind: "gaol".into(), faction: Some("ashford".into()), ..Default::default() });
+        for id in ["edda", "brann"] {
+            let c = world.characters.get_mut(id).unwrap();
+            (c.place, c.faction) = (home.clone(), "ashford".into());
+        }
+        let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        let fight = |sim: &Sim, winner: &str, loser: &str, mercy: &str| {
+            let mut w = combat::person(&sim.world.characters[winner], &content, 0, "steady", mercy);
+            let mut l = combat::person(&sim.world.characters[loser], &content, 1, "steady", "rob");
+            (w.out, l.out) = (combat::Out::Standing, combat::Out::Down);
+            combat::Fight::new(vec![w, l])
+        };
+        let d = &content.buildings["gaol"];
+        let a = Ambush { place: home.clone(), victim: "brann".into(), attacker: "edda".into(), mercy: "capture".into(), ..Default::default() };
+        sim.gaol_after(&fight(&sim, "edda", "brann", "capture"), &a);
+        assert_eq!(sim.world.characters["brann"].bail, d.bail + d.captive * d.bail_per_coin);
+        let a = Ambush { place: home.clone(), victim: "brann".into(), attacker: "edda".into(), mercy: "rob".into(), ..Default::default() };
+        sim.gaol_after(&fight(&sim, "brann", "edda", "rob"), &a);
+        assert_eq!(sim.world.characters["edda"].bail, d.bail + d.assault * d.bail_per_coin);
     }
 
     // Bug: nobody left knew Alban Morina, and the Brotherhood let his spirit wait unraised (session 469).

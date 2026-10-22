@@ -327,6 +327,12 @@ pub struct BuildingDef {
     pub bail: u32,
     #[serde(default)]
     pub bail_per_coin: u32,
+    /// One who attacks a non-enemy at its place and loses is held as for a theft of this worth;
+    /// a fight's fallen taken captive here by its people, as for this.
+    #[serde(default)]
+    pub assault: u32,
+    #[serde(default)]
+    pub captive: u32,
     /// A home: one of its people may hold it as their own and keep this much weight a level in it.
     #[serde(default)]
     pub stash: u32,

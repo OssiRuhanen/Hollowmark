@@ -3871,8 +3871,8 @@ fn settle_debts(world: &mut World, from: &str, to: &str, items: &Bag, log: &mut 
 }
 
 /// How one fights, chosen with an attack.
-pub const FOE_ARGS: &str = "target (their id), stance (bold: +2 to hit, easier hit | steady | careful), mercy for the fallen (spare | rob | kill; killing a non-enemy makes you a murderer)";
-pub const FIGHT_ARGS: &str = "stance (bold: +2 to hit, easier hit | steady | careful), mercy for the fallen (spare | rob | kill; killing a non-enemy makes you a murderer)";
+pub const FOE_ARGS: &str = "target (their id), stance (bold: +2 to hit, easier hit | steady | careful), mercy for the fallen (spare | rob | kill | capture; killing a non-enemy makes you a murderer; capture holds them in your people's gaol here for ransom)";
+pub const FIGHT_ARGS: &str = "stance (bold: +2 to hit, easier hit | steady | careful), mercy for the fallen (spare | rob | kill | capture; killing a non-enemy makes you a murderer; capture holds them in your people's gaol here for ransom)";
 
 pub fn strength(c: &Character, content: &Content) -> i32 {
     5 + 2 * arm_level(c, content) as i32 + gear(c, content).iter().map(|g| g.1).sum::<i32>() + (c.health / 25.0) as i32
@@ -4766,7 +4766,7 @@ fn held_or_slipped(world: &mut World, content: &Content, cid: &str, worth: u32, 
 /// Put one here in the gaol: they do nothing but wait (fed) until their time is up or someone
 /// frees them. Their own people hear of it, so friends may come with bail or picks. The time
 /// and the bail grow with the worth of what they reached for.
-fn hold(world: &mut World, content: &Content, cid: &str, worth: u32, log: &mut Log) -> String {
+pub fn hold(world: &mut World, content: &Content, cid: &str, worth: u32, log: &mut Log) -> String {
     let tick = world.tick;
     let place = world.characters[cid].place.clone();
     let Some((b, d)) = gaol_at(world, content, &place) else { return String::new() };
@@ -6123,7 +6123,7 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         out.push(Choice {
             label: format!("strike unseen at someone here: {} (if no one awake sees you coming, your first blow lands before they can act, +{}d6; on a sleeper it cannot miss; {eyes} awake here could see you, so a quiet place or the night is surer; your stealth {stealth}; seen, it is an open fight)", marks.join(", "), 1 + stealth / 3),
             template: json!({"verb":"backstab","target":"","mercy":"rob"}),
-            args: "target, mercy (spare|rob|kill)",
+            args: "target, mercy (spare|rob|kill|capture)",
         });
     }
     let poisons: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.fever)).map(|(k, _)| k).collect();
