@@ -1863,7 +1863,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     log.push(tick, "supply", Some(&here), &[cid], format!("{me} puts {} into the {name} #{site}{rest}.", content.bag_text(&got)));
                 } else if s.work_done + 0.01 >= s.work_allowed() {
                     let stores = if own_site(content, s) && !cover(content, &usable_bag(world, &c), &s.needed).0.is_empty() { "; your people's stores do not go into a building of one's own: withdraw what it wants first" } else { "" };
-                    return Err(format!("the {name} #{site} has had all the work its materials allow; it still wants {}, and you have none of it at hand{stores}", content.bag_text(&s.needed)));
+                    // Tobias and Petra worked their still five times for 41 stone and Elspeth hers four nights, told only it "still wants" stone (session 456): name where to get it.
+                    let get: String = s.needed.keys().map(|k| where_to_get(world, content, &c, k, true)).collect();
+                    return Err(format!("the {name} #{site} has had all the work its materials allow; it still wants {}, and you have none of it at hand{stores}{get}", content.bag_text(&s.needed)));
                 }
             }
             let s = world.places.get_mut(&here).unwrap().sites.iter_mut().find(|s| s.id == site).unwrap();
