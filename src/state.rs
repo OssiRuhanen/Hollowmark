@@ -1637,10 +1637,14 @@ impl World {
             p.notices.retain(|n| n.by != id);
         }
         self.contracts.retain(|k| k.debtor != id && k.creditor != id);
-        self.stalls.remove(id);
-        // What they owned stays with their people.
-        for b in self.places.values_mut().flat_map(|p| p.buildings.iter_mut()).filter(|b| b.owner.as_deref() == Some(id)) {
-            (b.owner, b.price) = (None, None);
+        // What they owned stays with their people, with what their home and stall held: the
+        // stash stayed in the house for whoever took it next, and the stall's wares were lost.
+        crate::actions::release(self, id);
+        if let Some((st, f)) = self.stalls.remove(id).zip(self.factions.get_mut(&c.faction)) {
+            for (k, v) in st.goods {
+                crate::state::bag_add(&mut f.stockpile, &k, v);
+            }
+            f.treasury += st.till;
         }
         self.news.push(News { tick: self.tick, place: Some(c.place.clone()), text: format!("{} has left the valley for good.", c.name) });
         let fid = c.faction.clone();

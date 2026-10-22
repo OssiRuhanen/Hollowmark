@@ -108,8 +108,9 @@ async function poll() {
       eventStart = -1;
       return poll();
     }
-    state = s;
-    if (stage.whole === true) stage.whole = s;
+    // A lean reply that comes back after a person's page fetched the whole does not replace it.
+    if (stage.whole === true) state = stage.whole = s;
+    else if (!(wantWhole() && state && state === stage.whole)) state = s;
     if (BASE) portraits = await fetch(`${BASE}api/portraits`).then((r) => r.json()).catch(() => portraits);
     if (Date.now() - livesAt > 300000) {
       livesAt = Date.now();
@@ -152,7 +153,9 @@ async function loop() {
   await poll();
   setTimeout(loop, BASE ? 15000 : 4000);
 }
-loop();
+// After every script has run: the first poll asks stage.js's state, loaded after this file,
+// and threw, so the valley first showed 15 s late.
+addEventListener("DOMContentLoaded", loop);
 
 function render() {
   if (!state) return;
@@ -356,7 +359,7 @@ function drawPerson() {
         ${fold(`Relations · ${relCount}`, `<ul class="plain">${rel || "<li class='muted'>none yet</li>"}</ul>${unknown.length ? `<div class="muted">No view yet of: ${unknown.join(", ")}</div>` : ""}`, false)}
         ${c.mind.story ? fold("Their story", `<p>${esc(c.mind.story)}</p>`, false) : ""}
         ${fold(`Memories · ${c.mind.memories.length}`, `<ul class="plain">${mems || "<li class='muted'>none yet</li>"}</ul>`, false)}
-        ${fold(`Lessons · ${c.mind.lessons.length}`, `<ul class="plain">${c.mind.lessons.map((l) => `<li>${esc(l)}</li>`).join("") || "<li class='muted'>none yet</li>"}</ul>`, false)}
+        ${fold(`Lessons · ${(c.mind.lessons || []).length}`, `<ul class="plain">${(c.mind.lessons || []).map((l) => `<li>${esc(l)}</li>`).join("") || "<li class='muted'>none yet</li>"}</ul>`, false)}
         ${fold(`Believes · ${c.mind.knowledge.length}`, `<ul class="plain">${c.mind.knowledge.map((l) => `<li>${esc(l)}</li>`).join("") || "<li class='muted'>—</li>"}</ul>`, false)}
       </div>
     </div>`;

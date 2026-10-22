@@ -346,6 +346,11 @@ pub fn tear_down(world: &mut World, content: &Content, here: &str, building: u64
     let Some(b) = place.buildings.iter().find(|x| x.id == building).cloned() else { return Bag::new() };
     place.buildings.retain(|x| x.id != building);
     place.resources.retain(|r| r.building != Some(building));
+    // A home's stash falls where it stood: Edda pulled down her own house and its bread and coins
+    // were gone (engine review, Oct 22).
+    for (k, v) in &b.stash {
+        bag_add(&mut place.ground, k, *v);
+    }
     world.orphaned_upgrades(here, content);
     let back: Bag = content.buildings[&b.kind].cost.iter().map(|(k, v)| (k.clone(), v / 2)).filter(|(_, v)| *v > 0).collect();
     // An owner's salvage lies on the ground for them, not in the common store.
@@ -773,10 +778,17 @@ pub fn sleep_hours(world: &World, content: &Content, c: &Character) -> u32 {
 }
 
 /// Worn past bearing, one drops asleep where one stands, whatever one was doing.
-pub fn collapse(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
-    if world.characters[cid].activity.is_some() {
+/// Work cut off by a fight or a gaol ends as nightfall ends it: the finished part is kept and
+/// unused inputs come back (Edda, felled while sawing 20 wood, lost 10 to the fight). A journey
+/// is not cut short this way: it would land the traveller where they were going.
+pub fn interrupt(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
+    if world.characters[cid].activity.as_ref().is_some_and(|a| !matches!(a.action, Action::Move { .. })) {
         complete(world, content, cid, log);
     }
+}
+
+pub fn collapse(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
+    interrupt(world, content, cid, log);
     let hours = sleep_hours(world, content, &world.characters[cid]);
     let (name, here, at) = (world.characters[cid].name.clone(), world.characters[cid].place.clone(), bed(world, content, &world.characters[cid]).1);
     start(world, cid, Action::Sleep { hours }, "asleep".into(), hours as u64, "", Bag::new());
@@ -1289,6 +1301,9 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
         return Some(match (building, item) {
             (Some((k, _)), _) => format!("{k} is a building, not a recipe: build it"),
             (_, Some((k, i))) => format!("no recipe '{rid}': {} is goods, not a recipe{}", i.name, where_to_get(world, content, c, k, false)),
+            // Grist crafted "gather_stone" and "mine_stone", Sherlock "eat_raw_meat" (sessions 476-480).
+            _ if ["gather_", "mine_", "dig_", "fish_", "chop_", "cut_", "hunt_", "forage_"].iter().any(|p| rid.starts_with(p)) => format!("no recipe '{rid}': gathering is its own option, gather, where the goods are found"),
+            _ if rid.starts_with("eat_") || rid.starts_with("drink_") => format!("no recipe '{rid}': you eat and drink by yourself from what you carry (raw meat and fish once hunger reaches 85)"),
             _ => format!("no recipe '{rid}'; craft makes goods by a recipe id from your options, and deeds such as picking a lock or breaking into a store are done by steal"),
         });
     };
@@ -1354,7 +1369,7 @@ fn craft_fits(content: &Content, c: &Character, r: &RecipeDef, n: u32) -> bool {
 }
 
 /// How many of `item` a pack has room for; a drawn drink (water at a well) can always be taken for the day.
-fn pack_room_for(content: &Content, c: &Character, item: &str) -> u32 {
+pub fn pack_room_for(content: &Content, c: &Character, item: &str) -> u32 {
     let d = content.items.get(item);
     let room = content.room(&c.inventory) / d.map_or(1, |d| d.weight.max(1));
     // A full pack may still draw a drink, but not a hoard: Liora, starving, was offered
@@ -5136,7 +5151,11 @@ fn held_or_slipped(world: &mut World, content: &Content, cid: &str, worth: u32, 
 pub fn hold(world: &mut World, content: &Content, cid: &str, worth: u32, log: &mut Log) -> String {
     let tick = world.tick;
     let place = world.characters[cid].place.clone();
-    let Some((b, d)) = gaol_at(world, content, &place) else { return String::new() };
+    if gaol_at(world, content, &place).is_none() {
+        return String::new();
+    }
+    interrupt(world, content, cid, log);
+    let (b, d) = gaol_at(world, content, &place).unwrap();
     let hours = (d.gaol + d.gaol_per_coin * worth as u64).min(d.gaol_max.max(d.gaol));
     let (name, bail, until) = (d.name.clone(), d.bail + d.bail_per_coin * worth, tick + hours);
     let keepers = world.factions.get(b.faction.as_deref().unwrap_or_default()).map_or(String::new(), |f| format!(" of {}", f.name));
@@ -5642,8 +5661,9 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                         log.push_data(tick, "built", Some(&here), &hands, format!("The {} #{bid} at {} is upgraded to level {lvl}: construction #{} is done, it wants nothing more. ({name} completed the work.)", def.name, world.place_name(&here), s.id), json!({"building": s.kind}));
                         return;
                     }
+                    // It replaces one's own people's old one, not a neighbour's palisade.
                     if let Some(old) = &def.replaces {
-                        place.buildings.retain(|b| &b.kind != old);
+                        place.buildings.retain(|b| &b.kind != old || b.faction != s.faction);
                     }
                     place.buildings.push(Building { id: s.id, kind: s.kind.clone(), faction: s.faction.clone(), owner: s.owner.clone().filter(|_| !def.common()), ..Default::default() });
                     if let Some(r) = &def.resource {
@@ -5652,6 +5672,10 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                         place.resources.push(Resource { def: r, building: Some(s.id), found: false, used: 0, sown: 0 });
                     }
                     log.push_data(tick, "built", Some(&here), &hands, format!("The {} #{} at {} is finished! ({name} completed the work.)", def.name, s.id, world.place_name(&here)), json!({"building": s.kind}));
+                    // An upgrade under way on the replaced wall is given back, not lost on completion.
+                    if def.replaces.is_some() {
+                        world.orphaned_upgrades(&here, content);
+                    }
                 } else {
                     log.push(tick, "work", Some(&here), &[cid], format!("{name} works on the {} ({:.0}/{:.0}).", s.kind, s.work_done, s.work_needed));
                 }
@@ -7112,6 +7136,25 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         let inv = &w.characters["edda"].inventory;
         assert!(inv["plank"] < 10 && inv["wood"] + inv["plank"] == 20, "{inv:?}");
+    }
+
+    // Bug: work cut off by a fight or a gaol lost its inputs (Edda, felled while sawing 20 wood,
+    // kept 10 wood and no planks; engine review, Oct 22).
+    #[test]
+    fn work_cut_off_by_a_gaol_keeps_its_inputs() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let here = w.characters["edda"].place.clone();
+        w.places.get_mut(&here).unwrap().buildings.push(Building { id: 997, kind: "gaol".into(), faction: Some("ashford".into()), ..Default::default() });
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.inventory.insert("wood".into(), 20);
+        edda.inventory.remove("plank");
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "saw_planks".into(), times: 1000 }, "", &mut log).unwrap();
+        let act = w.characters["edda"].activity.as_ref().unwrap();
+        w.tick = act.started + (act.ends - act.started) / 2;
+        assert!(!hold(&mut w, &c, "edda", 0, &mut log).is_empty());
+        let inv = &w.characters["edda"].inventory;
+        assert_eq!(inv["wood"] + inv.get("plank").copied().unwrap_or(0), 20, "{inv:?}");
     }
 
     // Rule: sown wheat stands in the farm's field to gather, not in the sower's pack (Aki, session 448).

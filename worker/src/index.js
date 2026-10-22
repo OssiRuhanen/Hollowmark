@@ -327,7 +327,8 @@ async function message(env, req) {
 }
 
 async function admin(env, req, path, ctx) {
-  if (!sameKey(req.headers.get("Authorization") || "", `Bearer ${env.ADMIN_KEY}`)) return json({ error: "forbidden" }, 403);
+  // An unset secret must not make "Bearer undefined" the key.
+  if (!env.ADMIN_KEY || !sameKey(req.headers.get("Authorization") || "", `Bearer ${env.ADMIN_KEY}`)) return json({ error: "forbidden" }, 403);
   const m = req.method;
   if (m === "PUT" && path === "/admin/state") {
     await putBlob(env, "state", await req.text());

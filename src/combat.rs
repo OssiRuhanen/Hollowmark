@@ -397,6 +397,9 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
             }
             continue;
         }
+        if matches!(f.out, Out::Down | Out::Fled) && world.characters.contains_key(&f.id) {
+            actions::interrupt(world, content, &f.id, log);
+        }
         let Some(c) = world.characters.get_mut(&f.id) else { continue };
         news = news.or(Some(c.faction.clone()));
         c.health = if f.out == Out::Down { f.hp.max(5.0) } else { f.hp.max(1.0) };

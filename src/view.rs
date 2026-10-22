@@ -108,11 +108,15 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     let hours = world.distances(&c.place);
     for (pid, p) in &world.places {
         let Some(&dist) = hours.get(pid) else { continue };
-        let left: Vec<f32> = p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock.floor()).collect();
+        // Only what one may gather: Grist was told "gather at Grey Quarry (here, 120 left)" of
+        // Severine's own stone pit, and tried gather_stone and mine_stone as recipes (session 476).
+        let open = |r: &&crate::state::Resource| r.building.is_none_or(|id| p.buildings.iter().any(|b| b.id == id && b.open_to(c) && b.fee_for(c) <= c.coins));
+        let left: Vec<f32> = p.resources.iter().filter(|r| r.def.item == item).filter(open).map(|r| r.def.stock.floor()).collect();
         // Mordekai sent skeletons to "gather at Ashford (0 left)" five times in a session.
         if left.iter().sum::<f32>() >= 1.0 {
+            let full = if *pid == c.place && actions::pack_room_for(content, c, item) == 0 { "; your pack is full: store or sell first" } else { "" };
             let here = if *pid == c.place { "here".to_string() } else { format!("{dist}h away") };
-            gather.push((dist, format!("gather at {} ({}, {} left{})", p.name, here, left.iter().sum::<f32>(), enemy_hold(world, c, pid))));
+            gather.push((dist, format!("gather at {} ({}, {} left{}{full})", p.name, here, left.iter().sum::<f32>(), enemy_hold(world, c, pid))));
         }
         // Nobody thought of a stone pit while the quarry sat empty: name it where it could go.
         // A kiln burns charcoal from woodland, so the land need not be the item it gives.
@@ -236,11 +240,15 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         let at = if st.place == c.place { "here".to_string() } else { world.route(&c.place, &st.place).map_or(String::new(), |(h, _)| format!("{h}h away")) };
         out.push(format!("your own stall at {} ({at}, {n} on it; standing there you eat and drink from it)", world.place_name(&st.place)));
     }
-    for o in actions::present(world, &c.id) {
-        if let Some(n) = o.inventory.get(item) {
-            out.push(format!("trade with {} (here, carries {n})", o.name));
-        }
-    }
+    // Four offers in five were turned down, three in four of them "I need it myself" (sessions
+    // 475-479): who works with it, or means to, is named so; those who do not come first.
+    let mut trade: Vec<(bool, String)> = actions::present(world, &c.id).into_iter().filter_map(|o| {
+        let n = o.inventory.get(item)?;
+        let keeps = actions::wanted(content, &actions::aims(o), &actions::top_skills(o), item);
+        Some((keeps, format!("trade with {} (here, carries {n}{})", o.name, if keeps { "; they use it themselves" } else { "" })))
+    }).collect();
+    trade.sort_by_key(|t| t.0);
+    out.extend(trade.into_iter().map(|t| t.1));
     out
 }
 
@@ -258,12 +266,36 @@ pub fn missing_sources(world: &World, content: &Content, c: &Character, item: &s
     src
 }
 
+/// Which ways to an item are named first when only a few fit.
+fn source_rank(x: &str) -> u8 {
+    let here = x.contains("(here");
+    match () {
+        _ if x.starts_with("your order") || x.starts_with("your own") || x.starts_with("your home") || x.starts_with("take it") => 0,
+        _ if here && (x.starts_with("gather at") || x.starts_with("pick up") || x.starts_with("buy at")) => 1,
+        _ if x.starts_with("craft") => 6,
+        _ if here && x.contains("stockpile") => 2,
+        _ if x.starts_with("trade with") && !x.contains("use it themselves") => 3,
+        _ if x.starts_with("gather at") => 4,
+        _ if x.starts_with("pick up") || x.starts_with("buy at") || x.contains("stockpile at") => 5,
+        _ if x.starts_with("trade with") => 7,
+        _ if x.starts_with("your enemy") => 9,
+        _ => 8,
+    }
+}
+
 fn missing_lines(world: &World, content: &Content, c: &Character, missing: &Bag, build: bool, out: &mut String) {
     for (item, n) in missing {
         let mut src = missing_sources(world, content, c, item);
         // Four ways, those at hand first: Cerys's three wants ran to 1,900 characters of far
-        // fields, stalls and enemy stores (session 466); the night plans the rest.
-        src.sort_by_key(|x| !(x.contains("(here") || x.contains("here,") || x.starts_with("your ")));
+        // fields, stalls and enemy stores (session 466); the night plans the rest. Ways to get it
+        // outright go before crafting it or asking for it: crafts and "trade with" lines that
+        // merely stood here pushed out every field and stall for 345 of 2,056 needs, and Corvin
+        // tried melt_glass 18 times with stone 2h off unnamed (sessions 475-479).
+        // A thief's way is the enemy's store: it stays near the top for them.
+        let thief = skill_level(c, "stealing") >= 10;
+        src.sort_by_key(|x| if thief && x.starts_with("your enemy") { 3 } else { source_rank(x) });
+        let mut asked = false;
+        src.retain(|x| !x.starts_with("trade with") || !std::mem::replace(&mut asked, true));
         src.truncate(4);
         // Hester's tower wanted 954 stone and 355 plank, told of saw_planks and far quarries, never of
         // the shingles, frames, ashlar or rubble cores a building takes in their stead (session 394).
