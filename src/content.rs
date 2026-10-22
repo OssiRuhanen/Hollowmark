@@ -763,7 +763,7 @@ impl Content {
 
 
     pub fn load(dir: &Path) -> anyhow::Result<Content> {
-        let content = Content {
+        let mut content = Content {
             items: read(&dir.join("items.json"))?,
             recipes: read(&dir.join("recipes.json"))?,
             buildings: read(&dir.join("buildings.json"))?,
@@ -776,8 +776,26 @@ impl Content {
             professions: read(&dir.join("professions.json"))?,
             titles: read(&dir.join("titles.json"))?,
         };
+        content.add_broken();
         content.check()?;
         Ok(content)
+    }
+
+    /// A tool, weapon or armour that breaks is left broken ("broken_sword"), to be mended.
+    /// Before, it was gone, and the whetstones and ingots piled up in the stores.
+    fn add_broken(&mut self) {
+        let worn: Vec<String> = self.items.iter().filter(|(id, d)| d.wear > 0.0 && self.mend(id).is_some()).map(|(id, _)| id.clone()).collect();
+        for id in worn {
+            let d = &self.items[&id];
+            let b = serde_json::json!({"name": format!("broken {}", d.name), "kind": "broken", "value": d.value / 4, "weight": d.weight});
+            self.items.insert(format!("broken_{id}"), serde_json::from_value(b).unwrap());
+        }
+    }
+
+    /// How a broken `item` is mended: by the recipe that makes one alone, for a quarter of its inputs.
+    pub fn mend(&self, item: &str) -> Option<(&RecipeDef, Bag)> {
+        let r = self.recipes.values().find(|r| r.outputs.len() == 1 && r.outputs.get(item) == Some(&1) && r.creature.is_none())?;
+        Some((r, r.inputs.iter().map(|(k, v)| (k.clone(), v.div_ceil(4))).collect()))
     }
 
     /// Catch typos in content once at load time.

@@ -106,6 +106,8 @@ pub enum Action {
     /// A motion for the council's evening vote (see state::Motion).
     Propose { motion: String, #[serde(default)] building: u64, #[serde(default)] to: String, #[serde(default)] coins: u32, #[serde(default)] faction: String, #[serde(default)] why: String, #[serde(default, skip_serializing_if = "String::is_empty")] rule: String, #[serde(default, skip_serializing_if = "is_zero")] wage: u32 },
     Repair { building: u64, #[serde(default = "two")] hours: u32 },
+    /// Mend a broken tool, weapon or armour one carries.
+    Mend { item: String },
     /// An owner's (or a lone ruler's) terms for a building; a price of 0 takes it off sale.
     Manage { building: u64, #[serde(default)] rule: Option<String>, #[serde(default)] fee: Option<u32>, #[serde(default)] wage: Option<u32>, #[serde(default)] price: Option<u32> },
     Acquire { building: u64 },
@@ -555,8 +557,13 @@ pub fn wear(world: &mut World, content: &Content, cid: &str, skill: Option<&str>
         if rng.gen_bool(content.items[id].wear.clamp(0.0, 1.0) as f64) {
             let c = world.characters.get_mut(cid).unwrap();
             bag_take(&mut c.inventory, id, 1);
+            let broken = format!("broken_{id}");
+            let kept = content.items.contains_key(&broken);
+            if kept {
+                bag_add(&mut c.inventory, &broken, 1);
+            }
             let place = c.place.clone();
-            log.push(world.tick, "broke", Some(&place), &[cid], format!("{}'s {} breaks.", world.char_name(cid), content.item_name(id)));
+            log.push(world.tick, "broke", Some(&place), &[cid], format!("{}'s {} breaks{}.", world.char_name(cid), content.item_name(id), if kept { "; it can be mended" } else { "" }));
         }
     }
 }
@@ -1767,6 +1774,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Move { to } => Action::Move { to: find_place(world, &to) },
         Action::Gather { item, hours, at } => Action::Gather { item: find_item(content, &item), hours, at },
         Action::Craft { recipe, times } => Action::Craft { recipe: norm(&recipe), times },
+        Action::Mend { item } => Action::Mend { item: find_item(content, &item).trim_start_matches("broken_").to_string() },
         // "bread oven" is the oven's name; Petra's foundation failed six times on it (session 164).
         Action::Build { building, owner } => {
             let n = norm(&building);
@@ -2739,6 +2747,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Repair { building, hours } => {
             repair(world, content, cid, building, hours, why, log)?;
         }
+        Action::Mend { item } => {
+            mend(world, content, cid, &item, why, log)?;
+        }
         Action::Manage { building, rule, fee, wage, price } => {
             manage(world, content, cid, building, rule, fee, wage, price, log)?;
         }
@@ -3464,6 +3475,44 @@ fn building_here(world: &World, content: &Content, here: &str, id: u64) -> Resul
 }
 
 /// Mend one of one's people's buildings here; its keeper pays the wage, as far as their purse or treasury goes.
+/// Mend a broken tool, weapon or armour at the station that makes it, for a quarter of what
+/// making it takes and half the hours.
+fn mend(world: &mut World, content: &Content, cid: &str, item: &str, why: &str, log: &mut Log) -> Result<(), String> {
+    let c = world.characters[cid].clone();
+    let broken = format!("broken_{item}");
+    if c.inventory.get(&broken).copied().unwrap_or(0) == 0 {
+        return Err(format!("you carry no broken {}", content.item_name(item)));
+    }
+    let (r, need) = content.mend(item).ok_or("that cannot be mended")?;
+    if skill_level(&c, &r.skill) < r.min_skill / 2 {
+        return Err(format!("mending a {} needs {} {}", content.item_name(item), r.skill, r.min_skill / 2));
+    }
+    let station = match &r.station {
+        Some(st) => Some(world.station_for(&c, st, content).cloned().ok_or_else(|| format!("mending a {} needs a {st} here{}", content.item_name(item), station_where(world, content, &c, st)))?),
+        None => None,
+    };
+    let lack = bag_missing(&usable_bag(world, &c), &need);
+    if !lack.is_empty() {
+        return Err(format!("mending a {} takes {}; you lack {}", content.item_name(item), content.bag_text(&need), content.bag_text(&lack)));
+    }
+    consume(world, cid, &need);
+    let tick = world.tick;
+    if let Some(b) = &station {
+        pay_fee(world, content, cid, b, log);
+        if let Some(b) = world.places.get_mut(&c.place).unwrap().buildings.iter_mut().find(|x| x.id == b.id) {
+            b.used = tick;
+        }
+    }
+    let hours = r.hours.div_ceil(2).max(1);
+    let me = world.characters.get_mut(cid).unwrap();
+    bag_take(&mut me.inventory, &broken, 1);
+    bag_add(&mut me.inventory, item, 1);
+    practice(tick, me, &r.skill, hours as f32);
+    log.push(tick, "mend", Some(&c.place), &[cid], format!("{} mends a broken {} with {}.", c.name, content.item_name(item), content.bag_text(&need)));
+    start(world, cid, Action::Mend { item: item.to_string() }, format!("mending a {}", content.item_name(item)), hours as u64, why, Bag::new());
+    Ok(())
+}
+
 fn repair(world: &mut World, content: &Content, cid: &str, building: u64, hours: u32, why: &str, log: &mut Log) -> Result<(), String> {
     let c = world.characters[cid].clone();
     let here = c.place.clone();
@@ -5550,6 +5599,19 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             label: format!("repair a building here: {} (below 50% it works at half; an hour mends about {hour:.0} points)", list.join(", ")),
             template: json!({"verb":"repair","building":worn[0].0.id,"hours":2}),
             args: "building (#id), hours 1-6",
+        });
+    }
+    // Broken gear one carries, mended where what makes it stands.
+    for item in c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| k.strip_prefix("broken_")) {
+        let Some((r, need)) = content.mend(item) else { continue };
+        let at = r.station.as_ref().map_or(String::new(), |st| match world.station_for(c, st, content) {
+            Some(_) => format!(" at the {st} here"),
+            None => format!(" at a {st}{}", station_where(world, content, c, st)),
+        });
+        out.push(Choice {
+            label: format!("mend your broken {} ({}h, {} {}+; takes {}{at})", content.item_name(item), r.hours.div_ceil(2).max(1), r.skill, r.min_skill / 2, content.bag_text(&need)),
+            template: json!({"verb":"mend","item":item}),
+            args: "item",
         });
     }
     let ruler = c.leader && world.factions.get(&c.faction).is_some_and(|f| f.governance == "despot");
@@ -7845,6 +7907,26 @@ mod tests {
 
     // Rule: a building nobody needs (a second oven, a source unworked for a week) is anyone's to pull
     // down, its salvage in the puller's pack; the best one of its kind stays.
+    #[test]
+    // Rule: broken gear is kept and mended at the station that makes it, for a quarter of its inputs.
+    fn broken_gear_is_mended() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let (r, need) = c.mend("axe").unwrap();
+        let st = r.station.clone().unwrap();
+        let kind = c.buildings.iter().find(|(_, d)| d.station.as_deref() == Some(st.as_str())).unwrap().0.clone();
+        let place = w.characters["edda"].place.clone();
+        w.places.get_mut(&place).unwrap().buildings.push(Building { id: 990, kind, ..Default::default() });
+        let e = w.characters.get_mut("edda").unwrap();
+        e.inventory = need.clone();
+        e.inventory.insert("broken_axe".into(), 1);
+        e.skills.insert(r.skill.clone(), 10000.0);
+        begin(&mut w, &c, "edda", Action::Mend { item: "broken axe".into() }, "", &mut log).unwrap();
+        let inv = &w.characters["edda"].inventory;
+        assert!(inv.get("axe") == Some(&1) && inv.get("broken_axe").copied().unwrap_or(0) == 0);
+        assert!(need.keys().all(|k| inv.get(k).copied().unwrap_or(0) == 0));
+    }
+
     #[test]
     // Rule: only a building worn to nothing and unused for RUIN_DAYS falls; work or mending keeps it,
     // and a storehouse at its people's home stands regardless.
