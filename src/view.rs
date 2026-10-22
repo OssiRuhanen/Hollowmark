@@ -66,6 +66,11 @@ fn enemy_hold(world: &World, c: &Character, place: &str) -> String {
 }
 
 /// Who could make a recipe one cannot yet: order it from them, or practise up to it.
+/// What all of `c`'s people not already at `home` add to a raid there, gathered as one heist.
+fn heist_help(world: &World, content: &Content, c: &Character, home: &str) -> i32 {
+    crate::creatures::band_strength(world, content, &world.characters.values().filter(|m| m.alive && m.faction == c.faction && m.id != c.id && !(m.place == home && !actions::travelling(m))).map(|m| m.id.clone()).collect::<Vec<_>>())
+}
+
 fn makers(world: &World, content: &Content, c: &Character, rid: &str) -> String {
     let r = &content.recipes[rid];
     let mut who: Vec<(u32, String)> = world.characters.values()
@@ -204,8 +209,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                                 let mult = 3 - if actions::ladder(c, content).is_some() { 2 } else { 0 } - if actions::firepot(c, content).is_some() { 1 } else { 0 };
                                 climb += &format!("; {} with a battering ram (hew_battering_ram)", def - mult * d);
                             }
-                            let away = crate::creatures::band_strength(world, content, &world.characters.values().filter(|m| m.alive && m.faction == c.faction && m.id != c.id && !(m.place == o.home && !actions::travelling(m))).map(|m| m.id.clone()).collect::<Vec<_>>());
-                            format!("(too strong to raid: your side {atk} vs their defense {def}{climb}; {} with all your people there as one heist)", atk + away)
+                            format!("(too strong to raid: your side {atk} vs their defense {def}{climb}; {} with all your people there as one heist)", atk + heist_help(world, content, c, &o.home))
                         }
                         _ => "or raid".into(),
                     }
@@ -707,6 +711,17 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let lacks: BTreeSet<String> = p.sites.iter().filter(|x| x.faction.as_deref() == Some(fid.as_str())).flat_map(|x| x.needed.keys()).filter(|k| !f.stockpile.contains_key(*k)).map(|k| content.item_name(k)).collect();
         let lacks = if lacks.is_empty() { String::new() } else { format!(" It holds no {} for the work here: gather, make or buy them.", lacks.into_iter().collect::<Vec<_>>().join(", no ")) };
         let _ = writeln!(s, "{} stockpile ({held}/{} items): {}{rest}; treasury {} coins.{lacks}", f.name, world.stock_capacity(fid, content), content.bag_text(&shown), f.treasury);
+    }
+    // The Brotherhood bled the Wardens down to 196 coins on 30,708 of its own, and no Warden ever
+    // saw that hoard: an enemy store is named only for an item one needs (session 437).
+    let purse = world.factions.iter().filter(|(fid, o)| o.treasury >= 1000 && world.is_hostile(fid, &c.faction))
+        .filter(|(fid, o)| actions::raid_sides(world, content, c, &o.home).is_some_and(|x| &x.0 == *fid))
+        .max_by_key(|(_, o)| o.treasury);
+    // Only a raid in person takes coins; minions carry off goods.
+    if let Some((_, o)) = purse {
+        let (_, atk, def, _, _) = actions::raid_sides(world, content, c, &o.home).unwrap();
+        let at = hours.get(&o.home).map_or(String::new(), |h| format!(" ({h}h away)"));
+        let _ = writeln!(s, "Richest enemy purse: {} keeps {} coins at {}{at} [{}]; a won raid there in person carries off a twentieth of it for each raider (you {atk}, all your people as one heist {}, vs their defense {def}).", o.name, o.treasury, world.place_name(&o.home), o.home, atk + heist_help(world, content, c, &o.home));
     }
     let others = actions::present(world, &c.id);
     if others.is_empty() {
