@@ -1141,14 +1141,17 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let mut best: Vec<(&String, &f32)> = c.skills.iter().collect();
     best.sort_by(|a, b| b.1.total_cmp(a.1));
     // Recipes in full for one's professions; before taking any up, for the four best skills.
-    let best: Vec<&String> = if c.profession_skills.is_empty() { best.into_iter().take(4).map(|(k, _)| k).collect() } else { c.profession_skills.iter().collect() };
+    let best: Vec<&String> = if c.profession_skills.is_empty() { best.into_iter().take(4).map(|(k, _)| k).collect() } else { crate::actions::top_skills(c) };
+    let builder = crate::actions::set_aside(content, c, "build").is_none();
     for (bid, b) in content.buildings.iter().filter(|(_, b)| ours(&b.factions)) {
         let mut req: Vec<String> = b.requires.clone();
         if b.min_skill > 0 {
             req.push(format!("building {}", b.min_skill));
         }
         let req = if req.is_empty() { String::new() } else { format!(" ; needs {}", req.join(", ")) };
-        let note = if goal_build(bid) || !owned.contains(&bid.as_str()) { format!(" ; {}", b.note) } else { String::new() };
+        // What a building does is told to builders, who raise it, and for a goal: Velora, a minstrel
+        // and thief, read 13,500 characters of building notes a night (session 470).
+        let note = if goal_build(bid) || (builder && !owned.contains(&bid.as_str())) { format!(" ; {}", b.note) } else { String::new() };
         let _ = writeln!(s, "- {bid}: {} ; {}h{req}{note}", content.bag_text(&b.cost), b.work);
     }
     let _ = writeln!(s, "Recipes (inputs -> outputs; station), in full for your best skills ({}) and goals:", best.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(", "));
@@ -1172,6 +1175,9 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let _ = writeln!(s, "Food: {} feed you; {} quench thirst. People eat and drink automatically from what they carry; raw meat and fish are eaten raw only when starving (hunger 85+). Food spoils: each day 10-20% of every stack of food rots, so store only what will be eaten soon; a cerecloth carried slows your pack's to a quarter.", names(|d| d.hunger > 0 && d.kind != "raw_food"), names(|d| d.thirst > 0));
     let haul: Vec<String> = content.items.iter().filter(|(_, d)| d.carry > 0).map(|(k, d)| format!("{} [{k}] adds {}", d.name, d.carry)).collect();
     let _ = writeln!(s, "A pack carries weight {} (stone, ore, iron, mail, casks and the like weigh 2, most goods 1, coins nothing; the best one carried of: {}). With a full pack you cannot gather, buy, withdraw or pick up more: store goods in a stockpile, sell, give or use them, and bring building materials to a construction a load at a time.", crate::content::PACK, haul.join(", "));
+    // What may be done at all: a deed the night never named was seldom planned, and the day
+    // then passed it by (rumours, seals and masks, unused until the night told of them).
+    let _ = writeln!(s, "Deeds (the day offers each where it can be done): trade with anyone here (answered at once; pay later makes a debt), give, order goods from a maker or on a board, keep a stall that sells while you are away, keep goods in a home only you open; talk, teach a skill you lead in, perform or throw dice for tips; post a notice, send a bird's message; steal from a pack, home or store (locks, bells, traps and watchers guard them), drug or poison food, backstab from hiding with a small blade, fetter the senseless, raid an enemy store (best together, as a heist), rob the caravan, burn an enemy building, investigate a theft; fight enemies, beasts and holds; command your minions; tame a beast with bait; explore beyond the known roads; propose motions at your council; tend the sick and hurt; change sides at another people's home; try to invent what the world lacks.");
     // Rumours, seals and masks went unused for a lab session while only the day offered them.
     let _ = writeln!(s, "Deceit: at an inn or a crossroads you may spread a rumour, true or false, about anyone, heard there for two days without its teller. A counterfeit seal (cut_false_seal, forgery 0) puts one notice or bird's message under another living person's name. A mummer's mask or masquer's visor lets you go 8h under any name and people, your deeds told under it; caught stealing or poisoning, it is torn off. A sharp eye (investigation) sees through each. Others may do the same to you: weigh what you hear.");
     s
@@ -1245,7 +1251,12 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         (false, true) => format!("Now: {}. Keep them to master them, or change them now.", now.join(", ")),
         (false, false) => format!("Now: {}; you may change them from {}.", now.join(", "), clock(change)),
     });
-    let line: Vec<String> = content.professions.iter().filter(|(_, d)| d.open_to(&c.faction)).map(|(k, d)| format!("{k} ({}: {})", d.skills.iter().map(|x| format!("{x} {}", crate::actions::skill_level(c, x))).collect::<Vec<_>>().join(", "), d.text)).collect();
+    // One's own trades in full, the others by their first clause: every trade's whole line ran to
+    // 12,600 characters a night by session 470, as each grew a list of its master work.
+    let line: Vec<String> = content.professions.iter().filter(|(_, d)| d.open_to(&c.faction)).map(|(k, d)| {
+        let text = if c.professions.contains(k) { d.text.as_str() } else { d.text.split(';').next().unwrap_or_default() };
+        format!("{k} ({}: {text})", d.skills.iter().map(|x| format!("{x} {}", crate::actions::skill_level(c, x))).collect::<Vec<_>>().join(", "))
+    }).collect();
     let _ = writeln!(s, "Trades: {}", line.join("; "));
     // Edda (a crypt) and Cerys (a storehouse), bakers both, planned foundations four nights
     // running; only the day view told them a builder must lay them (session 330).
