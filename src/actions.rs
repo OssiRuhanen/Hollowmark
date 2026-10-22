@@ -3230,7 +3230,10 @@ fn repair(world: &mut World, content: &Content, cid: &str, building: u64, hours:
     if mended < 1.0 || !bag_has(&usable, &need) {
         let need = mend_need(content, &b, (REPAIR_PER_HOUR * speed).min(100.0 - b.condition));
         let mended = (REPAIR_PER_HOUR * speed).min(100.0 - b.condition);
-        return Err(format!("mending the {} {:.0} points takes {}{}", def.name, mended, content.bag_text(&need), if b.owner.is_some() { " from your pack or home (it is its owner's, not your people's store)" } else { "" }));
+        // Tobias Reed asked three times to mend his inn with 6 plank and no stone, told only it "takes 3 plank, 2 stone" (session 453): name what is short and where to get it.
+        let short = bag_missing(&usable, &need);
+        let lack = if short.is_empty() { String::new() } else { format!("; you lack {}{}", content.bag_text(&short), short.keys().map(|k| where_to_get(world, content, &c, k, false)).collect::<String>()) };
+        return Err(format!("mending the {} {:.0} points takes {}{}{lack}", def.name, mended, content.bag_text(&need), if b.owner.is_some() { " from your pack or home (it is its owner's, not your people's store)" } else { "" }));
     }
     consume(world, cid, &need);
     let wage = b.wage * hours;
