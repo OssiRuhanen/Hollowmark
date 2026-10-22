@@ -848,9 +848,12 @@ pub fn char_give(c: &mut Character, bag: &Bag) {
 
 /// Consume `cost` from inventory first, then one's home here, then the faction stockpile (at home).
 /// A spirit called back rises hurt where it was called, and a fallen leader takes the crown back.
+/// It rises fed: Brother Malachias, who starved, would have risen at hunger 100 at the Hollow
+/// Altar, where only water grows, and died again within ten hours (session 468).
 fn rise(world: &mut World, who: &str, here: &str) {
     let r = world.characters.get_mut(who).unwrap();
     (r.alive, r.spirit, r.offered, r.health, r.place, r.activity, r.asleep) = (true, false, 0, 40.0, here.to_string(), None, false);
+    (r.hunger, r.thirst) = (0.0, 0.0);
     if r.leader {
         let faction = r.faction.clone();
         for o in world.characters.values_mut().filter(|o| o.faction == faction && o.id != who) {
@@ -7066,6 +7069,7 @@ mod tests {
         hurt(&mut w, "aldric", 1000.0, "a cave troll", &mut log);
         assert!(!w.characters["aldric"].spirit);
         w.characters.get_mut("brann").unwrap().player = true;
+        w.characters.get_mut("brann").unwrap().hunger = 100.0;
         hurt(&mut w, "brann", 1000.0, "a cave troll", &mut log);
         assert_eq!(w.altar_until(&w.characters["brann"]), Some(w.characters["brann"].died + 90 * 24));
         let home = w.factions["ashford"].home.clone();
@@ -7081,7 +7085,7 @@ mod tests {
         (mordekai.place, mordekai.coins, mordekai.activity) = (altar.clone(), 3000, None);
         begin(&mut w, &c, "mordekai", Action::Pray { who: "brann".into(), coins: 3000 }, "", &mut log).unwrap();
         let b = &w.characters["brann"];
-        assert!(b.alive && b.place == altar && b.offered == 0);
+        assert!(b.alive && b.place == altar && b.offered == 0 && b.hunger == 0.0);
         assert_eq!(w.characters["mordekai"].coins, 3000 - (w.altar_price() - 1000));
     }
 
