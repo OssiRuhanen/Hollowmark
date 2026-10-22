@@ -55,10 +55,15 @@ const RAIDERS: usize = 8;
 /// Chance an hour that minions holding a place fall on an enemy there.
 const HOLD_AMBUSH: f64 = 0.25;
 
-/// The characters of a faction at a place and not on the road: they fight
+/// The characters of a faction at a place, awake, free and not on the road: they fight
 /// a beast together.
 pub fn band(world: &World, faction: &str, place: &str) -> Vec<String> {
-    world.characters.values().filter(|c| c.alive && c.place == place && c.faction == faction && !actions::travelling(c)).map(|c| c.id.clone()).collect()
+    // Not the asleep, the senseless, the gaoled or the bound: Mordekai, lying senseless, was robbed
+    // again in every fight his people had beside him, and sleeping brothers were dragged into raids.
+    world.characters.values()
+        .filter(|c| c.alive && c.place == place && c.faction == faction && !actions::travelling(c))
+        .filter(|c| !c.asleep && !actions::senseless(c) && c.gaoled <= world.tick && actions::fettered_by(world, c).is_none())
+        .map(|c| c.id.clone()).collect()
 }
 
 pub fn band_strength(world: &World, content: &Content, band: &[String]) -> i32 {
@@ -195,14 +200,9 @@ pub fn holders_strength(world: &World, ids: &[u64]) -> i32 {
 fn hold_fight(world: &mut World, content: &Content, faction: &str, place: &str, log: &mut Log) {
     let ids = holders(world, faction, place);
     let side = against(world, faction, place);
-    // They strike only when they would beat everyone here who stands against them.
-    let us = ids.iter().filter_map(|id| world.creatures.iter().find(|m| m.id == *id)).map(|m| combat::creature(world, content, m, 0));
-    let them = side.iter().map(|id| combat::person(&world.characters[id], content, 1, "steady", ""));
-    if side.is_empty() || combat::chance(&us.chain(them).collect::<Vec<_>>()) < 0.5 {
-        return;
-    }
     // A toll, not a death trap: once a day a person, and never one in fever (holds beat Oswin
     // ten times in ten hours and Jaquki three in six, and a fever finished each, w1 sessions 113, 118).
+    // Chosen before the odds, which play 200 fights: most hours there is nobody left to toll.
     let Some(victim) = side
         .iter()
         .map(|id| &world.characters[id])
@@ -212,6 +212,12 @@ fn hold_fight(world: &mut World, content: &Content, faction: &str, place: &str, 
     else {
         return;
     };
+    // They strike only when they would beat everyone here who stands against them.
+    let us = ids.iter().filter_map(|id| world.creatures.iter().find(|m| m.id == *id)).map(|m| combat::creature(world, content, m, 0));
+    let them = side.iter().map(|id| combat::person(&world.characters[id], content, 1, "steady", ""));
+    if combat::chance(&us.chain(them).collect::<Vec<_>>()) < 0.5 {
+        return;
+    }
     world.characters.get_mut(&victim).unwrap().held_up = world.tick;
     // A sealed safe-conduct turns the toll aside once: Vel's holds fell on Sister Ysolde,
     // Petra, Rowena and Corvin Slate on the roads with nothing to bargain (sessions 317-319).

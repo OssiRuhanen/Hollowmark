@@ -1155,6 +1155,11 @@ impl World {
         self.characters.get(id).map(|c| self.guise(c).map_or(c.name.clone(), |g| g.name.clone())).unwrap_or_else(|| id.to_string())
     }
 
+    /// The name behind any mask, where one is named by their real id anyway.
+    pub fn true_name(&self, id: &str) -> String {
+        self.characters.get(id).map_or_else(|| id.to_string(), |c| c.name.clone())
+    }
+
     /// A guise still worn.
     pub fn guise<'a>(&self, c: &'a Character) -> Option<&'a Guise> {
         c.guise.as_ref().filter(|g| self.tick < g.until && c.alive)

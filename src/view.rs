@@ -790,7 +790,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
             _ => String::new(),
         };
         let sick = if o.fever.is_some() { " (FEVERISH)" } else { "" };
-        let thief = if o.caught > 0 && world.tick < o.caught + actions::THIEF_WEEK { format!(" (caught stealing {})", clock(o.caught)) } else { String::new() };
+        let thief = if g.is_none() && o.caught > 0 && world.tick < o.caught + actions::THIEF_WEEK { format!(" (caught stealing {})", clock(o.caught)) } else { String::new() };
         let bound = actions::fettered_by(world, o).map_or(String::new(), |by| format!(" (IN FETTERS, {}'s)", world.char_name(by)));
         let _ = writeln!(s, "- {name} [{id}]{of}{enemy}: {doing}{sick}{thief}{bound}{rel}{seen}");
     }
@@ -896,14 +896,14 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
             let state = if o.ready { format!("READY: it waits for you at {}", world.place_name(&o.place)) } else { format!("{} coins held", o.pay) };
             let _ = writeln!(s, "Your order #{}: {what} {from}; {state}.", o.id);
         } else if o.maker == c.id && !o.ready {
-            let _ = writeln!(s, "ORDER FOR YOU #{}: {} [{}] wants {what} and holds {} coins for it; make it and deliver it at {} or to them in person.", o.id, world.char_name(&o.by), o.by, o.pay, world.place_name(&o.place));
+            let _ = writeln!(s, "ORDER FOR YOU #{}: {} [{}] wants {what} and holds {} coins for it; make it and deliver it at {} or to them in person.", o.id, world.true_name(&o.by), o.by, o.pay, world.place_name(&o.place));
         }
     }
     for k in world.contracts.iter().filter(|k| k.status == Deal::Open) {
         if k.debtor == c.id {
-            let _ = writeln!(s, "You OWE {} {} by {} (give it to them to repay).", world.char_name(&k.creditor), bag_text_coins(content, &k.owed), clock(k.due));
+            let _ = writeln!(s, "You OWE {} {} by {} (give it to them to repay).", world.true_name(&k.creditor), bag_text_coins(content, &k.owed), clock(k.due));
         } else if k.creditor == c.id {
-            let _ = writeln!(s, "{} owes you {} by {}.", world.char_name(&k.debtor), bag_text_coins(content, &k.owed), clock(k.due));
+            let _ = writeln!(s, "{} owes you {} by {}.", world.true_name(&k.debtor), bag_text_coins(content, &k.owed), clock(k.due));
         }
     }
     if let Some(f) = world.factions.get(&c.faction) {
@@ -944,7 +944,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
         for m in world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction)) {
             let whose = match m.owner.as_deref().filter(|o| world.characters.get(*o).is_some_and(|x| x.alive)) {
                 Some(o) if o == c.id => " (yours)".to_string(),
-                Some(o) => format!(" ({}'s)", world.char_name(o)),
+                Some(o) => format!(" ({}'s)", world.true_name(o)),
                 None => String::new(),
             };
             // Walking skeletons showed where they set out from, and Severine re-sent them five times (lab).
@@ -1054,7 +1054,10 @@ fn gone_line(world: &World, c: &Character) -> String {
 /// names the attempt; numbers in parentheses change hour to hour.
 fn repeats(world: &World, c: &Character) -> String {
     let day_start = world.tick - hour_of(world.tick);
-    let mut seen: Vec<(String, u32, u32, Option<String>)> = vec![];
+    let mut seen: Vec<(String, u32)> = vec![];
+    // Failures are counted as the menu counts them when it takes a choice away (by its label, not its
+    // args): deposits of 18 and then 10 bread warned once, and the choice was already gone.
+    let mut fails: Vec<(String, u32, Option<String>)> = vec![];
     for t in c.thoughts.iter().filter(|t| t.tick >= day_start) {
         let key = match (actions::craft_key(&t.action), t.action.find(" (")) {
             (Some(k), _) => k,
@@ -1063,23 +1066,27 @@ fn repeats(world: &World, c: &Character) -> String {
         };
         let key = clip(key.trim(), 120);
         match seen.iter_mut().find(|x| x.0 == key) {
-            Some(x) => {
-                x.1 += 1;
-                if t.failed.is_some() {
-                    x.2 += 1;
-                    x.3 = t.failed.clone();
-                }
+            Some(x) => x.1 += 1,
+            None => seen.push((key, 1)),
+        }
+        if t.failed.is_some() {
+            let head = actions::craft_key(&t.action).unwrap_or_else(|| actions::choice_head(&t.action));
+            match fails.iter_mut().find(|x| x.0 == head) {
+                Some(x) => (x.1, x.2) = (x.1 + 1, t.failed.clone()),
+                None => fails.push((head, 1, t.failed.clone())),
             }
-            None => seen.push((key, 1, t.failed.is_some() as u32, t.failed.clone())),
+        }
+    }
+    let mut s = String::new();
+    for (key, failed, why) in &fails {
+        if *failed >= 2 {
+            let _ = writeln!(s, "YOU KEEP FAILING: \"{key}\" failed {failed} times today ({}). It will not work this way; do something else. A choice that fails 3 times is gone until tomorrow.", why.as_deref().unwrap_or_default());
         }
     }
     // Restocking a stall that sold out changes everything (session 255).
     let work = ["gather", "craft", "work", "supply", "build", "upgrade", "deposit", "keep your one stall"];
-    let mut s = String::new();
-    for (key, n, failed, why) in seen {
-        if failed >= 2 {
-            let _ = writeln!(s, "YOU KEEP FAILING: \"{key}\" failed {failed} times today ({}). It will not work this way; do something else. A choice that fails 3 times is gone until tomorrow.", why.unwrap_or_default());
-        } else if n >= 3 && !work.iter().any(|w| key.starts_with(w)) {
+    for (key, n) in seen {
+        if n >= 3 && !work.iter().any(|w| key.starts_with(w)) && !fails.iter().any(|f| f.1 >= 2 && key.starts_with(&f.0)) {
             let _ = writeln!(s, "You have done \"{key}\" {n} times today; once more will not change anything.");
         }
     }
@@ -1335,9 +1342,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         let dead = world.characters.get(who).filter(|o| !o.alive).map(|o| format!(" (dead since {})", clock(o.died))).unwrap_or_default();
         let met = c.mind.last_talk.get(who).is_some_and(|t| world.tick < t + 3 * 24);
         if met || dealt(who) || owes(who) || strongest.contains(&who) {
-            let _ = writeln!(s, "About {} [{who}]{dead}: trust {}, {}; {}", world.char_name(who), r.trust, r.feeling, r.note);
+            let _ = writeln!(s, "About {} [{who}]{dead}: trust {}, {}; {}", world.true_name(who), r.trust, r.feeling, r.note);
         } else {
-            brief.push(format!("{} [{who}]{dead} {} {}", world.char_name(who), r.trust, r.feeling));
+            brief.push(format!("{} [{who}]{dead} {} {}", world.true_name(who), r.trust, r.feeling));
         }
     }
     if !brief.is_empty() {

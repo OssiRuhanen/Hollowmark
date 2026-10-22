@@ -85,8 +85,8 @@ pub enum Action {
     Poison { target: String, #[serde(default)] item: String },
     /// Bind someone here asleep or senseless, or take the fetters off someone.
     Fetter { target: String },
-    /// Try to break someone's fever (or your own) with a healing item.
-    Tend { who: String },
+    /// Try to break someone's fever (or your own) with a healing item, dress wounds, or wake a sleeper with salts.
+    Tend { who: String, #[serde(default)] wake: bool },
     /// Call a fallen one's spirit back at home.
     Recall { who: String },
     /// Lay coins on the altar toward raising someone asked back.
@@ -134,7 +134,12 @@ pub fn fettered_by<'a>(world: &World, c: &'a Character) -> Option<&'a str> {
     c.fettered.as_ref().filter(|(t, _)| *t > world.tick && c.hunger < 85.0 && c.thirst < 85.0).map(|(_, by)| by.as_str())
 }
 
-fn senseless(c: &Character) -> bool {
+/// A choice's label without its numbers and args: what counts as the same choice failing again.
+pub fn choice_head(s: &str) -> String {
+    s.split(" (").next().unwrap_or(s).split(" {").next().unwrap_or(s).to_string()
+}
+
+pub fn senseless(c: &Character) -> bool {
     c.activity.as_ref().is_some_and(|a| a.label == crate::combat::SENSELESS_LABEL)
 }
 
@@ -320,8 +325,8 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
     }
 }
 
-/// Write a law into a people's book, or strike one off.
-fn enact_law(world: &mut World, fid: &str, m: &Motion) {
+/// Write a law into a people's book, or strike one off; false when it cannot be done.
+fn enact_law(world: &mut World, fid: &str, m: &Motion) -> bool {
     let tick = world.tick;
     let f = world.factions.get_mut(fid).unwrap();
     match m {
@@ -329,8 +334,9 @@ fn enact_law(world: &mut World, fid: &str, m: &Motion) {
         Motion::Repeal { law } if (1..=f.laws.len()).contains(law) => {
             f.laws.remove(law - 1);
         }
-        _ => {}
+        _ => return false,
     }
+    true
 }
 
 /// Take a building down; half its cost comes back to its owner's stockpile
@@ -356,7 +362,9 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
     let tick = world.tick;
     let members = world.characters.values().filter(|c| c.alive && c.faction == fid).count() as u32;
     let f = world.factions.get_mut(fid).unwrap();
-    let (decided, waiting): (Vec<Proposal>, Vec<Proposal>) = std::mem::take(&mut f.proposals).into_iter().partition(|p| votes.contains_key(&p.id));
+    let (mut decided, waiting): (Vec<Proposal>, Vec<Proposal>) = std::mem::take(&mut f.proposals).into_iter().partition(|p| votes.contains_key(&p.id));
+    // Repeals go last, the highest law first: repealing laws 2 and 3 at one meeting struck 2 and then 4.
+    decided.sort_by_key(|p| match p.motion { Motion::Repeal { law } => (1, std::cmp::Reverse(law)), _ => (0, std::cmp::Reverse(0)) });
     f.proposals = waiting;
     let (name, home) = (f.name.clone(), f.home.clone());
     let head = if name.starts_with("The ") { format!("{name} council") } else { format!("The {name} council") };
@@ -402,7 +410,11 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                 world.factions.get_mut(fid).unwrap().hostile.push(faction.clone());
                 log.push_data(tick, "council", None, &[], format!("The {name} have declared war on you."), json!({"news_for": faction}));
             }
-            Motion::Law { .. } | Motion::Repeal { .. } => enact_law(world, fid, &p.motion),
+            Motion::Law { .. } | Motion::Repeal { .. } => {
+                if !enact_law(world, fid, &p.motion) {
+                    done += if matches!(p.motion, Motion::Law { .. }) { " But the book of laws is full." } else { " But that law is already gone." };
+                }
+            }
             Motion::Peace { faction } => {
                 world.factions.get_mut(fid).unwrap().hostile.retain(|h| h != faction);
                 if world.is_hostile(fid, faction) {
@@ -1527,7 +1539,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     if let (Some(salts), false) = (rousing(c, content), sleepers.is_empty()) {
         out.push(Choice {
             label: format!("wake someone asleep here ({}) with your {}: before a thief robs or binds them", sleepers.join(", "), content.item_name(&salts)),
-            template: json!({"verb":"tend","who":""}),
+            template: json!({"verb":"tend","who":"","wake":true}),
             args: "who",
         });
     }
@@ -1606,10 +1618,9 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     // A model can lock onto one reply: Mara deposited 18 candles she no longer
     // carried 20 times, her "why" each time saying she would stop (session 123).
     // A choice that failed three times today leaves the menu until tomorrow.
-    let head = |s: &str| s.split(" (").next().unwrap_or(s).split(" {").next().unwrap_or(s).to_string();
     let day_start = world.tick - hour_of(world.tick);
-    let failed: Vec<String> = c.thoughts.iter().filter(|t| t.tick >= day_start && t.failed.is_some()).map(|t| head(&t.action)).collect();
-    out.retain(|ch| failed.iter().filter(|f| **f == head(&ch.label)).count() < 3);
+    let failed: Vec<String> = c.thoughts.iter().filter(|t| t.tick >= day_start && t.failed.is_some()).map(|t| choice_head(&t.action)).collect();
+    out.retain(|ch| failed.iter().filter(|f| **f == choice_head(&ch.label)).count() < 3);
     // Mara kept her stall 61 times in session 156, moving the same 7 bandages
     // in and out; a fifth of all choices were stall keeping. A stall sells and
     // its till pays without its keeper, so three times a day is enough.
@@ -1950,7 +1961,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         }
         Action::Poison { target, item } => Action::Poison { target: find_char(world, &target), item: find_item(content, &item) },
         Action::Fetter { target } => Action::Fetter { target: find_char(world, &target) },
-        Action::Tend { who } => Action::Tend { who: find_char(world, &who) },
+        Action::Tend { who, wake } => Action::Tend { who: find_char(world, &who), wake },
         Action::Order { item, count, pay, maker } => {
             // A recipe's name means what it makes: Severine ordered "lace_lamellar" (session 176).
             let id = find_item(content, &item);
@@ -2758,7 +2769,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "robbing the caravan".into(), 1, why, Bag::new());
         }
         Action::Steal { from, items } => {
-            let fid = world.characters.get(&from).map_or(from.as_str(), |o| o.faction.as_str());
+            // A home is named by its #id, so its owner's people are looked up too.
+            let home = home_target(world, content, &here, &from);
+            let owner = home.and_then(|h| world.places[&here].buildings.iter().find(|b| b.id == h)?.owner.as_ref());
+            let fid = owner.or(Some(&from)).and_then(|o| world.characters.get(o)).map_or(from.as_str(), |o| o.faction.as_str());
             if sworn(content, &c, fid) {
                 return Err("your people's creed forbids robbing a brother or your own store; take from outsiders".into());
             }
@@ -2766,7 +2780,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if world.tick < again {
                 return Err(format!("your nerve for stealing is spent; it returns at {}", clock(again)));
             }
-            match home_target(world, content, &here, &from) {
+            match home {
                 Some(home) => burgle(world, content, cid, home, &items, log)?,
                 None => pilfer(world, content, cid, &from, &items, log)?,
             }
@@ -2807,20 +2821,21 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             command(world, content, cid, order, place, item, count, kind, log)?;
             start(world, cid, action, "giving orders".into(), 1, why, Bag::new());
         }
-        Action::Tend { who } => {
+        Action::Tend { who, wake } => {
             // The option names the tender "yourself" (Ivo in the test world was told no one by that name lives here).
             let who = if who.eq_ignore_ascii_case("yourself") { cid.to_string() } else { who };
             if who != cid && !is_present(world, cid, &who) {
                 return Err(not_here(world, &who));
             }
             // Drugged sleepers were robbed where friends stood by (sessions 444-445): salts wake them.
-            let asleep = who != cid && world.characters[&who].asleep;
-            if let Some(salts) = rousing(&c, content).filter(|_| asleep) {
+            // Only when waking was chosen: a healer with salts woke a hurt sleeper instead of dressing his wounds.
+            if wake && who != cid && world.characters[&who].asleep {
+                let salts = rousing(&c, content).ok_or("waking someone asleep takes smelling salts such as hartshorn from your pack")?;
                 bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &salts, 1);
                 let them = world.characters.get_mut(&who).unwrap();
                 (them.asleep, them.activity) = (false, None);
                 log.push(tick, "tend", Some(&here), &[cid, &who], format!("{me} holds {} under {}'s nose; they wake with a start.", content.item_name(&salts), world.char_name(&who)));
-                start(world, cid, Action::Tend { who }, "rousing a sleeper".into(), 1, why, Bag::new());
+                start(world, cid, Action::Tend { who, wake }, "rousing a sleeper".into(), 1, why, Bag::new());
                 return Ok(());
             }
             let health = world.characters[&who].health;
@@ -2834,11 +2849,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 world.characters.get_mut(&who).unwrap().health = health + gain;
                 let text = format!("{me} dresses {}'s wounds with a {}: health {:.0} -> {:.0}.", world.char_name(&who), content.item_name(&cure), health, health + gain);
                 log.push(tick, "tend", Some(&here), &[cid, &who], text);
-                start(world, cid, Action::Tend { who }, "dressing wounds".into(), 1, why, Bag::new());
+                start(world, cid, Action::Tend { who, wake }, "dressing wounds".into(), 1, why, Bag::new());
                 return Ok(());
             }
             if world.characters.get(&who).is_none_or(|p| p.fever.is_none()) {
-                return Err(if asleep { "waking someone asleep takes smelling salts such as hartshorn from your pack".into() } else { format!("{} has no fever", world.char_name(&who)) });
+                return Err(format!("{} has no fever", world.char_name(&who)));
             }
             let cure = remedy(&c, content).ok_or("tending a fever takes a healing item from your pack")?;
             let me_c = world.characters.get_mut(cid).unwrap();
@@ -2853,7 +2868,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 format!("{me} tends {them} fever with a {what}, but it holds.")
             };
             log.push(tick, "tend", Some(&here), &[cid, &who], text);
-            start(world, cid, Action::Tend { who }, "tending the sick".into(), 1, why, Bag::new());
+            start(world, cid, Action::Tend { who, wake }, "tending the sick".into(), 1, why, Bag::new());
         }
         Action::Recall { who } => {
             let d = world.characters.get(&who).filter(|d| d.spirit && d.faction == c.faction).cloned().ok_or("no spirit of your people waits to be called back by that name")?;
@@ -3244,8 +3259,17 @@ fn build(world: &mut World, content: &Content, cid: &str, building: String, owne
     if in_enemy_home(world, &c) {
         return Err("you cannot build in an enemy settlement".into());
     }
-    // Two people deciding in the same hour would otherwise lay two foundations.
-    if let Some(site) = world.places[&here].sites.iter().find(|s| s.kind == building && s.upgrade.is_none() && s.faction.as_deref() == Some(&c.faction)).map(|s| s.id) {
+    // Built for one of its people, it is theirs; its materials then come from packs, not the common store.
+    // Mordekai and Corvin built for "you", meaning themselves (session 243).
+    let owner = if matches!(owner.as_str(), "you" | "me" | "myself" | "self") { cid.to_string() } else { owner };
+    let owner = match world.characters.get(&owner) {
+        _ if owner.is_empty() || b.common() => None,
+        Some(o) if o.alive && o.faction == c.faction => Some(owner),
+        _ => return Err(format!("'{owner}' is not one of your people; build for yourself, another of your people, or in common")),
+    };
+    // Two people deciding in the same hour would otherwise lay two foundations; one's own house
+    // does not join another's (Bob's planks went into Alice's home).
+    if let Some(site) = world.places[&here].sites.iter().find(|s| s.kind == building && s.upgrade.is_none() && s.faction.as_deref() == Some(&c.faction) && s.owner == owner).map(|s| s.id) {
         let hours = (b.work as u64).min(4);
         log.push(tick, "work", Some(&here), &[cid], format!("{me} joins the work on the {} already begun here.", b.name));
         start(world, cid, Action::Work { site, hours: hours as u32 }, format!("building a {}", b.name), hours, why, Bag::new());
@@ -3258,14 +3282,6 @@ fn build(world: &mut World, content: &Content, cid: &str, building: String, owne
     if let Some(w) = world.places[&here].sites.iter().find(|s| !s.needed.is_empty() && s.faction.as_deref() == Some(&c.faction)).filter(|_| !bag_has(&usable_bag(world, &c), &b.cost)) {
         return Err(format!("your people's {} #{} here still wants {}; work on it or bring materials before laying another foundation without them", content.building_name(&w.kind), w.id, content.bag_text(&w.needed)));
     }
-    // Built for one of its people, it is theirs; its materials then come from packs, not the common store.
-    // Mordekai and Corvin built for "you", meaning themselves (session 243).
-    let owner = if matches!(owner.as_str(), "you" | "me" | "myself" | "self") { cid.to_string() } else { owner };
-    let owner = match world.characters.get(&owner) {
-        _ if owner.is_empty() || b.common() => None,
-        Some(o) if o.alive && o.faction == c.faction => Some(owner),
-        _ => return Err(format!("'{owner}' is not one of your people; build for yourself, another of your people, or in common")),
-    };
     if let Some(o) = owner.as_ref().filter(|_| b.stash > 0) {
         home_blocker(world, content, &world.characters[o])?;
     }
@@ -3434,6 +3450,9 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
         return Err(format!("your people bar you from their store until {} for the theft they caught you at", clock(c.barred)));
     }
     let coins = items.get(COINS).copied().unwrap_or(0);
+    if coins > 0 && f.governance == "despot" && !c.leader {
+        return Err("only your ruler spends the treasury".into());
+    }
     if coins > 0 && f.governance != "despot" {
         return Err(format!("the treasury is spent only by council vote: propose a payment (motion pay, to, coins); the council meets at {}", next_council(world)));
     }
@@ -3800,19 +3819,26 @@ fn acquire(world: &mut World, content: &Content, cid: &str, building: u64, log: 
         home_blocker(world, content, &c)?;
     }
     world.characters.get_mut(cid).unwrap().coins -= price;
-    let seller = match b.owner.as_ref().filter(|o| world.characters.get(*o).is_some_and(|o| o.alive)) {
+    // The seller keeps what their home held: Bob would have bought Alice's 2000 coins with her house.
+    let b = world.places.get_mut(&c.place).unwrap().buildings.iter_mut().find(|b| b.id == building).unwrap();
+    let (owner, kept) = (b.owner.clone(), std::mem::take(&mut b.stash));
+    (b.owner, b.price) = (Some(cid.to_string()), None);
+    let seller = match owner.filter(|o| world.characters.get(o).is_some_and(|o| o.alive)) {
         Some(o) => {
-            world.characters.get_mut(o).unwrap().coins += price;
-            world.char_name(o)
+            let s = world.characters.get_mut(&o).unwrap();
+            s.coins += price;
+            char_give(s, &kept);
+            world.char_name(&o)
         }
         None => {
             let f = world.factions.get_mut(&c.faction).unwrap();
             f.treasury += price;
+            for (k, v) in kept {
+                if k == COINS { f.treasury += v } else { bag_add(&mut f.stockpile, &k, v) }
+            }
             treasury_of(&f.name)
         }
     };
-    let b = world.places.get_mut(&c.place).unwrap().buildings.iter_mut().find(|b| b.id == building).unwrap();
-    (b.owner, b.price) = (Some(cid.to_string()), None);
     log.push(world.tick, "acquire", Some(&c.place), &[cid], format!("{} buys the {name} #{building} at {} for {price} coins from {seller}.", c.name, world.place_name(&c.place)));
     Ok(())
 }
@@ -4552,7 +4578,7 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
         let mut stolen = steal(world, &fid, want, carry);
         // A twentieth of their treasury for each raider: the rich are worth the plotting.
         let f = world.factions.get_mut(&fid).unwrap();
-        let coins = f.treasury / 20 * raiders.len() as u32;
+        let coins = (f.treasury / 20 * raiders.len() as u32).min(f.treasury);
         f.treasury -= coins;
         bag_add(&mut stolen, COINS, coins);
         char_give(world.characters.get_mut(cid).unwrap(), &stolen);
@@ -4749,6 +4775,12 @@ fn spend_alarm(bag: &mut Bag, k: &str, content: &Content) {
     }
 }
 
+/// What of the reached-for goods a store or pack still holds once its bells and traps are spent:
+/// a pack of nightshade and a spring trap gave the thief both while its owner lost neither.
+fn still_held(items: &Bag, bag: &Bag) -> Bag {
+    items.iter().map(|(k, v)| (k.clone(), if k == COINS { *v } else { (*v).min(bag.get(k).copied().unwrap_or(0)) })).filter(|(_, v)| *v > 0).collect()
+}
+
 /// The best cloak carried, for stealth.
 fn cloak<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
     tool(c, content, "stealth")
@@ -4838,7 +4870,6 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     if count + coins == 0 || count > most || coins > purse {
         return Err(format!("you can slip away with up to {most} items or {purse} coins"));
     }
-    practice(tick, world.characters.get_mut(cid).unwrap(), "stealing", 2.0);
     let (victim_name, victim_awake) = match &victim_faction {
         Some(fid) => {
             let f = &world.factions[fid];
@@ -4867,6 +4898,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
             (v.name.clone(), !v.asleep)
         }
     };
+    practice(tick, world.characters.get_mut(cid).unwrap(), "stealing", 2.0);
     // Lockpicks opened every lock they met: now a lock may hold.
     let locked = match &victim_faction {
         Some(fid) => lock(&world.factions[fid].stockpile, content).is_some(),
@@ -4971,6 +5003,10 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         }
         return Ok(());
     }
+    let items = &still_held(items, match &victim_faction {
+        Some(fid) => &world.factions[fid].stockpile,
+        None => &world.characters[from].inventory,
+    });
     let mine = &world.characters[cid].faction;
     let card = content.creeds.get(mine).filter(|d| d.calling_card).and_then(|_| world.factions.get(mine)).map(|f| format!("{}{}", if f.name.starts_with("The ") { "" } else { "the " }, f.name));
     let sign = card.as_ref().map_or(String::new(), |p| format!("; {p}'s mark is left in its place"));
@@ -5251,6 +5287,7 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
         log.push(tick, "steal", Some(&here), &[cid, &catcher], format!("{} catches {me} breaking into {victim} for {}{off} and takes the {} off them; they pay {pay} coins for it, and all will know them as a thief for a week{held}!", world.char_name(&catcher), bag_text_coins(content, &items), content.item_name(&k)));
         return Ok(());
     }
+    let items = still_held(&items, &world.places[&here].buildings.iter().find(|b| b.id == home).unwrap().stash);
     if items.is_empty() {
         let stash = &world.places[&here].buildings.iter().find(|b| b.id == home).unwrap().stash;
         let inside = if stash.is_empty() { "nothing".to_string() } else { bag_text_coins(content, stash) };
@@ -6253,11 +6290,12 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let marks: Vec<&str> = others.iter().filter(|o| world.has_needs(o) && !o.asleep && !sworn(content, c, &o.faction)).map(|o| o.id.as_str()).collect();
     let eaters = !marks.is_empty();
     let marks = marks.join(", ");
-    if eaters && c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.harm > 0)) {
+    // The template names the poison: without it the first dose in the pack was used, and a sleeping draught sorts before it.
+    if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.harm > 0)).filter(|_| eaters) {
         out.push(Choice {
             label: format!("slip poison into the food of someone here ({marks}) (if unseen, they only fall sick; each onlooker awake may catch you)"),
-            template: json!({"verb":"poison","target":""}),
-            args: "target (character id)",
+            template: json!({"verb":"poison","target":"","item":k}),
+            args: "target (character id), item",
         });
     }
     if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.sleep > 0)).filter(|_| eaters) {
@@ -6584,7 +6622,13 @@ pub fn settle_orders(world: &mut World, content: &Content, log: &mut Log) {
     for (id, how) in done {
         let o = world.orders.iter().find(|o| o.id == id).cloned().unwrap();
         world.orders.retain(|x| x.id != id);
-        let Some(b) = world.characters.get_mut(&o.by).filter(|_| how.is_some()) else { continue };
+        // The dead buyer's pay, or the goods made for them, are left where the order stood, as their pack is.
+        if how.is_none() {
+            let left = if o.ready { (o.item.clone(), o.count) } else { (COINS.to_string(), o.pay) };
+            bag_add(&mut world.places.get_mut(&o.place).unwrap().ground, &left.0, left.1);
+            continue;
+        }
+        let b = world.characters.get_mut(&o.by).unwrap();
         let what = format!("{} {}", o.count, content.item_name(&o.item));
         if how == Some(true) {
             char_give(b, &Bag::from([(o.item.clone(), o.count)]));
@@ -6673,6 +6717,13 @@ mod tests {
         let id = w.factions[&council].proposals[0].id;
         settle_motions(&mut w, &c, &council, &BTreeMap::from([(id, (5, 0))]), &mut log);
         assert!(w.factions[&council].laws.is_empty());
+        // Bug: repealing laws 2 and 3 at one meeting struck 2, then the law that had moved up to 3.
+        let f = w.factions.get_mut(&council).unwrap();
+        f.laws = ["A", "B", "C", "D"].map(|t| Law { text: t.into(), since: 0 }).into();
+        f.proposals = [2, 3].map(|n| Proposal { id: 900 + n as u64, by: member.clone(), motion: Motion::Repeal { law: n }, why: String::new(), tick: 0 }).into();
+        settle_motions(&mut w, &c, &council, &BTreeMap::from([(902, (5, 0)), (903, (5, 0))]), &mut log);
+        assert_eq!(w.factions[&council].laws.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["A", "D"]);
+        w.factions.get_mut(&council).unwrap().laws.clear();
         let despot = w.factions.iter().find(|(_, f)| f.governance == "despot").map(|(k, _)| k.clone()).unwrap();
         let home = w.factions[&despot].home.clone();
         let ruler = w.characters.values().find(|o| o.alive && o.faction == despot && o.leader).unwrap().id.clone();
@@ -8549,9 +8600,14 @@ mod tests {
         (victim.place, victim.asleep, victim.activity) = (place, true, None);
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.asleep, edda.activity, edda.inventory) = (false, None, Bag::new());
-        assert!(begin(&mut w, &c, "edda", Action::Tend { who: v.clone() }, "", &mut log).unwrap_err().contains("salts"));
-        w.characters.get_mut("edda").unwrap().inventory.insert("hartshorn".into(), 1);
-        begin(&mut w, &c, "edda", Action::Tend { who: v.clone() }, "", &mut log).unwrap();
+        assert!(begin(&mut w, &c, "edda", Action::Tend { who: v.clone(), wake: true }, "", &mut log).unwrap_err().contains("salts"));
+        // Bug: dressing a hurt sleeper's wounds spent the salts and woke him instead.
+        w.characters.get_mut(&v).unwrap().health = 50.0;
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("hartshorn".into(), 1), ("salve".into(), 1)]);
+        begin(&mut w, &c, "edda", Action::Tend { who: v.clone(), wake: false }, "", &mut log).unwrap();
+        assert!(w.characters[&v].asleep && w.characters[&v].health > 50.0);
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", Action::Tend { who: v.clone(), wake: true }, "", &mut log).unwrap();
         assert!(!w.characters[&v].asleep);
     }
 
@@ -8568,7 +8624,7 @@ mod tests {
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.asleep, edda.activity, edda.inventory) = (false, None, Bag::from([("salve".to_string(), 1)]));
         edda.skills.insert("herbalism".into(), 1e6);
-        begin(&mut w, &c, "edda", Action::Tend { who: v.clone() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Tend { who: v.clone(), wake: false }, "", &mut log).unwrap();
         assert!(w.characters[&v].health > 20.0 + c.items["salve"].heal as f32);
     }
 
@@ -8661,7 +8717,7 @@ mod tests {
         edda.fever = Some(99);
         edda.skills.insert("herbalism".into(), 1e6);
         edda.inventory = Bag::from([("salve".to_string(), 1)]);
-        let a = normalize(&w, &c, Action::Tend { who: "yourself".into() });
+        let a = normalize(&w, &c, Action::Tend { who: "yourself".into(), wake: false });
         begin(&mut w, &c, "edda", a, "", &mut log).unwrap();
         assert_eq!((w.characters["edda"].fever, w.characters["edda"].inventory.get("salve")), (None, None));
     }

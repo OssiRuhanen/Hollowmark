@@ -88,7 +88,8 @@ fish, wheat, stone, iron_ore...); give the home water and some food.
   "resources": [{"item": "fish", "source": "what it is here, a few words"}]}
 The first place is the group's home; at most 3 resources a place. The engine
 sets amounts, puts the region on the map and hides four places between it and
-the known world. The group arrives before the next session.
+the known world. The group arrives before the next session. The code is an
+invite code: name the group, never the code, in your report (it is public).
 
 ## The game
 

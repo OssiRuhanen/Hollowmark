@@ -52,7 +52,8 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let own = dir.join(format!("decisions-{session}.jsonl"));
     let (decisions, nights): (Vec<Value>, Vec<Value>) = read_jsonl(&if own.exists() { own } else { dir.join("decisions.jsonl") })
         .into_iter()
-        .filter(|d| (d.get("who").is_some() || d["night"].is_string()) && in_range(d["tick"].as_u64().unwrap_or(0)))
+        // Steady repeats and fight answers are no day decisions: counted, they pulled the prompt median down.
+        .filter(|d| ((d["verb"].is_string() && d["verb"] != "steady") || d["night"].is_string()) && in_range(d["tick"].as_u64().unwrap_or(0)))
         .partition(|d| d.get("who").is_some());
 
     let mut by_kind: BTreeMap<String, u32> = BTreeMap::new();

@@ -279,7 +279,10 @@ async function portrait(env, req) {
   } else {
     const old = await env.DB.prepare("SELECT updated FROM portraits WHERE id = ?").bind(body.to).first();
     if (old && old.updated > now() - PAINT_EVERY) return json({ error: "this portrait is fresh; paint again in a few minutes" }, 429);
-    img = await paint(env, JSON.parse(g.body).characters[i]);
+    // A character added after the group came is not in its body: paint them from the world.
+    const c = JSON.parse(g.body).characters[i] ?? JSON.parse((await blob(env, "state")) ?? "null")?.characters?.[body.to];
+    if (!c) return json({ error: "this character is not in the world yet" }, 409);
+    img = await paint(env, c);
   }
   await putPortrait(env, body.to, img).run();
   return json({ ok: true, updated: now() });
@@ -294,7 +297,7 @@ async function portraitImage(env, id) {
 }
 
 // A whisper reaches only the code's own characters; a proposal is open to any
-// player; a resurrection asks back one of the code's dead. The engine takes them in while it plays.
+// player. The engine takes them in while it plays (the dead rise at the altar, not by message).
 async function message(env, req) {
   let body;
   try {
@@ -316,17 +319,7 @@ async function message(env, req) {
     if (!text || text.length > 1000) return json({ error: "a proposal is 1-1000 characters" }, 400);
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE kind = 'proposal' AND code = ? AND created > ?").bind(code, now() - 86400).first();
     if (n.n >= 10) return json({ error: "ten proposals a day per group" }, 429);
-  } else if (kind === "resurrect") {
-    const ids = JSON.parse(g.ids || "[]");
-    if (!ids.includes(body.to)) return json({ error: "you can raise only your own characters" }, 403);
-    const state = JSON.parse((await blob(env, "state")) ?? "null");
-    const c = state?.characters?.[body.to];
-    if (!c || c.alive || c.spirit) return json({ error: "only the dead not yet waiting to rise can be asked back" }, 409);
-    if (Object.values(state.characters).some((o) => o.alive && o.name.toLowerCase() === c.name.toLowerCase())) return json({ error: `${c.name} already lives in the valley again` }, 409);
-    if (ids.filter((id) => state.characters[id]?.alive || state.characters[id]?.spirit).length >= MAX_CHARS) return json({ error: `a code keeps at most ${MAX_CHARS} living characters` }, 409);
-    const asked = await env.DB.prepare("SELECT 1 FROM messages WHERE kind = 'resurrect' AND target = ? AND id > ?").bind(body.to, state.mailbox_seen || 0).first();
-    if (asked) return json({ error: "already asked; it reaches the valley while the world plays" }, 409);
-  } else return json({ error: "kind is whisper, proposal or resurrect" }, 400);
+  } else return json({ error: "kind is whisper or proposal" }, 400);
   await env.DB.prepare("INSERT INTO messages (kind, code, target, text, created) VALUES (?, ?, ?, ?, ?)")
     .bind(kind, code, kind === "proposal" ? null : body.to, text, now())
     .run();

@@ -82,10 +82,15 @@ pub fn lives(world: &Path) -> Vec<u8> {
 }
 
 /// Write the viewer and a snapshot of the world as static files (GitHub Pages).
-pub fn export(world: &Path, viewer: &Path, out: &Path, content: &crate::content::Content) -> anyhow::Result<()> {
+pub fn export(world: &Path, viewer: &Path, content_dir: &Path, out: &Path, content: &crate::content::Content) -> anyhow::Result<()> {
     std::fs::create_dir_all(out.join("api"))?;
-    for f in ["index.html", "app.js", "terrain.js", "style.css", "config.js"] {
-        std::fs::copy(viewer.join(f), out.join(f))?;
+    std::fs::create_dir_all(out.join("content"))?;
+    // The whole viewer, and the content its wiki and map read: a list of five files left out the map.
+    for e in std::fs::read_dir(viewer)?.flatten() {
+        std::fs::copy(e.path(), out.join(e.file_name()))?;
+    }
+    for e in std::fs::read_dir(content_dir)?.flatten() {
+        std::fs::copy(e.path(), out.join("content").join(e.file_name()))?;
     }
     std::fs::write(out.join("api/state"), crate::site::public_state(world, content)?)?;
     let text = std::fs::read_to_string(world.join("events.jsonl")).unwrap_or_default();

@@ -119,11 +119,6 @@ impl<'a> Sim<'a> {
         }
         for _ in 0..ticks {
             let t0 = std::time::Instant::now();
-            if let Some(site) = self.site.as_ref() {
-                if let Err(e) = site.messages(&mut self.world, &mut self.log) {
-                    eprintln!("messages failed: {e}");
-                }
-            }
             self.step()?;
             eprintln!("[{}] tick done in {:.1}s", clock(self.world.tick), t0.elapsed().as_secs_f32());
             if let Some(site) = self.site.as_mut() {
@@ -219,6 +214,12 @@ impl<'a> Sim<'a> {
         self.world.tick += 1;
         let tick = self.world.tick;
         let first_event = self.log.events.len();
+        // Read inside the tick, so a whisper's arrival is witnessed (it was logged before and never seen).
+        if let Some(site) = self.site.as_ref() {
+            if let Err(e) = site.messages(&mut self.world, &mut self.log) {
+                eprintln!("messages failed: {e}");
+            }
+        }
 
         self.needs();
         self.finish_activities();
@@ -247,6 +248,9 @@ impl<'a> Sim<'a> {
         if hour_of(tick) == actions::COUNCIL_HOUR {
             self.council()?;
         }
+        // What this hour brought so far (arrivals, raids, the caravan) stirs steady work before it goes on.
+        self.witness(first_event);
+        let first_event = self.log.events.len();
         self.decide_all()?;
         self.handshakes()?;
         self.fights()?;
@@ -346,10 +350,11 @@ impl<'a> Sim<'a> {
             if sick && harm > 0.0 {
                 actions::hurt(&mut self.world, &id, harm, "fever", &mut self.log);
             }
-            // Worn out, one wastes, but never to death: one drops asleep first.
+            // Worn out, one wastes, but never to death: one drops asleep first. Not in a gaol,
+            // where tiredness stands still and one never sleeps it off (84h wasted to 20 health).
             let c = &self.world.characters[&id];
             let harm = 1.5f32.min(c.health - 20.0);
-            if c.tired >= actions::SPENT && !c.asleep && harm > 0.0 {
+            if c.tired >= actions::SPENT && !c.asleep && c.gaoled <= tick && harm > 0.0 {
                 actions::hurt(&mut self.world, &id, harm, "exhaustion", &mut self.log);
             }
             let c = &self.world.characters[&id];
@@ -1163,7 +1168,7 @@ pub fn auto_consume(c: &mut Character, content: &Content) {
     if c.hunger >= 50.0 {
         // Raw meat and fish are kept for cooking unless someone is starving; a cook's dish goes first.
         let desperate = c.hunger >= 85.0;
-        if let Some(item) = best(c, content, |d| if d.kind == "raw_food" && !desperate { 0 } else if d.hearty > 0 { 1 } else { d.hunger }) {
+        if let Some(item) = best(c, content, |d| if d.kind == "raw_food" && !desperate { 0 } else if d.hunger > 0 && d.hearty > 0 { 1 } else { d.hunger }) {
             bag_take(&mut c.inventory, &item, 1);
             let d = &content.items[&item];
             c.hunger = (c.hunger - d.hunger as f32).max(0.0);
@@ -1787,6 +1792,10 @@ mod tests {
         (c.thirst, c.fed, c.inventory) = (60.0, 0, Bag::from([("water".into(), 2), ("stout".into(), 1)]));
         auto_consume(c, &content);
         assert_eq!((c.inventory.get("stout"), c.fed), (None, content.items["stout"].hearty));
+        // Bug: the hungry drank their stout (hearty, but no food) and stayed hungry beside bread.
+        (c.hunger, c.thirst, c.inventory) = (60.0, 0.0, Bag::from([("bread".into(), 1), ("stout".into(), 1)]));
+        auto_consume(c, &content);
+        assert_eq!((c.inventory.get("bread"), c.inventory.get("stout")), (None, Some(&1)));
     }
 
     // Bug: an event's windfall above a resource's max was cut back to the cap on load and at

@@ -77,7 +77,8 @@ while [ ! -e "$world/STOP" ]; do
       [ -e "$f" ] || continue
       code=$(basename "$f" .json); code=${code#region-}
       if r=$(./target/release/hollowmark region "$world" "$code" "$(cat "$f")" 2>&1); then printf '\n**Region built:** %s\n' "$r" >> "$report"
-      else printf '\n**Region %s failed:** %s\n' "$code" "$r" >> "$report"; fi
+      # The report is public: the invite code stays out of it.
+      else printf '\n**A region request failed:** %s\n' "${r//$code/<code>}" >> "$report"; fi
     done
     note logos "$done_note"
   fi

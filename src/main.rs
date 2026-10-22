@@ -322,7 +322,7 @@ fn main() -> anyhow::Result<()> {
             println!("{}", health::report(&world, &content, session)?);
         }
         Cmd::Export { world, out, viewer } => {
-            server::export(&world, &viewer, &out, &content)?;
+            server::export(&world, &viewer, &cli.content, &out, &content)?;
             println!("Exported to {}", out.display());
         }
         Cmd::Serve { world, port, viewer } => server::serve(&world, &viewer, port)?,

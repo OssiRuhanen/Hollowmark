@@ -222,7 +222,9 @@ impl Site {
     pub fn new_codes(&self, n: usize, note: Option<&str>) -> anyhow::Result<Vec<String>> {
         const WORDS: [&str; 16] = ["ash", "bone", "crow", "dusk", "ember", "fen", "grave", "hollow", "iron", "lantern", "mire", "oak", "raven", "salt", "thorn", "wren"];
         let mut rng = rand::thread_rng();
-        let codes: Vec<String> = (0..n).map(|_| format!("{}-{:04}", WORDS[rng.gen_range(0..WORDS.len())], rng.gen_range(0..10000))).collect();
+        // Two words and six digits: one word and four (160,000 codes) could be swept in an hour.
+        let mut word = || WORDS[rng.gen_range(0..WORDS.len())];
+        let codes: Vec<String> = (0..n).map(|_| format!("{}-{}-{:06}", word(), word(), rand::thread_rng().gen_range(0..1_000_000))).collect();
         self.req("POST", "/admin/codes").send_json(json!({"codes": codes.iter().map(|c| json!({"code": c, "note": note})).collect::<Vec<_>>()}))?;
         Ok(codes)
     }
