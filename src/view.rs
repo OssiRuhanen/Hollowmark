@@ -846,6 +846,13 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let names: Vec<String> = fierce.into_iter().collect();
         let _ = writeln!(s, "DANGER: {} here falls on someone about twice a day, however wounded; hunt it with others, or go.", names.join(" and "));
     }
+    // The tame option shows only with the bait in one's pack, so nobody carried it: wolves and
+    // boars met nobody with raw meat or wheat, and tame was chosen 0 times in 20 sessions.
+    let tameable: std::collections::BTreeSet<String> = world.creatures.iter().filter(|m| m.place == c.place && m.faction.is_none() && m.busy_until <= world.tick)
+        .filter_map(|m| content.wild.get(&m.kind)).filter_map(|d| d.tame.as_ref().filter(|t| !actions::char_has(c, &t.bait)).map(|t| format!("{} with {} as bait (husbandry {})", crate::combat::a(&d.name), content.bag_text(&t.bait), t.skill))).collect();
+    if !tameable.is_empty() && world.minion_room(&c.faction, content) > 0 {
+        let _ = writeln!(s, "Could be tamed to fight, guard and hold for you, bait in hand: {}.", tameable.into_iter().collect::<Vec<_>>().join("; "));
+    }
     if let Some(f) = actions::dead_land(world, content, &c.place) {
         let rate = if world.has_needs(c) { "the living gather here at 60%, the dead at 125%" } else { "you, being dead, gather here at 125%" };
         let whose = if f == c.faction { "your people's bone shrine and guards hold it" } else { &format!("{}'s bone shrine and guards hold it until the guards are broken", world.factions[&f].name) };
