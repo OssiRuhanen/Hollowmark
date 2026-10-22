@@ -99,9 +99,15 @@ raiding; ideas they invented that would enrich the world; resources that run
 dry; things nobody uses. Theft, lies and secret aims (`secret` in
 state.json, seen only by its owner) are part of the game, not bugs: help
 schemers and their victims act on them, never make people more honest.
+When a secret, a whisper or talk keeps several people chasing a thing the
+world does not hold (Orren's "Crossroads shed writing" took some 360
+decisions in sessions 475-479), give it substance: an item in a place,
+stash or pack where steal, pickup or investigate can reach it.
+A people's creed is now theirs to write in council (`creed` on the faction
+in state.json); creeds.json is only the one a people began with.
 
 You may change:
-- `content/*.json`: items, recipes, buildings, places, species, what exploring finds (explore.json), a people's creed told to its members (creeds.json), a people's sigil emoji (sigils.json)
+- `content/*.json`: items, recipes, buildings, places, species, what exploring finds (explore.json), a people's starting creed (creeds.json; a people's own, written in council, stands before it), a people's sigil emoji (sigils.json)
   Recipes climb in tiers of 5 skill levels: 0 for basic materials and the simplest goods, then 5, 10, 15, 20, 25 as items grow better, and 30 or more for master work; give a new recipe the tier its item deserves among its skill's others.
   Each person follows two professions (professions.json): they give a direction, not a bonus: every skill grows the same for all. A new skill belongs in a profession; a profession may grow to several skills, and a deed only one trade may do goes in its `verbs`. A new weapon names the skill it is fought with in `arm` (blades, axes, spears, archery, throwing) and is `ranged` if shot or thrown. Buildings may be owned by one person (fees, rules, sale) and wear 1 a day; builders repair them for a wage paid by the owner or treasury.
 - `src/view.rs`: what characters see (keep the day view compact: new content
