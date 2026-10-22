@@ -4447,10 +4447,9 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     let Some((k, n)) = picks(&c, content) else {
         return Err(format!("{victim} is locked; only lockpicks open it"));
     };
+    // A home is dark from outside: one finds out what is in it only by breaking in. Marta Voss reached
+    // into Tobias Reed's home 6 times for an account book it never held, each time told only "none" (session 438).
     let items: Bag = reach.iter().map(|(k, v)| (k.clone(), (*v).min(h.stash.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
-    if items.is_empty() {
-        return Err(format!("you reach into {victim} for {} but find none of it", bag_text_coins(content, reach)));
-    }
     let coins = items.get(COINS).copied().unwrap_or(0);
     let count: u32 = items.iter().filter(|(k, _)| *k != COINS).map(|(_, v)| v).sum();
     let (most, purse) = haul(&c, n);
@@ -4505,6 +4504,13 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
             }
         }
         log.push(tick, "steal", Some(&here), &[cid, &catcher], format!("{} catches {} breaking into {victim} for {} and takes the {} off them; they pay {pay} coins for it, and all will know them as a thief for a week!", world.char_name(&catcher), c.name, bag_text_coins(content, &items), content.item_name(&k)));
+        return Ok(());
+    }
+    if items.is_empty() {
+        let stash = &world.places[&here].buildings.iter().find(|b| b.id == home).unwrap().stash;
+        let inside = if stash.is_empty() { "nothing".to_string() } else { bag_text_coins(content, stash) };
+        log.push(tick, "theft", None, &[&owner], format!("{} finds the lock on their home picked, though nothing is gone.", world.char_name(&owner)));
+        log.push(tick, "steal", None, &[cid], format!("{} slips into {victim}{disarmed} unseen, looking for {}, but finds none; inside lie {inside}.", c.name, bag_text_coins(content, reach)));
         return Ok(());
     }
     let b = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|b| b.id == home).unwrap();
