@@ -982,7 +982,7 @@ $("#add-form").addEventListener("submit", async (ev) => {
   }
 });
 
-// A slain character's spirit waits to be raised: an undead one at home, a player's at the altar for 20 days, then rises anyway.
+// A slain character's spirit waits to be raised: an undead one at home, a player's at the altar for 15 days, then rises anyway.
 function riseOf(c) {
   if (!c || c.alive || !c.spirit) return "";
   const own = Object.entries(state.spirit_cost?.[c.species] || {}).map(([k, n]) => `${n} ${k.replace(/_/g, " ")}`).join(", ");

@@ -360,7 +360,7 @@ impl<'a> Sim<'a> {
         }
         let tick = self.world.tick;
         let passed: Vec<String> = self.world.characters.values().filter(|d| self.world.altar_until(d).is_some_and(|t| tick > t)).map(|d| d.id.clone()).collect();
-        // Unraised after 20 days, a player's character rises anyway: their people's treasury pays what
+        // Unraised after 15 days, a player's character rises anyway: their people's treasury pays what
         // it can of the rest (the user's wish: a player's character comes back; Jaquki waited with
         // nothing laid for her, session 474).
         for id in passed {

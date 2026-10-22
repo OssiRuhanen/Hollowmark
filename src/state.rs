@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::Path;
 
 /// Days a slain player's character waits at the altar before rising on its own.
-pub const ALTAR_DAYS: u64 = 20;
+pub const ALTAR_DAYS: u64 = 15;
 
 pub const COINS: &str = "coins";
 

@@ -7618,7 +7618,7 @@ mod tests {
         assert!(w.characters.values().all(|o| o.faction != "vel" || o.leader == (o.id == "mordekai")));
     }
 
-    // Rule: a slain player's character waits at the altar for twenty days, where anyone's coins add up
+    // Rule: a slain player's character waits at the altar for fifteen days, where anyone's coins add up
     // until the gods raise them there; others leave kin, not a spirit.
     #[test]
     fn a_slain_players_character_waits_at_the_altar_and_coins_raise_them() {
