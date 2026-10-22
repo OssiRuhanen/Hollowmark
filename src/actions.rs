@@ -94,6 +94,8 @@ pub enum Action {
     /// `kind` picks which minions (bone knights to raid, skeletons to gather); empty: any.
     Command { order: String, #[serde(default)] place: String, #[serde(default)] item: String, #[serde(default)] count: u32, #[serde(default, skip_serializing_if = "String::is_empty")] kind: String },
     Rest { #[serde(default = "one")] hours: u32 },
+    /// Sleep for `hours`, or with 0 until rested; where one lies down sets how well.
+    Sleep { #[serde(default)] hours: u32 },
     Invent { text: String },
     Perform { act: String },
     /// A throw of dice for coins with everyone awake here; loaded dice win more and may be spotted.
@@ -681,7 +683,63 @@ pub fn land_mult(world: &World, content: &Content, c: &Character) -> f32 {
     }
 }
 
-/// `land`: land_mult where the gatherer stands.
+/// Hours awake (less what sleep gave back) at which one tires, is worn out, and drops asleep where one stands.
+pub const TIRED: f32 = 18.0;
+pub const SPENT: f32 = 36.0;
+pub const COLLAPSE: f32 = 72.0;
+
+/// How tiredness slows work and fighting: a night without sleep costs a quarter, two cost half.
+pub fn vigour(c: &Character) -> f32 {
+    if c.tired >= SPENT { 0.5 } else if c.tired >= TIRED { 0.75 } else { 1.0 }
+}
+
+/// How fast one gathers here and now: the land, one's tiredness, and for the living the dark of night.
+pub fn pace(world: &World, content: &Content, c: &Character) -> f32 {
+    land_mult(world, content, c) * vigour(c) * if crate::sim::is_night(world.tick) && world.has_needs(c) { 0.5 } else { 1.0 }
+}
+
+/// Where one would sleep here and how much tiredness an hour of it gives back: one's own home
+/// best, a roof of one's people's or an inn open to one well, the bare ground poorly. An inn
+/// that charges is named, to be paid.
+pub fn bed<'a>(world: &'a World, content: &Content, c: &Character) -> (f32, String, Option<&'a Building>) {
+    if home_of(world, content, &c.id).is_some_and(|(pid, _)| pid == c.place) {
+        return (3.0, "in your own home".into(), None);
+    }
+    let roofs = world.places[&c.place].buildings.iter().filter(|b| content.buildings.get(&b.kind).is_some_and(|d| d.housing > 0));
+    let mut inn = None;
+    for b in roofs {
+        if b.faction.as_deref() == Some(c.faction.as_str()) {
+            return (2.0, "under a roof of your people's".into(), None);
+        }
+        if content.buildings[&b.kind].station.as_deref() == Some("inn") && b.open_to(c) && b.fee_for(c) <= c.coins {
+            inn = inn.or(Some(b));
+        }
+    }
+    match inn {
+        Some(b) => (2.0, format!("at the {} #{} ({} coins)", content.building_name(&b.kind), b.id, b.fee_for(c)), Some(b)),
+        None => (1.0, "on the bare ground".into(), None),
+    }
+}
+
+/// Hours of sleep that rest one fully here, up to 12.
+pub fn sleep_hours(world: &World, content: &Content, c: &Character) -> u32 {
+    ((c.tired / bed(world, content, c).0).ceil() as u32).clamp(1, 12)
+}
+
+/// Worn past bearing, one drops asleep where one stands, whatever one was doing.
+pub fn collapse(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
+    if world.characters[cid].activity.is_some() {
+        complete(world, content, cid, log);
+    }
+    let hours = sleep_hours(world, content, &world.characters[cid]);
+    let (name, here, at) = (world.characters[cid].name.clone(), world.characters[cid].place.clone(), bed(world, content, &world.characters[cid]).1);
+    start(world, cid, Action::Sleep { hours }, "asleep".into(), hours as u64, "", Bag::new());
+    let c = world.characters.get_mut(cid).unwrap();
+    (c.asleep, c.steady) = (true, None);
+    log.push(world.tick, "collapse", Some(&here), &[cid], format!("{name}, awake past bearing, drops asleep {at} at {}.", world.place_name(&here)));
+}
+
+/// `land`: pace where the gatherer stands.
 pub fn gather_yield(c: &Character, content: &Content, r: &Resource, hours: u32, land: f32) -> u32 {
     let rate = skill_mult(c, &r.def.skill) * tool_mult(c, content, &r.def.skill) * land / r.def.hours_per_unit;
     ((rate * hours as f32).floor() as u32).min(r.def.stock.floor() as u32)
@@ -1461,6 +1519,14 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         }
     }
     out.push(Choice { label: "rest".into(), template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
+    if c.tired >= 8.0 {
+        let (h, at) = (sleep_hours(world, content, c), bed(world, content, c).1);
+        out.push(Choice {
+            label: format!("sleep {at}: about {h}h rests you from {:.0}h awake (one's own home rests best, a roof well, the bare ground poorly)", c.tired),
+            template: json!({"verb":"sleep","hours":0}),
+            args: "hours 1-12, or 0 until rested",
+        });
+    }
     // Inventing repeats itself when the wanted action does not exist (seen
     // with drainage work): once a day is enough for the makers to hear it.
     let invented_today = done_today(world, c, "try to invent") > 0;
@@ -1931,7 +1997,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Gather { item, hours, at } => {
             let hours = hours.clamp(1, 6);
-            let land = land_mult(world, content, &c);
+            let land = pace(world, content, &c);
             let place = &world.places[&here];
             // The source the option named; the richest other one if it is gone; not one its keeper keeps from you.
             let keeps = |r: &Resource| r.building.and_then(|id| place.buildings.iter().find(|b| b.id == id)).filter(|b| !b.open_to(&c) || b.fee_for(&c) > c.coins).map(|b| keeper_terms(world, b));
@@ -2001,7 +2067,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             // An upgraded station works faster: a level 2 oven bakes twice as fast, a worn one at half.
             let station = r.station.as_ref().and_then(|st| world.station_for(&c, st, content)).cloned();
-            let speed = skill_mult(&c, &r.skill) * tool_mult(&c, content, &r.skill) * station.as_ref().map_or(1.0, |b| b.power());
+            let speed = skill_mult(&c, &r.skill) * tool_mult(&c, content, &r.skill) * station.as_ref().map_or(1.0, |b| b.power()) * vigour(&c);
             if let Some(b) = &station {
                 pay_fee(world, content, cid, b, log);
                 let tick = world.tick;
@@ -2768,6 +2834,17 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Rest { hours } => {
             let hours = hours.clamp(1, 4);
             start(world, cid, Action::Rest { hours }, "resting".into(), hours as u64, why, Bag::new());
+        }
+        Action::Sleep { hours } => {
+            if c.tired < 4.0 {
+                return Err("you are not tired: you slept lately".into());
+            }
+            let hours = if hours == 0 { sleep_hours(world, content, &c) } else { hours.clamp(1, 12) };
+            if let Some(b) = bed(world, content, &c).2.cloned() {
+                pay_fee(world, content, cid, &b, log);
+            }
+            start(world, cid, Action::Sleep { hours }, "asleep".into(), hours as u64, why, Bag::new());
+            world.characters.get_mut(cid).unwrap().asleep = true;
         }
         Action::Repair { building, hours } => {
             repair(world, content, cid, building, hours, why, log)?;
@@ -4633,7 +4710,8 @@ pub fn sly(c: &Character) -> f64 {
 fn hood(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> f64 {
     let tick = world.tick;
     let c = world.characters.get_mut(cid).unwrap();
-    let s = sly(c);
+    // The dark of night hides a thief half again as well.
+    let s = sly(c) * if crate::sim::is_night(tick) { 1.5 } else { 1.0 };
     practice(tick, c, "stealth", 2.0);
     let Some((_, w)) = cloak(&world.characters[cid], content) else { return s };
     wear(world, content, cid, Some("stealth"), log);
@@ -5424,7 +5502,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             // Work cut short (e.g. by nightfall) counts only the hours actually spent.
             let hours = (act.ends.min(tick) - act.started).max(1) as f32;
             let c = &world.characters[cid];
-            let speed = skill_mult(c, "building") * tool_mult(c, content, "building");
+            let speed = skill_mult(c, "building") * tool_mult(c, content, "building") * vigour(c);
             practice(world.tick, world.characters.get_mut(cid).unwrap(), "building", hours);
             wear(world, content, cid, Some("building"), log);
             let place = world.places.get_mut(&here).unwrap();
@@ -5469,9 +5547,10 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             if c.fever.is_none() {
                 c.health = (c.health + 3.0 * hours as f32).min(100.0);
             }
-            // A drugged sleeper wakes; at night everyone sleeps anyway.
-            c.asleep = crate::sim::is_night(tick);
+            // A drugged sleeper wakes.
+            c.asleep = false;
         }
+        Action::Sleep { .. } => world.characters.get_mut(cid).unwrap().asleep = false,
         _ => {}
     }
 }
@@ -5490,7 +5569,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             continue;
         }
         listed.push(&r.def.item);
-        let y = gather_yield(c, content, r, 2, land_mult(world, content, c)).min(pack_room_for(content, c, &r.def.item));
+        let y = gather_yield(c, content, r, 2, pace(world, content, c)).min(pack_room_for(content, c, &r.def.item));
         if y > 0 {
             // Wells and farms carry no source text; name the building instead.
             let from = match r.building.and_then(|id| place.buildings.iter().find(|b| b.id == id)) {
@@ -6074,6 +6153,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             0 => format!("{picked}; each try teaches stealth, which cuts it further"),
             l => format!("{picked}; your stealth {l} cuts it {:.1}-fold", sly(c)),
         };
+        let picked = if crate::sim::is_night(world.tick) { format!("{picked}; the dark cuts it 1.5-fold") } else { picked };
         let picked = match shows(world, &c.id) {
             0 => picked,
             n => format!("{picked}; a show here draws the eyes, cutting it {}-fold", n + 1),

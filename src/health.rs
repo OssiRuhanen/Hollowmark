@@ -73,7 +73,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     }
     let total = decisions.len() as u32;
     let failed: u32 = decisions.iter().filter(|d| d["failed"].is_string()).count() as u32;
-    let unproductive = ["move", "rest", "?"];
+    let unproductive = ["move", "rest", "sleep", "?"];
     let productive: u32 = decisions
         .iter()
         .filter(|d| d["failed"].is_null() && !unproductive.contains(&d["verb"].as_str().unwrap_or("?")))

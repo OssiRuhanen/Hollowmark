@@ -84,7 +84,7 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         side,
         hp: c.health,
         max: 100.0,
-        hit: lvl / 3 + sh,
+        hit: lvl / 3 + sh - ((1.0 - actions::vigour(c)) * 8.0) as i32,
         ac: 10 + of("armor") / 2 + of("shield") / 2 + of("ward") / 2 + sa,
         dice: if weapon > 0 { (2, 2 * weapon) } else { (1, 8) },
         bonus: lvl / 2 + of("ammo"),

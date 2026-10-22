@@ -1,5 +1,5 @@
 //! The tick loop. One tick is one hour. Characters decide only when idle;
-//! actions have durations. Nights are for sleep, reflection and planning.
+//! actions have durations. Each sleeps when they choose, and reflects and plans as they lie down.
 
 use crate::actions::{self, Action};
 use crate::combat::{self, Fighter};
@@ -13,8 +13,10 @@ use serde_json::{Value, json};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-pub const SLEEP_HOUR: u64 = 22;
-pub const WAKE_HOUR: u64 = 6;
+pub const DUSK_HOUR: u64 = 22;
+pub const DAWN_HOUR: u64 = 6;
+/// Hours after one night's reflection before sleep brings the next: a nap brings none.
+const DREAM_GAP: u64 = 12;
 /// Food a faction must have stored before newcomers settle in its housing.
 pub const NEWCOMER_FOOD: u32 = 10;
 /// Chance an hour that a sleeper beside the fevered catches it: about one in five a night.
@@ -59,7 +61,7 @@ fn begin(world: &mut World, content: &Content, cid: &str, action: Action, why: &
 
 pub fn is_night(tick: u64) -> bool {
     let h = hour_of(tick);
-    h >= SLEEP_HOUR || h < WAKE_HOUR
+    h >= DUSK_HOUR || h < DAWN_HOUR
 }
 
 /// Run closures on a pool of up to `n` threads and keep their order. A new
@@ -99,6 +101,14 @@ impl<'a> Sim<'a> {
         }
         if self.world.tick >= self.world.pack_from {
             self.unburden();
+        }
+        // Everyone used to sleep from nightfall to dawn with nothing set to wake them: they sleep
+        // on until dawn, their night's reflection made.
+        let tick = self.world.tick;
+        for c in self.world.characters.values_mut().filter(|c| c.alive && c.asleep && c.activity.is_none()) {
+            let hours = (DAWN_HOUR + 24 - hour_of(tick)) % 24;
+            c.activity = Some(Activity { action: Action::Sleep { hours: hours as u32 }, label: "asleep".into(), started: tick, ends: tick + hours.max(1), why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None });
+            c.reflected = tick;
         }
         // Characters without a plan (new arrivals, a fresh world) plan before acting.
         let unplanned: Vec<String> = self.world.characters.values().filter(|c| c.alive && c.mind.plan.is_empty()).map(|c| c.id.clone()).collect();
@@ -208,7 +218,7 @@ impl<'a> Sim<'a> {
     pub fn step(&mut self) -> anyhow::Result<()> {
         self.world.tick += 1;
         let tick = self.world.tick;
-        let mut first_event = self.log.events.len();
+        let first_event = self.log.events.len();
 
         self.needs();
         self.finish_activities();
@@ -225,14 +235,10 @@ impl<'a> Sim<'a> {
         self.caravan();
         self.tills();
 
-        if hour_of(tick) == SLEEP_HOUR {
-            self.nightfall(first_event)?;
-            first_event = self.log.events.len();
+        if hour_of(tick) == DUSK_HOUR {
+            self.log.push(tick, "night", None, &[], "Night falls over the valley.".into());
         }
-        if hour_of(tick) == WAKE_HOUR {
-            for c in self.world.characters.values_mut().filter(|c| c.alive) {
-                c.asleep = false;
-            }
+        if hour_of(tick) == DAWN_HOUR {
             self.log.push(tick, "dawn", None, &[], format!("Dawn of day {}.", day_of(tick)));
             crate::creatures::upkeep(&mut self.world, self.content, &mut self.log);
             self.heirs()?;
@@ -241,11 +247,10 @@ impl<'a> Sim<'a> {
         if hour_of(tick) == actions::COUNCIL_HOUR {
             self.council()?;
         }
-        if !is_night(tick) {
-            self.decide_all()?;
-            self.handshakes()?;
-            self.fights()?;
-        }
+        self.decide_all()?;
+        self.handshakes()?;
+        self.fights()?;
+        let first_event = self.dreams(first_event)?;
         self.witness(first_event);
         self.log.flush(&self.dir)?;
         self.flush_trace()?;
@@ -293,6 +298,24 @@ impl<'a> Sim<'a> {
                     }
                 }
             }
+            // A sleep broken off (a fight, a flight) leaves one awake: Enna fled an orc in her sleep
+            // and slept on with nothing to wake her (lab).
+            let c = self.world.characters.get_mut(&id).unwrap();
+            if c.activity.is_none() {
+                c.asleep = false;
+            }
+            // Waking hours tire (the dead at half pace); sleep gives back by its bed. The gaol's bench will do.
+            let c = &self.world.characters[&id];
+            let rest = if c.asleep { actions::bed(&self.world, self.content, c).0 } else { 0.0 };
+            let c = self.world.characters.get_mut(&id).unwrap();
+            if c.asleep {
+                c.tired = (c.tired - rest).max(0.0);
+            } else if c.gaoled <= tick {
+                c.tired += if has_needs { 1.0 } else { 0.5 };
+            }
+            if c.tired >= actions::COLLAPSE && !c.asleep && !actions::travelling(c) && c.gaoled <= tick {
+                actions::collapse(&mut self.world, self.content, &id, &mut self.log);
+            }
             let c = self.world.characters.get_mut(&id).unwrap();
             if c.health < 60.0 {
                 if let Some(cure) = best(c, self.content, |d| d.heal) {
@@ -322,6 +345,12 @@ impl<'a> Sim<'a> {
             let harm = self.content.fever.harm.min(c.health - 10.0);
             if sick && harm > 0.0 {
                 actions::hurt(&mut self.world, &id, harm, "fever", &mut self.log);
+            }
+            // Worn out, one wastes, but never to death: one drops asleep first.
+            let c = &self.world.characters[&id];
+            let harm = 1.5f32.min(c.health - 20.0);
+            if c.tired >= actions::SPENT && !c.asleep && harm > 0.0 {
+                actions::hurt(&mut self.world, &id, harm, "exhaustion", &mut self.log);
             }
             let c = &self.world.characters[&id];
             let starving = c.hunger >= 100.0 || c.thirst >= 100.0;
@@ -1011,27 +1040,21 @@ impl<'a> Sim<'a> {
         Ok(())
     }
 
-    fn nightfall(&mut self, first_event: usize) -> anyhow::Result<()> {
+    /// One lying down to sleep half a day or more after their last night's reflection reflects
+    /// now, each at their own hour: what happened this hour belongs to the day just ended.
+    fn dreams(&mut self, first_event: usize) -> anyhow::Result<usize> {
         let tick = self.world.tick;
-        let ids: Vec<String> = self.world.characters.values().filter(|c| c.alive).map(|c| c.id.clone()).collect();
-        for id in &ids {
-            let travelling = actions::travelling(&self.world.characters[id]);
-            if !travelling && self.world.characters[id].activity.is_some() {
-                // Work in progress wraps up at nightfall.
-                actions::complete(&mut self.world, self.content, id, &mut self.log);
-            }
-            if !travelling {
-                self.world.characters.get_mut(id).unwrap().activity = None;
-            }
+        let ids: Vec<String> = self.world.characters.values().filter(|c| c.alive && c.asleep && tick >= c.reflected + DREAM_GAP).map(|c| c.id.clone()).collect();
+        if ids.is_empty() {
+            return Ok(first_event);
         }
-        self.log.push(tick, "night", None, &[], "Night falls over the valley.".into());
-        // This hour's events belong to today's reflection, not tomorrow's.
         self.witness(first_event);
+        let first = self.log.events.len();
         for id in &ids {
-            self.world.characters.get_mut(id).unwrap().asleep = true;
+            self.world.characters.get_mut(id).unwrap().reflected = tick;
         }
         self.reflect(&ids, false)?;
-        Ok(())
+        Ok(first)
     }
 
     fn reflect(&mut self, ids: &[String], morning: bool) -> anyhow::Result<()> {
@@ -1570,6 +1593,32 @@ mod tests {
         let c = sim.world.characters.get_mut("edda").unwrap();
         (c.steady, c.hunger, c.stirred) = (st, 0.0, true);
         assert!(!sim.keep_steady("edda"));
+    }
+
+    // Bug: Enna fled an orc in her sleep and slept on with nothing to wake her (lab). Rule: one
+    // reflects on lying down to sleep, but not again at a nap within half a day.
+    #[test]
+    fn a_broken_sleep_wakes_and_a_nap_brings_no_night() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        world.tick = 30;
+        let c = world.characters.get_mut("edda").unwrap();
+        (c.tired, c.activity) = (20.0, None);
+        let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        let sleep = |sim: &mut Sim| actions::begin(&mut sim.world, sim.content, "edda", Action::Sleep { hours: 0 }, "", &mut sim.log).unwrap();
+        sleep(&mut sim);
+        let first = sim.log.events.len();
+        sim.dreams(first).unwrap();
+        assert!(sim.world.characters["edda"].asleep && sim.world.characters["edda"].reflected == 30);
+        sim.world.characters.get_mut("edda").unwrap().activity = None;
+        sim.needs();
+        assert!(!sim.world.characters["edda"].asleep);
+        sim.world.tick = 36;
+        sleep(&mut sim);
+        sim.dreams(first).unwrap();
+        assert_eq!(sim.world.characters["edda"].reflected, 30);
     }
 
     // Bug: the Last Dawn, a despotism, had a living member and no leader after its leader died

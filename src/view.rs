@@ -515,6 +515,16 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
     } else {
         let _ = writeln!(s, "You are undead: no hunger or thirst. Health {:.0}/100.", c.health);
     }
+    if c.tired >= 14.0 {
+        let how = if c.tired >= actions::SPENT {
+            "WORN OUT: you work at half pace, fight badly and lose health"
+        } else if c.tired >= actions::TIRED {
+            "TIRED: you work at three quarters pace and fight worse"
+        } else {
+            "past 18h you will work slower"
+        };
+        let _ = writeln!(s, "Awake {:.0}h: {how}. Sleep mends it; at 72h you drop asleep wherever you are.", c.tired);
+    }
     if let Some(g) = world.guise(c) {
         let _ = writeln!(s, "MASKED: you go as {} [{}] of {} until {}; others see that, not you, and your deeds are told under it. A sharp eye may see through it.", g.name, g.alias, world.factions.get(&g.faction).map_or("no people", |f| f.name.as_str()), clock(g.until));
     }
@@ -1098,9 +1108,9 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     if d.stay(world.tick).is_some() || d.next(world.tick) <= world.tick + 24 {
         s.push_str(&caravan_line(world, content, c));
     }
-    let left = crate::sim::SLEEP_HOUR.saturating_sub(hour_of(world.tick));
-    if left <= 5 {
-        let _ = writeln!(s, "Night falls at {}:00, in {left}h; everyone sleeps and work stops.", crate::sim::SLEEP_HOUR);
+    if crate::sim::is_night(world.tick) {
+        let eyes = if world.has_needs(c) { "you gather at half pace in it (crafting and building go on)" } else { "your dead eyes see in it" };
+        let _ = writeln!(s, "Night until {}:00: {eyes}; it hides thieves, and most people sleep.", crate::sim::DAWN_HOUR);
     }
     let _ = writeln!(s, "\n== HERE ==\n{}{}", place_block(world, content, c), land_laws(world, c));
     let social = social_block(world, content, c);
@@ -1251,6 +1261,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let names = |f: fn(&crate::content::ItemDef) -> bool| content.items.values().filter(|d| f(d)).map(|d| d.name.as_str()).collect::<Vec<_>>().join(", ");
     let _ = writeln!(s, "Food: {} feed you; {} quench thirst. People eat and drink automatically from what they carry; raw meat and fish are eaten raw only when starving (hunger 85+). Food spoils: each day 10-20% of every stack of food rots, so store only what will be eaten soon; a cerecloth carried slows your pack's to a quarter.", names(|d| d.hunger > 0 && d.kind != "raw_food"), names(|d| d.thirst > 0));
     let haul: Vec<String> = content.items.iter().filter(|(_, d)| d.carry > 0).map(|(k, d)| format!("{} [{k}] adds {}", d.name, d.carry)).collect();
+    let _ = writeln!(s, "Sleep when you choose: waking hours tire you (past {}h you work and fight at three quarters, past {}h at half and lose health, at {}h you drop asleep where you stand). An hour asleep rests 3h of it in your own home, 2h under a roof of your people's or at an inn, 1h on the bare ground. Sleepers see nothing, answer no one and are easy to rob. Night runs {}:00-{}:00: the living gather at half pace in the dark, and it hides thieves.", actions::TIRED, actions::SPENT, actions::COLLAPSE, crate::sim::DUSK_HOUR, crate::sim::DAWN_HOUR);
     let _ = writeln!(s, "A pack carries weight {} (stone, ore, iron, mail, casks and the like weigh 2, most goods 1, coins nothing; the best one carried of: {}). With a full pack you cannot gather, buy, withdraw or pick up more: store goods in a stockpile, sell, give or use them, and bring building materials to a construction a load at a time.", crate::content::PACK, haul.join(", "));
     // What may be done at all: a deed the night never named was seldom planned, and the day
     // then passed it by (rumours, seals and masks, unused until the night told of them).
@@ -1265,7 +1276,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     if morning {
         let _ = writeln!(s, "It is early morning ({}), before your day begins. You are {} [{}], thinking over your life and making a plan.", clock(world.tick), c.name, c.id);
     } else {
-        let _ = writeln!(s, "It is night ({}). You are {} [{}], lying down to sleep.", clock(world.tick), c.name, c.id);
+        let _ = writeln!(s, "It is {}. You are {} [{}], lying down to sleep {} at {}.", clock(world.tick), c.name, c.id, actions::bed(world, content, c).1, world.place_name(&c.place));
     }
     let _ = writeln!(s, "Who you are: {}", c.persona);
     let _ = writeln!(s, "Your original ambition: {}", c.seed_goal);
@@ -1400,7 +1411,7 @@ whom do you trust, and who may be lying to you or stealing? A good plan names pl
   \"goals\": [{{\"text\": \"a goal in your own words\", \"targets\": [{{\"build\": \"<building id>\"}}, {{\"craft\": \"<recipe id>\"}}, {{\"have\": {{\"<item id>\": <n>}}}}]}}],
   \"professions\": [\"your two trades\"],
   \"study\": \"optional: one skill whose recipes you want to see in full from tomorrow night, to learn a new line of work (empty to stop)\",
-  \"plan\": \"tomorrow's concrete steps in order, under 400 characters\"{secret}{whisper}
+  \"plan\": \"your concrete steps after you wake, in order, under 400 characters\"{secret}{whisper}
 }}
 Keep 1-3 goals; long-term goals may last many days. Targets must use ids from the lists above.",
         name = c.name,
@@ -1419,7 +1430,7 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
     s
 }
 
-pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a living fantasy world, reflecting at night and planning the next day. Be specific and practical, true to the character. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. The numbers you are shown (inventories, stockpiles, positions, buildings) are always accurate: never plan to count, verify, witness or reconcile them, and never treat them as disputed. What people say or write, rumours and masked strangers may lie. A standing building is finished: only a site under construction takes building work, and only one the view calls worn wants repair. Plan actions that change the world: gather, craft, build, trade, travel with purpose, fight. Write all text in English. Answer with JSON only.";
+pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a living fantasy world, reflecting as they lie down to sleep and planning what to do on waking. Be specific and practical, true to the character. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. The numbers you are shown (inventories, stockpiles, positions, buildings) are always accurate: never plan to count, verify, witness or reconcile them, and never treat them as disputed. What people say or write, rumours and masked strangers may lie. A standing building is finished: only a site under construction takes building work, and only one the view calls worn wants repair. Plan actions that change the world: gather, craft, build, trade, travel with purpose, fight. Write all text in English. Answer with JSON only.";
 
 pub const COUNCIL_SYSTEM: &str = "You speak as one member of a council in a living fantasy world, in character, briefly (one to three sentences). Weigh each motion for your people and for yourself, then vote. Write all text in English. Answer with JSON only.";
 

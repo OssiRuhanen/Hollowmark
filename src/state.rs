@@ -478,6 +478,12 @@ pub struct Character {
     /// Something happened to or beside them since they last chose: the engine asks them next.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stirred: bool,
+    /// Hours awake, less what sleep has given back: tiredness slows one and at last drops one asleep.
+    #[serde(default)]
+    pub tired: f32,
+    /// The tick of one's last night's reflection: the next comes with the next sleep after half a day.
+    #[serde(default)]
+    pub reflected: u64,
     /// Poison on one's weapon: it rides the next blows that land.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coated: Option<Coat>,
@@ -597,6 +603,8 @@ impl Character {
             gaoled: 0,
             bail: 0,
             stirred: false,
+            tired: 0.0,
+            reflected: 0,
             whispers: vec![],
             secret: String::new(),
             fever: None,
@@ -1570,7 +1578,6 @@ impl World {
                     leader: i == 0 && g.governance == "despot" && !led,
                     inventory: self.provisions.clone(),
                     coins: 5,
-                    asleep: crate::sim::is_night(self.tick),
                     secret: text(&nc.secret, 300),
                     ..Character::new(&id, &text(&nc.name, 60), &fid, species, &g.home, &text(&nc.persona, 500), &text(&nc.seed_goal, 300))
                 },
@@ -1583,7 +1590,7 @@ impl World {
     /// The non-player character who got least done lately (talk, travel,
     /// notices and rest do not count); ties go to the largest faction.
     fn least_busy_npc(&self) -> Option<String> {
-        const IDLE: [&str; 6] = ["talk", "travel", "post", "rest", "try to", "take"];
+        const IDLE: [&str; 7] = ["talk", "travel", "post", "rest", "sleep", "try to", "take"];
         let members = |f: &str| self.characters.values().filter(|c| c.alive && c.faction == f).count();
         self.characters
             .values()

@@ -245,7 +245,8 @@ impl Brain for Scripted {
         // Now and then someone keeps a stall or buys at one, so runs exercise them.
         let stall = pick("stall").filter(|_| rng.gen_bool(0.05));
         let buy = choices.iter().position(|c| c.template["verb"] == "buy" && c.template["from"].is_string()).filter(|_| rng.gen_bool(0.2));
-        let choice = stall.into_iter().chain(buy).chain(order.iter().filter_map(|v| pick(v)))
+        let sleep = pick("sleep").filter(|_| c.tired >= 16.0);
+        let choice = sleep.into_iter().chain(stall).chain(buy).chain(order.iter().filter_map(|v| pick(v)))
             .next()
             .filter(|_| rng.gen_bool(0.8))
             .unwrap_or_else(|| {
