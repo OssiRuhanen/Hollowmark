@@ -604,9 +604,9 @@ impl<'a> Sim<'a> {
         let fresh = day_of(st.since) == day_of(tick) && tick < st.since + 4 && c.whisper.as_ref().is_none_or(|w| w.tick < st.since);
         let needs = world.has_needs(c) && (c.hunger >= 50.0 || c.thirst >= 50.0);
         let worth = match &st.action {
-            // A goal's craft is done once; a glut (50 in one's people's store) wants a choice.
-            Action::Craft { recipe, .. } => !c.mind.goals.iter().flat_map(|g| &g.targets).any(|t| t.craft.as_ref() == Some(recipe))
-                && !content.recipes.get(recipe).is_some_and(|r| r.outputs.keys().any(|k| world.factions.get(&c.faction).is_some_and(|f| f.stockpile.get(k).is_some_and(|n| *n >= 50)))),
+            // A glut (50 in one's people's store) wants a choice. A goal's own craft goes on: the
+            // models repeat it on purpose, and stopping it sent 15 of 46 same repeats back (lab).
+            Action::Craft { recipe, .. } => !content.recipes.get(recipe).is_some_and(|r| r.outputs.keys().any(|k| world.factions.get(&c.faction).is_some_and(|f| f.stockpile.get(k).is_some_and(|n| *n >= 50)))),
             Action::Rest { .. } => c.health < 100.0,
             _ => true,
         };
