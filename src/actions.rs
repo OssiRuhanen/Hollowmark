@@ -4678,6 +4678,13 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
     if !world.has_needs(&world.characters[target]) {
         return Err(format!("{} is undead and eats nothing: there is no food to slip it into", world.characters[target].name));
     }
+    let them = &world.characters[target];
+    if sworn(content, c, &them.faction) {
+        return Err("your people's creed forbids poisoning or drugging a brother; dose an outsider".into());
+    }
+    if them.asleep {
+        return Err(format!("{} is asleep and eats nothing now: rob or bind them instead of wasting a dose", them.name));
+    }
     let (tick, me, here) = (world.tick, c.name.clone(), c.place.clone());
     let (what, harm, sleep) = (content.items[&dose].name.clone(), content.items[&dose].harm, content.items[&dose].sleep);
     bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &dose, 1);
@@ -5477,10 +5484,13 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "from (character or faction id, or a home's #id), items {\"<item>\": n, \"coins\": n}",
         });
     }
-    let eaters = others.iter().any(|o| world.has_needs(o));
+    // In sessions 440-441 the Brotherhood drugged its own Velora 14 times, then could not rob her.
+    let marks: Vec<&str> = others.iter().filter(|o| world.has_needs(o) && !o.asleep && !sworn(content, c, &o.faction)).map(|o| o.id.as_str()).collect();
+    let eaters = !marks.is_empty();
+    let marks = marks.join(", ");
     if eaters && c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.harm > 0)) {
         out.push(Choice {
-            label: "slip poison into the food of someone here (if unseen, they only fall sick; each onlooker awake may catch you)".into(),
+            label: format!("slip poison into the food of someone here ({marks}) (if unseen, they only fall sick; each onlooker awake may catch you)"),
             template: json!({"verb":"poison","target":""}),
             args: "target (character id)",
         });
@@ -5488,14 +5498,14 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.sleep > 0)).filter(|_| eaters) {
         let d = &content.items[k];
         out.push(Choice {
-            label: format!("drug someone here with {} (they sleep {}h, seeing nothing; then steal from them or their stockpile with fewer eyes awake)", d.name, d.sleep),
+            label: format!("drug someone here ({marks}) with {} (they sleep {}h, seeing nothing; then steal from them or their stockpile with fewer eyes awake)", d.name, d.sleep),
             template: json!({"verb":"poison","target":"","item":k}),
             args: "target (character id), item",
         });
     }
     if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.fever)).filter(|_| eaters) {
         out.push(Choice {
-            label: format!("sicken someone here with {} (fever for {}h, -{} health an hour until someone tends it; spreads to those sleeping beside them; a fever ward keeps it off)", content.item_name(k), content.fever.hours, content.fever.harm),
+            label: format!("sicken someone here ({marks}) with {} (fever for {}h, -{} health an hour until someone tends it; spreads to those sleeping beside them; a fever ward keeps it off)", content.item_name(k), content.fever.hours, content.fever.harm),
             template: json!({"verb":"poison","target":"","item":k}),
             args: "target (character id), item",
         });
@@ -6361,6 +6371,11 @@ mod tests {
         assert!(steal.is_none_or(|ch| !ch.label.contains("brann")));
         let rob = Action::Steal { from: "brann".into(), items: Bag::from([(COINS.to_string(), 1)]) };
         assert!(begin(&mut w, &c, "edda", rob, "", &mut log).is_err());
+        // Nor drug one asleep only to find they cannot be robbed (Velora, 14 times in sessions 440-441).
+        w.characters.get_mut("edda").unwrap().inventory.insert("draught".into(), 1);
+        w.characters.get_mut("brann").unwrap().asleep = false;
+        let drug = begin(&mut w, &c, "edda", Action::Poison { target: "brann".into(), item: String::new() }, "", &mut log);
+        assert!(drug.is_err_and(|e| e.contains("creed")));
         // Nor does a brother give a brother away: with only brothers awake around, nobody catches the thief.
         for o in w.characters.values_mut().filter(|o| o.place == place && o.id != "edda") {
             o.faction = "ashford".into();
@@ -7496,7 +7511,7 @@ mod tests {
         let place = w.characters["edda"].place.clone();
         let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
         let victim = w.characters.get_mut(&v).unwrap();
-        (victim.place, victim.fever, victim.inventory) = (place, None, Bag::from([("fever_ward".to_string(), 1)]));
+        (victim.place, victim.asleep, victim.fever, victim.inventory) = (place, false, None, Bag::from([("fever_ward".to_string(), 1)]));
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.asleep, edda.inventory) = (false, Bag::from([("fever_draught".to_string(), 2)]));
         let dose = || Action::Poison { target: v.clone(), item: "fever_draught".into() };
