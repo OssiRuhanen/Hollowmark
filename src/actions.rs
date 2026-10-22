@@ -7472,7 +7472,7 @@ mod tests {
     // Session 381: Elspeth carried 60 hive frames out of her home and back 13 times to build beside it.
     #[test]
     fn building_and_crafting_draw_on_ones_home_here() {
-        let (mut w, _) = world();
+        let (mut w, c) = world();
         let home = w.factions["ashford"].home.clone();
         w.factions.get_mut("ashford").unwrap().stockpile.remove("plank");
         let stash = Bag::from([("plank".to_string(), 4)]);
@@ -7481,6 +7481,8 @@ mod tests {
         (e.place, e.inventory) = (home.clone(), Bag::from([("plank".to_string(), 1)]));
         assert!(consume(&mut w, "edda", &Bag::from([("plank".to_string(), 3)])));
         assert_eq!((w.characters["edda"].inventory.get("plank"), w.places[&home].buildings.last().unwrap().stash["plank"]), (None, 2));
+        // Session 462: Corvin Slate, told to take out home stone a craft here already counted, did so six times.
+        assert!(!crate::view::missing_sources(&w, &c,&w.characters["edda"], "plank").iter().any(|s| s.starts_with("your home")));
     }
 
     // Session 266: Brother Malachias stored his food and coin and went begging; a deposit keeps some back.

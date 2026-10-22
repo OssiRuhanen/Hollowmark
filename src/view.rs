@@ -147,7 +147,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                 let at = |pid: &str| hours.get(pid).map_or("far".into(), |&h| if h == 0 { "here".to_string() } else { format!("{h}h away") });
                 let name = content.item_name(k);
                 world.stalls.get(&c.id).and_then(|st| st.goods.get(k).filter(|m| **m >= short).map(|m| format!("take it back from your own stall at {} ({}): it has {m} {name}", world.place_name(&st.place), at(&st.place))))
-                    .or_else(|| actions::home_of(world, content, &c.id).and_then(|(pid, h)| h.stash.get(k).filter(|m| **m >= short).map(|m| format!("take it out of your home #{} at {} ({}): it holds {m} {name}", h.id, world.place_name(pid), at(pid)))))
+                    .or_else(|| actions::home_of(world, content, &c.id).filter(|(pid, _)| *pid != c.place).and_then(|(pid, h)| h.stash.get(k).filter(|m| **m >= short).map(|m| format!("take it out of your home #{} at {} ({}): it holds {m} {name}", h.id, world.place_name(pid), at(pid)))))
             };
             let held: Vec<String> = r.inputs.iter().filter(|(k, n)| usable.get(*k).copied().unwrap_or(0) < **n).filter_map(|(k, need)| {
                 own(k, need - usable.get(k).copied().unwrap_or(0)).or_else(|| world.characters.values()
@@ -250,6 +250,9 @@ pub fn missing_sources(world: &World, content: &Content, c: &Character, item: &s
     if world.factions.get(&c.faction).is_some_and(|f| f.home == c.place) {
         src.retain(|x| !x.contains(" stockpile at "));
     }
+    // So does one's home here: Corvin Slate, 11 of 12 stone at home, was told "your home (here)
+    // holds 11 stone: take it out" and took it out a stone at a time, six times (session 462).
+    src.retain(|x| item == COINS || !(x.starts_with("your home #") && x.contains(" (here) ")));
     src
 }
 
