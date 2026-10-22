@@ -260,6 +260,9 @@ pub struct Site {
     /// Who put work or materials in, so all of them hear when it stands.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hands: Vec<String>,
+    /// Coins put in to pay who works on it and brings what it wants.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub purse: u32,
 }
 
 impl Site {

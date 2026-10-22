@@ -878,6 +878,7 @@ fn lay_site(world: &mut World, content: &Content, cid: &str, why: &str, log: &mu
         materials: if needed.is_empty() { 0 } else { cost.values().sum() },
         needed: needed.clone(),
         hands: vec![cid.to_string()],
+        purse: 0,
     });
     let rest = if needed.is_empty() { String::new() } else { format!(" It still wants {}; anyone may bring it.", content.bag_text(&needed)) };
     let (said, laying, working) = match of {
@@ -903,12 +904,26 @@ fn bring(world: &mut World, content: &Content, cid: &str, here: &str, site: u64)
     let Some(s) = world.places[here].sites.iter().find(|s| s.id == site) else { return Bag::new() };
     let usable = if own_site(content, s) { own_goods(world, &world.characters[cid]) } else { usable_bag(world, &world.characters[cid]) };
     let (got, covered) = cover(content, &usable, &s.needed);
+    // The purse pays the going price for what comes out of one's own pack, not the common store.
+    let worth: u32 = got.iter().map(|(k, v)| (*v).min(world.characters[cid].inventory.get(k).copied().unwrap_or(0)) * going_price(world, content, k)).sum();
     consume(world, cid, &got);
     let s = world.places.get_mut(here).unwrap().sites.iter_mut().find(|s| s.id == site).unwrap();
     for (k, v) in &covered {
         bag_take(&mut s.needed, k, *v);
     }
+    let paid = worth.min(s.purse);
+    s.purse -= paid;
+    world.characters.get_mut(cid).unwrap().coins += paid;
     got
+}
+
+/// What a construction's purse pays an hour of work on it.
+pub const SITE_WAGE: u32 = 5;
+
+/// "; its purse of 900 coins pays you 5 an hour and the going price for what you bring from your pack".
+pub fn purse_text(s: &crate::state::Site) -> String {
+    if s.purse == 0 { return String::new() }
+    format!("; its purse of {} coins pays you {SITE_WAGE} an hour and the going price for what you bring from your pack", s.purse)
 }
 
 /// One's own home if it stands here (only homes have a stash).
@@ -2281,6 +2296,21 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // What one carries of it is given: Liora offered twelve bread she did not have,
             // thirty failed gifts in three sessions (163-165).
             let items = carried_of(&c, items);
+            // Coins into a construction's purse pay whoever works on it and brings what it wants.
+            // A site named "#901" reads as "creature:901" by now, as a home's does.
+            if let Some(id) = to.rsplit(|ch: char| !ch.is_ascii_digit()).next().and_then(|d| d.parse::<u64>().ok()).filter(|id| world.places[&here].sites.iter().any(|s| s.id == *id)) {
+                let coins = items.get(COINS).copied().unwrap_or(0);
+                if coins == 0 || items.len() > 1 {
+                    return Err("a construction's purse takes coins only, items {\"coins\": n}; its materials go in by working on it".into());
+                }
+                world.characters.get_mut(cid).unwrap().coins -= coins;
+                let s = world.places.get_mut(&here).unwrap().sites.iter_mut().find(|s| s.id == id).unwrap();
+                s.purse += coins;
+                let (name, purse) = (content.building_name(&s.kind), s.purse);
+                log.push(tick, "give", Some(&here), &[cid], format!("{me} puts {coins} coins in the purse of the {name} #{id} ({purse} in all): it pays whoever works on it {SITE_WAGE} an hour and the going price for what they bring."));
+                start(world, cid, action, "giving".into(), 1, why, Bag::new());
+                return Ok(());
+            }
             // Velora, at Smugglers' Stair with 9 wheat spirit, gave to "brotherhood" three times
             // and was told to deposit there (session 420): a people's name in short is that people.
             let to = match world.factions.keys().find(|k| !world.characters.contains_key(&to) && k.starts_with(to.as_str())) {
@@ -5676,12 +5706,25 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             let speed = skill_mult(c, "building") * tool_mult(c, content, "building") * vigour(c);
             practice(world.tick, world.characters.get_mut(cid).unwrap(), "building", hours);
             wear(world, content, cid, Some("building"), log);
+            // Nella, 6,823 coins at home, would not lift a stone on Sherlock's gaol without "a definite
+            // wage" (session 480): a construction's purse pays whoever works on it.
+            if let Some(s) = world.places.get_mut(&here).unwrap().sites.iter_mut().find(|s| s.id == *site && s.purse > 0) {
+                let paid = (SITE_WAGE * hours as u32).min(s.purse);
+                s.purse -= paid;
+                world.characters.get_mut(cid).unwrap().coins += paid;
+            }
             let place = world.places.get_mut(&here).unwrap();
             if let Some(s) = place.sites.iter_mut().find(|s| s.id == *site) {
                 s.work_done = (s.work_done + hours * speed).min(s.work_allowed().max(s.work_done));
                 if s.work_done >= s.work_needed && s.needed.is_empty() {
                     let s = s.clone();
                     place.sites.retain(|x| x.id != s.id);
+                    // What is left in its purse goes to whose it now is.
+                    match (&s.owner, s.faction.as_ref().and_then(|f| world.factions.get_mut(f))) {
+                        (Some(o), _) => if let Some(o) = world.characters.get_mut(o) { o.coins += s.purse },
+                        (None, Some(f)) => f.treasury += s.purse,
+                        _ => {}
+                    }
                     let def = &content.buildings[&s.kind];
                     // Liora kept "completing" oven #8574 for four nights after Petra finished it (session 204): everyone who put in hears, by its number.
                     let hands: Vec<&str> = std::iter::once(cid).chain(s.hands.iter().map(|h| h.as_str()).filter(|h| *h != cid)).collect();
@@ -6034,8 +6077,9 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             } else {
                 String::new()
             };
+            let paid = purse_text(s);
             out.push(Choice {
-                label: format!("work on the {name} construction ({:.0}/{:.0} work done; it still wants {}{brings})", s.work_done, s.work_needed, content.bag_text(&s.needed)),
+                label: format!("work on the {name} construction ({:.0}/{:.0} work done; it still wants {}{brings}{paid})", s.work_done, s.work_needed, content.bag_text(&s.needed)),
                 template: json!({"verb":"work","site":s.id,"hours":3}),
                 args: "hours 1-6",
             });
@@ -6043,8 +6087,8 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         }
         out.push(Choice {
             label: format!(
-                "work on the {} construction ({:.0}/{:.0} work done)",
-                content.building_name(&s.kind), s.work_done, s.work_needed
+                "work on the {} construction ({:.0}/{:.0} work done{})",
+                content.building_name(&s.kind), s.work_done, s.work_needed, purse_text(s)
             ),
             template: json!({"verb":"work","site":s.id,"hours":3}),
             args: "hours 1-6",
@@ -6056,6 +6100,15 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
 fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
     let cid = c.id.as_str();
     let place = &world.places[&c.place];
+    // The rich may pay for a building rather than lay its stones themselves.
+    if c.coins >= 100 && !place.sites.is_empty() {
+        let sites: Vec<String> = place.sites.iter().map(|s| format!("{} #{}{}", content.building_name(&s.kind), s.id, if s.purse > 0 { format!(" (purse {})", s.purse) } else { String::new() })).collect();
+        out.push(Choice {
+            label: format!("put coins in a construction's purse ({}): it pays whoever works on it {SITE_WAGE} an hour and the going price for what they bring, the rest to whose it will be", sites.join(", ")),
+            template: json!({"verb":"give","to":format!("#{}", place.sites[0].id),"items":{"coins":0}}),
+            args: "to (#site id), items {\"coins\": n}",
+        });
+    }
     let top = top_skills(c);
     let aims = aims(c);
     let others = present(world, cid);
@@ -7906,7 +7959,7 @@ mod tests {
         let p = w.places.get_mut("greenwood").unwrap();
         p.buildings.retain(|b| c.buildings[&b.kind].defense == 0);
         p.buildings.push(Building { id: 900, kind: "palisade".into(), level: 1, ..Default::default() });
-        p.sites.push(Site { id: 901, kind: "palisade".into(), faction: Some("ashford".into()), started_by: "edda".into(), work_done: 11.0, work_needed: 60.0, upgrade: Some(900), owner: None, needed: Bag::from([("plank".into(), 308)]), materials: 480, hands: vec![] });
+        p.sites.push(Site { id: 901, kind: "palisade".into(), faction: Some("ashford".into()), started_by: "edda".into(), work_done: 11.0, work_needed: 60.0, upgrade: Some(900), owner: None, needed: Bag::from([("plank".into(), 308)]), materials: 480, hands: vec![], purse: 0 });
         w.batter_wall("greenwood", &c).unwrap();
         let s = &w.places["greenwood"].sites[0];
         assert_eq!((s.upgrade, s.needed["plank"], s.work_needed), (None, 68, 30.0));
@@ -8127,6 +8180,37 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         let e = log.events.last().unwrap();
         assert!(e.kind == "built" && e.actors.contains(&"brann".to_string()) && e.text.contains(&format!("#{site}")));
+    }
+
+    // Rule: a construction's purse pays its hands a wage, and what is left goes to whose it will be
+    // (Nella would not work on the gaol without a definite wage, session 480).
+    #[test]
+    fn a_site_purse_pays_its_hands() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "storehouse".into(), faction: Some("ashford".into()), ..Default::default() });
+        for who in ["edda", "brann"] {
+            w.characters.get_mut(who).unwrap().skills.insert("building".into(), 100.0);
+        }
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.inventory.extend([("plank".to_string(), 999), ("stone".to_string(), 999)]);
+        edda.coins = 200;
+        begin(&mut w, &c, "edda", Action::Upgrade { building: 998 }, "", &mut log).unwrap();
+        let site = w.places["ashford"].sites[0].id;
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", Action::Give { to: format!("#{site}"), items: Bag::from([(COINS.to_string(), 100)]) }, "", &mut log).unwrap();
+        assert_eq!((w.characters["edda"].coins, w.places["ashford"].sites[0].purse), (100, 100));
+        let before = w.characters["brann"].coins;
+        begin(&mut w, &c, "brann", Action::Work { site, hours: 2 }, "", &mut log).unwrap();
+        w.tick = w.characters["brann"].activity.as_ref().unwrap().ends;
+        complete(&mut w, &c, "brann", &mut log);
+        assert_eq!(w.characters["brann"].coins, before + 2 * SITE_WAGE);
+        let treasury = w.factions["ashford"].treasury;
+        w.places.get_mut("ashford").unwrap().sites[0].work_done = 999.0;
+        begin(&mut w, &c, "brann", Action::Work { site, hours: 1 }, "", &mut log).unwrap();
+        w.tick = w.characters["brann"].activity.as_ref().unwrap().ends;
+        complete(&mut w, &c, "brann", &mut log);
+        assert_eq!(w.factions["ashford"].treasury, treasury + 100 - 3 * SITE_WAGE);
     }
 
     // Rule: the caravan can be robbed once a visit; a won robbery strips it bare.
