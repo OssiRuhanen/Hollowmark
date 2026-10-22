@@ -1367,6 +1367,9 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     if let Some(p) = v.get("plan").and_then(|p| p.as_str()) {
         c.mind.plan = p.chars().take(800).collect();
     }
+    if let Some(s) = v.get("secret").and_then(|s| s.as_str()).map(str::trim).filter(|s| !s.is_empty() && !c.secret.is_empty()) {
+        c.secret = s.chars().take(400).collect();
+    }
     if let Some(mut p) = str_list(v, "professions", 2) {
         p.retain(|k| content.professions.get(k).is_some_and(|d| d.open_to(&c.faction)));
         p.sort();

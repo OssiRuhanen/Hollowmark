@@ -1363,10 +1363,15 @@ whom do you trust, and who may be lying to you or stealing? A good plan names pl
   \"goals\": [{{\"text\": \"a goal in your own words\", \"targets\": [{{\"build\": \"<building id>\"}}, {{\"craft\": \"<recipe id>\"}}, {{\"have\": {{\"<item id>\": <n>}}}}]}}],
   \"professions\": [\"your two trades\"],
   \"study\": \"optional: one skill whose recipes you want to see in full from tomorrow night, to learn a new line of work (empty to stop)\",
-  \"plan\": \"tomorrow's concrete steps in order, under 400 characters\"{whisper}
+  \"plan\": \"tomorrow's concrete steps in order, under 400 characters\"{secret}{whisper}
 }}
 Keep 1-3 goals; long-term goals may last many days. Targets must use ids from the lists above.",
         name = c.name,
+        // A secret can outlive its point: Malachias's end was set for Day 950, by Day 1800, and
+        // Mordekai's informant Wren was dead. The one who keeps it may set a new one.
+        secret = if c.secret.is_empty() { "" } else {
+            ",\n  \"secret\": \"only if your secret aim is fulfilled or can no longer be (its people gone, its day long past): a new secret aim of your own, in a sentence or two; else leave this out\""
+        },
         // The player hears back: their word on the whisper is shown beside it.
         whisper = if c.whisper.as_ref().is_some_and(|w| w.answer.is_empty() && world.tick < w.tick + 30) {
             ",\n  \"whisper\": \"one or two sentences, first person: what you made of today's whisper and what you did or will do about it, or why you let it be\""
