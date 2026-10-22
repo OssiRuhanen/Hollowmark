@@ -194,7 +194,12 @@
                  "description": "The old mill-weir below Mirelake, where a sawmill's whole season of rafted planks and a cooper's barge of hooped casks broke loose upriver and jammed against the sluice; a weir troll has made the timber pile its bridge and takes a toll in bone. It will not come again once picked clean: what is carried off here builds the valley's next houses, stills and hideouts.",
                  "resources": [ { "item": "plank", "stock": 160, "max": 160, "regen_per_day": 0, "hours_per_unit": 0.25, "skill": "woodcutting", "source": "sawn planks jammed against the sluice (never refill)" },
                                 { "item": "hoops", "stock": 48, "max": 48, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "digging", "source": "iron hoops off the burst casks in the mud (never refill)" },
-                                { "item": "oak_bole", "stock": 6, "max": 6, "regen_per_day": 0, "hours_per_unit": 3, "skill": "woodcutting", "source": "seasoned oak boles wedged under the pile (never refill)" } ] }
+                                { "item": "oak_bole", "stock": 6, "max": 6, "regen_per_day": 0, "hours_per_unit": 3, "skill": "woodcutting", "source": "seasoned oak boles wedged under the pile (never refill)" } ] },
+    "queensbarrow": { "name": "The Queen's Barrow", "x": -2.6, "y": 1.8, "kind": "queensbarrow", "plots": 0,
+                 "description": "The flood that jammed the weir also cut away the bank west of Ashford and opened a sealed barrow no robber ever found: an old queen lies there among her daughters in grave gold and pearl. Her smiths left a brazen warden to keep her, a hollow bronze knight that walks the passage and hears a footfall; only a quiet hand lifts her gold past it, and the dead who dig her bones are no quieter. It will not fill again once robbed.",
+                 "resources": [ { "item": "grave_gold", "stock": 45, "max": 45, "regen_per_day": 0, "hours_per_unit": 1.5, "skill": "stealth", "source": "grave gold on the queen's bier, lifted unheard (never refills)" },
+                                { "item": "coronet", "stock": 3, "max": 3, "regen_per_day": 0, "hours_per_unit": 8, "skill": "stealth", "source": "pearl coronets on the queen and her daughters (never refill)" },
+                                { "item": "bones", "stock": 40, "max": 40, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "digging", "source": "the queen's household in the side-niches (never refill)" } ] }
   },
   "routes": [
     ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
@@ -221,7 +226,8 @@
     ["ashford", "swarmelm"], ["crossroads", "swarmelm"],
     ["crossroads", "burntmint"], ["quarry", "burntmint"], ["crowfield", "burntmint"],
     ["saltmere", "pearlshoals"], ["gullcliff", "pearlshoals"], ["smugglers", "pearlshoals"],
-    ["crossroads", "raftjam"], ["mirelake", "raftjam"], ["ashford", "raftjam"]
+    ["crossroads", "raftjam"], ["mirelake", "raftjam"], ["ashford", "raftjam"],
+    ["ashford", "queensbarrow"], ["greenwood", "queensbarrow"], ["beeoaks", "queensbarrow"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",
