@@ -8182,6 +8182,21 @@ mod tests {
         assert!(e.kind == "built" && e.actors.contains(&"brann".to_string()) && e.text.contains(&format!("#{site}")));
     }
 
+    // Rule: the engine's winter is the viewer's (the last quarter of a 365-day year), and its
+    // warning counts down to the day the season turns.
+    #[test]
+    fn winter_falls_where_the_viewer_paints_it() {
+        for day in 0..800u64 {
+            let t = day * 24 + 12;
+            assert_eq!(crate::state::season(t) == 3, crate::state::winter_days(t).0 == 0, "day {day}");
+            let (n, _) = crate::state::winter_days(t);
+            if n > 0 {
+                assert_eq!(crate::state::season(t + n * 24), 3, "day {day}");
+                assert_ne!(crate::state::season(t + (n - 1) * 24), 3, "day {day}");
+            }
+        }
+    }
+
     // Rule: a construction's purse pays its hands a wage, and what is left goes to whose it will be
     // (Nella would not work on the gaol without a definite wage, session 480).
     #[test]

@@ -245,6 +245,7 @@
   },
   "resurrection": { "coins": 2500 },
   "altar": "altar",
+  "winter": { "growth": 0.5, "skills": ["farming", "beekeeping", "foraging", "herbalism", "hunting"] },
   "characters": {
     "edda":     { "name": "Edda Marrow", "faction": "ashford", "species": "human", "place": "ashford",
                   "persona": "A warm, stubborn widow who believes a village is only as strong as its bread. Talks a lot, remembers every favour.",

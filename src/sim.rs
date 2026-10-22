@@ -426,6 +426,9 @@ impl<'a> Sim<'a> {
         for id in &gone {
             actions::release(&mut self.world, id);
         }
+        // Winter slows fields, hives and game (the user's choice: mild, never to nothing).
+        let winter = crate::state::season(self.world.tick) == 3;
+        let (content, slow) = (self.content, self.world.winter.clone());
         for p in self.world.places.values_mut() {
             // Buildings wear; a worn farm or well gives half, until a builder repairs it.
             for b in &mut p.buildings {
@@ -433,7 +436,9 @@ impl<'a> Sim<'a> {
             }
             for r in &mut p.resources {
                 let worn = r.building.is_some_and(|id| p.buildings.iter().any(|b| b.id == id && b.worn()));
-                r.def.stock = r.def.stock.max((r.def.stock + r.def.regen_per_day * if worn { 0.5 } else { 1.0 }).min(r.def.max));
+                let cold = winter && slow.skills.contains(&r.def.skill) && !content.items.get(&r.def.item).is_some_and(|d| d.drawn);
+                let grow = r.def.regen_per_day * if worn { 0.5 } else { 1.0 } * if cold { slow.growth } else { 1.0 };
+                r.def.stock = r.def.stock.max((r.def.stock + grow).min(r.def.max));
             }
             p.resources.retain(|r| !r.found || r.def.stock >= 1.0);
         }

@@ -37,6 +37,9 @@ pub struct World {
     /// What calling back a player's character costs once their player asks (read afresh from the world file).
     #[serde(default)]
     pub resurrect_cost: Bag,
+    /// What winter slows (read afresh from the world file).
+    #[serde(default)]
+    pub winter: crate::content::Winter,
     /// Where those asked back wait and rise (read afresh from the world file).
     #[serde(default)]
     pub altar: String,
@@ -832,6 +835,19 @@ pub fn hour_of(tick: u64) -> u64 {
 pub fn day_of(tick: u64) -> u64 {
     tick / 24 + 1
 }
+/// The season by the viewer's calendar: a year of 365 days in four quarters from Day 1,
+/// spring (0), summer, autumn, winter (3).
+pub fn season(tick: u64) -> u64 {
+    (tick / 24) % 365 * 4 / 365
+}
+
+/// Days until winter begins (0 while it lasts) and until it ends.
+pub fn winter_days(tick: u64) -> (u64, u64) {
+    let d = (tick / 24) % 365;
+    let start = (3u64 * 365).div_ceil(4);
+    if d >= start { (0, 365 - d) } else { (start - d, 365 - d) }
+}
+
 pub fn clock(tick: u64) -> String {
     format!("Day {} {:02}:00", day_of(tick), hour_of(tick))
 }
@@ -946,6 +962,7 @@ impl World {
             species_needs: def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect(),
             spirit_cost: def.species.iter().map(|(k, v)| (k.clone(), v.returns.clone())).collect(),
             resurrect_cost: def.resurrection.clone(),
+            winter: def.winter.clone(),
             altar: def.altar.clone(),
             pack_from: 0,
             news: vec![],
@@ -999,6 +1016,7 @@ impl World {
         self.species_needs = def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect();
         self.spirit_cost = def.species.iter().map(|(k, v)| (k.clone(), v.returns.clone())).collect();
         self.resurrect_cost = def.resurrection.clone();
+        self.winter = def.winter.clone();
         self.altar = def.altar.clone();
         self.creature_kinds = def.creatures.clone();
         self.hiding = content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect();

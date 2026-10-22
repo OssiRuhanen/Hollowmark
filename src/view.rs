@@ -539,6 +539,15 @@ fn masters<'a>(world: &'a World, content: &Content, c: &Character) -> BTreeMap<&
 
 pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
+    // Winter is told a week ahead, so food is laid by before fields and hives slow.
+    if !world.winter.skills.is_empty() {
+        let slow = format!("{} grow at {:.0}% of their pace", world.winter.skills.join(", "), 100.0 * world.winter.growth);
+        match crate::state::winter_days(world.tick) {
+            (0, end) => { let _ = writeln!(s, "WINTER until spring in {end} days: sources worked by {slow}; keep food that keeps."); }
+            (n, _) if n <= 7 => { let _ = writeln!(s, "Winter comes in {n} days: then sources worked by {slow} until spring; lay by food that keeps."); }
+            _ => {}
+        }
+    }
     if world.has_needs(c) {
         let _ = writeln!(s, "Hunger {:.0}/100 ({}), thirst {:.0}/100 ({}), health {:.0}/100.", c.hunger, need_word(c.hunger), c.thirst, need_word(c.thirst), c.health);
         if c.fed > 0 {

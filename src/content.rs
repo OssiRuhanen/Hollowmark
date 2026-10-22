@@ -484,6 +484,19 @@ pub struct WorldDef {
     /// The place whose gods raise those asked back, once enough is offered there.
     #[serde(default)]
     pub altar: String,
+    /// What grows slower in winter.
+    #[serde(default)]
+    pub winter: Winter,
+}
+
+/// Winter, the last quarter of the year: sources worked by these skills grow by `growth`
+/// a day of what they grow otherwise (drawn water never slows).
+#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+pub struct Winter {
+    #[serde(default)]
+    pub growth: f32,
+    #[serde(default)]
+    pub skills: Vec<String>,
 }
 
 /// Static rules shared by every world: items, recipes, buildings.
