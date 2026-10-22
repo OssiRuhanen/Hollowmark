@@ -434,7 +434,7 @@ function drawFeed() {
 // ---------- people ----------
 function needBars(c) {
   const bar = (label, v, col, invert) => `<span>${label}</span><div class="bar"><i style="width:${invert ? 100 - v : v}%;background:${col}"></i></div>`;
-  return `<div class="bars">${bar("health", c.health, "#7fae5b")}${state.species_needs[c.species] ? bar("fed", c.hunger, "#d9a441", true) + bar("water", c.thirst, "#5b9bd5", true) : ""}</div>`;
+  return `<div class="bars">${bar("health", c.health, "#7fae5b")}${state.species_needs[c.species] ? bar("fed", c.hunger, "#d9a441", true) + bar("water", c.thirst, "#5b9bd5", true) : ""}${bar("rested", Math.min(100, (c.tired || 0) / 0.72), "#9b7fd1", true)}</div>`;
 }
 
 const portrait = (id, cls) => portraits[id] ? `<img class="${cls}" alt="" src="${BASE}api/portraits/${encodeURIComponent(id)}?v=${portraits[id]}">` : "";
