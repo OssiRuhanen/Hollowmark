@@ -32,6 +32,23 @@ pub struct Sim<'a> {
     pub site: Option<crate::site::Site>,
 }
 
+/// Whether an event someone saw calls for a fresh choice: another person dealing with them,
+/// or someone coming, speaking, fighting or stealing where they are. Work and travel do not.
+fn stirs(e: &crate::events::Event, c: &Character) -> bool {
+    let others = e.actors.iter().any(|a| a != &c.id);
+    let mine = e.actors.iter().any(|a| a == &c.id);
+    (mine && others)
+        || (mine && matches!(e.kind.as_str(), "combat" | "poison" | "theft" | "death"))
+        || (others && !mine && e.place.as_deref() == Some(c.place.as_str())
+            && matches!(e.kind.as_str(), "arrive" | "say" | "combat" | "raid" | "steal" | "theft" | "notice" | "death" | "world_event" | "caravan" | "feast"))
+}
+
+/// How many of one's goals' "have" targets one now holds.
+fn goals_met(world: &World, c: &Character) -> usize {
+    let usable = actions::usable_bag(world, c);
+    c.mind.goals.iter().flat_map(|g| &g.targets).filter_map(|t| t.have.as_ref()).filter(|h| h.iter().all(|(k, n)| usable.get(k).copied().unwrap_or(0) >= *n)).count()
+}
+
 pub fn is_night(tick: u64) -> bool {
     let h = hour_of(tick);
     h >= SLEEP_HOUR || h < WAKE_HOUR
@@ -560,6 +577,9 @@ impl<'a> Sim<'a> {
                 let saw = e.actors.iter().any(|a| a == &c.id)
                     || (e.place.as_deref() == Some(c.place.as_str()) && !actions::travelling(c) && !c.asleep)
                     || e.data.get("news_for").and_then(|f| f.as_str()) == Some(c.faction.as_str());
+                if saw && stirs(&e, c) {
+                    c.stirred = true;
+                }
                 if saw {
                     c.mind.today.push_back(line.clone());
                     if c.mind.today.len() > 60 {
@@ -572,6 +592,38 @@ impl<'a> Sim<'a> {
         }
     }
 
+    /// Most crafts were one batch, gathers and rests one hour (w1, sessions 466-469), so 25
+    /// characters asked a model almost every waking hour. Chosen steady work goes on without
+    /// asking while nothing stirs: no one comes, speaks, offers, fights or steals beside them,
+    /// they are not hungry, thirsty or hurt, no goal target is newly met, and the same day's
+    /// choice is under four hours old. Whatever fails to begin again goes back to them.
+    fn keep_steady(&mut self, id: &str) -> bool {
+        let (world, content, tick) = (&self.world, self.content, self.world.tick);
+        let c = &world.characters[id];
+        let Some(st) = c.steady.clone() else { return false };
+        let fresh = day_of(st.since) == day_of(tick) && tick < st.since + 4 && c.whisper.as_ref().is_none_or(|w| w.tick < st.since);
+        let needs = world.has_needs(c) && (c.hunger >= 50.0 || c.thirst >= 50.0);
+        let worth = match &st.action {
+            // A goal's craft is done once; a glut (50 in one's people's store) wants a choice.
+            Action::Craft { recipe, .. } => !c.mind.goals.iter().flat_map(|g| &g.targets).any(|t| t.craft.as_ref() == Some(recipe))
+                && !content.recipes.get(recipe).is_some_and(|r| r.outputs.keys().any(|k| world.factions.get(&c.faction).is_some_and(|f| f.stockpile.get(k).is_some_and(|n| *n >= 50)))),
+            Action::Rest { .. } => c.health < 100.0,
+            _ => true,
+        };
+        let go = fresh && !needs && worth && !c.stirred && c.health >= st.health - 1.0 && goals_met(world, c) == st.met;
+        if go && actions::begin(&mut self.world, self.content, id, st.action.clone(), &st.why, &mut self.log).is_ok() {
+            let c = self.world.characters.get_mut(id).unwrap();
+            c.thoughts.push_back(Thought { tick, action: st.label.clone(), why: "(keeps at it)".into(), failed: None });
+            while c.thoughts.len() > 40 {
+                c.thoughts.pop_front();
+            }
+            self.trace.push(json!({"tick": tick, "who": id, "verb": "steady", "kept": serde_json::to_value(&st.action).unwrap_or_default()}));
+            return true;
+        }
+        self.world.characters.get_mut(id).unwrap().steady = None;
+        false
+    }
+
     fn decide_all(&mut self) -> anyhow::Result<()> {
         let mut idle: Vec<String> = self
             .world
@@ -580,6 +632,7 @@ impl<'a> Sim<'a> {
             .filter(|c| c.alive && !c.asleep && c.activity.is_none())
             .map(|c| c.id.clone())
             .collect();
+        idle.retain(|id| !self.keep_steady(id));
         idle.shuffle(&mut rand::thread_rng());
         let mut retry = vec![];
         self.decide_batch(&idle, &mut retry)?;
@@ -641,6 +694,11 @@ impl<'a> Sim<'a> {
                             let action = actions::normalize(&self.world, self.content, action);
                             let label = ch.label.clone();
                             let r = actions::begin(&mut self.world, self.content, &id, action.clone(), &d.why, &mut self.log);
+                            let steady = (r.is_ok() && matches!(action, Action::Craft { .. } | Action::Gather { .. } | Action::Rest { .. })).then(|| {
+                                let c = &self.world.characters[&id];
+                                Steady { action: action.clone(), label: label.clone(), why: d.why.clone(), since: tick, health: c.health, met: goals_met(&self.world, c) }
+                            });
+                            self.world.characters.get_mut(&id).unwrap().steady = steady;
                             if r.is_ok() {
                                 if let Action::Talk { to, about } = &action {
                                     talks.push((id.clone(), to.clone(), about.clone()));
@@ -655,6 +713,7 @@ impl<'a> Sim<'a> {
                 }
             };
             let c = self.world.characters.get_mut(&id).unwrap();
+            c.stirred = false;
             let failed_reason = outcome.as_ref().err().cloned();
             let thought = Thought { tick, action: action_text.clone(), why: why.clone(), failed: failed_reason.clone() };
             if let Some(w) = c.whisper.as_mut().filter(|w| tick < w.tick + 24 && w.did.len() < 6) {
@@ -1345,6 +1404,33 @@ mod tests {
         assert_eq!(World::load(&dir).unwrap().tick, 9);
         assert!(sim.world.characters.values().any(|c| c.activity.as_ref().is_some_and(|a| a.label == "hesitating")));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // Rule: steady work goes on without a model call while nothing happens, and anything that
+    // stirs (someone dealing with them here) or hunger hands the choice back.
+    #[test]
+    fn steady_work_goes_on_until_something_stirs() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        world.tick = 9;
+        let c = world.characters.get_mut("edda").unwrap();
+        c.mind.goals.clear();
+        let item = world.places[&c.place].resources.iter().find(|r| r.def.stock >= 10.0).unwrap().def.item.clone();
+        let c = world.characters.get_mut("edda").unwrap();
+        c.steady = Some(Steady { action: Action::Gather { item, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, health: c.health, met: 0 });
+        let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        assert!(sim.keep_steady("edda"));
+        let offer = crate::events::Event { tick: 9, kind: "offer".into(), place: None, actors: vec!["brann".into(), "edda".into()], text: String::new(), data: Value::Null };
+        assert!(stirs(&offer, &sim.world.characters["edda"]));
+        let st = sim.world.characters["edda"].steady.clone();
+        let c = sim.world.characters.get_mut("edda").unwrap();
+        (c.activity, c.hunger) = (None, 60.0);
+        assert!(!sim.keep_steady("edda") && sim.world.characters["edda"].steady.is_none());
+        let c = sim.world.characters.get_mut("edda").unwrap();
+        (c.steady, c.hunger, c.stirred) = (st, 0.0, true);
+        assert!(!sim.keep_steady("edda"));
     }
 
     // Bug: nobody left knew Alban Morina, and the Brotherhood let his spirit wait unraised (session 469).

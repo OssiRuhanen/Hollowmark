@@ -444,6 +444,12 @@ pub struct Character {
     pub mind: Mind,
     /// Every decision's reasoning, newest last (trimmed).
     pub thoughts: VecDeque<Thought>,
+    /// Steady work the engine repeats without asking until something calls for a choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steady: Option<Steady>,
+    /// Something happened to or beside them since they last chose: the engine asks them next.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stirred: bool,
     /// Poison on one's weapon: it rides the next blows that land.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coated: Option<Coat>,
@@ -554,6 +560,8 @@ impl Character {
             thoughts: VecDeque::new(),
             whisper: None,
             coated: None,
+            steady: None,
+            stirred: false,
             whispers: vec![],
             secret: String::new(),
             fever: None,
@@ -634,6 +642,18 @@ pub struct Thought {
     pub why: String,
     #[serde(default)]
     pub failed: Option<String>,
+}
+
+/// A craft, gather or rest the character chose, kept up hour after hour while nothing changes.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Steady {
+    pub action: crate::actions::Action,
+    pub label: String,
+    pub why: String,
+    /// When they chose it, and their health and goal targets met then.
+    pub since: u64,
+    pub health: f32,
+    pub met: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
