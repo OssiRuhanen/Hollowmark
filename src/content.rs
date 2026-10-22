@@ -165,6 +165,9 @@ pub struct ItemDef {
     /// Carried, a notice or a bird's message may go under another's name and seal; one is spent.
     #[serde(default)]
     pub forges: bool,
+    /// Carried, one may go masked as someone else (disguise verb); it is not spent.
+    #[serde(default)]
+    pub disguises: bool,
     /// Put on someone asleep or senseless (fetter verb), they cannot travel this many hours; one is spent.
     #[serde(default)]
     pub binds: u64,

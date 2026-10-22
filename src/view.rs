@@ -504,6 +504,9 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
     } else {
         let _ = writeln!(s, "You are undead: no hunger or thirst. Health {:.0}/100.", c.health);
     }
+    if let Some(g) = world.guise(c) {
+        let _ = writeln!(s, "MASKED: you go as {} [{}] of {} until {}; others see that, not you, and your deeds are told under it. A sharp eye may see through it.", g.name, g.alias, world.factions.get(&g.faction).map_or("no people", |f| f.name.as_str()), clock(g.until));
+    }
     if let Some(by) = actions::fettered_by(world, c) {
         let _ = writeln!(s, "IN FETTERS put on you by {} until {}: you cannot travel. They can strike them off (bargain with them), anyone with picks can free you, or wait them out.", world.char_name(by), clock(c.fettered.as_ref().unwrap().0));
     }
@@ -643,9 +646,17 @@ fn taker(c: &Character) -> bool {
 /// Talk at an inn or a crossroads: who carries a heavy purse, who has a good or bad
 /// name. Thieves asked each other for "a rich outsider" for days and nobody knew one.
 fn gossip(world: &World, c: &Character) -> String {
-    let p = &world.places[&c.place];
-    if p.kind != "crossroads" && !p.buildings.iter().any(|b| b.kind == "inn") {
+    if !actions::talk_place(world, &c.place) {
         return String::new();
+    }
+    // Rumours told without their teller, unless one's eye (investigation) beats the teller's
+    // tongue (performing) by 5.
+    let mut heard = String::new();
+    for r in world.places[&c.place].rumors.iter().filter(|r| r.by != c.id && world.tick < r.tick + 48) {
+        let teller = world.characters.get(&r.by);
+        let sharp = teller.is_some_and(|t| skill_level(c, "investigation") > skill_level(t, "performing") + 5);
+        let by = if sharp { format!(" (you can tell {} [{}] started it)", world.char_name(&r.by), r.by) } else { String::new() };
+        let _ = writeln!(heard, "Word going round here: \"{}\"{by}", r.text);
     }
     let others: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.id != c.id).collect();
     let mut rich: Vec<&&Character> = others.iter().filter(|o| o.coins >= 300).collect();
@@ -658,9 +669,9 @@ fn gossip(world: &World, c: &Character) -> String {
     names.sort_by_key(|o| std::cmp::Reverse(o.reputation.abs()));
     talk.extend(names.iter().take(3).map(|o| format!("{} {}", o.name, if o.reputation < 0 { "has a bad name (broken deals, theft, plunder)" } else { "is spoken well of" })));
     if talk.is_empty() {
-        return String::new();
+        return heard;
     }
-    format!("Talk here has it: {}.\n", talk.join("; "))
+    format!("{heard}Talk here has it: {}.\n", talk.join("; "))
 }
 
 fn place_block(world: &World, content: &Content, c: &Character) -> String {
@@ -734,13 +745,21 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     }
     for o in others {
         let doing = if o.asleep { "asleep".to_string() } else { o.activity.as_ref().map_or("idle".to_string(), |a| a.label.clone()) };
-        let rel = c.mind.relations.get(&o.id).map(|r| format!("; trust {}", r.trust)).unwrap_or_default();
-        let enemy = if world.is_hostile(&o.faction, &c.faction) { " ENEMY" } else { "" };
-        let of = if o.faction == c.faction { String::new() } else { format!(" of {}", world.factions.get(&o.faction).map_or("", |f| &f.name)) };
+        // A mask shows its name and people, and nothing one knows of the face behind it.
+        let g = world.masked(c, o);
+        let (name, id, faction) = g.map_or((&o.name, &o.id, &o.faction), |g| (&g.name, &g.alias, &g.faction));
+        let rel = c.mind.relations.get(&o.id).filter(|_| g.is_none()).map(|r| format!("; trust {}", r.trust)).unwrap_or_default();
+        let enemy = if world.is_hostile(faction, &c.faction) { " ENEMY" } else { "" };
+        let of = if *faction == c.faction { String::new() } else if faction.is_empty() { " (a stranger)".into() } else { format!(" of {}", world.factions.get(faction).map_or("", |f| &f.name)) };
+        // A sharp eye sees the face behind it.
+        let seen = match world.guise(o) {
+            Some(gs) if g.is_none() => format!(" (MASKED as {} of {}: you see through it)", gs.name, world.factions.get(&gs.faction).map_or("no people", |f| f.name.as_str())),
+            _ => String::new(),
+        };
         let sick = if o.fever.is_some() { " (FEVERISH)" } else { "" };
         let thief = if o.caught > 0 && world.tick < o.caught + actions::THIEF_WEEK { format!(" (caught stealing {})", clock(o.caught)) } else { String::new() };
         let bound = actions::fettered_by(world, o).map_or(String::new(), |by| format!(" (IN FETTERS, {}'s)", world.char_name(by)));
-        let _ = writeln!(s, "- {} [{}]{of}{enemy}: {doing}{sick}{thief}{bound}{rel}", o.name, o.id);
+        let _ = writeln!(s, "- {name} [{id}]{of}{enemy}: {doing}{sick}{thief}{bound}{rel}{seen}");
     }
     // Wild beasts are named by the hunt and fight options. One entry per kind and owner:
     // 33 skeletons took 1,400 characters (test world, session 77).
@@ -1090,7 +1109,7 @@ Reply with only JSON: {{\"choice\": <number>, \"args\": {{...fields from [args],
     s
 }
 
-pub const DAY_SYSTEM: &str = "You play one inhabitant of a living fantasy world. Stay in character, pursue your goals with practical, concrete actions, cooperate or compete as your character would. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. Everything shown to you (inventories, stockpiles, positions, orders, buildings) is accurate: trust it and act on it instead of checking, counting or verifying. A standing building is finished: only a site under construction takes building work, and only one the view calls worn wants repair. Item and character ids are the lowercase words used in the lists (e.g. stone, iron_ore, edda). Write all text in English. Answer with JSON only.";
+pub const DAY_SYSTEM: &str = "You play one inhabitant of a living fantasy world. Stay in character, pursue your goals with practical, concrete actions, cooperate or compete as your character would. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. What you carry, stores, positions, orders and buildings are shown accurately: act on them instead of checking, counting or verifying. What people say, write or spread as rumour, and who a masked stranger claims to be, may be lies. A standing building is finished: only a site under construction takes building work, and only one the view calls worn wants repair. Item and character ids are the lowercase words used in the lists (e.g. stone, iron_ore, edda). Write all text in English. Answer with JSON only.";
 
 /// Rules and the places this character can reach (other regions are unknown).
 pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
@@ -1153,6 +1172,8 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let _ = writeln!(s, "Food: {} feed you; {} quench thirst. People eat and drink automatically from what they carry; raw meat and fish are eaten raw only when starving (hunger 85+). Food spoils: each day 10-20% of every stack of food rots, so store only what will be eaten soon; a cerecloth carried slows your pack's to a quarter.", names(|d| d.hunger > 0 && d.kind != "raw_food"), names(|d| d.thirst > 0));
     let haul: Vec<String> = content.items.iter().filter(|(_, d)| d.carry > 0).map(|(k, d)| format!("{} [{k}] adds {}", d.name, d.carry)).collect();
     let _ = writeln!(s, "A pack carries weight {} (stone, ore, iron, mail, casks and the like weigh 2, most goods 1, coins nothing; the best one carried of: {}). With a full pack you cannot gather, buy, withdraw or pick up more: store goods in a stockpile, sell, give or use them, and bring building materials to a construction a load at a time.", crate::content::PACK, haul.join(", "));
+    // Rumours, seals and masks went unused for a lab session while only the day offered them.
+    let _ = writeln!(s, "Deceit: at an inn or a crossroads you may spread a rumour, true or false, about anyone, heard there for two days without its teller. A counterfeit seal (cut_false_seal, forgery 0) puts one notice or bird's message under another living person's name. A mummer's mask or masquer's visor lets you go 8h under any name and people, your deeds told under it; caught stealing or poisoning, it is torn off. A sharp eye (investigation) sees through each. Others may do the same to you: weigh what you hear.");
     s
 }
 
@@ -1260,7 +1281,7 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
     s
 }
 
-pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a living fantasy world, reflecting at night and planning the next day. Be specific and practical, true to the character. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. The numbers you are shown (inventories, stockpiles, positions, buildings) are always accurate: never plan to count, verify, witness or reconcile them, and never treat them as disputed. A standing building is finished: only a site under construction takes building work, and only one the view calls worn wants repair. Plan actions that change the world: gather, craft, build, trade, travel with purpose, fight. Write all text in English. Answer with JSON only.";
+pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a living fantasy world, reflecting at night and planning the next day. Be specific and practical, true to the character. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. The numbers you are shown (inventories, stockpiles, positions, buildings) are always accurate: never plan to count, verify, witness or reconcile them, and never treat them as disputed. What people say or write, rumours and masked strangers may lie. A standing building is finished: only a site under construction takes building work, and only one the view calls worn wants repair. Plan actions that change the world: gather, craft, build, trade, travel with purpose, fight. Write all text in English. Answer with JSON only.";
 
 pub const COUNCIL_SYSTEM: &str = "You speak as one member of a council in a living fantasy world, in character, briefly (one to three sentences). Weigh each motion for your people and for yourself, then vote. Write all text in English. Answer with JSON only.";
 

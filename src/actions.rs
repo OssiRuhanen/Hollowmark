@@ -53,6 +53,10 @@ pub enum Action {
     Stash { #[serde(default)] put: Bag, #[serde(default)] take: Bag },
     /// `as`: under another's name, spending a counterfeit seal.
     Post { text: String, #[serde(default, rename = "as")] under: String },
+    /// Spread word at an inn or crossroads, told there without its source.
+    Rumor { text: String },
+    /// Go masked (a mummer's mask or visor) under another name and people; no name takes it off.
+    Disguise { #[serde(default)] name: String, #[serde(default)] people: String },
     /// Fly a message by pigeon to someone anywhere in the valley.
     Send { to: String, text: String, #[serde(default, rename = "as")] under: String },
     /// Order goods for pay held now: from a maker by id, or on the board here for anyone.
@@ -1259,6 +1263,45 @@ fn commands(world: &World, c: &Character, m: &Creature) -> bool {
     }
 }
 
+/// What `c` reads with the masked here shown as they go: their guise's name for the real one,
+/// their alias for the real id (whole words only: corvin is not corvin_).
+pub fn veil(world: &World, c: &Character, text: &str) -> String {
+    let mut out = text.to_string();
+    for o in world.characters.values().filter(|o| o.place == c.place) {
+        let Some(g) = world.masked(c, o) else { continue };
+        out = out.replace(&o.name, &g.name);
+        let mut s = String::new();
+        let mut word = String::new();
+        for ch in out.chars().chain(std::iter::once(' ')) {
+            if ch.is_ascii_alphanumeric() || ch == '_' {
+                word.push(ch);
+                continue;
+            }
+            s += if word == o.id { &g.alias } else { &word };
+            word.clear();
+            s.push(ch);
+        }
+        s.pop();
+        out = s;
+    }
+    out
+}
+
+/// Caught in the act, a mask is torn off: "; the mask comes off: it is Velora Goldsmile".
+fn unmask(world: &mut World, cid: &str) -> String {
+    let c = world.characters.get_mut(cid).unwrap();
+    if c.guise.take().is_some_and(|g| world.tick < g.until) { format!("; the mask comes off: it is {}", c.name) } else { String::new() }
+}
+
+/// Hours a mask is worn.
+pub const GUISE_HOURS: u64 = 8;
+
+/// Where people talk: an inn or a crossroads. Rumours and gossip go round there.
+pub fn talk_place(world: &World, place: &str) -> bool {
+    let p = &world.places[place];
+    p.kind == "crossroads" || p.buildings.iter().any(|b| b.kind == "inn")
+}
+
 /// One notice a day: boards were a quarter of all decisions.
 fn posted_today(world: &World, cid: &str) -> bool {
     world.places.values().flat_map(|p| &p.notices).any(|n| n.hand() == cid && world.tick < n.tick + 24)
@@ -1431,6 +1474,9 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         "build" if ch.template["building"] == "" => means(&["build", "foundation"]),
         _ => true,
     });
+    for ch in &mut out {
+        ch.label = veil(world, c, &ch.label);
+    }
     out
 }
 
@@ -1558,6 +1604,10 @@ pub fn find_char(world: &World, s: &str) -> String {
         return s.to_string();
     }
     let n = norm(s);
+    // A masked one's alias, or the guise's name, means the wearer (a real namesake comes after).
+    if let Some(c) = world.characters.values().find(|c| world.guise(c).is_some_and(|g| g.alias == n || norm(&g.name) == n)) {
+        return c.id.clone();
+    }
     world
         .characters
         .iter()
@@ -1680,6 +1730,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Talk { to, about } => Action::Talk { to: find_char(world, &to), about },
         Action::Send { to, text, under } => Action::Send { to: find_char(world, &to), text, under: if under.is_empty() { under } else { find_char(world, &under) } },
         Action::Post { text, under } => Action::Post { text, under: if under.is_empty() { under } else { find_char(world, &under) } },
+        Action::Disguise { name, people } => Action::Disguise { name, people: if people.trim().is_empty() { String::new() } else { find_faction(world, &people) } },
         Action::Teach { to, skill } => Action::Teach { to: find_char(world, &to), skill: norm(&skill) },
         Action::Give { to, items } => {
             // A faction's id or name means its stockpile, even when it is also a word of someone's name ("vel").
@@ -1779,7 +1830,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         return Err(aside);
     }
     let here = c.place.clone();
-    let me = c.name.clone();
+    // Told under the guise while masked: "Brother Anselm steals...".
+    let me = world.char_name(cid);
     match action.clone() {
         Action::Move { to } => {
             if !world.places.contains_key(&to) {
@@ -2377,6 +2429,45 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             start(world, cid, action, "writing a notice".into(), 1, why, Bag::new());
         }
+        Action::Rumor { text } => {
+            let text: String = text.trim().chars().take(200).collect();
+            if text.is_empty() {
+                return Err("say what the rumour is".into());
+            }
+            if !talk_place(world, &here) {
+                return Err("rumours go round at an inn or a crossroads, where people talk".into());
+            }
+            if world.places.values().flat_map(|p| &p.rumors).any(|r| r.by == cid && tick < r.tick + 24) {
+                return Err("you spread a rumour today already; let it work".into());
+            }
+            let place = world.places.get_mut(&here).unwrap();
+            place.rumors.push(Rumor { by: cid.to_string(), tick, text: text.clone() });
+            if place.rumors.len() > 4 {
+                place.rumors.remove(0);
+            }
+            // Those here hear it as talk; only the teller knows it was theirs.
+            log.push(tick, "rumor", Some(&here), &[], format!("Word goes round {}: \"{text}\"", world.place_name(&here)));
+            log.push(tick, "rumor", None, &[cid], format!("{me} sets a rumour going at {}: \"{text}\"", world.place_name(&here)));
+            start(world, cid, action, "spreading word".into(), 1, why, Bag::new());
+        }
+        Action::Disguise { name, people } => {
+            let name: String = name.trim().chars().take(40).collect();
+            if name.is_empty() {
+                world.characters.get_mut(cid).unwrap().guise = None;
+                log.push(tick, "disguise", Some(&here), &[cid], format!("{} takes off a mask: it was {} all along.", me, c.name));
+                return Ok(());
+            }
+            let mask = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.disguises)).ok_or("going masked wants a mask: a mummer's mask (sew_mummers_masks) or a masquer's visor")?;
+            if !people.is_empty() && !world.factions.contains_key(&people) {
+                return Err(format!("'{people}' is no people of the valley; name one, or none to go as a stranger"));
+            }
+            let alias = format!("stranger{}", world.new_id());
+            let mask = content.item_name(mask);
+            let until = tick + GUISE_HOURS;
+            world.characters.get_mut(cid).unwrap().guise = Some(Guise { name: name.clone(), alias, faction: people, until });
+            log.push(tick, "disguise", None, &[cid], format!("{} puts on a {mask} and goes as {name} until {}.", c.name, clock(until)));
+            start(world, cid, action, "putting on a mask".into(), 1, why, Bag::new());
+        }
         Action::Send { to, text, under } => {
             let text: String = text.trim().chars().take(300).collect();
             if text.is_empty() {
@@ -2864,7 +2955,7 @@ fn build(world: &mut World, content: &Content, cid: &str, building: String, owne
     let tick = world.tick;
     let c = world.characters[cid].clone();
     let here = c.place.clone();
-    let me = c.name.clone();
+    let me = world.char_name(&c.id);
     // Ansel tried to found a 'table' and a 'ledger_table' five times, told to pick from a
     // night list his day view never showed (session 396).
     let Some(b) = content.buildings.get(&building).cloned() else {
@@ -2909,7 +3000,7 @@ fn upgrade(world: &mut World, content: &Content, cid: &str, building: u64, why: 
     let tick = world.tick;
     let c = world.characters[cid].clone();
     let here = c.place.clone();
-    let me = c.name.clone();
+    let me = world.char_name(&c.id);
     if in_enemy_home(world, &c) {
         return Err("you cannot build in an enemy settlement".into());
     }
@@ -2947,7 +3038,7 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, prices: 
     let tick = world.tick;
     let c = world.characters[cid].clone();
     let here = c.place.clone();
-    let me = c.name.clone();
+    let me = world.char_name(&c.id);
     // Keepers ask for their till as take {"coins": n} (12 failures in session
     // 105): any such ask empties the till here into the purse.
     let wants_till = take.remove(COINS).is_some();
@@ -3055,7 +3146,7 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     let tick = world.tick;
     let c = world.characters[cid].clone();
     let here = c.place.clone();
-    let me = c.name.clone();
+    let me = world.char_name(&c.id);
     bag_parse_check(content, &items)?;
     let f = world.factions.get_mut(&c.faction).ok_or("you have no faction")?;
     if f.home != here {
@@ -3105,7 +3196,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
     let tick = world.tick;
     let c = world.characters[cid].clone();
     let here = c.place.clone();
-    let me = c.name.clone();
+    let me = world.char_name(&c.id);
     if !can_command(world, &c) {
         return Err("you cannot command any minions".into());
     }
@@ -3543,7 +3634,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
     let tick = world.tick;
     let c = world.characters[cid].clone();
     let here = c.place.clone();
-    let me = c.name.clone();
+    let me = world.char_name(&c.id);
     let f = world.factions.get(&c.faction).ok_or("you have no faction")?;
     if f.governance == "despot" {
         return Err("your leader decides alone; there is no council to propose to".into());
@@ -3618,7 +3709,7 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
     let tick = world.tick;
     let c = world.characters[cid].clone();
     let here = c.place.clone();
-    let me = c.name.clone();
+    let me = world.char_name(&c.id);
     let unknown: Vec<String> = world.roads_from(&here).into_iter().filter(|p| world.places[p].hidden).collect();
     let left = finds_left(world, content, &here);
     if unknown.is_empty() && left == 0 {
@@ -4475,7 +4566,8 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         }
         let pays = if pay > 0 { format!("; they pay {pay} coins for it") } else { String::new() };
         let barred = if own { "; their own people bar them from the store for a week" } else { "" };
-        log.push(tick, "steal", Some(&here), &[cid, &catcher], format!("{} catches {me} trying to steal {} from {victim_name}{tools}{pays}{barred}, and all will know them as a thief for a week!", world.char_name(&catcher), bag_text_coins(content, items)));
+        let off = unmask(world, cid);
+        log.push(tick, "steal", Some(&here), &[cid, &catcher], format!("{} catches {me} trying to steal {} from {victim_name}{off}{tools}{pays}{barred}, and all will know them as a thief for a week!", world.char_name(&catcher), bag_text_coins(content, items)));
         let wronged: Vec<String> = match &victim_faction {
             Some(fid) => world.characters.values().filter(|c| &c.faction == fid).map(|c| c.id.clone()).collect(),
             None => vec![from.to_string()],
@@ -4711,7 +4803,8 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
                 world.characters.get_mut(id).unwrap().mind.relations.entry(cid.to_string()).or_default().trust -= 2;
             }
         }
-        log.push(tick, "steal", Some(&here), &[cid, &catcher], format!("{} catches {} breaking into {victim} for {} and takes the {} off them; they pay {pay} coins for it, and all will know them as a thief for a week!", world.char_name(&catcher), c.name, bag_text_coins(content, &items), content.item_name(&k)));
+        let (me, off) = (world.char_name(cid), unmask(world, cid));
+        log.push(tick, "steal", Some(&here), &[cid, &catcher], format!("{} catches {me} breaking into {victim} for {}{off} and takes the {} off them; they pay {pay} coins for it, and all will know them as a thief for a week!", world.char_name(&catcher), bag_text_coins(content, &items), content.item_name(&k)));
         return Ok(());
     }
     if items.is_empty() {
@@ -4860,7 +4953,8 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
     let mut rng = rand::thread_rng();
     if !watchers.is_empty() && rng.gen_bool(risk) {
         let catcher = watchers[rng.gen_range(0..watchers.len())].clone();
-        log.push(tick, "poison", Some(&here), &[cid, &catcher], format!("{} catches {me} slipping {what} into {victim}'s food!", world.char_name(&catcher)));
+        let off = unmask(world, cid);
+        log.push(tick, "poison", Some(&here), &[cid, &catcher], format!("{} catches {me} slipping {what} into {victim}'s food{off}!", world.char_name(&catcher)));
         for id in [target, catcher.as_str()] {
             world.characters.get_mut(id).unwrap().mind.relations.entry(cid.to_string()).or_default().trust -= 3;
         }
@@ -5560,7 +5654,8 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     // One option for every enemy here: ten Ashford folk made ten long options for Severine (lab).
     // Grouped by the odds, by id (the people here are named above): "0%: cerys_, corvin, enna".
     let mut odds: BTreeMap<String, Vec<&str>> = BTreeMap::new();
-    for o in others.iter().filter(|o| world.is_hostile(&o.faction, &c.faction)) {
+    // A masked one is an enemy only if the people they pass as are.
+    for o in others.iter().filter(|o| world.is_hostile(world.masked(c, o).map_or(&o.faction, |g| &g.faction), &c.faction)) {
         let p = crate::combat::percent(crate::combat::chance(&[crate::combat::person(c, content, 0, "steady", ""), crate::combat::person(o, content, 1, "steady", "")]));
         odds.entry(p.trim_start_matches("about ").to_string()).or_default().push(&o.id);
     }
@@ -5854,6 +5949,27 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
 /// Blows from hiding, poisoned blades, burning enemy buildings, and tracing thieves.
 fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
     let others = present(world, &c.id);
+    // Lies with no teller and faces that are not theirs: the valley believed everything it was shown.
+    if talk_place(world, &c.place) && !world.places.values().flat_map(|p| &p.rumors).any(|r| r.by == c.id && world.tick < r.tick + 24) {
+        out.push(Choice {
+            label: "spread a rumour here, true or false, about anyone (1h; for two days whoever passes hears it as talk, not knowing it was you unless their eye is sharp; once a day)".into(),
+            template: json!({"verb":"rumor","text":""}),
+            args: "text",
+        });
+    }
+    match (world.guise(c), c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.disguises))) {
+        (Some(g), _) => out.push(Choice {
+            label: format!("take off your mask (you go as {} until {}; taking it off shows all here who you are)", g.name, clock(g.until)),
+            template: json!({"verb":"disguise","name":""}),
+            args: "",
+        }),
+        (None, Some(k)) => out.push(Choice {
+            label: format!("put on your {} and go as someone else for {GUISE_HOURS}h: others see the name and people you choose, not yours, and what you do is told under it (a sharp eye may see through it)", content.item_name(k)),
+            template: json!({"verb":"disguise","name":"","people":""}),
+            args: "name (who you pass as: any name, even a real one), people (a faction id, or none for a stranger)",
+        }),
+        _ => {}
+    }
     // A blade from the shadows: unseen, the first blow lands before the one attacked can act.
     // Only enemies and those one bears a grudge against (trust -2 or less), and only with a weapon in hand.
     // A practised hand (stealth 10) with a small blade: the stab is a thief's art, not everyone's.
@@ -6685,6 +6801,44 @@ mod tests {
         let e = log.events.last().unwrap();
         assert!(e.place.is_none() && e.actors.contains(&"brann".to_string()) && e.text.contains("meet me at dusk"));
         assert_eq!(w.characters["edda"].inventory["pigeon"], 1);
+    }
+
+    // Rule: a mask hides its wearer everywhere one names people here (the list, the options, talk)
+    // and its alias leads back to them; a sharper eye sees through it, and being caught tears it off.
+    #[test]
+    fn a_masked_one_is_seen_as_their_guise_and_caught_unmasked() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        w.characters.get_mut("brann").unwrap().place = place.clone();
+        w.characters.get_mut("brann").unwrap().inventory.insert("mummers_mask".into(), 1);
+        begin(&mut w, &c, "brann", Action::Disguise { name: "Brother Anselm".into(), people: "vel".into() }, "", &mut log).unwrap();
+        let alias = w.characters["brann"].guise.as_ref().unwrap().alias.clone();
+        let view = crate::view::day_prompt(&w, &c, &w.characters["edda"], &choices(&w, &c, "edda"));
+        assert!(view.contains(&format!("Brother Anselm [{alias}] of")) && !view.contains("[brann]") && !view.contains("Brann"));
+        assert_eq!(find_char(&w, &alias), "brann");
+        w.characters.get_mut("edda").unwrap().skills.insert("investigation".into(), 400.0);
+        let view = crate::view::day_prompt(&w, &c, &w.characters["edda"], &choices(&w, &c, "edda"));
+        assert!(view.contains("[brann]") && view.contains("see through it"));
+        w.characters.get_mut("brann").unwrap().activity = None;
+        begin(&mut w, &c, "brann", Action::Disguise { name: String::new(), people: String::new() }, "", &mut log).unwrap();
+        assert!(w.guise(&w.characters["brann"]).is_none());
+    }
+
+    // Rule: a rumour is heard at a talking place without its teller, but never by the teller as news.
+    #[test]
+    fn a_rumour_is_heard_without_its_teller() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        for id in ["edda", "brann"] {
+            w.characters.get_mut(id).unwrap().place = "crossroads".into();
+        }
+        begin(&mut w, &c, "edda", Action::Rumor { text: "the Vel store lies unguarded tonight".into() }, "", &mut log).unwrap();
+        let heard = |w: &World, id: &str| crate::view::day_prompt(w, &c, &w.characters[id], &choices(w, &c, id));
+        assert!(heard(&w, "brann").contains("Word going round here: \"the Vel store lies unguarded tonight\"\n"));
+        assert!(!heard(&w, "edda").contains("Word going round here"));
+        w.characters.get_mut("edda").unwrap().activity = None;
+        assert!(begin(&mut w, &c, "edda", Action::Rumor { text: "again".into() }, "", &mut log).is_err());
     }
 
     // Rule: a notice forged under another's seal is the forger's one post of the day, not the victim's.

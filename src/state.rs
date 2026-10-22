@@ -115,6 +115,8 @@ pub struct Place {
     pub buildings: Vec<Building>,
     pub sites: Vec<Site>,
     pub notices: Vec<Notice>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rumors: Vec<Rumor>,
     #[serde(default)]
     pub ground: Bag,
     /// Building plots before walls; walls add more.
@@ -500,6 +502,27 @@ pub struct Character {
     /// In fetters until this tick, put on by this one: no travelling till then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fettered: Option<(u64, String)>,
+    /// Masked as someone else until a tick: others here see this name, people and alias.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guise: Option<Guise>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Guise {
+    pub name: String,
+    /// The id others use for them while masked ("stranger22931"); it leads to the wearer.
+    pub alias: String,
+    #[serde(default)]
+    pub faction: String,
+    pub until: u64,
+}
+
+/// A rumour spread at an inn or crossroads, told there without its source.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Rumor {
+    pub by: String,
+    pub tick: u64,
+    pub text: String,
 }
 
 impl Character {
@@ -548,6 +571,7 @@ impl Character {
             profession_skills: vec![],
             professed: 0,
             fettered: None,
+            guise: None,
         }
     }
 }
@@ -742,6 +766,7 @@ fn new_place(p: &crate::content::PlaceDef, owner: Option<String>, content: &crat
         buildings: vec![],
         sites: vec![],
         notices: vec![],
+        rumors: vec![],
         ground: Bag::new(),
         plots: p.plots,
         hidden: p.hidden,
@@ -980,7 +1005,7 @@ impl World {
             id
         };
         let blank = |name: String, x: f32, y: f32, kind: &str, description: String, plots: u32, hidden: bool| Place {
-            name, x, y, kind: kind.into(), description, resources: vec![], buildings: vec![], sites: vec![], notices: vec![], ground: Bag::new(), plots, hidden, finds: None, found_road: false,
+            name, x, y, kind: kind.into(), description, resources: vec![], buildings: vec![], sites: vec![], notices: vec![], rumors: vec![], ground: Bag::new(), plots, hidden, finds: None, found_road: false,
         };
         // The hidden road: four wild places named from a word list.
         const FIRST: [&str; 10] = ["Mist", "Briar", "Raven", "Hollow", "Ash", "Fern", "Wolf", "Cinder", "Thorn", "Grey"];
@@ -1045,8 +1070,21 @@ impl World {
         self.places.get(id).map(|p| p.name.clone()).unwrap_or_else(|| id.to_string())
     }
 
+    /// The name the valley knows them by now: a masked one's guise, in every telling.
     pub fn char_name(&self, id: &str) -> String {
-        self.characters.get(id).map(|c| c.name.clone()).unwrap_or_else(|| id.to_string())
+        self.characters.get(id).map(|c| self.guise(c).map_or(c.name.clone(), |g| g.name.clone())).unwrap_or_else(|| id.to_string())
+    }
+
+    /// A guise still worn.
+    pub fn guise<'a>(&self, c: &'a Character) -> Option<&'a Guise> {
+        c.guise.as_ref().filter(|g| self.tick < g.until && c.alive)
+    }
+
+    /// How `o` appears to `viewer`: their guise, unless the viewer's eye (investigation) is
+    /// sharper by 5 than the wearer's craft (the better of performing and stealth).
+    pub fn masked<'a>(&self, viewer: &Character, o: &'a Character) -> Option<&'a Guise> {
+        let craft = ["performing", "stealth"].iter().map(|k| level(o.skills.get(*k).copied().unwrap_or(0.0))).max().unwrap_or(0);
+        self.guise(o).filter(|_| viewer.id != o.id && level(viewer.skills.get("investigation").copied().unwrap_or(0.0)) <= craft + 5)
     }
 
     /// What calling an undead spirit back at home costs.

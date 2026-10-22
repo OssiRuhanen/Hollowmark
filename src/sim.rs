@@ -1162,7 +1162,8 @@ fn ask_turn(world: &World, brain: &dyn Brain, fight: &combat::Fight, i: usize, o
 /// Who you are and whom you face, for talk and for answering an offer.
 fn who_prompt(world: &World, content: &Content, c: &Character, other: &str) -> String {
     let o = &world.characters[other];
-    let mut rel = c.mind.relations.get(other).map(|r| format!("You feel {} about them (trust {}): {}", r.feeling, r.trust, r.note)).unwrap_or_else(|| "You don't know them well.".into());
+    let g = world.masked(c, o);
+    let mut rel = c.mind.relations.get(other).filter(|_| g.is_none()).map(|r| format!("You feel {} about them (trust {}): {}", r.feeling, r.trust, r.note)).unwrap_or_else(|| "You don't know them well.".into());
     // What is owed and what already changed hands today, so a debt is not paid twice.
     for k in world.contracts.iter().filter(|k| k.status == Deal::Open) {
         if k.debtor == c.id && k.creditor == other {
@@ -1186,10 +1187,10 @@ fn who_prompt(world: &World, content: &Content, c: &Character, other: &str) -> S
         view::secret_line(c),
         view::status_block(world, content, c),
         world.place_name(&c.place),
-        o.name,
-        o.id,
-        world.factions.get(&o.faction).map_or("", |f| &f.name),
-        if world.is_hostile(&o.faction, &c.faction) { "an enemy faction" } else { "not an enemy" },
+        g.map_or(&o.name, |g| &g.name),
+        g.map_or(&o.id, |g| &g.alias),
+        world.factions.get(g.map_or(&o.faction, |g| &g.faction)).map_or("no people", |f| &f.name),
+        if world.is_hostile(g.map_or(&o.faction, |g| &g.faction), &c.faction) { "an enemy faction" } else { "not an enemy" },
     )
 }
 
