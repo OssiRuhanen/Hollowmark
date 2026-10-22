@@ -199,7 +199,12 @@
                  "description": "The flood that jammed the weir also cut away the bank west of Ashford and opened a sealed barrow no robber ever found: an old queen lies there among her daughters in grave gold and pearl. Her smiths left a brazen warden to keep her, a hollow bronze knight that walks the passage and hears a footfall; only a quiet hand lifts her gold past it, and the dead who dig her bones are no quieter. It will not fill again once robbed.",
                  "resources": [ { "item": "grave_gold", "stock": 45, "max": 45, "regen_per_day": 0, "hours_per_unit": 1.5, "skill": "stealth", "source": "grave gold on the queen's bier, lifted unheard (never refills)" },
                                 { "item": "coronet", "stock": 3, "max": 3, "regen_per_day": 0, "hours_per_unit": 8, "skill": "stealth", "source": "pearl coronets on the queen and her daughters (never refill)" },
-                                { "item": "bones", "stock": 40, "max": 40, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "digging", "source": "the queen's household in the side-niches (never refill)" } ] }
+                                { "item": "bones", "stock": 40, "max": 40, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "digging", "source": "the queen's household in the side-niches (never refill)" } ] },
+    "colliersburn": { "name": "The Colliers' Burn", "x": -1, "y": -3.8, "kind": "burn", "plots": 1,
+                 "description": "A hillside of coppiced oak between the Fields, the Downs and the Sunken Forge, where the Hartsfell colliers fled the Red Hand and left a season of stacked cordwood banked under turf; it has smouldered all summer into charcoal, and the colliers have come back as outlaws to sell it dear and knife anyone else who rakes it. It will not come again once raked: whoever carries it off feeds the valley's forges.",
+                 "resources": [ { "item": "charcoal", "stock": 160, "max": 160, "regen_per_day": 0, "hours_per_unit": 0.25, "skill": "woodcutting", "source": "charcoal raked from the banked clamps (never refills)" },
+                                { "item": "wood", "stock": 30, "max": 30, "regen_per_day": 4, "hours_per_unit": 0.5, "skill": "woodcutting", "source": "the colliers' oak coppice" },
+                                { "item": "water", "stock": 10, "max": 10, "regen_per_day": 6, "hours_per_unit": 0.25, "skill": "foraging", "source": "the quench-pond by the clamps" } ] }
   },
   "routes": [
     ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
@@ -227,7 +232,8 @@
     ["crossroads", "burntmint"], ["quarry", "burntmint"], ["crowfield", "burntmint"],
     ["saltmere", "pearlshoals"], ["gullcliff", "pearlshoals"], ["smugglers", "pearlshoals"],
     ["crossroads", "raftjam"], ["mirelake", "raftjam"], ["ashford", "raftjam"],
-    ["ashford", "queensbarrow"], ["greenwood", "queensbarrow"], ["beeoaks", "queensbarrow"]
+    ["ashford", "queensbarrow"], ["greenwood", "queensbarrow"], ["beeoaks", "queensbarrow"],
+    ["fields", "colliersburn"], ["downs", "colliersburn"], ["sunkenforge", "colliersburn"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",

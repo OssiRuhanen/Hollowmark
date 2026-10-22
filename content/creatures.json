@@ -25,6 +25,7 @@
   "drake":  { "name": "ember drake",   "strength": 18, "beast": true, "aggressive": true, "haunts": ["crater"], "loot": { "star_iron": 3, "hide": 2 }, "tame": { "into": "tamed_drake", "skill": 15, "bait": { "raw_meat": 6 } } },
   "ashen":  { "name": "forge-wight", "species": "undead", "strength": 24, "aggressive": true, "haunts": ["ruin"], "loot": { "iron_ingot": 3, "coins": 12, "bones": 3 } },
   "moneyer": { "name": "hanged moneyer", "species": "undead", "strength": 16, "aggressive": true, "haunts": ["mint"], "loot": { "coins": 14, "grave_gold": 1, "bones": 2 } },
+  "collier": { "name": "outlaw collier", "strength": 14, "aggressive": true, "haunts": ["burn"], "loot": { "coins": 6, "charcoal": 4, "hide": 1 } },
   "reaver": { "name": "reaver",        "strength": 13, "aggressive": true, "roams": true, "haunts": ["wilds", "quarry"], "loot": { "coins": 6 } },
   "orc":    { "name": "Red Hand orc",  "strength": 20, "aggressive": true, "roams": true, "plunders": true, "haunts": ["warcamp"], "loot": { "coins": 4, "iron_ingot": 1, "hide": 1 } },
   "wyrm":   { "name": "hoard wyrm",    "strength": 30, "beast": true, "aggressive": true, "roams": true, "hoards": true, "haunts": [], "loot": { "coins": 70, "iron_ingot": 6, "wyrm_scale": 8, "bones": 8 } },
