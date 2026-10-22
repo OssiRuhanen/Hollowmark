@@ -561,6 +561,10 @@ fn cure_odds(world: &World, c: &Character, content: &Content) -> f32 {
 }
 
 /// The least of the healing items one carries.
+fn rousing(c: &Character, content: &Content) -> Option<String> {
+    c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.rouses)).map(|(k, _)| k.clone())
+}
+
 fn remedy(c: &Character, content: &Content) -> Option<String> {
     c.inventory.keys().filter(|k| content.items.get(*k).is_some_and(|d| d.heal > 0)).min_by_key(|k| content.items[*k].heal).cloned()
 }
@@ -1237,6 +1241,14 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         let names: Vec<String> = sick.iter().map(|o| if o.id == c.id { "yourself".to_string() } else { o.name.clone() }).collect();
         out.push(Choice {
             label: format!("tend a fever: {} (uses a {}; breaks {:.0}% of the time)", names.join(", "), content.item_name(&cure), cure_odds(world, c, content) * 100.0),
+            template: json!({"verb":"tend","who":""}),
+            args: "who",
+        });
+    }
+    let sleepers: Vec<&str> = others.iter().filter(|o| o.asleep).map(|o| o.name.as_str()).collect();
+    if let (Some(salts), false) = (rousing(c, content), sleepers.is_empty()) {
+        out.push(Choice {
+            label: format!("wake someone asleep here ({}) with your {}: before a thief robs or binds them", sleepers.join(", "), content.item_name(&salts)),
             template: json!({"verb":"tend","who":""}),
             args: "who",
         });
@@ -2393,8 +2405,18 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if who != cid && !is_present(world, cid, &who) {
                 return Err(not_here(world, &who));
             }
+            // Drugged sleepers were robbed where friends stood by (sessions 444-445): salts wake them.
+            let asleep = who != cid && world.characters[&who].asleep;
+            if let Some(salts) = rousing(&c, content).filter(|_| asleep) {
+                bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &salts, 1);
+                let them = world.characters.get_mut(&who).unwrap();
+                (them.asleep, them.activity) = (false, None);
+                log.push(tick, "tend", Some(&here), &[cid, &who], format!("{me} holds {} under {}'s nose; they wake with a start.", content.item_name(&salts), world.char_name(&who)));
+                start(world, cid, Action::Tend { who }, "rousing a sleeper".into(), 1, why, Bag::new());
+                return Ok(());
+            }
             if world.characters.get(&who).is_none_or(|p| p.fever.is_none()) {
-                return Err(format!("{} has no fever", world.char_name(&who)));
+                return Err(if asleep { "waking someone asleep takes smelling salts such as hartshorn from your pack".into() } else { format!("{} has no fever", world.char_name(&who)) });
             }
             let cure = remedy(&c, content).ok_or("tending a fever takes a healing item from your pack")?;
             let me_c = world.characters.get_mut(cid).unwrap();
@@ -7486,6 +7508,24 @@ mod tests {
         assert!(begin(&mut w, &c, &v, Action::Move { to: to.clone() }, "", &mut log).is_err());
         w.characters.get_mut(&v).unwrap().thirst = 90.0;
         assert!(begin(&mut w, &c, &v, Action::Move { to }, "", &mut log).is_ok());
+    }
+
+    // Rule: hartshorn salts wake a drugged sleeper; without them tend says what it takes.
+    #[test]
+    fn salts_wake_a_sleeper() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.tick = 24 * 5 + 9;
+        let place = w.characters["edda"].place.clone();
+        let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        let victim = w.characters.get_mut(&v).unwrap();
+        (victim.place, victim.asleep, victim.activity) = (place, true, None);
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.asleep, edda.activity, edda.inventory) = (false, None, Bag::new());
+        assert!(begin(&mut w, &c, "edda", Action::Tend { who: v.clone() }, "", &mut log).unwrap_err().contains("salts"));
+        w.characters.get_mut("edda").unwrap().inventory.insert("hartshorn".into(), 1);
+        begin(&mut w, &c, "edda", Action::Tend { who: v.clone() }, "", &mut log).unwrap();
+        assert!(!w.characters[&v].asleep);
     }
 
     // Rule: a sleeping draught puts its victim to sleep by day, and they wake when it wears off.

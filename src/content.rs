@@ -111,6 +111,9 @@ pub struct ItemDef {
     /// Carried, it turns one dose slipped into one's food (poison, draught or fever) and is used up.
     #[serde(default)]
     pub wards_poison: bool,
+    /// Held under the nose of someone asleep here (tend), it wakes them and is used up.
+    #[serde(default)]
+    pub rouses: bool,
     /// Carried, it reads the dregs an unseen poisoning leaves, so investigating can name the poisoner.
     #[serde(default)]
     pub assays: bool,
@@ -843,6 +846,8 @@ impl Content {
             " (a raid with it counts the walls once, not x3)".into()
         } else if i.picks > 0 {
             format!(" (steal x{} from a stockpile; lost if caught)", i.picks)
+        } else if i.rouses {
+            " (carried, turns one poison, draught or fever slipped into your food; held under the nose of someone asleep here (tend), wakes them; used up)".into()
         } else if i.wards_poison {
             " (carried, turns one poison, draught or fever slipped into your food)".into()
         } else if i.passes_hold && i.pass_of.is_some() {
