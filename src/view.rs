@@ -1138,22 +1138,24 @@ pub const DAY_SYSTEM: &str = "You play one inhabitant of a living fantasy world.
 /// Rules and the places this character can reach (other regions are unknown).
 pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
-    let _ = writeln!(s, "Places (travel hours from roads; resources):");
+    let _ = writeln!(s, "Places (hours from here; what grows there now):");
     let reach = world.distances(&c.place);
-    for (pid, p) in world.places.iter().filter(|(pid, _)| reach.contains_key(*pid)) {
-        // One entry an item: Ashford listed water eight times and honeycomb six.
+    let mut places: Vec<(&String, &crate::state::Place)> = world.places.iter().filter(|(pid, _)| reach.contains_key(*pid)).collect();
+    places.sort_by_key(|(pid, _)| reach[*pid]);
+    for (pid, p) in places {
+        // One entry an item: Ashford listed water eight times and honeycomb six. What is spent
+        // is left out: a quarter of 43 places' entries were "(0)" (session 471).
         let mut stock: BTreeMap<&str, f32> = BTreeMap::new();
         for r in &p.resources {
             *stock.entry(r.def.item.as_str()).or_default() += r.def.stock.floor();
         }
-        let res: Vec<String> = stock.iter().map(|(k, n)| format!("{k} ({n})")).collect();
+        let res: Vec<String> = stock.iter().filter(|(_, n)| **n >= 1.0).map(|(k, n)| format!("{k} ({n})")).collect();
         let finds = match actions::finds_left(world, content, pid) {
             0 => String::new(),
             n => format!(" ; {n} hidden finds to explore{}", actions::untold_relic(world, content, pid).map_or(String::new(), |r| format!(", perhaps {}", content.item_name(&r.item)))),
         };
-        let _ = writeln!(s, "- {} [{pid}] {}: {}{finds}", p.name, p.kind, if res.is_empty() { "-".into() } else { res.join(", ") });
+        let _ = writeln!(s, "- {} [{pid}] {}, {}h: {}{finds}", p.name, p.kind, reach[pid], if res.is_empty() { "-".into() } else { res.join(", ") });
     }
-    let _ = writeln!(s, "Buildings (base cost; work hours; what must stand there first; building skill to start it). Every building takes one plot of its place; walls add plots, one of each kind a place, and raising a wall's level costs double each time. A full village grows only by a new quarter. A foundation costs nothing to lay: whoever works on it puts in what they carry, or what the stockpile holds at home, and the work goes as far as the materials allow.");
     // A people's own buildings and crafts are told to them alone.
     let ours = |f: &[String]| f.is_empty() || f.contains(&c.faction);
     // The whole catalog ran to ~20k characters a night (session 174): what a building is for is
@@ -1165,9 +1167,20 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let mut best: Vec<(&String, &f32)> = c.skills.iter().collect();
     best.sort_by(|a, b| b.1.total_cmp(a.1));
     // Recipes in full for one's professions; before taking any up, for the four best skills.
-    let best: Vec<&String> = if c.profession_skills.is_empty() { best.into_iter().take(4).map(|(k, _)| k).collect() } else { crate::actions::top_skills(c) };
+    let mut best: Vec<&String> = if c.profession_skills.is_empty() { best.into_iter().take(4).map(|(k, _)| k).collect() } else { crate::actions::top_skills(c) };
+    if !c.mind.study.is_empty() && !best.contains(&&c.mind.study) {
+        best.push(&c.mind.study);
+    }
     let builder = crate::actions::set_aside(content, c, "build").is_none();
-    for (bid, b) in content.buildings.iter().filter(|(_, b)| ours(&b.factions)) {
+    // Costs and needs are for builders, who raise them, and for one's goal: a minstrel read
+    // 42 buildings' costs a night only to learn that builders build (session 471).
+    if builder {
+    let _ = writeln!(s, "Buildings (base cost; work hours; what must stand there first; building skill to start it). Every building takes one plot of its place; walls add plots, one of each kind a place, and raising a wall's level costs double each time. A full village grows only by a new quarter. A foundation costs nothing to lay: whoever works on it puts in what they carry, or what the stockpile holds at home, and the work goes as far as the materials allow.");
+    } else {
+        let names: Vec<&str> = content.buildings.iter().filter(|(bid, b)| ours(&b.factions) && !goal_build(bid)).map(|(bid, _)| bid.as_str()).collect();
+        let _ = writeln!(s, "Buildings, raised by builders (ask one, or take up building): {}", names.join(", "));
+    }
+    for (bid, b) in content.buildings.iter().filter(|(bid, b)| ours(&b.factions) && (builder || goal_build(bid))) {
         let mut req: Vec<String> = b.requires.clone();
         if b.min_skill > 0 {
             req.push(format!("building {}", b.min_skill));
@@ -1175,7 +1188,9 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         let req = if req.is_empty() { String::new() } else { format!(" ; needs {}", req.join(", ")) };
         // What a building does is told to builders, who raise it, and for a goal: Velora, a minstrel
         // and thief, read 13,500 characters of building notes a night (session 470).
-        let note = if goal_build(bid) || (builder && !owned.contains(&bid.as_str())) { format!(" ; {}", b.note) } else { String::new() };
+        // A builder read 13,800 characters of them (session 471): one's goal in full, a building new
+        // to one's people by its first clause, which says what it is for.
+        let note = if goal_build(bid) { format!(" ; {}", b.note) } else if !owned.contains(&bid.as_str()) { format!(" ; {}", clip(b.note.split(';').next().unwrap_or_default(), 140)) } else { String::new() };
         let _ = writeln!(s, "- {bid}: {} ; {}h{req}{note}", content.bag_text(&b.cost), b.work);
     }
     let _ = writeln!(s, "Recipes (inputs -> outputs; station), in full for your best skills ({}) and goals:", best.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(", "));
@@ -1193,8 +1208,10 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         };
         let _ = writeln!(s, "- {rid}: {} -> {} ; {}{master}", content.bag_text(&r.inputs), outp, r.station.as_deref().unwrap_or("anywhere"));
     }
-    let other: Vec<String> = other.iter().map(|(k, v)| format!("{k}: {}", v.join(", "))).collect();
-    let _ = writeln!(s, "Other recipes by skill (name one as a goal target to see its inputs here): {}", other.join("; "));
+    // Every other skill's recipe names ran to 5.9k characters a night (session 471). One needs
+    // only to know the work is there and how to take it up.
+    let other: Vec<String> = other.iter().map(|(k, v)| format!("{k} {} ({})", v.len(), crate::actions::skill_level(c, k))).collect();
+    let _ = writeln!(s, "Other lines of work (recipes; your level): {}. To learn one, name its skill in \"study\" and its recipes stand here in full from tomorrow night; to make it your trade, change your trades.", other.join(", "));
     let names = |f: fn(&crate::content::ItemDef) -> bool| content.items.values().filter(|d| f(d)).map(|d| d.name.as_str()).collect::<Vec<_>>().join(", ");
     let _ = writeln!(s, "Food: {} feed you; {} quench thirst. People eat and drink automatically from what they carry; raw meat and fish are eaten raw only when starving (hunger 85+). Food spoils: each day 10-20% of every stack of food rots, so store only what will be eaten soon; a cerecloth carried slows your pack's to a quarter.", names(|d| d.hunger > 0 && d.kind != "raw_food"), names(|d| d.thirst > 0));
     let haul: Vec<String> = content.items.iter().filter(|(_, d)| d.carry > 0).map(|(k, d)| format!("{} [{k}] adds {}", d.name, d.carry)).collect();
@@ -1237,12 +1254,41 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let _ = writeln!(s, "\n== YOUR MIND SO FAR ==");
     let _ = writeln!(s, "Goals: {}", c.mind.goals.iter().map(|g| g.text.clone()).collect::<Vec<_>>().join(" | "));
     let _ = writeln!(s, "Plan you had: {}", if c.mind.plan.is_empty() { "(none)" } else { &c.mind.plan });
-    for m in &c.mind.memories {
-        let _ = writeln!(s, "Memory ({}): {}", clock(m.tick), m.text);
+    // Forty raw memories ran to 6-8k characters a night (session 471). The last three days stand as
+    // they were; what is older lives on in one's own story, and a memory gets one night as fading,
+    // to be folded into it, before it leaves the prompt (all of them while there is no story yet).
+    if !c.mind.story.is_empty() {
+        let _ = writeln!(s, "Your story so far: {}", c.mind.story);
     }
+    let recent = world.tick.saturating_sub(3 * 24);
+    for m in &c.mind.memories {
+        if m.tick >= recent {
+            let _ = writeln!(s, "Memory ({}): {}", clock(m.tick), m.text);
+        } else if c.mind.story.is_empty() || m.tick + 24 >= recent {
+            let _ = writeln!(s, "Fading memory ({}): {}", clock(m.tick), m.text);
+        }
+    }
+    // Everyone one knows stays in view by trust and feeling; the why, for those who matter now:
+    // talked with in the last three days, dealt with today, owed or owing, and one's three strongest
+    // feelings. Twenty-three full lines ran to 4k characters a night (session 471); trust alone did
+    // not tell who matters, as 351 of 515 relations stood at 3 or more either way.
+    let dealt = |who: &str| world.characters.get(who).is_some_and(|o| c.mind.today.iter().any(|l| l.contains(&o.name) && l.contains(&c.name)));
+    let owes = |who: &str| world.contracts.iter().any(|k| (k.debtor == c.id && k.creditor == who) || (k.creditor == c.id && k.debtor == who));
+    let mut strongest: Vec<(&String, i32)> = c.mind.relations.iter().map(|(w, r)| (w, r.trust.abs())).collect();
+    strongest.sort_by_key(|(_, t)| std::cmp::Reverse(*t));
+    let strongest: Vec<&String> = strongest.into_iter().take(3).map(|(w, _)| w).collect();
+    let mut brief = vec![];
     for (who, r) in &c.mind.relations {
         let dead = world.characters.get(who).filter(|o| !o.alive).map(|o| format!(" (dead since {})", clock(o.died))).unwrap_or_default();
-        let _ = writeln!(s, "About {} [{who}]{dead}: trust {}, {}; {}", world.char_name(who), r.trust, r.feeling, r.note);
+        let met = c.mind.last_talk.get(who).is_some_and(|t| world.tick < t + 3 * 24);
+        if met || dealt(who) || owes(who) || strongest.contains(&who) {
+            let _ = writeln!(s, "About {} [{who}]{dead}: trust {}, {}; {}", world.char_name(who), r.trust, r.feeling, r.note);
+        } else {
+            brief.push(format!("{} [{who}]{dead} {} {}", world.char_name(who), r.trust, r.feeling));
+        }
+    }
+    if !brief.is_empty() {
+        let _ = writeln!(s, "Others you know (trust, feeling): {}", brief.join("; "));
     }
     for k in &c.mind.knowledge {
         let _ = writeln!(s, "Known: {k}");
@@ -1256,6 +1302,14 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     // are in the Brotherhood stockpile" as knowledge (session 472).
     if world.factions.contains_key(&c.faction) {
         s.push_str(&store_line(world, content, c, &c.faction));
+    }
+    // The night kept "last reported needs" of a storehouse as knowledge, stale by morning (session 471).
+    let sites: Vec<String> = world.places.iter().flat_map(|(pid, p)| p.sites.iter().map(move |x| (pid, x)))
+        .filter(|(_, x)| x.faction.as_deref() == Some(&c.faction) || x.started_by == c.id)
+        .map(|(pid, x)| format!("{} #{} at {} ({:.0}/{:.0} work{})", x.kind, x.id, world.place_name(pid), x.work_done, x.work_needed, if x.needed.is_empty() { String::new() } else { format!("; wants {}", content.bag_text(&x.needed)) }))
+        .collect();
+    if !sites.is_empty() {
+        let _ = writeln!(s, "Your people's works under construction: {}.", sites.join("; "));
     }
     let reach = world.distances(&c.place);
     let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && reach.contains_key(&o.place)).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();
@@ -1303,10 +1357,12 @@ whom do you trust, and who may be lying to you or stealing? A good plan names pl
 {{
   \"memories\": [\"1-4 short first-person memories worth keeping from today\"],
   \"relations\": {{\"<character id>\": {{\"trust\": -5..5, \"feeling\": \"one or two words\", \"note\": \"why\"}}}},
-  \"knowledge\": [\"up to 8 facts you believe about the world (replaces the old list)\"],
+  \"story\": \"your story so far, under 700 characters: who you are becoming and what still matters from your past (promises, debts, grudges, secrets, turning points); fold in what is worth keeping from the fading memories (replaces the old story)\",
+  \"knowledge\": [\"up to 8 facts you believe that this view does not show (stores, packs, sites, orders, debts and the caravan are shown true each night; do not keep them here) (replaces the old list)\"],
   \"lessons\": [\"up to 4 lessons from experience, e.g. what failed and why (replaces the old list)\"],
   \"goals\": [{{\"text\": \"a goal in your own words\", \"targets\": [{{\"build\": \"<building id>\"}}, {{\"craft\": \"<recipe id>\"}}, {{\"have\": {{\"<item id>\": <n>}}}}]}}],
   \"professions\": [\"your two trades\"],
+  \"study\": \"optional: one skill whose recipes you want to see in full from tomorrow night, to learn a new line of work (empty to stop)\",
   \"plan\": \"tomorrow's concrete steps in order, under 400 characters\"{whisper}
 }}
 Keep 1-3 goals; long-term goals may last many days. Targets must use ids from the lists above.",

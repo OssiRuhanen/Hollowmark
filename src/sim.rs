@@ -598,7 +598,10 @@ impl<'a> Sim<'a> {
                 if saw && stirs(&e, c) {
                     c.stirred = true;
                 }
-                if saw {
+                // Others' daily work is not news: Velora's night read Cerys make bread and keep her
+                // stall hour after hour among 45 lines of the day (session 471).
+                let routine = matches!(e.kind.as_str(), "crafted" | "gathered" | "stall" | "market" | "broke") && !e.actors.iter().any(|a| a == &c.id);
+                if saw && !routine {
                     c.mind.today.push_back(line.clone());
                     if c.mind.today.len() > 60 {
                         // Busy towns flood the day with others' chatter; drop that before the character's own deeds.
@@ -1323,6 +1326,15 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     if let Some(k) = str_list(v, "knowledge", 8) {
         c.mind.knowledge = k;
     }
+    if let Some(t) = v.get("story").and_then(|t| t.as_str()).filter(|t| !t.trim().is_empty()) {
+        c.mind.story = t.chars().take(900).collect();
+    }
+    if let Some(k) = v.get("study").and_then(|t| t.as_str()) {
+        let k = k.trim().to_lowercase();
+        if k.is_empty() || content.recipes.values().any(|r| r.skill == k) {
+            c.mind.study = k;
+        }
+    }
     if let Some(l) = str_list(v, "lessons", 4) {
         c.mind.lessons = l;
     }
@@ -1422,6 +1434,25 @@ mod tests {
         assert_eq!(World::load(&dir).unwrap().tick, 9);
         assert!(sim.world.characters.values().any(|c| c.activity.as_ref().is_some_and(|a| a.label == "hesitating")));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // Rule: once a character has a story, the night shows only the last three days' memories and
+    // one fading day before them; with no story yet, every older memory stands as fading.
+    #[test]
+    fn old_memories_fold_into_the_story() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        world.tick = 10 * 24 + 22;
+        let c = world.characters.get_mut("edda").unwrap();
+        c.mind.memories = (1..=9).map(|d| Memory { tick: d * 24 + 22, text: format!("memory of day {d}") }).collect();
+        let shown = |w: &World| view::night_prompt(w, &content, &w.characters["edda"], false);
+        let p = shown(&world);
+        assert!(p.contains("Fading memory") && p.contains("memory of day 1") && p.contains("memory of day 9"));
+        world.characters.get_mut("edda").unwrap().mind.story = "A baker who owes Brann.".into();
+        let p = shown(&world);
+        assert!(!p.contains("memory of day 5") && p.contains("Fading memory (Day 7 22:00): memory of day 6") && p.contains("Memory (Day 8 22:00): memory of day 7"));
     }
 
     // Rule: steady work goes on without a model call while nothing happens, and anything that

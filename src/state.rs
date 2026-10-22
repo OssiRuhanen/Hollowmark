@@ -378,6 +378,12 @@ pub struct Clue {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Mind {
     pub memories: Vec<Memory>,
+    /// One's own story: what still matters from memories older than a few days.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub story: String,
+    /// A skill whose recipes the night shows in full, as for one's trades.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub study: String,
     pub relations: BTreeMap<String, Relation>,
     pub knowledge: Vec<String>,
     pub lessons: Vec<String>,
