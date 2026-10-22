@@ -1284,9 +1284,12 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     // Elspeth tried to craft "pick_lock" 11 times and Adanneon "cliff_hideout" twice (sessions 470-473).
     let Some(r) = content.recipes.get(rid) else {
         let building = content.buildings.iter().find(|(k, d)| *k == rid || d.name.replace(' ', "_") == rid);
-        return Some(match building {
-            Some((k, _)) => format!("{k} is a building, not a recipe: build it"),
-            None => format!("no recipe '{rid}'; craft makes goods by a recipe id from your options, and deeds such as picking a lock or breaking into a store are done by steal"),
+        // Raivo crafted "straw_skep" 5 times, never told plait_skep makes it (session 480).
+        let item = content.items.iter().find(|(k, i)| *k == rid || i.name.replace(' ', "_") == rid);
+        return Some(match (building, item) {
+            (Some((k, _)), _) => format!("{k} is a building, not a recipe: build it"),
+            (_, Some((k, i))) => format!("no recipe '{rid}': {} is goods, not a recipe{}", i.name, where_to_get(world, content, c, k, false)),
+            _ => format!("no recipe '{rid}'; craft makes goods by a recipe id from your options, and deeds such as picking a lock or breaking into a store are done by steal"),
         });
     };
     if let Some(st) = r.station.as_ref().filter(|st| world.station_for(c, st, content).is_none()) {
@@ -2495,17 +2498,18 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let mut known = prices.clone();
             known.values_mut().for_each(|p| *p = 1);
             bag_parse_check(content, &known)?;
-            // Gareth cried the same bread 8 times and Veyra her candles 4 (lab): it stands until changed.
-            if prices.iter().all(|(k, p)| c.wares.get(k).copied().unwrap_or(0) == *p) {
-                return Err("you cry these wares at these prices already: they stay cried while you do other work, and anyone here buys at once".into());
-            }
             if prices.contains_key(COINS) {
                 return Err("coins are not wares".into());
             }
-            // Only what one carries is cried; a price of 0 takes it off.
+            // Only what one carries is cried; a price of 0 takes it off. Cerys, sold out, was told
+            // she cried her bread already, 3 times (session 480): what is not carried is said first.
             let unheld: Vec<String> = prices.iter().filter(|(k, p)| **p > 0 && !c.inventory.contains_key(*k)).map(|(k, _)| content.item_name(k)).collect();
             if !unheld.is_empty() {
                 return Err(format!("you carry no {}; you carry {}", unheld.join(", "), goods_text(content, &c)));
+            }
+            // Gareth cried the same bread 8 times and Veyra her candles 4 (lab): it stands until changed.
+            if prices.iter().all(|(k, p)| c.wares.get(k).copied().unwrap_or(0) == *p) {
+                return Err("you cry these wares at these prices already: they stay cried while you do other work, and anyone here buys at once".into());
             }
             let me_ = world.characters.get_mut(cid).unwrap();
             for (k, p) in &prices {
@@ -3685,7 +3689,9 @@ fn mend(world: &mut World, content: &Content, cid: &str, item: &str, why: &str, 
     };
     let lack = bag_missing(&usable_bag(world, &c), &need);
     if !lack.is_empty() {
-        return Err(format!("mending a {} takes {}; you lack {}", content.item_name(item), content.bag_text(&need), content.bag_text(&lack)));
+        // Aki mended a queen's hive 6 times, told only "you lack 1 straw skep" (session 480).
+        let ways: String = lack.keys().map(|k| where_to_get(world, content, &c, k, false)).collect();
+        return Err(format!("mending a {} takes {}; you lack {}{ways}", content.item_name(item), content.bag_text(&need), content.bag_text(&lack)));
     }
     consume(world, cid, &need);
     let tick = world.tick;
