@@ -717,7 +717,7 @@ pub fn bed<'a>(world: &'a World, content: &Content, c: &Character) -> (f32, Stri
     }
     match inn {
         Some(b) => (2.0, format!("at the {} #{} ({} coins)", content.building_name(&b.kind), b.id, b.fee_for(c)), Some(b)),
-        None => (1.0, "on the bare ground".into(), None),
+        None => (1.5, "on the bare ground".into(), None),
     }
 }
 
@@ -1520,9 +1520,11 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     out.push(Choice { label: "rest".into(), template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
     if c.tired >= 8.0 {
-        let (h, at) = (sleep_hours(world, content, c), bed(world, content, c).1);
+        let (h, (rate, at, _)) = (sleep_hours(world, content, c), bed(world, content, c));
+        // Twelve hours on the bare ground were offered as resting Hester from 39h awake; it gave back 12 (lab).
+        let rests = if h as f32 * rate >= c.tired { "rests you".to_string() } else { format!("rests only {:.0} of", h as f32 * rate) };
         out.push(Choice {
-            label: format!("sleep {at}: about {h}h rests you from {:.0}h awake (one's own home rests best, a roof well, the bare ground poorly)", c.tired),
+            label: format!("sleep {at}: {h}h {rests} your {:.0}h awake (an hour asleep rests 3h in one's own home, 2h under a roof of one's people's or at an inn, 1.5h on the bare ground)", c.tired),
             template: json!({"verb":"sleep","hours":0}),
             args: "hours 1-12, or 0 until rested",
         });
