@@ -20,7 +20,11 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # The newest main, not the pushed commit: a push event that arrives late
+      # once published an older viewer over a newer one.
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/configure-pages@v5
       - run: mkdir -p viewer/content && cp content/*.json viewer/content/
       - uses: actions/upload-pages-artifact@v3
