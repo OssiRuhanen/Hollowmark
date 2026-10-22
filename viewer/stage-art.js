@@ -62,9 +62,9 @@ function drawLight(ctx, W, H, dpr, light, lights) {
   ctx.restore();
 }
 
-// ---------- particles: smoke, rain, snow, leaves, fireflies, birds ----------
+// ---------- particles: smoke, rain, snow, leaves, fireflies ----------
 
-const sky = { parts: [], birds: null, nextBirds: 0 };
+const sky = { parts: [] };
 
 function skyStep(ctx, W, H, dt, now, w, light, smoke) {
   const P = sky.parts, wind = w.wind;
@@ -109,31 +109,15 @@ function skyStep(ctx, W, H, dt, now, w, light, smoke) {
       ctx.fillStyle = `rgba(230,255,140,${a * 0.15})`; ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, 7); ctx.fill();
     }
   }
-  // Now and then by day a flock crosses over.
-  if (!sky.birds && light.dark < 0.3 && !w.rain && now > sky.nextBirds) {
-    const left = Math.random() < 0.5, n = 3 + Math.floor(Math.random() * 5);
-    sky.birds = { x: left ? -60 : W + 60, y: H * (0.1 + Math.random() * 0.4), vx: (left ? 1 : -1) * (60 + Math.random() * 30), n };
-  }
-  if (sky.birds) {
-    const b = sky.birds;
-    b.x += b.vx * dt; b.y += Math.sin(now / 900) * 6 * dt;
-    ctx.strokeStyle = "rgba(40,34,30,.7)"; ctx.lineWidth = 1.3;
-    for (let i = 0; i < b.n; i++) {
-      const x = b.x - Math.sign(b.vx) * (i % 2 ? 1 : -1) * 0 - Math.sign(b.vx) * Math.ceil(i / 2) * 14, y = b.y + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 9;
-      const flap = Math.sin(now / 120 + i) * 3;
-      ctx.beginPath(); ctx.moveTo(x - 5, y - flap); ctx.quadraticCurveTo(x - 2, y - 2, x, y); ctx.quadraticCurveTo(x + 2, y - 2, x + 5, y - flap); ctx.stroke();
-    }
-    if (b.x < -150 || b.x > W + 150) { sky.birds = null; sky.nextBirds = now + 20000 + Math.random() * 40000; }
-  }
 }
 
-// Shadows of clouds drifting over the land.
-function cloudShadows(ctx, W, H, now, w) {
-  const n = w.rain || w.snow ? 5 : 3;
+// Shadows of clouds drifting over the land, fixed to it: v is where the land's 1000x640 lies on screen ({ ox, oy, k }).
+function cloudShadows(ctx, now, w, v) {
+  const n = w.rain || w.snow ? 5 : 3, dir = w.wind >= 0 ? 1 : -1;
   for (let i = 0; i < n; i++) {
-    const sp = 8 + i * 3, r = 160 + i * 60;
-    const x = ((now / 1000) * sp * (w.wind >= 0 ? 1 : -1) + i * 517) % (W + 2 * r);
-    const cx = (w.wind >= 0 ? x : W + r - x) - r, cy = ((i * 331) % H) + Math.sin(now / 20000 + i) * 40;
+    const sp = 8 + i * 3, r = (160 + i * 60) * v.k;
+    const wx = ((((now / 1000) * sp * dir + i * 517) % 1600) + 1600) % 1600 - 300, wy = ((i * 331) % 640) + Math.sin(now / 20000 + i) * 40;
+    const cx = v.ox + wx * v.k, cy = v.oy + wy * v.k;
     const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
     g.addColorStop(0, `rgba(20,24,40,${w.rain || w.snow ? 0.12 : 0.08})`); g.addColorStop(1, "rgba(20,24,40,0)");
     ctx.fillStyle = g; ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r);
@@ -332,12 +316,24 @@ function prop(ctx, f, x, y, s, season, h) {
 function archetype(kind, d) {
   const k = kind;
   if (/well/.test(k)) return "well";
+  if (/sawpit|saw_pit|sawmill/.test(k)) return "sawyard";
+  if (/mill/.test(k)) return "mill";
+  if (/oven|kiln/.test(k)) return "oven";
+  if (/hearth/.test(k)) return "hearth";
+  if (/forge|smith/.test(k)) return "forge";
+  if (/tann|dye/.test(k)) return "racks";
+  if (/still/.test(k)) return "still";
+  if (/sty|kennel|pen|fold|coop/.test(k)) return "pen";
+  if (/landing|dock|pier|wharf|jetty/.test(k)) return "dock";
+  if (/^den$|hideout|lair|cave/.test(k)) return "cave";
   if (/field|farm|orchard|vineyard|garden|paddy/.test(k)) return "field";
   if (/apiary|hive|skep/.test(k)) return "hives";
   if (/pit|quarry|mine|delving|dig/.test(k)) return "pit";
   if (/coppice|grove|wood/.test(k) || d.resource?.item === "wood") return "grove";
-  if (/crypt|tomb|mausoleum|ossuary|charnel/.test(k)) return "crypt";
-  if (/shrine|chapel|altar|temple|church/.test(k)) return "shrine";
+  if (/charnel/.test(k)) return "pit";
+  if (/crypt|tomb|mausoleum|ossuary/.test(k)) return "crypt";
+  if (/shrine|altar|idol|totem/.test(k)) return "shrine";
+  if (/chapel|temple|church/.test(k)) return "chapel";
   if (/keep|castle|hall|fort/.test(k) || (d.defense && d.housing)) return "keep";
   if (/tower|lookout/.test(k) || d.defense) return "tower";
   if (/market|stall/.test(k)) return "stall";
@@ -491,11 +487,164 @@ function drawBuilding(ctx, l, d, L, season, progress) {
     flag(x - 30, y - 76); flag(x + 32, y - 80);
     return;
   }
-  if (kind === "crypt" || kind === "shrine") {
+  if (kind === "crypt" || kind === "chapel") {
     const o = box(ctx, x, y, { w: kind === "crypt" ? 40 : 30, h: kind === "crypt" ? 22 : 26, d: 20, rh: kind === "crypt" ? 10 : 22, st: { ...st, wall: st.dead ? [110, 104, 112] : [176, 170, 160], roof: st.dead ? [60, 54, 66] : [120, 116, 110] }, season, door: true });
     o.lights.forEach((li) => L.lights.push({ ...li, col: st.dead ? [180, 140, 255] : [255, 210, 140] }));
     if (kind === "crypt") for (const cx of [-14, 14]) { ctx.fillStyle = "rgba(230,226,220,.8)"; ctx.fillRect(x + cx - 2, y - 20, 4, 20); }
     for (const cx of [-24, 26]) { ctx.fillStyle = "#f0e6c8"; ctx.fillRect(x + cx - 1, y - 6, 2, 6); L.lights.push({ x: x + cx, y: y - 7, r: 16, col: st.dead ? [170, 255, 210] : [255, 200, 120], k: 1, flicker: true }); }
+    return;
+  }
+  const fireLight = (fx, fy, r = 44) => L.lights.push({ x: fx, y: fy, r, col: st.dead ? [160, 255, 200] : [255, 150, 60], k: 1, flicker: true });
+  const smoke = (sx, sy) => L.smoke.push({ x: sx, y: sy, k: 1, scale: 1 });
+  const snowCap = (f) => { if (season === 3) { ctx.fillStyle = "rgba(244,247,250,.9)"; f(); } };
+  if (kind === "shrine") {
+    shadow(ctx, x + 4, y, 30, 7);
+    if (st.dead) {
+      // A heap of bones, a totem of them, skulls on top, a ghost-light.
+      ctx.fillStyle = "#cfc8b8"; ctx.beginPath(); ctx.ellipse(x, y - 2, 26, 9, 0, Math.PI, 0); ctx.fill();
+      ctx.strokeStyle = "#e8e2d4"; ctx.lineWidth = 1.6;
+      for (let i = 0; i < 14; i++) { const bx = x - 20 + hashOf(l.kind + "b" + i) * 40, by = y - 3 - hashOf("c" + i) * 7; ctx.beginPath(); ctx.moveTo(bx - 3, by); ctx.lineTo(bx + 3, by - 1); ctx.stroke(); }
+      ctx.strokeStyle = "#d8d0c0"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x, y - 52); ctx.stroke();
+      ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 12, y - 40); ctx.lineTo(x + 12, y - 40); ctx.stroke();
+      for (const [sx, sy, r] of [[x, y - 58, 6], [x - 13, y - 44, 4], [x + 13, y - 44, 4]]) {
+        ctx.fillStyle = "#ece6d8"; ctx.beginPath(); ctx.arc(sx, sy, r, 0, 7); ctx.fill();
+        ctx.fillStyle = "#1a1418"; ctx.fillRect(sx - r * 0.5, sy - r * 0.2, r * 0.35, r * 0.35); ctx.fillRect(sx + r * 0.15, sy - r * 0.2, r * 0.35, r * 0.35);
+      }
+      L.lights.push({ x, y: y - 58, r: 50, col: [170, 255, 200], k: 1, flicker: true });
+      return;
+    }
+    // Steps of stone, a standing stone carved with the people's sign, braziers either side.
+    ctx.fillStyle = "#9a948a"; ctx.fillRect(x - 24, y - 6, 48, 6);
+    ctx.fillStyle = "#aaa498"; ctx.fillRect(x - 17, y - 11, 34, 5);
+    ctx.fillStyle = "#b8b2a6"; ctx.beginPath(); ctx.moveTo(x - 7, y - 11); ctx.lineTo(x - 5, y - 54); ctx.lineTo(x, y - 62); ctx.lineTo(x + 5, y - 54); ctx.lineTo(x + 7, y - 11); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(0,0,0,.18)"; ctx.beginPath(); ctx.moveTo(x + 1, y - 11); ctx.lineTo(x + 2, y - 58); ctx.lineTo(x + 5, y - 54); ctx.lineTo(x + 7, y - 11); ctx.fill();
+    if (st.trim) { ctx.fillStyle = st.trim; ctx.beginPath(); ctx.arc(x, y - 38, 3.5, 0, 7); ctx.fill(); }
+    for (const bx of [x - 20, x + 20]) {
+      ctx.strokeStyle = "#3a2c20"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(bx - 3, y - 6); ctx.lineTo(bx, y - 18); ctx.lineTo(bx + 3, y - 6); ctx.stroke();
+      ctx.fillStyle = "#4a3a2a"; ctx.beginPath(); ctx.ellipse(bx, y - 19, 5, 2.2, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = "#f0a040"; ctx.beginPath(); ctx.moveTo(bx - 3, y - 20); ctx.lineTo(bx, y - 28); ctx.lineTo(bx + 3, y - 20); ctx.fill();
+      fireLight(bx, y - 22, 36);
+    }
+    flag(x + 28, y - 6);
+    return;
+  }
+  if (kind === "oven") {
+    // A clay dome (a bottle-shaped one for a kiln), its mouth aglow, a stack of wood by it.
+    const kiln = /kiln/.test(l.kind), w = kiln ? 18 : 24, h = kiln ? 40 : 22, clay = st.dead ? [110, 104, 112] : [196, 140, 96];
+    shadow(ctx, x + 4, y, w + 4, 6);
+    ctx.fillStyle = rgb(clay); ctx.beginPath(); ctx.ellipse(x, y, w, h, 0, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = rgb(clay, 0.8); ctx.beginPath(); ctx.ellipse(x + w * 0.35, y, w * 0.65, h * 0.95, 0, Math.PI * 1.5, 0); ctx.lineTo(x + w * 0.35, y); ctx.fill();
+    snowCap(() => { ctx.beginPath(); ctx.ellipse(x, y - h + 4, w * 0.6, 5, 0, Math.PI, 0); ctx.fill(); });
+    ctx.fillStyle = "#2a1810"; ctx.beginPath(); ctx.moveTo(x - 6, y); ctx.lineTo(x - 6, y - 7); ctx.arc(x, y - 7, 6, Math.PI, 0); ctx.lineTo(x + 6, y); ctx.fill();
+    ctx.fillStyle = "#e07a2a"; ctx.beginPath(); ctx.ellipse(x, y - 2, 4, 2.5, 0, 0, 7); ctx.fill();
+    fireLight(x, y - 6);
+    ctx.fillStyle = rgb(clay, 0.7); ctx.fillRect(x + w * 0.3, y - h - 4, 6, 8); smoke(x + w * 0.3 + 3, y - h - 6);
+    ctx.fillStyle = "#7a5634"; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(x - w - 8, y - 1 - i * 3.5, 7, 2, 0, 0, 7); ctx.fill(); }
+    return;
+  }
+  if (kind === "hearth") {
+    // An open fire in a ring of stones under a little roof, a pot on a crossbar.
+    shadow(ctx, x + 4, y, 26, 6);
+    for (const px of [x - 20, x + 20]) { ctx.strokeStyle = "#5a3e26"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(px, y - 30); ctx.stroke(); }
+    ctx.fillStyle = rgb(st.roof); ctx.beginPath(); ctx.moveTo(x - 27, y - 28); ctx.lineTo(x, y - 44); ctx.lineTo(x + 27, y - 28); ctx.closePath(); ctx.fill();
+    snowCap(() => { ctx.beginPath(); ctx.moveTo(x - 20, y - 32); ctx.lineTo(x, y - 44); ctx.lineTo(x + 20, y - 32); ctx.fill(); });
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * 2 * Math.PI; ctx.fillStyle = "#8a847a"; ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * 11, y - 2 + Math.sin(a) * 4, 3, 2, 0, 0, 7); ctx.fill(); }
+    ctx.fillStyle = "#f08a30"; ctx.beginPath(); ctx.moveTo(x - 6, y - 2); ctx.quadraticCurveTo(x - 4, y - 12, x, y - 16); ctx.quadraticCurveTo(x + 4, y - 12, x + 6, y - 2); ctx.fill();
+    ctx.fillStyle = "#ffd070"; ctx.beginPath(); ctx.moveTo(x - 3, y - 2); ctx.quadraticCurveTo(x, y - 9, x + 3, y - 2); ctx.fill();
+    ctx.strokeStyle = "#3a2c20"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x - 14, y - 22); ctx.lineTo(x + 14, y - 22); ctx.moveTo(x, y - 22); ctx.lineTo(x, y - 19); ctx.stroke();
+    ctx.fillStyle = "#2a2420"; ctx.beginPath(); ctx.arc(x, y - 16, 4, 0, Math.PI); ctx.fill();
+    fireLight(x, y - 8, 50); smoke(x, y - 26);
+    return;
+  }
+  if (kind === "forge") {
+    // An open smithy: a roof on posts, the forge glowing at the back, an anvil and a quenching tub.
+    shadow(ctx, x + 6, y, 34, 7);
+    ctx.fillStyle = rgb(st.dead ? st.wall : [140, 132, 122]); ctx.fillRect(x - 24, y - 26, 48, 18);
+    ctx.fillStyle = "#6a625a"; ctx.fillRect(x - 18, y - 16, 16, 12);
+    ctx.fillStyle = "#ff8a30"; ctx.fillRect(x - 15, y - 12, 10, 4);
+    ctx.fillStyle = "#7a726a"; ctx.fillRect(x - 13, y - 44, 7, 22); smoke(x - 9.5, y - 46);
+    for (const px of [x - 26, x + 26]) { ctx.strokeStyle = "#5a3e26"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(px, y - 30); ctx.stroke(); }
+    ctx.fillStyle = rgb(st.roof); ctx.beginPath(); ctx.moveTo(x - 32, y - 28); ctx.lineTo(x + 32, y - 28); ctx.lineTo(x + 40, y - 38); ctx.lineTo(x - 22, y - 38); ctx.closePath(); ctx.fill();
+    snowCap(() => ctx.fillRect(x - 22, y - 38, 60, 4));
+    ctx.fillStyle = "#2e2a28"; ctx.fillRect(x + 6, y - 9, 14, 4); ctx.fillRect(x + 10, y - 5, 6, 5); ctx.beginPath(); ctx.moveTo(x + 20, y - 9); ctx.lineTo(x + 25, y - 7); ctx.lineTo(x + 20, y - 5); ctx.fill();
+    barrel(ctx, x + 30, y + 2);
+    fireLight(x - 10, y - 10, 56);
+    flag(x + 40, y - 38);
+    return;
+  }
+  if (kind === "mill") {
+    // A windmill whose sails the stage turns.
+    shadow(ctx, x + 6, y, 22, 6);
+    ctx.fillStyle = rgb(st.wall); ctx.beginPath(); ctx.moveTo(x - 15, y); ctx.lineTo(x - 9, y - 48); ctx.lineTo(x + 9, y - 48); ctx.lineTo(x + 15, y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = rgb(st.wall, 0.75); ctx.beginPath(); ctx.moveTo(x + 4, y); ctx.lineTo(x + 3, y - 48); ctx.lineTo(x + 9, y - 48); ctx.lineTo(x + 15, y); ctx.fill();
+    ctx.fillStyle = rgb(st.roof); ctx.beginPath(); ctx.moveTo(x - 12, y - 47); ctx.lineTo(x, y - 62); ctx.lineTo(x + 12, y - 47); ctx.fill();
+    ctx.fillStyle = "#5a3a22"; ctx.fillRect(x - 3.5, y - 10, 7, 10); ctx.fillStyle = "#3a3028"; ctx.fillRect(x - 2.5, y - 32, 5, 6);
+    L.lights.push({ x, y: y - 29, r: 26, col: st.light, k: 0.8 });
+    L.sails.push({ x, y: y - 48, r: 30 });
+    return;
+  }
+  if (kind === "racks") {
+    // Frames hung with hides, and the vats they soak in.
+    for (const fx of [x - 20, x + 6]) {
+      ctx.strokeStyle = "#5a3e26"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(fx - 10, y); ctx.lineTo(fx - 10, y - 28); ctx.moveTo(fx + 10, y); ctx.lineTo(fx + 10, y - 28); ctx.moveTo(fx - 12, y - 27); ctx.lineTo(fx + 12, y - 27); ctx.stroke();
+      ctx.fillStyle = /dye/.test(l.kind) ? ["#7a3a8a", "#3a6a9a"][fx > x ? 1 : 0] : "#a07448"; ctx.fillRect(fx - 8, y - 26, 16, 18);
+    }
+    for (const [vx, vy] of [[x + 24, y + 4], [x + 34, y - 2]]) { shadow(ctx, vx, vy, 7, 2); ctx.fillStyle = "#6a4a2a"; ctx.fillRect(vx - 6, vy - 8, 12, 8); ctx.fillStyle = "#4a3a20"; ctx.beginPath(); ctx.ellipse(vx, vy - 8, 6, 2.2, 0, 0, 7); ctx.fill(); }
+    return;
+  }
+  if (kind === "still") {
+    // A copper pot over a fire, its coil running to a barrel.
+    shadow(ctx, x + 4, y, 20, 5);
+    ctx.fillStyle = "#3a3028"; ctx.fillRect(x - 12, y - 6, 24, 6);
+    ctx.fillStyle = "#c07838"; ctx.beginPath(); ctx.ellipse(x, y - 16, 12, 11, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#e0a060"; ctx.beginPath(); ctx.ellipse(x - 4, y - 20, 4, 5, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#b06a30"; ctx.beginPath(); ctx.moveTo(x - 4, y - 26); ctx.lineTo(x, y - 34); ctx.lineTo(x + 4, y - 26); ctx.fill();
+    ctx.strokeStyle = "#b06a30"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y - 33); ctx.quadraticCurveTo(x + 18, y - 34, x + 20, y - 12); ctx.stroke();
+    barrel(ctx, x + 22, y + 2);
+    fireLight(x, y - 3, 36);
+    return;
+  }
+  if (kind === "pen") {
+    // A fenced yard, a little shed, and what is kept in it.
+    const w = 64, h = 30;
+    ctx.fillStyle = "rgba(120,96,60,.35)"; ctx.beginPath(); ctx.moveTo(x - w / 2, y); ctx.lineTo(x - w / 2 + 14, y - h); ctx.lineTo(x + w / 2 + 14, y - h); ctx.lineTo(x + w / 2, y); ctx.fill();
+    box(ctx, x + w / 2 - 4, y - h + 8, { w: 18, h: 12, d: 10, rh: 8, st, season, door: false });
+    const beast = /sty/.test(l.kind) ? [232, 172, 160] : /kennel/.test(l.kind) ? [140, 100, 64] : [230, 226, 214];
+    for (let i = 0; i < 3; i++) { const bx = x - 18 + i * 14, by = y - 8 - (i % 2) * 8; shadow(ctx, bx, by, 5, 1.5); ctx.fillStyle = rgb(beast); ctx.beginPath(); ctx.ellipse(bx, by - 3, 5, 3, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(bx + 5, by - 4, 2, 0, 7); ctx.fill(); }
+    ctx.strokeStyle = "#6a4a2a"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x - w / 2, y); ctx.lineTo(x + w / 2, y); ctx.lineTo(x + w / 2 + 14, y - h); ctx.moveTo(x - w / 2, y); ctx.lineTo(x - w / 2 + 14, y - h); ctx.lineTo(x + w / 2 + 14, y - h); ctx.stroke();
+    for (let i = -w / 2; i <= w / 2; i += 8) { ctx.beginPath(); ctx.moveTo(x + i, y + 2); ctx.lineTo(x + i, y - 6); ctx.stroke(); }
+    return;
+  }
+  if (kind === "dock") {
+    // Planks on posts, a boat tied up, casks waiting.
+    ctx.fillStyle = "#8a6a44"; ctx.beginPath(); ctx.moveTo(x - 34, y); ctx.lineTo(x - 22, y - 16); ctx.lineTo(x + 34, y - 16); ctx.lineTo(x + 22, y); ctx.fill();
+    ctx.strokeStyle = "#6a4a2a"; ctx.lineWidth = 1; for (let i = -30; i < 30; i += 6) { ctx.beginPath(); ctx.moveTo(x + i, y); ctx.lineTo(x + i + 12, y - 16); ctx.stroke(); }
+    for (const px of [x - 32, x + 24]) { ctx.fillStyle = "#4a3420"; ctx.fillRect(px, y - 2, 3, 8); }
+    ctx.fillStyle = "#6a4a2a"; ctx.beginPath(); ctx.moveTo(x - 30, y + 10); ctx.quadraticCurveTo(x - 10, y + 20, x + 10, y + 10); ctx.closePath(); ctx.fill();
+    barrel(ctx, x + 8, y - 8); barrel(ctx, x + 18, y - 10);
+    return;
+  }
+  if (kind === "cave") {
+    // A hump of rock with a dark mouth, a lantern hung inside.
+    shadow(ctx, x + 4, y, 34, 8);
+    ctx.fillStyle = "#8a847a"; ctx.beginPath(); ctx.moveTo(x - 34, y); ctx.quadraticCurveTo(x - 30, y - 34, x - 4, y - 38); ctx.quadraticCurveTo(x + 26, y - 40, x + 34, y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#a49e92"; ctx.beginPath(); ctx.moveTo(x - 26, y - 20); ctx.quadraticCurveTo(x - 14, y - 36, x + 6, y - 36); ctx.quadraticCurveTo(x - 6, y - 28, x - 26, y - 20); ctx.fill();
+    snowCap(() => { ctx.beginPath(); ctx.ellipse(x - 2, y - 34, 18, 5, 0, Math.PI, 0); ctx.fill(); });
+    ctx.fillStyle = "#16120e"; ctx.beginPath(); ctx.moveTo(x - 10, y); ctx.lineTo(x - 10, y - 12); ctx.arc(x, y - 12, 10, Math.PI, 0); ctx.lineTo(x + 10, y); ctx.fill();
+    ctx.fillStyle = "#e8b060"; ctx.fillRect(x - 2, y - 14, 4, 4);
+    L.lights.push({ x, y: y - 12, r: 30, col: [255, 190, 110], k: 0.8 });
+    crate(ctx, x + 22, y + 4);
+    return;
+  }
+  if (kind === "sawyard") {
+    // A log across two trestles, a saw in it, sawdust and planks.
+    ctx.fillStyle = "rgba(230,200,140,.6)"; ctx.beginPath(); ctx.ellipse(x, y + 2, 26, 6, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#5a3e26"; ctx.lineWidth = 2;
+    for (const tx of [x - 18, x + 14]) { ctx.beginPath(); ctx.moveTo(tx - 5, y); ctx.lineTo(tx, y - 12); ctx.lineTo(tx + 5, y); ctx.stroke(); }
+    ctx.fillStyle = "#8a6034"; ctx.fillRect(x - 28, y - 18, 54, 7); ctx.fillStyle = "#c09a68"; ctx.beginPath(); ctx.ellipse(x + 26, y - 14.5, 2.5, 3.5, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#9aa0a6"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x - 2, y - 30); ctx.lineTo(x + 4, y - 8); ctx.stroke();
+    ctx.fillStyle = "#b08858"; for (let i = 0; i < 4; i++) ctx.fillRect(x - 30, y + 6 - i * 3, 22, 2.5);
     return;
   }
   if (kind === "well") {

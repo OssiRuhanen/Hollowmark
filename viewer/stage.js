@@ -152,6 +152,7 @@ function drawValley(ctx, W, H, now, dt, season) {
   ctx.fillStyle = "#a8946c";
   ctx.fillRect(0, 0, W, H);
   const [lx, ly] = toScreen(0, 0), lw = 1000 * cam.s * fit, lh = 640 * cam.s * fit;
+  stage.valleyView = { ox: lx, oy: ly, k: cam.s * fit };
   ctx.drawImage(landHi(proj), lx, ly, lw, lh);
   // Snow lies over winter, a russet over autumn.
   if (season === 3) { ctx.fillStyle = "rgba(242,246,252,.3)"; ctx.fillRect(lx, ly, lw, lh); }
@@ -260,7 +261,7 @@ function paintScene(L, W, H, dpr, season) {
   const x0 = 500 - W / 2 / f - 10, y0 = 320 - H / 2 / f - 10, w = W / f + 20, h = H / f + 20;
   const seed = Math.floor(hashOf(L.pid) * 1e9);
   const [, , earth] = groundOf(p.kind, season);
-  Object.assign(L, { lights: [], smoke: [], flags: [], bees: [] });
+  Object.assign(L, { lights: [], smoke: [], flags: [], bees: [], sails: [] });
   paintGround(ctx, p.kind, season, seed, x0, y0, w, h);
   if (L.water) {
     const { x, y, rx, ry } = L.water;
@@ -314,15 +315,7 @@ function paintScene(L, W, H, dpr, season) {
       L.lights.push({ x, y: y - 27, r: 50, col: [255, 190, 110], k: 1, flicker: true });
     } });
   }
-  for (const l of lots) things.push({ y: l.y, draw: () => {
-    drawBuilding(ctx, l, wiki?.buildings?.[l.kind] || {}, L, season, l.progress);
-    // A small plaque with its name.
-    ctx.font = "10px Georgia, serif";
-    const label = (wiki?.buildings?.[l.kind]?.name || l.kind.replace(/_/g, " ")) + (l.n > 1 ? ` ×${l.n}` : "") + (l.site ? (l.n ? ", one more going up" : " going up") : "");
-    const tw = ctx.measureText(label).width + 8;
-    ctx.fillStyle = "rgba(30,22,12,.55)"; ctx.beginPath(); ctx.roundRect(l.x - tw / 2, l.y + 8, tw, 13, 6); ctx.fill();
-    ctx.fillStyle = "#f0e2be"; ctx.fillText(label, l.x, l.y + 15);
-  } });
+  for (const l of lots) things.push({ y: l.y, draw: () => drawBuilding(ctx, l, wiki?.buildings?.[l.kind] || {}, L, season, l.progress) });
   things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
   // A sign where each road leaves the picture; one that would cover another steps in along its road.
   ctx.font = "11px Georgia, serif";
@@ -438,6 +431,17 @@ function drawScene(ctx, W, H, now, dt, season) {
     }
     ctx.globalAlpha = 1; ctx.restore();
   }
+  for (const sl of L.sails) {
+    const [sx, sy] = toScreen(sl.x, sl.y), a0 = now / 1600;
+    ctx.strokeStyle = "#4a3420"; ctx.lineWidth = 2 * f; ctx.fillStyle = "rgba(236,226,200,.92)";
+    for (let i = 0; i < 4; i++) {
+      const a = a0 + (i * Math.PI) / 2, c = Math.cos(a), n = Math.sin(a), r = sl.r * f;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + c * r, sy + n * r); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(sx + c * r * 0.25, sy + n * r * 0.25); ctx.lineTo(sx + c * r, sy + n * r);
+      ctx.lineTo(sx + c * r - n * 7 * f, sy + n * r + c * 7 * f); ctx.lineTo(sx + c * r * 0.25 - n * 7 * f, sy + n * r * 0.25 + c * 7 * f); ctx.fill();
+    }
+    ctx.fillStyle = "#3a2a1a"; ctx.beginPath(); ctx.arc(sx, sy, 2.5 * f, 0, 7); ctx.fill();
+  }
   for (const fl of L.flags) { const [x, y] = toScreen(fl.x, fl.y); drawFlag(ctx, x, y, fl.col, now + fl.x * 37, f); }
   for (const b of L.bees) {
     const [bx, by] = toScreen(b.x, b.y);
@@ -478,7 +482,16 @@ function drawScene(ctx, W, H, now, dt, season) {
     }
   }
 
+  stage.view = { ox: W / 2 - 500 * f, oy: H / 2 - 320 * f, k: f };
   return () => {
+    // Each building's name on a plaque at its foot, over the dark, so it reads by night too.
+    ctx.font = "bold 11px Georgia, serif";
+    for (const l of Object.values(L.lots)) {
+      const label = (wiki?.buildings?.[l.kind]?.name || l.kind.replace(/_/g, " ")) + (l.n > 1 ? ` ×${l.n}` : "") + (l.site ? (l.n ? ", one more going up" : " going up") : "");
+      const [lx, ly] = toScreen(l.x, l.y + 16), tw = ctx.measureText(label).width + 12;
+      ctx.fillStyle = "rgba(30,22,12,.82)"; ctx.beginPath(); ctx.roundRect(lx - tw / 2, ly - 8, tw, 16, 8); ctx.fill();
+      ctx.fillStyle = "#f6ead0"; ctx.fillText(label, lx, ly + 0.5);
+    }
     const boxes = [];
     for (const s of [...all].reverse()) if (s.c) nameTag(ctx, s, s.feet + 10, boxes);
     fxLayer(ctx, W, now, (fx) => {
@@ -607,7 +620,7 @@ function stageFrame(now) {
   const valley = stage.fade < 0.99 && drawValley(ctx, W, H, now, dt, weather.season);
   let place = null;
   if (stage.shown) { ctx.globalAlpha = alpha; place = drawScene(ctx, W, H, now, dt, weather.season); ctx.globalAlpha = 1; }
-  cloudShadows(ctx, W, H, now, weather);
+  cloudShadows(ctx, now, weather, stage.scene && stage.view ? stage.view : stage.valleyView);
   skyStep(ctx, W, H, dt, now, weather, light, stage.scene ? stage.smoke : []);
   drawLight(ctx, W, H, dpr, light, stage.lights);
   if (valley) valley();
