@@ -4,7 +4,7 @@
   "every_days": 4,
   "arrive_hour": 8,
   "stays_hours": 36,
-  "purse": 400,
+  "purse": 1200,
   "depth": 15,
   "guards": 40,
   "sells": { "iron_ingot": 12, "tools": 4, "axe": 2, "pickaxe": 2, "sword": 2, "leather_armor": 2, "saddle": 2,
