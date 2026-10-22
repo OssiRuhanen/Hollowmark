@@ -187,11 +187,14 @@ function drawValley(ctx, W, H, now, dt, season) {
   for (const s of people) if (near) person(ctx, s, s.sx, s.sy + 14, now, 1.1); else { s.feet = undefined; token(ctx, s, now, 12); }
   return () => {
     const boxes = [];
+    stage.placeNames = [];
     for (const { pid, p, x, y } of places) {
       if (cam.s > 1.6 || homeOf(pid) || stage.hoverPlace === pid) {
         ctx.font = "bold 13px Georgia, serif";
         outlined(ctx, p.name, x, y + 22);
-        boxes.push([x - p.name.length * 4, y + 15, p.name.length * 8, 14]);
+        const w = ctx.measureText(p.name).width + 8;
+        boxes.push([x - w / 2, y + 14, w, 16]);
+        stage.placeNames.push([pid, x - w / 2, y + 14, w, 16]);
       }
     }
     for (const s of [...people].reverse()) nameTag(ctx, s, near ? s.feet + 9 : s.sy + 21, boxes);
@@ -857,6 +860,8 @@ function leavePlace() {
     return best(store.filter(([, s]) => s.c), r) || best(store.filter(([, s]) => s.m), r * 0.6);
   };
   const placeAt = (x, y) => !stage.scene && stage.places?.find((p) => Math.hypot(p.x - x, p.y - y) < 28);
+  // A place's name opens it even when people crowd its middle.
+  const nameAt = (x, y) => !stage.scene && stage.placeNames?.find(([, bx, by, bw, bh]) => x > bx && x < bx + bw && y > by && y < by + bh)?.[0];
   const lotAt = (x, y) => stage.scene && stage.lotsOnScreen?.find(([, lx, ly]) => Math.abs(lx - x) < 40 && y > ly - 60 && y < ly + 20)?.[0];
   // Two fingers pinch the valley nearer or farther.
   const touches = new Map();
@@ -884,8 +889,9 @@ function leavePlace() {
         stage.aim.x = stage.cam.x = stage.drag.aim.x - dx / f; stage.aim.y = stage.cam.y = stage.drag.aim.y - dy / f;
       }
     }
-    stage.hover = who(x, y);
-    stage.hoverPlace = placeAt(x, y)?.pid;
+    const named = nameAt(x, y);
+    stage.hover = named ? null : who(x, y);
+    stage.hoverPlace = named || placeAt(x, y)?.pid;
     const b = stage.backBox;
     const t = stage.titleBox, onTitle = stage.scene && t && x > t[0] && x < t[0] + t[2] && y < t[1] + t[3];
     cv.style.cursor = stage.hover || stage.hoverPlace || lotAt(x, y) || onTitle || (stage.scene && b && x < b[0] + b[2] && y < b[1] + b[3]) ? "pointer" : stage.scene ? "default" : "grab";
@@ -900,6 +906,8 @@ function leavePlace() {
     if (stage.scene && b && x < b[0] + b[2] && y < b[1] + b[3]) return leavePlace();
     const t = stage.titleBox;
     if (stage.scene && t && x > t[0] && x < t[0] + t[2] && y < t[1] + t[3]) return cardOpen({ place: stage.scene });
+    const named = nameAt(x, y);
+    if (named) return enterPlace(named);
     const id = who(x, y);
     if (id && (stage.scene ? stage.near : stage.actors)[id].c) return cardOpen({ person: id });
     const lot = lotAt(x, y);
