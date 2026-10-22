@@ -40,6 +40,12 @@ const AMBUSH: f64 = 0.08;
 /// quarry, lake, crossroads and barrow always held one and killing it bought
 /// a single night's peace (balance study, docs/research/balance.md).
 const LAIR: f64 = 0.3;
+/// Chance a day that two or more of a herd at a place gain one more.
+const BREED: f64 = 0.25;
+/// Chance a day that a predator with prey beside it kills one.
+const PREY: f64 = 0.3;
+/// Chance a day that game appears at an empty place from nothing (else it wanders in or breeds).
+const SEED: f64 = 0.1;
 /// Chance an hour that a wild creature moves on to a neighbouring place.
 const WANDER: f64 = 0.03;
 /// Chance an hour that a raiding band moves on; bands roam more.
@@ -442,6 +448,25 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
     let mut rng = rand::thread_rng();
     let homes: Vec<String> = world.factions.values().map(|f| f.home.clone()).collect();
     let wilds: Vec<String> = world.places.iter().filter(|(id, p)| !p.hidden && !homes.contains(id)).map(|(id, _)| id.clone()).collect();
+    // The wilds as a small ecosystem: herds breed where two of a kind graze, wolves and bears
+    // eat them, and hunted out a place stays empty until game wanders back. Before, every place
+    // under three creatures drew a new one each dawn, so hunting it out did nothing.
+    let herd = |d: &crate::content::WildDef| d.game && !d.aggressive;
+    for pid in &wilds {
+        let here: Vec<(u64, String)> = world.creatures.iter().filter(|m| m.faction.is_none() && &m.place == pid && m.heading.is_none()).map(|m| (m.id, m.kind.clone())).collect();
+        let prey: Vec<&(u64, String)> = here.iter().filter(|(_, k)| content.wild.get(k).is_some_and(herd)).collect();
+        let hunters = here.iter().filter(|(_, k)| content.wild.get(k).is_some_and(|d| d.game && d.aggressive)).count();
+        if let Some((id, _)) = prey.iter().min_by_key(|(_, k)| content.wild[k].strength).filter(|_| hunters > 0 && rng.gen_bool(PREY)) {
+            let id = *id;
+            world.creatures.retain(|m| m.id != id);
+            continue;
+        }
+        let kinds: Vec<&String> = prey.iter().map(|(_, k)| k).filter(|k| prey.iter().filter(|(_, x)| x == *k).count() >= 2).collect();
+        if let Some(k) = kinds.first().filter(|_| wild_bound(world, pid) < WILD_PER_PLACE && rng.gen_bool(BREED)) {
+            let (id, k) = (world.new_id(), (*k).clone());
+            world.creatures.push(Creature::new(id, &k, None, pid));
+        }
+    }
     for pid in &wilds {
         if wild_bound(world, pid) >= WILD_PER_PLACE {
             continue;
@@ -452,7 +477,10 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         let lair = !fierce && rng.gen_bool(LAIR);
         let raiders = world.creatures.iter().filter(|m| m.faction.is_none() && content.wild.get(&m.kind).is_some_and(|d| d.roams)).count();
         let kind = &world.places[pid].kind;
-        let kinds: Vec<&String> = content.wild.iter().filter(|(_, d)| d.haunts.contains(kind) && (lair || !d.aggressive) && (!d.roams || raiders + 3 <= RAIDERS)).map(|(k, _)| k).collect();
+        // Game comes from nothing only now and then; a wolf or bear only where there is game to eat.
+        let seed = rng.gen_bool(SEED);
+        let fed = world.creatures.iter().any(|m| m.faction.is_none() && &m.place == pid && content.wild.get(&m.kind).is_some_and(herd));
+        let kinds: Vec<&String> = content.wild.iter().filter(|(_, d)| d.haunts.contains(kind) && (lair || !d.aggressive) && (!d.roams || raiders + 3 <= RAIDERS) && (!d.game || if d.aggressive { fed } else { seed })).map(|(k, _)| k).collect();
         if let Some(k) = kinds.choose(&mut rng) {
             for _ in 0..if content.wild[*k].roams { 3 } else { 1 } {
                 let id = world.new_id();
