@@ -4473,6 +4473,11 @@ fn attack(world: &mut World, content: &Content, cid: &str, target: &str, stance:
         if !is_present(world, cid, target) {
             return Err(not_here(world, target));
         }
+        // Velora and Corvin "robbed" Orren as he lay senseless six times in session 494, taking nothing:
+        // each fight only kept him down 4h more.
+        if senseless(&world.characters[target]) && mercy != "kill" && mercy != "capture" {
+            return Err(format!("{} already lies senseless, beaten and robbed: another fight takes nothing more; kill them (mercy kill), capture them (mercy capture), bind them, or steal from their pack", world.characters[target].name));
+        }
         if !world.is_hostile(&world.characters[cid].faction, &world.characters[target].faction) {
             world.characters.get_mut(cid).unwrap().reputation -= 5;
         }
@@ -6472,13 +6477,20 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let others = present(world, &c.id);
     // One option for every enemy here: ten Ashford folk made ten long options for Severine (lab).
     // Grouped by the odds, by id (the people here are named above): "0%: cerys_, corvin, enna".
-    let mut odds: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    let (mut odds, mut down): (BTreeMap<String, Vec<&str>>, Vec<&str>) = (BTreeMap::new(), vec![]);
     // A masked one is an enemy only if the people they pass as are.
     for o in others.iter().filter(|o| world.is_hostile(world.masked(c, o).map_or(&o.faction, |g| &g.faction), &c.faction)) {
+        if senseless(o) {
+            down.push(&o.id);
+            continue;
+        }
         let p = crate::combat::percent(crate::combat::chance(&[crate::combat::person(c, content, 0, "steady", ""), crate::combat::person(o, content, 1, "steady", "")]));
         odds.entry(p.trim_start_matches("about ").to_string()).or_default().push(&o.id);
     }
-    let foes: Vec<String> = odds.iter().map(|(p, ids)| format!("{p}: {}", ids.join(", "))).collect();
+    let mut foes: Vec<String> = odds.iter().map(|(p, ids)| format!("{p}: {}", ids.join(", "))).collect();
+    if !down.is_empty() {
+        foes.push(format!("lying senseless, only to kill or capture: {}", down.join(", ")));
+    }
     if !foes.is_empty() {
         out.push(Choice {
             label: format!("attack an enemy here; you alone would win against {} (blow by blow; anyone here may join either side; they may fight, run or yield)", foes.join("; ")),
@@ -9174,6 +9186,24 @@ mod tests {
         assert!(begin(&mut w, &c, &v, Action::Move { to: to.clone() }, "", &mut log).is_err());
         w.characters.get_mut(&v).unwrap().thirst = 90.0;
         assert!(begin(&mut w, &c, &v, Action::Move { to }, "", &mut log).is_ok());
+    }
+
+    // Bug: Velora and Corvin "robbed" Orren as he lay senseless six times in session 494, taking
+    // nothing and keeping him down; only killing or capturing is left to do to one lying senseless.
+    #[test]
+    fn the_senseless_are_not_fought_again() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        let victim = w.characters.get_mut(&v).unwrap();
+        victim.place = place;
+        victim.activity = Some(Activity { action: Action::Rest { hours: 4 }, label: crate::combat::SENSELESS_LABEL.into(), started: 0, ends: 4, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None });
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.asleep, edda.activity) = (false, None);
+        let hit = |mercy: &str| Action::Attack { target: v.clone(), stance: "steady".into(), mercy: mercy.into() };
+        assert!(begin(&mut w, &c, "edda", hit("rob"), "", &mut log).unwrap_err().contains("senseless"));
+        assert!(begin(&mut w, &c, "edda", hit("kill"), "", &mut log).is_ok());
     }
 
     // Rule: hartshorn salts wake a drugged sleeper; without them tend says what it takes.
