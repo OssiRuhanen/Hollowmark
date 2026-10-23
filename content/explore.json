@@ -1,6 +1,6 @@
 {
   "finds": { "wilds": 3, "deepwood": 3, "ruin": 3, "forest": 2, "crater": 2, "barrow": 2, "mine": 2, "coast": 2,
-             "quarry": 1, "lake": 1, "fields": 1, "crossroads": 1, "abbey": 1, "warcamp": 1, "necropolis": 1 },
+             "quarry": 1, "lake": 1, "fields": 1, "crossroads": 1, "abbey": 1, "warcamp": 1, "necropolis": 1, "strongroom": 1 },
   "shortcut": 0.67,
   "veins": [
     { "item": "star_iron", "stock": 25, "hours_per_unit": 2, "skill": "mining", "source": "a fallen star's shard sunk in the earth, found by exploring; it does not grow back", "kinds": ["crater", "ruin", "mine", "wilds"], "min_skill": 8 },
@@ -20,6 +20,7 @@
     { "item": "green_sickle", "kinds": ["forest", "deepwood", "fields"], "tale": "the Green Lady's sickle, which reaps twice what it cuts, hangs on a hidden tree", "min_skill": 4 },
     { "item": "deep_lamp", "kinds": ["mine", "quarry"], "tale": "the first delver's lamp still burns in some forgotten gallery", "min_skill": 4 },
     { "item": "pilgrim_staff", "kinds": ["abbey", "crossroads", "wilds"], "tale": "Saint Aud's staff, which shortens every road, was hidden from raiders", "min_skill": 4 },
-    { "item": "wanderer_cloak", "kinds": ["wilds", "coast", "warcamp", "lake"], "tale": "the Grey Wanderer left his cloak, which no eye can follow, where the land is emptiest", "min_skill": 8 }
+    { "item": "wanderer_cloak", "kinds": ["wilds", "coast", "warcamp", "lake"], "tale": "the Grey Wanderer left his cloak, which no eye can follow, where the land is emptiest", "min_skill": 8 },
+    { "item": "great_seal", "kinds": ["strongroom"], "tale": "the Kings' Great Seal, whose stamp makes any roll the crown's, was hidden by the last treasurer" }
   ]
 }
