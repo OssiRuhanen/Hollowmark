@@ -253,7 +253,9 @@ fn not_here(world: &World, id: &str) -> String {
 /// What one carries is checked first: in session 99 Grist, his 191 stone
 /// already stored, was told "the stockpile is full" 13 times and kept trying.
 fn stock_room(world: &World, content: &Content, cid: &str, fid: &str, items: &Bag) -> Result<(), String> {
-    if !char_has(&world.characters[cid], items) {
+    let c = &world.characters[cid];
+    let own = own_goods(world, c);
+    if !items.iter().all(|(k, n)| if k == COINS { c.coins >= *n } else { own.get(k).is_some_and(|h| h >= n) }) {
         // Mara stored 240 candles, tried again, took them back out and stored them again;
         // Tilda did the same with 157 and 314 stone (session 132): say the deed is done.
         let stored = world.factions.get(fid).is_some_and(|f| items.keys().any(|k| k != COINS) && items.iter().all(|(k, n)| k == COINS || f.stockpile.get(k).is_some_and(|h| h >= n)));
@@ -2143,6 +2145,19 @@ fn keep_back(content: &Content, c: &Character, mut items: Bag) -> Bag {
 /// Put goods into a faction's stockpile, coins into its treasury, if it has room for them.
 fn store(world: &mut World, content: &Content, cid: &str, fid: &str, items: &Bag) -> Result<(), String> {
     stock_room(world, content, cid, fid, items)?;
+    // Grist bid the Vel stockpile take the 19 bones in his home beside it 13 times, told it held
+    // them already (session 492): the home one stands at gives to the store, as it pays for crafts.
+    let c = &world.characters[cid];
+    let short: Bag = items.iter().filter(|(k, _)| *k != COINS).map(|(k, n)| (k.clone(), n.saturating_sub(c.inventory.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
+    if !short.is_empty() {
+        let place = c.place.clone();
+        if let Some(h) = world.places.get_mut(&place).unwrap().buildings.iter_mut().find(|b| b.owner.as_deref() == Some(cid) && !b.stash.is_empty()) {
+            for (k, n) in &short {
+                bag_take(&mut h.stash, k, *n);
+            }
+        }
+        char_give(world.characters.get_mut(cid).unwrap(), &short);
+    }
     hand_out(world, content, cid, items)?;
     let f = world.factions.get_mut(fid).unwrap();
     for (k, v) in items {
@@ -8855,6 +8870,20 @@ mod tests {
     }
 
     // Session 378: Elspeth took 30 hive frames out of her home and put them back 14 times.
+    #[test]
+    fn the_home_here_gives_to_the_store() {
+        // Session 492: Grist bid the stockpile take the 19 bones in his home beside it 13 times.
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 995, kind: "house".into(), faction: Some("ashford".into()), owner: Some("edda".into()), stash: Bag::from([("plank".to_string(), 7)]), ..Default::default() });
+        w.characters.get_mut("edda").unwrap().place = home.clone();
+        let before = w.factions["ashford"].stockpile.get("plank").copied().unwrap_or(0);
+        begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("plank".to_string(), 7)]) }, "", &mut log).unwrap();
+        assert_eq!(w.factions["ashford"].stockpile["plank"], before + 7);
+        assert!(home_of(&w, &c, "edda").unwrap().1.stash.get("plank").is_none());
+    }
+
     #[test]
     fn what_went_home_stays_a_while() {
         let (mut w, c) = world();
