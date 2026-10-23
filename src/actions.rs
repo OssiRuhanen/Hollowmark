@@ -1212,6 +1212,11 @@ fn why_no_room(world: &World, content: &Content, c: &Character) -> String {
 /// Why this character cannot lay the foundations of `bid` here, if anything
 /// but the materials stops them. Shared by options, validation and goal hints.
 pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, bid: &str) -> Option<String> {
+    build_blocker_for(world, content, c, at, bid, None)
+}
+
+/// As `build_blocker`, for a building to be owned by `owner` (a character id), if any.
+fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &str, bid: &str, owner: Option<&str>) -> Option<String> {
     let b = &content.buildings[bid];
     // Adanneon carried all a cliff hideout costs to Smugglers' Stair four nights,
     // told "BUILD IT NOW" with no build choice: he was no builder (session 278).
@@ -1243,11 +1248,11 @@ pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, 
     if lvl < b.min_skill {
         return Some(format!("laying the foundations of a {} needs building level {} (yours {lvl}); a skilled builder must start it, then anyone can help", b.name, b.min_skill));
     }
-    site_blocker(world, content, at, bid, &c.faction)
+    site_blocker(world, content, at, bid, &c.faction, owner)
 }
 
-/// What about the place itself stops faction `fid` putting a `bid` up there.
-pub fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, fid: &str) -> Option<String> {
+/// What about the place itself stops faction `fid` putting a `bid` up there (one `owner`'s own, if named).
+fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, fid: &str, own: Option<&str>) -> Option<String> {
     let b = &content.buildings[bid];
     let place = &world.places[at];
     // Severine raised her first bone shrine at the Necropolis, where home already anchors (lab).
@@ -1273,12 +1278,16 @@ pub fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, fid: 
             None => format!("{} already has its {}; raise its level for more room", place.name, b.name),
         });
     }
-    if !b.stacks() && world.has_building(at, bid, content) && let Some(x) = place.buildings.iter().find(|x| x.kind == bid && mine(x) && x.level < MAX_LEVEL) {
+    // Petra walked to the East Road Verge four times to lay her own oven beside the Wardens'
+    // common one, told to use it or upgrade it (session 486): one's own goes up beside others'.
+    let theirs = |x: &Building| own.is_none_or(|o| x.owner.as_deref() == Some(o));
+    if !b.stacks() && world.has_building(at, bid, content) && let Some(x) = place.buildings.iter().find(|x| x.kind == bid && mine(x) && theirs(x) && x.level < MAX_LEVEL) {
         // Mordekai gathered stone for "the shrine's next elevation" all session 192, told to
         // upgrade a bone shrine, which has no levels: say so, and where another may go.
         return Some(match owner(x) {
             Some(o) => format!("{} already has a {}, {o}: anyone may use it, only they upgrade it", place.name, b.name),
             None if !b.levels() => format!("{} already has a {}, and it has no levels to raise: one is all a place needs, so lay another at a different place", place.name, b.name),
+            None if own.is_none() && !b.common() => format!("{} already has a {}; use it, upgrade it for more, or lay one of your own (owner \"you\")", place.name, b.name),
             None => format!("{} already has a {}; use it, or upgrade it for more", place.name, b.name),
         });
     }
@@ -3382,7 +3391,7 @@ fn build(world: &mut World, content: &Content, cid: &str, building: String, owne
         start(world, cid, Action::Work { site, hours: hours as u32 }, format!("building a {}", b.name), hours, why, Bag::new());
         return Ok(());
     }
-    if let Some(why) = build_blocker(world, content, &c, &here, &building) {
+    if let Some(why) = build_blocker_for(world, content, &c, &here, &building, owner.as_deref()) {
         return Err(why);
     }
     // One construction waiting on materials at a time, or free foundations would fill every plot.
@@ -7806,6 +7815,23 @@ mod tests {
         let err = begin(&mut w, &c, "edda", Action::Build { building: "well".into(), owner: String::new() }, "", &mut log).unwrap_err();
         assert!(err.contains("builder"), "{err}");
         assert!(set_aside(&c, &w.characters["edda"], "offer").is_none());
+    }
+
+    // Bug: Petra could not lay her own oven beside her people's common one, told to use or upgrade it (session 486).
+    #[test]
+    fn ones_own_oven_goes_up_beside_a_common_one() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let (here, f) = (w.characters["edda"].place.clone(), Some(w.characters["edda"].faction.clone()));
+        w.characters.get_mut("edda").unwrap().skills.insert("building".into(), 100.0);
+        let p = w.places.get_mut(&here).unwrap();
+        p.buildings.retain(|b| b.kind != "oven");
+        p.buildings.push(Building { id: 996, kind: "hearth".into(), faction: f.clone(), level: 1, ..Default::default() });
+        p.buildings.push(Building { id: 997, kind: "oven".into(), faction: f, level: 1, ..Default::default() });
+        let err = begin(&mut w, &c, "edda", Action::Build { building: "oven".into(), owner: String::new() }, "", &mut log).unwrap_err();
+        assert!(err.contains("of your own"), "{err}");
+        begin(&mut w, &c, "edda", Action::Build { building: "oven".into(), owner: "you".into() }, "", &mut log).unwrap();
+        assert!(w.places[&here].sites.iter().any(|s| s.kind == "oven" && s.owner.as_deref() == Some("edda")));
     }
 
     // Rule: bells ring at a store with nobody awake to catch the thief; there is no
