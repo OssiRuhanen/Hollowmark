@@ -937,6 +937,8 @@ impl Content {
         let Some(i) = self.items.get(id) else { return String::new() };
         if i.burns {
             format!(" (+{} strength, breaks half the fights; a raid with it counts the walls once fewer)", i.power)
+        } else if i.hallows && i.power > 0 {
+            format!(" (+{} strength; silver, carried, skeletons and the other dead hit you less often and you hit them harder, spending nothing; a fight may wear it out)", i.power)
         } else if i.blesses {
             format!(" (+{} strength; carried, you and all who fight beside you hit the dead harder and are hit less, as if hallowed, spending nothing; a fight may wear it out)", i.power)
         } else if i.lamp > 0.0 {

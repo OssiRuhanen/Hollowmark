@@ -141,9 +141,12 @@ pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> 
     }
 }
 
-/// The hallowed salt someone carries.
+/// The hallowed salt someone carries, silver gear (worn, not spent) before salt.
 pub fn hallowed(c: &Character, content: &Content) -> Option<String> {
-    c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.hallows)).map(|(k, _)| k.clone())
+    let hallows = |k: &String| content.items.get(k).is_some_and(|d| d.hallows);
+    let mut held: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && hallows(k)).map(|(k, _)| k).collect();
+    held.sort_by_key(|k| content.items[*k].kind == "material");
+    held.first().map(|k| k.to_string())
 }
 
 /// What someone carries against beasts, a dog before bait (a dog is not spent).
@@ -413,7 +416,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
             let bell = fight.fighters.iter().any(|o| o.side == f.side && o.blesses);
             if f.hallowed && !bell && fight.fighters.iter().any(|o| o.side != f.side && o.undead) {
                 let c = world.characters.get_mut(&f.id).unwrap();
-                if let Some(k) = hallowed(c, content) {
+                if let Some(k) = hallowed(c, content).filter(|k| content.items[k].kind == "material") {
                     bag_take(&mut c.inventory, &k, 1);
                 }
             }
@@ -490,7 +493,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
     let dead_won = win.is_some_and(|s| fight.fighters.iter().any(|o| o.side == s && o.undead));
     if dead_won && fight.fighters.iter().any(|f| f.person && !f.undead && !f.hallowed && Some(f.side) != win) {
         let wards: Vec<String> = content.recipes.values()
-            .flat_map(|r| r.outputs.keys().filter(|k| content.items.get(*k).is_some_and(|d| d.hallows || d.blesses)).map(move |k| (k, r)))
+            .flat_map(|r| r.outputs.keys().filter(|k| content.items.get(*k).is_some_and(|d| (d.hallows || d.blesses) && !["weapon", "ammo"].contains(&d.kind.as_str()))).map(move |k| (k, r)))
             .map(|(k, r)| format!("{} ({}, {} {})", content.item_name(k), content.bag_text(&r.inputs), r.skill, r.min_skill))
             .collect();
         if !wards.is_empty() {

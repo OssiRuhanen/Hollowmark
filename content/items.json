@@ -397,5 +397,8 @@
   "oiled_hone": {"name": "oiled hone", "kind": "ammo", "value": 8, "power": 4, "wear": 0.2, "with": ["sword", "star_blade", "kings_blade", "longsword", "war_axe", "greataxe", "jawbone_axe", "falchion", "dane_axe", "headsman_axe", "stone_hatchet", "hand_axe", "pollaxe", "backsword", "arming_sword"]},
   "fire_flask": {"arm": "throwing", "ranged": true, "name": "fire flask", "kind": "weapon", "value": 10, "power": 9, "wear": 0.5, "burns": true},
   "oil_lamp": {"name": "glass oil lamp", "kind": "material", "value": 16, "lamp": 0.95, "wear": 0.06},
-  "altarpiece": {"name": "painted altarpiece", "kind": "material", "value": 120}
+  "altarpiece": {"name": "painted altarpiece", "kind": "material", "value": 120},
+  "silver_medal": {"name": "silver pilgrim's medal", "kind": "ward", "value": 25, "power": 2, "wear": 0.03, "hallows": true},
+  "silver_arrows": {"name": "sheaf of silver-tipped arrows", "kind": "ammo", "value": 30, "power": 4, "wear": 0.3, "hallows": true, "with": ["bow", "backed_bow", "horn_bow", "longbow", "warbow"]},
+  "silver_blade": {"arm": "blades", "name": "silver-edged sword", "kind": "weapon", "value": 140, "power": 8, "wear": 0.03, "hallows": true}
 }
