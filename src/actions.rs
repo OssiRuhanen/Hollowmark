@@ -7904,6 +7904,23 @@ mod tests {
         assert!(w.route("quarry", "cairnridge", "grist").is_none());
     }
 
+    // Rule: land is taken by building only while no people owns it; after that building changes nothing
+    // (the user's wish, Oct 23: the map must not flip with every shed).
+    #[test]
+    fn land_once_owned_is_not_built_away() {
+        let (mut w, _) = world();
+        w.claim_lands();
+        let place = w.places.iter().find(|(pid, p)| p.owner.is_none() && !w.factions.values().any(|f| &f.home == *pid) && p.buildings.is_empty()).map(|(k, _)| k.clone()).unwrap();
+        let shed = |f: &str| Building { id: 0, kind: "well".into(), faction: Some(f.into()), ..Default::default() };
+        w.places.get_mut(&place).unwrap().buildings.push(shed("ashford"));
+        assert!(w.claim_lands().is_empty());
+        w.places.get_mut(&place).unwrap().buildings.push(shed("ashford"));
+        assert_eq!(w.claim_lands(), vec![(place.clone(), "ashford".to_string())]);
+        w.places.get_mut(&place).unwrap().buildings.extend([shed("vel"), shed("vel"), shed("vel")]);
+        w.claim_lands();
+        assert_eq!(w.places[&place].owner.as_deref(), Some("ashford"));
+    }
+
     // Rule: a war is both sides', and only a peace both accept ends it, with a truce after ("their
     // war: only they can end it" before Oct 23); an ally who refuses the call to war breaks the alliance.
     #[test]

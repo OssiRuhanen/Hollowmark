@@ -134,6 +134,10 @@ pub struct Place {
     /// Roads into a hidden place are unknown until someone explores them.
     #[serde(default)]
     pub hidden: bool,
+    /// The people whose land this is: its home's people, or the first to stand 2 buildings here and
+    /// more than any other; after that it changes hands only by treaty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
     /// Who know the way to a hidden place though they are not its people: each who found it or
     /// was told, alone (one guest must not hand a people's hideout to their whole village).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -966,6 +970,7 @@ fn new_place(p: &crate::content::PlaceDef, owner: Option<String>, content: &crat
         finds: None,
         found_road: false,
         known: vec![],
+        owner: None,
     };
     for b in &p.buildings {
         let bid = id();
@@ -1089,6 +1094,7 @@ impl World {
         for (a, b) in wars {
             self.war(&a, &b);
         }
+        self.claim_lands();
         for r in self.places.values_mut().flat_map(|p| p.resources.iter_mut()).filter(|r| r.used == 0) {
             r.used = tick;
         }
@@ -1217,7 +1223,7 @@ impl World {
             id
         };
         let blank = |name: String, x: f32, y: f32, kind: &str, description: String, plots: u32, hidden: bool| Place {
-            name, x, y, kind: kind.into(), description, resources: vec![], buildings: vec![], sites: vec![], notices: vec![], rumors: vec![], ground: Bag::new(), plots, hidden, finds: None, found_road: false, known: vec![],
+            name, x, y, kind: kind.into(), description, resources: vec![], buildings: vec![], sites: vec![], notices: vec![], rumors: vec![], ground: Bag::new(), plots, hidden, finds: None, found_road: false, known: vec![], owner: None,
         };
         // The hidden road: four wild places named from a word list.
         const FIRST: [&str; 10] = ["Mist", "Briar", "Raven", "Hollow", "Ash", "Fern", "Wolf", "Cinder", "Thorn", "Grey"];
@@ -1309,9 +1315,42 @@ impl World {
         self.spirit_cost.get(&d.species).cloned().unwrap_or_default()
     }
 
-    /// The peoples whose land a place is: their home, or where their minions hold.
+    /// Land taken by building: each home is its people's, and an unowned place goes to the people
+    /// with 2 or more buildings there and more than any other. Returns the places newly taken.
+    pub fn claim_lands(&mut self) -> Vec<(String, String)> {
+        let mut taken = vec![];
+        for (pid, p) in self.places.iter_mut() {
+            let home = self.factions.iter().find(|(_, f)| &f.home == pid).map(|(k, _)| k.clone());
+            let built = || {
+                let mut n: BTreeMap<&String, u32> = BTreeMap::new();
+                for b in &p.buildings {
+                    if let Some(f) = b.faction.as_ref().filter(|f| self.factions.contains_key(*f)) {
+                        *n.entry(f).or_default() += 1;
+                    }
+                }
+                let mut v: Vec<(&String, u32)> = n.into_iter().collect();
+                v.sort_by_key(|(_, k)| std::cmp::Reverse(*k));
+                match v.as_slice() {
+                    [(f, a), rest @ ..] if *a >= 2 && rest.first().is_none_or(|(_, b)| b < a) => Some(f.to_string()),
+                    _ => None,
+                }
+            };
+            let new = match (&home, &p.owner) {
+                (Some(h), o) if o.as_ref() != Some(h) => Some(h.clone()),
+                (None, None) => built(),
+                _ => None,
+            };
+            if let Some(f) = new {
+                p.owner = Some(f.clone());
+                taken.push((pid.clone(), f));
+            }
+        }
+        taken
+    }
+
+    /// The peoples whose land a place is: its owner, or where their minions hold.
     pub fn rulers(&self, place: &str) -> Vec<&String> {
-        self.factions.iter().filter(|(fid, f)| f.home == place || self.creatures.iter().any(|m| m.faction.as_deref() == Some(fid.as_str()) && m.place == place && matches!(&m.order, Order::Hold { place: p } if p == place))).map(|(fid, _)| fid).collect()
+        self.factions.iter().filter(|(fid, _)| self.places[place].owner.as_ref() == Some(*fid) || self.creatures.iter().any(|m| m.faction.as_deref() == Some(fid.as_str()) && m.place == place && matches!(&m.order, Order::Hold { place: p } if p == place))).map(|(fid, _)| fid).collect()
     }
 
     /// A slain player's character's spirit waits at the altar; an undead one at home.
@@ -1887,6 +1926,9 @@ impl World {
                 f.truces.remove(&fid);
             }
             for p in self.places.values_mut() {
+                if p.owner.as_ref() == Some(&fid) {
+                    p.owner = None;
+                }
                 for b in p.buildings.iter_mut().filter(|b| b.faction.as_deref() == Some(&fid)) {
                     b.faction = None;
                 }

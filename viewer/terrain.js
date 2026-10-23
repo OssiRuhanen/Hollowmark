@@ -52,7 +52,7 @@ function distance(from, W, H) {
   return d;
 }
 
-// places: [{x, y, kind}] in map pixels; roads: [[a, b, wear]] indexes into places, wear 0 (unused) to 3 (a main road).
+// places: [{x, y, kind, fid, col}] in map pixels (fid and col: the people whose land it is); roads: [[a, b, wear]] indexes into places, wear 0 (unused) to 3 (a main road).
 function drawTerrain(canvas, places, roads, seedText) {
   let seed = 7;
   for (const ch of seedText) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
@@ -128,6 +128,12 @@ function drawTerrain(canvas, places, roads, seedText) {
       const t = biome(places[owner[i]]), k = 0.7 * Math.max(0, 1 - near[i] / 260);
       [r, g, b] = [214 + (t[0] - 214) * k, 196 + (t[1] - 196) * k, 152 + (t[2] - 152) * k];
       if (toWater[i] < 3 && hash(i, 3) < 0.35) [r, g, b] = [r * 0.7, g * 0.7, b * 0.7]; // sand stipple
+      // A people's land is washed in its colour, and a line runs where two lands (or none) meet.
+      const own = places[owner[i]], gx = i % W;
+      const other = [gx < W - 1 ? i + 1 : i, gx > 0 ? i - 1 : i, i + W < W * H ? i + W : i, i >= W ? i - W : i].map((j) => !water[j] && places[owner[j]].fid !== own.fid ? places[owner[j]] : null).find(Boolean);
+      const line = own.col || other?.col;
+      if (own.col) [r, g, b] = [r + (own.col[0] - r) * 0.24, g + (own.col[1] - g) * 0.24, b + (own.col[2] - b) * 0.24];
+      if (other && line) [r, g, b] = [line[0] * 0.55, line[1] * 0.55, line[2] * 0.55];
     }
     const m = mottle * vignette;
     img.data.set([r * m, g * m, b * m, 255], i * 4);

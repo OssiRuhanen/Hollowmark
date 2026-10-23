@@ -447,12 +447,14 @@ function keepFolds(box) {
 }
 
 // War, truces and alliances, both ways; offers and calls waiting for an answer.
-function relationsLine(f) {
+function relationsLine(f, fid) {
   const name = (id) => esc(state.factions[id]?.name || id);
+  const lands = Object.values(state.places).filter((p) => p.owner === fid).map((p) => esc(p.name));
   const truces = Object.entries(f.truces || {}).filter(([, t]) => t > state.tick).map(([id, t]) => `${name(id)} until ${clock(t)}`);
   const offers = (f.proposals || []).filter((p) => p.motion === "accept" || p.motion === "join_war")
     .map((p) => p.motion === "accept" ? `${p.ally ? "alliance" : "peace"} offered by ${name(p.from)}` : `${name(p.ally)}'s call to war on ${name(p.against)}`);
   const parts = [
+    `🏳 land: ${lands.join(", ") || "none"}`,
     `⚔ at war with ${f.hostile.map(name).join(", ") || "nobody"}`,
     truces.length ? `🕊 truce with ${truces.join(", ")}` : "",
     f.allies?.length ? `🤝 allied with ${f.allies.map(name).join(", ")}` : "",
@@ -488,7 +490,7 @@ function drawRealms() {
     return `<div class="realm" style="border-top-color:${factionColor[fid]}">
       <h2>${sig(fid)}${esc(f.name)}</h2>
       <div class="muted">${esc(f.governance)} · home ${esc(home?.name)} · ${esc(f.governance_note)}</div>
-      ${relationsLine(f)}
+      ${relationsLine(f, fid)}
       <div class="members">${members.map((c) => `<span class="member" data-person="${esc(c.id)}">${portrait(c.id, "portrait tiny")}${esc(c.name)}${c.leader ? " 👑" : ""}</span>`).join("") || "<span class='muted'>nobody left</span>"}</div>
       ${f.laws?.length ? `<h3>Laws</h3><ol class="laws">${f.laws.map((l) => `<li>${esc(l.text)} <span class="muted">since ${clock(l.since)}</span></li>`).join("")}</ol>` : ""}
       <details class="fold"><summary>Stockpile · ${stockN.toLocaleString("en")} goods · treasury ${f.treasury} coins</summary>

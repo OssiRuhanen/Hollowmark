@@ -196,22 +196,11 @@ function ease(store, targets, dt) {
   }
 }
 
-// Who holds a place, and how firmly: its people's home, their guards holding it, or most of its buildings.
-function holderOf(pid) {
-  const home = homeOf(pid);
-  if (home) return [home, 1];
-  const held = state.creatures.find((m) => m.faction && m.place === pid && m.order?.order === "hold" && m.order.place === pid);
-  if (held) return [held.faction, 0.8];
-  const n = {};
-  for (const b of state.places[pid].buildings) if (b.faction) n[b.faction] = (n[b.faction] || 0) + 1;
-  const [first, second] = Object.entries(n).sort((a, b) => b[1] - a[1]);
-  return first && first[1] >= 2 && first[1] > (second?.[1] || 0) ? [first[0], Math.min(0.6, 0.25 + 0.04 * first[1])] : [null, 0];
-}
-
 // The valley's land, drawn at three times the map's size so it stays sharp when near.
 function landHi(proj) {
   const ids = known().map(([id]) => id);
-  const places = known().map(([, p]) => { const [x, y] = proj(p.x, p.y); return { x, y, kind: p.kind }; });
+  // Each place's land is its owner's: tinted in their colour, a border where two lands meet.
+  const places = known().map(([, p]) => { const [x, y] = proj(p.x, p.y); return { x, y, kind: p.kind, fid: p.owner || null, col: p.owner ? hexRgb(TERRITORY_FOG[p.owner] || factionColor[p.owner]) : null }; });
   // Trips along each road in the last month (lives), in four steps of wear; before they come, all alike.
   const trips = lives?.roads, most = Math.max(1, ...Object.values(trips || {}));
   const wear = (a, b) => {
@@ -247,15 +236,6 @@ function drawValley(ctx, W, H, now, dt, season) {
 
   const places = known().map(([pid, p]) => { const [wx, wy] = proj(p.x, p.y); const [x, y] = toScreen(wx, wy); return { pid, p, x, y }; });
   stage.places = places;
-  // Whose land: a soft glow of a people's colour round its home and the places it holds or has built up.
-  for (const { pid, x, y } of places) {
-    const [fid, w] = holderOf(pid);
-    if (!fid) continue;
-    const col = hexRgb(TERRITORY_FOG[fid] || factionColor[fid]) || [150, 150, 150], r = (40 + 50 * w) * Math.min(2.5, cam.s);
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, `rgba(${col},${0.32 * w + 0.08})`); g.addColorStop(1, `rgba(${col},0)`);
-    ctx.fillStyle = g; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
-  }
   for (const { p, x, y } of places) {
     const set = settlement(ctx, x, y, p, cam.s, now);
     if (!set) { ctx.font = `${Math.round(18 + 4 * Math.min(2, cam.s - 1))}px serif`; ctx.fillText(PLACE_ICONS[p.kind] || "◆", x, y); continue; }
