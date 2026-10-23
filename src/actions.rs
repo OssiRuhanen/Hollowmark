@@ -304,13 +304,22 @@ pub fn find_faction(world: &World, s: &str) -> String {
     world.factions.iter().find(|(k, f)| key(k) == n || key(&f.name) == n).map(|(k, _)| k.clone()).unwrap_or_else(|| norm(s))
 }
 
+/// The construction a pay motion's "#id" names.
+fn site_named<'a>(world: &'a World, to: &str) -> Option<&'a Site> {
+    let id = to.strip_prefix('#')?.parse::<u64>().ok()?;
+    world.places.values().flat_map(|p| &p.sites).find(|s| s.id == id)
+}
+
 pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
     match m {
         Motion::Demolish { building } => {
             let kind = world.places.values().flat_map(|p| &p.buildings).find(|b| b.id == *building).map_or("building".to_string(), |b| content.building_name(&b.kind));
             format!("tear down the {kind} #{building}")
         }
-        Motion::Pay { to, coins } => format!("pay {coins} coins from the treasury to {}", world.char_name(to)),
+        Motion::Pay { to, coins } => match site_named(world, to) {
+            Some(s) => format!("pay {coins} coins from the treasury into the purse of the {} #{}", content.building_name(&s.kind), s.id),
+            None => format!("pay {coins} coins from the treasury to {}", world.char_name(to)),
+        },
         Motion::Terms { building, rule, fee, wage } => {
             let kind = world.places.values().flat_map(|p| &p.buildings).find(|b| b.id == *building).map_or("building".to_string(), |b| content.building_name(&b.kind));
             let who = match rule.as_str() { "" => "anyone", _ => "only its people" };
@@ -391,11 +400,18 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                 done += &format!(" {} is salvaged.", content.bag_text(&back));
             }
             Motion::Pay { to, coins } => {
+                // Into a construction's purse, if it is one: Tilda put the palisade's planks to a
+                // vote five times as pay to "100" or "300" (session 483).
+                let site = site_named(world, to).map(|s| s.id);
                 let f = world.factions.get_mut(fid).unwrap();
-                match world.characters.get_mut(to).filter(|o| o.alive) {
-                    Some(o) if f.treasury >= *coins => {
+                let purse = match site {
+                    Some(id) => world.places.values_mut().flat_map(|p| p.sites.iter_mut()).find(|s| s.id == id).map(|s| &mut s.purse),
+                    None => world.characters.get_mut(to).filter(|o| o.alive).map(|o| &mut o.coins),
+                };
+                match purse {
+                    Some(purse) if f.treasury >= *coins => {
                         f.treasury -= coins;
-                        o.coins += coins;
+                        *purse += coins;
                     }
                     _ => done += " But it cannot be paid now.",
                 }
@@ -1814,7 +1830,9 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                 // An order id too: "#8420" failed 6 call-offs in sessions 185-186; a minion's order is a word.
                 let numeric = matches!(k.as_str(), "site" | "building" | "hours" | "times" | "count" | "coins" | "pay_later_hours")
                     || (k == "order" && obj["verb"] != "command");
-                obj.insert(k.clone(), num.filter(|_| numeric).map_or_else(|| val.clone(), Value::from));
+                // A construction named by its bare number, {"to": 22940}, is a word here (session 483: 3 purses unfilled).
+                let word = val.as_u64().filter(|_| k == "to").map(|n| Value::from(format!("#{n}")));
+                obj.insert(k.clone(), num.filter(|_| numeric).map(Value::from).or(word).unwrap_or_else(|| val.clone()));
             }
         }
         // Coins sent beside items ({"items":{},"coins":41}) go into the bag, for every verb.
@@ -4157,8 +4175,10 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
     // Brann a leader choice as "peace" with his own faction; no motion does either.
     let no_vote = "the council votes only on tearing down, paying out coins, the terms or sale of a common building, laws, war and peace; it cannot set goods aside or choose a leader, so no vote is needed: do it yourself or agree it in talk, then get back to work";
     let common = |b: u64| world.places.values().flat_map(|p| &p.buildings).find(|x| x.id == b && x.owner.is_none() && x.faction.as_deref() == Some(c.faction.as_str())).cloned();
+    let sites: Vec<(&String, &Site)> = world.places.iter().flat_map(|(at, p)| p.sites.iter().map(move |s| (at, s))).filter(|(_, s)| s.faction.as_deref() == Some(c.faction.as_str())).collect();
+    let site = to.rsplit(|ch: char| !ch.is_ascii_digit()).next().and_then(|d| d.parse::<u64>().ok()).and_then(|id| sites.iter().find(|(_, s)| s.id == id));
     let motion = match motion.as_str() {
-        "pay" if coins == 0 && !world.characters.contains_key(&to) => return Err(no_vote.into()),
+        "pay" if coins == 0 && !world.characters.contains_key(&to) && !to.contains(|ch: char| ch.is_ascii_digit()) => return Err(no_vote.into()),
         "war" | "peace" if faction.is_empty() || faction == c.faction => return Err(no_vote.into()),
         "demolish" => {
             world.places[&here].buildings.iter().find(|b| b.id == building && b.faction.as_deref() == Some(&c.faction) && b.owner.is_none()).ok_or(format!("your faction holds no building #{building} here in common"))?;
@@ -4183,10 +4203,15 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             if coins == 0 || coins > f.treasury {
                 return Err(format!("the treasury holds {} coins; name 1-{} coins", f.treasury, f.treasury));
             }
-            if !world.characters.get(&to).is_some_and(|o| o.alive) {
-                return Err(not_here(world, &to));
+            if let Some((_, s)) = site {
+                Motion::Pay { to: format!("#{}", s.id), coins }
+            } else if world.characters.get(&to).is_some_and(|o| o.alive) {
+                Motion::Pay { to, coins }
+            } else {
+                let purses: Vec<String> = sites.iter().map(|(at, s)| format!("{} #{} at {}", content.building_name(&s.kind), s.id, world.place_name(at))).collect();
+                let purses = if purses.is_empty() { String::new() } else { format!(", or into the purse of a construction of your people (to: its #id: {})", purses.join(", ")) };
+                return Err(format!("{}; the treasury pays one of the living (to: their id){purses}", not_here(world, &to)));
             }
-            Motion::Pay { to, coins }
         }
         "war" | "peace" => {
             if !world.factions.contains_key(&faction) || faction == c.faction {
@@ -6078,7 +6103,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             out.push(Choice {
                 label: format!("propose a council motion ({when}): tear down, pay from the treasury ({} coins), set a common building's terms or sell it to one of you, make or repeal a law for your people and land ({} of {LAWS}), write or rewrite your people's creed, war or peace", f.treasury, f.laws.len()),
                 template: json!({"verb":"propose","motion":"","why":""}),
-                args: "motion (demolish|pay|terms|sell|law|repeal|creed|war|peace), building (#id) or to + coins or faction, why; terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words); repeal: law (its number); creed: law (the creed's words, up to 500 characters)",
+                args: "motion (demolish|pay|terms|sell|law|repeal|creed|war|peace), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words); repeal: law (its number); creed: law (the creed's words, up to 500 characters)",
             });
         }
     }
@@ -6994,6 +7019,15 @@ mod tests {
         w.characters.get_mut(last).unwrap().activity = None;
         begin(&mut w, &c, last, Action::Withdraw { items: BTreeMap::from([(COINS.to_string(), 50)]) }, "", &mut log).unwrap();
         assert_eq!(w.factions[&council].treasury, 350);
+        // Bug: Tilda put the palisade's planks to a vote as pay to "100" five times (session 483):
+        // a pay to a construction's number fills its purse.
+        let home = w.factions[&council].home.clone();
+        w.places.get_mut(&home).unwrap().sites.push(Site { id: 901, kind: "palisade".into(), faction: Some(council.clone()), started_by: last.clone(), work_done: 0.0, work_needed: 60.0, upgrade: None, owner: None, needed: Bag::new(), materials: 0, hands: vec![], purse: 0 });
+        w.characters.get_mut(last).unwrap().activity = None;
+        let choice = Choice { label: String::new(), template: json!({"verb":"propose","motion":"pay"}), args: "to, coins" };
+        let pay = normalize(&w, &c, resolve(&choice, &json!({"to": 901, "coins": 50})).unwrap());
+        begin(&mut w, &c, last, pay, "", &mut log).unwrap();
+        assert_eq!((w.factions[&council].treasury, w.places[&home].sites.iter().find(|s| s.id == 901).unwrap().purse), (300, 50));
         // With another back among the living, the council votes again.
         if let Some(o) = others.first() {
             w.characters.get_mut(o).unwrap().alive = true;
