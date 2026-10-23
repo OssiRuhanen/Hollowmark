@@ -219,7 +219,12 @@
                  "description": "Below the bank between Ashford and its Fields, the old kings' treasury archive: a sunken stone hall of locked presses where their rolls, charters and unstamped bullion were sealed when the kingdom fell. The rains have cracked its stair open. Its keeper of the rolls still walks the presses at night. Only a thief's hand opens the presses and lifts what is inside, and once they are empty they stay empty. No people holds it.",
                  "resources": [ { "item": "fence_bar", "stock": 10, "max": 10, "regen_per_day": 0, "hours_per_unit": 3, "skill": "stealing", "source": "unstamped treasury bullion in locked presses (never refills)" },
                                 { "item": "charter", "stock": 5, "max": 5, "regen_per_day": 0, "hours_per_unit": 5, "skill": "stealing", "source": "the kings' sealed charters in the rolls (never refill)" },
-                                { "item": "parchment", "stock": 40, "max": 40, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "forgery", "source": "blank royal rolls a forger can scrape and reuse (never refill)" } ] }
+                                { "item": "parchment", "stock": 40, "max": 40, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "forgery", "source": "blank royal rolls a forger can scrape and reuse (never refill)" } ] },
+    "smouldermoss": { "name": "The Smoulder-Moss", "x": 5.8, "y": 3.8, "kind": "bog", "plots": 1,
+                 "description": "A peat moss south of the Crossroads and east of Mirelake where summer lightning set the peat alight, and the fire still creeps under it: where it burns out the moss is left as black peat-char a smith can fire a forge with, and as the bog sinks it bares the folk it swallowed long ago, torcs still at their throats. Some of the bared sleepers get up. It gives a little more every day: whoever holds the moss holds fuel, bones and a trickle of gold. No people holds it yet.",
+                 "resources": [ { "item": "charcoal", "stock": 40, "max": 60, "regen_per_day": 6, "hours_per_unit": 1, "skill": "digging", "source": "peat-char cut where the fire has burned out (6 a day)" },
+                                { "item": "bones", "stock": 40, "max": 40, "regen_per_day": 3, "hours_per_unit": 0.5, "skill": "digging", "source": "bog sleepers the sinking moss bares (3 a day)" },
+                                { "item": "grave_gold", "stock": 6, "max": 15, "regen_per_day": 1, "hours_per_unit": 2, "skill": "digging", "source": "torcs on the bog sleepers' throats (1 a day)" } ] }
   },
   "routes": [
     ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
@@ -250,7 +255,8 @@
     ["ashford", "queensbarrow"], ["greenwood", "queensbarrow"], ["beeoaks", "queensbarrow"],
     ["crossroads", "goldford"], ["necropolis", "goldford"], ["eastroad", "goldford"],
     ["ashford", "archive"], ["fields", "archive"],
-    ["saltmere", "whalefall"], ["pearlshoals", "whalefall"]
+    ["saltmere", "whalefall"], ["pearlshoals", "whalefall"],
+    ["crossroads", "smouldermoss"], ["mirelake", "smouldermoss"], ["kingsbarrow", "smouldermoss"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",

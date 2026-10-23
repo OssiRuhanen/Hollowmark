@@ -22,6 +22,7 @@
   "rat_king": { "name": "Rat King", "strength": 22, "beast": true, "aggressive": true, "haunts": ["abbey", "fields"], "loot": { "wheat": 40, "salt_meat": 4, "hide": 2, "coins": 10 } },
   "unburied": { "name": "unburied knight", "species": "undead", "strength": 17, "aggressive": true, "haunts": ["battlefield"], "loot": { "iron_ingot": 2, "bones": 3, "coins": 5 } },
   "honey_bear": { "name": "honey-bear", "strength": 20, "beast": true, "aggressive": true, "game": true, "haunts": ["grove"], "loot": { "raw_meat": 8, "hide": 4, "honeycomb": 6 } },
+  "bog_sleeper": { "name": "bog sleeper", "species": "undead", "strength": 15, "aggressive": true, "haunts": ["bog"], "loot": { "bones": 3, "charcoal": 2, "coins": 5 } },
   "plague_rats": { "name": "plague-rat swarm", "strength": 12, "beast": true, "aggressive": true, "haunts": ["grave"], "loot": { "hide": 1, "bones": 2 } },
   "spider": { "name": "thorn spider", "strength": 13, "beast": true, "aggressive": true, "haunts": ["deepwood"], "loot": { "bones": 3, "coins": 7 } },
   "drake":  { "name": "ember drake",   "strength": 18, "beast": true, "aggressive": true, "haunts": ["crater"], "loot": { "star_iron": 3, "hide": 2 }, "tame": { "into": "tamed_drake", "skill": 15, "bait": { "raw_meat": 6 } } },
