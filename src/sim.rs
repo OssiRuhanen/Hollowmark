@@ -318,7 +318,7 @@ impl<'a> Sim<'a> {
             }
             // Waking hours tire (the dead at half pace); sleep gives back by its bed. The gaol's bench will do.
             let c = &self.world.characters[&id];
-            let rest = if c.asleep { actions::bed(&self.world, self.content, c).0 } else { 0.0 };
+            let rest = if c.asleep { actions::bed(&self.world, self.content, c).0 * actions::depth(&self.world, c, tick) } else { 0.0 };
             let c = self.world.characters.get_mut(&id).unwrap();
             if c.asleep {
                 c.tired = (c.tired - rest).max(0.0);

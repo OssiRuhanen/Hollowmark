@@ -945,9 +945,22 @@ fn shelter<'a>(world: &'a World, content: &Content, c: &Character) -> (f32, Stri
     }
 }
 
-/// Hours of sleep that rest one fully here, up to 12.
-pub fn sleep_hours(world: &World, content: &Content, c: &Character) -> u32 {
-    ((c.tired / bed(world, content, c).0).ceil() as u32).clamp(1, 12)
+/// Sleep by night is deep, by day shallow: the living rest half as well in daylight. Sleep had
+/// no rhythm (w1 sessions 485-494 lay down as often at noon as at ten, a third of them for naps),
+/// and Jaquki and Petra, sworn to set out together once rested, were never awake at once.
+pub fn depth(world: &World, c: &Character, tick: u64) -> f32 {
+    if crate::sim::is_night(tick) || !world.has_needs(c) { 1.0 } else { 0.5 }
+}
+
+/// Hours of sleep that rest one fully here from now, up to 12, and what they give back.
+pub fn sleep_hours(world: &World, content: &Content, c: &Character) -> (u32, f32) {
+    let rate = bed(world, content, c).0;
+    let (mut h, mut got) = (0, 0.0);
+    while h < 12 && got < c.tired {
+        got += rate * depth(world, c, world.tick + h as u64);
+        h += 1;
+    }
+    (h.max(1), got)
 }
 
 /// Worn past bearing, one drops asleep where one stands, whatever one was doing.
@@ -962,7 +975,7 @@ pub fn interrupt(world: &mut World, content: &Content, cid: &str, log: &mut Log)
 
 pub fn collapse(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
     interrupt(world, content, cid, log);
-    let hours = sleep_hours(world, content, &world.characters[cid]);
+    let hours = sleep_hours(world, content, &world.characters[cid]).0;
     let (name, here, at) = (world.characters[cid].name.clone(), world.characters[cid].place.clone(), bed(world, content, &world.characters[cid]).1);
     start(world, cid, Action::Sleep { hours }, "asleep".into(), hours as u64, "", Bag::new());
     let c = world.characters.get_mut(cid).unwrap();
@@ -1797,12 +1810,14 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let unfed = if starving { "; you are starving and it does not feed you" } else { "" };
     let rest = if c.health < 100.0 { format!("rest: mends 3 health an hour; only sleep eases tiredness{unfed}") } else { format!("wait: you are hale, so it mends nothing and does no work; only sleep eases tiredness{unfed}") };
     out.push(Choice { label: rest, template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
-    if c.tired >= 8.0 {
-        let (h, (rate, at, _)) = (sleep_hours(world, content, c), bed(world, content, c));
+    // By day only the tired are offered sleep: naps at 8-13h awake were a third of all sleeps.
+    let bedtime = crate::sim::is_night(world.tick) || crate::sim::is_night(world.tick + 2);
+    if c.tired >= if bedtime { 8.0 } else { TIRED } {
+        let ((h, got), at) = (sleep_hours(world, content, c), bed(world, content, c).1);
         // Twelve hours on the bare ground were offered as resting Hester from 39h awake; it gave back 12 (lab).
-        let rests = if h as f32 * rate >= c.tired { "rests you".to_string() } else { format!("rests only {:.0} of", h as f32 * rate) };
+        let rests = if got >= c.tired { "rests you".to_string() } else { format!("rests only {got:.0} of") };
         out.push(Choice {
-            label: format!("sleep {at}{}: {h}h {rests} your {:.0}h awake (an hour asleep rests 3h in one's own home, 2h under a roof of one's people's, in their hideout or at an inn, 1.5h on the bare ground, 2-3h in a bedroll, tent or sleeping furs one carries)", if starving { " (you are starving: sleep does not feed you, and you may not wake; get food or drink first)" } else { "" }, c.tired),
+            label: format!("sleep {at}{}: {h}h {rests} your {:.0}h awake (an hour asleep at night rests 3h in one's own home, 2h under a roof of one's people's, in their hideout or at an inn, 1.5h on the bare ground, 2-3h in a bedroll, tent or sleeping furs one carries; by day the living rest half as much)", if starving { " (you are starving: sleep does not feed you, and you may not wake; get food or drink first)" } else { "" }, c.tired),
             template: json!({"verb":"sleep","hours":0}),
             args: "hours 1-12, or 0 until rested",
         });
@@ -3202,7 +3217,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if c.tired < 4.0 {
                 return Err("you are not tired: you slept lately".into());
             }
-            let hours = if hours == 0 { sleep_hours(world, content, &c) } else { hours.clamp(1, 12) };
+            let hours = if hours == 0 { sleep_hours(world, content, &c).0 } else { hours.clamp(1, 12) };
             if let Some(b) = bed(world, content, &c).2.cloned() {
                 pay_fee(world, content, cid, &b, log);
             }
