@@ -175,6 +175,10 @@ pub struct ItemDef {
     /// and each sleep in it may wear it out.
     #[serde(default)]
     pub beds: f32,
+    /// Carried by one of the living, they gather by night at this pace, not half; the best
+    /// counts, and each night's gathering may wear it out.
+    #[serde(default)]
+    pub lamp: f32,
     /// Gear that counts only while one of these is carried too (arrows need a bow).
     #[serde(default)]
     pub with: Vec<String>,
@@ -888,6 +892,8 @@ impl Content {
             format!(" (+{} strength, breaks half the fights; a raid with it counts the walls once fewer)", i.power)
         } else if i.blesses {
             format!(" (+{} strength; carried, you and all who fight beside you hit the dead harder and are hit less, as if hallowed, spending nothing; a fight may wear it out)", i.power)
+        } else if i.lamp > 0.0 {
+            format!(" (carried, you gather by night at x{} pace, not half; a night's gathering may burn it out)", i.lamp)
         } else if i.work > 0.0 {
             let carry = if i.carry > 0 { format!("; carried, your pack holds weight {} more", i.carry) } else { String::new() };
             let carry = if i.assays { format!("{carry}; carried, investigating can name who slipped poison or a draught into someone's food unseen") } else { carry };

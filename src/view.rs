@@ -1177,7 +1177,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         s.push_str(&caravan_line(world, content, c));
     }
     if crate::sim::is_night(world.tick) {
-        let eyes = if world.has_needs(c) { "you gather at half pace in it (crafting and building go on)" } else { "your dead eyes see in it" };
+        let eyes = if world.has_needs(c) { "you gather at half pace in it, unless you carry a lamp (crafting and building go on)" } else { "your dead eyes see in it" };
         let _ = writeln!(s, "Night until {}:00: {eyes}; it hides thieves, and most people sleep.", crate::sim::DAWN_HOUR);
     }
     let _ = writeln!(s, "\n== HERE ==\n{}{}{}", place_block(world, content, c), land_laws(world, c), bonds(world, c, Some(&c.place)));

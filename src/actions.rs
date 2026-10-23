@@ -603,6 +603,7 @@ pub fn wear(world: &mut World, content: &Content, cid: &str, skill: Option<&str>
     let used: Vec<&str> = match skill {
         Some("travel") => boots(c, content).map(|t| t.0).into_iter().collect(),
         Some("sleep") => bedding(c, content).filter(|b| b.1 > shelter(world, content, c).0).map(|b| b.0).into_iter().collect(),
+        Some("light") => lamp(c, content).filter(|_| in_the_dark(world, c)).map(|l| l.0).into_iter().collect(),
         Some(s) => tool(c, content, s).map(|t| t.0).into_iter().collect(),
         None => gear(c, content).into_iter().map(|g| g.0).collect(),
     };
@@ -729,9 +730,20 @@ pub fn vigour(c: &Character) -> f32 {
     if c.tired >= SPENT { 0.5 } else if c.tired >= TIRED { 0.75 } else { 1.0 }
 }
 
-/// How fast one gathers here and now: the land, one's tiredness, and for the living the dark of night.
+/// How fast one gathers here and now: the land, one's tiredness, and for the living the dark of night,
+/// which a lamp lifts.
 pub fn pace(world: &World, content: &Content, c: &Character) -> f32 {
-    land_mult(world, content, c) * vigour(c) * if crate::sim::is_night(world.tick) && world.has_needs(c) { 0.5 } else { 1.0 }
+    let dark = if in_the_dark(world, c) { lamp(c, content).map_or(0.5, |l| l.1.max(0.5)) } else { 1.0 };
+    land_mult(world, content, c) * vigour(c) * dark
+}
+
+fn in_the_dark(world: &World, c: &Character) -> bool {
+    crate::sim::is_night(world.tick) && world.has_needs(c)
+}
+
+/// The best lamp one carries and the pace it gives by night.
+fn lamp<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
+    c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get_key_value(k).filter(|(_, d)| d.lamp > 0.0).map(|(id, d)| (id.as_str(), d.lamp))).max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
 /// Where one would sleep here and how much tiredness an hour of it gives back: one's own home
@@ -2126,6 +2138,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let mut pending = Bag::new();
             bag_add(&mut pending, &item, got);
             wear(world, content, cid, Some(&skill), log);
+            wear(world, content, cid, Some("light"), log);
             start(world, cid, Action::Gather { item: item.clone(), hours, at }, format!("gathering {}", content.item_name(&item)), hours as u64, why, pending);
             world.characters.get_mut(cid).unwrap().activity.as_mut().unwrap().practice = Some(skill);
         }
