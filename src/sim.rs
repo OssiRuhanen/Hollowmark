@@ -40,7 +40,7 @@ fn stirs(e: &crate::events::Event, c: &Character) -> bool {
     let others = e.actors.iter().any(|a| a != &c.id);
     let mine = e.actors.iter().any(|a| a == &c.id);
     (mine && others)
-        || (mine && matches!(e.kind.as_str(), "combat" | "poison" | "theft" | "death"))
+        || (mine && matches!(e.kind.as_str(), "combat" | "poison" | "theft" | "death" | "pry"))
         || (others && !mine && e.place.as_deref() == Some(c.place.as_str())
             && matches!(e.kind.as_str(), "arrive" | "say" | "combat" | "raid" | "steal" | "theft" | "notice" | "death" | "world_event" | "caravan" | "feast"))
 }

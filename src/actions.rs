@@ -104,6 +104,8 @@ pub enum Action {
     Dice { stake: u32 },
     Explore,
     Investigate,
+    /// Pry into someone's affairs (here, at their home here, or dead) for what they know of something.
+    Pry { whom: String, #[serde(default)] about: String },
     Raze { building: String },
     /// Take what lies on the ground here (all of it when items is empty).
     Pickup { #[serde(default)] items: Bag },
@@ -1620,13 +1622,18 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             });
         }
     }
-    out.push(Choice { label: "rest".into(), template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
+    // Rest was chosen 146 times of 182 at full health, "before the theft", "before handling the
+    // saw", as if it eased tiredness (session 481); three starved resting with food 2h off.
+    let starving = world.has_needs(c) && [(c.hunger, 0), (c.thirst, 1)].iter().any(|(l, i)| *l >= 85.0 && !c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| if *i == 0 { d.hunger > 0 } else { d.thirst > 0 })));
+    let unfed = if starving { "; you are starving and it does not feed you" } else { "" };
+    let rest = if c.health < 100.0 { format!("rest: mends 3 health an hour; only sleep eases tiredness{unfed}") } else { format!("wait: you are hale, so it mends nothing and does no work; only sleep eases tiredness{unfed}") };
+    out.push(Choice { label: rest, template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
     if c.tired >= 8.0 {
         let (h, (rate, at, _)) = (sleep_hours(world, content, c), bed(world, content, c));
         // Twelve hours on the bare ground were offered as resting Hester from 39h awake; it gave back 12 (lab).
         let rests = if h as f32 * rate >= c.tired { "rests you".to_string() } else { format!("rests only {:.0} of", h as f32 * rate) };
         out.push(Choice {
-            label: format!("sleep {at}: {h}h {rests} your {:.0}h awake (an hour asleep rests 3h in one's own home, 2h under a roof of one's people's, in their hideout or at an inn, 1.5h on the bare ground, 2-3h in a bedroll, tent or sleeping furs one carries)", c.tired),
+            label: format!("sleep {at}{}: {h}h {rests} your {:.0}h awake (an hour asleep rests 3h in one's own home, 2h under a roof of one's people's, in their hideout or at an inn, 1.5h on the bare ground, 2-3h in a bedroll, tent or sleeping furs one carries)", if starving { " (you are starving: sleep does not feed you, and you may not wake; get food or drink first)" } else { "" }, c.tired),
             template: json!({"verb":"sleep","hours":0}),
             args: "hours 1-12, or 0 until rested",
         });
@@ -1703,6 +1710,8 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     out.retain(|ch| match ch.template["verb"].as_str().unwrap_or("") {
         "perform" => skilled("performing") || skill_level(c, "performing") >= 10 || means(&["perform", "song", "sing", "music", "tale", "audience", "tips"]),
         "investigate" => skilled("investigation") || means(&["investigat", "culprit", "who stole", "thief who"]),
+        // 22 of 27 keep a secret: prying is for a sleuth and for a plan that means to find something out.
+        "pry" => skilled("investigation") || means(&["pry", "proof", "evidence", "find out", "learn what", "spy on", "papers", "suspect"]),
         "propose" => council_day || means(&["council", "motion", "vote", "law", "decree", "statute", "forbid", "outlaw", "creed"]),
         "demolish" => means(&["tear down", "pull down", "demolish", "salvage", "abandon"]),
         "raze" => means(&["burn", "raze", "arson", "torch"]),
@@ -2008,6 +2017,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         }
         Action::Poison { target, item } => Action::Poison { target: find_char(world, &target), item: find_item(content, &item) },
         Action::Fetter { target } => Action::Fetter { target: find_char(world, &target) },
+        Action::Pry { whom, about } => Action::Pry { whom: find_char(world, &whom), about },
         Action::Tend { who, wake } => Action::Tend { who: find_char(world, &who), wake },
         Action::Order { item, count, pay, maker } => {
             // A recipe's name means what it makes: Severine ordered "lace_lamellar" (session 176).
@@ -2568,8 +2578,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Err(format!("you carry no {}; you carry {}", unheld.join(", "), goods_text(content, &c)));
             }
             // Gareth cried the same bread 8 times and Veyra her candles 4 (lab): it stands until changed.
+            // Then crying them again was the most failed try of sessions 479-481 (22 times, Alban 6):
+            // it is told why nothing sells.
             if prices.iter().all(|(k, p)| c.wares.get(k).copied().unwrap_or(0) == *p) {
-                return Err("you cry these wares at these prices already: they stay cried while you do other work, and anyone here buys at once".into());
+                let awake: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| world.masked(&c, o).map_or(o.name.clone(), |g| g.name.clone())).collect();
+                let why = if awake.is_empty() { "nobody awake here to buy: take them where people are, or set them out on a stall".to_string() } else { format!("{} here have not bought at these prices: lower them, or take them where they are wanted", awake.join(", ")) };
+                return Err(format!("you cry these wares at these prices already, and they stay cried while you do other work; {why}"));
             }
             let me_ = world.characters.get_mut(cid).unwrap();
             for (k, p) in &prices {
@@ -3144,6 +3158,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // Only the investigator learns it; what they do with it is theirs.
             log.push(tick, "investigate", None, &[cid], text);
             start(world, cid, action, "investigating".into(), 2, why, Bag::new());
+        }
+        Action::Pry { ref whom, ref about } => {
+            let text = pry(world, content, cid, whom, about, log)?;
+            log.push(tick, "pry", None, &[cid], text);
+            start(world, cid, action, "asking around".into(), 2, why, Bag::new());
         }
         Action::Perform { act } => {
             let act: String = act.trim().chars().take(200).collect();
@@ -6586,7 +6605,10 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         }
         let warn = if world.has_needs(c) && !short.is_empty() {
             let hours = short.iter().map(|x| x.1).fold(f32::MAX, f32::min);
-            format!(" (WARNING: you carry no {}; you will be starving in about {hours:.0}h awake, and a fall on the road leaves you little to live on; take some first)", short.iter().map(|x| x.0).collect::<Vec<_>>().join(" or "))
+            let what = short.iter().map(|x| x.0).collect::<Vec<_>>().join(" or ");
+            // Enna Holt, starving with bread 2h off, was told a fall on the road leaves little to
+            // live on; she rested four times, slept and died (session 481).
+            if hours < 6.0 { format!(" (you carry no {what} and are starving: get {what} here or go to the nearest now; waiting or sleeping without it kills you)") } else { format!(" (WARNING: you carry no {what}; you will be starving in about {hours:.0}h awake, and a fall on the road leaves you little to live on; take some first)") }
         } else {
             String::new()
         };
@@ -6687,6 +6709,11 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     let case = assays(c, content);
     let open = world.clues.iter().filter(|k| traceable(world, case, c, k)).count();
     let dregs = if case { 0 } else { world.clues.iter().filter(|k| k.poison && traceable(world, true, c, k)).count() };
+    out.push(Choice {
+        label: format!("pry into the affairs of someone here, at their home here, or of the dead: learn what they themselves hold of what you ask (2h; your investigation {}; one awake who catches you prying knows it; what you learn is yours to tell, sell or keep)", skill_level(c, "investigation")),
+        template: json!({"verb":"pry","whom":"","about":""}),
+        args: "whom, about (a few words)",
+    });
     if open > 0 {
         let unread = if dregs > 0 { format!("; {dregs} poisoning{} here left dregs only a poisoner's assay case (fit_assay_case, investigation 30) reads", if dregs > 1 { "s" } else { "" }) } else { String::new() };
         out.push(Choice {
@@ -6696,6 +6723,62 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
             args: "",
         });
     }
+}
+
+/// Prying into someone's affairs finds what they hold true themselves: the lines of their own
+/// story, beliefs, memories, secret and feelings that touch the words asked about. Orren hunted
+/// "Marta's writing under the shed board" through 6 crafts, a steal of no item and 10 attacks, and
+/// Cerys suspected Petra of poisoning her father for 53 days with no way to learn more (sessions 467-481).
+/// The one pried on, if awake here, may notice; nothing found answers the question too.
+/// Words too common to tell one line from another.
+const STOPWORDS: [&str; 24] = ["the", "and", "for", "with", "about", "their", "they", "them", "what", "where", "when", "who", "whom", "which", "that", "this", "from", "have", "has", "had", "any", "his", "her", "was"];
+
+fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str, log: &mut Log) -> Result<String, String> {
+    let o = world.characters.get(whom).filter(|o| o.id != cid).cloned().ok_or("name whose affairs to pry into")?;
+    let c = world.characters[cid].clone();
+    let home_here = home_of(world, content, whom).is_some_and(|(pid, _)| pid == c.place);
+    if o.alive && o.place != c.place && !home_here {
+        return Err(format!("{} is not here and has no home here; pry where they are or live, or into the affairs of the dead anywhere", o.name));
+    }
+    let words: Vec<String> = about.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).filter(|w| w.len() > 2 && !STOPWORDS.contains(w)).map(str::to_string).collect();
+    if words.is_empty() {
+        return Err("say what you want to learn of them (a few words: a deed, a person, a thing)".into());
+    }
+    let m = &o.mind;
+    let mut lines: Vec<String> = [o.secret.clone(), m.story.clone()].into_iter().chain(m.knowledge.iter().cloned()).chain(m.memories.iter().rev().take(12).map(|x| x.text.clone())).collect();
+    lines.extend(m.relations.iter().map(|(w, r)| format!("of {}: {}", world.char_name(w), r.note)));
+    let mut hits: Vec<(usize, String)> = lines.iter().flat_map(|l| l.split_inclusive(['.', '!', '?', ';'])).map(|x| x.trim().to_string())
+        .map(|x| (words.iter().filter(|w| x.to_lowercase().contains(w.as_str())).count(), x)).filter(|(n, _)| *n > 0).collect();
+    hits.sort_by_key(|h| std::cmp::Reverse(h.0));
+    hits.dedup_by(|a, b| a.1 == b.1);
+    let odds = (0.35 + 0.06 * skill_level(&c, "investigation") as f64 + 0.03 * skill_level(&c, "stealth") as f64 - 0.04 * skill_level(&o, "stealth") as f64).clamp(0.15, 0.9);
+    practice(world.tick, world.characters.get_mut(cid).unwrap(), "investigation", 2.0);
+    // As each sees the other: a masked one is pried on, or caught prying, by their guise.
+    let them = world.masked(&c, &o).map_or(o.name.clone(), |g| g.name.clone());
+    let (me, seen) = (c.name.clone(), world.masked(&o, &c).map_or(c.name.clone(), |g| g.name.clone()));
+    if !rand::thread_rng().gen_bool(odds) {
+        if o.alive && o.place == c.place && !o.asleep {
+            log.push(world.tick, "pry", None, &[whom], format!("{} catches {seen} prying into their affairs, asking about \"{}\".", o.name, about.chars().take(80).collect::<String>()));
+            return Ok(format!("{me} pries into {them}'s affairs about \"{about}\", and {them} catches them at it."));
+        }
+        return Ok(format!("{me} pries into {them}'s affairs about \"{about}\" but learns nothing yet."));
+    }
+    if hits.is_empty() {
+        return Ok(format!("{me} pries into {them}'s affairs about \"{about}\": nothing of it among their things, their words or what they keep in mind."));
+    }
+    // Veyra pried into dead Rufus four times in a row for the same lines (lab): what one knows already is not found again.
+    let known = &c.mind.knowledge;
+    let found: Vec<String> = hits.into_iter().map(|h| h.1.chars().take(240).collect::<String>()).filter(|l| !known.iter().any(|k| k.contains(l.as_str()))).take(2).collect();
+    if found.is_empty() {
+        return Ok(format!("{me} pries into {them}'s affairs about \"{about}\" and finds nothing more than they know already."));
+    }
+    let text = format!("{them}'s own mind, as {me} learnt it: \"{}\"", found.join(" ... "));
+    let k = &mut world.characters.get_mut(cid).unwrap().mind.knowledge;
+    k.push(format!("{text} (I found it out)"));
+    if k.len() > 10 {
+        k.remove(0);
+    }
+    Ok(format!("{me} pries into {them}'s affairs and learns what they hold: \"{}\"", found.join(" ... ")))
 }
 
 /// A theft here this week that this person may still unravel: not their own people's (they know that work,
