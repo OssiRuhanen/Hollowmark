@@ -204,7 +204,12 @@
                  "description": "Where the road from the Crossroads fords the brook to the Necropolis, the brook has cut into a sunken barrow under its bank, and every day its gravel shows fresh flecks of the old dead's gold. It is the only gold in the valley that comes again, a little each day, to whoever pans it; the dead it washes out walk the shallows, and no people holds the ford yet.",
                  "resources": [ { "item": "grave_gold", "stock": 12, "max": 30, "regen_per_day": 2, "hours_per_unit": 2, "skill": "fishing", "source": "gold flecks panned from the ford gravel (2 a day)" },
                                 { "item": "fish", "stock": 20, "max": 30, "regen_per_day": 3, "hours_per_unit": 1, "skill": "fishing", "source": "brook trout under the ford stones" },
-                                { "item": "water", "stock": 20, "max": 20, "regen_per_day": 15, "hours_per_unit": 0.25, "skill": "foraging", "source": "the brook" } ] }
+                                { "item": "water", "stock": 20, "max": 20, "regen_per_day": 15, "hours_per_unit": 0.25, "skill": "foraging", "source": "the brook" } ] },
+    "archive": { "name": "The Royal Treasury Archive", "x": 0.6, "y": -2.3, "kind": "archive", "plots": 0,
+                 "description": "Below the bank between Ashford and its Fields, the old kings' treasury archive: a sunken stone hall of locked presses where their rolls, charters and unstamped bullion were sealed when the kingdom fell. The rains have cracked its stair open. Its keeper of the rolls still walks the presses at night. Only a thief's hand opens the presses and lifts what is inside, and once they are empty they stay empty. No people holds it.",
+                 "resources": [ { "item": "fence_bar", "stock": 10, "max": 10, "regen_per_day": 0, "hours_per_unit": 3, "skill": "stealing", "source": "unstamped treasury bullion in locked presses (never refills)" },
+                                { "item": "charter", "stock": 5, "max": 5, "regen_per_day": 0, "hours_per_unit": 5, "skill": "stealing", "source": "the kings' sealed charters in the rolls (never refill)" },
+                                { "item": "parchment", "stock": 40, "max": 40, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "forgery", "source": "blank royal rolls a forger can scrape and reuse (never refill)" } ] }
   },
   "routes": [
     ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
@@ -233,7 +238,8 @@
     ["saltmere", "pearlshoals"], ["gullcliff", "pearlshoals"], ["smugglers", "pearlshoals"],
     ["crossroads", "raftjam"], ["mirelake", "raftjam"], ["ashford", "raftjam"],
     ["ashford", "queensbarrow"], ["greenwood", "queensbarrow"], ["beeoaks", "queensbarrow"],
-    ["crossroads", "goldford"], ["necropolis", "goldford"], ["eastroad", "goldford"]
+    ["crossroads", "goldford"], ["necropolis", "goldford"], ["eastroad", "goldford"],
+    ["ashford", "archive"], ["fields", "archive"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",
