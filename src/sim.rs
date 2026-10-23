@@ -46,6 +46,11 @@ fn stirs(e: &crate::events::Event, c: &Character) -> bool {
 }
 
 /// How many of one's goals' "have" targets one now holds.
+/// Awake, alive, idle and not in gaol: one who may choose what to do now.
+fn free_to_act(c: &Character, tick: u64) -> bool {
+    c.alive && !c.asleep && c.activity.is_none() && c.gaoled <= tick
+}
+
 fn goals_met(world: &World, c: &Character) -> usize {
     let usable = actions::usable_bag(world, c);
     c.mind.goals.iter().flat_map(|g| &g.targets).filter_map(|t| t.have.as_ref()).filter(|h| h.iter().all(|(k, n)| usable.get(k).copied().unwrap_or(0) >= *n)).count()
@@ -273,10 +278,11 @@ impl<'a> Sim<'a> {
                 continue;
             }
             if has_needs {
-                // The gaol feeds those it holds.
-                let (h, t) = if c.gaoled > tick { (0.0, 0.0) } else if c.asleep { (1.0, 1.0) } else { (2.5, 3.0) };
-                c.hunger = (c.hunger + h).min(100.0);
-                c.thirst = (c.thirst + t).min(100.0);
+                // The gaol feeds those it holds, bread and water enough to bring the starving round:
+                // one taken at hunger 100 starved in gaol, unable to act (review of Oct 23).
+                let (h, t) = if c.gaoled > tick { (-10.0, -10.0) } else if c.asleep { (1.0, 1.0) } else { (2.5, 3.0) };
+                c.hunger = (c.hunger + h).clamp(0.0, 100.0);
+                c.thirst = (c.thirst + t).clamp(0.0, 100.0);
                 c.fed = c.fed.saturating_sub(1);
                 auto_consume(c, self.content);
                 // At home, people eat from the shared stockpile when their own pack is empty.
@@ -350,19 +356,19 @@ impl<'a> Sim<'a> {
             // A fever weakens but does not kill: it took Aldric, Björn and Rufus, each for want of a salve.
             let harm = self.content.fever.harm.min(c.health - 10.0);
             if sick && harm > 0.0 {
-                actions::hurt(&mut self.world, &id, harm, "fever", &mut self.log);
+                actions::hurt(&mut self.world, self.content, &id, harm, "fever", &mut self.log);
             }
             // Worn out, one wastes, but never to death: one drops asleep first. Not in a gaol,
             // where tiredness stands still and one never sleeps it off (84h wasted to 20 health).
             let c = &self.world.characters[&id];
             let harm = 1.5f32.min(c.health - 20.0);
             if c.tired >= actions::SPENT && !c.asleep && c.gaoled <= tick && harm > 0.0 {
-                actions::hurt(&mut self.world, &id, harm, "exhaustion", &mut self.log);
+                actions::hurt(&mut self.world, self.content, &id, harm, "exhaustion", &mut self.log);
             }
             let c = &self.world.characters[&id];
             let starving = c.hunger >= 100.0 || c.thirst >= 100.0;
             if starving {
-                actions::hurt(&mut self.world, &id, 4.0, "hunger and thirst", &mut self.log);
+                actions::hurt(&mut self.world, self.content, &id, 4.0, "hunger and thirst", &mut self.log);
             } else if !sick {
                 let c = self.world.characters.get_mut(&id).unwrap();
                 if c.hunger < 70.0 && c.thirst < 70.0 {
@@ -730,7 +736,7 @@ impl<'a> Sim<'a> {
             .world
             .characters
             .values()
-            .filter(|c| c.alive && !c.asleep && c.activity.is_none() && c.gaoled <= self.world.tick)
+            .filter(|c| free_to_act(c, self.world.tick))
             .map(|c| c.id.clone())
             .collect();
         idle.retain(|id| !self.keep_steady(id));
@@ -776,6 +782,11 @@ impl<'a> Sim<'a> {
         let mut talks: Vec<(String, String, String)> = vec![];
         for ((id, choices, prompt), reply) in asks.into_iter().zip(replies) {
             let tick = self.world.tick;
+            // All decide at once, then act in turn: Brann, arrested by Edda, still walked off on
+            // the move he chose before (review of Oct 23).
+            if !free_to_act(&self.world.characters[&id], tick) {
+                continue;
+            }
             let mut verb = String::from("?");
             let (outcome, action_text, why, raw) = match reply {
                 Err(e) => (Err(format!("{e}")), String::new(), String::new(), String::new()),
@@ -949,12 +960,6 @@ impl<'a> Sim<'a> {
         let opening = if joined.is_empty() { opening } else { format!("{opening} ({})", joined.join("; ")) };
         combat::settle(&mut self.world, content, &fight, &a.place, &opening, &mut self.log);
         self.gaol_after(&fight, a);
-        // Poison spent on blows that landed is gone from the blade.
-        for f in fight.fighters.iter().filter(|f| f.person) {
-            if let Some(c) = self.world.characters.get_mut(&f.id).filter(|c| c.coated.is_some()) {
-                c.coated = if f.venom == 0 { None } else { c.coated.take().map(|k| Coat { hits: f.venom, ..k }) };
-            }
-        }
         Ok(())
     }
 
@@ -1075,12 +1080,15 @@ impl<'a> Sim<'a> {
                     }
                 }
             }
+            // Only living members' ballots count: a dead member's passed a law 2-1 over a living
+            // 1-1 (review of Oct 23).
+            let member = |w: &World, who: &String| w.characters.get(who).is_some_and(|c| c.alive && c.faction == fid);
             for p in &props {
                 let tally = votes.get_mut(&p.id).unwrap();
-                for (_, yes) in p.ballots.iter().filter(|(who, _)| !present.contains(who)) {
+                for (_, yes) in p.ballots.iter().filter(|(who, _)| !present.contains(who) && member(&self.world, who)) {
                     if *yes { tally.0 += 1 } else { tally.1 += 1 }
                 }
-                if !present.contains(&p.by) && !p.ballots.contains_key(&p.by) {
+                if !present.contains(&p.by) && !p.ballots.contains_key(&p.by) && member(&self.world, &p.by) {
                     tally.0 += 1;
                 }
             }

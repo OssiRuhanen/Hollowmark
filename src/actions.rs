@@ -1088,7 +1088,8 @@ pub fn rise(world: &mut World, who: &str, here: &str) {
     let (tick, at) = (world.tick, world.place_name(here));
     let r = world.characters.get_mut(who).unwrap();
     (r.alive, r.spirit, r.offered, r.health, r.place, r.activity, r.asleep) = (true, false, 0, 40.0, here.to_string(), None, false);
-    (r.hunger, r.thirst) = (0.0, 0.0);
+    // Death ends a gaol term: one raised mid-sentence sat held at the altar (review of Oct 23).
+    (r.hunger, r.thirst, r.gaoled, r.bail) = (0.0, 0.0, 0, 0);
     let days = (tick - r.died) / 24;
     let text = format!("I {}, and lay dead {days} days; on Day {} the gods raised me at {at}. My goods lay where I fell, and the world has moved on without me.", crate::view::death(r), day_of(tick));
     r.mind.today.clear();
@@ -1924,6 +1925,11 @@ pub fn find_char(world: &World, s: &str) -> String {
         return s.to_string();
     }
     let n = norm(s);
+    // An id is that person, whoever wears their name: Wren's letter to "brann" went to Edda,
+    // masked as Brann far off (review of Oct 23).
+    if world.characters.contains_key(&n) {
+        return n;
+    }
     // A masked one's alias, or the guise's name, means the wearer (a real namesake comes after).
     if let Some(c) = world.characters.values().find(|c| world.guise(c).is_some_and(|g| g.alias == n || norm(&g.name) == n)) {
         return c.id.clone();
@@ -2069,6 +2075,9 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Stall { put, prices, take, name } => Action::Stall { put: norm_bag(content, &put), prices: norm_bag(content, &prices), take: norm_bag(content, &take), name },
         Action::Stash { put, take } => Action::Stash { put: norm_bag(content, &put), take: norm_bag(content, &take) },
         Action::Tame { target } => Action::Tame { target: find_char(world, &target) },
+        // A masked prisoner is offered as "stranger999": freeing that name found nobody (review of Oct 23).
+        Action::Free { who, bail } => Action::Free { who: find_char(world, &who), bail },
+        Action::Arrest { who } => Action::Arrest { who: find_char(world, &who) },
         Action::Propose { motion, building, to, coins, faction, why, rule, wage, law } => Action::Propose { motion: norm(&motion), building, to: find_char(world, &to), coins, faction: find_faction(world, &faction), why, rule: norm(&rule), wage, law },
         Action::Attack { target, stance, mercy } => Action::Attack { target: find_char(world, &target), stance: norm(&stance), mercy: norm(&mercy) },
         Action::Backstab { target, mercy } => Action::Backstab { target: find_char(world, &target), mercy: norm(&mercy) },
@@ -2301,8 +2310,13 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     return Err(format!("only {} or your leader can abandon this foundation", world.char_name(&s.started_by)));
                 }
                 world.places.get_mut(&here).unwrap().sites.retain(|x| x.id != building);
+                // Its purse goes back to the people's treasury, not with the foundations (review of Oct 23).
+                if let Some(f) = world.factions.get_mut(&c.faction) {
+                    f.treasury += s.purse;
+                }
                 let name = content.building_name(&s.kind);
-                log.push(tick, "abandoned", Some(&here), &[cid], format!("{me} abandons the unfinished {name} at {}.", world.place_name(&here)));
+                let purse = if s.purse > 0 { format!("; its purse of {} coins goes back to the treasury", s.purse) } else { String::new() };
+                log.push(tick, "abandoned", Some(&here), &[cid], format!("{me} abandons the unfinished {name} at {}{purse}.", world.place_name(&here)));
                 start(world, cid, action, format!("clearing the {name} foundations"), 1, why, Bag::new());
                 return Ok(());
             }
@@ -2389,6 +2403,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 let coins = items.get(COINS).copied().unwrap_or(0);
                 if coins == 0 || items.len() > 1 {
                     return Err("a construction's purse takes coins only, items {\"coins\": n}; its materials go in by working on it".into());
+                }
+                // A purse given with no coins in hand wrapped them to four billion (review of Oct 23).
+                if coins > c.coins {
+                    return Err(format!("you carry only {} coins", c.coins));
                 }
                 world.characters.get_mut(cid).unwrap().coins -= coins;
                 let s = world.places.get_mut(&here).unwrap().sites.iter_mut().find(|s| s.id == id).unwrap();
@@ -4602,7 +4620,7 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
         let p = place.as_ref().unwrap();
         let here: Vec<String> = world.characters.values().filter(|c| c.alive && &c.place == p).map(|c| c.id.clone()).collect();
         for id in here {
-            hurt(world, &id, ev.harm.min(40.0), "hard times", log);
+            hurt(world, content, &id, ev.harm.min(40.0), "hard times", log);
         }
     }
     world.news.push(News { tick, place, text: text.clone() });
@@ -4610,12 +4628,16 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
     Ok(text)
 }
 
-pub fn hurt(world: &mut World, cid: &str, dmg: f32, by: &str, log: &mut Log) {
+pub fn hurt(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str, log: &mut Log) {
     let tick = world.tick;
     let at = world.place_name(&world.characters[cid].place);
     let c = world.characters.get_mut(cid).unwrap();
     c.health -= dmg;
     if c.health <= 0.0 && c.alive {
+        // Work cut off by death ends as a fight ends it, and drops with the rest: Edda, dead
+        // halfway through sawing 20 wood, left 10 wood and no planks (review of Oct 23).
+        interrupt(world, content, cid, log);
+        let c = world.characters.get_mut(cid).unwrap();
         c.alive = false;
         c.health = 0.0;
         finish_practice(tick, c);
@@ -4765,7 +4787,7 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
         bag_add(&mut stolen, COINS, coins);
         char_give(world.characters.get_mut(cid).unwrap(), &stolen);
         for d in &defenders {
-            hurt(world, d, 6.0, &me.name, log);
+            hurt(world, content, d, 6.0, &me.name, log);
         }
         let with = if raiders.len() > 1 { format!(" with {} of their people", raiders.len() - 1) } else { String::new() };
         log.push_data(
@@ -4787,7 +4809,7 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
     } else {
         log.push_data(tick, "raid", Some(&here), &[cid], format!("{} tries to raid {} but is driven off.", me.name, fname), json!({"success": false, "attack": atk, "defense": def}));
         for r in &raiders {
-            hurt(world, r, 15.0, &format!("the defenders of {fname}"), log);
+            hurt(world, content, r, 15.0, &format!("the defenders of {fname}"), log);
         }
     }
     for c in world.characters.values_mut().filter(|c| c.faction == fid && c.alive) {
@@ -4844,7 +4866,7 @@ fn rob(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
         log.push_data(tick, "raid", Some(&here), &[cid], format!("{} falls on the caravan's guards, carries off {}, and the caravan flees {} with the rest.", me.name, bag_text_coins(content, &got), world.place_name(&here)), json!({"success": true, "attack": atk, "defense": def}));
     } else {
         log.push_data(tick, "raid", Some(&here), &[cid], format!("{} tries to rob the caravan but its guards drive them off.", me.name), json!({"success": false, "attack": atk, "defense": def}));
-        hurt(world, cid, 15.0, "the caravan's guards", log);
+        hurt(world, content, cid, 15.0, "the caravan's guards", log);
     }
     Ok(())
 }
@@ -5215,7 +5237,9 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         Some(fid) => {
             let f = world.factions.get_mut(fid).unwrap();
             f.treasury -= coins;
-            for (k, v) in &goods {
+            // What the bells and traps left of the reach: two bells reached for, one rung, left the
+            // other both in the thief's pack and in the store (review of Oct 23).
+            for (k, v) in items.iter().filter(|(k, _)| *k != COINS) {
                 bag_take(&mut f.stockpile, k, *v);
             }
             let forced = match lock(&f.stockpile, content) {
@@ -5373,7 +5397,7 @@ fn snared(world: &mut World, content: &Content, cid: &str, trap: &str, harm: f32
     log.push(tick, "steal", None, &[cid], format!("{} reaches into {victim} and a {name} snaps shut on them; they flee hurt and empty-handed.", world.char_name(cid)));
     let told: Vec<&str> = told.iter().map(|s| s.as_str()).collect();
     log.push(tick, "theft", None, &told, format!("The {name} in {victim} has sprung on someone's hand; blood, but nothing taken."));
-    hurt(world, cid, dmg, name.as_str(), log);
+    hurt(world, content, cid, dmg, name.as_str(), log);
 }
 
 /// Even odds four levels of husbandry above what a beast asks; never sure, never hopeless.
@@ -5406,7 +5430,7 @@ fn tame(world: &mut World, content: &Content, cid: &str, target: &str, log: &mut
     } else {
         let dmg = (w.strength as f32 * 1.5).min(c.health - 5.0).max(0.0);
         log.push(tick, "tame", Some(&c.place), &[cid], format!("{} tries to tame the {} #{id}; it takes the bait and turns on them.", c.name, w.name));
-        hurt(world, cid, dmg, &w.name, log);
+        hurt(world, content, cid, dmg, &w.name, log);
     }
     Ok(())
 }
@@ -5675,7 +5699,7 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
     }
     log.push(tick, "poison", None, &[target], format!("{victim} turns pale and sick after eating."));
     log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen."));
-    hurt(world, target, harm as f32, "poison", log);
+    hurt(world, content, target, harm as f32, "poison", log);
     Ok(())
 }
 
@@ -5810,6 +5834,12 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                     f.def.stock += made.values().sum::<u32>() as f32;
                     f.sown = tick;
                     log.push(tick, "crafted", Some(&here), &[cid], format!("{name} sows {} in the field to gather.", content.bag_text(&made)));
+                } else if content.recipes.get(recipe).is_some_and(|r| r.sows) {
+                    // Two sowing one field at once: the second's crop went into their pack as 12
+                    // carried wheat (review of Oct 23). The seed comes back instead.
+                    let back: Bag = act.spent.iter().map(|(k, v)| (k.clone(), v / times * done)).collect();
+                    char_give(world.characters.get_mut(cid).unwrap(), &back);
+                    log.push(tick, "crafted", Some(&here), &[cid], format!("{name} finds no field left to sow at {} today and keeps the seed.", world.place_name(&here)));
                 } else {
                     char_give(world.characters.get_mut(cid).unwrap(), &made);
                     log.push(tick, "crafted", Some(&here), &[cid], format!("{name} makes {}.", content.bag_text(&made)));
@@ -7129,6 +7159,14 @@ mod tests {
         let pay = normalize(&w, &c, resolve(&choice, &json!({"to": 901, "coins": 50})).unwrap());
         begin(&mut w, &c, last, pay, "", &mut log).unwrap();
         assert_eq!((w.factions[&council].treasury, w.places[&home].sites.iter().find(|s| s.id == 901).unwrap().purse), (300, 50));
+        // Bug: a purse given with no coins in hand wrapped the giver's to four billion (review of Oct 23).
+        w.characters.get_mut(last).unwrap().activity = None;
+        w.characters.get_mut(last).unwrap().coins = 0;
+        assert!(begin(&mut w, &c, last, Action::Give { to: "#901".into(), items: Bag::from([(COINS.to_string(), 100)]) }, "", &mut log).is_err());
+        assert_eq!(w.characters[last].coins, 0);
+        // Abandoned, its purse goes back to the treasury.
+        begin(&mut w, &c, last, Action::Demolish { building: 901 }, "", &mut log).unwrap();
+        assert_eq!(w.factions[&council].treasury, 350);
         // With another back among the living, the council votes again.
         if let Some(o) = others.first() {
             w.characters.get_mut(o).unwrap().alive = true;
@@ -7631,7 +7669,7 @@ mod tests {
             edda.inventory = Bag::from([("wood".into(), 20)]);
             begin(&mut w, &c, "edda", action, "", &mut log).unwrap();
             w.tick += 1;
-            hurt(&mut w, "edda", 1000.0, "a falling tree", &mut log);
+            hurt(&mut w, &c, "edda", 1000.0, "a falling tree", &mut log);
             assert!(!w.characters["edda"].alive);
             assert!(w.characters["edda"].activity.is_none());
             assert_eq!(w.characters["edda"].skills[skill], 1.0);
@@ -8260,7 +8298,7 @@ mod tests {
         let mut log = Log::default();
         w.characters.get_mut("mordekai").unwrap().species = "undead".into();
         assert!(w.characters["mordekai"].leader);
-        hurt(&mut w, "mordekai", 1000.0, "Raivo", &mut log);
+        hurt(&mut w, &c, "mordekai", 1000.0, "Raivo", &mut log);
         assert!(!w.characters["mordekai"].alive && w.characters["mordekai"].spirit);
         assert!(w.characters.values().any(|o| o.alive && o.faction == "vel" && o.leader));
         let home = w.factions["vel"].home.clone();
@@ -8279,11 +8317,11 @@ mod tests {
     fn a_slain_players_character_waits_at_the_altar_and_coins_raise_them() {
         let (mut w, c) = world();
         let mut log = Log::default();
-        hurt(&mut w, "aldric", 1000.0, "a cave troll", &mut log);
+        hurt(&mut w, &c, "aldric", 1000.0, "a cave troll", &mut log);
         assert!(!w.characters["aldric"].spirit);
         w.characters.get_mut("brann").unwrap().player = true;
         w.characters.get_mut("brann").unwrap().hunger = 100.0;
-        hurt(&mut w, "brann", 1000.0, "a cave troll", &mut log);
+        hurt(&mut w, &c, "brann", 1000.0, "a cave troll", &mut log);
         assert_eq!(w.altar_until(&w.characters["brann"]), Some(w.characters["brann"].died + crate::state::ALTAR_DAYS * 24));
         let home = w.factions["ashford"].home.clone();
         let edda = w.characters.get_mut("edda").unwrap();

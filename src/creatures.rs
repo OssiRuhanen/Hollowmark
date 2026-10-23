@@ -80,10 +80,10 @@ pub fn odds(ours: i32, theirs: i32) -> &'static str {
 }
 
 /// Wound someone, never below WILD_FLOOR; false when there was nothing left to take.
-fn maul(world: &mut World, cid: &str, dmg: f32, by: &str, log: &mut Log) -> bool {
+fn maul(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str, log: &mut Log) -> bool {
     let dmg = dmg.min((world.characters[cid].health - WILD_FLOOR).max(0.0));
     if dmg > 0.0 {
-        actions::hurt(world, cid, dmg, by, log);
+        actions::hurt(world, content, cid, dmg, by, log);
     }
     dmg > 0.0
 }
@@ -154,7 +154,18 @@ pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
 /// No one is asked: people run at a quarter of their health.
 pub fn fight_wild(world: &mut World, content: &Content, mid: u64, cid: &str, ambush: bool, log: &mut Log) {
     let Some(m) = world.creatures.iter().find(|m| m.id == mid).cloned() else { return };
-    let mut fighters: Vec<combat::Fighter> = band(world, &world.characters[cid].faction, &m.place).iter().map(|b| combat::person(&world.characters[b], content, 0, "steady", "rob")).collect();
+    // The one set upon fights, asleep or not: the Barrow King fell on sleeping Edda 18 times and
+    // each fight was the King alone, as a band leaves sleepers out (review of Oct 23).
+    if world.characters[cid].asleep {
+        actions::interrupt(world, content, cid, log);
+        let c = world.characters.get_mut(cid).unwrap();
+        (c.asleep, c.activity) = (false, None);
+    }
+    let mut ids = band(world, &world.characters[cid].faction, &m.place);
+    if !ids.iter().any(|b| b == cid) {
+        ids.insert(0, cid.to_string());
+    }
+    let mut fighters: Vec<combat::Fighter> = ids.iter().map(|b| combat::person(&world.characters[b], content, 0, "steady", "rob")).collect();
     fighters.push(combat::creature(world, content, &m, 1));
     let mut fight = combat::Fight::new(fighters);
     fight.run(&mut rand::thread_rng());
@@ -410,7 +421,7 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
             }
         }
         if let Some(v) = defenders.choose(&mut rng) {
-            maul(world, v, 15.0, "raiders", log);
+            maul(world, content, v, 15.0, "raiders", log);
         }
         // Fed, the whole band moves on, or lies low where no road suits it, rather than sack
         // the place every hour: two highwaymen broke into Smugglers' Stair twice an hour all

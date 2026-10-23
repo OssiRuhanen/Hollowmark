@@ -352,6 +352,13 @@ pub fn side_text(fight: &Fight, side: usize) -> String {
 pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, opening: &str, log: &mut Log) {
     let mut rng = rand::thread_rng();
     let tick = world.tick;
+    // Poison spent on blows that landed is gone from the blade, in a hunt too: a hare's death
+    // left all three charges on it (review of Oct 23).
+    for f in fight.fighters.iter().filter(|f| f.person) {
+        if let Some(c) = world.characters.get_mut(&f.id).filter(|c| c.coated.is_some()) {
+            c.coated = if f.venom == 0 { None } else { c.coated.take().map(|k| crate::state::Coat { hits: f.venom, ..k }) };
+        }
+    }
     let win = fight.winner();
     let taker = win.and_then(|s| fight.fighters.iter().find(|f| f.side == s && f.person && f.out == Out::Standing)).map(|f| (f.id.clone(), f.mercy.clone()));
     // Creatures that win take what plunderers take, and holds rob goods; beasts spare.
@@ -431,7 +438,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
         match (&taker, f.out) {
             (Some((k, mercy)), Out::Down) if lost && mercy == "kill" => {
                 let (killer, victim) = (world.characters[k].clone(), world.characters[&f.id].clone());
-                actions::hurt(world, &f.id, 1000.0, &killer.name, log);
+                actions::hurt(world, content, &f.id, 1000.0, &killer.name, log);
                 // Killing an enemy is war; killing anyone else makes a murderer in every witness's eyes.
                 if !world.is_hostile(&killer.faction, &victim.faction) {
                     world.characters.get_mut(k).unwrap().reputation -= 20;
