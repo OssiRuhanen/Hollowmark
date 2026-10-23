@@ -230,6 +230,7 @@
   "eel_trap": {"name": "eel trap", "kind": "tool", "value": 12, "work": 3.0, "skills": ["fishing"], "wear": 0.03},
   "harpoon": {"arm": "spears", "name": "harpoon", "kind": "weapon", "value": 28, "power": 6, "work": 2.5, "skills": ["fishing", "hunting"], "wear": 0.04},
   "pearl": {"name": "lake pearl", "kind": "material", "value": 45},
+  "ambergris": {"name": "ambergris", "kind": "material", "value": 70},
   "seine": {"weight": 2, "name": "seine net", "kind": "tool", "value": 70, "work": 3.6, "skills": ["fishing"], "wear": 0.02},
   "roe_cask": {"weight": 2, "name": "cask of brined roe", "kind": "material", "value": 120},
   "fishhooks": {"name": "bone fish-hooks", "kind": "tool", "value": 4, "work": 2.2, "skills": ["fishing"], "wear": 0.08},

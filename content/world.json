@@ -190,6 +190,11 @@
                    "resources": [ { "item": "pearl", "stock": 15, "max": 15, "regen_per_day": 1, "hours_per_unit": 3, "skill": "fishing", "source": "oyster beds torn open by the storm" },
                                   { "item": "fish", "stock": 25, "max": 25, "regen_per_day": 8, "hours_per_unit": 0.5, "skill": "fishing", "source": "rock pools on the reef" },
                                   { "item": "water", "stock": 8, "max": 8, "regen_per_day": 4, "hours_per_unit": 0.25, "skill": "foraging", "source": "rain caught in the wreck's hold" } ] },
+    "whalefall": { "name": "The Whale-Fall", "x": 4, "y": -13, "kind": "strand", "plots": 1,
+                   "description": "On the shingle between Saltmere Cove and the Pearl Shoals the autumn storm has thrown up a great whale, dead and as long as Ashford's street: a mountain of blubber to render, ribs like rafters, and in its gut the grey ambergris the caravan pays gold for. The drowned come up out of the surf to it at night and the bears come down from the dunes. It will not come again once stripped. No people holds it.",
+                   "resources": [ { "item": "bones", "stock": 150, "max": 150, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "digging", "source": "the whale's ribs and spine (never refill)" },
+                                  { "item": "tallow", "stock": 80, "max": 80, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "hunting", "source": "blubber flensed and rendered on the shingle (never refills)" },
+                                  { "item": "ambergris", "stock": 6, "max": 6, "regen_per_day": 0, "hours_per_unit": 4, "skill": "foraging", "source": "grey ambergris in the whale's gut (never refills)" } ] },
     "raftjam": { "name": "The Raft-Jam", "x": 3.4, "y": 2.4, "kind": "weir", "plots": 1,
                  "description": "The old mill-weir below Mirelake, where a sawmill's whole season of rafted planks and a cooper's barge of hooped casks broke loose upriver and jammed against the sluice; a weir troll has made the timber pile its bridge and takes a toll in bone. It will not come again once picked clean: what is carried off here builds the valley's next houses, stills and hideouts.",
                  "resources": [ { "item": "plank", "stock": 160, "max": 160, "regen_per_day": 0, "hours_per_unit": 0.25, "skill": "woodcutting", "source": "sawn planks jammed against the sluice (never refill)" },
@@ -239,7 +244,8 @@
     ["crossroads", "raftjam"], ["mirelake", "raftjam"], ["ashford", "raftjam"],
     ["ashford", "queensbarrow"], ["greenwood", "queensbarrow"], ["beeoaks", "queensbarrow"],
     ["crossroads", "goldford"], ["necropolis", "goldford"], ["eastroad", "goldford"],
-    ["ashford", "archive"], ["fields", "archive"]
+    ["ashford", "archive"], ["fields", "archive"],
+    ["saltmere", "whalefall"], ["pearlshoals", "whalefall"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",
