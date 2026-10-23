@@ -393,7 +393,9 @@ impl<'a> Sim<'a> {
             self.world.pass_leadership(&fid);
         }
         let tick = self.world.tick;
-        let passed: Vec<String> = self.world.characters.values().filter(|d| self.world.altar_until(d).is_some_and(|t| tick > t)).map(|d| d.id.clone()).collect();
+        // A people sworn to raise their own pays at once when its treasury holds the rest.
+        let sworn = |d: &crate::state::Character| self.content.creeds.get(&d.faction).is_some_and(|k| k.raise_own) && self.world.factions.get(&d.faction).is_some_and(|f| f.treasury + d.offered >= self.world.altar_price());
+        let passed: Vec<String> = self.world.characters.values().filter(|d| self.world.altar_until(d).is_some_and(|t| tick > t || sworn(d))).map(|d| d.id.clone()).collect();
         // Unraised after 15 days, a player's character rises anyway: their people's treasury pays what
         // it can of the rest (the user's wish: a player's character comes back; Jaquki waited with
         // nothing laid for her, session 474).

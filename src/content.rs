@@ -606,6 +606,10 @@ pub struct CreedDef {
     /// What a member has is the people's: no home or stash of one's own (the Brotherhood's den).
     #[serde(default)]
     pub shared_goods: bool,
+    /// Its treasury pays the altar for a fallen member at the next midnight, as each swore on
+    /// joining (the Brotherhood's own proposal, session 482).
+    #[serde(default)]
+    pub raise_own: bool,
 }
 
 /// A sickness caught at night, likelier where the sick sleep. Tending with

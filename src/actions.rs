@@ -7520,7 +7520,7 @@ mod tests {
     fn a_creed_keeps_brothers_from_robbing_each_other() {
         let (mut w, mut c) = world();
         let mut log = Log::default();
-        c.creeds.insert("ashford".into(), crate::content::CreedDef { text: "honour".into(), day: String::new(), no_theft_within: true, kin_known: false, calling_card: false, shared_goods: false });
+        c.creeds.insert("ashford".into(), crate::content::CreedDef { text: "honour".into(), day: String::new(), no_theft_within: true, kin_known: false, calling_card: false, shared_goods: false, raise_own: false });
         let place = w.characters["edda"].place.clone();
         w.characters.get_mut("brann").unwrap().place = place.clone();
         let steal = choices(&w, &c, "edda").into_iter().find(|ch| ch.template["verb"] == "steal");
@@ -7770,7 +7770,7 @@ mod tests {
         assert!(a.sneak >= 1 && a.sure && a.victim == mark);
         let fid = w.characters["edda"].faction.clone();
         w.characters.get_mut(&mark).unwrap().faction = fid.clone();
-        c.creeds.insert(fid, crate::content::CreedDef { text: "honour".into(), day: String::new(), no_theft_within: true, kin_known: false, calling_card: false, shared_goods: false });
+        c.creeds.insert(fid, crate::content::CreedDef { text: "honour".into(), day: String::new(), no_theft_within: true, kin_known: false, calling_card: false, shared_goods: false, raise_own: false });
         assert!(begin(&mut w, &c, "edda", Action::Backstab { target: mark, mercy: "rob".into() }, "", &mut log).is_err());
     }
 
