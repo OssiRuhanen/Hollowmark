@@ -6115,25 +6115,27 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             continue;
         }
         listed.push(&r.def.item);
-        let y = gather_yield(c, content, r, 2, pace(world, content, c)).min(pack_room_for(content, c, &r.def.item));
-        if y > 0 {
-            // Wells and farms carry no source text; name the building instead.
-            let from = match r.building.and_then(|id| place.buildings.iter().find(|b| b.id == id)) {
-                Some(b) => format!("{} #{}", content.buildings[&b.kind].name, b.id),
-                None => r.def.source.clone(),
-            };
-            out.push(Choice {
-                label: format!(
-                    "gather {} from {} ({} left; {} per 2h{})",
-                    content.item_name(&r.def.item), from, r.def.stock.floor(), y, match keeper.map_or(0, |b| b.fee_for(c)) {
-                        0 => String::new(),
-                        fee => format!("; {fee} coins to its keeper"),
-                    }
-                ),
-                template: json!({"verb":"gather","item":r.def.item,"hours":2,"at":r.building}),
-                args: "hours 1-6",
-            });
-        }
+        // Velora, starving at the Blackthorn by night, tired and unskilled, got 0 boar meat in 2h, so
+        // the meat her food hint named was never offered; she cut wood 5 times and died (session 495).
+        // A slow source is offered over the fewest hours that yield something.
+        let room = pack_room_for(content, c, &r.def.item);
+        let Some((h, y)) = (2..=6).map(|h| (h, gather_yield(c, content, r, h, pace(world, content, c)).min(room))).find(|(_, y)| *y > 0) else { continue };
+        // Wells and farms carry no source text; name the building instead.
+        let from = match keeper {
+            Some(b) => format!("{} #{}", content.buildings[&b.kind].name, b.id),
+            None => r.def.source.clone(),
+        };
+        out.push(Choice {
+            label: format!(
+                "gather {} from {} ({} left; {} per {h}h{})",
+                content.item_name(&r.def.item), from, r.def.stock.floor(), y, match keeper.map_or(0, |b| b.fee_for(c)) {
+                    0 => String::new(),
+                    fee => format!("; {fee} coins to its keeper"),
+                }
+            ),
+            template: json!({"verb":"gather","item":r.def.item,"hours":h,"at":r.building}),
+            args: "hours 1-6",
+        });
     }
     // A workshop town offered Mara 22 recipes in a 39-line list (w1, session 69). Those
     // that touch her pack, best skills, goals or needs get a full line; the rest one line of names.
@@ -8031,6 +8033,21 @@ mod tests {
         assert_eq!(c.weight(&w.stalls["edda"].goods), STALL_HOLDS);
         let more = Action::Stall { put: [("bread".to_string(), 10)].into(), prices: Bag::new(), take: Bag::new(), name: String::new() };
         assert!(begin(&mut w, &c, "edda", more, "", &mut log).is_err());
+    }
+
+    // Bug seen in w1 session 495: boar meat gave Velora 0 in 2h, so it was never offered and she starved beside it.
+    #[test]
+    fn a_slow_source_is_offered_over_more_hours() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("edda").unwrap().place = "greenwood".into();
+        for r in &mut w.places.get_mut("greenwood").unwrap().resources {
+            r.def.hours_per_unit = 2.5;
+        }
+        let ch = choices(&w, &c, "edda").into_iter().find(|ch| ch.template["verb"] == "gather" && ch.template["item"] == "wood").unwrap();
+        assert!(ch.template["hours"].as_u64().unwrap() > 2);
+        let Ok(gather) = resolve(&ch, &json!({})) else { panic!() };
+        begin(&mut w, &c, "edda", gather, "", &mut log).unwrap();
     }
 
     // Bug seen in w1 session 267: after three stall keepings a day, Rowena could not take her wheat back off her stall.
