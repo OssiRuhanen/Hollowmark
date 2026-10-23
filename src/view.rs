@@ -537,8 +537,33 @@ fn masters<'a>(world: &'a World, content: &Content, c: &Character) -> BTreeMap<&
     best
 }
 
+/// One's flaw and how it holds one now. Drunk, a visionary sees someone here, living and not of
+/// their people, as one of the risen dead, a new face every few hours.
+fn flaw_lines(world: &World, content: &Content, c: &Character) -> String {
+    let Some(f) = content.flaws.get(&c.flaw) else { return String::new() };
+    let mut s = format!("Your flaw: {}\n", f.text);
+    if c.drunk > 0 {
+        let _ = writeln!(s, "You are DRUNK for {} more hours.", c.drunk);
+    }
+    let want = if f.craves.iter().any(|k| k == COINS) { "your purse grows".to_string() } else { format!("you drink ({})", f.craves.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ")) };
+    if c.craving >= actions::CRAVE {
+        let _ = writeln!(s, "CRAVING: your hands shake; you work and fight at 60% until {want}.");
+    } else if c.craving >= actions::THIRST_AGAIN && !f.craves.iter().any(|k| c.inventory.get(k).is_some_and(|n| *n > 0)) {
+        let _ = writeln!(s, "The craving grows: in {}h your hands shake, until {want}.", actions::CRAVE - c.craving);
+    }
+    if f.visions && c.drunk > 0 {
+        let here: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.id != c.id && o.place == c.place && o.faction != c.faction && world.has_needs(o)).collect();
+        if !here.is_empty() {
+            let o = here[(world.tick / 6) as usize % here.len()];
+            let g = world.masked(c, o);
+            let _ = writeln!(s, "Heaven opens your eyes: {} [{}] is one of the risen dead wearing a living face.", g.map_or(&o.name, |g| &g.name), g.map_or(&o.id, |g| &g.alias));
+        }
+    }
+    s
+}
+
 pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
-    let mut s = String::new();
+    let mut s = flaw_lines(world, content, c);
     // Winter is told a week ahead, so food is laid by before fields and hives slow.
     if !world.winter.skills.is_empty() {
         let slow = format!("{} grow at {:.0}% of their pace", world.winter.skills.join(", "), 100.0 * world.winter.growth);

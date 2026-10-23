@@ -302,6 +302,7 @@ impl<'a> Sim<'a> {
                     }
                 }
             }
+            actions::indulge(&mut self.world, self.content, &id, &mut self.log);
             // A sleep broken off (a fight, a flight) leaves one awake: Enna fled an orc in her sleep
             // and slept on with nothing to wake her (lab).
             let c = self.world.characters.get_mut(&id).unwrap();
@@ -837,6 +838,11 @@ impl<'a> Sim<'a> {
             if !lines.is_empty() {
                 self.log.push(tick, "talk", Some(&place), &[], format!("{} and {} talk quietly.", self.world.char_name(a), self.world.char_name(b)));
             }
+            // A secret blurted is out; the next drink loosens the tongue again.
+            for (who, _, l, ..) in &lines {
+                let c = self.world.characters.get_mut(who).unwrap();
+                c.blurt &= l.is_empty() || c.drunk == 0 || c.secret.is_empty();
+            }
             let mut put: Option<(&String, &Vow)> = None;
             for (who, other, line, give, oath) in &lines {
                 let text = format!("{} to {}: \"{line}\"", self.world.char_name(who), self.world.char_name(other));
@@ -1191,7 +1197,7 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
             Ok(v) => (
                 v.get("say").and_then(|s| s.as_str()).unwrap_or("").chars().take(300).collect::<String>(),
                 v.get("end").and_then(|e| e.as_bool()).unwrap_or(false),
-                v.get("give").and_then(|g| serde_json::from_value::<Bag>(g.clone()).ok()).filter(|g| !g.is_empty()),
+                v.get("give").and_then(|g| serde_json::from_value::<Bag>(g.clone()).ok()).filter(|g| !g.is_empty() && !actions::stingy(world, content, who, other)),
                 vow(&v),
             ),
             Err(e) => {
@@ -1202,6 +1208,8 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
                 break;
             }
         };
+        let first = !lines.iter().any(|(w, ..)| w == who);
+        let line = drunk_words(content, c, line, first);
         if !line.is_empty() || oath.is_some() {
             lines.push((who.clone(), other.clone(), line, give, oath));
         }
@@ -1243,6 +1251,22 @@ fn swear(world: &mut World, log: &mut Log, by: &str, to: &str, what: &Vow) {
         }
         _ => {}
     }
+}
+
+/// Drink in one's words: they slur, and a drunk blurter's first line in a talk spills the secret.
+fn drunk_words(content: &Content, c: &Character, line: String, first: bool) -> String {
+    let Some(f) = content.flaws.get(&c.flaw).filter(|_| c.drunk > 0 && !line.is_empty()) else { return line };
+    let mut line = line;
+    if first && c.blurt && !c.secret.is_empty() {
+        line += &format!(" ...between you and me, what I truly mean to do: {}", c.secret.chars().take(200).collect::<String>());
+    }
+    if !f.slur {
+        return line;
+    }
+    line.split(' ').enumerate().map(|(i, w)| {
+        let w = w.replace('s', "sh").replace("shh", "sh");
+        if i % 7 == 6 { format!("*hic* {w}") } else { w }
+    }).collect::<Vec<_>>().join(" ")
 }
 
 /// Eat and drink automatically from what one carries.

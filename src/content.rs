@@ -419,6 +419,8 @@ pub struct CharacterDef {
     pub inventory: Bag,
     #[serde(default)]
     pub leader: bool,
+    #[serde(default)]
+    pub flaw: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -520,8 +522,36 @@ pub struct Content {
     pub professions: BTreeMap<String, ProfessionDef>,
     /// What a life is called by the skill held highest ("smithing": "the Smith"); skills not named give none.
     pub titles: BTreeMap<String, String>,
+    /// Weaknesses some characters carry: the engine holds them to it.
+    pub flaws: BTreeMap<String, FlawDef>,
     pub fever: FeverDef,
     pub explore: ExploreDef,
+}
+
+/// A weakness the engine enforces, so a model cannot reason it away.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct FlawDef {
+    /// What its bearer is told about it.
+    pub text: String,
+    /// What it hungers for: items drunk at once when carried, or "coins" (a growing purse).
+    /// A day without it shakes the hands.
+    #[serde(default)]
+    pub craves: Vec<String>,
+    /// Hours a craved drink keeps one drunk.
+    #[serde(default)]
+    pub drunk_hours: u32,
+    /// Drunk, one's words slur.
+    #[serde(default)]
+    pub slur: bool,
+    /// Drunk, one blurts one's secret to the next one talked to.
+    #[serde(default)]
+    pub blurts: bool,
+    /// Drunk, one sees someone here as a risen corpse in a living face.
+    #[serde(default)]
+    pub visions: bool,
+    /// One cannot give anything away without payment.
+    #[serde(default)]
+    pub miser: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -800,6 +830,7 @@ impl Content {
             sigils: read(&dir.join("sigils.json"))?,
             professions: read(&dir.join("professions.json"))?,
             titles: read(&dir.join("titles.json"))?,
+            flaws: read(&dir.join("flaws.json"))?,
         };
         content.add_broken();
         content.check()?;
@@ -853,6 +884,11 @@ impl Content {
         }
         for k in self.caravan.sells.keys() {
             item(k, "caravan")?;
+        }
+        for (id, f) in &self.flaws {
+            for k in &f.craves {
+                item(k, &format!("flaw {id}"))?;
+            }
         }
         for (id, w) in &self.wild {
             for k in w.loot.keys().filter(|k| *k != crate::state::COINS) {

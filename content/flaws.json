@@ -1,0 +1,15 @@
+{
+  "drunken_zealot": {
+    "text": "You are a drunkard. Whenever you carry ale, mead, stout, wine or spirit and the thirst for it comes, you drink it, whatever else you meant to do. Drunk, your tongue slurs, you blurt what you hide, and heaven shows you the risen dead hiding in living faces. A day without drink and your hands shake.",
+    "craves": ["ale", "mead", "stout", "bramble_wine", "barleywine", "spirit"],
+    "drunk_hours": 5,
+    "slur": true,
+    "blurts": true,
+    "visions": true
+  },
+  "greed": {
+    "text": "Greed rules you. You cannot give anything away without payment: your hand will not open for a gift, a tithe or a stranger's store. Coins are the only thing that calms you; a day without your purse growing gnaws at you until your hands shake.",
+    "craves": ["coins"],
+    "miser": true
+  }
+}

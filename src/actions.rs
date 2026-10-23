@@ -745,7 +745,42 @@ pub const COLLAPSE: f32 = 72.0;
 
 /// How tiredness slows work and fighting: a night without sleep costs a quarter, two cost half.
 pub fn vigour(c: &Character) -> f32 {
-    if c.tired >= SPENT { 0.5 } else if c.tired >= TIRED { 0.75 } else { 1.0 }
+    let shaky = if c.craving >= CRAVE { 0.6 } else { 1.0 };
+    shaky * if c.tired >= SPENT { 0.5 } else if c.tired >= TIRED { 0.75 } else { 1.0 }
+}
+
+/// Hours without what a flaw craves before the hands shake (work and fights at 60%).
+pub const CRAVE: u32 = 24;
+/// Hours sober before a drunkard reaches for the drink carried.
+pub const THIRST_AGAIN: u32 = 6;
+
+/// A flaw's hunger, held to by the engine so no model reasons it away: a craved drink carried
+/// is drunk once the thirst for it comes back, a growing purse calms greed, drunkenness wears off.
+pub fn indulge(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
+    let tick = world.tick;
+    let c = world.characters.get_mut(cid).unwrap();
+    let Some(f) = content.flaws.get(&c.flaw).filter(|f| !f.craves.is_empty()) else { return };
+    c.drunk = c.drunk.saturating_sub(1);
+    c.craving += 1;
+    if f.craves.iter().any(|k| k == COINS) && c.coins > c.purse {
+        c.craving = 0;
+    }
+    c.purse = c.coins;
+    if c.drunk > 0 || c.craving < THIRST_AGAIN || c.asleep {
+        return;
+    }
+    let Some(k) = f.craves.iter().find(|k| c.inventory.get(*k).is_some_and(|n| *n > 0)).cloned() else { return };
+    bag_take(&mut c.inventory, &k, 1);
+    c.thirst = (c.thirst - content.items[&k].thirst as f32).max(0.0);
+    (c.craving, c.drunk, c.blurt) = (0, f.drunk_hours, f.blurts);
+    let (name, place) = (c.name.clone(), c.place.clone());
+    log.push(tick, "drink", Some(&place), &[cid], format!("{name} drains a {} and is drunk again.", content.item_name(&k)));
+}
+
+/// A miser's hand stays shut, but for paying what they owe the one given to.
+pub fn stingy(world: &World, content: &Content, from: &str, to: &str) -> bool {
+    content.flaws.get(&world.characters[from].flaw).is_some_and(|f| f.miser)
+        && !world.contracts.iter().any(|k| k.status == Deal::Open && k.debtor == from && k.creditor == to)
 }
 
 /// How fast one gathers here and now: the land, one's tiredness, and for the living the dark of night,
@@ -2375,6 +2410,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // Giving to one's own stockpile is depositing (which pours drawn water out).
             if to == c.faction {
                 return begin(world, content, cid, Action::Deposit { items }, why, log);
+            }
+            if to != cid && stingy(world, content, cid, &to) {
+                return Err("greed stays your hand: you give nothing away for nothing (only what you owe); sell it, offer it for coins, or put it in your own people's store".into());
             }
             if world.factions.contains_key(&to) {
                 store(world, content, cid, &to, &items)?;
@@ -9149,6 +9187,21 @@ mod tests {
         w.characters.get_mut("edda").unwrap().inventory = Bag::from([("bread".to_string(), 1)]);
         begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("bread".to_string(), 1)]) }, "", &mut log).unwrap();
         assert!(w.characters["brann"].hunger < 100.0 && w.characters["brann"].inventory.is_empty());
+    }
+
+    // Rule: greed keeps the hand shut for gifts, but a debt is still paid by giving.
+    #[test]
+    fn a_miser_gives_nothing_but_what_is_owed() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("brann").unwrap().place = "ashford".into();
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.flaw, edda.inventory) = ("greed".into(), Bag::from([("bread".to_string(), 2)]));
+        let bread = || Action::Give { to: "brann".into(), items: Bag::from([("bread".to_string(), 1)]) };
+        assert!(begin(&mut w, &c, "edda", bread(), "", &mut log).is_err());
+        w.contracts.push(Contract { id: 1, debtor: "edda".into(), creditor: "brann".into(), owed: Bag::from([("bread".to_string(), 1)]), due: w.tick + 24, status: Deal::Open });
+        begin(&mut w, &c, "edda", bread(), "", &mut log).unwrap();
+        assert_eq!(w.contracts[0].status, Deal::Fulfilled);
     }
 
     // Bug (session 420): Velora gave to "brotherhood" at its own store three times and was told to deposit there.

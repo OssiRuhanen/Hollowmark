@@ -550,6 +550,21 @@ pub struct Character {
     /// friends. Shown only in their own prompts.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub secret: String,
+    /// A weakness by id in `flaws.json`, held to by the engine.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub flaw: String,
+    /// Hours since a flaw's craving was last met.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub craving: u32,
+    /// Hours left drunk.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub drunk: u32,
+    /// Drunk and not yet blurted one's secret this time.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub blurt: bool,
+    /// The purse last hour, to tell whether it grew.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub purse: u32,
     /// The tick a fever breaks by itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fever: Option<u64>,
@@ -661,6 +676,11 @@ impl Character {
             reflected: 0,
             whispers: vec![],
             secret: String::new(),
+            flaw: String::new(),
+            craving: 0,
+            drunk: 0,
+            blurt: false,
+            purse: 0,
             fever: None,
             fed: 0,
             held_up: 0,
@@ -966,6 +986,7 @@ impl World {
                         inventory: c.inventory.clone(),
                         wares: Bag::new(),
                         coins: c.coins,
+                        flaw: c.flaw.clone(),
                         ..Character::new(cid, &c.name, &c.faction, &c.species, &c.place, &c.persona, &c.seed_goal)
                     },
                 )
