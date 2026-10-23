@@ -1816,8 +1816,12 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         let ((h, got), at) = (sleep_hours(world, content, c), bed(world, content, c).1);
         // Twelve hours on the bare ground were offered as resting Hester from 39h awake; it gave back 12 (lab).
         let rests = if got >= c.tired { "rests you".to_string() } else { format!("rests only {got:.0} of") };
+        // Björn, at 5 health by the Archive's keepers, chose sleep there 4 times of 5 under its DANGER
+        // line and was felled twice in his sleep (session 498).
+        let beast = world.creatures.iter().filter(|m| m.place == c.place && m.faction.is_none()).filter_map(|m| content.wild.get(&m.kind)).find(|d| d.aggressive && d.species != c.species);
+        let beast = beast.map_or(String::new(), |d| format!(" (DANGER: {} here falls on sleepers; sleep elsewhere)", crate::combat::a(&d.name)));
         out.push(Choice {
-            label: format!("sleep {at}{}: {h}h {rests} your {:.0}h awake (an hour asleep at night rests 3h in one's own home, 2h under a roof of one's people's, in their hideout or at an inn, 1.5h on the bare ground, 2-3h in a bedroll, tent or sleeping furs one carries; by day the living rest half as much)", if starving { " (you are starving: sleep does not feed you, and you may not wake; get food or drink first)" } else { "" }, c.tired),
+            label: format!("sleep {at}{beast}{}: {h}h {rests} your {:.0}h awake (an hour asleep at night rests 3h in one's own home, 2h under a roof of one's people's, in their hideout or at an inn, 1.5h on the bare ground, 2-3h in a bedroll, tent or sleeping furs one carries; by day the living rest half as much)", if starving { " (you are starving: sleep does not feed you, and you may not wake; get food or drink first)" } else { "" }, c.tired),
             template: json!({"verb":"sleep","hours":0}),
             args: "hours 1-12, or 0 until rested",
         });
