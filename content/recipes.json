@@ -422,5 +422,9 @@
   "drill_throwing": {"inputs": {"stone": 2}, "outputs": {}, "hours": 2, "skill": "throwing", "station": "training_yard"},
   "strike_silver_medals": {"inputs": {"silver_bar": 1, "holy_water": 2}, "outputs": {"silver_medal": 6}, "hours": 3, "skill": "smithing", "station": "forge", "min_skill": 5},
   "tip_silver_arrows": {"inputs": {"silver_bar": 1, "arrows": 4, "charcoal": 1}, "outputs": {"silver_arrows": 4}, "hours": 3, "skill": "smithing", "station": "forge", "min_skill": 10},
-  "edge_silver_blade": {"inputs": {"silver_bar": 1, "sword": 1, "charcoal": 1}, "outputs": {"silver_blade": 1}, "hours": 4, "skill": "smithing", "station": "forge", "min_skill": 15}
+  "edge_silver_blade": {"inputs": {"silver_bar": 1, "sword": 1, "charcoal": 1}, "outputs": {"silver_blade": 1}, "hours": 4, "skill": "smithing", "station": "forge", "min_skill": 15},
+  "sour_vinegar": {"inputs": {"ale": 3}, "outputs": {"vinegar": 3}, "hours": 1, "skill": "brewing"},
+  "steep_iron_gall": {"inputs": {"vinegar": 1, "iron_ore": 1, "wood": 2}, "outputs": {"dye": 2}, "hours": 2, "skill": "weaving", "min_skill": 5},
+  "mix_oxymel": {"inputs": {"vinegar": 1, "honey": 2}, "outputs": {"oxymel": 2}, "hours": 1, "skill": "herbalism", "min_skill": 10},
+  "steep_thieves_vinegar": {"inputs": {"vinegar": 2, "herbs": 1}, "outputs": {"thieves_vinegar": 2}, "hours": 1, "skill": "poisoning", "min_skill": 5}
 }

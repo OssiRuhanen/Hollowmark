@@ -401,5 +401,8 @@
   "altarpiece": {"name": "painted altarpiece", "kind": "material", "value": 120},
   "silver_medal": {"name": "silver pilgrim's medal", "kind": "ward", "value": 25, "power": 2, "wear": 0.03, "hallows": true},
   "silver_arrows": {"name": "sheaf of silver-tipped arrows", "kind": "ammo", "value": 30, "power": 4, "wear": 0.3, "hallows": true, "with": ["bow", "backed_bow", "horn_bow", "longbow", "warbow"]},
-  "silver_blade": {"arm": "blades", "name": "silver-edged sword", "kind": "weapon", "value": 140, "power": 8, "wear": 0.03, "hallows": true}
+  "silver_blade": {"arm": "blades", "name": "silver-edged sword", "kind": "weapon", "value": 140, "power": 8, "wear": 0.03, "hallows": true},
+  "vinegar": {"name": "malt vinegar", "kind": "material", "value": 2},
+  "oxymel": {"name": "oxymel", "kind": "medicine", "heal": 35, "value": 9},
+  "thieves_vinegar": {"name": "four thieves' vinegar", "kind": "material", "value": 8, "scrubs": true, "wards_fever": true}
 }
