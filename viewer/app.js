@@ -171,10 +171,8 @@ function render() {
 }
 
 // ---------- places ----------
-// Hidden places stay off the map until someone knows the way (a people's hideout from the first),
-// and out of the join form.
-const charted = (pid, p) => !p.hidden || p.known?.length > 0 || Object.values(state.factions).some((f) => f.home === pid);
-const known = () => Object.entries(state.places).filter(([pid, p]) => charted(pid, p));
+// Players see the whole valley, hidden places too; the join form offers only open ones.
+const known = () => Object.entries(state.places);
 const openPlaces = () => Object.entries(state.places).filter(([, p]) => !p.hidden);
 
 function projector() {

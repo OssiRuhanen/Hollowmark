@@ -227,7 +227,7 @@ function skillInfo(k, l) {
   const open = recipes.filter(([, r]) => (r.min_skill || 0) <= l), locked = recipes.filter(([, r]) => (r.min_skill || 0) > l);
   const name = (id) => esc(id.replace(/_/g, " "));
   const where = {};
-  for (const p of Object.values(state.places)) if (!p.hidden) for (const r of p.resources) if (r.skill === k) (where[r.item] ||= new Set()).add(p.name);
+  for (const p of Object.values(state.places)) for (const r of p.resources) if (r.skill === k) (where[r.item] ||= new Set()).add(p.name);
   for (const [id, b] of Object.entries(wiki?.buildings || {})) if (b.resource?.skill === k) (where[b.resource.item] ||= new Set()).add(`a ${b.name || id}`);
   const gathers = Object.entries(where).map(([item, at]) => `${esc(wiki?.items?.[item]?.name || item.replace(/_/g, " "))} <span class="muted">(${[...at].slice(0, 4).map(esc).join(", ")}${at.size > 4 ? "…" : ""})</span>`);
   return `${SKILL_RULES[k] ? `<div>${SKILL_RULES[k]}</div>` : ""}

@@ -356,7 +356,7 @@ function layoutOf(pid) {
   const proj = projector();
   const [px, py] = proj(p.x, p.y);
   const roads = state.routes.filter((r) => r.includes(pid)).map(([a, b]) => (a === pid ? b : a))
-    .filter((o) => state.places[o] && charted(o, state.places[o]))
+    .filter((o) => state.places[o])
     .map((o) => { const [ox, oy] = proj(state.places[o].x, state.places[o].y); return { to: o, ang: Math.atan2(oy - py, ox - px) }; });
   // Clear of every road leaving the square by a building's half width.
   const offRoad = (x, y) => roads.every((r) => {
