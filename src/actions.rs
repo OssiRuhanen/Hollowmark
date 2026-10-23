@@ -1371,7 +1371,7 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, fid: &str
 /// here", while no still stood anywhere in the valley (session 450).
 fn station_where(world: &World, content: &Content, c: &Character, st: &str) -> String {
     let is = |kind: &str| content.buildings.get(kind).and_then(|d| d.station.as_deref()) == Some(st);
-    let hours = world.distances(&c.place);
+    let hours = world.distances(&c.place, &c.id);
     let near = world.places.iter().filter(|(_, p)| p.buildings.iter().any(|b| is(&b.kind)))
         .filter_map(|(pid, p)| Some((*hours.get(pid)?, &p.name))).min();
     if let Some((h, name)) = near {
@@ -1504,7 +1504,7 @@ fn find(world: &mut World, content: &Content, here: &str, cid: &str, me: &str, l
     }
     if !world.places[here].found_road {
         let known = world.roads_from(here);
-        let far = world.distances(here);
+        let far = world.distances(here, cid);
         let best = world.places.iter()
             .filter(|(p, q)| *p != here && !q.hidden && !known.contains(p))
             .filter_map(|(p, _)| {
@@ -2194,7 +2194,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if let Some(by) = fettered_by(world, &c) {
                 return Err(format!("you are in fetters {} put on you, until {}: they can strike them off, someone with picks can free you, or bargain for it", world.char_name(by), crate::state::clock(c.fettered.as_ref().unwrap().0)));
             }
-            let (hours, _) = world.route(&here, &to).ok_or("no road leads there")?;
+            let (hours, _) = world.route(&here, &to, &c.id).ok_or("no road leads there")?;
             let hours = journey(&c, content, hours);
             wear(world, content, cid, Some("travel"), log);
             log.push(tick, "depart", Some(&here), &[cid], format!("{me} sets off for {} ({hours}h).", world.place_name(&to)));
@@ -3696,7 +3696,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
         log.push(tick, "command", Some(&here), &[cid], format!("{me} sends {} minions away; they owe and are owed nothing.", ids.len()));
         return Ok(());
     }
-    if world.places.contains_key(&place) && matches!(order.as_str(), "gather" | "raid") && world.route(&here, &place).is_none() {
+    if world.places.contains_key(&place) && matches!(order.as_str(), "gather" | "raid") && world.route(&here, &place, &c.id).is_none() {
         return Err(format!("no known road leads to {}", world.place_name(&place)));
     }
     let new = match order.as_str() {
@@ -3751,7 +3751,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
         let anchors: Vec<String> = std::iter::once(home.clone())
             .chain(world.places.iter().filter(|(_, p)| p.buildings.iter().any(|b| b.faction.as_deref() == Some(&c.faction) && content.buildings.get(&b.kind).is_some_and(|d| d.anchor))).map(|(pid, _)| pid.clone()))
             .collect();
-        let far = anchors.iter().map(|a| world.route(a, to).map_or(0, |(h, _)| h)).min().unwrap_or(0);
+        let far = anchors.iter().map(|a| world.route(a, to, &c.faction).map_or(0, |(h, _)| h)).min().unwrap_or(0);
         let leashed = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction)).filter_map(|m| world.creature_kinds.get(&m.kind)).filter(|k| k.leash > 0).map(|k| k.leash).min();
         if let Some(leash) = leashed.filter(|l| far > *l) {
             let from: Vec<String> = anchors.iter().map(|a| world.place_name(a)).collect();
@@ -3852,7 +3852,7 @@ fn building_here(world: &World, content: &Content, here: &str, id: u64) -> Resul
     let Some((pid, b)) = world.places.iter().find_map(|(pid, p)| p.buildings.iter().find(|b| b.id == id).map(|b| (pid, b))) else {
         return Err(format!("there is no building #{id}"));
     };
-    let far = world.distances(here).get(pid).map_or(String::new(), |h| format!(", {h}h away"));
+    let far = world.distances(here, "").get(pid).map_or(String::new(), |h| format!(", {h}h away"));
     Err(format!("the {} #{id} is at {}{far}, not here: go there to do that", content.building_name(&b.kind), world.place_name(pid)))
 }
 
@@ -4062,7 +4062,7 @@ pub fn home_of<'a>(world: &'a World, content: &Content, cid: &str) -> Option<(&'
 pub fn home_holds(world: &World, content: &Content, c: &Character, item: &str) -> Option<String> {
     let (pid, h) = home_of(world, content, &c.id)?;
     let n = h.stash.get(item).filter(|n| **n > 0)?;
-    let at = if pid == c.place { "here".to_string() } else { world.distances(&c.place).get(pid).map_or("far".into(), |h| format!("{h}h away")) };
+    let at = if pid == c.place { "here".to_string() } else { world.distances(&c.place, &c.id).get(pid).map_or("far".into(), |h| format!("{h}h away")) };
     Some(format!("your home #{} at {} ({at}) holds {n} {}: take it out", h.id, world.place_name(pid), content.item_name(item)))
 }
 
@@ -4326,15 +4326,22 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
     Ok(())
 }
 
+/// Hidden roads from `place` that `who` does not know: those overgrown tracks betray, and the
+/// way to a people's hidden home, which leaves none and is found only by luck on a search.
+pub fn unknown_roads(world: &World, who: &str, place: &str) -> (Vec<String>, Vec<String>) {
+    let unknown = world.roads_from(place).into_iter().filter(|p| !world.knows_way(who, p));
+    unknown.partition(|p| !world.factions.values().any(|f| &f.home == p))
+}
+
 /// Search the wild country around here, eating supplies for the road.
 fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result<(), String> {
     let tick = world.tick;
     let c = world.characters[cid].clone();
     let here = c.place.clone();
     let me = world.char_name(&c.id);
-    let unknown: Vec<String> = world.roads_from(&here).into_iter().filter(|p| world.places[p].hidden).collect();
+    let (unknown, homes) = unknown_roads(world, cid, &here);
     let left = finds_left(world, content, &here);
-    if unknown.is_empty() && left == 0 {
+    if unknown.is_empty() && left == 0 && homes.is_empty() {
         return Err(format!("the country around {} is charted; nothing more is hidden here", world.place_name(&here)));
     }
     // Supplies for the road: whatever food the explorer carries most of.
@@ -4357,15 +4364,21 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
     let level = explore_level(&c, content);
     wear(world, content, cid, Some("exploring"), log);
     let chance = 0.25 + 0.1 * level as f64;
-    if unknown.is_empty() && rand::thread_rng().gen_bool(chance.min(0.8)) {
+    if unknown.is_empty() && left > 0 && rand::thread_rng().gen_bool(chance.min(0.8)) {
         world.places.get_mut(&here).unwrap().finds = Some(left - 1);
         let text = find(world, content, &here, cid, &me, level);
         log.push(tick, "discovered", Some(&here), &[cid], text);
     } else if !unknown.is_empty() && rand::thread_rng().gen_bool(chance.min(0.8)) {
         let found = &unknown[0];
-        world.places.get_mut(found).unwrap().hidden = false;
+        world.places.get_mut(found).unwrap().known.push(cid.to_string());
         let p = &world.places[found];
-        log.push(tick, "discovered", Some(&here), &[cid], format!("{me} finds a way from {} to a place no one knew: {}. {}", world.place_name(&here), p.name, p.description));
+        log.push(tick, "discovered", Some(&here), &[cid], format!("{me} finds a way from {} to a place they never knew: {}. {} Only they know the way, unless they tell it.", world.place_name(&here), p.name, p.description));
+    } else if let Some(found) = homes.first().filter(|_| rand::thread_rng().gen_bool(chance.min(0.8) / 4.0)) {
+        // Told where they stand, so its people learn their hideout is found, and by whom.
+        world.places.get_mut(found).unwrap().known.push(cid.to_string());
+        let people = world.factions.values().find(|f| &f.home == found).map_or(String::new(), |f| f.name.clone());
+        let p = &world.places[found];
+        log.push(tick, "discovered", Some(found), &[cid], format!("{me} follows a faint path from {} and comes out at {}, the hidden home of {people}: {} Only they know the way, unless they tell it.", world.place_name(&here), p.name, p.description));
     } else {
         log.push(tick, "explore", Some(&here), &[cid], format!("{me} searches the wild country beyond {} and finds only old tracks.", world.place_name(&here)));
     }
@@ -5625,6 +5638,11 @@ fn defect(world: &mut World, cid: &str, to: &str, log: &mut Log) -> Result<(), S
     if !world.characters.values().any(|o| o.alive && o.faction == old && o.id != cid) {
         return Err(format!("you are the last of {}; there is nobody to forswear", world.factions[&old].name));
     }
+    // A turncoat keeps the way to the hidden home they left.
+    let home = world.factions[&old].home.clone();
+    if world.places[&home].hidden {
+        world.places.get_mut(&home).unwrap().known.push(cid.to_string());
+    }
     let r = world.characters.get_mut(cid).unwrap();
     (r.faction, r.leader) = (to.to_string(), false);
     if c.leader {
@@ -6683,7 +6701,7 @@ fn command_choices(world: &World, content: &Content, c: &Character, out: &mut Ve
 fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
     let place = &world.places[&c.place];
     let aims = aims(c);
-    let hours = world.distances(&c.place);
+    let hours = world.distances(&c.place, &c.id);
     let mut dests: Vec<(u64, String)> = world
         .places
         .keys()
@@ -6751,7 +6769,7 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     }
     // Raivo tried to explore Old Barrow three times with no food for the road (lab).
     let supplied = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|i| i.kind == "food")).map(|(_, n)| *n).sum::<u32>() >= SUPPLIES;
-    if supplied && world.roads_from(&c.place).iter().any(|p| world.places[p].hidden) {
+    if supplied && !unknown_roads(world, &c.id, &c.place).0.is_empty() {
         out.push(Choice {
             label: format!("explore the wild country beyond {} (4h; takes {SUPPLIES} food from your pack for the road; overgrown tracks lead somewhere unknown; exploring {} with your kit)", place.name, explore_level(c, content)),
             template: json!({"verb":"explore"}),
@@ -7697,18 +7715,36 @@ mod tests {
     fn hidden_places_open_one_at_a_time() {
         let (mut w, c) = world();
         let mut log = Log::default();
-        assert!(w.route("quarry", "cairnridge").is_none());
+        assert!(w.route("quarry", "cairnridge", "grist").is_none());
         let grist = w.characters.get_mut("grist").unwrap();
         grist.place = "quarry".into();
         grist.inventory.insert("bread".into(), 200);
         for _ in 0..40 {
-            if !w.places["rustwater"].hidden {
+            if w.knows_way("grist", "rustwater") {
                 break;
             }
             begin(&mut w, &c, "grist", Action::Explore, "", &mut log).unwrap();
         }
-        assert!(w.route("quarry", "rustwater").is_some());
-        assert!(w.route("quarry", "cairnridge").is_none());
+        assert!(w.route("quarry", "rustwater", "grist").is_some());
+        assert!(w.route("quarry", "cairnridge", "grist").is_none());
+    }
+
+    // Rule: the way to a hidden place is known by one alone: its own people, and each who found it
+    // or was told; it never passes to the finder's people (the Crimson Pact's hideout, Oct 23).
+    #[test]
+    fn a_hidden_way_is_known_by_one_alone() {
+        let (mut w, _) = world();
+        let (member, guest, kin) = ("grist", "edda", "wren");
+        let fid = w.characters[member].faction.clone();
+        w.characters.get_mut(kin).unwrap().faction = w.characters[guest].faction.clone();
+        assert_ne!(fid, w.characters[guest].faction);
+        w.places.get_mut("rustwater").unwrap().hidden = true;
+        w.factions.get_mut(&fid).unwrap().home = "rustwater".into();
+        assert!(w.knows_way(member, "rustwater") && w.knows_way(&fid, "rustwater"));
+        assert!(!w.knows_way(guest, "rustwater"));
+        w.places.get_mut("rustwater").unwrap().known.push(guest.into());
+        assert!(w.knows_way(guest, "rustwater") && w.route("quarry", "rustwater", guest).is_some());
+        assert!(!w.knows_way(kin, "rustwater") && w.route("quarry", "rustwater", kin).is_none());
     }
 
     // Rule: the country around a place holds a few finds and no more: at most
@@ -9128,7 +9164,7 @@ mod tests {
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.asleep, edda.activity, edda.inventory) = (false, None, Bag::from([("fetters".to_string(), 1)]));
         begin(&mut w, &c, "edda", Action::Fetter { target: v.clone() }, "", &mut log).unwrap();
-        let to = w.places.keys().find(|p| **p != w.characters[&v].place && w.route(&w.characters[&v].place, p).is_some()).unwrap().clone();
+        let to = w.places.keys().find(|p| **p != w.characters[&v].place && w.route(&w.characters[&v].place, p, &v).is_some()).unwrap().clone();
         let victim = w.characters.get_mut(&v).unwrap();
         victim.asleep = false;
         assert!(begin(&mut w, &c, &v, Action::Move { to: to.clone() }, "", &mut log).is_err());

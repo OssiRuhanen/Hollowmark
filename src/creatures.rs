@@ -23,8 +23,13 @@ pub fn stock_plenty(world: &World, content: &Content, fid: &str, item: &str) -> 
     })
 }
 
+/// Whose knowledge of hidden ways a creature goes by: its master's, else its people's; a beast knows none.
+fn guide(m: &Creature) -> &str {
+    m.owner.as_deref().or(m.faction.as_deref()).unwrap_or("")
+}
+
 fn travel(world: &World, m: &mut Creature, to: &str) {
-    if let Some((h, _)) = world.route(&m.place, to) {
+    if let Some((h, _)) = world.route(&m.place, to, guide(m)) {
         m.busy_until = world.tick + h.max(1);
         m.heading = Some(to.to_string());
     }
@@ -515,7 +520,7 @@ fn wander(world: &mut World, content: &Content, id: u64, rng: &mut impl Rng) {
     let def = &content.wild[&m.kind];
     let homes: Vec<&String> = world.factions.values().map(|f| &f.home).collect();
     let crowded = |p: &str| wild_bound(world, p) >= WILD_PER_PLACE;
-    let roads: Vec<String> = world.roads_from(&m.place).into_iter().filter(|p| !world.places[p].hidden).collect();
+    let roads: Vec<String> = world.neighbors(&m.place, guide(&m));
     let to = if def.roams {
         let fed: Vec<&String> = roads.iter().filter(|p| world.factions.values().any(|f| &f.home == *p && f.stockpile.iter().any(|(k, v)| *v > 0 && content.items.get(k).is_some_and(|d| d.kind.contains("food"))))).collect();
         if !fed.is_empty() && rng.gen_bool(0.5) { fed.choose(rng).map(|p| (*p).clone()) } else { roads.choose(rng).cloned() }
@@ -524,7 +529,7 @@ fn wander(world: &mut World, content: &Content, id: u64, rng: &mut impl Rng) {
         fits.choose(rng).map(|p| (*p).clone())
     };
     let Some(to) = to else { return };
-    let Some((hours, _)) = world.route(&m.place, &to) else { return };
+    let Some((hours, _)) = world.route(&m.place, &to, guide(&m)) else { return };
     let tick = world.tick;
     let band: Vec<u64> = if def.roams {
         world.creatures.iter().filter(|x| x.faction.is_none() && x.place == m.place && x.kind == m.kind && x.busy_until <= tick).map(|x| x.id).collect()
@@ -569,7 +574,7 @@ fn hunt(world: &mut World, content: &Content, id: u64, rng: &mut impl Rng, log: 
 /// A seeker takes the next road toward a place, a little slower than a walker.
 fn walk(world: &mut World, m: &Creature, to: &str) -> bool {
     let id = m.id;
-    let Some(next) = world.route(&m.place, to).and_then(|(_, p)| p.first().cloned()) else { return false };
+    let Some(next) = world.route(&m.place, to, guide(m)).and_then(|(_, p)| p.first().cloned()) else { return false };
     let until = world.tick + world.road_hours(&m.place, &next) + 2;
     let x = world.creatures.iter_mut().find(|x| x.id == id).unwrap();
     x.busy_until = until;

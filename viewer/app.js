@@ -171,8 +171,11 @@ function render() {
 }
 
 // ---------- places ----------
-// Hidden places stay off the map (and out of the join form) until explored.
-const known = () => Object.entries(state.places).filter(([, p]) => !p.hidden);
+// Hidden places stay off the map until someone knows the way (a people's hideout from the first),
+// and out of the join form.
+const charted = (pid, p) => !p.hidden || p.known?.length > 0 || Object.values(state.factions).some((f) => f.home === pid);
+const known = () => Object.entries(state.places).filter(([pid, p]) => charted(pid, p));
+const openPlaces = () => Object.entries(state.places).filter(([, p]) => !p.hidden);
 
 function projector() {
   const ps = known().map(([, p]) => p);
@@ -622,7 +625,7 @@ function fillJoin() {
   if (!state) return setTimeout(fillJoin, 1000);
   const home = $("#join-form select[name=home]");
   if (!home.options[0]?.value) {
-    home.innerHTML = known().map(([id, p]) => `<option value="${esc(id)}">${esc(p.name)}</option>`).join("") +
+    home.innerHTML = openPlaces().map(([id, p]) => `<option value="${esc(id)}">${esc(p.name)}</option>`).join("") +
       `<option value="new">✦ A new region of our own</option>`;
     home.addEventListener("change", () => ($("#join-region").hidden = home.value !== "new"));
   }
@@ -745,7 +748,7 @@ function drawAdd(v, ids) {
   $("#add-form select[name=add-join]").innerHTML = Object.entries(state?.factions || {}).sort(([a], [b]) => (b === own) - (a === own))
     .map(([id, f]) => `<option value="${id === own ? "" : esc(id)}">${id === own ? `Your people: ${sig(id)}${esc(f.name)}` : `Join ${sig(id)}${esc(f.name)}`}</option>`).join("") +
     ((v.founded || 1) < MAX_PEOPLES ? `<option value="__found">✦ Found a second people of your own</option>` : "");
-  $("#add-form select[name=f-home]").innerHTML = known().map(([id, p]) => `<option value="${esc(id)}">${esc(p.name)}</option>`).join("");
+  $("#add-form select[name=f-home]").innerHTML = openPlaces().map(([id, p]) => `<option value="${esc(id)}">${esc(p.name)}</option>`).join("");
   $("#add-hostile").innerHTML = Object.entries(state?.factions || {}).map(([id, f]) => `<label class="inline"><input type="checkbox" value="${esc(id)}"> ${esc(f.name)}</label>`).join("");
   $("#add-form button[type=submit]").hidden = room <= 0;
 }

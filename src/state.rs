@@ -134,6 +134,10 @@ pub struct Place {
     /// Roads into a hidden place are unknown until someone explores them.
     #[serde(default)]
     pub hidden: bool,
+    /// Who know the way to a hidden place though they are not its people: each who found it or
+    /// was told, alone (one guest must not hand a people's hideout to their whole village).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub known: Vec<String>,
     /// Finds still hidden in the country around (None: its kind's share, none spent yet).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finds: Option<u32>,
@@ -936,6 +940,7 @@ fn new_place(p: &crate::content::PlaceDef, owner: Option<String>, content: &crat
         hidden: p.hidden,
         finds: None,
         found_road: false,
+        known: vec![],
     };
     for b in &p.buildings {
         let bid = id();
@@ -1180,7 +1185,7 @@ impl World {
             id
         };
         let blank = |name: String, x: f32, y: f32, kind: &str, description: String, plots: u32, hidden: bool| Place {
-            name, x, y, kind: kind.into(), description, resources: vec![], buildings: vec![], sites: vec![], notices: vec![], rumors: vec![], ground: Bag::new(), plots, hidden, finds: None, found_road: false,
+            name, x, y, kind: kind.into(), description, resources: vec![], buildings: vec![], sites: vec![], notices: vec![], rumors: vec![], ground: Bag::new(), plots, hidden, finds: None, found_road: false, known: vec![],
         };
         // The hidden road: four wild places named from a word list.
         const FIRST: [&str; 10] = ["Mist", "Briar", "Raven", "Hollow", "Ash", "Fern", "Wolf", "Cinder", "Thorn", "Grey"];
@@ -1296,9 +1301,25 @@ impl World {
         *self.species_needs.get(&c.species).unwrap_or(&true)
     }
 
-    /// Known roads only: a hidden place is not a neighbour until explored.
-    pub fn neighbors(&self, place: &str) -> Vec<String> {
-        self.roads_from(place).into_iter().filter(|p| !self.places[p].hidden).collect()
+    /// Whether `who` (a character, or a people for minions without a master) knows the way to
+    /// `place`: an open place anyone does, a hidden one its own people and those who found or were told it.
+    pub fn knows_way(&self, who: &str, place: &str) -> bool {
+        let p = &self.places[place];
+        if !p.hidden || p.known.iter().any(|k| k == who) {
+            return true;
+        }
+        let people = self.characters.get(who).map_or(who, |c| c.faction.as_str());
+        self.factions.get(people).is_some_and(|f| f.home == place)
+    }
+
+    /// The hidden places `who` knows the way to.
+    pub fn secret_ways(&self, who: &str) -> Vec<String> {
+        self.places.iter().filter(|(pid, p)| p.hidden && self.knows_way(who, pid)).map(|(pid, _)| pid.clone()).collect()
+    }
+
+    /// Roads `who` knows: a hidden place is not a neighbour until found or told.
+    pub fn neighbors(&self, place: &str, who: &str) -> Vec<String> {
+        self.roads_from(place).into_iter().filter(|p| self.knows_way(who, p)).collect()
     }
 
     pub fn roads_from(&self, place: &str) -> Vec<String> {
@@ -1325,7 +1346,7 @@ impl World {
 
     /// Hours by known roads from one place to every place it reaches (Dijkstra over
     /// the small road graph), with the stop before each on the way.
-    fn shortest(&self, from: &str) -> (BTreeMap<String, u64>, BTreeMap<String, String>) {
+    fn shortest(&self, from: &str, who: &str) -> (BTreeMap<String, u64>, BTreeMap<String, String>) {
         let mut dist: BTreeMap<String, u64> = BTreeMap::new();
         let mut prev: BTreeMap<String, String> = BTreeMap::new();
         let mut open: Vec<String> = vec![from.to_string()];
@@ -1333,7 +1354,7 @@ impl World {
         while !open.is_empty() {
             open.sort_by_key(|p| std::cmp::Reverse(dist[p]));
             let cur = open.pop().unwrap();
-            for n in self.neighbors(&cur) {
+            for n in self.neighbors(&cur, who) {
                 let nd = dist[&cur] + self.road_hours(&cur, &n);
                 if dist.get(&n).map_or(true, |d| nd < *d) {
                     dist.insert(n.clone(), nd);
@@ -1349,16 +1370,16 @@ impl World {
 
     /// Travel hours from one place to every place it reaches: one search for a view
     /// that weighs every place, where `route` to each made 200-300 searches a decision.
-    pub fn distances(&self, from: &str) -> BTreeMap<String, u64> {
-        self.shortest(from).0
+    pub fn distances(&self, from: &str, who: &str) -> BTreeMap<String, u64> {
+        self.shortest(from, who).0
     }
 
     /// Shortest path. Returns (hours, path without start).
-    pub fn route(&self, from: &str, to: &str) -> Option<(u64, Vec<String>)> {
+    pub fn route(&self, from: &str, to: &str, who: &str) -> Option<(u64, Vec<String>)> {
         if from == to {
             return Some((0, vec![]));
         }
-        let (dist, prev) = self.shortest(from);
+        let (dist, prev) = self.shortest(from, who);
         let total = *dist.get(to)?;
         let mut path = vec![to.to_string()];
         let mut cur = to.to_string();
@@ -1650,7 +1671,7 @@ impl World {
     /// Returns the new character ids and, for a player group in a full
     /// valley, the (id, name, place) of those who left to make room.
     pub fn add_group(&mut self, g: &GroupDef) -> anyhow::Result<(Vec<String>, Vec<(String, String, String)>)> {
-        if !self.places.get(&g.home).is_some_and(|p| !p.hidden) {
+        if !self.places.get(&g.home).is_some_and(|p| !p.hidden || self.factions.get(&g.faction).is_some_and(|f| f.home == g.home)) {
             anyhow::bail!("unknown home place '{}'", g.home);
         }
         if g.characters.is_empty() || g.characters.len() > 3 {

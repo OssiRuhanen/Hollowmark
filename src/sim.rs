@@ -874,6 +874,10 @@ impl<'a> Sim<'a> {
                 if let Some(s) = tell.as_ref().and_then(|p| Some((p, self.world.characters[who].seen.get(p)?.clone()))) {
                     self.world.learn(other, s.0, &s.1);
                 }
+                // The way to a hidden place passes to the one told, and to no one else.
+                if let Some(p) = tell.as_ref().filter(|p| self.world.secret_ways(who).contains(p) && !self.world.knows_way(other, p)) {
+                    self.world.places.get_mut(p).unwrap().known.push(other.clone());
+                }
                 match oath {
                     Some(Vow::Swear) => if let Some((by, what)) = put.take().filter(|(by, _)| *by != who) {
                         swear(&mut self.world, &mut self.log, who, by, what);
@@ -1205,9 +1209,12 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
         // Björn "reclaimed" 36 coins by giving Jaquki another 36, and nobody saw a hand-over in the words (session 240).
         let transcript: Vec<String> = lines.iter().map(|(w, _, l, g, o, t)| {
             let hand = g.as_ref().map_or(String::new(), |g| format!(" [hands over {}]", actions::bag_text_coins(content, g)));
-            let told = t.as_ref().and_then(|p| Some((p, world.characters[w].seen.get(p)?))).map_or(String::new(), |(p, s)| {
+            let mut told = t.as_ref().and_then(|p| Some((p, world.characters[w].seen.get(p)?))).map_or(String::new(), |(p, s)| {
                 format!(" [tells what lay on the ground at {} on Day {}: {}]", world.place_name(p), day_of(s.tick), actions::bag_text_coins(content, &s.ground))
             });
+            if let Some(p) = t.as_ref().filter(|p| world.secret_ways(w).contains(p)) {
+                told += &format!(" [shows the hidden way to {}]", world.place_name(p));
+            }
             let oath = match o {
                 Some(Vow::Propose { name, terms }) => format!(" [puts forward an oath, \"{name}\": {terms}]"),
                 Some(Vow::Join(id)) => world.oaths.iter().find(|p| p.id == *id).map_or(String::new(), |p| format!(" [asks to bring you into their oath #{id}, \"{}\": {}]", p.name, p.terms)),
@@ -1223,7 +1230,7 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
                 v.get("end").and_then(|e| e.as_bool()).unwrap_or(false),
                 v.get("give").and_then(|g| serde_json::from_value::<Bag>(g.clone()).ok()).filter(|g| !g.is_empty() && !actions::stingy(world, content, who, other)),
                 vow(&v),
-                v.get("tell").and_then(|t| t.as_str()).map(|t| actions::find_place(world, t)).filter(|p| c.seen.contains_key(p)),
+                v.get("tell").and_then(|t| t.as_str()).map(|t| actions::find_place(world, t)).filter(|p| c.seen.contains_key(p) || world.secret_ways(who).contains(p)),
             ),
             Err(e) => {
                 if crate::brain::service_down(&e) {
@@ -1524,6 +1531,11 @@ fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, abo
     let seen = view::seen_lines(world, content, c, 5);
     if !seen.is_empty() {
         s += &format!("What you saw lying on the ground: {}. You may tell them what lay at one place with \"tell\": \"<place>\"; they learn what you saw there. Nobody else knows unless they went or were told, so it may be worth a price.\n", seen.join("; "));
+    }
+    // A hidden way is shown in talk, to one at a time: a hired hand may keep it, sell it or spread it.
+    let ways: Vec<String> = world.secret_ways(&c.id).iter().map(|p| world.place_name(p)).collect();
+    if !ways.is_empty() {
+        s += &format!("You know the hidden way to {}. Tell it with \"tell\": \"<place>\" and they can go there; nobody finds it otherwise.\n", ways.join(", "));
     }
     s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, or an offer they answer at once), but you can hand over what you carry right now with \"give\": it leaves your pack for theirs (to get something back, they must give it). A single trade or job is a deal, done with give, offers and orders, not an oath. What should bind you for many days (a split of every take, an alliance against someone, a circle with a hidden aim, a feud you share) you may swear as an oath, so both of you keep the same words and see them every night: \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} (or {\"join\": <id>} to bring them into an oath of yours); the other swears to it with \"swear\": true. Only its members know an oath; nothing but their word holds them to it. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"oath\": {...} (optional), \"swear\": true (optional), \"tell\": \"<place>\" (optional), \"end\": true|false (true when you are done talking)}";
     s

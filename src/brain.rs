@@ -260,7 +260,7 @@ impl Brain for Scripted {
             Some("buy") => w.stalls.iter().find(|(o, st)| **o != c.id && st.place == c.place && !st.goods.is_empty())
                 .map_or(json!({}), |(o, st)| json!({"from": o, "items": {st.goods.keys().next().unwrap(): 1}})),
             Some("move") => {
-                let to: Vec<&String> = w.places.keys().filter(|p| **p != c.place && w.route(&c.place, p).is_some()).collect();
+                let to: Vec<&String> = w.places.keys().filter(|p| **p != c.place && w.route(&c.place, p, &c.id).is_some()).collect();
                 json!({"to": to.get(rng.gen_range(0..to.len().max(1))).map(|s| s.as_str()).unwrap_or_default()})
             }
             _ => json!({}),

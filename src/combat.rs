@@ -464,7 +464,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
             }
             (_, Out::Down) => fates.push(format!("{} falls", f.name)),
             (_, Out::Fled) => {
-                if let Some(to) = world.neighbors(place).choose(&mut rng).cloned() {
+                if let Some(to) = world.neighbors(place, &f.id).choose(&mut rng).cloned() {
                     let name = world.place_name(&to);
                     let c = world.characters.get_mut(&f.id).unwrap();
                     actions::finish_practice(tick, c);

@@ -119,7 +119,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     // Hester, 190 of 200 stone in her cart, was shown 9 quarries and 8 pit sites for
     // the last 10, a thousand characters (session 117): only the nearest few are named.
     let (mut gather, mut pits) = (vec![], vec![]);
-    let hours = world.distances(&c.place);
+    let hours = world.distances(&c.place, &c.id);
     for (pid, p) in &world.places {
         let Some(&dist) = hours.get(pid) else { continue };
         // Only what one may gather: Grist was told "gather at Grey Quarry (here, 120 left)" of
@@ -148,7 +148,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     let mut out: Vec<String> = gather.into_iter().take(3).chain(pits.into_iter().take(2)).map(|x| x.1).collect();
     // Grey Quarry sat empty while nobody explored past Rustwater Gully for 1400 ticks; the cliffs of stone lie beyond.
     if !out.iter().any(|s| s.starts_with("gather at")) && world.places.values().any(|p| p.resources.iter().any(|r| r.def.item == item)) {
-        for (pid, p) in world.places.iter().filter(|(pid, p)| !p.hidden && world.roads_from(pid).iter().any(|q| world.places[q].hidden)) {
+        for (pid, p) in world.places.iter().filter(|(pid, _)| world.knows_way(&c.id, pid) && !actions::unknown_roads(world, &c.id, pid).0.is_empty()) {
             let Some(&dist) = hours.get(pid) else { continue };
             let here = if dist == 0 { "here".to_string() } else { format!("{dist}h away") };
             out.push(format!("explore the wild country beyond {} ({here}): unknown land may hold some", p.name));
@@ -222,7 +222,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             out.push(format!("{} stockpile at {}{at} has {n}", f.name, world.place_name(&f.home)));
         }
         // The House of Vel starved for bones beside Ashford's 24 and never thought to take them.
-        for (fid, o) in world.factions.iter().filter(|(fid, o)| f.hostile.contains(fid) || o.hostile.contains(&c.faction)) {
+        for (fid, o) in world.factions.iter().filter(|(fid, o)| (f.hostile.contains(fid) || o.hostile.contains(&c.faction)) && world.knows_way(&c.id, &o.home)) {
             if let Some(n) = o.stockpile.get(item).filter(|n| **n > 0) {
                 let raid = if actions::can_command(world, c) {
                     format!("or order your minions to raid place {} (all yours {} vs their defense {})", o.home, actions::command_strength(world, c), actions::settlement_defense(world, content, fid, &o.home))
@@ -252,7 +252,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         out.push(format!("buy at {} at {} ({at}, {}c, {n} left)", st.name, world.place_name(&st.place), st.prices[item]));
     }
     if let Some((st, n)) = world.stalls.get(&c.id).and_then(|st| st.goods.get(item).map(|n| (st, n))) {
-        let at = if st.place == c.place { "here".to_string() } else { world.route(&c.place, &st.place).map_or(String::new(), |(h, _)| format!("{h}h away")) };
+        let at = if st.place == c.place { "here".to_string() } else { world.route(&c.place, &st.place, &c.id).map_or(String::new(), |(h, _)| format!("{h}h away")) };
         out.push(format!("your own stall at {} ({at}, {n} on it; standing there you eat and drink from it)", world.place_name(&st.place)));
     }
     // Four offers in five were turned down, three in four of them "I need it myself" (sessions
@@ -475,7 +475,7 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
 pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
     let mut out = String::new();
     let usable = actions::usable_bag(world, c);
-    let hours = world.distances(&c.place);
+    let hours = world.distances(&c.place, &c.id);
     for g in &c.mind.goals {
         for t in &g.targets {
             if let Some(b) = &t.build && build_hint(world, content, c, b, &usable, &hours, &mut out) {
@@ -545,7 +545,7 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
 /// (a skill no trade names any more, as trading, is nobody's mastery).
 fn masters<'a>(world: &'a World, content: &Content, c: &Character) -> BTreeMap<&'a str, (&'a Character, u32)> {
     let mut best: BTreeMap<&str, (&Character, u32)> = BTreeMap::new();
-    let reach = world.distances(&c.place);
+    let reach = world.distances(&c.place, &c.id);
     for o in world.characters.values().filter(|o| o.alive && reach.contains_key(&o.place)) {
         for (k, x) in o.skills.iter().filter(|(k, _)| content.professions.values().any(|d| d.skills.contains(k))) {
             let l = level(*x);
@@ -649,7 +649,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
     for m in world.creatures.iter().filter(|m| crate::creatures::quarry(world, content, m).as_deref() == Some(c.id.as_str())) {
         let d = &content.wild[&m.kind];
         let at = m.heading.as_deref().unwrap_or(&m.place);
-        let near = if at == c.place { "here".to_string() } else { format!("at {}, {}h away", world.place_name(at), world.route(&c.place, at).map_or(0, |r| r.0)) };
+        let near = if at == c.place { "here".to_string() } else { format!("at {}, {}h away", world.place_name(at), world.route(&c.place, at, &c.id).map_or(0, |r| r.0)) };
         let grave = d.rests.as_ref().map_or(String::new(), |g| format!(" to lie on it at {}", world.place_name(g)));
         let _ = writeln!(s, "The {} (strength {}) hunts whoever carries {item}: it is {near}. If it beats you it takes {item} back{grave}; kill it for what it carries, or give, sell or store {item}.", d.name, d.strength, item = content.item_name(d.seeks.as_deref().unwrap_or("")));
     }
@@ -674,7 +674,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
         // Brother Malachias, 7 hours to live at the Sunken Forge, saw nine bakes "here" for their
         // water, with no flour or oven near, and berries 3h off last; he rested and starved (session 468):
         // a craft is as near as the farthest of its station and the inputs he lacks.
-        let dist = world.distances(&c.place);
+        let dist = world.distances(&c.place, &c.id);
         let usable = actions::usable_bag(world, c);
         let nearest_where = |ok: &dyn Fn(&crate::state::Place) -> bool| world.places.iter().filter(|(_, p)| ok(p)).filter_map(|(pid, _)| dist.get(pid).copied()).min().unwrap_or(99);
         let hours = |w: &str| -> u64 {
@@ -757,7 +757,7 @@ fn heard(world: &World, c: &Character, day: bool) -> String {
         let old: Vec<String> = c.whispers.iter().rev().take(3).map(|w| format!("{} \"{}\"{}{}", clock(w.tick), clip(&w.text, 160), if w.answer.is_empty() { String::new() } else { format!(" (you said: {})", clip(&w.answer, 160)) }, if w.done > 0 { format!(", set down as done {}", clock(w.done)) } else { String::new() })).collect();
         let _ = writeln!(s, "Earlier whispers: {}", old.join("; "));
     }
-    let reach = world.distances(&c.place);
+    let reach = world.distances(&c.place, &c.id);
     let people = world.factions.get(&c.faction).map_or("", |f| f.name.as_str());
     let mine = |n: &News| n.place.as_deref() == Some(c.place.as_str()) || n.text.contains(&c.name) || (!people.is_empty() && n.text.contains(people));
     for n in world.news.iter().filter(|n| world.tick < n.tick + 24 && n.place.as_ref().is_none_or(|p| reach.contains_key(p)) && (!day || mine(n))) {
@@ -835,7 +835,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "Under construction: {}{what} #{} ({:.0}/{:.0} work{wants}).", site.kind, site.id, site.work_done, site.work_needed);
     }
     // Grist walked to Old Barrow and back three times with planks for stone pit #20111, which stands at Grey Quarry (session 426).
-    let hours = world.distances(&c.place);
+    let hours = world.distances(&c.place, &c.id);
     let away: Vec<String> = world.places.iter().filter(|(pid, _)| **pid != c.place)
         .flat_map(|(pid, q)| q.sites.iter().filter(|x| x.started_by == c.id || x.owner.as_deref() == Some(c.id.as_str()) || x.hands.contains(&c.id)).map(move |x| (pid, q, x)))
         .take(3)
@@ -849,7 +849,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     }
     // The Brotherhood bled the Wardens down to 196 coins on 30,708 of its own, and no Warden ever
     // saw that hoard: an enemy store is named only for an item one needs (session 437).
-    let purse = world.factions.iter().filter(|(fid, o)| o.treasury >= 1000 && world.is_hostile(fid, &c.faction))
+    let purse = world.factions.iter().filter(|(fid, o)| o.treasury >= 1000 && world.is_hostile(fid, &c.faction) && world.knows_way(&c.id, &o.home))
         .filter(|(fid, o)| actions::raid_sides(world, content, c, &o.home).is_some_and(|x| &x.0 == *fid))
         .max_by_key(|(_, o)| o.treasury);
     // Only a raid in person takes coins; minions carry off goods.
@@ -1001,6 +1001,11 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
             let _ = writeln!(s, "{} owes you {} by {}.", world.true_name(&k.debtor), bag_text_coins(content, &k.owed), clock(k.due));
         }
     }
+    // Others' hideouts one knows the way to: a secret to keep, sell or betray.
+    for p in world.secret_ways(&c.id).iter().filter(|p| world.factions.get(&c.faction).map_or(true, |f| &f.home != *p)) {
+        let people = world.factions.values().find(|f| &f.home == p).map_or(String::new(), |f| format!(", the hidden home of {}", f.name));
+        let _ = writeln!(s, "You know the hidden way to {}{people}; few do.", world.place_name(p));
+    }
     if let Some(f) = world.factions.get(&c.faction) {
         // Who decides was written into every people and told to no one: Vel's members never read
         // that only their Lord tears down and decides (session 472).
@@ -1013,6 +1018,9 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
                 _ => String::new(),
             };
             let _ = writeln!(s, "How your people decide: {}{led}", f.governance_note);
+        }
+        if world.places[&f.home].hidden {
+            let _ = writeln!(s, "Your home {} is hidden: only your people and those shown the way know the road there, and whoever you tell may tell others.", world.place_name(&f.home));
         }
         if !f.laws.is_empty() {
             let _ = writeln!(s, "Your people's laws, for them and their land: {}.", law_list(f));
@@ -1301,7 +1309,7 @@ pub const DAY_SYSTEM: &str = "You play one inhabitant of a living fantasy world.
 pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "Places (hours from here; what grows there now):");
-    let reach = world.distances(&c.place);
+    let reach = world.distances(&c.place, &c.id);
     let mut places: Vec<(&String, &crate::state::Place)> = world.places.iter().filter(|(pid, _)| reach.contains_key(*pid)).collect();
     places.sort_by_key(|(pid, _)| reach[*pid]);
     // 288 of 331 places a plan named lay within 6h (sessions 475-479): farther ones are named
@@ -1531,7 +1539,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     if !sites.is_empty() {
         let _ = writeln!(s, "Your people's works under construction: {}.", sites.join("; "));
     }
-    let reach = world.distances(&c.place);
+    let reach = world.distances(&c.place, &c.id);
     let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && reach.contains_key(&o.place)).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();
     let _ = writeln!(s, "People of the valley: {}", people.join(", "));
     let seen = seen_lines(world, content, c, 8);
