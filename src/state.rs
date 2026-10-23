@@ -1403,6 +1403,17 @@ impl World {
         self.minion_capacity(faction, content).saturating_sub(self.minion_count(faction) + raising)
     }
 
+    /// Does `c` decide alone for their people: a despot's leader, or a council's only living
+    /// member (Jaquki, alone in the Crimson Pact while Archeon lay dead, still had to put the
+    /// treasury to a council of one and wait for its meeting).
+    pub fn rules(&self, c: &Character) -> bool {
+        match self.factions.get(&c.faction) {
+            Some(f) if f.governance == "despot" => c.leader,
+            Some(_) => c.alive && !self.characters.values().any(|o| o.alive && o.faction == c.faction && o.id != c.id),
+            None => false,
+        }
+    }
+
     pub fn is_hostile(&self, a: &str, b: &str) -> bool {
         self.factions.get(a).is_some_and(|f| f.hostile.iter().any(|h| h == b))
             || self.factions.get(b).is_some_and(|f| f.hostile.iter().any(|h| h == a))

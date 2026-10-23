@@ -2275,7 +2275,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if despot && !c.leader && b.owner.is_none() {
                 return Err("only your leader decides what is torn down".into());
             }
-            if !despot && b.owner.is_none() {
+            if !despot && b.owner.is_none() && !world.rules(&c) {
                 return Err(format!("in your council a building comes down only by vote: propose it (motion demolish, building {building}) and the council decides at {}", next_council(world)));
             }
             let back = tear_down(world, content, &here, building, false);
@@ -3531,6 +3531,7 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     let here = c.place.clone();
     let me = world.char_name(&c.id);
     bag_parse_check(content, &items)?;
+    let alone = world.rules(&c);
     let f = world.factions.get_mut(&c.faction).ok_or("you have no faction")?;
     if f.home != here {
         return Err("the stockpile is at your home settlement".into());
@@ -3542,7 +3543,7 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     if coins > 0 && f.governance == "despot" && !c.leader {
         return Err("only your ruler spends the treasury".into());
     }
-    if coins > 0 && f.governance != "despot" {
+    if coins > 0 && f.governance != "despot" && !alone {
         return Err(format!("the treasury is spent only by council vote: propose a payment (motion pay, to, coins); the council meets at {}", next_council(world)));
     }
     if f.treasury < coins {
@@ -3858,7 +3859,7 @@ fn repair(world: &mut World, content: &Content, cid: &str, building: u64, hours:
 #[allow(clippy::too_many_arguments)]
 fn manage(world: &mut World, content: &Content, cid: &str, building: u64, rule: Option<String>, fee: Option<u32>, wage: Option<u32>, price: Option<u32>, log: &mut Log) -> Result<(), String> {
     let c = world.characters[cid].clone();
-    let ruler = c.leader && world.factions.get(&c.faction).is_some_and(|f| f.governance == "despot");
+    let ruler = world.rules(&c);
     let Some(b) = world.places.values_mut().flat_map(|p| p.buildings.iter_mut()).find(|b| b.id == building) else { return Err(format!("there is no building #{building}")) };
     let name = content.building_name(&b.kind);
     let mine = b.owner.as_deref() == Some(cid) || b.owner.is_none() && ruler && b.faction.as_deref() == Some(c.faction.as_str());
@@ -4124,8 +4125,8 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             Motion::Repeal { law: n }
         };
         let fid = c.faction.clone();
-        if f.governance == "despot" {
-            if !c.leader {
+        if f.governance == "despot" || world.rules(&c) {
+            if !world.rules(&c) {
                 return Err("only your leader makes your people's laws and creed".into());
             }
             let what = motion_text(world, content, &m);
@@ -4204,10 +4205,17 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
     let council = f.name.clone();
     let id = world.new_id();
     let reason: String = reason.trim().chars().take(200).collect();
-    let text = format!("{me} puts a motion #{id} to {}: {} - \"{reason}\". The council votes at {}.", council_of(&council), motion_text(world, content, &motion), next_council(world));
     let fid = c.faction.clone();
+    let alone = world.rules(&c);
+    if !alone {
+        let text = format!("{me} puts a motion #{id} to {}: {} - \"{reason}\". The council votes at {}.", council_of(&council), motion_text(world, content, &motion), next_council(world));
+        log.push_data(tick, "council", Some(&here), &[cid], text, json!({"news_for": fid}));
+    }
     world.factions.get_mut(&fid).unwrap().proposals.push(Proposal { id, by: cid.into(), motion, why: reason, tick, ballots: BTreeMap::new() });
-    log.push_data(tick, "council", Some(&here), &[cid], text, json!({"news_for": fid}));
+    // A council of one decides at once.
+    if alone {
+        settle_motions(world, content, &fid, &BTreeMap::from([(id, (1, 0))]), log);
+    }
     Ok(())
 }
 
@@ -5950,7 +5958,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let laid: Vec<String> = place.sites.iter().filter(|s| s.started_by == c.id).map(|s| format!("{} #{}", content.building_name(&s.kind), s.id)).collect();
     if place.buildings.iter().any(|b| b.faction.as_deref() == Some(&c.faction)) {
         let label = match world.factions.get(&c.faction).map(|f| f.governance.as_str()) {
-            Some("despot") if c.leader => Some("tear down one of your faction's buildings here (half its cost comes back; frees its plot, but a wall takes its plots with it), or abandon an unfinished foundation by its #id".to_string()),
+            _ if world.rules(c) => Some("tear down one of your faction's buildings here (half its cost comes back; frees its plot, but a wall takes its plots with it), or abandon an unfinished foundation by its #id".to_string()),
             Some("despot") => None,
             _ if !laid.is_empty() => Some(format!("abandon an unfinished foundation you laid, its materials lost: {}", laid.join(", "))),
             _ => None,
@@ -6007,7 +6015,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "item",
         });
     }
-    let ruler = c.leader && world.factions.get(&c.faction).is_some_and(|f| f.governance == "despot");
+    let ruler = world.rules(&c);
     // A lone ruler sets the terms of their people's common buildings where they stand.
     let mut mine: Vec<&Building> = world.places.values().flat_map(|p| &p.buildings).filter(|b| b.owner.as_deref() == Some(cid)).collect();
     if ruler {
@@ -6066,8 +6074,9 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance != "despot" && f.home == c.place) {
         if !f.proposals.iter().any(|p| p.by == cid) {
+            let when = if world.rules(c) { "as your people's only living member you decide it at once".to_string() } else { format!("vote at {}", next_council(world)) };
             out.push(Choice {
-                label: format!("propose a council motion (vote at {}): tear down, pay from the treasury ({} coins), set a common building's terms or sell it to one of you, make or repeal a law for your people and land ({} of {LAWS}), write or rewrite your people's creed, war or peace", next_council(world), f.treasury, f.laws.len()),
+                label: format!("propose a council motion ({when}): tear down, pay from the treasury ({} coins), set a common building's terms or sell it to one of you, make or repeal a law for your people and land ({} of {LAWS}), write or rewrite your people's creed, war or peace", f.treasury, f.laws.len()),
                 template: json!({"verb":"propose","motion":"","why":""}),
                 args: "motion (demolish|pay|terms|sell|law|repeal|creed|war|peace), building (#id) or to + coins or faction, why; terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words); repeal: law (its number); creed: law (the creed's words, up to 500 characters)",
             });
@@ -6209,9 +6218,10 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                     args: "items {\"<item>\": n}",
                 });
             }
-            if !f.stockpile.is_empty() && pack > 0 && world.tick >= c.barred {
+            let purse = if world.rules(c) && f.treasury > 0 { format!("; you alone may take coins from its treasury of {}", f.treasury) } else { String::new() };
+            if (!f.stockpile.is_empty() || !purse.is_empty()) && pack > 0 && world.tick >= c.barred {
                 out.push(Choice {
-                    label: format!("take items from {the}{} stockpile (everyone sees it; your pack has room for weight {pack})", f.name),
+                    label: format!("take items from {the}{} stockpile (everyone sees it; your pack has room for weight {pack}{purse})", f.name),
                     template: json!({"verb":"withdraw","items":{}}),
                     args: "items {\"<item>\": n}",
                 });
@@ -6959,6 +6969,35 @@ mod tests {
         if let Some(sub) = subject {
             w.characters.get_mut(&sub).unwrap().place = home;
             assert!(begin(&mut w, &c, &sub, law("law", "Free bread."), "", &mut log).is_err());
+        }
+    }
+
+    // Bug: Jaquki, the Crimson Pact's only living member while Archeon lay dead, could not spend
+    // its 24,866 coins on Archeon's raising: the treasury waited for a council of one.
+    #[test]
+    fn a_council_of_one_decides_alone() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let council = w.factions.iter().find(|(_, f)| f.governance != "despot").map(|(k, _)| k.clone()).unwrap();
+        let ids: Vec<String> = w.characters.values().filter(|o| o.alive && o.faction == council).map(|o| o.id.clone()).collect();
+        let (last, others) = ids.split_first().unwrap();
+        for o in others {
+            w.characters.get_mut(o).unwrap().alive = false;
+        }
+        w.characters.get_mut(last).unwrap().place = w.factions[&council].home.clone();
+        w.factions.get_mut(&council).unwrap().treasury = 500;
+        assert!(w.rules(&w.characters[last]));
+        let pay = Action::Propose { motion: "pay".into(), building: 0, to: last.clone(), coins: 100, faction: String::new(), why: "a raising".into(), rule: String::new(), wage: 0, law: String::new() };
+        begin(&mut w, &c, last, pay, "", &mut log).unwrap();
+        assert_eq!(w.factions[&council].treasury, 400);
+        assert!(w.factions[&council].proposals.is_empty());
+        w.characters.get_mut(last).unwrap().activity = None;
+        begin(&mut w, &c, last, Action::Withdraw { items: BTreeMap::from([(COINS.to_string(), 50)]) }, "", &mut log).unwrap();
+        assert_eq!(w.factions[&council].treasury, 350);
+        // With another back among the living, the council votes again.
+        if let Some(o) = others.first() {
+            w.characters.get_mut(o).unwrap().alive = true;
+            assert!(!w.rules(&w.characters[last]));
         }
     }
 

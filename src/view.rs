@@ -964,6 +964,7 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
             let led = match ruler {
                 Some(o) if o.id == c.id => " You lead them.".to_string(),
                 Some(o) if f.governance == "despot" => format!(" {} [{}] leads them.", o.name, o.id),
+                _ if world.rules(c) => " You are their only living member: until another joins or rises, you decide alone and at once.".to_string(),
                 _ => String::new(),
             };
             let _ = writeln!(s, "How your people decide: {}{led}", f.governance_note);
