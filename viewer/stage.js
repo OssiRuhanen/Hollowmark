@@ -212,7 +212,14 @@ function holderOf(pid) {
 function landHi(proj) {
   const ids = known().map(([id]) => id);
   const places = known().map(([, p]) => { const [x, y] = proj(p.x, p.y); return { x, y, kind: p.kind }; });
-  const roads = state.routes.map(([a, b]) => [ids.indexOf(a), ids.indexOf(b)]).filter(([a, b]) => a >= 0 && b >= 0);
+  // Trips along each road in the last month (lives), in four steps of wear; before they come, all alike.
+  const trips = lives?.roads, most = Math.max(1, ...Object.values(trips || {}));
+  const wear = (a, b) => {
+    if (!trips) return 2;
+    const n = trips[a < b ? `${a}|${b}` : `${b}|${a}`] || 0;
+    return n >= most / 6 ? 3 : n >= most / 25 ? 2 : n ? 1 : 0;
+  };
+  const roads = state.routes.map(([a, b]) => [ids.indexOf(a), ids.indexOf(b), wear(a, b)]).filter(([a, b]) => a >= 0 && b >= 0);
   const key = JSON.stringify([places, roads]);
   if (stage.landKey !== key) {
     stage.land ||= document.createElement("canvas");

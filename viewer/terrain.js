@@ -52,7 +52,7 @@ function distance(from, W, H) {
   return d;
 }
 
-// places: [{x, y, kind}] in map pixels; roads: [[a, b]] indexes into places.
+// places: [{x, y, kind}] in map pixels; roads: [[a, b, wear]] indexes into places, wear 0 (unused) to 3 (a main road).
 function drawTerrain(canvas, places, roads, seedText) {
   let seed = 7;
   for (const ch of seedText) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
@@ -176,10 +176,13 @@ function drawTerrain(canvas, places, roads, seedText) {
   ctx.strokeStyle = INK;
   for (const [y, x, sym, h] of marks) symbol(ctx, sym, x, y, h);
 
-  ctx.setLineDash([5, 4]);
-  ctx.lineWidth = 1.6;
-  ctx.strokeStyle = "rgba(60,42,25,.75)";
-  for (const pts of roadPts) {
+  // Worn roads bold and solid, the little walked ones faint: 112 roads alike were a tangle.
+  const WEAR = [[0.8, 0.18, [2, 5]], [1.2, 0.45, [5, 4]], [1.8, 0.7, [7, 3]], [2.8, 0.85, []]];
+  for (const [k, pts] of roadPts.entries()) {
+    const [width, alpha, dash] = WEAR[roads[k][2] ?? 2];
+    ctx.setLineDash(dash);
+    ctx.lineWidth = width;
+    ctx.strokeStyle = `rgba(60,42,25,${alpha})`;
     ctx.beginPath();
     pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
     ctx.stroke();

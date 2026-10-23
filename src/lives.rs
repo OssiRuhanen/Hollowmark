@@ -41,6 +41,8 @@ struct Lives {
     people: BTreeMap<String, Life>,
     peoples: BTreeMap<String, Vec<Mark>>,
     valley: Vec<Mark>,
+    /// Trips along each road ("a|b") in the last month, for the map to draw worn roads bold.
+    roads: BTreeMap<String, u32>,
     /// Every player's proposal and the session after which Logos read it (none yet: waiting).
     proposals: Vec<Proposal>,
 }
@@ -64,10 +66,25 @@ pub fn write(dir: &Path, content: &Content) -> anyhow::Result<()> {
     let world = World::load(dir)?;
     let mut out = Lives { tick: world.tick, ..Default::default() };
     let mut firsts: BTreeSet<String> = BTreeSet::new();
+    let since = world.tick.saturating_sub(30 * 24);
+    let mut setting_off: BTreeMap<String, String> = BTreeMap::new();
     let file = std::fs::File::open(dir.join("events.jsonl"))?;
     for line in std::io::BufReader::new(file).lines() {
         let Ok(e) = serde_json::from_str::<Event>(&line?) else { continue };
         let mark = || Mark { tick: e.tick, kind: e.kind.clone(), text: e.text.clone() };
+        // A trip is a setting off and the next arrival, along the road one would take now.
+        match (e.kind.as_str(), e.actors.first(), &e.place) {
+            ("depart", Some(a), Some(p)) if e.tick >= since => _ = setting_off.insert(a.clone(), p.clone()),
+            ("arrive", Some(a), Some(to)) => if let Some((from, (_, path))) = setting_off.remove(a).and_then(|f| Some((f.clone(), world.route(&f, to, a)?))) {
+                let mut at = from;
+                for p in path {
+                    let key = if at < p { format!("{at}|{p}") } else { format!("{p}|{at}") };
+                    *out.roads.entry(key).or_default() += 1;
+                    at = p;
+                }
+            },
+            _ => {}
+        }
         let a = e.actors.first().filter(|a| world.characters.contains_key(*a)).cloned();
         let fid = |id: &str| world.characters.get(id).map(|c| c.faction.clone());
         let news = e.data.get("news_for").and_then(|v| v.as_str()).map(str::to_string);
