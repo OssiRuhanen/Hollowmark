@@ -340,8 +340,11 @@ fn source_rank(x: &str) -> u8 {
 
 /// Sources in the order they are worth naming, one "trade with" at most.
 /// A thief's way is the enemy's store: it stays near the top for them.
+/// A thief by trade: Veyra, herbalist and sleuth with stealing 12, failed a mend 9 times
+/// for 1 tanned leather, told of her order and two enemy stores but never of tanning the
+/// 140 hide her people held (session 496).
 pub fn rank_sources(c: &Character, src: &mut Vec<String>) {
-    let thief = skill_level(c, "stealing") >= 10;
+    let thief = c.professions.iter().any(|p| p == "thief");
     src.sort_by_key(|x| if thief && x.starts_with("your enemy") { 3 } else { source_rank(x) });
     let mut asked = false;
     src.retain(|x| !x.starts_with("trade with") || !std::mem::replace(&mut asked, true));
