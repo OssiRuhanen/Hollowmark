@@ -199,7 +199,12 @@
                  "description": "The flood that jammed the weir also cut away the bank west of Ashford and opened a sealed barrow no robber ever found: an old queen lies there among her daughters in grave gold and pearl. Her smiths left a brazen warden to keep her, a hollow bronze knight that walks the passage and hears a footfall; only a quiet hand lifts her gold past it, and the dead who dig her bones are no quieter. It will not fill again once robbed.",
                  "resources": [ { "item": "grave_gold", "stock": 45, "max": 45, "regen_per_day": 0, "hours_per_unit": 1.5, "skill": "stealth", "source": "grave gold on the queen's bier, lifted unheard (never refills)" },
                                 { "item": "coronet", "stock": 3, "max": 3, "regen_per_day": 0, "hours_per_unit": 8, "skill": "stealth", "source": "pearl coronets on the queen and her daughters (never refill)" },
-                                { "item": "bones", "stock": 40, "max": 40, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "digging", "source": "the queen's household in the side-niches (never refill)" } ] }
+                                { "item": "bones", "stock": 40, "max": 40, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "digging", "source": "the queen's household in the side-niches (never refill)" } ] },
+    "goldford": { "name": "The Gold-Ford", "x": 6.4, "y": 0.6, "kind": "ford", "plots": 2,
+                 "description": "Where the road from the Crossroads fords the brook to the Necropolis, the brook has cut into a sunken barrow under its bank, and every day its gravel shows fresh flecks of the old dead's gold. It is the only gold in the valley that comes again, a little each day, to whoever pans it; the dead it washes out walk the shallows, and no people holds the ford yet.",
+                 "resources": [ { "item": "grave_gold", "stock": 12, "max": 30, "regen_per_day": 2, "hours_per_unit": 2, "skill": "fishing", "source": "gold flecks panned from the ford gravel (2 a day)" },
+                                { "item": "fish", "stock": 20, "max": 30, "regen_per_day": 3, "hours_per_unit": 1, "skill": "fishing", "source": "brook trout under the ford stones" },
+                                { "item": "water", "stock": 20, "max": 20, "regen_per_day": 15, "hours_per_unit": 0.25, "skill": "foraging", "source": "the brook" } ] }
   },
   "routes": [
     ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
@@ -227,7 +232,8 @@
     ["crossroads", "burntmint"], ["quarry", "burntmint"], ["crowfield", "burntmint"],
     ["saltmere", "pearlshoals"], ["gullcliff", "pearlshoals"], ["smugglers", "pearlshoals"],
     ["crossroads", "raftjam"], ["mirelake", "raftjam"], ["ashford", "raftjam"],
-    ["ashford", "queensbarrow"], ["greenwood", "queensbarrow"], ["beeoaks", "queensbarrow"]
+    ["ashford", "queensbarrow"], ["greenwood", "queensbarrow"], ["beeoaks", "queensbarrow"],
+    ["crossroads", "goldford"], ["necropolis", "goldford"], ["eastroad", "goldford"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",
