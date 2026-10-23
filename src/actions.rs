@@ -6897,7 +6897,7 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
     let mut lines: Vec<String> = [o.secret.clone(), m.story.clone()].into_iter().chain(m.knowledge.iter().cloned()).chain(m.memories.iter().rev().take(12).map(|x| x.text.clone())).collect();
     lines.extend(m.relations.iter().map(|(w, r)| format!("of {}: {}", world.char_name(w), r.note)));
     // What they saw lying about the valley: a pile is found out by asking of the place or the goods.
-    let piles: Vec<(&String, &Seen, String)> = o.seen.iter().map(|(pid, s)| (pid, s, format!("At {} on Day {} there lay {}.", world.place_name(pid), day_of(s.tick), bag_text_coins(content, &s.ground)))).collect();
+    let piles: Vec<(&String, &Seen, String)> = o.seen.iter().filter(|(_, s)| !s.ground.is_empty() || !s.stalls.is_empty()).map(|(pid, s)| (pid, s, format!("They saw at {}.", crate::view::seen_text(world, content, pid, s, false)))).collect();
     lines.extend(piles.iter().map(|p| p.2.clone()));
     let mut hits: Vec<(usize, String)> = lines.iter().flat_map(|l| l.split_inclusive(['.', '!', '?', ';'])).map(|x| x.trim().to_string())
         .map(|x| (words.iter().filter(|w| x.to_lowercase().contains(w.as_str())).count(), x)).filter(|(n, _)| *n > 0).collect();
@@ -6924,7 +6924,7 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
     if found.is_empty() {
         return Ok(format!("{me} pries into {them}'s affairs about \"{about}\" and finds nothing more than they know already."));
     }
-    for (pid, s, _) in piles.iter().filter(|p| found.iter().any(|l| p.2.starts_with(l.as_str()))) {
+    for (pid, s, _) in piles.iter().filter(|p| found.iter().any(|l| p.2.contains(l.as_str()))) {
         world.learn(cid, pid, s);
     }
     let text = format!("{them}'s own mind, as {me} learnt it: \"{}\"", found.join(" ... "));
@@ -7136,15 +7136,19 @@ mod tests {
         assert_eq!(w.characters["edda"].inventory.values().sum::<u32>(), goods - 1);
     }
 
-    // Rule: what lies on the ground is known by going there or being told, as it was then; every
+    // Rule: what lies on the ground and what stalls sell is known by going there or being told, as it was then; every
     // pile in the valley stood in everyone's travel line after the ruins of session 484.
     #[test]
-    fn the_ground_is_known_by_going_there() {
+    fn the_ground_and_stalls_are_known_by_going_there() {
         let (mut w, c) = world();
         let (a, b) = ("edda", "wren");
         let far = w.places.keys().find(|p| **p != w.characters[a].place && **p != w.characters[b].place).unwrap().clone();
         bag_add(&mut w.places.get_mut(&far).unwrap().ground, "plank", 300);
-        let knows = |w: &World, who: &str| crate::view::sources(w, &c, &w.characters[who], "plank").iter().any(|s| s.starts_with("pick up from the ground"));
+        // So are the stalls there: Hesk's bread was named at its price in every prompt in the valley.
+        let seller = w.characters.keys().find(|k| *k != a && *k != b).unwrap().clone();
+        w.stalls.insert(seller, Stall { place: far.clone(), name: "Bread".into(), goods: Bag::from([("bread".into(), 5)]), prices: Bag::from([("bread".into(), 4)]), till: 0 });
+        let knows = |w: &World, who: &str| crate::view::sources(w, &c, &w.characters[who], "plank").iter().any(|s| s.starts_with("pick up from the ground"))
+            && crate::view::sources(w, &c, &w.characters[who], "bread").iter().any(|s| s.starts_with("buy at Bread"));
         w.look();
         assert!(!knows(&w, a));
         assert!(!choices(&w, &c, a).iter().any(|x| x.label.contains("plank")));

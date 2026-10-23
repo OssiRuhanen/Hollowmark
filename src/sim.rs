@@ -461,9 +461,10 @@ impl<'a> Sim<'a> {
             let heard: Vec<String> = self.world.characters.values().filter(|c| c.alive && b.faction.as_ref() == Some(&c.faction)).map(|c| c.id.clone()).collect();
             for cid in heard {
                 let c = self.world.characters.get_mut(&cid).unwrap();
+                // They know the rubble, not what else lies there now: 80 planks remembered as 100
+                // and topped with the rubble read as a fresh 180 (review of Oct 23).
                 let s = c.seen.entry(pid.clone()).or_default();
-                s.tick = tick;
-                rubble.iter().for_each(|(k, v)| bag_add(&mut s.ground, k, *v));
+                (s.tick, s.ground) = (tick, rubble.clone());
             }
             let (kinds, places) = fell.entry(b.faction).or_default();
             bag_add(kinds, &self.content.building_name(&b.kind), 1);
@@ -886,7 +887,8 @@ impl<'a> Sim<'a> {
                     None => {}
                 }
             }
-            let transcript: Vec<String> = lines.iter().map(|(w, _, l, _, _, _)| format!("{}: {l}", self.world.char_name(w))).collect();
+            // What was told shows in the trace: a lab could not see whether anyone told anything.
+            let transcript: Vec<String> = lines.iter().map(|(w, _, l, _, _, t)| format!("{}: {l}{}", self.world.char_name(w), t.as_ref().map_or(String::new(), |p| format!(" [tells of {}]", self.world.place_name(p))))).collect();
             self.trace.push(json!({"tick": tick, "talk": [a, b], "about": about, "transcript": transcript}));
         }
         Ok(())
@@ -1183,7 +1185,7 @@ enum Vow {
     Swear,
 }
 
-/// Who speaks, to whom, the words, what they hand over, an oath, and a place whose ground they tell of.
+/// Who speaks, to whom, the words, what they hand over, an oath, and a place whose goods they tell of.
 type Line = (String, String, String, Option<Bag>, Option<Vow>, Option<String>);
 
 fn vow(v: &Value) -> Option<Vow> {
@@ -1210,7 +1212,7 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
         let transcript: Vec<String> = lines.iter().map(|(w, _, l, g, o, t)| {
             let hand = g.as_ref().map_or(String::new(), |g| format!(" [hands over {}]", actions::bag_text_coins(content, g)));
             let mut told = t.as_ref().and_then(|p| Some((p, world.characters[w].seen.get(p)?))).map_or(String::new(), |(p, s)| {
-                format!(" [tells what lay on the ground at {} on Day {}: {}]", world.place_name(p), day_of(s.tick), actions::bag_text_coins(content, &s.ground))
+                format!(" [tells what they saw at {}]", view::seen_text(world, content, p, s, true))
             });
             if let Some(p) = t.as_ref().filter(|p| world.secret_ways(w).contains(p)) {
                 told += &format!(" [shows the hidden way to {}]", world.place_name(p));
@@ -1530,13 +1532,15 @@ fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, abo
     // Where things lie is known by going there, and worth something: it is told, or kept, or sold.
     let seen = view::seen_lines(world, content, c, 5);
     if !seen.is_empty() {
-        s += &format!("What you saw lying on the ground: {}. You may tell them what lay at one place with \"tell\": \"<place>\"; they learn what you saw there. Nobody else knows unless they went or were told, so it may be worth a price.\n", seen.join("; "));
+        s += &format!("Goods you saw lying about or on stalls: {}.\n", seen.join("; "));
     }
     // A hidden way is shown in talk, to one at a time: a hired hand may keep it, sell it or spread it.
     let ways: Vec<String> = world.secret_ways(&c.id).iter().map(|p| world.place_name(p)).collect();
     if !ways.is_empty() {
         s += &format!("You know the hidden way to {}. Tell it with \"tell\": \"<place>\" and they can go there; nobody finds it otherwise.\n", ways.join(", "));
     }
+    // Nobody told anyone in three sessions while it was offered only beside the piles (sessions 490-492).
+    s += "What lies where, what stalls sell and how much is left to gather is known only by going there or being told. With \"tell\": \"<place>\" you tell them all you saw at a place you have been (ground, stalls, what is left to gather); they learn it. Ask them where something you need is to be had, or sell what you know for a price.\n";
     s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, or an offer they answer at once), but you can hand over what you carry right now with \"give\": it leaves your pack for theirs (to get something back, they must give it). A single trade or job is a deal, done with give, offers and orders, not an oath. What should bind you for many days (a split of every take, an alliance against someone, a circle with a hidden aim, a feud you share) you may swear as an oath, so both of you keep the same words and see them every night: \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} (or {\"join\": <id>} to bring them into an oath of yours); the other swears to it with \"swear\": true. Only its members know an oath; nothing but their word holds them to it. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"oath\": {...} (optional), \"swear\": true (optional), \"tell\": \"<place>\" (optional), \"end\": true|false (true when you are done talking)}";
     s
 }

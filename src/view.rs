@@ -100,18 +100,43 @@ fn makers(world: &World, content: &Content, c: &Character, rid: &str) -> String 
     }
 }
 
-/// The piles one knows of, the newest first: "Tidewood (Day 1850): 320 plank, 250 stone".
-pub fn seen_lines(world: &World, content: &Content, c: &Character, max: usize) -> Vec<String> {
-    let mut seen: Vec<(&String, &Seen)> = c.seen.iter().collect();
-    seen.sort_by_key(|(_, s)| std::cmp::Reverse(s.tick));
-    seen.into_iter().take(max).map(|(pid, s)| {
+/// What one saw at a place: "Tidewood (Day 1850): on the ground 320 plank, 250 stone; Hesk's
+/// stall sells bread 4c (3)", and with `stock` what was left to gather.
+pub fn seen_text(world: &World, content: &Content, pid: &str, s: &Seen, stock: bool) -> String {
+    let mut parts = vec![];
+    if !s.ground.is_empty() {
         let mut goods: Vec<(&String, &u32)> = s.ground.iter().collect();
         goods.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
         let more = goods.len().saturating_sub(5);
         let top: Bag = goods.into_iter().take(5).map(|(k, n)| (k.clone(), *n)).collect();
         let more = if more > 0 { format!(" and {more} other kinds") } else { String::new() };
-        format!("{} (Day {}): {}{more}", world.place_name(pid), day_of(s.tick), bag_text_coins(content, &top))
-    }).collect()
+        parts.push(format!("on the ground {}{more}", bag_text_coins(content, &top)));
+    }
+    for (o, st) in &s.stalls {
+        let wares: Vec<String> = st.goods.iter().take(4).map(|(k, n)| format!("{} {}c ({n})", content.item_name(k), st.prices.get(k).copied().unwrap_or(0))).collect();
+        parts.push(format!("{}'s stall sells {}", world.char_name(o), wares.join(", ")));
+    }
+    if let Some(b) = s.stock.as_ref().filter(|b| stock && !b.is_empty()) {
+        parts.push(format!("left to gather {}", content.bag_text(b)));
+    }
+    format!("{} (Day {}): {}", world.place_name(pid), day_of(s.tick), if parts.is_empty() { "nothing to take".into() } else { parts.join("; ") })
+}
+
+/// The places one knows goods lie or are sold, the newest first.
+pub fn seen_lines(world: &World, content: &Content, c: &Character, max: usize) -> Vec<String> {
+    let mut seen: Vec<(&String, &Seen)> = c.seen.iter().filter(|(_, s)| !s.ground.is_empty() || !s.stalls.is_empty()).collect();
+    seen.sort_by_key(|(_, s)| std::cmp::Reverse(s.tick));
+    seen.into_iter().take(max).map(|(pid, s)| seen_text(world, content, pid, s, false)).collect()
+}
+
+/// How much of `item` `c` knows is left to gather at a place, and since which tick: now where
+/// they stand, else as they last saw it; None if they never looked. What grows where is common
+/// knowledge, how much of it is left is not.
+fn known_left(world: &World, c: &Character, pid: &str, item: &str) -> Option<(u32, u64)> {
+    if pid == c.place {
+        return Some((world.places[pid].resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock.floor() as u32).sum(), world.tick));
+    }
+    c.seen.get(pid).and_then(|s| Some((s.stock.as_ref()?.get(item).copied().unwrap_or(0), s.tick)))
 }
 
 /// Where can an item be obtained? Used for "missing X" hints.
@@ -125,12 +150,19 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         // Only what one may gather: Grist was told "gather at Grey Quarry (here, 120 left)" of
         // Severine's own stone pit, and tried gather_stone and mine_stone as recipes (session 476).
         let open = |r: &&crate::state::Resource| r.building.is_none_or(|id| p.buildings.iter().any(|b| b.id == id && b.open_to(c) && b.fee_for(c) <= c.coins));
-        let left: Vec<f32> = p.resources.iter().filter(|r| r.def.item == item).filter(open).map(|r| r.def.stock.floor()).collect();
+        let left: f32 = p.resources.iter().filter(|r| r.def.item == item).filter(open).map(|r| r.def.stock.floor()).sum();
+        let grows = p.resources.iter().filter(|r| r.def.item == item).any(|r| open(&r));
         // Mordekai sent skeletons to "gather at Ashford (0 left)" five times in a session.
-        if left.iter().sum::<f32>() >= 1.0 {
-            let full = if *pid == c.place && actions::pack_room_for(content, c, item) == 0 { "; your pack is full: store or sell first" } else { "" };
-            let here = if *pid == c.place { "here".to_string() } else { format!("{dist}h away") };
-            gather.push((dist, format!("gather at {} ({}, {} left{}{full})", p.name, here, left.iter().sum::<f32>(), enemy_hold(world, c, pid))));
+        // Elsewhere only what one saw is counted; a place never looked at is named as unknown.
+        if *pid == c.place && left >= 1.0 {
+            let full = if actions::pack_room_for(content, c, item) == 0 { "; your pack is full: store or sell first" } else { "" };
+            gather.push((dist, format!("gather at {} (here, {left} left{}{full})", p.name, enemy_hold(world, c, pid))));
+        } else if *pid != c.place && grows {
+            match known_left(world, c, pid, item) {
+                Some((0, _)) => {}
+                Some((n, t)) => gather.push((dist, format!("gather at {} ({dist}h away; {n} left on Day {}{})", p.name, day_of(t), enemy_hold(world, c, pid)))),
+                None => gather.push((dist, format!("gather at {} ({dist}h away; amount unseen{})", p.name, enemy_hold(world, c, pid)))),
+            }
         }
         // Nobody thought of a stone pit while the quarry sat empty: name it where it could go.
         // A kiln burns charcoal from woodland, so the land need not be the item it gives.
@@ -199,12 +231,17 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                 }
                 // Hester stood at a stone pit (43) and a well (120) and was sent to Old Barrow, 9h
                 // off, for "most stone", and 6h for "most water" (session 351): name the nearest.
-                let best = world.places.iter().filter_map(|(pid, p)| {
-                    let left = p.resources.iter().filter(|x| &x.def.item == k).map(|x| x.def.stock.floor()).sum::<f32>();
-                    hours.get(pid).filter(|_| left >= 10.0).map(|&h| (h, std::cmp::Reverse(left as u64), p))
+                let best = world.places.iter().filter(|(_, p)| p.resources.iter().any(|x| &x.def.item == k)).filter_map(|(pid, p)| {
+                    let known = known_left(world, c, pid, k);
+                    hours.get(pid).filter(|_| known.is_none_or(|(n, _)| n >= 10)).map(|&h| (h, std::cmp::Reverse(known.map_or(0, |x| x.0)), p, known))
                 }).min_by_key(|x| (x.0, x.1));
-                if let Some((h, std::cmp::Reverse(left), p)) = best {
-                    held.push(format!("nearest {} at {} ({}, {left} left)", content.item_name(k), p.name, if h == 0 { "here".into() } else { format!("{h}h away") }));
+                if let Some((h, _, p, known)) = best {
+                    let left = match known {
+                        Some((n, _)) if h == 0 => format!("here, {n} left"),
+                        Some((n, t)) => format!("{h}h away; {n} left on Day {}", day_of(t)),
+                        None => format!("{h}h away; amount unseen"),
+                    };
+                    held.push(format!("nearest {} at {} ({left})", content.item_name(k), p.name));
                 }
             }
             let held = if held.is_empty() { String::new() } else { format!(" ({})", held.join(", ")) };
@@ -246,10 +283,13 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         let at = if dist == 0 { format!("here, {n} lying") } else { format!("{dist}h away; {n} lay there on Day {}", day_of(seen.tick)) };
         out.push(format!("pick up from the ground at {} ({at})", world.place_name(pid)));
     }
-    for (_, st) in world.stalls.iter().filter(|(o, _)| **o != c.id) {
-        let (Some(n), Some(&dist)) = (st.goods.get(item), hours.get(&st.place)) else { continue };
-        let at = if dist == 0 { "here".to_string() } else { format!("{dist}h away") };
-        out.push(format!("buy at {} at {} ({at}, {}c, {n} left)", st.name, world.place_name(&st.place), st.prices[item]));
+    // Stalls too are known as one last saw them.
+    for (pid, seen) in &c.seen {
+        for st in seen.stalls.values() {
+            let (Some(n), Some(&dist)) = (st.goods.get(item), hours.get(pid)) else { continue };
+            let at = if dist == 0 { format!("here, {n} left") } else { format!("{dist}h away; {n} on it on Day {}", day_of(seen.tick)) };
+            out.push(format!("buy at {} at {} ({at}, {}c)", st.name, world.place_name(pid), st.prices.get(item).copied().unwrap_or(0)));
+        }
     }
     if let Some((st, n)) = world.stalls.get(&c.id).and_then(|st| st.goods.get(item).map(|n| (st, n))) {
         let at = if st.place == c.place { "here".to_string() } else { world.route(&c.place, &st.place, &c.id).map_or(String::new(), |(h, _)| format!("{h}h away")) };
@@ -676,12 +716,12 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
         // a craft is as near as the farthest of its station and the inputs he lacks.
         let dist = world.distances(&c.place, &c.id);
         let usable = actions::usable_bag(world, c);
-        let nearest_where = |ok: &dyn Fn(&crate::state::Place) -> bool| world.places.iter().filter(|(_, p)| ok(p)).filter_map(|(pid, _)| dist.get(pid).copied()).min().unwrap_or(99);
+        let nearest_where = |ok: &dyn Fn(&String, &crate::state::Place) -> bool| world.places.iter().filter(|(pid, p)| ok(pid, p)).filter_map(|(pid, _)| dist.get(pid).copied()).min().unwrap_or(99);
         let hours = |w: &str| -> u64 {
             if let Some(r) = w.strip_prefix("craft ").and_then(|w| content.recipes.get(w.split(' ').next()?)) {
-                let st = r.station.as_deref().map_or(0, |s| nearest_where(&|p| p.buildings.iter().any(|b| content.buildings.get(&b.kind).and_then(|d| d.station.as_deref()) == Some(s))));
+                let st = r.station.as_deref().map_or(0, |s| nearest_where(&|_, p| p.buildings.iter().any(|b| content.buildings.get(&b.kind).and_then(|d| d.station.as_deref()) == Some(s))));
                 return r.inputs.iter().filter_map(|(k, n)| n.checked_sub(usable.get(k).copied().unwrap_or(0)).filter(|m| *m > 0).map(|m| (k, m)))
-                    .map(|(k, m)| nearest_where(&|p| p.resources.iter().filter(|x| &x.def.item == k).map(|x| x.def.stock).sum::<f32>() >= m as f32))
+                    .map(|(k, m)| nearest_where(&|pid, p| p.resources.iter().any(|x| &x.def.item == k) && known_left(world, c, pid, k).is_none_or(|(n, _)| n >= m)))
                     .fold(st, u64::max);
             }
             match w.find("h away") {
@@ -1308,7 +1348,7 @@ pub const DAY_SYSTEM: &str = "You play one inhabitant of a living fantasy world.
 /// Rules and the places this character can reach (other regions are unknown).
 pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
-    let _ = writeln!(s, "Places (hours from here; what grows there now):");
+    let _ = writeln!(s, "Places (hours from here; what grows there, and how much was left when you or someone who told you last saw it):");
     let reach = world.distances(&c.place, &c.id);
     let mut places: Vec<(&String, &crate::state::Place)> = world.places.iter().filter(|(pid, _)| reach.contains_key(*pid)).collect();
     places.sort_by_key(|(pid, _)| reach[*pid]);
@@ -1319,11 +1359,17 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     for (pid, p) in near {
         // One entry an item: Ashford listed water eight times and honeycomb six. What is spent
         // is left out: a quarter of 43 places' entries were "(0)" (session 471).
-        let mut stock: BTreeMap<&str, f32> = BTreeMap::new();
-        for r in &p.resources {
-            *stock.entry(r.def.item.as_str()).or_default() += r.def.stock.floor();
-        }
-        let res: Vec<String> = stock.iter().filter(|(_, n)| **n >= 1.0).map(|(k, n)| format!("{k} ({n})")).collect();
+        let kinds: BTreeSet<&str> = p.resources.iter().map(|r| r.def.item.as_str()).collect();
+        let res: Vec<String> = kinds.iter().filter_map(|k| match known_left(world, c, pid, k) {
+            Some((0, _)) => None,
+            Some((n, _)) => Some(format!("{k} ({n})")),
+            None => Some(k.to_string()),
+        }).collect();
+        let res = match c.seen.get(pid).filter(|s| s.stock.is_some()) {
+            _ if res.is_empty() || *pid == c.place => res,
+            Some(s) => vec![format!("{} as of Day {}", res.join(", "), day_of(s.tick))],
+            None => vec![format!("{} (amounts unseen)", res.join(", "))],
+        };
         let finds = match actions::finds_left(world, content, pid) {
             0 => String::new(),
             n => format!(" ; {n} hidden finds to explore{}", actions::untold_relic(world, content, pid).map_or(String::new(), |r| format!(", perhaps {}", content.item_name(&r.item)))),

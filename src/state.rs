@@ -88,7 +88,7 @@ pub struct World {
 }
 
 /// Goods left at a place for anyone to buy at the owner's prices.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Stall {
     pub place: String,
     pub name: String,
@@ -622,8 +622,8 @@ pub struct Character {
     /// Masked as someone else until a tick: others here see this name, people and alias.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guise: Option<Guise>,
-    /// What one last saw lying on the ground at each place, or was told of, and when: the
-    /// ground is known by going there, not seen from afar.
+    /// What one last saw at each place, or was told of, and when: the ground, what was left to
+    /// gather and the stalls are known by going there, not seen from afar.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub seen: BTreeMap<String, Seen>,
 }
@@ -632,6 +632,12 @@ pub struct Character {
 pub struct Seen {
     pub tick: u64,
     pub ground: Bag,
+    /// What was left to gather, by item; None when only the ground is known (a ruin heard of).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock: Option<Bag>,
+    /// Others' stalls there with goods, by owner.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub stalls: BTreeMap<String, Stall>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1456,14 +1462,18 @@ impl World {
         self.minion_capacity(faction, content).saturating_sub(self.minion_count(faction) + raising)
     }
 
-    /// Everyone awake where they stand sees what lies on the ground there now.
+    /// Everyone awake where they stand sees what lies on the ground there now, what is left to
+    /// gather and what the stalls sell.
     pub fn look(&mut self) {
         let tick = self.tick;
         for c in self.characters.values_mut().filter(|c| c.alive && !c.asleep && !crate::actions::travelling(c)) {
-            match self.places.get(&c.place).map(|p| &p.ground).filter(|g| !g.is_empty()) {
-                Some(g) => c.seen.insert(c.place.clone(), Seen { tick, ground: g.clone() }),
-                None => c.seen.remove(&c.place),
-            };
+            let Some(p) = self.places.get(&c.place) else { continue };
+            let mut stock = Bag::new();
+            for r in p.resources.iter().filter(|r| r.def.stock >= 1.0) {
+                *stock.entry(r.def.item.clone()).or_default() += r.def.stock.floor() as u32;
+            }
+            let stalls = self.stalls.iter().filter(|(o, st)| **o != c.id && st.place == c.place && !st.goods.is_empty()).map(|(o, st)| (o.clone(), Stall { till: 0, ..st.clone() })).collect();
+            c.seen.insert(c.place.clone(), Seen { tick, ground: p.ground.clone(), stock: Some(stock), stalls });
         }
     }
 
