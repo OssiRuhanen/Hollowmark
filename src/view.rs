@@ -1564,6 +1564,14 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     }
     s.push_str(&gone_line(world, c));
     let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c));
+    if let Some(f) = world.factions.get(&c.faction) {
+        let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide: peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is called to your wars, and refusing breaks the alliance.", relations(world, f), if f.governance == "despot" { "ruler" } else { "council" });
+        if f.governance == "despot" && c.leader {
+            for p in &f.proposals {
+                let _ = writeln!(s, "Waiting for your word: #{} {} (\"{}\"); accept or refuse it by day.", p.id, actions::motion_text(world, content, &p.motion), p.why);
+            }
+        }
+    }
     // The council met 6 times in sessions 400-480: who may be away votes tonight.
     let motions = world.factions.get(&c.faction).filter(|f| f.governance != "despot").map_or(vec![], |f| f.proposals.iter().map(|p| {
         let cast = p.ballots.get(&c.id).map_or(String::new(), |y| format!(" (you voted {})", if *y { "yes" } else { "no" }));
@@ -1673,6 +1681,14 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
 
 pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a living fantasy world, reflecting as they lie down to sleep and planning what to do on waking. Be specific and practical, true to the character. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. The numbers you are shown (inventories, stockpiles, positions, buildings) are always accurate: never plan to count, verify, witness or reconcile them, and never treat them as disputed. What people say or write, rumours and masked strangers may lie. A thing exists only where your view names it: a paper, object or hiding place only talked of is not in the world until someone makes or finds it, so plan with what is shown. A standing building is finished: only a site under construction takes building work, and only one the view calls worn wants repair. Plan actions that change the world: gather, craft, build, trade, travel with purpose, fight. Write all text in English. Answer with JSON only.";
 
+/// "At war with the Brotherhood of Thieves; truce with House of Vel until Day 2070; allied with nobody."
+fn relations(world: &World, f: &Faction) -> String {
+    let names = |ids: Vec<&String>| if ids.is_empty() { "nobody".to_string() } else { ids.iter().map(|h| world.factions.get(*h).map_or(h.as_str(), |o| &o.name)).collect::<Vec<_>>().join(", ") };
+    let truces: Vec<String> = f.truces.iter().filter(|(_, t)| **t > world.tick).map(|(h, t)| format!("{} until Day {}", world.factions.get(h).map_or(h.as_str(), |o| &o.name), day_of(*t))).collect();
+    let truce = if truces.is_empty() { String::new() } else { format!(" Truce with {}.", truces.join(", ")) };
+    format!("At war with {}.{truce} Allied with {}.", names(f.hostile.iter().collect()), names(f.allies.iter().collect()))
+}
+
 pub const COUNCIL_SYSTEM: &str = "You speak as one member of a council in a living fantasy world, in character, briefly (one to three sentences). Weigh each motion for your people and for yourself, then vote. Write all text in English. Answer with JSON only.";
 
 pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: &[Proposal], heard: &[String]) -> String {
@@ -1680,10 +1696,7 @@ pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: 
     let mut s = String::new();
     let _ = writeln!(s, "{}. You are {} [{}]: {}", clock(world.tick), c.name, c.id, c.persona);
     let _ = writeln!(s, "Your goals: {}", c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" | "));
-    // A war either side declared: the Grey Wardens' council read "at war with nobody" while the
-    // House of Vel and the Brotherhood were at war with them.
-    let enemies: Vec<String> = world.factions.iter().filter(|(h, _)| world.is_hostile(h, &c.faction)).map(|(h, o)| if f.hostile.contains(h) { o.name.clone() } else { format!("{} (their war: only they can end it)", o.name) }).collect();
-    let _ = writeln!(s, "{} meets at {}. Treasury: {} coins. At war with: {}.", { let c = actions::council_of(&f.name); c[..1].to_uppercase() + &c[1..] }, world.place_name(&f.home), f.treasury, if enemies.is_empty() { "nobody".into() } else { enemies.join(", ") });
+    let _ = writeln!(s, "{} meets at {}. Treasury: {} coins. {}", { let c = actions::council_of(&f.name); c[..1].to_uppercase() + &c[1..] }, world.place_name(&f.home), f.treasury, relations(world, f));
     let _ = writeln!(s, "Stockpile: {}.", content.bag_text(&f.stockpile));
     let _ = writeln!(s, "Motions:");
     for p in motions {

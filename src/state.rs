@@ -306,7 +306,14 @@ pub struct Faction {
     pub home: String,
     pub governance: String,
     pub governance_note: String,
+    /// Peoples it is at war with; a war is always both ways (`World::war`).
     pub hostile: Vec<String>,
+    /// Peoples sworn to it, both ways: an ally is called to its wars.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allies: Vec<String>,
+    /// Peoples it made peace with, and the tick until which neither may declare war on the other.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub truces: BTreeMap<String, u64>,
     pub treasury: u32,
     pub stockpile: Bag,
     /// Newcomers who have settled in the faction's housing so far.
@@ -338,7 +345,17 @@ pub enum Motion {
     Sell { building: u64, to: String, coins: u32 },
     Pay { to: String, coins: u32 },
     War { faction: String },
-    Peace { faction: String },
+    /// Offer peace: passed, it goes to the other people to answer; `give` coins from the
+    /// treasury to them, `ask` coins from theirs.
+    Peace { faction: String, #[serde(default)] give: u32, #[serde(default)] ask: u32 },
+    /// Offer an alliance, answered likewise.
+    Ally { faction: String, #[serde(default)] give: u32, #[serde(default)] ask: u32 },
+    /// Break an alliance: one side's word is enough.
+    Break { faction: String },
+    /// Another people's offer to answer (`give` and `ask` as they offered them).
+    Accept { from: String, ally: bool, give: u32, ask: u32 },
+    /// An ally's call to its war; refused, the alliance is broken.
+    JoinWar { ally: String, against: String },
     /// A law in their own words, for their people and their land; the engine enforces none.
     Law { text: String },
     /// Strike law number `law` (from 1) off the book.
@@ -349,6 +366,8 @@ pub enum Motion {
 
 /// How many laws a people keeps.
 pub const LAWS: usize = 6;
+/// Days a truce holds after peace: neither side may declare war on the other till then.
+pub const TRUCE_DAYS: u64 = 180;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Law {
@@ -984,6 +1003,8 @@ impl World {
                         governance: f.governance.clone(),
                         governance_note: f.governance_note.clone(),
                         hostile: f.hostile.clone(),
+                        allies: vec![],
+                        truces: BTreeMap::new(),
                         treasury: f.treasury,
                         stockpile: f.stockpile.clone(),
                         newcomers: 0,
@@ -1063,6 +1084,11 @@ impl World {
     pub fn sync_rules(&mut self, def: &WorldDef, content: &crate::content::Content) {
         // A source counts as worked when it was first kept, so none is idle on the day it is.
         let tick = self.tick;
+        // A war was once one side's alone ("their war: only they can end it"); now it is both sides'.
+        let wars: Vec<(String, String)> = self.factions.iter().flat_map(|(a, f)| f.hostile.iter().map(move |b| (a.clone(), b.clone()))).collect();
+        for (a, b) in wars {
+            self.war(&a, &b);
+        }
         for r in self.places.values_mut().flat_map(|p| p.resources.iter_mut()).filter(|r| r.used == 0) {
             r.used = tick;
         }
@@ -1495,6 +1521,49 @@ impl World {
         }
     }
 
+    /// Two peoples at war, both ways (a truce or an alliance between them ends).
+    pub fn war(&mut self, a: &str, b: &str) {
+        if !self.factions.contains_key(a) || !self.factions.contains_key(b) {
+            return;
+        }
+        for (x, y) in [(a, b), (b, a)] {
+            if let Some(f) = self.factions.get_mut(x) {
+                if !f.hostile.iter().any(|h| h == y) {
+                    f.hostile.push(y.to_string());
+                }
+                f.allies.retain(|h| h != y);
+                f.truces.remove(y);
+            }
+        }
+    }
+
+    /// Peace between two peoples, with a truce until `until`.
+    pub fn peace(&mut self, a: &str, b: &str, until: u64) {
+        for (x, y) in [(a, b), (b, a)] {
+            if let Some(f) = self.factions.get_mut(x) {
+                f.hostile.retain(|h| h != y);
+                f.truces.insert(y.to_string(), until);
+            }
+        }
+    }
+
+    /// Two peoples sworn allies, or (false) the alliance broken.
+    pub fn ally(&mut self, a: &str, b: &str, sworn: bool) {
+        for (x, y) in [(a, b), (b, a)] {
+            if let Some(f) = self.factions.get_mut(x) {
+                f.allies.retain(|h| h != y);
+                if sworn {
+                    f.allies.push(y.to_string());
+                }
+            }
+        }
+    }
+
+    /// The tick a truce between two peoples lasts until, if it still holds.
+    pub fn truce(&self, a: &str, b: &str) -> Option<u64> {
+        self.factions.get(a)?.truces.get(b).copied().filter(|t| *t > self.tick)
+    }
+
     pub fn is_hostile(&self, a: &str, b: &str) -> bool {
         self.factions.get(a).is_some_and(|f| f.hostile.iter().any(|h| h == b))
             || self.factions.get(b).is_some_and(|f| f.hostile.iter().any(|h| h == a))
@@ -1716,6 +1785,8 @@ impl World {
                     governance: g.governance.clone(),
                     governance_note: if g.governance == "despot" { "The leader alone tears down your people's buildings, makes their laws and creed and decides for them.".into() } else { "Members vote at the council on tearing down, paying out coins, laws, their creed, war and peace.".into() },
                     hostile: g.hostile.clone(),
+                    allies: vec![],
+                    truces: BTreeMap::new(),
                     treasury: 10,
                     stockpile: self.provisions.iter().map(|(k, v)| (k.clone(), v + 1)).collect(),
                     newcomers: 0,
@@ -1812,6 +1883,8 @@ impl World {
             self.factions.remove(&fid);
             for f in self.factions.values_mut() {
                 f.hostile.retain(|h| *h != fid);
+                f.allies.retain(|h| *h != fid);
+                f.truces.remove(&fid);
             }
             for p in self.places.values_mut() {
                 for b in p.buildings.iter_mut().filter(|b| b.faction.as_deref() == Some(&fid)) {
