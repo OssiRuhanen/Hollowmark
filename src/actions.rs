@@ -888,7 +888,9 @@ fn missing_text(world: &World, content: &Content, c: &Character, missing: &Bag) 
 /// `store`: name one's people's stockpile here too, when what failed did not draw on it.
 fn where_to_get(world: &World, content: &Content, c: &Character, item: &str, store: bool) -> String {
     let mut src = if store { crate::view::sources(world, content, c, item) } else { crate::view::missing_sources(world, content, c, item) };
-    src.sort_by_key(|x| ["your order", "your own stall", "stockpile", "buy", "trade", "craft"].iter().position(|w| x.contains(w)).unwrap_or(5));
+    // Sherlock asked an empty store for charcoal 10 times, told of an order, a stall 8h off
+    // and a 60-stone kiln, never of burn_charcoal from 3 wood (session 489): ranked as the day view ranks.
+    crate::view::rank_sources(c, &mut src);
     if src.is_empty() { return String::new() }
     format!("; {}: {}", content.item_name(item), src.iter().take(3).cloned().collect::<Vec<_>>().join(", "))
 }

@@ -298,6 +298,15 @@ fn source_rank(x: &str) -> u8 {
     }
 }
 
+/// Sources in the order they are worth naming, one "trade with" at most.
+/// A thief's way is the enemy's store: it stays near the top for them.
+pub fn rank_sources(c: &Character, src: &mut Vec<String>) {
+    let thief = skill_level(c, "stealing") >= 10;
+    src.sort_by_key(|x| if thief && x.starts_with("your enemy") { 3 } else { source_rank(x) });
+    let mut asked = false;
+    src.retain(|x| !x.starts_with("trade with") || !std::mem::replace(&mut asked, true));
+}
+
 fn missing_lines(world: &World, content: &Content, c: &Character, missing: &Bag, build: bool, out: &mut String) {
     for (item, n) in missing {
         let mut src = missing_sources(world, content, c, item);
@@ -306,11 +315,7 @@ fn missing_lines(world: &World, content: &Content, c: &Character, missing: &Bag,
         // outright go before crafting it or asking for it: crafts and "trade with" lines that
         // merely stood here pushed out every field and stall for 345 of 2,056 needs, and Corvin
         // tried melt_glass 18 times with stone 2h off unnamed (sessions 475-479).
-        // A thief's way is the enemy's store: it stays near the top for them.
-        let thief = skill_level(c, "stealing") >= 10;
-        src.sort_by_key(|x| if thief && x.starts_with("your enemy") { 3 } else { source_rank(x) });
-        let mut asked = false;
-        src.retain(|x| !x.starts_with("trade with") || !std::mem::replace(&mut asked, true));
+        rank_sources(c, &mut src);
         src.truncate(4);
         // Hester's tower wanted 954 stone and 355 plank, told of saw_planks and far quarries, never of
         // the shingles, frames, ashlar or rubble cores a building takes in their stead (session 394).
