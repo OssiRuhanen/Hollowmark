@@ -5800,7 +5800,10 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 // Sown: the crop stands in the field for anyone who may gather there (Aki tried
                 // three times in session 448 to sow wheat into Tidewood's bare farm).
                 let field = content.recipes.get(recipe).filter(|r| r.sows).and_then(|r| sown_field(world, content, &world.characters[cid], r, false));
-                if let Some(i) = field {
+                if made.is_empty() {
+                    let skill = content.recipes.get(recipe).map_or("", |r| r.skill.as_str());
+                    log.push(tick, "crafted", Some(&here), &[cid], format!("{name} drills at {} ({skill}).", world.place_name(&here)));
+                } else if let Some(i) = field {
                     let f = &mut world.places.get_mut(&here).unwrap().resources[i];
                     f.def.stock += made.values().sum::<u32>() as f32;
                     f.sown = tick;
@@ -5939,6 +5942,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
         let relevant = r.creature.is_some()
             || r.feast
             || r.rite.is_some()
+            || r.drill()
             || top.contains(&&r.skill)
             || meets_need
             || r.outputs.keys().any(|k| aims.contains(k.as_str()) || aims.contains(&content.item_name(k).to_lowercase()));
@@ -5952,6 +5956,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             None if r.feast => format!("a feast for the {} others here: they eat and drink their fill and trust you more", present(world, &c.id).len()),
             None if r.rite.is_some() => r.rite.as_ref().unwrap().text(),
             None if r.sows => format!("{} standing in the field here to gather", content.bag_text(&r.outputs)),
+            None if r.drill() => format!("nothing but practice: {} {} now", r.skill, skill_level(c, &r.skill)),
             None => content.bag_text(&r.outputs),
         };
         let at = r.station.as_ref().and_then(|st| world.station_for(c, st, content));
@@ -6640,11 +6645,6 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         .collect();
     dests.sort();
     if !dests.is_empty() {
-        // The Saltmere wreck lay unclaimed a whole session once its news was a day old (session 126).
-        let lying = |p: &str| match &world.places[p].ground {
-            g if g.is_empty() => String::new(),
-            g => format!(" (lying there for whoever comes: {})", bag_text_coins(content, g)),
-        };
         // Raivo, the one who hunts the dead, walked Old Barrow and the Kings' Barrow
         // empty while a ghoul, drowned, trolls and an ashen sat unfought (session 159).
         let mine = strength(c, content);
@@ -6670,11 +6670,13 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         };
         let hunts: Vec<&String> = dests.iter().map(|(_, p)| p).filter(|p| !beasts(p).is_empty()).take(3).collect();
         // Hester at Ashford saw all 27 places to 12h away every hour. The nearest,
-        // those her plan or goals name, with goods lying there or the nearest beasts to fight are listed.
+        // those her plan or goals name, or the nearest beasts to fight are listed. What lies on the
+        // ground is known by going there (every pile in the valley stood here, 900 characters, after
+        // the ruins of session 484); the need lines name the piles one saw.
         let (near, far): (Vec<_>, Vec<_>) = dests.iter().enumerate().partition(|(i, (_, p))| {
-            *i < 8 || !world.places[p].ground.is_empty() || hunts.contains(&p) || aims.contains(p.as_str()) || aims.contains(&world.place_name(p).to_lowercase())
+            *i < 8 || hunts.contains(&p) || aims.contains(p.as_str()) || aims.contains(&world.place_name(p).to_lowercase())
         });
-        let list: Vec<String> = near.iter().map(|(_, (h, p))| format!("{} {h}h{}{}", world.place_name(p), lying(p), fight(p))).collect();
+        let list: Vec<String> = near.iter().map(|(_, (h, p))| format!("{} {h}h{}", world.place_name(p), fight(p))).collect();
         let far = if far.is_empty() { String::new() } else { format!(", or {} places farther (name any)", far.len()) };
         // Björn set off 6h to Old Barrow at hunger 69 with no food, was beaten down there and starved (session 241).
         let carries = |f: fn(&crate::content::ItemDef) -> bool| c.inventory.keys().any(|k| content.items.get(k).is_some_and(f));
@@ -6792,7 +6794,7 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     let open = world.clues.iter().filter(|k| traceable(world, case, c, k)).count();
     let dregs = if case { 0 } else { world.clues.iter().filter(|k| k.poison && traceable(world, true, c, k)).count() };
     out.push(Choice {
-        label: format!("pry into the affairs of someone here, at their home here, or of the dead: learn what they themselves hold of what you ask (2h; your investigation {}; one awake who catches you prying knows it; what you learn is yours to tell, sell or keep)", skill_level(c, "investigation")),
+        label: format!("pry into the affairs of someone here, at their home here, or of the dead: learn what they themselves hold of what you ask, a deed or where goods lie (2h; your investigation {}; one awake who catches you prying knows it; what you learn is yours to tell, sell or keep)", skill_level(c, "investigation")),
         template: json!({"verb":"pry","whom":"","about":""}),
         args: "whom, about (a few words)",
     });
@@ -6829,6 +6831,9 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
     let m = &o.mind;
     let mut lines: Vec<String> = [o.secret.clone(), m.story.clone()].into_iter().chain(m.knowledge.iter().cloned()).chain(m.memories.iter().rev().take(12).map(|x| x.text.clone())).collect();
     lines.extend(m.relations.iter().map(|(w, r)| format!("of {}: {}", world.char_name(w), r.note)));
+    // What they saw lying about the valley: a pile is found out by asking of the place or the goods.
+    let piles: Vec<(&String, &Seen, String)> = o.seen.iter().map(|(pid, s)| (pid, s, format!("At {} on Day {} there lay {}.", world.place_name(pid), day_of(s.tick), bag_text_coins(content, &s.ground)))).collect();
+    lines.extend(piles.iter().map(|p| p.2.clone()));
     let mut hits: Vec<(usize, String)> = lines.iter().flat_map(|l| l.split_inclusive(['.', '!', '?', ';'])).map(|x| x.trim().to_string())
         .map(|x| (words.iter().filter(|w| x.to_lowercase().contains(w.as_str())).count(), x)).filter(|(n, _)| *n > 0).collect();
     hits.sort_by_key(|h| std::cmp::Reverse(h.0));
@@ -6853,6 +6858,9 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
     let found: Vec<String> = hits.into_iter().map(|h| h.1.chars().take(240).collect::<String>()).filter(|l| !known.iter().any(|k| k.contains(l.as_str()))).take(2).collect();
     if found.is_empty() {
         return Ok(format!("{me} pries into {them}'s affairs about \"{about}\" and finds nothing more than they know already."));
+    }
+    for (pid, s, _) in piles.iter().filter(|p| found.iter().any(|l| p.2.starts_with(l.as_str()))) {
+        world.learn(cid, pid, s);
     }
     let text = format!("{them}'s own mind, as {me} learnt it: \"{}\"", found.join(" ... "));
     let k = &mut world.characters.get_mut(cid).unwrap().mind.knowledge;
@@ -7042,6 +7050,50 @@ mod tests {
             w.characters.get_mut(&sub).unwrap().place = home;
             assert!(begin(&mut w, &c, &sub, law("law", "Free bread."), "", &mut log).is_err());
         }
+    }
+
+    // Rule: a drill at a training yard makes nothing and teaches its weapon as work teaches a trade
+    // (nobody's weapon passed 27 while their trades passed 50, sessions 484-488).
+    #[test]
+    fn a_drill_teaches_the_weapon() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let here = w.characters["edda"].place.clone();
+        w.places.get_mut(&here).unwrap().buildings.push(Building { id: 996, kind: "training_yard".into(), ..Default::default() });
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "wood", 1);
+        let before = w.characters["edda"].skills.get("blades").copied().unwrap_or(0.0);
+        let goods = w.characters["edda"].inventory.values().sum::<u32>();
+        assert!(choices(&w, &c, "edda").iter().any(|x| x.label.starts_with("craft drill_blades")));
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "drill_blades".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
+        complete(&mut w, &c, "edda", &mut log);
+        assert!(w.characters["edda"].skills["blades"] >= before + 2.0);
+        assert_eq!(w.characters["edda"].inventory.values().sum::<u32>(), goods - 1);
+    }
+
+    // Rule: what lies on the ground is known by going there or being told, as it was then; every
+    // pile in the valley stood in everyone's travel line after the ruins of session 484.
+    #[test]
+    fn the_ground_is_known_by_going_there() {
+        let (mut w, c) = world();
+        let (a, b) = ("edda", "wren");
+        let far = w.places.keys().find(|p| **p != w.characters[a].place && **p != w.characters[b].place).unwrap().clone();
+        bag_add(&mut w.places.get_mut(&far).unwrap().ground, "plank", 300);
+        let knows = |w: &World, who: &str| crate::view::sources(w, &c, &w.characters[who], "plank").iter().any(|s| s.starts_with("pick up from the ground"));
+        w.look();
+        assert!(!knows(&w, a));
+        assert!(!choices(&w, &c, a).iter().any(|x| x.label.contains("plank")));
+        w.characters.get_mut(a).unwrap().place = far.clone();
+        w.look();
+        assert!(knows(&w, a));
+        // Gone from where it lay, it is still remembered as it was; told, the other knows it too.
+        w.places.get_mut(&far).unwrap().ground.clear();
+        w.characters.get_mut(a).unwrap().place = w.characters[b].place.clone();
+        w.look();
+        assert!(knows(&w, a) && !knows(&w, b));
+        let s = w.characters[a].seen[&far].clone();
+        w.learn(b, &far, &s);
+        assert!(knows(&w, b));
     }
 
     // Bug: Jaquki, the Crimson Pact's only living member while Archeon lay dead, could not spend

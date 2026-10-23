@@ -100,6 +100,20 @@ fn makers(world: &World, content: &Content, c: &Character, rid: &str) -> String 
     }
 }
 
+/// The piles one knows of, the newest first: "Tidewood (Day 1850): 320 plank, 250 stone".
+pub fn seen_lines(world: &World, content: &Content, c: &Character, max: usize) -> Vec<String> {
+    let mut seen: Vec<(&String, &Seen)> = c.seen.iter().collect();
+    seen.sort_by_key(|(_, s)| std::cmp::Reverse(s.tick));
+    seen.into_iter().take(max).map(|(pid, s)| {
+        let mut goods: Vec<(&String, &u32)> = s.ground.iter().collect();
+        goods.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
+        let more = goods.len().saturating_sub(5);
+        let top: Bag = goods.into_iter().take(5).map(|(k, n)| (k.clone(), *n)).collect();
+        let more = if more > 0 { format!(" and {more} other kinds") } else { String::new() };
+        format!("{} (Day {}): {}{more}", world.place_name(pid), day_of(s.tick), bag_text_coins(content, &top))
+    }).collect()
+}
+
 /// Where can an item be obtained? Used for "missing X" hints.
 pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> Vec<String> {
     // Hester, 190 of 200 stone in her cart, was shown 9 quarries and 8 pit sites for
@@ -225,11 +239,12 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         }
     }
     // 15 prompts needed star iron while 8 lay in the Saltmere wreck all session and
-    // Hester fished beside it: no need ever named the ground (session 128).
-    for (pid, p) in &world.places {
-        let (Some(n), Some(&dist)) = (p.ground.get(item).filter(|n| **n > 0), hours.get(pid)) else { continue };
-        let at = if dist == 0 { "here".to_string() } else { format!("{dist}h away") };
-        out.push(format!("pick up from the ground at {} ({at}, {n} lying for whoever comes first)", p.name));
+    // Hester fished beside it: no need ever named the ground (session 128). Only the ground one
+    // saw, or was told of, is named, as it was then.
+    for (pid, seen) in &c.seen {
+        let (Some(n), Some(&dist)) = (seen.ground.get(item).filter(|n| **n > 0), hours.get(pid)) else { continue };
+        let at = if dist == 0 { format!("here, {n} lying") } else { format!("{dist}h away; {n} lay there on Day {}", day_of(seen.tick)) };
+        out.push(format!("pick up from the ground at {} ({at})", world.place_name(pid)));
     }
     for (_, st) in world.stalls.iter().filter(|(o, _)| **o != c.id) {
         let (Some(n), Some(&dist)) = (st.goods.get(item), hours.get(&st.place)) else { continue };
@@ -1514,6 +1529,10 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let reach = world.distances(&c.place);
     let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && reach.contains_key(&o.place)).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();
     let _ = writeln!(s, "People of the valley: {}", people.join(", "));
+    let seen = seen_lines(world, content, c, 8);
+    if !seen.is_empty() {
+        let _ = writeln!(s, "What you saw lying on the ground, or were told of (others may have taken it since): {}.", seen.join("; "));
+    }
     // A hold no one can break alone: the night is when people plan to go together.
     let holds: Vec<(String, String)> = world.places.keys().flat_map(|pid| world.factions.keys().filter(|f| world.is_hostile(f, &c.faction)).map(move |f| (f.clone(), pid.clone()))).filter(|(f, pid)| !crate::creatures::holders(world, f, pid).is_empty()).collect();
     if !holds.is_empty() {

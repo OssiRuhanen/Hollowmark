@@ -618,6 +618,16 @@ pub struct Character {
     /// Masked as someone else until a tick: others here see this name, people and alias.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guise: Option<Guise>,
+    /// What one last saw lying on the ground at each place, or was told of, and when: the
+    /// ground is known by going there, not seen from afar.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub seen: BTreeMap<String, Seen>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Seen {
+    pub tick: u64,
+    pub ground: Bag,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -697,6 +707,7 @@ impl Character {
             professed: 0,
             fettered: None,
             guise: None,
+            seen: BTreeMap::new(),
         }
     }
 }
@@ -1422,6 +1433,24 @@ impl World {
             _ => None,
         }).sum();
         self.minion_capacity(faction, content).saturating_sub(self.minion_count(faction) + raising)
+    }
+
+    /// Everyone awake where they stand sees what lies on the ground there now.
+    pub fn look(&mut self) {
+        let tick = self.tick;
+        for c in self.characters.values_mut().filter(|c| c.alive && !c.asleep && !crate::actions::travelling(c)) {
+            match self.places.get(&c.place).map(|p| &p.ground).filter(|g| !g.is_empty()) {
+                Some(g) => c.seen.insert(c.place.clone(), Seen { tick, ground: g.clone() }),
+                None => c.seen.remove(&c.place),
+            };
+        }
+    }
+
+    /// `cid` learns what someone saw on the ground at a place, if it is newer than what they knew.
+    pub fn learn(&mut self, cid: &str, place: &str, s: &Seen) {
+        if let Some(c) = self.characters.get_mut(cid).filter(|c| c.seen.get(place).is_none_or(|o| o.tick < s.tick)) {
+            c.seen.insert(place.to_string(), s.clone());
+        }
     }
 
     /// Does `c` decide alone for their people: a despot's leader, or a council's only living

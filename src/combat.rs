@@ -403,8 +403,10 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
         let Some(c) = world.characters.get_mut(&f.id) else { continue };
         news = news.or(Some(c.faction.clone()));
         c.health = if f.out == Out::Down { f.hp.max(5.0) } else { f.hp.max(1.0) };
+        // A fight teaches more than an hour's work: nobody's weapon passed 27 while their trades
+        // passed 50, at 1.75h of practice a fight (sessions 484-488).
         if let Some(a) = actions::arm(c, content).filter(|_| fight.round > 0) {
-            actions::practice(tick, c, a, 1.0 + fight.round as f32 / 4.0);
+            actions::practice(tick, c, a, 2.0 + fight.round as f32);
         }
         if fight.round > 0 {
             actions::wear(world, content, &f.id, None, log);

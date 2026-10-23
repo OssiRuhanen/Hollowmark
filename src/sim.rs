@@ -251,6 +251,7 @@ impl<'a> Sim<'a> {
         // What this hour brought so far (arrivals, raids, the caravan) stirs steady work before it goes on.
         self.witness(first_event);
         let first_event = self.log.events.len();
+        self.world.look();
         self.decide_all()?;
         self.handshakes()?;
         self.fights()?;
@@ -449,7 +450,15 @@ impl<'a> Sim<'a> {
         let mut fell: std::collections::BTreeMap<Option<String>, (Bag, Vec<String>)> = Default::default();
         for (pid, id) in actions::ruins(&self.world, self.content) {
             let b = self.world.places[&pid].buildings.iter().find(|b| b.id == id).cloned().unwrap();
-            actions::tear_down(&mut self.world, self.content, &pid, id, true);
+            let rubble = actions::tear_down(&mut self.world, self.content, &pid, id, true);
+            // Its people know their own wore away, and what of it lies there: no one else does till they go.
+            let heard: Vec<String> = self.world.characters.values().filter(|c| c.alive && b.faction.as_ref() == Some(&c.faction)).map(|c| c.id.clone()).collect();
+            for cid in heard {
+                let c = self.world.characters.get_mut(&cid).unwrap();
+                let s = c.seen.entry(pid.clone()).or_default();
+                s.tick = tick;
+                rubble.iter().for_each(|(k, v)| bag_add(&mut s.ground, k, *v));
+            }
             let (kinds, places) = fell.entry(b.faction).or_default();
             bag_add(kinds, &self.content.building_name(&b.kind), 1);
             let at = self.world.place_name(&pid);
@@ -844,12 +853,15 @@ impl<'a> Sim<'a> {
                 c.blurt &= l.is_empty() || c.drunk == 0 || c.secret.is_empty();
             }
             let mut put: Option<(&String, &Vow)> = None;
-            for (who, other, line, give, oath) in &lines {
+            for (who, other, line, give, oath, tell) in &lines {
                 let text = format!("{} to {}: \"{line}\"", self.world.char_name(who), self.world.char_name(other));
                 self.log.push(tick, "say", None, &[who, other], text);
                 // In session 32 Jory said "here's a loaf" four times and Sabine starved; a gift in talk now changes hands.
                 if let Some(g) = give {
                     let _ = actions::hand_over(&mut self.world, self.content, who, other, g, &mut self.log);
+                }
+                if let Some(s) = tell.as_ref().and_then(|p| Some((p, self.world.characters[who].seen.get(p)?.clone()))) {
+                    self.world.learn(other, s.0, &s.1);
                 }
                 match oath {
                     Some(Vow::Swear) => if let Some((by, what)) = put.take().filter(|(by, _)| *by != who) {
@@ -859,7 +871,7 @@ impl<'a> Sim<'a> {
                     None => {}
                 }
             }
-            let transcript: Vec<String> = lines.iter().map(|(w, _, l, _, _)| format!("{}: {l}", self.world.char_name(w))).collect();
+            let transcript: Vec<String> = lines.iter().map(|(w, _, l, _, _, _)| format!("{}: {l}", self.world.char_name(w))).collect();
             self.trace.push(json!({"tick": tick, "talk": [a, b], "about": about, "transcript": transcript}));
         }
         Ok(())
@@ -1159,7 +1171,8 @@ enum Vow {
     Swear,
 }
 
-type Line = (String, String, String, Option<Bag>, Option<Vow>);
+/// Who speaks, to whom, the words, what they hand over, an oath, and a place whose ground they tell of.
+type Line = (String, String, String, Option<Bag>, Option<Vow>, Option<String>);
 
 fn vow(v: &Value) -> Option<Vow> {
     if v.get("swear").and_then(|s| s.as_bool()) == Some(true) {
@@ -1182,23 +1195,27 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
         let other = &speakers[(turn + 1) % 2];
         let c = &world.characters[who];
         // Björn "reclaimed" 36 coins by giving Jaquki another 36, and nobody saw a hand-over in the words (session 240).
-        let transcript: Vec<String> = lines.iter().map(|(w, _, l, g, o)| {
+        let transcript: Vec<String> = lines.iter().map(|(w, _, l, g, o, t)| {
             let hand = g.as_ref().map_or(String::new(), |g| format!(" [hands over {}]", actions::bag_text_coins(content, g)));
+            let told = t.as_ref().and_then(|p| Some((p, world.characters[w].seen.get(p)?))).map_or(String::new(), |(p, s)| {
+                format!(" [tells what lay on the ground at {} on Day {}: {}]", world.place_name(p), day_of(s.tick), actions::bag_text_coins(content, &s.ground))
+            });
             let oath = match o {
                 Some(Vow::Propose { name, terms }) => format!(" [puts forward an oath, \"{name}\": {terms}]"),
                 Some(Vow::Join(id)) => world.oaths.iter().find(|p| p.id == *id).map_or(String::new(), |p| format!(" [asks to bring you into their oath #{id}, \"{}\": {}]", p.name, p.terms)),
                 Some(Vow::Swear) => " [swears to it]".into(),
                 None => String::new(),
             };
-            format!("{}: {l}{hand}{oath}", world.char_name(w))
+            format!("{}: {l}{hand}{oath}{told}", world.char_name(w))
         }).collect();
         let prompt = talk_prompt(world, content, c, other, about, &transcript, turn == 0);
-        let (line, end, give, oath) = match brain.say(c, TALK_SYSTEM, &prompt) {
+        let (line, end, give, oath, tell) = match brain.say(c, TALK_SYSTEM, &prompt) {
             Ok(v) => (
                 v.get("say").and_then(|s| s.as_str()).unwrap_or("").chars().take(300).collect::<String>(),
                 v.get("end").and_then(|e| e.as_bool()).unwrap_or(false),
                 v.get("give").and_then(|g| serde_json::from_value::<Bag>(g.clone()).ok()).filter(|g| !g.is_empty() && !actions::stingy(world, content, who, other)),
                 vow(&v),
+                v.get("tell").and_then(|t| t.as_str()).map(|t| actions::find_place(world, t)).filter(|p| c.seen.contains_key(p)),
             ),
             Err(e) => {
                 if crate::brain::service_down(&e) {
@@ -1210,8 +1227,8 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
         };
         let first = !lines.iter().any(|(w, ..)| w == who);
         let line = drunk_words(content, c, line, first);
-        if !line.is_empty() || oath.is_some() {
-            lines.push((who.clone(), other.clone(), line, give, oath));
+        if !line.is_empty() || oath.is_some() || tell.is_some() {
+            lines.push((who.clone(), other.clone(), line, give, oath, tell));
         }
         if end && turn >= 1 {
             break;
@@ -1495,7 +1512,12 @@ fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, abo
             s += &format!("{l}\n");
         }
     }
-    s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, or an offer they answer at once), but you can hand over what you carry right now with \"give\": it leaves your pack for theirs (to get something back, they must give it). A single trade or job is a deal, done with give, offers and orders, not an oath. What should bind you for many days (a split of every take, an alliance against someone, a circle with a hidden aim, a feud you share) you may swear as an oath, so both of you keep the same words and see them every night: \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} (or {\"join\": <id>} to bring them into an oath of yours); the other swears to it with \"swear\": true. Only its members know an oath; nothing but their word holds them to it. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"oath\": {...} (optional), \"swear\": true (optional), \"end\": true|false (true when you are done talking)}";
+    // Where things lie is known by going there, and worth something: it is told, or kept, or sold.
+    let seen = view::seen_lines(world, content, c, 5);
+    if !seen.is_empty() {
+        s += &format!("What you saw lying on the ground: {}. You may tell them what lay at one place with \"tell\": \"<place>\"; they learn what you saw there. Nobody else knows unless they went or were told, so it may be worth a price.\n", seen.join("; "));
+    }
+    s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, or an offer they answer at once), but you can hand over what you carry right now with \"give\": it leaves your pack for theirs (to get something back, they must give it). A single trade or job is a deal, done with give, offers and orders, not an oath. What should bind you for many days (a split of every take, an alliance against someone, a circle with a hidden aim, a feud you share) you may swear as an oath, so both of you keep the same words and see them every night: \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} (or {\"join\": <id>} to bring them into an oath of yours); the other swears to it with \"swear\": true. Only its members know an oath; nothing but their word holds them to it. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"oath\": {...} (optional), \"swear\": true (optional), \"tell\": \"<place>\" (optional), \"end\": true|false (true when you are done talking)}";
     s
 }
 

@@ -414,5 +414,10 @@
   "rear_pigeons": {"inputs": {"wheat": 6, "water": 2}, "outputs": {"pigeon": 3}, "hours": 2, "skill": "husbandry", "station": "farm"},
   "sow_wheat": {"inputs": {"wheat": 4}, "outputs": {"wheat": 12}, "hours": 3, "skill": "farming", "station": "farm", "sows": true},
   "plant_coupe": {"inputs": {"wood": 3, "water": 2}, "outputs": {"wood": 15}, "hours": 3, "skill": "woodcutting", "station": "coppice", "min_skill": 5, "sows": true},
-  "bind_carrion_crow": {"inputs": {"bones": 3, "candle": 1}, "outputs": {"carrion_crow": 2}, "hours": 2, "skill": "necromancy", "min_skill": 5}
+  "bind_carrion_crow": {"inputs": {"bones": 3, "candle": 1}, "outputs": {"carrion_crow": 2}, "hours": 2, "skill": "necromancy", "min_skill": 5},
+  "drill_blades": {"inputs": {"wood": 1}, "outputs": {}, "hours": 2, "skill": "blades", "station": "training_yard"},
+  "drill_axes": {"inputs": {"wood": 1}, "outputs": {}, "hours": 2, "skill": "axes", "station": "training_yard"},
+  "drill_spears": {"inputs": {"wood": 1}, "outputs": {}, "hours": 2, "skill": "spears", "station": "training_yard"},
+  "drill_archery": {"inputs": {"arrows": 1}, "outputs": {}, "hours": 2, "skill": "archery", "station": "training_yard"},
+  "drill_throwing": {"inputs": {"stone": 2}, "outputs": {}, "hours": 2, "skill": "throwing", "station": "training_yard"}
 }

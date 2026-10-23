@@ -216,6 +216,13 @@ pub struct RecipeDef {
     pub sows: bool,
 }
 
+impl RecipeDef {
+    /// A drill makes nothing: its hours are practice (a pell hacked at a training yard).
+    pub fn drill(&self) -> bool {
+        self.outputs.is_empty() && self.rite.is_none() && !self.feast && self.creature.is_none()
+    }
+}
+
 /// What a rite does to those here when it is done.
 #[derive(Debug, Clone, Deserialize, Serialize, Default)]
 pub struct RiteDef {
