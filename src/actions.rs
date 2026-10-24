@@ -2197,7 +2197,9 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Withdraw { items } => Action::Withdraw { items: norm_bag(content, &items) },
         Action::Sell { items } => Action::Sell { items: norm_bag(content, &items) },
         Action::Buy { items, from } => Action::Buy { items: norm_bag(content, &items), from: if from.is_empty() || norm(&from) == "caravan" { String::new() } else { find_char(world, &from) } },
-        Action::Hawk { prices } => Action::Hawk { prices: norm_bag(content, &prices) },
+        // A 0 here takes a ware off, so it is kept: Alban's {"golden elixir": 0, "wheat spirit": 14}
+        // lost the 0 and failed as "cried already", 13 times (session 501).
+        Action::Hawk { prices } => Action::Hawk { prices: prices.iter().map(|(k, p)| (find_item(content, k), *p)).collect() },
         Action::Stall { put, prices, take, name } => Action::Stall { put: norm_bag(content, &put), prices: norm_bag(content, &prices), take: norm_bag(content, &take), name },
         Action::Stash { put, take } => Action::Stash { put: norm_bag(content, &put), take: norm_bag(content, &take) },
         Action::Tame { target } => Action::Tame { target: find_char(world, &target) },
@@ -2804,6 +2806,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // Gareth cried the same bread 8 times and Veyra her candles 4 (lab): it stands until changed.
             // Then crying them again was the most failed try of sessions 479-481 (22 times, Alban 6):
             // it is told why nothing sells.
+            if prices.values().all(|p| *p == 0) && prices.keys().all(|k| !c.wares.contains_key(k)) {
+                return Err(format!("you cry none of those, so there is nothing to take off; crying now: {}", stall_wares(content, &tray(&c))));
+            }
             if prices.iter().all(|(k, p)| c.wares.get(k).copied().unwrap_or(0) == *p) {
                 let awake: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| world.masked(&c, o).map_or(o.name.clone(), |g| g.name.clone())).collect();
                 let why = if awake.is_empty() { "nobody awake here to buy: take them where people are, or set them out on a stall".to_string() } else { format!("{} here have not bought at these prices: lower them, or take them where they are wanted", awake.join(", ")) };
@@ -8713,6 +8718,21 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Buy { items: Bag::from([("flour".into(), 5)]), from: "brann".into() }, "", &mut log).unwrap();
         assert_eq!((w.characters["edda"].inventory["flour"], w.characters["edda"].coins, w.characters["brann"].coins), (3, 8, 12));
         assert!(!w.characters["brann"].inventory.contains_key("flour"));
+    }
+
+    // Bug: a hawk's 0 beside a price was dropped as padding, so the ware stayed cried and the try
+    // failed as "cried already" (13 times, session 501).
+    #[test]
+    fn a_hawk_price_of_zero_takes_a_ware_off_beside_others() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.activity, brann.asleep) = (None, false);
+        brann.inventory.extend([("flour".into(), 3), ("wood".into(), 3)]);
+        brann.wares = Bag::from([("flour".into(), 4), ("wood".into(), 2)]);
+        let a = normalize(&w, &c, Action::Hawk { prices: Bag::from([("flour".into(), 0), ("wood".into(), 2)]) });
+        begin(&mut w, &c, "brann", a, "", &mut log).unwrap();
+        assert_eq!(w.characters["brann"].wares, Bag::from([("wood".into(), 2)]));
     }
 
     // Rule: a 0 beside real amounts is dropped, not a failure; alone it is still named (session 372).
