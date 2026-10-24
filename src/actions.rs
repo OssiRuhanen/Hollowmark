@@ -3098,6 +3098,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, Action::Send { to: oid, text, under: String::new() }, "sending a bird".into(), 1, why, Bag::new());
         }
         Action::Attack { target, stance, mercy } => {
+            roused(world, content, cid, &target, log);
             attack(world, content, cid, &target, &stance, &mercy, (0, false, 0), log)?;
             start(world, cid, action, "fighting".into(), 1, why, Bag::new());
         }
@@ -3112,6 +3113,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let Some((_, power)) = blade(&c, content).filter(|_| skill_level(&c, "stealth") >= BACKSTAB_STEALTH) else {
                 return Err(format!("a blow from hiding wants stealth {BACKSTAB_STEALTH} and a small blade (a dagger, a stiletto)"));
             };
+            let them = if roused(world, content, cid, &target, log) { world.characters[&target].clone() } else { them };
             // Seen coming, it is an open attack; unseen, the first blow lands before they can act.
             let watchers = present(world, cid).iter().filter(|o| !o.asleep && o.id != target && !sworn(content, &c, &o.faction)).count();
             // No one awake to see, no one sees: the loop stopped on a sleeper stabbed in an empty room "seen" one time in ten.
@@ -4711,6 +4713,27 @@ pub fn strength(c: &Character, content: &Content) -> i32 {
 
 /// A wild beast is fought at once; a person or minions are fought within the hour, once the
 /// one attacked has answered and others here have chosen sides (sim::fights).
+/// A sleeper's trip-cord or chattering skull may wake them as someone steals up on them, so the
+/// blow is not sure and they fight, run or yield: Rufus killed Archeon and Tamsin in their sleep
+/// in session 529, with nothing a sleeper could carry against it.
+fn roused(world: &mut World, content: &Content, cid: &str, target: &str, log: &mut Log) -> bool {
+    let (tick, here) = (world.tick, world.characters[cid].place.clone());
+    let Some(t) = world.characters.get_mut(target).filter(|t| t.asleep && t.place == here) else { return false };
+    let best = t.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get_key_value(k)).filter(|(_, d)| d.wakes > 0.0).max_by(|a, b| a.1.wakes.total_cmp(&b.1.wakes));
+    let Some((k, d)) = best.map(|(k, d)| (k.clone(), d)) else { return false };
+    let mut rng = rand::thread_rng();
+    if !rng.gen_bool(d.wakes.clamp(0.0, 1.0) as f64) {
+        return false;
+    }
+    if d.wear <= 0.0 || rng.gen_bool(d.wear.clamp(0.0, 1.0) as f64) {
+        bag_take(&mut t.inventory, &k, 1);
+    }
+    (t.asleep, t.activity) = (false, None);
+    let place = t.place.clone();
+    log.push(tick, "notice", Some(&place), &[target], format!("{}'s {} rattles in the dark: they wake as someone steals up on them.", t.name, d.name));
+    true
+}
+
 fn attack(world: &mut World, content: &Content, cid: &str, target: &str, stance: &str, mercy: &str, sneak: (u32, bool, u32), log: &mut Log) -> Result<(), String> {
     let here = world.characters[cid].place.clone();
     let mut a = Ambush { place: here.clone(), victim: target.to_string(), attacker: cid.to_string(), stance: stance.to_string(), mercy: mercy.to_string(), sneak: sneak.0, sure: sneak.1, blade: sneak.2, ..Default::default() };
@@ -8540,6 +8563,11 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Backstab { target: mark.clone(), mercy: "rob".into() }, "", &mut log).unwrap();
         let a = w.ambushes.last().unwrap();
         assert!(a.sneak >= 1 && a.sure && a.victim == mark);
+        // Rule: a sleeper's trip-cord wakes them, so the blow is not sure, and it is spent.
+        c.items.get_mut("trip_cord").unwrap().wakes = 1.0;
+        w.characters.get_mut(&mark).unwrap().inventory.insert("trip_cord".into(), 1);
+        begin(&mut w, &c, "edda", Action::Backstab { target: mark.clone(), mercy: "rob".into() }, "", &mut log).unwrap();
+        assert!(!w.ambushes.last().unwrap().sure && !w.characters[&mark].asleep && !w.characters[&mark].inventory.contains_key("trip_cord"));
         let fid = w.characters["edda"].faction.clone();
         w.characters.get_mut(&mark).unwrap().faction = fid.clone();
         c.creeds.insert(fid, crate::content::CreedDef { text: "honour".into(), day: String::new(), no_theft_within: true, kin_known: false, calling_card: false, shared_goods: false, raise_own: false });

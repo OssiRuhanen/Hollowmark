@@ -182,6 +182,10 @@ pub struct ItemDef {
     /// and each sleep in it may wear it out.
     #[serde(default)]
     pub beds: f32,
+    /// Carried by a sleeper, the chance it wakes them as a blade comes: the blow is no longer
+    /// sure and they wake to fight, run or yield. Spent each time, or broken at `wear` if it has one.
+    #[serde(default)]
+    pub wakes: f32,
     /// Carried by one of the living, they gather by night at this pace, not half; the best
     /// counts, and each night's gathering may wear it out.
     #[serde(default)]
@@ -1053,6 +1057,8 @@ impl Content {
             format!(" (kept in a stockpile, home or pack, it springs on a thief who reaches in and does not spot it: {:.0} harm, nothing taken, and is spent; one who spots it takes it)", i.trap)
         } else if i.stains {
             " (carried or in a stockpile, a thief who takes from it unseen is stained and known as a thief for a week, unless they spot it; one bursts each theft)".into()
+        } else if i.wakes > 0.0 {
+            format!(" (carried while you sleep, wakes you {:.0}% of the time when someone steals up to strike or rob you: no sure blow, and you fight, run or yield; {})", i.wakes * 100.0, if i.wear > 0.0 { format!("breaks {:.0}% of the times it wakes you", i.wear * 100.0) } else { "spent when it wakes you".into() })
         } else if i.alarm > 0.0 && i.wear > 0.0 {
             format!(" (kept in a stockpile, home or pack, it bays when a thief reaches in: +{:.0}% likelier caught, watched or not; it is not spent, but a thief may do for it, {:.0}% a try)", i.alarm * 100.0, i.wear * 100.0)
         } else if i.alarm > 0.0 {

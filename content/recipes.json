@@ -450,5 +450,7 @@
   "leach_saltpetre": {"inputs": {"consecrated_earth": 3, "water": 3, "charcoal": 1}, "outputs": {"saltpetre": 2}, "hours": 3, "skill": "digging", "station": "hearth", "min_skill": 5},
   "pack_thunder_pot": {"inputs": {"saltpetre": 2, "charcoal": 1, "pitch": 1, "linen": 1}, "outputs": {"thunder_pot": 2}, "hours": 2, "skill": "throwing", "min_skill": 15},
   "blast_face": {"inputs": {"saltpetre": 3, "charcoal": 2, "rope": 1}, "outputs": {"stone": 16, "iron_ore": 6}, "hours": 3, "skill": "mining", "station": "stone_pit", "min_skill": 25},
-  "pack_petard": {"inputs": {"saltpetre": 6, "charcoal": 3, "cask": 1, "hoops": 1}, "outputs": {"petard": 1}, "hours": 3, "skill": "digging", "min_skill": 20}
+  "pack_petard": {"inputs": {"saltpetre": 6, "charcoal": 3, "cask": 1, "hoops": 1}, "outputs": {"petard": 1}, "hours": 3, "skill": "digging", "min_skill": 20},
+  "lay_trip_cord": {"inputs": {"tell_bells": 1, "rope": 1, "wood": 1}, "outputs": {"trip_cord": 2}, "hours": 1, "skill": "investigation", "min_skill": 5},
+  "bind_chattering_skull": {"inputs": {"bones": 6, "cerecloth": 2, "candle": 1}, "outputs": {"chattering_skull": 1}, "hours": 3, "skill": "necromancy", "min_skill": 15}
 }
