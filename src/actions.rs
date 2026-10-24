@@ -6611,8 +6611,14 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             });
         }
         if !world.caravan.stock.is_empty() && content.room(&c.inventory) > 0 {
+            // Hester's wares sat on her stall, so nothing offered to sell them: she took this for
+            // selling and bought 885 coins of the caravan's wares, selling them back for 469 (session 520).
+            let stall = match world.stalls.get(&c.id) {
+                Some(st) if pays.is_empty() && st.place == c.place && !st.goods.is_empty() => "; this does not sell: the caravan buys nothing off your stall, only from your pack, so take wares back off the stall to sell them to it",
+                _ => "",
+            };
             out.push(Choice {
-                label: format!("buy from the caravan (you have {} coins): {}", c.coins, caravan_wares(content, &world.caravan.stock)),
+                label: format!("buy from the caravan, paying from your purse (you have {} coins; it pays back less than it asks){stall}: {}", c.coins, caravan_wares(content, &world.caravan.stock)),
                 template: json!({"verb":"buy","items":{}}),
                 args: "items {\"<item>\": n}",
             });
