@@ -3261,6 +3261,19 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Pickup { items } => {
             let ground = &mut world.places.get_mut(&here).unwrap().ground;
             let want = if items.is_empty() { ground.clone() } else { norm_bag(content, &items) };
+            // A shortened name means the one thing on the ground that bears it: {"hive_frame": 48}
+            // for 48 Mara's branded hive frames failed 9 times in session 504.
+            let want: Bag = want
+                .into_iter()
+                .map(|(k, v)| {
+                    let short = content.item_name(&k).to_lowercase().replace('_', " ");
+                    let mut m = ground.keys().filter(|g| content.item_name(g).to_lowercase().contains(&short));
+                    match (ground.contains_key(&k), m.next(), m.next()) {
+                        (false, Some(g), None) => (g.clone(), v),
+                        _ => (k, v),
+                    }
+                })
+                .collect();
             let mut got = Bag::new();
             let mut room = content.room(&c.inventory);
             for (k, v) in &want {
@@ -9284,6 +9297,17 @@ mod tests {
         e.coins = 15;
         begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("bread".into(), 5), (COINS.into(), 15)]) }, "", &mut log).unwrap();
         assert_eq!((w.characters["edda"].inventory["bread"], w.characters["edda"].coins), (KEEP_FOOD, KEEP_COINS));
+    }
+
+    // Session 504: {"hive_frame": 48} picked up none of the 48 Mara's branded hive frames lying there.
+    #[test]
+    fn a_shortened_name_picks_up_what_lies_there() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let here = w.characters["edda"].place.clone();
+        w.places.get_mut(&here).unwrap().ground = Bag::from([("mara_frame".into(), 3)]);
+        begin(&mut w, &c, "edda", Action::Pickup { items: Bag::from([("hive_frame".into(), 3)]) }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory.get("mara_frame"), Some(&3));
     }
 
     // Bug seen in session 22: payments sent as {"to":..,"items":{},"coins":1} failed "no items given";
