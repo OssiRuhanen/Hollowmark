@@ -142,7 +142,7 @@
   "pilgrim_staff": {"name": "Saint Aud's Staff", "kind": "tool", "value": 300, "work": 2.5, "skills": ["travel"], "wear": 0},
   "wanderer_cloak": {"name": "the Grey Wanderer's Cloak", "kind": "tool", "value": 300, "work": 4.0, "skills": ["stealth"], "wear": 0},
   "great_seal": {"name": "the Kings' Great Seal", "kind": "tool", "value": 300, "work": 3.5, "skills": ["forgery"], "wear": 0},
-  "tally_board": {"name": "Rowena's tally board (Brann Holt's wheat marks and Oswin Rusk's boundary)", "kind": "tool", "value": 150, "work": 3.0, "skills": ["investigation", "forgery"], "wear": 0},
+  "tally_board": {"name": "Rowena's tally board", "kind": "tool", "value": 150, "work": 3.0, "skills": ["investigation", "forgery"], "wear": 0},
   "skeleton_keys": {"name": "skeleton keys", "kind": "material", "value": 40, "picks": 8},
   "smoke_pot": {"name": "smoke pot", "kind": "tool", "value": 8, "work": 4.0, "skills": ["stealth"], "wear": 0.6},
   "knockout_draught": {"name": "knockout draught", "kind": "poison", "value": 20, "sleep": 10},

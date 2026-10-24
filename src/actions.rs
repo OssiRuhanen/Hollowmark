@@ -3284,12 +3284,14 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let ground = &mut world.places.get_mut(&here).unwrap().ground;
             let want = if items.is_empty() { ground.clone() } else { norm_bag(content, &items) };
             // A shortened name means the one thing on the ground that bears it: {"hive_frame": 48}
-            // for 48 Mara's branded hive frames failed 9 times in session 504.
+            // for 48 Mara's branded hive frames failed 9 times in session 504. Punctuation does not
+            // count: "Rowena's tally board" failed 6 times on Rowena's tally board (session 513).
+            let bare = |s: &str| s.to_lowercase().chars().filter(|ch| ch.is_alphanumeric()).collect::<String>();
             let want: Bag = want
                 .into_iter()
                 .map(|(k, v)| {
-                    let short = content.item_name(&k).to_lowercase().replace('_', " ");
-                    let mut m = ground.keys().filter(|g| content.item_name(g).to_lowercase().contains(&short));
+                    let short = bare(&content.item_name(&k));
+                    let mut m = ground.keys().filter(|g| bare(&content.item_name(g)).contains(&short));
                     match (ground.contains_key(&k), m.next(), m.next()) {
                         (false, Some(g), None) => (g.clone(), v),
                         _ => (k, v),
@@ -9332,7 +9334,10 @@ mod tests {
         let mut log = Log::default();
         let here = w.characters["edda"].place.clone();
         w.places.get_mut(&here).unwrap().ground = Bag::from([("mara_frame".into(), 3)]);
-        begin(&mut w, &c, "edda", Action::Pickup { items: Bag::from([("hive_frame".into(), 3)]) }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Pickup { items: Bag::from([("hive_frame".into(), 2)]) }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory.get("mara_frame"), Some(&2));
+        // Session 513: "Rowena's tally board" came as "rowenas_tally_board", and the apostrophe kept it apart.
+        begin(&mut w, &c, "edda", Action::Pickup { items: Bag::from([(find_item(&c, "Mara's branded"), 1)]) }, "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory.get("mara_frame"), Some(&3));
     }
 
