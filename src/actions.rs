@@ -2029,6 +2029,23 @@ pub fn norm(s: &str) -> String {
     s.trim().to_lowercase().replace([' ', '-'], "_")
 }
 
+/// The place a move "to" a person or their home means: their home's place if it names a home
+/// (by word or number), else where they are or are travelling to; never into a hideout.
+fn whither(world: &World, content: &Content, cid: &str, to: &str) -> Option<(String, String)> {
+    let words: Vec<&str> = to.split(|ch: char| !ch.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let homeward = words.iter().any(|w| ["home", "house", "hut", "cottage"].contains(w));
+    let o = world.characters.values().filter(|o| o.alive && o.id != cid).find(|o| {
+        home_of(world, content, &o.id).is_some_and(|(_, b)| words.contains(&b.id.to_string().as_str()))
+            || o.name.to_lowercase().split(' ').any(|n| n.len() > 2 && words.contains(&n))
+    })?;
+    let (p, what) = match (home_of(world, content, &o.id), o.activity.as_ref().map(|a| &a.action)) {
+        (Some((p, _)), _) if homeward || o.place == p => (p.to_string(), format!("{}'s home stands", o.name)),
+        (_, Some(Action::Move { to })) => (to.clone(), format!("{} is bound", o.name)),
+        _ => (o.place.clone(), format!("{} is", o.name)),
+    };
+    (!world.hideout(&o.faction, &p) && !world.hideout(&o.faction, &o.place)).then_some((p, what))
+}
+
 /// Accept ids, display names, "the X" or a first name.
 pub fn find_place(world: &World, s: &str) -> String {
     let n = norm(s);
@@ -2306,12 +2323,17 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
     // Told under the guise while masked: "Brother Anselm steals...".
     let me = world.char_name(cid);
     match action.clone() {
-        Action::Move { to } => {
+        Action::Move { mut to } => {
             if !world.places.contains_key(&to) {
                 // Merrin set off 9 times for a "care_house" by Ashford's east well while at Ashford (session 216).
                 // Tamsin set off 9 times for "Rufus Slyshread's home" (sessions 475-479).
-                let home = world.characters.values().filter(|o| o.alive && to.contains(&o.name.split(' ').next().unwrap_or(&o.name).to_lowercase())).find_map(|o| home_of(world, content, &o.id).map(|(p, _)| format!("; {}'s home is at {}", o.name, world.place_name(p))));
-                return Err(format!("'{to}' is not a place; a house, well or other building is part of the place it stands in, and you are at {}{}", world.place_name(&here), home.unwrap_or_default()));
+                // Brother Malachias set off 7 times for "Viihdyttäjä Aki", "Aki's house #3970" and the like
+                // to escort Aki (session 510): a person or their home leads to where they are or it stands.
+                match whither(world, content, cid, &to) {
+                    Some((p, what)) if p == here => return Err(format!("you are already at {}, where {what}: a home is part of its place, so you are there; do the next thing here", world.place_name(&here))),
+                    Some((p, _)) => to = p,
+                    None => return Err(format!("'{to}' is not a place; a house, well or other building is part of the place it stands in, and you are at {}", world.place_name(&here))),
+                }
             }
             if to == here {
                 // Orren set off 10 times for "The Crossroads shed" while at the Crossroads (sessions 475-479).
@@ -2324,7 +2346,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let hours = journey(&c, content, hours);
             wear(world, content, cid, Some("travel"), log);
             log.push(tick, "depart", Some(&here), &[cid], format!("{me} sets off for {} ({hours}h).", world.place_name(&to)));
-            start(world, cid, action, format!("travelling to {}", world.place_name(&to)), hours, why, Bag::new());
+            start(world, cid, Action::Move { to: to.clone() }, format!("travelling to {}", world.place_name(&to)), hours, why, Bag::new());
         }
         Action::Gather { item, hours, at } => {
             let hours = hours.clamp(1, 6);
@@ -9468,6 +9490,23 @@ mod tests {
         assert!(begin(&mut w, &c, &v, Action::Move { to: to.clone() }, "", &mut log).is_err());
         w.characters.get_mut(&v).unwrap().thirst = 90.0;
         assert!(begin(&mut w, &c, &v, Action::Move { to }, "", &mut log).is_ok());
+    }
+
+    // Bug: Brother Malachias set off 7 times for "Viihdyttäjä Aki" to escort him (session 510).
+    #[test]
+    fn a_move_to_a_person_goes_where_they_are() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.tick = 24 * 5 + 9;
+        let here = w.characters["edda"].place.clone();
+        let to = w.places.keys().find(|p| **p != here && w.route(&here, p, "edda").is_some()).unwrap().clone();
+        let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        let victim = w.characters.get_mut(&v).unwrap();
+        (victim.place, victim.activity, victim.faction) = (to.clone(), None, "nobody".into());
+        let name = w.characters[&v].name.clone();
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", Action::Move { to: name }, "", &mut log).unwrap();
+        assert!(matches!(&w.characters["edda"].activity.as_ref().unwrap().action, Action::Move { to: t } if *t == to));
     }
 
     // Bug: Velora and Corvin "robbed" Orren as he lay senseless six times in session 494, taking
