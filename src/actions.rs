@@ -85,6 +85,8 @@ pub enum Action {
     Poison { target: String, #[serde(default)] item: String },
     /// Bind someone here asleep or senseless, or take the fetters off someone.
     Fetter { target: String },
+    /// Burn a thief's mark on someone here asleep or senseless: known as a thief for a week, guilty or not.
+    Brand { target: String },
     /// Try to break someone's fever (or your own) with a healing item, dress wounds, or wake a sleeper with salts.
     Tend { who: String, #[serde(default)] wake: bool },
     /// Call a fallen one's spirit back at home.
@@ -148,6 +150,11 @@ pub fn senseless(c: &Character) -> bool {
 /// The longest-holding bonds one carries, and their hours.
 fn binds(c: &Character, content: &Content) -> Option<(String, u64)> {
     c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k).filter(|d| d.binds > 0).map(|d| (k.clone(), d.binds))).max_by_key(|b| b.1)
+}
+
+/// A branding iron one carries.
+fn branding(c: &Character, content: &Content) -> Option<String> {
+    c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.brands)).map(|(k, _)| k.clone())
 }
 
 /// Is `fid` the people of `c`, sworn by its creed never to steal from each other or their own store?
@@ -2245,6 +2252,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         }
         Action::Poison { target, item } => Action::Poison { target: find_char(world, &target), item: find_item(content, &item) },
         Action::Fetter { target } => Action::Fetter { target: find_char(world, &target) },
+        Action::Brand { target } => Action::Brand { target: find_char(world, &target) },
         Action::Pry { whom, about } => Action::Pry { whom: find_char(world, &whom), about },
         Action::Tend { who, wake } => Action::Tend { who: find_char(world, &who), wake },
         Action::Order { item, count, pay, maker } => {
@@ -3166,6 +3174,25 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
             }
             start(world, cid, action, "binding".into(), 1, why, Bag::new());
+        }
+        Action::Brand { ref target } => {
+            let them = present(world, cid).into_iter().find(|o| o.id == *target).cloned().ok_or_else(|| not_here(world, target))?;
+            if !them.asleep && !senseless(&them) {
+                return Err(format!("{} is awake and on their feet; a brand goes on someone asleep or lying senseless", them.name));
+            }
+            let k = branding(&c, content).ok_or("branding someone takes a branding iron in your pack")?;
+            // The burn wakes a sleeper, who sees who held the iron.
+            let t = world.characters.get_mut(target).unwrap();
+            t.caught = tick;
+            if t.asleep {
+                (t.asleep, t.activity) = (false, None);
+            }
+            log.push(tick, "brand", Some(&here), &[cid, target], format!("{me} presses a hot {} to {} as they lie helpless; they wake marked, and all who meet them will take them for a caught thief for a week.", content.item_name(&k), them.name));
+            if rand::thread_rng().gen_bool(content.items[&k].wear.clamp(0.0, 1.0) as f64) {
+                bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &k, 1);
+                log.push(tick, "broke", Some(&here), &[cid], format!("{me}'s {} cracks.", content.item_name(&k)));
+            }
+            start(world, cid, action, "branding".into(), 1, why, Bag::new());
         }
         Action::Command { order, place, item, count, kind } => {
             command(world, content, cid, order, place, item, count, kind, log)?;
@@ -6893,6 +6920,14 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "target (character id)",
         });
     }
+    let lying: Vec<&str> = others.iter().filter(|o| o.asleep || senseless(o)).map(|o| o.id.as_str()).collect();
+    if let Some(k) = branding(c, content).filter(|_| !lying.is_empty()) {
+        out.push(Choice {
+            label: format!("brand someone here asleep or senseless ({}) with your {}: all who meet them take them for a caught thief for a week, guilty or not; the burn wakes a sleeper", lying.join(", "), content.item_name(&k)),
+            template: json!({"verb":"brand","target":""}),
+            args: "target (character id)",
+        });
+    }
     // The gaol here: free those held in it, or bring in a thief one has worked out.
     if let Some((_, d)) = gaol_at(world, content, &c.place) {
         let held: Vec<String> = others.iter().filter(|o| o.gaoled > world.tick).map(|o| format!("{} until {}, bail {}", o.id, clock(o.gaoled), o.bail)).collect();
@@ -9564,6 +9599,25 @@ mod tests {
         assert!(begin(&mut w, &c, &v, Action::Move { to: to.clone() }, "", &mut log).is_err());
         w.characters.get_mut(&v).unwrap().thirst = 90.0;
         assert!(begin(&mut w, &c, &v, Action::Move { to }, "", &mut log).is_ok());
+    }
+
+    // Rule: a branding iron marks only someone asleep or senseless, and the burn wakes a sleeper.
+    #[test]
+    fn a_brand_marks_a_sleeper_and_wakes_them() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.tick = 24 * 5 + 9;
+        let place = w.characters["edda"].place.clone();
+        let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        let victim = w.characters.get_mut(&v).unwrap();
+        (victim.place, victim.asleep, victim.activity, victim.caught) = (place, false, None, 0);
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.asleep, edda.activity, edda.inventory) = (false, None, Bag::from([("brand_iron".to_string(), 1)]));
+        let brand: Action = serde_json::from_value(json!({"verb": "brand", "target": v})).unwrap();
+        assert!(begin(&mut w, &c, "edda", brand.clone(), "", &mut log).is_err());
+        w.characters.get_mut(&v).unwrap().asleep = true;
+        begin(&mut w, &c, "edda", brand, "", &mut log).unwrap();
+        assert!(w.characters[&v].caught == w.tick && !w.characters[&v].asleep);
     }
 
     // Bug: Brother Malachias set off 7 times for "Viihdyttäjä Aki" to escort him (session 510).

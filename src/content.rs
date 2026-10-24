@@ -175,6 +175,9 @@ pub struct ItemDef {
     /// Put on someone asleep or senseless (fetter verb), they cannot travel this many hours; one is spent.
     #[serde(default)]
     pub binds: u64,
+    /// Pressed hot on someone asleep or senseless (brand verb), all take them for a caught thief for a week.
+    #[serde(default)]
+    pub brands: bool,
     /// Carried, an hour asleep in it rests this many hours where no better bed is; the best counts,
     /// and each sleep in it may wear it out.
     #[serde(default)]
@@ -1021,6 +1024,8 @@ impl Content {
             " (carried, the next minions holding a place who would fall on you read its seal and let you pass; used up)".into()
         } else if i.forges {
             " (carried, a notice you post or a message you send by bird can go under someone else's name and seal, as: them; a sleuth may see the hand is wrong; used up)".into()
+        } else if i.brands {
+            format!(" (pressed on someone asleep or senseless here, all who meet them take them for a caught thief for a week, guilty or not; each branding may crack it, {:.0}%)", i.wear * 100.0)
         } else if i.excuses {
             " (carried, the next time you are caught stealing from a store or a pack you show it and walk off unpunished, empty-handed; used up)".into()
         } else if i.keeps {

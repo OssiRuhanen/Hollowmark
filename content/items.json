@@ -68,6 +68,7 @@
   "picks": {"name": "lockpicks", "kind": "material", "value": 14, "picks": 5},
   "padlock": {"name": "iron padlock", "kind": "material", "value": 18, "locks": true},
   "fetters": {"name": "iron fetters", "kind": "material", "value": 16, "weight": 2, "binds": 24},
+  "brand_iron": {"name": "branding iron", "kind": "material", "value": 18, "weight": 2, "brands": true, "wear": 0.1},
   "hive_box": {"name": "hive-box of angry bees", "kind": "material", "weight": 2, "value": 18, "trap": 22},
   "spring_trap": {"name": "spring trap", "kind": "material", "weight": 2, "value": 22, "trap": 30},
   "coffer": {"weight": 2, "name": "iron-bound coffer", "kind": "material", "value": 30, "coffer": true},

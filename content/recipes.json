@@ -87,6 +87,7 @@
   "file_picks":   {"inputs": {"iron_ingot": 1, "hide": 1}, "outputs": {"picks": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 5},
   "forge_padlock": {"inputs": {"hoops": 2, "charcoal": 1}, "outputs": {"padlock": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 10},
   "forge_fetters": {"inputs": {"iron_ingot": 1, "hoops": 2}, "outputs": {"fetters": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 10},
+  "forge_brand_iron": {"inputs": {"iron_ingot": 1, "plank": 1}, "outputs": {"brand_iron": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 10},
   "forge_spring_trap": {"inputs": {"iron_ingot": 1, "hoops": 1}, "outputs": {"spring_trap": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 6},
   "rivet_coffer":  {"inputs": {"plank": 3, "hoops": 3, "charcoal": 1}, "outputs": {"coffer": 1}, "hours": 3, "skill": "smithing", "station": "forge", "min_skill": 10},
   "make_ledger_board": {"inputs": {"plank": 2, "charcoal": 1, "candle": 2}, "outputs": {"ledger": 1}, "hours": 2, "skill": "carpentry", "min_skill": 5},
