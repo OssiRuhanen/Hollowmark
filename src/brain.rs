@@ -1,7 +1,8 @@
 //! Controllers: whoever decides for a character. The engine gives a view and
 //! a list of choices and gets back a choice. Real play calls models (Luna by
 //! day on the Codex API or through Hermes; by night Sol, or a Claude model
-//! through the Claude CLI); a scripted brain makes fast offline runs.
+//! through the Claude CLI; a local:* model on an OpenAI-compatible server on
+//! this machine); a scripted brain makes fast offline runs.
 
 use crate::actions::Choice;
 use crate::state::{Character, World};
@@ -217,8 +218,56 @@ impl Call for Hermes {
     }
 }
 
+/// A model served on this machine (vLLM on the GX10) through the OpenAI chat
+/// API, at HOLLOWMARK_LOCAL_URL (default http://127.0.0.1:8001/v1). Low effort
+/// answers without thinking; any higher effort thinks first.
+pub struct Local {
+    url: String,
+    agent: ureq::Agent,
+    usage: Mutex<BTreeMap<String, [u64; 4]>>,
+}
+
+impl Default for Local {
+    fn default() -> Self {
+        let url = std::env::var("HOLLOWMARK_LOCAL_URL").unwrap_or_else(|_| "http://127.0.0.1:8001/v1".into());
+        let agent = ureq::AgentBuilder::new().timeout_connect(std::time::Duration::from_secs(5)).timeout(std::time::Duration::from_secs(600)).build();
+        Local { url, agent, usage: Mutex::default() }
+    }
+}
+
+impl Call for Local {
+    fn call(&self, model: &str, reasoning: &str, _key: &str, system: &str, prompt: &str) -> anyhow::Result<String> {
+        let think = reasoning != "low";
+        let body = json!({
+            "model": model.trim_start_matches("local:"),
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            "max_tokens": if think { 12000 } else { 1500 },
+            "chat_template_kwargs": {"enable_thinking": think},
+        });
+        let v: Value = match self.agent.post(&format!("{}/chat/completions", self.url)).send_json(&body) {
+            Ok(r) => r.into_json()?,
+            Err(ureq::Error::Status(code, r)) if code < 500 => anyhow::bail!("local model {code}: {}", r.into_string().unwrap_or_default().chars().take(300).collect::<String>()),
+            Err(e) => return Err(ServiceDown(format!("local model failed: {e}")).into()),
+        };
+        let u = &v["usage"];
+        let n = |v: &Value| v.as_u64().unwrap_or(0);
+        let t = &mut *self.usage.lock().unwrap();
+        let t = t.entry(model.to_string()).or_default();
+        t[0] += n(&u["prompt_tokens"]);
+        t[1] += n(&u["prompt_tokens_details"]["cached_tokens"]);
+        t[2] += n(&u["completion_tokens"]);
+        t[3] += n(&u["completion_tokens_details"]["reasoning_tokens"]);
+        Ok(v["choices"][0]["message"]["content"].as_str().unwrap_or("").to_string())
+    }
+    fn usage(&self) -> Value {
+        let usage = self.usage.lock().unwrap();
+        usage.iter().map(|(m, t)| (m.clone(), json!({"input": t[0], "cached": t[1], "output": t[2], "reasoning": t[3]}))).collect()
+    }
+}
+
 /// Build the named brain: codex (direct API), hermes, or scripted. A claude-*
-/// night model goes through the Claude CLI whatever carries the day.
+/// night model goes through the Claude CLI and a local:* model, day or night,
+/// to the local server, whatever the brain.
 pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_night: &str, tier: Option<String>) -> anyhow::Result<Box<dyn Brain>> {
     let transport = |name: &str| -> anyhow::Result<Box<dyn Call>> {
         Ok(match name {
@@ -230,8 +279,16 @@ pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_night: &st
     if name == "scripted" {
         return Ok(Box::new(Scripted));
     }
-    let night: Box<dyn Call> = if night_model.starts_with("claude-") { Box::new(Claude::default()) } else { transport(name)? };
-    Ok(Box::new(Llm { transport: transport(name)?, night, day_model: day_model.into(), night_model: night_model.into(), reasoning_day: "low".into(), reasoning_night: reasoning_night.into() }))
+    let pick = |model: &str| -> anyhow::Result<Box<dyn Call>> {
+        if model.starts_with("claude-") {
+            Ok(Box::new(Claude::default()))
+        } else if model.starts_with("local:") {
+            Ok(Box::new(Local::default()))
+        } else {
+            transport(name)
+        }
+    };
+    Ok(Box::new(Llm { transport: pick(day_model)?, night: pick(night_model)?, day_model: day_model.into(), night_model: night_model.into(), reasoning_day: "low".into(), reasoning_night: reasoning_night.into() }))
 }
 
 /// Offline brain: prefers productive options, never calls a model.

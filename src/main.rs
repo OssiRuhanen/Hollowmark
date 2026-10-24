@@ -43,7 +43,7 @@ enum Cmd {
         brain: String,
         #[arg(long, default_value = "gpt-6-luna")]
         day_model: String,
-        /// A claude-* model runs through the Claude CLI.
+        /// A claude-* model runs through the Claude CLI, a local:* one on this machine.
         #[arg(long, default_value = "gpt-6.1-sol")]
         night_model: String,
         #[arg(long, default_value_t = 16)]
