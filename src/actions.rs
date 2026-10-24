@@ -6751,14 +6751,16 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     // Four offers in five were turned down, each a model's answer (sessions 469-473): wares one
     // cries are bought at once wherever one stands, as from a stall.
-    let goods = goods_text(content, c);
     if !c.inventory.is_empty() {
         // Re-crying the same prices was the most failed try in w1 and in labs (17-21 a session):
         // "to keep the offer active". Once wares are cried the option is to change them.
-        let label = if c.wares.is_empty() {
-            format!("cry prices on goods you carry: anyone where you stand buys them at once, even while you do other work (you carry {goods})")
+        // What one carries is in YOU: repeated here it made this the longest option but one (368
+        // characters a prompt, session 531), and wares sold out read "crying now: nothing".
+        let cried = tray(c);
+        let label = if cried.goods.is_empty() {
+            "cry prices on goods you carry: anyone where you stand buys them at once, even while you do other work".to_string()
         } else {
-            format!("change the prices you cry or cry more goods (crying now: {}; these stand without crying again, wherever you go; unsold means too dear or nobody here wants them; you carry {goods})", stall_wares(content, &tray(c)))
+            format!("change the prices you cry or cry more goods (crying now: {}; these stand without crying again, wherever you go; unsold means too dear or nobody here wants them)", stall_wares(content, &cried))
         };
         out.push(Choice {
             label,
@@ -6905,7 +6907,10 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let mut from = from;
     match picks(c, content) {
         Some(_) => from.extend(homes.iter().map(|(id, n)| format!("#{id} ({n})"))),
-        None => padlocked.extend(homes.into_iter().map(|(_, n)| n)),
+        // Every home's owner named made the steal option the longest one (400 characters, session 531).
+        None if homes.len() == 1 => padlocked.push(homes[0].1.clone()),
+        None if !homes.is_empty() => padlocked.push(format!("the {} homes here", homes.len())),
+        None => {}
     }
     if world.tick >= steal_again(content, c) && !from.is_empty() {
         let picked = match picks(c, content).filter(|_| stockpile_here) {
@@ -6935,7 +6940,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 || world.places[&c.place].buildings.iter().any(|b| b.faction.as_deref() == Some(fid.as_str()) && (b.kind == "watchtower" || b.kind == "lookout"))
         }).map(|(_, f)| stockpile_of(&f.name)).collect();
         let picked = if watched.is_empty() { picked } else { format!("{picked}; {} is watched by guards or a tower, awake or not", watched.join(" and ")) };
-        let picked = if padlocked.is_empty() { picked } else { format!("{picked}; {} is padlocked: only lockpicks open it", padlocked.join(" and ")) };
+        let picked = if padlocked.is_empty() { picked } else { format!("{picked}; padlocked, only lockpicks open them: {}", padlocked.join(", ")) };
         // Thieves named the absent (18 times) and stockpiles elsewhere (11) in sessions 163-165.
         out.push(Choice {
             label: format!("steal up to {} items or {} coins here from {}, then not again for a {} (your stealing {} sets how much; the more awake, the likelier caught, and the caught pay and are known as thieves for a week{picked})", haul(c, 1).0, haul(c, 1).1, from.join(", "), if trade { "day" } else { "week" }, skill_level(c, "stealing")),
