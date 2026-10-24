@@ -38,6 +38,7 @@
   "maul": {"name": "mason's maul", "kind": "tool", "value": 10, "work": 2.0, "skills": ["building"], "wear": 0.05},
   "saw": {"name": "bow saw", "kind": "tool", "value": 12, "work": 2.0, "skills": ["carpentry"], "wear": 0.04},
   "hive_frame": {"name": "hive frame", "kind": "material", "value": 6},
+  "mara_frame": {"name": "Mara's branded hive frame", "kind": "material", "value": 15},
   "honeycomb": {"name": "honeycomb", "kind": "raw_food", "hunger": 10, "value": 2, "spoils": 0.05},
   "honey": {"name": "honey", "kind": "food", "hunger": 20, "value": 4, "spoils": 0.01},
   "beeswax": {"name": "beeswax", "kind": "material", "value": 3},
