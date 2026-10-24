@@ -4031,7 +4031,7 @@ fn mend(world: &mut World, content: &Content, cid: &str, item: &str, why: &str, 
     if c.inventory.get(&broken).copied().unwrap_or(0) == 0 {
         return Err(format!("you carry no broken {}", content.item_name(item)));
     }
-    let (r, need) = content.mend(item).ok_or("that cannot be mended")?;
+    let (r, need) = content.mend(item, &usable_bag(world, &c)).ok_or("that cannot be mended")?;
     if skill_level(&c, &r.skill) < r.min_skill / 2 {
         return Err(format!("mending a {} needs {} {}", content.item_name(item), r.skill, r.min_skill / 2));
     }
@@ -6340,8 +6340,9 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         });
     }
     // Broken gear one carries, mended where what makes it stands.
+    let have = usable_bag(world, c);
     for item in c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| k.strip_prefix("broken_")) {
-        let Some((r, need)) = content.mend(item) else { continue };
+        let Some((r, need)) = content.mend(item, &have) else { continue };
         let at = r.station.as_ref().map_or(String::new(), |st| match world.station_for(c, st, content) {
             Some(_) => format!(" at the {st} here"),
             None => format!(" at a {st}{}", station_where(world, content, c, st)),
@@ -9138,7 +9139,7 @@ mod tests {
     fn broken_gear_is_mended() {
         let (mut w, c) = world();
         let mut log = Log::default();
-        let (r, need) = c.mend("axe").unwrap();
+        let (r, need) = c.mend("axe", &Bag::new()).unwrap();
         let st = r.station.clone().unwrap();
         let kind = c.buildings.iter().find(|(_, d)| d.station.as_deref() == Some(st.as_str())).unwrap().0.clone();
         let place = w.characters["edda"].place.clone();
@@ -9158,8 +9159,18 @@ mod tests {
     // item is made from is mended in turn.
     fn mending_spends_no_whole_gear() {
         let (_, c) = world();
-        let (_, need) = c.mend("rot_dagger").unwrap();
+        let (_, need) = c.mend("rot_dagger", &Bag::new()).unwrap();
         assert!(!need.contains_key("dagger") && need.contains_key("grave_rot"));
+    }
+
+    #[test]
+    // Bug: felted soles were mended only with fleece, though hide and linen make them too (8 failures,
+    // session 517); of several recipes, mending takes one the mender can pay.
+    fn mending_takes_a_recipe_one_can_pay() {
+        let (_, c) = world();
+        let have = Bag::from([("hide".to_string(), 5), ("linen".to_string(), 5)]);
+        let (r, _) = c.mend("felt_soles", &have).unwrap();
+        assert!(r.inputs.contains_key("linen"));
     }
 
     #[test]

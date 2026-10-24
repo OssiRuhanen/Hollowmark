@@ -847,7 +847,7 @@ impl Content {
     /// A tool, weapon or armour that breaks is left broken ("broken_sword"), to be mended.
     /// Before, it was gone, and the whetstones and ingots piled up in the stores.
     fn add_broken(&mut self) {
-        let worn: Vec<String> = self.items.iter().filter(|(id, d)| d.wear > 0.0 && self.mend(id).is_some()).map(|(id, _)| id.clone()).collect();
+        let worn: Vec<String> = self.items.iter().filter(|(id, d)| d.wear > 0.0 && self.maker(id).is_some()).map(|(id, _)| id.clone()).collect();
         for id in worn {
             let d = &self.items[&id];
             let b = serde_json::json!({"name": format!("broken {}", d.name), "kind": "broken", "value": d.value / 4, "weight": d.weight});
@@ -858,13 +858,20 @@ impl Content {
     /// How a broken `item` is mended: by the recipe that makes one alone, for a quarter of its inputs.
     /// Gear it is made from is mended in turn, not spent whole: Rufus was asked a whole iron dagger
     /// to mend a grave-rot dagger (session 514), a tilt wagon a whole cart.
-    pub fn mend(&self, item: &str) -> Option<(&RecipeDef, Bag)> {
-        let r = self.maker(item)?;
-        Some((r, self.mend_need(r, 3)))
+    /// Of several recipes, the first that `have` covers: thieves were asked fleece to mend felted
+    /// soles 8 times, though hide and linen make them too (session 517).
+    pub fn mend(&self, item: &str, have: &Bag) -> Option<(&RecipeDef, Bag)> {
+        let ways: Vec<_> = self.recipes.values().filter(|r| Self::makes_one(r, item)).map(|r| (r, self.mend_need(r, 3))).collect();
+        let covered = ways.iter().position(|(_, need)| need.iter().all(|(k, v)| have.get(k).is_some_and(|h| h >= v)));
+        ways.into_iter().nth(covered.unwrap_or(0))
+    }
+
+    fn makes_one(r: &RecipeDef, item: &str) -> bool {
+        r.outputs.len() == 1 && r.outputs.get(item) == Some(&1) && r.creature.is_none()
     }
 
     fn maker(&self, item: &str) -> Option<&RecipeDef> {
-        self.recipes.values().find(|r| r.outputs.len() == 1 && r.outputs.get(item) == Some(&1) && r.creature.is_none())
+        self.recipes.values().find(|r| Self::makes_one(r, item))
     }
 
     fn mend_need(&self, r: &RecipeDef, depth: u32) -> Bag {
