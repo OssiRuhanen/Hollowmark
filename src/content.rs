@@ -856,9 +856,27 @@ impl Content {
     }
 
     /// How a broken `item` is mended: by the recipe that makes one alone, for a quarter of its inputs.
+    /// Gear it is made from is mended in turn, not spent whole: Rufus was asked a whole iron dagger
+    /// to mend a grave-rot dagger (session 514), a tilt wagon a whole cart.
     pub fn mend(&self, item: &str) -> Option<(&RecipeDef, Bag)> {
-        let r = self.recipes.values().find(|r| r.outputs.len() == 1 && r.outputs.get(item) == Some(&1) && r.creature.is_none())?;
-        Some((r, r.inputs.iter().map(|(k, v)| (k.clone(), v.div_ceil(4))).collect()))
+        let r = self.maker(item)?;
+        Some((r, self.mend_need(r, 3)))
+    }
+
+    fn maker(&self, item: &str) -> Option<&RecipeDef> {
+        self.recipes.values().find(|r| r.outputs.len() == 1 && r.outputs.get(item) == Some(&1) && r.creature.is_none())
+    }
+
+    fn mend_need(&self, r: &RecipeDef, depth: u32) -> Bag {
+        let mut need = Bag::new();
+        for (k, v) in &r.inputs {
+            let n = v.div_ceil(4);
+            let inner = self.items.get(k).filter(|d| d.wear > 0.0 && depth > 0).and_then(|_| self.maker(k)).map(|ir| self.mend_need(ir, depth - 1));
+            for (ik, iv) in inner.unwrap_or_else(|| Bag::from([(k.clone(), 1)])) {
+                *need.entry(ik).or_default() += iv * n;
+            }
+        }
+        need
     }
 
     /// Catch typos in content once at load time.

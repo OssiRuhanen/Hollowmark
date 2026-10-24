@@ -9154,6 +9154,15 @@ mod tests {
     }
 
     #[test]
+    // Bug: mending a grave-rot dagger asked a whole iron dagger (Rufus, session 514); the gear an
+    // item is made from is mended in turn.
+    fn mending_spends_no_whole_gear() {
+        let (_, c) = world();
+        let (_, need) = c.mend("rot_dagger").unwrap();
+        assert!(!need.contains_key("dagger") && need.contains_key("grave_rot"));
+    }
+
+    #[test]
     // Rule: only a building worn to nothing and unused for RUIN_DAYS falls; work or mending keeps it,
     // and a storehouse at its people's home stands regardless.
     fn a_worn_unused_building_falls_to_ruin() {
