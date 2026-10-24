@@ -6692,15 +6692,21 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let p = crate::combat::percent(crate::combat::chance(&[crate::combat::person(c, content, 0, "steady", ""), crate::combat::person(o, content, 1, "steady", "")]));
         odds.entry(p.trim_start_matches("about ").to_string()).or_default().push(&o.id);
     }
-    let mut foes: Vec<String> = odds.iter().map(|(p, ids)| format!("{p}: {}", ids.join(", "))).collect();
-    if !down.is_empty() {
-        foes.push(format!("lying senseless, only to kill or capture: {}", down.join(", ")));
-    }
+    let foes: Vec<String> = odds.iter().map(|(p, ids)| format!("{p}: {}", ids.join(", "))).collect();
     if !foes.is_empty() {
         out.push(Choice {
             label: format!("attack an enemy here; you alone would win against {} (blow by blow; anyone here may join either side; they may fight, run or yield)", foes.join("; ")),
             template: json!({"verb":"attack","target":"","stance":"steady","mercy":"rob"}),
             args: FOE_ARGS,
+        });
+    }
+    // Severine tried to rob Gareth, lying senseless and robbed, three times in w1 session 504: the
+    // one attack option listed him and came with mercy "rob" filled in.
+    if !down.is_empty() {
+        out.push(Choice {
+            label: format!("finish an enemy lying senseless here, already beaten and robbed: {}", down.join(", ")),
+            template: json!({"verb":"attack","target":"","stance":"steady","mercy":"capture"}),
+            args: "target, mercy (kill | capture; capture holds them in your people's gaol here for ransom)",
         });
     }
     let band = crate::creatures::band(world, &c.faction, &c.place);
@@ -7039,7 +7045,7 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     // A practised hand (stealth 10) with a small blade: the stab is a thief's art, not everyone's.
     let armed = skill_level(c, "stealth") >= BACKSTAB_STEALTH && blade(c, content).is_some();
     let grudge = |o: &Character| world.is_hostile(&o.faction, &c.faction) || c.mind.relations.get(&o.id).is_some_and(|r| r.trust <= -2);
-    let marks: Vec<String> = others.iter().filter(|o| !sworn(content, c, &o.faction) && grudge(o)).map(|o| o.id.clone()).collect();
+    let marks: Vec<String> = others.iter().filter(|o| !sworn(content, c, &o.faction) && grudge(o) && !senseless(o)).map(|o| o.id.clone()).collect();
     if armed && !marks.is_empty() {
         let stealth = skill_level(c, "stealth");
         // Liora drew on Brann twice in a full Ashford and was seen both times (lab): say who would see.
@@ -9522,6 +9528,11 @@ mod tests {
         victim.activity = Some(Activity { action: Action::Rest { hours: 4 }, label: crate::combat::SENSELESS_LABEL.into(), started: 0, ends: 4, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None });
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.asleep, edda.activity) = (false, None);
+        let (ef, vf) = (w.characters["edda"].faction.clone(), w.characters[&v].faction.clone());
+        w.factions.get_mut(&ef).unwrap().hostile.push(vf);
+        // Severine tried "rob" three times in w1 session 504: the option offered it filled in.
+        let finish = choices(&w, &c, "edda").into_iter().filter(|ch| ch.template["verb"] == "attack" && ch.label.contains(&v)).collect::<Vec<_>>();
+        assert!(finish.len() == 1 && finish[0].template["mercy"] == "capture", "{:?}", finish.iter().map(|ch| &ch.label).collect::<Vec<_>>());
         let hit = |mercy: &str| Action::Attack { target: v.clone(), stance: "steady".into(), mercy: mercy.into() };
         assert!(begin(&mut w, &c, "edda", hit("rob"), "", &mut log).unwrap_err().contains("senseless"));
         assert!(begin(&mut w, &c, "edda", hit("kill"), "", &mut log).is_ok());
