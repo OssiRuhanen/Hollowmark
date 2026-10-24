@@ -1533,6 +1533,13 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
             (_, Some((k, i))) => format!("no recipe '{rid}': {} is goods, not a recipe{}", i.name, where_to_get(world, content, c, k, false)),
             // Grist crafted "gather_stone" and "mine_stone", Sherlock "eat_raw_meat" (sessions 476-480).
             _ if ["gather_", "mine_", "dig_", "fish_", "chop_", "cut_", "hunt_", "forage_"].iter().any(|p| rid.starts_with(p)) => format!("no recipe '{rid}': gathering is its own option, gather, where the goods are found"),
+            // Veyra crafted "mend_assay_case" and "repair_assay_case", her mend not offered for
+            // want of what it takes, and was told only there is no such recipe (session 528).
+            _ if ["mend_", "repair_", "fix_"].iter().any(|p| rid.starts_with(p)) => {
+                let have = usable_bag(world, c);
+                let ways: Vec<String> = c.inventory.keys().filter_map(|k| k.strip_prefix("broken_")).filter_map(|i| content.mend(i, &have).map(|(_, need)| format!("a broken {} takes {}", content.item_name(i), content.bag_text(&need)))).collect();
+                format!("no recipe '{rid}': mend is its own option, offered once what it takes is at hand; {}", if ways.is_empty() { "you carry nothing broken".into() } else { ways.join(", ") })
+            }
             _ if rid.starts_with("eat_") || rid.starts_with("drink_") => format!("no recipe '{rid}': you eat and drink by yourself from what you carry (raw meat and fish once hunger reaches 85)"),
             _ => format!("no recipe '{rid}'; craft makes goods by a recipe id from your options, and deeds such as picking a lock or breaking into a store are done by steal"),
         });
@@ -1943,9 +1950,13 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
 /// said "deposit 20 wheat" after the wheat was stored, and 42 deposits and 30 gifts
 /// failed on goods no longer carried (sessions 163-165).
 fn goods_text(content: &Content, c: &Character) -> String {
-    const GEAR: [&str; 6] = ["tool", "weapon", "armor", "shield", "ammo", "ward"];
-    let goods: Bag = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_none_or(|d| !GEAR.contains(&d.kind.as_str()))).map(|(k, v)| (k.clone(), *v)).collect();
+    let goods = goods(content, c);
     if goods.is_empty() { "no goods, only gear".into() } else { content.bag_text(&goods) }
+}
+
+fn goods(content: &Content, c: &Character) -> Bag {
+    const GEAR: [&str; 6] = ["tool", "weapon", "armor", "shield", "ammo", "ward"];
+    c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_none_or(|d| !GEAR.contains(&d.kind.as_str()))).map(|(k, v)| (k.clone(), *v)).collect()
 }
 
 /// One's professions' skills, or before taking any up one's three best skills.
@@ -6617,7 +6628,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             // Most failed gives went to someone elsewhere (27 in sessions 172-174): name who is here.
             // Thieves at the Crossroads gave to "brotherhood_of_thieves" 17 times, told "a faction id here"
             // and reading their own (sessions 475-480): name the one whose store this is.
-            label: format!("give items or coins to someone here ({}{}; you carry {}; {} coins)", others.iter().map(|o| o.id.as_str()).collect::<Vec<_>>().join(", "), stockpile_here.map_or(String::new(), |(fid, f)| format!("; or {fid}: into {}, the only people's store here", stockpile_of(&f.name))), goods_text(content, c), c.coins),
+            label: format!("give items or coins to someone here ({}{}; you carry {}; {} coins)", others.iter().map(|o| o.id.as_str()).collect::<Vec<_>>().join(", "), stockpile_here.map_or(String::new(), |(fid, f)| format!("; or {fid}: into {}, the only people's store here",stockpile_of(&f.name))), goods_text(content, c), c.coins),
             template: json!({"verb":"give","to":"","items":{}}),
             // Away from home, Mordekai gave planks to "house_of_vel" 6 times in 8 (lab, Day 98).
             args: if stockpile_here.is_some() { "to (character id, or the people's id named here to put it into their stockpile: this gives, never takes), items {\"<item>\": n, \"coins\": n}" } else { "to (character id), items {\"<item>\": n, \"coins\": n}" },
@@ -6639,9 +6650,13 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             let pack = content.room(&c.inventory);
             // "your stockpile" read as a private store: in session 111 Liora put her
             // own winter wheat in it seven times "to keep it from Edda".
+            // What may go in, the last food and coins left out: Tamsin, Corvin and Mordekai stored
+            // their last 1-2 food 6 times, shown it among what they carried (session 528).
+            let spare = keep_back(content, c, goods(content, c));
             if !c.inventory.is_empty() && room > 0 {
+                let spare = if spare.is_empty() { "nothing but gear".into() } else { content.bag_text(&spare) };
                 out.push(Choice {
-                    label: format!("deposit items into {the}{} stockpile, shared: any of your people may take them (you carry {}; you always keep {KEEP_COINS} coins and {KEEP_FOOD} food; room for {room} more)", f.name, goods_text(content, c)),
+                    label: format!("deposit items into {the}{} stockpile, shared: any of your people may take them (you may store {spare}; {KEEP_COINS} coins and {KEEP_FOOD} food stay with you; room for {room} more)", f.name),
                     template: json!({"verb":"deposit","items":{}}),
                     args: "items {\"<item>\": n}",
                 });
