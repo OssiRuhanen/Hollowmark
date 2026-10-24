@@ -238,12 +238,16 @@ impl Default for Local {
 impl Call for Local {
     fn call(&self, model: &str, reasoning: &str, _key: &str, system: &str, prompt: &str) -> anyhow::Result<String> {
         let think = reasoning != "low";
-        let body = json!({
+        let mut body = json!({
             "model": model.trim_start_matches("local:"),
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
             "max_tokens": if think { 12000 } else { 1500 },
             "chat_template_kwargs": {"enable_thinking": think},
         });
+        // Sampling to try in labs, e.g. HOLLOWMARK_LOCAL_PARAMS='{"temperature": 0.7}'.
+        if let Ok(Value::Object(extra)) = std::env::var("HOLLOWMARK_LOCAL_PARAMS").map(|p| serde_json::from_str(&p).unwrap_or(Value::Null)) {
+            body.as_object_mut().unwrap().extend(extra);
+        }
         // The server restarts itself in about three minutes after a crash (an illegal memory
         // access in vLLM, Oct 24): it is waited for, not taken for the service gone.
         let mut wait = 5;

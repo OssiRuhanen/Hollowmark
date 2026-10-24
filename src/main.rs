@@ -74,6 +74,16 @@ enum Cmd {
         #[arg(long, default_value = "codex")]
         brain: String,
     },
+    /// One model call for evaluations: the prompt on stdin, its JSON reply on stdout, through
+    /// the transports play uses. --system is a file, or "day" for the day system prompt.
+    Ask {
+        model: String,
+        #[arg(long, default_value = "day")]
+        system: String,
+        /// low asks as by day (no thinking on a local model); any other as by night.
+        #[arg(long, default_value = "low")]
+        reasoning: String,
+    },
     /// Sign in to the Codex API once (device code) so hollowmark has its own token.
     Login,
     /// Write the last session's chronicle chapters for the player groups
@@ -326,6 +336,16 @@ fn main() -> anyhow::Result<()> {
             println!("Exported to {}", out.display());
         }
         Cmd::Serve { world, port, viewer } => server::serve(&world, &viewer, port)?,
+        Cmd::Ask { model, system, reasoning } => {
+            let system = if system == "day" { view::DAY_SYSTEM.to_string() } else { std::fs::read_to_string(&system)? };
+            let mut prompt = String::new();
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut prompt)?;
+            let b = brain::make("codex", &model, &model, &reasoning, None)?;
+            let w = state::World::from_def(&content::load_world_def(&cli.content, &content)?, &content);
+            let c = w.characters.values().next().unwrap();
+            let v = if reasoning == "low" { b.say(c, &system, &prompt)? } else { b.reflect(c, &system, &prompt)? };
+            println!("{v}");
+        }
         Cmd::Login => codex::login()?,
         Cmd::Lives { world } => lives::write(&world, &content)?,
         Cmd::Chronicle { world, model, publish, session } => {
