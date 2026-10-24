@@ -499,23 +499,17 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
     // The living beaten by the dead are told what keeps them off, made of what (a hold robbed Corvin twice in session 190).
     let dead_won = win.is_some_and(|s| fight.fighters.iter().any(|o| o.side == s && o.undead));
     if dead_won && fight.fighters.iter().any(|f| f.person && !f.undead && !f.hallowed && Some(f.side) != win) {
-        let wards: Vec<String> = content.recipes.values()
-            .flat_map(|r| r.outputs.keys().filter(|k| content.items.get(*k).is_some_and(|d| (d.hallows || d.blesses) && !["weapon", "ammo"].contains(&d.kind.as_str()))).map(move |k| (k, r)))
-            .map(|(k, r)| format!("{} ({}, {} {})", content.item_name(k), content.bag_text(&r.inputs), r.skill, r.min_skill))
-            .collect();
+        let wards = easiest(content, |d| (d.hallows || d.blesses) && !["weapon", "ammo"].contains(&d.kind.as_str()));
         if !wards.is_empty() {
-            fates.push(format!("{} would have kept the dead off", wards.join(" or ")));
+            fates.push(format!("{wards} would have kept the dead off"));
         }
     }
     // Five fell to the Rat King at the fields in session 424, none knowing what turns a beast.
     let beasts_won = win.is_some_and(|s| fight.fighters.iter().any(|o| o.side == s && o.beast));
     if beasts_won && fight.fighters.iter().any(|f| f.person && !f.baned && Some(f.side) != win) {
-        let banes: Vec<String> = content.recipes.values()
-            .flat_map(|r| r.outputs.keys().filter(|k| content.items.get(*k).is_some_and(|d| d.bane)).map(move |k| (k, r)))
-            .map(|(k, r)| format!("{} ({}, {} {})", content.item_name(k), content.bag_text(&r.inputs), r.skill, r.min_skill))
-            .collect();
+        let banes = easiest(content, |d| d.bane);
         if !banes.is_empty() {
-            fates.push(format!("{} would have turned the beast", banes.join(" or ")));
+            fates.push(format!("{banes} would have turned the beast"));
         }
     }
     let fates = if fates.is_empty() { String::new() } else { format!(" {}.", capital(&fates.join("; "))) };
@@ -532,6 +526,18 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
         "blows": fight.blows,
     });
     log.push_data(tick, "combat", Some(place), &people, text, data);
+}
+
+/// The three easiest recipes for what helps, the lowest skill first: the
+/// full list of nine wards ran 800 characters in every fight lost to the dead (session 516).
+fn easiest(content: &Content, helps: impl Fn(&crate::content::ItemDef) -> bool) -> String {
+    let mut found: Vec<_> = content.recipes.values()
+        .flat_map(|r| r.outputs.keys().filter(|k| content.items.get(*k).is_some_and(&helps)).map(move |k| (r.min_skill, k, r)))
+        .collect();
+    found.sort_by(|x, y| (x.0, x.1).cmp(&(y.0, y.1)));
+    found.iter().take(3)
+        .map(|(_, k, r)| format!("{} ({}, {} {})", content.item_name(k), content.bag_text(&r.inputs), r.skill, r.min_skill))
+        .collect::<Vec<_>>().join(" or ")
 }
 
 /// "a skeleton", "an oathsworn".
