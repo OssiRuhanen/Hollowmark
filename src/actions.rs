@@ -1266,7 +1266,8 @@ fn bag_parse_check(content: &Content, bag: &Bag) -> Result<(), String> {
             return Err(format!("'{k}' is not a known item: name the goods themselves, e.g. {{\"plank\": {v}}}"));
         }
         if *v == 0 {
-            return Err(format!("an amount of 0 moves nothing: say how many {} (at least 1), e.g. {{\"{k}\": 5}}", if k == COINS { "coins".into() } else { content.item_name(k) }));
+            // Hester sold her guardian gargoyle 0 times to the caravan to keep it (session 522).
+            return Err(format!("an amount of 0 moves nothing, and what you keep needs no doing: it stays yours; to move some, say how many {} (at least 1), e.g. {{\"{k}\": 5}}", if k == COINS { "coins".into() } else { content.item_name(k) }));
         }
     }
     if bag.is_empty() {
@@ -2839,8 +2840,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // Gareth cried the same bread 8 times and Veyra her candles 4 (lab): it stands until changed.
             // Then crying them again was the most failed try of sessions 479-481 (22 times, Alban 6):
             // it is told why nothing sells.
+            // Then Hester, Malachias, Grist and Velora cried uncried wares at 0, 11 times, to keep them
+            // from sale (session 522): they are told those are kept already.
             if prices.values().all(|p| *p == 0) && prices.keys().all(|k| !c.wares.contains_key(k)) {
-                return Err(format!("you cry none of those, so there is nothing to take off; crying now: {}", stall_wares(content, &tray(&c))));
+                return Err(format!("you cry none of those, so none is for sale: nothing you carry is sold unless you cry it, stall it or sell it, so they stay yours with no more doing; crying now: {}", stall_wares(content, &tray(&c))));
             }
             if prices.iter().all(|(k, p)| c.wares.get(k).copied().unwrap_or(0) == *p) {
                 let awake: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| world.masked(&c, o).map_or(o.name.clone(), |g| g.name.clone())).collect();
@@ -6664,7 +6667,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         out.push(Choice {
             label: format!("cry prices on goods you carry: anyone where you stand buys them at once, even while you do other work (you carry {goods}{cried})"),
             template: json!({"verb":"hawk","prices":{}}),
-            args: "prices {\"<item>\": coins for one; 0 takes it off}",
+            args: "prices {\"<item>\": coins for one; 0 takes a cried one off; what you do not cry is not for sale}",
         });
     }
     // One stall each: one with goods elsewhere must be cleared there first.
