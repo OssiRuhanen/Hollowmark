@@ -1126,7 +1126,16 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
                 let each: Vec<String> = holds.iter().map(|p| {
                     let held = crate::creatures::holders_strength(world, &crate::creatures::holders(world, &c.faction, p));
                     let short = foe - 5 - held;
-                    let need = if short > 0 { format!(", needs {} more to match one enemy", (short + kind - 1) / kind) } else { ", a match for one enemy".into() };
+                    // Grey Quarry's 290 read "a match for one enemy" like the Verge's 48, and Mordekai
+                    // restated his Verge order 6 times to "reinforce" it (session 507): say how many.
+                    let n = (held + 5) / foe.max(1);
+                    let need = if short > 0 {
+                        format!(", needs {} more to match one enemy", (short + kind - 1) / kind)
+                    } else if n > 1 {
+                        format!(", a match for {n} enemies together")
+                    } else {
+                        ", a match for one enemy alone, not two".into()
+                    };
                     format!("{} {held}{need}", world.place_name(p))
                 }).collect();
                 let _ = writeln!(s, "  Holds by strength: {}. They fall only on enemies they match; you add your {} standing with them. An enemy alone is about {foe}.", each.join("; "), actions::strength(c, content));
