@@ -244,10 +244,17 @@ impl Call for Local {
             "max_tokens": if think { 12000 } else { 1500 },
             "chat_template_kwargs": {"enable_thinking": think},
         });
-        let v: Value = match self.agent.post(&format!("{}/chat/completions", self.url)).send_json(&body) {
-            Ok(r) => r.into_json()?,
-            Err(ureq::Error::Status(code, r)) if code < 500 => anyhow::bail!("local model {code}: {}", r.into_string().unwrap_or_default().chars().take(300).collect::<String>()),
-            Err(e) => return Err(ServiceDown(format!("local model failed: {e}")).into()),
+        // The server restarts itself in about three minutes after a crash (an illegal memory
+        // access in vLLM, Oct 24): it is waited for, not taken for the service gone.
+        let mut wait = 5;
+        let v: Value = loop {
+            match self.agent.post(&format!("{}/chat/completions", self.url)).send_json(&body) {
+                Ok(r) => break r.into_json()?,
+                Err(ureq::Error::Status(code, r)) if code < 500 => anyhow::bail!("local model {code}: {}", r.into_string().unwrap_or_default().chars().take(300).collect::<String>()),
+                Err(e) if wait > 160 => return Err(ServiceDown(format!("local model failed: {e}")).into()),
+                Err(_) => std::thread::sleep(std::time::Duration::from_secs(wait)),
+            }
+            wait *= 2;
         };
         let u = &v["usage"];
         let n = |v: &Value| v.as_u64().unwrap_or(0);

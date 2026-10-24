@@ -6364,6 +6364,11 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let have = usable_bag(world, c);
     for item in c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| k.strip_prefix("broken_")) {
         let Some((r, need)) = content.mend(item, &have) else { continue };
+        // Offered with what it takes at hand: in a lab on a local model 13 of 126 failed
+        // tries were mends without the hide, linen or dagger it takes.
+        if !bag_has(&have, &need) {
+            continue;
+        }
         let at = r.station.as_ref().map_or(String::new(), |st| match world.station_for(c, st, content) {
             Some(_) => format!(" at the {st} here"),
             None => format!(" at a {st}{}", station_where(world, content, c, st)),
@@ -6663,9 +6668,15 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     // cries are bought at once wherever one stands, as from a stall.
     let goods = goods_text(content, c);
     if !c.inventory.is_empty() {
-        let cried = if c.wares.is_empty() { String::new() } else { format!("; crying now: {}", stall_wares(content, &tray(c))) };
+        // Re-crying the same prices was the most failed try in w1 and in labs (17-21 a session):
+        // "to keep the offer active". Once wares are cried the option is to change them.
+        let label = if c.wares.is_empty() {
+            format!("cry prices on goods you carry: anyone where you stand buys them at once, even while you do other work (you carry {goods})")
+        } else {
+            format!("change the prices you cry or cry more goods (crying now: {}; these stand without crying again, wherever you go; unsold means too dear or nobody here wants them; you carry {goods})", stall_wares(content, &tray(c)))
+        };
         out.push(Choice {
-            label: format!("cry prices on goods you carry: anyone where you stand buys them at once, even while you do other work (you carry {goods}{cried})"),
+            label,
             template: json!({"verb":"hawk","prices":{}}),
             args: "prices {\"<item>\": coins for one; 0 takes a cried one off; what you do not cry is not for sale}",
         });

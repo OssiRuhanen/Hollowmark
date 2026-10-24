@@ -30,6 +30,12 @@ pub struct Sim<'a> {
     pub log: Log,
     pub parallel: usize,
     trace: Vec<Value>,
+    /// Sleepers' reflections out to the night model while play goes on (run only): a Sol
+    /// reflection took 25-42 s and held a third of every tick it fell in (lab, Oct 24).
+    dreams_out: Option<std::sync::mpsc::Sender<(String, Character, String)>>,
+    dreams_in: Option<std::sync::mpsc::Receiver<(String, String, anyhow::Result<Value>)>>,
+    /// Who is dreaming: since when, and the last of the day's lines the dream was told.
+    dreaming: std::collections::BTreeMap<String, (u64, Option<String>)>,
     /// Public mirror to push to after ticks (run --publish).
     pub site: Option<crate::site::Site>,
 }
@@ -93,7 +99,7 @@ fn par_map<T: Sync, R: Send>(items: &[T], n: usize, f: impl Fn(&T) -> R + Sync) 
 
 impl<'a> Sim<'a> {
     pub fn new(world: World, content: &'a Content, dir: &Path, brain: &'a dyn Brain, parallel: usize) -> Self {
-        Sim { world, content, dir: dir.to_path_buf(), brain, log: Log::default(), parallel, trace: vec![], site: None }
+        Sim { world, content, dir: dir.to_path_buf(), brain, log: Log::default(), parallel, trace: vec![], dreams_out: None, dreams_in: None, dreaming: Default::default(), site: None }
     }
 
     pub fn run(&mut self, ticks: u64) -> anyhow::Result<()> {
@@ -122,17 +128,46 @@ impl<'a> Sim<'a> {
             self.flush_trace()?;
             self.world.save(&self.dir)?;
         }
-        for _ in 0..ticks {
-            let t0 = std::time::Instant::now();
-            self.step()?;
-            eprintln!("[{}] tick done in {:.1}s", clock(self.world.tick), t0.elapsed().as_secs_f32());
-            if let Some(site) = self.site.as_mut() {
-                if let Err(e) = site.push(&self.dir, self.content, false) {
-                    eprintln!("publish failed: {e}");
-                }
+        let (out, jobs) = std::sync::mpsc::channel::<(String, Character, String)>();
+        let (done, back) = std::sync::mpsc::channel();
+        let jobs = std::sync::Mutex::new(jobs);
+        let brain = self.brain;
+        std::thread::scope(|s| {
+            for _ in 0..self.parallel.max(1) {
+                let (jobs, done) = (&jobs, done.clone());
+                s.spawn(move || {
+                    while let Ok((id, c, prompt)) = { let job = jobs.lock().unwrap().recv(); job } {
+                        let reply = brain.reflect(&c, view::NIGHT_SYSTEM, &prompt);
+                        if done.send((id, prompt, reply)).is_err() {
+                            break;
+                        }
+                    }
+                });
             }
-        }
-        Ok(())
+            self.dreams_out = Some(out);
+            self.dreams_in = Some(back);
+            let r = (|| {
+                for _ in 0..ticks {
+                    let t0 = std::time::Instant::now();
+                    self.step()?;
+                    eprintln!("[{}] tick done in {:.1}s", clock(self.world.tick), t0.elapsed().as_secs_f32());
+                    if let Some(site) = self.site.as_mut() {
+                        if let Err(e) = site.push(&self.dir, self.content, false) {
+                            eprintln!("publish failed: {e}");
+                        }
+                    }
+                }
+                // The last dreams are waited for, so the session ends with them made.
+                let all: Vec<String> = self.dreaming.keys().cloned().collect();
+                self.wake(&all)?;
+                self.flush_trace()?;
+                self.world.save(&self.dir)
+            })();
+            // Unmade dreams are lost with the run; their sleepers dream again next time.
+            self.dreams_out = None;
+            self.dreams_in = None;
+            r
+        })
     }
 
     /// A pack over its weight (packs had none before session 109; a trade or a craft
@@ -257,6 +292,9 @@ impl<'a> Sim<'a> {
         self.witness(first_event);
         let first_event = self.log.events.len();
         self.world.look();
+        // Those woken before their dream came back wait for it; the dreams that came are taken in.
+        let woke: Vec<String> = self.dreaming.keys().filter(|id| self.world.characters.get(*id).is_none_or(|c| !c.asleep)).cloned().collect();
+        self.wake(&woke)?;
         self.decide_all()?;
         self.handshakes()?;
         self.fights()?;
@@ -1112,17 +1150,66 @@ impl<'a> Sim<'a> {
     /// now, each at their own hour: what happened this hour belongs to the day just ended.
     fn dreams(&mut self, first_event: usize) -> anyhow::Result<usize> {
         let tick = self.world.tick;
-        let ids: Vec<String> = self.world.characters.values().filter(|c| c.alive && c.asleep && tick >= c.reflected + DREAM_GAP).map(|c| c.id.clone()).collect();
+        let ids: Vec<String> = self.world.characters.values().filter(|c| c.alive && c.asleep && tick >= c.reflected + DREAM_GAP && !self.dreaming.contains_key(&c.id)).map(|c| c.id.clone()).collect();
         if ids.is_empty() {
             return Ok(first_event);
         }
         self.witness(first_event);
         let first = self.log.events.len();
-        for id in &ids {
-            self.world.characters.get_mut(id).unwrap().reflected = tick;
+        let Some(out) = self.dreams_out.clone() else {
+            for id in &ids {
+                self.world.characters.get_mut(id).unwrap().reflected = tick;
+            }
+            self.reflect(&ids, false)?;
+            return Ok(first);
+        };
+        for id in ids {
+            let prompt = view::night_prompt(&self.world, self.content, &self.world.characters[&id], false);
+            let c = &self.world.characters[&id];
+            self.dreaming.insert(id.clone(), (tick, c.mind.today.back().cloned()));
+            out.send((id, c.clone(), prompt))?;
         }
-        self.reflect(&ids, false)?;
         Ok(first)
+    }
+
+    /// Take in the dreams that came back, waiting for those of `wait`.
+    fn wake(&mut self, wait: &[String]) -> anyhow::Result<()> {
+        let Some(back) = self.dreams_in.as_ref() else { return Ok(()) };
+        let mut came = vec![];
+        loop {
+            let reply = if wait.iter().any(|id| self.dreaming.contains_key(id) && !came.iter().any(|(c, ..): &(String, String, _)| c == id)) { back.recv().ok() } else { back.try_recv().ok() };
+            let Some(r) = reply else { break };
+            came.push(r);
+        }
+        let tick = self.world.tick;
+        for (id, prompt, reply) in came {
+            let (since, last) = self.dreaming.remove(&id).unwrap();
+            if let Err(e) = &reply {
+                if crate::brain::service_down(e) {
+                    return Err(crate::brain::ServiceDown(e.to_string()).into());
+                }
+            }
+            let Some(c) = self.world.characters.get_mut(&id) else { continue };
+            c.reflected = since;
+            match reply {
+                Ok(v) => {
+                    // The day the dream was told of is done; what came after waits for the next.
+                    if let Some(i) = c.mind.today.iter().rposition(|l| Some(l) == last.as_ref()) {
+                        c.mind.today.drain(..=i);
+                    }
+                    if c.alive {
+                        apply_reflection(&mut self.world, self.content, &id, &v);
+                    }
+                    self.trace.push(json!({"tick": tick, "night": id, "prompt": prompt, "reply": v}));
+                }
+                Err(e) => {
+                    // A failed reflection keeps the day for the next night instead of losing it.
+                    eprintln!("reflection failed for {id}: {e}");
+                    self.trace.push(json!({"tick": tick, "night": id, "error": e.to_string()}));
+                }
+            }
+        }
+        Ok(())
     }
 
     fn reflect(&mut self, ids: &[String], morning: bool) -> anyhow::Result<()> {
