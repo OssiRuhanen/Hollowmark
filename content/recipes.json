@@ -386,6 +386,7 @@
   "draw_chart": {"inputs": {"parchment": 2, "dye": 1, "candle": 1}, "outputs": {"survey_chart": 1}, "hours": 2, "skill": "exploring", "min_skill": 5},
   "set_lodestone_needle": {"inputs": {"star_iron": 1, "linen": 1, "plank": 1, "glue": 1}, "outputs": {"lodestone_needle": 1}, "hours": 3, "skill": "exploring", "min_skill": 10},
   "draw_gold_wire": {"inputs": {"grave_gold": 1, "charcoal": 1}, "outputs": {"gold_wire": 3}, "hours": 1, "skill": "goldsmithing", "station": "forge"},
+  "cut_the_bar": {"inputs": {"fence_bar": 1}, "outputs": {"grave_gold": 4}, "hours": 1, "skill": "goldsmithing"},
   "twist_gold_ring": {"inputs": {"gold_wire": 2}, "outputs": {"gold_ring": 1}, "hours": 1, "skill": "goldsmithing"},
   "cast_star_amulet": {"inputs": {"gold_wire": 2, "star_iron": 1, "candle": 6}, "outputs": {"star_amulet": 1}, "hours": 3, "skill": "goldsmithing", "station": "forge", "min_skill": 10},
   "set_toadstone_ring": {"inputs": {"gold_ring": 1, "wyrm_scale": 1, "herbs": 1}, "outputs": {"toadstone_ring": 1}, "hours": 2, "skill": "goldsmithing", "min_skill": 15},
