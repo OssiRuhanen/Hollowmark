@@ -1436,7 +1436,7 @@ fn ask_fight(world: &World, content: &Content, brain: &dyn Brain, a: &Ambush, fi
         "{}. You are {} [{}]: {}\nYour goals: {}\n{}{}{}\n{opening}, here and now.{}\n",
         clock(world.tick), c.name, c.id, c.persona,
         c.mind.goals.iter().map(|g| g.text.clone()).collect::<Vec<_>>().join(" | "),
-        view::creed_line(world, content, c, true), view::secret_line(c), view::status_block(world, content, c),
+        view::creed_line(world, content, c, true), view::secret_line(c), view::status_block(world, content, c, false),
         if who.is_empty() { String::new() } else { format!(" Who they are: {}.", who.join("; ")) },
     );
     let with = |side| -> Vec<Fighter> { fighters.iter().cloned().chain(std::iter::once(combat::person(c, content, side, "steady", ""))).collect() };
@@ -1514,7 +1514,7 @@ fn who_prompt(world: &World, content: &Content, c: &Character, other: &str) -> S
         c.mind.goals.iter().map(|g| g.text.clone()).collect::<Vec<_>>().join(" | "),
         if c.mind.plan.is_empty() { "-" } else { &c.mind.plan },
         view::secret_line(c),
-        view::status_block(world, content, c),
+        view::status_block(world, content, c, false),
         world.place_name(&c.place),
         g.map_or(&o.name, |g| &g.name),
         g.map_or(&o.id, |g| &g.alias),

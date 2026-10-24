@@ -625,7 +625,8 @@ fn flaw_lines(world: &World, content: &Content, c: &Character) -> String {
     s
 }
 
-pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
+/// `all_skills`: the night sees every skill; the day and talk only one's trades and best few.
+pub fn status_block(world: &World, content: &Content, c: &Character, all_skills: bool) -> String {
     let mut s = flaw_lines(world, content, c);
     // Winter is told a week ahead, so food is laid by before fields and hives slow.
     if !world.winter.skills.is_empty() {
@@ -744,11 +745,23 @@ pub fn status_block(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "{alarm}: at 100 you lose 4 health an hour; you have about {left} hours to live{go}; rest and sleep do not feed you. Ways to get {what}, before anything else:\n  - {}", ways.iter().take(10).map(|w| w.1.clone()).collect::<Vec<_>>().join("\n  - "));
     }
     let best = masters(world, content, c);
-    let skills: Vec<String> = c.skills.iter().filter(|(_, x)| level(**x) > 2).map(|(k, x)| {
+    let mut known: Vec<(&String, &f32)> = c.skills.iter().filter(|(_, x)| level(**x) > 2).collect();
+    // Every skill a person had, some 30, ran 350 characters in each day prompt (w1 sessions 509-511):
+    // by day, one's trades, what one is best in the valley at and the six best.
+    let lesser = if all_skills { 0 } else {
+        let mut by: Vec<&String> = known.iter().map(|(k, _)| *k).collect();
+        by.sort_by(|a, b| c.skills[*b].total_cmp(&c.skills[*a]));
+        let keep: Vec<&String> = by.iter().take(6).copied().collect();
+        let n = known.len();
+        known.retain(|(k, _)| keep.contains(k) || c.profession_skills.contains(k) || best.get(k.as_str()).is_some_and(|b| b.0.id == c.id));
+        n - known.len()
+    };
+    let skills: Vec<String> = known.iter().map(|(k, x)| {
         let top = if best.get(k.as_str()).is_some_and(|b| b.0.id == c.id) { " (best in the valley)" } else { "" };
-        format!("{k} {}{top}", level(*x))
+        format!("{k} {}{top}", level(**x))
     }).collect();
-    let _ = writeln!(s, "Skills: {}.", if skills.is_empty() { "none yet".into() } else { skills.join(", ") });
+    let lesser = if lesser > 0 { format!(", and {lesser} lesser") } else { String::new() };
+    let _ = writeln!(s, "Skills: {}{lesser}.", if skills.is_empty() { "none yet".into() } else { skills.join(", ") });
     let total = actions::skill_total(c);
     if total + 50 > actions::SKILL_CAP {
         let fading = actions::fading_skill(c).unwrap_or_default();
@@ -989,9 +1002,16 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
     format!("{} stockpile at {} ({held}/{} items): {}{rest}; treasury {} coins.{lacks}\n", f.name, p.name, world.stock_capacity(fid, content), content.bag_text(&shown), f.treasury)
 }
 
-fn law_list(f: &crate::state::Faction) -> String {
-    f.laws.iter().enumerate().map(|(i, l)| format!("{}. {}", i + 1, l.text)).collect::<Vec<_>>().join(" ")
+/// By day a law's first words (`short`), at night in full: five near-alike gaol laws of the Wardens
+/// ran 1,070 characters in every day prompt at the Crossroads (w1 sessions 509-511).
+fn law_list(f: &crate::state::Faction, short: bool) -> String {
+    f.laws.iter().enumerate().map(|(i, l)| match l.text.char_indices().nth(LAW_DAY) {
+        Some((j, _)) if short => format!("{}. {}...", i + 1, l.text[..j].rsplit_once(' ').map_or(&l.text[..j], |(w, _)| w)),
+        _ => format!("{}. {}", i + 1, l.text),
+    }).collect::<Vec<_>>().join(" ")
 }
+
+const LAW_DAY: usize = 70;
 
 /// The laws of the peoples whose land this is, for those not of them.
 /// ", the land of the Ashford Folk" (or "your people's land"), for whoever stands there.
@@ -1003,12 +1023,12 @@ fn land_of(world: &World, c: &Character, place: &str) -> String {
     }
 }
 
-fn land_laws(world: &World, c: &Character) -> String {
+fn land_laws(world: &World, c: &Character, short: bool) -> String {
     world.rulers(&c.place).into_iter().filter(|fid| **fid != c.faction).filter_map(|fid| world.factions.get(fid).filter(|f| !f.laws.is_empty()))
-        .map(|f| format!("This is the land of {}, under their laws: {}\n", f.name, law_list(f))).collect()
+        .map(|f| format!("This is the land of {}, under their laws: {}\n", f.name, law_list(f, short))).collect()
 }
 
-fn social_block(world: &World, content: &Content, c: &Character) -> String {
+fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> String {
     let mut s = String::new();
     // Ashford waited 90 days for dead Cerys, and people told her heir to "ask Hester",
     // while only those close to the dead saw who had died (test world, sessions 77 and 79).
@@ -1075,7 +1095,8 @@ fn social_block(world: &World, content: &Content, c: &Character) -> String {
             let _ = writeln!(s, "Your home {} is hidden: only your people and those shown the way know the road there, and whoever you tell may tell others.", world.place_name(&f.home));
         }
         if !f.laws.is_empty() {
-            let _ = writeln!(s, "Your people's laws, for them and their land: {}.", law_list(f));
+            let laws = law_list(f, day);
+            let _ = writeln!(s, "Your people's laws, for them and their land: {laws}{}", if laws.ends_with("...") { "" } else { "." });
         }
         if f.governance != "despot" {
             // The propose option names the meeting; say it here only when a motion waits.
@@ -1297,8 +1318,8 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         let eyes = if world.has_needs(c) { "you gather at half pace in it, unless you carry a lamp (crafting and building go on)" } else { "your dead eyes see in it" };
         let _ = writeln!(s, "Night until {}:00: {eyes}; it hides thieves, and most people sleep.", crate::sim::DAWN_HOUR);
     }
-    let _ = writeln!(s, "\n== HERE ==\n{}{}{}", place_block(world, content, c), land_laws(world, c), bonds(world, c, Some(&c.place)));
-    let social = social_block(world, content, c);
+    let _ = writeln!(s, "\n== HERE ==\n{}{}{}", place_block(world, content, c), land_laws(world, c, true), bonds(world, c, Some(&c.place)));
+    let social = social_block(world, content, c, true);
     if !social.is_empty() {
         let _ = writeln!(s, "== DEALS AND YOUR PEOPLE ==\n{social}");
     }
@@ -1327,7 +1348,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
             let _ = writeln!(s, "{}", clip(line, 140));
         }
     }
-    let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c));
+    let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, false));
     // What decides the next step sits right above the options: models weigh
     // the end of a prompt most.
     let _ = writeln!(s, "== NOW ==");
@@ -1519,9 +1540,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         let _ = writeln!(s, "Best hands in the valley (ask them for their work, or trade for it): {}.", best.join(", "));
     }
     s.push_str(&secret_line(c));
-    let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c));
+    let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, true));
     let _ = writeln!(s, "You are at {}{}.", world.place_name(&c.place), land_of(world, c, &c.place));
-    s.push_str(&land_laws(world, c));
+    s.push_str(&land_laws(world, c, false));
     s.push_str(&caravan_line(world, content, c));
     s.push_str(&heard(world, c, false));
     let _ = writeln!(s, "\n== TODAY ==");
@@ -1584,7 +1605,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         let _ = writeln!(s, "Lesson: {l}");
     }
     s.push_str(&gone_line(world, c));
-    let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c));
+    let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c, false));
     if let Some(f) = world.factions.get(&c.faction) {
         let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide: peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is called to your wars, and refusing breaks the alliance.", relations(world, &c.faction), if f.governance == "despot" { "ruler" } else { "council" });
         if f.governance == "despot" && c.leader {

@@ -1834,9 +1834,9 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let performed = done_today(world, c, "perform for");
     if performed < 2 && others.iter().any(|o| !o.asleep) {
         out.push(Choice {
-            label: format!("perform for those here: music, tricks, a tale, a sermon (2h; who enjoys it trusts you more and, unless hungry, tips up to a tenth of their purse; the better your performing, now {}, the more enjoy it; {}; while you play, eyes are off purses; twice a day)", skill_level(c, "performing"), match instrument(c, content) {
+            label: format!("perform for those here: music, tricks, a tale, a sermon (2h, twice a day; who enjoys it trusts you more and, unless hungry, tips up to a tenth of their purse; your performing {}; {}; while you play, eyes are off purses)", skill_level(c, "performing"), match instrument(c, content) {
                 Some((k, w)) => format!("your {} plays {w}-fold", content.item_name(k)),
-                None => "a tabor (stretch_tabor: hide and wood), a bone flute or a lute draws more and fuller tips".into(),
+                None => "an instrument (a tabor, bone flute or lute) draws more and fuller tips".into(),
             }),
             template: json!({"verb":"perform","act":""}),
             args: "act (what you perform, in a few words)",
@@ -6635,7 +6635,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if !c.inventory.is_empty() {
         let cried = if c.wares.is_empty() { String::new() } else { format!("; crying now: {}", stall_wares(content, &tray(c))) };
         out.push(Choice {
-            label: format!("cry prices on goods you carry: they stay cried while you go about other work, anyone where you stand may buy them at once, and the coins are yours (you carry {goods}{cried})"),
+            label: format!("cry prices on goods you carry: anyone where you stand buys them at once, even while you do other work (you carry {goods}{cried})"),
             template: json!({"verb":"hawk","prices":{}}),
             args: "prices {\"<item>\": coins for one; 0 takes it off}",
         });
@@ -6789,23 +6789,21 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             }
             None => String::new(),
         };
-        let picked = match cloak(c, content) {
-            Some((k, w)) => format!("{picked}; your {} cuts that {w}-fold", content.item_name(k)),
-            None => picked,
-        };
         let picked = match picks(c, content) {
-            Some(_) => format!("{picked}; your picks open a lock {:.0}% of the time; you spot a trap set inside {:.0}% of the time", 100.0 * pick_odds(c), 100.0 * spot_odds(c)),
-            None => format!("{picked}; you spot a trap set inside {:.0}% of the time", 100.0 * spot_odds(c)),
+            Some(_) => format!("{picked}; your picks open a lock {:.0}% of the time; you spot a trap inside {:.0}%", 100.0 * pick_odds(c), 100.0 * spot_odds(c)),
+            None => format!("{picked}; you spot a trap inside {:.0}%", 100.0 * spot_odds(c)),
         };
-        let picked = match skill_level(c, "stealth") {
-            0 => format!("{picked}; each try teaches stealth, which cuts it further"),
-            l => format!("{picked}; your stealth {l} cuts it {:.1}-fold", sly(c)),
-        };
-        let picked = if crate::sim::is_night(world.tick) { format!("{picked}; the dark cuts it 1.5-fold") } else { picked };
-        let picked = match shows(world, &c.id) {
-            0 => picked,
-            n => format!("{picked}; a show here draws the eyes, cutting it {}-fold", n + 1),
-        };
+        // One number for what hides a thief now: each cause in its own clause made the option 650
+        // characters long, shown in 60% of day prompts (w1 sessions 509-511).
+        let night = crate::sim::is_night(world.tick);
+        let hid = sly(c) * cloak(c, content).map_or(1.0, |(_, w)| w as f64) * if night { 1.5 } else { 1.0 } * (shows(world, &c.id) + 1) as f64;
+        let by: Vec<String> = [
+            (skill_level(c, "stealth") > 0).then(|| format!("your stealth {}", skill_level(c, "stealth"))),
+            cloak(c, content).map(|(k, _)| format!("your {}", content.item_name(k))),
+            night.then(|| "the dark".to_string()),
+            (shows(world, &c.id) > 0).then(|| "a show drawing the eyes".to_string()),
+        ].into_iter().flatten().collect();
+        let picked = if by.is_empty() { picked } else { format!("{picked}; {} cut the chance of being caught {hid:.1}-fold", by.join(", ")) };
         let watched: Vec<String> = world.factions.iter().filter(|(fid, f)| f.home == c.place && **fid != c.faction).filter(|(fid, _)| {
             world.creatures.iter().any(|m| m.faction.as_deref() == Some(fid.as_str()) && m.place == c.place && (m.order == crate::state::Order::Guard || m.order == crate::state::Order::Hold { place: c.place.clone() }))
                 || world.places[&c.place].buildings.iter().any(|b| b.faction.as_deref() == Some(fid.as_str()) && (b.kind == "watchtower" || b.kind == "lookout"))
@@ -6814,7 +6812,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let picked = if padlocked.is_empty() { picked } else { format!("{picked}; {} is padlocked: only lockpicks open it", padlocked.join(" and ")) };
         // Thieves named the absent (18 times) and stockpiles elsewhere (11) in sessions 163-165.
         out.push(Choice {
-            label: format!("steal up to {} items or {} coins here from {}, then not again for a {} (your stealing {} sets how much; unseen, just found gone; more awake, likelier caught, and the caught pay for what they reached for and are known as thieves for a week{picked})", haul(c, 1).0, haul(c, 1).1, from.join(", "), if trade { "day" } else { "week" }, skill_level(c, "stealing")),
+            label: format!("steal up to {} items or {} coins here from {}, then not again for a {} (your stealing {} sets how much; the more awake, the likelier caught, and the caught pay and are known as thieves for a week{picked})", haul(c, 1).0, haul(c, 1).1, from.join(", "), if trade { "day" } else { "week" }, skill_level(c, "stealing")),
             template: json!({"verb":"steal","from":"","items":{}}),
             args: "from (character or faction id, or a home's #id), items {\"<item>\": n, \"coins\": n}",
         });

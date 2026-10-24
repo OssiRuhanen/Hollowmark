@@ -101,6 +101,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     if !prompt_sizes.is_empty() {
         prompt_sizes.sort();
         let _ = writeln!(s, "- Prompt size: median {} chars, max {}.", prompt_sizes[prompt_sizes.len() / 2], prompt_sizes.last().unwrap());
+        let _ = writeln!(s, "{}", prompt_parts(&decisions));
     }
     // What actually came out of the work, not what was started.
     let done = |k: &str| by_kind.get(k).copied().unwrap_or(0);
@@ -247,4 +248,31 @@ mod tests {
         assert!(report.contains("Finished: 0 gathers, 0 crafts, 2 buildings"));
         std::fs::remove_dir_all(dir).unwrap();
     }
+}
+
+/// Where the day prompt's characters go, so a section or option that grows is seen the session it
+/// grows: a section by its heading, an option by its first three words, in mean characters a prompt.
+fn prompt_parts(decisions: &[Value]) -> String {
+    let (mut parts, mut options): (BTreeMap<String, usize>, BTreeMap<String, usize>) = (BTreeMap::new(), BTreeMap::new());
+    let prompts: Vec<&str> = decisions.iter().filter_map(|d| d["prompt"].as_str()).collect();
+    for p in &prompts {
+        let mut head = String::from("(top)");
+        for line in p.lines() {
+            if let Some(h) = line.strip_prefix("== ").and_then(|h| h.strip_suffix(" ==")) {
+                head = if h.starts_with("Day ") { "(clock)".into() } else { h.to_string() };
+                continue;
+            }
+            *parts.entry(head.clone()).or_default() += line.len() + 1;
+            if let Some((_, label)) = line.split_once(". ").filter(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())) {
+                *options.entry(label.split(' ').take(3).collect::<Vec<_>>().join(" ")).or_default() += line.len() + 1;
+            }
+        }
+    }
+    let n = prompts.len().max(1);
+    let top = |m: BTreeMap<String, usize>, k: usize| {
+        let mut v: Vec<(String, usize)> = m.into_iter().collect();
+        v.sort_by_key(|x| std::cmp::Reverse(x.1));
+        v.into_iter().take(k).map(|(h, c)| format!("{h} {}", c / n)).collect::<Vec<_>>().join(", ")
+    };
+    format!("- Day prompt by section (mean chars): {}.\n- Longest options (mean chars a prompt): {}.", top(parts, 10), top(options, 8))
 }

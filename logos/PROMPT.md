@@ -113,7 +113,13 @@ You may change:
 - `src/view.rs`: what characters see (keep the day view compact: new content
   reaches it through option labels, goal hints and creeds, so give a long
   creed a short `day` text, and show a new option only to whom it concerns by
-  trade, skill or plan; the gate warns past a 15,000-character median)
+  trade, skill or plan; the gate warns past a 15,000-character median).
+  The session report says where the day prompt's characters go, by section
+  and longest options: when a section or option grows from your own content
+  (a law, creed or item list repeated in every prompt, a label naming every
+  weapon), shorten what you added or show it only to whom it concerns. Leave
+  wider cuts of the view (what the day hides, nested choices) to the lab:
+  they need an old/new run, which you cannot make
 - bugs the session shows, wherever they are
 - a new verb or engine rule, when a player proposal or a craft or world wake needs it
 
