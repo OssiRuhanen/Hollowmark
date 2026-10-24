@@ -1,8 +1,9 @@
 {
   "hare":   { "name": "hare",          "strength": 2,  "game": true, "haunts": ["fields", "forest", "wilds", "marsh", "grove"], "loot": { "raw_meat": 1, "hide": 1 } },
   "deer":   { "name": "deer",          "strength": 4,  "game": true, "haunts": ["forest", "fields"], "loot": { "raw_meat": 3, "hide": 2 } },
+  "fell_sheep": { "name": "fell sheep", "strength": 3, "game": true, "haunts": ["pasture"], "loot": { "raw_meat": 2, "hide": 1, "fleece": 3 }, "tame": { "into": "penned_ewe", "skill": 0, "bait": { "wheat": 2 } } },
   "boar":   { "name": "boar",          "strength": 9,  "beast": true, "game": true, "haunts": ["forest", "marsh", "deepwood"], "loot": { "raw_meat": 5, "hide": 2 }, "tame": { "into": "tamed_boar", "skill": 0, "bait": { "wheat": 4 } } },
-  "wolf":   { "name": "wolf",          "strength": 8,  "beast": true, "aggressive": true, "game": true, "haunts": ["forest", "wilds"], "loot": { "hide": 2 }, "tame": { "into": "tamed_wolf", "skill": 0, "bait": { "raw_meat": 2 } } },
+  "wolf":   { "name": "wolf",          "strength": 8,  "beast": true, "aggressive": true, "game": true, "haunts": ["forest", "wilds", "pasture"], "loot": { "hide": 2 }, "tame": { "into": "tamed_wolf", "skill": 0, "bait": { "raw_meat": 2 } } },
   "bear":   { "name": "bear",          "strength": 14, "beast": true, "aggressive": true, "game": true, "haunts": ["forest", "wilds", "strand"], "loot": { "raw_meat": 6, "hide": 3 }, "tame": { "into": "tamed_bear", "skill": 4, "bait": { "honeycomb": 2 } } },
   "aurochs": { "name": "wild aurochs", "strength": 15, "beast": true, "game": true, "haunts": ["wilds"], "loot": { "raw_meat": 10, "hide": 4, "bones": 3 } },
   "bandit": { "name": "bandit",        "strength": 11, "aggressive": true, "haunts": ["wilds", "quarry", "crossroads"], "loot": { "coins": 6 } },

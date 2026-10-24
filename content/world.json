@@ -229,7 +229,12 @@
                  "description": "A peat moss south of the Crossroads and east of Mirelake where summer lightning set the peat alight, and the fire still creeps under it: where it burns out the moss is left as black peat-char a smith can fire a forge with, and as the bog sinks it bares the folk it swallowed long ago, torcs still at their throats. Some of the bared sleepers get up. It gives a little more every day: whoever holds the moss holds fuel, bones and a trickle of gold. No people holds it yet.",
                  "resources": [ { "item": "charcoal", "stock": 40, "max": 60, "regen_per_day": 6, "hours_per_unit": 1, "skill": "digging", "source": "peat-char cut where the fire has burned out (6 a day)" },
                                 { "item": "bones", "stock": 40, "max": 40, "regen_per_day": 3, "hours_per_unit": 0.5, "skill": "digging", "source": "bog sleepers the sinking moss bares (3 a day)" },
-                                { "item": "grave_gold", "stock": 6, "max": 15, "regen_per_day": 1, "hours_per_unit": 2, "skill": "digging", "source": "torcs on the bog sleepers' throats (1 a day)" } ] }
+                                { "item": "grave_gold", "stock": 6, "max": 15, "regen_per_day": 1, "hours_per_unit": 2, "skill": "digging", "source": "torcs on the bog sleepers' throats (1 a day)" } ] },
+    "highfold": { "name": "Hartsfell High Fold", "x": -4.5, "y": -2.5, "kind": "pasture", "plots": 3,
+                 "description": "A drystone fold on the high grass between Ashford, the Downs and the Bee-Oaks, its shepherd long drowned and his flock gone wild: fell sheep graze the slopes and breed where two crop together, their wool tears off on the thorn-brakes, and the wolves come up for the lambs. Hunt them for meat, hide and fleece, or tempt one with wheat and pen it, and it grows wool for you. No people holds it.",
+                 "resources": [ { "item": "fleece", "stock": 20, "max": 30, "regen_per_day": 4, "hours_per_unit": 1, "skill": "husbandry", "source": "wool torn off on the thorn-brakes, sheared from the fold's strays (4 a day)" },
+                                { "item": "water", "stock": 20, "max": 20, "regen_per_day": 15, "hours_per_unit": 0.25, "skill": "foraging", "source": "the fold's spring" },
+                                { "item": "herbs", "stock": 10, "max": 15, "regen_per_day": 4, "hours_per_unit": 1, "skill": "herbalism", "source": "wild thyme on the sheep-cropped turf" } ] }
   },
   "routes": [
     ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
@@ -262,7 +267,8 @@
     ["ashford", "archive"], ["fields", "archive"],
     ["saltmere", "whalefall"], ["pearlshoals", "whalefall"],
     ["crossroads", "smouldermoss"], ["mirelake", "smouldermoss"], ["kingsbarrow", "smouldermoss"],
-    ["archive", "strongroom"]
+    ["archive", "strongroom"],
+    ["ashford", "highfold"], ["downs", "highfold"], ["beeoaks", "highfold"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",
@@ -320,6 +326,7 @@
     "hound": { "name": "hound", "strength": 7, "carry": 3, "gather_rate": 0.75, "remains": { "hide": 1 }, "gathers": ["hunting"] },
     "oathsworn": { "name": "oathsworn", "strength": 13, "carry": 6, "gather_rate": 0.5, "upkeep": { "bread": 1 } },
     "tamed_wolf": { "name": "tamed wolf", "strength": 8, "carry": 2, "gather_rate": 0.5, "upkeep": { "raw_meat": 1 }, "remains": { "hide": 2 }, "gathers": ["hunting"] },
+    "penned_ewe": { "name": "penned ewe", "strength": 2, "carry": 2, "gather_rate": 0.5, "upkeep": { "wheat": 1 }, "remains": { "raw_meat": 2, "hide": 1, "fleece": 2 }, "gathers": ["husbandry"] },
     "tamed_boar": { "name": "tamed boar", "strength": 9, "carry": 0, "gather_rate": 0, "upkeep": { "wheat": 2 }, "remains": { "raw_meat": 5, "hide": 2 }, "gathers": [] },
     "tamed_bear": { "name": "tamed bear", "strength": 14, "carry": 0, "gather_rate": 0, "upkeep": { "raw_meat": 2 }, "remains": { "raw_meat": 6, "hide": 3 }, "gathers": [] },
     "tamed_drake": { "name": "tamed drake", "strength": 18, "carry": 0, "gather_rate": 0, "upkeep": { "raw_meat": 3 }, "remains": { "hide": 2 }, "gathers": [] }
