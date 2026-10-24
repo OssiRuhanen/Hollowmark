@@ -351,7 +351,7 @@ const ROOFS_HUMAN = [[192, 154, 84], [166, 84, 56], [96, 102, 112], [128, 88, 56
 
 // A building's colours: the dead build in dark stone with ghost lights, the living in plaster, timber and thatch.
 function styleOf(kind, d, owner) {
-  const dead = !!TERRITORY_FOG[owner] || (d.species?.length && d.species.every((s) => s === "undead"));
+  const dead = !!DEAD_PEOPLES[owner] || (d.species?.length && d.species.every((s) => s === "undead"));
   const h = hashOf(kind + owner);
   if (dead) return { dead, wall: [92, 88, 98], roof: [50, 46, 58], light: [160, 255, 200], trim: factionColor[owner] };
   return { dead, wall: WALLS_HUMAN[Math.floor(h * 4)], roof: ROOFS_HUMAN[Math.floor(hashOf(owner + kind + "r") * 4)], light: [255, 196, 110], trim: factionColor[owner] };
@@ -913,7 +913,7 @@ function settlement(ctx, x, y, p, zoom, now) {
   const own = {};
   for (const b of p.buildings) if (b.faction) own[b.faction] = (own[b.faction] || 0) + 1;
   const owner = Object.entries(own).sort((a, b) => b[1] - a[1])[0]?.[0];
-  const dead = !!TERRITORY_FOG[owner];
+  const dead = !!DEAD_PEOPLES[owner];
   const k = Math.min(9, 1 + Math.floor(n / 5)), s = Math.min(3, 0.9 + zoom * 0.5);
   const spots = [];
   for (let i = 0; i < k; i++) {

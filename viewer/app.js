@@ -188,8 +188,8 @@ function homeOf(pid) {
   return Object.entries(state.factions).find(([, f]) => f.home === pid)?.[0];
 }
 
-// The dead's buildings and land are drawn in their own colours (stage-art.js).
-const TERRITORY_FOG = { vel: "#7b4fd6" };
+// The dead's buildings are drawn in their own grey stone (stage-art.js); their land in their colour.
+const DEAD_PEOPLES = { vel: true };
 
 function eventRow(e) {
   const who = (e.actors || []).map((a) => state.characters[a]?.name).filter(Boolean);
