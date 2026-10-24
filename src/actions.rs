@@ -1568,7 +1568,7 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
             }
         };
     }
-    if !craft_fits(content, c, r, 1) {
+    if !craft_fits(world, content, c, r, 1) {
         return Some(content.full(&c.inventory));
     }
     None
@@ -1592,10 +1592,16 @@ fn sown_field(world: &World, content: &Content, c: &Character, r: &RecipeDef, la
         .map(|(i, _)| i)
 }
 
-/// Whether `n` batches' output fits the pack once their inputs are out of it.
-fn craft_fits(content: &Content, c: &Character, r: &RecipeDef, n: u32) -> bool {
+/// Whether `n` batches' output fits the pack once their inputs are out of it, or the home one crafts at.
+fn craft_fits(world: &World, content: &Content, c: &Character, r: &RecipeDef, n: u32) -> bool {
     let used: Bag = r.inputs.iter().map(|(k, v)| (k.clone(), (v * n).min(c.inventory.get(k).copied().unwrap_or(0)))).collect();
-    content.weight(&r.outputs) * n <= content.room(&c.inventory) + content.weight(&used)
+    content.weight(&r.outputs) * n <= content.room(&c.inventory) + content.weight(&used) + home_room(world, content, c).map_or(0, |h| h.1)
+}
+
+/// One's home standing here and the room left in it. Lord Mordekai, pack full of toll-tokens,
+/// was refused dressing ashlar six times at his own home in session 525.
+fn home_room(world: &World, content: &Content, c: &Character) -> Option<(u64, u32)> {
+    home_of(world, content, &c.id).filter(|(pid, _)| *pid == c.place).map(|(_, h)| (h.id, (content.buildings[&h.kind].stash * h.level).saturating_sub(content.weight(&h.stash))))
 }
 
 /// How many of `item` a pack has room for; a drawn drink (water at a well) can always be taken for the day.
@@ -2417,7 +2423,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let times = match field {
                 // One sowing a day.
                 Some(_) => 1,
-                None => (1..=times.clamp(1, 5)).rev().find(|n| craft_fits(content, &c, &r, *n)).unwrap_or(1),
+                None => (1..=times.clamp(1, 5)).rev().find(|n| craft_fits(world, content, &c, &r, *n)).unwrap_or(1),
             };
             let mut need = Bag::new();
             for (k, v) in &r.inputs {
@@ -6115,8 +6121,22 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                     char_give(world.characters.get_mut(cid).unwrap(), &back);
                     log.push(tick, "crafted", Some(&here), &[cid], format!("{name} finds no field left to sow at {} today and keeps the seed.", world.place_name(&here)));
                 } else {
+                    // What the pack cannot hold goes into one's home, if one crafts there.
+                    let c = &world.characters[cid];
+                    let fit = content.cut(content.room(&c.inventory), &made);
+                    let rest: Bag = made.iter().map(|(k, v)| (k.clone(), v - fit.get(k).copied().unwrap_or(0))).filter(|(_, v)| *v > 0).collect();
+                    let (mut stored, home, all) = (Bag::new(), home_room(world, content, c), content.bag_text(&made));
+                    if let Some((id, room)) = home {
+                        stored = content.cut(room, &rest);
+                        let h = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|b| b.id == id).unwrap();
+                        for (k, v) in &stored {
+                            bag_add(&mut h.stash, k, *v);
+                            bag_take(&mut made, k, *v);
+                        }
+                    }
                     char_give(world.characters.get_mut(cid).unwrap(), &made);
-                    log.push(tick, "crafted", Some(&here), &[cid], format!("{name} makes {}.", content.bag_text(&made)));
+                    let home = if stored.is_empty() { String::new() } else { format!("; {} go into their home, the pack being full", content.bag_text(&stored)) };
+                    log.push(tick, "crafted", Some(&here), &[cid], format!("{name} makes {all}{home}."));
                 }
             }
         }
@@ -9333,6 +9353,25 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("plank".to_string(), 7)]) }, "", &mut log).unwrap();
         assert_eq!(w.factions["ashford"].stockpile["plank"], before + 7);
         assert!(home_of(&w, &c, "edda").unwrap().1.stash.get("plank").is_none());
+    }
+
+    #[test]
+    fn a_full_pack_crafts_into_the_home_here() {
+        // Session 525: Lord Mordekai, pack full, was refused dressing ashlar at his own home six times.
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 995, kind: "house".into(), faction: Some("ashford".into()), owner: Some("edda".into()), ..Default::default() });
+        bag_add(&mut w.factions.get_mut("ashford").unwrap().stockpile, "stone", 10);
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.activity) = (home.clone(), None);
+        e.skills.insert("building".into(), 100.0);
+        e.inventory = Bag::from([("iron_ore".into(), 200)]);
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "dress_ashlar".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
+        complete(&mut w, &c, "edda", &mut log);
+        assert_eq!(home_of(&w, &c, "edda").unwrap().1.stash["ashlar"], 1);
+        assert!(!w.characters["edda"].inventory.contains_key("ashlar"));
     }
 
     #[test]
