@@ -137,6 +137,10 @@ pub struct ItemDef {
     /// Thrown for coins (dice verb), the chance a throw wins; over a half they are loaded and may be spotted.
     #[serde(default)]
     pub dice: f32,
+    /// Set on a stall or cried from a pack, it shows and sells as this item (paste for a cut
+    /// garnet); the buyer finds what it is in their pack.
+    #[serde(default)]
+    pub passes_for: String,
     /// Carried by one of the living, the dead's blows land on them less and theirs
     /// bite the dead harder; a fight against the dead spends one.
     #[serde(default)]
@@ -945,6 +949,11 @@ impl Content {
 
     pub fn item_name(&self, id: &str) -> String {
         self.items.get(id).map(|i| i.name.clone()).unwrap_or_else(|| id.to_string())
+    }
+
+    /// What goods pass for on a stall: a paste garnet for a cut one.
+    pub fn sold_as<'a>(&'a self, id: &'a str) -> &'a str {
+        self.items.get(id).map(|i| i.passes_for.as_str()).filter(|p| !p.is_empty()).unwrap_or(id)
     }
 
     pub fn building_name(&self, kind: &str) -> String {

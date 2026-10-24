@@ -28,6 +28,7 @@
   "bog_sleeper": { "name": "bog sleeper", "species": "undead", "strength": 15, "aggressive": true, "haunts": ["bog"], "loot": { "bones": 3, "charcoal": 2, "coins": 5 } },
   "plague_rats": { "name": "plague-rat swarm", "strength": 12, "beast": true, "aggressive": true, "haunts": ["grave"], "loot": { "hide": 1, "bones": 2 } },
   "spider": { "name": "thorn spider", "strength": 13, "beast": true, "aggressive": true, "haunts": ["deepwood"], "loot": { "bones": 3, "coins": 7 } },
+  "basilisk": { "name": "pipe basilisk", "strength": 16, "beast": true, "aggressive": true, "haunts": ["pipe"], "loot": { "rough_garnet": 2, "hide": 2 } },
   "drake":  { "name": "ember drake",   "strength": 18, "beast": true, "aggressive": true, "haunts": ["crater"], "loot": { "star_iron": 3, "hide": 2 }, "tame": { "into": "tamed_drake", "skill": 15, "bait": { "raw_meat": 6 } } },
   "ashen":  { "name": "forge-wight", "species": "undead", "strength": 24, "aggressive": true, "haunts": ["ruin"], "loot": { "iron_ingot": 3, "coins": 12, "bones": 3 } },
   "moneyer": { "name": "hanged moneyer", "species": "undead", "strength": 16, "aggressive": true, "haunts": ["mint"], "loot": { "coins": 14, "grave_gold": 1, "bones": 2 } },

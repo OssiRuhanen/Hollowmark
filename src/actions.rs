@@ -564,6 +564,15 @@ pub fn tray(o: &Character) -> Stall {
     Stall { place: o.place.clone(), name: format!("{}'s pack", o.name), goods, prices: o.wares.clone(), till: 0 }
 }
 
+/// What a buyer asking a stall for `k` gets: `k`, else what passes for it there (the paste garnets
+/// the Brotherhood asked for to sell as cut ones, proposal of session 518).
+fn stall_key(content: &Content, goods: &Bag, k: &str) -> String {
+    if goods.contains_key(k) {
+        return k.into();
+    }
+    goods.keys().find(|g| content.sold_as(g) == k).cloned().unwrap_or_else(|| k.into())
+}
+
 /// What `c` may buy here: the stalls, then the packs of those here who cry their wares (true), by owner.
 pub fn stalls_here(world: &World, c: &Character) -> Vec<(String, Stall, bool)> {
     let stalls = world.stalls.iter().filter(|(o, st)| **o != c.id && st.place == c.place).map(|(o, st)| (o.clone(), st.clone(), false));
@@ -2758,7 +2767,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         // "buy" with no seller named and no caravan here: the stall here that has it.
         Action::Buy { items, from } if from.is_empty() && !caravan_here(world, content, &here) => {
-            let Some(from) = stalls_here(world, &c).into_iter().find(|(_, st, _)| items.keys().all(|k| st.goods.contains_key(k))).map(|(o, _, _)| o) else {
+            let Some(from) = stalls_here(world, &c).into_iter().find(|(_, st, _)| items.keys().all(|k| st.goods.contains_key(&stall_key(content, &st.goods, k)))).map(|(o, _, _)| o) else {
                 return caravan_open(world, content, &here);
             };
             return begin(world, content, cid, Action::Buy { items, from }, why, log);
@@ -2772,9 +2781,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             };
             // One may keep a stall here and cry wares from the pack too: the one that has it all.
             let mine: Vec<&(String, Stall, bool)> = here_now.iter().filter(|(o, _, _)| *o == from).collect();
-            let (_, st, pack) = mine.iter().find(|(_, st, _)| items.keys().all(|k| st.goods.contains_key(k))).or(mine.first()).copied()
+            let (_, st, pack) = mine.iter().find(|(_, st, _)| items.keys().all(|k| st.goods.contains_key(&stall_key(content, &st.goods, k)))).or(mine.first()).copied()
                 .ok_or(format!("{} keeps no stall here and cries no wares", world.char_name(&from)))?;
             let pack = *pack;
+            let items: Bag = items.iter().map(|(k, n)| (stall_key(content, &st.goods, k), *n)).collect();
             if items.contains_key(COINS) || !items.keys().all(|k| st.goods.contains_key(k)) {
                 // Five asked Ansel's Plank Sale for plank it no longer had, told only what it had (session 342).
                 let mut s = format!("{} has only {}", st.name, stall_wares(content, st));
@@ -2808,7 +2818,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let buyer = world.characters.get_mut(cid).unwrap();
             buyer.coins -= cost;
             char_give(buyer, &items);
-            log.push(tick, "market", Some(&here), &[cid, &from], format!("{me} buys {} at {name} for {cost} coins.", content.bag_text(&items)));
+            let shown: Bag = items.iter().map(|(k, n)| (content.sold_as(k).to_string(), *n)).collect();
+            log.push(tick, "market", Some(&here), &[cid, &from], format!("{me} buys {} at {name} for {cost} coins.", content.bag_text(&shown)));
             start(world, cid, action, "buying at a stall".into(), 1, why, Bag::new());
         }
         Action::Hawk { prices } => {
@@ -5142,7 +5153,7 @@ pub fn stall_wares(content: &Content, st: &Stall) -> String {
     if st.goods.is_empty() {
         return "nothing".into();
     }
-    st.goods.iter().map(|(k, n)| format!("{} {}c ({n} left)", content.item_name(k), st.prices[k])).collect::<Vec<_>>().join(", ")
+    st.goods.iter().map(|(k, n)| format!("{} {}c ({n} left)", content.item_name(content.sold_as(k)), st.prices[k])).collect::<Vec<_>>().join(", ")
 }
 
 pub fn caravan_wares(content: &Content, stock: &Bag) -> String {
@@ -6610,12 +6621,12 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let stalls: Vec<String> = stalls_here(world, c).iter()
         .filter_map(|(o, st, _)| {
             // Hesk's stall alone listed seven wares, and a market's ran past a thousand characters.
-            let (shown, rest): (Vec<_>, Vec<_>) = st.goods.keys().partition(|k| wanted(content, &aims, &top, k));
+            let (shown, rest): (Vec<_>, Vec<_>) = st.goods.keys().partition(|k| wanted(content, &aims, &top, content.sold_as(k)));
             // What one cannot pay for is named apart, so it is known where it is sold (sessions 238-242: 70 buys failed on the purse).
             let (can, dear): (Vec<_>, Vec<_>) = shown.into_iter().partition(|k| st.prices[*k] <= c.coins);
-            let mut w: Vec<String> = can.iter().map(|k| format!("{} {}c ({} left)", content.item_name(k), st.prices[*k], st.goods[*k])).collect();
+            let mut w: Vec<String> = can.iter().map(|k| format!("{} {}c ({} left)", content.item_name(content.sold_as(k)), st.prices[*k], st.goods[*k])).collect();
             if !dear.is_empty() {
-                w.push(format!("beyond your purse: {}", dear.iter().map(|k| format!("{} {}c", content.item_name(k), st.prices[*k])).collect::<Vec<_>>().join(", ")));
+                w.push(format!("beyond your purse: {}", dear.iter().map(|k| format!("{} {}c", content.item_name(content.sold_as(k)), st.prices[*k])).collect::<Vec<_>>().join(", ")));
             }
             // Buyers guessed at "3 other wares" (session 297: 8 failed buys at Hester's stall), so the
             // rest are not hinted at; a stall with nothing one wants is left out.
@@ -8995,6 +9006,13 @@ mod tests {
         let st = w.stalls.get_mut("edda").unwrap();
         (st.goods, st.name) = ([("bread".to_string(), 3)].into(), "Lucky the".into());
         begin(&mut w, &c, "brann", Action::Buy { items: [("bread".to_string(), 1)].into(), from: "lucky".into() }, "", &mut log).unwrap();
+        // Proposal of session 518: paste on a stall shows and sells as a cut garnet.
+        w.characters.get_mut("brann").unwrap().activity = None;
+        let st = w.stalls.get_mut("edda").unwrap();
+        (st.goods, st.prices) = ([("paste_garnet".to_string(), 1)].into(), [("paste_garnet".to_string(), 5)].into());
+        assert!(stall_wares(&c, st).starts_with("cut garnet 5c"));
+        begin(&mut w, &c, "brann", Action::Buy { items: [("garnet".to_string(), 1)].into(), from: "edda".into() }, "", &mut log).unwrap();
+        assert_eq!(w.characters["brann"].inventory.get("paste_garnet"), Some(&1));
         let st = w.stalls.get_mut("edda").unwrap();
         (st.goods, st.till) = ([("bread".to_string(), 3)].into(), 6);
         // Session 60: keepers restated stock already out ("put 39 ale", none carried) to

@@ -113,7 +113,7 @@ pub fn seen_text(world: &World, content: &Content, pid: &str, s: &Seen, stock: b
         parts.push(format!("on the ground {}{more}", bag_text_coins(content, &top)));
     }
     for (o, st) in &s.stalls {
-        let wares: Vec<String> = st.goods.iter().take(4).map(|(k, n)| format!("{} {}c ({n})", content.item_name(k), st.prices.get(k).copied().unwrap_or(0))).collect();
+        let wares: Vec<String> = st.goods.iter().take(4).map(|(k, n)| format!("{} {}c ({n})", content.item_name(content.sold_as(k)),st.prices.get(k).copied().unwrap_or(0))).collect();
         parts.push(format!("{}'s stall sells {}", world.char_name(o), wares.join(", ")));
     }
     if let Some(b) = s.stock.as_ref().filter(|b| stock && !b.is_empty()) {
@@ -879,7 +879,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     // With no coin there is no buying, but one still knows what is sold here.
     if c.coins == 0 {
         let sold: Vec<String> = actions::stalls_here(world, c).iter()
-            .map(|(o, st, _)| format!("{} ({})", world.char_name(o), st.goods.keys().take(4).map(|k| format!("{} {}c", content.item_name(k), st.prices.get(k).copied().unwrap_or(0))).collect::<Vec<_>>().join(", ")))
+            .map(|(o, st, _)| format!("{} ({})", world.char_name(o), st.goods.keys().take(4).map(|k| format!("{} {}c", content.item_name(content.sold_as(k)),st.prices.get(k).copied().unwrap_or(0))).collect::<Vec<_>>().join(", ")))
             .collect();
         if !sold.is_empty() {
             let _ = writeln!(s, "Stalls here sell (you have no coins to buy; earn or trade first): {}.", sold.join("; "));
