@@ -2844,7 +2844,14 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             if prices.iter().all(|(k, p)| c.wares.get(k).copied().unwrap_or(0) == *p) {
                 let awake: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| world.masked(&c, o).map_or(o.name.clone(), |g| g.name.clone())).collect();
-                let why = if awake.is_empty() { "nobody awake here to buy: take them where people are, or set them out on a stall".to_string() } else { format!("{} here have not bought at these prices: lower them, or take them where they are wanted", awake.join(", ")) };
+                let mut why = if awake.is_empty() { "nobody awake here to buy: take them where people are, or set them out on a stall".to_string() } else { format!("{} here have not bought at these prices: lower them, or take them where they are wanted", awake.join(", ")) };
+                // Björn cried linen at the Crossroads at the caravan's 5c, twice, for the caravan at
+                // Ashford to buy (session 519), as Corvin Shadeblade his iron: it buys only where it stands.
+                let d = &content.caravan;
+                let pays: Vec<String> = prices.keys().map(|k| (content.item_name(k), caravan_pays(world, content, k))).filter(|(_, p)| *p > 0).map(|(n, p)| format!("{n} {p}c")).collect();
+                if d.stay(tick).is_some() && d.place_at(tick) != c.place && world.caravan.purse >= CARAVAN_SPENT && !pays.is_empty() {
+                    why += &format!("; the caravan does not hear a cry: it buys ({}) only at {}, until {}: go there and sell to it", pays.join(", "), world.place_name(d.place_at(tick)), clock(tick + d.stays_hours - d.stay(tick).unwrap()));
+                }
                 return Err(format!("you cry these wares at these prices already, and they stay cried while you do other work; {why}"));
             }
             let me_ = world.characters.get_mut(cid).unwrap();
