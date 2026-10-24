@@ -4360,7 +4360,8 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
     if !char_has(&c, &put) {
         let held = if h.stash.is_empty() { "nothing".to_string() } else { bag_text_coins(content, &h.stash) };
         let stored = put.iter().all(|(k, n)| h.stash.get(k).is_some_and(|s| s >= n));
-        let done = if stored { ", so they are put away already: leave them there and do the next thing" } else { "" };
+        // Grist and Mordekai "put" 100 coins thrice to take them out for the caravan (session 534).
+        let done = if stored { format!(", so they are put away already: leave them there, or to carry them away say take {} (not put)", serde_json::to_string(&put).unwrap_or_default()) } else { String::new() };
         return Err(format!("you do not carry {}; your home already holds {held}{done}", bag_text_coins(content, &put)));
     }
     let asked = take.clone();
@@ -6481,7 +6482,10 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             let room = content.buildings[&h.kind].stash * h.level;
             // A full home is offered for taking out: Tobias, Lyra and others put goods into a
             // full one again and again (7 times in sessions 405-410).
-            let full = content.weight(&h.stash) >= room;
+            // Corvin Slate put stone into his home at 399 of 400 three times (session 534): full
+            // is when nothing one carries fits.
+            let left = room.saturating_sub(content.weight(&h.stash));
+            let full = left == 0 || !c.inventory.is_empty() && c.inventory.keys().all(|k| content.items.get(k).map_or(1, |d| d.weight) > left);
             let (what, args) = if full {
                 (format!("take goods or coins out of your home #{} (it is full, weight {} of {room}: no more goods fit, only coins)", h.id, content.weight(&h.stash)), "take {\"<item>\": n, \"coins\": n}, put {\"coins\": n}")
             } else {
