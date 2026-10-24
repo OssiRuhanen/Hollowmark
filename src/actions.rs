@@ -7073,18 +7073,23 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         // Raivo, the one who hunts the dead, walked Old Barrow and the Kings' Barrow
         // empty while a ghoul, drowned, trolls and an ashen sat unfought (session 159).
         let mine = strength(c, content);
+        // The Kings' Reckoner sat on 3650 coins an hour from Ashford, told to every people, and nobody
+        // went (sessions 530-532): too strong for one, it was not listed, and its hoard was never named.
+        let hoarder = |m: &Creature| m.faction.is_none() && content.wild.get(&m.kind).is_some_and(|d| d.hoards && d.aggressive);
         let beasts = |p: &str| {
-            let mut b: BTreeMap<String, u32> = BTreeMap::new();
+            let mut b: BTreeMap<(bool, String), u32> = BTreeMap::new();
             for m in world.creatures.iter().filter(|m| m.place == p && m.faction.is_none()) {
-                if let Some(d) = content.wild.get(&m.kind).filter(|d| d.aggressive && crate::creatures::odds(mine, d.strength) != "risky") {
-                    *b.entry(d.name.clone()).or_default() += 1;
+                let risky = |d: &crate::content::WildDef| crate::creatures::odds(mine, d.strength) == "risky";
+                if let Some(d) = content.wild.get(&m.kind).filter(|d| d.aggressive && (d.hoards || !risky(d))) {
+                    let band = if risky(d) { ", too strong for one, for a band" } else { "" };
+                    let hoard = m.carrying.get(COINS).filter(|_| d.hoards).map_or(String::new(), |n| format!(" hoarding {n} coins{band}"));
+                    *b.entry((d.species == c.species, format!("{}{hoard}", d.name))).or_default() += 1;
                 }
             }
             b
         };
-        let kin: BTreeSet<&String> = content.wild.values().filter(|d| d.species == c.species).map(|d| &d.name).collect();
         let fight = |p: &str| {
-            let (theirs, foes): (Vec<_>, Vec<_>) = beasts(p).into_iter().map(|(k, n)| (kin.contains(&&k), format!("{n} {k}"))).partition(|x| x.0);
+            let (theirs, foes): (Vec<_>, Vec<_>) = beasts(p).into_iter().map(|((kin, k), n)| (kin, format!("{n} {k}"))).partition(|x| x.0);
             let list = |v: Vec<(bool, String)>| v.into_iter().map(|x| x.1).collect::<Vec<_>>().join(", ");
             match (foes.is_empty(), theirs.is_empty()) {
                 (true, true) => String::new(),
@@ -7099,7 +7104,7 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         // ground is known by going there (every pile in the valley stood here, 900 characters, after
         // the ruins of session 484); the need lines name the piles one saw.
         let (near, far): (Vec<_>, Vec<_>) = dests.iter().enumerate().partition(|(i, (_, p))| {
-            *i < 8 || hunts.contains(&p) || aims.contains(p.as_str()) || aims.contains(&world.place_name(p).to_lowercase())
+            *i < 8 || hunts.contains(&p) || world.creatures.iter().any(|m| m.place == **p && hoarder(m)) || aims.contains(p.as_str()) || aims.contains(&world.place_name(p).to_lowercase())
         });
         let list: Vec<String> = near.iter().map(|(_, (h, p))| format!("{} {h}h{}", world.place_name(p), fight(p))).collect();
         let far = if far.is_empty() { String::new() } else { format!(", or {} places farther (name any)", far.len()) };
