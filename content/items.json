@@ -424,5 +424,8 @@
   "blazon_shield": {"weight": 2, "name": "blazoned shield", "kind": "shield", "value": 45, "power": 5, "wear": 0.03},
   "icon": {"name": "limned icon", "kind": "ward", "value": 32, "power": 3, "wear": 0.05, "hallows": true},
   "banner": {"weight": 2, "name": "processional banner", "kind": "ward", "value": 60, "power": 4, "wear": 0.06, "blesses": true},
-  "portrait": {"name": "limned portrait", "kind": "material", "value": 120}
+  "portrait": {"name": "limned portrait", "kind": "material", "value": 120},
+  "saltpetre": {"name": "saltpetre", "kind": "material", "value": 7},
+  "thunder_pot": {"arm": "throwing", "ranged": true, "name": "thunder pot", "kind": "weapon", "value": 16, "power": 11, "wear": 1.0, "burns": true},
+  "petard": {"weight": 3, "name": "powder petard", "kind": "material", "value": 75, "rams": true}
 }
