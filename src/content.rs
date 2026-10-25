@@ -46,6 +46,10 @@ pub struct ItemDef {
     /// How much one piece weighs in a pack (coins weigh nothing).
     #[serde(default = "one")]
     pub weight: u32,
+    /// How heavy armor or a shield is to move and hide in (1-3): each point past one's
+    /// might (actions::might) makes a thief likelier caught, a fighter miss more and a runner slower.
+    #[serde(default)]
+    pub bulk: u32,
     /// Room it adds to its carrier's pack (a handcart); the best one counts.
     #[serde(default)]
     pub carry: u32,
@@ -623,6 +627,9 @@ pub struct ProfessionDef {
     /// Deeds only this trade may do (a builder lays foundations); deeds no trade names are anyone's.
     #[serde(default)]
     pub verbs: Vec<String>,
+    /// Its skills harden the body: one's best level in them is one's might, which carries heavy armor.
+    #[serde(default)]
+    pub hardy: bool,
     /// Only these peoples may take it up; none named, anyone.
     #[serde(default)]
     pub factions: Vec<String>,
@@ -1061,6 +1068,8 @@ impl Content {
             format!(" (+{} strength on top of weapon, armor and shield; a fight may burn it down)", i.power)
         } else if i.power > 0 && i.light {
             format!(" (+{} strength; a small blade, the one to strike from hiding with)", i.power)
+        } else if i.power > 0 && i.bulk > 0 {
+            format!(" (+{} strength; heavy ({}): unless heavy work or arms have hardened you, you are likelier caught stealing, miss more and run slower in it)", i.power, i.bulk)
         } else if i.power > 0 {
             format!(" (+{} strength)", i.power)
         } else if i.hearty > 0 && i.thirst > 0 {

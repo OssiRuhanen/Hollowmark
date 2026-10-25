@@ -78,13 +78,16 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         _ => (0, 0),
     };
     let weapon = of("weapon") as u32;
+    let ranged = gear.iter().any(|(id, _)| content.items[*id].kind == "weapon" && content.items[*id].ranged);
+    // Armor too heavy for one's might: a bow suffers most.
+    let heavy = actions::burden(c, content).0 as i32 * if ranged { 3 } else { 2 };
     Fighter {
         id: c.id.clone(),
         name: c.name.clone(),
         side,
         hp: c.health,
         max: 100.0,
-        hit: lvl / 3 + sh - ((1.0 - actions::vigour(c)) * 8.0) as i32,
+        hit: lvl / 3 + sh - ((1.0 - actions::vigour(c)) * 8.0) as i32 - heavy,
         ac: 10 + of("armor") / 2 + of("shield") / 2 + of("ward") / 2 + sa,
         dice: if weapon > 0 { (2, 2 * weapon) } else { (1, 8) },
         bonus: lvl / 2 + of("ammo"),
@@ -101,7 +104,7 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         blesses: c.species != "undead" && gear.iter().any(|(id, _)| content.items[*id].blesses),
         beast: false,
         baned: c.species != "undead" && baned(c, content).is_some(),
-        ranged: gear.iter().any(|(id, _)| content.items[*id].kind == "weapon" && content.items[*id].ranged),
+        ranged,
     }
 }
 
@@ -110,7 +113,8 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
 pub fn sheet<'a>(c: &Character, content: &'a Content) -> (Vec<&'a str>, String) {
     let f = person(c, content, 0, "steady", "rob");
     let bonus = if f.bonus > 0 { format!("+{}", f.bonus) } else { String::new() };
-    (actions::gear(c, content).into_iter().map(|g| g.0).collect(), format!("hit {:+} on a d20, blows {}d{}{bonus}, foes need {} to hit you", f.hit, f.dice.0, f.dice.1, f.ac))
+    let heavy = actions::burden(c, content).1.map_or(String::new(), |k| format!(" (your {} is heavy for you: you hit worse and run slower, and are caught stealing likelier)", content.item_name(k)));
+    (actions::gear(c, content).into_iter().map(|g| g.0).collect(), format!("hit {:+} on a d20, blows {}d{}{bonus}, foes need {} to hit you{heavy}", f.hit, f.dice.0, f.dice.1, f.ac))
 }
 
 /// A people's guards at its home, and its minions holding the place, as fighters on `side`: they

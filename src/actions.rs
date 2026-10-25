@@ -742,6 +742,28 @@ pub fn arm_level(c: &Character, content: &Content) -> u32 {
     }
 }
 
+/// Might: one's best level in the skills of a hardy trade (heavy work and arms).
+pub fn might(c: &Character, content: &Content) -> u32 {
+    content.professions.values().filter(|p| p.hardy).flat_map(|p| &p.skills).map(|s| skill_level(c, s)).max().unwrap_or(0)
+}
+
+/// Might that carries one point of bulk.
+pub const MIGHT_PER_BULK: u32 = 10;
+
+/// How heavy one's armor and shield are for them (their bulk past what one's might carries), and
+/// the heaviest piece. The best armor was always worth carrying: six in w1 wore fine mail, a
+/// thief and an archer among them (Oct 25 2026).
+pub fn burden<'a>(c: &Character, content: &'a Content) -> (u32, Option<&'a str>) {
+    let worn: Vec<&str> = gear(c, content).into_iter().map(|g| g.0).filter(|k| content.items[*k].bulk > 0).collect();
+    let b = worn.iter().map(|k| content.items[*k].bulk).sum::<u32>().saturating_sub(might(c, content) / MIGHT_PER_BULK);
+    (b, worn.into_iter().max_by_key(|k| content.items[*k].bulk).filter(|_| b > 0))
+}
+
+/// How many times likelier a thief is caught in armor too heavy for them.
+pub fn clank(c: &Character, content: &Content) -> f64 {
+    1.0 + 0.5 * burden(c, content).0 as f64
+}
+
 pub fn gear<'a>(c: &Character, content: &'a Content) -> Vec<(&'a str, i32)> {
     let has = |id: &String| c.inventory.get(id).is_some_and(|n| *n > 0);
     ["weapon", "armor", "shield", "ammo", "ward"]
@@ -5443,6 +5465,7 @@ fn hood(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> f64 {
     let c = world.characters.get_mut(cid).unwrap();
     // The dark of night hides a thief half again as well.
     let s = sly(c) * if crate::sim::is_night(tick) { 1.5 } else { 1.0 };
+    let s = s / clank(c, content);
     practice(tick, c, "stealth", 2.0);
     let Some((_, w)) = cloak(&world.characters[cid], content) else { return s };
     wear(world, content, cid, Some("stealth"), log);
@@ -5640,8 +5663,9 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         let pays = if pay > 0 { format!("; they pay {pay} coins for it") } else { String::new() };
         let barred = if own { "; their own people bar them from the store for a week" } else { "" };
         let off = unmask(world, cid);
+        let clanking = burden(&world.characters[cid], content).1.map_or(String::new(), |k| format!(" in clanking {}", content.item_name(k)));
         let held = held_or_slipped(world, content, cid, worth, log);
-        log.push(tick, "steal", Some(&here), &seen_by, format!("{} catches {me} trying to steal {} from {victim_name}{off}{tools}{pays}{barred}, and all will know them as a thief for a week{held}!", cap_first(&catcher_name), bag_text_coins(content, items)));
+        log.push(tick, "steal", Some(&here), &seen_by, format!("{} catches {me}{clanking} trying to steal {} from {victim_name}{off}{tools}{pays}{barred}, and all will know them as a thief for a week{held}!", cap_first(&catcher_name), bag_text_coins(content, items)));
         let wronged: Vec<String> = match &victim_faction {
             Some(fid) => world.characters.values().filter(|c| &c.faction == fid).map(|c| c.id.clone()).collect(),
             None => vec![from.to_string()],
@@ -7154,6 +7178,10 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             (shows(world, &c.id) > 0).then(|| "a show drawing the eyes".to_string()),
         ].into_iter().flatten().collect();
         let picked = if by.is_empty() { picked } else { format!("{picked}; {} cut the chance of being caught {hid:.1}-fold", by.join(", ")) };
+        let picked = match burden(c, content).1 {
+            Some(k) => format!("{picked}; your {} is heavy for you: caught {:.1}x as often", content.item_name(k), clank(c, content)),
+            None => picked,
+        };
         let watched: Vec<String> = world.factions.iter().filter(|(fid, f)| f.home == c.place && **fid != c.faction).filter(|(fid, _)| {
             world.creatures.iter().any(|m| m.faction.as_deref() == Some(fid.as_str()) && m.place == c.place && (m.order == crate::state::Order::Guard || m.order == crate::state::Order::Hold { place: c.place.clone() }))
                 || world.places[&c.place].buildings.iter().any(|b| b.faction.as_deref() == Some(fid.as_str()) && (b.kind == "watchtower" || b.kind == "lookout"))
@@ -7691,6 +7719,23 @@ mod tests {
         assert_eq!(at[0], d.route[0]);
         assert_eq!(at[1], d.route[1 % d.route.len()]);
         assert_eq!(at[d.route.len()], d.route[0]);
+    }
+
+    // Rule: heavy armor burdens only those whose might (heavy work, arms) does not carry it.
+    #[test]
+    fn heavy_armor_burdens_the_weak() {
+        let (w, c) = world();
+        let mut ch = w.characters.values().next().unwrap().clone();
+        ch.inventory.clear();
+        ch.inventory.insert("fine_mail".into(), 1);
+        ch.skills.clear();
+        assert_eq!(burden(&ch, &c).0, 3);
+        ch.skills.insert("smithing".into(), 400.0);
+        assert_eq!(burden(&ch, &c).0, 1);
+        ch.skills.insert("stealing".into(), 2500.0);
+        assert_eq!(burden(&ch, &c).0, 1);
+        ch.skills.insert("mining".into(), 900.0);
+        assert_eq!(burden(&ch, &c).0, 0);
     }
 
     // Rule: a council writes a law into its people's book by vote and strikes it off the same way;
