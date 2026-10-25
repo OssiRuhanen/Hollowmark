@@ -2813,13 +2813,22 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             };
             // One may keep a stall here and cry wares from the pack too: the one that has it all.
             let mine: Vec<&(String, Stall, bool)> = here_now.iter().filter(|(o, _, _)| *o == from).collect();
+            // Session 546: told "trade with Velora (carries 1 honeycomb)", Alban asked her stall for it 6 times,
+            // and buyers asked Cerys's pack for bread after she lay down: say why their pack sells nothing.
+            let owner = present(world, cid).into_iter().find(|o| o.id == from).map(|o| {
+                if o.asleep && !o.wares.is_empty() {
+                    return format!("; {} is asleep and sells from their pack again once awake", o.name);
+                }
+                let held: Bag = items.keys().filter(|k| !o.wares.contains_key(*k)).filter_map(|k| o.inventory.get(k).filter(|n| **n > 0).map(|n| (k.clone(), *n))).collect();
+                if held.is_empty() { String::new() } else { format!("; {} carries {} but does not cry it: ask them in talk to cry it, then buy", o.name, content.bag_text(&held)) }
+            }).unwrap_or_default();
             let (_, st, pack) = mine.iter().find(|(_, st, _)| items.keys().all(|k| st.goods.contains_key(&stall_key(content, &st.goods, k)))).or(mine.first()).copied()
-                .ok_or(format!("{} keeps no stall here and cries no wares", world.char_name(&from)))?;
+                .ok_or(format!("{} keeps no stall here and cries no wares{owner}", world.char_name(&from)))?;
             let pack = *pack;
             let items: Bag = items.iter().map(|(k, n)| (stall_key(content, &st.goods, k), *n)).collect();
             if items.contains_key(COINS) || !items.keys().all(|k| st.goods.contains_key(k)) {
                 // Five asked Ansel's Plank Sale for plank it no longer had, told only what it had (session 342).
-                let mut s = format!("{} has only {}", st.name, stall_wares(content, st));
+                let mut s = format!("{} has only {}{owner}", st.name, stall_wares(content, st));
                 for k in items.keys().filter(|k| *k != COINS && !st.goods.contains_key(*k)) {
                     let src = crate::view::missing_sources(world, content, &c, k);
                     if !src.is_empty() {

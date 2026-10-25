@@ -300,7 +300,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     let mut trade: Vec<(bool, String)> = actions::present(world, &c.id).into_iter().filter_map(|o| {
         let n = o.inventory.get(item)?;
         let keeps = actions::wanted(content, &actions::aims(o), &actions::top_skills(o), item);
-        Some((keeps, format!("trade with {} (here, carries {n}{})", o.name, if keeps { "; they use it themselves" } else { "" })))
+        Some((keeps, format!("ask {} in talk to cry it (here, carries {n}{})", o.name, if keeps { "; they use it themselves" } else { "" })))
     }).collect();
     trade.sort_by_key(|t| t.0);
     out.extend(trade.into_iter().map(|t| t.1));
@@ -329,16 +329,16 @@ fn source_rank(x: &str) -> u8 {
         _ if here && (x.starts_with("gather at") || x.starts_with("pick up") || x.starts_with("buy at")) => 1,
         _ if x.starts_with("craft") => 6,
         _ if here && x.contains("stockpile") => 2,
-        _ if x.starts_with("trade with") && !x.contains("use it themselves") => 3,
+        _ if x.starts_with("ask ") && !x.contains("use it themselves") => 3,
         _ if x.starts_with("gather at") => 4,
         _ if x.starts_with("pick up") || x.starts_with("buy at") || x.contains("stockpile at") => 5,
-        _ if x.starts_with("trade with") => 7,
+        _ if x.starts_with("ask ") => 7,
         _ if x.starts_with("your enemy") => 9,
         _ => 8,
     }
 }
 
-/// Sources in the order they are worth naming, one "trade with" at most.
+/// Sources in the order they are worth naming, one person to ask at most.
 /// A thief's way is the enemy's store: it stays near the top for them.
 /// A thief by trade: Veyra, herbalist and sleuth with stealing 12, failed a mend 9 times
 /// for 1 tanned leather, told of her order and two enemy stores but never of tanning the
@@ -347,7 +347,7 @@ pub fn rank_sources(c: &Character, src: &mut Vec<String>) {
     let thief = c.professions.iter().any(|p| p == "thief");
     src.sort_by_key(|x| if thief && x.starts_with("your enemy") { 3 } else { source_rank(x) });
     let mut asked = false;
-    src.retain(|x| !x.starts_with("trade with") || !std::mem::replace(&mut asked, true));
+    src.retain(|x| !x.starts_with("ask ") || !std::mem::replace(&mut asked, true));
 }
 
 fn missing_lines(world: &World, content: &Content, c: &Character, missing: &Bag, build: bool, out: &mut String) {
@@ -355,7 +355,7 @@ fn missing_lines(world: &World, content: &Content, c: &Character, missing: &Bag,
         let mut src = missing_sources(world, content, c, item);
         // Four ways, those at hand first: Cerys's three wants ran to 1,900 characters of far
         // fields, stalls and enemy stores (session 466); the night plans the rest. Ways to get it
-        // outright go before crafting it or asking for it: crafts and "trade with" lines that
+        // outright go before crafting it or asking for it: crafts and "ask X" lines that
         // merely stood here pushed out every field and stall for 345 of 2,056 needs, and Corvin
         // tried melt_glass 18 times with stone 2h off unnamed (sessions 475-479).
         rank_sources(c, &mut src);
