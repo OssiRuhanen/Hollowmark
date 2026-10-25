@@ -1100,8 +1100,13 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
     let (shown, rest): (Bag, Bag) = f.stockpile.iter().map(|(k, v)| (k.clone(), *v)).partition(|(k, _)| wanted(k));
     let rest = if rest.is_empty() { String::new() } else { format!(" and {} other kinds (take any by name)", rest.len()) };
     // Tobias and Liora asked it 35 times for stone and planks the quarter wanted and it never held.
-    let lacks: BTreeSet<String> = p.sites.iter().filter(|x| x.faction.as_deref() == Some(fid)).flat_map(|x| x.needed.keys()).filter(|k| !f.stockpile.contains_key(*k)).map(|k| content.item_name(k)).collect();
-    let lacks = if lacks.is_empty() { String::new() } else { format!(" It holds no {} for the work there: gather, make or buy them.", lacks.into_iter().collect::<Vec<_>>().join(", no ")) };
+    let mut lacks: BTreeSet<String> = p.sites.iter().filter(|x| x.faction.as_deref() == Some(fid)).flat_map(|x| x.needed.keys()).filter(|k| !f.stockpile.contains_key(*k)).map(|k| content.item_name(k)).collect();
+    // And what one's plan or goals name: Aki asked Ashford's empty store for bread three times
+    // in ten hours, and 22 of 116 failures in session 591 asked a store for goods it never held.
+    let words = |t: &str| format!(" {} ", t.to_lowercase().replace(|ch: char| !ch.is_alphanumeric(), " "));
+    let said = words(&aims);
+    lacks.extend(content.items.iter().filter(|(k, d)| !f.stockpile.contains_key(*k) && said.contains(&words(&d.name).trim_end().to_string())).map(|(_, d)| d.name.clone()).take(4));
+    let lacks = if lacks.is_empty() { String::new() } else { format!(" It holds no {}: gather, make or buy them.", lacks.into_iter().collect::<Vec<_>>().join(", no ")) };
     format!("{} stockpile at {} ({held}/{} items): {}{rest}; treasury {} coins.{lacks}\n", f.name, p.name, world.stock_capacity(fid, content), content.bag_text(&shown), f.treasury)
 }
 
