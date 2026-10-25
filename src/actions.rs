@@ -6159,7 +6159,10 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
         }
         return Ok(());
     }
-    log.push(tick, "poison", None, &[target], format!("{victim} turns pale and sick after eating."));
+    // Orren took three doses in three hours and blamed the honeycomb, crafting on till he died (session 570).
+    let mut wards: Vec<&str> = content.items.values().filter(|d| d.wards_poison).map(|d| d.name.as_str()).collect();
+    wards.sort();
+    log.push(tick, "poison", None, &[target], format!("{victim} turns pale and sick after eating: someone here slipped poison into it (-{harm} health), and more may follow while they stay: leave this place, or carry {} to turn the next dose.", wards.join(" or ")));
     log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen."));
     hurt(world, content, target, harm as f32, "poison", log);
     Ok(())
