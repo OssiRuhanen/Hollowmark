@@ -109,6 +109,23 @@ function hideHint() {
 }
 try { if (!localStorage.getItem("hollowmark-hint")) $("#stage-hint").hidden = false; } catch {}
 
+// The panels drawn on the map ("talk", "log") may be folded to their title; the choice is kept.
+stage.folded = {};
+try { stage.folded = JSON.parse(localStorage.getItem("hollowmark-panels") || "{}"); } catch {}
+// A panel's title row with its fold button at the right; folded, the row alone is the panel. Returns the
+// row's height, or null when folded (the caller draws nothing more).
+function panelHead(ctx, x, y, w, title, key) {
+  const folded = !!stage.folded[key];
+  ctx.font = "bold 12px Georgia, serif"; ctx.textAlign = "left";
+  if (folded) w = ctx.measureText(title).width + 40;
+  if (folded) { ctx.fillStyle = "rgba(30,22,12,.82)"; ctx.beginPath(); ctx.roundRect(x, y, w, 22, 8); ctx.fill(); }
+  ctx.fillStyle = "#d9a441"; ctx.fillText(title, x + 9, y + 12);
+  ctx.fillStyle = "#f0e2be"; ctx.font = "bold 14px Georgia, serif"; ctx.textAlign = "center";
+  ctx.fillText(folded ? "+" : "–", x + w - 13, y + 11);
+  stage.panelBtns.push([x + w - 26, y, 26, 22, key]);
+  return folded ? null : 22;
+}
+
 // Where someone was at the log's line i: the place of their latest line before it that names one
 // (a departure names where they left from), or where they are now.
 function whereAt(cid, i) {
@@ -892,17 +909,20 @@ function drawScene(ctx, W, H, now, dt, season) {
       const e = events[i];
       if (e.place === pid && e.kind !== "failed") lines.push(`${EVENT_ICONS[e.kind] || "·"} ${clock(e.tick).slice(-5)} ${e.text}`);
     }
+    // Top right under the bar (left of an open card, so both can be read), clear of the question line below.
     if (lines.length && !narrow(W)) {
       const lw = Math.min(420, W * 0.4), lh = 18;
-      // Left of an open card, so both can be read.
-      const bx = W - lw - 10 - ($("#stage-card").hidden ? 0 : Math.min(W - lw - 20, 390)), by = H - lines.length * lh - 18;
-      ctx.fillStyle = "rgba(30,22,12,.72)"; ctx.fillRect(bx, by, lw, lines.length * lh + 10);
-      ctx.fillStyle = "#f0e2be"; ctx.font = "12px Georgia, serif";
-      lines.forEach((l, i) => {
-        let t = l;
-        while (ctx.measureText(t).width > lw - 14 && t.length > 4) t = t.slice(0, -2);
-        ctx.fillText(t === l ? l : t + "…", bx + 7, by + 14 + (lines.length - 1 - i) * lh);
-      });
+      const bx = W - lw - 10 - ($("#stage-card").hidden ? 0 : Math.min(W - lw - 20, 390)), by = barH + 10;
+      if (!stage.folded.log) { ctx.fillStyle = "rgba(30,22,12,.78)"; ctx.beginPath(); ctx.roundRect(bx, by, lw, lines.length * lh + 30, 8); ctx.fill(); }
+      const fx = stage.folded.log ? bx + lw - (ctx.measureText("📜 Here lately").width + 52) : bx;
+      if (panelHead(ctx, fx, by, stage.folded.log ? 0 : lw, "📜 Here lately", "log")) {
+        ctx.textAlign = "left"; ctx.fillStyle = "#f0e2be"; ctx.font = "12px Georgia, serif";
+        lines.forEach((l, i) => {
+          let t = l;
+          while (ctx.measureText(t).width > lw - 14 && t.length > 4) t = t.slice(0, -2);
+          ctx.fillText(t === l ? l : t + "…", bx + 7, by + 34 + (lines.length - 1 - i) * lh);
+        });
+      }
     }
     ctx.textAlign = "center";
   };
@@ -927,8 +947,9 @@ function talkPanel(ctx, W, H, pid) {
     if (h + bh > maxH && blocks.length) break;
     blocks.unshift({ l, body }); h += bh;
   }
-  ctx.fillStyle = "rgba(30,22,12,.8)"; ctx.beginPath(); ctx.roundRect(x0, y0, pw, h, 8); ctx.fill();
-  ctx.fillStyle = "#d9a441"; ctx.font = "bold 12px Georgia, serif"; ctx.fillText("💬 Said here", x0 + 9, y0 + 12);
+  if (!stage.folded.talk) { ctx.fillStyle = "rgba(30,22,12,.8)"; ctx.beginPath(); ctx.roundRect(x0, y0, pw, h, 8); ctx.fill(); }
+  if (!panelHead(ctx, x0, y0, pw, "💬 Said here", "talk")) { ctx.textAlign = "center"; return; }
+  ctx.textAlign = "left";
   let y = y0 + 28;
   for (const { l, body } of blocks) {
     const c = state.characters[l.who], to = state.characters[l.to];
@@ -1101,7 +1122,7 @@ function stageFrame(now) {
   // The world, then the weather and the light of the hour over it, then names and words on top.
   const weather = weatherOf(state.tick), hour = (state.tick % 24) + Math.min(1, stage.rate * (now - stage.pollAt));
   const light = lightOf(hour, weather);
-  stage.lights = []; stage.smoke = []; stage.tags = [];
+  stage.lights = []; stage.smoke = []; stage.tags = []; stage.panelBtns = [];
   const alpha = Math.min(1, stage.fade * 1.4);
   const valley = stage.fade < 0.99 && drawValley(ctx, W, H, now, dt, weather.season);
   let place = null;
@@ -1117,8 +1138,10 @@ function stageFrame(now) {
   if (!stage.scene && stage.caption && now - stage.caption.t0 < 8000) {
     ctx.font = "13px Georgia, serif";
     const text = stage.caption.text.length > 160 ? stage.caption.text.slice(0, 157) + "…" : stage.caption.text;
-    ctx.fillStyle = "rgba(30,22,12,.75)"; ctx.fillRect(0, H - 26, W, 26);
-    ctx.fillStyle = "#f0e2be"; ctx.fillText(text, 10, H - 13);
+    // Above the question line when it shows.
+    const ask = $("#ask"), cy = ask.hidden ? H - 26 : ask.offsetTop - 34;
+    ctx.fillStyle = "rgba(30,22,12,.75)"; ctx.fillRect(0, cy, W, 26);
+    ctx.fillStyle = "#f0e2be"; ctx.fillText(text, 10, cy + 13);
   }
   ctx.font = "12px Georgia, serif"; ctx.fillStyle = "#f0e2be"; ctx.textAlign = "right";
   const sky_ = weather.snow ? " · ❄ snow" : weather.rain ? " · 🌧 rain" : light.dark > 0.4 ? "" : " · fair";
@@ -1251,6 +1274,8 @@ function leavePlace() {
     const best = (list, r) => list.map(([id, s]) => [id, reach(s, x, y)]).filter(([, d]) => d < r).sort((a, b) => a[1] - b[1])[0]?.[0];
     return best(store.filter(([, s]) => s.c), r) || best(store.filter(([, s]) => s.m), r * 0.6);
   };
+  // A panel's fold button.
+  const foldAt = (x, y) => stage.panelBtns?.find(([bx, by, bw, bh]) => x >= bx && x <= bx + bw && y >= by && y <= by + bh)?.[4];
   // An arm of a signpost leads to the place it names.
   const signAt = (x, y) => stage.scene && stage.signsOnScreen?.find(([, sx, sy, sw, sh]) => x >= sx && x <= sx + sw && y >= sy && y <= sy + sh)?.[0];
   // A pin of the last day's deeds opens its place's card, with what happened there.
@@ -1301,7 +1326,7 @@ function leavePlace() {
     stage.hoverPlace = named || placeAt(x, y)?.pid;
     const b = stage.backBox;
     const t = stage.titleBox, onTitle = stage.scene && t && x > t[0] && x < t[0] + t[2] && y < t[1] + t[3];
-    cv.style.cursor = stage.hover || stage.hoverPlace || stage.hoverMark || signAt(x, y) || lotAt(x, y) || onTitle || (stage.scene && b && x < b[0] + b[2] && y < b[1] + b[3]) ? "pointer" : stage.scene ? "default" : "grab";
+    cv.style.cursor = stage.hover || stage.hoverPlace || stage.hoverMark || signAt(x, y) || foldAt(x, y) || lotAt(x, y) || onTitle || (stage.scene && b && x < b[0] + b[2] && y < b[1] + b[3]) ? "pointer" : stage.scene ? "default" : "grab";
   });
   cv.addEventListener("pointerup", (e) => {
     touches.delete(e.pointerId);
@@ -1313,6 +1338,8 @@ function leavePlace() {
     if (stage.scene && b && x < b[0] + b[2] && y < b[1] + b[3]) return leavePlace();
     const t = stage.titleBox;
     if (stage.scene && t && x > t[0] && x < t[0] + t[2] && y < t[1] + t[3]) return cardOpen({ place: stage.scene });
+    const fold = foldAt(x, y);
+    if (fold) { stage.folded[fold] = !stage.folded[fold]; try { localStorage.setItem("hollowmark-panels", JSON.stringify(stage.folded)); } catch {} return; }
     const mark = markAt(x, y);
     if (mark) return cardOpen({ place: mark });
     const sign = signAt(x, y);
