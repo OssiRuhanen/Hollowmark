@@ -1349,7 +1349,10 @@ function leavePlace() {
     const lot = lotAt(x, y);
     if (lot) return cardOpen({ building: lot });
     const id = who(x, y);
-    if (id && (stage.scene ? stage.near : stage.actors)[id].c) return cardOpen({ person: id });
+    const hit = id && (stage.scene ? stage.near : stage.actors)[id];
+    if (hit?.c) return cardOpen({ person: id });
+    // A creature (a beast, the dead, a sellsword) opens its own card.
+    if (hit?.m) return cardOpen({ creature: hit.m.id });
     const crowd = !stage.scene && stage.crowdBoxes?.find(([bx, by, bw, bh]) => x >= bx && x <= bx + bw && y >= by && y <= by + bh);
     if (crowd) return enterPlace(crowd[4]);
     const pl = placeAt(x, y);

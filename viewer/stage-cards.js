@@ -80,7 +80,7 @@ function cardFollow() {
 function cardRefresh(force) {
   const el = $("#stage-card");
   if (!stage.card || !state) return;
-  const html = stage.card.away ? awayCard() : stage.card.person ? personCard(state.characters[stage.card.person]) : stage.card.place ? placeCard(stage.card.place) : buildingCard(stage.card.building);
+  const html = stage.card.away ? awayCard() : stage.card.person ? personCard(state.characters[stage.card.person]) : stage.card.place ? placeCard(stage.card.place) : stage.card.creature ? creatureCard(stage.card.creature) : buildingCard(stage.card.building);
   if (!html) return cardClose();
   if (force || stage.cardHtml !== html) {
     // A whisper half written survives the card's rebuilding with each poll.
@@ -371,4 +371,27 @@ function awayCard() {
     }
     try { localStorage.setItem("hollowmark-seen", String(state.tick)); } catch {}
   }, 2000);
+}
+
+// One creature on the map: whose it is, where and what it is at, its health and load, then what its kind is.
+function creatureCard(id) {
+  const m = (state.creatures || []).find((x) => x.id === id);
+  if (!m) return "";
+  const d = wiki?.creatures?.[m.kind] || state.creature_kinds?.[m.kind] || wiki?.world?.creatures?.[m.kind] || {};
+  const order = m.order?.order === "hold" ? `holding ${plref(m.order.place)}` : m.order?.order === "guard" ? "guarding home" : m.order?.order && m.order.order !== "idle" ? esc(m.order.order) : "idle";
+  const doing = m.heading && m.busy_until > state.tick ? `on the way to ${plref(m.heading)}` : order;
+  const whose = m.owner ? `${pref(m.owner)}'s` : m.faction ? `of ${fref(m.faction)}` : "wild";
+  const strong = m.empower && m.empowered_until > state.tick ? ` (+${m.empower}% till ${clock(m.empowered_until)})` : "";
+  return `<button class="close" onclick="cardClose()">×</button>
+    <div class="who"><div class="face">${BEAST_ICONS[m.kind] || (RISEN.has(m.kind) ? "💀" : "🐾")}</div><div><b>${esc(d.name || m.kind.replace(/_/g, " "))}</b>
+      <div class="muted">${whose} · at ${plref(m.place)}</div></div></div>
+    <div>${doing}</div>
+    <table class="mini"><tbody>
+      ${d.strength != null ? `<tr><td>strength</td><td class="n">${d.strength}${strong}</td></tr>` : ""}
+      <tr><td>health</td><td class="n">${Math.round(m.health)}</td></tr>
+      ${d.carry ? `<tr><td>carries</td><td class="n">${d.carry}</td></tr>` : ""}
+      ${d.gather_rate ? `<tr><td>gathers</td><td class="n">×${+d.gather_rate.toFixed(2)}</td></tr>` : ""}
+    </tbody></table>
+    ${Object.keys(m.carrying || {}).length ? `<h3>Carrying</h3><div>${ibag(m.carrying)}</div>` : ""}
+    <h3>Its kind</h3><div class="info-in-card">${creatureInfo(m.kind)}</div>`;
 }
