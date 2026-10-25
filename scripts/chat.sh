@@ -31,7 +31,27 @@ last=""; reply=""
 
 api() { curl -sf --max-time 20 -H "Authorization: Bearer $key" -H "Content-Type: application/json" "$@"; }
 
+# What Logos's reports between sessions say of the notes ("Chat note 12.1: fixed: ..."), sent on to
+# the player who asked. A report is final once the next session has begun.
+outcomes() {
+  local now m r line
+  now=$(tail -1 "$world/sessions.jsonl" | jq .session)
+  m=$(cat "$dir/outcomes.at" 2>/dev/null || echo "$((now - 2))")
+  while [ "$((m + 1))" -lt "$now" ]; do
+    m=$((m + 1)); r=$world/reports/logos-$m.md
+    [ -e "$r" ] || continue
+    grep -E '^[-* ]*Chat note [0-9]+\.[0-9]+: ' "$r" | sed -E 's/^[-* ]*//' | while IFS= read -r line; do
+      local nid=${line#Chat note }; nid=${nid%%:*}
+      local what=${line#Chat note *: }
+      grep -q '^\*\*Not applied' "$r" && [[ $what == fixed* ]] && what="tried, but the change was not applied: ${what#fixed: }"
+      jq -nc --arg id "$nid" --arg o "$what" --argjson s "$m" '{id: $id, outcome: $o, session: $s}' | api -X POST "$url/admin/chat-note" -d @- > /dev/null || true
+    done
+    echo "$m" > "$dir/outcomes.at"
+  done
+}
+
 while [ ! -e "$dir/STOP" ]; do
+  outcomes
   q=$(api "$url/admin/chat") || { sleep 30; continue; }
   if [ "$q" = "null" ] || [ -z "$q" ]; then sleep 5; continue; fi
   id=$(jq -r .id <<< "$q")
@@ -58,8 +78,9 @@ while [ ! -e "$dir/STOP" ]; do
     reply='{"error":"Logos could not answer just now. Ask again later."}'
   else
     tick=$(jq .tick "$world/state.json")
-    grep '^NOTE:' <<< "$answer" | sed 's/^NOTE: *//' | jq -Rc --argjson t "$tick" --arg g "$group" '{tick: $t, group: $g, note: .}' >> "$dir/notes.jsonl"
-    reply=$(grep -v '^NOTE:' <<< "$answer" | jq -Rsc '{answer: .}')
+    notes=$(grep '^NOTE:' <<< "$answer" | sed 's/^NOTE: *//' | jq -Rsc --arg id "$id" 'split("\n") | map(select(length > 0)) | to_entries | map({id: "\($id).\(.key + 1)", note: .value})')
+    jq -c --argjson t "$tick" --arg g "$group" '.[] | {id, tick: $t, group: $g, note}' <<< "$notes" >> "$dir/notes.jsonl"
+    reply=$(grep -v '^NOTE:' <<< "$answer" | jq -Rsc --argjson n "$notes" '{answer: ., notes: $n}')
   fi
   api -X POST "$url/admin/chat/$id" -d "$reply" > /dev/null || echo "  answer not sent; trying again"
 done

@@ -754,7 +754,11 @@ async function drawAsk() {
   } catch {}
   if (!Array.isArray(list)) list = [];
   const log = $("#ask-log");
-  log.innerHTML = list.map((c) => `<div class="q">${esc(c.question)}</div>` + (c.status === "pending" ? `<div class="a wait">Logos is looking into it…</div>` : `<div class="a">${askText(c.answer)}</div>`)).join("")
+  // What Logos noted for its next wake, and what it did with it after a session: the asker helped.
+  const noted = (n) => `<div class="noted">${n.outcome
+    ? `${/^fixed/.test(n.outcome) ? "✓ Thanks to your question, Logos" : "Logos looked into what your question turned up"} after session ${n.session}: ${esc(n.outcome)}`
+    : `📌 Your question turned something up; Logos noted it for its next look between sessions: ${esc(n.note)}`}</div>`;
+  log.innerHTML = list.map((c) => `<div class="q">${esc(c.question)}</div>` + (c.status === "pending" ? `<div class="a wait">Logos is looking into it…</div>` : `<div class="a">${askText(c.answer)}</div>${(c.notes || []).map(noted).join("")}`)).join("")
     || `<div class="a wait">Ask about anything in the valley: what someone has been up to, why a people went to war, how a rule works. Logos reads the world and answers.</div>`;
   log.scrollTop = log.scrollHeight;
   const waiting = list.some((c) => c.status === "pending");

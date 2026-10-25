@@ -25,5 +25,7 @@ CREATE TABLE IF NOT EXISTS event_pages (page INTEGER PRIMARY KEY, lines TEXT NOT
 -- Questions players with a code ask Logos on the site, answered one at a time on the world's host.
 CREATE TABLE IF NOT EXISTS chats (
   id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, question TEXT NOT NULL,
-  answer TEXT, status TEXT NOT NULL, created INTEGER NOT NULL, answered INTEGER
+  answer TEXT, status TEXT NOT NULL, created INTEGER NOT NULL, answered INTEGER,
+  -- What Logos noted for its next wake while answering, and what came of each: [{id, note, outcome, session}].
+  notes TEXT
 );

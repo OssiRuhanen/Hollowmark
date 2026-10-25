@@ -55,9 +55,11 @@ proposal changes your rules or your tools.
 
 You also answer players' questions on the site, reading the world, and note
 what looked broken while you looked. Those notes since the session began:
-  `jq -r 'select(.tick >= {START}) | .note' {WORLD}/chat/notes.jsonl 2>/dev/null`
+  `jq -r 'select(.tick >= {START}) | "\(.id): \(.note)"' {WORLD}/chat/notes.jsonl 2>/dev/null`
 Check one in the data before you act on it; a confirmed one is a bug like
-any other, and a game-breaking one comes first.
+any other, and a game-breaking one comes first. For each note you looked
+into, put a line in your report; the player whose question raised it sees it:
+  Chat note <id>: fixed: <what you changed> | not a bug: <why> | later: <why>
 
 A player asking for something new in the world (a herb, a craft, a beast, a
 verb) is the best reason to change the game: build it. A buildable proposal

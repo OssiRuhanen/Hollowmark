@@ -244,6 +244,7 @@ a.ref:hover { color: var(--gold); text-decoration-color: var(--gold); }
 .ask-log .q { align-self: flex-end; max-width: 85%; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; white-space: pre-wrap; }
 .ask-log .a { max-width: 95%; font-family: var(--serif); }
 .ask-log .a.wait { color: var(--muted); font-style: italic; }
+.ask-log .noted { max-width: 95%; font-size: 12px; color: var(--muted); border-left: 2px solid var(--gold); padding: 2px 0 2px 8px; }
 #ask-form { display: flex; gap: 6px; padding: 8px; }
 #ask-form textarea { flex: 1; resize: none; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
 #ask-form button { padding: 0 16px; border-radius: 6px; border: 1px solid var(--gold); background: var(--panel2); color: var(--gold); font: inherit; cursor: pointer; }

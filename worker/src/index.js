@@ -471,8 +471,18 @@ async function admin(env, req, path, ctx) {
   }
   if (m === "POST" && path.startsWith("/admin/chat/")) {
     const id = parseInt(path.slice("/admin/chat/".length), 10);
-    const { answer, error } = await req.json();
-    await env.DB.prepare("UPDATE chats SET answer = ?, status = ?, answered = ? WHERE id = ?").bind(answer ?? error ?? "", answer ? "answered" : "failed", now(), id).run();
+    const { answer, error, notes } = await req.json();
+    await env.DB.prepare("UPDATE chats SET answer = ?, status = ?, answered = ?, notes = ? WHERE id = ?")
+      .bind(answer ?? error ?? "", answer ? "answered" : "failed", now(), notes?.length ? JSON.stringify(notes) : null, id).run();
+    return json({ ok: true });
+  }
+  // What Logos did with a note between sessions, so the player who raised it hears of it.
+  if (m === "POST" && path === "/admin/chat-note") {
+    const { id, outcome, session } = await req.json();
+    const row = await env.DB.prepare("SELECT notes FROM chats WHERE id = ?").bind(parseInt(String(id), 10)).first();
+    if (!row?.notes) return json({ ok: false });
+    const notes = JSON.parse(row.notes).map((n) => (n.id === id ? { ...n, outcome, session } : n));
+    await env.DB.prepare("UPDATE chats SET notes = ? WHERE id = ?").bind(JSON.stringify(notes), parseInt(String(id), 10)).run();
     return json({ ok: true });
   }
   if (m === "POST" && path === "/admin/codes") {
@@ -520,8 +530,8 @@ export default {
       // A code's own questions to Logos and the answers, oldest first.
       if (req.method === "GET" && path.startsWith("/api/chat/")) {
         const code = decodeURIComponent(path.slice("/api/chat/".length)).trim().toLowerCase();
-        const { results } = await env.DB.prepare("SELECT id, question, answer, status, created FROM chats WHERE code = ? ORDER BY id DESC LIMIT 30").bind(code).all();
-        return json(results.reverse());
+        const { results } = await env.DB.prepare("SELECT id, question, answer, status, created, notes FROM chats WHERE code = ? ORDER BY id DESC LIMIT 30").bind(code).all();
+        return json(results.reverse().map((r) => ({ ...r, notes: r.notes ? JSON.parse(r.notes) : [] })));
       }
       if (req.method === "POST" && path === "/api/characters") return await addCharacter(env, req);
       // A code's own whispers and proposals, newest first, so its player sees what was sent.
