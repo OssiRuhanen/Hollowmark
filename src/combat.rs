@@ -398,6 +398,9 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
             if m.faction.is_none() {
                 world.creatures.retain(|x| x.id != mid);
                 let mut loot = crate::creatures::drops(content, &m);
+                for (k, v) in crate::creatures::roll_drops(content, &m.kind, &mut rng) {
+                    bag_add(&mut loot, &k, v);
+                }
                 match &taker {
                     Some((t, _)) => {
                         // A hunter dresses more of the kill, and the hunt teaches hunting: Merrin took

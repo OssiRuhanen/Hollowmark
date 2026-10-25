@@ -102,6 +102,20 @@ pub fn drops(content: &Content, m: &Creature) -> Bag {
     loot
 }
 
+/// The gear a kill turns up: each of its kind's drops on its own roll.
+pub fn roll_drops(content: &Content, kind: &str, rng: &mut impl Rng) -> Bag {
+    content.wild[kind].drops.iter().filter(|(_, p)| rng.gen_range(0..100) < **p).map(|(k, _)| (k.clone(), 1)).collect()
+}
+
+/// What may turn up on a kill, for the fight option: "; maybe mail coat 10%, dagger 25%".
+pub fn drops_text(content: &Content, kind: &str) -> String {
+    let d = &content.wild[kind].drops;
+    if d.is_empty() {
+        return String::new();
+    }
+    format!("; maybe {}", d.iter().map(|(k, p)| format!("{} {p}%", content.item_name(k))).collect::<Vec<_>>().join(", "))
+}
+
 /// At dawn hired and sworn minions take their keep from whoever commands them,
 /// or else from their people's stores; unpaid, they leave. They served for
 /// nothing once paid for, and Raivo kept seven at Old Barrow for months (w1).
@@ -409,7 +423,7 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
         // a wight's coins lay unclaimed at the Crossroads (w1, day 95).
         let mut loot = Bag::new();
         for x in &slain {
-            for (k, v) in content.wild[&x.kind].loot.iter().chain(&x.carrying) {
+            for (k, v) in content.wild[&x.kind].loot.iter().chain(&x.carrying).chain(&roll_drops(content, &x.kind, &mut rng)) {
                 bag_add(&mut loot, k, *v);
             }
         }

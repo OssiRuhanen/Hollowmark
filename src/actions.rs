@@ -7106,7 +7106,7 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             }
             let (verb, what) = if d.aggressive { ("fight", "dangerous") } else { ("hunt", "game") };
             out.push(Choice {
-                label: format!("{verb} the {} #{}{more} ({what}; {company}: win {}; it drops {})", d.name, m.id, crate::combat::percent(crate::combat::chance(&[people(&band), vec![crate::combat::creature(world, content, m, 1)]].concat())), content.bag_text(&crate::creatures::drops(content, m))),
+                label: format!("{verb} the {} #{}{more} ({what}; {company}: win {}; it drops {}{})", d.name, m.id, crate::combat::percent(crate::combat::chance(&[people(&band), vec![crate::combat::creature(world, content, m, 1)]].concat())), content.bag_text(&crate::creatures::drops(content, m)), crate::creatures::drops_text(content, &m.kind)),
                 template: json!({"verb":"attack","target":format!("creature:{}", m.id)}),
                 args: "",
             });

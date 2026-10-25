@@ -822,6 +822,9 @@ pub struct WildDef {
     pub tame: Option<TameDef>,
     /// What the one who kills it takes (coins too).
     pub loot: Bag,
+    /// Gear it may carry: each item one in a hundred times its number, rolled at the kill.
+    #[serde(default)]
+    pub drops: Bag,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -994,7 +997,7 @@ impl Content {
             }
         }
         for (id, w) in &self.wild {
-            for k in w.loot.keys().filter(|k| *k != crate::state::COINS) {
+            for k in w.loot.keys().chain(w.drops.keys()).filter(|k| *k != crate::state::COINS) {
                 item(k, &format!("creature {id}"))?;
             }
         }
