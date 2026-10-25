@@ -601,21 +601,30 @@ function paintScene(L, W, H, dpr, season) {
   }
   for (const l of lots) things.push({ y: l.y, draw: () => l.home ? drawHome(ctx, l, wiki?.buildings?.[l.base] || {}, L, season) : drawBuilding(ctx, l, wiki?.buildings?.[l.kind] || {}, L, season, l.progress) });
   things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
-  // A sign where each road leaves the picture; one that would cover another steps in along its road.
-  ctx.font = "11px Georgia, serif";
-  const hx = Math.max(W / 2 / f, 500) - 14, top = SQUARE.y - (320 - Math.max(H / 2 / f, 320) + 54 / f), bottom = 320 + Math.max(H / 2 / f, 320) - 14 / f - SQUARE.y;
-  const signs = [];
-  for (const rd of L.roads) {
-    const name = state.places[rd.to].name, sw = ctx.measureText(name).width + 10;
-    const c = Math.cos(rd.ang), sn = Math.sin(rd.ang), gx = rd.gate.x - SQUARE.x, gy = rd.gate.y - SQUARE.y;
-    let t = Math.min((hx - sw / 2 - Math.sign(c) * gx) / Math.abs(c || 1e-9), ((sn < 0 ? top : bottom) - Math.sign(sn) * gy) / Math.abs(sn || 1e-9)), x, y;
-    for (let tries = 0; tries < 10; tries++, t -= 22) {
-      x = rd.gate.x + c * t; y = rd.gate.y + sn * t;
-      if (!signs.some(([sx, sy, w2]) => Math.abs(sx - x) < (w2 + sw) / 2 + 4 && Math.abs(sy - y) < 20)) break;
-    }
-    signs.push([x, y, sw]);
-    ctx.fillStyle = "rgba(107,74,42,.92)"; ctx.beginPath(); ctx.roundRect(x - sw / 2, y - 8, sw, 16, 3); ctx.fill();
-    ctx.fillStyle = "#f0e2be"; ctx.fillText(name, x, y + 1);
+  // A signpost inside each gate, an arm for every road that leaves by it, pointing its way, with the
+  // hours it takes (half an hour a map unit, as the engine counts). Edge labels for a dozen roads piled
+  // up at the sides, far from their roads, and covered one another. The post is painted here; its arms
+  // go over the light (drawScene), so they read by night.
+  L.signs = [];
+  const left = Math.max(x0, -W / 2 / f + 500) + 8, right = Math.min(x0 + w, W / 2 / f + 500) - 8;
+  for (const g of L.gates) {
+    const out = Math.hypot(g.x - SQUARE.x, g.y - SQUARE.y), ox = (g.x - SQUARE.x) / out, oy = (g.y - SQUARE.y) / out;
+    const arms = L.roads.filter((r) => r.gate === g).sort((a, b) => Math.sin(a.ang) - Math.sin(b.ang));
+    const step = arms.length > 8 ? 11 : 13, px = g.x - ox * 52 - oy * 30, py = g.y - oy * 52 + ox * 30 + (oy < -0.5 ? arms.length * step : 0);
+    const top = py - 12 - arms.length * step;
+    shadow(ctx, px, py, 6, 2);
+    ctx.fillStyle = "#4a3320"; ctx.fillRect(px - 2, top - 2, 4, py - top + 2);
+    ctx.fillStyle = "#6b4a2a"; ctx.beginPath(); ctx.arc(px, top - 2, 3, 0, 7); ctx.fill();
+    arms.forEach((rd, i) => {
+      const to = state.places[rd.to], fid = homeOf(rd.to), sig = fid && state.factions[fid]?.sigil;
+      const hours = Math.max(1, Math.ceil(Math.hypot(to.x - state.places[L.pid].x, to.y - state.places[L.pid].y) * 0.5));
+      const text = `${sig ? sig + " " : ""}${to.name} · ${hours}h`;
+      ctx.font = `${fid ? "bold " : ""}10px Georgia, serif`;
+      const aw = ctx.measureText(text).width + 16, y = top + 4 + i * step;
+      let dir = Math.cos(rd.ang) >= 0 ? 1 : -1;
+      if (px + dir * (aw + 2) > right || px + dir * (aw + 2) < left) dir = -dir;
+      L.signs.push({ to: rd.to, text, bold: !!fid, dir, x1: px + dir * 2, x2: px + dir * aw, y, h: step - 1 });
+    });
   }
   return cv;
 }
@@ -720,6 +729,7 @@ function drawScene(ctx, W, H, now, dt, season) {
   const [cx0, cy0] = toScreen(500 - hw, 320 - hh);
   ctx.drawImage(stage.cache.cv, cx0, cy0, 2 * hw * f, 2 * hh * f);
   stage.lotsOnScreen = Object.values(L.lots).map((l) => [l.kind, ...toScreen(l.x, l.y), f]);
+  stage.signsOnScreen = (L.signs || []).map((s) => [s.to, ...toScreen(Math.min(s.x1, s.x2), s.y - s.h / 2), Math.abs(s.x2 - s.x1) * f, s.h * f]);
   // Water glints; flags wave; bees go round their hives.
   if (L.water) {
     const [wx, wy] = toScreen(L.water.x, L.water.y);
@@ -812,6 +822,14 @@ function drawScene(ctx, W, H, now, dt, season) {
 
   stage.view = { ox: toScreen(0, 0)[0], oy: toScreen(0, 0)[1], k: f };
   return () => {
+    // The signposts' arms, pointed planks over the dark.
+    for (const s of L.signs || []) {
+      const [x1, y] = toScreen(s.x1, s.y), [x2] = toScreen(s.x2, s.y), hh = (s.h / 2) * f, tip = 6 * f;
+      ctx.fillStyle = s.bold ? "#8a5a30" : "#6b4a2a"; ctx.strokeStyle = "#3a2614"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x1, y - hh); ctx.lineTo(x2 - s.dir * tip, y - hh); ctx.lineTo(x2, y); ctx.lineTo(x2 - s.dir * tip, y + hh); ctx.lineTo(x1, y + hh); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.font = `${s.bold ? "bold " : ""}${Math.round(10 * f)}px Georgia, serif`; ctx.fillStyle = "#f6ead0";
+      ctx.fillText(s.text, (x1 + x2 - s.dir * 4 * f) / 2, y + 0.5);
+    }
     // Each building's name on a plaque at its foot, over the dark, so it reads by night too.
     ctx.font = "bold 11px Georgia, serif";
     for (const l of Object.values(L.lots)) {
@@ -1233,6 +1251,8 @@ function leavePlace() {
     const best = (list, r) => list.map(([id, s]) => [id, reach(s, x, y)]).filter(([, d]) => d < r).sort((a, b) => a[1] - b[1])[0]?.[0];
     return best(store.filter(([, s]) => s.c), r) || best(store.filter(([, s]) => s.m), r * 0.6);
   };
+  // An arm of a signpost leads to the place it names.
+  const signAt = (x, y) => stage.scene && stage.signsOnScreen?.find(([, sx, sy, sw, sh]) => x >= sx && x <= sx + sw && y >= sy && y <= sy + sh)?.[0];
   // A pin of the last day's deeds opens its place's card, with what happened there.
   const markAt = (x, y) => !stage.scene && stage.markBoxes?.find(([bx, by, bw, bh]) => x >= bx && x <= bx + bw && y >= by && y <= by + bh)?.[4];
   const placeAt = (x, y) => !stage.scene && stage.places?.find((p) => Math.hypot(p.x - x, p.y - y) < 28);
@@ -1281,7 +1301,7 @@ function leavePlace() {
     stage.hoverPlace = named || placeAt(x, y)?.pid;
     const b = stage.backBox;
     const t = stage.titleBox, onTitle = stage.scene && t && x > t[0] && x < t[0] + t[2] && y < t[1] + t[3];
-    cv.style.cursor = stage.hover || stage.hoverPlace || stage.hoverMark || lotAt(x, y) || onTitle || (stage.scene && b && x < b[0] + b[2] && y < b[1] + b[3]) ? "pointer" : stage.scene ? "default" : "grab";
+    cv.style.cursor = stage.hover || stage.hoverPlace || stage.hoverMark || signAt(x, y) || lotAt(x, y) || onTitle || (stage.scene && b && x < b[0] + b[2] && y < b[1] + b[3]) ? "pointer" : stage.scene ? "default" : "grab";
   });
   cv.addEventListener("pointerup", (e) => {
     touches.delete(e.pointerId);
@@ -1295,6 +1315,8 @@ function leavePlace() {
     if (stage.scene && t && x > t[0] && x < t[0] + t[2] && y < t[1] + t[3]) return cardOpen({ place: stage.scene });
     const mark = markAt(x, y);
     if (mark) return cardOpen({ place: mark });
+    const sign = signAt(x, y);
+    if (sign) { leavePlace(); return setTimeout(() => enterPlace(sign), 400); }
     const named = nameAt(x, y);
     if (named) return enterPlace(named);
     const lot = lotAt(x, y);
