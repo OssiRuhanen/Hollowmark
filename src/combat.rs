@@ -105,6 +105,14 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
     }
 }
 
+/// What one fights with and how well, steady as they stand now: one's own view and the
+/// character card show it (Raivo carried seven axes, a headsman's axe and mail, none marked).
+pub fn sheet<'a>(c: &Character, content: &'a Content) -> (Vec<&'a str>, String) {
+    let f = person(c, content, 0, "steady", "rob");
+    let bonus = if f.bonus > 0 { format!("+{}", f.bonus) } else { String::new() };
+    (actions::gear(c, content).into_iter().map(|g| g.0).collect(), format!("hit +{} on a d20, blows {}d{}{bonus}, foes need {} to hit you", f.hit, f.dice.0, f.dice.1, f.ac))
+}
+
 /// A creature as a fighter, from its strength (a skeleton 10, the Barrow King 80).
 pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> Fighter {
     let (name, s, undead, beast) = match content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {

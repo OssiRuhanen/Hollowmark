@@ -292,6 +292,10 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
         v["places"][pid]["plots_used"] = json!(total - free);
         v["places"][pid]["plots_total"] = json!(total);
     }
+    for (id, c) in world.characters.iter().filter(|(_, c)| c.alive) {
+        let (gear, odds) = crate::combat::sheet(c, content);
+        v["characters"][id]["fighting"] = json!({"gear": gear, "odds": odds});
+    }
     Ok(v)
 }
 

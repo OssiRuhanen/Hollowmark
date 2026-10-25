@@ -153,12 +153,12 @@ function nowTab(c) {
 }
 
 // Goods as a small table, by kind, with what they are worth.
-function goodsTable(b) {
+function goodsTable(b, worn = []) {
   const rows = Object.entries(b || {}).filter(([k, n]) => k !== "coins" && n > 0).map(([k, n]) => [k, n, wiki?.items?.[k]])
     .sort(([ka, , a], [kb, , b]) => (a?.kind || "zz").localeCompare(b?.kind || "zz") || ka.localeCompare(kb));
   if (!rows.length) return "<div class='muted'>nothing</div>";
   const worth = rows.reduce((s, [, n, d]) => s + (d?.value || 0) * n, 0);
-  return `<table class="mini"><tbody>${rows.map(([k, n, d]) => `<tr><td>${esc(d?.name || k.replace(/_/g, " "))}</td><td class="n">${n}</td><td class="muted">${esc(d?.kind || "")}</td></tr>`).join("")}</tbody></table>
+  return `<table class="mini"><tbody>${rows.map(([k, n, d]) => `<tr><td>${esc(d?.name || k.replace(/_/g, " "))}</td><td class="n">${n}</td><td class="muted">${esc(d?.kind || "")}${worn.includes(k) ? " · <b>in use</b>" : ""}</td></tr>`).join("")}</tbody></table>
     <div class="muted">worth about ${worth} coins</div>`;
 }
 
@@ -168,7 +168,9 @@ function bagTab(c) {
   const stall = state.stalls?.[c.id];
   const orders = (state.orders || []).filter((o) => o.by === c.id || o.maker === c.id);
   const mine = state.creatures.filter((m) => m.owner === c.id);
-  return `<h3>Carrying · ${c.coins} coins</h3>${goodsTable(c.inventory)}
+  const f = c.fighting;
+  const fight = f ? `<h3>Fighting</h3><div>${f.gear.length ? f.gear.map((k) => esc(wiki?.items?.[k]?.name || k.replace(/_/g, " "))).join(", ") : "bare hands"}</div><div class="muted">${esc(f.odds)}</div>` : "";
+  return `${fight}<h3>Carrying · ${c.coins} coins</h3>${goodsTable(c.inventory, f?.gear)}
     ${homes.map(([p, b]) => `<h3>Home at ${esc(p.name)} · ${b.stash.coins || 0} coins</h3>${goodsTable(b.stash)}`).join("")}
     ${stall ? `<h3>Stall: ${esc(stall.name || "")} <span class="muted">at ${esc(state.places[stall.place]?.name || "")}</span></h3><table class="mini"><tbody>${Object.entries(stall.goods || {}).map(([k, n]) => `<tr><td>${esc(wiki?.items?.[k]?.name || k.replace(/_/g, " "))}</td><td class="n">${n}</td><td class="muted">${stall.prices?.[k] ?? "?"} each</td></tr>`).join("")}</tbody></table>` : ""}
     ${orders.length ? `<h3>Orders</h3><ul class="plain">${orders.map((o) => `<li>${o.by === c.id ? "wants" : "makes for " + esc(state.characters[o.by]?.name || o.by) + ":"} ${o.count} ${esc(o.item.replace(/_/g, " "))} for ${o.pay} coins at ${esc(state.places[o.place]?.name || o.place)}${o.ready ? " · ready" : ""}</li>`).join("")}</ul>` : ""}
