@@ -239,6 +239,8 @@
   "pearl": {"name": "lake pearl", "kind": "material", "value": 45},
   "ambergris": {"name": "ambergris", "kind": "material", "value": 70},
   "seine": {"weight": 2, "name": "seine net", "kind": "tool", "value": 70, "work": 3.6, "skills": ["fishing"], "wear": 0.02},
+  "coracle": {"weight": 3, "name": "hide coracle", "kind": "tool", "value": 30, "work": 3.2, "skills": ["fishing"], "wear": 0.04},
+  "keelboat": {"carry": 150, "name": "tarred keelboat", "kind": "tool", "value": 120, "work": 4.0, "skills": ["fishing"], "wear": 0.01},
   "roe_cask": {"weight": 2, "name": "cask of brined roe", "kind": "material", "value": 120},
   "fishhooks": {"name": "bone fish-hooks", "kind": "tool", "value": 4, "work": 2.2, "skills": ["fishing"], "wear": 0.08},
   "bone_knife": {"arm": "blades", "name": "bone knife", "kind": "weapon", "value": 9, "power": 3, "light": true, "work": 1.6, "skills": ["hunting", "cooking", "leatherwork"], "wear": 0.06},
