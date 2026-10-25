@@ -3200,9 +3200,17 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if prices.values().all(|p| *p == 0) && prices.keys().all(|k| !c.wares.contains_key(k)) {
                 return Err(format!("you cry none of those, so none is for sale: nothing you carry is sold unless you cry it, stall it or sell it, so they stay yours with no more doing; crying now: {}{stalled}", stall_wares(content, &tray(&c))));
             }
+            let awake: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| world.masked(&c, o).map_or(o.name.clone(), |g| g.name.clone())).collect();
+            let unsold = if awake.is_empty() { "nobody awake here to buy: take them where people are, or set them out on a stall".to_string() } else { format!("{} here have not bought at these prices: lower them, or take them where they are wanted", awake.join(", ")) };
+            // Severine cried her spare arms at 1c and took them off at 0 by turns, 16 times, as
+            // Adanneon his bones and Beard his daggers (session 582): a cry is no sale on the spot.
+            let undone: Vec<String> = prices.iter().filter(|(k, p)| **p == 0 && c.mind.cried.get(*k).is_some_and(|&t| tick < t + 6)).map(|(k, _)| content.item_name(k)).collect();
+            let prices: Bag = prices.into_iter().filter(|(k, p)| *p > 0 || !c.mind.cried.get(k).is_some_and(|&t| tick < t + 6)).collect();
+            if prices.is_empty() {
+                return Err(format!("you cried {} within the last few hours: a cry stands while you do other work and anyone who comes may buy, so leave it and do the next thing; {unsold}", undone.join(", ")));
+            }
             if prices.iter().all(|(k, p)| c.wares.get(k).copied().unwrap_or(0) == *p) {
-                let awake: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| world.masked(&c, o).map_or(o.name.clone(), |g| g.name.clone())).collect();
-                let mut reason = if awake.is_empty() { "nobody awake here to buy: take them where people are, or set them out on a stall".to_string() } else { format!("{} here have not bought at these prices: lower them, or take them where they are wanted", awake.join(", ")) };
+                let mut reason = unsold;
                 // Björn cried linen at the Crossroads at the caravan's 5c, twice, for the caravan at
                 // Ashford to buy (session 519), as Corvin Shadeblade his iron: it buys only where it stands.
                 let d = &content.caravan;
@@ -3218,7 +3226,13 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             let me_ = world.characters.get_mut(cid).unwrap();
             for (k, p) in &prices {
-                if *p == 0 { me_.wares.remove(k); } else { me_.wares.insert(k.clone(), *p); }
+                if *p == 0 {
+                    me_.wares.remove(k);
+                    me_.mind.cried.remove(k);
+                } else {
+                    me_.wares.insert(k.clone(), *p);
+                    me_.mind.cried.insert(k.clone(), tick);
+                }
             }
             let cried = tray(&world.characters[cid]);
             log.push(tick, "stall", Some(&here), &[cid], format!("{me} cries their wares: {}.", stall_wares(content, &cried)));
@@ -7408,7 +7422,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         // characters a prompt, session 531), and wares sold out read "crying now: nothing".
         let cried = tray(c);
         let label = if cried.goods.is_empty() {
-            "cry prices on goods you carry: anyone where you stand buys them at once, even while you do other work".to_string()
+            "cry prices on goods you carry: anyone where you stand, now or later, may buy them while you do other work".to_string()
         } else {
             format!("change the prices you cry or cry more goods (crying now: {}; these stand without crying again, wherever you go; unsold means too dear or nobody here wants them)", stall_wares(content, &cried))
         };
@@ -9820,6 +9834,23 @@ mod tests {
         let a = normalize(&w, &c, Action::Hawk { prices: Bag::from([("flour".into(), 0), ("wood".into(), 2)]) });
         begin(&mut w, &c, "brann", a, "", &mut log).unwrap();
         assert_eq!(w.characters["brann"].wares, Bag::from([("wood".into(), 2)]));
+    }
+
+    // Bug: Severine cried her arms at 1c and took them off at 0 by turns, 16 times (session 582).
+    #[test]
+    fn a_ware_just_cried_is_not_taken_off_at_once() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.activity, brann.asleep) = (None, false);
+        brann.inventory.insert("flour".into(), 3);
+        begin(&mut w, &c, "brann", Action::Hawk { prices: Bag::from([("flour".into(), 4)]) }, "", &mut log).unwrap();
+        w.characters.get_mut("brann").unwrap().activity = None;
+        let off = || Action::Hawk { prices: Bag::from([("flour".into(), 0)]) };
+        assert!(begin(&mut w, &c, "brann", off(), "", &mut log).is_err());
+        w.tick += 6;
+        begin(&mut w, &c, "brann", off(), "", &mut log).unwrap();
+        assert!(w.characters["brann"].wares.is_empty());
     }
 
     // Rule: a 0 beside real amounts is dropped, not a failure; alone it is still named (session 372).

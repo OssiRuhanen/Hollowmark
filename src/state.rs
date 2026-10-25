@@ -524,6 +524,9 @@ pub struct Mind {
     /// When each good last went into the home (true) or out of it (false).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub stashed: BTreeMap<String, (u64, bool)>,
+    /// When each ware was last cried at a price (`hawk`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub cried: BTreeMap<String, u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
