@@ -25,10 +25,9 @@ const PORTRAIT_BYTES = 400000;
 // Seconds before a character can be painted again.
 const PAINT_EVERY = 600;
 // Questions to Logos: each costs a model call on the world's host (~$0.9 with Opus), so a code
-// asks ten a day at most and waits two minutes between, and the whole site 50 a day.
-const ASKS_A_DAY = 10;
-const ASK_GAP = 120;
-const ALL_ASKS_A_DAY = 50;
+// asks 30 a day at most (one waiting at a time, so a talk goes at Logos's pace) and the whole site 100.
+const ASKS_A_DAY = 30;
+const ALL_ASKS_A_DAY = 100;
 
 const now = () => Math.floor(Date.now() / 1000);
 const json = (v, status = 200, extra = {}) =>
@@ -345,9 +344,8 @@ async function ask(env, req) {
   const text = String(body.text || "").trim();
   if (!text || text.length > 1000) return json({ error: "a question is 1-1000 characters" }, 400);
   if (await env.DB.prepare("SELECT 1 FROM chats WHERE code = ? AND status = 'pending'").bind(code).first()) return json({ error: "Logos is still answering your last question" }, 429);
-  const n = await env.DB.prepare("SELECT COUNT(*) AS n, MAX(created) AS last FROM chats WHERE code = ? AND created > ?").bind(code, now() - 86400).first();
+  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM chats WHERE code = ? AND created > ?").bind(code, now() - 86400).first();
   if (n.n >= ASKS_A_DAY) return json({ error: `${ASKS_A_DAY} questions a day per group` }, 429);
-  if (n.last && now() - n.last < ASK_GAP) return json({ error: "wait a couple of minutes between questions" }, 429);
   const all = await env.DB.prepare("SELECT COUNT(*) AS n FROM chats WHERE created > ?").bind(now() - 86400).first();
   if (all.n >= ALL_ASKS_A_DAY) return json({ error: "Logos has answered all it will today; ask again tomorrow" }, 429);
   await env.DB.prepare("INSERT INTO chats (code, question, status, created) VALUES (?, ?, 'pending', ?)").bind(code, text, now()).run();

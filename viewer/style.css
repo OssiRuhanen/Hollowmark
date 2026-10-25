@@ -226,11 +226,11 @@ a.ref:hover { color: var(--gold); text-decoration-color: var(--gold); }
 .info-go { display: flex; gap: 6px; margin-top: 10px; }
 .info-go button { background: var(--panel2); border: 1px solid var(--line); color: var(--ink); border-radius: 6px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
 
-/* Ask Logos: a player's questions about the world, answered on the world's host. */
-.ask-open { position: fixed; left: 14px; bottom: 14px; z-index: 30; padding: 8px 14px; border-radius: 20px; border: 1px solid var(--gold); background: var(--panel); color: var(--gold); font-family: var(--serif); cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,.4); }
-.ask { position: fixed; left: 14px; bottom: 14px; z-index: 31; width: 420px; max-width: calc(100vw - 32px); height: 70vh; display: flex; flex-direction: column; background: rgba(33,28,22,.98); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.5); font-size: 14px; }
-.ask[hidden], .ask-open[hidden] { display: none; }
-.ask-head { display: flex; gap: 8px; align-items: baseline; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+/* Ask Logos: at the bottom of the map, a question line that opens on the talk above it. */
+.ask { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); width: min(520px, calc(100% - 640px)); min-width: 320px; display: flex; flex-direction: column; background: rgba(33,28,22,.96); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.45); font-size: 14px; }
+.ask[hidden], .ask-box[hidden] { display: none; }
+.ask-box { display: flex; flex-direction: column; height: min(55vh, 520px); border-bottom: 1px solid var(--line); }
+.ask-head { display: flex; gap: 8px; align-items: baseline; padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .ask-head b { color: var(--gold); font-family: var(--serif); }
 .ask-head .muted { flex: 1; font-size: 12px; }
 .ask-head button { background: none; border: 0; color: var(--muted); font-size: 18px; cursor: pointer; }
@@ -238,7 +238,11 @@ a.ref:hover { color: var(--gold); text-decoration-color: var(--gold); }
 .ask-log .q { align-self: flex-end; max-width: 85%; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; white-space: pre-wrap; }
 .ask-log .a { max-width: 95%; font-family: var(--serif); }
 .ask-log .a.wait { color: var(--muted); font-style: italic; }
-#ask-form { display: flex; gap: 6px; padding: 8px 12px 4px; border-top: 1px solid var(--line); }
+#ask-form { display: flex; gap: 6px; padding: 8px; }
 #ask-form textarea { flex: 1; resize: none; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
-#ask-result { padding: 0 12px 8px; font-size: 12px; min-height: 1em; }
-@media (max-width: 700px) { .ask { left: 8px; right: 8px; bottom: 8px; width: auto; max-width: none; height: 75vh; } }
+#ask-result { padding: 0 10px; font-size: 12px; }
+#ask-result:not(:empty) { padding-bottom: 6px; }
+@media (max-width: 900px) {
+  .ask { left: 8px; right: 8px; bottom: 8px; transform: none; width: auto; min-width: 0; }
+  .ask:not([hidden]) ~ .stage-hud { bottom: 70px; }
+}

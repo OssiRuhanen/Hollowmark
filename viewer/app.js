@@ -738,7 +738,7 @@ async function openCode(code) {
   $("#whisper-form select[name=to]").innerHTML = ids.filter((id) => state?.characters[id]?.alive !== false).map((id) => `<option value="${esc(id)}">${esc(state?.characters[id]?.name || id)}</option>`).join("");
   drawMine(ids);
   drawMyVoices();
-  $("#ask-open").hidden = !ids.length || !$("#ask").hidden;
+  $("#ask").hidden = !ids.length;
 }
 
 // ---------- ask Logos: questions about the world, answered by Logos on the world's host ----------
@@ -759,17 +759,17 @@ async function drawAsk() {
   log.scrollTop = log.scrollHeight;
   const waiting = list.some((c) => c.status === "pending");
   $("#ask-form button").disabled = waiting;
-  if (waiting && !$("#ask").hidden) askTimer = setTimeout(drawAsk, 5000);
+  if (waiting && !$("#ask-box").hidden) askTimer = setTimeout(drawAsk, 5000);
 }
 
-$("#ask-open").addEventListener("click", () => {
-  $("#ask").hidden = false;
-  $("#ask-open").hidden = true;
+// The talk opens above the question line when one starts to write.
+$("#ask-form textarea").addEventListener("focus", () => {
+  if (!$("#ask-box").hidden) return;
+  $("#ask-box").hidden = false;
   drawAsk();
 });
 $("#ask-close").addEventListener("click", () => {
-  $("#ask").hidden = true;
-  $("#ask-open").hidden = false;
+  $("#ask-box").hidden = true;
   clearTimeout(askTimer);
 });
 $("#ask-form").addEventListener("submit", async (ev) => {
@@ -784,6 +784,7 @@ $("#ask-form").addEventListener("submit", async (ev) => {
   } catch {
     $("#ask-result").textContent = "Could not reach the mailbox.";
   }
+  $("#ask-box").hidden = false;
   drawAsk();
 });
 

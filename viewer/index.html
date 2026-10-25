@@ -30,6 +30,17 @@
     <div class="stage-wrap">
       <canvas id="stage"></canvas>
       <div id="stage-card" class="stage-card" hidden></div>
+      <div id="ask" class="ask" hidden>
+        <div id="ask-box" class="ask-box" hidden>
+          <div class="ask-head"><b>✦ Logos</b> <span class="muted">reads the world and answers; it takes a minute or two</span> <button id="ask-close" title="Close">×</button></div>
+          <div id="ask-log" class="ask-log"></div>
+        </div>
+        <form id="ask-form">
+          <textarea name="text" rows="1" maxlength="1000" placeholder="✦ Ask Logos: what happened to…? why did…? how does…?"></textarea>
+          <button type="submit">Ask</button>
+        </form>
+        <div id="ask-result" class="muted"></div>
+      </div>
       <div class="stage-hud">
         <div id="stage-mine"></div>
         <input id="stage-find" type="search" placeholder="Find someone…" autocomplete="off">
@@ -161,16 +172,6 @@
   </section>
 </main>
 
-<button id="ask-open" class="ask-open" hidden>✦ Ask Logos</button>
-<div id="ask" class="ask" hidden>
-  <div class="ask-head"><b>✦ Logos</b> <span class="muted">reads the world and answers; it takes a minute</span> <button id="ask-close" title="Close">×</button></div>
-  <div id="ask-log" class="ask-log"></div>
-  <form id="ask-form">
-    <textarea name="text" rows="2" maxlength="1000" placeholder="What happened to…? Why did…? How does…?"></textarea>
-    <button type="submit">Ask</button>
-  </form>
-  <div id="ask-result" class="muted"></div>
-</div>
 <script src="config.js?v=11"></script>
 <script src="terrain.js?v=13"></script>
 <script src="app.js?v=72"></script>
