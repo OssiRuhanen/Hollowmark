@@ -57,6 +57,7 @@
   "bake_honey_cake": {"inputs": {"flour": 2, "honey": 1}, "outputs": {"honey_cake": 2}, "hours": 2, "skill": "baking", "station": "oven"},
   "tan_leather":   {"inputs": {"hide": 2, "wood": 1, "water": 2}, "outputs": {"leather": 2}, "hours": 3, "skill": "leatherwork", "station": "tannery"},
   "boil_glue":     {"inputs": {"bones": 2, "water": 1}, "outputs": {"glue": 1}, "hours": 1, "skill": "leatherwork", "station": "hearth"},
+  "boil_hide_glue": {"inputs": {"hide": 3, "water": 2}, "outputs": {"glue": 2}, "hours": 2, "skill": "leatherwork", "station": "hearth"},
   "mould_jerkin":  {"inputs": {"leather": 3, "glue": 1}, "outputs": {"jerkin": 1}, "hours": 3, "skill": "leatherwork", "station": "hearth", "min_skill": 10},
   "cobble_boots":  {"inputs": {"leather": 2, "glue": 1, "beeswax": 1}, "outputs": {"boots": 1}, "hours": 2, "skill": "leatherwork", "min_skill": 0},
   "back_bow":     {"inputs": {"plank": 2, "leather": 1, "glue": 1}, "outputs": {"backed_bow": 1}, "hours": 3, "skill": "carpentry", "min_skill": 10},
