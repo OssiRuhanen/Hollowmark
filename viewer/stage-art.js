@@ -346,15 +346,29 @@ function archetype(kind, d) {
 }
 // Fires that smoke: hearths, ovens, forges, kilns, stills and homes.
 const FIRE = /forge|oven|hearth|kiln|still|smoke|brew|smelt|bake|inn|house|keep|lab/;
-const WALLS_HUMAN = [[226, 214, 186], [196, 170, 128], [160, 150, 138], [214, 196, 160]];
-const ROOFS_HUMAN = [[192, 154, 84], [166, 84, 56], [96, 102, 112], [128, 88, 56]];
+// How a people builds: walls and roofs to draw with, the light in its windows, and how its painted
+// buildings are tinted. content/looks.json gives each people one; one without gets one by its name.
+const LOOKS = {
+  // Plaster, timber and thatch.
+  timber: { wall: [[226, 214, 186], [196, 170, 128], [214, 196, 160]], roof: [[192, 154, 84], [166, 84, 56], [128, 88, 56]], light: [255, 196, 110], paint: "" , detail: "frame" },
+  // Grey dressed stone and slate: a garrison's.
+  stone: { wall: [[170, 168, 160], [150, 148, 142], [186, 182, 172]], roof: [[84, 90, 102], [96, 102, 112], [72, 78, 90]], light: [255, 214, 150], paint: "saturate(0.4) contrast(1.08) brightness(0.95)" , detail: "courses" },
+  // Dark stone and ghost lights: the dead's.
+  gothic: { dead: true, wall: [[92, 88, 98]], roof: [[50, 46, 58]], light: [160, 255, 200], paint: "saturate(0.25) brightness(0.62) hue-rotate(200deg)" , detail: "courses" },
+  // Weathered, tarred wood and lantern light: smugglers'.
+  smuggler: { wall: [[112, 98, 82], [96, 84, 72], [126, 110, 90]], roof: [[56, 50, 46], [70, 60, 52]], light: [255, 170, 90], paint: "sepia(0.35) saturate(0.6) brightness(0.68)" , detail: "planks" },
+  // Pale limestone under red tile: a cloister's.
+  monastic: { wall: [[238, 230, 210], [226, 218, 196]], roof: [[178, 92, 64], [160, 80, 56]], light: [255, 226, 160], paint: "sepia(0.15) saturate(0.75) brightness(1.12)" , detail: "courses" },
+  // Red-stained timber under black roofs.
+  blood: { wall: [[150, 92, 80], [132, 78, 70], [166, 112, 98]], roof: [[58, 36, 36], [76, 44, 40]], light: [255, 150, 110], paint: "hue-rotate(-18deg) saturate(1.25) brightness(0.78)" , detail: "frame" },
+};
+const lookOf = (fid) => LOOKS[wiki?.looks?.[fid]] || (fid ? [LOOKS.timber, LOOKS.stone, LOOKS.smuggler, LOOKS.monastic, LOOKS.blood][Math.floor(hashOf(fid) * 5)] : LOOKS.timber);
 
-// A building's colours: the dead build in dark stone with ghost lights, the living in plaster, timber and thatch.
+// A building's colours, by how its people builds (the dead's, or anything only the undead raise, in their dark stone).
 function styleOf(kind, d, owner) {
-  const dead = !!DEAD_PEOPLES[owner] || (d.species?.length && d.species.every((s) => s === "undead"));
-  const h = hashOf(kind + owner);
-  if (dead) return { dead, wall: [92, 88, 98], roof: [50, 46, 58], light: [160, 255, 200], trim: factionColor[owner] };
-  return { dead, wall: WALLS_HUMAN[Math.floor(h * 4)], roof: ROOFS_HUMAN[Math.floor(hashOf(owner + kind + "r") * 4)], light: [255, 196, 110], trim: factionColor[owner] };
+  const look = d.species?.length && d.species.every((s) => s === "undead") ? LOOKS.gothic : lookOf(owner);
+  const pick = (list, salt) => list[Math.floor(hashOf(kind + owner + salt) * list.length)];
+  return { dead: !!look.dead, wall: pick(look.wall, ""), roof: pick(look.roof, "r"), light: look.light, paint: look.paint, detail: look.detail, look, trim: factionColor[owner] };
 }
 
 // A house in three-quarter view: front gable, one side and roof slope back to the right.
@@ -369,15 +383,19 @@ function box(ctx, x, y, o) {
   const g = ctx.createLinearGradient(0, y - h, 0, y);
   g.addColorStop(0, rgb(st.wall, 1.04)); g.addColorStop(1, rgb(st.wall, 0.86));
   ctx.fillStyle = g; ctx.fillRect(x - w / 2, y - h, w, h);
-  if (!st.dead && st.wall === WALLS_HUMAN[0]) {
+  if (st.detail === "frame") {
     // Timber framing on plaster.
     ctx.strokeStyle = "rgba(90,60,36,.8)"; ctx.lineWidth = 1.6;
     ctx.strokeRect(x - w / 2 + 1, y - h + 1, w - 2, h - 2);
     ctx.beginPath(); ctx.moveTo(x - w / 2, y - h * 0.5); ctx.lineTo(x + w / 2, y - h * 0.5); ctx.stroke();
   }
-  if (st.dead || st.wall === WALLS_HUMAN[2]) {
+  if (st.detail === "courses") {
     ctx.strokeStyle = "rgba(0,0,0,.12)"; ctx.lineWidth = 1;
     for (let r = y - 5; r > y - h; r -= 5) { ctx.beginPath(); ctx.moveTo(x - w / 2, r); ctx.lineTo(x + w / 2, r); ctx.stroke(); }
+  }
+  if (st.detail === "planks") {
+    ctx.strokeStyle = "rgba(0,0,0,.22)"; ctx.lineWidth = 1;
+    for (let c = x - w / 2 + 4; c < x + w / 2; c += 4) { ctx.beginPath(); ctx.moveTo(c, y - h); ctx.lineTo(c, y); ctx.stroke(); }
   }
   // Roof: gable over the front, the slope going back.
   const ridgeF = [x, y - h - rh], ridgeB = [x + dx, y + dy - h - rh];
@@ -720,7 +738,7 @@ function drawHome(ctx, l, d, L, season) {
   const st = styleOf(l.base + l.home, d, Object.keys(l.f)[0]), { x, y } = l;
   const owner = state.characters[l.home];
   // Each home its own roof and walls, chosen by its owner.
-  if (!st.dead) { st.roof = ROOFS_HUMAN[Math.floor(hashOf(l.home + "roof") * 4)]; st.wall = WALLS_HUMAN[Math.floor(hashOf(l.home + "wall") * 4)]; }
+  st.roof = st.look.roof[Math.floor(hashOf(l.home + "roof") * st.look.roof.length)]; st.wall = st.look.wall[Math.floor(hashOf(l.home + "wall") * st.look.wall.length)];
   ctx.fillStyle = season === 3 ? "rgba(236,240,246,.6)" : st.dead ? "rgba(90,84,80,.35)" : "rgba(96,140,64,.45)";
   ctx.beginPath(); ctx.moveTo(x - 30, y + 8); ctx.lineTo(x - 22, y - 4); ctx.lineTo(x + 34, y - 4); ctx.lineTo(x + 26, y + 8); ctx.fill();
   const o = box(ctx, x, y - 2, { w: 32, h: 20, d: 18, rh: 15, st, season, chimney: !st.dead });
@@ -819,8 +837,8 @@ function drawPainted(ctx, l, d, L, img, st) {
   const { x, y } = l, wide = /keep|inn/.test(l.kind) ? 84 : 72;
   const w = Math.min(wide, (wide * 1.1 * img.width) / img.height), h = (w * img.height) / img.width;
   shadow(ctx, x + w * 0.1, y, w * 0.45, 7);
-  // The dead's buildings in their cold dark stone, as drawn ones are.
-  if (st.dead) ctx.filter = "saturate(0.25) brightness(0.62) hue-rotate(200deg)";
+  // Tinted to its people's look, as drawn ones are coloured: the dead's cold dark stone, a garrison's grey.
+  if (st.paint) ctx.filter = st.paint;
   ctx.drawImage(img, x - w / 2, y - h + 6, w, h);
   ctx.filter = "none";
   for (const dx of [-0.18, 0.18]) L.lights.push({ x: x + dx * w, y: y - h * 0.35, r: 30, col: st.light, k: 0.7 });
@@ -913,7 +931,7 @@ function settlement(ctx, x, y, p, zoom, now) {
   const own = {};
   for (const b of p.buildings) if (b.faction) own[b.faction] = (own[b.faction] || 0) + 1;
   const owner = Object.entries(own).sort((a, b) => b[1] - a[1])[0]?.[0];
-  const dead = !!DEAD_PEOPLES[owner];
+  const dead = deadPeople(owner);
   const k = Math.min(9, 1 + Math.floor(n / 5)), s = Math.min(3, 0.9 + zoom * 0.5);
   const spots = [];
   for (let i = 0; i < k; i++) {
@@ -925,7 +943,7 @@ function settlement(ctx, x, y, p, zoom, now) {
   for (const [hx, hy] of spots) {
     const w = 7 * s, h = 5 * s;
     ctx.fillStyle = "rgba(20,16,10,.25)"; ctx.beginPath(); ctx.ellipse(hx + 2 * s, hy + 1, w * 0.8, 1.8 * s, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = dead ? "#6a6470" : "#e0d0ac"; ctx.fillRect(hx - w / 2, hy - h, w, h);
+    ctx.fillStyle = dead ? "#6a6470" : rgb(lookOf(owner).wall[0]); ctx.fillRect(hx - w / 2, hy - h, w, h);
     ctx.fillStyle = rgb(roof, 0.9); ctx.beginPath(); ctx.moveTo(hx - w / 2 - 1, hy - h); ctx.lineTo(hx, hy - h - 4.5 * s); ctx.lineTo(hx + w / 2 + 1, hy - h); ctx.fill();
   }
   return { spots, s, dead };

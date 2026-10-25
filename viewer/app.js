@@ -196,7 +196,7 @@ function homeOf(pid) {
 }
 
 // The dead's buildings are drawn in their own grey stone (stage-art.js); their land in their colour.
-const DEAD_PEOPLES = { vel: true };
+const deadPeople = (fid) => !!lookOf(fid).dead;
 
 function eventRow(e) {
   const who = (e.actors || []).map((a) => state.characters[a]?.name).filter(Boolean);
