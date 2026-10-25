@@ -148,6 +148,10 @@ pub struct ItemDef {
     /// spot it: they keep the take but are known as a thief for a week. Spotted, the thief takes it.
     #[serde(default)]
     pub stains: bool,
+    /// Kept in a people's stockpile, a hoarding raider carries one off instead of the treasure
+    /// (used up), and drops this percent of what it already hoards into the store; none: not a decoy.
+    #[serde(default)]
+    pub decoy: Option<u32>,
     /// Carried by a thief a stain bursts on, it washes the black off before anyone sees; used up.
     #[serde(default)]
     pub scrubs: bool,

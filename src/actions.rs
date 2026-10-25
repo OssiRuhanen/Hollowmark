@@ -8845,6 +8845,26 @@ mod tests {
         assert_eq!(w.characters["edda"].coins, 100_000 - 100);
     }
 
+    // Rule: a decoy strongbox in the store draws a hoarder's grab, and a rigged one makes it drop half its hoard there.
+    #[test]
+    fn rigged_decoy_draws_the_hoarders_grab() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.creatures.clear();
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.place, edda.coins) = ("ashford".into(), 100_000);
+        let f = w.factions.get_mut("ashford").unwrap();
+        f.stockpile.insert("rot_box".into(), 1);
+        let treasury = f.treasury;
+        let mut wyrm = Creature::new(999, "wyrm", None, "ashford");
+        wyrm.carrying.insert(COINS.into(), 200);
+        w.creatures.push(wyrm);
+        crate::creatures::step(&mut w, &c, &mut log);
+        assert_eq!(w.characters["edda"].coins, 100_000);
+        assert!(!w.factions["ashford"].stockpile.contains_key("rot_box"));
+        assert!(w.factions["ashford"].treasury >= treasury + 100);
+    }
+
     // Bug: each raider at a settlement raided for itself and only the first moved on, so two
     // highwaymen broke into Smugglers' Stair twice an hour all evening (w1, session 198).
     #[test]

@@ -344,6 +344,23 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
     // at most 100, whatever the walls; its killer gets it back. Mira sat on 3349 coins in Ashford (w1, session 95).
     // Only treasure, worth 5 a piece or more: it carried off 100 of Vel's water (lab, session 182).
     for x in pack.iter().filter(|x| content.wild[&x.kind].hoards) {
+        // A decoy strongbox in the store draws the grab instead, and a rigged one makes him drop
+        // part of his hoard: the warlord got over the walls for 100 coins twice in session 562.
+        let name = content.wild[&x.kind].name.clone();
+        let f = world.factions.get_mut(fid).unwrap();
+        let decoy = f.stockpile.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k).and_then(|d| d.decoy).map(|p| (k.clone(), p))).max_by_key(|d| d.1);
+        if let Some((k, pct)) = decoy {
+            bag_take(&mut f.stockpile, &k, 1);
+            let m = world.creatures.iter_mut().find(|c| c.id == x.id).unwrap();
+            let spilt: Bag = m.carrying.iter().map(|(k, v)| (k.clone(), v * pct / 100)).filter(|(_, v)| *v > 0).collect();
+            for (k, v) in &spilt {
+                bag_take(&mut m.carrying, k, *v);
+                if k == COINS { f.treasury += v } else { bag_add(&mut f.stockpile, k, *v) }
+            }
+            let drop = if spilt.is_empty() { String::new() } else { format!("; it bursts in his face and he drops {} of his hoard into the store", actions::bag_text_coins(content, &spilt)) };
+            battered += &format!("The {name} gets over the walls but carries off only a {}{drop}. ", content.item_name(&k));
+            continue;
+        }
         let worth = |k: &str, n: u32| n * if k == COINS { 1 } else { content.items.get(k).map_or(0, |d| if d.value >= 5 { d.value } else { 0 }) };
         let f = &world.factions[fid];
         let (k, n) = f.stockpile.iter().map(|(k, v)| (k.clone(), *v)).chain([(COINS.to_string(), f.treasury)]).max_by_key(|(k, v)| worth(k, *v)).unwrap();
@@ -364,7 +381,9 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
             String::new()
         };
         bag_add(&mut world.creatures.iter_mut().find(|c| c.id == x.id).unwrap().carrying, &k, n);
-        battered += &format!("The {} gets over the walls and carries off {}{from}. ", content.wild[&x.kind].name, actions::bag_text_coins(content, &[(k, n)].into()));
+        // The robbed are told what would have drawn the grab, as a robbed store is told of locks.
+        let lure = content.items.values().filter(|d| d.decoy == Some(0)).map(|d| format!("; a {} in the store would have drawn his grab", d.name)).next().unwrap_or_default();
+        battered += &format!("The {name} gets over the walls and carries off {}{from}{lure}. ", actions::bag_text_coins(content, &[(k, n)].into()));
     }
     let defenders = band(world, fid, place);
     let def = actions::settlement_defense(world, content, fid, place) + rng.gen_range(1..=20);
