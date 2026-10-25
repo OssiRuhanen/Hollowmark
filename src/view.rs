@@ -188,7 +188,11 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     }
     // Alban ordered the same 2 hide four times, told only how to make or steal hide (session 264).
     for o in world.orders.iter().filter(|o| o.by == c.id && o.item == item) {
-        let state = if o.ready { format!("READY: go to {} to collect", world.place_name(&o.place)) } else { "on its way: do other work".into() };
+        // A board order is a wish, not a delivery: Aki crafted 4 times against 2 linen "on its way"
+        // that nobody had taken, and 28 of 48 board orders went unfilled (sessions 545-549).
+        let state = if o.ready { format!("READY: go to {} to collect", world.place_name(&o.place)) }
+            else if o.maker.is_empty() { format!("on the board at {}, taken by nobody: ask a maker in talk or name one in the order, or get it another way", world.place_name(&o.place)) }
+            else { format!("on its way from {}: do other work", world.char_name(&o.maker)) };
         out.insert(0, format!("your order #{} for {} is {state}", o.id, o.count));
     }
     if let Some(h) = actions::home_holds(world, content, c, item) {
