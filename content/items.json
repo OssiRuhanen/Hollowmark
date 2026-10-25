@@ -436,5 +436,10 @@
   "trip_cord": {"name": "bell-strung trip-cord", "kind": "material", "value": 10, "wakes": 0.6},
   "chattering_skull": {"weight": 1, "name": "chattering skull", "kind": "material", "value": 45, "wakes": 0.85, "wear": 0.2},
   "false_spine": {"name": "false-spine binding", "kind": "material", "value": 30, "hides": 2},
-  "false_chest": {"weight": 12, "name": "false-bottomed chest", "kind": "material", "value": 110, "hides": 12}
+  "false_chest": {"weight": 12, "name": "false-bottomed chest", "kind": "material", "value": 110, "hides": 12},
+  "wood_dice": {"name": "boxwood dice", "kind": "tool", "value": 3, "dice": 0.5, "wear": 0.05},
+  "trug": {"name": "forager's trug", "kind": "tool", "value": 8, "work": 1.8, "skills": ["foraging"], "wear": 0.04},
+  "yew_wand": {"name": "carved yew wand", "kind": "tool", "value": 24, "work": 2.2, "skills": ["necromancy"], "wear": 0.03},
+  "marionettes": {"weight": 2, "name": "strung marionettes", "kind": "tool", "value": 30, "work": 2.6, "skills": ["performing"], "wear": 0.04},
+  "rood": {"weight": 4, "name": "carved oak rood", "kind": "material", "value": 240}
 }
