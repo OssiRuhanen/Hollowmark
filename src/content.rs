@@ -311,6 +311,9 @@ pub struct RiteDef {
     /// stung for this much health and runs down the nearest road, leaving what they were at.
     #[serde(default)]
     pub sting: f32,
+    /// A battle hymn: one's people here awake hit this much surer and harder for `hours`.
+    #[serde(default)]
+    pub hearten: i32,
 }
 
 impl RiteDef {
@@ -336,6 +339,9 @@ impl RiteDef {
         }
         if self.sting > 0.0 {
             parts.push(format!("everyone awake here not of your people, save the dead and any in a bee veil, is stung for {:.0} health and runs down a road out, leaving watch and work behind", self.sting));
+        }
+        if self.hearten > 0 {
+            parts.push(format!("your people here awake, you too, fight {:+} to hit and on every blow for {}h, in a brawl, a raid or a defence", self.hearten, self.hours));
         }
         parts.join("; ")
     }

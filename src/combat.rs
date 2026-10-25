@@ -115,6 +115,7 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
     };
     let tired = ((1.0 - actions::vigour(c)) * 8.0) as i32;
     let burden = actions::burden(c, content).0 as i32;
+    let heart = c.heartened.map_or(0, |h| h.1);
     let arm = |k: Option<&str>| {
         let d = k.map(|k| &content.items[k]);
         let lvl = d.map_or(actions::arm_level(c, content), |d| actions::skill_level(c, &d.arm)) as i32;
@@ -124,9 +125,9 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
             .filter(|a| a.kind == "ammo" && (a.with.is_empty() || a.with.iter().any(|w| w == k))).map(|a| a.power).max().unwrap_or(0));
         // Armor too heavy for one's might: a bow suffers most.
         Arm {
-            hit: lvl / 3 + sh - tired - burden * if ranged { 3 } else { 2 },
+            hit: lvl / 3 + sh + heart - tired - burden * if ranged { 3 } else { 2 },
             dice: d.map_or((1, 8), |d| (2, 2 * d.power as u32)),
-            bonus: lvl / 2 + ammo,
+            bonus: lvl / 2 + ammo + heart,
             pierce: d.map_or(0, |d| d.pierce),
             hews: d.is_some_and(|d| d.hews),
             ranged,

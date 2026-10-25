@@ -568,6 +568,9 @@ pub struct Character {
     /// Poison on one's weapon: it rides the next blows that land.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coated: Option<Coat>,
+    /// A minstrel's battle hymn: until the tick, this much on one's hit and blows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heartened: Option<(u64, i32)>,
     /// The player's last whisper; heard for a day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub whisper: Option<Whisper>,
@@ -715,6 +718,7 @@ impl Character {
             thoughts: VecDeque::new(),
             whisper: None,
             coated: None,
+            heartened: None,
             steady: None,
             gaoled: 0,
             bail: 0,

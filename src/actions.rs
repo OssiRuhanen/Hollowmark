@@ -4863,7 +4863,7 @@ pub const FIGHT_ARGS: &str = "stance (bold: +2 to hit, easier hit | steady | car
 
 pub fn strength(c: &Character, content: &Content) -> i32 {
     let off = wielded(c, content).1;
-    5 + 2 * arm_level(c, content) as i32 + gear(c, content).iter().filter(|g| Some(g.0) != off).map(|g| g.1).sum::<i32>() + (c.health / 25.0) as i32
+    5 + 2 * arm_level(c, content) as i32 + gear(c, content).iter().filter(|g| Some(g.0) != off).map(|g| g.1).sum::<i32>() + (c.health / 25.0) as i32 + 2 * c.heartened.map_or(0, |h| h.1)
 }
 
 /// A wild beast is fought at once; a person or minions are fought within the hour, once the
@@ -6040,6 +6040,15 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         }
         told.push(format!("{n} of their minions here swell with {power} power"));
     }
+    // Viihdyttäjä Aki (performing 60), Velora (45) and Hester (40) had nothing past the cradle-song (35).
+    if rite.hearten > 0 {
+        let mut names = vec![];
+        for o in world.characters.values_mut().filter(|o| o.alive && !o.asleep && o.place == c.place && o.faction == c.faction) {
+            o.heartened = Some((tick + rite.hours, rite.hearten));
+            names.push(o.name.clone());
+        }
+        told.push(format!("{} take heart: {:+} to hit and on every blow for {}h", names.join(", "), rite.hearten, rite.hours));
+    }
     if rite.mend > 0.0 {
         for o in world.characters.values_mut().filter(|o| o.alive && o.place == c.place && o.faction == c.faction) {
             o.health = (o.health + rite.mend).min(100.0);
@@ -6140,7 +6149,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         }
         told.push(if fled.is_empty() { "no one is there to sting".into() } else { format!("stung, {} run", fled.join(", ")) });
     }
-    let what = if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
+    let what = if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
     log.push(tick, "rite", Some(&c.place), &[cid], format!("{} {what} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
 
@@ -8177,6 +8186,28 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         let heading: Vec<Option<&str>> = w.creatures.iter().map(|m| m.heading.as_deref()).collect();
         assert_eq!(heading, [Some("ashford"), None]);
+    }
+
+    // Rule: a battle hymn heartens only the singer's own people here, and wears off.
+    #[test]
+    fn a_battle_hymn_heartens_only_ones_people() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        for id in ["edda", "grist", "mordekai"] {
+            let o = w.characters.get_mut(id).unwrap();
+            (o.place, o.activity, o.asleep) = ("ashford".into(), None, false);
+        }
+        let fid = w.characters["edda"].faction.clone();
+        w.characters.get_mut("grist").unwrap().faction = fid;
+        let e = w.characters.get_mut("edda").unwrap();
+        e.skills.insert("performing".into(), 2000.0);
+        e.inventory = Bag::from([("tabor".into(), 1), ("honey".into(), 2)]);
+        let before = crate::combat::person(&w.characters["grist"], &c, 0, "steady", "rob").hit;
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "sing_battle_hymn".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick += 1;
+        complete(&mut w, &c, "edda", &mut log);
+        assert_eq!(crate::combat::person(&w.characters["grist"], &c, 0, "steady", "rob").hit, before + 3);
+        assert!(w.characters["edda"].heartened.is_some() && w.characters["mordekai"].heartened.is_none());
     }
 
     // Rule: a lullaby puts everyone else here to sleep, never the singer (session 268).

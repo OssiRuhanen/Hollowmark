@@ -315,6 +315,9 @@ impl<'a> Sim<'a> {
             if !c.alive {
                 continue;
             }
+            if c.heartened.is_some_and(|h| h.0 <= tick) {
+                c.heartened = None;
+            }
             if has_needs {
                 // The gaol feeds those it holds, bread and water enough to bring the starving round:
                 // one taken at hunger 100 starved in gaol, unable to act (review of Oct 23).
