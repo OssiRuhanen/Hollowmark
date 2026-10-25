@@ -44,6 +44,7 @@
   "sexton": { "name": "Hooded Sexton", "strength": 38, "aggressive": true, "seeks": "aud_bell", "rests": "abbey", "haunts": [], "loot": { "coins": 50, "candle": 12, "linen": 4 } },
   "conger_queen": { "name": "Conger Queen", "strength": 40, "beast": true, "aggressive": true, "seeks": "drowned_keys", "rests": "pearlshoals", "haunts": [], "loot": { "coins": 40, "pearl": 4, "fish": 10, "hide": 4 } },
   "gilt_wyrm": { "name": "Gilt Wyrm", "strength": 34, "beast": true, "aggressive": true, "roams": true, "hoards": true, "haunts": [], "loot": { "coins": 90, "wyrm_scale": 10, "grave_gold": 3, "bones": 8 } },
+  "corn_wife": { "name": "Corn-Wife", "strength": 36, "aggressive": true, "seeks": "last_sheaf", "rests": "fields", "haunts": [], "loot": { "coins": 40, "wheat": 30, "herbs": 6 } },
   "free_captain": { "name": "Free Company captain", "strength": 28, "aggressive": true, "roams": true, "plunders": true, "hoards": true, "haunts": [], "loot": { "coins": 120, "fine_mail": 1, "sword": 2 }, "drops": { "longsword": 25 } },
   "free_lance": { "name": "Free Company lance", "strength": 22, "aggressive": true, "roams": true, "plunders": true, "haunts": [], "loot": { "coins": 12, "sword": 1, "leather_armor": 1 }, "drops": { "iron_spear": 25, "buckler": 15 } }
 }
