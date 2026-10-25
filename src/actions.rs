@@ -2442,6 +2442,15 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             world.characters.get_mut(cid).unwrap().activity.as_mut().unwrap().practice = Some(skill);
         }
         Action::Craft { recipe, times } => {
+            // Grist crafted "dressed_ashlar" 9 times and others "wax_candle", "salt_meat" (sessions 545-555):
+            // naming the goods crafts a recipe that makes them, one that can be made here first.
+            let recipe = match content.items.iter().find(|(k, i)| !content.recipes.contains_key(&recipe) && (**k == recipe || i.name.replace(' ', "_") == recipe)) {
+                Some((k, _)) => {
+                    let makers: Vec<&String> = content.recipes.iter().filter(|(_, r)| r.outputs.contains_key(k)).map(|(id, _)| id).collect();
+                    makers.iter().find(|id| craft_blocker(world, content, &c, id).is_none()).or(makers.first()).map_or(recipe, |id| id.to_string())
+                }
+                None => recipe,
+            };
             if let Some(why) = craft_blocker(world, content, &c, &recipe) {
                 let st = content.recipes.get(&recipe).and_then(|r| r.station.as_deref()).filter(|_| why.ends_with("there is none here"));
                 return Err(why + &st.map(|st| station_where(world, content, &c, st)).unwrap_or_default());
@@ -7573,6 +7582,16 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         assert!(w.characters["edda"].skills["blades"] >= before + 2.0);
         assert_eq!(w.characters["edda"].inventory.values().sum::<u32>(), goods - 1);
+    }
+
+    // Bug: Grist crafted "dressed_ashlar" 9 times and was told it is goods, not a recipe (sessions 545-555).
+    #[test]
+    fn crafting_goods_by_name_crafts_what_makes_them() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "beeswax", 1);
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "wax_candle".into(), times: 1 }, "", &mut log).unwrap();
+        assert!(matches!(&w.characters["edda"].activity.as_ref().unwrap().action, Action::Craft { recipe, .. } if recipe == "dip_candles"));
     }
 
     // Rule: what lies on the ground and what stalls sell is known by going there or being told, as it was then; every
