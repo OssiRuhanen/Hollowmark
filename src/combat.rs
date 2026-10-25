@@ -113,6 +113,16 @@ pub fn sheet<'a>(c: &Character, content: &'a Content) -> (Vec<&'a str>, String) 
     (actions::gear(c, content).into_iter().map(|g| g.0).collect(), format!("hit {:+} on a d20, blows {}d{}{bonus}, foes need {} to hit you", f.hit, f.dice.0, f.dice.1, f.ac))
 }
 
+/// A people's guards at its home, and its minions holding the place, as fighters on `side`: they
+/// stand with their people in any fight there. Corvin Shadeblade killed and robbed five at Ashford
+/// in one session while guards stood by only for the store (lab captive2).
+pub fn guards(world: &World, content: &Content, fid: &str, place: &str, side: usize) -> Vec<Fighter> {
+    let home = world.factions.get(fid).is_some_and(|f| f.home == place);
+    world.creatures.iter()
+        .filter(|m| m.faction.as_deref() == Some(fid) && m.place == place && m.busy_until <= world.tick && ((home && m.order == Order::Guard) || m.order == Order::Hold { place: place.to_string() }))
+        .map(|m| creature(world, content, m, side)).collect()
+}
+
 /// A creature as a fighter, from its strength (a skeleton 10, the Barrow King 80).
 pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> Fighter {
     let (name, s, undead, beast) = match content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {

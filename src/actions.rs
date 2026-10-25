@@ -6494,7 +6494,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             continue;
         }
         let out_text = match &r.creature {
-            Some(k) => format!("a {k} (strength {}; you command it{})", world.creature_kinds.get(k).map_or(3, |d| d.strength), keep_text(world, content, k)),
+            Some(k) => format!("a {k} (strength {}; you command it{}; ordered to guard home, it fights beside your people there and watches your store)", world.creature_kinds.get(k).map_or(3, |d| d.strength), keep_text(world, content, k)),
             None if r.feast && r.drunk > 0 => format!("a carouse for the {} others here: they eat and drink their fill, trust you and each other more, and sleep it off {}h while you stay sober", present(world, &c.id).len(), r.drunk),
             None if r.feast => format!("a feast for the {} others here: they eat and drink their fill and trust you more", present(world, &c.id).len()),
             None if r.rite.is_some() => r.rite.as_ref().unwrap().text(),
@@ -7000,23 +7000,38 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     // One option for every enemy here: ten Ashford folk made ten long options for Severine (lab).
     // Grouped by the odds, by id (the people here are named above): "0%: cerys_, corvin, enna".
     let (mut odds, mut down): (BTreeMap<String, Vec<&str>>, Vec<&str>) = (BTreeMap::new(), vec![]);
+    let (mut together, mut allies): (BTreeMap<String, Vec<&str>>, Vec<&str>) = (BTreeMap::new(), vec![]);
     // A masked one is an enemy only if the people they pass as are.
     for o in others.iter().filter(|o| world.is_hostile(world.masked(c, o).map_or(&o.faction, |g| &g.faction), &c.faction)) {
         if senseless(o) {
             down.push(&o.id);
             continue;
         }
-        let p = crate::combat::percent(crate::combat::chance(&[crate::combat::person(c, content, 0, "steady", ""), crate::combat::person(o, content, 1, "steady", "")]));
+        // Guards join on their people's side at once; the people here may, if they choose.
+        let side = |fid: &str, first: &Character, s: usize, also: &[&Character]| -> Vec<crate::combat::Fighter> {
+            std::iter::once(first).chain(also.iter().copied()).map(|x| crate::combat::person(x, content, s, "steady", "")).chain(crate::combat::guards(world, content, fid, &c.place, s)).collect()
+        };
+        let p = crate::combat::percent(crate::combat::chance(&[side(&c.faction, c, 0, &[]), side(&o.faction, o, 1, &[])].concat()));
         odds.entry(p.trim_start_matches("about ").to_string()).or_default().push(&o.id);
+        // Hester, Aki, Orla and Gareth stood at Ashford against Corvin, Rufus and Alban, each told
+        // only their own odds alone (lab captive2).
+        let able = |f: &str| -> Vec<&Character> { others.iter().filter(|x| x.faction == f && x.id != o.id && !x.asleep && !senseless(x) && !travelling(x)).copied().collect() };
+        let (mine, theirs) = (able(&c.faction), able(&o.faction));
+        if !mine.is_empty() {
+            let p = crate::combat::percent(crate::combat::chance(&[side(&c.faction, c, 0, &mine), side(&o.faction, o, 1, &theirs)].concat()));
+            together.entry(p.trim_start_matches("about ").to_string()).or_default().push(&o.id);
+            allies = mine.iter().map(|x| x.id.as_str()).collect();
+        }
     }
     let foes: Vec<String> = odds.iter().map(|(p, ids)| format!("{p}: {}", ids.join(", "))).collect();
+    let band = if together.is_empty() { String::new() } else { format!("; if {} here join you, against all of their people here: {}", allies.join(", "), together.iter().map(|(p, ids)| format!("{p}: {}", ids.join(", "))).collect::<Vec<_>>().join("; ")) };
     // Veyra stood at Ashford beside Alban, whose thefts she had worked out, sure to win, and never
     // fought (lab captive): a thief one knows of here is named, and what capture would do.
     let thieves: Vec<&str> = others.iter().filter(|o| !senseless(o) && world.is_hostile(&o.faction, &c.faction) && world.clues.iter().any(|k| k.thief == o.id && !k.poison && k.solved_by.contains(&c.id))).map(|o| o.id.as_str()).collect();
     let caught = if thieves.is_empty() { String::new() } else { format!("; {} stole and you worked it out: beaten with mercy capture, they are bound and led with you to any gaol", thieves.join(", ")) };
     if !foes.is_empty() {
         out.push(Choice {
-            label: format!("attack an enemy here; you alone would win against {} (blow by blow; anyone here may join either side; they may fight, run or yield){caught}", foes.join("; ")),
+            label: format!("attack an enemy here; you alone{} would win against {}{band} (blow by blow; anyone here may join either side; they may fight, run or yield){caught}", if crate::combat::guards(world, content, &c.faction, &c.place, 0).is_empty() { "" } else { " (with your people's guards here)" }, foes.join("; ")),
             template: json!({"verb":"attack","target":"","stance":"steady","mercy":"rob"}),
             args: FOE_ARGS,
         });

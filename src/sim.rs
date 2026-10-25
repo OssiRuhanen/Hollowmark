@@ -1509,7 +1509,18 @@ fn sides(world: &World, content: &Content, a: &Ambush) -> Option<(Vec<Fighter>, 
             fighters.push(combat::person(them, content, 1, "steady", "rob"));
             let unprovoked = if world.is_hostile(&me.faction, &them.faction) { "" } else { " (an unprovoked assault)" };
             let how = if a.sneak > 0 { if a.sure { " in their sleep" } else { " from the shadows" } } else { "" };
-            format!("{} attacks {}{unprovoked}{how} at {here}", me.name, them.name)
+            let mut guarded = vec![];
+            if me.faction != them.faction {
+                for (fid, side, who) in [(&me.faction, 0, &me.name), (&them.faction, 1, &them.name)] {
+                    let g = combat::guards(world, content, fid, &a.place, side);
+                    if let Some(f) = g.first() {
+                        guarded.push(format!("{} {}{} with {who}", g.len(), f.name, if g.len() > 1 { "s stand" } else { " stands" }));
+                    }
+                    fighters.extend(g);
+                }
+            }
+            let guarded = if guarded.is_empty() { String::new() } else { format!(" ({})", guarded.join("; ")) };
+            format!("{} attacks {}{unprovoked}{how} at {here}{guarded}", me.name, them.name)
         }
         None => return None,
     };
@@ -1990,6 +2001,27 @@ mod tests {
         let a = Ambush { place: home.clone(), victim: "brann".into(), attacker: "edda".into(), mercy: "rob".into(), ..Default::default() };
         sim.gaol_after(&fight(&sim, "brann", "edda", "rob"), &a);
         assert_eq!(sim.world.characters["edda"].bail, d.bail + d.assault * d.bail_per_coin);
+    }
+
+    // Bug: guards hired for Ashford stood by while Corvin Shadeblade killed and robbed five of its
+    // people there (lab captive2). Rule: a people's guards at home fight on their people's side.
+    #[test]
+    fn guards_fight_for_their_people_at_home() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        let home = world.factions["ashford"].home.clone();
+        let other = world.factions.keys().find(|f| *f != "ashford").unwrap().clone();
+        for (id, f) in [("edda", "ashford".to_string()), ("brann", other)] {
+            let c = world.characters.get_mut(id).unwrap();
+            (c.place, c.faction, c.activity) = (home.clone(), f, None);
+        }
+        let id = world.new_id();
+        world.creatures.push(Creature { order: Order::Guard, health: 100.0, ..Creature::new(id, "sellsword", Some("ashford"), &home) });
+        let a = Ambush { place: home.clone(), victim: "edda".into(), attacker: "brann".into(), mercy: "rob".into(), ..Default::default() };
+        let (fighters, _) = sides(&world, &content, &a).unwrap();
+        assert!(fighters.iter().any(|f| f.id == format!("creature:{id}") && f.side == 1));
     }
 
     // Bug: capture needed one's own people's gaol where the fight was, and in w1 nobody ever took a
