@@ -2103,7 +2103,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let bedtime = crate::sim::is_night(world.tick) || crate::sim::is_night(world.tick + 2);
     let sleepy = c.tired >= if bedtime { 8.0 } else { TIRED };
     // Hester, Jaquki and Raivo waited 23 times "to sleep" with no sleep offered (session 580).
-    let awake = if sleepy { String::new() } else { format!("; it is not sleep: too rested yet ({:.0}h awake; sleep is offered from 8h by night, {TIRED:.0}h by day)", c.tired) };
+    let awake = if sleepy { String::new() } else { format!("; not sleep: sleep comes at 8h awake by night, {TIRED:.0}h by day (now {:.0}h)", c.tired) };
     let rest = if c.health < 100.0 { format!("rest: mends 3 health an hour; only sleep eases tiredness{unfed}{awake}") } else { format!("wait: you are hale, so it mends nothing and does no work; only sleep eases tiredness{unfed}{awake}") };
     out.push(Choice { label: rest, template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
     if sleepy {
@@ -7309,7 +7309,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         out.push(Choice {
             label: format!("ask someone awake here for goods on credit ({}): you get them now and pay within pay_later_hours (a day to a week), if they trust you; to pay now, buy from their pack or stall", askable.join(", ")),
             template: json!({"verb":"offer","to":"","give":{},"want":{},"pay_later_hours":48}),
-            args: "to, want {\"<item>\": n} (what you get now), give {\"<item>\": n} (what you pay later, coins or goods), pay_later_hours",
+            args: "to, give {\"<item>\": n}, want {\"<item>\": n}, pay_later_hours",
         });
     }
     if let Some(f) = world.factions.get(&c.faction) {

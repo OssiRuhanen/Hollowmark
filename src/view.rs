@@ -722,7 +722,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     // Corvin coated his dagger, never saw it, and kept inventing the coating (session 295).
     let coat = c.coated.as_ref().map_or(String::new(), |k| format!(" Your blade is coated with {}: the next {} blows that land carry it.", content.item_name(&k.item), k.hits));
     // Session 580: Björn, told "0 coins" here and "you carry 291 coins" by his chest, put away coins he did not carry 5 times.
-    let home = match world.home_coins(c) { 0 => String::new(), n => format!(" (and {n} at home here, spent as if carried while you stand here)") };
+    let home = match world.home_coins(c) { 0 => String::new(), n => format!(" (+{n} at home here, spent as if carried)") };
     let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins{home}.{coat}", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
     let (gear, odds) = crate::combat::sheet(c, content);
     let with = if gear.is_empty() { "bare hands".to_string() } else { gear.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ") };
