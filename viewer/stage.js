@@ -126,8 +126,48 @@ const hashOf = (s) => {
   h = Math.imul(h ^ (h >>> 16), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
+// How far apart two angles are, the short way round.
+const turn = (a, b) => Math.abs(((a - b + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
 const stageTick = (now) => state.tick + Math.min(2, stage.rate * (now - stage.pollAt));
 const progress = (a, tick) => Math.min(1, Math.max(0, (tick - a.started) / Math.max(1, a.ends - a.started)));
+
+// ---------- what happened lately: marks on the map ----------
+
+// The deeds worth a mark on the map; fights only between people, council only over war and peace.
+function headline(e) {
+  switch (e.kind) {
+    case "combat": return (e.actors || []).filter((id) => state.characters[id]).length >= 2 ? "⚔️" : null;
+    case "raid": return "🔥";
+    case "death": return "☠️";
+    case "steal": case "theft": return "🫳";
+    case "arrest": case "gaol": return "⛓️";
+    case "poison": return "🧪";
+    case "built": return "🏗️";
+    case "feast": return "🍖";
+    case "oath": return "🤝";
+    case "defect": return "🏳️";
+    case "ruin": return "🏚️";
+    case "world_event": return "⚡";
+    case "council": return /war|peace|alliance/i.test(e.text) ? "📜" : null;
+  }
+  return null;
+}
+
+// How long a deed keeps its mark: a session (96 hours), some 20-40 minutes of play, so one coming back finds it.
+const MARK_HOURS = 96;
+// The latest session's marks by place, newest first: [{ icon, e }]. A deed with no place is where its doer was.
+function lately() {
+  if (stage.marksAt === eventTotal && stage.marksTick === state.tick) return stage.marks;
+  stage.marksAt = eventTotal; stage.marksTick = state.tick;
+  const by = {};
+  for (let i = events.length - 1; i >= 0 && events[i].tick > state.tick - MARK_HOURS; i--) {
+    const e = events[i], icon = headline(e);
+    if (!icon) continue;
+    const at = e.place || whereAt(e.actors?.[0], i);
+    if (state.places[at]) (by[at] ||= []).push({ icon, e });
+  }
+  return (stage.marks = by);
+}
 
 // ---------- the valley ----------
 
@@ -229,7 +269,17 @@ function drawValley(ctx, W, H, now, dt, season) {
   ctx.fillRect(0, 0, W, H);
   const [lx, ly] = toScreen(0, 0), lw = 1000 * cam.s * fit, lh = 640 * cam.s * fit;
   stage.valleyView = { ox: lx, oy: ly, k: cam.s * fit };
-  ctx.drawImage(landHi(proj), lx, ly, lw, lh);
+  const land = landHi(proj);
+  // Past the map's edge the land runs on, dim and out of focus, so a wide screen shows no bare bands.
+  if (stage.blurKey !== stage.landKey) {
+    stage.blurKey = stage.landKey;
+    stage.blur ||= document.createElement("canvas");
+    stage.blur.width = 250; stage.blur.height = 160;
+    const b = stage.blur.getContext("2d");
+    b.filter = "blur(5px) brightness(.62) saturate(.8)"; b.drawImage(land, -25, -16, 300, 192);
+  }
+  ctx.drawImage(stage.blur, lx - lw * 0.3, ly - lh * 0.3, lw * 1.6, lh * 1.6);
+  ctx.drawImage(land, lx, ly, lw, lh);
   // Snow lies over winter, a russet over autumn.
   if (season === 3) { ctx.fillStyle = "rgba(242,246,252,.3)"; ctx.fillRect(lx, ly, lw, lh); }
   if (season === 2) { ctx.fillStyle = "rgba(190,110,40,.07)"; ctx.fillRect(lx, ly, lw, lh); }
@@ -238,11 +288,28 @@ function drawValley(ctx, W, H, now, dt, season) {
   stage.places = places;
   for (const { p, x, y } of places) {
     const set = settlement(ctx, x, y, p, cam.s, now);
-    if (!set) { ctx.font = `${Math.round(18 + 4 * Math.min(2, cam.s - 1))}px serif`; ctx.fillText(PLACE_ICONS[p.kind] || "◆", x, y); continue; }
+    if (!set) {
+      // A place with no houses: its sign on a parchment disc, as a map's marker.
+      const r = 10 + 2 * Math.min(2, cam.s - 1);
+      ctx.fillStyle = "rgba(244,232,204,.92)"; ctx.strokeStyle = "rgba(60,42,25,.85)"; ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.font = `${Math.round(r * 1.15)}px serif`; ctx.fillStyle = "#2a1c0f"; ctx.fillText(placeIcon(p.kind), x, y + 1);
+      continue;
+    }
     for (const [hx, hy] of set.spots) stage.lights.push({ x: hx, y: hy - 3 * set.s, r: 12 * set.s, col: set.dead ? [170, 255, 210] : [255, 196, 110], k: 0.8 });
   }
 
   ease(stage.actors, valleyTargets(proj, now), dt);
+  // Where travellers are bound: a faint dashed line in their people's colour to the end of the road.
+  ctx.setLineDash([4, 5]); ctx.lineWidth = 1.5;
+  for (const s of Object.values(stage.actors)) {
+    const to = s.c?.activity?.action?.verb === "move" && state.places[s.c.activity.action.to];
+    if (!to) continue;
+    const [fx, fy] = toScreen(s.x, s.y), [tx, ty] = toScreen(...proj(to.x, to.y));
+    ctx.strokeStyle = rgb(hexRgb(factionColor[s.c.faction]) || [60, 42, 25], 1, 0.55);
+    ctx.beginPath(); ctx.moveTo(fx + s.ox, fy + s.oy); ctx.lineTo(tx, ty); ctx.stroke();
+  }
+  ctx.setLineDash([]);
   // Beasts under people, and only once the map comes closer; near enough, people are figures.
   const near = cam.s > 2.6, people = [];
   for (const s of Object.values(stage.actors)) {
@@ -263,6 +330,17 @@ function drawValley(ctx, W, H, now, dt, season) {
     if (band.length < 2) continue;
     const [x, y] = toScreen(band.reduce((t, s) => t + s.x, 0) / band.length, band.reduce((t, s) => t + s.y, 0) / band.length);
     const col = factionColor[key.split("|")[0]] || "#ccc";
+    // An arrow to where the band is bound, bold when it is another people's home (a raid).
+    const [fid, target] = key.split("|"), goal = state.places[target];
+    if (goal) {
+      const [gx, gy] = toScreen(...proj(goal.x, goal.y)), hostile = homeOf(target) && homeOf(target) !== fid;
+      const a = Math.atan2(gy - y, gx - x), tip = [gx - Math.cos(a) * 16, gy - Math.sin(a) * 16];
+      ctx.strokeStyle = col; ctx.globalAlpha = hostile ? 0.9 : 0.5; ctx.lineWidth = hostile ? 3 : 1.5;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(...tip); ctx.stroke();
+      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(...tip);
+      ctx.lineTo(tip[0] - Math.cos(a - 0.45) * 12, tip[1] - Math.sin(a - 0.45) * 12); ctx.lineTo(tip[0] - Math.cos(a + 0.45) * 12, tip[1] - Math.sin(a + 0.45) * 12); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
     ctx.strokeStyle = "#3a2a1a"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 26); ctx.stroke();
     ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, y - 26); ctx.lineTo(x + 16, y - 22 + Math.sin(now / 200) * 2); ctx.lineTo(x, y - 17); ctx.fill();
     ctx.font = "bold 11px Georgia, serif"; outlined(ctx, `×${band.length}`, x + 12, y - 8);
@@ -293,16 +371,48 @@ function drawValley(ctx, W, H, now, dt, season) {
   return () => {
     const boxes = [];
     stage.placeNames = [];
-    for (const { pid, p, x, y } of places) {
-      if (cam.s > 1.6 || homeOf(pid) || stage.hoverPlace === pid) {
-        ctx.font = "bold 13px Georgia, serif";
-        outlined(ctx, p.name, x, y + 22);
-        const w = ctx.measureText(p.name).width + 8;
-        boxes.push([x - w / 2, y + 14, w, 16]);
-        stage.placeNames.push([pid, x - w / 2, y + 14, w, 16]);
-      }
+    // Every place is named: peoples' homes first (with their sign and a bar of their colour), then
+    // places with houses, then the rest in small italics where they find room.
+    const rank = ({ pid, p }) => (homeOf(pid) ? 0 : p.buildings.length ? 1 : 2);
+    for (const pl of [...places].sort((a, b) => rank(a) - rank(b))) {
+      const { pid, p, x, y } = pl, r = rank(pl), fid = homeOf(pid);
+      const name = fid && state.factions[fid]?.sigil ? `${state.factions[fid].sigil} ${p.name}` : p.name;
+      ctx.font = r === 0 ? "bold 14px Georgia, serif" : r === 1 ? "bold 12px Georgia, serif" : "italic 11px Georgia, serif";
+      const w = ctx.measureText(name).width + 8, h = r === 0 ? 18 : 15, by = y + (r === 2 ? 13 : 14);
+      const box = [x - w / 2, by, w, h];
+      if (r && stage.hoverPlace !== pid && boxes.some((b) => b[0] < box[0] + box[2] && box[0] < b[0] + b[2] && b[1] < box[1] + box[3] && box[1] < b[1] + b[3])) continue;
+      outlined(ctx, name, x, by + h / 2);
+      if (fid) { ctx.fillStyle = factionColor[fid] || "#888"; ctx.fillRect(x - w / 2 + 4, by + h, w - 8, 2.5); }
+      boxes.push(box);
+      stage.placeNames.push([pid, ...box]);
     }
     for (const s of [...people].reverse()) nameTag(ctx, s, near ? s.feet + 9 : s.sy + 21, boxes);
+    // The latest deeds: a pin by each place with up to three signs and how many; hovered, what happened.
+    // Beside a crowd's pill when there is one, else above and right of the place.
+    stage.markBoxes = [];
+    const marks = lately();
+    for (const { pid, x, y } of places) {
+      const list = marks[pid];
+      if (!list) continue;
+      const icons = [...new Set(list.map((m) => m.icon))].slice(0, 3), more = list.length > icons.length ? `${list.length}` : "";
+      ctx.font = "bold 11px Georgia, serif";
+      const w = 8 + icons.length * 17 + (more ? ctx.measureText(more).width + 6 : 0), crowd = stage.crowdBoxes.find((c) => c[4] === pid);
+      const bx = crowd ? crowd[0] + crowd[2] + 4 : x + 16, by = crowd ? crowd[1] + 2 : y - 40;
+      ctx.strokeStyle = "rgba(42,28,15,.7)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x + 4, y - 6); ctx.lineTo(bx + 6, by + 20); ctx.stroke();
+      ctx.fillStyle = "rgba(244,232,204,.95)"; ctx.strokeStyle = "#7a5530"; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.roundRect(bx, by, w, 22, 6); ctx.fill(); ctx.stroke();
+      ctx.font = "13px serif";
+      icons.forEach((ic, i) => ctx.fillText(ic, bx + 12 + i * 17, by + 11.5));
+      if (more) { ctx.font = "bold 11px Georgia, serif"; ctx.fillStyle = "#5a3a1c"; ctx.fillText(more, bx + w - 4 - ctx.measureText(more).width / 2, by + 12); }
+      stage.markBoxes.push([bx, by, w, 22, pid]);
+      if (stage.hoverMark !== pid) continue;
+      ctx.font = "12px Georgia, serif"; ctx.textAlign = "left";
+      const lines = list.slice(0, 4).map((m) => `${m.icon} ${clock(m.e.tick).replace(/^Day \d+ /, "")} ${m.e.text.length > 90 ? m.e.text.slice(0, 88) + "…" : m.e.text}`);
+      const tw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 16, tx = Math.min(bx, W - tw - 8), ty = by + 26;
+      ctx.fillStyle = "rgba(30,22,12,.94)"; ctx.beginPath(); ctx.roundRect(tx, ty, tw, lines.length * 17 + 10, 6); ctx.fill();
+      ctx.fillStyle = "#f0e2be"; lines.forEach((l, i) => ctx.fillText(l, tx + 8, ty + 14 + i * 17));
+      ctx.textAlign = "center";
+    }
     fxLayer(ctx, W, now, (f) => {
       if (f.place) { const p = state.places[f.place]; return p && toScreen(...proj(p.x, p.y)); }
       const s = stage.actors[f.who];
@@ -337,11 +447,30 @@ function layoutOf(pid) {
   const [px, py] = proj(p.x, p.y);
   const roads = state.routes.filter((r) => r.includes(pid)).map(([a, b]) => (a === pid ? b : a))
     .filter((o) => state.places[o])
-    .map((o) => { const [ox, oy] = proj(state.places[o].x, state.places[o].y); return { to: o, ang: Math.atan2(oy - py, ox - px) }; });
-  // Clear of every road leaving the square by a building's half width.
-  const offRoad = (x, y) => roads.every((r) => {
-    const along = Math.cos(r.ang) * (x - SQUARE.x) + Math.sin(r.ang) * (y - SQUARE.y);
-    return along < 0 || Math.abs(Math.sin(r.ang) * (x - SQUARE.x) - Math.cos(r.ang) * (y - SQUARE.y)) > 38;
+    .map((o) => { const [ox, oy] = proj(state.places[o].x, state.places[o].y); return { to: o, ang: Math.atan2(oy - py, ox - px) }; })
+    .sort((a, b) => a.ang - b.ang);
+  // Roads leave by at most four gates: inside the walls a street runs from the square to each gate,
+  // and only past it does each road go its own way (a dozen roads crossed the whole village).
+  // The roads are cut into groups at the widest gaps between them; a gate stands at each group's middle.
+  const gates = [];
+  if (roads.length) {
+    const gaps = roads.map((r, i) => [((roads[(i + 1) % roads.length].ang - r.ang + 4 * Math.PI) % (2 * Math.PI)) || 2 * Math.PI, i]);
+    const cuts = gaps.sort((a, b) => b[0] - a[0]).slice(0, Math.min(4, roads.length)).map(([, i]) => i).sort((a, b) => a - b);
+    cuts.forEach((c, k) => {
+      const group = [];
+      for (let i = (c + 1) % roads.length; ; i = (i + 1) % roads.length) { group.push(roads[i]); if (i === cuts[(k + 1) % cuts.length]) break; }
+      const ang = Math.atan2(group.reduce((s, r) => s + Math.sin(r.ang), 0), group.reduce((s, r) => s + Math.cos(r.ang), 0));
+      const t = Math.atan2(470 * Math.sin(ang), 292 * Math.cos(ang));
+      const gate = { ang, t, x: SQUARE.x + 470 * Math.cos(t), y: SQUARE.y + 292 * Math.sin(t) };
+      gates.push(gate);
+      for (const r of group) r.gate = gate;
+    });
+  }
+  // Streets (square to gate) and roads (gate outward) as segments; a lot keeps a building's half width off them.
+  const segs = [...gates.map((g) => [SQUARE, g]), ...roads.map((r) => [r.gate, { x: r.gate.x + Math.cos(r.ang) * 900, y: r.gate.y + Math.sin(r.ang) * 900 }])];
+  const offRoad = (x, y) => segs.every(([a, b]) => {
+    const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(x - a.x - t * dx, y - a.y - t * dy) > 40;
   });
   // Water lies to one side of a lake or a shore, where the fewest roads leave.
   let water = null;
@@ -360,16 +489,40 @@ function layoutOf(pid) {
     for (let i = 0; i < n; i++) {
       const a = ((i + 0.5) / n) * 2 * Math.PI + ri * 0.2;
       const x = SQUARE.x + Math.cos(a) * rx, y = SQUARE.y + Math.sin(a) * ry;
-      // Not on a road, not in the water, and not overlapping a lot already laid (the rings run close at top and bottom).
-      if (offRoad(x, y) && dry(x, y) && slots.every((o) => ((o.x - x) / 66) ** 2 + ((o.y - y) / 62) ** 2 > 1)) slots.push({ x, y });
+      // Not on a road, not in the water, not past the picture's edge (the outer ring runs off at the sides
+      // and under the title), and not overlapping a lot already laid (the rings run close at top and bottom).
+      if (x > 60 && x < 940 && y > 85 && y < 600 && offRoad(x, y) && dry(x, y) && slots.every((o) => ((o.x - x) / 66) ** 2 + ((o.y - y) / 62) ** 2 > 1)) slots.push({ x, y, ring: ri, ang: Math.atan2((y - SQUARE.y) / ry, (x - SQUARE.x) / rx) });
     }
   });
-  Object.values(lots).sort((a, b) => !!a.home - !!b.home || b.n + b.site - a.n - a.site || (a.kind < b.kind ? -1 : 1))
-    .forEach((l, i) => {
-      if (!slots[i]) return delete lots[l.kind];
-      Object.assign(l, slots[i], { owner: Object.entries(l.f).sort((a, b) => b[1] - a[1])[0]?.[0] || "" });
+  // A big count shows as a quarter: a lot more for every four, up to three more, beside the first.
+  for (const l of Object.values(lots)) {
+    if (l.home || l.n < 4) continue;
+    for (let k = 1; k <= Math.min(3, Math.floor((l.n - 1) / 4)); k++) lots[`${l.kind}#${k}`] = { ...l, n: Math.min(3, l.n - 3 * k), site: 0, ids: [], extra: l };
+  }
+  // Buildings stand in quarters by what they are for: stores by the square to the north, workshops east,
+  // homes west, holy ground north-west, fields and hives south on the outer rings, towers on the edge.
+  const QUARTERS = { store: [-Math.PI / 2, 0, 1], craft: [0, 0, 2], holy: [-2.3, 1, 2], home: [Math.PI, 1, 4], land: [Math.PI / 2, 2, 4], guard: [-0.8, 3, 4] };
+  const quarterOf = (l) => {
+    if (l.home) return "home";
+    const d = wiki?.buildings?.[l.kind] || {}, a = archetype(l.kind, d);
+    if (["field", "hives", "pit", "grove", "pen", "yard"].includes(a) || d.resource) return "land";
+    if (["tower", "keep"].includes(a) || d.defense) return "guard";
+    if (["shrine", "chapel", "crypt"].includes(a)) return "holy";
+    if (a === "barn" || d.storage) return "store";
+    if (d.housing || a === "house") return "home";
+    return "craft";
+  };
+  const free = new Set(slots.keys());
+  Object.values(lots).sort((a, b) => !!a.extra - !!b.extra || !!a.home - !!b.home || b.n + b.site - a.n - a.site || (a.kind < b.kind ? -1 : 1))
+    .forEach((l) => {
+      const [ang, lo, hi] = QUARTERS[quarterOf(l)];
+      const cost = (s) => l.extra ? Math.hypot(s.x - l.extra.x, s.y - l.extra.y) / 100 : turn(s.ang, ang) + 0.7 * Math.max(0, lo - s.ring, s.ring - hi);
+      const best = [...free].sort((i, j) => cost(slots[i]) - cost(slots[j]))[0];
+      if (best === undefined || (l.extra && l.extra.x === undefined)) return delete lots[Object.keys(lots).find((k) => lots[k] === l)];
+      free.delete(best);
+      Object.assign(l, { x: slots[best].x, y: slots[best].y, owner: Object.entries(l.f).sort((a, b) => b[1] - a[1])[0]?.[0] || "" });
     });
-  return { pid, lots, roads, walls, water, dry };
+  return { pid, lots, roads, gates, walls, water, dry, clear: offRoad };
 }
 
 // The still part of a place, drawn once into an offscreen canvas: ground, water, roads, the square,
@@ -395,22 +548,29 @@ function paintScene(L, W, H, dpr, season) {
     ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7); ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y, rx - 4, ry - 3, 0, 0, 7); ctx.stroke();
   }
+  for (const g of L.gates) paintRoad(ctx, SQUARE, g, { x: 0, y: 0 }, earth, season);
   for (const rd of L.roads) {
-    const to = { x: SQUARE.x + Math.cos(rd.ang) * 900, y: SQUARE.y + Math.sin(rd.ang) * 900 }, b = (hashOf(rd.to) - 0.5) * 160;
-    paintRoad(ctx, SQUARE, to, { x: -Math.sin(rd.ang) * b, y: Math.cos(rd.ang) * b }, earth, season);
+    const to = { x: rd.gate.x + Math.cos(rd.ang) * 900, y: rd.gate.y + Math.sin(rd.ang) * 900 }, b = (hashOf(rd.to) - 0.5) * 160;
+    paintRoad(ctx, rd.gate, to, { x: -Math.sin(rd.ang) * b, y: Math.cos(rd.ang) * b }, earth, season);
   }
   paintSquare(ctx, SQUARE.x, SQUARE.y, p.buildings.length >= 6, earth, season, L.pid);
-  // Walls ring everything: a stone wall with its coping, a palisade of stakes, a ditch.
+  // Walls ring everything, open at the gates: a stone wall with its coping and gate towers, a palisade of stakes, a ditch.
+  const open = (a) => L.gates.some((g) => turn(a, g.t) < 0.075);
+  const arcs = (rx, ry, dy) => { for (let a = 0; a < 2 * Math.PI; a += 0.01) if (!open(a)) { ctx.beginPath(); ctx.ellipse(SQUARE.x, SQUARE.y + dy, rx, ry, 0, a, a + 0.012); ctx.stroke(); } };
   for (const kind of L.walls) {
     const [rx, ry] = [470, 292];
-    if (kind === "ditch") { ctx.strokeStyle = "rgba(60,44,28,.55)"; ctx.lineWidth = 7; ctx.beginPath(); ctx.ellipse(SQUARE.x, SQUARE.y, rx + 16, ry + 12, 0, 0, 7); ctx.stroke(); continue; }
+    if (kind === "ditch") { ctx.strokeStyle = "rgba(60,44,28,.55)"; ctx.lineWidth = 7; arcs(rx + 16, ry + 12, 0); continue; }
     if (kind === "stone_wall") {
-      ctx.strokeStyle = "#7a766c"; ctx.lineWidth = 9; ctx.beginPath(); ctx.ellipse(SQUARE.x, SQUARE.y, rx, ry, 0, 0, 7); ctx.stroke();
-      ctx.strokeStyle = "#a8a296"; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(SQUARE.x, SQUARE.y - 4, rx, ry, 0, 0, 7); ctx.stroke();
+      ctx.strokeStyle = "#7a766c"; ctx.lineWidth = 9; arcs(rx, ry, 0);
+      ctx.strokeStyle = "#a8a296"; ctx.lineWidth = 3; arcs(rx, ry, -4);
+      for (const g of L.gates) for (const s of [-1, 1]) {
+        const a = g.t + s * 0.085, x = SQUARE.x + Math.cos(a) * rx, y = SQUARE.y + Math.sin(a) * ry;
+        ctx.fillStyle = "#8a857a"; ctx.fillRect(x - 7, y - 22, 14, 24); ctx.fillStyle = "#a8a296"; ctx.fillRect(x - 8, y - 25, 16, 4);
+      }
       continue;
     }
     ctx.fillStyle = "#6b4a2a";
-    for (let a = 0; a < 2 * Math.PI; a += 0.022) ctx.fillRect(SQUARE.x + Math.cos(a) * (rx - 8) - 1.5, SQUARE.y + Math.sin(a) * (ry - 6) - 12, 3, 12);
+    for (let a = 0; a < 2 * Math.PI; a += 0.022) if (!open(a)) ctx.fillRect(SQUARE.x + Math.cos(a) * (rx - 8) - 1.5, SQUARE.y + Math.sin(a) * (ry - 6) - 12, 3, 12);
   }
   // Things to draw, nearest last: trees and stones on the edges, lamps by the square, the buildings.
   const things = [];
@@ -421,7 +581,7 @@ function paintScene(L, W, H, dpr, season) {
     if (((x - SQUARE.x) / 160) ** 2 + ((y - SQUARE.y) / 105) ** 2 < 1) continue;
     if (lots.some((l) => Math.abs(l.x - x) < 70 && y > l.y - 50 && y < l.y + 50)) continue;
     if (!L.dry(x, y)) continue;
-    if (L.roads.some((rd) => Math.abs(Math.sin(rd.ang) * (x - SQUARE.x) - Math.cos(rd.ang) * (y - SQUARE.y)) < 34 && Math.cos(rd.ang) * (x - SQUARE.x) + Math.sin(rd.ang) * (y - SQUARE.y) > 0)) continue;
+    if (!L.clear(x, y)) continue;
     const h_ = hashOf(seed + "k" + i);
     things.push({ y, draw: () => prop(ctx, kinds[Math.floor(h_ * kinds.length)], x, y, 0.9 + h_ * 0.5, season, h_) });
     put++;
@@ -447,10 +607,10 @@ function paintScene(L, W, H, dpr, season) {
   const signs = [];
   for (const rd of L.roads) {
     const name = state.places[rd.to].name, sw = ctx.measureText(name).width + 10;
-    const c = Math.cos(rd.ang), sn = Math.sin(rd.ang);
-    let t = Math.min((hx - sw / 2) / Math.abs(c || 1e-9), (sn < 0 ? top : bottom) / Math.abs(sn || 1e-9)), x, y;
+    const c = Math.cos(rd.ang), sn = Math.sin(rd.ang), gx = rd.gate.x - SQUARE.x, gy = rd.gate.y - SQUARE.y;
+    let t = Math.min((hx - sw / 2 - Math.sign(c) * gx) / Math.abs(c || 1e-9), ((sn < 0 ? top : bottom) - Math.sign(sn) * gy) / Math.abs(sn || 1e-9)), x, y;
     for (let tries = 0; tries < 10; tries++, t -= 22) {
-      x = SQUARE.x + c * t; y = SQUARE.y + sn * t;
+      x = rd.gate.x + c * t; y = rd.gate.y + sn * t;
       if (!signs.some(([sx, sy, w2]) => Math.abs(sx - x) < (w2 + sw) / 2 + 4 && Math.abs(sy - y) < 20)) break;
     }
     signs.push([x, y, sw]);
@@ -479,8 +639,12 @@ function sceneTargets(L, now) {
     if (verb === "move" && state.places[act.to] && (c.place === pid || act.to === pid)) {
       // Leaving down the road toward where they go, or coming in up the road they come by.
       const f = progress(a, tick), out_ = c.place === pid;
-      const ang = roadTo(out_ ? act.to : c.place), d = out_ ? 40 + f * 900 : 40 + (1 - f) * 1400;
-      if (d < 700) out[c.id] = { x: SQUARE.x + Math.cos(ang) * d, y: SQUARE.y + Math.sin(ang) * d, ox: (hashOf(c.id) - 0.5) * 20, c, walking: true };
+      const o = out_ ? act.to : c.place, rd = L.roads.find((r) => r.to === o), d = out_ ? 40 + f * 900 : 40 + (1 - f) * 1400;
+      // Down the street to the gate, then out along the road.
+      const g = rd?.gate, inner = g ? Math.hypot(g.x - SQUARE.x, g.y - SQUARE.y) : 0, ang = rd ? rd.ang : roadTo(o);
+      const [x, y] = g && d < inner ? [SQUARE.x + ((g.x - SQUARE.x) * d) / inner, SQUARE.y + ((g.y - SQUARE.y) * d) / inner]
+        : g ? [g.x + Math.cos(ang) * (d - inner), g.y + Math.sin(ang) * (d - inner)] : [SQUARE.x + Math.cos(ang) * d, SQUARE.y + Math.sin(ang) * d];
+      if (d < 900) out[c.id] = { x, y, ox: (hashOf(c.id) - 0.5) * 20, c, walking: true };
       continue;
     }
     if (c.place !== pid) continue;
@@ -651,6 +815,7 @@ function drawScene(ctx, W, H, now, dt, season) {
     // Each building's name on a plaque at its foot, over the dark, so it reads by night too.
     ctx.font = "bold 11px Georgia, serif";
     for (const l of Object.values(L.lots)) {
+      if (l.extra) continue;
       const owner = l.home && state.characters[l.home];
       const fresh = l.ids?.some((id) => stage.newIds.has(id));
       const label = (fresh ? "✨ " : "") + (owner ? `${owner.name.split(" ")[0]}'s home${owner.alive && owner.asleep && owner.place === pid ? " 💤" : ""}`
@@ -693,7 +858,7 @@ function drawScene(ctx, W, H, now, dt, season) {
     const owner = homeOf(pid);
     // Its plots by the name: how full a settlement is shows at a glance.
     const lots = p.plots_total ? ` · plots ${p.plots_used}/${p.plots_total}` : "";
-    let title = `${PLACE_ICONS[p.kind] || ""} ${p.name}${lots}${owner && !small ? " · " + sig(owner) + (state.factions[owner]?.name || "") : ""}  ⓘ`;
+    let title = `${placeIcon(p.kind)} ${p.name}${lots}${owner && !small ? " · " + sig(owner) + (state.factions[owner]?.name || "") : ""}  ⓘ`;
     while (small && ctx.measureText(title).width > W - 60 && title.length > 8) title = title.slice(0, -4) + "…ⓘ";
     const tx = small ? (W + 44) / 2 : W / 2;
     ctx.fillText(title, tx, 21);
@@ -1036,6 +1201,7 @@ function enterPlace(pid) {
   const pl = stage.places?.find((p) => p.pid === pid);
   if (pl) { const [wx, wy] = stage.toWorld(pl.x, pl.y); stage.back = { ...stage.aim }; Object.assign(stage.aim, { x: wx, y: wy, s: 5 }); }
   stage.scene = stage.shown = pid;
+  $("#legend-open").hidden = true; $("#legend").hidden = true;
   stage.near = {};
   stage.pan = { x: 0, y: 0 };
   stage.hover = null;
@@ -1044,6 +1210,7 @@ function leavePlace() {
   if (!stage.scene) return;
   stage.follow = null;
   stage.scene = null;
+  $("#legend-open").hidden = false;
   Object.assign(stage.aim, stage.back || homeView($("#stage").clientWidth, $("#stage").clientHeight));
   stage.hover = null;
 }
@@ -1066,6 +1233,8 @@ function leavePlace() {
     const best = (list, r) => list.map(([id, s]) => [id, reach(s, x, y)]).filter(([, d]) => d < r).sort((a, b) => a[1] - b[1])[0]?.[0];
     return best(store.filter(([, s]) => s.c), r) || best(store.filter(([, s]) => s.m), r * 0.6);
   };
+  // A pin of the last day's deeds opens its place's card, with what happened there.
+  const markAt = (x, y) => !stage.scene && stage.markBoxes?.find(([bx, by, bw, bh]) => x >= bx && x <= bx + bw && y >= by && y <= by + bh)?.[4];
   const placeAt = (x, y) => !stage.scene && stage.places?.find((p) => Math.hypot(p.x - x, p.y - y) < 28);
   // A place's name opens it even when people crowd its middle.
   const nameAt = (x, y) => !stage.scene && stage.placeNames?.find(([, bx, by, bw, bh]) => x > bx && x < bx + bw && y > by && y < by + bh)?.[0];
@@ -1107,11 +1276,12 @@ function leavePlace() {
       }
     }
     const named = nameAt(x, y);
-    stage.hover = named || lotAt(x, y) ? null : who(x, y);
+    stage.hoverMark = markAt(x, y);
+    stage.hover = named || stage.hoverMark || lotAt(x, y) ? null : who(x, y);
     stage.hoverPlace = named || placeAt(x, y)?.pid;
     const b = stage.backBox;
     const t = stage.titleBox, onTitle = stage.scene && t && x > t[0] && x < t[0] + t[2] && y < t[1] + t[3];
-    cv.style.cursor = stage.hover || stage.hoverPlace || lotAt(x, y) || onTitle || (stage.scene && b && x < b[0] + b[2] && y < b[1] + b[3]) ? "pointer" : stage.scene ? "default" : "grab";
+    cv.style.cursor = stage.hover || stage.hoverPlace || stage.hoverMark || lotAt(x, y) || onTitle || (stage.scene && b && x < b[0] + b[2] && y < b[1] + b[3]) ? "pointer" : stage.scene ? "default" : "grab";
   });
   cv.addEventListener("pointerup", (e) => {
     touches.delete(e.pointerId);
@@ -1123,6 +1293,8 @@ function leavePlace() {
     if (stage.scene && b && x < b[0] + b[2] && y < b[1] + b[3]) return leavePlace();
     const t = stage.titleBox;
     if (stage.scene && t && x > t[0] && x < t[0] + t[2] && y < t[1] + t[3]) return cardOpen({ place: stage.scene });
+    const mark = markAt(x, y);
+    if (mark) return cardOpen({ place: mark });
     const named = nameAt(x, y);
     if (named) return enterPlace(named);
     const lot = lotAt(x, y);
@@ -1157,3 +1329,17 @@ function leavePlace() {
     Object.assign(stage.aim, { s, x: wx - (wx - stage.cam.x) * r, y: wy - (wy - stage.cam.y) * r });
   }, { passive: false });
 }
+
+// The map's key: what the pins, lines and signs mean, and the kinds of place in this valley.
+const MARK_MEANS = { "⚔️": "people fought", "🔥": "a raid", "☠️": "a death", "🫳": "a theft", "⛓️": "an arrest", "🧪": "a poisoning", "🏗️": "a building finished", "🍖": "a feast", "🤝": "an oath sworn", "🏳️": "someone changed sides", "🏚️": "a building fell to ruin", "⚡": "a world event", "📜": "war or peace voted" };
+$("#legend-open").addEventListener("click", () => {
+  const l = $("#legend");
+  l.hidden = !l.hidden;
+  if (l.hidden) return;
+  const kinds = {};
+  for (const p of Object.values(state.places)) if (!p.buildings.length) kinds[placeIcon(p.kind)] = [...(kinds[placeIcon(p.kind)] || []), p.kind];
+  l.innerHTML = `<b>Pins</b> <span class="muted">what happened in the last session; hover or click one</span>
+    <div class="grid">${Object.entries(MARK_MEANS).map(([i, t]) => `<span>${i}</span><span>${t}</span>`).join("")}</div>
+    <b>Lines</b><div class="grid"><span>┄</span><span>someone on the road, to where they are bound</span><span>➔</span><span>a people's band on the march; bold, a raid on another people's home</span><span style="color:#b0413e">▬</span><span>a people's border; its land faintly in its colour</span><span>━</span><span>a road; bolder the more it is walked</span></div>
+    <b>Places</b><div class="grid">${Object.entries(kinds).map(([i, ks]) => `<span>${i}</span><span>${[...new Set(ks)].join(", ")}</span>`).join("")}<span>🏠</span><span>houses: a settlement; a people's home is named with its sign</span></div>`;
+});

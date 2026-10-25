@@ -272,9 +272,10 @@ function placeCard(pid) {
   const roads = (state.routes || []).filter((r) => r.includes(pid)).map((r) => plref(r[0] === pid ? r[1] : r[0]));
   const notices = (p.notices || []).slice(-3).reverse();
   return `<button class="close" onclick="cardClose()">×</button>
-    <div class="who"><div class="face">${PLACE_ICONS[p.kind] || "◆"}</div><div><b>${esc(p.name)}</b>
+    <div class="who"><div class="face">${placeIcon(p.kind)}</div><div><b>${esc(p.name)}</b>
       <div class="muted">${home ? sig(home) + fref(home) + "'s home" : esc(p.kind)}${p.owner && p.owner !== home ? ` · land of ${fref(p.owner)}` : ""}${p.plots_total ? ` · ${plotsText(p)}` : ""}</div></div></div>
     <div class="why">${esc(p.description)}</div>
+    ${(() => { const l = lately()[pid]; return l ? `<h3>Lately here</h3><ul class="plain">${l.slice(0, 8).map((m) => `<li>${m.icon} <span class="muted">${clock(m.e.tick)}</span> ${esc(m.e.text.length > 220 ? m.e.text.slice(0, 217) + "…" : m.e.text)}</li>`).join("")}</ul>` : ""; })()}
     ${p.buildings.length ? `<h3>Buildings · ${p.buildings.length}</h3><div>${Object.entries(kinds).map(([b, n]) => bref(b) + (n > 1 ? ` ×${n}` : "")).join(", ")}</div>` : ""}
     ${res ? `<h3>To gather</h3><table class="mini"><tbody>${res}</tbody></table>` : ""}
     ${p.sites.map((x) => `<h3>Going up: ${bref(x.kind)}</h3><div>${Math.round((100 * x.work_done) / x.work_needed)}% done${Object.keys(x.needed || {}).length ? `; still wants ${wbag(x.needed)}` : ""}</div>`).join("")}

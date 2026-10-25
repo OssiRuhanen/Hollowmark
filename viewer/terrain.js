@@ -128,12 +128,9 @@ function drawTerrain(canvas, places, roads, seedText) {
       const t = biome(places[owner[i]]), k = 0.7 * Math.max(0, 1 - near[i] / 260);
       [r, g, b] = [214 + (t[0] - 214) * k, 196 + (t[1] - 196) * k, 152 + (t[2] - 152) * k];
       if (toWater[i] < 3 && hash(i, 3) < 0.35) [r, g, b] = [r * 0.7, g * 0.7, b * 0.7]; // sand stipple
-      // A people's land is washed in its colour, and a line runs where two lands (or none) meet.
-      const own = places[owner[i]], gx = i % W;
-      const other = [gx < W - 1 ? i + 1 : i, gx > 0 ? i - 1 : i, i + W < W * H ? i + W : i, i >= W ? i - W : i].map((j) => !water[j] && places[owner[j]].fid !== own.fid ? places[owner[j]] : null).find(Boolean);
-      const line = own.col || other?.col;
-      if (own.col) [r, g, b] = [r + (own.col[0] - r) * 0.24, g + (own.col[1] - g) * 0.24, b + (own.col[2] - b) * 0.24];
-      if (other && line) [r, g, b] = [line[0] * 0.55, line[1] * 0.55, line[2] * 0.55];
+      // A people's land is washed lightly in its colour; its border is drawn sharp below.
+      const own = places[owner[i]];
+      if (own.col) [r, g, b] = [r + (own.col[0] - r) * 0.13, g + (own.col[1] - g) * 0.13, b + (own.col[2] - b) * 0.13];
     }
     const m = mottle * vignette;
     img.data.set([r * m, g * m, b * m, 255], i * 4);
@@ -181,6 +178,28 @@ function drawTerrain(canvas, places, roads, seedText) {
   ctx.lineCap = ctx.lineJoin = "round";
   ctx.strokeStyle = INK;
   for (const [y, x, sym, h] of marks) symbol(ctx, sym, x, y, h);
+
+  // Each people's border, as on an old map: a crisp line in its colour with a band of it inside. Drawn from
+  // its land blurred and cut at the middle, so it runs smooth where the 2px field went in steps. The sea
+  // counts as everyone's, so a coast is not lined twice.
+  const mask = document.createElement("canvas"), soft = document.createElement("canvas");
+  // At twice the map's units, blurred over several cells, so the line holds up close.
+  const R = 2;
+  mask.width = W; mask.height = H; soft.width = 1000 * R; soft.height = 640 * R;
+  const mctx = mask.getContext("2d"), sctx = soft.getContext("2d", { willReadFrequently: true });
+  for (const fid of new Set(places.map((p) => p.fid).filter(Boolean))) {
+    const m = new ImageData(W, H), col = places.find((p) => p.fid === fid).col;
+    for (let i = 0; i < W * H; i++) if (water[i] || places[owner[i]].fid === fid) m.data[i * 4 + 3] = 255;
+    mctx.putImageData(m, 0, 0);
+    sctx.clearRect(0, 0, 1000 * R, 640 * R); sctx.filter = "blur(7px)"; sctx.drawImage(mask, 0, 0, 1000 * R, 640 * R); sctx.filter = "none";
+    const a = sctx.getImageData(0, 0, 1000 * R, 640 * R).data;
+    const line = `rgb(${col.map((v) => (v * 0.62) | 0)})`, band = `rgba(${col.join(",")},.32)`;
+    for (let y = 0; y < 640 * R; y++) for (let x = 0; x < 1000 * R; x++) {
+      const v = a[(y * 1000 * R + x) * 4 + 3];
+      if (v > 118 && v < 150) { ctx.fillStyle = line; ctx.fillRect(x / R, y / R, 1 / R, 1 / R); }
+      else if (v >= 150 && v < 225) { ctx.fillStyle = band; ctx.fillRect(x / R, y / R, 1 / R, 1 / R); }
+    }
+  }
 
   // Worn roads bold and solid, the little walked ones faint: 112 roads alike were a tangle.
   const WEAR = [[0.8, 0.18, [2, 5]], [1.2, 0.45, [5, 4]], [1.8, 0.7, [7, 3]], [2.8, 0.85, []]];
