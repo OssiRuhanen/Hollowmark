@@ -263,12 +263,26 @@ function placeCard(pid) {
   const sum = {};
   for (const r of p.resources) { const t = (sum[r.item] ||= [0, 0]); t[0] += r.stock; t[1] += r.max; }
   const res = Object.entries(sum).map(([k, [n, max]]) => `<tr><td>${iref(k)}</td><td class="n">${Math.floor(n)} / ${max}</td></tr>`).join("");
+  const kinds = {};
+  for (const b of p.buildings) kinds[b.kind] = (kinds[b.kind] || 0) + 1;
+  // All the place card of the wiki tells, so the map leaves nothing out.
+  const beasts = {};
+  for (const m of state.creatures || []) if (m.place === pid) beasts[m.kind] = (beasts[m.kind] || 0) + 1;
+  const stalls = Object.entries(state.stalls || {}).filter(([, s]) => s.place === pid).map(([o, s]) => `${esc(s.name || "a stall")} <span class="muted">(${pref(o)})</span>`);
+  const roads = (state.routes || []).filter((r) => r.includes(pid)).map((r) => plref(r[0] === pid ? r[1] : r[0]));
+  const notices = (p.notices || []).slice(-3).reverse();
   return `<button class="close" onclick="cardClose()">×</button>
     <div class="who"><div class="face">${PLACE_ICONS[p.kind] || "◆"}</div><div><b>${esc(p.name)}</b>
-      <div class="muted">${home ? sig(home) + fref(home) + "'s home" : esc(p.kind)}${p.owner && p.owner !== home ? ` · land of ${fref(p.owner)}` : ""}</div></div></div>
+      <div class="muted">${home ? sig(home) + fref(home) + "'s home" : esc(p.kind)}${p.owner && p.owner !== home ? ` · land of ${fref(p.owner)}` : ""}${p.plots_total ? ` · ${plotsText(p)}` : ""}</div></div></div>
     <div class="why">${esc(p.description)}</div>
+    ${p.buildings.length ? `<h3>Buildings · ${p.buildings.length}</h3><div>${Object.entries(kinds).map(([b, n]) => bref(b) + (n > 1 ? ` ×${n}` : "")).join(", ")}</div>` : ""}
     ${res ? `<h3>To gather</h3><table class="mini"><tbody>${res}</tbody></table>` : ""}
     ${p.sites.map((x) => `<h3>Going up: ${bref(x.kind)}</h3><div>${Math.round((100 * x.work_done) / x.work_needed)}% done${Object.keys(x.needed || {}).length ? `; still wants ${wbag(x.needed)}` : ""}</div>`).join("")}
+    ${Object.keys(beasts).length ? `<h3>Creatures</h3><div>${Object.entries(beasts).map(([b, n]) => `${n} ${cref(b)}`).join(", ")}</div>` : ""}
+    ${stalls.length ? `<h3>Stalls</h3><div>${stalls.join(", ")}</div>` : ""}
+    ${Object.keys(p.ground || {}).length ? `<h3>On the ground</h3><div>${ibag(p.ground)}</div>` : ""}
+    ${notices.length ? `<h3>Notices</h3><ul class="plain">${notices.map((n) => `<li>“${esc(n.text.length > 160 ? n.text.slice(0, 157) + "…" : n.text)}” <span class="muted">— ${pref(n.by)}</span></li>`).join("")}</ul>` : ""}
+    ${roads.length ? `<h3>Roads to</h3><div>${roads.join(", ")}</div>` : ""}
     ${home ? `<h3>Stockpile</h3>${goodsTable(state.factions[home].stockpile)}` : ""}
     <h3>Here · ${people.length}</h3><div>${people.map((c) => `<span class="chip" style="border-color:${factionColor[c.faction] || "var(--line)"};cursor:pointer" onclick="cardOpen({ person: '${esc(c.id)}' })">${esc(c.name)}</span>`).join("") || "<span class='muted'>nobody</span>"}</div>`;
 }

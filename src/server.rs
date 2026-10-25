@@ -14,14 +14,15 @@ fn mime(path: &str) -> &'static str {
     }
 }
 
-pub fn serve(world: &Path, viewer: &Path, port: u16) -> anyhow::Result<()> {
+pub fn serve(world: &Path, viewer: &Path, port: u16, content: &crate::content::Content) -> anyhow::Result<()> {
     let server = Server::http(("127.0.0.1", port)).map_err(|e| anyhow::anyhow!("{e}"))?;
     eprintln!("Viewer at http://127.0.0.1:{port}/");
     for req in server.incoming_requests() {
         let url = req.url().to_string();
         let (path, query) = url.split_once('?').unwrap_or((&url, ""));
         let body: Option<(Vec<u8>, &str)> = match path {
-            "/api/state" => std::fs::read(world.join("state.json")).ok().map(|b| (b, "application/json")),
+            // As the mirror has it: with plots in use and fighting sheets the viewer shows.
+            "/api/state" => crate::site::public_state(world, content).ok().map(|b| (b, "application/json")),
             // /api/log: content blockers drop paths like /api/events as analytics.
             "/api/log" | "/api/events" => {
                 // ?since=<line number>: events appended after that many lines.

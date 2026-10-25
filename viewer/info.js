@@ -205,11 +205,10 @@ function placeInfo(k) {
   const stalls = Object.entries(state.stalls || {}).filter(([, s]) => s.place === k).map(([o, s]) => `${esc(s.name || "a stall")} <span class="muted">(${pref(o)})</span>`);
   const roads = (state.routes || []).filter((r) => r.includes(k)).map((r) => plref(r[0] === k ? r[1] : r[0]));
   const notices = (p.notices || []).slice(-3).reverse();
-  return `<h4>${esc(p.name)}</h4><div class="muted">${esc(p.kind)}${home ? ` · home of ${fref(home)}` : ""}${p.owner && p.owner !== home ? ` · land of ${fref(p.owner)}` : p.owner ? "" : " · no people's land"}</div>
+  return `<h4>${esc(p.name)}</h4><div class="muted">${esc(p.kind)}${home ? ` · home of ${fref(home)}` : ""}${p.owner && p.owner !== home ? ` · land of ${fref(p.owner)}` : p.owner ? "" : " · no people's land"}${p.plots_total ? ` · ${plotsText(p)}` : ""}</div>
     ${p.description ? `<p class="why">${esc(p.description)}</p>` : ""}
     <h5>Here · ${here.length}</h5><div>${here.map((c) => pref(c.id)).join(", ") || "<span class='muted'>nobody</span>"}</div>
     ${Object.keys(sum).length ? `<h5>To gather</h5><div>${Object.entries(sum).map(([i, [n, max]]) => `${iref(i)} <span class="muted">${Math.floor(n)}/${max}</span>`).join(", ")}</div>` : ""}
-    ${p.plots_total ? `<div><b>Plots:</b> ${p.plots_used}/${p.plots_total} in use${p.plots_used >= p.plots_total ? ", full" : `, ${p.plots_total - p.plots_used} free`}</div>` : ""}
     ${p.buildings.length ? `<h5>Buildings · ${p.buildings.length}</h5><div>${Object.entries(kinds).map(([b, n]) => bref(b) + (n > 1 ? ` ×${n}` : "")).join(", ")}</div>` : ""}
     ${p.sites?.length ? `<div><b>Going up:</b> ${p.sites.map((x) => `${bref(x.kind)} <span class="muted">${Math.round((100 * x.work_done) / x.work_needed)}%</span>`).join(", ")}</div>` : ""}
     ${Object.keys(beasts).length ? `<h5>Creatures</h5><div>${Object.entries(beasts).map(([b, n]) => `${n} ${cref(b)}`).join(", ")}</div>` : ""}

@@ -691,7 +691,9 @@ function drawScene(ctx, W, H, now, dt, season) {
     ctx.fillStyle = "rgba(30,22,12,.78)"; ctx.fillRect(0, 0, W, barH);
     ctx.fillStyle = "#f0e2be"; ctx.font = `bold ${small ? 15 : 18}px Georgia, serif`;
     const owner = homeOf(pid);
-    let title = `${PLACE_ICONS[p.kind] || ""} ${p.name}${owner && !small ? " · " + sig(owner) + (state.factions[owner]?.name || "") : ""}  ⓘ`;
+    // Its plots by the name: how full a settlement is shows at a glance.
+    const lots = p.plots_total ? ` · plots ${p.plots_used}/${p.plots_total}` : "";
+    let title = `${PLACE_ICONS[p.kind] || ""} ${p.name}${lots}${owner && !small ? " · " + sig(owner) + (state.factions[owner]?.name || "") : ""}  ⓘ`;
     while (small && ctx.measureText(title).width > W - 60 && title.length > 8) title = title.slice(0, -4) + "…ⓘ";
     const tx = small ? (W + 44) / 2 : W / 2;
     ctx.fillText(title, tx, 21);

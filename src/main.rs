@@ -338,7 +338,7 @@ fn main() -> anyhow::Result<()> {
             server::export(&world, &viewer, &cli.content, &out, &content)?;
             println!("Exported to {}", out.display());
         }
-        Cmd::Serve { world, port, viewer } => server::serve(&world, &viewer, port)?,
+        Cmd::Serve { world, port, viewer } => server::serve(&world, &viewer, port, &content)?,
         Cmd::Ask { model, system, reasoning } => {
             let system = if system == "day" { view::DAY_SYSTEM.to_string() } else { std::fs::read_to_string(&system)? };
             let mut prompt = String::new();
