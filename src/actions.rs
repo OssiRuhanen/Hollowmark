@@ -3460,7 +3460,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 log.push(tick, "free", Some(&here), &[cid, &who], format!("{me} pays {} coins bail, and {} walks free from the {}.", t.bail, t.name, d.name));
             } else {
                 picks(&c, content).ok_or("breaking someone out of the gaol takes lockpicks")?;
-                if rand::thread_rng().gen_bool(pick_odds(&c)) {
+                if rand::thread_rng().gen_bool(pick_odds(&c, content, 0)) {
                     unhold(world, &who);
                     log.push(tick, "free", Some(&here), &[cid, &who], format!("{me} picks the lock of the {}, and {} slips out.", d.name, t.name));
                 } else {
@@ -5301,9 +5301,13 @@ pub fn picks(c: &Character, content: &Content) -> Option<(String, u32)> {
     c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k).filter(|d| d.picks > 0).map(|d| (k.clone(), d.picks))).max_by_key(|p| p.1)
 }
 
-/// A padlock a people keep in their stockpile.
+/// The strongest padlock a people keep in their stockpile.
 pub fn lock(stockpile: &Bag, content: &Content) -> Option<String> {
-    stockpile.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.locks)).map(|(k, _)| k.clone())
+    stockpile.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.locks)).max_by_key(|(k, _)| tumblers(content, k)).map(|(k, _)| k.clone())
+}
+
+fn tumblers(content: &Content, k: &str) -> u32 {
+    content.items.get(k).map_or(0, |d| d.tumblers)
 }
 
 /// A coffer someone carries their coins in.
@@ -5467,13 +5471,16 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     practice(tick, world.characters.get_mut(cid).unwrap(), "stealing", 2.0);
     // Lockpicks opened every lock they met: now a lock may hold.
     let locked = match &victim_faction {
-        Some(fid) => lock(&world.factions[fid].stockpile, content).is_some(),
-        None => coffer.is_some(),
+        Some(fid) => lock(&world.factions[fid].stockpile, content),
+        None => coffer.clone(),
     };
-    if locked && rand::random::<f64>() >= pick_odds(&world.characters[cid]) {
-        world.characters.get_mut(cid).unwrap().stole = tick;
-        log.push(tick, "steal", None, &[cid], format!("{me} works at the lock on {victim_name}, but it holds."));
-        return Ok(());
+    if let Some(l) = &locked {
+        let odds = pick_odds(&world.characters[cid], content, tumblers(content, l));
+        if rand::random::<f64>() >= odds {
+            world.characters.get_mut(cid).unwrap().stole = tick;
+            log.push(tick, "steal", None, &[cid], format!("{me} works at the {} on {victim_name}, but it holds (your odds {:.0}%).", content.item_name(l), 100.0 * odds));
+            return Ok(());
+        }
     }
     let wary = spot_odds(&world.characters[cid]);
     // Bells ring with nobody watching, and reaching in springs them: Alban took 60 coins
@@ -5609,7 +5616,8 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
                     bag_take(&mut f.stockpile, &l, 1);
                     format!(", its {} forced", content.item_name(&l))
                 }
-                None => String::new(),
+                // Nobody here kept a padlock (session 559): say what a smith could hang on the store.
+                None => content.items.values().filter(|d| d.locks).max_by_key(|d| d.tumblers).map_or(String::new(), |d| format!("; a {} would have held all but the best thieves", d.name)),
             };
             // The robbed are told what would have kept watch, as a pack's owner is told of coffers.
             let dog = match &bells {
@@ -5678,9 +5686,10 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     Ok(())
 }
 
-/// The chance lockpicks open one lock: stealing raises it.
-fn pick_odds(c: &Character) -> f64 {
-    (0.4 + 0.05 * skill_level(c, "stealing") as f64).min(0.95)
+/// The chance lockpicks open one lock: stealing and better picks raise it, a lock's tumblers lower it.
+fn pick_odds(c: &Character, content: &Content, tumblers: u32) -> f64 {
+    let hand = skill_level(c, "stealing") + picks(c, content).map_or(0, |p| p.1);
+    (0.4 + 0.05 * (hand as f64 - tumblers as f64)).clamp(0.05, 0.95)
 }
 
 /// The gaol kept at a place, its home people's first.
@@ -5830,8 +5839,8 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     practice(tick, world.characters.get_mut(cid).unwrap(), "stealing", 2.0);
     world.characters.get_mut(cid).unwrap().stole = tick;
     // Its door's lock, and a padlock inside if one is kept there.
-    let locks = 1 + lock(&h.stash, content).is_some() as i32;
-    if (0..locks).any(|_| rand::random::<f64>() >= pick_odds(&c)) {
+    let inner = lock(&h.stash, content);
+    if rand::random::<f64>() >= pick_odds(&c, content, 0) || inner.is_some_and(|l| rand::random::<f64>() >= pick_odds(&c, content, tumblers(content, &l))) {
         log.push(tick, "steal", None, &[cid], format!("{} works at the lock on {victim}, but it holds.", c.name));
         return Ok(());
     }
@@ -7002,7 +7011,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             None => String::new(),
         };
         let picked = match picks(c, content) {
-            Some(_) => format!("{picked}; your picks open a lock {:.0}% of the time; you spot a trap inside {:.0}%", 100.0 * pick_odds(c), 100.0 * spot_odds(c)),
+            Some(_) => format!("{picked}; your picks open a padlock {:.0}% of the time; you spot a trap inside {:.0}%", 100.0 * pick_odds(c, content, 0), 100.0 * spot_odds(c)),
             None => format!("{picked}; you spot a trap inside {:.0}%", 100.0 * spot_odds(c)),
         };
         // One number for what hides a thief now: each cause in its own clause made the option 650
@@ -7084,7 +7093,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let held: Vec<String> = others.iter().filter(|o| o.gaoled > world.tick).map(|o| format!("{} until {}, bail {}", o.id, clock(o.gaoled), o.bail)).collect();
         let lockpicks = picks(c, content).is_some();
         if !held.is_empty() {
-            let brk = if lockpicks { format!("; or (bail false) break them out with your lockpicks, your odds {:.0}%, caught at it and you may be held instead", 100.0 * pick_odds(c)) } else { String::new() };
+            let brk = if lockpicks { format!("; or (bail false) break them out with your lockpicks, your odds {:.0}%, caught at it and you may be held instead", 100.0 * pick_odds(c, content, 0)) } else { String::new() };
             out.push(Choice {
                 label: format!("free someone held in the {} ({}): pay their bail to its people (you have {} coins){brk}", d.name, held.join("; "), c.coins),
                 template: json!({"verb":"free","who":"","bail":true}),
@@ -9707,6 +9716,20 @@ mod tests {
         }
         assert_eq!(w.characters["edda"].inventory.get("bones"), Some(&20));
         assert_eq!(w.factions["vel"].stockpile.get("padlock").copied().unwrap_or(0), 0);
+    }
+
+    // Rule: a store's strongest lock is the one picked, and tumblers hold where a padlock gives:
+    // stealing 24-38 opened every padlock 95% of the time (session 559).
+    #[test]
+    fn tumblers_hold_against_a_skilled_thief() {
+        let (mut w, c) = world();
+        let bag = Bag::from([("padlock".to_string(), 1), ("tumbler_lock".to_string(), 1)]);
+        assert_eq!(lock(&bag, &c).as_deref(), Some("tumbler_lock"));
+        let e = w.characters.get_mut("edda").unwrap();
+        e.inventory = Bag::from([("slip_picks".to_string(), 1)]);
+        e.skills.insert("stealing".into(), 35.0 * 35.0);
+        let e = &w.characters["edda"];
+        assert!(pick_odds(e, &c, 0) > 0.9 && pick_odds(e, &c, tumblers(&c, "tumbler_lock")) < 0.2);
     }
 
     // Rule: a hideout hides its people at its place from outsiders, not from

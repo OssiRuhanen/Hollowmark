@@ -67,6 +67,8 @@
   "battering_ram": {"weight": 8, "name": "hide-roofed battering ram", "kind": "material", "value": 150, "rams": true},
   "picks": {"name": "lockpicks", "kind": "material", "value": 14, "picks": 5},
   "padlock": {"name": "iron padlock", "kind": "material", "value": 18, "locks": true},
+  "warded_lock": {"name": "warded lock", "kind": "material", "value": 55, "locks": true, "tumblers": 35},
+  "tumbler_lock": {"name": "master's tumbler lock", "kind": "material", "value": 140, "locks": true, "tumblers": 50},
   "fetters": {"name": "iron fetters", "kind": "material", "value": 16, "weight": 2, "binds": 24},
   "brand_iron": {"name": "branding iron", "kind": "material", "value": 18, "weight": 2, "brands": true, "wear": 0.1},
   "hive_box": {"name": "hive-box of angry bees", "kind": "material", "weight": 2, "value": 18, "trap": 22},

@@ -78,6 +78,10 @@ pub struct ItemDef {
     /// each picking breaks one.
     #[serde(default)]
     pub locks: bool,
+    /// How hard the lock is to pick: it takes stealing and picks this much higher to open it as
+    /// easily as a plain padlock. Stealing 24-38 opened every padlock 95% of the time (session 559).
+    #[serde(default)]
+    pub tumblers: u32,
     /// Carried, only a thief with lockpicks takes coins from one's pack, and
     /// each picking breaks one.
     #[serde(default)]
@@ -1079,6 +1083,8 @@ impl Content {
             format!(" (worn, whoever beats and robs you in a fight leaves you {} coins, unless they find it: {:.0}% of the time)", i.belt, i.wear * 100.0)
         } else if i.coffer {
             " (carried, only a thief with lockpicks can take your coins, and each picking breaks one)".into()
+        } else if i.locks && i.tumblers > 0 {
+            format!(" (deposit in your people's stockpile or keep at home: only a thief with lockpicks can rob it, and their stealing and picks must reach {} to be sure of it; each picking breaks one)", i.tumblers + 11)
         } else if i.locks {
             " (deposit in your people's stockpile: only a thief with lockpicks can rob it, and each picking breaks one)".into()
         } else if i.trap > 0.0 {

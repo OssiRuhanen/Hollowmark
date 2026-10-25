@@ -88,6 +88,8 @@
   "steep_draught": {"inputs": {"honey": 2, "herbs": 1}, "outputs": {"draught": 2}, "hours": 2, "skill": "herbalism", "min_skill": 5},
   "file_picks":   {"inputs": {"iron_ingot": 1, "hide": 1}, "outputs": {"picks": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 5},
   "forge_padlock": {"inputs": {"hoops": 2, "charcoal": 1}, "outputs": {"padlock": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 10},
+  "forge_warded_lock": {"inputs": {"steel": 1, "hoops": 2, "charcoal": 1}, "outputs": {"warded_lock": 1}, "hours": 3, "skill": "smithing", "station": "forge", "min_skill": 20},
+  "set_tumbler_lock": {"inputs": {"steel": 2, "hoops": 2, "gold_wire": 1, "charcoal": 1}, "outputs": {"tumbler_lock": 1}, "hours": 4, "skill": "smithing", "station": "forge", "min_skill": 30},
   "forge_fetters": {"inputs": {"iron_ingot": 1, "hoops": 2}, "outputs": {"fetters": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 10},
   "forge_brand_iron": {"inputs": {"iron_ingot": 1, "plank": 1}, "outputs": {"brand_iron": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 10},
   "forge_spring_trap": {"inputs": {"iron_ingot": 1, "hoops": 1}, "outputs": {"spring_trap": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 6},
