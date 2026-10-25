@@ -279,6 +279,9 @@ pub struct RiteDef {
     /// A requiem: this many of other peoples' undead minions here crumble to bones, weakest first.
     #[serde(default)]
     pub lay: u32,
+    /// A carrion reek: the nearest two carrion-eating beasts within this many hours of road come here.
+    #[serde(default)]
+    pub lure: u64,
 }
 
 impl RiteDef {
@@ -298,6 +301,9 @@ impl RiteDef {
         }
         if self.lay > 0 {
             parts.push(format!("up to {} of other peoples' undead minions here, weakest first, crumble to bones on the ground, to be picked up and reburied beyond any summons", self.lay));
+        }
+        if self.lure > 0 {
+            parts.push(format!("the nearest two carrion-eating beasts within {}h of road come here: onto the walls if this is a people's home, else to be hunted", self.lure));
         }
         parts.join("; ")
     }
@@ -783,6 +789,9 @@ pub struct WildDef {
     /// back there and lies on it until someone kills it.
     #[serde(default)]
     pub rests: Option<String>,
+    /// It eats carrion: a carrion reek within its reach draws it.
+    #[serde(default)]
+    pub carrion: bool,
     /// One of the dead (or another kind): it does not fall on people of its kind.
     #[serde(default)]
     pub species: String,

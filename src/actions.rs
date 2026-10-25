@@ -5971,7 +5971,26 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         }
         told.push(if dead.is_empty() { "no other people's dead stand here to lay".into() } else { format!("{} of other peoples' dead crumble where they stand, their bones left on the ground for burial", dead.len()) });
     }
-    let what = if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
+    // A hunter's bait, or a schemer's: wolves and trolls brought onto a rival's walls.
+    if rite.lure > 0 {
+        let mut near: Vec<(u64, u64)> = world.creatures.iter()
+            .filter(|m| m.faction.is_none() && m.heading.is_none() && m.place != c.place && content.wild.get(&m.kind).is_some_and(|d| d.carrion))
+            .filter_map(|m| world.route(&m.place, &c.place, "").filter(|(h, _)| *h <= rite.lure).map(|(h, _)| (h, m.id)))
+            .collect();
+        near.sort();
+        near.truncate(2);
+        let mut names = vec![];
+        for (h, id) in &near {
+            let m = world.creatures.iter_mut().find(|m| m.id == *id).unwrap();
+            (m.heading, m.busy_until) = (Some(c.place.clone()), tick + h.max(&1));
+            names.push(content.wild[&m.kind].name.clone());
+        }
+        told.push(match near.last() {
+            Some((h, _)) => format!("{} catch the reek and will be here within {}h", names.join(" and "), h.max(&1)),
+            None => format!("no carrion-eating beast within {}h of road catches the reek", rite.lure),
+        });
+    }
+    let what = if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
     log.push(tick, "rite", Some(&c.place), &[cid], format!("{} {what} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
 
@@ -7911,6 +7930,25 @@ mod tests {
         let left: Vec<(&str, &str)> = w.creatures.iter().filter(|m| m.place == "necropolis").map(|m| (m.kind.as_str(), m.faction.as_deref().unwrap())).collect();
         assert_eq!(left, [("colossus", "vel"), ("skeleton", fid.as_str())]);
         assert_eq!(w.places["necropolis"].ground.get("bones"), Some(&7));
+    }
+
+    // Rule: a carrion reek draws carrion-eaters within reach to where it is spread, and no other beasts.
+    #[test]
+    fn a_carrion_reek_draws_only_carrion_eaters() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.activity, e.asleep) = ("ashford".into(), None, false);
+        e.skills.insert("hunting".into(), 1000.0);
+        e.inventory = Bag::from([("grave_rot".into(), 4), ("hide".into(), 3)]);
+        w.creatures.clear();
+        w.creatures.push(Creature::new(9000, "wolf", None, "fields"));
+        w.creatures.push(Creature::new(9001, "deer", None, "fields"));
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "spread_carrion_reek".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick += 2;
+        complete(&mut w, &c, "edda", &mut log);
+        let heading: Vec<Option<&str>> = w.creatures.iter().map(|m| m.heading.as_deref()).collect();
+        assert_eq!(heading, [Some("ashford"), None]);
     }
 
     // Rule: a lullaby puts everyone else here to sleep, never the singer (session 268).
