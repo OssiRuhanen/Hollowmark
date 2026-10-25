@@ -1692,6 +1692,14 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         .collect();
     if !sites.is_empty() {
         let _ = writeln!(s, "Your people's works under construction: {}.", sites.join("; "));
+        // The Crimson Pact's forge waited all session on 4 iron ore and 33 stone, each member
+        // asking another to fetch them unpaid, while 19,756 coins sat in their treasury and its
+        // purse held none (session 576; the Pact asked to work more together toward common goals).
+        let f = world.factions.get(&c.faction).filter(|f| f.treasury >= 100 && f.governance != "despot");
+        let dry = world.places.values().flat_map(|p| &p.sites).find(|x| x.faction.as_deref() == Some(&c.faction) && !x.needed.is_empty() && x.purse == 0);
+        if let (Some(f), Some(x)) = (f, dry) {
+            let _ = writeln!(s, "Your treasury holds {} coins for what you share: a pay motion to #{} at your council puts coins in its purse, and the purse pays whoever works on it {} an hour and the going price for what they bring, so whoever fetches its {} earns by it.", f.treasury, x.id, actions::SITE_WAGE, content.bag_text(&x.needed));
+        }
     }
     let reach = world.distances(&c.place, &c.id);
     let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && reach.contains_key(&o.place)).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();
