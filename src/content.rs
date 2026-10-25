@@ -845,14 +845,20 @@ impl Content {
     pub fn fit(&self, bag: &Bag, more: &Bag) -> Result<Bag, String> {
         let out = self.cut(self.room(bag), more);
         if out.is_empty() && !more.is_empty() {
-            return Err(self.full(bag));
+            let (k, _) = more.iter().next().unwrap();
+            let w = self.items.get(k).map_or(1, |d| d.weight);
+            return Err(format!("one {} weighs {w}; {}", self.item_name(k), self.full(bag)));
         }
         Ok(out)
     }
 
-    /// Why a pack holding `bag` takes nothing more.
+    /// Why a pack holding `bag` takes nothing more, and what weighs most in it: Grist, at 219
+    /// of 220 with 39 stone and 33 iron ore, tried three times to buy a valley steel (session 561).
     pub fn full(&self, bag: &Bag) -> String {
-        format!("your pack is full (weight {} of {}); store, sell, give or use goods first", self.weight(bag), self.pack(bag))
+        let mut heavy: Vec<(u32, &String, u32)> = bag.iter().filter(|(k, _)| *k != crate::state::COINS).map(|(k, v)| (v * self.items.get(k).map_or(1, |d| d.weight), k, *v)).collect();
+        heavy.sort_by(|a, b| b.0.cmp(&a.0));
+        let top: Vec<String> = heavy.iter().take(3).map(|(w, k, n)| format!("{n} {} (weight {w})", self.item_name(k))).collect();
+        format!("your pack is full (weight {} of {}); heaviest: {}; store, sell, give or use goods first", self.weight(bag), self.pack(bag), top.join(", "))
     }
 
 
