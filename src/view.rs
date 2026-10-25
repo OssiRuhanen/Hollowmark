@@ -825,7 +825,8 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         let till = if st.till > 0 { format!("; {} coins in its till wait for you there", st.till) } else { String::new() };
         // Tobias's sold-out stall vanished from his view, and four customers asked it for bread seven times (session 255).
         let wares = if st.goods.is_empty() { "sold out, so buyers walk away: put goods on it".to_string() } else { actions::stall_wares(content, st) };
-        let _ = writeln!(s, "Your stall \"{}\" at {} (weight {} of {}): {wares}{till}.", st.name, world.place_name(&st.place), content.weight(&st.goods), actions::STALL_HOLDS);
+        let held = crate::creatures::held_against(world, c, &st.place).map_or(String::new(), |(n, f)| format!("; {n} minions of {f}, your enemies, hold that place and may fall on you there once a day"));
+        let _ = writeln!(s, "Your stall \"{}\" at {} (weight {} of {}): {wares}{till}{held}.", st.name, world.place_name(&st.place), content.weight(&st.goods), actions::STALL_HOLDS);
     }
     if let Some((pid, h)) = actions::home_of(world, content, &c.id) {
         let held = if h.stash.is_empty() { "nothing".to_string() } else if all_skills { actions::bag_text_coins(content, &h.stash) } else {

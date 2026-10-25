@@ -219,6 +219,16 @@ pub fn holders(world: &World, faction: &str, place: &str) -> Vec<u64> {
         .collect()
 }
 
+/// How many minions of an enemy people hold `place` and toll whoever of `c`'s side comes there, and
+/// whose. Alban kept a stall at Necropolis of Vel and went back to it three times in session 585,
+/// beaten and robbed by Vel's six bone knights each time, told nowhere that they held it.
+pub fn held_against(world: &World, c: &Character, place: &str) -> Option<(usize, String)> {
+    world.factions.iter().filter(|(fid, _)| world.is_hostile(&c.faction, fid)).find_map(|(fid, f)| {
+        let n = holders(world, fid, place).len();
+        (n > 0).then(|| (n, f.name.clone()))
+    })
+}
+
 pub fn holders_strength(world: &World, ids: &[u64]) -> i32 {
     world.creatures.iter().filter(|m| ids.contains(&m.id)).map(|m| world.minion_strength(m)).sum()
 }

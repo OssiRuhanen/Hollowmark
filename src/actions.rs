@@ -7824,7 +7824,8 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         let (near, far): (Vec<_>, Vec<_>) = dests.iter().enumerate().partition(|(i, (_, p))| {
             *i < 8 || hunts.contains(&p) || world.creatures.iter().any(|m| m.place == **p && hoarder(m)) || aims.contains(p.as_str()) || aims.contains(&world.place_name(p).to_lowercase())
         });
-        let list: Vec<String> = near.iter().map(|(_, (h, p))| format!("{} {h}h{}", world.place_name(p), fight(p))).collect();
+        let held = |p: &str| crate::creatures::held_against(world, c, p).map_or(String::new(), |(n, f)| format!(" ({n} of {f} hold it against you)"));
+        let list: Vec<String> = near.iter().map(|(_, (h, p))| format!("{} {h}h{}{}", world.place_name(p), fight(p), held(p))).collect();
         let far = if far.is_empty() { String::new() } else { format!(", or {} places farther (name any)", far.len()) };
         // Björn set off 6h to Old Barrow at hunger 69 with no food, was beaten down there and starved (session 241).
         let carries = |f: fn(&crate::content::ItemDef) -> bool| c.inventory.keys().any(|k| content.items.get(k).is_some_and(f));
