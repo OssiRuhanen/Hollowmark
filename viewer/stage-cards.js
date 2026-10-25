@@ -174,6 +174,7 @@ function bagTab(c) {
   const fight = f ? `<h3>Fighting</h3><div>${f.gear.length ? f.gear.map((k) => iref(k)).join(", ") : "bare hands"}</div><div class="muted">${esc(f.odds)}</div>` : "";
   return `${fight}<h3>Carrying · ${c.coins} coins</h3>${goodsTable(c.inventory, f?.gear)}
     ${homes.map(([p, b]) => `<h3>Home at ${esc(p.name)} · ${b.stash.coins || 0} coins</h3>${goodsTable(b.stash)}`).join("")}
+    ${Object.keys(c.chest || {}).length ? `<h3>Chest at ${esc(state.places[state.factions[c.faction]?.home]?.name || "home")} · ${c.chest.coins || 0} coins</h3>${goodsTable(c.chest)}` : ""}
     ${stall ? `<h3>Stall: ${esc(stall.name || "")} <span class="muted">at ${esc(state.places[stall.place]?.name || "")}</span></h3><table class="mini"><tbody>${Object.entries(stall.goods || {}).map(([k, n]) => `<tr><td>${iref(k)}</td><td class="n">${n}</td><td class="muted">${stall.prices?.[k] ?? "?"} each</td></tr>`).join("")}</tbody></table>` : ""}
     ${orders.length ? `<h3>Orders</h3><ul class="plain">${orders.map((o) => `<li>${o.by === c.id ? "wants" : "makes for " + esc(state.characters[o.by]?.name || o.by) + ":"} ${o.count} ${iref(o.item)} for ${o.pay} coins at ${esc(state.places[o.place]?.name || o.place)}${o.ready ? " · ready" : ""}</li>`).join("")}</ul>` : ""}
     ${mine.length ? `<h3>Minions · ${mine.length}${upkeepText(mine)}</h3><ul class="plain">${troopLines(mine, false).join("")}</ul>` : ""}`;

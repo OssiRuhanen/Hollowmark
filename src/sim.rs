@@ -62,10 +62,12 @@ fn goals_met(world: &World, c: &Character) -> usize {
     c.mind.goals.iter().flat_map(|g| &g.targets).filter_map(|t| t.have.as_ref()).filter(|h| h.iter().all(|(k, n)| usable.get(k).copied().unwrap_or(0) >= *n)).count()
 }
 
-/// A chosen action, paid from one's home when standing at it; moving off and stashing take the purse as it is.
+/// A chosen action, paid from one's home or chest when standing at it; moving off, stashing and
+/// storing take the purse as it is (coins stored in a chest went straight back to the purse).
 fn begin(world: &mut World, content: &Content, cid: &str, action: Action, why: &str, log: &mut Log) -> Result<(), String> {
     match action {
-        Action::Move { .. } | Action::Stash { .. } => actions::begin(world, content, cid, action, why, log),
+        Action::Move { .. } | Action::Stash { .. } | Action::Deposit { .. } => actions::begin(world, content, cid, action, why, log),
+        Action::Give { ref to, .. } if to == cid => actions::begin(world, content, cid, action, why, log),
         _ => actions::home_purse(world, cid, |w| actions::begin(w, content, cid, action, why, log)),
     }
 }
@@ -603,7 +605,9 @@ impl<'a> Sim<'a> {
             for b in self.world.places.values_mut().flat_map(|p| p.buildings.iter_mut()).filter(|b| b.owner.as_deref() == Some(d.id.as_str())) {
                 b.owner = Some(heir.clone());
             }
+            let chest = std::mem::take(&mut self.world.characters.get_mut(&d.id).unwrap().chest);
             let h = self.world.characters.get_mut(&ids[0]).unwrap();
+            h.chest = chest;
             h.skills = d.skills.iter().map(|(k, v)| (k.clone(), v / 2.0)).collect();
             h.mind.memories.push(Memory { tick, text: format!("My kin {} {}. I came to {home} to take up what they left undone.", d.name, view::death(&d)) });
             for m in d.mind.memories.iter().rev().take(3).rev() {

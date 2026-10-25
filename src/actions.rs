@@ -374,6 +374,11 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
         Motion::Law { text, replaces: Some(n) } => format!("rewrite law {n} as: \"{text}\""),
         Motion::Repeal { law } => format!("strike law {law} off the book"),
         Motion::Creed { text } => format!("make their creed: \"{text}\""),
+        Motion::Tax { rate } => format!("set the tax on every sale at home to {rate} coins in a hundred, for the treasury"),
+        Motion::Guards { count } => match guard_hire(content) {
+            Some((kind, r)) => format!("hire {count} {kind}(s) from the treasury to guard home ({} each, and their keep each dawn)", bag_text_coins(content, &r.inputs)),
+            None => format!("hire {count} guards"),
+        },
     }
 }
 
@@ -479,6 +484,8 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                 let back = tear_down(world, content, &home, *building, false);
                 done += &format!(" {} is salvaged.", content.bag_text(&back));
             }
+            Motion::Tax { rate } => world.factions.get_mut(fid).unwrap().tax = *rate,
+            Motion::Guards { count } => done += &hire_guards(world, content, fid, *count),
             Motion::Pay { to, coins } => {
                 // Into a construction's purse, if it is one: Tilda put the palisade's planks to a
                 // vote five times as pay to "100" or "300" (session 483).
@@ -2827,6 +2834,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 let home = home_of(world, content, cid).map(|(pid, h)| (pid.to_string(), h.id));
                 return match home {
                     Some((pid, _)) if pid == here => begin(world, content, cid, Action::Stash { put: items, take: Bag::new() }, why, log),
+                    _ if has_chest(world, content, &c) => begin(world, content, cid, Action::Stash { put: items, take: Bag::new() }, why, log),
                     Some((pid, id)) => Err(format!("you cannot give to yourself; your own goods keep in your home #{id} at {}: put them away there", world.place_name(&pid))),
                     None => Err(format!("you cannot give to yourself, and you have no home to keep goods only you open (a storehouse is only room for your people's stockpile): {}", home_blocker(world, content, &c).err().unwrap_or("take an empty house of your people's, or lay the foundations of a house with yourself as owner".into()))),
                 };
@@ -2933,6 +2941,19 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
                 return Err(format!("your last {KEEP_FOOD} food and {KEEP_COINS} coins never leave your pack, so {} stays with you; gather, cook or buy more before you store any", bag_text_coins(content, &carried)));
             }
+            // Coins go into one's own chest, not the treasury, where only a council could spend them.
+            let mut items = items;
+            if let Some(n) = items.get(COINS).copied().filter(|_| has_chest(world, content, &c)) {
+                items.remove(COINS);
+                let me_c = world.characters.get_mut(cid).unwrap();
+                me_c.coins -= n;
+                bag_add(&mut me_c.chest, COINS, n);
+                log.push(tick, "stash", None, &[cid], format!("{me} puts away {n} coins in their chest."));
+                if items.is_empty() {
+                    start(world, cid, action, "storing goods".into(), 1, why, Bag::new());
+                    return Ok(());
+                }
+            }
             store(world, content, cid, &c.faction, &items)?;
             log.push(tick, "deposit", Some(&here), &[cid], format!("{me} adds {} to the stockpile.", bag_text_coins(content, &items)));
             start(world, cid, action, "storing goods".into(), 1, why, Bag::new());
@@ -2966,11 +2987,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 let rich = if rich.is_empty() { "; or".into() } else { format!("; {} here carry coins: offer them a trade, or", rich.join(", ")) };
                 return Err(format!("the caravan will not pay for that (its purse holds {} coins); it would buy {buys}{rich} put it on a stall of your own", world.caravan.purse));
             }
+            let tax = levy(world, &here, got);
             let seller = world.characters.get_mut(cid).unwrap();
             char_take(seller, &sold);
-            seller.coins += got;
+            seller.coins += got - tax.0;
             let rest = if sold == items { "" } else { " (it would take no more)" };
-            log.push(tick, "market", Some(&here), &[cid], format!("{me} sells {} to the caravan for {got} coins{rest}.", content.bag_text(&sold)));
+            log.push(tick, "market", Some(&here), &[cid], format!("{me} sells {} to the caravan for {got} coins{}{rest}.", content.bag_text(&sold), tax.1));
             start(world, cid, action, "trading with the caravan".into(), 1, why, Bag::new());
         }
         // "buy" with no seller named and no caravan here: the stall here that has it.
@@ -3021,22 +3043,23 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Err(format!("that costs {cost} coins and {}", purse_short(world, content, &c, c.coins)));
             }
             let name = st.name.clone();
+            let tax = levy(world, &here, cost);
             if pack {
                 let seller = world.characters.get_mut(&from).unwrap();
                 char_take(seller, &items);
-                seller.coins += cost;
+                seller.coins += cost - tax.0;
             } else {
                 let st = world.stalls.get_mut(&from).unwrap();
                 for (k, n) in &items {
                     bag_take(&mut st.goods, k, *n);
                 }
-                st.till += cost;
+                st.till += cost - tax.0;
             }
             let buyer = world.characters.get_mut(cid).unwrap();
             buyer.coins -= cost;
             char_give(buyer, &items);
             let shown: Bag = items.iter().map(|(k, n)| (content.sold_as(k).to_string(), *n)).collect();
-            log.push_data(tick, "market", Some(&here), &[cid, &from], format!("{me} buys {} at {name} for {cost} coins.", content.bag_text(&shown)), json!({"coins": cost}));
+            log.push_data(tick, "market", Some(&here), &[cid, &from], format!("{me} buys {} at {name} for {cost} coins{}.", content.bag_text(&shown), tax.1), json!({"coins": cost, "tax": tax.0}));
             start(world, cid, action, "buying at a stall".into(), 1, why, Bag::new());
         }
         Action::Hawk { prices } => {
@@ -4480,6 +4503,9 @@ fn acquire(world: &mut World, content: &Content, cid: &str, building: u64, log: 
 /// it is their people's in common again, and what their home held goes into their people's store.
 pub fn release(world: &mut World, cid: &str) {
     let mut left: Vec<(Option<String>, Bag)> = vec![];
+    if let Some(c) = world.characters.get_mut(cid) {
+        left.push((Some(c.faction.clone()), std::mem::take(&mut c.chest)));
+    }
     for b in world.places.values_mut().flat_map(|p| p.buildings.iter_mut()).filter(|b| b.owner.as_deref() == Some(cid)) {
         (b.owner, b.price) = (None, None);
         left.push((b.faction.clone(), std::mem::take(&mut b.stash)));
@@ -4510,7 +4536,14 @@ pub fn home_holds(world: &World, content: &Content, c: &Character, item: &str) -
 /// "you have 5 coins", with where one's own coins wait: Corvin Slate failed to order 6 coins of charcoal
 /// with 2127 at home, and six of eleven short orders had the coins at home (w1, session 336).
 fn purse_short(world: &World, content: &Content, c: &Character, purse: u32) -> String {
-    home_holds(world, content, c, COINS).map_or(format!("you have {purse} coins"), |h| format!("you have {purse} coins; {h}"))
+    let chest = c.chest.get(COINS).filter(|_| !home_of(world, content, &c.id).is_some_and(|(p, _)| p == c.place)).map(|n| {
+        let home = world.factions.get(&c.faction).map_or(String::new(), |f| world.place_name(&f.home));
+        format!("your chest at {home} holds {n} coins: what you buy there it pays")
+    });
+    match home_holds(world, content, c, COINS).or(chest) {
+        Some(h) => format!("you have {purse} coins; {h}"),
+        None => format!("you have {purse} coins"),
+    }
 }
 
 /// Why `c` may not have a home of their own: one each, and none where a people hold all in common.
@@ -4537,7 +4570,24 @@ pub fn home_purse<T>(world: &mut World, cid: &str, f: impl FnOnce(&mut World) ->
         w.places.get_mut(place)?.buildings.iter_mut().find(|b| b.owner.as_deref() == Some(cid) && pick(b))
     }
     let place = world.characters[cid].place.clone();
-    let Some(h) = home(world, cid, &place, |b| b.stash.contains_key(COINS)) else { return f(world) };
+    let Some(h) = home(world, cid, &place, |b| b.stash.contains_key(COINS)) else {
+        // One's chest at one's people's home pays and is paid into likewise.
+        let c = &world.characters[cid];
+        if !(c.chest.contains_key(COINS) && world.factions.get(&c.faction).is_some_and(|f| f.home == place)) {
+            return f(world);
+        }
+        let c = world.characters.get_mut(cid).unwrap();
+        let purse = c.coins;
+        c.coins += c.chest.remove(COINS).unwrap_or(0);
+        let out = f(world);
+        let c = world.characters.get_mut(cid).unwrap();
+        let back = c.coins.saturating_sub(purse);
+        c.coins -= back;
+        if back > 0 {
+            bag_add(&mut c.chest, COINS, back);
+        }
+        return out;
+    };
     let (id, held) = (h.id, h.stash.remove(COINS).unwrap_or(0));
     let purse = world.characters[cid].coins;
     world.characters.get_mut(cid).unwrap().coins += held;
@@ -4552,28 +4602,75 @@ pub fn home_purse<T>(world: &mut World, cid: &str, f: impl FnOnce(&mut World) ->
     out
 }
 
-/// Put away in one's home, or take out of it: only its owner opens it.
+/// The hire one's people may make from the treasury: a recipe that hires a creature for coins.
+fn guard_hire(content: &Content) -> Option<(&str, &RecipeDef)> {
+    content.recipes.values().filter(|r| r.inputs.contains_key(COINS)).find_map(|r| r.creature.as_deref().map(|k| (k, r)))
+}
+
+/// A people hires guards for its home from its treasury and stores, as many as it can pay and keep.
+fn hire_guards(world: &mut World, content: &Content, fid: &str, count: u32) -> String {
+    let Some((kind, r)) = guard_hire(content) else { return " But there is no one to hire.".into() };
+    let home = world.factions[fid].home.clone();
+    if let Some(st) = r.station.as_ref().filter(|st| world.station_level(&home, st, content) == 0) {
+        return format!(" But there is no {st} at home to hire them at.");
+    }
+    let goods: Bag = r.inputs.iter().filter(|(k, _)| *k != COINS).map(|(k, v)| (k.clone(), *v)).collect();
+    let mut hired = 0;
+    while hired < count && world.minion_room(fid, content) > 0 {
+        let f = world.factions.get_mut(fid).unwrap();
+        if f.treasury < r.inputs[COINS] || !bag_has(&f.stockpile, &goods) {
+            break;
+        }
+        f.treasury -= r.inputs[COINS];
+        for (k, v) in &goods {
+            bag_take(&mut f.stockpile, k, *v);
+        }
+        let id = world.new_id();
+        world.creatures.push(Creature { order: Order::Guard, ..Creature::new(id, kind, Some(fid), &home) });
+        hired += 1;
+    }
+    match hired {
+        0 => format!(" But the treasury and stores cannot pay for one ({}), or there is no room for more minions.", bag_text_coins(content, &r.inputs)),
+        n if n < count => format!(" Only {n} {kind}(s) could be hired and kept; they stand guard at {}.", world.place_name(&home)),
+        n => format!(" {n} {kind}(s) stand guard at {}.", world.place_name(&home)),
+    }
+}
+
+/// What a sale of `price` at `place` pays to the treasury of the people whose home it is, and
+/// how the sale's line says so: their council sets the share (Ashford's treasury filled only
+/// with coins its people stored and could not get back, Oct 25).
+fn levy(world: &mut World, place: &str, price: u32) -> (u32, String) {
+    let Some(f) = world.factions.values_mut().find(|f| f.home == place) else { return (0, String::new()) };
+    let tax = price * f.tax.min(100) / 100;
+    f.treasury += tax;
+    (tax, if tax > 0 { format!(", {tax} of them to the {} treasury", f.name) } else { String::new() })
+}
+
+/// Put away in one's home, or one's chest at one's people's home, or take out of it: only its owner opens it.
 fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, log: &mut Log) -> Result<(), String> {
     for bag in [&put, &take].into_iter().filter(|b| !b.is_empty()) {
         bag_parse_check(content, bag)?;
     }
     let c = world.characters[cid].clone();
-    let (pid, h) = home_of(world, content, cid).map(|(p, h)| (p.to_string(), h.clone())).ok_or("you have no home of your own: take an empty house of your people's, or build one for yourself")?;
-    if pid != c.place {
-        return Err(format!("your home is at {}", world.place_name(&pid)));
-    }
+    let home = home_of(world, content, cid).map(|(p, h)| (p.to_string(), h.clone()));
+    let (at, stored, room, word) = match home {
+        Some((pid, h)) if pid == c.place => (Some((pid, h.id)), h.stash.clone(), content.buildings[&h.kind].stash * h.level, "home"),
+        _ if has_chest(world, content, &c) => (None, c.chest.clone(), CHEST, "chest"),
+        Some((pid, _)) => return Err(format!("your home is at {}", world.place_name(&pid))),
+        None => return Err("you have no home of your own: take an empty house of your people's, or build one for yourself".into()),
+    };
     let put: Bag = put.into_iter().filter(|(_, v)| *v > 0).collect();
     let put = carried_of(&c, put);
     // Nella put her coins away, then tried twice more (lab): say they are home already.
     if !char_has(&c, &put) {
-        let held = if h.stash.is_empty() { "nothing".to_string() } else { bag_text_coins(content, &h.stash) };
-        let stored = put.iter().all(|(k, n)| h.stash.get(k).is_some_and(|s| s >= n));
+        let held = if stored.is_empty() { "nothing".to_string() } else { bag_text_coins(content, &stored) };
+        let stored = put.iter().all(|(k, n)| stored.get(k).is_some_and(|s| s >= n));
         // Grist and Mordekai "put" 100 coins thrice to take them out for the caravan (session 534).
         let done = if stored { format!(", so they are put away already: leave them there, or to carry them away say take {} (not put)", serde_json::to_string(&put).unwrap_or_default()) } else { String::new() };
-        return Err(format!("you do not carry {}; your home already holds {held}{done}", bag_text_coins(content, &put)));
+        return Err(format!("you do not carry {}; your {word} already holds {held}{done}", bag_text_coins(content, &put)));
     }
     let asked = take.clone();
-    let take: Bag = take.iter().map(|(k, v)| (k.clone(), (*v).min(h.stash.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
+    let take: Bag = take.iter().map(|(k, v)| (k.clone(), (*v).min(stored.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
     // Session 378: Elspeth carried 30 hive frames out and back in 14 times, Enna 444 coins:
     // what went in or out within six hours stays put. Food and drink may always come out, but
     // not straight back in: Gareth carried bread out and back ten hours running (session 408).
@@ -4588,9 +4685,8 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
     }
     // Session 306: Lady Severine, pack and home both nearly full, failed 9 times: a put
     // over the home's room failed whole, a take into a full pack said "say what to take".
-    let room = content.buildings[&h.kind].stash * h.level;
     let putting = !put.is_empty();
-    let mut after = h.stash.clone();
+    let mut after = stored.clone();
     for (k, v) in &content.cut(content.room(&c.inventory) + content.weight(&put), &take) {
         bag_take(&mut after, k, *v);
     }
@@ -4598,19 +4694,23 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
     let full = !take.is_empty();
     let take = content.cut(content.room(&c.inventory) + content.weight(&put), &take);
     if put.is_empty() && take.is_empty() {
-        let held = if h.stash.is_empty() { "nothing".to_string() } else { bag_text_coins(content, &h.stash) };
+        let held = if stored.is_empty() { "nothing".to_string() } else { bag_text_coins(content, &stored) };
         if full {
-            return Err(format!("your pack is full (weight {} of {}); your home holds {held} (weight {} of {room}): use, sell or give goods first", content.weight(&c.inventory), content.pack(&c.inventory), content.weight(&h.stash)));
+            return Err(format!("your pack is full (weight {} of {}); your {word} holds {held} (weight {} of {room}): use, sell or give goods first", content.weight(&c.inventory), content.pack(&c.inventory), content.weight(&stored)));
         }
         // Tobias Reed put 35 stone three times into his home at weight 200 of 200 (session 339).
         if putting {
-            return Err(format!("your home is full (weight {} of {room}): sell, use or give what it holds ({held}), or upgrade #{} for {} more room", content.weight(&h.stash), h.id, content.buildings[&h.kind].stash));
+            let more = match &at {
+                Some((_, id)) => format!("or upgrade #{id} for more room"),
+                None => "or have a home of your own for more room; what you put in your people's store is theirs to use".into(),
+            };
+            return Err(format!("your {word} is full (weight {} of {room}; coins weigh nothing): sell, use or give what it holds ({held}), {more}", content.weight(&stored)));
         }
         // Elspeth asked her home for 23 stone five times while it lay on her own stall (session 411).
-        let elsewhere: String = asked.keys().filter(|k| *k != COINS && !h.stash.contains_key(*k)).map(|k| where_to_get(world, content, &c, k, true)).collect();
-        return Err(format!("your home holds none of that; it holds {held} (weight {} of {room}){elsewhere}", content.weight(&h.stash)));
+        let elsewhere: String = asked.keys().filter(|k| *k != COINS && !stored.contains_key(*k)).map(|k| where_to_get(world, content, &c, k, true)).collect();
+        return Err(format!("your {word} holds none of that; it holds {held} (weight {} of {room}){elsewhere}", content.weight(&stored)));
     }
-    let mut after = h.stash.clone();
+    let mut after = stored.clone();
     for (k, v) in &take {
         bag_take(&mut after, k, *v);
     }
@@ -4618,7 +4718,7 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
         bag_add(&mut after, k, *v);
     }
     if content.weight(&after) > room {
-        return Err(format!("your home holds weight {room}, and that would make it {}", content.weight(&after)));
+        return Err(format!("your {word} holds weight {room}, and that would make it {}", content.weight(&after)));
     }
     let me = world.characters.get_mut(cid).unwrap();
     char_take(me, &put);
@@ -4626,10 +4726,25 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
     let tick = world.tick;
     me.mind.stashed.retain(|_, (t, _)| tick < *t + 6);
     me.mind.stashed.extend(put.keys().map(|k| (k.clone(), (tick, true))).chain(take.keys().map(|k| (k.clone(), (tick, false)))));
-    world.places.get_mut(&pid).unwrap().buildings.iter_mut().find(|b| b.id == h.id).unwrap().stash = after;
+    match &at {
+        Some((pid, id)) => world.places.get_mut(pid).unwrap().buildings.iter_mut().find(|b| b.id == *id).unwrap().stash = after,
+        None => me.chest = after,
+    }
     let what = [(&put, "puts away"), (&take, "takes out")].iter().filter(|(b, _)| !b.is_empty()).map(|(b, v)| format!("{v} {}", bag_text_coins(content, b))).collect::<Vec<_>>().join(" and ");
-    log.push(world.tick, "stash", None, &[cid], format!("{} {what} at home.", c.name));
+    let place = if at.is_some() { "at home" } else { "in their chest" };
+    log.push(world.tick, "stash", None, &[cid], format!("{} {what} {place}.", c.name));
     Ok(())
+}
+
+/// Room in one's chest at one's people's home; coins weigh nothing.
+pub const CHEST: u32 = 100;
+
+/// Whether one keeps a chest here: at one's people's home, with no home of one's own here,
+/// unless one's people hold all goods in common (the Brotherhood).
+pub fn has_chest(world: &World, content: &Content, c: &Character) -> bool {
+    world.factions.get(&c.faction).is_some_and(|f| f.home == c.place)
+        && !content.creeds.get(&c.faction).is_some_and(|d| d.shared_goods)
+        && !home_of(world, content, &c.id).is_some_and(|(p, _)| p == c.place)
 }
 
 /// How long a people's own creed may run.
@@ -4708,9 +4823,9 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
         settle_motions(world, content, &c.faction.clone(), &BTreeMap::from([(id, vote)]), log);
         return Ok(());
     }
-    let politics = matches!(motion.as_str(), "war" | "peace" | "ally" | "break");
+    let politics = matches!(motion.as_str(), "war" | "peace" | "ally" | "break" | "tax" | "guards");
     if despot && !(politics && c.leader) {
-        return Err(if politics { "only your leader decides war, peace and alliances" } else { "your leader decides alone; there is no council to propose to" }.into());
+        return Err(if politics { "only your leader decides war, peace, alliances, the tax and guards" } else { "your leader decides alone; there is no council to propose to" }.into());
     }
     if f.home != here {
         return Err(format!("motions are made at {}, where the council meets", world.place_name(&f.home)));
@@ -4749,6 +4864,23 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 return Err("rule is open, people (your people only) or owner (likewise, for a common building)".into());
             }
             Motion::Terms { building, rule, fee: coins, wage: if wage == 0 { b.wage } else { wage } }
+        }
+        "tax" => {
+            if coins > 50 {
+                return Err("name the tax (coins) in coins of a hundred, 0-50".into());
+            }
+            Motion::Tax { rate: coins }
+        }
+        "guards" => {
+            let (kind, r) = guard_hire(content).ok_or("there is no one to hire")?;
+            let each = r.inputs[COINS];
+            if coins == 0 || coins > 10 {
+                return Err(format!("name how many {kind}s to hire (coins), 1-10; each costs {} from the treasury ({} coins) and stores", bag_text_coins(content, &r.inputs), f.treasury));
+            }
+            if f.treasury < each {
+                return Err(format!("the treasury holds {} coins; a {kind} costs {each}", f.treasury));
+            }
+            Motion::Guards { count: coins }
         }
         "sell" => {
             common(building).ok_or_else(|| not_common(building))?;
@@ -4791,7 +4923,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 _ => Motion::Break { faction },
             }
         }
-        _ => return Err("motion must be demolish, pay, terms, sell, law, repeal, war, peace, ally or break; building needs nobody's leave".into()),
+        _ => return Err("motion must be demolish, pay, terms, sell, tax, guards, law, repeal, war, peace, ally or break; building needs nobody's leave".into()),
     };
     let council = f.name.clone();
     let id = world.new_id();
@@ -6818,6 +6950,14 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "building (#id), rule (open|people|owner), fee (coins a use), wage (repair pay an hour), price (to sell to your people; 0 not for sale)",
         });
     }
+    if has_chest(world, content, c) {
+        let held = if c.chest.is_empty() { "nothing".to_string() } else { bag_text_coins(content, &c.chest) };
+        out.push(Choice {
+            label: format!("put goods or coins in your own chest at your people's home, or take them out (only you open it; it holds {held}, weight {} of {CHEST}; coins weigh nothing; you carry {} coins)", content.weight(&c.chest), c.coins),
+            template: json!({"verb":"stash","put":{},"take":{}}),
+            args: "put {\"<item>\": n, \"coins\": n}, take {\"<item>\": n, \"coins\": n}",
+        });
+    }
     // A home of one's own: Liora put her own wheat into the common store seven times "to keep
     // it from Edda" (session 111), having nowhere else to keep it.
     match home_of(world, content, cid) {
@@ -6868,9 +7008,9 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         if !f.proposals.iter().any(|p| p.by == cid) {
             let when = if world.rules(c) { "as your people's only living member you decide it at once".to_string() } else { format!("vote at {}", next_council(world)) };
             out.push(Choice {
-                label: format!("propose a council motion ({when}): tear down, pay from the treasury ({} coins), set a common building's terms or sell it to one of you, make, rewrite or repeal a law for your people and land ({} of {LAWS}), write or rewrite your people's creed, declare war, offer peace or an alliance (their council answers), or break an alliance", f.treasury, f.laws.len()),
+                label: format!("propose a council motion ({when}): tear down, pay from the treasury ({} coins), hire guards for home from it, set the tax on sales here (now {} in a hundred), set a common building's terms or sell it to one of you, make, rewrite or repeal a law for your people and land ({} of {LAWS}), write or rewrite your people's creed, declare war, offer peace or an alliance (their council answers), or break an alliance", f.treasury, f.tax, f.laws.len()),
                 template: json!({"verb":"propose","motion":"","why":""}),
-                args: "motion (demolish|pay|terms|sell|law|repeal|creed|war|peace|ally|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words; begin with #N to rewrite law N); repeal: law (its number); creed: law (the creed's words, up to 500 characters); peace, ally: faction, coins (paid them from the treasury), ask (coins asked of theirs)",
+                args: "motion (demolish|pay|guards|tax|terms|sell|law|repeal|creed|war|peace|ally|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; guards: coins (how many, 1-10); tax: coins (in a hundred, 0-50); terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words; begin with #N to rewrite law N); repeal: law (its number); creed: law (the creed's words, up to 500 characters); peace, ally: faction, coins (paid them from the treasury), ask (coins asked of theirs)",
             });
         }
     }
@@ -6878,9 +7018,9 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance == "despot" && c.leader || world.rules(c)) {
         if f.governance == "despot" && f.home == c.place {
             out.push(Choice {
-                label: format!("declare war, offer peace or an alliance (their council answers), or break an alliance: you decide alone (treasury {} coins)", f.treasury),
+                label: format!("declare war, offer peace or an alliance (their council answers), break an alliance, hire guards for home from the treasury, or set the tax on sales here (now {} in a hundred): you decide alone (treasury {} coins)", f.tax, f.treasury),
                 template: json!({"verb":"propose","motion":"","faction":"","why":""}),
-                args: "motion (war|peace|ally|break), faction, why; peace, ally: coins (paid them from the treasury), ask (coins asked of theirs)",
+                args: "motion (war|peace|ally|break|guards|tax), faction, why; peace, ally: coins (paid them from the treasury), ask (coins asked of theirs); guards: coins (how many, 1-10); tax: coins (in a hundred, 0-50)",
             });
         }
         for p in f.proposals.iter().filter(|p| matches!(p.motion, Motion::Accept { .. } | Motion::JoinWar { .. })) {
@@ -7031,7 +7171,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 let kept: Bag = all.iter().filter_map(|(k, n)| Some((k.clone(), n - spare.get(k).copied().unwrap_or(0))).filter(|x| x.1 > 0)).collect();
                 let spare = if spare.is_empty() { "nothing but gear".into() } else if kept.is_empty() { "any of what you carry".into() } else { format!("what you carry but {}", content.bag_text(&kept)) };
                 out.push(Choice {
-                    label: format!("deposit items into {the}{} stockpile, shared: any of your people may take them (you may store {spare}; {KEEP_COINS} coins stay with you; room for {room} more)", f.name),
+                    label: format!("deposit items into {the}{} stockpile, shared: any of your people may take them (you may store {spare}; {KEEP_COINS} coins stay with you{}; room for {room} more)", f.name, if has_chest(world, content, c) { ", and coins go into your own chest" } else { "" }),
                     template: json!({"verb":"deposit","items":{}}),
                     args: "items {\"<item>\": n}",
                 });
@@ -9482,6 +9622,9 @@ mod tests {
     #[test]
     fn cried_wares_sell_from_the_pack() {
         let (mut w, c) = world();
+        for f in w.factions.values_mut() {
+            f.tax = 0;
+        }
         let mut log = Log::default();
         let place = w.characters["edda"].place.clone();
         let brann = w.characters.get_mut("brann").unwrap();
@@ -9678,6 +9821,9 @@ mod tests {
     #[test]
     fn caravan_prices_fall_and_purse_limits() {
         let (mut w, c) = world();
+        for f in w.factions.values_mut() {
+            f.tax = 0;
+        }
         let mut log = Log::default();
         let d = c.caravan.clone();
         w.tick = d.next(w.tick);
@@ -10075,6 +10221,53 @@ mod tests {
         assert_eq!(coins(&w), (3, 40));
         home_purse(&mut w, "edda", |w| w.characters.get_mut("edda").unwrap().coins += 7);
         assert_eq!(coins(&w), (3, 47));
+    }
+
+    // Bug: coins stored in the people's store went to its treasury, where only a council could spend
+    // them (Ashford 26,577 coins, its people 120, Oct 25). Rule: at home they go into one's own
+    // chest, which pays what one buys there; a sale at a people's home pays its tax to them.
+    #[test]
+    fn stored_coins_stay_ones_own_and_sales_at_home_are_taxed() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.stalls.insert("aldric".into(), Stall { place: home.clone(), name: "Aldric's".into(), goods: Bag::from([("bread".to_string(), 5)]), prices: Bag::from([("bread".to_string(), 10)]), till: 0 });
+        for id in ["edda", "aldric"] {
+            let ch = w.characters.get_mut(id).unwrap();
+            (ch.place, ch.faction, ch.activity) = (home.clone(), "ashford".into(), None);
+        }
+        w.characters.get_mut("edda").unwrap().coins = 60;
+        let treasury = w.factions["ashford"].treasury;
+        begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([(COINS.to_string(), 50)]) }, "", &mut log).unwrap();
+        assert_eq!((w.characters["edda"].coins, w.characters["edda"].chest[COINS], w.factions["ashford"].treasury), (10, 50, treasury));
+        w.characters.get_mut("edda").unwrap().activity = None;
+        let buy = Action::Buy { items: Bag::from([("bread".to_string(), 2)]), from: "aldric".into() };
+        home_purse(&mut w, "edda", |w| begin(w, &c, "edda", buy, "", &mut log)).unwrap();
+        assert_eq!((w.characters["edda"].coins, w.characters["edda"].chest[COINS]), (10, 30));
+        assert_eq!((w.stalls["aldric"].till, w.factions["ashford"].treasury), (18, treasury + 2));
+    }
+
+    // Rule: a council's guards motion hires guards for home from the treasury and stores.
+    #[test]
+    fn a_council_hires_guards_from_the_treasury() {
+        let (mut w, c) = world();
+        let Some((kind, r)) = guard_hire(&c) else { return };
+        let home = w.factions["ashford"].home.clone();
+        if let Some(st) = &r.station {
+            if w.station_level(&home, st, &c) == 0 {
+                let b = c.buildings.iter().find(|(_, d)| d.station.as_deref() == Some(st.as_str())).unwrap().0.clone();
+                w.places.get_mut(&home).unwrap().buildings.push(Building { id: 996, kind: b, faction: Some("ashford".into()), level: 1, ..Default::default() });
+            }
+        }
+        let f = w.factions.get_mut("ashford").unwrap();
+        f.treasury = 1000;
+        for (k, v) in r.inputs.iter().filter(|(k, _)| *k != COINS) {
+            bag_add(&mut f.stockpile, k, v * 2);
+        }
+        let text = hire_guards(&mut w, &c, "ashford", 1);
+        let guards: Vec<&Creature> = w.creatures.iter().filter(|m| m.kind == kind && m.faction.as_deref() == Some("ashford") && m.order == Order::Guard && m.place == home).collect();
+        assert_eq!(guards.len(), 1, "{text}");
+        assert_eq!(w.factions["ashford"].treasury, 1000 - r.inputs[COINS]);
     }
 
     // Session 381: Elspeth carried 60 hive frames out of her home and back 13 times to build beside it.

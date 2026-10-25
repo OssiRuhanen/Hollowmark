@@ -319,6 +319,9 @@ pub struct Faction {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub truces: BTreeMap<String, u64>,
     pub treasury: u32,
+    /// The share in a hundred of every sale at their home that goes to the treasury; their council sets it.
+    #[serde(default = "default_tax")]
+    pub tax: u32,
     pub stockpile: Bag,
     /// Newcomers who have settled in the faction's housing so far.
     #[serde(default)]
@@ -367,10 +370,18 @@ pub enum Motion {
     Repeal { law: usize },
     /// Write or rewrite their people's creed.
     Creed { text: String },
+    /// The share in a hundred of each sale at home that goes to the treasury.
+    Tax { rate: u32 },
+    /// Hire this many to guard home, paid and kept from the treasury and stores.
+    Guards { count: u32 },
 }
 
 /// How many laws a people keeps.
 pub const LAWS: usize = 6;
+
+fn default_tax() -> u32 {
+    10
+}
 /// Days a truce holds after peace: neither side may declare war on the other till then.
 pub const TRUCE_DAYS: u64 = 180;
 
@@ -661,6 +672,11 @@ pub struct Character {
     /// In fetters until this tick, put on by this one: no travelling till then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fettered: Option<(u64, String)>,
+    /// One's own chest at one's people's home, for those without a home of their own there:
+    /// coins put into the people's store went to its treasury, where only a council could spend
+    /// them (Ashford held 26,577 coins and its people 120, Oct 25).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub chest: Bag,
     /// Masked as someone else until a tick: others here see this name, people and alias.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guise: Option<Guise>,
@@ -764,6 +780,7 @@ impl Character {
             profession_skills: vec![],
             professed: 0,
             fettered: None,
+            chest: Bag::new(),
             guise: None,
             seen: BTreeMap::new(),
         }
@@ -1035,6 +1052,7 @@ impl World {
                         hostile: f.hostile.clone(),
                         allies: vec![],
                         truces: BTreeMap::new(),
+                        tax: default_tax(),
                         treasury: f.treasury,
                         stockpile: f.stockpile.clone(),
                         newcomers: 0,
@@ -1492,7 +1510,9 @@ impl World {
 
     /// Coins in `c`'s home where they stand: spent there as if carried (`actions::home_purse`).
     pub fn home_coins(&self, c: &Character) -> u32 {
-        self.places[&c.place].buildings.iter().filter(|b| b.owner.as_deref() == Some(c.id.as_str())).filter_map(|b| b.stash.get(COINS)).sum()
+        let home: u32 = self.places[&c.place].buildings.iter().filter(|b| b.owner.as_deref() == Some(c.id.as_str())).filter_map(|b| b.stash.get(COINS)).sum();
+        let chest = if home == 0 && self.factions.get(&c.faction).is_some_and(|f| f.home == c.place) { c.chest.get(COINS).copied().unwrap_or(0) } else { 0 };
+        home + chest
     }
 
     /// The best station of this kind here that `c` may use and pay for.
@@ -1847,10 +1867,11 @@ impl World {
                     name: g.name.clone(),
                     home: g.home.clone(),
                     governance: g.governance.clone(),
-                    governance_note: if g.governance == "despot" { "The leader alone tears down your people's buildings, makes their laws and creed and decides for them.".into() } else { "Members vote at the council on tearing down, paying out coins, laws, their creed, war and peace.".into() },
+                    governance_note: if g.governance == "despot" { "The leader alone tears down your people's buildings, makes their laws and creed and decides for them.".into() } else { "Members vote at the council on tearing down, paying out coins, the tax on sales at home, hiring guards, laws, their creed, war and peace.".into() },
                     hostile: g.hostile.clone(),
                     allies: vec![],
                     truces: BTreeMap::new(),
+                    tax: default_tax(),
                     treasury: 10,
                     stockpile: self.provisions.iter().map(|(k, v)| (k.clone(), v + 1)).collect(),
                     newcomers: 0,
@@ -1936,6 +1957,11 @@ impl World {
                 crate::state::bag_add(&mut f.stockpile, &k, v);
             }
             f.treasury += st.till;
+        }
+        if let Some(f) = self.factions.get_mut(&c.faction) {
+            for (k, v) in &c.chest {
+                if k == COINS { f.treasury += v } else { crate::state::bag_add(&mut f.stockpile, k, *v) }
+            }
         }
         self.news.push(News { tick: self.tick, place: Some(c.place.clone()), text: format!("{} has left the valley for good.", c.name) });
         let fid = c.faction.clone();
