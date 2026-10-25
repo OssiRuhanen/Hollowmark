@@ -431,7 +431,7 @@ function troopLines(minions, owners) {
     g.kinds[m.kind] = (g.kinds[m.kind] || 0) + 1;
     if (state.characters[m.owner]?.alive) g.owners.add(state.characters[m.owner].name);
   }
-  return Object.entries(groups).map(([key, g]) => `<li><b>${esc(key)}:</b> ${Object.entries(g.kinds).map(([k, n]) => `${n} ${esc(k)}`).join(", ")}${owners && g.owners.size ? ` <span class="muted">(${[...g.owners].map(esc).join(", ")})</span>` : ""}</li>`);
+  return Object.entries(groups).map(([key, g]) => `<li><b>${esc(key)}:</b> ${Object.entries(g.kinds).map(([k, n]) => `${n} ${cref(k)}`).join(", ")}${owners && g.owners.size ? ` <span class="muted">(${[...g.owners].map(esc).join(", ")})</span>` : ""}</li>`);
 }
 
 // Folds keep their open or closed state when a refresh redraws them (they all snapped shut
@@ -479,10 +479,10 @@ function drawRealms() {
       if (!own.length) return "";
       const kinds = {};
       for (const b of own) (kinds[b.kind] ||= []).push(b.level || 1);
-      const list = Object.entries(kinds).map(([k, lv]) => `${esc(k.replace(/_/g, " "))}${lv.length > 1 ? ` ×${lv.length}` : ""}${Math.max(...lv) > 1 ? ` <span class="muted">(${lv.length > 1 ? "up to " : ""}lvl ${Math.max(...lv)})</span>` : ""}`);
+      const list = Object.entries(kinds).map(([k, lv]) => `${bref(k)}${lv.length > 1 ? ` ×${lv.length}` : ""}${Math.max(...lv) > 1 ? ` <span class="muted">(${lv.length > 1 ? "up to " : ""}lvl ${Math.max(...lv)})</span>` : ""}`);
       const plots = p.plots_total ? ` · place plots ${p.plots_used}/${p.plots_total}${p.plots_used >= p.plots_total ? " full" : ""}` : "";
       // Who owns what privately, and what wants mending.
-      const held = own.filter((b) => b.owner).map((b) => `${esc(b.kind.replace(/_/g, " "))} (${esc(state.characters[b.owner]?.name || b.owner)}${b.fee ? `, ${b.fee}c a use` : ""}${b.price ? `, for sale ${b.price}c` : ""})`);
+      const held = own.filter((b) => b.owner).map((b) => `${bref(b.kind)} (${esc(state.characters[b.owner]?.name || b.owner)}${b.fee ? `, ${b.fee}c a use` : ""}${b.price ? `, for sale ${b.price}c` : ""})`);
       const worn = own.filter((b) => (b.condition ?? 100) < 50).length;
       const more = (held.length ? `<div><b>Owned:</b> ${held.join(", ")}</div>` : "") + (worn ? `<div class="muted">${worn} worn, working at half until repaired</div>` : "");
       return `<details class="fold"><summary>${esc(p.name)} · ${own.length} building${own.length > 1 ? "s" : ""}${plots}</summary><div>${list.join(", ")}</div>${more}</details>`;
@@ -494,10 +494,10 @@ function drawRealms() {
       <div class="members">${members.map((c) => `<span class="member" data-person="${esc(c.id)}">${portrait(c.id, "portrait tiny")}${esc(c.name)}${c.leader ? " 👑" : ""}</span>`).join("") || "<span class='muted'>nobody left</span>"}</div>
       ${f.laws?.length ? `<h3>Laws</h3><ol class="laws">${f.laws.map((l) => `<li>${esc(l.text)} <span class="muted">since ${clock(l.since)}</span></li>`).join("")}</ol>` : ""}
       <details class="fold"><summary>Stockpile · ${stockN.toLocaleString("en")} goods · treasury ${f.treasury} coins</summary>
-        <div>${stock.map(([k, n]) => `<span class="chip">${n.toLocaleString("en")} ${esc(k.replace(/_/g, " "))}</span>`).join("") || "<span class='muted'>empty</span>"}</div></details>
+        <div>${stock.map(([k, n]) => `<span class="chip">${n.toLocaleString("en")} ${iref(k)}</span>`).join("") || "<span class='muted'>empty</span>"}</div></details>
       <h3>Buildings</h3>${blds || "<div class='muted'>none</div>"}
       ${lives?.peoples?.[fid]?.length ? `<details class="fold"><summary>History · ${lives.peoples[fid].length}</summary><ul class="plain changes">${marksList(lives.peoples[fid])}</ul></details>` : ""}
-      ${sites.map((s) => `<div class="site">🚧 ${esc(s.kind)} at ${esc(s.at)} <span class="muted">${Math.round(s.work_done)}/${s.work_needed} work</span><div class="bar"><i style="width:${(100 * s.work_done) / s.work_needed}%;background:var(--gold)"></i></div></div>`).join("")}
+      ${sites.map((s) => `<div class="site">🚧 ${bref(s.kind)} at ${esc(s.at)} <span class="muted">${Math.round(s.work_done)}/${s.work_needed} work</span><div class="bar"><i style="width:${(100 * s.work_done) / s.work_needed}%;background:var(--gold)"></i></div></div>`).join("")}
       ${troops.length ? `<h3>Minions · ${minions.length}${upkeepText(minions)}</h3><ul class="plain">${troops.join("")}</ul>` : ""}
       ${home?.notices?.length ? `<h3 style="margin-top:10px">Notice board</h3>` + home.notices.slice().reverse().map((n) => `<div class="notice">${esc(n.text)}<div style="font-size:11px;opacity:.7">— ${esc(state.characters[n.by]?.name)}, ${clock(n.tick)}</div></div>`).join("") : ""}
     </div>`;

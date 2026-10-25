@@ -158,7 +158,7 @@ function goodsTable(b, worn = []) {
     .sort(([ka, , a], [kb, , b]) => (a?.kind || "zz").localeCompare(b?.kind || "zz") || ka.localeCompare(kb));
   if (!rows.length) return "<div class='muted'>nothing</div>";
   const worth = rows.reduce((s, [, n, d]) => s + (d?.value || 0) * n, 0);
-  return `<table class="mini"><tbody>${rows.map(([k, n, d]) => `<tr><td>${esc(d?.name || k.replace(/_/g, " "))}</td><td class="n">${n}</td><td class="muted">${esc(d?.kind || "")}${worn.includes(k) ? " · <b>in use</b>" : ""}</td></tr>`).join("")}</tbody></table>
+  return `<table class="mini"><tbody>${rows.map(([k, n, d]) => `<tr><td>${iref(k)}</td><td class="n">${n}</td><td class="muted">${esc(d?.kind || "")}${worn.includes(k) ? " · <b>in use</b>" : ""}</td></tr>`).join("")}</tbody></table>
     <div class="muted">worth about ${worth} coins</div>`;
 }
 
@@ -169,11 +169,11 @@ function bagTab(c) {
   const orders = (state.orders || []).filter((o) => o.by === c.id || o.maker === c.id);
   const mine = state.creatures.filter((m) => m.owner === c.id);
   const f = c.fighting;
-  const fight = f ? `<h3>Fighting</h3><div>${f.gear.length ? f.gear.map((k) => esc(wiki?.items?.[k]?.name || k.replace(/_/g, " "))).join(", ") : "bare hands"}</div><div class="muted">${esc(f.odds)}</div>` : "";
+  const fight = f ? `<h3>Fighting</h3><div>${f.gear.length ? f.gear.map((k) => iref(k)).join(", ") : "bare hands"}</div><div class="muted">${esc(f.odds)}</div>` : "";
   return `${fight}<h3>Carrying · ${c.coins} coins</h3>${goodsTable(c.inventory, f?.gear)}
     ${homes.map(([p, b]) => `<h3>Home at ${esc(p.name)} · ${b.stash.coins || 0} coins</h3>${goodsTable(b.stash)}`).join("")}
-    ${stall ? `<h3>Stall: ${esc(stall.name || "")} <span class="muted">at ${esc(state.places[stall.place]?.name || "")}</span></h3><table class="mini"><tbody>${Object.entries(stall.goods || {}).map(([k, n]) => `<tr><td>${esc(wiki?.items?.[k]?.name || k.replace(/_/g, " "))}</td><td class="n">${n}</td><td class="muted">${stall.prices?.[k] ?? "?"} each</td></tr>`).join("")}</tbody></table>` : ""}
-    ${orders.length ? `<h3>Orders</h3><ul class="plain">${orders.map((o) => `<li>${o.by === c.id ? "wants" : "makes for " + esc(state.characters[o.by]?.name || o.by) + ":"} ${o.count} ${esc(o.item.replace(/_/g, " "))} for ${o.pay} coins at ${esc(state.places[o.place]?.name || o.place)}${o.ready ? " · ready" : ""}</li>`).join("")}</ul>` : ""}
+    ${stall ? `<h3>Stall: ${esc(stall.name || "")} <span class="muted">at ${esc(state.places[stall.place]?.name || "")}</span></h3><table class="mini"><tbody>${Object.entries(stall.goods || {}).map(([k, n]) => `<tr><td>${iref(k)}</td><td class="n">${n}</td><td class="muted">${stall.prices?.[k] ?? "?"} each</td></tr>`).join("")}</tbody></table>` : ""}
+    ${orders.length ? `<h3>Orders</h3><ul class="plain">${orders.map((o) => `<li>${o.by === c.id ? "wants" : "makes for " + esc(state.characters[o.by]?.name || o.by) + ":"} ${o.count} ${iref(o.item)} for ${o.pay} coins at ${esc(state.places[o.place]?.name || o.place)}${o.ready ? " · ready" : ""}</li>`).join("")}</ul>` : ""}
     ${mine.length ? `<h3>Minions · ${mine.length}${upkeepText(mine)}</h3><ul class="plain">${troopLines(mine, false).join("")}</ul>` : ""}`;
 }
 
@@ -227,11 +227,12 @@ function skillInfo(k, l) {
   const trades = Object.entries(wiki?.professions || {}).filter(([, p]) => p.skills?.includes(k)).map(([id]) => esc(id));
   const recipes = Object.entries(wiki?.recipes || {}).filter(([, r]) => r.skill === k).sort((a, b) => (a[1].min_skill || 0) - (b[1].min_skill || 0));
   const open = recipes.filter(([, r]) => (r.min_skill || 0) <= l), locked = recipes.filter(([, r]) => (r.min_skill || 0) > l);
-  const name = (id) => esc(id.replace(/_/g, " "));
+  // A recipe's name opens what it makes.
+  const name = (id) => { const r = wiki.recipes[id], out = Object.keys(r.outputs || {})[0], n = esc(id.replace(/_/g, " ")); return r.creature ? cref(r.creature, n) : out ? iref(out, n) : n; };
   const where = {};
   for (const p of Object.values(state.places)) for (const r of p.resources) if (r.skill === k) (where[r.item] ||= new Set()).add(p.name);
   for (const [id, b] of Object.entries(wiki?.buildings || {})) if (b.resource?.skill === k) (where[b.resource.item] ||= new Set()).add(`a ${b.name || id}`);
-  const gathers = Object.entries(where).map(([item, at]) => `${esc(wiki?.items?.[item]?.name || item.replace(/_/g, " "))} <span class="muted">(${[...at].slice(0, 4).map(esc).join(", ")}${at.size > 4 ? "…" : ""})</span>`);
+  const gathers = Object.entries(where).map(([item, at]) => `${iref(item)} <span class="muted">(${[...at].slice(0, 4).map(esc).join(", ")}${at.size > 4 ? "…" : ""})</span>`);
   return `${SKILL_RULES[k] ? `<div>${SKILL_RULES[k]}</div>` : ""}
     ${trades.length ? `<div><b>Trades:</b> ${trades.join(", ")}</div>` : ""}
     ${open.length ? `<div><b>Can make · ${open.length}:</b> ${open.slice(0, 10).map(([id]) => name(id)).join(", ")}${open.length > 10 ? "…" : ""}</div>` : ""}
@@ -258,13 +259,13 @@ function placeCard(pid) {
   // A place's wells, fields and pits of one yield count as one.
   const sum = {};
   for (const r of p.resources) { const t = (sum[r.item] ||= [0, 0]); t[0] += r.stock; t[1] += r.max; }
-  const res = Object.entries(sum).map(([k, [n, max]]) => `<tr><td>${esc(wiki?.items?.[k]?.name || k.replace(/_/g, " "))}</td><td class="n">${Math.floor(n)} / ${max}</td></tr>`).join("");
+  const res = Object.entries(sum).map(([k, [n, max]]) => `<tr><td>${iref(k)}</td><td class="n">${Math.floor(n)} / ${max}</td></tr>`).join("");
   return `<button class="close" onclick="cardClose()">×</button>
     <div class="who"><div class="face">${PLACE_ICONS[p.kind] || "◆"}</div><div><b>${esc(p.name)}</b>
       <div class="muted">${home ? sig(home) + esc(state.factions[home]?.name || "") + "'s home" : esc(p.kind)}</div></div></div>
     <div class="why">${esc(p.description)}</div>
     ${res ? `<h3>To gather</h3><table class="mini"><tbody>${res}</tbody></table>` : ""}
-    ${p.sites.map((x) => `<h3>Going up: ${esc(wiki?.buildings?.[x.kind]?.name || x.kind)}</h3><div>${Math.round((100 * x.work_done) / x.work_needed)}% done${Object.keys(x.needed || {}).length ? `; still wants ${wbag(x.needed)}` : ""}</div>`).join("")}
+    ${p.sites.map((x) => `<h3>Going up: ${bref(x.kind)}</h3><div>${Math.round((100 * x.work_done) / x.work_needed)}% done${Object.keys(x.needed || {}).length ? `; still wants ${wbag(x.needed)}` : ""}</div>`).join("")}
     ${home ? `<h3>Stockpile</h3>${goodsTable(state.factions[home].stockpile)}` : ""}
     <h3>Here · ${people.length}</h3><div>${people.map((c) => `<span class="chip" style="border-color:${factionColor[c.faction] || "var(--line)"}">${esc(c.name)}</span>`).join("") || "<span class='muted'>nobody</span>"}</div>`;
 }
@@ -281,7 +282,7 @@ function buildingCard(kind) {
   for (const b of bs) owners[b.faction || ""] = (owners[b.faction || ""] || 0) + 1;
   const whose = Object.entries(owners).map(([f, n]) => `<span style="color:${factionColor[f] || "inherit"}">${f ? esc(state.factions[f]?.name || f) : "common"}</span>${n > 1 ? ` ×${n}` : ""}`).join(", ");
   const made = Object.entries(wiki.recipes || {}).filter(([, r]) => r.station === kind)
-    .map(([id, r]) => `<li><b>${esc(id.replace(/_/g, " "))}</b> <span class="muted">${wbag(r.inputs)} → ${r.creature ? "a " + esc(r.creature) : r.feast ? "a feast" : wbag(r.outputs)} · ${esc(r.skill)}${r.min_skill ? " " + r.min_skill : ""}</span></li>`);
+    .map(([id, r]) => `<li><b>${esc(id.replace(/_/g, " "))}</b> <span class="muted">${wbag(r.inputs)} → ${r.creature ? "a " + cref(r.creature) : r.feast ? "a feast" : wbag(r.outputs)} · ${esc(r.skill)}${r.min_skill ? " " + r.min_skill : ""}</span></li>`);
   const levels = [...new Set(bs.map((b) => b.level))].sort((x, y) => x - y);
   // Whose each one is (homes stand on lots of their own).
   const byOwner = {};
@@ -293,6 +294,7 @@ function buildingCard(kind) {
     <div class="who"><div class="face">${BUILDING_ICONS[kind] || "🏠"}</div><div><b>${esc(d.name || kind.replace(/_/g, " "))}</b>${bs.length > 1 ? ` ×${bs.length}` : ""}
       <div class="muted">${esc(p.name)}${whose ? " · " + whose : ""}</div></div></div>
     ${buildingEffect(d) ? `<h3>What it does</h3><div>${buildingEffect(d)}</div>` : ""}
+    <div>${bref(kind, "What it costs and where else it stands →")}</div>
     ${d.note ? `<div class="muted" style="margin-top:4px">${esc(d.note)}</div>` : ""}
     ${bs.length ? `<div class="muted" style="margin-top:6px">Level ${levels.join(", ")}${bs[0].wage ? ` · wage ${bs[0].wage}` : ""}</div>` : ""}
     ${sites.map((x) => `<h3>Being built${x.upgrade ? " (a level up)" : ""}</h3><div>${Math.round((100 * x.work_done) / x.work_needed)}% of the work done${Object.keys(x.needed || {}).length ? `; still wants ${wbag(x.needed)}` : ""}</div>`).join("")}

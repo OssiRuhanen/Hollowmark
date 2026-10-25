@@ -2,7 +2,7 @@
 // content files, so what Logos adds shows here at once; the rules are written
 // out by hand from the engine and name its numbers.
 
-const WIKI_FILES = ["items", "recipes", "buildings", "explore", "creeds", "sigils", "world", "caravan", "professions"];
+const WIKI_FILES = ["items", "recipes", "buildings", "explore", "creeds", "sigils", "world", "caravan", "professions", "creatures"];
 let wiki = null;
 
 async function loadWiki() {
@@ -11,7 +11,7 @@ async function loadWiki() {
 }
 
 const wname = (id) => wiki.items?.[id]?.name || id.replace(/_/g, " ");
-const wbag = (b) => Object.entries(b || {}).map(([k, n]) => `${n} ${esc(k === "coins" ? "coins" : wname(k))}`).join(", ") || "—";
+const wbag = (b) => ibag(b);
 const people = (ids) => (ids || []).map((f) => esc(state?.factions?.[f]?.name || f)).join(", ");
 
 function itemEffect(d) {
@@ -126,7 +126,7 @@ const RULES = [
   ["Players and Logos", `
     <p>With an invite code a player brings a group of up to 3 characters (and adds new ones while fewer than 6 live, who may join any people or found the code's second people of its own), whispers to them (once an hour per character; a whisper stays with the character until the next one, which they weigh day and night, saying each night how they stand on it, until their night sets it down as done; they remember the earlier ones and what came of them) and proposes anything to Logos (ten a day per group, up to 1000 characters each). Logos, the world's maker, reads each session and changes one thing: a fix, a new item, craft, building, verb or rule, or a player's proposal. On the Logos tab a change taken from a proposal is marked 📨 with the group's name, and Proposals from players lists every proposal with what Logos said of it after the session it was read.</p>
     <p>After each session the whole history is counted for the viewer (never shown to the characters): a person's page opens with their life, the days lived, all they made, gathered, built, traded, fought, stole and raised, and milestones such as their first building of each kind, first theft, people struck down, feasts and death. Each is named by their highest skill (the Baker, the Thief). Settlements keep their people's history and Stories the valley's: arrivals and deaths, the first of each building, raids that robbed a people, burnings, war and peace, and world events.</p>
-    <p>The map shows the valley live: people walk the roads (drawn by how much they were walked in the last month: main roads bold and solid, little walked ones dashed, unwalked ones faint dots), speak in bubbles and fight where it happens. A click on a place, or on its name under it, steps into it (a click on its name there tells of the place itself): its buildings stand round a square, a crafter works at the side of the building the recipe needs (at home when it needs none), a builder at the site, gatherers on the edges, and those talking, trading or fighting stand together. A home stands on its own, named for its owner; a click on it tells whose it is, whether they are in and what they keep in it, and one asleep at home sleeps indoors. A click on a building tells what it does, what is made in it, whose it is and who works there now. A click on a person opens their card: what they are at and why, their plan, who is about and what they make of them, and pages for their pack and home, skills, people, mind, deeds and life; Follow keeps the camera with them from place to place. A click on a skill there tells what it does, which trades it belongs to, what it makes and where it gathers; a whisper they carry stands first on their card. A conversation goes one line at a time, each shown as long as it takes to read (quicker when many wait), and a place keeps what was said there in a panel on its left; a click on a person's name tag opens their card too. Fights stir up dust and sparks, goods fly from hand to hand, a thief melts into shadow or is caught red-handed, the dead lie in graves for two days, and a building finished in that time glints. A people's land glows in its colour, and from afar a crowd is one pill to click. The address follows what is shown (#follow=… or #place=…), so a link opens the map on it; 🔗 on a card copies one. One's own character may be whispered to from their card, and coming back after six hours or more, a card tells what one's own did meanwhile. Keys: 1–9 follow one's own, space lets go, / finds. The search low on the left finds anyone by name, people or place, and with a code given on the Players tab one's own characters wait there to be followed at a click. Where people stand inside a place, and the weather of each day (rain by the season's odds, snow in winter), are only for show.</p>`],
+    <p>The map shows the valley live: people walk the roads (drawn by how much they were walked in the last month: main roads bold and solid, little walked ones dashed, unwalked ones faint dots), speak in bubbles and fight where it happens. A click on a place, or on its name under it, steps into it (a click on its name there tells of the place itself): its buildings stand round a square, a crafter works at the side of the building the recipe needs (at home when it needs none), a builder at the site, gatherers on the edges, and those talking, trading or fighting stand together. A home stands on its own, named for its owner; a click on it tells whose it is, whether they are in and what they keep in it, and one asleep at home sleeps indoors. A click on a building tells what it does, what is made in it, whose it is and who works there now. A click on a person opens their card: what they are at and why, their plan, who is about and what they make of them, and pages for their pack and home, skills, people, mind, deeds and life; Follow keeps the camera with them from place to place. A click on a skill there tells what it does, which trades it belongs to, what it makes and where it gathers; a whisper they carry stands first on their card. A conversation goes one line at a time, each shown as long as it takes to read (quicker when many wait), and a place keeps what was said there in a panel on its left; a click on a person's name tag opens their card too. Fights stir up dust and sparks, goods fly from hand to hand, a thief melts into shadow or is caught red-handed, the dead lie in graves for two days, and a building finished in that time glints. A people's land glows in its colour, and from afar a crowd is one pill to click. Any item, building or creature named with a dotted underline, on a card, in the Settlements tab or in this wiki, opens a small card at a click: what it is and does, how it is made and what it goes into, where it grows or roams, who sells it and who holds how many of it now; its own links open the next, and ← steps back. The address follows what is shown (#follow=… or #place=…), so a link opens the map on it; 🔗 on a card copies one. One's own character may be whispered to from their card, and coming back after six hours or more, a card tells what one's own did meanwhile. Keys: 1–9 follow one's own, space lets go, / finds. The search low on the left finds anyone by name, people or place, and with a code given on the Players tab one's own characters wait there to be followed at a click. Where people stand inside a place, and the weather of each day (rain by the season's odds, snow in winter), are only for show.</p>`],
 ];
 
 function drawWiki() {
@@ -137,20 +137,21 @@ function drawWiki() {
   }
   const q = ($("#wiki-q")?.value || "").trim().toLowerCase();
   const keep = (row) => !q || row.join(" ").toLowerCase().replace(/<[^>]+>/g, "").includes(q);
-  const items = Object.entries(wiki.items || {}).filter(([, d]) => d.kind !== "broken").map(([id, d]) => [`<b>${esc(d.name)}</b>`, esc(d.kind), d.value ?? "", itemEffect(d)]).filter(keep);
+  const items = Object.entries(wiki.items || {}).filter(([, d]) => d.kind !== "broken").map(([id, d]) => [iref(id, `<b>${esc(d.name)}</b>`), esc(d.kind), d.value ?? "", itemEffect(d)]).filter(keep);
   const recipes = Object.entries(wiki.recipes || {}).map(([id, r]) => [
-    `<b>${esc(id)}</b>`, wbag(r.inputs), r.creature ? `a ${esc(r.creature)}` : r.feast ? "a feast" : wbag(r.outputs),
-    `${esc(r.skill)}${r.min_skill ? ` ${r.min_skill}+` : ""}`, esc(r.station || "anywhere"), `${r.hours}h`,
+    `<b>${esc(id)}</b>`, wbag(r.inputs), r.creature ? `a ${cref(r.creature)}` : r.feast ? "a feast" : wbag(r.outputs),
+    `${esc(r.skill)}${r.min_skill ? ` ${r.min_skill}+` : ""}`, r.station ? bref(r.station) : "anywhere", `${r.hours}h`,
     [r.species?.length ? `only ${esc(r.species.join(", "))}` : "", r.factions?.length ? `only ${people(r.factions)}` : ""].filter(Boolean).join("; "),
   ]).filter(keep);
   const buildings = Object.entries(wiki.buildings || {}).map(([id, b]) => [
-    `<b>${esc(b.name)}</b>`, wbag(b.cost), `${b.work}h`, buildingEffect(b),
+    bref(id, `<b>${esc(b.name)}</b>`), wbag(b.cost), `${b.work}h`, buildingEffect(b),
     [(b.requires || []).length ? `needs ${esc(b.requires.join(", "))}` : "", b.min_skill ? `building ${b.min_skill}+` : "", b.species?.length ? `only ${esc(b.species.join(", "))}` : "", b.factions?.length ? `only ${people(b.factions)}` : ""].filter(Boolean).join("; "),
     `<span class="muted">${esc(b.note || "")}</span>`,
   ]).filter(keep);
-  const creatures = Object.entries(wiki.world?.creatures || {}).map(([id, c]) => [`<b>${esc(c.name)}</b>`, c.strength, wbag(c.upkeep) === "—" ? "none" : `${wbag(c.upkeep)} a day`, c.leash ? `${c.leash}h from home or a shrine` : "anywhere"]).filter(keep);
-  const relics = (wiki.explore?.relics || []).map((r) => [`<b>${esc(wname(r.item))}</b>`, esc(r.kinds.join(", ")), esc(r.tale), itemEffect(wiki.items?.[r.item] || {})]).filter(keep);
-  const veins = (wiki.explore?.veins || []).map((v) => [`<b>${esc(wname(v.item))}</b>`, v.stock, esc(v.kinds.join(", ")), v.min_skill ? `exploring ${v.min_skill}+` : ""]).filter(keep);
+  const creatures = Object.entries(wiki.world?.creatures || {}).map(([id, c]) => [cref(id, `<b>${esc(c.name)}</b>`), c.strength, wbag(c.upkeep) === "—" ? "none" : `${wbag(c.upkeep)} a day`, c.leash ? `${c.leash}h from home or a shrine` : "anywhere"]).filter(keep);
+  const beasts = Object.entries(wiki.creatures || {}).map(([id, c]) => [cref(id, `<b>${esc(c.name)}</b>`), c.strength, esc((c.haunts || []).join(", ")), wbag(c.loot), c.tame ? `tamed with ${wbag(c.tame.bait)}` : ""]).filter(keep);
+  const relics = (wiki.explore?.relics || []).map((r) => [iref(r.item, `<b>${esc(wname(r.item))}</b>`), esc(r.kinds.join(", ")), esc(r.tale), itemEffect(wiki.items?.[r.item] || {})]).filter(keep);
+  const veins = (wiki.explore?.veins || []).map((v) => [iref(v.item, `<b>${esc(wname(v.item))}</b>`), v.stock, esc(v.kinds.join(", ")), v.min_skill ? `exploring ${v.min_skill}+` : ""]).filter(keep);
   const factions = Object.entries(state?.factions || {}).map(([fid, f]) => [`${esc(wiki.sigils?.[fid] || f.sigil || "")} <b>${esc(f.name)}</b>`, esc(state.places[f.home]?.name || f.home), esc(f.governance), esc((f.hostile || []).map((h) => state.factions[h]?.name || h).join(", ")), esc(f.creed || wiki.creeds?.[fid]?.text || "")]).filter(keep);
   const trades = Object.entries(wiki.professions || {}).map(([k, d]) => [`<b>${esc(k)}</b>`, esc(d.skills.join(", ")), esc(d.text) + (d.hardy ? " Hardy: its skills give might, which carries heavy armour." : "") + (d.factions?.length ? ` (only ${esc(d.factions.join(", ").replaceAll("_", " "))})` : "")]).filter(keep);
   const rules = RULES.filter(([t, h]) => !q || (t + h).toLowerCase().includes(q));
@@ -162,6 +163,7 @@ function drawWiki() {
     <h3>Recipes · ${recipes.length}</h3>${table(["Recipe", "Takes", "Makes", "Skill", "Where", "Time", ""], recipes)}
     <h3>Items · ${items.length}</h3>${table(["Item", "Kind", "Value", "Use"], items)}
     <h3>Minions</h3>${table(["Kind", "Strength", "Keep", "Reach"], creatures)}
+    <h3>Beasts and the wild · ${beasts.length}</h3>${table(["Creature", "Strength", "Haunts", "Leaves", ""], beasts)}
     <h3>Relics</h3>${table(["Relic", "Found in", "Tale", "Use"], relics)}
     <h3>Veins found by exploring</h3>${table(["Vein", "Holds", "Found in", "Needs"], veins)}`;
 }

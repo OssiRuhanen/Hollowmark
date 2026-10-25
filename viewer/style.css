@@ -204,3 +204,16 @@ h2 .epithet { font-size: 0.7em; }
 .life .changes, .realm .changes, #valley-history .changes { max-height: 300px; overflow-y: auto; scrollbar-color: var(--line) transparent; }
 #valley-history:empty { display: none; }
 .realm ol.laws { margin: 4px 0 10px 20px; padding: 0; font-family: var(--serif); }
+
+/* Item, building and creature cards that open over anything (info.js). */
+a.ref { color: inherit; text-decoration: underline dotted var(--muted); text-underline-offset: 2px; cursor: pointer; }
+a.ref:hover { color: var(--gold); text-decoration-color: var(--gold); }
+.info-pop { position: fixed; z-index: 50; width: 360px; max-height: 70vh; overflow: auto; background: rgba(33,28,22,.98); border: 1px solid var(--gold); border-radius: 10px; padding: 10px 14px; font-size: 13px; line-height: 1.4; box-shadow: 0 8px 28px rgba(0,0,0,.55); }
+.info-pop h4 { margin: 0 50px 2px 0; font-family: var(--serif); font-size: 17px; color: var(--gold); }
+.info-pop h5 { margin: 10px 0 3px; font-size: 12px; color: var(--gold); text-transform: uppercase; letter-spacing: .04em; }
+.info-pop p { margin: 6px 0; }
+.info-pop ul.plain { margin: 2px 0; padding: 0; list-style: none; }
+.info-pop ul.plain li { margin: 2px 0; }
+.info-acts { position: sticky; top: 0; float: right; display: flex; gap: 4px; }
+.info-acts button { background: var(--panel2); border: 1px solid var(--line); color: var(--ink); border-radius: 6px; padding: 1px 8px; cursor: pointer; }
+@media (max-width: 700px) { .info-pop { left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; max-height: 60%; } }
