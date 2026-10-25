@@ -706,6 +706,17 @@ pub fn journey(c: &Character, content: &Content, hours: u64) -> u64 {
     boots(c, content).map_or(hours, |(_, w)| ((hours as f32 / w).round() as u64).max(1))
 }
 
+/// The best thing carried to pry with (a listening cup, an eavesdropper's horn).
+fn ear<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
+    c.inventory
+        .iter()
+        .filter(|(_, n)| **n > 0)
+        .filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
+        .filter(|(_, i)| i.pries > 0.0)
+        .map(|(id, i)| (id.as_str(), i.pries))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+}
+
 /// The best weapon, armor, shield, ammo and ward (a lantern) held.
 /// The skill one's weapon (the strongest carried) is fought with; bare hands have none.
 pub fn arm<'a>(c: &Character, content: &'a Content) -> Option<&'a str> {
@@ -744,6 +755,7 @@ pub fn wear(world: &mut World, content: &Content, cid: &str, skill: Option<&str>
         Some("travel") => boots(c, content).map(|t| t.0).into_iter().collect(),
         Some("sleep") => bedding(c, content).filter(|b| b.1 > shelter(world, content, c).0).map(|b| b.0).into_iter().collect(),
         Some("light") => lamp(c, content).filter(|_| in_the_dark(world, c)).map(|l| l.0).into_iter().collect(),
+        Some("pry") => ear(c, content).map(|t| t.0).into_iter().collect(),
         Some(s) => tool(c, content, s).map(|t| t.0).into_iter().collect(),
         None => gear(c, content).into_iter().map(|g| g.0).collect(),
     };
@@ -7279,7 +7291,8 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     let open = world.clues.iter().filter(|k| traceable(world, case, c, k)).count();
     let dregs = if case { 0 } else { world.clues.iter().filter(|k| k.poison && traceable(world, true, c, k)).count() };
     out.push(Choice {
-        label: format!("pry into the affairs of someone here, at their home here, or of the dead: learn what they themselves hold of what you ask, a deed or where goods lie (2h; your investigation {}; one awake who catches you prying knows it; what you learn is yours to tell, sell or keep)", skill_level(c, "investigation")),
+        label: format!("pry into the affairs of someone here, at their home here, or of the dead: learn what they themselves hold of what you ask, a deed or where goods lie (2h; your investigation {}{}; one awake who catches you prying knows it; what you learn is yours to tell, sell or keep)", skill_level(c, "investigation"),
+            ear(c, content).map_or(String::new(), |e| format!(", your {} +{:.0}%", content.item_name(e.0), e.1 * 100.0))),
         template: json!({"verb":"pry","whom":"","about":""}),
         args: "whom, about (a few words)",
     });
@@ -7314,7 +7327,11 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
         return Err("say what you want to learn of them (a few words: a deed, a person, a thing)".into());
     }
     let m = &o.mind;
-    let mut lines: Vec<String> = [o.secret.clone(), m.story.clone()].into_iter().chain(m.knowledge.iter().cloned()).chain(m.memories.iter().rev().take(12).map(|x| x.text.clone())).collect();
+    // A loose tongue babbles to anyone and never notices the asking; it gives away even a secret kept in cipher.
+    let loose = o.loose_until > world.tick;
+    let ciphered = !loose && o.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.ciphers));
+    let secret = if ciphered { String::new() } else { o.secret.clone() };
+    let mut lines: Vec<String> = [secret, m.story.clone()].into_iter().chain(m.knowledge.iter().cloned()).chain(m.memories.iter().rev().take(12).map(|x| x.text.clone())).collect();
     lines.extend(m.relations.iter().map(|(w, r)| format!("of {}: {}", world.char_name(w), r.note)));
     // What they saw lying about the valley: a pile is found out by asking of the place or the goods.
     let piles: Vec<(&String, &Seen, String)> = o.seen.iter().filter(|(_, s)| !s.ground.is_empty() || !s.stalls.is_empty()).map(|(pid, s)| (pid, s, format!("They saw at {}.", crate::view::seen_text(world, content, pid, s, false)))).collect();
@@ -7323,10 +7340,10 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
         .map(|x| (words.iter().filter(|w| x.to_lowercase().contains(w.as_str())).count(), x)).filter(|(n, _)| *n > 0).collect();
     hits.sort_by_key(|h| std::cmp::Reverse(h.0));
     hits.dedup_by(|a, b| a.1 == b.1);
-    // A loose tongue babbles to anyone and never notices the asking.
-    let loose = o.loose_until > world.tick;
-    let odds = if loose { 0.95 } else { (0.35 + 0.06 * skill_level(&c, "investigation") as f64 + 0.03 * skill_level(&c, "stealth") as f64 - 0.04 * skill_level(&o, "stealth") as f64).clamp(0.15, 0.9) };
+    let heard = ear(&c, content).map_or(0.0, |e| e.1 as f64);
+    let odds = if loose { 0.95 } else { ((0.35 + 0.06 * skill_level(&c, "investigation") as f64 + 0.03 * skill_level(&c, "stealth") as f64 - 0.04 * skill_level(&o, "stealth") as f64).clamp(0.15, 0.9) + heard).min(0.95) };
     practice(world.tick, world.characters.get_mut(cid).unwrap(), "investigation", 2.0);
+    wear(world, content, cid, Some("pry"), log);
     // As each sees the other: a masked one is pried on, or caught prying, by their guise.
     let them = world.masked(&c, &o).map_or(o.name.clone(), |g| g.name.clone());
     let (me, seen) = (c.name.clone(), world.masked(&o, &c).map_or(c.name.clone(), |g| g.name.clone()));
@@ -9915,6 +9932,21 @@ mod tests {
         assert_eq!((w.characters[&v].asleep, w.characters[&v].inventory.get("theriac")), (false, None));
         begin(&mut w, &c, "edda", dose(), "", &mut log).unwrap();
         assert!(w.characters[&v].asleep);
+    }
+
+    // Rule: a cipher wheel keeps its bearer's secret from prying, but a loosened tongue still gives it away.
+    #[test]
+    fn cipher_keeps_a_secret_but_not_a_loose_tongue() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        let victim = w.characters.get_mut(&v).unwrap();
+        (victim.place, victim.secret, victim.inventory) = (place, "I poisoned the miller's well.".into(), Bag::from([("cipher_wheel".to_string(), 1)]));
+        let found = |w: &mut World, log: &mut Log| (0..20).any(|_| pry(w, &c, "edda", &v, "poisoned well", log).unwrap().contains("miller's well"));
+        assert!(!found(&mut w, &mut log));
+        w.characters.get_mut(&v).unwrap().loose_until = w.tick + 12;
+        assert!(found(&mut w, &mut log));
     }
 
     // Rule: a fever event sickens the living at its place, not the dead, who cannot fall ill.

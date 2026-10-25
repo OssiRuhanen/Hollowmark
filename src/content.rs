@@ -106,6 +106,12 @@ pub struct ItemDef {
     /// prying into them hardly fails and is never caught.
     #[serde(default)]
     pub loosens: u64,
+    /// Carried, prying into someone succeeds this much likelier; a pry may wear it out.
+    #[serde(default)]
+    pub pries: f32,
+    /// Carried, one's secret aim is kept in cipher: prying never finds it, unless drink loosens one's tongue.
+    #[serde(default)]
+    pub ciphers: bool,
     /// Slipped into someone's food (poison verb), it gives them a fever.
     #[serde(default)]
     pub fever: bool,
@@ -1083,6 +1089,10 @@ impl Content {
             format!(" (carried or in a stockpile, a thief reaching in is +{:.0}% likelier caught, watched or not; each try springs one)", i.alarm * 100.0)
         } else if i.dice > 0.0 {
             format!(" (throw dice for coins with those here: wins {:.0}% of throws{})", i.dice * 100.0, if i.dice > 0.5 { "; loaded, so a sharp eye may spot it" } else { "" })
+        } else if i.pries > 0.0 {
+            format!(" (carried, prying into someone succeeds +{:.0}% likelier; a pry may wear it out, {:.0}%)", i.pries * 100.0, i.wear * 100.0)
+        } else if i.ciphers {
+            " (carried, your secret aim is kept in cipher: nobody prying into you finds it, unless drink has loosened your tongue; not spent)".into()
         } else if !i.stands_for.is_empty() {
             format!(" (worked into a building, stands for {}, and weighs {})", self.bag_text(&i.stands_for), i.weight)
         } else {
