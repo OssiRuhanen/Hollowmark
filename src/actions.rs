@@ -4541,6 +4541,17 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
     // Brann a leader choice as "peace" with his own faction; no motion does either.
     let no_vote = "the council votes only on tearing down, paying out coins, the terms or sale of a common building, laws, war and peace; it cannot set goods aside or choose a leader, so no vote is needed: do it yourself or agree it in talk, then get back to work";
     let common = |b: u64| world.places.values().flat_map(|p| &p.buildings).find(|x| x.id == b && x.owner.is_none() && x.faction.as_deref() == Some(c.faction.as_str())).cloned();
+    // Session 567: Jaquki and Archeon put "shared use" of Archeon's own house to the council four
+    // times; it was never the council's, and Jaquki already slept under it as one of its people.
+    let not_common = |b: u64| match world.places.values().flat_map(|p| &p.buildings).find(|x| x.id == b && x.faction.as_deref() == Some(c.faction.as_str())) {
+        Some(x) if x.owner.is_some() => {
+            let owner = x.owner.as_deref().unwrap();
+            let roof = if content.buildings.get(&x.kind).is_some_and(|d| d.housing > 0) { "; any of your people may already sleep under it as a roof of your people's, no leave needed" } else { "" };
+            let who = if owner == cid { "yours: set its terms yourself (manage)".to_string() } else { format!("{}'s own: they set its terms (manage)", world.char_name(owner)) };
+            format!("the {} #{b} is not your people's in common but {who}{roof}", content.building_name(&x.kind))
+        }
+        _ => format!("your people hold no building #{b} in common"),
+    };
     let sites: Vec<(&String, &Site)> = world.places.iter().flat_map(|(at, p)| p.sites.iter().map(move |s| (at, s))).filter(|(_, s)| s.faction.as_deref() == Some(c.faction.as_str())).collect();
     let site = to.rsplit(|ch: char| !ch.is_ascii_digit()).next().and_then(|d| d.parse::<u64>().ok()).and_then(|id| sites.iter().find(|(_, s)| s.id == id));
     let motion = match motion.as_str() {
@@ -4551,7 +4562,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             Motion::Demolish { building }
         }
         "terms" => {
-            let b = common(building).ok_or(format!("your people hold no building #{building} in common"))?;
+            let b = common(building).ok_or_else(|| not_common(building))?;
             let rule = if rule == "open" { String::new() } else { rule };
             if !["", "people", "owner"].contains(&rule.as_str()) {
                 return Err("rule is open, people (your people only) or owner (likewise, for a common building)".into());
@@ -4559,7 +4570,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             Motion::Terms { building, rule, fee: coins, wage: if wage == 0 { b.wage } else { wage } }
         }
         "sell" => {
-            common(building).ok_or(format!("your people hold no building #{building} in common"))?;
+            common(building).ok_or_else(|| not_common(building))?;
             if !world.characters.get(&to).is_some_and(|o| o.alive && o.faction == c.faction) || coins == 0 {
                 return Err("name the buyer, one of your people (to), and the price (coins)".into());
             }
