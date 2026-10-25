@@ -361,7 +361,8 @@ pub enum Motion {
     /// An ally's call to its war; refused, the alliance is broken.
     JoinWar { ally: String, against: String },
     /// A law in their own words, for their people and their land; the engine enforces none.
-    Law { text: String },
+    /// With `replaces` (from 1) it rewrites that law in place.
+    Law { text: String, #[serde(default)] replaces: Option<usize> },
     /// Strike law number `law` (from 1) off the book.
     Repeal { law: usize },
     /// Write or rewrite their people's creed.

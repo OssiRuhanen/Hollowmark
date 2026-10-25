@@ -370,7 +370,8 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
             format!("accept the offer of {what} from {}{}", people_name(world, from), terms_text(*give, *ask, "us"))
         }
         Motion::JoinWar { ally, against } => format!("answer our ally {}'s call to war against {} (no breaks the alliance)", people_name(world, ally), people_name(world, against)),
-        Motion::Law { text } => format!("make it law: \"{text}\""),
+        Motion::Law { text, replaces: None } => format!("make it law: \"{text}\""),
+        Motion::Law { text, replaces: Some(n) } => format!("rewrite law {n} as: \"{text}\""),
         Motion::Repeal { law } => format!("strike law {law} off the book"),
         Motion::Creed { text } => format!("make their creed: \"{text}\""),
     }
@@ -381,7 +382,8 @@ fn enact_law(world: &mut World, fid: &str, m: &Motion) -> bool {
     let tick = world.tick;
     let f = world.factions.get_mut(fid).unwrap();
     match m {
-        Motion::Law { text } if f.laws.len() < LAWS => f.laws.push(Law { text: text.clone(), since: tick }),
+        Motion::Law { text, replaces: None } if f.laws.len() < LAWS => f.laws.push(Law { text: text.clone(), since: tick }),
+        Motion::Law { text, replaces: Some(n) } if (1..=f.laws.len()).contains(n) => f.laws[n - 1] = Law { text: text.clone(), since: tick },
         Motion::Repeal { law } if (1..=f.laws.len()).contains(law) => {
             f.laws.remove(law - 1);
         }
@@ -566,7 +568,7 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
             },
             Motion::Law { .. } | Motion::Repeal { .. } | Motion::Creed { .. } => {
                 if !enact_law(world, fid, &p.motion) {
-                    done += if matches!(p.motion, Motion::Law { .. }) { " But the book of laws is full." } else { " But that law is already gone." };
+                    done += if matches!(p.motion, Motion::Law { replaces: None, .. }) { " But the book of laws is full." } else { " But that law is already gone." };
                 }
             }
         }
@@ -4518,14 +4520,23 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             }
             Motion::Creed { text }
         } else if motion == "law" {
-            let text: String = law.trim().chars().take(200).collect();
+            // "#3 ..." rewrites law 3: the Wardens filled their book with six near-alike gaol laws,
+            // each a better wording of the last, since a law could only be added or struck.
+            let (replaces, words) = match law.trim().strip_prefix('#').map(|t| t.split_at(t.find(|ch: char| !ch.is_ascii_digit()).unwrap_or(t.len()))) {
+                Some((n, rest)) if !n.is_empty() => {
+                    let n = n.parse::<usize>().ok().filter(|n| (1..=f.laws.len()).contains(n)).ok_or(format!("there is no law #{n}; your people keep {}", f.laws.len()))?;
+                    (Some(n), rest.trim_start_matches([':', '.', ' ']))
+                }
+                _ => (None, law.trim()),
+            };
+            let text: String = words.trim().chars().take(200).collect();
             if text.is_empty() {
                 return Err("write the law itself (law), in a sentence".into());
             }
-            if f.laws.len() >= LAWS {
-                return Err(format!("your people keep {LAWS} laws already; repeal one first"));
+            if replaces.is_none() && f.laws.len() >= LAWS {
+                return Err(format!("your people keep {LAWS} laws already; rewrite one (begin with its number, #2 ...) or repeal one"));
             }
-            Motion::Law { text }
+            Motion::Law { text, replaces }
         } else {
             let n = law.trim().trim_start_matches('#').parse::<usize>().ok().filter(|n| (1..=f.laws.len()).contains(n)).ok_or(format!("name the law to strike by its number (law), 1-{}", f.laws.len()))?;
             Motion::Repeal { law: n }
@@ -6705,9 +6716,9 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         if !f.proposals.iter().any(|p| p.by == cid) {
             let when = if world.rules(c) { "as your people's only living member you decide it at once".to_string() } else { format!("vote at {}", next_council(world)) };
             out.push(Choice {
-                label: format!("propose a council motion ({when}): tear down, pay from the treasury ({} coins), set a common building's terms or sell it to one of you, make or repeal a law for your people and land ({} of {LAWS}), write or rewrite your people's creed, declare war, offer peace or an alliance (their council answers), or break an alliance", f.treasury, f.laws.len()),
+                label: format!("propose a council motion ({when}): tear down, pay from the treasury ({} coins), set a common building's terms or sell it to one of you, make, rewrite or repeal a law for your people and land ({} of {LAWS}), write or rewrite your people's creed, declare war, offer peace or an alliance (their council answers), or break an alliance", f.treasury, f.laws.len()),
                 template: json!({"verb":"propose","motion":"","why":""}),
-                args: "motion (demolish|pay|terms|sell|law|repeal|creed|war|peace|ally|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words); repeal: law (its number); creed: law (the creed's words, up to 500 characters); peace, ally: faction, coins (paid them from the treasury), ask (coins asked of theirs)",
+                args: "motion (demolish|pay|terms|sell|law|repeal|creed|war|peace|ally|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words; begin with #N to rewrite law N); repeal: law (its number); creed: law (the creed's words, up to 500 characters); peace, ally: faction, coins (paid them from the treasury), ask (coins asked of theirs)",
             });
         }
     }
@@ -6730,9 +6741,9 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance == "despot" && f.home == c.place && c.leader) {
         out.push(Choice {
-            label: format!("decree a law for your people and land ({} of {LAWS}), strike one off, or write your people's creed", f.laws.len()),
+            label: format!("decree or rewrite a law for your people and land ({} of {LAWS}), strike one off, or write your people's creed", f.laws.len()),
             template: json!({"verb":"propose","motion":"law","law":""}),
-            args: "motion (law|repeal|creed), law (its words, the number to strike, or the creed up to 500 characters), why",
+            args: "motion (law|repeal|creed), law (its words, #N first to rewrite law N; the number to strike; or the creed up to 500 characters), why",
         });
     }
     for s in &place.sites {
@@ -7707,6 +7718,12 @@ mod tests {
         f.proposals = [2, 3].map(|n| Proposal { id: 900 + n as u64, by: member.clone(), motion: Motion::Repeal { law: n }, why: String::new(), tick: 0, ballots: BTreeMap::new() }).into();
         settle_motions(&mut w, &c, &council, &BTreeMap::from([(902, (5, 0)), (903, (5, 0))]), &mut log);
         assert_eq!(w.factions[&council].laws.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["A", "D"]);
+        // Bug: a law could only be added, so the Wardens filled their book with six wordings of one gaol law.
+        w.characters.get_mut(&member).unwrap().activity = None;
+        begin(&mut w, &c, &member, law("law", "#2: Thieves sit a week."), "", &mut log).unwrap();
+        let id = w.factions[&council].proposals[0].id;
+        settle_motions(&mut w, &c, &council, &BTreeMap::from([(id, (5, 0))]), &mut log);
+        assert_eq!(w.factions[&council].laws.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["A", "Thieves sit a week."]);
         w.factions.get_mut(&council).unwrap().laws.clear();
         let despot = w.factions.iter().find(|(_, f)| f.governance == "despot").map(|(k, _)| k.clone()).unwrap();
         let home = w.factions[&despot].home.clone();
