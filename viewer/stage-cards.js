@@ -119,13 +119,13 @@ function personCard(c) {
   if (!c) return "";
   const col = factionColor[c.faction] || "#ccc", a = c.activity;
   const face = portraits[c.id] ? `<img src="${BASE}api/portraits/${encodeURIComponent(c.id)}?v=${portraits[c.id]}" alt="" style="border-color:${col}">` : `<div class="face" style="border-color:${col}">${esc(c.name[0])}</div>`;
-  const where = a?.action?.verb === "move" ? `on the road to ${esc(state.places[a.action.to]?.name)}` : `at ${esc(state.places[c.place]?.name)}`;
+  const where = a?.action?.verb === "move" ? `on the road to ${plref(a.action.to)}` : `at ${plref(c.place)}`;
   const heard = heardBy(c).length;
   const tabs = CARD_TABS.filter(([t]) => t !== "whispers" || heard);
   const page = { now: nowTab, bag: bagTab, skills: skillsTab, people: (c) => `<ul class="plain">${relationLines(c) || "<li class='muted'>none yet</li>"}</ul>`, mind: mindTab, deeds: deedsTab, whispers: (c) => whispersOf(c), life: lifeTab }[tabs.some(([t]) => t === stage.cardTab) ? stage.cardTab : "now"];
   return `<button class="close" onclick="cardClose()">×</button>
     <div class="who">${face}<div><b style="color:${col}">${sig(c.faction)}${esc(c.name)}</b>${titleOf(c) ? `<span class="muted">, ${esc(titleOf(c))}</span>` : ""}
-      <div class="muted">${esc(state.factions[c.faction]?.name || "")} · ${where}</div>${flawLine(c)}</div></div>
+      <div class="muted">${state.factions[c.faction] ? fref(c.faction) : ""} · ${where}</div>${flawLine(c)}</div></div>
     <div class="acts"><button onclick="cardFollow()">${stage.follow === c.id ? "■ Stop following" : "👁 Follow"}</button><button onclick="openPerson('${esc(c.id)}')">Full page →</button><button onclick="cardLink('${esc(c.id)}', this)" title="Copy a link that follows them">🔗</button></div>
     <div class="tabs">${tabs.map(([t, label]) => `<button class="${t === stage.cardTab ? "on" : ""}" onclick="cardTab('${t}')">${label}${t === "whispers" ? " · " + heard : ""}</button>`).join("")}</div>
     ${page(c)}`;
@@ -137,7 +137,7 @@ function nowTab(c) {
   const about = Object.values(state.characters)
     .filter((o) => o.alive && o.id !== c.id && o.place === c.place && o.activity?.action?.verb !== "move")
     .sort((x, y) => (rel[y.id] ? 1 : 0) - (rel[x.id] ? 1 : 0)).slice(0, 10)
-    .map((o) => `<li><b style="color:${factionColor[o.faction] || "#ccc"}">${esc(o.name)}</b> <span class="muted">${esc(o.asleep ? "asleep" : o.activity?.label || "idle")}</span>${rel[o.id] ? `<div>${esc(rel[o.id].feeling)} <span class="muted">· trust ${rel[o.id].trust}</span></div>` : ""}</li>`).join("");
+    .map((o) => `<li><b style="color:${factionColor[o.faction] || "#ccc"}">${pref(o.id)}</b> <span class="muted">${esc(o.asleep ? "asleep" : o.activity?.label || "idle")}</span>${rel[o.id] ? `<div>${esc(rel[o.id].feeling)} <span class="muted">· trust ${rel[o.id].trust}</span></div>` : ""}</li>`).join("");
   const memory = c.mind?.memories?.[c.mind.memories.length - 1];
   // A whisper they carry steers what they do, so it stands first.
   const w = c.whisper;
@@ -262,12 +262,12 @@ function placeCard(pid) {
   const res = Object.entries(sum).map(([k, [n, max]]) => `<tr><td>${iref(k)}</td><td class="n">${Math.floor(n)} / ${max}</td></tr>`).join("");
   return `<button class="close" onclick="cardClose()">×</button>
     <div class="who"><div class="face">${PLACE_ICONS[p.kind] || "◆"}</div><div><b>${esc(p.name)}</b>
-      <div class="muted">${home ? sig(home) + esc(state.factions[home]?.name || "") + "'s home" : esc(p.kind)}</div></div></div>
+      <div class="muted">${home ? sig(home) + fref(home) + "'s home" : esc(p.kind)}${p.owner && p.owner !== home ? ` · land of ${fref(p.owner)}` : ""}</div></div></div>
     <div class="why">${esc(p.description)}</div>
     ${res ? `<h3>To gather</h3><table class="mini"><tbody>${res}</tbody></table>` : ""}
     ${p.sites.map((x) => `<h3>Going up: ${bref(x.kind)}</h3><div>${Math.round((100 * x.work_done) / x.work_needed)}% done${Object.keys(x.needed || {}).length ? `; still wants ${wbag(x.needed)}` : ""}</div>`).join("")}
     ${home ? `<h3>Stockpile</h3>${goodsTable(state.factions[home].stockpile)}` : ""}
-    <h3>Here · ${people.length}</h3><div>${people.map((c) => `<span class="chip" style="border-color:${factionColor[c.faction] || "var(--line)"}">${esc(c.name)}</span>`).join("") || "<span class='muted'>nobody</span>"}</div>`;
+    <h3>Here · ${people.length}</h3><div>${people.map((c) => `<span class="chip" style="border-color:${factionColor[c.faction] || "var(--line)"};cursor:pointer" onclick="cardOpen({ person: '${esc(c.id)}' })">${esc(c.name)}</span>`).join("") || "<span class='muted'>nobody</span>"}</div>`;
 }
 
 // A kind of building in the place: what it is for, what is made in it, whose it is and who works there now.
@@ -331,7 +331,7 @@ function awayCard() {
     const said = events.filter((e) => e.kind === "say" && e.tick > since && e.actors?.[0] === c.id).length;
     return `<h3>${faceOf(c)} ${esc(c.name)}${c.alive ? "" : " ☠️"}</h3>
       <div>${Object.entries(counts).map(([k, n]) => `${EVENT_ICONS[k] || "•"} ${n}`).join(" · ") || "<span class='muted'>little of note</span>"}${said ? ` · 💬 ${said}` : ""}</div>
-      ${big.length ? `<ul class="plain">${big.map((e) => `<li><span class="muted">${clock(e.tick)}</span> ${EVENT_ICONS[e.kind] || "•"} ${esc(e.text.length > 140 ? e.text.slice(0, 137) + "…" : e.text)}</li>`).join("")}</ul>` : ""}
+      ${big.length ? `<ul class="plain">${big.map((e) => `<li><span class="muted">${clock(e.tick)}</span> ${EVENT_ICONS[e.kind] || "•"} ${linkText(e.text.length > 140 ? e.text.slice(0, 137) + "…" : e.text)}</li>`).join("")}</ul>` : ""}
       <div class="muted">Now: ${esc(c.alive ? (c.asleep ? "asleep" : c.activity?.label || "idle") + " at " + (state.places[c.place]?.name || "") : "dead")}</div>`;
   }).join("");
   return `<button class="close" onclick="cardClose()">×</button>

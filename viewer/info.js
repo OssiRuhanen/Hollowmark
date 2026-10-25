@@ -1,13 +1,17 @@
-// A small card over anything: a click on an item, building or creature named anywhere in the
-// viewer tells what it is, how it is made and used, where it grows or roams and who holds it now.
-// Links inside it open the next one, and ← steps back.
+// A small card over anything: a click on an item, building, creature, person, people or place named
+// anywhere in the viewer tells what it is, how it is made and used, where it grows or roams, who
+// holds it now, who someone is and what they are at. Links inside it open the next one, and ← steps back.
 
 const info = { stack: [] };
 
 const iname = (k) => wiki?.items?.[k]?.name || (k.startsWith("broken_") ? "broken " + iname(k.slice(7)) : k.replace(/_/g, " "));
 const bname = (k) => wiki?.buildings?.[k]?.name || k.replace(/_/g, " ");
 const cname = (k) => wiki?.creatures?.[k]?.name || k.replace(/_/g, " ");
-const ref = (kind, id, label) => `<a class="ref" data-info="${kind}:${esc(id)}">${label ?? esc({ item: iname, building: bname, creature: cname }[kind](id))}</a>`;
+const NAMES = { item: iname, building: bname, creature: cname, person: (k) => state.characters[k]?.name || k, people: (k) => state.factions[k]?.name || k, place: (k) => state.places[k]?.name || k };
+const ref = (kind, id, label) => `<a class="ref" data-info="${kind}:${esc(id)}">${label ?? esc(NAMES[kind](id))}</a>`;
+const pref = (k, label) => ref("person", k, label);
+const fref = (k, label) => ref("people", k, label);
+const plref = (k, label) => ref("place", k, label);
 const iref = (k, label) => ref("item", k, label);
 const bref = (k, label) => ref("building", k, label);
 const cref = (k, label) => ref("creature", k, label);
@@ -147,11 +151,98 @@ function creatureInfo(k) {
     <h5>Now · ${(state.creatures || []).filter((c) => c.kind === k).length}</h5><div>${where.join(", ") || "<span class='muted'>none about</span>"}</div>`;
 }
 
+function personInfo(k) {
+  const c = state.characters[k];
+  if (!c) return "";
+  const a = c.activity, skills = Object.entries(c.skills || {}).map(([s, x]) => [s, level(x)]).filter(([, l]) => l > 0).sort((x, y) => y[1] - x[1]).slice(0, 6);
+  const doing = !c.alive ? deathOf(c) : c.asleep ? "asleep" : esc(a?.label || "idle");
+  const where = a?.action?.verb === "move" ? `on the road to ${plref(a.action.to)}` : `at ${plref(c.place)}`;
+  return `<div class="info-who">${faceOf(c)}<div><h4>${esc(c.name)}</h4><div class="muted">${titleOf(c) ? esc(titleOf(c)) + " · " : ""}${fref(c.faction)}${c.leader ? " 👑" : ""} · ${esc(c.species)}</div></div></div>
+    <div>${c.alive ? where + " · " : ""}${doing}</div>
+    ${a?.why && c.alive ? `<div class="why">“${esc(a.why)}”</div>` : ""}
+    ${c.alive ? `<div class="muted">health ${Math.round(c.health)} · hunger ${Math.round(c.hunger)} · ${c.coins} coins</div>` : ""}
+    ${c.professions?.length ? `<div><b>Trades:</b> ${c.professions.map(esc).join(", ")}</div>` : ""}
+    ${skills.length ? `<div><b>Best at:</b> ${skills.map(([s, l]) => `${esc(s)} ${l}`).join(", ")}</div>` : ""}
+    ${c.fighting ? `<div><b>Fights with</b> ${c.fighting.gear.map((g) => iref(g)).join(", ") || "bare hands"}<div class="muted">${esc(c.fighting.odds)}</div></div>` : ""}
+    ${c.mind?.plan ? `<h5>Plan</h5><div>${esc(c.mind.plan)}</div>` : ""}
+    <div class="info-go"><button data-info-go="follow:${esc(k)}">👁 On the map</button><button data-info-go="page:${esc(k)}">Full page →</button></div>`;
+}
+
+function peopleInfo(k) {
+  const f = state.factions[k];
+  if (!f) return "";
+  const members = Object.values(state.characters).filter((c) => c.alive && c.faction === k).sort((a, b) => b.leader - a.leader || a.name.localeCompare(b.name));
+  const land = Object.entries(state.places).filter(([, p]) => p.owner === k).map(([id]) => plref(id));
+  const kinds = {};
+  for (const m of state.creatures || []) if (m.faction === k) kinds[m.kind] = (kinds[m.kind] || 0) + 1;
+  const minions = Object.values(kinds).reduce((s, n) => s + n, 0);
+  const stock = Object.entries(f.stockpile || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  const truces = Object.entries(f.truces || {}).filter(([, t]) => t > state.tick).map(([id]) => fref(id));
+  const buildings = Object.values(state.places).reduce((s, p) => s + p.buildings.filter((b) => b.faction === k).length, 0);
+  const creed = f.creed || wiki.creeds?.[k]?.text;
+  return `<h4>${sig(k)}${esc(f.name)}</h4><div class="muted">${esc(f.governance)} · home ${plref(f.home)} · treasury ${f.treasury} coins · ${buildings} buildings</div>
+    ${land.length ? `<div><b>Land:</b> ${land.join(", ")}</div>` : ""}
+    <div><b>At war with:</b> ${(f.hostile || []).map((h) => fref(h)).join(", ") || "nobody"}</div>
+    ${f.allies?.length ? `<div><b>Allies:</b> ${f.allies.map((x) => fref(x)).join(", ")}</div>` : ""}
+    ${truces.length ? `<div><b>Truce:</b> ${truces.join(", ")}</div>` : ""}
+    ${creed ? `<h5>Creed</h5><div class="why">${esc(creed)}</div>` : ""}
+    ${f.laws?.length ? `<h5>Laws</h5><ol class="laws">${f.laws.map((l) => `<li>${esc(l.text)}</li>`).join("")}</ol>` : ""}
+    <h5>Members · ${members.length}</h5><div>${members.map((c) => pref(c.id) + (c.leader ? " 👑" : "")).join(", ") || "<span class='muted'>nobody left</span>"}</div>
+    ${minions ? `<h5>Minions · ${minions}</h5><div>${Object.entries(kinds).map(([m, n]) => `${n} ${cref(m)}`).join(", ")}</div>` : ""}
+    ${stock.length ? `<h5>Stockpile · ${stock.reduce((s, [, n]) => s + n, 0).toLocaleString("en")}</h5><div>${stock.slice(0, 12).map(([i, n]) => `${n.toLocaleString("en")} ${iref(i)}`).join(", ")}${stock.length > 12 ? `, and ${stock.length - 12} more kinds` : ""}</div>` : ""}`;
+}
+
+function placeInfo(k) {
+  const p = state.places[k];
+  if (!p) return "";
+  const home = Object.entries(state.factions).find(([, f]) => f.home === k)?.[0];
+  const here = Object.values(state.characters).filter((c) => c.alive && c.place === k);
+  const sum = {};
+  for (const r of p.resources) { const t = (sum[r.item] ||= [0, 0]); t[0] += r.stock; t[1] += r.max; }
+  const kinds = {}, beasts = {};
+  for (const b of p.buildings) kinds[b.kind] = (kinds[b.kind] || 0) + 1;
+  for (const m of state.creatures || []) if (m.place === k) beasts[m.kind] = (beasts[m.kind] || 0) + 1;
+  const stalls = Object.entries(state.stalls || {}).filter(([, s]) => s.place === k).map(([o, s]) => `${esc(s.name || "a stall")} <span class="muted">(${pref(o)})</span>`);
+  const roads = (state.routes || []).filter((r) => r.includes(k)).map((r) => plref(r[0] === k ? r[1] : r[0]));
+  const notices = (p.notices || []).slice(-3).reverse();
+  return `<h4>${esc(p.name)}</h4><div class="muted">${esc(p.kind)}${home ? ` · home of ${fref(home)}` : ""}${p.owner && p.owner !== home ? ` · land of ${fref(p.owner)}` : p.owner ? "" : " · no people's land"}</div>
+    ${p.description ? `<p class="why">${esc(p.description)}</p>` : ""}
+    <h5>Here · ${here.length}</h5><div>${here.map((c) => pref(c.id)).join(", ") || "<span class='muted'>nobody</span>"}</div>
+    ${Object.keys(sum).length ? `<h5>To gather</h5><div>${Object.entries(sum).map(([i, [n, max]]) => `${iref(i)} <span class="muted">${Math.floor(n)}/${max}</span>`).join(", ")}</div>` : ""}
+    ${p.buildings.length ? `<h5>Buildings · ${p.buildings.length}</h5><div>${Object.entries(kinds).map(([b, n]) => bref(b) + (n > 1 ? ` ×${n}` : "")).join(", ")}</div>` : ""}
+    ${p.sites?.length ? `<div><b>Going up:</b> ${p.sites.map((x) => `${bref(x.kind)} <span class="muted">${Math.round((100 * x.work_done) / x.work_needed)}%</span>`).join(", ")}</div>` : ""}
+    ${Object.keys(beasts).length ? `<h5>Creatures</h5><div>${Object.entries(beasts).map(([b, n]) => `${n} ${cref(b)}`).join(", ")}</div>` : ""}
+    ${stalls.length ? `<h5>Stalls</h5><div>${stalls.join(", ")}</div>` : ""}
+    ${Object.keys(p.ground || {}).length ? `<h5>On the ground</h5><div>${ibag(p.ground)}</div>` : ""}
+    ${notices.length ? `<h5>Notices</h5><ul class="plain">${notices.map((n) => `<li>“${esc(n.text.length > 160 ? n.text.slice(0, 157) + "…" : n.text)}” <span class="muted">— ${pref(n.by)}</span></li>`).join("")}</ul>` : ""}
+    ${roads.length ? `<h5>Roads to</h5><div>${roads.join(", ")}</div>` : ""}
+    <div class="info-go"><button data-info-go="place:${esc(k)}">Step in on the map →</button></div>`;
+}
+
+// Names in a line of text (an event, a deed) as links: people, peoples, places and goods.
+const linker = { key: "", re: null, map: {} };
+function linkText(text) {
+  const s = esc(text);
+  if (!state || !wiki) return s;
+  const key = `${Object.keys(state.characters).length}:${Object.keys(state.places).length}:${Object.keys(wiki.items || {}).length}`;
+  if (linker.key !== key) {
+    const map = {};
+    // Short item names (ale) would light up half the words.
+    for (const [id, d] of Object.entries(wiki.items || {})) if (d.name?.length > 3) map[esc(d.name)] = ["item", id];
+    for (const [id, p] of Object.entries(state.places)) map[esc(p.name)] = ["place", id];
+    for (const [id, f] of Object.entries(state.factions)) map[esc(f.name)] = ["people", id];
+    for (const [id, c] of Object.entries(state.characters)) map[esc(c.name)] = ["person", id];
+    const names = Object.keys(map).sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    Object.assign(linker, { key, map, re: names.length ? new RegExp(`(?<![\\w-])(${names.join("|")})(?![\\w-])`, "g") : null });
+  }
+  return linker.re ? s.replace(linker.re, (m) => ref(...linker.map[m], m)) : s;
+}
+
 function infoOpen(kind, id, at, push) {
   if (!wiki || !state) return;
   const el = document.getElementById("info-pop") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "info-pop", className: "info-pop" }));
   if (push && info.stack.length) info.stack.push([kind, id]); else info.stack = [[kind, id]];
-  const body = { item: itemInfo, building: buildingInfo, creature: creatureInfo }[kind]?.(id);
+  const body = { item: itemInfo, building: buildingInfo, creature: creatureInfo, person: personInfo, people: peopleInfo, place: placeInfo }[kind]?.(id);
   if (!body) return;
   el.innerHTML = `<div class="info-acts">${info.stack.length > 1 ? `<button data-info-back>←</button>` : ""}<button data-info-close>×</button></div>${body}`;
   el.hidden = false;
@@ -167,6 +258,14 @@ const infoClose = () => { const el = document.getElementById("info-pop"); if (el
 document.addEventListener("click", (e) => {
   const pop = document.getElementById("info-pop");
   if (e.target.closest("[data-info-close]")) return infoClose();
+  const go = e.target.closest("[data-info-go]");
+  if (go) {
+    const [what, id] = go.dataset.infoGo.split(":");
+    infoClose();
+    if (what === "page") return openPerson(id);
+    document.querySelector('#tabs button[data-tab="map"]').click();
+    return what === "place" ? enterPlace(id) : followPerson(id);
+  }
   if (e.target.closest("[data-info-back]")) { info.stack.pop(); const [k, id] = info.stack.pop(); return infoOpen(k, id, null, true); }
   const a = e.target.closest("[data-info]");
   if (a) {

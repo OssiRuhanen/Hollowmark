@@ -193,7 +193,7 @@ const DEAD_PEOPLES = { vel: true };
 
 function eventRow(e) {
   const who = (e.actors || []).map((a) => state.characters[a]?.name).filter(Boolean);
-  return `<li class="ev ${e.kind}"><span class="t">${clock(e.tick)}</span><span class="i">${EVENT_ICONS[e.kind] || "·"}</span><span class="x">${esc(e.text)}</span></li>`;
+  return `<li class="ev ${e.kind}"><span class="t">${clock(e.tick)}</span><span class="i">${EVENT_ICONS[e.kind] || "·"}</span><span class="x">${linkText(e.text)}</span></li>`;
 }
 
 // ---------- people ----------
@@ -301,7 +301,7 @@ function relationLines(c) {
   // Their own people first (with the sigil), the dead last, marked; a week after a death the engine drops them.
   const rank = (k) => (state.characters[k]?.alive === false ? 2 : state.characters[k]?.faction === c.faction ? 0 : 1);
   return Object.entries(c.mind.relations).sort(([a], [b]) => rank(a) - rank(b))
-    .map(([k, r]) => `<li${state.characters[k]?.alive === false ? ' class="muted"' : ""}><b>${state.characters[k] ? sig(state.characters[k].faction) : ""}${esc(state.characters[k]?.name || k)}</b>${state.characters[k]?.alive === false ? " ☠️" : ""} — ${esc(r.feeling)} (trust ${r.trust}) <span class="muted">${esc(r.note)}</span></li>`).join("");
+    .map(([k, r]) => `<li${state.characters[k]?.alive === false ? ' class="muted"' : ""}><b>${state.characters[k] ? sig(state.characters[k].faction) + pref(k) : esc(k)}</b>${state.characters[k]?.alive === false ? " ☠️" : ""} — ${esc(r.feeling)} (trust ${r.trust}) <span class="muted">${esc(r.note)}</span></li>`).join("");
 }
 const goalLines = (c) => c.mind.goals.map((g) => `<li>${esc(g.text)}${g.targets?.length ? `<div class="muted">${g.targets.map((t) => esc(t.build ? "build " + t.build : t.craft ? "craft " + t.craft : "have " + bag(t.have))).join(" · ")}</div>` : ""}</li>`).join("");
 const thoughtLines = (c, n = Infinity) => c.thoughts.slice(-n).reverse().map((t) => `<div class="thought ${t.failed ? "fail" : ""}"><div class="a">${clock(t.tick)} · ${esc(t.action)}</div>${t.why ? `<div>“${esc(t.why)}”</div>` : ""}${t.failed ? `<div class="muted">✗ ${esc(t.failed)}</div>` : ""}</div>`).join("");
@@ -319,7 +319,7 @@ function deedLines(c, n) {
   }
   return deeds.slice(-n).reverse().map((d) => {
     const t = d.text.length > 90 ? d.text.slice(0, d.text.lastIndexOf(" ", 87)) + "…" : d.text;
-    return `<li title="${esc(d.text)}"><span class="muted">${clock(d.tick)}</span> ${EVENT_ICONS[d.kind] || "•"} ${esc(t)}${d.n > 1 ? ` <span class="muted">×${d.n}</span>` : ""}</li>`;
+    return `<li title="${esc(d.text)}"><span class="muted">${clock(d.tick)}</span> ${EVENT_ICONS[d.kind] || "•"} ${linkText(t)}${d.n > 1 ? ` <span class="muted">×${d.n}</span>` : ""}</li>`;
   }).join("");
 }
 
@@ -408,7 +408,7 @@ function drawChronicle() {
       html += `<div class="dialogue"><div class="dh">${clock(b.tick)} · 💬 ${esc(names)}</div>` +
         b.lines.map((e) => {
           const m = e.text.match(/^(.*?) to (.*?): "(.*)"$/s);
-          return m ? `<div class="line"><b>${esc(m[1])}:</b> ${esc(m[3])}</div>` : `<div class="line">${esc(e.text)}</div>`;
+          return m ? `<div class="line"><b>${linkText(m[1])}:</b> ${esc(m[3])}</div>` : `<div class="line">${linkText(e.text)}</div>`;
         }).join("") + `</div>`;
     } else {
       html += `<ol style="list-style:none;margin:0;padding:0">${b.lines.map(eventRow).join("")}</ol>`;
@@ -452,8 +452,8 @@ function keepFolds(box) {
 
 // War, truces and alliances, both ways; offers and calls waiting for an answer.
 function relationsLine(f, fid) {
-  const name = (id) => esc(state.factions[id]?.name || id);
-  const lands = Object.values(state.places).filter((p) => p.owner === fid).map((p) => esc(p.name));
+  const name = (id) => fref(id);
+  const lands = Object.entries(state.places).filter(([, p]) => p.owner === fid).map(([id]) => plref(id));
   const truces = Object.entries(f.truces || {}).filter(([, t]) => t > state.tick).map(([id, t]) => `${name(id)} until ${clock(t)}`);
   const offers = (f.proposals || []).filter((p) => p.motion === "accept" || p.motion === "join_war")
     .map((p) => p.motion === "accept" ? `${p.ally ? "alliance" : "peace"} offered by ${name(p.from)}` : `${name(p.ally)}'s call to war on ${name(p.against)}`);
@@ -493,7 +493,7 @@ function drawRealms() {
     }).join("");
     return `<div class="realm" style="border-top-color:${factionColor[fid]}">
       <h2>${sig(fid)}${esc(f.name)}</h2>
-      <div class="muted">${esc(f.governance)} · home ${esc(home?.name)} · ${esc(f.governance_note)}</div>
+      <div class="muted">${esc(f.governance)} · home ${plref(f.home)} · ${esc(f.governance_note)}</div>
       ${relationsLine(f, fid)}
       <div class="members">${members.map((c) => `<span class="member" data-person="${esc(c.id)}">${portrait(c.id, "portrait tiny")}${esc(c.name)}${c.leader ? " 👑" : ""}</span>`).join("") || "<span class='muted'>nobody left</span>"}</div>
       ${f.laws?.length ? `<h3>Laws</h3><ol class="laws">${f.laws.map((l) => `<li>${esc(l.text)} <span class="muted">since ${clock(l.since)}</span></li>`).join("")}</ol>` : ""}
