@@ -46,6 +46,9 @@ enum Cmd {
         /// A claude-* model runs through the Claude CLI, a local:* one on this machine.
         #[arg(long, default_value = "gpt-6.1-sol")]
         night_model: String,
+        /// Day effort: low answers at once, higher thinks first (a local or OpenRouter teacher).
+        #[arg(long, default_value = "low")]
+        day_reasoning: String,
         #[arg(long, default_value_t = 16)]
         parallel: usize,
         /// Codex service tier, e.g. "priority" (Fast).
@@ -184,8 +187,8 @@ fn main() -> anyhow::Result<()> {
             w.save(&world)?;
             println!("Created {} at {}", w.name, world.display());
         }
-        Cmd::Run { world, ticks, brain, day_model, night_model, parallel, tier, publish } => {
-            let b = brain::make(&brain, &day_model, &night_model, "medium", tier.clone())?;
+        Cmd::Run { world, ticks, brain, day_model, night_model, day_reasoning, parallel, tier, publish } => {
+            let b = brain::make(&brain, &day_model, &night_model, &day_reasoning, "medium", tier.clone())?;
             let mut w = state::World::load(&world)?;
             // Check both models before intake, session bookkeeping, or any saved changes.
             b.check_ready()?;
@@ -244,7 +247,7 @@ fn main() -> anyhow::Result<()> {
             let c = w.characters.get(&character).ok_or_else(|| anyhow::anyhow!("no character '{character}'"))?;
             let ch = actions::choices(&w, &content, &character);
             let prompt = view::day_prompt(&w, &content, c, &ch);
-            let b = brain::make(&brain, &model, &model, "low", None)?;
+            let b = brain::make(&brain, &model, &model, "low", "low", None)?;
             let runs: Vec<_> = std::thread::scope(|s| {
                 let hs: Vec<_> = (0..n).map(|_| s.spawn(|| b.decide(&w, c, &ch, view::DAY_SYSTEM, &prompt))).collect();
                 hs.into_iter().map(|h| h.join().unwrap()).collect()
@@ -340,7 +343,7 @@ fn main() -> anyhow::Result<()> {
             let system = if system == "day" { view::DAY_SYSTEM.to_string() } else { std::fs::read_to_string(&system)? };
             let mut prompt = String::new();
             std::io::Read::read_to_string(&mut std::io::stdin(), &mut prompt)?;
-            let b = brain::make("codex", &model, &model, &reasoning, None)?;
+            let b = brain::make("codex", &model, &model, "low", &reasoning, None)?;
             let w = state::World::from_def(&content::load_world_def(&cli.content, &content)?, &content);
             let c = w.characters.values().next().unwrap();
             let v = if reasoning == "low" { b.say(c, &system, &prompt)? } else { b.reflect(c, &system, &prompt)? };

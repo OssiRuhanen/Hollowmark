@@ -218,11 +218,14 @@ impl Call for Hermes {
     }
 }
 
-/// A model served on this machine (vLLM on the GX10) through the OpenAI chat
-/// API, at HOLLOWMARK_LOCAL_URL (default http://127.0.0.1:8001/v1). Low effort
-/// answers without thinking; any higher effort thinks first.
+/// A model on the OpenAI chat API: served on this machine (vLLM on the GX10) as
+/// local:<name>, at HOLLOWMARK_LOCAL_URL (default http://127.0.0.1:8001/v1), or on
+/// OpenRouter as or:<vendor/model>, with the key in OPENROUTER_API_KEY or
+/// ~/.config/hollowmark/openrouter-key. Low effort answers without thinking; any
+/// higher effort thinks first.
 pub struct Local {
     url: String,
+    key: Option<String>,
     agent: ureq::Agent,
     usage: Mutex<BTreeMap<String, [u64; 4]>>,
 }
@@ -230,8 +233,15 @@ pub struct Local {
 impl Default for Local {
     fn default() -> Self {
         let url = std::env::var("HOLLOWMARK_LOCAL_URL").unwrap_or_else(|_| "http://127.0.0.1:8001/v1".into());
-        let agent = ureq::AgentBuilder::new().timeout_connect(std::time::Duration::from_secs(5)).timeout(std::time::Duration::from_secs(600)).build();
-        Local { url, agent, usage: Mutex::default() }
+        Local { url, key: None, agent: ureq::AgentBuilder::new().timeout_connect(std::time::Duration::from_secs(5)).timeout(std::time::Duration::from_secs(600)).build(), usage: Mutex::default() }
+    }
+}
+
+impl Local {
+    fn openrouter() -> anyhow::Result<Self> {
+        let file = std::path::Path::new(&std::env::var("HOME")?).join(".config/hollowmark/openrouter-key");
+        let key = std::env::var("OPENROUTER_API_KEY").or_else(|_| std::fs::read_to_string(&file)).map_err(|_| anyhow::anyhow!("no OpenRouter key: set OPENROUTER_API_KEY or write {}", file.display()))?;
+        Ok(Local { url: "https://openrouter.ai/api/v1".into(), key: Some(key.trim().into()), ..Local::default() })
     }
 }
 
@@ -239,11 +249,15 @@ impl Call for Local {
     fn call(&self, model: &str, reasoning: &str, _key: &str, system: &str, prompt: &str) -> anyhow::Result<String> {
         let think = reasoning != "low";
         let mut body = json!({
-            "model": model.trim_start_matches("local:"),
+            "model": model.trim_start_matches("local:").trim_start_matches("or:"),
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
             "max_tokens": if think { 12000 } else { 1500 },
-            "chat_template_kwargs": {"enable_thinking": think},
         });
+        if self.key.is_some() {
+            body["reasoning"] = if think { json!({"effort": reasoning}) } else { json!({"enabled": false}) };
+        } else {
+            body["chat_template_kwargs"] = json!({"enable_thinking": think});
+        }
         // Sampling to try in labs, e.g. HOLLOWMARK_LOCAL_PARAMS='{"temperature": 0.7}'.
         if let Ok(Value::Object(extra)) = std::env::var("HOLLOWMARK_LOCAL_PARAMS").map(|p| serde_json::from_str(&p).unwrap_or(Value::Null)) {
             body.as_object_mut().unwrap().extend(extra);
@@ -252,9 +266,13 @@ impl Call for Local {
         // access in vLLM, Oct 24): it is waited for, not taken for the service gone.
         let mut wait = 5;
         let v: Value = loop {
-            match self.agent.post(&format!("{}/chat/completions", self.url)).send_json(&body) {
+            let mut req = self.agent.post(&format!("{}/chat/completions", self.url));
+            if let Some(k) = &self.key {
+                req = req.set("Authorization", &format!("Bearer {k}"));
+            }
+            match req.send_json(&body) {
                 Ok(r) => break r.into_json()?,
-                Err(ureq::Error::Status(code, r)) if code < 500 => anyhow::bail!("local model {code}: {}", r.into_string().unwrap_or_default().chars().take(300).collect::<String>()),
+                Err(ureq::Error::Status(code, r)) if code < 500 && code != 429 => anyhow::bail!("local model {code}: {}", r.into_string().unwrap_or_default().chars().take(300).collect::<String>()),
                 Err(e) if wait > 160 => return Err(ServiceDown(format!("local model failed: {e}")).into()),
                 Err(_) => std::thread::sleep(std::time::Duration::from_secs(wait)),
             }
@@ -278,8 +296,8 @@ impl Call for Local {
 
 /// Build the named brain: codex (direct API), hermes, or scripted. A claude-*
 /// night model goes through the Claude CLI and a local:* model, day or night,
-/// to the local server, whatever the brain.
-pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_night: &str, tier: Option<String>) -> anyhow::Result<Box<dyn Brain>> {
+/// to the local server, an or:* one to OpenRouter, whatever the brain.
+pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_day: &str, reasoning_night: &str, tier: Option<String>) -> anyhow::Result<Box<dyn Brain>> {
     let transport = |name: &str| -> anyhow::Result<Box<dyn Call>> {
         Ok(match name {
             "codex" => Box::new(crate::codex::Codex::new(tier.clone())),
@@ -295,11 +313,13 @@ pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_night: &st
             Ok(Box::new(Claude::default()))
         } else if model.starts_with("local:") {
             Ok(Box::new(Local::default()))
+        } else if model.starts_with("or:") {
+            Ok(Box::new(Local::openrouter()?))
         } else {
             transport(name)
         }
     };
-    Ok(Box::new(Llm { transport: pick(day_model)?, night: pick(night_model)?, day_model: day_model.into(), night_model: night_model.into(), reasoning_day: "low".into(), reasoning_night: reasoning_night.into() }))
+    Ok(Box::new(Llm { transport: pick(day_model)?, night: pick(night_model)?, day_model: day_model.into(), night_model: night_model.into(), reasoning_day: reasoning_day.into(), reasoning_night: reasoning_night.into() }))
 }
 
 /// Offline brain: prefers productive options, never calls a model.
@@ -402,7 +422,7 @@ mod tests {
 
     #[test]
     fn scripted_readiness_needs_no_model_service() {
-        make("scripted", "unavailable", "unavailable", "low", None).unwrap().check_ready().unwrap();
+        make("scripted", "unavailable", "unavailable", "low", "low", None).unwrap().check_ready().unwrap();
     }
 
     #[test]
