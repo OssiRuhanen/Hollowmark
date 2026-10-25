@@ -668,7 +668,12 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         let _ = writeln!(s, "MASKED: you go as {} [{}] of {} until {}; others see that, not you, and your deeds are told under it. A sharp eye may see through it.", g.name, g.alias, world.factions.get(&g.faction).map_or("no people", |f| f.name.as_str()), clock(g.until));
     }
     if let Some(by) = actions::fettered_by(world, c) {
-        let _ = writeln!(s, "IN FETTERS put on you by {} until {}: you cannot travel. They can strike them off (bargain with them), anyone with picks can free you, or wait them out.", world.char_name(by), clock(c.fettered.as_ref().unwrap().0));
+        let _ = writeln!(s, "IN FETTERS put on you by {} until {}: you cannot travel on your own, and they lead you where they go. They can strike them off (bargain with them), anyone with picks can free you, or wait them out.", world.char_name(by), clock(c.fettered.as_ref().unwrap().0));
+    }
+    let led = actions::captives(world, &c.id);
+    if !led.is_empty() {
+        let names: Vec<String> = led.iter().map(|o| format!("{} (bound until {})", world.char_name(o), clock(world.characters[o].fettered.as_ref().unwrap().0))).collect();
+        let _ = writeln!(s, "YOUR CAPTIVE: {}. They go where you travel. Put them in your people's gaol for ransom, or any gaol if you worked out a theft of theirs; their friends may try to free them.", names.join(", "));
     }
     if c.gaoled > world.tick {
         let name = actions::gaol_at(world, content, &c.place).map_or("gaol".to_string(), |(_, d)| d.name.clone());

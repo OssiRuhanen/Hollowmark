@@ -133,9 +133,18 @@ pub fn travelling(c: &Character) -> bool {
     matches!(c.activity.as_ref().map(|a| &a.action), Some(Action::Move { .. }))
 }
 
-/// Who holds `c` in fetters, while they hold; one wasting with hunger or thirst works free.
+/// Who holds `c` in fetters, while they hold; one wasting with hunger or thirst works free, and
+/// so does one whose captor is dead or gone from them.
 pub fn fettered_by<'a>(world: &World, c: &'a Character) -> Option<&'a str> {
-    c.fettered.as_ref().filter(|(t, _)| *t > world.tick && c.hunger < 85.0 && c.thirst < 85.0).map(|(_, by)| by.as_str())
+    c.fettered.as_ref().filter(|(t, by)| *t > world.tick && c.hunger < 85.0 && c.thirst < 85.0 && world.characters.get(by).is_some_and(|b| b.alive && b.place == c.place)).map(|(_, by)| by.as_str())
+}
+
+/// Hours one taken captive in a fight stays bound, led wherever the captor goes.
+pub const CAPTIVE_HOURS: u64 = 48;
+
+/// Those `cid` holds in fetters where they stand, not already in a gaol.
+pub fn captives(world: &World, cid: &str) -> Vec<String> {
+    world.characters.values().filter(|o| o.gaoled <= world.tick && fettered_by(world, o) == Some(cid)).map(|o| o.id.clone()).collect()
 }
 
 /// A choice's label without its numbers and args: what counts as the same choice failing again.
@@ -2398,8 +2407,18 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let (hours, _) = world.route(&here, &to, &c.id).ok_or("no road leads there")?;
             let hours = journey(&c, content, hours);
             wear(world, content, cid, Some("travel"), log);
-            log.push(tick, "depart", Some(&here), &[cid], format!("{me} sets off for {} ({hours}h).", world.place_name(&to)));
+            // A captive goes where the captor goes, the same road at the same pace.
+            let led = captives(world, cid);
+            let along = if led.is_empty() { String::new() } else { format!(", leading {} in fetters", led.iter().map(|o| world.char_name(o)).collect::<Vec<_>>().join(", ")) };
+            log.push(tick, "depart", Some(&here), &[cid], format!("{me} sets off for {} ({hours}h){along}.", world.place_name(&to)));
             start(world, cid, Action::Move { to: to.clone() }, format!("travelling to {}", world.place_name(&to)), hours, why, Bag::new());
+            for o in &led {
+                interrupt(world, content, o, log);
+                let (by, place) = (world.char_name(cid), world.place_name(&to));
+                let t = world.characters.get_mut(o).unwrap();
+                t.asleep = false;
+                t.activity = Some(Activity { action: Action::Move { to: to.clone() }, label: format!("led in fetters by {by} to {place}"), started: tick, ends: tick + hours.max(1), why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None });
+            }
         }
         Action::Gather { item, hours, at } => {
             let hours = hours.clamp(1, 6);
@@ -3476,12 +3495,29 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Arrest { who } => {
             let t = world.characters.get(&who).filter(|t| t.alive && t.place == here && t.gaoled <= tick && t.id != cid).cloned().ok_or("they are not here to seize")?;
-            gaol_at(world, content, &here).ok_or("there is no gaol here to hold them in")?;
-            let i = world.clues.iter().position(|k| k.thief == who && !k.poison && k.solved_by.iter().any(|s| s == cid)).ok_or("you have worked out no theft of theirs (investigate one first)")?;
+            let (b, _) = gaol_at(world, content, &here).ok_or("there is no gaol here to hold them in")?;
+            let ours = b.faction.as_deref() == Some(c.faction.as_str());
+            let captive = fettered_by(world, &t) == Some(cid);
+            let Some(i) = world.clues.iter().position(|k| k.thief == who && !k.poison && k.solved_by.iter().any(|s| s == cid)) else {
+                // A captive of a fight is held for ransom, in one's own people's gaol.
+                if !captive {
+                    return Err("you have worked out no theft of theirs (investigate one first)".into());
+                }
+                if !ours {
+                    return Err(format!("{} stole nothing you worked out, so only your own people's gaol holds them for ransom; lead them to one, or bargain for their freedom", t.name));
+                }
+                let worth = gaol_at(world, content, &here).unwrap().1.captive;
+                world.characters.get_mut(&who).unwrap().fettered = None;
+                let held = hold(world, content, &who, worth, log).replacen(", and is put", ", putting them", 1);
+                log.push(tick, "arrest", Some(&here), &[cid, &who], format!("{me} hands over their captive {}{held}.", t.name));
+                start(world, cid, action, "handing over a captive".into(), 1, why, Bag::new());
+                return Ok(());
+            };
             let k = world.clues.remove(i);
             let what = format!("stealing {} from {}", bag_text_coins(content, &k.items), k.victim);
             world.characters.get_mut(&who).unwrap().caught = tick;
-            let text = if !t.asleep && rand::thread_rng().gen_bool(slips_away(&t)) {
+            world.characters.get_mut(&who).unwrap().fettered = None;
+            let text = if !t.asleep && !captive && rand::thread_rng().gen_bool(slips_away(&t)) {
                 format!("{me} names {} for {what} and tries to seize them, but they slip away; all will know them as a thief for a week.", t.name)
             } else {
                 format!("{me} names {} for {what} and seizes them{}!", t.name, hold(world, content, &who, k.items.iter().map(|(i, n)| if i == COINS { *n } else { n * content.items.get(i).map_or(0, |d| d.value) }).sum(), log).replacen(", and is put", ", putting them", 1))
@@ -4752,8 +4788,8 @@ fn settle_debts(world: &mut World, from: &str, to: &str, items: &Bag, log: &mut 
 }
 
 /// How one fights, chosen with an attack.
-pub const FOE_ARGS: &str = "target (their id), stance (bold: +2 to hit, easier hit | steady | careful), mercy for the fallen (spare | rob | kill | capture; killing a non-enemy makes you a murderer; capture holds them in your people's gaol here for ransom)";
-pub const FIGHT_ARGS: &str = "stance (bold: +2 to hit, easier hit | steady | careful), mercy for the fallen (spare | rob | kill | capture; killing a non-enemy makes you a murderer; capture holds them in your people's gaol here for ransom)";
+pub const FOE_ARGS: &str = "target (their id), stance (bold: +2 to hit, easier hit | steady | careful), mercy for the fallen (spare | rob | kill | capture; killing a non-enemy makes you a murderer; capture binds them and leads them with you, for your people's gaol and a ransom, or any gaol if you worked out a theft of theirs)";
+pub const FIGHT_ARGS: &str = "stance (bold: +2 to hit, easier hit | steady | careful), mercy for the fallen (spare | rob | kill | capture; killing a non-enemy makes you a murderer; capture binds them and leads them with you, for your people's gaol and a ransom, or any gaol if you worked out a theft of theirs)";
 
 pub fn strength(c: &Character, content: &Content) -> i32 {
     5 + 2 * arm_level(c, content) as i32 + gear(c, content).iter().map(|g| g.1).sum::<i32>() + (c.health / 25.0) as i32
@@ -6954,7 +6990,7 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         out.push(Choice {
             label: format!("finish an enemy lying senseless here, already beaten and robbed: {}", down.join(", ")),
             template: json!({"verb":"attack","target":"","stance":"steady","mercy":"capture"}),
-            args: "target, mercy (kill | capture; capture holds them in your people's gaol here for ransom)",
+            args: "target, mercy (kill | capture; capture binds them and leads them with you to a gaol)",
         });
     }
     let band = crate::creatures::band(world, &c.faction, &c.place);
@@ -7133,7 +7169,15 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let wanted: Vec<&str> = others.iter().filter(|o| o.gaoled <= world.tick && world.clues.iter().any(|k| k.thief == o.id && !k.poison && k.solved_by.contains(&c.id))).map(|o| o.id.as_str()).collect();
         if !wanted.is_empty() {
             out.push(Choice {
-                label: format!("seize a thief you have worked out ({}) and put them in the {}, for longer the more they took; awake, they may slip away", wanted.join(", "), d.name),
+                label: format!("seize a thief you have worked out ({}) and put them in the {}, for longer the more they took; awake and unbound, they may slip away", wanted.join(", "), d.name),
+                template: json!({"verb":"arrest","who":""}),
+                args: "who (character id)",
+            });
+        }
+        let led: Vec<String> = captives(world, &c.id).into_iter().filter(|o| !wanted.contains(&o.as_str())).collect();
+        if !led.is_empty() && gaol_at(world, content, &c.place).is_some_and(|(b, _)| b.faction.as_deref() == Some(c.faction.as_str())) {
+            out.push(Choice {
+                label: format!("put your captive ({}) in your people's {} for ransom: their people or anyone may pay the bail to your people", led.join(", "), d.name),
                 template: json!({"verb":"arrest","who":""}),
                 args: "who (character id)",
             });
