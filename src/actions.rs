@@ -1847,6 +1847,9 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
         let names = |b: &Bag| b.keys().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ");
         return Some(format!("you made {} from {} by {q} within the last 12 hours, and {rid} would only turn it back at a loss: sell, stall or use it", names(&r.inputs), names(&r.outputs)));
     }
+    if r.rite.as_ref().is_some_and(|x| x.blight > 0.0) && !world.places[&c.place].resources.iter().any(|x| x.def.skill == "farming" && x.def.stock >= 2.0) {
+        return Some(format!("no crop stands in the fields here for {rid} to blight: wheat and flax grow at farms, flax fields and open fields"));
+    }
     if r.creature.is_some() && world.minion_room(&c.faction, content) == 0 {
         return Some(format!("no room for more minions; {}", why_no_room(world, content, c)));
     }
@@ -6565,6 +6568,18 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
             None => format!("no carrion-eating beast within {}h of road catches the reek", rite.lure),
         });
     }
+    // Lady Severine means to choke the living by holding the fields their grain comes from (session
+    // 589), and nothing could spoil a crop; the Brotherhood and Vel sat on 470 grave-rot powder.
+    if rite.blight > 0.0 {
+        let mut lost = Bag::new();
+        for r in world.places.get_mut(&c.place).unwrap().resources.iter_mut().filter(|r| r.def.skill == "farming") {
+            let n = (r.def.stock * rite.blight).floor();
+            r.def.stock -= n;
+            *lost.entry(r.def.item.clone()).or_default() += n as u32;
+        }
+        lost.retain(|_, n| *n > 0);
+        told.push(if lost.is_empty() { "no crop stands here to blight".into() } else { format!("{} blacken and rot where they stand in the fields", content.bag_text(&lost)) });
+    }
     // A master beekeeper's swarm clears a store's watchers or a rival's crafters for a while: Jaquki
     // (66), Aki (62) and Brenna (52) had no beekeeping past tier 40, and Vel sat on 206 hive frames.
     if rite.sting > 0.0 {
@@ -6595,7 +6610,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         }
         told.push(if fled.is_empty() { "no one is there to sting".into() } else { format!("stung, {} run", fled.join(", ")) });
     }
-    let what = if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
+    let what = if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
     log.push(tick, "rite", Some(&c.place), &[cid], format!("{} {what} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
 

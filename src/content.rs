@@ -349,6 +349,9 @@ pub struct RiteDef {
     /// A battle hymn: one's people here awake hit this much surer and harder for `hours`.
     #[serde(default)]
     pub hearten: i32,
+    /// A blight: this share of the wheat and flax standing in the fields here (gathered by farming) rots.
+    #[serde(default)]
+    pub blight: f32,
 }
 
 impl RiteDef {
@@ -377,6 +380,9 @@ impl RiteDef {
         }
         if self.hearten > 0 {
             parts.push(format!("your people here awake, you too, fight {:+} to hit and on every blow for {}h, in a brawl, a raid or a defence", self.hearten, self.hours));
+        }
+        if self.blight > 0.0 {
+            parts.push(format!("{:.0}% of the wheat and flax standing in the fields here rots, whoever sowed it", self.blight * 100.0));
         }
         parts.join("; ")
     }
