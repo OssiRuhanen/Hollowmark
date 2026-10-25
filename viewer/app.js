@@ -742,7 +742,7 @@ async function openCode(code) {
 }
 
 // ---------- ask Logos: questions about the world, answered by Logos on the world's host ----------
-let askTimer = null;
+let askTimer = null, askShown = "";
 // Light markdown in an answer: **bold**, list lines, paragraphs.
 const askText = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^[-*] /gm, "• ").replace(/\n/g, "<br>");
 
@@ -758,9 +758,15 @@ async function drawAsk() {
   const noted = (n) => `<div class="noted">${n.outcome
     ? `${/^fixed/.test(n.outcome) ? "✓ Thanks to your question, Logos" : "Logos looked into what your question turned up"} after session ${n.session}: ${esc(n.outcome)}`
     : `📌 Your question turned something up; Logos noted it for its next look between sessions: ${esc(n.note)}`}</div>`;
-  log.innerHTML = list.map((c) => `<div class="q">${esc(c.question)}</div>` + (c.status === "pending" ? `<div class="a wait">Logos is looking into it…</div>` : `<div class="a">${askText(c.answer)}</div>${(c.notes || []).map(noted).join("")}`)).join("")
+  const html = list.map((c) => `<div class="q">${esc(c.question)}</div>` + (c.status === "pending" ? `<div class="a wait">Logos is looking into it…</div>` : `<div class="a">${askText(c.answer)}</div>${(c.notes || []).map(noted).join("")}`)).join("")
     || `<div class="a wait">Ask about anything in the valley: what someone has been up to, why a people went to war, how a rule works. Logos reads the world and answers.</div>`;
-  log.scrollTop = log.scrollHeight;
+  // Only what changed moves the view, and then to the newest question, so its answer reads from the top.
+  if (html !== askShown) {
+    askShown = html;
+    log.innerHTML = html;
+    const q = [...log.querySelectorAll(".q")].pop();
+    log.scrollTop = q ? q.offsetTop - log.offsetTop - 8 : 0;
+  }
   const waiting = list.some((c) => c.status === "pending");
   $("#ask-form button").disabled = waiting;
   if (waiting && !$("#ask-box").hidden) askTimer = setTimeout(drawAsk, 5000);

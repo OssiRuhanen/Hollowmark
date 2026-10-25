@@ -233,9 +233,9 @@ a.ref:hover { color: var(--gold); text-decoration-color: var(--gold); }
 .info-go button { background: var(--panel2); border: 1px solid var(--line); color: var(--ink); border-radius: 6px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
 
 /* Ask Logos: at the bottom of the map, a question line that opens on the talk above it. */
-.ask { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); width: min(760px, calc(100% - 660px)); min-width: 360px; display: flex; flex-direction: column; background: rgba(33,28,22,.96); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.45); font-size: 14px; }
+.ask { position: absolute; z-index: 5; left: 50%; bottom: 12px; transform: translateX(-50%); width: min(760px, calc(100% - 660px)); min-width: 360px; max-height: calc(100% - 24px); display: flex; flex-direction: column; background: rgba(33,28,22,.96); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.45); font-size: 14px; }
 .ask[hidden], .ask-box[hidden] { display: none; }
-.ask-box { display: flex; flex-direction: column; height: min(55vh, 520px); border-bottom: 1px solid var(--line); }
+.ask-box { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 80vh; border-bottom: 1px solid var(--line); }
 .ask-head { display: flex; gap: 8px; align-items: baseline; padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .ask-head b { color: var(--gold); font-family: var(--serif); }
 .ask-head .muted { flex: 1; font-size: 12px; }
