@@ -1383,6 +1383,18 @@ pub fn purse_text(s: &crate::state::Site) -> String {
     format!("; its purse of {} coins pays you {SITE_WAGE} an hour and the going price for what you bring from your pack", s.purse)
 }
 
+/// Whose a construction is when not one's own: Merrit worked stone and wood and put 871 coins
+/// into "my hearth" #28787, Brother Malachias's of the Last Dawn (session 594).
+pub fn site_whose(world: &World, c: &Character, s: &crate::state::Site) -> String {
+    let people = s.faction.as_ref().filter(|f| **f != c.faction).and_then(|f| world.factions.get(f)).map(|f| f.name.clone());
+    match (s.owner.as_deref().filter(|o| *o != c.id), people) {
+        (Some(o), Some(p)) => format!(", {}'s own of {p}, not yours", world.char_name(o)),
+        (Some(o), None) => format!(", {}'s own, not yours", world.char_name(o)),
+        (None, Some(p)) => format!(", {p}'s, not your people's"),
+        (None, None) => String::new(),
+    }
+}
+
 /// One's own home if it stands here (only homes have a stash).
 fn home_here<'a>(world: &'a World, c: &Character) -> Option<&'a Building> {
     world.places[&c.place].buildings.iter().find(|b| b.owner.as_deref() == Some(c.id.as_str()) && !b.stash.is_empty())
@@ -7356,7 +7368,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             };
             let paid = purse_text(s);
             out.push(Choice {
-                label: format!("work on the {name} construction ({:.0}/{:.0} work done; it still wants {}{brings}{paid})", s.work_done, s.work_needed, content.bag_text(&s.needed)),
+                label: format!("work on the {name} construction #{} ({:.0}/{:.0} work done{}; it still wants {}{brings}{paid})", s.id, s.work_done, s.work_needed, site_whose(world, c, s), content.bag_text(&s.needed)),
                 template: json!({"verb":"work","site":s.id,"hours":3}),
                 args: "hours 1-6",
             });
@@ -7364,8 +7376,8 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         }
         out.push(Choice {
             label: format!(
-                "work on the {} construction ({:.0}/{:.0} work done{})",
-                content.building_name(&s.kind), s.work_done, s.work_needed, purse_text(s)
+                "work on the {} construction ({:.0}/{:.0} work done{}{})",
+                content.building_name(&s.kind), s.work_done, s.work_needed, site_whose(world, c, s), purse_text(s)
             ),
             template: json!({"verb":"work","site":s.id,"hours":3}),
             args: "hours 1-6",
@@ -7379,7 +7391,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let place = &world.places[&c.place];
     // The rich may pay for a building rather than lay its stones themselves.
     if c.coins >= 100 && !place.sites.is_empty() {
-        let sites: Vec<String> = place.sites.iter().map(|s| format!("{} #{}{}", content.building_name(&s.kind), s.id, if s.purse > 0 { format!(" (purse {})", s.purse) } else { String::new() })).collect();
+        let sites: Vec<String> = place.sites.iter().map(|s| format!("{} #{}{}{}", content.building_name(&s.kind), s.id, site_whose(world, c, s), if s.purse > 0 { format!(" (purse {})", s.purse) } else { String::new() })).collect();
         out.push(Choice {
             label: format!("put coins in a construction's purse ({}): it pays whoever works on it {SITE_WAGE} an hour and the going price for what they bring, the rest to whose it will be", sites.join(", ")),
             template: json!({"verb":"give","to":format!("#{}", place.sites[0].id),"items":{"coins":0}}),

@@ -517,7 +517,7 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         let at = if c.place == home { String::new() } else { format!(" at {} ({h}h away)", world.place_name(&home)) };
         // Rufus planned the Stair storehouse two nights, gathering for it, and never
         // laid the foundations that cost nothing (session 432).
-        let lay = if c.place == home && !world.places[&home].sites.iter().any(|s| &s.kind == b) { "; lay its foundations here now, free, and work the materials in as they come" } else { "" };
+        let lay = if c.place == home && !world.places[&home].sites.iter().any(|s| ours(&s)) { "; lay its foundations here now, free, and work the materials in as they come" } else { "" };
         let _ = writeln!(out, "  - build a {}{at} (costs {}{not_here}{lay}):", def.name, content.bag_text(&cost));
         missing_lines(world, content, c, &missing, true, out);
     }
@@ -950,7 +950,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     for site in &p.sites {
         let what = site.upgrade.map_or(String::new(), |b| format!(" (upgrade of #{b})"));
         let wants = if site.needed.is_empty() { String::new() } else { format!("; still wants {}: whoever works on it puts in what they carry, or the stockpile's at home", content.bag_text(&site.needed)) };
-        let _ = writeln!(s, "Under construction: {}{what} #{} ({:.0}/{:.0} work{wants}).", site.kind, site.id, site.work_done, site.work_needed);
+        let _ = writeln!(s, "Under construction: {}{what} #{} ({:.0}/{:.0} work{}{wants}).", site.kind, site.id, site.work_done, site.work_needed, actions::site_whose(world, c, site));
     }
     // Grist walked to Old Barrow and back three times with planks for stone pit #20111, which stands at Grey Quarry (session 426).
     let hours = world.distances(&c.place, &c.id);
