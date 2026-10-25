@@ -318,6 +318,7 @@
   "frame_great_saw": {"inputs": {"steel": 2, "oak_bole": 1, "leather": 1}, "outputs": {"frame_saw": 1}, "hours": 6, "skill": "carpentry", "station": "sawpit", "min_skill": 40},
   "grind_pepper_dust": {"inputs": {"herbs": 2, "charcoal": 1}, "outputs": {"pepper_dust": 3}, "hours": 1, "skill": "herbalism", "min_skill": 5},
   "brew_feverfew": {"inputs": {"herbs": 3, "honey": 1, "water": 1}, "outputs": {"feverfew": 2}, "hours": 2, "skill": "herbalism", "station": "infirmary", "min_skill": 15},
+  "set_mirewort_roots": {"inputs": {"mirewort": 1, "water": 2}, "outputs": {"mirewort": 5}, "hours": 2, "skill": "herbalism", "station": "physic_garden", "min_skill": 10, "sows": true},
   "steep_nightshade": {"inputs": {"berries": 3, "mirewort": 2, "spirit": 1}, "outputs": {"nightshade": 2}, "hours": 2, "skill": "herbalism", "min_skill": 20},
   "sew_physic_satchel": {"inputs": {"leather": 2, "linen": 2, "needles": 2, "herbs": 2}, "outputs": {"physic_satchel": 1}, "hours": 3, "skill": "herbalism", "min_skill": 25},
   "render_pitch": {"inputs": {"wood": 4}, "outputs": {"pitch": 2}, "hours": 2, "skill": "woodcutting", "station": "hearth", "min_skill": 5},
