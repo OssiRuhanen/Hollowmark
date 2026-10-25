@@ -1929,7 +1929,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         "perform" => skilled("performing") || skill_level(c, "performing") >= 10 || means(&["perform", "song", "sing", "music", "tale", "audience", "tips"]),
         "investigate" => skilled("investigation") || means(&["investigat", "culprit", "who stole", "thief who"]),
         // 22 of 27 keep a secret: prying is for a sleuth and for a plan that means to find something out.
-        "pry" => skilled("investigation") || means(&["pry", "proof", "evidence", "find out", "learn what", "spy on", "papers", "suspect"]),
+        "pry" => skilled("investigation") || means(&["pry", "proof", "evidence", "find out", "learn what", "spy on", "papers", "suspect"]) || present(world, &c.id).iter().any(|o| o.loose_until > world.tick),
         // An offer or a call waiting for a ruler's word is always shown.
         "propose" => ch.template["motion"] == "accept" || council_day || means(&["council", "motion", "vote", "law", "decree", "statute", "forbid", "outlaw", "creed", "declare war", "war on", "war against", "peace", "allian", "allies", "treaty", "truce"]),
         "demolish" => means(&["tear down", "pull down", "demolish", "salvage", "abandon"]),
@@ -5982,7 +5982,7 @@ fn defect(world: &mut World, cid: &str, to: &str, log: &mut Log) -> Result<(), S
 /// A sleeping draught puts them to sleep instead.
 fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, item: &str, log: &mut Log) -> Result<(), String> {
     let c = &world.characters[cid];
-    let doses: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.sleep > 0 || d.fever)).map(|(k, _)| k).collect();
+    let doses: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.sleep > 0 || d.fever || d.loosens > 0)).map(|(k, _)| k).collect();
     let dose = doses.iter().find(|k| k.as_str() == item).or(doses.first()).map(|k| k.to_string()).ok_or("you carry no poison or draught")?;
     if !is_present(world, cid, target) {
         return Err(format!("'{target}' is not here"));
@@ -6034,6 +6034,13 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
         world.characters.get_mut(target).unwrap().asleep = true;
         log.push(tick, "poison", Some(&here), &[target], format!("{victim} grows drowsy after eating and falls fast asleep."));
         log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen; they will sleep {sleep}h."));
+        return Ok(());
+    }
+    let loosens = content.items[&dose].loosens;
+    if loosens > 0 {
+        world.characters.get_mut(target).unwrap().loose_until = tick + loosens;
+        log.push(tick, "poison", Some(&here), &[target], format!("{victim} grows merry and talkative after drinking."));
+        log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s cup, unseen; for {loosens}h their tongue runs loose: pry into them now."));
         return Ok(());
     }
     if content.items[&dose].fever {
@@ -7011,6 +7018,13 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "target (character id), item",
         });
     }
+    if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.loosens > 0)).filter(|_| eaters) {
+        out.push(Choice {
+            label: format!("loosen the tongue of someone here ({marks}) with {} (for {}h prying into them hardly fails, is never caught and finds more)", content.item_name(k), content.items[k].loosens),
+            template: json!({"verb":"poison","target":"","item":k}),
+            args: "target (character id), item",
+        });
+    }
     let helpless: Vec<&str> = others.iter().filter(|o| (o.asleep || senseless(o)) && fettered_by(world, o).is_none()).map(|o| o.id.as_str()).collect();
     if let Some((k, h)) = binds(c, content).filter(|_| !helpless.is_empty()) {
         out.push(Choice {
@@ -7304,13 +7318,15 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
         .map(|x| (words.iter().filter(|w| x.to_lowercase().contains(w.as_str())).count(), x)).filter(|(n, _)| *n > 0).collect();
     hits.sort_by_key(|h| std::cmp::Reverse(h.0));
     hits.dedup_by(|a, b| a.1 == b.1);
-    let odds = (0.35 + 0.06 * skill_level(&c, "investigation") as f64 + 0.03 * skill_level(&c, "stealth") as f64 - 0.04 * skill_level(&o, "stealth") as f64).clamp(0.15, 0.9);
+    // A loose tongue babbles to anyone and never notices the asking.
+    let loose = o.loose_until > world.tick;
+    let odds = if loose { 0.95 } else { (0.35 + 0.06 * skill_level(&c, "investigation") as f64 + 0.03 * skill_level(&c, "stealth") as f64 - 0.04 * skill_level(&o, "stealth") as f64).clamp(0.15, 0.9) };
     practice(world.tick, world.characters.get_mut(cid).unwrap(), "investigation", 2.0);
     // As each sees the other: a masked one is pried on, or caught prying, by their guise.
     let them = world.masked(&c, &o).map_or(o.name.clone(), |g| g.name.clone());
     let (me, seen) = (c.name.clone(), world.masked(&o, &c).map_or(c.name.clone(), |g| g.name.clone()));
     if !rand::thread_rng().gen_bool(odds) {
-        if o.alive && o.place == c.place && !o.asleep {
+        if o.alive && o.place == c.place && !o.asleep && !loose {
             log.push(world.tick, "pry", None, &[whom], format!("{} catches {seen} prying into their affairs, asking about \"{}\".", o.name, about.chars().take(80).collect::<String>()));
             return Ok(format!("{me} pries into {them}'s affairs about \"{about}\", and {them} catches them at it."));
         }
@@ -7321,7 +7337,7 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
     }
     // Veyra pried into dead Rufus four times in a row for the same lines (lab): what one knows already is not found again.
     let known = &c.mind.knowledge;
-    let found: Vec<String> = hits.into_iter().map(|h| h.1.chars().take(240).collect::<String>()).filter(|l| !known.iter().any(|k| k.contains(l.as_str()))).take(2).collect();
+    let found: Vec<String> = hits.into_iter().map(|h| h.1.chars().take(240).collect::<String>()).filter(|l| !known.iter().any(|k| k.contains(l.as_str()))).take(if loose { 3 } else { 2 }).collect();
     if found.is_empty() {
         return Ok(format!("{me} pries into {them}'s affairs about \"{about}\" and finds nothing more than they know already."));
     }

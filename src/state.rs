@@ -601,6 +601,9 @@ pub struct Character {
     /// The tick a hold last fell on them: once a day at most.
     #[serde(default)]
     pub held_up: u64,
+    /// Until this tick a loose-tongue drink has them babbling: prying into them hardly fails.
+    #[serde(default)]
+    pub loose_until: u64,
     /// The tick of one's last try at stealing, caught or not.
     #[serde(default)]
     pub stole: u64,
@@ -727,6 +730,7 @@ impl Character {
             fever: None,
             fed: 0,
             held_up: 0,
+            loose_until: 0,
             stole: 0,
             caught: 0,
             barred: 0,

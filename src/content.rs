@@ -102,6 +102,10 @@ pub struct ItemDef {
     /// they see nothing and a thief need fear only those awake.
     #[serde(default)]
     pub sleep: u64,
+    /// Slipped into someone's drink (poison verb), their tongue runs loose this many hours:
+    /// prying into them hardly fails and is never caught.
+    #[serde(default)]
+    pub loosens: u64,
     /// Slipped into someone's food (poison verb), it gives them a fever.
     #[serde(default)]
     pub fever: bool,
