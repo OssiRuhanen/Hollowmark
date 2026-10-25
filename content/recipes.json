@@ -257,6 +257,7 @@
   "fire_set_face": {"inputs": {"wood": 12, "water": 4}, "outputs": {"stone": 20}, "hours": 4, "skill": "mining", "station": "stone_pit", "min_skill": 35},
   "dig_pit_coal": {"inputs": {"candle": 2}, "outputs": {"charcoal": 5}, "hours": 3, "skill": "mining", "station": "stone_pit", "min_skill": 15},
   "cupel_silver": {"inputs": {"iron_ore": 24, "charcoal": 4, "bones": 2}, "outputs": {"silver_bar": 1}, "hours": 6, "skill": "mining", "station": "forge", "min_skill": 40},
+  "cupel_galena": {"inputs": {"galena": 6, "charcoal": 1, "bones": 1}, "outputs": {"silver_bar": 1}, "hours": 4, "skill": "mining", "station": "forge", "min_skill": 15},
   "hang_stockfish": {"inputs": {"fish": 4}, "outputs": {"stockfish": 3}, "hours": 1, "skill": "fishing"},
   "boil_isinglass": {"inputs": {"fish": 3, "water": 1}, "outputs": {"glue": 2}, "hours": 1, "skill": "fishing", "station": "hearth", "min_skill": 5},
   "weave_eel_trap": {"inputs": {"wood": 3, "linen": 2}, "outputs": {"eel_trap": 1}, "hours": 2, "skill": "fishing", "min_skill": 10},

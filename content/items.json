@@ -386,6 +386,7 @@
   "garnet": {"name": "cut garnet", "kind": "material", "value": 60, "weight": 0},
   "garnet_ring": {"name": "garnet ring", "kind": "material", "value": 95, "weight": 0},
   "paste_garnet": {"name": "paste garnet", "kind": "material", "value": 3, "weight": 0, "passes_for": "garnet"},
+  "galena": {"weight": 2, "name": "galena", "kind": "material", "value": 10},
   "silver_bar": {"name": "cupelled silver bar", "kind": "material", "value": 120},
   "grave_blade": {"arm": "blades", "name": "grave-cold blade", "kind": "weapon", "value": 50, "power": 9, "wear": 0.03},
   "death_mask": {"name": "Vel's death-mask", "kind": "ward", "value": 130, "power": 8, "wear": 0.03, "weight": 0},
