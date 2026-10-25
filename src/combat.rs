@@ -72,6 +72,8 @@ pub struct Fighter {
     /// The other weapon carried: the far one loosed in the opening round, or the near one an
     /// archer draws once no friend stands in front.
     pub other: Option<Arm>,
+    /// Carries a bola, thrown as a fight with people opens.
+    pub bola: bool,
 }
 
 /// A weapon in hand, as it strikes.
@@ -169,6 +171,7 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         armor,
         shield,
         other: other.map(|k| arm(Some(k))),
+        bola: c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.tangles)),
     }
 }
 
@@ -244,6 +247,7 @@ pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> 
         armor: 0,
         shield: 0,
         other: None,
+        bola: false,
     }
 }
 
@@ -317,6 +321,9 @@ impl Fight {
                 return None;
             }
             self.round += 1;
+            if self.round == 1 {
+                self.bolas(rng);
+            }
             let mut order = [self.standing(0), self.standing(1)].concat();
             order.shuffle(rng);
             // Bows, pots and spears open the fight; the rest close in after.
@@ -351,6 +358,24 @@ impl Fight {
                     d.out = Out::Down;
                 }
                 self.blows.push(json!([self.round, i, t, roll, dmg]));
+            }
+        }
+    }
+
+    /// Bolas thrown as the fight opens, each at the standing foe likeliest to run: one struck
+    /// gets away a third as often (Adanneon, Tobin and Sherlock all ran from fights in session 580).
+    fn bolas(&mut self, rng: &mut impl Rng) {
+        for i in 0..self.fighters.len() {
+            let (name, side, hit) = (self.fighters[i].name.clone(), self.fighters[i].side, self.fighters[i].hit);
+            if !self.fighters[i].bola || self.fighters[i].out != Out::Standing {
+                continue;
+            }
+            let foes = self.standing(1 - side).into_iter().filter(|t| self.fighters[*t].person);
+            let Some(t) = foes.max_by(|a, b| self.fighters[*a].flee.total_cmp(&self.fighters[*b].flee)) else { continue };
+            let roll = rng.gen_range(1..=20);
+            if roll == 20 || (roll > 1 && roll + hit >= self.fighters[t].ac) {
+                self.fighters[t].flee /= 3.0;
+                self.notes.push(format!("{name}'s bola tangles {}'s legs", self.fighters[t].name));
             }
         }
     }
@@ -535,6 +560,12 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
         }
         if fight.round > 0 {
             actions::wear(world, content, &f.id, None, log);
+            if f.bola && fight.fighters.iter().any(|o| o.side != f.side && o.person) {
+                let c = world.characters.get_mut(&f.id).unwrap();
+                if let Some(k) = c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.tangles)).map(|(k, _)| k.clone()) {
+                    bag_take(&mut c.inventory, &k, 1);
+                }
+            }
             let bell = fight.fighters.iter().any(|o| o.side == f.side && o.blesses);
             if f.hallowed && !bell && fight.fighters.iter().any(|o| o.side != f.side && o.undead) {
                 let c = world.characters.get_mut(&f.id).unwrap();
@@ -737,7 +768,7 @@ mod tests {
     use super::*;
 
     fn fighter(side: usize, hp: f32, hit: i32, ac: i32, dice: (u32, u32), bonus: i32) -> Fighter {
-        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, ranged: false, reach: false, pierce: 0, hews: false, armor: 0, shield: 0, other: None }
+        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, ranged: false, reach: false, pierce: 0, hews: false, armor: 0, shield: 0, other: None, bola: false }
     }
 
     #[test]
@@ -783,6 +814,21 @@ mod tests {
         f.venom(0, 1, &mut rng);
         assert_eq!(f.fighters[0].venom, 0);
         assert_eq!(f.venom(0, 1, &mut rng), 0);
+    }
+
+    // Rule: a bola thrown as the fight opens tangles the foe likeliest to run, who then gets away
+    // a third as often; with no bola nobody's chance changes.
+    #[test]
+    fn a_bola_tangles_the_likeliest_runner() {
+        let mut rng = rand::rngs::StdRng::seed_from_u64(1);
+        let slow = fighter(1, 100.0, 0, 10, (1, 1), 0);
+        let runner = Fighter { flee: 0.9, ..slow.clone() };
+        let mut f = Fight::new(vec![Fighter { bola: true, ..fighter(0, 100.0, 50, 10, (1, 1), 0) }, slow, runner]);
+        f.bolas(&mut rng);
+        assert!((f.fighters[2].flee - 0.3).abs() < 1e-9 && f.fighters[1].flee == 0.5);
+        let mut f = Fight::new(vec![fighter(0, 100.0, 50, 10, (1, 1), 0), fighter(1, 100.0, 0, 10, (1, 1), 0)]);
+        f.bolas(&mut rng);
+        assert_eq!(f.fighters[1].flee, 0.5);
     }
 
     // Rule: a weaker fighter keeps a real chance (the old single roll gave none past a gap of 20),

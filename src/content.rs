@@ -121,6 +121,10 @@ pub struct ItemDef {
     /// away. A getaway spends one.
     #[serde(default)]
     pub smoke: f32,
+    /// A bola: carried, thrown as a fight with people opens at the foe likeliest to run; struck,
+    /// they get away a third as often. A throw spends one.
+    #[serde(default)]
+    pub tangles: bool,
     /// Slipped into someone's food (poison verb), they sleep this many hours:
     /// they see nothing and a thief need fear only those awake.
     #[serde(default)]
@@ -1183,6 +1187,8 @@ impl Content {
             " (a raid with it batters their strongest wall a level down first, win or lose; a level-1 wall falls; used up)".into()
         } else if i.smoke > 0.0 {
             format!(" (carried, +{:.0}% to get away when you run from a fight, cut off far less; a getaway spends one)", i.smoke * 100.0)
+        } else if i.tangles {
+            " (carried, thrown as a fight with people opens at the foe likeliest to run: struck, they get away a third as often, smoke or not; a throw spends one)".into()
         } else if i.scales {
             " (a raid with it counts the walls once, not x3)".into()
         } else if i.picks > 0 {

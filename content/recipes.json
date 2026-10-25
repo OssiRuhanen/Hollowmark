@@ -481,5 +481,6 @@
   "carve_rood": {"inputs": {"oak_bole": 1, "tapers": 4, "grave_gold": 1, "glue": 2}, "outputs": {"rood": 1}, "hours": 6, "skill": "carving", "min_skill": 25},
   "brew_loose_ale": {"inputs": {"ale": 3, "honey": 1, "herbs": 1}, "outputs": {"loose_ale": 3}, "hours": 2, "skill": "brewing", "station": "inn", "min_skill": 5},
   "blend_truth_cordial": {"inputs": {"spirit": 1, "metheglin": 1, "herbs": 1}, "outputs": {"truth_cordial": 2}, "hours": 2, "skill": "brewing", "min_skill": 15},
-  "bake_file_loaf": {"inputs": {"flour": 2, "iron_ingot": 1, "water": 1}, "outputs": {"file_loaf": 1}, "hours": 2, "skill": "baking", "station": "oven", "min_skill": 10}
+  "bake_file_loaf": {"inputs": {"flour": 2, "iron_ingot": 1, "water": 1}, "outputs": {"file_loaf": 1}, "hours": 2, "skill": "baking", "station": "oven", "min_skill": 10},
+  "knot_bola": {"inputs": {"hide": 3, "bones": 2}, "outputs": {"bola": 2}, "hours": 2, "skill": "hunting", "min_skill": 5}
 }
