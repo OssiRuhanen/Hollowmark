@@ -5950,7 +5950,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
     if rite.lull > 0 {
         let (mut heard, mut deaf) = (vec![], vec![]);
         for o in present(world, cid).iter().filter(|o| !o.asleep) {
-            match o.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.stops_ears)) {
+            match o.inventory.iter().find(|(k, n)| !rite.unheard && **n > 0 && content.items.get(*k).is_some_and(|d| d.stops_ears)) {
                 Some((k, _)) => deaf.push((o.id.clone(), k.clone())),
                 None => heard.push(o.id.clone()),
             }
@@ -6001,7 +6001,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
             None => format!("no carrion-eating beast within {}h of road catches the reek", rite.lure),
         });
     }
-    let what = if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
+    let what = if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
     log.push(tick, "rite", Some(&c.place), &[cid], format!("{} {what} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
 
@@ -7981,6 +7981,26 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         assert!(w.characters["mordekai"].asleep && !w.characters["grist"].asleep && !w.characters["edda"].asleep);
         assert_eq!(w.characters["grist"].inventory.get("ear_stoppers"), Some(&1));
+    }
+
+    // Rule: a hand of glory is a light, not a song: wax in the ears does not keep one awake (session 568).
+    #[test]
+    fn a_hand_of_glory_sleeps_the_wax_eared() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        for id in ["mordekai", "edda", "grist"] {
+            let o = w.characters.get_mut(id).unwrap();
+            (o.place, o.activity, o.asleep) = ("necropolis".into(), None, false);
+        }
+        let m = w.characters.get_mut("edda").unwrap();
+        m.skills.insert("stealing".into(), 1000.0);
+        m.inventory = Bag::from([("hand_of_glory".into(), 1)]);
+        w.characters.get_mut("grist").unwrap().inventory = Bag::from([("ear_stoppers".into(), 2)]);
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "light_hand_of_glory".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick += 1;
+        complete(&mut w, &c, "edda", &mut log);
+        assert!(w.characters["grist"].asleep && !w.characters["edda"].asleep);
+        assert_eq!(w.characters["grist"].inventory.get("ear_stoppers"), Some(&2));
     }
 
     // Rule: dice only move coins between the players, a sharp eye spotting loaded dice or not;
