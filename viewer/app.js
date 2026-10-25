@@ -472,6 +472,9 @@ function relationsLine(f, fid) {
   return `<div class="relations">${parts.join(" · ")}</div>`;
 }
 
+// A place's building plots: in use, in all, how many free.
+const plotsText = (p) => p?.plots_total ? `plots ${p.plots_used}/${p.plots_total} (${p.plots_used >= p.plots_total ? "full" : `${p.plots_total - p.plots_used} free`})` : "";
+
 function drawRealms() {
   $("#realms").innerHTML = Object.entries(state.factions).map(([fid, f]) => {
     const members = Object.values(state.characters).filter((c) => c.faction === fid && c.alive).sort((a, b) => b.leader - a.leader || a.name.localeCompare(b.name));
@@ -489,7 +492,7 @@ function drawRealms() {
       const kinds = {};
       for (const b of own) (kinds[b.kind] ||= []).push(b.level || 1);
       const list = Object.entries(kinds).map(([k, lv]) => `${bref(k)}${lv.length > 1 ? ` ×${lv.length}` : ""}${Math.max(...lv) > 1 ? ` <span class="muted">(${lv.length > 1 ? "up to " : ""}lvl ${Math.max(...lv)})</span>` : ""}`);
-      const plots = p.plots_total ? ` · place plots ${p.plots_used}/${p.plots_total}${p.plots_used >= p.plots_total ? " full" : ""}` : "";
+      const plots = p.plots_total ? ` · ${plotsText(p)}` : "";
       // Who owns what privately, and what wants mending.
       const held = own.filter((b) => b.owner).map((b) => `${bref(b.kind)} (${esc(state.characters[b.owner]?.name || b.owner)}${b.fee ? `, ${b.fee}c a use` : ""}${b.price ? `, for sale ${b.price}c` : ""})`);
       const worn = own.filter((b) => (b.condition ?? 100) < 50).length;
@@ -498,7 +501,7 @@ function drawRealms() {
     }).join("");
     return `<div class="realm" style="border-top-color:${factionColor[fid]}">
       <h2>${sig(fid)}${esc(f.name)}</h2>
-      <div class="muted">${esc(f.governance)} · home ${plref(f.home)} · ${esc(f.governance_note)}</div>
+      <div class="muted">${esc(f.governance)} · home ${plref(f.home)}${home?.plots_total ? ` (${plotsText(home)})` : ""} · ${esc(f.governance_note)}</div>
       ${relationsLine(f, fid)}
       <div class="members">${members.map((c) => `<span class="member" data-person="${esc(c.id)}">${portrait(c.id, "portrait tiny")}${esc(c.name)}${c.leader ? " 👑" : ""}</span>`).join("") || "<span class='muted'>nobody left</span>"}</div>
       ${f.laws?.length ? `<h3>Laws</h3><ol class="laws">${f.laws.map((l) => `<li>${esc(l.text)} <span class="muted">since ${clock(l.since)}</span></li>`).join("")}</ol>` : ""}
