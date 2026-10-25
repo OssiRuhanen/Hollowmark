@@ -215,7 +215,7 @@
   "saints_bones": {"name": "saint's bones", "kind": "ward", "value": 200, "power": 8, "wear": 0.02},
   "swarm_pot": {"arm": "throwing", "ranged": true, "name": "swarm pot", "kind": "weapon", "value": 12, "power": 9, "wear": 0.5},
   "royal_jelly": {"name": "royal jelly", "kind": "medicine", "heal": 60, "value": 40, "spoils": 0.02},
-  "bee_veil": {"name": "bee veil", "kind": "tool", "value": 12, "work": 1.5, "skills": ["beekeeping"], "wear": 0.04},
+  "bee_veil": {"name": "bee veil", "kind": "tool", "value": 12, "work": 1.5, "skills": ["beekeeping"], "wear": 0.04, "veils": true},
   "comb_box": {"name": "boxed comb honey", "kind": "food", "hunger": 35, "value": 9, "spoils": 0.004},
   "altar_candle": {"name": "great altar candle", "kind": "material", "value": 55},
   "queen_hive": {"name": "queen's hive", "kind": "tool", "value": 90, "work": 3.0, "skills": ["beekeeping"], "wear": 0.02},

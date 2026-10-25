@@ -131,6 +131,9 @@ pub struct ItemDef {
     /// Carried, a lullaby or pall sung here does not put one to sleep; that song spends one.
     #[serde(default)]
     pub stops_ears: bool,
+    /// Carried, a war swarm loosed here does not sting one or drive one off.
+    #[serde(default)]
+    pub veils: bool,
     /// Carried, it reads the dregs an unseen poisoning leaves, so investigating can name the poisoner.
     #[serde(default)]
     pub assays: bool,
@@ -285,6 +288,10 @@ pub struct RiteDef {
     /// A carrion reek: the nearest two carrion-eating beasts within this many hours of road come here.
     #[serde(default)]
     pub lure: u64,
+    /// A war swarm: everyone awake here not of one's people, save the veiled and the dead, is
+    /// stung for this much health and runs down the nearest road, leaving what they were at.
+    #[serde(default)]
+    pub sting: f32,
 }
 
 impl RiteDef {
@@ -307,6 +314,9 @@ impl RiteDef {
         }
         if self.lure > 0 {
             parts.push(format!("the nearest two carrion-eating beasts within {}h of road come here: onto the walls if this is a people's home, else to be hunted", self.lure));
+        }
+        if self.sting > 0.0 {
+            parts.push(format!("everyone awake here not of your people, save the dead and any in a bee veil, is stung for {:.0} health and runs down a road out, leaving watch and work behind", self.sting));
         }
         parts.join("; ")
     }
@@ -1030,6 +1040,7 @@ impl Content {
         } else if i.work > 0.0 {
             let carry = if i.carry > 0 { format!("; carried, your pack holds weight {} more", i.carry) } else { String::new() };
             let carry = if i.assays { format!("{carry}; carried, investigating can name who slipped poison or a draught into someone's food unseen") } else { carry };
+            let carry = if i.veils { format!("{carry}; carried, a war swarm does not sting you or drive you off") } else { carry };
             format!(" ({} x{}{carry})", i.skills.join("/"), i.work)
         } else if i.power > 0 && !i.with.is_empty() {
             // The oiled hone's label named all 15 weapons it fits, the 23rd option of a smith's prompt

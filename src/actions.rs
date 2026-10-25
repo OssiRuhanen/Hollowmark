@@ -6037,7 +6037,37 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
             None => format!("no carrion-eating beast within {}h of road catches the reek", rite.lure),
         });
     }
-    let what = if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
+    // A master beekeeper's swarm clears a store's watchers or a rival's crafters for a while: Jaquki
+    // (66), Aki (62) and Brenna (52) had no beekeeping past tier 40, and Vel sat on 206 hive frames.
+    if rite.sting > 0.0 {
+        use rand::seq::SliceRandom;
+        let mut rng = rand::thread_rng();
+        let (mut fled, mut veiled) = (vec![], vec![]);
+        let hit: Vec<(String, bool)> = present(world, cid).iter()
+            .filter(|o| !o.asleep && o.faction != c.faction && o.species != "undead" && o.gaoled <= tick && o.fettered.as_ref().is_none_or(|f| f.0 <= tick))
+            .filter(|o| !o.activity.as_ref().is_some_and(|a| a.label == crate::combat::SENSELESS_LABEL))
+            .map(|o| (o.id.clone(), o.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.veils))))
+            .collect();
+        for (o, veil) in hit {
+            if veil {
+                veiled.push(world.char_name(&o));
+                continue;
+            }
+            let to = world.neighbors(&c.place, &o).choose(&mut rng).map(|p| (p.clone(), world.place_name(p)));
+            let p = world.characters.get_mut(&o).unwrap();
+            p.health = (p.health - rite.sting).max(1.0);
+            if let Some((to, name)) = to {
+                finish_practice(tick, p);
+                (p.place, p.activity) = (to, None);
+                fled.push(format!("{} to {name}", p.name));
+            }
+        }
+        if !veiled.is_empty() {
+            told.push(format!("{} stand unstung in their veils", veiled.join(", ")));
+        }
+        told.push(if fled.is_empty() { "no one is there to sting".into() } else { format!("stung, {} run", fled.join(", ")) });
+    }
+    let what = if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
     log.push(tick, "rite", Some(&c.place), &[cid], format!("{} {what} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
 
@@ -8052,6 +8082,31 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         assert!(w.characters["grist"].asleep && !w.characters["edda"].asleep);
         assert_eq!(w.characters["grist"].inventory.get("ear_stoppers"), Some(&2));
+    }
+
+    // Rule: a war swarm drives off everyone awake here not of the keeper's people, save the veiled.
+    #[test]
+    fn a_war_swarm_spares_the_veiled() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let other = w.factions.keys().find(|f| **f != w.characters["edda"].faction).unwrap().clone();
+        for id in ["mordekai", "edda", "grist"] {
+            let o = w.characters.get_mut(id).unwrap();
+            (o.place, o.activity, o.asleep, o.species, o.health) = ("necropolis".into(), None, false, "human".into(), 100.0);
+            if id != "edda" {
+                o.faction = other.clone();
+            }
+        }
+        let e = w.characters.get_mut("edda").unwrap();
+        e.skills.insert("beekeeping".into(), 100000.0);
+        e.inventory = Bag::from([("hive_frame".into(), 3), ("honey".into(), 3), ("linen".into(), 1)]);
+        w.characters.get_mut("grist").unwrap().inventory = Bag::from([("bee_veil".into(), 1)]);
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "loose_war_swarm".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick += 1;
+        complete(&mut w, &c, "edda", &mut log);
+        let (m, g) = (&w.characters["mordekai"], &w.characters["grist"]);
+        assert!(m.place != "necropolis" && m.health == 90.0);
+        assert!(g.place == "necropolis" && g.health == 100.0 && w.characters["edda"].place == "necropolis");
     }
 
     // Rule: dice only move coins between the players, a sharp eye spotting loaded dice or not;
