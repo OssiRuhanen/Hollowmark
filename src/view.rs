@@ -666,8 +666,8 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         let food = c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.hunger > 0 || d.thirst > 0));
         let auto = if food && (c.hunger >= 40.0 || c.thirst >= 40.0) { " You eat and drink from your pack by yourself once either reaches 50: no deed needed." } else { "" };
         let _ = writeln!(s, "Hunger {:.0}/100 ({}), thirst {:.0}/100 ({}), health {:.0}/100.{auto}", c.hunger, need_word(c.hunger), c.thirst, need_word(c.thirst), c.health);
-        if c.fed > 0 {
-            let _ = writeln!(s, "Well fed by a cook's dish: you gather, craft and build x{} for {} more hours.", crate::content::WELL_FED, c.fed);
+        if !c.boons.is_empty() {
+            let _ = writeln!(s, "Well fed: {}.", crate::content::boons_text(&c.boons));
         }
         // Sherlock, hunger 92 with raw meat in hand, tried to craft "eat_raw_meat" (session 480).
         let raw = |k: &String| content.items.get(k).is_some_and(|d| d.kind == "raw_food");

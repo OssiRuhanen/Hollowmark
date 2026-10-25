@@ -326,10 +326,11 @@ impl<'a> Sim<'a> {
             if has_needs {
                 // The gaol feeds those it holds, bread and water enough to bring the starving round:
                 // one taken at hunger 100 starved in gaol, unable to act (review of Oct 23).
-                let (h, t) = if c.gaoled > tick { (-10.0, -10.0) } else if c.asleep { (1.0, 1.0) } else { (2.5, 3.0) };
+                let (h, t): (f32, f32) = if c.gaoled > tick { (-10.0, -10.0) } else if c.asleep { (1.0, 1.0) } else { (2.5, 3.0) };
+                let h = if c.boons.contains_key("sated") { h.min(0.0) } else { h };
                 c.hunger = (c.hunger + h).clamp(0.0, 100.0);
                 c.thirst = (c.thirst + t).clamp(0.0, 100.0);
-                c.fed = c.fed.saturating_sub(1);
+                c.boons.retain(|_, n| { *n -= 1; *n > 0 });
                 auto_consume(c, self.content);
                 // At home, people eat from the shared stockpile when their own pack is empty.
                 let c = self.world.characters.get_mut(&id).unwrap();
@@ -375,7 +376,7 @@ impl<'a> Sim<'a> {
             if c.asleep {
                 c.tired = (c.tired - rest).max(0.0);
             } else if c.gaoled <= tick {
-                c.tired += if has_needs { 1.0 } else { 0.5 };
+                c.tired += (if has_needs { 1.0 } else { 0.5 }) * if c.boons.contains_key("vigour") { 0.5 } else { 1.0 };
             }
             if c.tired >= actions::COLLAPSE && !c.asleep && !actions::travelling(c) && c.gaoled <= tick {
                 actions::collapse(&mut self.world, self.content, &id, &mut self.log);
@@ -421,11 +422,11 @@ impl<'a> Sim<'a> {
             let starving = c.hunger >= 100.0 || c.thirst >= 100.0;
             if starving {
                 actions::hurt(&mut self.world, self.content, &id, 4.0, "hunger and thirst", &mut self.log);
-            } else if !sick {
+            } else {
                 let c = self.world.characters.get_mut(&id).unwrap();
-                if c.hunger < 70.0 && c.thirst < 70.0 {
-                    c.health = (c.health + if c.asleep { 2.0 } else { 0.5 }).min(100.0);
-                }
+                let mend = if c.boons.contains_key("mend") { 2.0 } else { 0.0 };
+                let rest = if !sick && c.hunger < 70.0 && c.thirst < 70.0 { if c.asleep { 2.0 } else { 0.5 } } else { 0.0 };
+                c.health = (c.health + mend + rest).min(100.0);
             }
         }
     }
@@ -1433,12 +1434,12 @@ fn drunk_words(content: &Content, c: &Character, line: String, first: bool) -> S
 /// Eat and drink automatically from what one carries.
 pub fn auto_consume(c: &mut Character, content: &Content) {
     if c.thirst >= 50.0 {
-        // A brewer's hearty drink goes first, as a cook's dish does.
-        if let Some(item) = best(c, content, |d| if d.thirst > 0 && d.hearty > 0 { 1 } else { d.thirst }) {
+        // A brewer's drink of a good one lacks goes first, as a cook's dish does.
+        if let Some(item) = best(c, content, |d| if d.thirst > 0 && fresh(c, d) { 1 } else { d.thirst }) {
             bag_take(&mut c.inventory, &item, 1);
             let d = &content.items[&item];
             c.thirst = (c.thirst - d.thirst as f32).max(0.0);
-            c.fed = c.fed.max(d.hearty);
+            boon(c, &d.boons);
             if content.flaws.values().any(|f| f.gained_by == "habit" && f.craves.contains(&item)) {
                 c.tipple += 1;
             }
@@ -1447,12 +1448,25 @@ pub fn auto_consume(c: &mut Character, content: &Content) {
     if c.hunger >= 50.0 {
         // Raw meat and fish are kept for cooking unless someone is starving; a cook's dish goes first.
         let desperate = c.hunger >= 85.0;
-        if let Some(item) = best(c, content, |d| if d.kind == "raw_food" && !desperate { 0 } else if d.hunger > 0 && d.hearty > 0 { 1 } else { d.hunger }) {
+        if let Some(item) = best(c, content, |d| if d.kind == "raw_food" && !desperate { 0 } else if d.hunger > 0 && fresh(c, d) { 1 } else { d.hunger }) {
             bag_take(&mut c.inventory, &item, 1);
             let d = &content.items[&item];
             c.hunger = (c.hunger - d.hunger as f32).max(0.0);
-            c.fed = c.fed.max(d.hearty);
+            boon(c, &d.boons);
         }
+    }
+}
+
+/// Does this dish do a kind of good one is not already enjoying?
+fn fresh(c: &Character, d: &crate::content::ItemDef) -> bool {
+    d.boons.keys().any(|k| !c.boons.contains_key(k))
+}
+
+/// Take on a dish's or a feast's kinds of good; each kind keeps the longer of the two.
+pub fn boon(c: &mut Character, boons: &Bag) {
+    for (k, h) in boons {
+        let n = c.boons.entry(k.clone()).or_default();
+        *n = (*n).max(*h);
     }
 }
 
@@ -2239,11 +2253,15 @@ mod tests {
         let c = w.characters.get_mut("edda").unwrap();
         (c.hunger, c.inventory) = (60.0, Bag::from([("bread".into(), 2), ("porridge".into(), 1)]));
         auto_consume(c, &content);
-        assert_eq!((c.inventory.get("porridge"), c.fed), (None, content.items["porridge"].hearty));
+        assert_eq!((c.inventory.get("porridge"), &c.boons), (None, &content.items["porridge"].boons));
         // The same for a brewer's drink before water.
-        (c.thirst, c.fed, c.inventory) = (60.0, 0, Bag::from([("water".into(), 2), ("stout".into(), 1)]));
+        (c.thirst, c.boons, c.inventory) = (60.0, Bag::new(), Bag::from([("water".into(), 2), ("stout".into(), 1)]));
         auto_consume(c, &content);
-        assert_eq!((c.inventory.get("stout"), c.fed), (None, content.items["stout"].hearty));
+        assert_eq!((c.inventory.get("stout"), &c.boons), (None, &content.items["stout"].boons));
+        // Kinds stack, the same kind does not: one already working faster eats the dish of another kind first.
+        (c.hunger, c.boons, c.inventory) = (60.0, Bag::from([("work".into(), 5)]), Bag::from([("manchet".into(), 1), ("roast".into(), 1)]));
+        auto_consume(c, &content);
+        assert_eq!((c.inventory.get("roast"), c.inventory.get("manchet")), (None, Some(&1)));
         // Bug: the hungry drank their stout (hearty, but no food) and stayed hungry beside bread.
         (c.hunger, c.thirst, c.inventory) = (60.0, 0.0, Bag::from([("bread".into(), 1), ("stout".into(), 1)]));
         auto_consume(c, &content);

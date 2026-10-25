@@ -15,6 +15,7 @@ const plref = (k, label) => ref("place", k, label);
 const iref = (k, label) => ref("item", k, label);
 const bref = (k, label) => ref("building", k, label);
 const cref = (k, label) => ref("creature", k, label);
+const BOONS = { work: "gather, craft and build ×1.3", sated: "hunger stands still", vigour: "tire at half pace", mend: "heal 2 more an hour", fight: "+1 to hit and harm in fights" };
 const ibag = (b) => Object.entries(b || {}).map(([k, n]) => `${n} ${k === "coins" ? "coins" : iref(k)}`).join(", ") || "—";
 
 // What the rarer item powers do, in the engine's words (src/content.rs).
@@ -50,7 +51,7 @@ const ITEM_NOTES = {
   blesses: "Carried, everyone on one's side of a fight counts as hallowed against the dead.",
   bane: "Carried, beasts hit one less and one's blows bite beasts harder.",
   stands_for: (d) => `Worked into a construction, it stands for ${ibag(d.stands_for)} and weighs far less on the road.`,
-  hearty: (d) => `Keeps one well fed ${d.hearty}h: gathering, crafting and building go faster.`,
+  boons: (d) => `Eaten, for some hours: ${Object.entries(d.boons).map(([k, h]) => `${BOONS[k] || k} ${h}h`).join(", ")}.`,
   keeps: "Carried, the food in one's pack rots at a quarter the rate; each day it does, one is spent.",
   sends: "Flies a message to anyone living in the valley; one is spent.",
   forges: "A notice or bird's message may go under another's name and seal; one is spent.",

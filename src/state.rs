@@ -650,9 +650,9 @@ pub struct Character {
     /// The tick a fever breaks by itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fever: Option<u64>,
-    /// Hours left of being well fed by a cook's dish.
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub fed: u32,
+    /// Hours left of each kind of good a cook's dish did (`content::BOONS`).
+    #[serde(default, skip_serializing_if = "Bag::is_empty")]
+    pub boons: Bag,
     /// The tick a hold last fell on them: once a day at most.
     #[serde(default)]
     pub held_up: u64,
@@ -797,7 +797,7 @@ impl Character {
             idle: 0,
             word: 0,
             fever: None,
-            fed: 0,
+            boons: Bag::new(),
             held_up: 0,
             loose_until: 0,
             stole: 0,

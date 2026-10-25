@@ -122,7 +122,7 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
     let tired = ((1.0 - actions::vigour(c)) * 8.0) as i32 + actions::flaw_of(content, c).filter(|f| f.craven).map_or(0, |_| if c.eased { 2 } else { 4 })
         - actions::virtue_of(content, c).map_or(0, |v| v.hit);
     let burden = actions::burden(c, content).0 as i32;
-    let heart = c.heartened.map_or(0, |h| h.1);
+    let heart = actions::heart(c);
     let arm = |k: Option<&str>| {
         let d = k.map(|k| &content.items[k]);
         let lvl = d.map_or(actions::arm_level(c, content), |d| actions::skill_level(c, &d.arm)) as i32;

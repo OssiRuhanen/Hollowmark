@@ -692,7 +692,7 @@ pub fn skill_level(c: &Character, skill: &str) -> u32 {
 /// A master works faster with a flattening curve: level 9 2.5x, 25 3.5x, 100 6x. At
 /// 1 + 0.2 a level Edda milled 10.4 times a novice at level 47 and Ashford held 2000 flour (session 146).
 fn skill_mult(c: &Character, skill: &str) -> f32 {
-    (1.0 + 0.5 * (skill_level(c, skill) as f32).sqrt()) * if c.fed > 0 { crate::content::WELL_FED } else { 1.0 }
+    (1.0 + 0.5 * (skill_level(c, skill) as f32).sqrt()) * if c.boons.contains_key("work") { crate::content::WELL_FED } else { 1.0 }
 }
 
 /// The best tool held for a skill.
@@ -5222,7 +5222,12 @@ pub const FIGHT_ARGS: &str = "stance (bold|steady|careful), mercy (spare|rob|kil
 
 pub fn strength(c: &Character, content: &Content) -> i32 {
     let off = wielded(c, content).1;
-    5 + 2 * arm_level(c, content) as i32 + gear(c, content).iter().filter(|g| Some(g.0) != off).map(|g| g.1).sum::<i32>() + (c.health / 25.0) as i32 + 2 * c.heartened.map_or(0, |h| h.1)
+    5 + 2 * arm_level(c, content) as i32 + gear(c, content).iter().filter(|g| Some(g.0) != off).map(|g| g.1).sum::<i32>() + (c.health / 25.0) as i32 + 2 * heart(c)
+}
+
+/// What a rite or a fighting meal adds to one's blows.
+pub fn heart(c: &Character) -> i32 {
+    c.heartened.map_or(0, |h| h.1) + c.boons.contains_key("fight") as i32
 }
 
 /// A wild beast is fought at once; a person or minions are fought within the hour, once the
@@ -6762,6 +6767,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                     for g in &guests {
                         let o = world.characters.get_mut(g).unwrap();
                         (o.hunger, o.thirst) = (0.0, 0.0);
+                        crate::sim::boon(o, &content.recipes[recipe].boons);
                         let r = o.mind.relations.entry(cid.to_string()).or_default();
                         r.shift(2 * done as i32);
                     }
@@ -6969,7 +6975,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
         let out_text = match &r.creature {
             Some(k) => format!("a {k} (strength {}; you command it{}; ordered to guard home, it fights beside your people there and watches your store)", world.creature_kinds.get(k).map_or(3, |d| d.strength), keep_text(world, content, k)),
             None if r.feast && r.drunk > 0 => format!("a carouse for the {} others here: they eat and drink their fill, trust you and each other more, and sleep it off {}h while you stay sober", present(world, &c.id).len(), r.drunk),
-            None if r.feast => format!("a feast for the {} others here: they eat and drink their fill and trust you more", present(world, &c.id).len()),
+            None if r.feast => format!("a feast for the {} others here: they eat and drink their fill and trust you more{}", present(world, &c.id).len(), if r.boons.is_empty() { String::new() } else { format!(", then: {}", crate::content::boons_text(&r.boons)) }),
             None if r.rite.is_some() => r.rite.as_ref().unwrap().text(),
             None if r.sows => format!("{} standing in the field here to gather", content.bag_text(&r.outputs)),
             None if r.drill() => format!("nothing but practice: {} {} now", r.skill, skill_level(c, &r.skill)),

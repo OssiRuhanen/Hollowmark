@@ -10,6 +10,25 @@ pub type Bag = BTreeMap<String, u32>;
 /// How much faster one gathers, crafts and builds while well fed by a cook's dish.
 pub const WELL_FED: f32 = 1.3;
 
+/// The kinds of good a cook's dish or a brewer's drink does for some hours, as Valheim's foods:
+/// kinds stack, the same kind does not. A dish of a kind one lacks is eaten first.
+pub const BOONS: [&str; 5] = ["work", "sated", "vigour", "mend", "fight"];
+
+pub fn boon_text(kind: &str) -> String {
+    match kind {
+        "work" => format!("gather, craft and build x{WELL_FED}"),
+        "sated" => "hunger stands still".into(),
+        "vigour" => "tire at half pace".into(),
+        "mend" => "heal 2 more an hour".into(),
+        _ => "+1 to hit and harm in fights".into(),
+    }
+}
+
+/// "tire at half pace for 8h; +1 to hit and harm in fights for 12h"
+pub fn boons_text(boons: &Bag) -> String {
+    boons.iter().map(|(k, h)| format!("{} for {h}h", boon_text(k))).collect::<Vec<_>>().join("; ")
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ItemDef {
     pub name: String,
@@ -217,10 +236,9 @@ pub struct ItemDef {
     /// (a timber frame for 24 plank) and weighs far less on the road there.
     #[serde(default)]
     pub stands_for: Bag,
-    /// Eaten, a cook's dish keeps one well fed this many hours: gathering, crafting
-    /// and building go faster.
+    /// Eaten, a cook's dish does these kinds of good (`BOONS`) for so many hours.
     #[serde(default)]
-    pub hearty: u32,
+    pub boons: Bag,
     /// Carried, the food in one's pack rots at a quarter the rate; each day it does, one is spent.
     #[serde(default)]
     pub keeps: bool,
@@ -277,6 +295,9 @@ pub struct RecipeDef {
     /// Served at once: everyone here eats their fill and trusts the host more.
     #[serde(default)]
     pub feast: bool,
+    /// A feast's guests rise from it with these kinds of good (`BOONS`) for so many hours.
+    #[serde(default)]
+    pub boons: Bag,
     /// A feast with drink: the guests (not the host) brawl, grow closer and sleep it off this many hours.
     #[serde(default)]
     pub drunk: u64,
@@ -1078,6 +1099,11 @@ impl Content {
                 anyhow::bail!("recipe {id}: no building is a '{st}'");
             }
         }
+        for (id, k) in self.items.iter().flat_map(|(id, i)| i.boons.keys().map(move |k| (id, k))).chain(self.recipes.iter().flat_map(|(id, r)| r.boons.keys().map(move |k| (id, k)))) {
+            if !BOONS.contains(&k.as_str()) {
+                anyhow::bail!("{id}: unknown boon '{k}'");
+            }
+        }
         for (id, i) in &self.items {
             for k in &i.with {
                 item(k, &format!("item {id}"))?;
@@ -1187,10 +1213,10 @@ impl Content {
             format!(" (+{} strength; heavy ({}): unless heavy work or arms have hardened you, you are likelier caught stealing, miss more and run slower in it)", i.power, i.bulk)
         } else if i.power > 0 {
             format!(" (+{} strength)", i.power)
-        } else if i.hearty > 0 && i.thirst > 0 {
-            format!(" (quenches {}, then you work x{WELL_FED} for {}h; drunk first)", i.thirst, i.hearty)
-        } else if i.hearty > 0 {
-            format!(" (feeds {}, then you work x{WELL_FED} for {}h; eaten first)", i.hunger, i.hearty)
+        } else if !i.boons.is_empty() && i.thirst > 0 {
+            format!(" (quenches {}, then {})", i.thirst, boons_text(&i.boons))
+        } else if !i.boons.is_empty() {
+            format!(" (feeds {}, then {})", i.hunger, boons_text(&i.boons))
         } else if i.hunger > 0 && i.kind == "food" {
             format!(" (feeds {}{})", i.hunger, if i.spoils < 0.05 { ", keeps for days" } else { "" })
         } else if i.spoils > 0.0 && i.hunger == 0 && i.thirst == 0 {
