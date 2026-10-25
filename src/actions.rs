@@ -2226,7 +2226,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         "pry" => skilled("investigation") || means(&["pry", "proof", "evidence", "find out", "learn what", "spy on", "papers", "suspect"]) || present(world, &c.id).iter().any(|o| o.loose_until > world.tick),
         // An offer or a call waiting for a ruler's word is always shown.
         "propose" => ch.template["motion"] == "accept" || council_day || means(&["council", "motion", "withdraw", "vote", "law", "decree", "statute", "forbid", "outlaw", "creed", "declare war", "war on", "war against", "peace", "allian", "allies", "treaty", "truce"]),
-        "demolish" => means(&["tear down", "pull down", "demolish", "salvage", "abandon"]),
+        "demolish" => means(&["tear down", "pull down", "demolish", "salvage", "abandon"]) || ch.template["building"] != 0 && means(&["relinquish", "give up", "household", "move my home", "move home", "new home"]),
         "raze" => means(&["burn", "raze", "arson", "torch"]),
         "manage" => means(&["fee", "terms", "rent", "wage", "price"]),
         "repair" => means(&["repair", "mend"]),
@@ -2883,8 +2883,15 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if !despot && b.owner.is_none() && !world.rules(&c) {
                 return Err(format!("in your council a building comes down only by vote: propose it (motion demolish, building {building}) and the council decides at {}", next_council(world)));
             }
+            // One's own home: its coins go into the purse, its goods fall here to be carried.
+            let coins = b.stash.get(COINS).copied().filter(|_| b.owner.as_deref() == Some(cid)).unwrap_or(0);
+            if let Some(h) = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|x| x.id == building).filter(|_| coins > 0) {
+                h.stash.remove(COINS);
+                world.characters.get_mut(cid).unwrap().coins += coins;
+            }
             let back = tear_down(world, content, &here, building, false);
-            log.push_data(tick, "demolished", Some(&here), &[cid], format!("{me} tears down the {} at {}; {} is salvaged.", def.name, world.place_name(&here), content.bag_text(&back)), json!({"building": b.kind}));
+            let purse = if coins > 0 { format!("; {coins} coins from it go into {me}'s purse") } else { String::new() };
+            log.push_data(tick, "demolished", Some(&here), &[cid], format!("{me} tears down the {} at {}; {} is salvaged{purse}.", def.name, world.place_name(&here), content.bag_text(&back)), json!({"building": b.kind}));
             start(world, cid, action, format!("tearing down the {}", def.name), 2, why, Bag::new());
         }
         Action::Talk { to, .. } => {
@@ -4734,7 +4741,7 @@ fn home_blocker(world: &World, content: &Content, c: &Character) -> Result<(), S
         return Err("your people hold everything in common: no brother has a home or stash of their own; the den is all of yours".into());
     }
     if let Some((pid, h)) = home_of(world, content, &c.id) {
-        return Err(format!("{} already has a home, the {} #{} at {}: one each", c.name, content.building_name(&h.kind), h.id, world.place_name(pid)));
+        return Err(format!("{} already has a home, the {} #{} at {}: one each; to make one elsewhere, pull that one down there first", c.name, content.building_name(&h.kind), h.id, world.place_name(pid)));
     }
     // One going up counts as well.
     match world.places.iter().find_map(|(pid, p)| p.sites.iter().find(|s| s.owner.as_deref() == Some(c.id.as_str()) && content.buildings.get(&s.kind).is_some_and(|d| d.stash > 0)).map(|s| (pid, s))) {
@@ -7145,6 +7152,15 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         if let Some(label) = label {
             out.push(Choice { label, template: json!({"verb":"demolish","building":0}), args: "building (its kind, or a foundation's #id)" });
         }
+    }
+    // Jaquki's home stayed at Ashford when the Pact moved to Bloodbriar, and one each barred a new
+    // one there; no option ever said one may pull down one's own (sessions 580-589).
+    if let Some(h) = home_of(world, content, &c.id).filter(|(pid, _)| *pid == c.place && !world.rules(c)).map(|(_, h)| h) {
+        out.push(Choice {
+            label: format!("pull down your own {} #{} (2h; its coins go into your purse, its goods onto the ground here; then you may make a home elsewhere)", content.building_name(&h.kind), h.id),
+            template: json!({"verb":"demolish","building":h.id}),
+            args: "building (#id)",
+        });
     }
     // Idle buildings are anyone's to pull down: nobody needs them, and their plots and materials go back to use.
     let spare: Vec<String> = place.buildings.iter().filter_map(|b| idle(world, content, &c.place, b).map(|why| format!("{} #{} ({}'s; {why})", content.building_name(&b.kind), b.id, b.faction.as_deref().and_then(|f| world.factions.get(f)).map_or("nobody", |f| f.name.as_str())))).take(4).collect();
@@ -9672,6 +9688,23 @@ mod tests {
         assert!(choices(&w, &c, "edda").iter().any(|ch| ch.template["motion"] == "withdraw"));
         begin(&mut w, &c, "edda", motion("withdraw"), "", &mut log).unwrap();
         assert!(w.factions["ashford"].proposals.is_empty());
+    }
+
+    // Bug: Jaquki's home stayed at Ashford when the Pact moved to Bloodbriar; one each barred a new
+    // one and no option offered pulling the old one down (sessions 580-589).
+    #[test]
+    fn one_pulls_down_ones_own_home() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let house = w.places["ashford"].buildings.iter().find(|b| b.kind == "house").unwrap().id;
+        let h = w.places.get_mut("ashford").unwrap().buildings.iter_mut().find(|b| b.id == house).unwrap();
+        (h.owner, h.stash) = (Some("edda".into()), Bag::from([(COINS.to_string(), 50), ("bread".to_string(), 3)]));
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.activity, e.mind.plan, e.coins) = (None, "Pull down my home to move.".into(), 0);
+        assert!(choices(&w, &c, "edda").iter().any(|ch| ch.template["verb"] == "demolish" && ch.template["building"] == house));
+        begin(&mut w, &c, "edda", Action::Demolish { building: house }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].coins, 50);
+        assert_eq!(w.places["ashford"].ground.get("bread"), Some(&3));
     }
 
     // Rule: in a council a building comes down only by the evening vote, and
