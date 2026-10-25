@@ -968,12 +968,26 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     if others.is_empty() {
         let _ = writeln!(s, "Nobody else is here.");
     }
-    for o in others {
+    // The night's word on someone came by day only as a number (trust -5), so the day traded with,
+    // trusted or robbed them without the why; the why is named for those the plan names.
+    let plan = c.mind.plan.to_lowercase();
+    let words = |o: &Character| -> Vec<String> {
+        o.name.split_whitespace().map(str::to_lowercase).filter(|w| w.len() >= 4 && !["lord", "lady", "brother", "sister"].contains(&w.as_str())).chain([o.id.trim_end_matches('_').to_string()]).collect()
+    };
+    let mut keys: Vec<String> = world.place_name(&c.place).split_whitespace().map(str::to_lowercase).filter(|w| w.len() >= 4).collect();
+    for o in &others {
         let doing = if o.asleep { "asleep".to_string() } else { o.activity.as_ref().map_or("idle".to_string(), |a| a.label.clone()) };
         // A mask shows its name and people, and nothing one knows of the face behind it.
         let g = world.masked(c, o);
         let (name, id, faction) = g.map_or((&o.name, &o.id, &o.faction), |g| (&g.name, &g.alias, &g.faction));
-        let rel = c.mind.relations.get(&o.id).filter(|_| g.is_none()).map(|r| format!("; trust {}", r.trust)).unwrap_or_default();
+        if g.is_none() {
+            keys.extend(words(o));
+        }
+        let rel = c.mind.relations.get(&o.id).filter(|_| g.is_none()).map(|r| {
+            let feel = if r.feeling.is_empty() { String::new() } else { format!(", {}", r.feeling) };
+            let why = if !r.note.is_empty() && words(o).iter().any(|w| plan.contains(w.as_str())) { format!(" ({})", clip(&r.note, 90)) } else { String::new() };
+            format!("; trust {}{feel}{why}", r.trust)
+        }).unwrap_or_default();
         let enemy = if world.is_hostile(faction, &c.faction) { " ENEMY" } else { "" };
         let of = if *faction == c.faction { String::new() } else if faction.is_empty() { " (a stranger)".into() } else { format!(" of {}", world.factions.get(faction).map_or("", |f| &f.name)) };
         // A sharp eye sees the face behind it.
@@ -985,6 +999,11 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let thief = if g.is_none() && o.caught > 0 && world.tick < o.caught + actions::THIEF_WEEK { format!(" (caught stealing {})", clock(o.caught)) } else { String::new() };
         let bound = actions::fettered_by(world, o).map_or(String::new(), |by| format!(" (IN FETTERS, {}'s)", world.char_name(by)));
         let _ = writeln!(s, "- {name} [{id}]{of}{enemy}: {doing}{sick}{thief}{bound}{rel}{seen}");
+    }
+    // What one believes stood only in the night's view: what is known of those here or this place comes by day.
+    let known: Vec<String> = c.mind.knowledge.iter().filter(|k| { let k = k.to_lowercase(); keys.iter().any(|w| k.contains(w.as_str())) }).take(3).map(|k| clip(k, 140)).collect();
+    if !known.is_empty() {
+        let _ = writeln!(s, "You believe: {}", known.join(" "));
     }
     // Wild beasts are named by the hunt and fight options. One entry per kind and owner:
     // 33 skeletons took 1,400 characters (test world, session 77).
