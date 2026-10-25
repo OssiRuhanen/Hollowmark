@@ -607,8 +607,15 @@ fn masters<'a>(world: &'a World, content: &Content, c: &Character) -> BTreeMap<&
 /// One's flaw and how it holds one now. Drunk, a visionary sees someone here, living and not of
 /// their people, as one of the risen dead, a new face every few hours.
 fn flaw_lines(world: &World, content: &Content, c: &Character) -> String {
-    let Some(f) = content.flaws.get(&c.flaw) else { return String::new() };
-    let mut s = format!("Your flaw: {}\n", f.text);
+    let mut s = String::new();
+    if let Some(v) = actions::virtue_of(content, c) {
+        let _ = writeln!(s, "Your virtue ({}): {}", v.name, v.text);
+        if c.fading {
+            let _ = writeln!(s, "It FADES: {} within {} days or lose it.", v.keep, v.fade_days.saturating_sub(c.idle / 24));
+        }
+    }
+    let Some(f) = content.flaws.get(&c.flaw) else { return s };
+    let _ = writeln!(s, "Your flaw: {}", f.text);
     if c.eased {
         let _ = writeln!(s, "Your {} has weakened: its hunger comes half as often and bites less, and its worst is gone.", f.name);
     }

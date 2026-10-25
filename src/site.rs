@@ -295,6 +295,9 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
     for (id, c) in world.characters.iter().filter(|(_, c)| c.alive) {
         let (gear, odds) = crate::combat::sheet(c, content);
         v["characters"][id]["fighting"] = json!({"gear": gear, "odds": odds});
+        if let Some(vt) = crate::actions::virtue_of(content, c) {
+            v["characters"][id]["virtue_now"] = json!(if c.fading { format!("{} (fading)", vt.name) } else { vt.name.clone() });
+        }
         // A flaw and how it holds them now, for the card.
         if let Some(f) = crate::actions::flaw_of(content, c) {
             let mut now = vec![if c.eased { format!("{} (weakened)", f.name) } else { f.name.clone() }];

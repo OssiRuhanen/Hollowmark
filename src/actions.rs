@@ -665,7 +665,15 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
     eat_now(world, content, to);
     let text = format!("{} gives {} to {}.", world.char_name(from), bag_text_coins(content, &items), world.char_name(to));
     log.push(world.tick, "give", Some(&world.characters[from].place.clone()), &[from, to], text);
-    settle_debts(world, from, to, &items, log);
+    // A gift, not a debt paid: it keeps generosity, and the generous win the one given to.
+    if !world.contracts.iter().any(|k| k.status == Deal::Open && k.debtor == from && k.creditor == to) {
+        if virtue_of(content, &world.characters[from]).is_some_and(|v| v.generous) {
+            let r = world.characters.get_mut(to).unwrap().mind.relations.entry(from.to_string()).or_default();
+            r.trust = (r.trust + 1).min(5);
+        }
+        live(world, content, from, "give", log);
+    }
+    settle_debts(world, content, from, to, &items, log);
     Ok(())
 }
 
@@ -995,13 +1003,32 @@ pub fn indulge(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
     if tick % 24 == 0 {
         c.tipple /= 2;
     }
+    let (name, place) = (c.name.clone(), c.place.clone());
+    // A virtue not lived fades, and then is gone.
+    if let Some(v) = virtue_of(content, c).filter(|v| v.fade_days > 0) {
+        c.idle += 1;
+        if c.idle >= v.fade_days * 24 {
+            c.idle = 0;
+            if c.fading {
+                (c.virtue, c.fading) = (String::new(), false);
+                log.push(tick, "virtue", Some(&place), &[cid], format!("{name}'s {} is gone, for want of living it.", v.name));
+            } else {
+                c.fading = true;
+                log.push(tick, "virtue", Some(&place), &[cid], format!("{name}'s {} fades for want of living it.", v.name));
+            }
+        }
+    }
+    let c = world.characters.get_mut(cid).unwrap();
+    if c.tipple >= HABIT / 2 {
+        betray(world, content, cid, "drink", log);
+    }
+    let c = world.characters.get_mut(cid).unwrap();
     let Some(f) = flaw_of(content, c) else {
         if c.tipple >= HABIT {
             afflict(world, content, cid, "habit", log);
         }
         return;
     };
-    let (name, place) = (c.name.clone(), c.place.clone());
     if c.vowed {
         c.kept += if sworn { 2 } else { 1 };
         if c.kept >= VOW_HOURS {
@@ -1011,6 +1038,7 @@ pub fn indulge(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
                 (c.eased, c.vowed, c.craving, c.drunk) = (false, false, 0, 0);
                 c.mind.memories.push(Memory { tick, text: format!("I kept my vow and mastered my {}.", f.name) });
                 log.push(tick, "flaw", Some(&place), &[cid], format!("{name} has kept their vow: their {} is mastered.", f.name));
+                grant(world, content, cid, &f.name, log);
                 return;
             }
             c.eased = true;
@@ -1060,6 +1088,49 @@ pub fn afflict(world: &mut World, content: &Content, cid: &str, how: &str, log: 
     c.flaw = id.clone();
     (c.eased, c.vowed, c.kept, c.craving, c.tipple, c.purse) = (false, false, 0, 0, 0, c.coins);
     log.push(tick, "flaw", Some(&place), &[cid], format!("{name} {}", f.onset));
+}
+
+/// Debts repaid in a row, none broken, that make a good word.
+pub const WORD: u32 = 3;
+
+/// One's virtue, if one has one.
+pub fn virtue_of<'a>(content: &'a Content, c: &Character) -> Option<&'a crate::content::VirtueDef> {
+    content.virtues.get(&c.virtue)
+}
+
+/// A virtue grows from a flaw mastered (by its name), or from "word" kept; a new one takes the old one's place.
+fn grant(world: &mut World, content: &Content, cid: &str, from: &str, log: &mut Log) {
+    let Some((id, v)) = content.virtues.iter().find(|(_, v)| v.grows_from == from) else { return };
+    let c = world.characters.get_mut(cid).unwrap();
+    (c.virtue, c.fading, c.idle) = (id.clone(), false, 0);
+    let (name, place) = (c.name.clone(), c.place.clone());
+    log.push(world.tick, "virtue", Some(&place), &[cid], format!("{name} {}", v.onset));
+}
+
+/// A deed done keeps the virtue that asks for it; debts repaid in a row grow a good word.
+pub fn live(world: &mut World, content: &Content, cid: &str, how: &str, log: &mut Log) {
+    let Some(c) = world.characters.get_mut(cid).filter(|c| c.alive) else { return };
+    if virtue_of(content, c).is_some_and(|v| v.lived_by == how) {
+        (c.idle, c.fading) = (0, false);
+    }
+    if how == "repay" {
+        c.word += 1;
+        if c.word >= WORD && c.virtue.is_empty() {
+            grant(world, content, cid, "word", log);
+        }
+    }
+}
+
+/// A deed that ends the virtue it betrays at once.
+pub fn betray(world: &mut World, content: &Content, cid: &str, how: &str, log: &mut Log) {
+    let Some(c) = world.characters.get_mut(cid) else { return };
+    if how == "break_word" {
+        c.word = 0;
+    }
+    let Some(v) = virtue_of(content, c).filter(|v| v.lost_by == how) else { return };
+    (c.virtue, c.fading, c.idle) = (String::new(), false, 0);
+    let (name, place) = (c.name.clone(), c.place.clone());
+    log.push(world.tick, "virtue", Some(&place), &[cid], format!("{name} has lost their {}.", v.name));
 }
 
 /// A miser's hand stays shut, but for paying what they owe the one given to. A weakened greed opens it.
@@ -5037,7 +5108,7 @@ pub fn bag_text_coins(content: &Content, bag: &Bag) -> String {
 }
 
 /// Gifts from a debtor to a creditor pay down open contracts.
-fn settle_debts(world: &mut World, from: &str, to: &str, items: &Bag, log: &mut Log) {
+fn settle_debts(world: &mut World, content: &Content, from: &str, to: &str, items: &Bag, log: &mut Log) {
     let tick = world.tick;
     let mut left = items.clone();
     let mut done = vec![];
@@ -5061,6 +5132,7 @@ fn settle_debts(world: &mut World, from: &str, to: &str, items: &Bag, log: &mut 
         }
         let place = world.characters[from].place.clone();
         log.push(tick, "debt_paid", Some(&place), &[from, to], format!("{} has repaid their debt to {} (contract #{id}).", world.char_name(from), world.char_name(to)));
+        live(world, content, from, "repay", log);
     }
 }
 
@@ -6458,6 +6530,11 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
         bag_take(&mut world.characters.get_mut(target).unwrap().inventory, &w, 1);
         log.push(tick, "poison", Some(&here), &[target], format!("{victim}'s food tastes bitter, but their {} turns whatever was in it.", content.item_name(&w)));
         log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen, but their {} turns it.", content.item_name(&w)));
+        return Ok(());
+    }
+    if virtue_of(content, &world.characters[target]).is_some_and(|v| v.clear_head) {
+        log.push(tick, "poison", Some(&here), &[target], format!("{victim}'s food tastes wrong, and their clear head sets it aside."));
+        log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen, but they taste it and set it aside."));
         return Ok(());
     }
     if sleep > 0 {
@@ -10774,6 +10851,29 @@ mod tests {
             indulge(&mut w, &c, "edda", &mut log);
         }
         assert!(w.characters["edda"].flaw.is_empty());
+    }
+
+    // Rule: a flaw mastered leaves its virtue, and a virtue not lived fades and then is gone.
+    #[test]
+    fn a_mastered_fear_leaves_courage_that_fades_unused() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.flaw, edda.eased, edda.vowed) = ("fear".into(), true, true);
+        for _ in 0..VOW_HOURS {
+            indulge(&mut w, &c, "edda", &mut log);
+        }
+        assert_eq!(w.characters["edda"].virtue, "courage");
+        for _ in 0..14 * 24 {
+            indulge(&mut w, &c, "edda", &mut log);
+        }
+        assert!(w.characters["edda"].fading);
+        live(&mut w, &c, "edda", "fight", &mut log);
+        assert!(!w.characters["edda"].fading);
+        for _ in 0..28 * 24 {
+            indulge(&mut w, &c, "edda", &mut log);
+        }
+        assert!(w.characters["edda"].virtue.is_empty());
     }
 
     // Bug (session 420): Velora gave to "brotherhood" at its own store three times and was told to deposit there.

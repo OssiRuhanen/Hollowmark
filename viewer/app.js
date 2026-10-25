@@ -6,7 +6,7 @@ const API = { state: `${BASE}api/state`, lean: `${BASE}api/lean`, events: `${BAS
 const FACTION_COLORS = ["#d9a441", "#9b7fd6", "#5b9bd5", "#7fae5b", "#c9573f", "#d27fb0"];
 const PLACE_ICONS = { village: "🏘️", fields: "🌾", forest: "🌲", quarry: "⛏️", lake: "🌊", crossroads: "✦", barrow: "⚱️", necropolis: "💀", coast: "⚓", wilds: "🌫️", abbey: "⛪", crater: "☄️", altar: "🕯️", deepwood: "🌳", mine: "⚒️", ruin: "🏚️", warcamp: "⛺" };
 const EVENT_ICONS = {
-  say: "💬", flaw: "⛓", drink: "🍺", arrive: "👣", depart: "🚶", gathered: "🧺", crafted: "🔨", build_start: "📐", work: "🪚", built: "🏛️",
+  say: "💬", flaw: "⛓", virtue: "✦", drink: "🍺", arrive: "👣", depart: "🚶", gathered: "🧺", crafted: "🔨", build_start: "📐", work: "🪚", built: "🏛️",
   trade: "🤝", offer: "📜", decline: "✋", give: "🎁", notice: "📌", raid: "⚔️", combat: "🗡️", beasts: "🐺", death: "☠️",
   raised: "🦴", command: "📯", invent: "💡", failed: "✗", debt_paid: "🪙", debt_broken: "💔", deposit: "📦",
   withdraw: "📤", council: "🏛️", night: "🌙", dawn: "🌅", logos_wake: "⚙️", logos: "⚙️", explore: "🧭", discovered: "🗺️", whisper: "🤫", proposal: "📨", order: "🧾", deliver: "📦", world_event: "⚡", leave: "🧳", arrival: "🎒", caravan: "🐫", market: "🪙", stall: "🏪", fever: "🤒", tend: "🌿", steal: "🫳", perform: "🎭", investigate: "🔎", raze: "🔥", feast: "🍖", defect: "🏳️", rite: "🕯️", poison: "🧪",
@@ -329,7 +329,7 @@ function deedLines(c, n) {
 }
 
 // A flaw the engine holds them to, and how it holds them now.
-const flawLine = (c) => c.flaw_now ? `<div class="flaw" title="${esc(c.flaw)}">⛓ ${esc(c.flaw_now)}</div>` : "";
+const flawLine = (c) => (c.virtue_now ? `<div class="virtue">✦ ${esc(c.virtue_now)}</div>` : "") + (c.flaw_now ? `<div class="flaw" title="${esc(c.flaw)}">⛓ ${esc(c.flaw_now)}</div>` : "");
 
 function drawPerson() {
   const c = state.characters[selectedPerson];

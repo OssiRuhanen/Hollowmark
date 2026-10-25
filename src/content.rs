@@ -611,6 +611,8 @@ pub struct Content {
     pub titles: BTreeMap<String, String>,
     /// Weaknesses some characters carry: the engine holds them to it.
     pub flaws: BTreeMap<String, FlawDef>,
+    /// Strengths some characters earn: the engine holds them to them too.
+    pub virtues: BTreeMap<String, VirtueDef>,
     pub fever: FeverDef,
     pub explore: ExploreDef,
 }
@@ -654,6 +656,45 @@ pub struct FlawDef {
     /// One's hands are slow in a fight.
     #[serde(default)]
     pub craven: bool,
+}
+
+/// A strength earned by mastering a flaw or by deeds, kept only by living it.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct VirtueDef {
+    pub name: String,
+    /// What its bearer is told about it.
+    pub text: String,
+    /// Told when it is found, after the bearer's name.
+    pub onset: String,
+    /// The flaw (by name) whose mastery grows it, or "word" (debts repaid in a row).
+    pub grows_from: String,
+    /// The deed that keeps it ("fight", "give", "spare", "repay").
+    #[serde(default)]
+    pub lived_by: String,
+    /// What the fading are told to do, in a few words ("fight").
+    #[serde(default)]
+    pub keep: String,
+    /// Days without its deed before it fades, and as many more before it is gone; 0 never.
+    #[serde(default)]
+    pub fade_days: u32,
+    /// What ends it at once: "drink" (drinking deep again), "murder", "break_word" (a broken debt).
+    #[serde(default)]
+    pub lost_by: String,
+    /// Drugs and poison slipped into one's food are tasted and set aside.
+    #[serde(default)]
+    pub clear_head: bool,
+    /// A gift wins the one given to (+1 trust).
+    #[serde(default)]
+    pub generous: bool,
+    /// A fallen foe one spares is won (+2 trust).
+    #[serde(default)]
+    pub merciful: bool,
+    /// Added to one's hit in a fight.
+    #[serde(default)]
+    pub hit: i32,
+    /// Others are told one keeps one's word.
+    #[serde(default)]
+    pub trusted: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -948,6 +989,7 @@ impl Content {
             professions: read(&dir.join("professions.json"))?,
             titles: read(&dir.join("titles.json"))?,
             flaws: read(&dir.join("flaws.json"))?,
+            virtues: read(&dir.join("virtues.json"))?,
         };
         content.add_broken();
         content.check()?;

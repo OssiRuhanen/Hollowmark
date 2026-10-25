@@ -619,6 +619,18 @@ pub struct Character {
     /// Strong drink taken lately, halved each day: enough of it makes a drunkard.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub tipple: u32,
+    /// A strength by id in `virtues.json`, held to by the engine.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub virtue: String,
+    /// The virtue fades for want of its deed: as long again and it is gone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fading: bool,
+    /// Hours since the virtue's deed was last done.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub idle: u32,
+    /// Debts repaid in a row, none broken: enough of them make a good word.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub word: u32,
     /// The tick a fever breaks by itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fever: Option<u64>,
@@ -764,6 +776,10 @@ impl Character {
             vowed: false,
             kept: 0,
             tipple: 0,
+            virtue: String::new(),
+            fading: false,
+            idle: 0,
+            word: 0,
             fever: None,
             fed: 0,
             held_up: 0,

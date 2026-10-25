@@ -114,7 +114,8 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         _ => (0, 0),
     };
     // Fear slows the hands as tiredness does.
-    let tired = ((1.0 - actions::vigour(c)) * 8.0) as i32 + actions::flaw_of(content, c).filter(|f| f.craven).map_or(0, |_| if c.eased { 2 } else { 4 });
+    let tired = ((1.0 - actions::vigour(c)) * 8.0) as i32 + actions::flaw_of(content, c).filter(|f| f.craven).map_or(0, |_| if c.eased { 2 } else { 4 })
+        - actions::virtue_of(content, c).map_or(0, |v| v.hit);
     let burden = actions::burden(c, content).0 as i32;
     let heart = c.heartened.map_or(0, |h| h.1);
     let arm = |k: Option<&str>| {
@@ -549,6 +550,17 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
             }
         }
         let lost = win.is_some_and(|s| s != f.side) && matches!(f.out, Out::Down | Out::Yielded);
+        // A fight keeps courage; a fallen foe spared keeps mercy, and the merciful win them.
+        if fight.round > 0 {
+            actions::live(world, content, &f.id, "fight", log);
+        }
+        if let Some((k, _)) = taker.as_ref().filter(|(_, mercy)| lost && mercy == "spare") {
+            if actions::virtue_of(content, &world.characters[k]).is_some_and(|v| v.merciful) {
+                let r = world.characters.get_mut(&f.id).unwrap().mind.relations.entry(k.clone()).or_default();
+                (r.trust, r.note) = ((r.trust + 2).min(5), "spared my life when I lay at their mercy".into());
+            }
+            actions::live(world, content, k, "spare", log);
+        }
         match (&taker, f.out) {
             (Some((k, mercy)), Out::Down) if lost && mercy == "kill" => {
                 let (killer, victim) = (world.characters[k].clone(), world.characters[&f.id].clone());
@@ -560,6 +572,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
                         w.mind.relations.entry(k.clone()).or_default().trust -= 10;
                     }
                     actions::afflict(world, content, k, "murder", log);
+                    actions::betray(world, content, k, "murder", log);
                 }
                 fates.push(format!("{} kills {}", killer.name, victim.name));
                 continue;

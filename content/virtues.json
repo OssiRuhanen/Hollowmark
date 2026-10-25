@@ -1,0 +1,48 @@
+{
+  "clarity": {
+    "name": "clarity",
+    "text": "You mastered the drink, and your head stays clear: you taste a drug or poison slipped into your food or cup and set it aside. Drink deep again and it is gone.",
+    "onset": "has mastered the drink and wakes clear-headed: no draught slipped in their cup will take them now.",
+    "grows_from": "drunkenness",
+    "lost_by": "drink",
+    "clear_head": true
+  },
+  "generosity": {
+    "name": "generosity",
+    "text": "You mastered your greed, and your hand is open: a gift of yours wins the one you give to (+1 trust). Give nothing for two weeks and it fades.",
+    "onset": "has mastered their greed, and their hand has opened.",
+    "grows_from": "greed",
+    "lived_by": "give",
+    "keep": "give something to someone",
+    "fade_days": 14,
+    "generous": true
+  },
+  "mercy": {
+    "name": "mercy",
+    "text": "You mastered your guilt, and learnt mercy: a fallen foe you spare is won by it (+2 trust). Kill one who is no enemy and it is gone.",
+    "onset": "has laid their guilt to rest and found mercy in its place.",
+    "grows_from": "guilt",
+    "lived_by": "spare",
+    "lost_by": "murder",
+    "merciful": true
+  },
+  "courage": {
+    "name": "courage",
+    "text": "You mastered your fear, and it left courage behind: in a fight you strike true (+2 to hit). Shun fights for two weeks and it fades.",
+    "onset": "has mastered their fear, and stands the steadier for it.",
+    "grows_from": "fear",
+    "lived_by": "fight",
+    "keep": "fight",
+    "fade_days": 14,
+    "hit": 2
+  },
+  "good_word": {
+    "name": "a good word",
+    "text": "You are known to keep your word: those you deal with are told so. Break a debt and it is gone.",
+    "onset": "has repaid every debt, and is known to keep their word.",
+    "grows_from": "word",
+    "lived_by": "repay",
+    "lost_by": "break_word",
+    "trusted": true
+  }
+}

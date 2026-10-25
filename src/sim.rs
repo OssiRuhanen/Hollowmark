@@ -724,6 +724,7 @@ impl<'a> Sim<'a> {
                 self.world.char_name(&k.debtor), self.world.char_name(&k.creditor), actions::bag_text_coins(self.content, &k.owed)
             );
             self.log.push(tick, "debt_broken", None, &[&k.debtor, &k.creditor], text);
+            actions::betray(&mut self.world, self.content, &k.debtor, "break_word", &mut self.log);
         }
     }
 
@@ -1633,6 +1634,9 @@ fn who_prompt(world: &World, content: &Content, c: &Character, other: &str) -> S
     }
     for t in c.mind.threads.iter().filter(|t| g.is_none() && t.with.iter().any(|w| w == other)) {
         rel += &format!("\nYour scheme with them: {}; next: {}", t.aim, t.next);
+    }
+    if g.is_none() && actions::virtue_of(content, o).is_some_and(|v| v.trusted) {
+        rel += &format!("\nThey are known to keep their word: {} debts repaid in a row.", o.word);
     }
     let gives: Vec<&str> = c.mind.today.iter().filter(|l| l.contains(" gives ") && l.contains(&c.name) && l.contains(&o.name)).map(|l| l.as_str()).collect();
     if !gives.is_empty() {
