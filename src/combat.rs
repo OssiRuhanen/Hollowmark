@@ -110,7 +110,7 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
 pub fn sheet<'a>(c: &Character, content: &'a Content) -> (Vec<&'a str>, String) {
     let f = person(c, content, 0, "steady", "rob");
     let bonus = if f.bonus > 0 { format!("+{}", f.bonus) } else { String::new() };
-    (actions::gear(c, content).into_iter().map(|g| g.0).collect(), format!("hit +{} on a d20, blows {}d{}{bonus}, foes need {} to hit you", f.hit, f.dice.0, f.dice.1, f.ac))
+    (actions::gear(c, content).into_iter().map(|g| g.0).collect(), format!("hit {:+} on a d20, blows {}d{}{bonus}, foes need {} to hit you", f.hit, f.dice.0, f.dice.1, f.ac))
 }
 
 /// A creature as a fighter, from its strength (a skeleton 10, the Barrow King 80).
