@@ -7325,15 +7325,20 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     // Jaquki (performing 29) tried three times to teach Aki (34), and 7 of 29 lessons failed
     // so in session 327, the option naming every pupil and none of their levels.
     // Grouped by what they could learn: the same four skills after each of thirteen names (session 466).
+    // One's three best trade skills by level: in trade order Archeon, a weaver at 32, was shown
+    // "building 18, glazing 3, painting 0" (session 586).
+    let mut best3 = top.clone();
+    best3.sort_by_key(|k| std::cmp::Reverse(skill_level(c, k)));
+    best3.truncate(3);
     let mut pupils: BTreeMap<String, Vec<&str>> = BTreeMap::new();
     for o in others.iter().filter(|o| !o.asleep) {
-        let lead: Vec<&str> = top.iter().take(3).filter(|k| skill_level(c, k) > skill_level(o, k)).map(|k| k.as_str()).collect();
+        let lead: Vec<&str> = best3.iter().filter(|k| skill_level(c, k) > skill_level(o, k)).map(|k| k.as_str()).collect();
         if !lead.is_empty() {
             pupils.entry(lead.join(", ")).or_default().push(&o.id);
         }
     }
     if let Some(first) = pupils.values().next().map(|v| v[0]).filter(|_| done_today(world, c, "teach") < 2) {
-        let best: Vec<String> = top.iter().take(3).map(|k| format!("{k} {}", skill_level(c, k))).collect();
+        let best: Vec<String> = best3.iter().map(|k| format!("{k} {}", skill_level(c, k))).collect();
         out.push(Choice {
             label: format!("teach someone awake here (2h; your {}): {}", best.join(", "), pupils.values().flatten().copied().collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().join(", ")),
             template: json!({"verb":"teach","to":first,"skill":""}),
