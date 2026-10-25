@@ -997,7 +997,15 @@ impl Content {
             let carry = if i.assays { format!("{carry}; carried, investigating can name who slipped poison or a draught into someone's food unseen") } else { carry };
             format!(" ({} x{}{carry})", i.skills.join("/"), i.work)
         } else if i.power > 0 && !i.with.is_empty() {
-            let with: Vec<String> = i.with.iter().map(|w| self.item_name(w)).collect();
+            // The oiled hone's label named all 15 weapons it fits, the 23rd option of a smith's prompt
+            // at some 450 characters (session 552): past four, two are named and the rest by kind.
+            let mut with: Vec<String> = i.with.iter().take(if i.with.len() > 4 { 2 } else { 4 }).map(|w| self.item_name(w)).collect();
+            if i.with.len() > 4 {
+                let mut arms: Vec<&str> = i.with[2..].iter().filter_map(|w| self.items.get(w)).map(|d| d.arm.as_str()).collect();
+                arms.sort();
+                arms.dedup();
+                with.push(format!("one of {} other {} weapons", i.with.len() - 2, arms.join("/")));
+            }
             format!(" (+{} strength on top of your weapon while you carry a {}; a fight may spend one)", i.power, with.join(" or "))
         } else if i.bane && i.kind == "ward" {
             format!(" (+{} strength; at your heel, rats, wolves, bears and other beasts hit you less often and you hit them harder, spending nothing; a fight may wear it out)", i.power)

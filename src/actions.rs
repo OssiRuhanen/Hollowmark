@@ -6694,7 +6694,9 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             // Most failed gives went to someone elsewhere (27 in sessions 172-174): name who is here.
             // Thieves at the Crossroads gave to "brotherhood_of_thieves" 17 times, told "a faction id here"
             // and reading their own (sessions 475-480): name the one whose store this is.
-            label: format!("give items or coins to someone here ({}{}; you carry {}; {} coins)", others.iter().map(|o| o.id.as_str()).collect::<Vec<_>>().join(", "), stockpile_here.map_or(String::new(), |(fid, f)| format!("; or {fid}: into {}, the only people's store here",stockpile_of(&f.name))), goods_text(content, c), c.coins),
+            // What one carries stands under YOU; repeated here it made this the second longest
+            // option (357 characters a prompt, session 552).
+            label: format!("give items or coins to someone here ({}{}; from what you carry)", others.iter().map(|o| o.id.as_str()).collect::<Vec<_>>().join(", "), stockpile_here.map_or(String::new(), |(fid, f)| format!("; or {fid}: into {}, the only people's store here",stockpile_of(&f.name)))),
             template: json!({"verb":"give","to":"","items":{}}),
             // Away from home, Mordekai gave planks to "house_of_vel" 6 times in 8 (lab, Day 98).
             args: if stockpile_here.is_some() { "to (character id, or the people's id named here to put it into their stockpile: this gives, never takes), items {\"<item>\": n, \"coins\": n}" } else { "to (character id), items {\"<item>\": n, \"coins\": n}" },
@@ -6718,11 +6720,14 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             // own winter wheat in it seven times "to keep it from Edda".
             // What may go in, the last food and coins left out: Tamsin, Corvin and Mordekai stored
             // their last 1-2 food 6 times, shown it among what they carried (session 528).
-            let spare = keep_back(content, c, goods(content, c));
+            // The whole list repeated what YOU says (session 552): name only what is held back.
+            let all = goods(content, c);
+            let spare = keep_back(content, c, all.clone());
             if !c.inventory.is_empty() && room > 0 {
-                let spare = if spare.is_empty() { "nothing but gear".into() } else { content.bag_text(&spare) };
+                let kept: Bag = all.iter().filter_map(|(k, n)| Some((k.clone(), n - spare.get(k).copied().unwrap_or(0))).filter(|x| x.1 > 0)).collect();
+                let spare = if spare.is_empty() { "nothing but gear".into() } else if kept.is_empty() { "any of what you carry".into() } else { format!("what you carry but {}", content.bag_text(&kept)) };
                 out.push(Choice {
-                    label: format!("deposit items into {the}{} stockpile, shared: any of your people may take them (you may store {spare}; {KEEP_COINS} coins and {KEEP_FOOD} food stay with you; room for {room} more)", f.name),
+                    label: format!("deposit items into {the}{} stockpile, shared: any of your people may take them (you may store {spare}; {KEEP_COINS} coins stay with you; room for {room} more)", f.name),
                     template: json!({"verb":"deposit","items":{}}),
                     args: "items {\"<item>\": n}",
                 });
