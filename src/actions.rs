@@ -2205,7 +2205,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         // 22 of 27 keep a secret: prying is for a sleuth and for a plan that means to find something out.
         "pry" => skilled("investigation") || means(&["pry", "proof", "evidence", "find out", "learn what", "spy on", "papers", "suspect"]) || present(world, &c.id).iter().any(|o| o.loose_until > world.tick),
         // An offer or a call waiting for a ruler's word is always shown.
-        "propose" => ch.template["motion"] == "accept" || council_day || means(&["council", "motion", "vote", "law", "decree", "statute", "forbid", "outlaw", "creed", "declare war", "war on", "war against", "peace", "allian", "allies", "treaty", "truce"]),
+        "propose" => ch.template["motion"] == "accept" || council_day || means(&["council", "motion", "withdraw", "vote", "law", "decree", "statute", "forbid", "outlaw", "creed", "declare war", "war on", "war against", "peace", "allian", "allies", "treaty", "truce"]),
         "demolish" => means(&["tear down", "pull down", "demolish", "salvage", "abandon"]),
         "raze" => means(&["burn", "raze", "arson", "torch"]),
         "manage" => means(&["fee", "terms", "rent", "wage", "price"]),
@@ -4933,6 +4933,14 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
     let here = c.place.clone();
     let me = world.char_name(&c.id);
     let f = world.factions.get(&c.faction).ok_or("you have no faction")?;
+    // Edric promised Sherlock for two days to withdraw his motion #28596 and had no way to (session 588).
+    if motion == "withdraw" {
+        let id = f.proposals.iter().find(|p| p.by == cid).ok_or("you have no motion waiting")?.id;
+        let fid = c.faction.clone();
+        world.factions.get_mut(&fid).unwrap().proposals.retain(|p| p.id != id);
+        log.push_data(tick, "council", Some(&here), &[cid], format!("{me} withdraws motion #{id}."), json!({"news_for": fid}));
+        return Ok(());
+    }
     // A people makes its own laws: a council votes on them, a lone ruler decrees them.
     if motion == "law" || motion == "repeal" || motion == "creed" {
         if f.home != here {
@@ -4977,7 +4985,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             return Ok(());
         }
         if let Some(p) = f.proposals.iter().find(|p| p.by == cid) {
-            return Err(format!("your motion #{} is still waiting for the council", p.id));
+            return Err(format!("your motion #{} is still waiting for the council (withdraw it to put another)", p.id));
         }
         let (council, id) = (f.name.clone(), world.new_id());
         let reason: String = reason.trim().chars().take(200).collect();
@@ -5007,7 +5015,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
         return Err(format!("motions are made at {}, where the council meets", world.place_name(&f.home)));
     }
     if let Some(p) = f.proposals.iter().find(|p| p.by == cid) {
-        return Err(format!("your motion #{} is still waiting for the council", p.id));
+        return Err(format!("your motion #{} is still waiting for the council (withdraw it to put another)", p.id));
     }
     // Session 135: Cerys put a 400-wheat reserve to a vote as "pay" seven times and
     // Brann a leader choice as "peace" with his own faction; no motion does either.
@@ -7229,6 +7237,13 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 args: "motion (demolish|pay|guards|tax|tithe|terms|sell|law|repeal|creed|war|peace|ally|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words; begin with #N to rewrite law N); repeal: law (its number); creed: law (the creed's words, up to 500 characters); peace, ally: faction, coins (paid them from the treasury), ask (coins asked of theirs)",
             });
         }
+    }
+    if let Some(p) = world.factions.get(&c.faction).filter(|f| f.governance != "despot").and_then(|f| f.proposals.iter().find(|p| p.by == cid)) {
+        out.push(Choice {
+            label: format!("withdraw your motion #{} ({}) before the council votes", p.id, motion_text(world, content, &p.motion)),
+            template: json!({"verb":"propose","motion":"withdraw"}),
+            args: "",
+        });
     }
     // A ruler decides war and peace alone, and answers offers and calls wherever word reaches them.
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance == "despot" && c.leader || world.rules(c)) {
@@ -9581,6 +9596,21 @@ mod tests {
         let mut args = json!({"building": "house"});
         name_building(&w, &c, &w.characters["edda"], &choice, &mut args);
         assert_eq!(args["building"], 999);
+    }
+
+    // Bug: Edric promised for two days to withdraw his motion and could not (session 588).
+    #[test]
+    fn a_motion_can_be_withdrawn() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let house = w.places["ashford"].buildings.iter().find(|b| b.kind == "house").unwrap().id;
+        let motion = |m: &str| Action::Propose { motion: m.into(), building: house, to: String::new(), coins: 0, faction: String::new(), why: "x".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0 };
+        begin(&mut w, &c, "edda", motion("demolish"), "", &mut log).unwrap();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.activity, e.mind.plan) = (None, "Withdraw #28596.".into());
+        assert!(choices(&w, &c, "edda").iter().any(|ch| ch.template["motion"] == "withdraw"));
+        begin(&mut w, &c, "edda", motion("withdraw"), "", &mut log).unwrap();
+        assert!(w.factions["ashford"].proposals.is_empty());
     }
 
     // Rule: in a council a building comes down only by the evening vote, and
