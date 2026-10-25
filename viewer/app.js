@@ -226,7 +226,8 @@ function cameOf(c, w, n) {
 
 function whispersOf(c) {
   return heardBy(c).map((w) => {
-    const now = w.done ? ` <span class="chip">done ${clock(w.done)}</span>` : w === c.whisper ? ` <span class="chip">carried</span>` : "";
+    const how = { mine: "made their own", "let go": "let go" }[w.how] || "done";
+    const now = w.done ? ` <span class="chip">${how} ${clock(w.done)}</span>` : w === c.whisper ? ` <span class="chip">carried</span>` : "";
     return `<div class="whisper-block"><div>🤫 <b>“${esc(w.text)}”</b> <span class="muted">${clock(w.tick)}</span>${now}</div>${cameOf(c, w, 6)}</div>`;
   }).join("");
 }

@@ -831,7 +831,9 @@ fn heard(world: &World, c: &Character, day: bool) -> String {
     // the night remembers the earlier ones and what was made of them.
     if let Some(w) = &c.whisper {
         let word = if w.answer.is_empty() { String::new() } else { format!(" Your own last word on it: \"{}\"", w.answer) };
-        let _ = writeln!(s, "A whisper you cannot place, from somewhere beyond yourself, heard {} and with you still (heed it or not, as you would): \"{}\"{word}", clock(w.tick), w.text);
+        // Alban, Rufus and Velora carried ambitions 224 days, never "done" (Oct 25): the night sees how long.
+        let long = if day { String::new() } else { format!(", {} days ago", (world.tick.saturating_sub(w.tick)) / 24) };
+        let _ = writeln!(s, "A whisper you cannot place, from somewhere beyond yourself, heard {}{long} and with you still (heed it or not, as you would): \"{}\"{word}", clock(w.tick), w.text);
     }
     if !day && !c.whispers.is_empty() {
         let old: Vec<String> = c.whispers.iter().rev().take(3).map(|w| format!("{} \"{}\"{}{}", clock(w.tick), clip(&w.text, 160), if w.answer.is_empty() { String::new() } else { format!(" (you said: {})", clip(&w.answer, 160)) }, if w.done > 0 { format!(", set down as done {}", clock(w.done)) } else { String::new() })).collect();
@@ -1737,7 +1739,7 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
         // The player hears back: their word on the whisper is shown beside it.
         whisper = match &c.whisper {
             Some(w) if w.answer.is_empty() => ",\n  \"whisper\": \"one or two sentences, first person: what you made of the whisper and what you did or will do about it, or why you let it be\"",
-            Some(_) => ",\n  \"whisper\": \"optional, one or two sentences, first person: how you stand now on the whisper you carry, what you did about it or mean to (replaces your last word)\",\n  \"whisper_done\": \"true only when what the whisper asked is done, or never will be: you then set it down and carry it no more\"",
+            Some(_) => ",\n  \"whisper\": \"optional, one or two sentences, first person: how you stand now on the whisper you carry, what you did about it or mean to (replaces your last word)\",\n  \"whisper_done\": \"only to set the whisper down and carry it no more: done (what it asked is done), mine (you made it your own: it lives on in your goals and story, as an ambition or a way of being), or let go (you will not, or it can no longer be); else leave this out\"",
             None => "",
         },
         votes = if motions.is_empty() { "" } else { ",\n  \"votes\": {\"<motion id>\": \"yes or no\"}" },

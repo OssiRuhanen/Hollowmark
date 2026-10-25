@@ -1831,9 +1831,18 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     }
     // Carried until another came, a whisper long done was still weighed every day: the night may
     // set it down, and it goes among the earlier ones, marked done for the player.
-    if v.get("whisper_done").is_some_and(|d| d.as_bool() == Some(true) || d.as_str() == Some("true")) {
+    // Done, made one's own, or let go: an ambition is never "done", and three were carried 224 days.
+    let how = match v.get("whisper_done") {
+        Some(Value::Bool(true)) => Some("done"),
+        Some(Value::String(d)) => {
+            let d = d.trim().to_lowercase();
+            ["done", "mine", "let go"].into_iter().find(|h| d.starts_with(h) || d.replace(['_', '-'], " ").starts_with(h)).or((d == "true").then_some("done"))
+        }
+        _ => None,
+    };
+    if let Some(how) = how {
         if let Some(mut w) = c.whisper.take() {
-            w.done = tick;
+            (w.done, w.how) = (tick, how.to_string());
             c.whispers.push(w);
             if c.whispers.len() > 4 {
                 c.whispers.remove(0);
@@ -1893,7 +1902,7 @@ mod tests {
     }
 
     // Rule: a player's whisper stays with the character until another comes or their night sets it
-    // down as done, its own last word beside it.
+    // down (done, made their own, or let go), its own last word beside it.
     #[test]
     fn a_whisper_goes_with_the_character() {
         let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
@@ -1901,14 +1910,14 @@ mod tests {
         let def = crate::content::load_world_def(&content_dir, &content).unwrap();
         let mut world = World::from_def(&def, &content);
         world.tick = 20 * 24 + 10;
-        world.characters.get_mut("edda").unwrap().whisper = Some(Whisper { tick: 24 + 10, text: "Build the gaol.".into(), did: vec![], answer: "I will.".into(), done: 0 });
+        world.characters.get_mut("edda").unwrap().whisper = Some(Whisper { tick: 24 + 10, text: "Build the gaol.".into(), did: vec![], answer: "I will.".into(), done: 0, how: String::new() });
         let choices = actions::choices(&world, &content, "edda");
         let day = view::day_prompt(&world, &content, &world.characters["edda"], &choices);
         let night = view::night_prompt(&world, &content, &world.characters["edda"], false);
         assert!(day.contains("Build the gaol.") && night.contains("I will.") && night.contains("replaces your last word"));
-        apply_reflection(&mut world, &content, "edda", &json!({"whisper": "The gaol stands.", "whisper_done": true}));
+        apply_reflection(&mut world, &content, "edda", &json!({"whisper": "The gaol stands.", "whisper_done": "mine"}));
         let c = &world.characters["edda"];
-        assert!(c.whisper.is_none() && c.whispers.last().is_some_and(|w| w.done > 0 && w.answer == "The gaol stands."));
+        assert!(c.whisper.is_none() && c.whispers.last().is_some_and(|w| w.done > 0 && w.how == "mine" && w.answer == "The gaol stands."));
     }
 
     // Rule: once a character has a story, the night shows only the last three days' memories and

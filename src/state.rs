@@ -797,9 +797,12 @@ pub struct Whisper {
     pub did: Vec<Thought>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub answer: String,
-    /// When the character's night held it done (or never to be): it then leaves their mind.
+    /// When the character's night set it down: it then leaves their mind.
     #[serde(default, skip_serializing_if = "is_zero64")]
     pub done: u64,
+    /// How they set it down: "done", "mine" (made their own, in their goals and story) or "let go".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub how: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

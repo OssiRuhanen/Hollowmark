@@ -214,7 +214,7 @@ impl Site {
             match m["kind"].as_str() {
                 Some("whisper") => {
                     if let Some(c) = world.characters.get_mut(to) {
-                        if let Some(old) = c.whisper.replace(Whisper { tick, text: text.clone(), did: vec![], answer: String::new(), done: 0 }) {
+                        if let Some(old) = c.whisper.replace(Whisper { tick, text: text.clone(), did: vec![], answer: String::new(), done: 0, how: String::new() }) {
                             c.whispers.push(old);
                             if c.whispers.len() > 4 {
                                 c.whispers.remove(0);
