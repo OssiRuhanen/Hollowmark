@@ -4674,7 +4674,7 @@ pub fn home_purse<T>(world: &mut World, cid: &str, f: impl FnOnce(&mut World) ->
 }
 
 /// The hire one's people may make from the treasury: a recipe that hires a creature for coins.
-fn guard_hire(content: &Content) -> Option<(&str, &RecipeDef)> {
+pub fn guard_hire(content: &Content) -> Option<(&str, &RecipeDef)> {
     content.recipes.values().filter(|r| r.inputs.contains_key(COINS)).find_map(|r| r.creature.as_deref().map(|k| (k, r)))
 }
 

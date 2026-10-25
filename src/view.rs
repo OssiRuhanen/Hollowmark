@@ -1017,6 +1017,28 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     s
 }
 
+/// A people's week of harm at home and to its own, and what guards from the treasury would cost,
+/// for those who decide on them: Ashford lost five to the Brotherhood's blades in two days with
+/// 26,605 coins in its treasury, and no one proposed a guard (lab treasury, Oct 25).
+pub fn guard_line(world: &World, content: &Content, fid: &str) -> String {
+    let (Some(f), Some((kind, r))) = (world.factions.get(fid), actions::guard_hire(content)) else { return String::new() };
+    let week = world.tick.saturating_sub(7 * 24);
+    let thefts: Vec<&Clue> = world.clues.iter().filter(|k| k.tick >= week && !k.poison && k.place == f.home).collect();
+    let coins: u32 = thefts.iter().filter_map(|k| k.items.get(COINS)).sum();
+    // Slain, not starved or sick.
+    let slain: Vec<&str> = world.characters.values().filter(|o| o.faction == fid && !o.alive && o.died >= week && !["hunger", "fever", "exhaustion"].iter().any(|w| o.died_of.starts_with(w))).map(|o| o.name.as_str()).collect();
+    if thefts.is_empty() && slain.is_empty() {
+        return String::new();
+    }
+    let guards = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid) && m.place == f.home && m.order == Order::Guard).count();
+    let keep = world.creature_kinds.get(kind).map_or(String::new(), |d| format!(", {} a day", actions::bag_text_coins(content, &d.upkeep)));
+    let slain = if slain.is_empty() { String::new() } else { format!("; slain this week: {}", slain.join(", ")) };
+    format!(
+        "Harm to your people: {} thefts at {} this week ({coins} coins and goods){slain}. {guards} {kind}(s) guard it now; a guards motion hires more from the treasury ({} coins), {} each{keep}: they fight beside your people there, a sleeper too, and watch the store.\n",
+        thefts.len(), world.place_name(&f.home), f.treasury, actions::bag_text_coins(content, &r.inputs),
+    )
+}
+
 /// A people's store and treasury as one who might use them sees it.
 fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> String {
     let f = &world.factions[fid];
@@ -1641,6 +1663,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c, false));
     if let Some(f) = world.factions.get(&c.faction) {
         let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide: peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is called to your wars, and refusing breaks the alliance.", relations(world, &c.faction), if f.governance == "despot" { "ruler" } else { "council" });
+        if f.governance != "despot" || c.leader {
+            s.push_str(&guard_line(world, content, &c.faction));
+        }
         if f.governance == "despot" && c.leader {
             for p in &f.proposals {
                 let _ = writeln!(s, "Waiting for your word: #{} {} (\"{}\"); accept or refuse it by day.", p.id, actions::motion_text(world, content, &p.motion), p.why);
@@ -1780,6 +1805,7 @@ pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: 
     let _ = writeln!(s, "Your goals: {}", c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" | "));
     let _ = writeln!(s, "{} meets at {}. Treasury: {} coins. {}", { let c = actions::council_of(&f.name); c[..1].to_uppercase() + &c[1..] }, world.place_name(&f.home), f.treasury, relations(world, &c.faction));
     let _ = writeln!(s, "Stockpile: {}.", content.bag_text(&f.stockpile));
+    s.push_str(&guard_line(world, content, &c.faction));
     let _ = writeln!(s, "Motions:");
     for p in motions {
         let _ = writeln!(s, "#{} by {}: {} - \"{}\"", p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why);
