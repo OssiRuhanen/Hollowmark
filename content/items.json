@@ -457,5 +457,6 @@
   "marionettes": {"weight": 2, "name": "strung marionettes", "kind": "tool", "value": 30, "work": 2.6, "skills": ["performing"], "wear": 0.04},
   "rood": {"weight": 4, "name": "carved oak rood", "kind": "material", "value": 240},
   "loose_ale": {"name": "tapster's loose-tongue ale", "kind": "poison", "value": 12, "loosens": 6, "spoils": 0.02},
-  "truth_cordial": {"name": "honeyed truth-cordial", "kind": "poison", "value": 30, "loosens": 12}
+  "truth_cordial": {"name": "honeyed truth-cordial", "kind": "poison", "value": 30, "loosens": 12},
+  "file_loaf": {"name": "file loaf", "kind": "material", "value": 30, "files_bars": true}
 }

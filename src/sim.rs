@@ -312,6 +312,9 @@ impl<'a> Sim<'a> {
         let tick = self.world.tick;
         let ids: Vec<String> = self.world.characters.keys().cloned().collect();
         for id in ids {
+            if self.world.characters[&id].gaoled > tick {
+                actions::file_out(&mut self.world, self.content, &id, &mut self.log);
+            }
             let has_needs = self.world.has_needs(&self.world.characters[&id]);
             let c = self.world.characters.get_mut(&id).unwrap();
             if !c.alive {

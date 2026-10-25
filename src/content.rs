@@ -166,6 +166,10 @@ pub struct ItemDef {
     /// they walk off empty-handed but unpunished, and it is used up.
     #[serde(default)]
     pub excuses: bool,
+    /// Handed to one held in a gaol, they file through the bars and slip out; used up.
+    /// The gaolers take it off whoever is brought in carrying one.
+    #[serde(default)]
+    pub files_bars: bool,
     /// Kept in a stockpile or a pack, it bursts on a thief who takes from it unseen and does not
     /// spot it: they keep the take but are known as a thief for a week. Spotted, the thief takes it.
     #[serde(default)]
@@ -1197,6 +1201,8 @@ impl Content {
             " (carried, a notice you post or a message you send by bird can go under someone else's name and seal, as: them; a sleuth may see the hand is wrong; used up)".into()
         } else if i.brands {
             format!(" (pressed on someone asleep or senseless here, all who meet them take them for a caught thief for a week, guilty or not; each branding may crack it, {:.0}%)", i.wear * 100.0)
+        } else if i.files_bars {
+            " (handed to someone held in a gaol, they file through the bars and slip out within the hour; the gaolers take it off whoever is brought in with one)".into()
         } else if i.excuses {
             " (carried, the next time you are caught stealing from a store or a pack you show it and walk off unpunished, empty-handed; used up)".into()
         } else if i.hides > 0 {

@@ -6137,6 +6137,7 @@ pub fn hold(world: &mut World, content: &Content, cid: &str, worth: u32, log: &m
     let (name, bail, until) = (d.name.clone(), d.bail + d.bail_per_coin * worth, tick + hours);
     let keepers = world.factions.get(b.faction.as_deref().unwrap_or_default()).map_or(String::new(), |f| format!(" of {}", f.name));
     let c = world.characters.get_mut(cid).unwrap();
+    c.inventory.retain(|k, _| !content.items.get(k).is_some_and(|d| d.files_bars));
     (c.gaoled, c.bail, c.steady) = (until, bail, None);
     c.activity = Some(Activity { action: Action::Rest { hours: hours as u32 }, label: format!("held in the {name} until {}", clock(until)), started: tick, ends: until, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None });
     let (who, fid) = (c.name.clone(), c.faction.clone());
@@ -6147,6 +6148,19 @@ pub fn hold(world: &mut World, content: &Content, cid: &str, worth: u32, log: &m
 fn unhold(world: &mut World, who: &str) {
     let c = world.characters.get_mut(who).unwrap();
     (c.gaoled, c.activity) = (0, None);
+}
+
+/// One held who has been handed a file (baked in a loaf) files through the bars and slips out,
+/// known as a gaol-breaker for a week.
+pub fn file_out(world: &mut World, content: &Content, who: &str, log: &mut Log) {
+    let c = &world.characters[who];
+    let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.files_bars)).cloned() else { return };
+    let (name, place) = (c.name.clone(), c.place.clone());
+    let c = world.characters.get_mut(who).unwrap();
+    bag_take(&mut c.inventory, &k, 1);
+    c.caught = world.tick;
+    unhold(world, who);
+    log.push(world.tick, "free", Some(&place), &[who], format!("{name} breaks open a {} smuggled in to them, files through the bars and slips out of the gaol at {}!", content.item_name(&k), world.place_name(&place)));
 }
 
 /// The chance a thief spots a trap before reaching in: stealth raises it.
@@ -8052,6 +8066,16 @@ mod tests {
         let before = w.factions["ashford"].treasury;
         begin(&mut w, &c, "edda", Action::Free { who: "brann".into(), bail: true }, "", &mut log).unwrap();
         assert_eq!((w.characters["brann"].gaoled, w.factions["ashford"].treasury), (0, before + d.bail + 30 * d.bail_per_coin));
+        // Rule: a file loaf brought in is taken at the gate; one handed over later files the bars.
+        char_give(w.characters.get_mut("brann").unwrap(), &Bag::from([("file_loaf".to_string(), 1)]));
+        hold(&mut w, &c, "brann", 0, &mut log);
+        file_out(&mut w, &c, "brann", &mut log);
+        assert!(w.characters["brann"].gaoled > w.tick && !w.characters["brann"].inventory.contains_key("file_loaf"));
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.activity, edda.inventory) = (None, Bag::from([("file_loaf".to_string(), 1)]));
+        begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("file_loaf".to_string(), 1)]) }, "", &mut log).unwrap();
+        file_out(&mut w, &c, "brann", &mut log);
+        assert_eq!(w.characters["brann"].gaoled, 0);
     }
 
     // Rule: the caravan visits its route's places in turn.
