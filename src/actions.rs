@@ -2377,6 +2377,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if let Some(by) = fettered_by(world, &c) {
                 return Err(format!("you are in fetters {} put on you, until {}: they can strike them off, someone with picks can free you, or bargain for it", world.char_name(by), crate::state::clock(c.fettered.as_ref().unwrap().0)));
             }
+            // Grist set off 5 times for Bloodbriar, a hidden wood he never found, and heard only "no road" (session 543).
+            if world.places.get(&to).is_some_and(|p| p.hidden) && !world.knows_way(cid, &to) {
+                let guides: Vec<String> = world.characters.values().filter(|o| o.id != c.id && o.health > 0.0 && world.knows_way(&o.id, &to)).take(4).map(|o| o.name.clone()).collect();
+                let ask = if guides.is_empty() { "explore the lands around it to find it".to_string() } else { format!("{} know it: talk with one and ask them to tell you the way", guides.join(", ")) };
+                return Err(format!("the way to {} is hidden and you have not found it; {ask}", world.place_name(&to)));
+            }
             let (hours, _) = world.route(&here, &to, &c.id).ok_or("no road leads there")?;
             let hours = journey(&c, content, hours);
             wear(world, content, cid, Some("travel"), log);
