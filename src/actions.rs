@@ -1369,14 +1369,35 @@ fn home_here<'a>(world: &'a World, c: &Character) -> Option<&'a Building> {
     world.places[&c.place].buildings.iter().find(|b| b.owner.as_deref() == Some(c.id.as_str()) && !b.stash.is_empty())
 }
 
-/// One's own goods here: the pack, and the home when standing at it. Elspeth carried 60 hive
+/// One's own goods here: the pack, and the home or chest when standing at it. Elspeth carried 60 hive
 /// frames out of her home and back 13 times between laying an apiary and working it (session 381).
+/// Brother Malachias put 9 flax in his chest at the Tithe Barn and was told "missing 1 flax" twice
+/// dipping candles beside it (session 579).
 fn own_goods(world: &World, c: &Character) -> Bag {
     let mut bag = c.inventory.clone();
-    for (k, v) in home_here(world, c).map(|h| &h.stash).into_iter().flatten().filter(|(k, _)| *k != COINS) {
+    let chest = Some(&c.chest).filter(|_| world.factions.get(&c.faction).is_some_and(|f| f.home == c.place));
+    for (k, v) in home_here(world, c).map(|h| &h.stash).into_iter().chain(chest).flatten().filter(|(k, _)| *k != COINS) {
         bag_add(&mut bag, k, *v);
     }
     bag
+}
+
+/// Take up to `n` of an item from one's home here, then one's chest here; what is still wanted.
+fn draw_stored(world: &mut World, cid: &str, k: &str, n: u32) -> u32 {
+    let (here, faction) = (world.characters[cid].place.clone(), world.characters[cid].faction.clone());
+    let mut rest = n;
+    if let Some(h) = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|b| b.owner.as_deref() == Some(cid) && !b.stash.is_empty()) {
+        let m = h.stash.get(k).copied().unwrap_or(0).min(rest);
+        bag_take(&mut h.stash, k, m);
+        rest -= m;
+    }
+    if rest > 0 && world.factions.get(&faction).is_some_and(|f| f.home == here) {
+        let chest = &mut world.characters.get_mut(cid).unwrap().chest;
+        let m = chest.get(k).copied().unwrap_or(0).min(rest);
+        bag_take(chest, k, m);
+        rest -= m;
+    }
+    rest
 }
 
 /// Everything usable for building/crafting at this place: own goods plus
@@ -1481,7 +1502,6 @@ fn consume(world: &mut World, cid: &str, cost: &Bag) -> bool {
     }
     let (faction, here) = (c.faction.clone(), c.place.clone());
     let at_home = world.factions.get(&faction).is_some_and(|f| f.home == here);
-    let home = home_here(world, c).map(|h| h.id);
     for (k, v) in cost {
         let c = world.characters.get_mut(cid).unwrap();
         if k == COINS {
@@ -1490,12 +1510,7 @@ fn consume(world: &mut World, cid: &str, cost: &Bag) -> bool {
         }
         let own = c.inventory.get(k).copied().unwrap_or(0).min(*v);
         bag_take(&mut c.inventory, k, own);
-        let mut rest = v - own;
-        if let Some(h) = home.and_then(|id| world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|b| b.id == id)).filter(|_| rest > 0) {
-            let n = h.stash.get(k).copied().unwrap_or(0).min(rest);
-            bag_take(&mut h.stash, k, n);
-            rest -= n;
-        }
+        let rest = draw_stored(world, cid, k, v - own);
         if rest > 0 && at_home {
             bag_take(&mut world.factions.get_mut(&faction).unwrap().stockpile, k, rest);
         }
@@ -2564,11 +2579,8 @@ fn store(world: &mut World, content: &Content, cid: &str, fid: &str, items: &Bag
     let c = &world.characters[cid];
     let short: Bag = items.iter().filter(|(k, _)| *k != COINS).map(|(k, n)| (k.clone(), n.saturating_sub(c.inventory.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
     if !short.is_empty() {
-        let place = c.place.clone();
-        if let Some(h) = world.places.get_mut(&place).unwrap().buildings.iter_mut().find(|b| b.owner.as_deref() == Some(cid) && !b.stash.is_empty()) {
-            for (k, n) in &short {
-                bag_take(&mut h.stash, k, *n);
-            }
+        for (k, n) in &short {
+            draw_stored(world, cid, k, *n);
         }
         char_give(world.characters.get_mut(cid).unwrap(), &short);
     }
@@ -7055,7 +7067,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if has_chest(world, content, c) {
         let held = if c.chest.is_empty() { "nothing".to_string() } else { bag_text_coins(content, &c.chest) };
         out.push(Choice {
-            label: format!("put goods or coins in your own chest at your people's home, or take them out (only you open it; it holds {held}, weight {} of {CHEST}; coins weigh nothing; you carry {} coins)", content.weight(&c.chest), c.coins),
+            label: format!("put goods or coins in your own chest at your people's home, or take them out (only you open it; crafting and building here draw on it; it holds {held}, weight {} of {CHEST}; coins weigh nothing; you carry {} coins)", content.weight(&c.chest), c.coins),
             template: json!({"verb":"stash","put":{},"take":{}}),
             args: "put {\"<item>\": n, \"coins\": n}, take {\"<item>\": n, \"coins\": n}",
         });
@@ -10396,6 +10408,17 @@ mod tests {
         assert_eq!((w.characters["edda"].inventory.get("plank"), w.places[&home].buildings.last().unwrap().stash["plank"]), (None, 2));
         // Session 462: Corvin Slate, told to take out home stone a craft here already counted, did so six times.
         assert!(!crate::view::missing_sources(&w, &c,&w.characters["edda"], "plank").iter().any(|s| s.starts_with("your home")));
+    }
+
+    // Session 579: Brother Malachias's 9 flax in his chest at the Tithe Barn did not count for dipping candles there.
+    #[test]
+    fn crafting_draws_on_ones_chest_at_home() {
+        let (mut w, _) = world();
+        w.factions.get_mut("ashford").unwrap().stockpile.remove("plank");
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.inventory, e.chest) = (w.factions["ashford"].home.clone(), Bag::new(), Bag::from([("plank".to_string(), 4)]));
+        assert!(consume(&mut w, "edda", &Bag::from([("plank".to_string(), 3)])));
+        assert_eq!(w.characters["edda"].chest["plank"], 1);
     }
 
     // Session 266: Brother Malachias stored his food and coin and went begging; a deposit keeps some back.
