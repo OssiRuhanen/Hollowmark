@@ -398,6 +398,7 @@
   "tilt_wagon": {"carry": 400, "name": "linen-tilted wagon", "kind": "tool", "value": 110, "work": 3.0, "skills": ["farming", "foraging", "woodcutting", "mining", "fishing", "building"], "wear": 0.01},
   "coach": {"carry": 150, "name": "painted coach", "kind": "tool", "value": 200, "work": 3.0, "skills": ["travel"], "wear": 0.01},
   "money_belt": {"name": "money belt", "kind": "material", "value": 12, "belt": 60, "wear": 0.3},
+  "book_case": {"name": "clasped book-case", "kind": "material", "value": 40, "alarm": 0.5, "wear": 0.08},
   "smugglers_girdle": {"name": "smuggler's girdle", "kind": "material", "value": 40, "belt": 250, "wear": 0.1},
   "bedroll": {"weight": 2, "name": "hide bedroll", "kind": "material", "value": 10, "beds": 2.0, "wear": 0.05},
   "fleece": {"name": "fleece", "kind": "material", "value": 2},
