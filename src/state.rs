@@ -641,7 +641,7 @@ pub struct Character {
     /// Hours since the virtue's deed was last done.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub idle: u32,
-    /// Debts repaid in a row, none broken: enough of them make a good word.
+    /// Debts repaid and orders delivered in a row, no debt broken: enough of them make a good word.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub word: u32,
     /// The tick a fever breaks by itself.

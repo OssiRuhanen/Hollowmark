@@ -1639,7 +1639,7 @@ fn who_prompt(world: &World, content: &Content, c: &Character, other: &str) -> S
         rel += &format!("\nYour scheme with them: {}; next: {}", t.aim, t.next);
     }
     if g.is_none() && actions::virtue_of(content, o).is_some_and(|v| v.trusted) {
-        rel += &format!("\nThey are known to keep their word: {} debts repaid in a row.", o.word);
+        rel += &format!("\nThey are known to keep their word: {} debts repaid and orders brought in a row.", o.word);
     }
     let gives: Vec<&str> = c.mind.today.iter().filter(|l| l.contains(" gives ") && l.contains(&c.name) && l.contains(&o.name)).map(|l| l.as_str()).collect();
     if !gives.is_empty() {

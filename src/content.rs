@@ -670,9 +670,9 @@ pub struct VirtueDef {
     pub text: String,
     /// Told when it is found, after the bearer's name.
     pub onset: String,
-    /// The flaw (by name) whose mastery grows it, or "word" (debts repaid in a row).
+    /// The flaw (by name) whose mastery grows it, or "word" (debts repaid and orders delivered in a row).
     pub grows_from: String,
-    /// The deed that keeps it ("fight", "give", "spare", "repay").
+    /// The deed that keeps it ("fight", "give", "spare", "keep_word").
     #[serde(default)]
     pub lived_by: String,
     /// What the fading are told to do, in a few words ("fight").

@@ -1090,7 +1090,7 @@ pub fn afflict(world: &mut World, content: &Content, cid: &str, how: &str, log: 
     log.push(tick, "flaw", Some(&place), &[cid], format!("{name} {}", f.onset));
 }
 
-/// Debts repaid in a row, none broken, that make a good word.
+/// Debts repaid and orders delivered in a row, no debt broken, that make a good word.
 pub const WORD: u32 = 3;
 
 /// One's virtue, if one has one.
@@ -1107,13 +1107,14 @@ fn grant(world: &mut World, content: &Content, cid: &str, from: &str, log: &mut 
     log.push(world.tick, "virtue", Some(&place), &[cid], format!("{name} {}", v.onset));
 }
 
-/// A deed done keeps the virtue that asks for it; debts repaid in a row grow a good word.
+/// A deed done keeps the virtue that asks for it; word kept (a debt repaid, an order delivered)
+/// time after time grows a good word.
 pub fn live(world: &mut World, content: &Content, cid: &str, how: &str, log: &mut Log) {
     let Some(c) = world.characters.get_mut(cid).filter(|c| c.alive) else { return };
     if virtue_of(content, c).is_some_and(|v| v.lived_by == how) {
         (c.idle, c.fading) = (0, false);
     }
-    if how == "repay" {
+    if how == "keep_word" {
         c.word += 1;
         if c.word >= WORD && c.virtue.is_empty() {
             grant(world, content, cid, "word", log);
@@ -3157,15 +3158,19 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             if prices.iter().all(|(k, p)| c.wares.get(k).copied().unwrap_or(0) == *p) {
                 let awake: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| world.masked(&c, o).map_or(o.name.clone(), |g| g.name.clone())).collect();
-                let mut why = if awake.is_empty() { "nobody awake here to buy: take them where people are, or set them out on a stall".to_string() } else { format!("{} here have not bought at these prices: lower them, or take them where they are wanted", awake.join(", ")) };
+                let mut reason = if awake.is_empty() { "nobody awake here to buy: take them where people are, or set them out on a stall".to_string() } else { format!("{} here have not bought at these prices: lower them, or take them where they are wanted", awake.join(", ")) };
                 // Björn cried linen at the Crossroads at the caravan's 5c, twice, for the caravan at
                 // Ashford to buy (session 519), as Corvin Shadeblade his iron: it buys only where it stands.
                 let d = &content.caravan;
                 let pays: Vec<String> = prices.keys().map(|k| (content.item_name(k), caravan_pays(world, content, k))).filter(|(_, p)| *p > 0).map(|(n, p)| format!("{n} {p}c")).collect();
                 if d.stay(tick).is_some() && d.place_at(tick) != c.place && world.caravan.purse >= CARAVAN_SPENT && !pays.is_empty() {
-                    why += &format!("; the caravan does not hear a cry: it buys ({}) only at {}, until {}: go there and sell to it", pays.join(", "), world.place_name(d.place_at(tick)), clock(tick + d.stays_hours - d.stay(tick).unwrap()));
+                    reason += &format!("; the caravan does not hear a cry: it buys ({}) only at {}, until {}: go there and sell to it", pays.join(", "), world.place_name(d.place_at(tick)), clock(tick + d.stays_hours - d.stay(tick).unwrap()));
                 }
-                return Err(format!("you cry these wares at these prices already, and they stay cried while you do other work; {why}"));
+                // Crying them again is waiting for buyers (Cerys, Merrit and Alban 9 times in session 577,
+                // each a failed try): one waits an hour, told why nothing sold.
+                world.characters.get_mut(cid).unwrap().mind.today.push_back(format!("{:02}:00 You wait an hour for buyers, crying your wares as before: {reason}.", hour_of(tick)));
+                start(world, cid, action, "waiting for buyers".into(), 1, why, Bag::new());
+                return Ok(());
             }
             let me_ = world.characters.get_mut(cid).unwrap();
             for (k, p) in &prices {
@@ -3222,8 +3227,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 if o.ready {
                     return Err(format!("your {} {} wait for you at {}; collect them first", o.count, content.item_name(&item), world.place_name(&o.place)));
                 }
+                // Ordering it again is waiting for it (Björn and Seraphine 8 times in session 577): an hour waited.
                 if (o.count, o.pay, &o.maker, &o.place) == (count, pay, &maker, &here) {
-                    return Err(format!("your order #{} stands just so already; waiting for it takes no action, so do other work", o.id));
+                    let id = o.id;
+                    world.characters.get_mut(cid).unwrap().mind.today.push_back(format!("{:02}:00 You wait an hour on your order #{id}; it stands as it was.", hour_of(tick)));
+                    start(world, cid, action, "waiting on an order".into(), 1, why, Bag::new());
+                    return Ok(());
                 }
             }
             let purse = c.coins + old.as_ref().map_or(0, |o| o.pay);
@@ -3276,6 +3285,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 world.orders.iter_mut().find(|x| x.id == order).unwrap().ready = true;
                 log.push(tick, "deliver", Some(&here), &[cid, &o.by], format!("{me} leaves {what} at {} for {} (order #{order}) and is paid {} coins.", world.place_name(&here), orderer.name, o.pay));
             }
+            // Debts are rare (3 repaid in 120 days of w1) and orders are filled every session.
+            live(world, content, cid, "keep_word", log);
             start(world, cid, action, "delivering an order".into(), 1, why, Bag::new());
         }
         Action::Unorder { order } => {
@@ -5132,7 +5143,7 @@ fn settle_debts(world: &mut World, content: &Content, from: &str, to: &str, item
         }
         let place = world.characters[from].place.clone();
         log.push(tick, "debt_paid", Some(&place), &[from, to], format!("{} has repaid their debt to {} (contract #{id}).", world.char_name(from), world.char_name(to)));
-        live(world, content, from, "repay", log);
+        live(world, content, from, "keep_word", log);
     }
 }
 

@@ -1116,7 +1116,11 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
         if o.by == c.id {
             let from = if o.maker.is_empty() { format!("on the board at {}", world.place_name(&o.place)) } else { format!("from {}", world.char_name(&o.maker)) };
             let state = if o.ready { format!("READY: it waits for you at {}", world.place_name(&o.place)) } else { format!("{} coins held", o.pay) };
-            let _ = writeln!(s, "Your order #{}: {what} {from}; {state}.", o.id);
+            // Björn ordered hide of Brenna, a beekeeper with none, four times over two days (session 577).
+            let slow = if !o.ready && !o.maker.is_empty() && world.tick >= o.tick + 12 {
+                format!("; {} has not brought it in {}h: post it on the board instead (no maker) for anyone to bring, or ask who has it", world.char_name(&o.maker), world.tick - o.tick)
+            } else { String::new() };
+            let _ = writeln!(s, "Your order #{}: {what} {from}; {state}{slow}.", o.id);
         } else if o.maker == c.id && !o.ready {
             let _ = writeln!(s, "ORDER FOR YOU #{}: {} [{}] wants {what} and holds {} coins for it; make it and deliver it at {} or to them in person.", o.id, world.true_name(&o.by), o.by, o.pay, world.place_name(&o.place));
         }

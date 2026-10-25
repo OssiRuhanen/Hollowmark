@@ -38,10 +38,10 @@
   },
   "good_word": {
     "name": "a good word",
-    "text": "You are known to keep your word: those you deal with are told so. Break a debt and it is gone.",
-    "onset": "has repaid every debt, and is known to keep their word.",
+    "text": "You are known to keep your word, repaying debts and bringing what is ordered of you: those you deal with are told so. Break a debt and it is gone.",
+    "onset": "has repaid what they owed and brought what was ordered of them, time after time, and is known to keep their word.",
     "grows_from": "word",
-    "lived_by": "repay",
+    "lived_by": "keep_word",
     "lost_by": "break_word",
     "trusted": true
   }
