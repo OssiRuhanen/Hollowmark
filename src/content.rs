@@ -207,6 +207,9 @@ pub struct ItemDef {
     /// harder; a fight with beasts spends one, unless it is a dog (a ward), which only wears.
     #[serde(default)]
     pub bane: bool,
+    /// Cold iron carried by one of the living: turns trolls as `bane` turns beasts.
+    #[serde(default)]
+    pub steels: bool,
     /// Worked into a construction, one stands for this much of what it still wants
     /// (a timber frame for 24 plank) and weighs far less on the road there.
     #[serde(default)]
@@ -867,6 +870,9 @@ pub struct WildDef {
     /// An animal or vermin, turned by ratsbane and ratting dogs.
     #[serde(default)]
     pub beast: bool,
+    /// A troll, turned by cold iron.
+    #[serde(default)]
+    pub troll: bool,
     /// Game: whoever takes the kill dresses a tenth more of its loot per hunting level.
     #[serde(default)]
     pub game: bool,
@@ -1166,6 +1172,10 @@ impl Content {
             format!(" (+{} strength; at your heel, rats, wolves, bears and other beasts hit you less often and you hit them harder, spending nothing; a fight may wear it out)", i.power)
         } else if i.bane {
             " (carried, rats, wolves, bears and other beasts hit you less often and you hit them harder; a fight with beasts spends one)".into()
+        } else if i.steels {
+            let how = if i.kind == "ward" { format!("+{} strength; ", i.power) } else { String::new() };
+            let cost = if i.kind == "ward" { "spending nothing; a fight may wear it out" } else { "a fight with trolls spends one" };
+            format!(" ({how}carried, trolls hit you less often and you hit them harder; {cost})")
         } else if i.power > 0 && i.kind == "ward" {
             format!(" (+{} strength on top of weapon, armor and shield; a fight may burn it down)", i.power)
         } else if i.power > 0 && i.light {

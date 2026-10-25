@@ -59,6 +59,9 @@ pub struct Fighter {
     /// A wild beast, and one of the living carrying ratsbane or a ratting dog against them.
     pub beast: bool,
     pub baned: bool,
+    /// A troll, and one of the living carrying cold iron against them.
+    pub troll: bool,
+    pub steeled: bool,
     /// Bow or thrown pot: strikes in the opening round, and is reached only once no friend stands in front.
     pub ranged: bool,
     /// A spear: strikes in the opening round with the bows.
@@ -163,7 +166,9 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         hallowed: c.species != "undead" && hallowed(c, content).is_some(),
         blesses: c.species != "undead" && gear.iter().any(|(id, _)| content.items[*id].blesses),
         beast: false,
-        baned: c.species != "undead" && baned(c, content).is_some(),
+        baned: c.species != "undead" && baned(c, content, false).is_some(),
+        troll: false,
+        steeled: c.species != "undead" && baned(c, content, true).is_some(),
         ranged: m.ranged,
         reach: held.is_some_and(|d| d.reach),
         pierce: m.pierce,
@@ -210,9 +215,9 @@ pub fn guards(world: &World, content: &Content, fid: &str, place: &str, side: us
 
 /// A creature as a fighter, from its strength (a skeleton 10, the Barrow King 80).
 pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> Fighter {
-    let (name, s, undead, beast) = match content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
-        Some(d) => (d.name.clone(), d.strength, d.species == "undead", d.beast),
-        None => (m.kind.clone(), world.minion_strength(m), world.creature_kinds.get(&m.kind).is_some_and(|k| k.undead), false),
+    let (name, s, undead, beast, troll) = match content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
+        Some(d) => (d.name.clone(), d.strength, d.species == "undead", d.beast, d.troll),
+        None => (m.kind.clone(), world.minion_strength(m), world.creature_kinds.get(&m.kind).is_some_and(|k| k.undead), false, false),
     };
     // Hares, goblins and wolves are easy pickings for anyone, to learn on; a bear is an even
     // fight for a beginner and a troll for a swordsman, a giant needs a veteran or a band.
@@ -240,6 +245,8 @@ pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> 
         blesses: false,
         beast,
         baned: false,
+        troll,
+        steeled: false,
         ranged: false,
         reach: false,
         pierce: 0,
@@ -259,9 +266,9 @@ pub fn hallowed(c: &Character, content: &Content) -> Option<String> {
     held.first().map(|k| k.to_string())
 }
 
-/// What someone carries against beasts, a dog before bait (a dog is not spent).
-pub fn baned(c: &Character, content: &Content) -> Option<String> {
-    let bane = |k: &String| content.items.get(k).is_some_and(|d| d.bane);
+/// What someone carries against beasts (or trolls, cold iron), a dog or ward before bait (a ward is not spent).
+pub fn baned(c: &Character, content: &Content, troll: bool) -> Option<String> {
+    let bane = |k: &String| content.items.get(k).is_some_and(|d| if troll { d.steels } else { d.bane });
     let mut held: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && bane(k)).map(|(k, _)| k).collect();
     held.sort_by_key(|k| content.items[*k].kind != "ward");
     held.first().map(|k| k.to_string())
@@ -341,8 +348,8 @@ impl Fight {
                 let within = if a.ranged || front.is_empty() { foes } else { front };
                 let Some(&t) = within.choose(rng) else { break };
                 let (f, d, roll) = (&self.fighters[i], &self.fighters[t], rng.gen_range(1..=20));
-                let warded = if f.undead && d.hallowed || f.beast && d.baned { HALLOW } else { 0 };
-                let bites = if f.hallowed && d.undead || f.baned && d.beast { HALLOW } else { 0 };
+                let warded = if f.undead && d.hallowed || f.beast && d.baned || f.troll && d.steeled { HALLOW } else { 0 };
+                let bites = if f.hallowed && d.undead || f.baned && d.beast || f.steeled && d.troll { HALLOW } else { 0 };
                 // A bolt goes through armor, an axe through a shield.
                 let guard = d.ac + warded - a.pierce.min(d.armor) - if a.hews { d.shield } else { 0 };
                 let dmg = if roll == 20 || (roll > 1 && roll + a.hit >= guard) {
@@ -573,10 +580,13 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
                     bag_take(&mut c.inventory, &k, 1);
                 }
             }
-            if f.baned && fight.fighters.iter().any(|o| o.side != f.side && o.beast) {
-                let c = world.characters.get_mut(&f.id).unwrap();
-                if let Some(k) = baned(c, content).filter(|k| content.items[k].kind != "ward") {
-                    bag_take(&mut c.inventory, &k, 1);
+            for troll in [false, true] {
+                let armed = if troll { f.steeled } else { f.baned };
+                if armed && fight.fighters.iter().any(|o| o.side != f.side && if troll { o.troll } else { o.beast }) {
+                    let c = world.characters.get_mut(&f.id).unwrap();
+                    if let Some(k) = baned(c, content, troll).filter(|k| content.items[k].kind != "ward") {
+                        bag_take(&mut c.inventory, &k, 1);
+                    }
                 }
             }
         }
@@ -680,6 +690,14 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
             fates.push(format!("{banes} would have turned the beast"));
         }
     }
+    // A cave troll beat Rufus Slyshread twice at Rustwater Gully in session 583, and nothing turned trolls.
+    let trolls_won = win.is_some_and(|s| fight.fighters.iter().any(|o| o.side == s && o.troll));
+    if trolls_won && fight.fighters.iter().any(|f| f.person && !f.steeled && Some(f.side) != win) {
+        let irons = easiest(content, |d| d.steels);
+        if !irons.is_empty() {
+            fates.push(format!("{irons} would have turned the troll"));
+        }
+    }
     let fates = if fates.is_empty() { String::new() } else { format!(" {}.", capital(&fates.join("; "))) };
     let after = match fight.round {
         0 => String::new(),
@@ -768,7 +786,7 @@ mod tests {
     use super::*;
 
     fn fighter(side: usize, hp: f32, hit: i32, ac: i32, dice: (u32, u32), bonus: i32) -> Fighter {
-        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, ranged: false, reach: false, pierce: 0, hews: false, armor: 0, shield: 0, other: None, bola: false }
+        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, troll: false, steeled: false, ranged: false, reach: false, pierce: 0, hews: false, armor: 0, shield: 0, other: None, bola: false }
     }
 
     #[test]
@@ -918,7 +936,10 @@ mod tests {
         let content = Content::load(&dir).unwrap();
         let mut c = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content).characters.into_values().next().unwrap();
         c.inventory = Bag::from([("ratsbane".to_string(), 2), ("ratter".to_string(), 1)]);
-        assert_eq!(baned(&c, &content).as_deref(), Some("ratter"));
+        assert_eq!(baned(&c, &content, false).as_deref(), Some("ratter"));
+        // Cold iron turns trolls the same way (a cave troll beat Rufus twice in session 583).
+        c.inventory.extend([("troll_nails".to_string(), 4), ("troll_shoe".to_string(), 1)]);
+        assert_eq!(baned(&c, &content, true).as_deref(), Some("troll_shoe"));
     }
 
     // Rule: a money belt the robber does not find keeps its coins and stays worn; found, it goes too.
