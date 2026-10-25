@@ -61,6 +61,43 @@ pub struct Fighter {
     pub baned: bool,
     /// Bow or thrown pot: strikes in the opening round, and is reached only once no friend stands in front.
     pub ranged: bool,
+    /// A spear: strikes in the opening round with the bows.
+    pub reach: bool,
+    /// How much of a guard's armor one's blows go through, and whether they hew through shields.
+    pub pierce: i32,
+    pub hews: bool,
+    /// What of this one's guard is armor, and what is shield.
+    pub armor: i32,
+    pub shield: i32,
+    /// The other weapon carried: the far one loosed in the opening round, or the near one an
+    /// archer draws once no friend stands in front.
+    pub other: Option<Arm>,
+}
+
+/// A weapon in hand, as it strikes.
+#[derive(Clone, Debug)]
+pub struct Arm {
+    pub hit: i32,
+    pub dice: (u32, u32),
+    pub bonus: i32,
+    pub pierce: i32,
+    pub hews: bool,
+    pub ranged: bool,
+}
+
+impl Fighter {
+    /// What this one strikes with now: the far weapon in the opening round for one who fights
+    /// near, the near one for an archer whose side has no one left in front.
+    fn blow(&self, opening: bool, reached: bool) -> Arm {
+        match &self.other {
+            Some(o) if (opening && o.ranged && !self.ranged) || (reached && self.ranged && !o.ranged) => o.clone(),
+            _ => Arm { hit: self.hit, dice: self.dice, bonus: self.bonus, pierce: self.pierce, hews: self.hews, ranged: self.ranged },
+        }
+    }
+
+    fn opens(&self) -> bool {
+        self.ranged || self.reach || self.other.as_ref().is_some_and(|o| o.ranged)
+    }
 }
 
 /// What hallowed salt is worth against the dead: on what their blows must reach, and on each blow struck at them.
@@ -69,7 +106,6 @@ const HALLOW: i32 = 4;
 /// A character as a fighter. Weapons deal 2d(2 x power), armor, shields and wards
 /// add half their power to what a blow must reach; the weapon's skill helps both.
 pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy: &str) -> Fighter {
-    let lvl = actions::arm_level(c, content) as i32;
     let gear = actions::gear(c, content);
     let of = |kind: &str| gear.iter().filter(|(id, _)| content.items[*id].kind == kind).map(|g| g.1).max().unwrap_or(0);
     let (sh, sa) = match stance {
@@ -77,20 +113,39 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         "careful" => (-2, 2),
         _ => (0, 0),
     };
-    let weapon = of("weapon") as u32;
-    let ranged = gear.iter().any(|(id, _)| content.items[*id].kind == "weapon" && content.items[*id].ranged);
-    // Armor too heavy for one's might: a bow suffers most.
-    let heavy = actions::burden(c, content).0 as i32 * if ranged { 3 } else { 2 };
+    let tired = ((1.0 - actions::vigour(c)) * 8.0) as i32;
+    let burden = actions::burden(c, content).0 as i32;
+    let arm = |k: Option<&str>| {
+        let d = k.map(|k| &content.items[k]);
+        let lvl = d.map_or(actions::arm_level(c, content), |d| actions::skill_level(c, &d.arm)) as i32;
+        let ranged = d.is_some_and(|d| d.ranged);
+        // Arrows for the bow, a whetstone for the blade: what fits this weapon.
+        let ammo = k.map_or(0, |k| c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(a, _)| content.items.get(a))
+            .filter(|a| a.kind == "ammo" && (a.with.is_empty() || a.with.iter().any(|w| w == k))).map(|a| a.power).max().unwrap_or(0));
+        // Armor too heavy for one's might: a bow suffers most.
+        Arm {
+            hit: lvl / 3 + sh - tired - burden * if ranged { 3 } else { 2 },
+            dice: d.map_or((1, 8), |d| (2, 2 * d.power as u32)),
+            bonus: lvl / 2 + ammo,
+            pierce: d.map_or(0, |d| d.pierce),
+            hews: d.is_some_and(|d| d.hews),
+            ranged,
+        }
+    };
+    let (main, other) = actions::wielded(c, content);
+    let held = main.map(|k| &content.items[k]);
+    let m = arm(main);
+    let (armor, shield) = (of("armor") / 2, if held.is_some_and(|d| d.two_hands) { 0 } else { of("shield") / 2 });
     Fighter {
         id: c.id.clone(),
         name: c.name.clone(),
         side,
         hp: c.health,
         max: 100.0,
-        hit: lvl / 3 + sh - ((1.0 - actions::vigour(c)) * 8.0) as i32 - heavy,
-        ac: 10 + of("armor") / 2 + of("shield") / 2 + of("ward") / 2 + sa,
-        dice: if weapon > 0 { (2, 2 * weapon) } else { (1, 8) },
-        bonus: lvl / 2 + of("ammo"),
+        hit: m.hit,
+        ac: 10 + armor + shield + of("ward") / 2 + held.map_or(0, |d| d.parry) + sa,
+        dice: m.dice,
+        bonus: m.bonus,
         out: if c.activity.as_ref().is_some_and(|a| a.label == SENSELESS_LABEL) { Out::Down } else { Out::Standing },
         person: true,
         say: false,
@@ -104,7 +159,13 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         blesses: c.species != "undead" && gear.iter().any(|(id, _)| content.items[*id].blesses),
         beast: false,
         baned: c.species != "undead" && baned(c, content).is_some(),
-        ranged,
+        ranged: m.ranged,
+        reach: held.is_some_and(|d| d.reach),
+        pierce: m.pierce,
+        hews: m.hews,
+        armor,
+        shield,
+        other: other.map(|k| arm(Some(k))),
     }
 }
 
@@ -114,7 +175,21 @@ pub fn sheet<'a>(c: &Character, content: &'a Content) -> (Vec<&'a str>, String) 
     let f = person(c, content, 0, "steady", "rob");
     let bonus = if f.bonus > 0 { format!("+{}", f.bonus) } else { String::new() };
     let heavy = actions::burden(c, content).1.map_or(String::new(), |k| format!(" (your {} is heavy for you: you hit worse and run slower, and are caught stealing likelier)", content.item_name(k)));
-    (actions::gear(c, content).into_iter().map(|g| g.0).collect(), format!("hit {:+} on a d20, blows {}d{}{bonus}, foes need {} to hit you{heavy}", f.hit, f.dice.0, f.dice.1, f.ac))
+    let gear = actions::gear(c, content);
+    let (main, other) = actions::wielded(c, content);
+    let name = |k: &str| content.item_name(k);
+    let how = match (main, other) {
+        (Some(m), Some(o)) if f.ranged => format!("your {} from the back, your {} once reached; ", name(m), name(o)),
+        (Some(m), Some(o)) => format!("your {} in the line, your {} loosed first; ", name(m), name(o)),
+        (Some(m), None) if f.ranged => format!("your {} from the back; ", name(m)),
+        _ => String::new(),
+    };
+    let idle = gear.iter().find(|g| content.items[g.0].kind == "shield").filter(|_| main.is_some_and(|k| content.items[k].two_hands));
+    let how = match idle {
+        Some(s) => format!("{how}two hands on your {}, so your {} hangs unused; ", name(main.unwrap()), name(s.0)),
+        None => how,
+    };
+    (gear.into_iter().map(|g| g.0).collect(), format!("{how}hit {:+} on a d20, blows {}d{}{bonus}, foes need {} to hit you{heavy}", f.hit, f.dice.0, f.dice.1, f.ac))
 }
 
 /// A people's guards at its home, and its minions holding the place, as fighters on `side`: they
@@ -160,6 +235,12 @@ pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> 
         beast,
         baned: false,
         ranged: false,
+        reach: false,
+        pierce: 0,
+        hews: false,
+        armor: 0,
+        shield: 0,
+        other: None,
     }
 }
 
@@ -235,20 +316,26 @@ impl Fight {
             self.round += 1;
             let mut order = [self.standing(0), self.standing(1)].concat();
             order.shuffle(rng);
-            let volley = self.round == 1 && order.iter().any(|i| self.fighters[*i].ranged);
+            // Bows, pots and spears open the fight; the rest close in after.
+            let volley = self.round == 1 && order.iter().any(|i| self.fighters[*i].opens());
             for i in order {
-                if self.fighters[i].out != Out::Standing || volley && !self.fighters[i].ranged {
+                if self.fighters[i].out != Out::Standing || volley && !self.fighters[i].opens() {
                     continue;
                 }
+                let side = self.fighters[i].side;
+                let reached = self.standing(side).iter().all(|f| self.fighters[*f].ranged);
+                let a = self.fighters[i].blow(volley, reached);
                 // Blades reach the archers only through the line in front of them.
-                let foes = self.standing(1 - self.fighters[i].side);
+                let foes = self.standing(1 - side);
                 let front: Vec<usize> = foes.iter().copied().filter(|t| !self.fighters[*t].ranged).collect();
-                let reach = if self.fighters[i].ranged || front.is_empty() { foes } else { front };
-                let Some(&t) = reach.choose(rng) else { break };
-                let (a, d, roll) = (&self.fighters[i], &self.fighters[t], rng.gen_range(1..=20));
-                let warded = if a.undead && d.hallowed || a.beast && d.baned { HALLOW } else { 0 };
-                let bites = if a.hallowed && d.undead || a.baned && d.beast { HALLOW } else { 0 };
-                let dmg = if roll == 20 || (roll > 1 && roll + a.hit >= d.ac + warded) {
+                let within = if a.ranged || front.is_empty() { foes } else { front };
+                let Some(&t) = within.choose(rng) else { break };
+                let (f, d, roll) = (&self.fighters[i], &self.fighters[t], rng.gen_range(1..=20));
+                let warded = if f.undead && d.hallowed || f.beast && d.baned { HALLOW } else { 0 };
+                let bites = if f.hallowed && d.undead || f.baned && d.beast { HALLOW } else { 0 };
+                // A bolt goes through armor, an axe through a shield.
+                let guard = d.ac + warded - a.pierce.min(d.armor) - if a.hews { d.shield } else { 0 };
+                let dmg = if roll == 20 || (roll > 1 && roll + a.hit >= guard) {
                     let n = a.dice.0 * if roll == 20 { 2 } else { 1 };
                     ((0..n).map(|_| rng.gen_range(1..=a.dice.1) as i32).sum::<i32>() + a.bonus + bites).max(1)
                 } else {
@@ -625,7 +712,7 @@ mod tests {
     use super::*;
 
     fn fighter(side: usize, hp: f32, hit: i32, ac: i32, dice: (u32, u32), bonus: i32) -> Fighter {
-        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, ranged: false }
+        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, ranged: false, reach: false, pierce: 0, hews: false, armor: 0, shield: 0, other: None }
     }
 
     #[test]

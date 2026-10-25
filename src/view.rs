@@ -701,7 +701,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins.{coat}", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
     let (gear, odds) = crate::combat::sheet(c, content);
     let with = if gear.is_empty() { "bare hands".to_string() } else { gear.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ") };
-    let _ = writeln!(s, "You fight with {with} (the best you carry of each kind): {odds}.");
+    let _ = writeln!(s, "You fight with {with} (weapons by your best skills): {odds}.");
     for m in world.creatures.iter().filter(|m| crate::creatures::quarry(world, content, m).as_deref() == Some(c.id.as_str())) {
         let d = &content.wild[&m.kind];
         let at = m.heading.as_deref().unwrap_or(&m.place);

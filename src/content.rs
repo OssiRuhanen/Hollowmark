@@ -78,6 +78,21 @@ pub struct ItemDef {
     /// Shoots or is thrown: strikes in the opening round, and is not reached while a friend stands in front.
     #[serde(default)]
     pub ranged: bool,
+    /// A long weapon (a spear): strikes in the opening round with the bows.
+    #[serde(default)]
+    pub reach: bool,
+    /// Held in both hands: no shield counts with it.
+    #[serde(default)]
+    pub two_hands: bool,
+    /// Added to its wielder's guard (a sword turns blows).
+    #[serde(default)]
+    pub parry: i32,
+    /// Its blows go through this much of the guard armor gives (a crossbow bolt, a stiletto).
+    #[serde(default)]
+    pub pierce: i32,
+    /// Its blows hew through shields: the guard a shield gives counts nothing against it (an axe).
+    #[serde(default)]
+    pub hews: bool,
     /// Kept in a people's stockpile, only a thief with lockpicks robs it, and
     /// each picking breaks one.
     #[serde(default)]
@@ -1033,8 +1048,21 @@ impl Content {
     /// What a tool, weapon or armor does, for craft options: " (woodcutting x2)".
     pub fn item_use(&self, id: &str) -> String {
         let Some(i) = self.items.get(id).filter(|i| !i.arm.is_empty()) else { return self.item_use_plain(id) };
-        let reach = if i.ranged { ", strikes first from behind your line" } else { "" };
-        format!(" ({} weapon{reach}){}", i.arm, self.item_use_plain(id))
+        let reach = if i.ranged { ", strikes first from behind your line" } else if i.reach { ", long: strikes in the opening round" } else { "" };
+        let mut how = String::from(reach);
+        if i.two_hands {
+            how += ", two hands: no shield with it";
+        }
+        if i.parry > 0 {
+            how += &format!(", turns blows (+{} guard)", i.parry);
+        }
+        if i.pierce > 0 {
+            how += &format!(", goes through {} of armor", i.pierce);
+        }
+        if i.hews {
+            how += ", hews through shields";
+        }
+        format!(" ({} weapon{how}){}", i.arm, self.item_use_plain(id))
     }
 
     fn item_use_plain(&self, id: &str) -> String {

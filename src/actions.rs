@@ -729,9 +729,32 @@ fn ear<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
 }
 
 /// The best weapon, armor, shield, ammo and ward (a lantern) held.
-/// The skill one's weapon (the strongest carried) is fought with; bare hands have none.
+/// The skill one's own weapon is fought with; bare hands have none.
 pub fn arm<'a>(c: &Character, content: &'a Content) -> Option<&'a str> {
-    gear(c, content).into_iter().find(|(id, _)| content.items[*id].kind == "weapon").map(|(id, _)| content.items[id].arm.as_str()).filter(|a| !a.is_empty())
+    wielded(c, content).0.map(|k| content.items[k].arm.as_str()).filter(|a| !a.is_empty())
+}
+
+/// The weapons one fights with, near and far: of each, the one carried in the skill one knows
+/// best (the strongest at a tie). One fought with the strongest carried, so it paid to hoard
+/// arms of every kind; now carrying more changes nothing, and one fights as one has learnt.
+pub fn weapons<'a>(c: &Character, content: &'a Content) -> [Option<&'a str>; 2] {
+    [false, true].map(|far| {
+        c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
+            .filter(|(_, i)| i.kind == "weapon" && i.power > 0 && i.ranged == far)
+            .max_by_key(|(_, i)| (skill_level(c, &i.arm), i.power)).map(|(id, _)| id.as_str())
+    })
+}
+
+/// One's own weapon and the other one carried: the far one leads when its skill is the greater
+/// (an archer shoots from the back and draws the near one once reached), else the near one
+/// (the far one is loosed in the opening round only).
+pub fn wielded<'a>(c: &Character, content: &'a Content) -> (Option<&'a str>, Option<&'a str>) {
+    let lvl = |k: &str| skill_level(c, &content.items[k].arm);
+    match weapons(c, content) {
+        [Some(n), Some(f)] if lvl(f) > lvl(n) => (Some(f), Some(n)),
+        [None, f] => (f, None),
+        [n, f] => (n, f),
+    }
 }
 
 /// Bare hands fight at half one's best weapon skill (Corvin, at 20, carried no weapon).
@@ -764,20 +787,34 @@ pub fn clank(c: &Character, content: &Content) -> f64 {
     1.0 + 0.5 * burden(c, content).0 as f64
 }
 
+/// A weapon one would not fight with, for one who carries one of its reach in a skill they know better.
+fn unwielded(c: &Character, content: &Content, k: &str) -> String {
+    let Some(d) = content.items.get(k).filter(|d| d.kind == "weapon") else { return String::new() };
+    match weapons(c, content)[d.ranged as usize].map(|m| &content.items[m]) {
+        Some(h) if skill_level(c, &h.arm) > skill_level(c, &d.arm) => format!(" (you would fight on with your {}, your {} being the greater)", h.name, h.arm),
+        _ => String::new(),
+    }
+}
+
+/// What one fights with: one's own weapon first, the other one, then the best armor, shield,
+/// ammo (for a weapon fought with) and ward carried.
 pub fn gear<'a>(c: &Character, content: &'a Content) -> Vec<(&'a str, i32)> {
-    let has = |id: &String| c.inventory.get(id).is_some_and(|n| *n > 0);
-    ["weapon", "armor", "shield", "ammo", "ward"]
+    let (main, other) = wielded(c, content);
+    let arms: Vec<(&str, i32)> = main.into_iter().chain(other).map(|k| (k, content.items[k].power)).collect();
+    let fits = |i: &crate::content::ItemDef| i.with.is_empty() || i.with.iter().any(|w| arms.iter().any(|a| a.0 == w));
+    let rest: Vec<(&str, i32)> = ["armor", "shield", "ammo", "ward"]
         .iter()
         .filter_map(|kind| {
             c.inventory
                 .iter()
                 .filter(|(_, n)| **n > 0)
                 .filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
-                .filter(|(_, i)| i.kind == *kind && i.power > 0 && (i.with.is_empty() || i.with.iter().any(has)))
+                .filter(|(_, i)| i.kind == *kind && i.power > 0 && fits(i))
                 .map(|(id, i)| (id.as_str(), i.power))
                 .max_by_key(|g| g.1)
         })
-        .collect()
+        .collect();
+    [arms, rest].concat()
 }
 
 /// Tools and gear wear out: a job may break the tool used for `skill`, a
@@ -4825,7 +4862,8 @@ pub const FOE_ARGS: &str = "target (their id), stance (bold: +2 to hit, easier h
 pub const FIGHT_ARGS: &str = "stance (bold: +2 to hit, easier hit | steady | careful), mercy for the fallen (spare | rob | kill | capture; killing a non-enemy makes you a murderer; capture binds them and leads them with you, for your people's gaol and a ransom, or any gaol if you worked out a theft of theirs)";
 
 pub fn strength(c: &Character, content: &Content) -> i32 {
-    5 + 2 * arm_level(c, content) as i32 + gear(c, content).iter().map(|g| g.1).sum::<i32>() + (c.health / 25.0) as i32
+    let off = wielded(c, content).1;
+    5 + 2 * arm_level(c, content) as i32 + gear(c, content).iter().filter(|g| Some(g.0) != off).map(|g| g.1).sum::<i32>() + (c.health / 25.0) as i32
 }
 
 /// A wild beast is fought at once; a person or minions are fought within the hour, once the
@@ -6544,7 +6582,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
         out.push(Choice {
             label: format!(
                 "craft {rid}: {} -> {} ({hours}h each{fee}, max {})",
-                content.bag_text(&r.inputs), out_text + &r.outputs.keys().map(|k| content.item_use(k)).collect::<String>(), max.min(5)
+                content.bag_text(&r.inputs), out_text + &r.outputs.keys().map(|k| content.item_use(k) + &unwielded(c, content, k)).collect::<String>(), max.min(5)
             ),
             template: json!({"verb":"craft","recipe":rid,"times":1}),
             args: "times",
@@ -7719,6 +7757,27 @@ mod tests {
         assert_eq!(at[0], d.route[0]);
         assert_eq!(at[1], d.route[1 % d.route.len()]);
         assert_eq!(at[d.route.len()], d.route[0]);
+    }
+
+    // Rule: one fights with the near and far weapon of the skills one knows best, not the strongest
+    // carried (hoarding arms of every kind paid), and a two-handed weapon leaves the shield unused.
+    #[test]
+    fn one_fights_as_one_has_learnt() {
+        let (w, c) = world();
+        let mut ch = w.characters.values().next().unwrap().clone();
+        ch.inventory.clear();
+        ch.skills.clear();
+        for k in ["boar_spear", "greataxe", "javelins", "shield"] {
+            ch.inventory.insert(k.into(), 1);
+        }
+        ch.skills.insert("spears".into(), 100.0);
+        ch.skills.insert("throwing".into(), 25.0);
+        assert_eq!(wielded(&ch, &c), (Some("boar_spear"), Some("javelins")));
+        let f = crate::combat::person(&ch, &c, 0, "steady", "rob");
+        assert!(f.reach && f.shield > 0 && f.other.is_some_and(|o| o.ranged));
+        ch.skills.insert("axes".into(), 400.0);
+        assert_eq!(wielded(&ch, &c).0, Some("greataxe"));
+        assert_eq!(crate::combat::person(&ch, &c, 0, "steady", "rob").shield, 0);
     }
 
     // Rule: heavy armor burdens only those whose might (heavy work, arms) does not carry it.

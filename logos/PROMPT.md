@@ -18,7 +18,7 @@ repaired:
   up: a smith's, tanner's, brewer's, cook's, fletcher's, healer's work. Every
   new item needs a use and a sink: food (hunger) and drink (thirst) that
   spoil, a tool (`work` x speed at its `skills`), a weapon or armor
-  (`power`; heavy armor and shields `bulk` 1-3, carried free by might from hardy trades), medicine (`heal`), or worth enough (`value`) to trade; tools and
+  (`power`; heavy armor and shields `bulk` 1-3, carried free by might from hardy trades; a weapon's `arm` skill, and its kin's traits: spears `reach`, axes `hews`, swords `parry` 2, bows and the heaviest `two_hands`, a few `pierce` armor), medicine (`heal`), or worth enough (`value`) to trade; tools and
   gear wear out (`wear`, chance a job or fight breaks one). Build on what the
   valley already gathers and makes, and on its stockpiles' surpluses. A
   craft that needs a new verb or rule may change the engine (up to about 150
