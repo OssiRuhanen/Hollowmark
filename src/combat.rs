@@ -113,7 +113,8 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         "careful" => (-2, 2),
         _ => (0, 0),
     };
-    let tired = ((1.0 - actions::vigour(c)) * 8.0) as i32;
+    // Fear slows the hands as tiredness does.
+    let tired = ((1.0 - actions::vigour(c)) * 8.0) as i32 + actions::flaw_of(content, c).filter(|f| f.craven).map_or(0, |_| if c.eased { 2 } else { 4 });
     let burden = actions::burden(c, content).0 as i32;
     let heart = c.heartened.map_or(0, |h| h.1);
     let arm = |k: Option<&str>| {
@@ -558,12 +559,17 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
                     for w in world.characters.values_mut().filter(|w| w.alive && w.place == place && w.id != *k) {
                         w.mind.relations.entry(k.clone()).or_default().trust -= 10;
                     }
+                    actions::afflict(world, content, k, "murder", log);
                 }
                 fates.push(format!("{} kills {}", killer.name, victim.name));
                 continue;
             }
             (Some((k, mercy)), _) if lost && mercy == "rob" => {
+                let purse = world.characters[&f.id].coins;
                 let took = rob(world, content, &f.id, k, &mut rng);
+                if purse - world.characters[&f.id].coins >= actions::ROBBED {
+                    actions::afflict(world, content, &f.id, "robbed", log);
+                }
                 fates.push(format!("{} {}{took}", f.name, if f.out == Out::Down { "falls" } else { "yields" }));
             }
             (None, _) if lost => {
@@ -594,6 +600,10 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
                 continue;
             }
             _ => {}
+        }
+        // One in four beaten senseless keeps the fear of it (49 people fell in 81 days of w1).
+        if f.out == Out::Down && lost && rng.gen_bool(0.25) {
+            actions::afflict(world, content, &f.id, "beaten", log);
         }
         if f.out == Out::Down {
             let c = world.characters.get_mut(&f.id).unwrap();

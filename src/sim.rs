@@ -359,7 +359,13 @@ impl<'a> Sim<'a> {
             }
             // Waking hours tire (the dead at half pace); sleep gives back by its bed. The gaol's bench will do.
             let c = &self.world.characters[&id];
-            let rest = if c.asleep { actions::bed(&self.world, self.content, c).0 * actions::depth(&self.world, c, tick) } else { 0.0 };
+            // Guilt breaks one's sleep.
+            let restless = match actions::flaw_of(self.content, c).filter(|f| f.restless) {
+                Some(_) if c.eased => 0.75,
+                Some(_) => 0.5,
+                None => 1.0,
+            };
+            let rest = if c.asleep { actions::bed(&self.world, self.content, c).0 * actions::depth(&self.world, c, tick) * restless } else { 0.0 };
             let c = self.world.characters.get_mut(&id).unwrap();
             if c.asleep {
                 c.tired = (c.tired - rest).max(0.0);
@@ -1235,7 +1241,14 @@ impl<'a> Sim<'a> {
             let ok = reply.is_ok();
             match reply {
                 Ok(v) => {
+                    let vowed = self.world.characters[&id].vowed;
                     apply_reflection(&mut self.world, self.content, &id, &v);
+                    let c = &self.world.characters[&id];
+                    if c.vowed && !vowed {
+                        let text = format!("{} vows to master their {}.", c.name, actions::flaw_of(self.content, c).map_or("", |f| f.name.as_str()));
+                        let place = c.place.clone();
+                        self.log.push(tick, "flaw", Some(&place), &[&id], text);
+                    }
                     self.trace.push(json!({"tick": tick, "night": id, "prompt": prompt, "reply": v}));
                 }
                 Err(e) => {
@@ -1418,6 +1431,9 @@ pub fn auto_consume(c: &mut Character, content: &Content) {
             let d = &content.items[&item];
             c.thirst = (c.thirst - d.thirst as f32).max(0.0);
             c.fed = c.fed.max(d.hearty);
+            if content.flaws.values().any(|f| f.gained_by == "habit" && f.craves.contains(&item)) {
+                c.tipple += 1;
+            }
         }
     }
     if c.hunger >= 50.0 {
@@ -1755,6 +1771,10 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     }
     if let Some(l) = str_list(v, "lessons", 4) {
         c.mind.lessons = l;
+    }
+    // A vow against one's flaw, held by the engine (actions::indulge).
+    if !c.flaw.is_empty() && v.get("vow").is_some_and(|x| x.as_bool() == Some(true) || x.as_str() == Some("true")) {
+        (c.vowed, c.kept) = (true, 0);
     }
     if let Some(goals) = v.get("goals").and_then(|g| g.as_array()) {
         let mut out = vec![];

@@ -949,7 +949,7 @@ pub const COLLAPSE: f32 = 72.0;
 
 /// How tiredness slows work and fighting: a night without sleep costs a quarter, two cost half.
 pub fn vigour(c: &Character) -> f32 {
-    let shaky = if c.craving >= CRAVE { 0.6 } else { 1.0 };
+    let shaky = if c.craving < crave_after(c) { 1.0 } else if c.eased { 0.8 } else { 0.6 };
     shaky * if c.tired >= SPENT { 0.5 } else if c.tired >= TIRED { 0.75 } else { 1.0 }
 }
 
@@ -957,33 +957,108 @@ pub fn vigour(c: &Character) -> f32 {
 pub const CRAVE: u32 = 24;
 /// Hours sober before a drunkard reaches for the drink carried.
 pub const THIRST_AGAIN: u32 = 6;
+/// Hours of a vow kept that weaken a flaw, and as many again that end it.
+pub const VOW_HOURS: u32 = 7 * 24;
+/// Strong drink taken lately (halved each day) that makes a drunkard of one with no flaw.
+pub const HABIT: u32 = 8;
+/// Coins one must lose to a thief or a robber at once to take greed from it.
+pub const ROBBED: u32 = 50;
+
+/// A weakened flaw hungers half as often.
+pub fn crave_after(c: &Character) -> u32 {
+    if c.eased { 2 * CRAVE } else { CRAVE }
+}
+
+/// One's flaw, if one has one.
+pub fn flaw_of<'a>(content: &'a Content, c: &Character) -> Option<&'a crate::content::FlawDef> {
+    content.flaws.get(&c.flaw)
+}
 
 /// A flaw's hunger, held to by the engine so no model reasons it away: a craved drink carried
 /// is drunk once the thirst for it comes back, a growing purse calms greed, drunkenness wears off.
+/// A vow kept weakens the flaw and then ends it, the faster beside one sworn to one by an oath;
+/// a drink taken breaks the vow and makes it strong again. One with no flaw who drinks too often
+/// becomes a drunkard.
 pub fn indulge(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
     let tick = world.tick;
+    let c = &world.characters[cid];
+    let sworn = c.vowed && world.oaths.iter().any(|p| p.members.iter().any(|m| m == cid)
+        && p.members.iter().any(|m| m != cid && world.characters.get(m).is_some_and(|o| o.alive && o.place == c.place)));
     let c = world.characters.get_mut(cid).unwrap();
-    let Some(f) = content.flaws.get(&c.flaw).filter(|f| !f.craves.is_empty()) else { return };
+    if tick % 24 == 0 {
+        c.tipple /= 2;
+    }
+    let Some(f) = flaw_of(content, c) else {
+        if c.tipple >= HABIT {
+            afflict(world, content, cid, "habit", log);
+        }
+        return;
+    };
+    let (name, place) = (c.name.clone(), c.place.clone());
+    if c.vowed {
+        c.kept += if sworn { 2 } else { 1 };
+        if c.kept >= VOW_HOURS {
+            c.kept = 0;
+            if c.eased {
+                c.flaw.clear();
+                (c.eased, c.vowed, c.craving, c.drunk) = (false, false, 0, 0);
+                c.mind.memories.push(Memory { tick, text: format!("I kept my vow and mastered my {}.", f.name) });
+                log.push(tick, "flaw", Some(&place), &[cid], format!("{name} has kept their vow: their {} is mastered.", f.name));
+                return;
+            }
+            c.eased = true;
+            log.push(tick, "flaw", Some(&place), &[cid], format!("{name}'s {} loosens its hold: a week of their vow kept.", f.name));
+        }
+    }
+    if f.craves.is_empty() {
+        return;
+    }
     c.drunk = c.drunk.saturating_sub(1);
     c.craving += 1;
     if f.craves.iter().any(|k| k == COINS) && c.coins > c.purse {
         c.craving = 0;
     }
     c.purse = c.coins;
-    if c.drunk > 0 || c.craving < THIRST_AGAIN || c.asleep {
+    let thirst = if c.eased { 2 * THIRST_AGAIN } else { THIRST_AGAIN };
+    if c.drunk > 0 || c.craving < thirst || c.asleep {
         return;
     }
     let Some(k) = f.craves.iter().find(|k| c.inventory.get(*k).is_some_and(|n| *n > 0)).cloned() else { return };
     bag_take(&mut c.inventory, &k, 1);
     c.thirst = (c.thirst - content.items[&k].thirst as f32).max(0.0);
-    (c.craving, c.drunk, c.blurt) = (0, f.drunk_hours, f.blurts);
-    let (name, place) = (c.name.clone(), c.place.clone());
-    log.push(tick, "drink", Some(&place), &[cid], format!("{name} drains a {} and is drunk again.", content.item_name(&k)));
+    (c.craving, c.drunk, c.blurt) = (0, if c.eased { f.drunk_hours.div_ceil(2) } else { f.drunk_hours }, f.blurts);
+    let fall = if c.vowed { " Their vow is broken, and the drink has them as strongly as ever." } else if c.eased { " The drink has them as strongly as ever." } else { "" };
+    (c.vowed, c.eased, c.kept) = (false, false, 0);
+    log.push(tick, "drink", Some(&place), &[cid], format!("{name} drains a {} and is drunk again.{fall}", content.item_name(&k)));
 }
 
-/// A miser's hand stays shut, but for paying what they owe the one given to.
+/// What befell one gives one the flaw it breeds (`FlawDef::gained_by`), if one has none.
+/// The same blow to one who has it already breaks a vow against it and makes it strong again.
+pub fn afflict(world: &mut World, content: &Content, cid: &str, how: &str, log: &mut Log) {
+    let tick = world.tick;
+    let Some((id, f)) = content.flaws.iter().find(|(_, f)| f.gained_by == how) else { return };
+    let Some(c) = world.characters.get_mut(cid).filter(|c| c.alive) else { return };
+    let (name, place) = (c.name.clone(), c.place.clone());
+    if flaw_of(content, c).is_some_and(|g| g.gained_by == how) {
+        if c.vowed || c.eased {
+            let vow = if c.vowed { ", and their vow with it" } else { "" };
+            (c.vowed, c.eased, c.kept) = (false, false, 0);
+            log.push(tick, "flaw", Some(&place), &[cid], format!("{name}'s {} takes hold of them again{vow}.", f.name));
+        }
+        return;
+    }
+    if !c.flaw.is_empty() {
+        return;
+    }
+    c.flaw = id.clone();
+    (c.eased, c.vowed, c.kept, c.craving, c.tipple, c.purse) = (false, false, 0, 0, 0, c.coins);
+    log.push(tick, "flaw", Some(&place), &[cid], format!("{name} {}", f.onset));
+}
+
+/// A miser's hand stays shut, but for paying what they owe the one given to. A weakened greed opens it.
 pub fn stingy(world: &World, content: &Content, from: &str, to: &str) -> bool {
-    content.flaws.get(&world.characters[from].flaw).is_some_and(|f| f.miser)
+    let c = &world.characters[from];
+    flaw_of(content, c).is_some_and(|f| f.miser && !c.eased)
         && !world.contracts.iter().any(|k| k.status == Deal::Open && k.debtor == from && k.creditor == to)
 }
 
@@ -5761,6 +5836,9 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
                 },
             };
             log.push(tick, "theft", None, &[from], format!("{victim_name} finds {} missing from their pack{forced}{sign}.", bag_text_coins(content, items)));
+            if coins >= ROBBED {
+                afflict(world, content, from, "robbed", log);
+            }
         }
     }
     if let Some(p) = card {
@@ -6022,6 +6100,9 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     }
     char_give(world.characters.get_mut(cid).unwrap(), &items);
     log.push(tick, "theft", None, &[&owner], format!("{} finds {} missing from their home, its lock picked.", world.char_name(&owner), bag_text_coins(content, &items)));
+    if items.get(COINS).is_some_and(|n| *n >= ROBBED) {
+        afflict(world, content, &owner, "robbed", log);
+    }
     log.push(tick, "steal", None, &[cid], format!("{} quietly takes {} from {victim}{disarmed}, unseen.", c.name, bag_text_coins(content, &items)));
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
     world.clues.push(Clue { tick, place: here, thief: cid.to_string(), victim, items, poison: false, solved_by: vec![] });
@@ -10475,6 +10556,31 @@ mod tests {
         w.contracts.push(Contract { id: 1, debtor: "edda".into(), creditor: "brann".into(), owed: Bag::from([("bread".to_string(), 1)]), due: w.tick + 24, status: Deal::Open });
         begin(&mut w, &c, "edda", bread(), "", &mut log).unwrap();
         assert_eq!(w.contracts[0].status, Deal::Fulfilled);
+    }
+
+    // Rule: a vow kept a week weakens a flaw and a second week masters it; a drink taken breaks the
+    // vow and makes the flaw strong again (Malachias stopped carrying drink and shook for 22 days).
+    #[test]
+    fn a_kept_vow_masters_a_flaw_and_a_drink_breaks_it() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.flaw, edda.vowed) = ("drunkard".into(), true);
+        for _ in 0..VOW_HOURS {
+            indulge(&mut w, &c, "edda", &mut log);
+        }
+        assert!(w.characters["edda"].eased);
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.inventory = Bag::from([("ale".to_string(), 1)]);
+        edda.craving = 2 * THIRST_AGAIN;
+        indulge(&mut w, &c, "edda", &mut log);
+        let edda = w.characters.get_mut("edda").unwrap();
+        assert!(!edda.eased && !edda.vowed && edda.drunk > 0);
+        (edda.vowed, edda.drunk) = (true, 0);
+        for _ in 0..2 * VOW_HOURS {
+            indulge(&mut w, &c, "edda", &mut log);
+        }
+        assert!(w.characters["edda"].flaw.is_empty());
     }
 
     // Bug (session 420): Velora gave to "brotherhood" at its own store three times and was told to deposit there.

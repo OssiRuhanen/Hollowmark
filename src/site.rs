@@ -295,6 +295,20 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
     for (id, c) in world.characters.iter().filter(|(_, c)| c.alive) {
         let (gear, odds) = crate::combat::sheet(c, content);
         v["characters"][id]["fighting"] = json!({"gear": gear, "odds": odds});
+        // A flaw and how it holds them now, for the card.
+        if let Some(f) = crate::actions::flaw_of(content, c) {
+            let mut now = vec![if c.eased { format!("{} (weakened)", f.name) } else { f.name.clone() }];
+            if c.drunk > 0 {
+                now.push(format!("drunk {}h", c.drunk));
+            }
+            if c.craving >= crate::actions::crave_after(c) {
+                now.push("hands shaking".into());
+            }
+            if c.vowed {
+                now.push(format!("vow kept {}/7 days", c.kept / 24));
+            }
+            v["characters"][id]["flaw_now"] = json!(now.join(" · "));
+        }
     }
     Ok(v)
 }

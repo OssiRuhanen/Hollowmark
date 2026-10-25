@@ -596,6 +596,18 @@ pub struct Character {
     /// The purse last hour, to tell whether it grew.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub purse: u32,
+    /// A flaw weakened by a vow kept (its worst gone, its hunger slower); a relapse makes it strong again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub eased: bool,
+    /// Sworn at night to master one's flaw.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub vowed: bool,
+    /// Hours of the vow kept toward the flaw's next weakening.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub kept: u32,
+    /// Strong drink taken lately, halved each day: enough of it makes a drunkard.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub tipple: u32,
     /// The tick a fever breaks by itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fever: Option<u64>,
@@ -732,6 +744,10 @@ impl Character {
             drunk: 0,
             blurt: false,
             purse: 0,
+            eased: false,
+            vowed: false,
+            kept: 0,
+            tipple: 0,
             fever: None,
             fed: 0,
             held_up: 0,

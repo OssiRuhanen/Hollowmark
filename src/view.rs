@@ -609,16 +609,24 @@ fn masters<'a>(world: &'a World, content: &Content, c: &Character) -> BTreeMap<&
 fn flaw_lines(world: &World, content: &Content, c: &Character) -> String {
     let Some(f) = content.flaws.get(&c.flaw) else { return String::new() };
     let mut s = format!("Your flaw: {}\n", f.text);
+    if c.eased {
+        let _ = writeln!(s, "Your {} has weakened: its hunger comes half as often and bites less, and its worst is gone.", f.name);
+    }
+    if c.vowed {
+        let next = if c.eased { "it is mastered" } else { "it weakens" };
+        let _ = writeln!(s, "You have vowed to master it: {} of 7 days kept; then {next}. Hours beside one sworn to you by an oath count double; giving in breaks the vow.", c.kept / 24);
+    }
     if c.drunk > 0 {
         let _ = writeln!(s, "You are DRUNK for {} more hours.", c.drunk);
     }
     let want = if f.craves.iter().any(|k| k == COINS) { "your purse grows".to_string() } else { format!("you drink ({})", f.craves.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ")) };
-    if c.craving >= actions::CRAVE {
-        let _ = writeln!(s, "CRAVING: your hands shake; you work and fight at 60% until {want}.");
+    let shake = if c.eased { 80 } else { 60 };
+    if c.craving >= actions::crave_after(c) {
+        let _ = writeln!(s, "CRAVING: your hands shake; you work and fight at {shake}% until {want}.");
     } else if c.craving >= actions::THIRST_AGAIN && !f.craves.iter().any(|k| c.inventory.get(k).is_some_and(|n| *n > 0)) {
-        let _ = writeln!(s, "The craving grows: in {}h your hands shake, until {want}.", actions::CRAVE - c.craving);
+        let _ = writeln!(s, "The craving grows: in {}h your hands shake, until {want}.", actions::crave_after(c) - c.craving);
     }
-    if f.visions && c.drunk > 0 {
+    if f.visions && !c.eased && c.drunk > 0 {
         let here: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.id != c.id && o.place == c.place && o.faction != c.faction && world.has_needs(o)).collect();
         if !here.is_empty() {
             let o = here[(world.tick / 6) as usize % here.len()];
@@ -1713,7 +1721,7 @@ carry your schemes as threads, bind allies with oaths sworn in talk, and keep or
   \"goals\": [{{\"text\": \"a goal in your own words\", \"targets\": [{{\"build\": \"<building id>\"}}, {{\"craft\": \"<recipe id>\"}}, {{\"have\": {{\"<item id>\": <n>}}}}]}}],
   \"professions\": [\"your two trades\"],
   \"study\": \"optional: one skill whose recipes you want to see in full from tomorrow night, to learn a new line of work (empty to stop)\",
-  \"plan\": \"your concrete steps after you wake, in order, under 400 characters\"{secret}{whisper}{votes}
+  \"plan\": \"your concrete steps after you wake, in order, under 400 characters\"{secret}{whisper}{votes}{vow}
 }}
 Keep 1-3 goals; long-term goals may last many days. Targets must use ids from the lists above.",
         name = c.name,
@@ -1729,6 +1737,10 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
             None => "",
         },
         votes = if motions.is_empty() { "" } else { ",\n  \"votes\": {\"<motion id>\": \"yes or no\"}" },
+        // A flaw can be fought: the night swears it, the engine holds one to it.
+        vow = if c.flaw.is_empty() || c.vowed { "" } else {
+            ",\n  \"vow\": \"optional, true to vow to master your flaw: a week kept without giving in weakens it, a second week ends it; giving in breaks the vow\""
+        },
     );
     s
 }

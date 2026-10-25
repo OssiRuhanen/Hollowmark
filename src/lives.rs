@@ -193,6 +193,8 @@ pub fn write(dir: &Path, content: &Content) -> anyhow::Result<()> {
             ("arrival" | "leave" | "defect", Some(a)) => big(&mut out, a, String::new(), true, true, true),
             // Those who left the valley for good are no longer in the state, but the valley remembers them.
             ("death" | "arrival" | "leave" | "defect", None) => out.valley.push(mark()),
+            // A flaw taken, fought, weakened or mastered is a turn in a life.
+            ("flaw", Some(a)) => big(&mut out, a, String::new(), true, false, false),
             ("feast", Some(a)) => {
                 add(&mut out, a, "feasts", 1);
                 big(&mut out, a, "feast".into(), false, true, false);

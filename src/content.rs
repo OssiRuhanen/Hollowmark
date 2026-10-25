@@ -618,8 +618,17 @@ pub struct Content {
 /// A weakness the engine enforces, so a model cannot reason it away.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct FlawDef {
+    /// What it is called ("drunkenness").
+    pub name: String,
     /// What its bearer is told about it.
     pub text: String,
+    /// What gives it to one who has none: "habit" (what it craves, often taken), "murder"
+    /// (killing one who is no enemy), "beaten" (beaten senseless) or "robbed" (of a purse).
+    #[serde(default)]
+    pub gained_by: String,
+    /// Told when it takes hold, after the bearer's name.
+    #[serde(default)]
+    pub onset: String,
     /// What it hungers for: items drunk at once when carried, or "coins" (a growing purse).
     /// A day without it shakes the hands.
     #[serde(default)]
@@ -639,6 +648,12 @@ pub struct FlawDef {
     /// One cannot give anything away without payment.
     #[serde(default)]
     pub miser: bool,
+    /// Sleep rests one half as well.
+    #[serde(default)]
+    pub restless: bool,
+    /// One's hands are slow in a fight.
+    #[serde(default)]
+    pub craven: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
