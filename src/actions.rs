@@ -5301,6 +5301,22 @@ fn still_held(items: &Bag, bag: &Bag) -> Bag {
     items.iter().map(|(k, v)| (k.clone(), if k == COINS { *v } else { (*v).min(bag.get(k).copied().unwrap_or(0)) })).filter(|(_, v)| *v > 0).collect()
 }
 
+/// What a thief finds in a store, home or pack: false spines and false bottoms hide its dearest
+/// goods. Orren Voss sought a hiding place for his two account books four sessions running (session 544).
+fn exposed(bag: &Bag, content: &Content) -> Bag {
+    let mut room: u32 = bag.iter().filter_map(|(k, n)| content.items.get(k).map(|d| d.hides * n)).sum();
+    let mut out = bag.clone();
+    let mut dear: Vec<(&String, &u32)> = bag.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.hides == 0)).collect();
+    dear.sort_by_key(|(k, _)| std::cmp::Reverse(content.items[*k].value));
+    for (k, n) in dear {
+        if room == 0 { break; }
+        let h = (*n).min(room);
+        bag_take(&mut out, k, h);
+        room -= h;
+    }
+    out
+}
+
 /// The best cloak carried, for stealth.
 fn cloak<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
     tool(c, content, "stealth")
@@ -5350,21 +5366,21 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     let here = world.characters[cid].place.clone();
     // A thief cannot see into a pack or a store, so they take what is there, up to what they reach
     // for: "Brann does not carry 7 wheat", "Björn does not carry 19 coins" failed 20 thefts (session 189).
+    let empty = Bag::new();
+    let open = exposed(match world.factions.get(from).filter(|f| f.home == here) {
+        Some(f) => &f.stockpile,
+        None => world.characters.get(from).map_or(&empty, |v| &v.inventory),
+    }, content);
     let held = |k: &str| match world.factions.get(from).filter(|f| f.home == here) {
-        Some(f) => if k == COINS { f.treasury } else { f.stockpile.get(k).copied().unwrap_or(0) },
-        None => world.characters.get(from).filter(|_| is_present(world, cid, from)).map_or(u32::MAX, |v| if k == COINS { v.coins } else { v.inventory.get(k).copied().unwrap_or(0) }),
+        Some(f) => if k == COINS { f.treasury } else { open.get(k).copied().unwrap_or(0) },
+        None => world.characters.get(from).filter(|_| is_present(world, cid, from)).map_or(u32::MAX, |v| if k == COINS { v.coins } else { open.get(k).copied().unwrap_or(0) }),
     };
     let reach = items;
     let mut items: Bag = reach.iter().map(|(k, v)| (k.clone(), (*v).min(held(k)))).filter(|(_, v)| *v > 0).collect();
     if items.is_empty() && reach.values().any(|v| *v > 0) {
         // Having reached in, the thief grabs what is worth most there instead: told what lay there,
         // thieves still reached for the Wardens' empty treasury 9 times in session 471.
-        let empty = Bag::new();
-        let bag = match world.factions.get(from).filter(|f| f.home == here) {
-            Some(f) => &f.stockpile,
-            None => world.characters.get(from).map_or(&empty, |v| &v.inventory),
-        };
-        let mut best: Vec<(&String, &u32)> = bag.iter().filter(|(k, n)| **n > 0 && content.items.contains_key(*k)).collect();
+        let mut best: Vec<(&String, &u32)> = open.iter().filter(|(k, n)| **n > 0 && content.items.contains_key(*k)).collect();
         best.sort_by_key(|(k, _)| std::cmp::Reverse(content.items[*k].value));
         let mut room = haul(&world.characters[cid], 1).0;
         for (k, n) in best {
@@ -5542,10 +5558,10 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         }
         return Ok(());
     }
-    let items = &still_held(items, match &victim_faction {
+    let items = &still_held(items, &exposed(match &victim_faction {
         Some(fid) => &world.factions[fid].stockpile,
         None => &world.characters[from].inventory,
-    });
+    }, content));
     let mine = &world.characters[cid].faction;
     let card = content.creeds.get(mine).filter(|d| d.calling_card).and_then(|_| world.factions.get(mine)).map(|f| format!("{}{}", if f.name.starts_with("The ") { "" } else { "the " }, f.name));
     let sign = card.as_ref().map_or(String::new(), |p| format!("; {p}'s mark is left in its place"));
@@ -5773,7 +5789,8 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     };
     // A home is dark from outside: one finds out what is in it only by breaking in. Marta Voss reached
     // into Tobias Reed's home 6 times for an account book it never held, each time told only "none" (session 438).
-    let items: Bag = reach.iter().map(|(k, v)| (k.clone(), (*v).min(h.stash.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
+    let open = exposed(&h.stash, content);
+    let items: Bag = reach.iter().map(|(k, v)| (k.clone(), (*v).min(open.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
     let coins = items.get(COINS).copied().unwrap_or(0);
     let count: u32 = items.iter().filter(|(k, _)| *k != COINS).map(|(_, v)| v).sum();
     let (most, purse) = haul(&c, n);
@@ -5832,9 +5849,9 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
         log.push(tick, "steal", Some(&here), &[cid, &catcher], format!("{} catches {me} breaking into {victim} for {}{off} and takes the {} off them; they pay {pay} coins for it, and all will know them as a thief for a week{held}!", world.char_name(&catcher), bag_text_coins(content, &items), content.item_name(&k)));
         return Ok(());
     }
-    let items = still_held(&items, &world.places[&here].buildings.iter().find(|b| b.id == home).unwrap().stash);
+    let stash = &exposed(&world.places[&here].buildings.iter().find(|b| b.id == home).unwrap().stash, content);
+    let items = still_held(&items, stash);
     if items.is_empty() {
-        let stash = &world.places[&here].buildings.iter().find(|b| b.id == home).unwrap().stash;
         let inside = if stash.is_empty() { "nothing".to_string() } else { bag_text_coins(content, stash) };
         log.push(tick, "theft", None, &[&owner], format!("{} finds the lock on their home picked, though nothing is gone.", world.char_name(&owner)));
         log.push(tick, "steal", None, &[cid], format!("{} slips into {victim}{disarmed} unseen, looking for {}, but finds none; inside lie {inside}.", c.name, bag_text_coins(content, reach)));

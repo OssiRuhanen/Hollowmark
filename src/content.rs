@@ -134,6 +134,10 @@ pub struct ItemDef {
     /// Carried by a thief a stain bursts on, it washes the black off before anyone sees; used up.
     #[serde(default)]
     pub scrubs: bool,
+    /// Kept in a stockpile, a home's stash or a pack, it hides this many of the dearest goods there
+    /// from a thief, who finds only the rest; it is not spent.
+    #[serde(default)]
+    pub hides: u32,
     /// Thrown for coins (dice verb), the chance a throw wins; over a half they are loaded and may be spotted.
     #[serde(default)]
     pub dice: f32,
@@ -1032,6 +1036,8 @@ impl Content {
             format!(" (pressed on someone asleep or senseless here, all who meet them take them for a caught thief for a week, guilty or not; each branding may crack it, {:.0}%)", i.wear * 100.0)
         } else if i.excuses {
             " (carried, the next time you are caught stealing from a store or a pack you show it and walk off unpunished, empty-handed; used up)".into()
+        } else if i.hides > 0 {
+            format!(" (kept in a stockpile, home or pack, it hides the {} dearest things there from a thief, who finds only the rest; not spent)", i.hides)
         } else if i.keeps {
             " (carried, the food in your pack rots a quarter as fast; a day spends one)".into()
         } else if i.scrubs {
