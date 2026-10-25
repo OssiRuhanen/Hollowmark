@@ -1001,6 +1001,17 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let bound = actions::fettered_by(world, o).map_or(String::new(), |by| format!(" (IN FETTERS, {}'s)", world.char_name(by)));
         let _ = writeln!(s, "- {name} [{id}]{of}{enemy}: {doing}{sick}{thief}{bound}{rel}{seen}");
     }
+    // Everyone worked alone: who works at what here, so one may join them and both get more done.
+    let mut work: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for o in actions::present(world, &c.id).into_iter().filter(|o| !o.asleep && world.masked(c, o).is_none()) {
+        if let Some(k) = o.activity.as_ref().and_then(actions::work_skill) {
+            work.entry(k).or_default().push(o.name.as_str());
+        }
+    }
+    if !work.is_empty() {
+        let list: Vec<String> = work.iter().map(|(k, who)| format!("{k} ({})", who.join(", "))).collect();
+        let _ = writeln!(s, "At work here: {}. Working at the same skill beside them, each of you gets a quarter more done.", list.join(", "));
+    }
     // What one believes stood only in the night's view: what is known of those here or this place comes by day.
     let known: Vec<String> = c.mind.knowledge.iter().filter(|k| { let k = k.to_lowercase(); keys.iter().any(|w| k.contains(w.as_str())) }).take(3).map(|k| clip(k, 140)).collect();
     if !known.is_empty() {
@@ -1589,6 +1600,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let names = |f: fn(&crate::content::ItemDef) -> bool| content.items.values().filter(|d| f(d)).map(|d| d.name.as_str()).collect::<Vec<_>>().join(", ");
     let _ = writeln!(s, "Food: {} feed you; {} quench thirst. People eat and drink automatically from what they carry; raw meat and fish are eaten raw only when starving (hunger 85+). Food spoils: each day 10-20% of every stack of food rots, so store only what will be eaten soon; a cerecloth carried slows your pack's to a quarter.", names(|d| d.hunger > 0 && d.kind != "raw_food"), names(|d| d.thirst > 0));
     let haul: Vec<String> = content.items.iter().filter(|(_, d)| d.carry > 0).map(|(k, d)| format!("{} [{k}] adds {}", d.name, d.carry)).collect();
+    let _ = writeln!(s, "Crews: working at the same skill beside another here (gathering, crafting or building) gets each of you a quarter more done.");
     // The day's attack option once carried this; the night plans fights, the day names the target.
     let _ = writeln!(s, "Fights: a bold stance hits more and is hit more; a fallen foe you spare, rob, kill or capture as you choose. Killing one not your enemy makes you a murderer; a captive is bound and led with you, for your people's gaol and a ransom, or any gaol if you worked out a theft of theirs.");
     let _ = writeln!(s, "Sleep when you choose: waking hours tire you (past {}h you work and fight at three quarters, past {}h at half and lose health, at {}h you drop asleep where you stand). An hour asleep rests 3h of it in your own home, 2h under a roof of your people's, in their hideout or at an inn, 1.5h on the bare ground, by night; by day the living sleep shallow and rest half as much, so most sleep at night. Sleepers see nothing, answer no one and are easy to rob. Night runs {}:00-{}:00: the living gather at half pace in the dark, and it hides thieves.", actions::TIRED, actions::SPENT, actions::COLLAPSE, crate::sim::DUSK_HOUR, crate::sim::DAWN_HOUR);

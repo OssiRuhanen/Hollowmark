@@ -919,6 +919,23 @@ pub fn practice(tick: u64, c: &mut Character, skill: &str, hours: f32) {
     }
 }
 
+/// What a crew gets done beside one alone.
+pub const CREW: f32 = 1.25;
+
+/// The skill a piece of work practises.
+pub fn work_skill(a: &crate::state::Activity) -> Option<&str> {
+    match a.action {
+        Action::Work { .. } => Some("building"),
+        _ => a.practice.as_deref(),
+    }
+}
+
+/// Whether one works at `skill` beside others here, awake: everyone worked alone, and nothing
+/// made working beside another worth more (w1, Oct 2026).
+pub fn crewed(world: &World, cid: &str, skill: &str) -> bool {
+    present(world, cid).into_iter().any(|o| !o.asleep && o.activity.as_ref().and_then(work_skill) == Some(skill))
+}
+
 /// Days one keeps one's professions before changing them again.
 pub const PROFESSION_DAYS: u64 = 3;
 
@@ -2330,7 +2347,7 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
 fn start(world: &mut World, cid: &str, action: Action, label: String, hours: u64, why: &str, pending: Bag) {
     let tick = world.tick;
     let c = world.characters.get_mut(cid).unwrap();
-    c.activity = Some(Activity { action, label, started: tick, ends: tick + hours.max(1), why: why.to_string(), pending, spent: Bag::new(), practice: None });
+    c.activity = Some(Activity { action, label, started: tick, ends: tick + hours.max(1), why: why.to_string(), pending, spent: Bag::new(), practice: None, crew: false });
 }
 
 pub fn norm(s: &str) -> String {
@@ -2674,7 +2691,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 let (by, place) = (world.char_name(cid), world.place_name(&to));
                 let t = world.characters.get_mut(o).unwrap();
                 t.asleep = false;
-                t.activity = Some(Activity { action: Action::Move { to: to.clone() }, label: format!("led in fetters by {by} to {place}"), started: tick, ends: tick + hours.max(1), why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None });
+                t.activity = Some(Activity { action: Action::Move { to: to.clone() }, label: format!("led in fetters by {by} to {place}"), started: tick, ends: tick + hours.max(1), why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false });
             }
         }
         Action::Gather { item, hours, at } => {
@@ -2700,13 +2717,17 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if room == 0 {
                 return Err(content.full(&c.inventory));
             }
-            let got = gather_yield(&c, content, r, hours, land).min(room);
+            let skill = r.def.skill.clone();
+            let crewed = crewed(world, cid, &skill);
+            let place = world.places.get_mut(&here).unwrap();
+            let r = &mut place.resources[i];
+            let crew = if crewed { CREW } else { 1.0 };
+            let got = ((gather_yield(&c, content, r, hours, land) as f32 * crew).round() as u32).min(r.def.stock.max(0.0) as u32).min(room);
             if got == 0 {
                 return Err(format!("{hours}h is too little time to gather any {item} at your skill; try more hours"));
             }
             r.def.stock -= got as f32;
             r.used = world.tick;
-            let skill = r.def.skill.clone();
             if let Some(b) = &source {
                 pay_fee(world, content, cid, b, log);
             }
@@ -2715,7 +2736,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             wear(world, content, cid, Some(&skill), log);
             wear(world, content, cid, Some("light"), log);
             start(world, cid, Action::Gather { item: item.clone(), hours, at }, format!("gathering {}", content.item_name(&item)), hours as u64, why, pending);
-            world.characters.get_mut(cid).unwrap().activity.as_mut().unwrap().practice = Some(skill);
+            let act = world.characters.get_mut(cid).unwrap().activity.as_mut().unwrap();
+            (act.practice, act.crew) = (Some(skill), crewed);
         }
         Action::Craft { recipe, times } => {
             // Grist crafted "dressed_ashlar" 9 times and others "wax_candle", "salt_meat" (sessions 545-555):
@@ -2759,7 +2781,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             // An upgraded station works faster: a level 2 oven bakes twice as fast, a worn one at half.
             let station = r.station.as_ref().and_then(|st| world.station_for(&c, st, content)).cloned();
-            let speed = skill_mult(&c, &r.skill) * tool_mult(&c, content, &r.skill) * station.as_ref().map_or(1.0, |b| b.power()) * vigour(&c);
+            let crewed = crewed(world, cid, &r.skill);
+            let speed = skill_mult(&c, &r.skill) * tool_mult(&c, content, &r.skill) * station.as_ref().map_or(1.0, |b| b.power()) * vigour(&c) * if crewed { CREW } else { 1.0 };
             if let Some(b) = &station {
                 pay_fee(world, content, cid, b, log);
                 let tick = world.tick;
@@ -2773,7 +2796,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // What was paid is kept with the work, so a recipe changed meanwhile cannot change it.
             let act = world.characters.get_mut(cid).unwrap().activity.as_mut().unwrap();
             act.spent = need;
-            act.practice = Some(r.skill);
+            (act.practice, act.crew) = (Some(r.skill), crewed);
         }
         Action::Build { building, owner } => {
             build(world, content, cid, building, owner, why, log)?;
@@ -6263,7 +6286,7 @@ pub fn hold(world: &mut World, content: &Content, cid: &str, worth: u32, log: &m
     let c = world.characters.get_mut(cid).unwrap();
     c.inventory.retain(|k, _| !content.items.get(k).is_some_and(|d| d.files_bars));
     (c.gaoled, c.bail, c.steady) = (until, bail, None);
-    c.activity = Some(Activity { action: Action::Rest { hours: hours as u32 }, label: format!("held in the {name} until {}", clock(until)), started: tick, ends: until, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None });
+    c.activity = Some(Activity { action: Action::Rest { hours: hours as u32 }, label: format!("held in the {name} until {}", clock(until)), started: tick, ends: until, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false });
     let (who, fid) = (c.name.clone(), c.faction.clone());
     log.push_data(tick, "gaol", None, &[], format!("Word comes that {who} is held in the {name} at {} until {} (bail {bail} coins).", world.place_name(&place), clock(until)), json!({"news_for": fid}));
     format!(", and is put in the {name}{keepers} until {} (bail {bail} coins)", clock(until))
@@ -6781,7 +6804,8 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             let got = got - drunk;
             bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, item, got);
             let drank = if drunk > 0 { " drinks their fill and" } else { "" };
-            log.push(tick, "gathered", Some(&here), &[cid], format!("{name}{drank} gathers {got} {}.", content.item_name(item)));
+            let beside = if act.crew { " beside others at the same work" } else { "" };
+            log.push(tick, "gathered", Some(&here), &[cid], format!("{name}{drank} gathers {got} {}{beside}.", content.item_name(item)));
         }
         Action::Craft { recipe, times } => {
             // Crafting cut short (e.g. by nightfall) makes only the finished batches; the rest's inputs come back.
@@ -6869,7 +6893,8 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                     }
                     char_give(world.characters.get_mut(cid).unwrap(), &made);
                     let home = if stored.is_empty() { String::new() } else { format!("; {} go into their home, the pack being full", content.bag_text(&stored)) };
-                    log.push(tick, "crafted", Some(&here), &[cid], format!("{name} makes {all}{home}."));
+                    let beside = if act.crew { " beside others at the same work" } else { "" };
+                    log.push(tick, "crafted", Some(&here), &[cid], format!("{name} makes {all}{home}{beside}."));
                 }
             }
         }
@@ -6877,7 +6902,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             // Work cut short (e.g. by nightfall) counts only the hours actually spent.
             let hours = (act.ends.min(tick) - act.started).max(1) as f32;
             let c = &world.characters[cid];
-            let speed = skill_mult(c, "building") * tool_mult(c, content, "building") * vigour(c);
+            let speed = skill_mult(c, "building") * tool_mult(c, content, "building") * vigour(c) * if crewed(world, cid, "building") { CREW } else { 1.0 };
             practice(world.tick, world.characters.get_mut(cid).unwrap(), "building", hours);
             wear(world, content, cid, Some("building"), log);
             // Nella, 6,823 coins at home, would not lift a stone on Sherlock's gaol without "a definite
@@ -9019,6 +9044,27 @@ mod tests {
         }
     }
 
+    // Rule: gathering beside another at the same skill yields a quarter more; alone, no more.
+    #[test]
+    fn a_crew_gathers_more_than_one_alone() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        for id in ["edda", "aldric"] {
+            let c = w.characters.get_mut(id).unwrap();
+            c.place = "greenwood".into();
+            c.skills.insert("woodcutting".into(), 100.0);
+        }
+        w.places.get_mut("greenwood").unwrap().resources.iter_mut().for_each(|r| r.def.stock = 1e6);
+        let wood = Action::Gather { item: "wood".into(), hours: 6, at: None };
+        begin(&mut w, &c, "edda", wood.clone(), "", &mut log).unwrap();
+        let alone = w.characters["edda"].activity.as_ref().unwrap().pending["wood"];
+        assert!(!w.characters["edda"].activity.as_ref().unwrap().crew);
+        begin(&mut w, &c, "aldric", wood, "", &mut log).unwrap();
+        let act = w.characters["aldric"].activity.as_ref().unwrap();
+        assert!(act.crew);
+        assert!(act.pending["wood"] > alone, "{} vs {alone}", act.pending["wood"]);
+    }
+
     #[test]
     fn gathering_still_teaches_when_its_source_is_removed() {
         let (mut w, c) = world();
@@ -10861,7 +10907,7 @@ mod tests {
         let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
         let victim = w.characters.get_mut(&v).unwrap();
         victim.place = place;
-        victim.activity = Some(Activity { action: Action::Rest { hours: 4 }, label: crate::combat::SENSELESS_LABEL.into(), started: 0, ends: 4, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None });
+        victim.activity = Some(Activity { action: Action::Rest { hours: 4 }, label: crate::combat::SENSELESS_LABEL.into(), started: 0, ends: 4, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false });
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.asleep, edda.activity) = (false, None);
         let (ef, vf) = (w.characters["edda"].faction.clone(), w.characters[&v].faction.clone());

@@ -120,7 +120,7 @@ impl<'a> Sim<'a> {
         let tick = self.world.tick;
         for c in self.world.characters.values_mut().filter(|c| c.alive && c.asleep && c.activity.is_none()) {
             let hours = (DAWN_HOUR + 24 - hour_of(tick)) % 24;
-            c.activity = Some(Activity { action: Action::Sleep { hours: hours as u32 }, label: "asleep".into(), started: tick, ends: tick + hours.max(1), why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None });
+            c.activity = Some(Activity { action: Action::Sleep { hours: hours as u32 }, label: "asleep".into(), started: tick, ends: tick + hours.max(1), why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false });
             c.reflected = tick;
         }
         // Characters without a plan (new arrivals, a fresh world) plan before acting.
@@ -811,7 +811,7 @@ impl<'a> Sim<'a> {
                 // Two failures in a row: the character pauses for an hour.
                 let tick = self.world.tick;
                 if let Some(c) = self.world.characters.get_mut(&id) {
-                    c.activity = Some(Activity { action: Action::Rest { hours: 1 }, label: "hesitating".into(), started: tick, ends: tick + 1, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None });
+                    c.activity = Some(Activity { action: Action::Rest { hours: 1 }, label: "hesitating".into(), started: tick, ends: tick + 1, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false });
                 }
             }
         }
@@ -1647,6 +1647,22 @@ fn who_prompt(world: &World, content: &Content, c: &Character, other: &str) -> S
             rel += &format!("\nYou are bound together by oath #{} \"{}\": {}", p.id, p.name, p.terms);
         } else {
             rel += &format!("\nThey are not in your oath #{} \"{}\".", p.id, p.name);
+        }
+    }
+    // Mikey promised Jaquki a carpentry lesson six times, his 16 to Jaquki's 21, and waited 15 turns for it (session 586).
+    if g.is_none() {
+        let mut trades: Vec<&String> = actions::top_skills(c);
+        trades.extend(actions::top_skills(o));
+        trades.sort();
+        trades.dedup();
+        let lead = |a: &Character, b: &Character| -> String {
+            let mut x: Vec<(u32, String)> = trades.iter().filter(|k| actions::skill_level(a, k) > actions::skill_level(b, k) + 4).map(|k| (actions::skill_level(a, k) - actions::skill_level(b, k), format!("{k} {} to {}", actions::skill_level(a, k), actions::skill_level(b, k)))).collect();
+            x.sort_by_key(|y| std::cmp::Reverse(y.0));
+            x.into_iter().take(3).map(|y| y.1).collect::<Vec<_>>().join(", ")
+        };
+        let (mine, theirs) = (lead(c, o), lead(o, c));
+        if !mine.is_empty() || !theirs.is_empty() {
+            rel += &format!("\nIn your trades and theirs, you lead them in: {}; they lead you in: {}.", if mine.is_empty() { "nothing" } else { &mine }, if theirs.is_empty() { "nothing" } else { &theirs });
         }
     }
     for t in c.mind.threads.iter().filter(|t| g.is_none() && t.with.iter().any(|w| w == other)) {
