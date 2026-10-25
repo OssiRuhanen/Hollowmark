@@ -4,6 +4,7 @@
   "grind_flour":   { "inputs": { "wheat": 3 }, "outputs": { "flour": 2 }, "hours": 2, "skill": "milling" },
   "mill_flour":    { "inputs": { "wheat": 4 }, "outputs": { "flour": 4 }, "hours": 1, "skill": "milling", "station": "mill" },
   "bake_bread":    { "inputs": { "flour": 2, "water": 1 }, "outputs": { "bread": 3 }, "hours": 2, "skill": "baking", "station": "oven" },
+  "griddle_bread": {"inputs": {"wheat": 4, "water": 1}, "outputs": {"bread": 2}, "hours": 3, "skill": "baking", "station": "hearth"},
   "fire_bricks":   { "inputs": { "clay": 3, "wheat": 2, "wood": 1 }, "outputs": { "stone": 4 }, "hours": 2, "skill": "building", "station": "oven" },
   "saw_planks":    { "inputs": { "wood": 2 }, "outputs": { "plank": 2 }, "hours": 2, "skill": "carpentry" },
   "burn_charcoal": { "inputs": { "wood": 3 }, "outputs": { "charcoal": 2 }, "hours": 3, "skill": "woodcutting" },
