@@ -22,3 +22,8 @@ CREATE TABLE IF NOT EXISTS additions (
 -- The event log, 500 lines a row (a row a line cost ~95,000 row writes a day). The old
 -- one-row-a-line table "events" is no longer used; dropping it would cost a write a row.
 CREATE TABLE IF NOT EXISTS event_pages (page INTEGER PRIMARY KEY, lines TEXT NOT NULL);
+-- Questions players with a code ask Logos on the site, answered one at a time on the world's host.
+CREATE TABLE IF NOT EXISTS chats (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, question TEXT NOT NULL,
+  answer TEXT, status TEXT NOT NULL, created INTEGER NOT NULL, answered INTEGER
+);

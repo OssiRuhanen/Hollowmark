@@ -2,7 +2,7 @@
 //
 // Public: the viewer reads the world (state, a lean state, events, reports, lives, painted buildings) and friends
 // submit a group with an invite code; with the same code they whisper to
-// their own characters and propose world events. Admin (Bearer ADMIN_KEY): the world
+// their own characters, propose world events and ask Logos about the world. Admin (Bearer ADMIN_KEY): the world
 // host pushes the world and pulls pending groups. Portraits live here only:
 // a player uploads one or Workers AI paints it from the character's story. The engine is the only
 // authority over the world; this worker just holds copies and a queue.
@@ -24,6 +24,8 @@ const LINES = 500;
 const PORTRAIT_BYTES = 400000;
 // Seconds before a character can be painted again.
 const PAINT_EVERY = 600;
+// Questions to Logos a code may ask a day; each one costs a model call on the world's host.
+const ASKS_A_DAY = 20;
 
 const now = () => Math.floor(Date.now() / 1000);
 const json = (v, status = 200, extra = {}) =>
@@ -326,6 +328,26 @@ async function message(env, req) {
   return json({ ok: true });
 }
 
+// A player with a code asks Logos about the world; the world's host answers (scripts/chat.sh).
+// One question waits at a time per code.
+async function ask(env, req) {
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "send JSON" }, 400);
+  }
+  const code = String(body.code || "").trim().toLowerCase();
+  if (!(await env.DB.prepare("SELECT 1 FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first())) return json({ error: "this code has no group in the world" }, 403);
+  const text = String(body.text || "").trim();
+  if (!text || text.length > 1000) return json({ error: "a question is 1-1000 characters" }, 400);
+  if (await env.DB.prepare("SELECT 1 FROM chats WHERE code = ? AND status = 'pending'").bind(code).first()) return json({ error: "Logos is still answering your last question" }, 429);
+  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM chats WHERE code = ? AND created > ?").bind(code, now() - 86400).first();
+  if (n.n >= ASKS_A_DAY) return json({ error: `${ASKS_A_DAY} questions a day per group` }, 429);
+  await env.DB.prepare("INSERT INTO chats (code, question, status, created) VALUES (?, ?, 'pending', ?)").bind(code, text, now()).run();
+  return json({ ok: true });
+}
+
 async function admin(env, req, path, ctx) {
   // An unset secret must not make "Bearer undefined" the key.
   if (!env.ADMIN_KEY || !sameKey(req.headers.get("Authorization") || "", `Bearer ${env.ADMIN_KEY}`)) return json({ error: "forbidden" }, 403);
@@ -436,6 +458,19 @@ async function admin(env, req, path, ctx) {
     if (results.length) await env.DB.prepare(`UPDATE messages SET taken = 1 WHERE id IN (${results.map((r) => r.id).join(",")})`).run();
     return json(results.map((r) => ({ kind: r.kind, to: r.target, text: r.text, group: r.body ? JSON.parse(r.body).name : "" })));
   }
+  // The oldest waiting question, with its group and the code's last exchanges for context.
+  if (m === "GET" && path === "/admin/chat") {
+    const q = await env.DB.prepare("SELECT c.id, c.code, c.question, g.body, g.ids FROM chats c LEFT JOIN groups g ON g.code = c.code WHERE c.status = 'pending' ORDER BY c.id LIMIT 1").first();
+    if (!q) return json(null);
+    const { results } = await env.DB.prepare("SELECT question, answer FROM chats WHERE code = ? AND status = 'answered' ORDER BY id DESC LIMIT 6").bind(q.code).all();
+    return json({ id: q.id, code: q.code, question: q.question, group: q.body ? JSON.parse(q.body).name : "", ids: JSON.parse(q.ids || "[]"), history: results.reverse() });
+  }
+  if (m === "POST" && path.startsWith("/admin/chat/")) {
+    const id = parseInt(path.slice("/admin/chat/".length), 10);
+    const { answer, error } = await req.json();
+    await env.DB.prepare("UPDATE chats SET answer = ?, status = ?, answered = ? WHERE id = ?").bind(answer ?? error ?? "", answer ? "answered" : "failed", now(), id).run();
+    return json({ ok: true });
+  }
   if (m === "POST" && path === "/admin/codes") {
     const { codes } = await req.json();
     const ins = env.DB.prepare("INSERT OR IGNORE INTO codes (code, note, created) VALUES (?, ?, ?)");
@@ -458,7 +493,7 @@ export default {
       if (path.startsWith("/admin/")) return await admin(env, req, path, ctx);
       // Whatever takes an invite code is rate limited by address: the codes (once one word and four
       // digits) could otherwise be swept in an hour.
-      const coded = req.method === "POST" || path.startsWith("/api/groups/") || path.startsWith("/api/messages/");
+      const coded = req.method === "POST" || path.startsWith("/api/groups/") || path.startsWith("/api/messages/") || path.startsWith("/api/chat/");
       if (coded && !(await env.CODES.limit({ key: req.headers.get("CF-Connecting-IP") || "" })).success) return json({ error: "too many tries; wait a minute" }, 429);
       if (req.method === "GET" && path === "/api/state") return await world(env, req, "state");
       // The state without what only a person's page reads, for the map's every poll.
@@ -477,6 +512,13 @@ export default {
       if (req.method === "POST" && path === "/api/groups") return await submit(env, req);
       if (req.method === "POST" && path === "/api/messages") return await message(env, req);
       if (req.method === "POST" && path === "/api/portraits") return await portrait(env, req);
+      if (req.method === "POST" && path === "/api/chat") return await ask(env, req);
+      // A code's own questions to Logos and the answers, oldest first.
+      if (req.method === "GET" && path.startsWith("/api/chat/")) {
+        const code = decodeURIComponent(path.slice("/api/chat/".length)).trim().toLowerCase();
+        const { results } = await env.DB.prepare("SELECT id, question, answer, status, created FROM chats WHERE code = ? ORDER BY id DESC LIMIT 30").bind(code).all();
+        return json(results.reverse());
+      }
       if (req.method === "POST" && path === "/api/characters") return await addCharacter(env, req);
       // A code's own whispers and proposals, newest first, so its player sees what was sent.
       if (req.method === "GET" && path.startsWith("/api/messages/")) {

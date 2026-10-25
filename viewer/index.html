@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hollowmark</title>
-<link rel="stylesheet" href="style.css?v=31">
+<link rel="stylesheet" href="style.css?v=32">
 </head>
 <body>
 <header>
@@ -160,13 +160,24 @@
     </form>
   </section>
 </main>
+
+<button id="ask-open" class="ask-open" hidden>✦ Ask Logos</button>
+<div id="ask" class="ask" hidden>
+  <div class="ask-head"><b>✦ Logos</b> <span class="muted">reads the world and answers; it takes a minute</span> <button id="ask-close" title="Close">×</button></div>
+  <div id="ask-log" class="ask-log"></div>
+  <form id="ask-form">
+    <textarea name="text" rows="2" maxlength="1000" placeholder="What happened to…? Why did…? How does…?"></textarea>
+    <button type="submit">Ask</button>
+  </form>
+  <div id="ask-result" class="muted"></div>
+</div>
 <script src="config.js?v=11"></script>
 <script src="terrain.js?v=13"></script>
-<script src="app.js?v=71"></script>
+<script src="app.js?v=72"></script>
 <script src="stage-art.js?v=7"></script>
 <script src="stage.js?v=23"></script>
 <script src="stage-cards.js?v=12"></script>
 <script src="info.js?v=6"></script>
-<script src="wiki.js?v=108"></script>
+<script src="wiki.js?v=109"></script>
 </body>
 </html>

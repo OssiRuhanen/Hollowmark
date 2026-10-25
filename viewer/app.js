@@ -738,7 +738,54 @@ async function openCode(code) {
   $("#whisper-form select[name=to]").innerHTML = ids.filter((id) => state?.characters[id]?.alive !== false).map((id) => `<option value="${esc(id)}">${esc(state?.characters[id]?.name || id)}</option>`).join("");
   drawMine(ids);
   drawMyVoices();
+  $("#ask-open").hidden = !ids.length || !$("#ask").hidden;
 }
+
+// ---------- ask Logos: questions about the world, answered by Logos on the world's host ----------
+let askTimer = null;
+// Light markdown in an answer: **bold**, list lines, paragraphs.
+const askText = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^[-*] /gm, "• ").replace(/\n/g, "<br>");
+
+async function drawAsk() {
+  clearTimeout(askTimer);
+  let list = [];
+  try {
+    list = await fetch(`${BASE}api/chat/${encodeURIComponent(myCode)}`).then((r) => r.json());
+  } catch {}
+  if (!Array.isArray(list)) list = [];
+  const log = $("#ask-log");
+  log.innerHTML = list.map((c) => `<div class="q">${esc(c.question)}</div>` + (c.status === "pending" ? `<div class="a wait">Logos is looking into it…</div>` : `<div class="a">${askText(c.answer)}</div>`)).join("")
+    || `<div class="a wait">Ask about anything in the valley: what someone has been up to, why a people went to war, how a rule works. Logos reads the world and answers.</div>`;
+  log.scrollTop = log.scrollHeight;
+  const waiting = list.some((c) => c.status === "pending");
+  $("#ask-form button").disabled = waiting;
+  if (waiting && !$("#ask").hidden) askTimer = setTimeout(drawAsk, 5000);
+}
+
+$("#ask-open").addEventListener("click", () => {
+  $("#ask").hidden = false;
+  $("#ask-open").hidden = true;
+  drawAsk();
+});
+$("#ask-close").addEventListener("click", () => {
+  $("#ask").hidden = true;
+  $("#ask-open").hidden = false;
+  clearTimeout(askTimer);
+});
+$("#ask-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const text = ev.target.elements.text.value.trim();
+  if (!text) return;
+  $("#ask-result").textContent = "Sending...";
+  try {
+    const r = await fetch(`${BASE}api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, text }) }).then((r) => r.json());
+    $("#ask-result").textContent = r.error || "";
+    if (!r.error) ev.target.elements.text.value = "";
+  } catch {
+    $("#ask-result").textContent = "Could not reach the mailbox.";
+  }
+  drawAsk();
+});
 
 // The code's own whispers and proposals; one is heard once the world, playing, has taken it in.
 async function drawMyVoices() {

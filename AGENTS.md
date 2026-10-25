@@ -64,10 +64,11 @@ are LLM characters. Treat it like a game engine, not like a bank.
 - `viewer/`         static web viewer (no build step)
 - `worker/`         Cloudflare worker: public mirror and mailbox (invite codes)
 - `scripts/cycle.sh` the play loop: Logos, then a session, forever
+- `scripts/chat.sh` Logos answers players' questions from the site (read only; notes go to Logos's next wake)
 - `scripts/gate.sh` what every change must pass before it goes live
 - `scripts/paint-buildings.sh` paints building kinds for the map (Workers AI via the mirror)
 - `scripts/lab.sh`  a copy of the live world played with new code, for experiments
-- `logos/`          Logos's prompt and sandbox
+- `logos/`          Logos's prompts (`PROMPT.md` between sessions, `CHAT.md` on the site) and sandbox
 
 ## Checking your work
 
