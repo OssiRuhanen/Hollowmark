@@ -155,7 +155,7 @@ function personInfo(k) {
   const c = state.characters[k];
   if (!c) return "";
   const a = c.activity, skills = Object.entries(c.skills || {}).map(([s, x]) => [s, level(x)]).filter(([, l]) => l > 0).sort((x, y) => y[1] - x[1]).slice(0, 6);
-  const doing = !c.alive ? deathOf(c) : c.asleep ? "asleep" : esc(a?.label || "idle");
+  const doing = !c.alive ? `☠️ ${deathOf(c)}` : c.asleep ? "asleep" : esc(a?.label || "idle");
   const where = a?.action?.verb === "move" ? `on the road to ${plref(a.action.to)}` : `at ${plref(c.place)}`;
   return `<div class="info-who">${faceOf(c)}<div><h4>${esc(c.name)}</h4><div class="muted">${titleOf(c) ? esc(titleOf(c)) + " · " : ""}${fref(c.faction)}${c.leader ? " 👑" : ""} · ${esc(c.species)}</div></div></div>
     <div>${c.alive ? where + " · " : ""}${doing}</div>
@@ -165,7 +165,7 @@ function personInfo(k) {
     ${skills.length ? `<div><b>Best at:</b> ${skills.map(([s, l]) => `${esc(s)} ${l}`).join(", ")}</div>` : ""}
     ${c.fighting ? `<div><b>Fights with</b> ${c.fighting.gear.map((g) => iref(g)).join(", ") || "bare hands"}<div class="muted">${esc(c.fighting.odds)}</div></div>` : ""}
     ${c.mind?.plan ? `<h5>Plan</h5><div>${esc(c.mind.plan)}</div>` : ""}
-    <div class="info-go"><button data-info-go="follow:${esc(k)}">👁 On the map</button><button data-info-go="page:${esc(k)}">Full page →</button></div>`;
+    <div class="info-go">${c.alive ? `<button data-info-go="follow:${esc(k)}">👁 On the map</button>` : ""}<button data-info-go="page:${esc(k)}">Full page →</button></div>`;
 }
 
 function peopleInfo(k) {
@@ -231,7 +231,8 @@ function linkText(text) {
     for (const [id, d] of Object.entries(wiki.items || {})) if (d.name?.length > 3) map[esc(d.name)] = ["item", id];
     for (const [id, p] of Object.entries(state.places)) map[esc(p.name)] = ["place", id];
     for (const [id, f] of Object.entries(state.factions)) map[esc(f.name)] = ["people", id];
-    for (const [id, c] of Object.entries(state.characters)) map[esc(c.name)] = ["person", id];
+    // A player's new character may take the name of their dead one: the living one is linked.
+    for (const [id, c] of Object.entries(state.characters).sort(([, a], [, b]) => a.alive - b.alive)) map[esc(c.name)] = ["person", id];
     const names = Object.keys(map).sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     Object.assign(linker, { key, map, re: names.length ? new RegExp(`(?<![\\w-])(${names.join("|")})(?![\\w-])`, "g") : null });
   }

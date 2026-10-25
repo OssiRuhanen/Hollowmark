@@ -36,7 +36,11 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const clock = (t) => `Day ${Math.floor(t / 24) + 1} ${String(t % 24).padStart(2, "0")}:00`;
 // How one died, said plainly: a player saw only "dead" under Brother Malachias.
-const deathOf = (c) => `died of ${esc(c.died_of || "unknown causes")}${c.died ? ` · ${clock(c.died)}` : ""}`;
+// The engine names the cause, or the killer: "died of Rufus Slyshread" read oddly.
+const deathOf = (c) => {
+  const by = Object.values(state?.characters || {}).find((o) => c.died_of?.startsWith(o.name + " at "));
+  return `${by ? "killed by" : "died of"} ${by ? linkText(c.died_of) : esc(c.died_of || "unknown causes")}${c.died ? ` · ${clock(c.died)}` : ""}`;
+};
 // The viewer's own calendar (the engine counts days): a 365-day year of four seasons from Day 1, spring.
 const YEAR_DAYS = 365;
 const SEASONS = [["Spring", "🌱"], ["Summer", "☀️"], ["Autumn", "🍂"], ["Winter", "❄️"]];
@@ -267,7 +271,7 @@ function drawPeople() {
       ${portrait(c.id, "portrait")}<h4>${sig(c.faction)}${esc(c.name)} ${c.alive ? "" : "☠️"}</h4>
       ${titleOf(c) ? `<div class="epithet">${esc(titleOf(c))}</div>` : ""}
       ${c.professions?.length ? `<div class="meta">⚒ ${c.professions.map(esc).join(" · ")}</div>` : ""}
-      <div class="meta">${esc(state.factions[c.faction]?.name || "")} · ${c.alive ? esc(state.places[c.place]?.name) : `died of ${esc(c.died_of || "unknown causes at " + (state.places[c.place]?.name || ""))}${c.died ? ` · ${clock(c.died)}` : ""}`}</div>
+      <div class="meta">${esc(state.factions[c.faction]?.name || "")} · ${c.alive ? esc(state.places[c.place]?.name) : deathOf(c)}</div>
       ${c.alive ? needBars(c) : ""}
       <div class="muted" style="font-size:12px">skills ${skillTotal(c)}/${SKILL_CAP}</div>
       <div class="doing">${esc(c.alive ? c.activity?.label || (c.asleep ? "asleep" : "idle") : "dead")}</div>
@@ -338,7 +342,7 @@ function drawPerson() {
   const mine = state.creatures.filter((m) => m.owner === c.id);
   el.innerHTML = `<button class="close" onclick="document.getElementById('person').hidden=true">×</button>
     ${portrait(c.id, "portrait big")}<h2 style="color:${factionColor[c.faction]}">${sig(c.faction)}${esc(c.name)}${titleOf(c) ? `<span class="epithet">, ${esc(titleOf(c))}</span>` : ""}</h2>
-    <div class="muted">${esc(state.factions[c.faction]?.name)} · ${esc(c.species)} · at ${esc(state.places[c.place]?.name)} · reputation ${c.reputation}${c.leader ? " · leader" : ""}</div>
+    <div class="muted">${esc(state.factions[c.faction]?.name)} · ${esc(c.species)} · ${c.alive ? `at ${esc(state.places[c.place]?.name)}` : `☠️ ${deathOf(c)}`} · reputation ${c.reputation}${c.leader ? " · leader" : ""}</div>
     ${flawLine(c)}
     <p>${esc(c.persona)}</p>
     ${c.secret ? `<p><b>Secret:</b> <i>${esc(c.secret)}</i> <span class="muted">(only they know)</span></p>` : ""}

@@ -119,7 +119,7 @@ function personCard(c) {
   if (!c) return "";
   const col = factionColor[c.faction] || "#ccc", a = c.activity;
   const face = portraits[c.id] ? `<img src="${BASE}api/portraits/${encodeURIComponent(c.id)}?v=${portraits[c.id]}" alt="" style="border-color:${col}">` : `<div class="face" style="border-color:${col}">${esc(c.name[0])}</div>`;
-  const where = a?.action?.verb === "move" ? `on the road to ${plref(a.action.to)}` : `at ${plref(c.place)}`;
+  const where = !c.alive ? `☠️ ${deathOf(c)}` : a?.action?.verb === "move" ? `on the road to ${plref(a.action.to)}` : `at ${plref(c.place)}`;
   const heard = heardBy(c).length;
   const tabs = CARD_TABS.filter(([t]) => t !== "whispers" || heard);
   const page = { now: nowTab, bag: bagTab, skills: skillsTab, people: (c) => `<ul class="plain">${relationLines(c) || "<li class='muted'>none yet</li>"}</ul>`, mind: mindTab, deeds: deedsTab, whispers: (c) => whispersOf(c), life: lifeTab }[tabs.some(([t]) => t === stage.cardTab) ? stage.cardTab : "now"];
@@ -143,6 +143,8 @@ function nowTab(c) {
   const w = c.whisper;
   const carried = w && !w.done ? `<div class="whisper-now">🤫 <b>Whispered to them</b> <span class="muted">${clock(w.tick)}</span><div class="why">“${esc(w.text)}”</div>${w.answer ? `<div>💬 “${esc(w.answer)}”</div>` : ""}</div>` : "";
   const whisperForm = BASE && c.alive && myIds.includes(c.id) ? `<form class="card-whisper" onsubmit="cardWhisper(event, '${esc(c.id)}')"><textarea maxlength="200" rows="2" placeholder="Whisper to ${esc(c.name.split(" ")[0])} (they hear it for a day; once an hour)" required></textarea><button>🤫 Whisper</button> <span id="card-whisper-out" class="muted">${esc(stage.cardNote || "")}</span></form>` : "";
+  if (!c.alive) return `<h3>Dead</h3><div>☠️ ${deathOf(c)}</div>
+    ${memory ? `<h3>Their last night's memory</h3><div class="why">${esc(memory.text)}</div>` : ""}`;
   return `${carried}${whisperForm}${needBars(c)}
     <h3>Now</h3><div>${esc(c.asleep ? "asleep" : a?.label || "idle")}</div>${a?.why ? `<div class="why">“${esc(a.why)}”</div>` : ""}
     ${c.mind?.plan ? `<h3>Plan</h3><div>${esc(c.mind.plan)}</div>` : ""}
