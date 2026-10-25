@@ -355,6 +355,7 @@
   "grave_rot": {"name": "grave-rot powder", "kind": "poison", "harm": 20, "value": 8},
   "plague_rag": {"name": "plague-rag scrapings", "kind": "poison", "fever": true, "value": 20},
   "slumber_wax": {"name": "slumber-wax pastille", "kind": "poison", "sleep": 9, "value": 18},
+  "corpse_candle": {"name": "corpse-candle", "kind": "poison", "sleep": 8, "stills": true, "value": 22},
   "hellebore": {"name": "black hellebore", "kind": "poison", "harm": 45, "value": 30},
   "wyrm_gall": {"name": "wyrm-gall venom", "kind": "poison", "harm": 60, "value": 90},
   "rot_dagger": {"arm": "blades", "name": "grave-rot dagger", "kind": "weapon", "value": 30, "power": 6, "light": true, "wear": 0.1},

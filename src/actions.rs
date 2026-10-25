@@ -6586,8 +6586,10 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
     if !is_present(world, cid, target) {
         return Err(format!("'{target}' is not here"));
     }
-    if !world.has_needs(&world.characters[target]) {
-        return Err(format!("{} is undead and eats nothing: there is no food to slip it into", world.characters[target].name));
+    // The Brotherhood asked for a way to rob the dead, whom no draught touched (session 584).
+    let stills = content.items[&dose].stills;
+    if stills == world.has_needs(&world.characters[target]) {
+        return Err(if stills { format!("only the dead lie still for a {}; drug the living with a draught", content.item_name(&dose)) } else { format!("{} is undead and eats nothing: there is no food to slip it into; a corpse-candle lit before them stills the dead", world.characters[target].name) });
     }
     let them = &world.characters[target];
     if sworn(content, c, &them.faction) {
@@ -6620,13 +6622,13 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
     world.clues.push(Clue { tick, place: here.clone(), thief: cid.to_string(), victim: victim.clone(), items: Bag::from([(dose.clone(), 1)]), poison: true, solved_by: vec![] });
     // The victim tastes it and knows someone tried; the poisoner learns the dose was wasted.
-    if let Some(w) = world.characters[target].inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.wards_poison)).cloned() {
+    if let Some(w) = world.characters[target].inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.wards_poison)).cloned().filter(|_| !stills) {
         bag_take(&mut world.characters.get_mut(target).unwrap().inventory, &w, 1);
         log.push(tick, "poison", Some(&here), &[target], format!("{victim}'s food tastes bitter, but their {} turns whatever was in it.", content.item_name(&w)));
         log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen, but their {} turns it.", content.item_name(&w)));
         return Ok(());
     }
-    if virtue_of(content, &world.characters[target]).is_some_and(|v| v.clear_head) {
+    if !stills && virtue_of(content, &world.characters[target]).is_some_and(|v| v.clear_head) {
         log.push(tick, "poison", Some(&here), &[target], format!("{victim}'s food tastes wrong, and their clear head sets it aside."));
         log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen, but they taste it and set it aside."));
         return Ok(());
@@ -6636,6 +6638,11 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
         complete(world, content, target, log);
         start(world, target, Action::Rest { hours: sleep as u32 }, "asleep".into(), sleep, "", Bag::new());
         world.characters.get_mut(target).unwrap().asleep = true;
+        if stills {
+            log.push(tick, "poison", Some(&here), &[target], format!("A corpse-candle's light falls on {victim}, and they lie down still as in their grave."));
+            log.push(tick, "poison", None, &[cid], format!("{me} lights {what} before {victim}, unseen; they will lie still {sleep}h: rob or bind them now."));
+            return Ok(());
+        }
         log.push(tick, "poison", Some(&here), &[target], format!("{victim} grows drowsy after eating and falls fast asleep."));
         log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen; they will sleep {sleep}h."));
         return Ok(());
@@ -7648,7 +7655,15 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "target (character id), item",
         });
     }
-    if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.sleep > 0)).filter(|_| eaters) {
+    let dead: Vec<&str> = others.iter().filter(|o| !world.has_needs(o) && !o.asleep && !sworn(content, c, &o.faction)).map(|o| o.id.as_str()).collect();
+    if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.stills)).filter(|_| !dead.is_empty()) {
+        out.push(Choice {
+            label: format!("still one of the dead here ({}) with {} (they lie {}h seeing nothing; then rob or bind them)", dead.join(", "), content.item_name(k), content.items[k].sleep),
+            template: json!({"verb":"poison","target":"","item":k}),
+            args: "target (character id), item",
+        });
+    }
+    if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.sleep > 0 && !d.stills)).filter(|_| eaters) {
         let d = &content.items[k];
         out.push(Choice {
             label: format!("drug someone here ({marks}) with {} (they sleep {}h, seeing nothing; then steal from them or their stockpile with fewer eyes awake)", d.name, d.sleep),
@@ -10818,6 +10833,26 @@ mod tests {
         w.tick += 6;
         complete(&mut w, &c, &v, &mut log);
         assert!(!w.characters[&v].asleep);
+    }
+
+    // Rule: a corpse-candle stills only the dead, and a draught only the living (the Brotherhood's proposal, session 584).
+    #[test]
+    fn corpse_candle_stills_only_the_dead() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.tick = 24 * 5 + 9;
+        for o in w.characters.values_mut() {
+            o.asleep = true;
+        }
+        let place = w.characters["edda"].place.clone();
+        let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        let victim = w.characters.get_mut(&v).unwrap();
+        (victim.place, victim.asleep, victim.activity, victim.species) = (place, false, None, "undead".into());
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.asleep, edda.inventory) = (false, Bag::from([("draught".to_string(), 1), ("corpse_candle".to_string(), 1)]));
+        assert!(begin(&mut w, &c, "edda", Action::Poison { target: v.clone(), item: "draught".into() }, "", &mut log).is_err());
+        begin(&mut w, &c, "edda", Action::Poison { target: v.clone(), item: "corpse_candle".into() }, "", &mut log).unwrap();
+        assert!(w.characters[&v].asleep);
     }
 
     // Rule: a marsh-fever draught gives a fever, unless the eater carries a fever ward, which it uses up.
