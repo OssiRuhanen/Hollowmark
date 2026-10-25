@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Training data for a local day model: w1's day prompts and the decisions Luna made from them,
-those that worked, spread evenly over characters and with idle deeds held to a share.
-Usage: scripts/ft/make_data.py <out.jsonl> [--from 470] [--to 510] [--n 3000] [--idle 0.2]
+those that worked, spread evenly over characters and with idle deeds held to a share, and as many
+talk turns again as --talk asks (logged since Oct 25; an adapter trained without them answered
+talk with bare words, and 58 of 59 conversations in a lab failed).
+Usage: scripts/ft/make_data.py <out.jsonl> [--from 470] [--to 510] [--n 3000] [--idle 0.2] [--talk 0.3]
 Keep --to below the sessions scripts/blind.py judges (its last 12), so no test is trained on.
 Each line: {"system", "prompt", "reply", "key"}; the reply is Luna's JSON, compacted."""
 import argparse, json, random, re, sys
@@ -16,13 +18,15 @@ a.add_argument("--from", dest="lo", type=int, default=470)
 a.add_argument("--to", dest="hi", type=int, default=510)
 a.add_argument("--n", type=int, default=3000)
 a.add_argument("--idle", type=float, default=0.2)
+a.add_argument("--talk", type=float, default=0.3, help="talk turns as a share of --n")
 a.add_argument("--max-chars", type=int, default=24000)
 o = a.parse_args()
 
 src = open("src/view.rs").read()
 system = json.loads('"' + re.search(r'pub const DAY_SYSTEM: &str = "(.*?)";\n', src, re.S).group(1) + '"')
+talk_system = json.loads('"' + re.search(r'const TALK_SYSTEM: &str = "(.*?)";\n', open("src/sim.rs").read(), re.S).group(1) + '"')
 
-by = defaultdict(list)
+by, talk = defaultdict(list), []
 for s in range(o.lo, o.hi + 1):
     try:
         f = open(f"{o.world}/decisions-{s}.jsonl")
@@ -30,6 +34,8 @@ for s in range(o.lo, o.hi + 1):
         continue
     for l in f:
         r = json.loads(l)
+        for t in r.get("turns", []):
+            talk.append({"system": talk_system, "prompt": t["prompt"], "reply": json.dumps(t["reply"], ensure_ascii=False), "key": f"{r['tick']}:{t['who']}:talk", "verb": "say"})
         if "prompt" not in r or "who" not in r or "night" in r or "fight" in r or r.get("failed") or len(r["prompt"]) > o.max_chars:
             continue
         raw = r.get("reply") or ""
@@ -55,6 +61,8 @@ while len(picked) < o.n and any(by.values()):
                 idle += 1
             picked.append(r)
             break
+rng.shuffle(talk)
+picked += talk[:int(o.talk * o.n)]
 rng.shuffle(picked)
 with open(o.out, "w") as f:
     for r in picked:

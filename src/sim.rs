@@ -895,7 +895,7 @@ impl<'a> Sim<'a> {
         let results = par_map(&talks, self.parallel, |(a, b, about)| converse(world, content, brain, a, b, about));
         let tick = self.world.tick;
         for ((a, b, about), lines) in talks.iter().zip(results) {
-            let lines = lines?;
+            let (lines, turns) = lines?;
             let place = self.world.characters[a].place.clone();
             // Talk is private: only the two hear the words, the others see them talk.
             if !lines.is_empty() {
@@ -931,7 +931,7 @@ impl<'a> Sim<'a> {
             }
             // What was told shows in the trace: a lab could not see whether anyone told anything.
             let transcript: Vec<String> = lines.iter().map(|(w, _, l, _, _, t)| format!("{}: {l}{}", self.world.char_name(w), t.as_ref().map_or(String::new(), |p| format!(" [tells of {}]", self.world.place_name(p))))).collect();
-            self.trace.push(json!({"tick": tick, "talk": [a, b], "about": about, "transcript": transcript}));
+            self.trace.push(json!({"tick": tick, "talk": [a, b], "about": about, "transcript": transcript, "turns": turns}));
         }
         Ok(())
     }
@@ -1292,8 +1292,9 @@ fn vow(v: &Value) -> Option<Vow> {
     (!terms.is_empty()).then(|| Vow::Propose { name: if name.is_empty() { "an oath".into() } else { name }, terms })
 }
 
-fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &str, about: &str) -> anyhow::Result<Vec<Line>> {
-    let mut lines: Vec<Line> = vec![];
+/// The lines spoken, and each turn's prompt and reply for the trace (a local day model is trained on them).
+fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &str, about: &str) -> anyhow::Result<(Vec<Line>, Vec<Value>)> {
+    let (mut lines, mut turns): (Vec<Line>, Vec<Value>) = (vec![], vec![]);
     let speakers = [a.to_string(), b.to_string()];
     for turn in 0..6 {
         let who = &speakers[turn % 2];
@@ -1318,13 +1319,16 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
         }).collect();
         let prompt = talk_prompt(world, content, c, other, about, &transcript, turn == 0);
         let (line, end, give, oath, tell) = match brain.say(c, TALK_SYSTEM, &prompt) {
-            Ok(v) => (
-                v.get("say").and_then(|s| s.as_str()).unwrap_or("").chars().take(300).collect::<String>(),
-                v.get("end").and_then(|e| e.as_bool()).unwrap_or(false),
-                v.get("give").and_then(|g| serde_json::from_value::<Bag>(g.clone()).ok()).filter(|g| !g.is_empty() && !actions::stingy(world, content, who, other)),
-                vow(&v),
-                v.get("tell").and_then(|t| t.as_str()).map(|t| actions::find_place(world, t)).filter(|p| c.seen.contains_key(p) || world.secret_ways(who).contains(p)),
-            ),
+            Ok(v) => {
+                turns.push(json!({"who": who, "prompt": prompt, "reply": v}));
+                (
+                    v.get("say").and_then(|s| s.as_str()).unwrap_or("").chars().take(300).collect::<String>(),
+                    v.get("end").and_then(|e| e.as_bool()).unwrap_or(false),
+                    v.get("give").and_then(|g| serde_json::from_value::<Bag>(g.clone()).ok()).filter(|g| !g.is_empty() && !actions::stingy(world, content, who, other)),
+                    vow(&v),
+                    v.get("tell").and_then(|t| t.as_str()).map(|t| actions::find_place(world, t)).filter(|p| c.seen.contains_key(p) || world.secret_ways(who).contains(p)),
+                )
+            }
             Err(e) => {
                 if crate::brain::service_down(&e) {
                     return Err(e);
@@ -1342,7 +1346,7 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
             break;
         }
     }
-    Ok(lines)
+    Ok((lines, turns))
 }
 
 /// One swears to what the other put forward last: a new oath for the two, or a place in the
