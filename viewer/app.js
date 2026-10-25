@@ -768,6 +768,13 @@ $("#ask-form textarea").addEventListener("focus", () => {
   $("#ask-box").hidden = false;
   drawAsk();
 });
+// Enter sends, Shift+Enter breaks the line.
+$("#ask-form textarea").addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
+    ev.preventDefault();
+    $("#ask-form").requestSubmit();
+  }
+});
 $("#ask-close").addEventListener("click", () => {
   $("#ask-box").hidden = true;
   clearTimeout(askTimer);
