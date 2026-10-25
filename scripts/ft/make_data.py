@@ -4,9 +4,10 @@ those that worked, spread evenly over characters and with idle deeds held to a s
 talk turns again as --talk asks (logged since Oct 25; an adapter trained without them answered
 talk with bare words, and 58 of 59 conversations in a lab failed).
 Usage: scripts/ft/make_data.py <out.jsonl> [--from 470] [--to 510] [--n 3000] [--idle 0.2] [--talk 0.3]
-Keep --to below the sessions scripts/blind.py judges (its last 12), so no test is trained on.
+Keep --to below the sessions scripts/blind.py judges, so no test is trained on; talk turns are
+taken from every session logged with them (its judge sees decisions only).
 Each line: {"system", "prompt", "reply", "key"}; the reply is Luna's JSON, compacted."""
-import argparse, json, random, re, sys
+import argparse, glob, json, random, re, sys
 from collections import Counter, defaultdict
 
 IDLE = {"move", "rest", "sleep", "wait"}
@@ -27,7 +28,8 @@ system = json.loads('"' + re.search(r'pub const DAY_SYSTEM: &str = "(.*?)";\n', 
 talk_system = json.loads('"' + re.search(r'const TALK_SYSTEM: &str = "(.*?)";\n', open("src/sim.rs").read(), re.S).group(1) + '"')
 
 by, talk = defaultdict(list), []
-for s in range(o.lo, o.hi + 1):
+last = max(int(f.split("-")[-1].split(".")[0]) for f in glob.glob(f"{o.world}/decisions-*.jsonl"))
+for s in range(o.lo, last + 1):
     try:
         f = open(f"{o.world}/decisions-{s}.jsonl")
     except FileNotFoundError:
@@ -36,7 +38,7 @@ for s in range(o.lo, o.hi + 1):
         r = json.loads(l)
         for t in r.get("turns", []):
             talk.append({"system": talk_system, "prompt": t["prompt"], "reply": json.dumps(t["reply"], ensure_ascii=False), "key": f"{r['tick']}:{t['who']}:talk", "verb": "say"})
-        if "prompt" not in r or "who" not in r or "night" in r or "fight" in r or r.get("failed") or len(r["prompt"]) > o.max_chars:
+        if s > o.hi or "prompt" not in r or "who" not in r or "night" in r or "fight" in r or r.get("failed") or len(r["prompt"]) > o.max_chars:
             continue
         raw = r.get("reply") or ""
         try:
@@ -67,6 +69,6 @@ rng.shuffle(picked)
 with open(o.out, "w") as f:
     for r in picked:
         f.write(json.dumps(r, ensure_ascii=False) + "\n")
-print(f"{len(picked)} examples from {len(by)} characters, sessions {o.lo}-{o.hi}", file=sys.stderr)
+print(f"{len(picked)} examples from {len(by)} characters, sessions {o.lo}-{o.hi}, {min(len(talk), int(o.talk * o.n))} of them talk turns (of {len(talk)})", file=sys.stderr)
 print("verbs:", Counter(r["verb"] for r in picked).most_common(15), file=sys.stderr)
 print("characters:", Counter(r["key"].split(":")[1] for r in picked).most_common(5), "...", file=sys.stderr)
