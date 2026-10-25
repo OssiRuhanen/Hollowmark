@@ -196,7 +196,7 @@ fn done_today(world: &World, c: &Character, what: &str) -> usize {
 /// harden_spear 7 through it, never counted as the same attempt (session 387).
 pub fn craft_key(action: &str) -> Option<String> {
     let rest = action.strip_prefix("craft ")?;
-    let rid = match rest.strip_prefix("something else here") {
+    let rid = match rest.strip_prefix("something else here").or(rest.strip_prefix("another recipe")) {
         Some(_) => action.split("\"recipe\":\"").nth(1)?.split('"').next()?,
         None => rest.split(':').next()?,
     };
@@ -1821,6 +1821,14 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     }
     if skill_level(c, &r.skill) < r.min_skill {
         return Some(format!("{rid} needs {} level {}", r.skill, r.min_skill));
+    }
+    // Jaquki dipped candles from beeswax and melted them back 23 times in session 588, and with
+    // Brenna and Aki some 100 melts in sessions 575-588: what one made today is not unmade at a loss.
+    let undoes = |q: &RecipeDef| !r.inputs.is_empty() && !r.outputs.is_empty() && r.inputs.keys().all(|i| q.outputs.contains_key(i)) && r.outputs.keys().all(|o| q.inputs.contains_key(o));
+    let recent = c.thoughts.iter().rev().take_while(|t| t.tick + 12 > world.tick).filter(|t| t.failed.is_none());
+    if let Some(q) = recent.filter_map(|t| craft_key(&t.action)).map(|k| k.trim_start_matches("craft ").to_string()).find(|q| q != rid && content.recipes.get(q).is_some_and(undoes)) {
+        let names = |b: &Bag| b.keys().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ");
+        return Some(format!("you made {} from {} by {q} within the last 12 hours, and {rid} would only turn it back at a loss: sell, stall or use it", names(&r.inputs), names(&r.outputs)));
     }
     if r.creature.is_some() && world.minion_room(&c.faction, content) == 0 {
         return Some(format!("no room for more minions; {}", why_no_room(world, content, c)));
@@ -8335,6 +8343,19 @@ mod tests {
         bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "beeswax", 1);
         begin(&mut w, &c, "edda", Action::Craft { recipe: "wax_candle".into(), times: 1 }, "", &mut log).unwrap();
         assert!(matches!(&w.characters["edda"].activity.as_ref().unwrap().action, Action::Craft { recipe, .. } if recipe == "dip_candles"));
+    }
+
+    // Bug: Jaquki dipped candles and melted them back to beeswax 23 times in session 588.
+    #[test]
+    fn what_was_made_today_is_not_unmade() {
+        let (mut w, c) = world();
+        let e = w.characters.get_mut("edda").unwrap();
+        bag_add(&mut e.inventory, "candle", 4);
+        assert!(craft_blocker(&w, &c, &w.characters["edda"], "melt_candle_ends").is_none());
+        let e = w.characters.get_mut("edda").unwrap();
+        e.thoughts.push_back(Thought { tick: w.tick, action: "craft another recipe by its id {\"recipe\":\"dip_candles\"}".into(), why: String::new(), failed: None });
+        assert!(craft_blocker(&w, &c, &w.characters["edda"], "melt_candle_ends").is_some_and(|e| e.contains("dip_candles")));
+        assert!(craft_blocker(&w, &c, &w.characters["edda"], "dip_candles").is_none());
     }
 
     // Rule: what lies on the ground and what stalls sell is known by going there or being told, as it was then; every
