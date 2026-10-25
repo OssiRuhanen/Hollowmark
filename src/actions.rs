@@ -6963,7 +6963,8 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let short = content.buildings.iter().any(|(id, b)| !bag_has(&usable, &b.cost) && build_blocker(world, content, c, &c.place, id).is_none());
         if short && !waiting {
             out.push(Choice {
-                label: "lay the foundations of a building here though its materials are not at hand (free now; the work puts them in as they come)".into(),
+                // Sessions 577-580: Jaquki laid four wells meant for Bloodbriar, at Ashford, Old Barrow and the Red Hand Warcamp.
+                label: format!("lay the foundations of a building here at {}, though its materials are not at hand (free now; the work puts them in as they come; it stands where you lay it, so to build elsewhere go there first)", world.place_name(&c.place)),
                 template: json!({"verb":"build","building":""}),
                 args: "building (a building id: house, well, oven...), owner (optional: you or another of your people; else in common)",
             });
