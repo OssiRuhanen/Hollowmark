@@ -716,7 +716,7 @@ impl<'a> Sim<'a> {
             }
             if let Some(c) = self.world.characters.get_mut(&k.creditor) {
                 let r = c.mind.relations.entry(k.debtor.clone()).or_default();
-                r.trust = (r.trust - 3).max(-5);
+                r.shift(-3);
                 r.note = format!("broke their promise to pay {}", actions::bag_text_coins(self.content, &k.owed));
             }
             let text = format!(

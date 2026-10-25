@@ -431,9 +431,22 @@ pub struct Proposal {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Relation {
+    /// -5..5. Engine nudges once ran unclamped, to -99 in w1; loading clamps them.
+    #[serde(deserialize_with = "trust_scale")]
     pub trust: i32,
     pub feeling: String,
     pub note: String,
+}
+
+impl Relation {
+    /// Move trust by `by`, kept within -5..5.
+    pub fn shift(&mut self, by: i32) {
+        self.trust = (self.trust + by).clamp(-5, 5);
+    }
+}
+
+fn trust_scale<'de, D: serde::Deserializer<'de>>(d: D) -> Result<i32, D::Error> {
+    Ok(<i32 as Deserialize>::deserialize(d)?.clamp(-5, 5))
 }
 
 /// A concrete thing a goal needs. The engine turns targets into "what is

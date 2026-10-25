@@ -557,7 +557,8 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
         if let Some((k, _)) = taker.as_ref().filter(|(_, mercy)| lost && mercy == "spare") {
             if actions::virtue_of(content, &world.characters[k]).is_some_and(|v| v.merciful) {
                 let r = world.characters.get_mut(&f.id).unwrap().mind.relations.entry(k.clone()).or_default();
-                (r.trust, r.note) = ((r.trust + 2).min(5), "spared my life when I lay at their mercy".into());
+                r.shift(2);
+                r.note = "spared my life when I lay at their mercy".into();
             }
             actions::live(world, content, k, "spare", log);
         }
@@ -569,7 +570,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
                 if !world.is_hostile(&killer.faction, &victim.faction) {
                     world.characters.get_mut(k).unwrap().reputation -= 20;
                     for w in world.characters.values_mut().filter(|w| w.alive && w.place == place && w.id != *k) {
-                        w.mind.relations.entry(k.clone()).or_default().trust -= 10;
+                        w.mind.relations.entry(k.clone()).or_default().shift(-10);
                     }
                     actions::afflict(world, content, k, "murder", log);
                     actions::betray(world, content, k, "murder", log);

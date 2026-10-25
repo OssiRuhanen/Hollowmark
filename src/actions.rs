@@ -669,7 +669,7 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
     if !world.contracts.iter().any(|k| k.status == Deal::Open && k.debtor == from && k.creditor == to) {
         if virtue_of(content, &world.characters[from]).is_some_and(|v| v.generous) {
             let r = world.characters.get_mut(to).unwrap().mind.relations.entry(from.to_string()).or_default();
-            r.trust = (r.trust + 1).min(5);
+            r.shift(1);
         }
         live(world, content, from, "give", log);
     }
@@ -2792,7 +2792,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 // Another people's: they hold it against the salvager.
                 if let Some(fid) = b.faction.as_ref().filter(|f| **f != c.faction) {
                     for o in world.characters.values_mut().filter(|o| &o.faction == fid) {
-                        o.mind.relations.entry(cid.to_string()).or_default().trust -= 1;
+                        o.mind.relations.entry(cid.to_string()).or_default().shift(-1);
                     }
                 }
                 let left = if took == back { String::new() } else { "; the rest lies on the ground".into() };
@@ -3688,7 +3688,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             char_give(world.characters.get_mut(cid).unwrap(), &took);
             for o in world.characters.values_mut().filter(|o| o.faction == fid) {
-                o.mind.relations.entry(cid.to_string()).or_default().trust -= 2;
+                o.mind.relations.entry(cid.to_string()).or_default().shift(-2);
             }
             let owners = world.factions[&fid].name.clone();
             log.push_data(tick, "raze", Some(&here), &[cid], format!("{me} burns down {owners}' {} at {}{}!", def.name, world.place_name(&here), if took.is_empty() { String::new() } else { format!(" and carries off {}", content.bag_text(&took)) }), json!({"news_for": fid}));
@@ -3827,7 +3827,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 fan.coins -= tip;
                 tips += tip;
                 let r = fan.mind.relations.entry(cid.to_string()).or_default();
-                r.trust = (r.trust + 1).min(5);
+                r.shift(1);
             }
             let me_c = world.characters.get_mut(cid).unwrap();
             me_c.coins += tips;
@@ -3876,7 +3876,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                         t.coins -= bet;
                         paid += bet;
                         world.characters.get_mut(o).unwrap().coins += bet;
-                        world.characters.get_mut(o).unwrap().mind.relations.entry(cid.to_string()).or_default().trust -= 2;
+                        world.characters.get_mut(o).unwrap().mind.relations.entry(cid.to_string()).or_default().shift(-2);
                     }
                     let t = world.characters.get_mut(cid).unwrap();
                     bag_take(&mut t.inventory, &k, 1);
@@ -5192,7 +5192,7 @@ fn attack(world: &mut World, content: &Content, cid: &str, target: &str, stance:
             world.characters.get_mut(cid).unwrap().reputation -= 5;
         }
         if let Some(t) = world.characters.get_mut(target) {
-            t.mind.relations.entry(cid.to_string()).or_default().trust -= 3;
+            t.mind.relations.entry(cid.to_string()).or_default().shift(-3);
         }
     }
     world.ambushes.push(a);
@@ -5556,7 +5556,7 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
         }
     }
     for c in world.characters.values_mut().filter(|c| c.faction == fid && c.alive) {
-        c.mind.relations.entry(cid.to_string()).or_default().trust -= 2;
+        c.mind.relations.entry(cid.to_string()).or_default().shift(-2);
     }
     Ok(())
 }
@@ -5586,7 +5586,7 @@ fn rob(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
     let here = me.place.clone();
     let witnesses: Vec<String> = present(world, cid).iter().map(|o| o.id.clone()).collect();
     for w in &witnesses {
-        world.characters.get_mut(w).unwrap().mind.relations.entry(cid.to_string()).or_default().trust -= 2;
+        world.characters.get_mut(w).unwrap().mind.relations.entry(cid.to_string()).or_default().shift(-2);
     }
     if atk > def {
         let mut wares: Vec<(String, u32)> = world.caravan.stock.iter().map(|(k, n)| (k.clone(), *n)).collect();
@@ -5989,7 +5989,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         };
         for id in wronged.iter().chain([&catcher]) {
             if id != cid && !id.is_empty() {
-                world.characters.get_mut(id).unwrap().mind.relations.entry(cid.to_string()).or_default().trust -= 2;
+                world.characters.get_mut(id).unwrap().mind.relations.entry(cid.to_string()).or_default().shift(-2);
             }
         }
         return Ok(());
@@ -6072,7 +6072,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
                 None => vec![from.to_string()],
             };
             for id in &wronged {
-                world.characters.get_mut(id).unwrap().mind.relations.entry(cid.to_string()).or_default().trust -= 2;
+                world.characters.get_mut(id).unwrap().mind.relations.entry(cid.to_string()).or_default().shift(-2);
             }
             let news = json!({"news_for": victim_faction.clone().unwrap_or_default()});
             // Tobias Reed was stained lifting an ingot from Petra (session 430): say what washes it off.
@@ -6282,7 +6282,7 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
         world.characters.get_mut(&owner).unwrap().coins += pay;
         for id in [&owner, &catcher] {
             if id != cid {
-                world.characters.get_mut(id).unwrap().mind.relations.entry(cid.to_string()).or_default().trust -= 2;
+                world.characters.get_mut(id).unwrap().mind.relations.entry(cid.to_string()).or_default().shift(-2);
             }
         }
         let (me, off) = (world.char_name(cid), unmask(world, cid));
@@ -6473,7 +6473,7 @@ fn defect(world: &mut World, cid: &str, to: &str, log: &mut Log) -> Result<(), S
     }
     release(world, cid);
     for o in world.characters.values_mut().filter(|o| o.faction == old) {
-        o.mind.relations.entry(cid.to_string()).or_default().trust -= 5;
+        o.mind.relations.entry(cid.to_string()).or_default().shift(-5);
     }
     let text = format!("{} forswears {} and is taken in by {new}.", c.name, world.factions[&old].name);
     let tick = world.tick;
@@ -6518,7 +6518,7 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
         let off = unmask(world, cid);
         log.push(tick, "poison", Some(&here), &[cid, &catcher], format!("{} catches {me} slipping {what} into {victim}'s food{off}!", world.char_name(&catcher)));
         for id in [target, catcher.as_str()] {
-            world.characters.get_mut(id).unwrap().mind.relations.entry(cid.to_string()).or_default().trust -= 3;
+            world.characters.get_mut(id).unwrap().mind.relations.entry(cid.to_string()).or_default().shift(-3);
         }
         return Ok(());
     }
@@ -6662,7 +6662,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                         let o = world.characters.get_mut(g).unwrap();
                         (o.hunger, o.thirst) = (0.0, 0.0);
                         let r = o.mind.relations.entry(cid.to_string()).or_default();
-                        r.trust = (r.trust + 2 * done as i32).min(5);
+                        r.shift(2 * done as i32);
                     }
                     let names: Vec<String> = guests.iter().map(|g| world.char_name(g)).collect();
                     let mut who = if names.is_empty() { "no one comes to eat it".into() } else { format!("{} eat and drink their fill and think better of {name}", names.join(", ")) };
@@ -6677,7 +6677,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                             (o.asleep, o.health) = (true, (o.health - 5.0).max(1.0));
                             for h in guests.iter().filter(|h| *h != g) {
                                 let r = o.mind.relations.entry(h.clone()).or_default();
-                                r.trust = (r.trust + 1).min(5);
+                                r.shift(1);
                             }
                         }
                         who += &format!("; they drink deep, brawl in good fun and fall asleep drunk for {drunk}h");
@@ -10874,6 +10874,17 @@ mod tests {
             indulge(&mut w, &c, "edda", &mut log);
         }
         assert!(w.characters["edda"].virtue.is_empty());
+    }
+
+    // Bug (Oct 25): engine nudges ran trust past the scale, to -99 in w1; a saved one loads clamped.
+    #[test]
+    fn trust_stays_within_its_scale() {
+        let mut r: Relation = serde_json::from_str(r#"{"trust":-99,"feeling":"","note":""}"#).unwrap();
+        assert_eq!(r.trust, -5);
+        r.shift(-10);
+        assert_eq!(r.trust, -5);
+        r.shift(12);
+        assert_eq!(r.trust, 5);
     }
 
     // Bug (session 420): Velora gave to "brotherhood" at its own store three times and was told to deposit there.
