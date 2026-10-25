@@ -40,8 +40,11 @@ are LLM characters. Treat it like a game engine, not like a bank.
   plan and goals, what happens where they stand and what they must react to).
   The night plans with the wide view; the day acts on the plan. An option or
   line that concerns only some (repairs, council motions, whose purse is fat)
-  is shown only to them. The gate warns when the day prompt's median passes
-  15,000 characters (median 13.8k on Oct 22, 2026). If you add something to
+  is shown only to them. A day option names its targets and args; why and
+  how a verb works belongs to the night's rules and the failure message (a
+  lab with labels cut to that failed less, 9% vs 13%, and traded more, Oct 25,
+  2026). The gate warns when the day prompt's median passes 15,000
+  characters (median 9.2k on Oct 25, 2026). If you add something to
   it, remove something less useful. If the menu keeps growing, nested choices
   (a category opened by one more call) are the next step, not longer lists.
 

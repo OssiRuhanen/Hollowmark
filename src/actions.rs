@@ -2103,8 +2103,8 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let bedtime = crate::sim::is_night(world.tick) || crate::sim::is_night(world.tick + 2);
     let sleepy = c.tired >= if bedtime { 8.0 } else { TIRED };
     // Hester, Jaquki and Raivo waited 23 times "to sleep" with no sleep offered (session 580).
-    let awake = if sleepy { String::new() } else { format!("; not sleep: sleep comes at 8h awake by night, {TIRED:.0}h by day (now {:.0}h)", c.tired) };
-    let rest = if c.health < 100.0 { format!("rest: mends 3 health an hour; only sleep eases tiredness{unfed}{awake}") } else { format!("wait: you are hale, so it mends nothing and does no work; only sleep eases tiredness{unfed}{awake}") };
+    let awake = if sleepy { String::new() } else { format!("; not sleep: {:.0}h awake is too few", c.tired) };
+    let rest = if c.health < 100.0 { format!("rest: mends 3 health an hour{unfed}{awake}") } else { format!("wait: does no work; only sleep eases tiredness{unfed}{awake}") };
     out.push(Choice { label: rest, template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
     if sleepy {
         let ((h, got), at) = (sleep_hours(world, content, c), bed(world, content, c).1);
@@ -2115,7 +2115,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         let beast = world.creatures.iter().filter(|m| m.place == c.place && m.faction.is_none()).filter_map(|m| content.wild.get(&m.kind)).find(|d| d.aggressive && d.species != c.species);
         let beast = beast.map_or(String::new(), |d| format!(" (DANGER: {} here falls on sleepers; sleep elsewhere)", crate::combat::a(&d.name)));
         out.push(Choice {
-            label: format!("sleep {at}{beast}{}: {h}h {rests} your {:.0}h awake (an hour asleep at night rests 3h in one's own home, 2h under a roof of one's people's, in their hideout or at an inn, 1.5h on the bare ground, 2-3h in a bedroll, tent or sleeping furs one carries; by day the living rest half as much)", if starving { " (you are starving: sleep does not feed you, and you may not wake; get food or drink first)" } else { "" }, c.tired),
+            label: format!("sleep {at}{beast}{}: {h}h {rests} your {:.0}h awake", if starving { " (you are starving: sleep does not feed you, and you may not wake; get food or drink first)" } else { "" }, c.tired),
             template: json!({"verb":"sleep","hours":0}),
             args: "hours 1-12, or 0 until rested",
         });
@@ -2128,9 +2128,9 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let performed = done_today(world, c, "perform for");
     if performed < 2 && others.iter().any(|o| !o.asleep) {
         out.push(Choice {
-            label: format!("perform for those here: music, tricks, a tale, a sermon (2h, twice a day; who enjoys it trusts you more and, unless hungry, tips up to a tenth of their purse; your performing {}; {}; while you play, eyes are off purses)", skill_level(c, "performing"), match instrument(c, content) {
-                Some((k, w)) => format!("your {} plays {w}-fold", content.item_name(k)),
-                None => "an instrument (a tabor, bone flute or lute) draws more and fuller tips".into(),
+            label: format!("perform for those here, for tips and trust (2h; performing {}{})", skill_level(c, "performing"), match instrument(c, content) {
+                Some((k, w)) => format!("; your {} plays {w}-fold", content.item_name(k)),
+                None => String::new(),
             }),
             template: json!({"verb":"perform","act":""}),
             args: "act (what you perform, in a few words)",
@@ -5217,8 +5217,8 @@ fn settle_debts(world: &mut World, content: &Content, from: &str, to: &str, item
 }
 
 /// How one fights, chosen with an attack.
-pub const FOE_ARGS: &str = "target (their id), stance (bold: +2 to hit, easier hit | steady | careful), mercy for the fallen (spare | rob | kill | capture; killing a non-enemy makes you a murderer; capture binds them and leads them with you, for your people's gaol and a ransom, or any gaol if you worked out a theft of theirs)";
-pub const FIGHT_ARGS: &str = "stance (bold: +2 to hit, easier hit | steady | careful), mercy for the fallen (spare | rob | kill | capture; killing a non-enemy makes you a murderer; capture binds them and leads them with you, for your people's gaol and a ransom, or any gaol if you worked out a theft of theirs)";
+pub const FOE_ARGS: &str = "target, stance (bold|steady|careful), mercy (spare|rob|kill|capture)";
+pub const FIGHT_ARGS: &str = "stance (bold|steady|careful), mercy (spare|rob|kill|capture)";
 
 pub fn strength(c: &Character, content: &Content) -> i32 {
     let off = wielded(c, content).1;
@@ -7119,13 +7119,13 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         out.push(Choice {
             label: format!("set the terms of a building you hold: {}", list.join(", ")),
             template: json!({"verb":"manage","building":mine[0].id}),
-            args: "building (#id), rule (open|people|owner), fee (coins a use), wage (repair pay an hour), price (to sell to your people; 0 not for sale)",
+            args: "building, rule (open|people|owner), fee, wage, price",
         });
     }
     if has_chest(world, content, c) {
         let held = if c.chest.is_empty() { "nothing".to_string() } else { bag_text_coins(content, &c.chest) };
         out.push(Choice {
-            label: format!("put goods or coins in your own chest at your people's home, or take them out (only you open it; crafting, building, buying and paying here draw on it, coins too: take coins out only to carry them away; it holds {held}, weight {} of {CHEST}; coins weigh nothing; you carry {} coins)", content.weight(&c.chest), world.characters[&c.id].coins),
+            label: format!("put goods or coins in your own chest here, or take them out (used here as if carried; holds {held}, weight {} of {CHEST}; you carry {} coins)", content.weight(&c.chest), world.characters[&c.id].coins),
             template: json!({"verb":"stash","put":{},"take":{}}),
             args: "put {\"<item>\": n, \"coins\": n}, take {\"<item>\": n, \"coins\": n}",
         });
@@ -7148,7 +7148,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             };
             out.push(Choice {
                 // Jaquki, purse empty, tried to put away coins already home 8 times in session 357: say what one carries.
-                label: format!("{what} (only you open it; a padlock, bells or a spring trap in it guard it from thieves; crafting, building, buying and paying here draw on it, coins too, and what you earn here goes into it: take coins out only to carry them away; you carry {} coins; it holds weight {}{})", world.characters[cid].coins, content.weight(&h.stash), if full { String::new() } else { format!(" of {room}") }),
+                label: format!("{what} (used here as if carried; you carry {} coins; weight {}{})", world.characters[cid].coins, content.weight(&h.stash), if full { String::new() } else { format!(" of {room}") }),
                 template: json!({"verb":"stash","put":{},"take":{}}),
                 args,
             });
@@ -7279,7 +7279,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let awake: Vec<&str> = others.iter().filter(|o| !o.asleep).map(|o| o.id.as_str()).collect();
     if !talkable.is_empty() {
         out.push(Choice {
-            label: format!("talk with someone here (agree deals; swear an oath to bind what should last): {}", talkable.join(", ")),
+            label: format!("talk with someone here (deals, oaths): {}", talkable.join(", ")),
             template: json!({"verb":"talk","to":talkable[0],"about":""}),
             args: "to, about",
         });
@@ -7291,15 +7291,15 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     // Grouped by what they could learn: the same four skills after each of thirteen names (session 466).
     let mut pupils: BTreeMap<String, Vec<&str>> = BTreeMap::new();
     for o in others.iter().filter(|o| !o.asleep) {
-        let lead: Vec<&str> = top.iter().filter(|k| skill_level(c, k) > skill_level(o, k)).map(|k| k.as_str()).collect();
+        let lead: Vec<&str> = top.iter().take(3).filter(|k| skill_level(c, k) > skill_level(o, k)).map(|k| k.as_str()).collect();
         if !lead.is_empty() {
             pupils.entry(lead.join(", ")).or_default().push(&o.id);
         }
     }
     if let Some(first) = pupils.values().next().map(|v| v[0]).filter(|_| done_today(world, c, "teach") < 2) {
-        let best: Vec<String> = top.iter().map(|k| format!("{k} {}", skill_level(c, k))).collect();
+        let best: Vec<String> = top.iter().take(3).map(|k| format!("{k} {}", skill_level(c, k))).collect();
         out.push(Choice {
-            label: format!("teach someone awake here a skill you know better than they do (2h; they learn 2h of practice for each level you lead by; twice a day; your best: {}); who could learn what: {}", best.join(", "), pupils.iter().map(|(k, ids)| format!("{k} to {}", ids.join(", "))).collect::<Vec<_>>().join("; ")),
+            label: format!("teach someone awake here (2h; your {}): {}", best.join(", "), pupils.values().flatten().copied().collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().join(", ")),
             template: json!({"verb":"teach","to":first,"skill":""}),
             args: "to, skill",
         });
@@ -7312,16 +7312,16 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             // and reading their own (sessions 475-480): name the one whose store this is.
             // What one carries stands under YOU; repeated here it made this the second longest
             // option (357 characters a prompt, session 552).
-            label: format!("give items or coins to someone here ({}{}; from what you carry)", others.iter().map(|o| o.id.as_str()).collect::<Vec<_>>().join(", "), stockpile_here.map_or(String::new(), |(fid, f)| format!("; or {fid}: into {}, the only people's store here",stockpile_of(&f.name)))),
+            label: format!("give items or coins to someone here ({}{})", others.iter().map(|o| o.id.as_str()).collect::<Vec<_>>().join(", "), stockpile_here.map_or(String::new(), |(fid, f)| format!("; or {fid}: into {}",stockpile_of(&f.name)))),
             template: json!({"verb":"give","to":"","items":{}}),
             // Away from home, Mordekai gave planks to "house_of_vel" 6 times in 8 (lab, Day 98).
-            args: if stockpile_here.is_some() { "to (character id, or the people's id named here to put it into their stockpile: this gives, never takes), items {\"<item>\": n, \"coins\": n}" } else { "to (character id), items {\"<item>\": n, \"coins\": n}" },
+            args: "to, items {\"<item>\": n, \"coins\": n}",
         });
     }
     let askable: Vec<&str> = awake.iter().copied().filter(|o| turned_down(world, c, o).is_none()).collect();
     if !askable.is_empty() {
         out.push(Choice {
-            label: format!("ask someone awake here for goods on credit ({}): you get them now and pay within pay_later_hours (a day to a week), if they trust you; to pay now, buy from their pack or stall", askable.join(", ")),
+            label: format!("ask someone awake here for goods now, paid later ({})", askable.join(", ")),
             template: json!({"verb":"offer","to":"","give":{},"want":{},"pay_later_hours":48}),
             args: "to, give {\"<item>\": n}, want {\"<item>\": n}, pay_later_hours",
         });
@@ -7343,7 +7343,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 let kept: Bag = all.iter().filter_map(|(k, n)| Some((k.clone(), n - spare.get(k).copied().unwrap_or(0))).filter(|x| x.1 > 0)).collect();
                 let spare = if spare.is_empty() { "nothing but gear".into() } else if kept.is_empty() { "any of what you carry".into() } else { format!("what you carry but {}", content.bag_text(&kept)) };
                 out.push(Choice {
-                    label: format!("deposit items into {the}{} stockpile, shared: any of your people may take them (you may store {spare}; {KEEP_COINS} coins stay with you{}; room for {room} more)", f.name, if has_chest(world, content, c) { ", and coins go into your own chest" } else { "" }),
+                    label: format!("deposit items into {the}{} stockpile (you may store {spare}; room {room})", f.name),
                     template: json!({"verb":"deposit","items":{}}),
                     args: "items {\"<item>\": n}",
                 });
@@ -7351,7 +7351,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             let purse = if world.rules(c) && f.treasury > 0 { format!("; you alone may take coins from its treasury of {}", f.treasury) } else { String::new() };
             if (!f.stockpile.is_empty() || !purse.is_empty()) && pack > 0 && world.tick >= c.barred {
                 out.push(Choice {
-                    label: format!("take items from {the}{} stockpile (everyone sees it; your pack has room for weight {pack}{purse})", f.name),
+                    label: format!("take items from {the}{} stockpile (pack room {pack}{purse})", f.name),
                     template: json!({"verb":"withdraw","items":{}}),
                     args: "items {\"<item>\": n}",
                 });
@@ -7375,7 +7375,11 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 _ => "",
             };
             out.push(Choice {
-                label: format!("buy from the caravan, paying from your purse (you have {} coins; it pays back less than it asks){stall}: {}", c.coins, caravan_wares(content, &world.caravan.stock)),
+                label: {
+                    let (shown, rest): (Bag, Bag) = world.caravan.stock.iter().map(|(k, n)| (k.clone(), *n)).partition(|(k, _)| wanted(content, &aims, &top, k));
+                    let rest = if rest.is_empty() { String::new() } else { format!(" and {} other wares (name any)", rest.len()) };
+                    format!("buy from the caravan (you have {} coins){stall}: {}{rest}", c.coins, caravan_wares(content, &shown))
+                },
                 template: json!({"verb":"buy","items":{}}),
                 args: "items {\"<item>\": n}",
             });
@@ -7408,7 +7412,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         .collect();
     if !stalls.is_empty() && c.coins > 0 && content.room(&c.inventory) > 0 {
         out.push(Choice {
-            label: format!("buy from a stall or a pack here, its owner gets the coins (you have {}): {}", c.coins, stalls.join("; ")),
+            label: format!("buy here (you have {} coins): {}", c.coins, stalls.join("; ")),
             template: json!({"verb":"buy","from":"","items":{}}),
             args: "from (owner id), items {\"<item>\": n}",
         });
@@ -7422,14 +7426,14 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         // characters a prompt, session 531), and wares sold out read "crying now: nothing".
         let cried = tray(c);
         let label = if cried.goods.is_empty() {
-            "cry prices on goods you carry: anyone where you stand, now or later, may buy them while you do other work".to_string()
+            "cry prices on goods you carry: anyone here, now or later, may buy them".to_string()
         } else {
-            format!("change the prices you cry or cry more goods (crying now: {}; these stand without crying again, wherever you go; unsold means too dear or nobody here wants them)", stall_wares(content, &cried))
+            format!("change the prices you cry (now: {}; they stand; unsold means too dear)", stall_wares(content, &cried))
         };
         out.push(Choice {
             label,
             template: json!({"verb":"hawk","prices":{}}),
-            args: "prices {\"<item>\": coins for one; 0 takes a cried one off; what you do not cry is not for sale}",
+            args: "prices {\"<item>\": coins each, 0 = off}",
         });
     }
     // One stall each: one with goods elsewhere must be cleared there first.
@@ -7438,7 +7442,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if mine.map_or(!c.inventory.is_empty() || home_here, |st| st.place == c.place) {
         // Wild session 72: a pre-filled put rode along on every take or price call.
         out.push(Choice {
-            label: format!("keep your one stall here: others buy at your prices while you are away{}", if home_here { " (a put comes from your pack, then straight from your home here)" } else { "" }),
+            label: "keep your one stall here (sells while you are away)".to_string(),
             template: json!({"verb":"stall"}),
             args: "put {\"<item>\": n}, prices {\"<item>\": coins}, take {\"<item>\": n}, name",
         });
@@ -7503,10 +7507,10 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     // Veyra stood at Ashford beside Alban, whose thefts she had worked out, sure to win, and never
     // fought (lab captive): a thief one knows of here is named, and what capture would do.
     let thieves: Vec<&str> = others.iter().filter(|o| !senseless(o) && world.is_hostile(&o.faction, &c.faction) && world.clues.iter().any(|k| k.thief == o.id && !k.poison && k.solved_by.contains(&c.id))).map(|o| o.id.as_str()).collect();
-    let caught = if thieves.is_empty() { String::new() } else { format!("; {} stole and you worked it out: beaten with mercy capture, they are bound and led with you to any gaol", thieves.join(", ")) };
+    let caught = if thieves.is_empty() { String::new() } else { format!("; {} stole from you: capture leads them to any gaol", thieves.join(", ")) };
     if !foes.is_empty() {
         out.push(Choice {
-            label: format!("attack an enemy here; you alone{} would win against {}{band} (blow by blow; anyone here may join either side; they may fight, run or yield){caught}", if crate::combat::guards(world, content, &c.faction, &c.place, 0).is_empty() { "" } else { " (with your people's guards here)" }, foes.join("; ")),
+            label: format!("attack an enemy here; you alone{} would win against {}{band} {caught}", if crate::combat::guards(world, content, &c.faction, &c.place, 0).is_empty() { "" } else { " (with your people's guards here)" }, foes.join("; ")),
             template: json!({"verb":"attack","target":"","stance":"steady","mercy":"rob"}),
             args: FOE_ARGS,
         });
@@ -7617,11 +7621,8 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             night.then(|| "the dark".to_string()),
             (shows(world, &c.id) > 0).then(|| "a show drawing the eyes".to_string()),
         ].into_iter().flatten().collect();
-        let picked = if by.is_empty() { picked } else { format!("{picked}; {} cut the chance of being caught {hid:.1}-fold", by.join(", ")) };
-        let picked = match burden(c, content).1 {
-            Some(k) => format!("{picked}; your {} is heavy for you: caught {:.1}x as often", content.item_name(k), clank(c, content)),
-            None => picked,
-        };
+        let _ = (by, hid);
+        
         let watched: Vec<String> = world.factions.iter().filter(|(fid, f)| f.home == c.place && **fid != c.faction).filter(|(fid, _)| {
             world.creatures.iter().any(|m| m.faction.as_deref() == Some(fid.as_str()) && m.place == c.place && (m.order == crate::state::Order::Guard || m.order == crate::state::Order::Hold { place: c.place.clone() }))
                 || world.places[&c.place].buildings.iter().any(|b| b.faction.as_deref() == Some(fid.as_str()) && (b.kind == "watchtower" || b.kind == "lookout"))
@@ -7630,7 +7631,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let picked = if padlocked.is_empty() { picked } else { format!("{picked}; padlocked, only lockpicks open them: {}", padlocked.join(", ")) };
         // Thieves named the absent (18 times) and stockpiles elsewhere (11) in sessions 163-165.
         out.push(Choice {
-            label: format!("steal up to {} items or {} coins here from {}, then not again for a {} (your stealing {} sets how much; the more awake, the likelier caught, and the caught pay and are known as thieves for a week{picked})", haul(c, 1).0, haul(c, 1).1, from.join(", "), if trade { "day" } else { "week" }, skill_level(c, "stealing")),
+            label: format!("steal up to {} items or {} coins here from {}, then not again for a {} (the more awake, the likelier caught{picked})", haul(c, 1).0, haul(c, 1).1, from.join(", "), if trade { "day" } else { "week" }),
             template: json!({"verb":"steal","from":"","items":{}}),
             args: "from (character or faction id, or a home's #id), items {\"<item>\": n, \"coins\": n}",
         });
@@ -7752,9 +7753,9 @@ fn command_choices(world: &World, content: &Content, c: &Character, out: &mut Ve
         let wits = if wits.is_empty() { String::new() } else { format!("; each only what it has the wits for: {}", wits.join("; ")) };
         out.push(Choice {
             // Mordekai re-sent standing orders "so as not to waste the hour" (10-15 failures a session).
-            label: format!("command your faction's minions (now: {}; they keep an order until you change it, so never repeat one): order gather (place+item{wits}), guard (home, or a place outside any settlement: they hold it and fall on enemies who come), raid (place = enemy home), idle, or dismiss (send them away for good; no more keep)", now.join("; ")),
+            label: format!("command your minions (now: {}; orders stand): gather (place+item{wits}), guard (place), raid (enemy home), idle, dismiss", now.join("; ")),
             template: json!({"verb":"command","order":"","place":"","item":"","count":0}),
-            args: if world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| &m.kind).collect::<BTreeSet<_>>().len() > 1 { "order, place, item, count (how many in all should have this order; 0 = all), kind (which of them; empty = any)" } else { "order, place, item, count (how many in all should have this order; 0 = all)" },
+            args: if world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| &m.kind).collect::<BTreeSet<_>>().len() > 1 { "order, place, item, count (0 = all), kind" } else { "order, place, item, count (0 = all)" },
         });
     }
 }
@@ -7838,7 +7839,7 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     let supplied = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|i| i.kind == "food")).map(|(_, n)| *n).sum::<u32>() >= SUPPLIES;
     if supplied && !unknown_roads(world, &c.id, &c.place).0.is_empty() {
         out.push(Choice {
-            label: format!("explore the wild country beyond {} (4h; takes {SUPPLIES} food from your pack for the road; overgrown tracks lead somewhere unknown; exploring {} with your kit)", place.name, explore_level(c, content)),
+            label: format!("explore the wild beyond {} (4h, {SUPPLIES} food)", place.name),
             template: json!({"verb":"explore"}),
             args: "",
         });
@@ -7866,7 +7867,7 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     // Lies with no teller and faces that are not theirs: the valley believed everything it was shown.
     if talk_place(world, &c.place) && !world.places.values().flat_map(|p| &p.rumors).any(|r| r.by == c.id && world.tick < r.tick + 24) {
         out.push(Choice {
-            label: "spread a rumour here, true or false, about anyone (1h; for two days whoever passes hears it as talk, not knowing it was you unless their eye is sharp; once a day)".into(),
+            label: "spread a rumour here, true or false, about anyone (1h; heard here for two days, not as yours)".into(),
             template: json!({"verb":"rumor","text":""}),
             args: "text",
         });
@@ -7926,7 +7927,7 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     let open = world.clues.iter().filter(|k| traceable(world, case, c, k)).count();
     let dregs = if case { 0 } else { world.clues.iter().filter(|k| k.poison && traceable(world, true, c, k)).count() };
     out.push(Choice {
-        label: format!("pry into the affairs of someone here, at their home here, or of the dead: learn what they themselves hold of what you ask, a deed or where goods lie (2h; your investigation {}{}; one awake who catches you prying knows it; what you learn is yours to tell, sell or keep)", skill_level(c, "investigation"),
+        label: format!("pry into the affairs of someone here, their home, or the dead (2h; investigation {}{})", skill_level(c, "investigation"),
             ear(c, content).map_or(String::new(), |e| format!(", your {} +{:.0}%", content.item_name(e.0), e.1 * 100.0))),
         template: json!({"verb":"pry","whom":"","about":""}),
         args: "whom, about (a few words)",
@@ -8037,12 +8038,12 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let mine: Vec<String> = world.orders.iter().filter(|o| o.by == c.id).map(|o| content.item_name(&o.item)).collect();
     if c.coins > 0 && mine.len() < 3 {
         // Session 228: Ansel picked this nine times "to wait for" his standing order of matched weights, and failed each time.
-        let standing = if mine.is_empty() { String::new() } else { format!(" (you have {} on order: waiting for it takes no action, so do other work meanwhile; ordering it again with another maker, count or pay replaces that order)", mine.join(", ")) };
+        let standing = if mine.is_empty() { String::new() } else { format!(" (on order: {}; ordering again replaces it)", mine.join(", ")) };
         // Session 366: Lyra, 3 coins in purse, ordered 4 bread for 8 five times; Severine offered 89 with 4-10 three times.
         out.push(Choice {
-            label: format!("order goods you cannot make or would rather not: from a maker by id (anywhere in the valley), or with no maker on the board here for anyone; the pay (at most the {} coins in your purse) leaves it now and goes to whoever delivers{standing}", c.coins),
+            label: format!("order goods from a maker, or on the board here with no maker (pay up to {} coins, held until delivered){standing}", c.coins),
             template: json!({"verb":"order","item":"","count":1,"pay":0,"maker":""}),
-            args: "item, count (1-50), pay (coins), maker (character id, optional)",
+            args: "item, count, pay, maker (optional)",
         });
     }
     for o in world.orders.iter().filter(|o| !o.ready && o.by != c.id && (o.maker.is_empty() || o.maker == c.id)) {
@@ -10413,7 +10414,7 @@ mod tests {
             w.characters.get_mut(id).unwrap().place = home.clone();
         }
         w.characters.get_mut("edda").unwrap().coins = 3;
-        assert!(choices(&w, &c, "edda").iter().any(|ch| ch.label.starts_with("buy from a stall") && ch.label.contains("you have 53")));
+        assert!(choices(&w, &c, "edda").iter().any(|ch| ch.label.starts_with("buy here") && ch.label.contains("you have 53")));
         let buy = Action::Buy { items: Bag::from([("bread".to_string(), 2)]), from: "aldric".into() };
         home_purse(&mut w, "edda", |w| begin(w, &c, "edda", buy, "", &mut log)).unwrap();
         let coins = |w: &World| (w.characters["edda"].coins, w.home_coins(&w.characters["edda"]));
