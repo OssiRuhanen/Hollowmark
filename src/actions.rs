@@ -5928,7 +5928,19 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
     }
     // A minstrel's lullaby, the singer's own carouse: a thief's partner sings while the thief works.
     if rite.lull > 0 {
-        let heard: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| o.id.clone()).collect();
+        let (mut heard, mut deaf) = (vec![], vec![]);
+        for o in present(world, cid).iter().filter(|o| !o.asleep) {
+            match o.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.stops_ears)) {
+                Some((k, _)) => deaf.push((o.id.clone(), k.clone())),
+                None => heard.push(o.id.clone()),
+            }
+        }
+        for (g, k) in &deaf {
+            bag_take(&mut world.characters.get_mut(g).unwrap().inventory, k, 1);
+        }
+        if !deaf.is_empty() {
+            told.push(format!("{} hear nothing through wax in their ears", deaf.iter().map(|(g, _)| world.char_name(g)).collect::<Vec<_>>().join(", ")));
+        }
         for g in &heard {
             complete(world, content, g, log);
             start(world, g, Action::Rest { hours: rite.lull as u32 }, "asleep".into(), rite.lull, "", Bag::new());
@@ -7892,10 +7904,13 @@ mod tests {
         let m = w.characters.get_mut("edda").unwrap();
         m.skills.insert("performing".into(), 1000.0);
         m.inventory = Bag::from([("candle".into(), 2), ("honey".into(), 1)]);
+        // Wax in the ears keeps one awake and is spent.
+        w.characters.get_mut("grist").unwrap().inventory = Bag::from([("ear_stoppers".into(), 2)]);
         begin(&mut w, &c, "edda", Action::Craft { recipe: "sing_lullaby".into(), times: 1 }, "", &mut log).unwrap();
         w.tick += 1;
         complete(&mut w, &c, "edda", &mut log);
-        assert!(w.characters["mordekai"].asleep && w.characters["grist"].asleep && !w.characters["edda"].asleep);
+        assert!(w.characters["mordekai"].asleep && !w.characters["grist"].asleep && !w.characters["edda"].asleep);
+        assert_eq!(w.characters["grist"].inventory.get("ear_stoppers"), Some(&1));
     }
 
     // Rule: dice only move coins between the players, a sharp eye spotting loaded dice or not;

@@ -124,6 +124,9 @@ pub struct ItemDef {
     /// Held under the nose of someone asleep here (tend), it wakes them and is used up.
     #[serde(default)]
     pub rouses: bool,
+    /// Carried, a lullaby or pall sung here does not put one to sleep; that song spends one.
+    #[serde(default)]
+    pub stops_ears: bool,
     /// Carried, it reads the dregs an unseen poisoning leaves, so investigating can name the poisoner.
     #[serde(default)]
     pub assays: bool,
@@ -1042,6 +1045,8 @@ impl Content {
             format!(" (steal x{} from a stockpile; lost if caught)", i.picks)
         } else if i.rouses {
             " (carried, turns one poison, draught or fever slipped into your food; held under the nose of someone asleep here (tend), wakes them; used up)".into()
+        } else if i.stops_ears {
+            " (carried, a lullaby sung where you stand does not put you to sleep; that song spends one)".into()
         } else if i.wards_poison {
             " (carried, turns one poison, draught or fever slipped into your food)".into()
         } else if i.passes_hold && i.pass_of.is_some() {

@@ -161,6 +161,7 @@
   "fever_ward": {"name": "fever ward", "kind": "material", "value": 18, "wards_fever": true},
   "theriac": {"name": "theriac", "kind": "material", "value": 30, "wards_poison": true},
   "hartshorn": {"name": "hartshorn salts", "kind": "material", "value": 12, "wards_poison": true, "rouses": true},
+  "ear_stoppers": {"name": "wax ear-stoppers", "kind": "material", "value": 3, "weight": 0, "stops_ears": true},
   "fever_draught": {"name": "marsh-fever draught", "kind": "poison", "value": 25, "fever": true},
   "bone_dice": {"name": "bone dice", "kind": "tool", "value": 4, "dice": 0.5, "wear": 0.05},
   "loaded_dice": {"name": "loaded dice", "kind": "tool", "value": 15, "dice": 0.75, "wear": 0.05},
