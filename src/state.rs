@@ -322,6 +322,11 @@ pub struct Faction {
     /// The share in a hundred of every sale at their home that goes to the treasury; their council sets it.
     #[serde(default = "default_tax")]
     pub tax: u32,
+    /// The share in a hundred of every sale its members make away from home (their packs and
+    /// stalls elsewhere) that goes to the treasury: the Crimson Pact asked for an order that
+    /// runs in the background and collects tithes (session 587).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub tithe: u32,
     pub stockpile: Bag,
     /// Newcomers who have settled in the faction's housing so far.
     #[serde(default)]
@@ -372,6 +377,8 @@ pub enum Motion {
     Creed { text: String },
     /// The share in a hundred of each sale at home that goes to the treasury.
     Tax { rate: u32 },
+    /// The share in a hundred of each sale its members make away from home.
+    Tithe { rate: u32 },
     /// Hire this many to guard home, paid and kept from the treasury and stores.
     Guards { count: u32 },
 }
@@ -1088,6 +1095,7 @@ impl World {
                         allies: vec![],
                         truces: BTreeMap::new(),
                         tax: default_tax(),
+                        tithe: 0,
                         treasury: f.treasury,
                         stockpile: f.stockpile.clone(),
                         newcomers: 0,
@@ -1907,6 +1915,7 @@ impl World {
                     allies: vec![],
                     truces: BTreeMap::new(),
                     tax: default_tax(),
+                    tithe: 0,
                     treasury: 10,
                     stockpile: self.provisions.iter().map(|(k, v)| (k.clone(), v + 1)).collect(),
                     newcomers: 0,
