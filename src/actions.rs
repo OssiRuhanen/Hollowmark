@@ -2234,7 +2234,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Talk { to, about } => Action::Talk { to: find_char(world, &to), about },
         Action::Send { to, text, under } => Action::Send { to: find_char(world, &to), text, under: if under.is_empty() { under } else { find_char(world, &under) } },
         Action::Post { text, under } => Action::Post { text, under: if under.is_empty() { under } else { find_char(world, &under) } },
-        Action::Disguise { name, people } => Action::Disguise { name, people: if people.trim().is_empty() { String::new() } else { find_faction(world, &people) } },
+        Action::Disguise { name, people } => Action::Disguise { name, people: if matches!(people.trim().to_lowercase().as_str(), "" | "none" | "stranger") { String::new() } else { find_faction(world, &people) } },
         Action::Teach { to, skill } => Action::Teach { to: find_char(world, &to), skill: norm(&skill) },
         Action::Give { to, items } => {
             // A faction's id or name means its stockpile, even when it is also a word of someone's name ("vel").
@@ -8400,6 +8400,10 @@ mod tests {
         w.characters.get_mut("brann").unwrap().activity = None;
         begin(&mut w, &c, "brann", Action::Disguise { name: String::new(), people: String::new() }, "", &mut log).unwrap();
         assert!(w.guise(&w.characters["brann"]).is_none());
+        // Bug (session 537): the option says "none for a stranger", and "none" failed as no people.
+        let a = normalize(&w, &c, Action::Disguise { name: "a stranger".into(), people: "none".into() });
+        begin(&mut w, &c, "brann", a, "", &mut log).unwrap();
+        assert_eq!(w.characters["brann"].guise.as_ref().unwrap().faction, "");
     }
 
     // Rule: a rumour is heard at a talking place without its teller, but never by the teller as news.
