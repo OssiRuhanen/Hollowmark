@@ -1788,8 +1788,18 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
             // want of what it takes, and was told only there is no such recipe (session 528).
             _ if ["mend_", "repair_", "fix_"].iter().any(|p| rid.starts_with(p)) => {
                 let have = usable_bag(world, c);
-                let ways: Vec<String> = c.inventory.keys().filter_map(|k| k.strip_prefix("broken_")).filter_map(|i| content.mend(i, &have).map(|(_, need)| format!("a broken {} takes {}", content.item_name(i), content.bag_text(&need)))).collect();
+                // Mordekai, told only the whole cost, sought ingots in his home and invented recipes (session 580).
+                let ways: Vec<String> = c.inventory.keys().filter_map(|k| k.strip_prefix("broken_")).filter_map(|i| content.mend(i, &have).map(|(_, need)| {
+                    let short: Vec<String> = need.iter().filter(|(k, n)| have.get(*k).copied().unwrap_or(0) < **n)
+                        .map(|(k, n)| format!("{} {}{}", n - have.get(k).copied().unwrap_or(0), content.item_name(k), where_to_get(world, content, c, k, false))).collect();
+                    format!("a broken {} takes {}{}", content.item_name(i), content.bag_text(&need), if short.is_empty() { String::new() } else { format!(" (you lack {})", short.join("; ")) })
+                })).collect();
                 format!("no recipe '{rid}': mend is its own option, offered once what it takes is at hand; {}", if ways.is_empty() { "you carry nothing broken".into() } else { ways.join(", ") })
+            }
+            // Cerys crafted "read_corvin_poison_tally" thrice to read it (session 580).
+            _ if ["read_", "study_", "examine_", "consult_", "decipher_"].iter().any(|p| rid.starts_with(p)) => {
+                let tools: Vec<String> = c.inventory.keys().filter_map(|k| content.items.get(k).filter(|d| d.kind == "tool").map(|d| format!("{} (your {} work x{})", d.name, d.skills.join(" and "), d.work))).collect();
+                format!("no recipe '{rid}': nothing is read by a deed; a tool you carry, such as a ledger or tally, serves by itself when you use its skills (pry, investigate, forge...){}", if tools.is_empty() { String::new() } else { format!("; you carry {}", tools.join(", ")) })
             }
             _ if rid.starts_with("eat_") || rid.starts_with("drink_") => format!("no recipe '{rid}': you eat and drink by yourself from what you carry (raw meat and fish once hunger reaches 85)"),
             _ => format!("no recipe '{rid}'; craft makes goods by a recipe id from your options, and deeds such as picking a lock or breaking into a store are done by steal"),
@@ -2089,11 +2099,14 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     // saw", as if it eased tiredness (session 481); three starved resting with food 2h off.
     let starving = world.has_needs(c) && [(c.hunger, 0), (c.thirst, 1)].iter().any(|(l, i)| *l >= 85.0 && !c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| if *i == 0 { d.hunger > 0 } else { d.thirst > 0 })));
     let unfed = if starving { "; you are starving and it does not feed you" } else { "" };
-    let rest = if c.health < 100.0 { format!("rest: mends 3 health an hour; only sleep eases tiredness{unfed}") } else { format!("wait: you are hale, so it mends nothing and does no work; only sleep eases tiredness{unfed}") };
-    out.push(Choice { label: rest, template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
     // By day only the tired are offered sleep: naps at 8-13h awake were a third of all sleeps.
     let bedtime = crate::sim::is_night(world.tick) || crate::sim::is_night(world.tick + 2);
-    if c.tired >= if bedtime { 8.0 } else { TIRED } {
+    let sleepy = c.tired >= if bedtime { 8.0 } else { TIRED };
+    // Hester, Jaquki and Raivo waited 23 times "to sleep" with no sleep offered (session 580).
+    let awake = if sleepy { String::new() } else { format!("; it is not sleep: too rested yet ({:.0}h awake; sleep is offered from 8h by night, {TIRED:.0}h by day)", c.tired) };
+    let rest = if c.health < 100.0 { format!("rest: mends 3 health an hour; only sleep eases tiredness{unfed}{awake}") } else { format!("wait: you are hale, so it mends nothing and does no work; only sleep eases tiredness{unfed}{awake}") };
+    out.push(Choice { label: rest, template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
+    if sleepy {
         let ((h, got), at) = (sleep_hours(world, content, c), bed(world, content, c).1);
         // Twelve hours on the bare ground were offered as resting Hester from 39h awake; it gave back 12 (lab).
         let rests = if got >= c.tired { "rests you".to_string() } else { format!("rests only {got:.0} of") };
@@ -2355,6 +2368,13 @@ pub fn find_char(world: &World, s: &str) -> String {
     let n = norm(s);
     // An id is that person, whoever wears their name: Wren's letter to "brann" went to Edda,
     // masked as Brann far off (review of Oct 23).
+    // Seraphine gave to "rufus", a dead namesake, and was told her living crewmate Rufus [rufus_] was dead (session 580).
+    if world.characters.get(&n).is_some_and(|c| !c.alive) {
+        let heir = format!("{n}_");
+        if world.characters.get(&heir).is_some_and(|c| c.alive) {
+            return heir;
+        }
+    }
     if world.characters.contains_key(&n) {
         return n;
     }
@@ -2938,8 +2958,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if pay_later_hours == 0 {
                 return Err("to pay now, buy from a pack or stall here at its prices, or ask in talk that its owner cry them; an offer asks goods on credit, paid within pay_later_hours".into());
             }
+            // Malachias, 4 coins in purse, asked 6 bread on credit with give {} twice (session 580).
             if give.is_empty() {
-                return Err(format!("a bare plea is almost always turned down (6 of 448 were taken); offer coins (you have {}) or goods for it, buy it at a stall, order it, or ask in talk, where a gift can change hands; to hand over what you carry, give it", c.coins));
+                return Err(format!("a bare plea is almost always turned down (6 of 448 were taken); offer coins (you have {}) or goods for it, buy it at a stall, order it, or ask in talk, where a gift can change hands; to hand over what you carry, give it{}", c.coins, if worth > c.coins { format!("; on credit, give names what you will pay later, e.g. {{\"coins\": {worth}}}") } else { String::new() }));
             }
             bag_parse_check(content, &give)?;
             // Asking nothing back is a gift: Ysolde's plank and coins for Liora failed so (session 180).
@@ -3045,8 +3066,14 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Sell { items } => {
             caravan_open(world, content, &here)?;
             bag_parse_check(content, &items)?;
-            if items.contains_key(COINS) || !char_has(&c, &items) {
-                return Err(format!("you do not carry {}", bag_text_coins(content, &items)));
+            if items.contains_key(COINS) {
+                return Err("coins are not wares".into());
+            }
+            // Brenna, carrying two of three wares asked, was told she carried none (session 580).
+            let short: Bag = items.iter().filter(|(k, n)| c.inventory.get(*k).copied().unwrap_or(0) < **n).map(|(k, n)| (k.clone(), *n)).collect();
+            if !short.is_empty() {
+                let home: String = short.keys().filter_map(|k| home_holds(world, content, &c, k)).map(|h| format!("; {h}")).collect();
+                return Err(format!("you do not carry {}{home}", content.bag_text(&short)));
             }
             let (mut sold, mut got) = (Bag::new(), 0);
             for (k, n) in &items {
@@ -3142,6 +3169,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let buyer = world.characters.get_mut(cid).unwrap();
             buyer.coins -= cost;
             char_give(buyer, &items);
+            // What one buys is bought to keep: Mordekai's old cry of iron ingot at 12c sold Grist's
+            // ingots back to Grist as fast as he bought them, three times (session 580).
+            buyer.wares.retain(|k, _| !items.contains_key(k));
             let shown: Bag = items.iter().map(|(k, n)| (content.sold_as(k).to_string(), *n)).collect();
             log.push_data(tick, "market", Some(&here), &[cid, &from], format!("{me} buys {} at {name} for {cost} coins{}.", content.bag_text(&shown), tax.1), json!({"coins": cost, "tax": tax.0}));
             start(world, cid, action, "buying at a stall".into(), 1, why, Bag::new());
@@ -3156,9 +3186,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             // Only what one carries is cried; a price of 0 takes it off. Cerys, sold out, was told
             // she cried her bread already, 3 times (session 480): what is not carried is said first.
+            // Cerys, Viihdyttäjä, Sherlock and Björn cried what stood on their stalls, 9 times (session 580).
+            let stalled: String = world.stalls.get(cid).map(|st| prices.keys().filter_map(|k| st.goods.get(k).map(|n| format!("; {} stands on your stall at {} ({}c, {n} left) and sells while you are away: change its price or take it off with the stall options, standing there", content.item_name(k), world.place_name(&st.place), st.prices.get(k).copied().unwrap_or(0)))).collect()).unwrap_or_default();
             let unheld: Vec<String> = prices.iter().filter(|(k, p)| **p > 0 && !c.inventory.contains_key(*k)).map(|(k, _)| content.item_name(k)).collect();
             if !unheld.is_empty() {
-                return Err(format!("you carry no {}; you carry {}", unheld.join(", "), goods_text(content, &c)));
+                return Err(format!("you carry no {}; you carry {}{stalled}", unheld.join(", "), goods_text(content, &c)));
             }
             // Gareth cried the same bread 8 times and Veyra her candles 4 (lab): it stands until changed.
             // Then crying them again was the most failed try of sessions 479-481 (22 times, Alban 6):
@@ -3166,7 +3198,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // Then Hester, Malachias, Grist and Velora cried uncried wares at 0, 11 times, to keep them
             // from sale (session 522): they are told those are kept already.
             if prices.values().all(|p| *p == 0) && prices.keys().all(|k| !c.wares.contains_key(k)) {
-                return Err(format!("you cry none of those, so none is for sale: nothing you carry is sold unless you cry it, stall it or sell it, so they stay yours with no more doing; crying now: {}", stall_wares(content, &tray(&c))));
+                return Err(format!("you cry none of those, so none is for sale: nothing you carry is sold unless you cry it, stall it or sell it, so they stay yours with no more doing; crying now: {}{stalled}", stall_wares(content, &tray(&c))));
             }
             if prices.iter().all(|(k, p)| c.wares.get(k).copied().unwrap_or(0) == *p) {
                 let awake: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| world.masked(&c, o).map_or(o.name.clone(), |g| g.name.clone())).collect();
@@ -4096,6 +4128,10 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, prices: 
         log.push(tick, "stall", Some(&here), &[cid], text);
         return Ok(());
     }
+    // Velora priced a broken songbook 0 and was told an amount of 0 moves nothing (session 580).
+    if let Some(k) = prices.iter().find(|(_, v)| **v == 0).map(|(k, _)| k) {
+        return Err(format!("a price must be at least 1 coin; to stop selling {}, take it off the stall", content.item_name(k)));
+    }
     for b in [&put, &prices, &take].into_iter().filter(|b| !b.is_empty()) {
         bag_parse_check(content, b)?;
         if b.contains_key(COINS) {
@@ -4146,7 +4182,8 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, prices: 
     let from_home: Bag = put.iter().map(|(k, n)| (k.clone(), n.saturating_sub(c.inventory.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
     st.prices.extend(prices);
     if let Some(k) = put.keys().find(|k| !st.prices.contains_key(*k)) {
-        return Err(format!("name a price for {}: prices {{\"{k}\": coins each}}", content.item_name(k)));
+        // Severine put wheat on her stall to keep it safe, 6 times in session 580.
+        return Err(format!("a stall sells all it holds, so name a price for {}: prices {{\"{k}\": coins each}}; to keep goods unsold, put them in your home, your chest at your people's home or their stockpile", content.item_name(k)));
     }
     for (k, n) in &take {
         bag_take(&mut st.goods, k, *n);
@@ -4286,7 +4323,8 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
         "guard" if place.is_empty() || place == "home" || world.factions.get(&c.faction).is_some_and(|f| f.home == place) => Order::Guard,
         "guard" => {
             if !world.places.contains_key(&place) {
-                return Err(format!("'{place}' is not a place"));
+                // Severine sent "the fields road" thrice (session 580): her secret holds roads.
+                return Err(format!("'{place}' is not a place: name one by its id, as the travel option does; a road is held by holding a place on it outside a settlement"));
             }
             if world.factions.values().any(|f| f.home == place) {
                 return Err(format!("{} is a settlement: raid it, or hold a place outside it", world.place_name(&place)));
@@ -4775,7 +4813,9 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
     let put: Bag = put.into_iter().filter(|(k, _)| !undone.contains_key(k)).collect();
     let take: Bag = take.into_iter().filter(|(k, _)| !undone.contains_key(k)).collect();
     if put.is_empty() && take.is_empty() && !undone.is_empty() {
-        return Err(format!("you moved {} the other way within the last few hours: leave it where it is and do the next thing", bag_text_coins(content, &undone)));
+        // Viihdyttäjä took out coins to pay a fee 4 times in session 580: here they pay from home anyway.
+        let coins = if undone.contains_key(COINS) { "; coins at home are spent as if carried while you stand here: give, buy or pay straight from it" } else { "" };
+        return Err(format!("you moved {} the other way within the last few hours: leave it where it is and do the next thing{coins}", bag_text_coins(content, &undone)));
     }
     // Session 306: Lady Severine, pack and home both nearly full, failed 9 times: a put
     // over the home's room failed whole, a take into a full pack said "say what to take".
@@ -4801,8 +4841,11 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
             return Err(format!("your {word} is full (weight {} of {room}; coins weigh nothing): sell, use or give what it holds ({held}), {more}", content.weight(&stored)));
         }
         // Elspeth asked her home for 23 stone five times while it lay on her own stall (session 411).
-        let elsewhere: String = asked.keys().filter(|k| *k != COINS && !stored.contains_key(*k)).map(|k| where_to_get(world, content, &c, k, true)).collect();
-        return Err(format!("your {word} holds none of that; it holds {held} (weight {} of {room}){elsewhere}", content.weight(&stored)));
+        // Session 580: Cerys "took" a tally she carried twice, meaning to take it home.
+        let carried: Bag = asked.iter().filter(|(k, _)| c.inventory.contains_key(*k)).map(|(k, v)| (k.clone(), *v)).collect();
+        let carried = if carried.is_empty() { String::new() } else { format!("; you carry {} already: to put it in say put {} (take brings things out)", bag_text_coins(content, &carried), serde_json::to_string(&carried).unwrap_or_default()) };
+        let elsewhere: String = asked.keys().filter(|k| *k != COINS && !stored.contains_key(*k) && !c.inventory.contains_key(*k)).map(|k| where_to_get(world, content, &c, k, true)).collect();
+        return Err(format!("your {word} holds none of that; it holds {held} (weight {} of {room}){carried}{elsewhere}", content.weight(&stored)));
     }
     let mut after = stored.clone();
     for (k, v) in &take {
@@ -7068,7 +7111,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if has_chest(world, content, c) {
         let held = if c.chest.is_empty() { "nothing".to_string() } else { bag_text_coins(content, &c.chest) };
         out.push(Choice {
-            label: format!("put goods or coins in your own chest at your people's home, or take them out (only you open it; crafting and building here draw on it; it holds {held}, weight {} of {CHEST}; coins weigh nothing; you carry {} coins)", content.weight(&c.chest), c.coins),
+            label: format!("put goods or coins in your own chest at your people's home, or take them out (only you open it; crafting, building, buying and paying here draw on it, coins too: take coins out only to carry them away; it holds {held}, weight {} of {CHEST}; coins weigh nothing; you carry {} coins)", content.weight(&c.chest), world.characters[&c.id].coins),
             template: json!({"verb":"stash","put":{},"take":{}}),
             args: "put {\"<item>\": n, \"coins\": n}, take {\"<item>\": n, \"coins\": n}",
         });
@@ -7266,7 +7309,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         out.push(Choice {
             label: format!("ask someone awake here for goods on credit ({}): you get them now and pay within pay_later_hours (a day to a week), if they trust you; to pay now, buy from their pack or stall", askable.join(", ")),
             template: json!({"verb":"offer","to":"","give":{},"want":{},"pay_later_hours":48}),
-            args: "to, give {\"<item>\": n}, want {\"<item>\": n}, pay_later_hours",
+            args: "to, want {\"<item>\": n} (what you get now), give {\"<item>\": n} (what you pay later, coins or goods), pay_later_hours",
         });
     }
     if let Some(f) = world.factions.get(&c.faction) {
@@ -10306,7 +10349,7 @@ mod tests {
         // Session 411: Elspeth asked her home five times for the stone on her own stall.
         w.stalls.insert("edda".into(), Stall { place: home.clone(), name: "Edda's".into(), goods: Bag::from([("stone".to_string(), 23)]), prices: Bag::from([("stone".to_string(), 3)]), till: 0 });
         let e = begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("stone".to_string(), 23)]) }, "", &mut log).unwrap_err();
-        assert!(e.contains("stone: your own stall"), "{e}");
+        assert!(e.contains("stone: take it back from your own stall"), "{e}");
     }
 
     // Session 390: Tobias moved bread between home, pack and stall some 20 times; a stall fills from the pack, then the home here.

@@ -225,7 +225,8 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             // untouched, told only "craft smelt_iron from 2 iron ore" (session 113): name the richest seam.
             let mut held = held;
             let named: Vec<String> = r.inputs.keys().filter(|k| held.iter().any(|h| h.ends_with(&content.item_name(k)))).cloned().collect();
-            for (k, n) in r.inputs.iter().filter(|(k, _)| !named.contains(k)) {
+            // second_hand, carrying 5 bones, was sent 2h for bones (session 580): only what is short.
+            for (k, n) in r.inputs.iter().filter(|(k, n)| !named.contains(k) && usable.get(*k).copied().unwrap_or(0) < **n) {
                 // Mordekai's palisade wanted 44 plank, told wood was "most at Tidewood (13h away)"
                 // while his people's stockpile at the Necropolis, 3h off, held 126 (session 270).
                 let f = world.factions.get(&c.faction).filter(|f| f.home != c.place);
@@ -297,7 +298,8 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     }
     if let Some((st, n)) = world.stalls.get(&c.id).and_then(|st| st.goods.get(item).map(|n| (st, n))) {
         let at = if st.place == c.place { "here".to_string() } else { world.route(&c.place, &st.place, &c.id).map_or(String::new(), |(h, _)| format!("{h}h away")) };
-        out.push(format!("your own stall at {} ({at}, {n} on it; standing there you eat and drink from it)", world.place_name(&st.place)));
+        // Beard, told only "your own stall ... 4 on it", took ingots from the stockpile instead (session 580).
+        out.push(format!("take it back from your own stall at {} ({at}, {n} on it; crafting does not draw on a stall)", world.place_name(&st.place)));
     }
     // Four offers in five were turned down, three in four of them "I need it myself" (sessions
     // 475-479): who works with it, or means to, is named so; those who do not come first.
@@ -369,7 +371,9 @@ fn missing_lines(world: &World, content: &Content, c: &Character, missing: &Bag,
         for (rid, r) in content.recipes.iter().filter(|(_, r)| build && skill_level(c, &r.skill) >= r.min_skill) {
             if let Some((o, m)) = r.outputs.iter().find_map(|(o, m)| Some((o, m * content.items.get(o)?.stands_for.get(item)?))) {
                 let at = src.iter().position(|s| s.starts_with("your enemy")).unwrap_or(src.len());
-                src.insert(at, format!("craft {rid} from {}: {} stands for {m} {}", content.bag_text(&r.inputs), content.item_name(o), content.item_name(item)));
+                // Grist tried bind_thatch twice with no farm at hand: name the station (session 580).
+                let st = r.station.as_ref().map(|s| format!(" at a {s}")).unwrap_or_default();
+                src.insert(at, format!("craft {rid} from {}{st}: {} stands for {m} {}", content.bag_text(&r.inputs), content.item_name(o), content.item_name(item)));
             }
         }
         let src = if out.contains(&format!("more {}: ", content.item_name(item))) { "see above".to_string() }
@@ -501,7 +505,8 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
     // Severine carried stone and plank toward full Ashford for her house, told
     // only "build a house (costs ...)" of a site planned elsewhere (session 72).
     let h = hours.get(&home).copied().unwrap_or(0);
-    let not_here = actions::build_blocker(world, content, c, &c.place, b).map_or(String::new(), |w| format!("; not here: {w}"));
+    // Jaquki at Bloodbriar read "a wheat farm at Ashford ...; not here: needs a well at Bloodbriar" (session 580).
+    let not_here = actions::build_blocker(world, content, c, &c.place, b).map_or(String::new(), |w| format!("; it cannot go up here at {} yet: {w}", world.place_name(&c.place)));
     if missing.is_empty() {
         if c.place == home {
             let _ = writeln!(out, "  - {}: you have everything (costs {}); BUILD IT NOW, no more gathering needed.", def.name, content.bag_text(&cost));
@@ -657,7 +662,10 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         }
     }
     if world.has_needs(c) {
-        let _ = writeln!(s, "Hunger {:.0}/100 ({}), thirst {:.0}/100 ({}), health {:.0}/100.", c.hunger, need_word(c.hunger), c.thirst, need_word(c.thirst), c.health);
+        // Archeon, hungry with 9 berries in his pack, spent 12 turns trying to eat (session 580).
+        let food = c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.hunger > 0 || d.thirst > 0));
+        let auto = if food && (c.hunger >= 40.0 || c.thirst >= 40.0) { " You eat and drink from your pack by yourself once either reaches 50: no deed needed." } else { "" };
+        let _ = writeln!(s, "Hunger {:.0}/100 ({}), thirst {:.0}/100 ({}), health {:.0}/100.{auto}", c.hunger, need_word(c.hunger), c.thirst, need_word(c.thirst), c.health);
         if c.fed > 0 {
             let _ = writeln!(s, "Well fed by a cook's dish: you gather, craft and build x{} for {} more hours.", crate::content::WELL_FED, c.fed);
         }
@@ -713,7 +721,9 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     }
     // Corvin coated his dagger, never saw it, and kept inventing the coating (session 295).
     let coat = c.coated.as_ref().map_or(String::new(), |k| format!(" Your blade is coated with {}: the next {} blows that land carry it.", content.item_name(&k.item), k.hits));
-    let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins.{coat}", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
+    // Session 580: Björn, told "0 coins" here and "you carry 291 coins" by his chest, put away coins he did not carry 5 times.
+    let home = match world.home_coins(c) { 0 => String::new(), n => format!(" (and {n} at home here, spent as if carried while you stand here)") };
+    let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins{home}.{coat}", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
     let (gear, odds) = crate::combat::sheet(c, content);
     let with = if gear.is_empty() { "bare hands".to_string() } else { gear.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ") };
     let _ = writeln!(s, "You fight with {with} (weapons by your best skills): {odds}.");
@@ -910,7 +920,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "Buildings, all finished ({} plots free): {}.", world.free_plots(&c.place, content).max(0), b.join(", "));
     }
     // With no coin there is no buying, but one still knows what is sold here.
-    if c.coins == 0 {
+    if c.coins + world.home_coins(c) == 0 {
         let sold: Vec<String> = actions::stalls_here(world, c).iter()
             .map(|(o, st, _)| format!("{} ({})", world.char_name(o), st.goods.keys().take(4).map(|k| format!("{} {}c", content.item_name(content.sold_as(k)),st.prices.get(k).copied().unwrap_or(0))).collect::<Vec<_>>().join(", ")))
             .collect();
