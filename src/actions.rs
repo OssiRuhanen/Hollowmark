@@ -2881,7 +2881,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             buyer.coins -= cost;
             char_give(buyer, &items);
             let shown: Bag = items.iter().map(|(k, n)| (content.sold_as(k).to_string(), *n)).collect();
-            log.push(tick, "market", Some(&here), &[cid, &from], format!("{me} buys {} at {name} for {cost} coins.", content.bag_text(&shown)));
+            log.push_data(tick, "market", Some(&here), &[cid, &from], format!("{me} buys {} at {name} for {cost} coins.", content.bag_text(&shown)), json!({"coins": cost}));
             start(world, cid, action, "buying at a stall".into(), 1, why, Bag::new());
         }
         Action::Hawk { prices } => {
