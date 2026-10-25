@@ -7346,7 +7346,19 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
 const STOPWORDS: [&str; 24] = ["the", "and", "for", "with", "about", "their", "they", "them", "what", "where", "when", "who", "whom", "which", "that", "this", "from", "have", "has", "had", "any", "his", "her", "was"];
 
 fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str, log: &mut Log) -> Result<String, String> {
-    let o = world.characters.get(whom).filter(|o| o.id != cid).cloned().ok_or("name whose affairs to pry into")?;
+    // Veyra pried into "the dead" for Hesk's casebook and Brenna into "the thieves' den" for Elspeth's
+    // belongings, 7 times for nothing (session 564): naming no one means the dead one named in the asking.
+    let asked: Vec<String> = about.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).map(str::to_string).collect();
+    let dead = || world.characters.values().filter(|o| !o.alive && o.id != cid);
+    let whom = match world.characters.get(whom).filter(|o| o.id != cid) {
+        Some(o) => o.id.clone(),
+        None => dead().find(|o| o.name.to_lowercase().split_whitespace().any(|w| w.len() > 3 && asked.iter().any(|a| a == w))).map(|o| o.id.clone()).ok_or_else(|| {
+            let names: Vec<String> = dead().map(|o| format!("{} [{}]", o.name, o.id)).collect();
+            format!("name whose affairs to pry into by id: someone here, one whose home is here, or one of the dead ({})", names.join(", "))
+        })?,
+    };
+    let whom = whom.as_str();
+    let o = world.characters[whom].clone();
     let c = world.characters[cid].clone();
     let home_here = home_of(world, content, whom).is_some_and(|(pid, _)| pid == c.place);
     if o.alive && o.place != c.place && !home_here {
@@ -8105,6 +8117,18 @@ mod tests {
         assert!(craft_blocker(&w, &c, &w.characters["edda"], "sow_wheat").is_some_and(|why| why.contains("one sowing a day")));
         w.tick += SOW_GAP;
         assert_eq!(craft_blocker(&w, &c, &w.characters["edda"], "sow_wheat"), None);
+    }
+
+    #[test]
+    fn pry_naming_no_one_means_the_dead_named_in_the_asking() {
+        // Veyra pried into "the dead" for Hesk's casebook 3 times for nothing (session 564).
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let dead = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        w.characters.get_mut(&dead).unwrap().alive = false;
+        let name = w.characters[&dead].name.clone();
+        assert!(pry(&mut w, &c, "edda", "the dead", "the gold", &mut log).is_err_and(|e| e.contains(&format!("[{dead}]"))));
+        assert!(pry(&mut w, &c, "edda", "the dead", &format!("{name}'s casebook"), &mut log).is_ok());
     }
 
     #[test]
