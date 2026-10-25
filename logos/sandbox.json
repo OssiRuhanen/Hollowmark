@@ -5,7 +5,36 @@
     "allowUnsandboxedCommands": false,
     "autoAllowBashIfSandboxed": true,
     "filesystem": {
-      "denyRead": ["~/.ssh", "~/.aws", "~/.gnupg", "~/.config/hollowmark", "~/.config/.wrangler", "~/.config/gh", "~/.git-credentials", "~/.hermes"]
+      "denyRead": [
+        "~/.ssh",
+        "~/.aws",
+        "~/.gnupg",
+        "~/.config/hollowmark",
+        "~/.config/.wrangler",
+        "~/.config/gh",
+        "~/.git-credentials",
+        "~/.hermes",
+        "~/.claude",
+        "~/.claude.json",
+        "~/.codex",
+        "~/.docker",
+        "~/.copilot",
+        "~/.ollama",
+        "~/.npmrc",
+        "~/.netrc",
+        "~/.bash_history",
+        "~/.local/share/keyrings",
+        "~/.mozilla",
+        "~/.config/google-chrome",
+        "~/.config/chromium",
+        "~/Documents",
+        "~/Desktop",
+        "~/Downloads",
+        "~/Pictures",
+        "~/D_backup",
+        "~/privacy-review",
+        "~/privacy-transfer"
+      ]
     },
     "network": {
       "allowedDomains": [],
@@ -21,7 +50,27 @@
       "Read(~/.config/.wrangler/**)",
       "Read(~/.config/gh/**)",
       "Read(~/.git-credentials)",
-      "Read(~/.hermes/**)"
+      "Read(~/.hermes/**)",
+      "Read(~/.claude/**)",
+      "Read(~/.claude.json)",
+      "Read(~/.codex/**)",
+      "Read(~/.docker/**)",
+      "Read(~/.copilot/**)",
+      "Read(~/.ollama/**)",
+      "Read(~/.npmrc)",
+      "Read(~/.netrc)",
+      "Read(~/.bash_history)",
+      "Read(~/.local/share/keyrings/**)",
+      "Read(~/.mozilla/**)",
+      "Read(~/.config/google-chrome/**)",
+      "Read(~/.config/chromium/**)",
+      "Read(~/Documents/**)",
+      "Read(~/Desktop/**)",
+      "Read(~/Downloads/**)",
+      "Read(~/Pictures/**)",
+      "Read(~/D_backup/**)",
+      "Read(~/privacy-review/**)",
+      "Read(~/privacy-transfer/**)"
     ]
   }
 }

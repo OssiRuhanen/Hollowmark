@@ -18,6 +18,8 @@ mkdir -p "$dir"
 rm -f "$dir/STOP"
 
 # Logos's sandbox, and nothing may be written: not the world, not the code, not this checkout.
+# Reads go only to the world and the code: the answer goes to a player, so whatever the model
+# reads could be handed on (a bare Read once opened ~/.claude/.credentials.json).
 jq --arg w "$world" --arg t "$tree" --arg r "$repo" '
   .sandbox.autoAllowBashIfSandboxed = false
   | .sandbox.filesystem.denyWrite += [$w, $t, $r]
@@ -46,7 +48,7 @@ while [ ! -e "$dir/STOP" ]; do
   out=$(cd "$tree" && timeout 900 claude -p --model "$model" --output-format json --add-dir "$world" \
     --settings "$dir/settings.json" --permission-mode dontAsk \
     --disallowedTools "Edit Write NotebookEdit WebFetch WebSearch Agent Task" \
-    --allowedTools "Read Glob Grep Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(ls:*) Bash(wc:*) Bash(./target/release/hollowmark prompt:*)" \
+    --allowedTools "Read(/$world/**) Read(/$tree/**) Glob Grep Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(ls:*) Bash(wc:*) Bash(./target/release/hollowmark prompt:*)" \
     <<< "$prompt" 2> "$dir/last.err")
   answer=$(jq -r '.result // empty' <<< "$out" 2> /dev/null)
   jq -c --arg id "$id" --arg g "$group" '{time: (now | todate), id: ($id | tonumber), group: $g, cost: .total_cost_usd, turns: .num_turns, usage: .usage}' <<< "$out" >> "$dir/usage.jsonl" 2> /dev/null
