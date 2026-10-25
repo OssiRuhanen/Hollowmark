@@ -6980,9 +6980,13 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         odds.entry(p.trim_start_matches("about ").to_string()).or_default().push(&o.id);
     }
     let foes: Vec<String> = odds.iter().map(|(p, ids)| format!("{p}: {}", ids.join(", "))).collect();
+    // Veyra stood at Ashford beside Alban, whose thefts she had worked out, sure to win, and never
+    // fought (lab captive): a thief one knows of here is named, and what capture would do.
+    let thieves: Vec<&str> = others.iter().filter(|o| !senseless(o) && world.is_hostile(&o.faction, &c.faction) && world.clues.iter().any(|k| k.thief == o.id && !k.poison && k.solved_by.contains(&c.id))).map(|o| o.id.as_str()).collect();
+    let caught = if thieves.is_empty() { String::new() } else { format!("; {} stole and you worked it out: beaten with mercy capture, they are bound and led with you to any gaol", thieves.join(", ")) };
     if !foes.is_empty() {
         out.push(Choice {
-            label: format!("attack an enemy here; you alone would win against {} (blow by blow; anyone here may join either side; they may fight, run or yield)", foes.join("; ")),
+            label: format!("attack an enemy here; you alone would win against {} (blow by blow; anyone here may join either side; they may fight, run or yield){caught}", foes.join("; ")),
             template: json!({"verb":"attack","target":"","stance":"steady","mercy":"rob"}),
             args: FOE_ARGS,
         });
