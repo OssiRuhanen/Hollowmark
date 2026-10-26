@@ -2899,7 +2899,10 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         // "bread oven" is the oven's name; Petra's foundation failed six times on it (session 164).
         Action::Build { building, owner } => {
             let n = norm(&building);
-            let owner = if owner.is_empty() || norm(&owner) == "common" { String::new() } else { find_char(world, &owner) };
+            // A people named as owner means in common: Father Cain's chapel for "the_crimson_pact" was
+            // refused as not one of his people, 15 of 20 such refusals (session 636).
+            let people = world.factions.iter().any(|(id, f)| norm(id) == norm(&owner) || norm(&f.name) == norm(&owner));
+            let owner = if owner.is_empty() || norm(&owner) == "common" || people { String::new() } else { find_char(world, &owner) };
             Action::Build { building: content.buildings.iter().find(|(id, d)| **id == n || norm(&d.name) == n).map_or(n, |(id, _)| id.clone()), owner }
         }
         Action::Talk { to, about } => Action::Talk { to: find_char(world, &to), about },
@@ -10380,6 +10383,15 @@ mod tests {
         assert!(err.contains("of your own"), "{err}");
         begin(&mut w, &c, "edda", Action::Build { building: "oven".into(), owner: "you".into() }, "", &mut log).unwrap();
         assert!(w.places[&here].sites.iter().any(|s| s.kind == "oven" && s.owner.as_deref() == Some("edda")));
+    }
+
+    // Bug: Father Cain's chapel "for the_crimson_pact", his own people, was refused (session 636).
+    #[test]
+    fn building_for_ones_people_is_in_common() {
+        let (w, c) = world();
+        let f = w.characters["edda"].faction.clone();
+        let Action::Build { owner, .. } = normalize(&w, &c, Action::Build { building: "well".into(), owner: f }) else { panic!() };
+        assert!(owner.is_empty());
     }
 
     // Rule: bells ring at a store with nobody awake to catch the thief; there is no
