@@ -251,6 +251,8 @@ pub fn talk_note(world: &World, cid: &str) -> Option<String> {
 fn not_here(world: &World, id: &str) -> String {
     match world.characters.get(id) {
         // Rufus gave to "brotherhood" twice to pay his people their share (session 231).
+        // An empty name matched the first people: Merrit, a Grey Warden, was told of Ashford Folk (session 597).
+        None if id.is_empty() => "name whom (to: their id)".into(),
         None => match world.factions.iter().find(|(k, _)| k.starts_with(id)) {
             Some((_, f)) => format!("{} are a people, not a person: deposit into their store at {}, or give to one of them", f.name, world.place_name(&f.home)),
             None => format!("no one called {id} lives in the valley now"),
@@ -5078,7 +5080,8 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
         _ => format!("your people hold no building #{b} in common"),
     };
     let sites: Vec<(&String, &Site)> = world.places.iter().flat_map(|(at, p)| p.sites.iter().map(move |s| (at, s))).filter(|(_, s)| s.faction.as_deref() == Some(c.faction.as_str())).collect();
-    let site = to.rsplit(|ch: char| !ch.is_ascii_digit()).next().and_then(|d| d.parse::<u64>().ok()).and_then(|id| sites.iter().find(|(_, s)| s.id == id));
+    // Session 597: Merrit named his hearth's site as building, not to, four times.
+    let site = to.rsplit(|ch: char| !ch.is_ascii_digit()).next().and_then(|d| d.parse::<u64>().ok()).or(Some(building)).and_then(|id| sites.iter().find(|(_, s)| s.id == id));
     let motion = match motion.as_str() {
         "pay" if coins == 0 && !world.characters.contains_key(&to) && !to.contains(|ch: char| ch.is_ascii_digit()) => return Err(no_vote.into()),
         "war" | "peace" | "ally" | "break" if faction.is_empty() || faction == c.faction => return Err(no_vote.into()),
@@ -8501,6 +8504,11 @@ mod tests {
         let pay = normalize(&w, &c, resolve(&choice, &json!({"to": 901, "coins": 50})).unwrap());
         begin(&mut w, &c, last, pay, "", &mut log).unwrap();
         assert_eq!((w.factions[&council].treasury, w.places[&home].sites.iter().find(|s| s.id == 901).unwrap().purse), (300, 50));
+        // Bug: Merrit named his hearth as building, "#28973", with no to, four times (session 597).
+        w.characters.get_mut(last).unwrap().activity = None;
+        let pay = normalize(&w, &c, resolve(&choice, &json!({"building": "#901", "coins": 50})).unwrap());
+        begin(&mut w, &c, last, pay, "", &mut log).unwrap();
+        assert_eq!(w.places[&home].sites.iter().find(|s| s.id == 901).unwrap().purse, 100);
         // Bug: a purse given with no coins in hand wrapped the giver's to four billion (review of Oct 23).
         w.characters.get_mut(last).unwrap().activity = None;
         w.characters.get_mut(last).unwrap().coins = 0;
