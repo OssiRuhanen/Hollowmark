@@ -42,16 +42,48 @@ const upgradeText = (d, level) => {
   return `${wbag(Object.fromEntries(Object.entries(d.cost || {}).map(([k, v]) => [k, v * m])))}, ${d.work * level}h`;
 };
 
-function buildingEffect(d) {
+function buildingEffect(d, kind) {
   const e = [];
   if (d.storage) e.push(`+${d.storage} stockpile room a level (at home)`);
   if (d.housing) e.push(`houses ${d.housing} (at home)`);
   if (d.defense) e.push(`+${d.defense} defence`);
   if (d.plots) e.push(`takes no plot, opens ${d.plots}`);
   if (d.minion_capacity) e.push(`keeps ${d.minion_capacity} minions`);
-  if (d.station) e.push(`workshop: ${esc(d.station)}`);
+  if (d.station && d.station !== kind) e.push(`workshop: ${esc(d.station)}`);
   if (d.resource) e.push(`yields ${d.resource.regen_per_day} ${esc(wname(d.resource.item))} a day (holds ${d.resource.max})`);
   return e.join("; ");
+}
+
+// A building's note is written for the characters: Logos adds each new recipe to it as one more
+// clause after a semicolon, by its id (forge_hoops). Shown as a list, with ids and item names as words
+// and items as links (the forge's ran 1000 characters in one line).
+let noteNames;
+function noteText(text) {
+  if (!noteNames) {
+    const m = {};
+    for (const [id, d] of Object.entries(wiki.items || {})) { m[id] = ["item", id]; if (d.name) m[d.name] = ["item", id]; }
+    for (const id of Object.keys(wiki.recipes || {})) m[id] ??= ["recipe", id];
+    const keys = Object.keys(m).sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    noteNames = [m, new RegExp(`\\b(${keys.join("|")})(s?)\\b`, "g")];
+  }
+  const [m, re] = noteNames;
+  let out = "", at = 0;
+  for (const x of text.matchAll(re)) {
+    const [kind, id] = m[x[1]], word = x[1].replace(/_/g, " ") + x[2];
+    out += esc(text.slice(at, x.index)) + (kind === "item" ? iref(id, esc(word)) : `<b>${esc(word)}</b>`);
+    at = x.index + x[0].length;
+  }
+  return out + esc(text.slice(at));
+}
+function buildingNote(note) {
+  const parts = [""];
+  let depth = 0;
+  for (const ch of note || "") {
+    depth += ch === "(" ? 1 : ch === ")" ? -1 : 0;
+    if (ch === ";" && depth <= 0) parts.push(""); else parts[parts.length - 1] += ch;
+  }
+  const [lead, ...rest] = parts.map((x) => x.trim()).filter(Boolean);
+  return lead ? `<div>${noteText(lead)}</div>${rest.length ? `<ul class="note">${rest.map((c) => `<li>${noteText(c)}</li>`).join("")}</ul>` : ""}` : "";
 }
 
 const table = (head, rows) => `<table class="wiki"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
@@ -160,9 +192,9 @@ function drawWiki() {
     [r.species?.length ? `only ${esc(r.species.join(", "))}` : "", r.factions?.length ? `only ${people(r.factions)}` : ""].filter(Boolean).join("; "),
   ]).filter(keep);
   const buildings = Object.entries(wiki.buildings || {}).map(([id, b]) => [
-    bref(id, `<b>${esc(b.name)}</b>`), wbag(b.cost), `${b.work}h`, levelsUp(b) ? `to 2: ${upgradeText(b, 1)}<br>to 3: ${upgradeText(b, 2)}` : `<span class="muted">no levels</span>`, buildingEffect(b),
+    bref(id, `<b>${esc(b.name)}</b>`), wbag(b.cost), `${b.work}h`, levelsUp(b) ? `to 2: ${upgradeText(b, 1)}<br>to 3: ${upgradeText(b, 2)}` : `<span class="muted">no levels</span>`, buildingEffect(b, id),
     [(b.requires || []).length ? `needs ${esc(b.requires.join(", "))}` : "", b.min_skill ? `building ${b.min_skill}+` : "", b.species?.length ? `only ${esc(b.species.join(", "))}` : "", b.factions?.length ? `only ${people(b.factions)}` : ""].filter(Boolean).join("; "),
-    `<span class="muted">${esc(b.note || "")}</span>`,
+    `<span class="muted">${buildingNote(b.note)}</span>`,
   ]).filter(keep);
   const creatures = Object.entries(wiki.world?.creatures || {}).map(([id, c]) => [cref(id, `<b>${esc(c.name)}</b>`), c.strength, wbag(c.upkeep) === "—" ? "none" : `${wbag(c.upkeep)} a day`, c.leash ? `${c.leash}h from home or a shrine` : "anywhere"]).filter(keep);
   const beasts = Object.entries(wiki.creatures || {}).map(([id, c]) => [cref(id, `<b>${esc(c.name)}</b>`), c.strength, esc((c.haunts || []).join(", ")), wbag(c.loot), c.tame ? `tamed with ${wbag(c.tame.bait)}` : ""]).filter(keep);

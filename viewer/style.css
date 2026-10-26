@@ -143,6 +143,8 @@ details.fold summary, #logos-full summary { cursor: pointer; opacity: .75; paddi
 .thought.fail { border-color: var(--red); }
 .plan { white-space: pre-wrap; background: var(--panel2); padding: 8px 10px; border-radius: 6px; }
 ul.plain { margin: 4px 0; padding-left: 18px; }
+ul.note { margin: 3px 0 0; padding-left: 16px; }
+ul.note li { margin: 2px 0; }
 .close { float: right; background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 6px; cursor: pointer; padding: 2px 8px; }
 
 .filters { display: flex; gap: 10px; margin-bottom: 12px; align-items: center; flex-wrap: wrap; }

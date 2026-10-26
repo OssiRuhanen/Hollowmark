@@ -121,15 +121,16 @@ function itemInfo(k) {
 
 function buildingInfo(k) {
   const d = wiki.buildings?.[k] || {};
-  const made = Object.entries(wiki.recipes || {}).filter(([, r]) => r.station === k).map(([id, r]) => `<li>${recipeLine(id, r)}</li>`);
+  const made = Object.entries(wiki.recipes || {}).filter(([, r]) => r.station === k)
+    .map(([id, r]) => `<li><b>${esc(id.replace(/_/g, " "))}</b> ${ibag(r.inputs)} → ${r.creature ? "a " + cref(r.creature) : r.feast ? "a feast" : ibag(r.outputs)} <span class="muted">· ${esc(r.skill)}${r.min_skill ? " " + r.min_skill : ""} · ${r.hours}h${r.factions?.length ? " · only " + people(r.factions) : ""}</span></li>`);
   const stands = Object.values(state.places).map((p) => [p, p.buildings.filter((b) => b.kind === k)]).filter(([, bs]) => bs.length)
     .map(([p, bs]) => `${esc(p.name)}${bs.length > 1 ? ` ×${bs.length}` : ""} <span class="muted">(${[...new Set(bs.map((b) => b.faction ? state.factions[b.faction]?.name || b.faction : "common"))].map(esc).join(", ")})</span>`);
   const needs = [(d.requires || []).length && `needs ${d.requires.map((r) => bref(r)).join(", ")}`, d.min_skill && `building ${d.min_skill}+`, d.factions?.length && `only ${people(d.factions)}`].filter(Boolean).join("; ");
   return `<h4>${esc(bname(k))}</h4><div class="muted">${d.work ? `${d.work}h of work` : ""}${needs ? " · " + needs : ""}</div>
     ${d.cost ? `<div><b>Costs:</b> ${ibag(d.cost)}</div>` : ""}
-    ${buildingEffect(d) ? `<p>${buildingEffect(d)}</p>` : ""}
-    ${d.note ? `<p class="muted">${esc(d.note)}</p>` : ""}
-    ${made.length ? `<h5>Made here · ${made.length}</h5><ul class="plain">${more(made, 10)}</ul>` : ""}
+    ${buildingEffect(d, k) ? `<p>${buildingEffect(d, k)}</p>` : ""}
+    ${d.note ? `<div class="muted">${buildingNote(d.note)}</div>` : ""}
+    ${made.length ? `<h5>Made here · ${made.length}</h5><ul class="plain">${made.join("")}</ul>` : ""}
     <h5>Standing</h5><div>${stands.join(", ") || "<span class='muted'>none yet</span>"}</div>`;
 }
 

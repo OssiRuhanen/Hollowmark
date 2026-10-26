@@ -311,16 +311,15 @@ function buildingCard(kind) {
   return `<button class="close" onclick="cardClose()">×</button>
     <div class="who"><div class="face">${BUILDING_ICONS[kind] || "🏠"}</div><div><b>${esc(d.name || kind.replace(/_/g, " "))}</b>${bs.length > 1 ? ` ×${bs.length}` : ""}
       <div class="muted">${esc(p.name)}${whose ? " · " + whose : ""}</div></div></div>
-    ${buildingEffect(d) ? `<h3>What it does</h3><div>${buildingEffect(d)}</div>` : ""}
-    <div>${bref(kind, "What it costs and where else it stands →")}</div>
-    ${d.note ? `<div class="muted" style="margin-top:4px">${esc(d.note)}</div>` : ""}
+    ${buildingEffect(d, kind) || d.note ? `<h3>What it does</h3>${buildingEffect(d, kind) ? `<div>${buildingEffect(d, kind)}</div>` : ""}${buildingNote(d.note)}` : ""}
+    <div style="margin-top:4px">${bref(kind, "What it costs and where else it stands →")}</div>
     ${bs.length ? `<div class="muted" style="margin-top:6px">Level ${levels.join(", ")}${bs[0].wage ? ` · wage ${bs[0].wage}` : ""}</div>` : ""}
     ${conditionLine(d, bs)}
     ${levelsUp(d) && levels.some((l) => l < 3) ? `<div class="muted">Next level: ${levels.filter((l) => l < 3).map((l) => `to ${l + 1}: ${upgradeText(d, l)}`).join(" · ")}</div>` : ""}
     ${sites.map((x) => `<h3>Being built${x.upgrade ? " (a level up)" : ""}</h3><div>${Math.round((100 * x.work_done) / x.work_needed)}% of the work done${Object.keys(x.needed || {}).length ? `; still wants ${wbag(x.needed)}` : ""}</div>`).join("")}
     ${owned}${free ? `<div class="muted" style="margin-top:6px">${free} nobody's home yet</div>` : ""}
     ${working ? `<h3>Here now</h3><div>${working}</div>` : ""}
-    ${made.length ? `<h3>Made here · ${made.length}</h3><ul class="plain">${made.slice(0, 12).join("")}${made.length > 12 ? `<li class="muted">and ${made.length - 12} more (see the Wiki)</li>` : ""}</ul>` : ""}`;
+    ${made.length ? `<h3>Made here · ${made.length}</h3><ul class="plain">${made.slice(0, 12).join("")}${made.length > 12 ? `<li>${bref(kind, `all ${made.length} →`)}</li>` : ""}</ul>` : ""}`;
 }
 
 // How worn buildings are (wear 1 a day from 100); below 50 a station works and a source yields at half.
