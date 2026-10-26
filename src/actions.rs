@@ -3461,6 +3461,34 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             log.push(tick, "market", Some(&here), &[cid], format!("{me} sells {} to the caravan for {got} coins{}{rest}.", content.bag_text(&sold), tax.1));
             start(world, cid, action, "trading with the caravan".into(), 1, why, Bag::new());
         }
+        Action::Buy { items, from } if from.is_empty() && here == content.caravan.port && !items.is_empty()
+            && items.keys().all(|k| content.caravan.black.wares.contains(k))
+            && !(caravan_here(world, content, &here) && bag_has(&world.caravan.port_stock, &items))
+            && !stalls_here(world, &c).iter().any(|(_, st, _)| items.keys().all(|k| st.goods.contains_key(&stall_key(content, &st.goods, k)))) => {
+            // The black market: rare goods any hour at wild prices, and the deal may go bad.
+            let d = &content.caravan.black;
+            if c.lich {
+                return Err("the smugglers scatter into the dark at the sight of a lich".into());
+            }
+            let day = day_of(tick);
+            let items: Bag = content.fit(&c.inventory, &items.into_iter().map(|(k, n)| (k, n.min(d.most))).collect())?;
+            let cost: u32 = items.iter().map(|(k, n)| d.asks(content, k, day) * n).sum();
+            if c.coins < cost {
+                return Err(format!("the black market asks {cost} coins today for {}, real coin only, and {}", content.bag_text(&items), purse_short(world, content, &c, c.coins)));
+            }
+            world.characters.get_mut(cid).unwrap().coins -= cost;
+            let roll: f32 = rand::thread_rng().r#gen();
+            if roll < d.knife {
+                log.push(tick, "theft", Some(&here), &[cid], format!("{me}'s deal at the black market goes bad: the smugglers take {cost} coins and put a knife in them instead of {}.", content.bag_text(&items)));
+                hurt(world, content, cid, d.harm.min(c.health - 5.0).max(0.0), "the black market's knives", log);
+            } else {
+                let got: Bag = if roll < d.knife + d.short { items.iter().map(|(k, n)| (k.clone(), n / 2)).filter(|x| x.1 > 0).collect() } else { items.clone() };
+                let short = if got == items { String::new() } else if got.is_empty() { ", and finds the bundle stuffed with rags".into() } else { format!(", and finds only {} in the bundle", content.bag_text(&got)) };
+                char_give(world.characters.get_mut(cid).unwrap(), &got);
+                log.push(tick, "market", Some(&here), &[cid], format!("{me} buys {} at the black market for {cost} coins{short}.", content.bag_text(&items)));
+            }
+            start(world, cid, action, "dealing at the black market".into(), 1, why, Bag::new());
+        }
         // "buy" with no seller named and no caravan here: the stall here that has it.
         Action::Buy { items, from } if from.is_empty() && (!caravan_here(world, content, &here) || c.lich) => {
             let Some(from) = stalls_here(world, &c).into_iter().find(|(_, st, _)| items.keys().all(|k| st.goods.contains_key(&stall_key(content, &st.goods, k)))).map(|(o, _, _)| o) else {
@@ -8028,6 +8056,16 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             });
         }
     }
+    let black = &content.caravan.black;
+    if c.place == content.caravan.port && !black.wares.is_empty() && !c.lich && content.room(&c.inventory) > 0 {
+        let day = day_of(world.tick);
+        let wares: Vec<String> = black.wares.iter().map(|k| format!("{} {}c", content.item_name(k), black.asks(content, k, day))).collect();
+        out.push(Choice {
+            label: format!("buy at the black market (you have {} coins; up to {} each; today: {})", c.coins, black.most, wares.join(", ")),
+            template: json!({"verb":"buy","items":{}}),
+            args: "items {\"<item>\": n}",
+        });
+    }
     let stalls: Vec<String> = stalls_here(world, c).iter()
         .filter_map(|(o, st, _)| {
             // Hesk's stall alone listed seven wares, and a market's ran past a thousand characters.
@@ -10908,6 +10946,24 @@ mod tests {
         w.tick += d.stays_hours;
         w.characters.get_mut("edda").unwrap().activity = None;
         assert!(begin(&mut w, &c, "edda", Action::Sell { items: [("bread".to_string(), 1)].into() }, "", &mut log).is_err());
+    }
+
+    // Rule: the black market at the port deals any hour, caravan or not, up to `most` a ware
+    // (the Brotherhood's proposal, session 631); a "buy" there must not fall to the caravan's arm.
+    #[test]
+    fn black_market_deals_with_the_caravan_away() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let d = c.caravan.clone();
+        w.tick = d.next(w.tick) - 1;
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.place = d.port.clone();
+        edda.coins = 1000;
+        edda.inventory.clear();
+        begin(&mut w, &c, "edda", Action::Buy { items: [("beeswax".to_string(), 9)].into(), from: String::new() }, "", &mut log).unwrap();
+        let edda = &w.characters["edda"];
+        assert_eq!(edda.coins, 1000 - 5 * d.black.asks(&c, "beeswax", day_of(w.tick)));
+        assert!(edda.inventory.get("beeswax").copied().unwrap_or(0) <= 5);
     }
 
     // Wild session 72: a pre-filled put rode along on every take-only stall call (44 failures).

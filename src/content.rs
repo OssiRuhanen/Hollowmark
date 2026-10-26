@@ -921,6 +921,34 @@ pub struct CaravanDef {
     pub port: String,
     #[serde(default)]
     pub port_sells: Bag,
+    /// A black market at the port, open at all hours: rare goods at wild prices, a risky deal
+    /// (the Brotherhood's proposal, session 631).
+    #[serde(default)]
+    pub black: BlackMarketDef,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct BlackMarketDef {
+    /// What it sells, any day, up to `most` of each a deal.
+    pub wares: Vec<String>,
+    pub most: u32,
+    /// Its price is an item's value times this, rolled anew for each ware each day.
+    pub markup: (u32, u32),
+    /// Chances a deal is short-changed (half the goods) or ends at knifepoint (no goods, `harm`).
+    pub short: f32,
+    pub knife: f32,
+    pub harm: f32,
+}
+
+impl BlackMarketDef {
+    /// What one `item` costs on `day`.
+    pub fn asks(&self, content: &Content, item: &str, day: u64) -> u32 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (item, day).hash(&mut h);
+        let (lo, hi) = self.markup;
+        content.items[item].value.max(1) * (lo + (h.finish() % (hi - lo + 1) as u64) as u32)
+    }
 }
 
 impl CaravanDef {
@@ -1179,7 +1207,7 @@ impl Content {
                 item(k, &format!("item {id}"))?;
             }
         }
-        for k in self.caravan.sells.keys().chain(self.caravan.port_sells.keys()) {
+        for k in self.caravan.sells.keys().chain(self.caravan.port_sells.keys()).chain(&self.caravan.black.wares) {
             item(k, "caravan")?;
         }
         for (id, f) in &self.flaws {
