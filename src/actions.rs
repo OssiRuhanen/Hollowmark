@@ -1939,6 +1939,9 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     if r.creature.is_some() && world.minion_room(&c.faction, content) == 0 {
         return Some(format!("no room for more minions; {}", why_no_room(world, content, c)));
     }
+    if let Some(k) = r.creature.as_ref().filter(|k| !crate::creatures::keeps_one_more(world, &c.faction, k, &c.id, r.inputs.get(COINS).copied().unwrap_or(0))) {
+        return Some(format!("your people and the masters of its minions could not keep a month of their hired hands' pay with one more {k} ({} coins a day each now, more with each one kept)", world.upkeep_of(&c.faction, k).get(COINS).copied().unwrap_or(0)));
+    }
     if r.sows {
         let out = r.outputs.values().sum::<u32>() as f32;
         return match sown_field(world, content, c, r, false) {
@@ -5300,7 +5303,8 @@ fn hire_guards(world: &mut World, content: &Content, fid: &str, count: u32) -> S
     }
     let goods: Bag = r.inputs.iter().filter(|(k, _)| *k != COINS).map(|(k, v)| (k.clone(), *v)).collect();
     let mut hired = 0;
-    while hired < count && world.minion_room(fid, content) > 0 {
+    // One the treasury could not keep a month would only leave at dawn.
+    while hired < count && world.minion_room(fid, content) > 0 && crate::creatures::keeps_one_more(world, fid, kind, "", r.inputs[COINS]) {
         let f = world.factions.get_mut(fid).unwrap();
         if f.treasury < r.inputs[COINS] || !bag_has(&f.stockpile, &goods) {
             break;
@@ -5314,7 +5318,7 @@ fn hire_guards(world: &mut World, content: &Content, fid: &str, count: u32) -> S
         hired += 1;
     }
     match hired {
-        0 => format!(" But the treasury and stores cannot pay for one ({}), or there is no room for more minions.", bag_text_coins(content, &r.inputs)),
+        0 => format!(" But the treasury and stores cannot pay for one ({}) and keep a month of their pay, or there is no room for more minions.", bag_text_coins(content, &r.inputs)),
         n if n < count => format!(" Only {n} {kind}(s) could be hired and kept; they stand guard at {}.", world.place_name(&home)),
         n => format!(" {n} {kind}(s) stand guard at {}.", world.place_name(&home)),
     }
@@ -5730,7 +5734,7 @@ fn order_place(o: &Order) -> Option<&String> {
 /// ", keeps 3 coins a day" for a minion that takes upkeep.
 pub fn keep_text(world: &World, content: &Content, kind: &str) -> String {
     match world.creature_kinds.get(kind).filter(|d| !d.upkeep.is_empty()) {
-        Some(d) => format!("; it takes {} each dawn or leaves", bag_text_coins(content, &d.upkeep)),
+        Some(d) => format!("; it takes {} each dawn times how many of its kind your people keep, or leaves", bag_text_coins(content, &d.upkeep)),
         None => String::new(),
     }
 }
@@ -9127,6 +9131,7 @@ mod tests {
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.place, edda.coins, edda.faction) = ("ashford".into(), 100, brann.faction.clone());
         edda.inventory.insert("bread".into(), 2);
+        w.factions.get_mut(&brann.faction).unwrap().treasury = 1000;
         let before = w.characters["brann"].coins;
         begin(&mut w, &c, "edda", Action::Craft { recipe: "hire_sellsword".into(), times: 1 }, "", &mut log).unwrap();
         assert_eq!((w.characters["edda"].coins, w.characters["brann"].coins), (15, before + 5));
@@ -10007,21 +10012,25 @@ mod tests {
         assert!(keep.args.contains("put"), "{}", keep.label);
     }
 
-    // Rule: a minion that takes upkeep leaves when neither its owner nor its people can pay.
+    // Rule: hired minions cost their keep times how many of the kind are kept, and the newest
+    // leaves while the treasury and masters' purses hold less than a month of it.
     #[test]
-    fn an_unpaid_sellsword_leaves() {
+    fn sellswords_cost_more_the_more_are_kept_and_leave_short_of_a_month() {
         let (mut w, c) = world();
         let mut log = Log::default();
+        w.creatures.retain(|m| m.faction.as_deref() != Some("ashford"));
         w.creature_kinds.get_mut("sellsword").unwrap().upkeep = Bag::from([(COINS.to_string(), 3)]);
-        let id = w.new_id();
-        w.creatures.push(Creature { order: Order::Guard, health: 100.0, owner: Some("edda".into()), ..Creature::new(id, "sellsword", Some("ashford"), "ashford") });
-        w.characters.get_mut("edda").unwrap().coins = 3;
+        let ids: Vec<u64> = (0..2).map(|_| w.new_id()).collect();
+        for id in &ids {
+            w.creatures.push(Creature { order: Order::Guard, health: 100.0, owner: Some("edda".into()), ..Creature::new(*id, "sellsword", Some("ashford"), "ashford") });
+        }
+        w.characters.get_mut("edda").unwrap().coins = 360;
         w.factions.get_mut("ashford").unwrap().treasury = 0;
         crate::creatures::upkeep(&mut w, &c, &mut log);
-        assert!(w.creatures.iter().any(|m| m.id == id));
-        assert_eq!(w.characters["edda"].coins, 0);
+        assert_eq!((w.creatures.iter().filter(|m| ids.contains(&m.id)).count(), w.characters["edda"].coins), (2, 348));
         crate::creatures::upkeep(&mut w, &c, &mut log);
-        assert!(!w.creatures.iter().any(|m| m.id == id));
+        assert!(!w.creatures.iter().any(|m| m.id == ids[1]));
+        assert_eq!(w.characters["edda"].coins, 345);
     }
 
     // Bug: Petra could not let her idle sellswords go and paid them every dawn (session 201).
@@ -11952,6 +11961,7 @@ mod tests {
         let edda = w.characters.get_mut("edda").unwrap();
         edda.coins = 100;
         edda.inventory.insert("bread".into(), 2);
+        w.factions.get_mut("ashford").unwrap().treasury = 1000;
         begin(&mut w, &c, "edda", Action::Craft { recipe: "hire_sellsword".into(), times: 1 }, "", &mut log).unwrap();
         w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
         complete(&mut w, &c, "edda", &mut log);

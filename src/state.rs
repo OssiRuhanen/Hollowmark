@@ -1649,8 +1649,16 @@ impl World {
     /// Minions a faction's living people can keep however much they build.
     pub fn minion_limit(&self, faction: &str) -> u32 {
         // A necromancer holds more of the dead in thrall: one more for every four levels.
-        // A lich holds one for every two levels: Nagash alone at necromancy 50 kept 15, an army of none.
-        self.characters.values().filter(|c| c.alive && c.faction == faction).map(|c| MINIONS_PER_MEMBER + level(c.skills.get("necromancy").copied().unwrap_or(0.0)) / if c.lich { 2 } else { 4 }).sum()
+        // A lich held one for every two levels until Nagash alone kept 28 (the user, Oct 26 2026).
+        self.characters.values().filter(|c| c.alive && c.faction == faction).map(|c| MINIONS_PER_MEMBER + level(c.skills.get("necromancy").copied().unwrap_or(0.0)) / 4).sum()
+    }
+
+    /// What a minion of a kind takes each dawn: its kind's keep times how many of the kind its
+    /// people keep, so a big force costs dear and a people keeps what its income bears (Ashford
+    /// kept 13 sellswords for 39 coins a day out of 12,000, and they won 46 of 47 fights at home).
+    pub fn upkeep_of(&self, faction: &str, kind: &str) -> Bag {
+        let n = self.creatures.iter().filter(|m| m.faction.as_deref() == Some(faction) && m.kind == kind).count().max(1) as u32;
+        self.creature_kinds.get(kind).map_or(Bag::new(), |d| d.upkeep.iter().map(|(k, v)| (k.clone(), v * n)).collect())
     }
 
     /// A minion's strength in a fight, a dread rite's boost included.

@@ -116,16 +116,54 @@ pub fn drops_text(content: &Content, kind: &str) -> String {
     format!("; maybe {}", d.iter().map(|(k, p)| format!("{} {p}%", content.item_name(k))).collect::<Vec<_>>().join(", "))
 }
 
+/// Days of its minions' coins a people keeps in hand: past that, the newest hired leaves.
+pub const RESERVE_DAYS: u32 = 30;
+
+/// The coins a people's minions take a day, all told.
+pub fn coin_keep(world: &World, fid: &str) -> u32 {
+    world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid)).map(|m| world.upkeep_of(fid, &m.kind).get(COINS).copied().unwrap_or(0)).sum()
+}
+
+/// The coins a people's treasury and its minions' masters (and `hirer`) hold toward their keep.
+pub fn keep_purse(world: &World, fid: &str, hirer: &str) -> u32 {
+    let masters: std::collections::BTreeSet<&str> = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid)).filter_map(|m| m.owner.as_deref()).chain([hirer]).collect();
+    world.factions.get(fid).map_or(0, |f| f.treasury) + masters.iter().filter_map(|o| world.characters.get(*o)).filter(|c| c.alive).map(|c| c.coins).sum::<u32>()
+}
+
+/// Whether a people could keep a month of its minions' coins with one more of `kind`, `spend` paid out first.
+pub fn keeps_one_more(world: &World, fid: &str, kind: &str, hirer: &str, spend: u32) -> bool {
+    let base = world.creature_kinds.get(kind).and_then(|d| d.upkeep.get(COINS)).copied().unwrap_or(0);
+    let n = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid) && m.kind == kind).count() as u32;
+    let keep = coin_keep(world, fid) - base * n * n + base * (n + 1) * (n + 1);
+    keep_purse(world, fid, hirer) >= spend + RESERVE_DAYS * keep
+}
+
 /// At dawn hired and sworn minions take their keep from whoever commands them,
 /// or else from their people's stores; unpaid, they leave. They served for
 /// nothing once paid for, and Raivo kept seven at Old Barrow for months (w1).
+/// A people whose treasury and masters' purses do not hold a month of its minions' coins lets
+/// the newest go, one a dawn, so a force shrinks to what its income bears and never empties
+/// the treasury.
 pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
     let tick = world.tick;
+    for fid in world.factions.keys().cloned().collect::<Vec<_>>() {
+        let mine: Vec<&Creature> = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&fid)).collect();
+        let coins = coin_keep(world, &fid);
+        let purse = keep_purse(world, &fid, "");
+        let newest = mine.iter().filter(|m| world.upkeep_of(&fid, &m.kind).contains_key(COINS)).map(|m| m.id).max();
+        if let Some(id) = newest.filter(|_| purse < RESERVE_DAYS * coins) {
+            let m = world.creatures.iter().find(|m| m.id == id).unwrap().clone();
+            let text = format!("A {} of {} leaves: its people keep {} coins a day of hired hands and hold less than a month of it ({purse} coins); each costs more the more are kept.", m.kind, world.factions[&fid].name, coins);
+            log.push_data(tick, "leave", Some(&m.place), &[], text, serde_json::json!({"news_for": fid}));
+            fall(world, id);
+        }
+    }
+    let costs: BTreeMap<(String, String), Bag> = world.creatures.iter().filter_map(|m| m.faction.clone().map(|f| (f, m.kind.clone()))).map(|(f, k)| { let b = world.upkeep_of(&f, &k); ((f, k), b) }).collect();
     let mut kept: BTreeMap<(String, String, Option<String>), (u32, Bag)> = BTreeMap::new();
     let mut gone = vec![];
     for m in world.creatures.clone() {
         let Some(fid) = m.faction.clone() else { continue };
-        let cost = world.creature_kinds.get(&m.kind).map(|d| d.upkeep.clone()).unwrap_or_default();
+        let cost = costs.get(&(fid.clone(), m.kind.clone())).cloned().unwrap_or_default();
         if cost.is_empty() {
             continue;
         }

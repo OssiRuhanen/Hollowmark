@@ -431,7 +431,9 @@ function drawChronicle() {
 // What minions take each dawn, " · 3 bread a day".
 function upkeepText(minions) {
   const sum = {};
-  for (const m of minions) for (const [k, v] of Object.entries(state.creature_kinds?.[m.kind]?.upkeep || {})) sum[k] = (sum[k] || 0) + v;
+  // Each takes its kind's keep times how many of the kind its people keep (creatures.rs upkeep).
+  const kept = (m) => state.creatures.filter((x) => x.faction === m.faction && x.kind === m.kind).length || 1;
+  for (const m of minions) for (const [k, v] of Object.entries(state.creature_kinds?.[m.kind]?.upkeep || {})) sum[k] = (sum[k] || 0) + v * kept(m);
   return Object.keys(sum).length ? ` · ${bag(sum)} a day` : "";
 }
 

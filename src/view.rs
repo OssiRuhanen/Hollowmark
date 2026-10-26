@@ -817,15 +817,16 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     let mut keep = Bag::new();
     let mut n = 0;
     for m in world.creatures.iter().filter(|m| m.owner.as_deref() == Some(c.id.as_str())) {
-        if let Some(d) = world.creature_kinds.get(&m.kind).filter(|d| !d.upkeep.is_empty()) {
+        let cost = m.faction.as_deref().map_or(Bag::new(), |f| world.upkeep_of(f, &m.kind));
+        if !cost.is_empty() {
             n += 1;
-            for (k, v) in &d.upkeep {
+            for (k, v) in &cost {
                 bag_add(&mut keep, k, *v);
             }
         }
     }
     if n > 0 {
-        let _ = writeln!(s, "Your {n} hired or sworn minions take {} each dawn, from you or else your people's stores; unpaid, they leave.", actions::bag_text_coins(content, &keep));
+        let _ = writeln!(s, "Your {n} hired or sworn minions take {} each dawn, from you or else your people's stores; unpaid, they leave; each costs more the more of its kind your people keep.", actions::bag_text_coins(content, &keep));
     }
     if let Some(st) = world.stalls.get(&c.id) {
         let till = if st.till > 0 { format!("; {} coins in its till wait for you there", st.till) } else { String::new() };
@@ -1085,7 +1086,7 @@ pub fn guard_line(world: &World, content: &Content, fid: &str) -> String {
         return String::new();
     }
     let guards = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid) && m.place == f.home && m.order == Order::Guard).count();
-    let keep = world.creature_kinds.get(kind).map_or(String::new(), |d| format!(", {} a day", actions::bag_text_coins(content, &d.upkeep)));
+    let keep = format!(", {} a day each now (each one more raises every one's keep; short of a month of it in the treasury, the newest leaves)", actions::bag_text_coins(content, &world.upkeep_of(fid, kind)));
     let slain = if slain.is_empty() { String::new() } else { format!("; slain this week: {}", slain.join(", ")) };
     format!(
         "Harm to your people: {} thefts at {} this week ({coins} coins and goods){slain}. {guards} {kind}(s) guard it now; a guards motion hires more from the treasury ({} coins), {} each{keep}: they fight beside your people there, a sleeper too, and watch the store.\n",
