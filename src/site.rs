@@ -127,7 +127,7 @@ impl Site {
     /// Take submitted groups into the world. Only between sessions of that
     /// world. The verdicts wait in the world until `send_verdicts`, after the
     /// world is saved. Returns one line per group for the log.
-    pub fn intake(&self, world: &mut World, log: &mut Log) -> anyhow::Result<Vec<String>> {
+    pub fn intake(&self, world: &mut World, wdef: &crate::content::WorldDef, log: &mut Log) -> anyhow::Result<Vec<String>> {
         let pending: Vec<Value> = self.req("GET", "/admin/groups").call()?.into_json()?;
         let mut out = vec![];
         for p in pending {
@@ -170,6 +170,9 @@ impl Site {
                 admit(world, &g, log)
             } else {
                 match faction {
+                    // A people gone from the valley rises again at its home with the one who joins it, and
+                    // takes back what stands there unowned (Nagash came to the Necropolis after House of Vel left).
+                    Some(f) if !world.factions.contains_key(&f) && wdef.factions.contains_key(&f) => revive(world, wdef, &f, &a["character"], log),
                     Some(f) => admit(world, &json!({"join": f, "characters": [a["character"]]}), log),
                     None => Err(anyhow::anyhow!("the group's people are gone from the valley")),
                 }
@@ -322,6 +325,21 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
     Ok(v)
 }
 
+/// A people gone from the valley rises again at its home with the one who joins it, and takes back
+/// what stands there unowned (Nagash came to the Necropolis after House of Vel had left).
+fn revive(world: &mut World, wdef: &crate::content::WorldDef, f: &str, character: &Value, log: &mut Log) -> anyhow::Result<Vec<String>> {
+    let d = &wdef.factions[f];
+    let hostile: Vec<&String> = d.hostile.iter().filter(|h| world.factions.contains_key(*h)).collect();
+    let g: GroupDef = serde_json::from_value(json!({
+        "faction": f, "name": d.name, "home": d.home, "governance": d.governance, "hostile": hostile, "characters": [character], "player": true,
+    }))?;
+    let ids = arrive(world, &g, log)?;
+    for b in world.places.get_mut(&d.home).into_iter().flat_map(|p| p.buildings.iter_mut()).filter(|b| b.faction.is_none() && b.owner.is_none()) {
+        b.faction = Some(f.to_string());
+    }
+    Ok(ids)
+}
+
 /// A submitted group founds a new faction, or with `join` arrives at an
 /// existing faction's home as its new members.
 pub fn admit(world: &mut World, g: &Value, log: &mut Log) -> anyhow::Result<Vec<String>> {
@@ -388,6 +406,24 @@ mod tests {
             {"name": "Two", "persona": "p", "seed_goal": "g"},
             {"name": "Three", "persona": "p", "seed_goal": "g"}
         ]})
+    }
+
+    // Bug: Nagash joined House of Vel after it had left the valley, and "no faction vel" would have turned him away.
+    #[test]
+    fn joining_a_people_gone_from_the_valley_raises_it_at_home() {
+        let content = crate::content::Content::load(Path::new("content")).unwrap();
+        let wdef = crate::content::load_world_def(Path::new("content"), &content).unwrap();
+        let mut world = full_valley(1);
+        world.factions.remove("vel");
+        let home = wdef.factions["vel"].home.clone();
+        for b in world.places.get_mut(&home).unwrap().buildings.iter_mut() {
+            b.faction = None;
+        }
+        let mut log = Log::default();
+        let ids = revive(&mut world, &wdef, "vel", &json!({"name": "Nagash", "persona": "a lich", "seed_goal": "rule", "species": "undead"}), &mut log).unwrap();
+        assert_eq!(world.characters[&ids[0]].faction, "vel");
+        assert!(world.characters[&ids[0]].leader);
+        assert!(world.places[&home].buildings.iter().all(|b| b.faction.as_deref() == Some("vel")));
     }
 
     #[test]

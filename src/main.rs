@@ -205,7 +205,7 @@ fn main() -> anyhow::Result<()> {
             let site = if publish {
                 let site = site::Site::load()?;
                 let mut log = events::Log::default();
-                for line in site.intake(&mut w, &mut log)? {
+                for line in site.intake(&mut w, &content::load_world_def(&cli.content, &content)?, &mut log)? {
                     eprintln!("groups: {line}");
                 }
                 log.flush(&world)?;
@@ -386,7 +386,7 @@ fn main() -> anyhow::Result<()> {
                 SiteCmd::Groups { world } => {
                     let mut w = state::World::load(&world)?;
                     let mut log = events::Log::default();
-                    for line in site.intake(&mut w, &mut log)? {
+                    for line in site.intake(&mut w, &content::load_world_def(&cli.content, &content)?, &mut log)? {
                         println!("{line}");
                     }
                     log.flush(&world)?;
