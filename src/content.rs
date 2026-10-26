@@ -282,6 +282,25 @@ pub struct ItemDef {
     /// Gear that counts only while one of these is carried too (arrows need a bow).
     #[serde(default)]
     pub with: Vec<String>,
+    /// Livestock: kept in its people's store at home, in pens of this kind (sim::herds).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub herd: Option<HerdDef>,
+}
+
+/// A beast kept in a people's store: each dawn it eats from the store, gives its yield into a pen
+/// at home for someone to gather by husbandry, and two or more may breed while the pens have room.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct HerdDef {
+    /// The building kind that pens it.
+    pub pen: String,
+    /// Eaten from the store a dawn, a head (a quarter of a wheat); none, it grazes.
+    #[serde(default)]
+    pub eats: BTreeMap<String, f32>,
+    /// Given into its pen a dawn, a head, while penned and fed (eggs, milk, fleece).
+    #[serde(default)]
+    pub gives: f32,
+    /// Chance a dawn that a pair gains one more, while the pens have room.
+    pub breed: f64,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -482,13 +501,16 @@ pub struct BuildingDef {
     /// A home: one of its people may hold it as their own and keep this much weight a level in it.
     #[serde(default)]
     pub stash: u32,
+    /// A pen: this many head a level of the livestock penned in it, at its people's home.
+    #[serde(default)]
+    pub pens: u32,
 }
 
 impl BuildingDef {
     /// Housing, minion space and storage add up; a second oven, well,
     /// palisade or watchtower at the same place adds nothing.
     pub fn stacks(&self) -> bool {
-        self.housing > 0 || self.minion_capacity > 0 || self.storage > 0
+        self.housing > 0 || self.minion_capacity > 0 || self.storage > 0 || self.pens > 0
     }
 
     /// Whether a higher level gives anything: Severine raised a bone shrine to level 3,
@@ -1041,7 +1063,7 @@ pub struct WildDef {
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct TameDef {
-    /// The minion kind it becomes.
+    /// The minion kind it becomes, or the livestock it becomes in its tamer's pack.
     pub into: String,
     /// The husbandry level it is even odds at, less 4.
     pub skill: u32,

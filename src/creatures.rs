@@ -556,6 +556,66 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
     }
 }
 
+/// Chance a dawn that a wolf or bear next to a home where nobody guards takes one of its livestock.
+const STOCK_PREY: f64 = 0.3;
+
+/// Dawn in the pens: a people's livestock eats from its store at home, those its pens hold give
+/// their yield into them for someone to gather by husbandry, and pairs breed while there is
+/// room. A wolf or bear next to an unguarded home takes one now and then. Each people hears
+/// in one line what changed.
+pub fn herds(world: &mut World, content: &Content, log: &mut Log) {
+    let mut rng = rand::thread_rng();
+    for fid in world.factions.keys().cloned().collect::<Vec<_>>() {
+        let home = world.factions[&fid].home.clone();
+        let stock: Vec<(String, u32)> = world.factions[&fid].stockpile.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.herd.is_some())).map(|(k, n)| (k.clone(), *n)).collect();
+        if stock.is_empty() {
+            continue;
+        }
+        let mut news = vec![];
+        for (kind, n) in &stock {
+            let (d, h) = (&content.items[kind], content.items[kind].herd.as_ref().unwrap());
+            let f = world.factions.get_mut(&fid).unwrap();
+            let fed = h.eats.iter().map(|(food, per)| (f.stockpile.get(food).copied().unwrap_or(0) as f32 / per) as u32).fold(*n, u32::min);
+            for (food, per) in &h.eats {
+                bag_take(&mut f.stockpile, food, (per * fed as f32).ceil() as u32);
+            }
+            // The unfed stray one a dawn, not all at once: a store short of corn is a warning.
+            if fed < *n {
+                bag_take(&mut f.stockpile, kind, 1);
+                let food: Vec<&str> = h.eats.keys().map(|k| content.items.get(k).map_or(k.as_str(), |i| i.name.as_str())).collect();
+                news.push(format!("a {} strays for want of {} in the store", d.name, food.join(" and ")));
+            }
+            let pens: Vec<(u64, u32)> = world.places[&home].buildings.iter().filter(|b| b.kind == h.pen && b.faction.as_deref() == Some(&fid)).map(|b| (b.id, content.buildings.get(&b.kind).map_or(0, |p| p.pens) * b.level)).collect();
+            let room: u32 = pens.iter().map(|(_, r)| r).sum();
+            let penned = fed.min(room);
+            let mut gives = h.gives * penned as f32;
+            for r in world.places.get_mut(&home).unwrap().resources.iter_mut().filter(|r| r.building.is_some_and(|b| pens.iter().any(|(id, _)| *id == b))) {
+                let add = gives.min((r.def.max - r.def.stock).max(0.0));
+                r.def.stock += add;
+                gives -= add;
+            }
+            let born = (0..penned / 2).filter(|_| rng.gen_bool(h.breed)).count() as u32;
+            let born = born.min(room.saturating_sub(*n));
+            if born > 0 {
+                bag_add(&mut world.factions.get_mut(&fid).unwrap().stockpile, kind, born);
+                news.push(format!("{born} {} born", d.name));
+            }
+        }
+        let guarded = world.creatures.iter().any(|m| m.faction.as_deref() == Some(&fid) && m.place == home && m.order == Order::Guard);
+        let near: Vec<String> = std::iter::once(home.clone()).chain(world.roads_from(&home)).collect();
+        let beast = world.creatures.iter().find(|m| m.faction.is_none() && near.contains(&m.place) && content.wild.get(&m.kind).is_some_and(|d| d.game && d.aggressive)).map(|m| (content.wild[&m.kind].name.clone(), m.place.clone()));
+        if let Some((beast, from)) = beast.filter(|_| !guarded && rng.gen_bool(STOCK_PREY)) {
+            let (kind, _) = stock.choose(&mut rng).unwrap();
+            bag_take(&mut world.factions.get_mut(&fid).unwrap().stockpile, kind, 1);
+            news.push(format!("a {beast} from {} takes a {} in the night (nobody guards home)", world.place_name(&from), content.items[kind].name));
+        }
+        if !news.is_empty() {
+            let text = format!("{}'s livestock: {}.", world.factions[&fid].name, news.join("; "));
+            log.push_data(world.tick, "herd", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
+        }
+    }
+}
+
 /// A wild creature moves on along a road. Beasts keep to their kind of
 /// country and shun settlements; a raiding band takes everyone at its place
 /// along and goes anywhere, and a settlement with food in store draws it.

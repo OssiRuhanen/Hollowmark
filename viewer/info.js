@@ -21,6 +21,7 @@ const ibag = (b) => Object.entries(b || {}).map(([k, n]) => `${n} ${k === "coins
 // What the rarer item powers do, in the engine's words (src/content.rs).
 const ITEM_NOTES = {
   drawn: "Drawn fresh where it is found: a settlement with a source of it does not store it.",
+  herd: (d) => `Livestock: kept in its people's store at home, penned in a ${bref(d.herd.pen)}; ${Object.keys(d.herd.eats || {}).length ? `eats ${Object.entries(d.herd.eats).map(([k, n]) => `${n} ${iname(k)}`).join(", ")} from the store at dawn` : "grazes"}${d.herd.gives ? `, gives ${d.herd.gives} a dawn into its pen` : ""}, and breeds while the pens have room.`,
   rams: "Carried into a raid, batters the strongest wall a level down before the dice; the raid uses one up.",
   burns: "Hurled over the walls in a raid, sets the gate burning; the raid uses one up.",
   locks: "Kept in a people's stockpile, only a thief with lockpicks robs it, and each picking breaks one.",
@@ -144,7 +145,7 @@ function creatureInfo(k) {
   return `<h4>${esc(d.name || cname(k))}</h4><div class="muted">${facts}</div>
     ${w?.haunts?.length ? `<div><b>Haunts:</b> ${esc(w.haunts.join(", "))}</div>` : ""}
     ${w?.loot ? `<div><b>Leaves:</b> ${ibag(w.loot)}</div>` : ""}
-    ${w?.tame ? `<div><b>Tamed</b> with ${ibag(w.tame.bait)} into ${cref(w.tame.into)}${w.tame.skill ? ` (husbandry ${w.tame.skill})` : ""}</div>` : ""}
+    ${w?.tame ? `<div><b>Tamed</b> with ${ibag(w.tame.bait)} into ${(wiki?.items?.[w.tame.into] ? iref : cref)(w.tame.into)}${w.tame.skill ? ` (husbandry ${w.tame.skill})` : ""}</div>` : ""}
     ${m?.upkeep && Object.keys(m.upkeep).length ? `<div><b>Keep:</b> ${ibag(m.upkeep)} a day</div>` : ""}
     ${m?.gathers?.length ? `<div><b>Gathers:</b> ${esc(m.gathers.join(", "))}${m.carry ? `, carries ${m.carry}` : ""}</div>` : ""}
     ${m?.remains ? `<div><b>Remains:</b> ${ibag(m.remains)}</div>` : ""}

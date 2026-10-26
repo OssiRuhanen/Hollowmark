@@ -1621,7 +1621,7 @@ fn bag_parse_check(content: &Content, bag: &Bag) -> Result<(), String> {
 /// beside better ones, wells nobody drew from, houses with no newcomers to fill them.
 pub fn idle(world: &World, content: &Content, place: &str, b: &Building) -> Option<&'static str> {
     let d = content.buildings.get(&b.kind)?;
-    if b.owner.is_some() || d.defense != 0 || d.plots > 0 || d.storage > 0 || d.minion_capacity > 0 || d.anchor || d.hides {
+    if b.owner.is_some() || d.defense != 0 || d.plots > 0 || d.storage > 0 || d.minion_capacity > 0 || d.pens > 0 || d.anchor || d.hides {
         return None;
     }
     let p = &world.places[place];
@@ -1665,7 +1665,7 @@ pub fn ruins(world: &World, content: &Content) -> Vec<(String, u64)> {
         let home = |b: &Building| b.faction.as_ref().and_then(|f| world.factions.get(f)).is_some_and(|f| &f.home == pid);
         for b in p.buildings.iter().filter(|b| b.condition <= 0.0) {
             let Some(d) = content.buildings.get(&b.kind) else { continue };
-            if d.defense != 0 || d.plots > 0 || d.minion_capacity > 0 || d.anchor || d.hides || d.gaol > 0 || (d.storage > 0 || d.housing > 0) && (home(b) || b.owner.is_some()) {
+            if d.defense != 0 || d.plots > 0 || d.minion_capacity > 0 || d.pens > 0 || d.anchor || d.hides || d.gaol > 0 || (d.storage > 0 || d.housing > 0) && (home(b) || b.owner.is_some()) {
                 continue;
             }
             let used = p.resources.iter().filter(|r| r.building == Some(b.id)).map(|r| r.used).fold(b.used, u64::max);
@@ -1760,7 +1760,7 @@ fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &str, 
         return Some(format!("{} is the {s}'s own ground: only their buildings rise there ({})", world.place_name(at), theirs.join(", ")));
     }
     // Storage and housing count only at home: Vel raised 14 storehouses and 8 crypts across the valley for nothing (w1).
-    let home_only = (b.storage > 0 || b.housing > 0) && b.defense == 0 && b.station.is_none() && b.resource.is_none() && b.minion_capacity == 0 && b.plots == 0;
+    let home_only = (b.storage > 0 || b.housing > 0) && b.defense == 0 && b.station.is_none() && b.resource.is_none() && b.minion_capacity == 0 && b.plots == 0 || b.pens > 0;
     if let Some(f) = world.factions.get(&c.faction).filter(|f| home_only && f.home != at) {
         return Some(format!("a {} away from home stores and houses nothing; raise it at {}", b.name, world.place_name(&f.home)));
     }
@@ -6848,19 +6848,21 @@ fn snared(world: &mut World, content: &Content, cid: &str, trap: &str, harm: f32
 }
 
 /// Even odds four levels of husbandry above what a beast asks; never sure, never hopeless.
-fn tame_odds(c: &Character, need: u32) -> f64 {
+pub fn tame_odds(c: &Character, need: u32) -> f64 {
     (0.26 + 0.06 * skill_level(c, "husbandry") as f64 - 0.06 * need as f64).clamp(0.05, 0.9)
 }
 
 /// Win a wild beast over with bait. It becomes one's minion, if one's people have room for
-/// it; failing, it takes the bait and mauls the tamer (never to death).
+/// it, or livestock led home in one's pack; failing, it takes the bait and mauls the tamer
+/// (never to death).
 fn tame(world: &mut World, content: &Content, cid: &str, target: &str, log: &mut Log) -> Result<(), String> {
     let (tick, c) = (world.tick, world.characters[cid].clone());
     let id: u64 = target.strip_prefix("creature:").and_then(|s| s.parse().ok()).ok_or("name the beast by its #id")?;
     let m = world.creatures.iter().find(|m| m.id == id && m.place == c.place && m.faction.is_none() && m.heading.is_none()).cloned().ok_or("there is no such wild beast here")?;
     let w = content.wild.get(&m.kind).ok_or("there is no such wild beast here")?.clone();
     let t = w.tame.clone().ok_or(format!("a {} cannot be tamed", w.name))?;
-    if world.minion_room(&c.faction, content) == 0 {
+    let stock = content.items.get(&t.into).filter(|d| d.herd.is_some());
+    if stock.is_none() && world.minion_room(&c.faction, content) == 0 {
         return Err(format!("your people have no room for a tamed beast; {}", why_no_room(world, content, &c)));
     }
     if !char_has(&c, &t.bait) {
@@ -6871,6 +6873,11 @@ fn tame(world: &mut World, content: &Content, cid: &str, target: &str, log: &mut
     practice(tick, me, "husbandry", 2.0);
     if rand::random::<f64>() < tame_odds(&c, t.skill) {
         world.creatures.retain(|x| x.id != id);
+        if let Some(d) = stock {
+            char_give(world.characters.get_mut(cid).unwrap(), &Bag::from([(t.into.clone(), 1)]));
+            log.push(tick, "tame", Some(&c.place), &[cid], format!("{} wins the {} #{id} over with {}: they lead it on a rope now, a {} for {}'s pens.", c.name, w.name, content.bag_text(&t.bait), d.name, world.factions.get(&c.faction).map_or(String::new(), |f| f.name.clone())));
+            return Ok(());
+        }
         world.creatures.push(Creature { owner: Some(cid.to_string()), health: m.health, ..Creature::new(id, &t.into, Some(&c.faction), &c.place) });
         let into = world.creature_kinds.get(&t.into).map_or(t.into.clone(), |k| k.name.clone());
         log.push(tick, "tame", Some(&c.place), &[cid], format!("{} wins the {} #{id} over with {}: it follows them now, a {into} of {}.", c.name, w.name, content.bag_text(&t.bait), world.factions.get(&c.faction).map_or(String::new(), |f| f.name.clone())));
@@ -8216,8 +8223,12 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let more = if n > 1 { format!(" ({n} here)") } else { String::new() };
         if let Some(d) = content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
             // A beast with the bait in one's pack and room for it at home may be won over instead.
-            if let Some(t) = d.tame.as_ref().filter(|t| char_has(c, &t.bait) && world.minion_room(&c.faction, content) > 0) {
-                let does = world.creature_kinds.get(&t.into).map_or(String::new(), |k| format!("it fights, guards and holds for you{}, carries nothing, and eats {} a dawn", k.gathers.as_ref().filter(|g| !g.is_empty()).map_or(String::new(), |g| format!(" and gathers by {}", g.join(", "))), content.bag_text(&k.upkeep)));
+            let stock = |t: &crate::content::TameDef| content.items.get(&t.into).filter(|i| i.herd.is_some()).map(|i| i.name.clone());
+            if let Some(t) = d.tame.as_ref().filter(|t| char_has(c, &t.bait) && (stock(t).is_some() || world.minion_room(&c.faction, content) > 0)) {
+                let does = match stock(t) {
+                    Some(name) => format!("a {name} you lead home to your people's pens"),
+                    None => world.creature_kinds.get(&t.into).map_or(String::new(), |k| format!("it fights, guards and holds for you{}, carries nothing, and eats {} a dawn", k.gathers.as_ref().filter(|g| !g.is_empty()).map_or(String::new(), |g| format!(" and gathers by {}", g.join(", "))), content.bag_text(&k.upkeep))),
+                };
                 out.push(Choice {
                     label: format!("tame the {} #{} with {} as bait (2h; your husbandry {}: about {:.0}%; failing, it mauls you; tamed, {does})", d.name, m.id, content.bag_text(&t.bait), skill_level(c, "husbandry"), 100.0 * tame_odds(c, t.skill)),
                     template: json!({"verb":"tame","target":format!("creature:{}", m.id)}),
@@ -11116,6 +11127,31 @@ mod tests {
         }
         let t = w.creatures.iter().find(|m| m.id == id).unwrap();
         assert_eq!((t.kind.as_str(), t.faction.as_deref(), t.owner.as_deref()), ("tamed_wolf", Some("vel"), Some("mordekai")));
+    }
+
+    // Rule: livestock in the store lays into its pens at dawn and breeds only into room; unfed, one
+    // strays and the rest give nothing (sheep tamed in the pack must reach the store to count).
+    #[test]
+    fn hens_lay_into_their_coop_and_breed_only_into_room() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.creatures.retain(|m| m.faction.is_some());
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 995, kind: "coop".into(), faction: Some("ashford".into()), ..Default::default() });
+        let egg = c.buildings["coop"].resource.clone().unwrap();
+        w.places.get_mut(&home).unwrap().resources.push(Resource { def: egg, building: Some(995), found: false, used: 0, sown: 0 });
+        let f = w.factions.get_mut("ashford").unwrap();
+        f.stockpile.insert("hen".into(), 10);
+        f.stockpile.insert("wheat".into(), 10);
+        crate::creatures::herds(&mut w, &c, &mut log);
+        let f = &w.factions["ashford"];
+        assert_eq!((f.stockpile["hen"], f.stockpile["wheat"]), (10, 7));
+        let laid = |w: &World| w.places[&home].resources.iter().find(|r| r.building == Some(995)).unwrap().def.stock;
+        assert!((laid(&w) - 7.0).abs() < 0.01);
+        w.factions.get_mut("ashford").unwrap().stockpile.remove("wheat");
+        crate::creatures::herds(&mut w, &c, &mut log);
+        assert_eq!(w.factions["ashford"].stockpile["hen"], 9);
+        assert!((laid(&w) - 7.0).abs() < 0.01);
     }
 
     // Rule: a minion gathers only what its kind has the wits for: a hound hunts, it does not quarry stone.

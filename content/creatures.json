@@ -1,11 +1,11 @@
 {
   "hare":   { "name": "hare",          "strength": 2,  "game": true, "haunts": ["fields", "forest", "wilds", "marsh", "grove"], "loot": { "raw_meat": 1, "hide": 1 } },
   "deer":   { "name": "deer",          "strength": 4,  "game": true, "haunts": ["forest", "fields"], "loot": { "raw_meat": 3, "hide": 2 } },
-  "fell_sheep": { "name": "fell sheep", "strength": 3, "game": true, "haunts": ["pasture"], "loot": { "raw_meat": 2, "hide": 1, "fleece": 3 }, "tame": { "into": "penned_ewe", "skill": 0, "bait": { "wheat": 2 } } },
+  "fell_sheep": { "name": "fell sheep", "strength": 3, "game": true, "haunts": ["pasture"], "loot": { "raw_meat": 2, "hide": 1, "fleece": 3 }, "tame": { "into": "sheep", "skill": 0, "bait": { "wheat": 2 } } },
   "boar":   { "name": "boar",          "strength": 9,  "beast": true, "game": true, "carrion": true, "haunts": ["forest", "marsh", "deepwood"], "loot": { "raw_meat": 5, "hide": 2 }, "tame": { "into": "tamed_boar", "skill": 0, "bait": { "wheat": 4 } } },
   "wolf":   { "name": "wolf",          "strength": 8,  "beast": true, "aggressive": true, "game": true, "carrion": true, "haunts": ["forest", "wilds", "pasture"], "loot": { "hide": 2 }, "tame": { "into": "tamed_wolf", "skill": 0, "bait": { "raw_meat": 2 } } },
   "bear":   { "name": "bear",          "strength": 14, "beast": true, "aggressive": true, "game": true, "carrion": true, "haunts": ["forest", "wilds", "strand"], "loot": { "raw_meat": 6, "hide": 3 }, "tame": { "into": "tamed_bear", "skill": 4, "bait": { "honeycomb": 2 } } },
-  "aurochs": { "name": "wild aurochs", "strength": 15, "beast": true, "game": true, "haunts": ["wilds"], "loot": { "raw_meat": 10, "hide": 4, "bones": 3 } },
+  "aurochs": { "name": "wild aurochs", "strength": 15, "beast": true, "game": true, "haunts": ["wilds"], "loot": { "raw_meat": 10, "hide": 4, "bones": 3 }, "tame": { "into": "cow", "skill": 6, "bait": { "wheat": 6 } } },
   "bandit": { "name": "bandit",        "strength": 11, "aggressive": true, "haunts": ["wilds", "quarry", "crossroads"], "loot": { "coins": 6 }, "drops": { "dagger": 20, "leather_armor": 10, "bow": 10 } },
   "drowned":{ "name": "drowned one", "species": "undead",   "strength": 12, "aggressive": true, "haunts": ["coast", "lake", "reef", "strand"], "loot": { "coins": 4, "bones": 2 }, "drops": { "harpoon": 15 } },
   "conger": { "name": "great conger", "strength": 15, "beast": true, "aggressive": true, "haunts": ["reef"], "loot": { "fish": 6, "hide": 1, "pearl": 1 } },

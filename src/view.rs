@@ -1046,9 +1046,9 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     // The tame option shows only with the bait in one's pack, so nobody carried it: wolves and
     // boars met nobody with raw meat or wheat, and tame was chosen 0 times in 20 sessions.
     let tameable: std::collections::BTreeSet<String> = world.creatures.iter().filter(|m| m.place == c.place && m.faction.is_none() && m.busy_until <= world.tick)
-        .filter_map(|m| content.wild.get(&m.kind)).filter_map(|d| d.tame.as_ref().filter(|t| !actions::char_has(c, &t.bait)).map(|t| format!("{} with {} as bait (husbandry {})", crate::combat::a(&d.name), content.bag_text(&t.bait), t.skill))).collect();
-    if !tameable.is_empty() && world.minion_room(&c.faction, content) > 0 {
-        let _ = writeln!(s, "Could be tamed to fight, guard and hold for you, bait in hand: {}.", tameable.into_iter().collect::<Vec<_>>().join("; "));
+        .filter_map(|m| content.wild.get(&m.kind)).filter_map(|d| d.tame.as_ref().filter(|t| !actions::char_has(c, &t.bait) && (content.items.get(&t.into).is_some_and(|i| i.herd.is_some()) || world.minion_room(&c.faction, content) > 0)).map(|t| format!("{} with {} as bait (husbandry {})", crate::combat::a(&d.name), content.bag_text(&t.bait), t.skill))).collect();
+    if !tameable.is_empty() {
+        let _ = writeln!(s, "Could be tamed, with the bait in hand: {}.", tameable.into_iter().collect::<Vec<_>>().join("; "));
     }
     if let Some(f) = actions::dead_land(world, content, &c.place) {
         let rate = if world.has_needs(c) { "the living gather here at 60%, the dead at 125%" } else { "you, being dead, gather here at 125%" };
@@ -1094,6 +1094,40 @@ pub fn guard_line(world: &World, content: &Content, fid: &str) -> String {
 }
 
 /// A people's store and treasury as one who might use them sees it.
+/// Livestock and beasts to tame, for those it concerns: one with husbandry, or who means to tame.
+/// Nothing told the night where beasts were or what they took, and nobody tamed one in w1 (Old
+/// Dirty Bastard, out to "tame bears", saw none at Ashford; Oct 26 2026).
+fn herd_line(world: &World, content: &Content, c: &Character) -> String {
+    let tames = |t: &str| t.to_lowercase().contains("tame");
+    if skill_level(c, "husbandry") == 0 && !tames(&c.seed_goal) && !c.mind.goals.iter().any(|g| tames(&g.text)) {
+        return String::new();
+    }
+    let mut s = String::new();
+    if let Some(f) = world.factions.get(&c.faction).filter(|_| world.has_needs(c)) {
+        let room = |pen: &str| -> u32 { world.places[&f.home].buildings.iter().filter(|b| b.kind == pen && b.faction.as_deref() == Some(&c.faction)).map(|b| content.buildings.get(&b.kind).map_or(0, |d| d.pens) * b.level).sum() };
+        let herds: Vec<String> = content.items.iter().filter_map(|(k, d)| Some((k, d, d.herd.as_ref()?))).filter_map(|(k, d, h)| {
+            let (n, room) = (f.stockpile.get(k).copied().unwrap_or(0), room(&h.pen));
+            (n > 0 || room > 0).then(|| format!("{n} {} (room for {room} in {})", d.name, content.building_name(&h.pen)))
+        }).collect();
+        if herds.is_empty() {
+            let _ = writeln!(s, "Your people keep no livestock. Hens, pigs, sheep and cows bought from the caravan or tamed, put in the store at home, live in pens raised there (hen coop, pigsty, sheepfold, byre): hens and pigs eat a little wheat from the store at dawn, sheep and cows graze; they lay eggs, give milk and grow fleece in their pens to gather by husbandry, breed while there is room, and are butchered for meat.");
+        } else {
+            let _ = writeln!(s, "Your people's livestock in the store at home: {}. Each dawn the penned lay, give milk or grow fleece in their pens to gather by husbandry and breed while there is room; hens and pigs eat wheat from the store; wolves and bears next door take them where nobody guards home.", herds.join(", "));
+        }
+    }
+    let beasts: Vec<String> = content.wild.values().filter_map(|d| Some((d, d.tame.as_ref()?))).filter_map(|(d, t)| {
+        let mut at: Vec<(u64, &str)> = world.places.iter().filter(|(_, p)| d.haunts.contains(&p.kind)).filter_map(|(id, p)| Some((world.route(&c.place, id, &c.id)?.0, p.name.as_str()))).collect();
+        at.sort();
+        let at: Vec<&str> = at.into_iter().take(3).map(|(_, n)| n).collect();
+        let into = content.items.get(&t.into).map(|i| format!("a {} for your pens", i.name)).or_else(|| world.creature_kinds.get(&t.into).map(|k| format!("a {} that fights for you", k.name)))?;
+        (!at.is_empty()).then(|| format!("{} ({}; {} as bait, about {:.0}% for you; becomes {into})", d.name, at.join(", "), content.bag_text(&t.bait), 100.0 * actions::tame_odds(c, t.skill)))
+    }).collect();
+    if !beasts.is_empty() {
+        let _ = writeln!(s, "Beasts to tame, where they haunt nearest (bait in your pack; each try teaches husbandry, a failed one mauls you): {}.", beasts.join("; "));
+    }
+    s
+}
+
 fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> String {
     let f = &world.factions[fid];
     let p = &world.places[&f.home];
@@ -1665,7 +1699,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let _ = writeln!(s, "A pack carries weight {} (stone, ore, iron, mail, casks and the like weigh 2, most goods 1, coins nothing; the best one carried of: {}). What you gather past a full pack goes to your people's store (drawn water excepted). With a full pack you cannot buy, withdraw or pick up more: store goods in a stockpile, sell, give or use them, and bring building materials to a construction a load at a time.", crate::content::PACK, haul.join(", "));
     // What may be done at all: a deed the night never named was seldom planned, and the day
     // then passed it by (rumours, seals and masks, unused until the night told of them).
-    let _ = writeln!(s, "Deeds (the day offers each where it can be done): cry prices on goods you carry so anyone you meet buys them at once, buy from others' packs and stalls, ask goods on credit (a debt), give, order goods from a maker or on a board, keep a stall that sells while you are away, keep goods and coins in a home (one each: pull your own down to make one elsewhere), or a chest at your people's home, that only you open, put coins in a construction's purse to pay whoever builds it; talk (who opens a talk rolls their charisma, performing, against the other's wits, investigation, and trust: one won over leans toward granting the ask), swear oaths in talk (lasting bargains, alliances, secret circles; only members know them), teach a skill you lead in, perform or throw dice for tips; post a notice, send a bird's message; steal from a pack, home or store (locks, bells, traps and watchers guard them), drug or poison food, backstab from hiding with a small blade, fetter the senseless, raid an enemy store (best together, as a heist), rob the caravan, buy rare goods any hour at the black market in the Smugglers' Stair cove (prices change daily, 2-6 times their worth; one deal in five is short-changed and one in ten ends in a knife and no goods), burn an enemy building, investigate a theft, pry into someone's affairs (here, at their home, or the dead's) for what they themselves hold of a matter; fight enemies, beasts and holds (a people with a forge at home arms its own there at dawn from its store); command your minions; tame a beast with bait; explore beyond the known roads; propose motions at your council (pay from the treasury, hire guards for home from it, set the tax its treasury takes of every sale at home and the tithe of its people's sales elsewhere), make your people's own laws for their land, its crimes and their punishments, and write or rewrite their creed (a lone ruler decrees them; the laws bind by what people do about them); tend the sick and hurt; mend broken gear where it is made, or break it down there (scrap, from your pack or your store) for what mending one takes; change sides at another people's home; try to invent what the world lacks.");
+    let _ = writeln!(s, "Deeds (the day offers each where it can be done): cry prices on goods you carry so anyone you meet buys them at once, buy from others' packs and stalls, ask goods on credit (a debt), give, order goods from a maker or on a board, keep a stall that sells while you are away, keep goods and coins in a home (one each: pull your own down to make one elsewhere), or a chest at your people's home, that only you open, put coins in a construction's purse to pay whoever builds it; talk (who opens a talk rolls their charisma, performing, against the other's wits, investigation, and trust: one won over leans toward granting the ask), swear oaths in talk (lasting bargains, alliances, secret circles; only members know them), teach a skill you lead in, perform or throw dice for tips; post a notice, send a bird's message; steal from a pack, home or store (locks, bells, traps and watchers guard them), drug or poison food, backstab from hiding with a small blade, fetter the senseless, raid an enemy store (best together, as a heist), rob the caravan, buy rare goods any hour at the black market in the Smugglers' Stair cove (prices change daily, 2-6 times their worth; one deal in five is short-changed and one in ten ends in a knife and no goods), burn an enemy building, investigate a theft, pry into someone's affairs (here, at their home, or the dead's) for what they themselves hold of a matter; fight enemies, beasts and holds (a people with a forge at home arms its own there at dawn from its store); command your minions; tame a beast with bait (a fighter, or livestock for your pens); keep livestock in pens at home and butcher it for meat; explore beyond the known roads; propose motions at your council (pay from the treasury, hire guards for home from it, set the tax its treasury takes of every sale at home and the tithe of its people's sales elsewhere), make your people's own laws for their land, its crimes and their punishments, and write or rewrite their creed (a lone ruler decrees them; the laws bind by what people do about them); tend the sick and hurt; mend broken gear where it is made, or break it down there (scrap, from your pack or your store) for what mending one takes; change sides at another people's home; try to invent what the world lacks.");
     // Rumours, seals and masks went unused for a lab session while only the day offered them.
     let _ = writeln!(s, "Deceit: at an inn or a crossroads you may spread a rumour, true or false, about anyone, heard there for two days without its teller. A counterfeit seal (cut_false_seal, forgery 0) puts one notice or bird's message under another living person's name. A mummer's mask or masquer's visor lets you go 8h under any name and people, your deeds told under it; caught stealing or poisoning, it is torn off. A smith's branding iron (forge_brand_iron, smithing 10) pressed on someone asleep or senseless marks them a caught thief for a week, guilty or not. Counterfeit crowns (gild_false_crowns at a thieves' den) pay as coins in a buy before real ones; the seller is left holding them. A sharp eye (investigation) sees through each. Others may do the same to you: weigh what you hear.");
     let _ = writeln!(s, "Faith: anyone may found a faith (preach, naming it and its teaching), take up one preached in the valley, or preach their own where people are awake: all hear its teaching, and its believers there are heartened (tire at half pace for 12h) and give the preacher an offering. Believers are won by preaching and in talk; a faith is held across peoples, and its teaching binds only those who keep it.");
@@ -1800,6 +1834,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     if world.factions.contains_key(&c.faction) {
         s.push_str(&store_line(world, content, c, &c.faction));
     }
+    s.push_str(&herd_line(world, content, c));
     // The night kept "last reported needs" of a storehouse as knowledge, stale by morning (session 471).
     let sites: Vec<String> = world.places.iter().flat_map(|(pid, p)| p.sites.iter().map(move |x| (pid, x)))
         .filter(|(_, x)| x.faction.as_deref() == Some(&c.faction) || x.started_by == c.id)

@@ -215,7 +215,7 @@ const SKILL_RULES = {
   investigation: "Traces a theft nobody saw: 35% + 6% a level − 4% a level of the thief's stealth; sees through a rumour whose teller performs worse.",
   performing: "Each awake listener enjoys it 50% + 5% a level, trusts the performer more and tips a coin or two.",
   exploring: "Opens hidden roads: 25% + 10% a level, at most 80%; rare finds want a practised explorer (4 to 10).",
-  husbandry: "Tames a wild beast with bait: a wolf or boar easily, a bear at about 4, an ember drake at about 15.",
+  husbandry: "Tames a wild beast with bait: a wolf, boar or fell sheep easily, a bear at about 4, an aurochs at about 6, an ember drake at about 15; gathers eggs, milk and fleece from the pens; butchers livestock.",
   poisoning: "A coated weapon's next 3 blows deal 1d6 more, 1 more blow for every 5 levels.",
   building: "Lays and works on buildings; some need a level to start.",
   blades: "A third of the level adds to each blow's roll with a blade, half to its harm.",
