@@ -119,7 +119,7 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         _ => (0, 0),
     };
     // Fear slows the hands as tiredness does.
-    let tired = ((1.0 - actions::vigour(c)) * 8.0) as i32 + actions::flaw_of(content, c).filter(|f| f.craven).map_or(0, |_| if c.eased { 2 } else { 4 })
+    let tired = ((1.0 - actions::vigour(content, c)) * 8.0) as i32 + actions::flaw_of(content, c).filter(|f| f.craven).map_or(0, |_| if c.eased { 2 } else { 4 })
         - actions::virtue_of(content, c).map_or(0, |v| v.hit);
     let burden = actions::burden(c, content).0 as i32;
     let heart = actions::heart(c);
@@ -656,8 +656,8 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
             }
             _ => {}
         }
-        // One in four beaten senseless keeps the fear of it (49 people fell in 81 days of w1).
-        if f.out == Out::Down && lost && rng.gen_bool(0.25) {
+        // Some beaten senseless keep the fear of it (its chance in content/flaws.json).
+        if f.out == Out::Down && lost {
             actions::afflict(world, content, &f.id, "beaten", log);
         }
         if f.out == Out::Down {

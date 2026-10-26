@@ -1001,7 +1001,7 @@ impl<'a> Sim<'a> {
             match fighters.iter().position(|f| f.id == *id) {
                 Some(i) => fighters[i] = me,
                 None => {
-                    joined.push(format!("{} stands with {}", c.name, fighters.iter().find(|f| f.side == side).map_or("", |f| f.name.as_str())));
+                    joined.push((side, c.name.clone()));
                     fighters.push(me);
                 }
             }
@@ -1030,7 +1030,21 @@ impl<'a> Sim<'a> {
             self.trace.push(json!({"tick": tick, "fight": a.victim, "at": a.place, "who": fight.fighters[i].id, "turn": v}));
             fight.choose(i, &answer, &mut rng);
         }
-        let opening = if joined.is_empty() { opening } else { format!("{opening} ({})", joined.join("; ")) };
+        // One clause a side: "(Björn and Corvin stand with Raivo)"; a clause each named everyone's side
+        // again ("Björn stands with Raivo; Corvin stands with Raivo; ...").
+        let sided: Vec<String> = [0, 1].iter().filter_map(|&side| {
+            let names: Vec<&str> = joined.iter().filter(|(s, _)| *s == side).map(|(_, n)| n.as_str()).collect();
+            let lead = fight.fighters.iter().find(|f| f.side == side && !names.contains(&f.name.as_str()))?;
+            let many = fight.fighters.iter().filter(|f| f.side == side && !f.person).count();
+            let lead = if lead.person { lead.name.clone() } else if many > 1 { format!("the {}s", lead.name) } else { format!("the {}", lead.name) };
+            let who = match names.as_slice() {
+                [] => return None,
+                [one] => format!("{one} stands"),
+                [rest @ .., last] => format!("{} and {last} stand", rest.join(", ")),
+            };
+            Some(format!("{who} with {lead}"))
+        }).collect();
+        let opening = if sided.is_empty() { opening } else { format!("{opening} ({})", sided.join("; ")) };
         combat::settle(&mut self.world, content, &fight, &a.place, &opening, &mut self.log);
         self.gaol_after(&fight, a);
         Ok(())

@@ -22,7 +22,9 @@
   },
   "greed": {
     "name": "greed",
-    "effect": "Gives nothing away without payment (debts are still paid). A day without the purse growing: work and fights at 60%.",
+    "chance": 0.3,
+    "shake": 0.8,
+    "effect": "Gives nothing away without payment (debts are still paid). A day without the purse growing: work and fights at 80%.",
     "text": "Greed rules you. You cannot give anything away without payment: your hand will not open for a gift, a tithe or a stranger's store. Coins are the only thing that calms you; a day without your purse growing gnaws at you until your hands shake.",
     "gained_by": "robbed",
     "onset": "has been robbed of their purse, and a hard grip on every coin has taken hold of them.",
@@ -31,6 +33,7 @@
   },
   "guilt": {
     "name": "guilt",
+    "chance": 0.5,
     "effect": "Sleep rests them half as well.",
     "text": "You killed someone who was no enemy of yours, and their face will not leave you: your sleep is broken and rests you half as well.",
     "gained_by": "murder",
@@ -39,6 +42,7 @@
   },
   "fear": {
     "name": "fear",
+    "chance": 0.1,
     "effect": "Slow hands in a fight: 4 off their hit.",
     "text": "Since you were beaten senseless, fear lives in you: in a fight your hands are slow and your blows go wide.",
     "gained_by": "beaten",

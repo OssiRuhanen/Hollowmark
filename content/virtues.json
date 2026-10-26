@@ -42,11 +42,13 @@
   },
   "good_word": {
     "name": "a good word",
-    "effect": "Those they deal with are told they keep their word. A broken debt ends it.",
-    "text": "You are known to keep your word, repaying debts and bringing what is ordered of you: those you deal with are told so. Break a debt and it is gone.",
+    "effect": "Those they deal with are told they keep their word. Fades after two weeks without a debt repaid or an order delivered; a broken debt ends it.",
+    "text": "You are known to keep your word, repaying debts and bringing what is ordered of you: those you deal with are told so. Two weeks without repaying or delivering and it fades; break a debt and it is gone.",
     "onset": "has repaid what they owed and brought what was ordered of them, time after time, and is known to keep their word.",
     "grows_from": "word",
     "lived_by": "keep_word",
+    "keep": "repay a debt or deliver an order",
+    "fade_days": 14,
     "lost_by": "break_word",
     "trusted": true
   }

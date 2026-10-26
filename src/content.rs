@@ -704,6 +704,12 @@ pub struct FlawDef {
     /// One's hands are slow in a fight.
     #[serde(default)]
     pub craven: bool,
+    /// The chance that what breeds it gives it (1 if unset): nearly all the living carried a flaw.
+    #[serde(default)]
+    pub chance: f64,
+    /// How hard one works and fights while the craving shakes one's hands (0.6 if unset).
+    #[serde(default)]
+    pub shake: f32,
 }
 
 /// A strength earned by mastering a flaw or by deeds, kept only by living it.

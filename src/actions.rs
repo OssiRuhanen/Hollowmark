@@ -1011,12 +1011,18 @@ pub const SPENT: f32 = 36.0;
 pub const COLLAPSE: f32 = 72.0;
 
 /// How tiredness slows work and fighting: a night without sleep costs a quarter, two cost half.
-pub fn vigour(c: &Character) -> f32 {
-    let shaky = if c.craving < crave_after(c) { 1.0 } else if c.eased { 0.8 } else { 0.6 };
+pub fn vigour(content: &Content, c: &Character) -> f32 {
+    let shaky = if c.craving < crave_after(c) { 1.0 } else { shaking(content, c) };
     shaky * if c.tired >= SPENT { 0.5 } else if c.tired >= TIRED { 0.75 } else { 1.0 }
 }
 
-/// Hours without what a flaw craves before the hands shake (work and fights at 60%).
+/// How hard one works and fights while one's hands shake: a weakened flaw shakes them half as much.
+pub fn shaking(content: &Content, c: &Character) -> f32 {
+    let s = flaw_of(content, c).map_or(1.0, |f| if f.shake > 0.0 { f.shake } else { 0.6 });
+    if c.eased { (1.0 + s) / 2.0 } else { s }
+}
+
+/// Hours without what a flaw craves before the hands shake (work and fights at 60%, greed 80%).
 pub const CRAVE: u32 = 24;
 /// Hours sober before a drunkard reaches for the drink carried.
 pub const THIRST_AGAIN: u32 = 6;
@@ -1052,6 +1058,10 @@ pub fn indulge(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
         c.tipple /= 2;
     }
     let (name, place) = (c.name.clone(), c.place.clone());
+    // A good word earned when three kept words were enough (18 of 24 carried one) waits for the ten.
+    if virtue_of(content, c).is_some_and(|v| v.grows_from == "word") && c.word < WORD {
+        c.virtue.clear();
+    }
     // A virtue not lived fades, and then is gone.
     if let Some(v) = virtue_of(content, c).filter(|v| v.fade_days > 0) {
         c.idle += 1;
@@ -1120,6 +1130,9 @@ pub fn indulge(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
 pub fn afflict(world: &mut World, content: &Content, cid: &str, how: &str, log: &mut Log) {
     let tick = world.tick;
     let Some((id, f)) = content.flaws.iter().find(|(_, f)| f.gained_by == how) else { return };
+    if f.chance > 0.0 && !rand::thread_rng().gen_bool(f.chance.min(1.0)) {
+        return;
+    }
     let Some(c) = world.characters.get_mut(cid).filter(|c| c.alive) else { return };
     let (name, place) = (c.name.clone(), c.place.clone());
     if flaw_of(content, c).is_some_and(|g| g.gained_by == how) {
@@ -1139,7 +1152,7 @@ pub fn afflict(world: &mut World, content: &Content, cid: &str, how: &str, log: 
 }
 
 /// Debts repaid and orders delivered in a row, no debt broken, that make a good word.
-pub const WORD: u32 = 3;
+pub const WORD: u32 = 10;
 
 /// One's virtue, if one has one.
 pub fn virtue_of<'a>(content: &'a Content, c: &Character) -> Option<&'a crate::content::VirtueDef> {
@@ -1193,7 +1206,7 @@ pub fn stingy(world: &World, content: &Content, from: &str, to: &str) -> bool {
 /// which a lamp lifts.
 pub fn pace(world: &World, content: &Content, c: &Character) -> f32 {
     let dark = if in_the_dark(world, c) { lamp(c, content).map_or(0.5, |l| l.1.max(0.5)) } else { 1.0 };
-    land_mult(world, content, c) * vigour(c) * dark
+    land_mult(world, content, c) * vigour(content, c) * dark
 }
 
 fn in_the_dark(world: &World, c: &Character) -> bool {
@@ -2936,7 +2949,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // An upgraded station works faster: a level 2 oven bakes twice as fast, a worn one at half.
             let station = r.station.as_ref().and_then(|st| world.station_for(&c, st, content)).cloned();
             let crewed = crewed(world, cid, &r.skill);
-            let speed = skill_mult(&c, &r.skill) * tool_mult(&c, content, &r.skill) * station.as_ref().map_or(1.0, |b| b.power()) * vigour(&c) * if crewed { CREW } else { 1.0 };
+            let speed = skill_mult(&c, &r.skill) * tool_mult(&c, content, &r.skill) * station.as_ref().map_or(1.0, |b| b.power()) * vigour(content, &c) * if crewed { CREW } else { 1.0 };
             if let Some(b) = &station {
                 pay_fee(world, content, cid, b, log);
                 let tick = world.tick;
@@ -7118,7 +7131,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             // Work cut short (e.g. by nightfall) counts only the hours actually spent.
             let hours = (act.ends.min(tick) - act.started).max(1) as f32;
             let c = &world.characters[cid];
-            let speed = skill_mult(c, "building") * tool_mult(c, content, "building") * vigour(c) * if crewed(world, cid, "building") { CREW } else { 1.0 };
+            let speed = skill_mult(c, "building") * tool_mult(c, content, "building") * vigour(content, c) * if crewed(world, cid, "building") { CREW } else { 1.0 };
             practice(world.tick, world.characters.get_mut(cid).unwrap(), "building", hours);
             wear(world, content, cid, Some("building"), log);
             // Nella, 6,823 coins at home, would not lift a stone on Sherlock's gaol without "a definite
