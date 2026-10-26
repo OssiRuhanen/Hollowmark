@@ -157,6 +157,7 @@
   "stair_takebook": {"name": "the Stair's take-book", "kind": "tool", "value": 160, "work": 2.5, "skills": ["investigation", "stealing"], "wear": 0},
   "holt_tally": {"name": "Della Holt's tally", "kind": "tool", "value": 120, "work": 2.0, "skills": ["investigation"], "wear": 0},
   "voss_wage_roll": {"name": "Orren Voss's wage roll", "kind": "tool", "value": 120, "work": 2.0, "skills": ["forgery", "investigation"], "wear": 0},
+  "cerys_packet": {"name": "Cerys's oilskin account packet", "kind": "tool", "value": 140, "work": 2.5, "skills": ["forgery", "stealing"], "wear": 0},
   "orren_gauge": {"name": "Orren's clasp gauge", "kind": "tool", "value": 90, "work": 2.5, "skills": ["leatherwork", "carpentry"], "wear": 0},
   "orren_assay_case": {"name": "Orren's assay case", "kind": "tool", "value": 110, "work": 2.8, "skills": ["investigation", "poisoning"], "wear": 0, "assays": true},
   "bell_clasp_chest": {"weight": 3, "name": "keyed bell-clasp chest", "kind": "material", "value": 70, "alarm": 0.7, "wear": 0.05},
