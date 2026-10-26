@@ -5953,7 +5953,7 @@ fn order_place(o: &Order) -> Option<&String> {
 /// ", keeps 3 coins a day" for a minion that takes upkeep.
 pub fn keep_text(world: &World, content: &Content, kind: &str) -> String {
     match world.creature_kinds.get(kind).filter(|d| !d.upkeep.is_empty()) {
-        Some(d) => format!("; it takes {} each dawn times how many of its kind your people keep, or leaves", bag_text_coins(content, &d.upkeep)),
+        Some(d) => format!("; it takes {} each dawn and a fifth more for each other of its kind your people keep, or leaves", bag_text_coins(content, &d.upkeep)),
         None => String::new(),
     }
 }
@@ -10325,14 +10325,14 @@ mod tests {
         assert!(keep.args.contains("put"), "{}", keep.label);
     }
 
-    // Rule: hired minions cost their keep times how many of the kind are kept, and the newest
-    // leaves while the treasury and masters' purses hold less than a month of it.
+    // Rule: hired minions cost their keep and a fifth more for each other one of the kind kept,
+    // and the newest leaves while the treasury and masters' purses hold less than a month of it.
     #[test]
     fn sellswords_cost_more_the_more_are_kept_and_leave_short_of_a_month() {
         let (mut w, c) = world();
         let mut log = Log::default();
         w.creatures.retain(|m| m.faction.as_deref() != Some("ashford"));
-        w.creature_kinds.get_mut("sellsword").unwrap().upkeep = Bag::from([(COINS.to_string(), 3)]);
+        w.creature_kinds.get_mut("sellsword").unwrap().upkeep = Bag::from([(COINS.to_string(), 5)]);
         let ids: Vec<u64> = (0..2).map(|_| w.new_id()).collect();
         for id in &ids {
             w.creatures.push(Creature { order: Order::Guard, health: 100.0, owner: Some("edda".into()), ..Creature::new(*id, "sellsword", Some("ashford"), "ashford") });
@@ -10343,7 +10343,7 @@ mod tests {
         assert_eq!((w.creatures.iter().filter(|m| ids.contains(&m.id)).count(), w.characters["edda"].coins), (2, 348));
         crate::creatures::upkeep(&mut w, &c, &mut log);
         assert!(!w.creatures.iter().any(|m| m.id == ids[1]));
-        assert_eq!(w.characters["edda"].coins, 345);
+        assert_eq!(w.characters["edda"].coins, 343);
     }
 
     // Bug: Petra could not let her idle sellswords go and paid them every dawn (session 201).

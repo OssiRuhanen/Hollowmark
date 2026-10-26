@@ -826,7 +826,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         }
     }
     if n > 0 {
-        let _ = writeln!(s, "Your {n} hired or sworn minions take {} each dawn, from you or else your people's stores; unpaid, they leave; each costs more the more of its kind your people keep.", actions::bag_text_coins(content, &keep));
+        let _ = writeln!(s, "Your {n} hired or sworn minions take {} each dawn, from you or else your people's stores; unpaid, the newest leaves, one each dawn; each costs a fifth more for each other of its kind your people keep.", actions::bag_text_coins(content, &keep));
         // Old Dirty Bastard gave away the 7 raw meat his wolf ate, his people's store holding none,
         // and it left at dawn (session 639): the shortfall is told before it is too late.
         let store = world.factions.get(&c.faction).map(|f| &f.stockpile);
@@ -835,11 +835,14 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
             (have < *v).then(|| (k.clone(), v - have))
         }).collect();
         if !short.is_empty() {
-            let hunters: Vec<String> = world.creatures.iter().filter(|m| m.owner.as_deref() == Some(c.id.as_str()) && !matches!(m.order, Order::Gather { .. }))
-                .filter(|m| world.creature_kinds.get(&m.kind).is_some_and(|k| k.gather_rate > 0.0 && k.gathers.as_ref().is_some_and(|g| !g.is_empty())))
-                .map(|m| m.kind.replace('_', " ")).collect();
+            let mut kinds: BTreeMap<String, u32> = BTreeMap::new();
+            for m in world.creatures.iter().filter(|m| m.owner.as_deref() == Some(c.id.as_str()) && !matches!(m.order, Order::Gather { .. }))
+                .filter(|m| world.creature_kinds.get(&m.kind).is_some_and(|k| k.gather_rate > 0.0 && k.gathers.as_ref().is_some_and(|g| !g.is_empty()))) {
+                *kinds.entry(m.kind.replace('_', " ")).or_default() += 1;
+            }
+            let hunters: Vec<String> = kinds.iter().map(|(k, n)| format!("{n} {k}")).collect();
             let hunt = if hunters.is_empty() { String::new() } else { format!(" ({} can be commanded to gather for it)", hunters.join(", ")) };
-            let _ = writeln!(s, "You and your people's store lack {} of that: at dawn some leave unless you get it{hunt}.", content.bag_text(&short));
+            let _ = writeln!(s, "You and your people's store lack {} of that: at dawn one leaves unless you get it{hunt}.", content.bag_text(&short));
         }
     }
     if let Some(st) = world.stalls.get(&c.id) {

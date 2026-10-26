@@ -134,12 +134,13 @@ pub fn keep_purse(world: &World, fid: &str, hirer: &str) -> u32 {
 pub fn keeps_one_more(world: &World, fid: &str, kind: &str, hirer: &str, spend: u32) -> bool {
     let base = world.creature_kinds.get(kind).and_then(|d| d.upkeep.get(COINS)).copied().unwrap_or(0);
     let n = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid) && m.kind == kind).count() as u32;
-    let keep = coin_keep(world, fid) - base * n * n + base * (n + 1) * (n + 1);
+    let keep = coin_keep(world, fid) - n * keep_each(base, n) + (n + 1) * keep_each(base, n + 1);
     keep_purse(world, fid, hirer) >= spend + RESERVE_DAYS * keep
 }
 
 /// At dawn hired and sworn minions take their keep from whoever commands them,
-/// or else from their people's stores; unpaid, they leave. They served for
+/// or else from their people's stores; unpaid, the newest of a people leaves, one a dawn (the
+/// dead took no keep till Oct 26 2026, and Vel's fifteen would all have crumbled at once). They served for
 /// nothing once paid for, and Raivo kept seven at Old Barrow for months (w1).
 /// A people whose treasury and masters' purses do not hold a month of its minions' coins lets
 /// the newest go, one a dawn, so a force shrinks to what its income bears and never empties
@@ -160,7 +161,7 @@ pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
     }
     let costs: BTreeMap<(String, String), Bag> = world.creatures.iter().filter_map(|m| m.faction.clone().map(|f| (f, m.kind.clone()))).map(|(f, k)| { let b = world.upkeep_of(&f, &k); ((f, k), b) }).collect();
     let mut kept: BTreeMap<(String, String, Option<String>), (u32, Bag)> = BTreeMap::new();
-    let mut gone = vec![];
+    let mut unpaid: BTreeMap<String, (u64, Option<String>, String, Bag)> = BTreeMap::new();
     for m in world.creatures.clone() {
         let Some(fid) = m.faction.clone() else { continue };
         let cost = costs.get(&(fid.clone(), m.kind.clone())).cloned().unwrap_or_default();
@@ -192,14 +193,19 @@ pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
                 }
             }
             None => {
-                gone.push(m.id);
-                let whose = owner.as_ref().map(|o| world.char_name(o)).unwrap_or_else(|| world.factions[&fid].name.clone());
-                let actors: Vec<&str> = owner.iter().map(String::as_str).collect();
-                log.push(tick, "leave", Some(&m.place), &actors, format!("{whose}'s {} #{} goes unpaid ({} a day) and leaves.", m.kind, m.id, actions::bag_text_coins(content, &cost)));
+                if unpaid.get(&fid).is_none_or(|u| u.0 < m.id) {
+                    unpaid.insert(fid, (m.id, owner, m.place.clone(), cost));
+                }
             }
         }
     }
-    world.creatures.retain(|m| !gone.contains(&m.id));
+    for (fid, (id, owner, place, cost)) in unpaid {
+        let kind = world.creatures.iter().find(|m| m.id == id).map_or(String::new(), |m| m.kind.clone());
+        let whose = owner.as_ref().map(|o| world.char_name(o)).unwrap_or_else(|| world.factions[&fid].name.clone());
+        let actors: Vec<&str> = owner.iter().map(String::as_str).collect();
+        log.push(tick, "leave", Some(&place), &actors, format!("{whose}'s {kind} #{id} goes unpaid ({} a day) and leaves; another will each dawn its keep is short.", actions::bag_text_coins(content, &cost)));
+        world.creatures.retain(|m| m.id != id);
+    }
     for ((payer, kind, owner), (n, bag)) in kept {
         let actors: Vec<&str> = owner.iter().map(String::as_str).collect();
         let place = owner.as_ref().map(|o| world.characters[o].place.clone());

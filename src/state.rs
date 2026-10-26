@@ -424,6 +424,13 @@ pub enum Motion {
     Guards { count: u32 },
 }
 
+/// What each of `n` minions of a kind takes a day: its base, and a fifth more for each other one
+/// kept. At base times n, ten sellswords cost 500 coins a day and Ashford's treasury kept five
+/// against Nagash, who beats twelve (Oct 26 2026).
+pub fn keep_each(base: u32, n: u32) -> u32 {
+    base * (n + 4) / 5
+}
+
 /// How many laws a people keeps.
 pub const LAWS: usize = 6;
 /// How many aims a people keeps; a new one past them drops the oldest.
@@ -1709,12 +1716,11 @@ impl World {
         self.characters.values().filter(|c| c.alive && c.faction == faction).map(|c| MINIONS_PER_MEMBER + level(c.skills.get("necromancy").copied().unwrap_or(0.0)) / 4).sum()
     }
 
-    /// What a minion of a kind takes each dawn: its kind's keep times how many of the kind its
-    /// people keep, so a big force costs dear and a people keeps what its income bears (Ashford
-    /// kept 13 sellswords for 39 coins a day out of 12,000, and they won 46 of 47 fights at home).
+    /// What a minion of a kind takes each dawn: its kind's keep, a fifth more for each other one
+    /// of the kind its people keep (`keep_each`).
     pub fn upkeep_of(&self, faction: &str, kind: &str) -> Bag {
         let n = self.creatures.iter().filter(|m| m.faction.as_deref() == Some(faction) && m.kind == kind).count().max(1) as u32;
-        self.creature_kinds.get(kind).map_or(Bag::new(), |d| d.upkeep.iter().map(|(k, v)| (k.clone(), v * n)).collect())
+        self.creature_kinds.get(kind).map_or(Bag::new(), |d| d.upkeep.iter().map(|(k, v)| (k.clone(), keep_each(*v, n))).collect())
     }
 
     /// A minion's strength in a fight, a dread rite's boost included.
