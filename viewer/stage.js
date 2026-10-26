@@ -965,13 +965,34 @@ function talkPanel(ctx, W, H, pid) {
 // A person as a figure standing at (x, y), working, walking or asleep; s.sx/s.sy become their head, for clicks and bubbles.
 function person(ctx, s, x, y, now, fs) {
   const c = s.c, verb = c.activity?.action?.verb;
-  const col = hexRgb(factionColor[c.faction]) || [180, 180, 180];
+  // A lich stands twice as tall, wreathed in a cold green glow, crowned.
+  if (c.lich) {
+    fs *= 2;
+    const pulse = 0.5 + 0.25 * Math.sin(now / 400);
+    const g = ctx.createRadialGradient(x, y - 16 * fs, 2 * fs, x, y - 16 * fs, 26 * fs);
+    g.addColorStop(0, `rgba(120,255,170,${0.75 * pulse})`); g.addColorStop(1, "rgba(40,90,60,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y - 16 * fs, 26 * fs, 0, 7); ctx.fill();
+    // Its glow lights the dark round it, as a brazier does.
+    stage.lights.push({ x, y: y - 16 * fs, r: 30 * fs, col: [130, 255, 180], k: 0.8 + 0.2 * Math.sin(now / 400) });
+  }
+  // A lich goes in its black armour.
+  const col = c.lich ? [34, 32, 42] : hexRgb(factionColor[c.faction]) || [180, 180, 180];
   if (c.id === stage.card?.person || c.id === stage.follow) {
     ctx.strokeStyle = `rgba(240,200,90,${0.6 + 0.3 * Math.sin(now / 250)})`; ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.ellipse(x, y, 13 * fs, 4.5 * fs, 0, 0, 7); ctx.stroke();
   }
   const hd = figure(ctx, x, y, { s: fs, col, dead: c.species === "undead", img: portraits[c.id] && portraitImage(c.id), walk: s.walking ? s.step : null, work: !s.walking && !c.asleep && WORKING.has(verb), sleep: c.asleep, seed: c.id, now });
   s.sx = hd.hx; s.sy = hd.hy; s.feet = y;
+  if (c.lich && !c.asleep) {
+    // A crown of black iron points, and eyes that burn green.
+    const r = 7.5 * fs, cy = hd.hy - r * 0.7;
+    ctx.fillStyle = "#1c1a22"; ctx.strokeStyle = "rgba(140,255,180,.8)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(hd.hx - r * 0.8, cy);
+    for (let i = 0; i <= 4; i++) ctx.lineTo(hd.hx - r * 0.8 + i * r * 0.4, cy - (i % 2 ? r * 0.35 : r * 0.9));
+    ctx.lineTo(hd.hx + r * 0.8, cy); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = `rgba(150,255,190,${0.7 + 0.3 * Math.sin(now / 300)})`;
+    for (const ex of [-0.3, 0.3]) { ctx.beginPath(); ctx.arc(hd.hx + ex * r, hd.hy, r * 0.13, 0, 7); ctx.fill(); }
+  }
   const icon = c.asleep ? "💤" : s.walking ? null : VERB_ICONS[verb];
   if (icon) {
     const bx = hd.hx + 9 * fs, by = hd.hy - 8 * fs + Math.sin(now / 300 + s.step) * 1.5;
@@ -988,7 +1009,9 @@ function stagePlay(e, now) {
     // The lines of one exchange (same hour, same two people) wait their turn.
     const key = e.tick + "|" + [...e.actors].sort().join("|");
     const t = (stage.talks[key] ||= { at: e.place || e.at || placeOf(e.actors[0]), lines: [] });
-    t.lines.push({ who: e.actors[0], to: e.actors[1], tick: e.tick, text: e.text.replace(/^[^:]*:\s*/, "").replace(/^"|"$/g, "") });
+    // Words in a tongue the hearer does not know: the map shows what was meant.
+    const said = e.data?.meant || e.text;
+    t.lines.push({ who: e.actors[0], to: e.actors[1], tick: e.tick, text: (e.data?.meant ? "🜏 " : "") + said.replace(/^[^:]*:\s*/, "").replace(/^"|"$/g, "") });
   } else if (FIGHTS.has(e.kind)) {
     // A brawl: those in it scuffle in a cloud of dust and sparks.
     const actors = e.actors || [], at = e.place || e.at || placeOf(actors[0]);

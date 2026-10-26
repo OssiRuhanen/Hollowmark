@@ -327,7 +327,7 @@ function deedLines(c, n) {
   }
   return deeds.slice(-n).reverse().map((d) => {
     const t = d.text.length > 90 ? d.text.slice(0, d.text.lastIndexOf(" ", 87)) + "…" : d.text;
-    return `<li title="${esc(d.text)}"><span class="muted">${clock(d.tick)}</span> ${EVENT_ICONS[d.kind] || "•"} ${linkText(t)}${d.n > 1 ? ` <span class="muted">×${d.n}</span>` : ""}</li>`;
+    return `<li title="${esc(d.data?.meant ? `${d.text} (meant: ${d.data.meant})` : d.text)}"><span class="muted">${clock(d.tick)}</span> ${EVENT_ICONS[d.kind] || "•"} ${linkText(t)}${d.n > 1 ? ` <span class="muted">×${d.n}</span>` : ""}</li>`;
   }).join("");
 }
 

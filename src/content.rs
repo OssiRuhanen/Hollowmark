@@ -106,6 +106,12 @@ pub struct ItemDef {
     /// Added to its wielder's guard (a sword turns blows).
     #[serde(default)]
     pub parry: i32,
+    /// The share of the harm its blows deal that heals its wielder (Nagash's Mortis Blade).
+    #[serde(default)]
+    pub drains: f32,
+    /// The one character (by id) whose hands it serves; in anyone else's it is dead weight.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub only: String,
     /// Its blows go through this much of the guard armor gives (a crossbow bolt, a stiletto).
     #[serde(default)]
     pub pierce: i32,

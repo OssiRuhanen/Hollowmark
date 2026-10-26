@@ -51,6 +51,8 @@ pub struct Fighter {
     /// Poisoned blows left on one's weapon, and how strongly the poison bites (×).
     pub venom: u32,
     pub venom_power: f32,
+    /// The share of the harm one's blows deal that heals one.
+    pub drain: f32,
     /// One of the dead, and one of the living carrying hallowed salt against them.
     pub undead: bool,
     pub hallowed: bool,
@@ -162,6 +164,7 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         mercy: if ["spare", "rob", "kill", "capture"].contains(&mercy) { mercy.into() } else { "rob".into() },
         venom: c.coated.as_ref().map_or(0, |k| k.hits),
         venom_power: 1.0 + 0.05 * actions::skill_level(c, "poisoning") as f32,
+        drain: held.map_or(0.0, |d| d.drains),
         undead: c.species == "undead",
         hallowed: c.species != "undead" && hallowed(c, content).is_some(),
         blesses: c.species != "undead" && gear.iter().any(|(id, _)| content.items[*id].blesses),
@@ -240,6 +243,7 @@ pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> 
         mercy: "rob".into(),
         venom: 0,
         venom_power: 1.0,
+        drain: 0.0,
         undead,
         hallowed: false,
         blesses: false,
@@ -360,10 +364,13 @@ impl Fight {
                 };
                 let dmg = dmg + self.venom(i, dmg, rng);
                 let d = &mut self.fighters[t];
+                let dealt = (dmg as f32).min(d.hp);
                 d.hp = (d.hp - dmg as f32).max(0.0);
                 if d.hp <= 0.0 {
                     d.out = Out::Down;
                 }
+                let a = &mut self.fighters[i];
+                a.hp = (a.hp + dealt * a.drain).min(a.max);
                 self.blows.push(json!([self.round, i, t, roll, dmg]));
             }
         }
@@ -786,7 +793,7 @@ mod tests {
     use super::*;
 
     fn fighter(side: usize, hp: f32, hit: i32, ac: i32, dice: (u32, u32), bonus: i32) -> Fighter {
-        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, troll: false, steeled: false, ranged: false, reach: false, pierce: 0, hews: false, armor: 0, shield: 0, other: None, bola: false }
+        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0, drain: 0.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, troll: false, steeled: false, ranged: false, reach: false, pierce: 0, hews: false, armor: 0, shield: 0, other: None, bola: false }
     }
 
     #[test]

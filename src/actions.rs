@@ -729,13 +729,18 @@ fn skill_mult(c: &Character, skill: &str) -> f32 {
 }
 
 /// The best tool held for a skill.
+/// Whether a thing serves this one: some answer only to the hand they were made for.
+fn serves(i: &crate::content::ItemDef, c: &Character) -> bool {
+    i.only.is_empty() || i.only == c.id
+}
+
 fn tool<'a>(c: &Character, content: &'a Content, skill: &str) -> Option<(&'a str, f32)> {
     c.inventory
         .iter()
         .filter(|(_, n)| **n > 0)
         .filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
         // A tool helps the work it is made for: iron tools baked, brewed and played a tune once.
-        .filter(|(_, i)| i.work > 0.0 && i.skills.iter().any(|s| s == skill))
+        .filter(|(_, i)| i.work > 0.0 && i.skills.iter().any(|s| s == skill) && serves(i, c))
         .map(|(id, i)| (id.as_str(), i.work))
         .max_by(|a, b| a.1.total_cmp(&b.1))
 }
@@ -788,7 +793,7 @@ pub fn arm<'a>(c: &Character, content: &'a Content) -> Option<&'a str> {
 pub fn weapons<'a>(c: &Character, content: &'a Content) -> [Option<&'a str>; 2] {
     [false, true].map(|far| {
         c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
-            .filter(|(_, i)| i.kind == "weapon" && i.power > 0 && i.ranged == far)
+            .filter(|(_, i)| i.kind == "weapon" && i.power > 0 && i.ranged == far && serves(i, c))
             .max_by_key(|(_, i)| (skill_level(c, &i.arm), i.power)).map(|(id, _)| id.as_str())
     })
 }
@@ -857,7 +862,7 @@ pub fn gear<'a>(c: &Character, content: &'a Content) -> Vec<(&'a str, i32)> {
                 .iter()
                 .filter(|(_, n)| **n > 0)
                 .filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
-                .filter(|(_, i)| i.kind == *kind && i.power > 0 && fits(i))
+                .filter(|(_, i)| i.kind == *kind && i.power > 0 && fits(i) && serves(i, c))
                 .map(|(id, i)| (id.as_str(), i.power))
                 .max_by_key(|g| g.1)
         })
@@ -2388,6 +2393,21 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         ch.label = veil(world, c, &ch.label);
     }
     out
+}
+
+/// Whether `listener` makes out what `speaker` says: a tongue of one's own reaches only one's
+/// people and necromancers.
+pub fn understands(listener: &Character, speaker: &Character) -> bool {
+    speaker.tongue.is_empty() || listener.faction == speaker.faction || skill_level(listener, "necromancy") >= 10
+}
+
+/// Words in a tongue one does not know, as they sound: each word a fixed run of its syllables.
+pub fn garble(line: &str) -> String {
+    const SOUNDS: [&str; 16] = ["kha", "zet", "mor", "nekh", "ush", "tar", "vah", "sek", "ra", "dhul", "akh", "em", "neb", "ka", "thu", "sha"];
+    line.split_whitespace().map(|w| {
+        let h = w.to_lowercase().bytes().fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
+        (0..w.chars().count().div_ceil(3).clamp(1, 3)).map(|i| SOUNDS[((h >> (i * 4)) & 15) as usize]).collect::<String>()
+    }).collect::<Vec<_>>().join(" ")
 }
 
 /// Whether one of one's trades does `verb` (a builder repairs).
@@ -8905,6 +8925,21 @@ mod tests {
         assert_eq!((w.characters["edda"].coins, w.characters["brann"].coins), (15, before + 5));
         w.places.get_mut("ashford").unwrap().buildings.iter_mut().find(|b| b.id == 998).unwrap().rule = "owner".into();
         assert!(craft_blocker(&w, &c, &w.characters["edda"], "hire_sellsword").is_some_and(|e| e.contains("Brann")));
+    }
+
+    // Rule: a tongue of one's own reaches one's people and necromancers; to others it is sounds.
+    #[test]
+    fn the_dead_tongue_is_heard_only_by_kin_and_necromancers() {
+        let (w, _) = world();
+        let mut nagash = w.characters["edda"].clone();
+        nagash.tongue = "the dead".into();
+        let mut other = w.characters["brann"].clone();
+        other.faction = "elsewhere".into();
+        assert!(!understands(&other, &nagash));
+        other.skills.insert("necromancy".into(), 100.0);
+        assert!(understands(&other, &nagash));
+        assert_ne!(garble("I will have your city"), "I will have your city");
+        assert_eq!(garble("I will have your city"), garble("I will have your city"));
     }
 
     // Rule: a lich slain is gone for good, and every minion of its people crumbles with it.

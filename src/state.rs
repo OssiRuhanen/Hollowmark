@@ -717,6 +717,10 @@ pub struct Character {
     /// crumbles with it; the valley's quest is to destroy it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub lich: bool,
+    /// A tongue they alone speak (Nagash's, of the dead): only their own people and necromancers
+    /// (necromancy 10) make out their words; to others they are sounds.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tongue: String,
     /// Coins offered at the altar toward raising this one.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub offered: u32,
@@ -853,6 +857,7 @@ impl Character {
             barred: 0,
             spirit: false,
             lich: false,
+            tongue: String::new(),
             offered: 0,
             died: 0,
             died_of: String::new(),
