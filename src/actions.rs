@@ -2381,7 +2381,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         let backers = backers(world, c, fid);
         if !backers.is_empty() {
             out.push(Choice {
-                label: format!("forswear {} and join {} ({} would take you in): your people will count you a traitor", world.factions[&c.faction].name, f.name, backers.join(", ")),
+                label: format!("forswear {} and join {} ({} would take you in): {}", world.factions[&c.faction].name, f.name, backers.join(", "), if world.characters.values().any(|o| o.faction == c.faction && o.id != c.id) { "your people will count you a traitor" } else { "you are the last of them, and they end with it, their store left at their home" }),
                 template: json!({"verb":"defect","to":fid}),
                 args: "",
             });
@@ -7399,9 +7399,7 @@ fn defect(world: &mut World, cid: &str, to: &str, log: &mut Log) -> Result<(), S
         return Err(format!("none of {new} here trusts you enough to take you in (trust 3); win one of them first"));
     }
     let old = c.faction.clone();
-    if !world.characters.values().any(|o| o.alive && o.faction == old && o.id != cid) {
-        return Err(format!("you are the last of {}; there is nobody to forswear", world.factions[&old].name));
-    }
+    let old_name = world.factions[&old].name.clone();
     // A turncoat keeps the way to the hidden home they left.
     let home = world.factions[&old].home.clone();
     if world.places[&home].hidden {
@@ -7420,10 +7418,13 @@ fn defect(world: &mut World, cid: &str, to: &str, log: &mut Log) -> Result<(), S
     for o in world.characters.values_mut().filter(|o| o.faction == old) {
         o.mind.relations.entry(cid.to_string()).or_default().shift(-5);
     }
-    let text = format!("{} forswears {} and is taken in by {new}.", c.name, world.factions[&old].name);
+    let text = format!("{} forswears {old_name} and is taken in by {new}.", c.name);
     let tick = world.tick;
     log.push(tick, "defect", Some(&c.place), &[cid], text.clone());
     world.news.push(News { tick, place: Some(c.place.clone()), text });
+    // The last of a people may go too, and it ends: Sherlock, the last Warden, was told to join
+    // others and was refused three times, "nobody to forswear" (lab, Oct 26).
+    world.end_if_none_left(&old);
     Ok(())
 }
 
@@ -11023,6 +11024,25 @@ mod tests {
         assert!(m.faction == "ashford" && !m.leader);
         assert!(w.characters.values().any(|o| o.faction == "vel" && o.leader));
         assert!(w.characters["grist"].mind.relations["mordekai"].trust <= -5);
+    }
+
+    // Rule: the last of a people may change sides, and the people ends, its store left at its
+    // home (Sherlock, the last Warden, was refused three times: "nobody to forswear").
+    #[test]
+    fn the_last_of_a_people_may_defect() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        let vel_home = w.factions["vel"].home.clone();
+        w.characters.retain(|id, o| o.faction != "vel" || id == "mordekai");
+        w.factions.get_mut("vel").unwrap().treasury = 77;
+        for o in w.characters.values_mut() {
+            (o.place, o.asleep, o.activity) = (home.clone(), false, None);
+        }
+        w.characters.get_mut("edda").unwrap().mind.relations.entry("mordekai".into()).or_default().trust = 3;
+        begin(&mut w, &c, "mordekai", Action::Defect { to: "ashford".into() }, "", &mut log).unwrap();
+        assert!(w.characters["mordekai"].faction == "ashford" && !w.factions.contains_key("vel"));
+        assert_eq!(w.places[&vel_home].ground.get(COINS), Some(&77));
     }
 
     // Rule: a plea (nothing, or {"coins": 0}, given) is no offer: 6 of 448 were taken (sessions 338-348).

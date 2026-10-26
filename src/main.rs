@@ -179,6 +179,9 @@ enum SiteCmd {
 }
 
 fn main() -> anyhow::Result<()> {
+    // A panic ends the process with its backtrace (release builds abort): a lab's run panicked
+    // on a bad chance with no trace, and its other threads kept it alive, so it was never retried (Oct 26).
+    std::panic::set_hook(Box::new(|info| eprintln!("{info}\n{}", std::backtrace::Backtrace::force_capture())));
     let cli = Cli::parse();
     let content = content::Content::load(&cli.content)?;
     match cli.cmd {

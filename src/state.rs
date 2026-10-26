@@ -2125,38 +2125,44 @@ impl World {
         if c.leader {
             self.pass_leadership(&fid);
         }
-        // The last one out: the faction ends, its buildings stand unowned and its hoard lies at
-        // its home for whoever comes. House of Vel's 54,695 coins and the Troll-Mother's Ember
-        // vanished with it when Grist and Lady Severine left (session 627).
-        if !self.characters.values().any(|o| o.faction == fid) {
-            if let Some(f) = self.factions.remove(&fid) {
-                if let Some(p) = self.places.get_mut(&f.home) {
-                    for (k, v) in f.stockpile {
-                        bag_add(&mut p.ground, &k, v);
-                    }
-                    bag_add(&mut p.ground, COINS, f.treasury);
-                    self.news.push(News { tick: self.tick, place: Some(f.home.clone()), text: format!("The {} are no more; their stores and {} coins lie unguarded at {}.", f.name, f.treasury, p.name) });
-                }
-            }
-            for f in self.factions.values_mut() {
-                f.hostile.retain(|h| *h != fid);
-                f.allies.retain(|h| *h != fid);
-                f.truces.remove(&fid);
-            }
-            for p in self.places.values_mut() {
-                if p.owner.as_ref() == Some(&fid) {
-                    p.owner = None;
-                }
-                for b in p.buildings.iter_mut().filter(|b| b.faction.as_deref() == Some(&fid)) {
-                    b.faction = None;
-                }
-                for s in p.sites.iter_mut().filter(|s| s.faction.as_deref() == Some(&fid)) {
-                    s.faction = None;
-                }
-            }
-            self.creatures.retain(|m| m.faction.as_deref() != Some(&fid));
-        }
+        self.end_if_none_left(&fid);
         (c.name, c.place)
+    }
+
+    /// The last one out: the faction ends, its buildings stand unowned and its hoard lies at
+    /// its home for whoever comes. House of Vel's 54,695 coins and the Troll-Mother's Ember
+    /// vanished with it when Grist and Lady Severine left (session 627).
+    pub fn end_if_none_left(&mut self, fid: &str) {
+        if self.characters.values().any(|o| o.faction == fid) {
+            return;
+        }
+        let fid = fid.to_string();
+        if let Some(f) = self.factions.remove(&fid) {
+            if let Some(p) = self.places.get_mut(&f.home) {
+                for (k, v) in f.stockpile {
+                    bag_add(&mut p.ground, &k, v);
+                }
+                bag_add(&mut p.ground, COINS, f.treasury);
+                self.news.push(News { tick: self.tick, place: Some(f.home.clone()), text: format!("The {} are no more; their stores and {} coins lie unguarded at {}.", f.name, f.treasury, p.name) });
+            }
+        }
+        for f in self.factions.values_mut() {
+            f.hostile.retain(|h| *h != fid);
+            f.allies.retain(|h| *h != fid);
+            f.truces.remove(&fid);
+        }
+        for p in self.places.values_mut() {
+            if p.owner.as_ref() == Some(&fid) {
+                p.owner = None;
+            }
+            for b in p.buildings.iter_mut().filter(|b| b.faction.as_deref() == Some(&fid)) {
+                b.faction = None;
+            }
+            for s in p.sites.iter_mut().filter(|s| s.faction.as_deref() == Some(&fid)) {
+                s.faction = None;
+            }
+        }
+        self.creatures.retain(|m| m.faction.as_deref() != Some(&fid));
     }
 }
 
