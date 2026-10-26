@@ -5882,12 +5882,18 @@ pub fn hurt(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str,
         }
         // The undead do not end: the spirit goes home, where their people can call it back.
         // A player's character's waits at the altar to be raised (sim::daily lets it pass on); others leave kin.
-        let undead = world.spirit_cost.get(&world.characters[cid].species).is_some_and(|b| !b.is_empty());
+        let lich = world.characters[cid].lich;
+        let undead = !lich && world.spirit_cost.get(&world.characters[cid].species).is_some_and(|b| !b.is_empty());
         let home = world.factions.get(&faction).map(|f| f.home.clone()).filter(|_| undead);
-        let altar = !undead && world.characters[cid].player && world.altar_price() > 0 && world.places.contains_key(&world.altar);
+        let altar = !lich && !undead && world.characters[cid].player && world.altar_price() > 0 && world.places.contains_key(&world.altar);
         let spirit = match &home {
             Some(h) => format!(" Their spirit flees to {}, where their people can call it back.", world.place_name(h)),
             None if altar => format!(" Their spirit waits at {}: once {} coins lie on the altar they rise there.", world.place_name(&world.altar), world.altar_price()),
+            None if lich => {
+                let n = world.creatures.len();
+                world.creatures.retain(|m| m.faction.as_deref() != Some(faction.as_str()) && m.owner.as_deref() != Some(cid));
+                format!(" Nothing will raise them again, and the {} dead they held crumble to dust across the valley.", n - world.creatures.len())
+            }
             None => String::new(),
         };
         let c = world.characters.get_mut(cid).unwrap();
@@ -8899,6 +8905,21 @@ mod tests {
         assert_eq!((w.characters["edda"].coins, w.characters["brann"].coins), (15, before + 5));
         w.places.get_mut("ashford").unwrap().buildings.iter_mut().find(|b| b.id == 998).unwrap().rule = "owner".into();
         assert!(craft_blocker(&w, &c, &w.characters["edda"], "hire_sellsword").is_some_and(|e| e.contains("Brann")));
+    }
+
+    // Rule: a lich slain is gone for good, and every minion of its people crumbles with it.
+    #[test]
+    fn a_slain_lich_takes_its_dead_with_it() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.lich, e.player) = (true, true);
+        let (f, home) = (e.faction.clone(), e.place.clone());
+        w.creatures.push(Creature::new(9001, "skeleton", Some(&f), &home));
+        w.creatures.push(Creature::new(9002, "skeleton", None, &home));
+        hurt(&mut w, &c, "edda", 1000.0, "a hero", &mut log);
+        assert!(!w.characters["edda"].alive && !w.characters["edda"].spirit);
+        assert_eq!(w.creatures.iter().map(|m| m.id).filter(|id| *id >= 9001).collect::<Vec<_>>(), vec![9002]);
     }
 
     // Rule: a repair mends a worn building and its keeper (here the treasury) pays the repairer by the hour.

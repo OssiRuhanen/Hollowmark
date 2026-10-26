@@ -713,6 +713,10 @@ pub struct Character {
     /// those asked back at the altar.
     #[serde(default)]
     pub spirit: bool,
+    /// A lich (Nagash, the player's own): slain, it is gone for good, and every minion of its people
+    /// crumbles with it; the valley's quest is to destroy it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lich: bool,
     /// Coins offered at the altar toward raising this one.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub offered: u32,
@@ -848,6 +852,7 @@ impl Character {
             caught: 0,
             barred: 0,
             spirit: false,
+            lich: false,
             offered: 0,
             died: 0,
             died_of: String::new(),
