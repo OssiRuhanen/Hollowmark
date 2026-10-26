@@ -1078,7 +1078,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     // The tame option shows only with the bait in one's pack, so nobody carried it: wolves and
     // boars met nobody with raw meat or wheat, and tame was chosen 0 times in 20 sessions.
     let tameable: std::collections::BTreeSet<String> = world.creatures.iter().filter(|m| m.place == c.place && m.faction.is_none() && m.busy_until <= world.tick)
-        .filter_map(|m| content.wild.get(&m.kind)).filter_map(|d| d.tame.as_ref().filter(|t| !actions::char_has(c, &t.bait) && (content.items.get(&t.into).is_some_and(|i| i.herd.is_some()) || world.minion_room(&c.faction, content) > 0)).map(|t| format!("{} with {} as bait (husbandry {})", crate::combat::a(&d.name), content.bag_text(&t.bait), t.skill))).collect();
+        .filter_map(|m| content.wild.get(&m.kind)).filter_map(|d| d.tame.as_ref().filter(|t| actions::bait_of(c, t).is_none() && (content.items.get(&t.into).is_some_and(|i| i.herd.is_some()) || world.minion_room(&c.faction, content) > 0)).map(|t| format!("{} with {} as bait (husbandry {})", crate::combat::a(&d.name), t.bait_text(content), t.skill))).collect();
     if !tameable.is_empty() {
         let _ = writeln!(s, "Could be tamed, with the bait in hand: {}.", tameable.into_iter().collect::<Vec<_>>().join("; "));
     }
@@ -1152,10 +1152,10 @@ fn herd_line(world: &World, content: &Content, c: &Character) -> String {
         at.sort();
         let at: Vec<&str> = at.into_iter().take(3).map(|(_, n)| n).collect();
         let into = content.items.get(&t.into).map(|i| format!("a {} for your pens", i.name)).or_else(|| world.creature_kinds.get(&t.into).map(|k| format!("a {} that fights for you", k.name)))?;
-        (!at.is_empty()).then(|| format!("{} ({}; {} as bait, about {:.0}% for you; becomes {into})", d.name, at.join(", "), content.bag_text(&t.bait), 100.0 * actions::tame_odds(c, content, t.skill)))
+        (!at.is_empty()).then(|| format!("{} ({}; {} as bait, about {:.0}% for you; becomes {into})", d.name, at.join(", "), t.bait_text(content), 100.0 * actions::tame_odds(c, content, t.skill)))
     }).collect();
     if !beasts.is_empty() {
-        let _ = writeln!(s, "Beasts to tame, where they haunt nearest (bait in your pack; each try teaches husbandry, a failed one mauls you; tamer's gear carried makes it likelier: a rope halter anyone braids of rope and hide, +10%; a muzzle and lead, +20%; a beast-ward's chain and goad, +30%): {}.", beasts.join("; "));
+        let _ = writeln!(s, "Beasts to tame, where they haunt nearest (bait in your pack; each try teaches husbandry, the more the harder the beast, and so does feeding one you tamed; a failed one mauls you; tamer's gear carried makes it likelier: a rope halter anyone braids of rope and hide, +10%; a muzzle and lead, +20%; a beast-ward's chain and goad, +30%): {}.", beasts.join("; "));
     }
     s
 }

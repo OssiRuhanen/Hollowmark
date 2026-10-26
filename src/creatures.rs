@@ -170,6 +170,10 @@ pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
         }
         let owner = m.owner.clone().filter(|o| world.characters.get(o).is_some_and(|c| c.alive));
         let payer = if owner.as_ref().is_some_and(|o| actions::char_take(world.characters.get_mut(o).unwrap(), &cost)) {
+            // Who feeds a beast they tamed learns its ways: husbandry rose only by taming tries.
+            if content.wild.values().filter_map(|d| d.tame.as_ref()).any(|t| t.into == m.kind) {
+                actions::practice(tick, world.characters.get_mut(owner.as_ref().unwrap()).unwrap(), "husbandry", 1.0);
+            }
             Some(world.char_name(owner.as_ref().unwrap()))
         } else {
             world.factions.get_mut(&fid).filter(|f| {

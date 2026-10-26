@@ -7096,6 +7096,11 @@ fn halter<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
         .filter(|(_, i)| i.tames > 0.0).map(|(id, i)| (id.as_str(), i.tames)).max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
+/// The bait in one's pack a beast takes: its own first, then the others it takes.
+pub fn bait_of<'a>(c: &Character, t: &'a crate::content::TameDef) -> Option<&'a Bag> {
+    std::iter::once(&t.bait).chain(&t.or).find(|b| char_has(c, b))
+}
+
 /// Even odds four levels of husbandry above what a beast asks, more with tamer's gear; never sure,
 /// never hopeless. Old Dirty Bastard, out for a bear, tried 'craft tame_bear' (session 637).
 pub fn tame_odds(c: &Character, content: &Content, need: u32) -> f64 {
@@ -7116,23 +7121,22 @@ fn tame(world: &mut World, content: &Content, cid: &str, target: &str, log: &mut
     if stock.is_none() && world.minion_room(&c.faction, content) == 0 {
         return Err(format!("your people have no room for a tamed beast; {}", why_no_room(world, content, &c)));
     }
-    if !char_has(&c, &t.bait) {
-        return Err(format!("taming a {} takes {} as bait", w.name, content.bag_text(&t.bait)));
-    }
+    let bait = bait_of(&c, &t).ok_or(format!("taming a {} takes {} as bait", w.name, t.bait_text(content)))?.clone();
     let me = world.characters.get_mut(cid).unwrap();
-    char_take(me, &t.bait);
-    practice(tick, me, "husbandry", 2.0);
+    char_take(me, &bait);
+    // A hard beast teaches more: at 2 a try, a drake's even odds took 180 tries and 1,080 raw meat.
+    practice(tick, me, "husbandry", 2.0 + t.skill as f32);
     wear(world, content, cid, Some("tame"), log);
     if rand::random::<f64>() < tame_odds(&c, content, t.skill) {
         world.creatures.retain(|x| x.id != id);
         if let Some(d) = stock {
             char_give(world.characters.get_mut(cid).unwrap(), &Bag::from([(t.into.clone(), 1)]));
-            log.push(tick, "tame", Some(&c.place), &[cid], format!("{} wins the {} #{id} over with {}: they lead it on a rope now, a {} for {}'s pens.", c.name, w.name, content.bag_text(&t.bait), d.name, world.factions.get(&c.faction).map_or(String::new(), |f| f.name.clone())));
+            log.push(tick, "tame", Some(&c.place), &[cid], format!("{} wins the {} #{id} over with {}: they lead it on a rope now, a {} for {}'s pens.", c.name, w.name, content.bag_text(&bait), d.name, world.factions.get(&c.faction).map_or(String::new(), |f| f.name.clone())));
             return Ok(());
         }
         world.creatures.push(Creature { owner: Some(cid.to_string()), health: m.health, ..Creature::new(id, &t.into, Some(&c.faction), &c.place) });
         let into = world.creature_kinds.get(&t.into).map_or(t.into.clone(), |k| k.name.clone());
-        log.push(tick, "tame", Some(&c.place), &[cid], format!("{} wins the {} #{id} over with {}: it follows them now, a {into} of {}.", c.name, w.name, content.bag_text(&t.bait), world.factions.get(&c.faction).map_or(String::new(), |f| f.name.clone())));
+        log.push(tick, "tame", Some(&c.place), &[cid], format!("{} wins the {} #{id} over with {}: it follows them now, a {into} of {}.", c.name, w.name, content.bag_text(&bait), world.factions.get(&c.faction).map_or(String::new(), |f| f.name.clone())));
     } else {
         let dmg = (w.strength as f32 * 1.5).min(c.health - 5.0).max(0.0);
         log.push(tick, "tame", Some(&c.place), &[cid], format!("{} tries to tame the {} #{id}; it takes the bait and turns on them.", c.name, w.name));
@@ -8512,13 +8516,13 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         if let Some(d) = content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
             // A beast with the bait in one's pack and room for it at home may be won over instead.
             let stock = |t: &crate::content::TameDef| content.items.get(&t.into).filter(|i| i.herd.is_some()).map(|i| i.name.clone());
-            if let Some(t) = d.tame.as_ref().filter(|t| char_has(c, &t.bait) && (stock(t).is_some() || world.minion_room(&c.faction, content) > 0)) {
+            if let Some(t) = d.tame.as_ref().filter(|t| bait_of(c, t).is_some() && (stock(t).is_some() || world.minion_room(&c.faction, content) > 0)) {
                 let does = match stock(t) {
                     Some(name) => format!("a {name} you lead home to your people's pens"),
                     None => world.creature_kinds.get(&t.into).map_or(String::new(), |k| format!("it fights, guards and holds for you{}, carries nothing, and eats {} a dawn", k.gathers.as_ref().filter(|g| !g.is_empty()).map_or(String::new(), |g| format!(" and gathers by {}", g.join(", "))), content.bag_text(&k.upkeep))),
                 };
                 out.push(Choice {
-                    label: format!("tame the {} #{} with {} as bait (2h; your husbandry {}: about {:.0}%; failing, it mauls you; tamed, {does})", d.name, m.id, content.bag_text(&t.bait), skill_level(c, "husbandry"), 100.0 * tame_odds(c, content, t.skill)),
+                    label: format!("tame the {} #{} with {} as bait (2h; your husbandry {}: about {:.0}%; failing, it mauls you; tamed, {does})", d.name, m.id, content.bag_text(bait_of(c, t).unwrap()), skill_level(c, "husbandry"), 100.0 * tame_odds(c, content, t.skill)),
                     template: json!({"verb":"tame","target":format!("creature:{}", m.id)}),
                     args: "",
                 });
@@ -11506,9 +11510,10 @@ mod tests {
         for _ in 0..50 {
             let m = w.characters.get_mut("mordekai").unwrap();
             (m.activity, m.health) = (None, 100.0);
-            m.inventory.insert("raw_meat".into(), 2);
+            // Rule: meat that keeps does for raw meat, which rots a fifth a day.
+            m.inventory.insert("salt_meat".into(), 1);
             begin(&mut w, &c, "mordekai", Action::Tame { target: format!("#{id}") }, "", &mut log).unwrap();
-            assert!(!w.characters["mordekai"].inventory.contains_key("raw_meat"));
+            assert!(!w.characters["mordekai"].inventory.contains_key("salt_meat"));
             if w.creatures.iter().any(|m| m.id == id && m.faction.is_some()) {
                 break;
             }

@@ -1089,6 +1089,17 @@ pub struct TameDef {
     /// The husbandry level it is even odds at, less 4.
     pub skill: u32,
     pub bait: Bag,
+    /// Other baits it takes as well: meat that keeps for raw meat, which rots a fifth a day.
+    #[serde(default)]
+    pub or: Vec<Bag>,
+}
+
+impl TameDef {
+    /// "2 raw meat (or 1 jerky, or 1 salt meat)".
+    pub fn bait_text(&self, content: &Content) -> String {
+        let or: String = self.or.iter().map(|b| format!(", or {}", content.bag_text(b))).collect();
+        if or.is_empty() { content.bag_text(&self.bait) } else { format!("{} ({})", content.bag_text(&self.bait), &or[2..]) }
+    }
 }
 
 fn read<T: for<'de> Deserialize<'de>>(path: &Path) -> anyhow::Result<T> {
