@@ -2027,6 +2027,40 @@ pub fn can_command(world: &World, c: &Character) -> bool {
 /// A minion obeys whoever raised or hired it while they live; a leader or necromancer
 /// commands the rest of the faction's. Severine and Ysolde turned the same two skeletons
 /// between holding a road and gathering bones every hour for a day (lab).
+/// Skeletons that wandered to Tidewood would be no one's: the dead stay near their house.
+/// Home and the faction's shrines anchor them: an outpost is how a house of the dead grows.
+fn beyond_leash(world: &World, content: &Content, c: &Character, to: &str) -> Result<(), String> {
+    let Some(home) = world.factions.get(&c.faction).map(|f| f.home.clone()) else { return Ok(()) };
+    let anchors: Vec<String> = std::iter::once(home)
+        .chain(world.places.iter().filter(|(_, p)| p.buildings.iter().any(|b| b.faction.as_deref() == Some(&c.faction) && content.buildings.get(&b.kind).is_some_and(|d| d.anchor))).map(|(pid, _)| pid.clone()))
+        .collect();
+    let far = anchors.iter().map(|a| world.route(a, to, &c.faction).map_or(0, |(h, _)| h)).min().unwrap_or(0);
+    let leashed = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction)).filter_map(|m| world.creature_kinds.get(&m.kind)).filter(|k| k.leash > 0).map(|k| k.leash).min();
+    if let Some(leash) = leashed.filter(|l| far > *l) {
+        let from: Vec<String> = anchors.iter().map(|a| world.place_name(a)).collect();
+        let reach: Vec<&str> = content.buildings.values().filter(|d| d.anchor).map(|d| d.name.as_str()).collect();
+        let nearer = if reach.is_empty() { String::new() } else { format!(" (a {} of yours nearer would reach it)", reach.join(" or ")) };
+        return Err(format!("your minions go at most {leash}h from {}; {} is {far}h away{nearer}", from.join(" or "), world.place_name(to)));
+    }
+    Ok(())
+}
+
+/// What `c`'s minions could gather that their people's stockpile lacks, nearest first, within their leash.
+fn minion_wants(world: &World, content: &Content, c: &Character) -> Vec<String> {
+    let mine: Vec<&Creature> = world.creatures.iter().filter(|m| commands(world, c, m)).collect();
+    let hours = world.distances(&c.place, &c.id);
+    let mut found: BTreeSet<(u64, String)> = BTreeSet::new();
+    for (pid, p) in &world.places {
+        let Some(h) = hours.get(pid).copied().or((*pid == c.place).then_some(0)) else { continue };
+        for r in p.resources.iter().filter(|r| r.def.stock >= 1.0 && !crate::creatures::stock_plenty(world, content, &c.faction, &r.def.item)) {
+            if mine.iter().any(|m| world.creature_kinds.get(&m.kind).is_none_or(|k| k.can_gather(&r.def.skill))) && beyond_leash(world, content, c, pid).is_ok() {
+                found.insert((h as u64, format!("{} at {} [{pid}]", r.def.item, p.name)));
+            }
+        }
+    }
+    found.into_iter().map(|(_, s)| s).take(4).collect()
+}
+
 fn commands(world: &World, c: &Character, m: &Creature) -> bool {
     if m.faction.as_deref() != Some(&c.faction) {
         return false;
@@ -4477,13 +4511,19 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
         "gather" => {
             let p = world.places.get(&place).ok_or(format!("'{place}' is not a place"))?;
             if !p.resources.iter().any(|r| r.def.item == item) {
-                return Err(format!("there is no {item} at {}", p.name));
+                let lacks = minion_wants(world, content, &c);
+                let lacks = if lacks.is_empty() { String::new() } else { format!("; your people's stockpile lacks {}", lacks.join(", ")) };
+                return Err(format!("there is no {item} at {}{lacks}", p.name));
             }
             // Mordekai sent his knights for bones four times while the stockpile held 105; each time they
             // stopped within the hour and he never learned why (session 315).
             if crate::creatures::stock_plenty(world, content, &c.faction, &item) {
                 let held = world.factions.get(&c.faction).and_then(|f| f.stockpile.get(&item)).copied().unwrap_or(0);
-                return Err(format!("your people's stockpile already holds {held} {item} (minions stop gathering at {}, or when it is full), so they would quit within the hour; set them to gather something it lacks, hold a road or raid", crate::creatures::STOCK_ENOUGH));
+                // Then Severine tried stone, bones, iron ore and wood at Grey Quarry, 6 times, with the stores
+                // full of all but wood, which grows elsewhere (session 618): name what they could gather.
+                let lacks = minion_wants(world, content, &c);
+                let lacks = if lacks.is_empty() { "nothing it lacks grows within their reach".to_string() } else { format!("it lacks {}", lacks.join(", ")) };
+                return Err(format!("your people's stockpile already holds {held} {item} (minions stop gathering at {}, or when it is full), so they would quit within the hour; {lacks}; or hold a road or raid", crate::creatures::STOCK_ENOUGH));
             }
             if p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock).sum::<f32>() < 1.0 {
                 return Err(format!("{} has no {item} left to gather; an enemy stockpile may hold some", p.name));
@@ -4520,20 +4560,8 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
         }
         _ => return Err("order must be gather, guard, raid, idle or dismiss".into()),
     };
-    // Skeletons that wandered to Tidewood would be no one's: the dead stay near their house.
-    // Home and the faction's shrines anchor them: an outpost is how a house of the dead grows.
-    if let (Some(to), Some(home)) = (order_place(&new), world.factions.get(&c.faction).map(|f| f.home.clone())) {
-        let anchors: Vec<String> = std::iter::once(home.clone())
-            .chain(world.places.iter().filter(|(_, p)| p.buildings.iter().any(|b| b.faction.as_deref() == Some(&c.faction) && content.buildings.get(&b.kind).is_some_and(|d| d.anchor))).map(|(pid, _)| pid.clone()))
-            .collect();
-        let far = anchors.iter().map(|a| world.route(a, to, &c.faction).map_or(0, |(h, _)| h)).min().unwrap_or(0);
-        let leashed = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction)).filter_map(|m| world.creature_kinds.get(&m.kind)).filter(|k| k.leash > 0).map(|k| k.leash).min();
-        if let Some(leash) = leashed.filter(|l| far > *l) {
-            let from: Vec<String> = anchors.iter().map(|a| world.place_name(a)).collect();
-            let reach: Vec<&str> = content.buildings.values().filter(|d| d.anchor).map(|d| d.name.as_str()).collect();
-            let nearer = if reach.is_empty() { String::new() } else { format!(" (a {} of yours nearer would reach it)", reach.join(" or ")) };
-            return Err(format!("your minions go at most {leash}h from {}; {} is {far}h away{nearer}", from.join(" or "), world.place_name(to)));
-        }
+    if let Some(to) = order_place(&new) {
+        beyond_leash(world, content, &c, to)?;
     }
     // Idle minions take new orders first, so "1 to gather bones, 1 to gather
     // stone" assigns two different skeletons (bug seen in session 1). Then the largest
