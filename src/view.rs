@@ -945,6 +945,26 @@ fn rich_purse(world: &World, content: &Content, c: &Character) -> String {
     String::new()
 }
 
+/// The richest people's vaults are the envy of the valley: their rarest goods are talked of
+/// everywhere, at night, so buyers and takers come to them (the Brotherhood's proposal, session
+/// 643: a Stair famed for riches and rarities, to be had only within its walls).
+fn famed_hoard(world: &World, content: &Content, c: &Character) -> String {
+    let Some((fid, f)) = world.factions.iter().filter(|(_, f)| f.treasury >= 10_000).max_by_key(|(_, f)| f.treasury) else { return String::new() };
+    let value = |k: &str| content.items.get(k).map_or(0, |i| i.value);
+    let mut rare: Vec<&String> = f.stockpile.iter().filter(|(k, n)| **n > 0 && value(k) >= 90).map(|(k, _)| k).collect();
+    rare.sort_by_key(|k| std::cmp::Reverse(value(k)));
+    let rare: Vec<String> = rare.iter().take(4).map(|k| content.item_name(k)).collect();
+    if rare.is_empty() {
+        return String::new();
+    }
+    let at = world.place_name(&f.home);
+    if *fid == c.faction {
+        format!("Your people's vaults at {at} are the envy of the valley ({}): outsiders hear of them, to buy such rarities dear from your stalls there or to take them at the risk of their lives.\n", rare.join(", "))
+    } else {
+        format!("The envy of the valley: {}'s vaults at {at} are said to hold riches beyond counting, {} among them; such rarities are had only there, bought dear at their stalls or stolen at the risk of one's life.\n", f.name, rare.join(", "))
+    }
+}
+
 fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let p = &world.places[&c.place];
     let mut s = String::new();
@@ -1795,6 +1815,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&heard(world, c, false));
     s.push_str(&talk(world, c));
     s.push_str(&rich_purse(world, content, c));
+    s.push_str(&famed_hoard(world, content, c));
     let _ = writeln!(s, "\n== TODAY ==");
     if c.mind.today.is_empty() {
         let _ = writeln!(s, "(nothing of note)");
