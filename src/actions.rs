@@ -1729,6 +1729,16 @@ pub fn own_waiting_site<'a>(world: &'a World, c: &Character, at: &str) -> Option
     world.places[at].sites.iter().find(|s| !s.needed.is_empty() && s.faction.as_deref() == Some(&c.faction) && s.started_by == c.id)
 }
 
+/// The Necropolis is the dead's own ground: none of the living's buildings rise or grow there (the
+/// user's wish), and a house the living share with the dead is the living's too. Nagash raised a
+/// storehouse there and went on to upgrade it.
+pub fn foreign_ground(world: &World, content: &Content, at: &str, bid: &str) -> Option<String> {
+    let b = &content.buildings[bid];
+    let (s, _) = world.species_grounds.iter().find(|(s, g)| g.contains(&world.places[at].kind) && b.species != [s.to_string()])?;
+    let theirs: Vec<&str> = content.buildings.values().filter(|d| d.species == [s.to_string()]).map(|d| d.name.as_str()).collect();
+    Some(format!("{} is the {s}'s own ground: only their buildings rise and grow there ({})", world.place_name(at), theirs.join(", ")))
+}
+
 /// As `build_blocker`, for a building to be owned by `owner` (a character id), if any.
 fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &str, bid: &str, owner: Option<&str>) -> Option<String> {
     let b = &content.buildings[bid];
@@ -1753,11 +1763,8 @@ fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &str, 
     if !b.factions.is_empty() && !b.factions.contains(&c.faction) {
         return Some(format!("only the {} raise a {}", peoples(world, &b.factions), b.name));
     }
-    // The Necropolis is the dead's own ground: none of the living's buildings rise there (the user's wish).
-    // A house the living share with the dead is the living's too: only what is the dead's alone.
-    if let Some((s, _)) = world.species_grounds.iter().find(|(s, g)| g.contains(&world.places[at].kind) && b.species != [s.to_string()]) {
-        let theirs: Vec<&str> = content.buildings.values().filter(|d| d.species == [s.to_string()]).map(|d| d.name.as_str()).collect();
-        return Some(format!("{} is the {s}'s own ground: only their buildings rise there ({})", world.place_name(at), theirs.join(", ")));
+    if let Some(why) = foreign_ground(world, content, at, bid) {
+        return Some(why);
     }
     // Storage and housing count only at home: Vel raised 14 storehouses and 8 crypts across the valley for nothing (w1).
     let home_only = (b.storage > 0 || b.housing > 0) && b.defense == 0 && b.station.is_none() && b.resource.is_none() && b.minion_capacity == 0 && b.plots == 0 || b.pens > 0;
@@ -4545,6 +4552,9 @@ fn upgrade(world: &mut World, content: &Content, cid: &str, building: u64, why: 
     }
     if !def.levels() {
         return Err(format!("a {} does the same at every level", def.name));
+    }
+    if let Some(why) = foreign_ground(world, content, &here, &b.kind) {
+        return Err(why);
     }
     if let Some(site) = world.places[&here].sites.iter().find(|s| s.upgrade == Some(building)).map(|s| s.id) {
         let hours = (def.work as u64).min(4);
@@ -7651,7 +7661,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         }
         // Alike buildings share one entry, "well #121 #125": with the plan gone every one is offered.
         let mut ups: BTreeMap<&str, u32> = BTreeMap::new();
-        for b in place.buildings.iter().filter(|b| b.faction.as_deref() == Some(&c.faction) && b.level < MAX_LEVEL && content.buildings.get(&b.kind).is_some_and(|d| d.levels())) {
+        for b in place.buildings.iter().filter(|b| b.faction.as_deref() == Some(&c.faction) && b.level < MAX_LEVEL && content.buildings.get(&b.kind).is_some_and(|d| d.levels()) && foreign_ground(world, content, &c.place, &b.kind).is_none()) {
             *ups.entry(&content.buildings[&b.kind].name).or_default() += 1;
         }
         if !ups.is_empty() {
