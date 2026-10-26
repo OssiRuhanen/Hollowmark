@@ -57,6 +57,8 @@ pub enum Action {
     Post { text: String, #[serde(default, rename = "as")] under: String },
     /// Spread word at an inn or crossroads, told there without its source.
     Rumor { text: String },
+    /// Found a faith with its teaching, take one up, or preach one's own.
+    Preach { faith: String, #[serde(default)] teaching: String },
     /// Go masked (a mummer's mask or visor) under another name and people; no name takes it off.
     Disguise { #[serde(default)] name: String, #[serde(default)] people: String },
     /// Free one held in the gaol here: by paying their bail, or (bail false) breaking them out with lockpicks.
@@ -2302,6 +2304,15 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "act (what you perform, in a few words)",
         });
     }
+    if done_today(world, c, "preach") < 2 && others.iter().any(|o| !o.asleep) {
+        let other: Vec<String> = world.faiths.keys().filter(|f| **f != c.faith).take(3).map(|f| format!("\"{f}\"")).collect();
+        let other = if other.is_empty() { String::new() } else { format!("; or take up {}", other.join(", ")) };
+        out.push(Choice {
+            label: if c.faith.is_empty() { format!("preach: found a faith with its teaching{other}") } else { format!("preach {} here: all hear its teaching, its believers are heartened and give you an offering (2h){other}", c.faith) },
+            template: json!({"verb":"preach","faith":c.faith,"teaching":""}),
+            args: "faith (its name), teaching (to found a new one)",
+        });
+    }
     if let Some((k, p)) = dice(c, content).filter(|_| done_today(world, c, "throw dice") < 2 && c.coins > 0 && others.iter().any(|o| !o.asleep)) {
         let loaded = if p > 0.5 { "; loaded, so each player may spot it (their investigation against your stealth): spotted, you pay every stake, lose the dice and are known as a cheat for a week" } else { "" };
         out.push(Choice {
@@ -2364,6 +2375,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         "propose" => ch.template["motion"] == "accept" || council_day || means(&["council", "motion", "withdraw", "vote", "law", "decree", "statute", "forbid", "outlaw", "creed", "declare war", "war on", "war against", "peace", "allian", "allies", "treaty", "truce"]),
         "demolish" => means(&["tear down", "pull down", "demolish", "salvage", "abandon"]) || ch.template["building"] != 0 && means(&["relinquish", "give up", "household", "move my home", "move home", "new home"]),
         "raze" => means(&["burn", "raze", "arson", "torch"]),
+        "preach" => !c.faith.is_empty() || skilled("devotion") || c.professions.iter().any(|p| p == "priest") || means(&["faith", "believ", "preach", "worship", "sermon", "prophet", "convert"]) || world.faiths.keys().any(|f| aims.contains(&f.to_lowercase())),
         "manage" => means(&["fee", "terms", "rent", "wage", "price"]),
         "repair" => means(&["repair", "mend"]),
         "upgrade" => means(&["upgrade", "\"build\""]),
@@ -3621,6 +3633,48 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             log.push(tick, "rumor", Some(&here), &[], format!("Word goes round {}: \"{text}\"", world.place_name(&here)));
             log.push(tick, "rumor", None, &[cid], format!("{me} sets a rumour going at {}: \"{text}\"", world.place_name(&here)));
             start(world, cid, action, "spreading word".into(), 1, why, Bag::new());
+        }
+        Action::Preach { faith, teaching } => {
+            let name: String = faith.trim().trim_matches('"').chars().take(40).collect();
+            if name.is_empty() {
+                return Err("name the faith you preach".into());
+            }
+            let name = world.faiths.keys().find(|k| k.eq_ignore_ascii_case(&name)).cloned().unwrap_or(name);
+            let crowd: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| o.id.clone()).collect();
+            let text = if !world.faiths.contains_key(&name) {
+                let teaching: String = teaching.trim().chars().take(300).collect();
+                if teaching.is_empty() {
+                    return Err(format!("\"{name}\" is a new faith: give its teaching, what its believers hold and do"));
+                }
+                world.faiths.insert(name.clone(), Faith { teaching: teaching.clone(), prophet: cid.to_string(), since: tick });
+                format!("{me} founds a faith, {name}, and preaches it at {}: \"{teaching}\"", world.place_name(&here))
+            } else if c.faith != name {
+                format!("{me} takes up the faith of {name} at {}: \"{}\"", world.place_name(&here), world.faiths[&name].teaching)
+            } else {
+                // A sermon: believers here are heartened and give the preacher an offering, as tips to a player.
+                let flock: Vec<String> = crowd.iter().filter(|o| world.characters[*o].faith == name).cloned().collect();
+                if crowd.is_empty() {
+                    return Err("nobody here is awake to hear you; preach where people gather".into());
+                }
+                let gift = 1 + skill_level(&c, "devotion") / 10;
+                let mut alms = 0;
+                for o in &flock {
+                    let b = world.characters.get_mut(o).unwrap();
+                    let give = if b.hunger >= 50.0 { 0 } else { gift.min(b.coins / 10) };
+                    b.coins -= give;
+                    alms += give;
+                    b.boons.insert("vigour".into(), 12);
+                    b.mind.relations.entry(cid.to_string()).or_default().shift(1);
+                }
+                world.characters.get_mut(cid).unwrap().coins += alms;
+                let heard = if flock.is_empty() { String::new() } else { format!(" {} believers are heartened (tire at half pace for 12h) and give {alms} coins.", flock.len()) };
+                format!("{me} preaches {name} at {}: \"{}\"{heard}", world.place_name(&here), world.faiths[&name].teaching)
+            };
+            let me_c = world.characters.get_mut(cid).unwrap();
+            me_c.faith = name.clone();
+            practice(tick, me_c, "devotion", 2.0);
+            log.push(tick, "preach", Some(&here), &[cid], text);
+            start(world, cid, Action::Preach { faith: name, teaching: String::new() }, "preaching".into(), 2, why, Bag::new());
         }
         Action::Disguise { name, people } => {
             let name: String = name.trim().chars().take(40).collect();
@@ -9699,6 +9753,26 @@ mod tests {
         let a = normalize(&w, &c, Action::Disguise { name: "a stranger".into(), people: "none".into() });
         begin(&mut w, &c, "brann", a, "", &mut log).unwrap();
         assert_eq!(w.characters["brann"].guise.as_ref().unwrap().faction, "");
+    }
+
+    // Rule: a faith is founded with its teaching, taken up by name, and a sermon heartens its believers for an offering.
+    #[test]
+    fn a_sermon_heartens_believers_for_an_offering() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        w.characters.get_mut("brann").unwrap().place = place;
+        w.characters.get_mut("brann").unwrap().coins = 50;
+        let preach = |f: &str, t: &str| Action::Preach { faith: f.into(), teaching: t.into() };
+        assert!(begin(&mut w, &c, "edda", preach("The Silent One", ""), "", &mut log).is_err());
+        begin(&mut w, &c, "edda", preach("The Silent One", "Silence above toil."), "", &mut log).unwrap();
+        begin(&mut w, &c, "brann", preach("the silent one", ""), "", &mut log).unwrap();
+        assert_eq!(w.characters["brann"].faith, "The Silent One");
+        w.characters.get_mut("edda").unwrap().activity = None;
+        w.characters.get_mut("brann").unwrap().activity = None;
+        let before = w.characters["edda"].coins;
+        begin(&mut w, &c, "edda", preach("The Silent One", ""), "", &mut log).unwrap();
+        assert!(w.characters["brann"].boons.contains_key("vigour") && w.characters["edda"].coins == before + 1);
     }
 
     // Rule: a rumour is heard at a talking place without its teller, but never by the teller as news.

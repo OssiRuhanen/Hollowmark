@@ -61,6 +61,9 @@ pub struct World {
     /// Oaths people swore to each other in talk: shared terms only their members see.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub oaths: Vec<Oath>,
+    /// Faiths people founded, by name (the Crimson Pact asked for a belief system, session 626).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub faiths: BTreeMap<String, Faith>,
     /// Relics already found: each is found once.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub relics_found: BTreeSet<String>,
@@ -412,6 +415,14 @@ pub struct Law {
     pub since: u64,
 }
 
+/// A faith someone founded: what it teaches and who first preached it. Anyone may take it up.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Faith {
+    pub teaching: String,
+    pub prophet: String,
+    pub since: u64,
+}
+
 /// An oath sworn in talk: terms its members keep, or break, as they will. The engine
 /// holds the words so every member reads the same ones; nothing enforces them.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -732,6 +743,9 @@ pub struct Character {
     /// Masked as someone else until a tick: others here see this name, people and alias.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guise: Option<Guise>,
+    /// The faith one holds, by name; empty for none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub faith: String,
     /// What one last saw at each place, or was told of, and when: the ground, what was left to
     /// gather and the stalls are known by going there, not seen from afar.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -838,6 +852,7 @@ impl Character {
             fettered: None,
             chest: Bag::new(),
             guise: None,
+            faith: String::new(),
             seen: BTreeMap::new(),
         }
     }
@@ -1173,6 +1188,7 @@ impl World {
             departed: vec![],
             relics_found: BTreeSet::new(),
             oaths: vec![],
+            faiths: BTreeMap::new(),
             clues: vec![],
             creature_kinds: def.creatures.clone(),
             provisions: def.provisions.clone(),
