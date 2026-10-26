@@ -426,17 +426,17 @@ mod tests {
         assert!(world.places[&home].buildings.iter().all(|b| b.faction.as_deref() == Some("vel")));
     }
 
+    // Rule: players are never turned away from a full valley: the one NPC leaves, and the valley holds 26.
     #[test]
-    fn rejected_player_group_leaves_the_world_and_log_unchanged() {
+    fn a_player_group_comes_past_a_full_valley() {
         let mut world = full_valley(1);
-        let before = format!("{world:?}");
         let mut log = Log::default();
 
-        let err = admit(&mut world, &joining_group(), &mut log).unwrap_err();
+        let ids = admit(&mut world, &joining_group(), &mut log).unwrap();
 
-        assert!(err.to_string().contains("the valley is full"));
-        assert_eq!(format!("{world:?}"), before);
-        assert!(log.events.is_empty());
+        assert_eq!(ids.len(), 3);
+        assert_eq!(world.departed, ["resident_00"]);
+        assert_eq!(world.characters.values().filter(|c| c.alive).count(), MAX_CHARACTERS + 2);
     }
 
     #[test]

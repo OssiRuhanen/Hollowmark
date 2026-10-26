@@ -1906,7 +1906,8 @@ pub struct GroupDef {
     #[serde(default)]
     pub hostile: Vec<String>,
     pub characters: Vec<NewCharacter>,
-    /// A player group: when the valley is full, non-player characters leave for it.
+    /// A player group: when the valley is full, non-player characters leave for it, and with none
+    /// left to leave it comes anyway.
     #[serde(default)]
     pub player: bool,
     #[serde(default)]
@@ -1952,13 +1953,15 @@ impl World {
         }
         let alive = self.characters.values().filter(|c| c.alive).count();
         let needed = (alive + g.characters.len()).saturating_sub(MAX_CHARACTERS);
-        let available = if g.player { self.characters.values().filter(|c| c.alive && !c.player).count() } else { 0 };
-        if needed > available {
+        if needed > 0 && !g.player {
             anyhow::bail!("the valley is full ({alive}/{MAX_CHARACTERS} living characters)");
         }
+        // Players are never turned away: those of the valley's own folk who can leave make room,
+        // and past them the valley holds more than its 24 (the user's wish, Oct 26 2026).
+        let available = self.characters.values().filter(|c| c.alive && !c.player).count();
         let mut left = vec![];
         if g.player {
-            for _ in 0..needed {
+            for _ in 0..needed.min(available) {
                 let id = self.least_busy_npc().unwrap();
                 let (name, place) = self.depart(&id);
                 left.push((id, name, place));
