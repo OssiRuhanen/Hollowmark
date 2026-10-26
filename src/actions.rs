@@ -3315,7 +3315,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "storing goods".into(), 1, why, Bag::new());
         }
         Action::Sell { items } => {
-            caravan_open(world, content, &here)?;
+            caravan_open(world, content, &c, &here)?;
             bag_parse_check(content, &items)?;
             if items.contains_key(COINS) {
                 return Err("coins are not wares".into());
@@ -3358,9 +3358,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "trading with the caravan".into(), 1, why, Bag::new());
         }
         // "buy" with no seller named and no caravan here: the stall here that has it.
-        Action::Buy { items, from } if from.is_empty() && !caravan_here(world, content, &here) => {
+        Action::Buy { items, from } if from.is_empty() && (!caravan_here(world, content, &here) || c.lich) => {
             let Some(from) = stalls_here(world, &c).into_iter().find(|(_, st, _)| items.keys().all(|k| st.goods.contains_key(&stall_key(content, &st.goods, k)))).map(|(o, _, _)| o) else {
-                return caravan_open(world, content, &here);
+                return caravan_open(world, content, &c, &here);
             };
             return begin(world, content, cid, Action::Buy { items, from }, why, log);
         }
@@ -3497,7 +3497,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "minding the stall".into(), 1, why, Bag::new());
         }
         Action::Buy { items, .. } => {
-            caravan_open(world, content, &here)?;
+            caravan_open(world, content, &c, &here)?;
             bag_parse_check(content, &items)?;
             let port = here == content.caravan.port;
             let stock = world.caravan.stock_at(port).clone();
@@ -6129,8 +6129,12 @@ pub fn caravan_here(world: &World, content: &Content, place: &str) -> bool {
     (d.place_at(world.tick) == place || d.port == place) && d.stay(world.tick).is_some()
 }
 
-fn caravan_open(world: &World, content: &Content, place: &str) -> Result<(), String> {
+fn caravan_open(world: &World, content: &Content, c: &Character, place: &str) -> Result<(), String> {
     let d = &content.caravan;
+    // The traders flee a lich: Nagash never deals with them (the user's wish).
+    if c.lich {
+        return Err("the caravan's traders will not deal with a lich: they bolt their wagons at the sight of you".into());
+    }
     if caravan_here(world, content, place) {
         Ok(())
     } else {
@@ -7860,7 +7864,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             }
         }
     }
-    if caravan_here(world, content, &c.place) {
+    if caravan_here(world, content, &c.place) && !c.lich {
         let pays = caravan_offers(world, content, c);
         if !pays.is_empty() && world.caravan.purse >= CARAVAN_SPENT {
             out.push(Choice {

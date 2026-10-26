@@ -1280,6 +1280,9 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
 
 /// When the caravan comes, what it sells and what it would pay for what you carry.
 pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
+    if c.lich {
+        return String::new();
+    }
     let d = &content.caravan;
     let stay = d.stay(world.tick);
     let at = world.place_name(d.place_now(world.tick));
