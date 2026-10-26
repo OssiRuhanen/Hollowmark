@@ -594,6 +594,15 @@ pub fn quarry(world: &World, content: &Content, m: &Creature) -> Option<String> 
     world.characters.values().find(|c| c.alive && c.inventory.contains_key(item)).map(|c| c.id.clone())
 }
 
+/// Coins at which a hoarder with a den stops raiding and goes to sleep on its hoard there:
+/// the hoard wyrm took 100 a raid until it carried 1950, and nobody went after it on the road (w1, session 623).
+const GORGED: u32 = 1500;
+
+/// A hoarder with a den, sleeping on its hoard there or on the way.
+pub fn gorged(content: &Content, m: &Creature) -> bool {
+    content.wild.get(&m.kind).is_some_and(|d| d.hoards && d.rests.is_some()) && m.carrying.get(COINS).is_some_and(|n| *n >= GORGED)
+}
+
 /// A seeking creature goes road by road to whoever carries its quarry, a little slower
 /// than a walker, and there falls on them (with their people at hand) a few times a day,
 /// behind walls or not. True when it acted.
@@ -602,7 +611,7 @@ fn hunt(world: &mut World, content: &Content, id: u64, rng: &mut impl Rng, log: 
     // Its prize back, or nobody to follow, it goes home to its grave rather than
     // camp in the village it followed someone into and fall on it every hour.
     let Some(who) = quarry(world, content, &m) else {
-        let grave = content.wild.get(&m.kind).and_then(|d| d.rests.clone()).filter(|g| *g != m.place);
+        let grave = content.wild.get(&m.kind).filter(|d| d.seeks.is_some() || gorged(content, &m)).and_then(|d| d.rests.clone()).filter(|g| *g != m.place);
         return grave.is_some_and(|g| walk(world, &m, &g));
     };
     let there = world.characters[&who].place.clone();
@@ -654,7 +663,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 let home = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone());
                 if let Some(fid) = home.filter(|f| def.aggressive && !world.characters.values().filter(|c| c.alive && &c.faction == f).all(kin)) {
                     beasts_attack(world, content, &fid, &place, log);
-                } else if rng.gen_bool(if def.roams { ROAM } else { WANDER }) {
+                } else if !gorged(content, &world.creatures[idx]) && rng.gen_bool(if def.roams { ROAM } else { WANDER }) {
                     wander(world, content, id, &mut rng);
                 } else if def.aggressive && rng.gen_bool(AMBUSH) {
                     // A beast leaves the senseless lie: a troll felled Mordekai six times in a day at the

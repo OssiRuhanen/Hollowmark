@@ -937,7 +937,7 @@ pub struct WildDef {
     #[serde(default)]
     pub seeks: Option<String>,
     /// Its grave: holding what it seeks, or with nobody carrying it, it walks
-    /// back there and lies on it until someone kills it.
+    /// back there and lies on it until someone kills it. A hoarder goes there only once gorged.
     #[serde(default)]
     pub rests: Option<String>,
     /// It eats carrion: a carrion reek within its reach draws it.
