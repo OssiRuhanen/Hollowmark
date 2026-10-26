@@ -913,11 +913,14 @@ impl<'a> Sim<'a> {
         let results = par_map(&talks, self.parallel, |(a, b, about)| converse(world, content, brain, a, b, about));
         let tick = self.world.tick;
         for ((a, b, about), lines) in talks.iter().zip(results) {
-            let (lines, turns) = lines?;
+            let (lines, turns, swayed) = lines?;
             let place = self.world.characters[a].place.clone();
             // Talk is private: only the two hear the words, the others see them talk.
             if !lines.is_empty() {
-                self.log.push(tick, "talk", Some(&place), &[], format!("{} and {} talk quietly.", self.world.char_name(a), self.world.char_name(b)));
+                let (an, bn) = (self.world.char_name(a), self.world.char_name(b));
+                self.log.push(tick, "talk", Some(&place), &[], format!("{an} and {bn} talk quietly."));
+                self.log.push(tick, "persuade", None, &[a, b], if swayed { format!("{an}'s words win {bn} over.") } else { format!("{bn} sees past {an}'s charm.") });
+                actions::practice(tick, self.world.characters.get_mut(a).unwrap(), "performing", 0.5);
             }
             // A secret blurted is out; the next drink loosens the tongue again.
             for (who, _, l, ..) in &lines {
@@ -1326,9 +1329,31 @@ fn vow(v: &Value) -> Option<Vow> {
 }
 
 /// The lines spoken, and each turn's prompt and reply for the trace (a local day model is trained on them).
-fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &str, about: &str) -> anyhow::Result<(Vec<Line>, Vec<Value>)> {
+/// A persuasion roll as a talk opens (the Crimson Pact asked for persuasion and charisma, session 617):
+/// the opener's charisma (performing) against the other's wits (investigation), with the trust the
+/// other holds in them; a loosened tongue is easily swayed. Each is told how it fell; the words stay theirs.
+fn persuade(world: &World, a: &str, b: &str) -> (bool, [String; 2]) {
+    let (c, o) = (&world.characters[a], &world.characters[b]);
+    let (charm, wits) = (actions::skill_level(c, "performing") as f64, actions::skill_level(o, "investigation") as f64);
+    let trust = o.mind.relations.get(a).map_or(0, |r| r.trust) as f64;
+    let loose = if o.loose_until > world.tick { 0.25 } else { 0.0 };
+    let odds = (0.4 + 0.02 * (charm - wits) + 0.05 * trust + loose).clamp(0.1, 0.9);
+    let swayed = rand::Rng::gen_bool(&mut rand::thread_rng(), odds);
+    let (an, bn) = (world.char_name(a), world.char_name(b));
+    let roll = format!("Persuasion roll: {an}'s charisma (performing {charm}) against {bn}'s wits (investigation {wits}), {:.0}%:", odds * 100.0);
+    if swayed {
+        (true, [format!("{roll} your words win {bn} over; they lean toward what you ask, if you ask it now."),
+            format!("{roll} {an}'s words win you over; lean toward granting what they ask, unless it would ruin you or your people.")])
+    } else {
+        (false, [format!("{roll} your words fall flat; {bn} weighs what you ask coolly."),
+            format!("{roll} you see past {an}'s charm; weigh what they ask coolly.")])
+    }
+}
+
+fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &str, about: &str) -> anyhow::Result<(Vec<Line>, Vec<Value>, bool)> {
     let (mut lines, mut turns): (Vec<Line>, Vec<Value>) = (vec![], vec![]);
     let speakers = [a.to_string(), b.to_string()];
+    let (swayed, rolls) = persuade(world, a, b);
     for turn in 0..6 {
         let who = &speakers[turn % 2];
         let other = &speakers[(turn + 1) % 2];
@@ -1350,7 +1375,7 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
             };
             format!("{}: {l}{hand}{oath}{told}", world.char_name(w))
         }).collect();
-        let prompt = talk_prompt(world, content, c, other, about, &transcript, turn == 0);
+        let prompt = talk_prompt(world, content, c, other, about, &transcript, turn == 0, &rolls[turn % 2]);
         let (line, end, give, oath, tell) = match brain.say(c, TALK_SYSTEM, &prompt) {
             Ok(v) => {
                 turns.push(json!({"who": who, "prompt": prompt, "reply": v}));
@@ -1379,7 +1404,7 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
             break;
         }
     }
-    Ok((lines, turns))
+    Ok((lines, turns, swayed))
 }
 
 /// One swears to what the other put forward last: a new oath for the two, or a place in the
@@ -1693,8 +1718,9 @@ fn who_prompt(world: &World, content: &Content, c: &Character, other: &str) -> S
     )
 }
 
-fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, about: &str, transcript: &[String], opening: bool) -> String {
+fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, about: &str, transcript: &[String], opening: bool, roll: &str) -> String {
     let mut s = who_prompt(world, content, c, other);
+    s += &format!("{roll}\n");
     if opening {
         s += &format!("You start the conversation. You wanted to talk about: {about}\n");
     } else {

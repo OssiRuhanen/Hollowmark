@@ -7566,7 +7566,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let awake: Vec<&str> = others.iter().filter(|o| !o.asleep).map(|o| o.id.as_str()).collect();
     if !talkable.is_empty() {
         out.push(Choice {
-            label: format!("talk with someone here (deals, oaths): {}", talkable.join(", ")),
+            label: format!("talk with someone here (deals, oaths; your charisma: performing {}): {}", skill_level(c, "performing"), talkable.join(", ")),
             template: json!({"verb":"talk","to":talkable[0],"about":""}),
             args: "to, about",
         });
