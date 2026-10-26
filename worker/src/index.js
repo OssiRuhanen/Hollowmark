@@ -302,8 +302,8 @@ async function portraitImage(env, id) {
   return new Response(bytes, { headers: { "Content-Type": p.mime, "X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=86400", ...CORS } });
 }
 
-// A whisper reaches only the code's own characters; a proposal is open to any
-// player. The engine takes them in while it plays (the dead rise at the altar, not by message).
+// A whisper or a sending away reaches only the code's own characters; a proposal
+// is open to any player. The engine takes them in while it plays (the dead rise at the altar, not by message).
 async function message(env, req) {
   let body;
   try {
@@ -327,7 +327,12 @@ async function message(env, req) {
     if (!text || text.length > 1000) return json({ error: "a proposal is 1-1000 characters" }, 400);
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE kind = 'proposal' AND code = ? AND created > ?").bind(code, now() - 86400).first();
     if (n.n >= 10) return json({ error: "ten proposals a day per group" }, 429);
-  } else return json({ error: "kind is whisper or proposal" }, 400);
+  } else if (kind === "leave") {
+    // A player sends their own character away for good; the text is the name they typed to be sure.
+    if (!JSON.parse(g.ids || "[]").includes(body.to)) return json({ error: "you can send away only your own characters" }, 403);
+    if (await env.DB.prepare("SELECT 1 FROM messages WHERE kind = 'leave' AND target = ?").bind(body.to).first()) return json({ error: "already sent away" }, 409);
+    if (!text || text.length > 80) return json({ error: "type their name to send them away" }, 400);
+  } else return json({ error: "kind is whisper, proposal or leave" }, 400);
   await env.DB.prepare("INSERT INTO messages (kind, code, target, text, created) VALUES (?, ?, ?, ?, ?)")
     .bind(kind, code, kind === "proposal" ? null : body.to, text, now())
     .run();
@@ -446,10 +451,10 @@ async function admin(env, req, path, ctx) {
     if (status === "accepted" && ids) ctx.waitUntil(settlePortraits(env, code, ids));
     return json({ ok: true });
   }
-  // Characters added to groups in the world; "owner" is one of the group's, whose faction they join.
+  // Characters added to groups in the world; "owners" are the group's, the first still there gives the faction they join.
   if (m === "GET" && path === "/admin/additions") {
     const { results } = await env.DB.prepare("SELECT a.id, a.code, a.body, g.ids FROM additions a JOIN groups g ON g.code = a.code WHERE a.status = 'pending' ORDER BY a.id").all();
-    return json(results.map((r) => ({ id: r.id, code: r.code, character: JSON.parse(r.body), owner: JSON.parse(r.ids || "[]")[0] ?? null })));
+    return json(results.map((r) => ({ id: r.id, code: r.code, character: JSON.parse(r.body), owners: JSON.parse(r.ids || "[]") })));
   }
   if (m === "POST" && path.startsWith("/admin/additions/")) {
     const id = parseInt(path.slice("/admin/additions/".length), 10);

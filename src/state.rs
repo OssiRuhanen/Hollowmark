@@ -58,6 +58,9 @@ pub struct World {
     /// archive keeps one person per id.
     #[serde(default)]
     pub departed: Vec<String>,
+    /// Players' characters their players sent away; they leave between sessions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub leaving: Vec<String>,
     /// Thefts nobody saw, kept a week for whoever investigates them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clues: Vec<Clue>,
@@ -1228,6 +1231,7 @@ impl World {
             provisions: def.provisions.clone(),
             verdicts: BTreeMap::new(),
             mailbox_seen: 0,
+            leaving: vec![],
             caravan: Caravan::default(),
             stalls: BTreeMap::new(),
             hiding: content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect(),

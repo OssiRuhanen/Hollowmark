@@ -130,6 +130,14 @@ impl Site {
     pub fn intake(&self, world: &mut World, wdef: &crate::content::WorldDef, log: &mut Log) -> anyhow::Result<Vec<String>> {
         let pending: Vec<Value> = self.req("GET", "/admin/groups").call()?.into_json()?;
         let mut out = vec![];
+        // Those their players sent away go first, so their places are free for newcomers.
+        for id in std::mem::take(&mut world.leaving) {
+            if world.characters.contains_key(&id) {
+                let (name, place) = world.depart(&id);
+                log.push(world.tick, "leave", Some(&place), &[&id], format!("{name} sets off on a long journey beyond the valley and does not return."));
+                out.push(format!("{name} left the valley, sent away by their player"));
+            }
+        }
         for p in pending {
             let code = p["code"].as_str().unwrap_or("").to_string();
             if world.verdicts.contains_key(&code) {
@@ -161,7 +169,9 @@ impl Site {
             if world.verdicts.contains_key(&key) {
                 continue;
             }
-            let faction = a["character"]["join"].as_str().map(String::from).or_else(|| a["owner"].as_str().and_then(|o| world.characters.get(o)).map(|c| c.faction.clone()));
+            // The group's first still in the world: the first may have been sent away.
+            let owner = a["owners"].as_array().into_iter().flatten().find_map(|o| o.as_str().and_then(|o| world.characters.get(o)));
+            let faction = a["character"]["join"].as_str().map(String::from).or_else(|| owner.map(|c| c.faction.clone()));
             // A player's second people: the character founds it, as a group of one.
             let found = &a["character"]["found"];
             let result = if found.is_object() {
@@ -224,6 +234,11 @@ impl Site {
                             }
                         }
                         log.push(tick, "whisper", Some(&c.place), &[to], format!("A whisper reaches {}: \"{text}\"", c.name));
+                    }
+                }
+                Some("leave") => {
+                    if world.characters.get(to).is_some_and(|c| c.player) && !world.leaving.iter().any(|l| l == to) {
+                        world.leaving.push(to.to_string());
                     }
                 }
                 Some("proposal") => log.push(tick, "proposal", None, &[], format!("{} propose: {text}", m["group"].as_str().unwrap_or("A player"))),

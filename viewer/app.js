@@ -811,6 +811,26 @@ $("#ask-form").addEventListener("submit", async (ev) => {
   drawAsk();
 });
 
+// A player sends their own character away for good: they leave the valley between sessions,
+// what they carry goes to their people, and the last of a people ends it.
+async function sendAway(id, out) {
+  const c = state.characters[id];
+  const last = !Object.values(state.characters).some((o) => o.id !== id && o.faction === c.faction && !state.leaving?.includes(o.id));
+  const warn = last ? `\n\n${c.name} is the last of ${state.factions[c.faction]?.name || c.faction}: the people ends with them and their buildings stand unowned.` : "";
+  const typed = prompt(`${c.name} leaves the valley for good and does not return. What they carry goes to their people; their story stays in the chronicle.${warn}\n\nType their name to send them away:`);
+  if (typed === null) return;
+  if (typed.trim().toLowerCase() !== c.name.toLowerCase()) return (out.textContent = "The name did not match; nobody was sent away.");
+  out.textContent = "Sending...";
+  try {
+    const r = await fetch(`${BASE}api/messages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, kind: "leave", to: id, text: c.name }) });
+    const v = await r.json();
+    out.textContent = r.ok ? "Sent away: they leave between sessions, once the valley has heard it." : `Not sent: ${v.error}`;
+    if (r.ok) drawMyVoices();
+  } catch {
+    out.textContent = "Could not reach the mailbox.";
+  }
+}
+
 // The code's own whispers and proposals; one is heard once the world, playing, has taken it in.
 async function drawMyVoices() {
   let list = [];
@@ -825,6 +845,7 @@ async function drawMyVoices() {
     const status = m.id > seen ? "on its way: it reaches the valley while the world plays" : m.kind === "whisper" ? "heard" : m.kind === "resurrect" ? "heard" : "read by Logos after the session";
     const c = m.kind === "whisper" && m.id <= seen && state?.characters[m.target];
     const w = whisperFor(c, m.text);
+    if (m.kind === "leave") return `<li>🧳 <b>sent away ${esc(m.text)}</b> <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${m.id > seen ? "on its way" : state?.characters[m.target] ? "leaves between sessions" : "left the valley"}</div></li>`;
     if (m.kind === "resurrect") return `<li>🕯️ <b>${who}</b> <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}</div></li>`;
     return `<li>${m.kind === "whisper" ? "🤫" : "📨"} <b>${who}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}${w?.done ? `, done ${clock(w.done)}` : w === c?.whisper ? ", carried" : ""}</div>${w ? `<div class="came">${cameOf(c, w, 3)}</div>` : ""}</li>`;
   }).join("") || "<li class='muted'>Nothing sent yet.</li>";
@@ -890,7 +911,8 @@ function drawMine(ids) {
   const fresh = ids.map((id) => state?.characters[id]).filter((c) => c && !c.alive && c.died && state.tick - c.died < 7 * 24);
   $("#mine-deaths").innerHTML = fresh.map((c) => `<div>☠️ <b>${esc(c.name)}</b> ${deathOf(c)}</div>`).join("");
   $("#mine-deaths").hidden = !fresh.length;
-  $("#mine-chars").innerHTML = ids.map((id) => {
+  // One sent away and gone leaves the list.
+  $("#mine-chars").innerHTML = ids.filter((id) => !state?.departed?.includes(id)).map((id) => {
     const c = state?.characters[id];
     return `<div class="mine-char${c && !c.alive ? " dead" : ""}" data-id="${esc(id)}">
       ${portrait(id, "portrait big") || `<div class="portrait big empty">?</div>`}
@@ -899,6 +921,7 @@ function drawMine(ids) {
         ${riseOf(c)}
         <label class="button">Upload a picture<input type="file" accept="image/*" hidden></label>
         <button type="button" class="paint">Paint from who they are</button>
+        ${!c ? "" : state.leaving?.includes(id) ? `<div class="muted">🧳 Leaves the valley for good after this session.</div>` : `<button type="button" class="leave">🧳 Send away</button>`}
         <div class="muted result"></div></div>
     </div>`;
   }).join("");
@@ -920,6 +943,7 @@ function drawMine(ids) {
       if (file) send({ image: await shrink(file) }, "Sending...");
     });
     el.querySelector(".paint").addEventListener("click", () => send({}, "Painting... (a few seconds)"));
+    el.querySelector(".leave")?.addEventListener("click", () => sendAway(el.dataset.id, el.querySelector(".result")));
   });
 }
 
