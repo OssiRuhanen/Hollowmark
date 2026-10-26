@@ -2817,10 +2817,13 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let place = world.places.get_mut(&here).unwrap();
             let r = &mut place.resources[i];
             let crew = if crewed { CREW } else { 1.0 };
-            let got = ((gather_yield(&c, content, r, hours, land) as f32 * crew).round() as u32).min(r.def.stock.max(0.0) as u32).min(room);
-            if got == 0 {
-                return Err(format!("{hours}h is too little time to gather any {item} at your skill; try more hours"));
-            }
+            let got_in = |h: u32| ((gather_yield(&c, content, r, h, land) as f32 * crew).round() as u32).min(r.def.stock.max(0.0) as u32).min(room);
+            // Archeon and Gideon gathered the last gold bar ("1 per 2h") for 1h, and failed (session 612):
+            // too few hours stretch to the fewest that bring one in.
+            let Some(hours) = (hours..=6).find(|&h| got_in(h) > 0) else {
+                return Err(format!("even 6h is too little time to gather any {} at your skill; take up a tool for it or let a better hand gather", content.item_name(&item)));
+            };
+            let got = got_in(hours);
             r.def.stock -= got as f32;
             r.used = world.tick;
             if let Some(b) = &source {
@@ -9259,6 +9262,18 @@ mod tests {
         let act = w.characters["aldric"].activity.as_ref().unwrap();
         assert!(act.crew);
         assert!(act.pending["wood"] > alone, "{} vs {alone}", act.pending["wood"]);
+    }
+
+    // Bug: Archeon and Gideon gathered a "1 per 2h" gold bar for 1h and failed (session 612).
+    #[test]
+    fn too_few_gather_hours_stretch_to_one_unit() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("edda").unwrap().place = "greenwood".into();
+        w.places.get_mut("greenwood").unwrap().resources.iter_mut().for_each(|r| r.def.hours_per_unit = 3.0);
+        begin(&mut w, &c, "edda", Action::Gather { item: "wood".into(), hours: 1, at: None }, "", &mut log).unwrap();
+        let act = w.characters["edda"].activity.as_ref().unwrap();
+        assert!(act.pending["wood"] >= 1 && act.ends > w.tick + 1);
     }
 
     #[test]
