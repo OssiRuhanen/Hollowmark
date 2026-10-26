@@ -458,10 +458,11 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
     }
 }
 
-/// Whether one's night may put an aim forward: their people has none, and fewer than AIMS wait.
+/// Whether one's night may put an aim forward: their people has none and none waits. Three Pact
+/// members put three near-alike aims of winter food the same night, and all passed (lab, Oct 26).
 pub fn may_aim(world: &World, c: &Character) -> bool {
     world.factions.get(&c.faction).is_some_and(|f| f.aims.is_empty() && (f.governance != "despot" || c.leader)
-        && !f.proposals.iter().any(|p| p.by == c.id) && f.proposals.iter().filter(|p| matches!(p.motion, Motion::Aim { .. })).count() < AIMS)
+        && !f.proposals.iter().any(|p| p.by == c.id || matches!(p.motion, Motion::Aim { .. })))
 }
 
 /// An aim the night puts forward goes to the council as one's motion, or stands as a ruler's
@@ -2524,7 +2525,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         // 22 of 27 keep a secret: prying is for a sleuth and for a plan that means to find something out.
         "pry" => skilled("investigation") || means(&["pry", "proof", "evidence", "find out", "learn what", "spy on", "papers", "suspect"]) || present(world, &c.id).iter().any(|o| o.loose_until > world.tick),
         // An offer or a call waiting for a ruler's word is always shown.
-        "propose" => ch.template["motion"] == "accept" || council_day || means(&["council", "motion", "withdraw", "vote", "law", " aim", "decree", "statute", "forbid", "outlaw", "creed", "declare war", "war on", "war against", "peace", "allian", "allies", "treaty", "truce"]),
+        "propose" => ch.template["motion"] == "accept" || council_day || means(&["council", "motion", "withdraw", "vote", "law", "decree", "statute", "forbid", "outlaw", "creed", "declare war", "war on", "war against", "peace", "allian", "allies", "treaty", "truce"]),
         "demolish" => means(&["tear down", "pull down", "demolish", "salvage", "abandon"]) || ch.template["building"] != 0 && means(&["relinquish", "give up", "household", "move my home", "move home", "new home"]),
         "raze" => means(&["burn", "raze", "arson", "torch"]),
         "preach" => !c.faith.is_empty() || skilled("devotion") || c.professions.iter().any(|p| p == "priest") || means(&["faith", "believ", "preach", "worship", "sermon", "prophet", "convert"]) || world.faiths.keys().any(|f| aims.contains(&f.to_lowercase())),
@@ -9232,9 +9233,14 @@ mod tests {
         // Rule: a people writes its own creed, and its members are told it in place of content's.
         begin(&mut w, &c, &ruler, law("creed", "We keep the old roads."), "", &mut log).unwrap();
         assert!(crate::view::creed_line(&w, &c, &w.characters[&ruler], false).contains("We keep the old roads."));
-        // Bug: no member proposed an aim by day (lab, Oct 26): the night's people_aim puts one forward.
-        night_aim(&mut w, &c, &member, &json!({"people_aim": "Store a month of bread."}), &mut log);
-        assert!(w.factions[&council].proposals.iter().any(|p| p.motion == Motion::Aim { text: "Store a month of bread.".into(), replaces: None }));
+        // Bug: no member proposed an aim by day (lab, Oct 26): the night's people_aim puts one forward,
+        // one at a time (three near-alike ones passed together).
+        let both: Vec<String> = w.characters.values().filter(|o| o.alive && o.faction == council).map(|o| o.id.clone()).take(2).collect();
+        assert_eq!(both.len(), 2);
+        for (who, t) in both.iter().zip(["Store a month of bread.", "Store bread for winter."]) {
+            night_aim(&mut w, &c, who, &json!({"people_aim": t}), &mut log);
+        }
+        assert_eq!(w.factions[&council].proposals.iter().filter(|p| matches!(p.motion, Motion::Aim { .. })).count(), 1);
         // Rule: a people keeps AIMS aims; a new one past them drops the oldest, and #N rewrites aim N.
         for t in ["A", "B", "C", "D", "#1 E"] {
             begin(&mut w, &c, &ruler, law("aim", t), "", &mut log).unwrap();
