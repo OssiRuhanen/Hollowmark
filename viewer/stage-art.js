@@ -323,7 +323,7 @@ function archetype(kind, d) {
   if (/forge|smith/.test(k)) return "forge";
   if (/tann|dye/.test(k)) return "racks";
   if (/still/.test(k)) return "still";
-  if (/sty|kennel|pen|fold|coop/.test(k)) return "pen";
+  if (/sty|kennel|pen|fold|coop|byre/.test(k)) return "pen";
   if (/landing|dock|pier|wharf|jetty/.test(k)) return "dock";
   if (/^den$|hideout|lair|cave/.test(k)) return "cave";
   if (/field|farm|orchard|vineyard|garden|paddy/.test(k)) return "field";
@@ -630,8 +630,9 @@ function drawBuilding(ctx, l, d, L, season, progress) {
     const w = 64, h = 30;
     ctx.fillStyle = "rgba(120,96,60,.35)"; ctx.beginPath(); ctx.moveTo(x - w / 2, y); ctx.lineTo(x - w / 2 + 14, y - h); ctx.lineTo(x + w / 2 + 14, y - h); ctx.lineTo(x + w / 2, y); ctx.fill();
     box(ctx, x + w / 2 - 4, y - h + 8, { w: 18, h: 12, d: 10, rh: 8, st, season, door: false });
-    const beast = /sty/.test(l.kind) ? [232, 172, 160] : /kennel/.test(l.kind) ? [140, 100, 64] : [230, 226, 214];
-    for (let i = 0; i < 3; i++) { const bx = x - 18 + i * 14, by = y - 8 - (i % 2) * 8; shadow(ctx, bx, by, 5, 1.5); ctx.fillStyle = rgb(beast); ctx.beginPath(); ctx.ellipse(bx, by - 3, 5, 3, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(bx + 5, by - 4, 2, 0, 7); ctx.fill(); }
+    // Livestock walks its pen in the scene (stage.js sceneTargets); only a kennel's dogs are painted.
+    const beast = [140, 100, 64];
+    for (let i = 0; i < 3 && /kennel/.test(l.kind); i++) { const bx = x - 18 + i * 14, by = y - 8 - (i % 2) * 8; shadow(ctx, bx, by, 5, 1.5); ctx.fillStyle = rgb(beast); ctx.beginPath(); ctx.ellipse(bx, by - 3, 5, 3, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(bx + 5, by - 4, 2, 0, 7); ctx.fill(); }
     ctx.strokeStyle = "#6a4a2a"; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(x - w / 2, y); ctx.lineTo(x + w / 2, y); ctx.lineTo(x + w / 2 + 14, y - h); ctx.moveTo(x - w / 2, y); ctx.lineTo(x - w / 2 + 14, y - h); ctx.lineTo(x + w / 2 + 14, y - h); ctx.stroke();
     for (let i = -w / 2; i <= w / 2; i += 8) { ctx.beginPath(); ctx.moveTo(x + i, y + 2); ctx.lineTo(x + i, y - 6); ctx.stroke(); }

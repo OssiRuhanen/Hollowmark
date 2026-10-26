@@ -26,14 +26,15 @@ const VERB_ICONS = {
 const BEAST_ICONS = {
   skeleton: "💀", bone_knight: "💀", wight: "👻", unburied: "🧟", drowned: "🧟", ashen: "👻", wolf: "🐺", boar: "🐗", deer: "🦌",
   hare: "🐇", aurochs: "🐂", honey_bear: "🐻", bear: "🐻", drake: "🐉", troll: "👹", weir_troll: "👹", orc: "👹", plague_rats: "🐀",
-  rat_king: "🐀", conger: "🐍", bandit: "🥷", highwayman: "🥷", hound: "🐕",
+  rat_king: "🐀", conger: "🐍", bandit: "🥷", highwayman: "🥷", hound: "🐕", fell_sheep: "🐑",
+  hen: "🐔", pig: "🐖", sheep: "🐑", cow: "🐄",
 };
 // A building's sign on its roof; one Logos adds later shows a plain house.
 const BUILDING_ICONS = {
   storehouse: "📦", ossuary: "🦴", well: "🪣", house: "🏠", oven: "🍞", hearth: "🔥", coppice: "🌳", watchtower: "🗼", cart_shed: "🛒",
   apiary: "🐝", farm: "🌾", forge: "⚒️", stone_pit: "🪨", inn: "🍺", bone_shrine: "💀", charnel_pit: "⚱️", crypt: "⚰️", tannery: "🥾",
   mill: "🥣", hideout: "🕳️", infirmary: "🩹", loom: "🧵", sawpit: "🪚", flax_field: "🌿", war_shrine: "⚔️", quarter: "🏘️",
-  still: "🧪", lookout: "👁️", keep: "🏰", bone_vault: "🗄️", deathforge: "⚒️", bone_spire: "🗼", black_pyramid: "🔺", stable: "🐎", den: "🐺", gaol: "⛓️", market: "🏪", chandlery: "🕯️", kiln: "🏺", smokehouse: "🍖",
+  still: "🧪", lookout: "👁️", keep: "🏰", bone_vault: "🗄️", deathforge: "⚒️", bone_spire: "🗼", black_pyramid: "🔺", stable: "🐎", den: "🐺", gaol: "⛓️", market: "🏪", chandlery: "🕯️", kiln: "🏺", smokehouse: "🍖", coop: "🐔", sty: "🐖", fold: "🐑", byre: "🐄",
 };
 // Walls ring the square instead of standing on a lot: [colour, width, dash].
 const WALLS = { stone_wall: ["#6e6a62", 7, []], palisade: ["#6b4a2a", 5, [6, 3]], ditch: ["#3c2a19", 3, [2, 4]], wall_of_skulls: ["#d6ccb0", 7, [3, 2]], grave_trench: ["#241a1e", 3, [2, 4]] };
@@ -337,7 +338,7 @@ function drawValley(ctx, W, H, now, dt, season) {
     s.sx = x; s.sy = y;
     if (!s.m) { people.push(s); continue; }
     if (cam.s < 1.5) { s.sx = -99; continue; }
-    if (cam.s > 2.2) { ctx.font = "14px serif"; ctx.fillText(BEAST_ICONS[s.m.kind] || "🐾", x, y); }
+    if (cam.s > 2.2) { ctx.font = "14px serif"; ctx.fillStyle = "#000"; ctx.fillText(BEAST_ICONS[s.m.kind] || "🐾", x, y); }
     else { ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 7); ctx.fillStyle = s.m.faction ? (factionColor[s.m.faction] || "#ddd") : "#5a4632"; ctx.fill(); }
   }
   // A band on the march (a people's minions bound for one place) goes under its banner.
@@ -726,6 +727,21 @@ function sceneTargets(L, now) {
     const [rx, ry] = wild ? [455, 280] : [235 + (h * 40 | 0), 150];
     out["m" + m.id] = { x: SQUARE.x + Math.cos(ang) * rx, y: SQUARE.y + Math.sin(ang) * ry, m };
   });
+  // Livestock is goods in its people's store, but it walks its pen (before the storehouse while
+  // there is none): up to eight of a kind, each ambling to a new spot every few seconds.
+  for (const [fid, f] of Object.entries(state.factions)) {
+    if (f.home !== pid) continue;
+    for (const [k, n] of Object.entries(f.stockpile || {})) {
+      const h = wiki?.items?.[k]?.herd, pen = h && L.lots[h.pen];
+      if (!h || !n) continue;
+      const [cx, cy, rx, ry] = pen ? [pen.x + 7, pen.y - 15, 26, 11] : [(L.lots.storehouse || SQUARE).x, (L.lots.storehouse || SQUARE).y + 70, 80, 30];
+      for (let i = 0; i < Math.min(n, 8); i++) {
+        const id = `herd:${fid}:${k}:${i}`, t = Math.floor(now / 6000 + hashOf(id) * 5);
+        const a = hashOf(id + t) * 2 * Math.PI, r = Math.sqrt(hashOf(id + t + "r"));
+        out["m" + id] = { x: cx + Math.cos(a) * rx * r, y: cy + Math.sin(a) * ry * r, m: { id, kind: k, faction: fid, herd: n } };
+      }
+    }
+  }
   return out;
 }
 
@@ -831,8 +847,10 @@ function drawScene(ctx, W, H, now, dt, season) {
       figure(ctx, s.fx, s.fy, { s: fs * 0.9 * big, col: RISEN.has(m.kind) ? [120, 116, 110] : col, dead: RISEN.has(m.kind), walk: s.walking ? s.step : null, seed: "m" + m.id, now });
       s.sx = s.fx; s.sy = s.fy - 18 * fs * big;
     } else {
-      shadow(ctx, s.fx, s.fy, 9 * f, 2.5 * f);
-      ctx.font = `${Math.round(22 * f)}px serif`; ctx.fillText(BEAST_ICONS[m.kind] || "🐾", s.fx, s.fy - 10 * f + Math.sin(now / 400 + m.id) * 1.5);
+      const size = { hen: 12, pig: 16, sheep: 16 }[m.kind] || 22, ph = m.herd ? hashOf(m.id) * 9 : m.id;
+      shadow(ctx, s.fx, s.fy, size * 0.4 * f, 2.5 * f);
+      // An emoji is drawn at the fill's alpha: the shadow's left beasts pale as ghosts.
+      ctx.font = `${Math.round(size * f)}px serif`; ctx.fillStyle = "#000"; ctx.fillText(BEAST_ICONS[m.kind] || "🐾", s.fx, s.fy - size * 0.45 * f + Math.sin(now / 400 + ph) * 1.5);
       s.sx = s.fx; s.sy = s.fy - 10 * f;
     }
   }
@@ -1173,7 +1191,7 @@ function stageFrame(now) {
   ctx.textAlign = "center";
   const s = (stage.scene ? stage.near : stage.actors)[stage.hover];
   if (s) {
-    const label = s.c ? `${s.c.name} — ${s.c.asleep ? "asleep" : s.c.activity?.label || "idle"}` : `${s.m.kind.replace(/_/g, " ")}${s.m.faction ? " of " + (state.factions[s.m.faction]?.name || s.m.faction) : " (wild)"}`;
+    const label = s.c ? `${s.c.name} — ${s.c.asleep ? "asleep" : s.c.activity?.label || "idle"}` : s.m.herd ? `${state.factions[s.m.faction]?.name}'s ${iname(s.m.kind)} (${s.m.herd} in the store)` : `${s.m.kind.replace(/_/g, " ")}${s.m.faction ? " of " + (state.factions[s.m.faction]?.name || s.m.faction) : " (wild)"}`;
     ctx.font = "12px Georgia, serif";
     const w = ctx.measureText(label).width + 12;
     ctx.fillStyle = "rgba(30,22,12,.9)"; ctx.fillRect(s.sx - w / 2, s.sy - 34, w, 18);
@@ -1375,6 +1393,7 @@ function leavePlace() {
     const hit = id && (stage.scene ? stage.near : stage.actors)[id];
     if (hit?.c) return cardOpen({ person: id });
     // A creature (a beast, the dead, a sellsword) opens its own card.
+    if (hit?.m?.herd) return infoOpen("item", hit.m.kind, { x: e.clientX, y: e.clientY });
     if (hit?.m) return cardOpen({ creature: hit.m.id });
     const crowd = !stage.scene && stage.crowdBoxes?.find(([bx, by, bw, bh]) => x >= bx && x <= bx + bw && y >= by && y <= by + bh);
     if (crowd) return enterPlace(crowd[4]);
