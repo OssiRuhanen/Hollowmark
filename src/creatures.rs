@@ -159,17 +159,24 @@ pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
             fall(world, id);
         }
     }
-    let costs: BTreeMap<(String, String), Bag> = world.creatures.iter().filter_map(|m| m.faction.clone().map(|f| (f, m.kind.clone()))).map(|(f, k)| { let b = world.upkeep_of(&f, &k); ((f, k), b) }).collect();
+    let costs: BTreeMap<(String, String), Vec<Bag>> = world.creatures.iter().filter_map(|m| m.faction.clone().map(|f| (f, m.kind.clone()))).map(|(f, k)| { let b = world.upkeeps_of(&f, &k); ((f, k), b) }).collect();
     let mut kept: BTreeMap<(String, String, Option<String>), (u32, Bag)> = BTreeMap::new();
     let mut unpaid: BTreeMap<String, (u64, Option<String>, String, Bag)> = BTreeMap::new();
     for m in world.creatures.clone() {
         let Some(fid) = m.faction.clone() else { continue };
-        let cost = costs.get(&(fid.clone(), m.kind.clone())).cloned().unwrap_or_default();
-        if cost.is_empty() {
+        let options = costs.get(&(fid.clone(), m.kind.clone())).cloned().unwrap_or_default();
+        if options.first().is_none_or(|b| b.is_empty()) {
             continue;
         }
         let owner = m.owner.clone().filter(|o| world.characters.get(o).is_some_and(|c| c.alive));
-        let payer = if owner.as_ref().is_some_and(|o| actions::char_take(world.characters.get_mut(o).unwrap(), &cost)) {
+        // The keep paid: the first the master carries, else the first the stores hold.
+        let carried = owner.as_ref().and_then(|o| options.iter().find(|b| actions::char_has(&world.characters[o], b)));
+        let stored = world.factions.get(&fid).and_then(|f| options.iter().find(|b| {
+            let goods: Bag = b.iter().filter(|(k, _)| *k != COINS).map(|(k, v)| (k.clone(), *v)).collect();
+            f.treasury >= b.get(COINS).copied().unwrap_or(0) && bag_has(&f.stockpile, &goods)
+        }));
+        let cost = carried.or(stored).unwrap_or(&options[0]).clone();
+        let payer = if carried.is_some() && actions::char_take(world.characters.get_mut(owner.as_ref().unwrap()).unwrap(), &cost) {
             // Who feeds a beast they tamed learns its ways: husbandry rose only by taming tries.
             if content.wild.values().filter_map(|d| d.tame.as_ref()).any(|t| t.into == m.kind) {
                 actions::practice(tick, world.characters.get_mut(owner.as_ref().unwrap()).unwrap(), "husbandry", 1.0);

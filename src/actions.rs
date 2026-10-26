@@ -11520,6 +11520,14 @@ mod tests {
         }
         let t = w.creatures.iter().find(|m| m.id == id).unwrap();
         assert_eq!((t.kind.as_str(), t.faction.as_deref(), t.owner.as_deref()), ("tamed_wolf", Some("vel"), Some("mordekai")));
+        // Rule: it eats meat that keeps as well, and feeding it teaches its master husbandry.
+        let m = w.characters.get_mut("mordekai").unwrap();
+        m.inventory.insert("jerky".into(), 1);
+        m.skills.insert("husbandry".into(), 100.0);
+        let xp = 100.0;
+        crate::creatures::upkeep(&mut w, &c, &mut log);
+        assert!(w.creatures.iter().any(|m| m.id == id) && !w.characters["mordekai"].inventory.contains_key("jerky"));
+        assert!(w.characters["mordekai"].skills["husbandry"] > xp);
     }
 
     // Rule: livestock in the store lays into its pens at dawn and breeds only into room; unfed, one

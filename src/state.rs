@@ -1723,6 +1723,13 @@ impl World {
         self.creature_kinds.get(kind).map_or(Bag::new(), |d| d.upkeep.iter().map(|(k, v)| (k.clone(), keep_each(*v, n))).collect())
     }
 
+    /// Every keep a minion of a kind takes, its own first: a tamed wolf eats raw meat, or jerky.
+    pub fn upkeeps_of(&self, faction: &str, kind: &str) -> Vec<Bag> {
+        let n = self.creatures.iter().filter(|m| m.faction.as_deref() == Some(faction) && m.kind == kind).count().max(1) as u32;
+        let alts = self.creature_kinds.get(kind).map_or(vec![], |d| d.upkeep_or.iter().map(|b| b.iter().map(|(k, v)| (k.clone(), keep_each(*v, n))).collect()).collect());
+        [vec![self.upkeep_of(faction, kind)], alts].concat()
+    }
+
     /// A minion's strength in a fight, a dread rite's boost included.
     pub fn minion_strength(&self, m: &Creature) -> i32 {
         let base = self.creature_kinds.get(&m.kind).map_or(3, |k| k.strength);

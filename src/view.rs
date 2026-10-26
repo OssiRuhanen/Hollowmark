@@ -816,24 +816,30 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     // What one's minions cost, so an army is a choice and not free for ever.
     let mut keep = Bag::new();
     let mut n = 0;
+    // Old Dirty Bastard gave away the 7 raw meat his wolf ate, his people's store holding none,
+    // and it left at dawn (session 639): the shortfall is told before it is too late.
+    let store = world.factions.get(&c.faction).map(|f| &f.stockpile);
+    let covered = |b: &Bag| b.iter().all(|(k, v)| k == COINS || c.inventory.get(k).copied().unwrap_or(0) + store.and_then(|s| s.get(k)).copied().unwrap_or(0) >= *v);
+    let (mut short, mut alts) = (Bag::new(), BTreeSet::new());
     for m in world.creatures.iter().filter(|m| m.owner.as_deref() == Some(c.id.as_str())) {
-        let cost = m.faction.as_deref().map_or(Bag::new(), |f| world.upkeep_of(f, &m.kind));
-        if !cost.is_empty() {
-            n += 1;
-            for (k, v) in &cost {
-                bag_add(&mut keep, k, *v);
+        let options = m.faction.as_deref().map_or(vec![], |f| world.upkeeps_of(f, &m.kind));
+        let Some(cost) = options.first().filter(|b| !b.is_empty()) else { continue };
+        n += 1;
+        for (k, v) in cost {
+            bag_add(&mut keep, k, *v);
+        }
+        for b in &options[1..] {
+            alts.insert(format!("{} for {}", content.bag_text(b), content.bag_text(cost)));
+        }
+        if !options.iter().any(covered) {
+            for (k, v) in cost.iter().filter(|(k, _)| k.as_str() != COINS) {
+                bag_add(&mut short, k, *v);
             }
         }
     }
     if n > 0 {
-        let _ = writeln!(s, "Your {n} hired or sworn minions take {} each dawn, from you or else your people's stores; unpaid, the newest leaves, one each dawn; each costs a fifth more for each other of its kind your people keep.", actions::bag_text_coins(content, &keep));
-        // Old Dirty Bastard gave away the 7 raw meat his wolf ate, his people's store holding none,
-        // and it left at dawn (session 639): the shortfall is told before it is too late.
-        let store = world.factions.get(&c.faction).map(|f| &f.stockpile);
-        let short: Bag = keep.iter().filter(|(k, _)| k.as_str() != COINS).filter_map(|(k, v)| {
-            let have = c.inventory.get(k).copied().unwrap_or(0) + store.and_then(|b| b.get(k)).copied().unwrap_or(0);
-            (have < *v).then(|| (k.clone(), v - have))
-        }).collect();
+        let alts = if alts.is_empty() { String::new() } else { format!(" ({} does as well)", alts.into_iter().collect::<Vec<_>>().join(", ")) };
+        let _ = writeln!(s, "Your {n} hired or sworn minions take {}{alts} each dawn, from you or else your people's stores; unpaid, the newest leaves, one each dawn; each costs a fifth more for each other of its kind your people keep.", actions::bag_text_coins(content, &keep));
         if !short.is_empty() {
             let mut kinds: BTreeMap<String, u32> = BTreeMap::new();
             for m in world.creatures.iter().filter(|m| m.owner.as_deref() == Some(c.id.as_str()) && !matches!(m.order, Order::Gather { .. }))

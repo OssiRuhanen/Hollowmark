@@ -631,6 +631,9 @@ pub struct CreatureDef {
     /// stores; unpaid, it leaves.
     #[serde(default, skip_serializing_if = "Bag::is_empty")]
     pub upkeep: Bag,
+    /// Other keep it takes as well: meat that keeps for raw meat, which rots a fifth a day.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub upkeep_or: Vec<Bag>,
     /// Raised from the dead: hallowed salt keeps it off.
     #[serde(default)]
     pub undead: bool,
