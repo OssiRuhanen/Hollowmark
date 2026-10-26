@@ -34,6 +34,15 @@ nav button.active { color: var(--ink); border-color: var(--line); background: va
 .logos-light { margin-left: auto; color: #e0523f; font-size: 12px; animation: pulse 1.6s ease-in-out infinite; }
 .logos-light:not([hidden]) + .live { margin-left: 12px; }
 @keyframes pulse { 50% { opacity: .45; } }
+.feedback-open { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.feedback-open:hover { color: var(--ink); }
+#feedback { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; width: min(480px, calc(100vw - 32px)); padding: 16px; }
+#feedback::backdrop { background: #0008; }
+#feedback h3 { margin: 0 0 6px; font-family: var(--serif); color: var(--gold); }
+#feedback textarea, #feedback input { display: block; width: 100%; margin: 8px 0; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: inherit; }
+.feedback-row { display: flex; gap: 8px; align-items: center; }
+.feedback-row span { margin-right: auto; }
+.feedback-row button { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 14px; font: inherit; cursor: pointer; }
 main { padding: 16px 18px; }
 .tab { display: none; }
 .tab.active { display: block; }

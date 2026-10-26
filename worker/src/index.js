@@ -28,6 +28,8 @@ const PAINT_EVERY = 600;
 // asks 30 a day at most (one waiting at a time, so a talk goes at Logos's pace) and the whole site 100.
 const ASKS_A_DAY = 30;
 const ALL_ASKS_A_DAY = 100;
+// Feedback to the world's keepers: anyone may send it, the whole site 200 a day.
+const FEEDBACK_A_DAY = 200;
 
 const now = () => Math.floor(Date.now() / 1000);
 const json = (v, status = 200, extra = {}) =>
@@ -352,6 +354,24 @@ async function ask(env, req) {
   return json({ ok: true });
 }
 
+// Feedback from anyone on the site to the people who run the world, read with `hollowmark site feedback`.
+async function feedback(env, req) {
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "send JSON" }, 400);
+  }
+  const text = String(body.text || "").trim();
+  if (!text || text.length > 2000) return json({ error: "feedback is 1-2000 characters" }, 400);
+  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM feedback WHERE created > ?").bind(now() - 86400).first();
+  if (n.n >= FEEDBACK_A_DAY) return json({ error: "the mailbox is full for today; try again tomorrow" }, 429);
+  await env.DB.prepare("INSERT INTO feedback (code, name, text, created) VALUES (?, ?, ?, ?)")
+    .bind(String(body.code || "").trim().toLowerCase().slice(0, 40) || null, String(body.name || "").trim().slice(0, 60) || null, text, now())
+    .run();
+  return json({ ok: true });
+}
+
 async function admin(env, req, path, ctx) {
   // An unset secret must not make "Bearer undefined" the key.
   if (!env.ADMIN_KEY || !sameKey(req.headers.get("Authorization") || "", `Bearer ${env.ADMIN_KEY}`)) return json({ error: "forbidden" }, 403);
@@ -491,6 +511,11 @@ async function admin(env, req, path, ctx) {
     await env.DB.batch(codes.map((c) => ins.bind(c.code.toLowerCase(), c.note ?? null, now())));
     return json({ ok: true });
   }
+  if (m === "GET" && path === "/admin/feedback") {
+    const after = parseInt(new URL(req.url).searchParams.get("after") || "0", 10) || 0;
+    const { results } = await env.DB.prepare("SELECT id, code, name, text, created FROM feedback WHERE id > ? ORDER BY id").bind(after).all();
+    return json(results);
+  }
   if (m === "GET" && path === "/admin/codes") {
     const { results } = await env.DB.prepare("SELECT c.code, c.note, g.status, g.reason FROM codes c LEFT JOIN groups g ON g.code = c.code ORDER BY c.created").all();
     return json(results);
@@ -527,6 +552,7 @@ export default {
       if (req.method === "POST" && path === "/api/messages") return await message(env, req);
       if (req.method === "POST" && path === "/api/portraits") return await portrait(env, req);
       if (req.method === "POST" && path === "/api/chat") return await ask(env, req);
+      if (req.method === "POST" && path === "/api/feedback") return await feedback(env, req);
       // A code's own questions to Logos and the answers, oldest first.
       if (req.method === "GET" && path.startsWith("/api/chat/")) {
         const code = decodeURIComponent(path.slice("/api/chat/".length)).trim().toLowerCase();

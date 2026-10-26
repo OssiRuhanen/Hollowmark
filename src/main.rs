@@ -165,6 +165,11 @@ enum SiteCmd {
         #[arg(long)]
         note: Option<String>,
     },
+    /// Feedback sent from the site, oldest first; --after N shows only what came after id N.
+    Feedback {
+        #[arg(long, default_value_t = 0)]
+        after: u64,
+    },
     /// Take submitted groups into a world now (not while it runs).
     Groups { world: PathBuf },
     /// Make this world the public one: replace the mirror with it.
@@ -368,6 +373,14 @@ fn main() -> anyhow::Result<()> {
                 SiteCmd::Codes { new: None, .. } => {
                     for c in site.codes()? {
                         println!("{}  {}  {}  {}", c["code"].as_str().unwrap_or(""), c["note"].as_str().unwrap_or("-"), c["status"].as_str().unwrap_or("unused"), c["reason"].as_str().unwrap_or(""));
+                    }
+                }
+                SiteCmd::Feedback { after } => {
+                    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
+                    for f in site.feedback(after)? {
+                        let hours = (now - f["created"].as_i64().unwrap_or(now)) / 3600;
+                        let who = [f["name"].as_str(), f["code"].as_str()].into_iter().flatten().collect::<Vec<_>>().join(" / ");
+                        println!("#{} {hours}h ago, {}\n{}\n", f["id"], if who.is_empty() { "anonymous" } else { &who }, f["text"].as_str().unwrap_or(""));
                     }
                 }
                 SiteCmd::Groups { world } => {

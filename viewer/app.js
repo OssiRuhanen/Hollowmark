@@ -969,3 +969,19 @@ function bondsHtml(c) {
   const threads = (c.mind.threads || []).map((t) => `<li><b>🧵 ${t.with.map(nm).join(", ") || "alone"}</b> <span class="muted">(${days(t.since)} days)</span> — ${esc(t.aim)} <span class="muted">Next: ${esc(t.next)}</span></li>`);
   return oaths.length || threads.length ? `<ul class="plain">${oaths.join("")}${threads.join("")}</ul>` : "";
 }
+
+// Feedback to the people who run the world; a player's code goes with it, so we know whose it is.
+$("#feedback-open").addEventListener("click", () => { $("#feedback-result").textContent = ""; $("#feedback").showModal(); });
+$("#feedback-cancel").addEventListener("click", () => $("#feedback").close());
+$("#feedback-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = ev.target.elements;
+  $("#feedback-result").textContent = "Sending...";
+  try {
+    const r = await fetch(`${BASE}api/feedback`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: f.text.value, name: f.name.value, code: myCode }) }).then((r) => r.json());
+    $("#feedback-result").textContent = r.error || "Thank you, sent!";
+    if (!r.error) f.text.value = "";
+  } catch {
+    $("#feedback-result").textContent = "Could not send; try again.";
+  }
+});

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hollowmark</title>
-<link rel="stylesheet" href="style.css?v=37">
+<link rel="stylesheet" href="style.css?v=38">
 </head>
 <body>
 <header>
@@ -23,7 +23,17 @@
   </nav>
   <div id="logos-light" class="logos-light" title="Logos is reviewing the last session and may change the game" hidden>● Logos coding</div>
   <div id="live" class="live" title="Refreshes every few seconds">● live</div>
+  <button id="feedback-open" class="feedback-open" title="Tell the people who run the world what you think">✉ Feedback</button>
 </header>
+<dialog id="feedback">
+  <form id="feedback-form">
+    <h3>✉ Feedback</h3>
+    <p class="muted">A bug, an idea, something odd in the world? It goes to the people who run Hollowmark, not to the characters.</p>
+    <textarea name="text" rows="6" maxlength="2000" required placeholder="What would you like to tell us?"></textarea>
+    <input name="name" maxlength="60" placeholder="Your name (optional)">
+    <div class="feedback-row"><span id="feedback-result" class="muted"></span><button type="button" id="feedback-cancel">Close</button><button type="submit">Send</button></div>
+  </form>
+</dialog>
 
 <main>
   <section id="tab-map" class="tab active">
@@ -176,11 +186,11 @@
 
 <script src="config.js?v=11"></script>
 <script src="terrain.js?v=14"></script>
-<script src="app.js?v=78"></script>
+<script src="app.js?v=79"></script>
 <script src="stage-art.js?v=8"></script>
 <script src="stage.js?v=27"></script>
 <script src="stage-cards.js?v=14"></script>
 <script src="info.js?v=6"></script>
-<script src="wiki.js?v=119"></script>
+<script src="wiki.js?v=120"></script>
 </body>
 </html>

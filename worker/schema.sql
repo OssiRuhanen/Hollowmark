@@ -29,3 +29,7 @@ CREATE TABLE IF NOT EXISTS chats (
   -- What Logos noted for its next wake while answering, and what came of each: [{id, note, outcome, session}].
   notes TEXT
 );
+-- Feedback anyone sends from the site to the people who run the world (a code is kept if the sender has one).
+CREATE TABLE IF NOT EXISTS feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT, name TEXT, text TEXT NOT NULL, created INTEGER NOT NULL
+);
