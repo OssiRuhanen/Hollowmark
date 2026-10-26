@@ -2366,6 +2366,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let means = |words: &[&str]| words.iter().any(|w| aims.contains(w));
     let skilled = |k: &str| top_skills(c).iter().any(|s| *s == k);
     let council_day = day_of(world.tick) % COUNCIL_EVERY == 0;
+    let mender = trade_does(content, c, "repair");
     out.retain(|ch| match ch.template["verb"].as_str().unwrap_or("") {
         "perform" => skilled("performing") || skill_level(c, "performing") >= 10 || means(&["perform", "song", "sing", "music", "tale", "audience", "tips"]),
         "investigate" => skilled("investigation") || means(&["investigat", "culprit", "who stole", "thief who"]),
@@ -2377,7 +2378,8 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         "raze" => means(&["burn", "raze", "arson", "torch"]),
         "preach" => !c.faith.is_empty() || skilled("devotion") || c.professions.iter().any(|p| p == "priest") || means(&["faith", "believ", "preach", "worship", "sermon", "prophet", "convert"]) || world.faiths.keys().any(|f| aims.contains(&f.to_lowercase())),
         "manage" => means(&["fee", "terms", "rent", "wage", "price"]),
-        "repair" => means(&["repair", "mend"]),
+        // A builder sees what of their people's here is worn to half: nobody mended unasked.
+        "repair" => means(&["repair", "mend"]) || mender && world.places[&c.place].buildings.iter().any(|b| b.worn() && b.faction.as_deref() == Some(c.faction.as_str())),
         "upgrade" => means(&["upgrade", "\"build\""]),
         "build" if ch.template["building"] == "" => means(&["build", "foundation"]),
         _ => true,
@@ -2386,6 +2388,11 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         ch.label = veil(world, c, &ch.label);
     }
     out
+}
+
+/// Whether one of one's trades does `verb` (a builder repairs).
+pub fn trade_does(content: &Content, c: &Character, verb: &str) -> bool {
+    c.professions.iter().any(|p| content.professions.get(p).is_some_and(|d| d.verbs.iter().any(|v| v == verb)))
 }
 
 /// What one carries besides gear, said where it is given or stored: the night's plan
@@ -4710,7 +4717,9 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
 pub const REPAIR_PER_HOUR: f32 = 5.0;
 pub const REPAIR_SHARE: f32 = 0.05;
 /// What a building wears each day.
-pub const WEAR_PER_DAY: f32 = 1.0;
+/// 1 a day wore the whole valley to nothing (Oct 26 2026: 146 of 166 buildings at 0, every station
+/// at half): keeping 166 buildings sound took 33 builder-hours a day that nobody gave.
+pub const WEAR_PER_DAY: f32 = 0.25;
 
 /// The materials mending a building `mended` points takes.
 fn mend_need(content: &Content, b: &Building, mended: f32) -> Bag {
@@ -4838,7 +4847,7 @@ fn repair(world: &mut World, content: &Content, cid: &str, building: u64, hours:
         return Err(format!("mending the {} {:.0} points takes {}{}{lack}", def.name, mended, content.bag_text(&need), if b.owner.is_some() { " from your pack or home (it is its owner's, not your people's store)" } else { "" }));
     }
     consume(world, cid, &need);
-    let wage = b.wage * hours;
+    let wage = b.repair_wage() * hours;
     let (paid, from) = match &b.owner {
         Some(o) if o == cid => (0, String::new()),
         Some(o) => {
@@ -7498,7 +7507,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             let payer = match &b.owner {
                 Some(o) if o == cid => "yours".to_string(),
                 Some(o) => format!("{} pays {}c/h", world.char_name(o), b.wage),
-                None => format!("the treasury pays {}c/h", b.wage),
+                None => format!("the treasury pays {}c/h", b.repair_wage()),
             };
             let short = if *ready { "" } else { ", not at hand: bring it" };
             format!("{} #{} {:.0}% ({payer}; an hour takes {}{short})", content.building_name(&b.kind), b.id, b.condition, content.bag_text(need))
@@ -8906,7 +8915,7 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Repair { building: 998, hours: 2 }, "", &mut log).unwrap();
         let b = w.places[&edda.place].buildings.iter().find(|b| b.id == 998).unwrap();
         assert!(b.condition > 40.0);
-        assert_eq!((w.factions[&f].treasury, w.characters["edda"].coins), (94, 6));
+        assert_eq!((w.factions[&f].treasury, w.characters["edda"].coins), (80, 20));
     }
 
     // Bug (session 417): Corvin Slate asked three times to mend his well with too little stone and was refused each time.

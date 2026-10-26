@@ -1807,6 +1807,16 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         let top: Vec<String> = fighters.iter().take(6).map(|(n, w)| format!("{w} {n}")).collect();
         let _ = writeln!(s, "Enemy holds: {}. Who could stand against them (strength): {}; any who are there together fight as one.", lines.join("; "), top.join(", "));
     }
+    // A builder hears where their people's buildings are worn to half: nobody mended unasked.
+    if crate::actions::trade_does(content, c, "repair") {
+        let worn: Vec<String> = world.places.iter().filter_map(|(pid, p)| {
+            let n = p.buildings.iter().filter(|b| b.worn() && b.faction.as_deref() == Some(c.faction.as_str())).count();
+            (n > 0).then(|| format!("{n} at {}", world.place_name(pid)))
+        }).collect();
+        if !worn.is_empty() {
+            let _ = writeln!(s, "Your people's buildings worn below 50%, where stations work at half and fields and wells yield half: {}. Mending them is a builder's work, paid its wage by the hour and teaching building.", worn.join(", "));
+        }
+    }
     let _ = writeln!(s, "\n== YOUR PROFESSIONS ==");
     let change = c.professed + crate::actions::PROFESSION_DAYS * 24;
     let now: Vec<&str> = c.professions.iter().filter(|k| content.professions.get(*k).is_some_and(|d| d.open_to(&c.faction))).map(String::as_str).collect();

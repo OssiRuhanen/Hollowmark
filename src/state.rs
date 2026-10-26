@@ -233,7 +233,7 @@ fn repair_wage() -> u32 {
 }
 
 /// What a keeper pays a repairer an hour, until they set otherwise.
-pub const REPAIR_WAGE: u32 = 3;
+pub const REPAIR_WAGE: u32 = 10;
 
 impl Default for Building {
     fn default() -> Self {
@@ -257,6 +257,12 @@ impl Building {
 
     pub fn worn(&self) -> bool {
         self.condition < 50.0
+    }
+
+    /// What mending it pays an hour: a common building's treasury pays at least REPAIR_WAGE, as
+    /// those laid when it was 3 still say 3 (offered 200 times to builders in a lab, taken once).
+    pub fn repair_wage(&self) -> u32 {
+        if self.owner.is_none() { self.wage.max(REPAIR_WAGE) } else { self.wage }
     }
 
     /// What it gives: its level, halved while worn.
