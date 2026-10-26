@@ -448,6 +448,7 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
         Motion::Creed { text } => format!("make their creed: \"{text}\""),
         Motion::Tax { rate } => format!("set the tax on every sale at home to {rate} coins in a hundred, for the treasury"),
         Motion::Tithe { rate } => format!("tithe {rate} coins in a hundred of every sale our people make away from home (packs and stalls elsewhere), for the treasury"),
+        Motion::Duty { rate } => format!("set the duty on every sale to the caravan at home to {rate} coins in a hundred, for the treasury"),
         Motion::Guards { count } => match guard_hire(content) {
             Some((kind, r)) => format!("hire {count} {kind}(s) from the treasury to guard home ({} each, and their keep each dawn)", bag_text_coins(content, &r.inputs)),
             None => format!("hire {count} guards"),
@@ -559,6 +560,7 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
             }
             Motion::Tax { rate } => world.factions.get_mut(fid).unwrap().tax = *rate,
             Motion::Tithe { rate } => world.factions.get_mut(fid).unwrap().tithe = *rate,
+            Motion::Duty { rate } => world.factions.get_mut(fid).unwrap().duty = Some(*rate),
             Motion::Guards { count } => done += &hire_guards(world, content, fid, *count),
             Motion::Pay { to, coins } => {
                 // Into a construction's purse, if it is one: Tilda put the palisade's planks to a
@@ -3536,7 +3538,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 let rich = if rich.is_empty() { "; or".into() } else { format!("; {} here carry coins: offer them a trade, or", rich.join(", ")) };
                 return Err(format!("the caravan will not pay for that (its purse holds {} coins); it would buy {buys}{rich} put it on a stall of your own", world.caravan.purse));
             }
-            let tax = levy(world, &here, cid, got);
+            let tax = levy(world, &here, cid, got, true);
             let seller = world.characters.get_mut(cid).unwrap();
             char_take(seller, &sold);
             seller.coins += got - tax.0;
@@ -3623,7 +3625,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             let name = st.name.clone();
             let faked = pass_false_coins(world, cid, Some(&from), &fake, log)?;
-            let tax = levy(world, &here, &from, cost - faked);
+            let tax = levy(world, &here, &from, cost - faked, false);
             if pack {
                 let seller = world.characters.get_mut(&from).unwrap();
                 char_take(seller, &items);
@@ -5464,14 +5466,26 @@ fn hire_guards(world: &mut World, content: &Content, fid: &str, count: u32) -> S
     }
 }
 
+/// ", the duty on sales to the caravan here (now N)" for a people whose home the caravan buys at.
+fn duty_text(content: &Content, f: &Faction) -> String {
+    let d = &content.caravan;
+    if d.route.contains(&f.home) || d.port == f.home {
+        format!(", the duty on sales to the caravan here (now {})", f.duty.unwrap_or(f.tax))
+    } else {
+        String::new()
+    }
+}
+
 /// What a sale of `price` at `place` pays to the treasury of the people whose home it is, and
 /// how the sale's line says so: their council sets the share (Ashford's treasury filled only
 /// with coins its people stored and could not get back, Oct 25).
 /// A seller away from their own home also pays their people's tithe on what is left.
-fn levy(world: &mut World, place: &str, seller: &str, price: u32) -> (u32, String) {
+/// A sale to the caravan pays their duty in place of the tax, once they set one.
+fn levy(world: &mut World, place: &str, seller: &str, price: u32, caravan: bool) -> (u32, String) {
     let (mut taken, mut text) = (0, String::new());
     if let Some(f) = world.factions.values_mut().find(|f| f.home == place) {
-        taken = price * f.tax.min(100) / 100;
+        let rate = if caravan { f.duty.unwrap_or(f.tax) } else { f.tax };
+        taken = price * rate.min(100) / 100;
         f.treasury += taken;
         if taken > 0 {
             text = format!(", {taken} of them to the {} treasury", f.name);
@@ -5679,7 +5693,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
         settle_motions(world, content, &c.faction.clone(), &BTreeMap::from([(id, vote)]), log);
         return Ok(());
     }
-    let politics = matches!(motion.as_str(), "war" | "peace" | "ally" | "break" | "tax" | "tithe" | "guards");
+    let politics = matches!(motion.as_str(), "war" | "peace" | "ally" | "break" | "tax" | "tithe" | "duty" | "guards");
     if despot && !(politics && c.leader) {
         return Err(if politics { "only your leader decides war, peace, alliances, the tax, the tithe and guards" } else { "your leader decides alone; there is no council to propose to" }.into());
     }
@@ -5733,6 +5747,15 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 return Err("name the tithe (coins) in coins of a hundred, 0-50".into());
             }
             Motion::Tithe { rate: coins }
+        }
+        "duty" => {
+            if duty_text(content, f).is_empty() {
+                return Err(format!("the caravan never comes to {} to buy", world.place_name(&f.home)));
+            }
+            if coins > 80 {
+                return Err("name the duty (coins) in coins of a hundred, 0-80".into());
+            }
+            Motion::Duty { rate: coins }
         }
         "guards" => {
             let (kind, r) = guard_hire(content).ok_or("there is no one to hire")?;
@@ -8042,9 +8065,9 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         if !f.proposals.iter().any(|p| p.by == cid) {
             let when = if world.rules(c) { "as your people's only living member you decide it at once".to_string() } else { format!("vote at {}", next_council(world)) };
             out.push(Choice {
-                label: format!("propose a council motion ({when}): tear down, pay from the treasury ({} coins), {}set the tax on sales here (now {} in a hundred) or the tithe on your people's sales elsewhere (now {}), set a common building's terms or sell it to one of you, make, rewrite or repeal a law for your people and land ({} of {LAWS}), write or rewrite your people's creed, declare war, offer peace or an alliance (their council answers), or break an alliance", f.treasury, if hire(f) { "hire guards for home from it, " } else { "" }, f.tax, f.tithe, f.laws.len()),
+                label: format!("propose a council motion ({when}): tear down, pay from the treasury ({} coins), {}set the tax on sales here (now {} in a hundred){} or the tithe on your people's sales elsewhere (now {}), set a common building's terms or sell it to one of you, make, rewrite or repeal a law for your people and land ({} of {LAWS}), write or rewrite your people's creed, declare war, offer peace or an alliance (their council answers), or break an alliance", f.treasury, if hire(f) { "hire guards for home from it, " } else { "" }, f.tax, duty_text(content, f), f.tithe, f.laws.len()),
                 template: json!({"verb":"propose","motion":"","why":""}),
-                args: "motion (demolish|pay|guards|tax|tithe|terms|sell|law|repeal|creed|war|peace|ally|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words; begin with #N to rewrite law N); repeal: law (its number); creed: law (the creed's words, up to 500 characters); peace, ally: faction, coins (paid them from the treasury), ask (coins asked of theirs)",
+                args: "motion (demolish|pay|guards|tax|tithe|duty|terms|sell|law|repeal|creed|war|peace|ally|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); duty: coins (0-80); terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words; begin with #N to rewrite law N); repeal: law (its number); creed: law (the creed's words, up to 500 characters); peace, ally: faction, coins (paid them from the treasury), ask (coins asked of theirs)",
             });
         }
     }
@@ -11715,9 +11738,13 @@ mod tests {
         w.characters.get_mut("aldric").unwrap().faction = "ashford".into();
         let f = w.factions.get_mut("ashford").unwrap();
         (f.tax, f.tithe, f.treasury) = (10, 20, 0);
-        assert_eq!(levy(&mut w, &home, "aldric", 100).0, 10);
-        assert_eq!(levy(&mut w, &away, "aldric", 100).0, 20);
+        assert_eq!(levy(&mut w, &home, "aldric", 100, false).0, 10);
+        assert_eq!(levy(&mut w, &away, "aldric", 100, false).0, 20);
         assert_eq!(w.factions["ashford"].treasury, 30);
+        // The Brotherhood's duty (session 641) falls on sales to the caravan only.
+        w.factions.get_mut("ashford").unwrap().duty = Some(80);
+        assert_eq!(levy(&mut w, &home, "aldric", 100, true).0, 80);
+        assert_eq!(levy(&mut w, &home, "aldric", 100, false).0, 10);
     }
 
     // Bug: the Brotherhood passed a guards motion 5-0 with no inn at the Stair and hired nobody (chat note 16.1).

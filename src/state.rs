@@ -356,6 +356,10 @@ pub struct Faction {
     /// runs in the background and collects tithes (session 587).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub tithe: u32,
+    /// The share in a hundred of each sale to the caravan at their home, in place of the tax: the
+    /// Brotherhood asked for 80 so goods stay at the Stair, bought in person (session 641).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duty: Option<u32>,
     pub stockpile: Bag,
     /// Newcomers who have settled in the faction's housing so far.
     #[serde(default)]
@@ -408,6 +412,8 @@ pub enum Motion {
     Tax { rate: u32 },
     /// The share in a hundred of each sale its members make away from home.
     Tithe { rate: u32 },
+    /// The share in a hundred of each sale to the caravan at home.
+    Duty { rate: u32 },
     /// Hire this many to guard home, paid and kept from the treasury and stores.
     Guards { count: u32 },
 }
@@ -1167,6 +1173,7 @@ impl World {
                         truces: BTreeMap::new(),
                         tax: default_tax(),
                         tithe: 0,
+                        duty: None,
                         treasury: f.treasury,
                         stockpile: f.stockpile.clone(),
                         newcomers: 0,
@@ -2011,6 +2018,7 @@ impl World {
                     truces: BTreeMap::new(),
                     tax: default_tax(),
                     tithe: 0,
+                    duty: None,
                     treasury: 10,
                     stockpile: self.provisions.iter().map(|(k, v)| (k.clone(), v + 1)).collect(),
                     newcomers: 0,
