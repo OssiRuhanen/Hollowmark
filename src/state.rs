@@ -31,6 +31,9 @@ pub struct World {
     #[serde(default)]
     pub orders: Vec<WorkOrder>,
     pub species_needs: BTreeMap<String, bool>,
+    /// Kinds of place where only one species' buildings rise, by species (read afresh from the world file).
+    #[serde(default)]
+    pub species_grounds: BTreeMap<String, Vec<String>>,
     /// What calling back a fallen one's spirit costs, by species (read afresh from the world file).
     #[serde(default)]
     pub spirit_cost: BTreeMap<String, Bag>,
@@ -1194,6 +1197,7 @@ impl World {
             contracts: vec![],
             orders: vec![],
             species_needs: def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect(),
+            species_grounds: def.species.iter().map(|(k, v)| (k.clone(), v.grounds.clone())).collect(),
             spirit_cost: def.species.iter().map(|(k, v)| (k.clone(), v.returns.clone())).collect(),
             resurrect_cost: def.resurrection.clone(),
             winter: def.winter.clone(),
@@ -1256,6 +1260,7 @@ impl World {
             }
         }
         self.species_needs = def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect();
+        self.species_grounds = def.species.iter().map(|(k, v)| (k.clone(), v.grounds.clone())).collect();
         self.spirit_cost = def.species.iter().map(|(k, v)| (k.clone(), v.returns.clone())).collect();
         self.resurrect_cost = def.resurrection.clone();
         self.winter = def.winter.clone();

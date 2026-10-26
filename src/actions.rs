@@ -1751,6 +1751,12 @@ fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &str, 
     if !b.factions.is_empty() && !b.factions.contains(&c.faction) {
         return Some(format!("only the {} raise a {}", peoples(world, &b.factions), b.name));
     }
+    // The Necropolis is the dead's own ground: none of the living's buildings rise there (the user's wish).
+    // A house the living share with the dead is the living's too: only what is the dead's alone.
+    if let Some((s, _)) = world.species_grounds.iter().find(|(s, g)| g.contains(&world.places[at].kind) && b.species != [s.to_string()]) {
+        let theirs: Vec<&str> = content.buildings.values().filter(|d| d.species == [s.to_string()]).map(|d| d.name.as_str()).collect();
+        return Some(format!("{} is the {s}'s own ground: only their buildings rise there ({})", world.place_name(at), theirs.join(", ")));
+    }
     // Storage and housing count only at home: Vel raised 14 storehouses and 8 crypts across the valley for nothing (w1).
     let home_only = (b.storage > 0 || b.housing > 0) && b.defense == 0 && b.station.is_none() && b.resource.is_none() && b.minion_capacity == 0 && b.plots == 0;
     if let Some(f) = world.factions.get(&c.faction).filter(|f| home_only && f.home != at) {
@@ -7488,9 +7494,13 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let waiting = own_waiting_site(world, c, &c.place).is_some();
         let short = content.buildings.iter().any(|(id, b)| !bag_has(&usable, &b.cost) && build_blocker(world, content, c, &c.place, id).is_none());
         if short && !waiting {
+            // On the dead's own ground the examples are theirs.
+            let ground = world.species_grounds.iter().find(|(_, g)| g.contains(&place.kind)).map_or(String::new(), |(s, _)| {
+                format!("; only the {s}'s own rise here: {}", content.buildings.iter().filter(|(_, b)| b.species == [s.to_string()]).map(|(id, _)| id.as_str()).collect::<Vec<_>>().join(", "))
+            });
             out.push(Choice {
                 // Sessions 577-580: Jaquki laid four wells meant for Bloodbriar, at Ashford, Old Barrow and the Red Hand Warcamp.
-                label: format!("lay the foundations of a building here at {}, though its materials are not at hand (free now; the work puts them in as they come; it stands where you lay it, so to build elsewhere go there first)", world.place_name(&c.place)),
+                label: format!("lay the foundations of a building here at {}, though its materials are not at hand (free now; the work puts them in as they come; it stands where you lay it, so to build elsewhere go there first{ground})", world.place_name(&c.place)),
                 template: json!({"verb":"build","building":""}),
                 args: "building (a building id: house, well, oven...), owner (optional: you or another of your people; else in common)",
             });
@@ -8952,6 +8962,19 @@ mod tests {
         assert_eq!((w.characters["edda"].coins, w.characters["brann"].coins), (15, before + 5));
         w.places.get_mut("ashford").unwrap().buildings.iter_mut().find(|b| b.id == 998).unwrap().rule = "owner".into();
         assert!(craft_blocker(&w, &c, &w.characters["edda"], "hire_sellsword").is_some_and(|e| e.contains("Brann")));
+    }
+
+    // Rule: the Necropolis is the dead's own ground: only their buildings rise there, while the undead build anything elsewhere.
+    #[test]
+    fn only_the_deads_buildings_rise_on_their_ground() {
+        let (mut w, c) = world();
+        let mut ted = w.characters["edda"].clone();
+        (ted.species, ted.place) = ("undead".into(), "necropolis".into());
+        ted.skills.insert("building".into(), 10000.0);
+        w.species_grounds.insert("undead".into(), vec![w.places["necropolis"].kind.clone()]);
+        assert!(build_blocker(&w, &c, &ted, "necropolis", "storehouse").is_some_and(|e| e.contains("own ground")));
+        assert!(build_blocker(&w, &c, &ted, "necropolis", "bone_vault").is_none_or(|e| !e.contains("own ground")));
+        assert!(build_blocker(&w, &c, &ted, "ashford", "storehouse").is_none_or(|e| !e.contains("own ground")));
     }
 
     // Rule: a tongue of one's own reaches one's people and necromancers; to others it is sounds.

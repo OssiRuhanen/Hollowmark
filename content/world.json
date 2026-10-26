@@ -299,7 +299,7 @@
   },
   "species": {
     "human":  { "needs": true },
-    "undead": { "needs": false, "returns": { "bones": 60, "grave_gold": 4 } }
+    "undead": { "grounds": ["necropolis"], "needs": false, "returns": { "bones": 60, "grave_gold": 4 } }
   },
   "resurrection": { "coins": 2500 },
   "altar": "altar",

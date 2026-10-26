@@ -33,10 +33,10 @@ const BUILDING_ICONS = {
   storehouse: "📦", ossuary: "🦴", well: "🪣", house: "🏠", oven: "🍞", hearth: "🔥", coppice: "🌳", watchtower: "🗼", cart_shed: "🛒",
   apiary: "🐝", farm: "🌾", forge: "⚒️", stone_pit: "🪨", inn: "🍺", bone_shrine: "💀", charnel_pit: "⚱️", crypt: "⚰️", tannery: "🥾",
   mill: "🥣", hideout: "🕳️", infirmary: "🩹", loom: "🧵", sawpit: "🪚", flax_field: "🌿", war_shrine: "⚔️", quarter: "🏘️",
-  still: "🧪", lookout: "👁️", keep: "🏰", stable: "🐎", den: "🐺", gaol: "⛓️", market: "🏪", chandlery: "🕯️", kiln: "🏺", smokehouse: "🍖",
+  still: "🧪", lookout: "👁️", keep: "🏰", bone_vault: "🗄️", deathforge: "⚒️", bone_spire: "🗼", black_pyramid: "🔺", stable: "🐎", den: "🐺", gaol: "⛓️", market: "🏪", chandlery: "🕯️", kiln: "🏺", smokehouse: "🍖",
 };
 // Walls ring the square instead of standing on a lot: [colour, width, dash].
-const WALLS = { stone_wall: ["#6e6a62", 7, []], palisade: ["#6b4a2a", 5, [6, 3]], ditch: ["#3c2a19", 3, [2, 4]] };
+const WALLS = { stone_wall: ["#6e6a62", 7, []], palisade: ["#6b4a2a", 5, [6, 3]], ditch: ["#3c2a19", 3, [2, 4]], wall_of_skulls: ["#d6ccb0", 7, [3, 2]], grave_trench: ["#241a1e", 3, [2, 4]] };
 // Beasts that walk on two legs are drawn as figures, the dead among them pale.
 const UPRIGHT = new Set(["skeleton", "bone_knight", "wight", "unburied", "drowned", "ashen", "wraith", "orc", "troll", "weir_troll", "bandit", "highwayman", "sellsword", "oathsworn", "moneyer", "collier", "brazen_warden", "colossus"]);
 const RISEN = new Set(["skeleton", "bone_knight", "wight", "unburied", "drowned", "ashen", "wraith", "colossus"]);

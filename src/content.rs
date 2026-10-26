@@ -567,6 +567,9 @@ pub struct SpeciesDef {
     /// What calling a fallen one's spirit back costs at their people's home (empty: death is final).
     #[serde(default)]
     pub returns: Bag,
+    /// Kinds of place that are this species' own ground: only its buildings rise there (the Necropolis).
+    #[serde(default)]
+    pub grounds: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
