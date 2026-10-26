@@ -222,7 +222,7 @@ const whisperFor = (c, text) => c && heardBy(c).find((w) => w.text.slice(0, 60) 
 function cameOf(c, w, n) {
   const did = (w.did?.length ? w.did : c.thoughts.filter((t) => t.tick >= w.tick && t.tick < w.tick + 24)).slice(0, n)
     .map((t) => `<div class="thought ${t.failed ? "fail" : ""}"><div class="a">${clock(t.tick)} · ${esc(t.action)}${t.failed ? ` · failed: ${esc(t.failed)}` : ""}</div>${t.why ? `<div>“${esc(t.why)}”</div>` : ""}</div>`).join("");
-  const answer = w.answer ? `<div class="answer">💬 ${esc(c.name)}: “${esc(w.answer)}”</div>` : "";
+  const answer = (w.answer ? `<div class="answer">💬 ${esc(c.name)}: “${esc(w.answer)}”</div>` : "") + (w.step && !w.done ? `<div class="muted">Next step: ${esc(w.step)}</div>` : "");
   const waiting = state.tick - w.tick < 24 ? "<div class='muted'>their word on it comes tonight</div>" : "<div class='muted'>what they did next is no longer kept</div>";
   return answer + did || waiting;
 }

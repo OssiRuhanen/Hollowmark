@@ -1999,8 +1999,12 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     // Content may widen or close a trade; its skills follow each night.
     c.professions.retain(|k| content.professions.get(k).is_some_and(|d| d.open_to(&c.faction)));
     c.profession_skills = c.professions.iter().filter_map(|k| content.professions.get(k)).flat_map(|d| d.skills.clone()).collect();
-    if let (Some(w), Some(a)) = (c.whisper.as_mut(), v.get("whisper").and_then(|a| a.as_str()).map(str::trim).filter(|a| !a.is_empty())) {
+    let word = v.get("whisper").and_then(|a| a.as_str()).map(str::trim).filter(|a| !a.is_empty());
+    if let (Some(w), Some(a)) = (c.whisper.as_mut(), word) {
         w.answer = a.chars().take(300).collect();
+    }
+    if let (Some(w), Some(a)) = (c.whisper.as_mut(), v.get("whisper_step").and_then(|a| a.as_str()).map(str::trim).filter(|a| !a.is_empty())) {
+        w.step = a.chars().take(200).collect();
     }
     // Carried until another came, a whisper long done was still weighed every day: the night may
     // set it down, and it goes among the earlier ones, marked done for the player.
@@ -2013,6 +2017,8 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
         }
         _ => None,
     };
+    // Saying no wants a reason, given that night: Archeon let two whispers go in a line (Oct 26).
+    let how = how.filter(|h| *h != "let go" || word.is_some());
     if let Some(how) = how {
         if let Some(mut w) = c.whisper.take() {
             (w.done, w.how) = (tick, how.to_string());
@@ -2075,7 +2081,7 @@ mod tests {
     }
 
     // Rule: a player's whisper stays with the character until another comes or their night sets it
-    // down (done, made their own, or let go), its own last word beside it.
+    // down (done, made their own, or let go, which wants a reason), its own last word beside it.
     #[test]
     fn a_whisper_goes_with_the_character() {
         let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
@@ -2083,11 +2089,14 @@ mod tests {
         let def = crate::content::load_world_def(&content_dir, &content).unwrap();
         let mut world = World::from_def(&def, &content);
         world.tick = 20 * 24 + 10;
-        world.characters.get_mut("edda").unwrap().whisper = Some(Whisper { tick: 24 + 10, text: "Build the gaol.".into(), did: vec![], answer: "I will.".into(), done: 0, how: String::new() });
+        world.characters.get_mut("edda").unwrap().whisper = Some(Whisper { tick: 24 + 10, text: "Build the gaol.".into(), did: vec![], answer: "I will.".into(), done: 0, how: String::new(), step: String::new() });
         let choices = actions::choices(&world, &content, "edda");
         let day = view::day_prompt(&world, &content, &world.characters["edda"], &choices);
         let night = view::night_prompt(&world, &content, &world.characters["edda"], false);
         assert!(day.contains("Build the gaol.") && night.contains("I will.") && night.contains("replaces your last word"));
+        // Letting it go wants a reason given that night.
+        apply_reflection(&mut world, &content, "edda", &json!({"whisper_done": "let go", "whisper_step": "Haul stone to Ashford."}));
+        assert!(world.characters["edda"].whisper.as_ref().is_some_and(|w| w.step == "Haul stone to Ashford."));
         apply_reflection(&mut world, &content, "edda", &json!({"whisper": "The gaol stands.", "whisper_done": "mine"}));
         let c = &world.characters["edda"];
         assert!(c.whisper.is_none() && c.whispers.last().is_some_and(|w| w.done > 0 && w.how == "mine" && w.answer == "The gaol stands."));

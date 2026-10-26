@@ -859,12 +859,6 @@ fn heard(world: &World, c: &Character, day: bool) -> String {
     // A whisper was heard for a day and gone (the user: it should be a large part of the game and
     // go with the character): it stays until another comes, with one's own last word on it, and
     // the night remembers the earlier ones and what was made of them.
-    if let Some(w) = &c.whisper {
-        let word = if w.answer.is_empty() { String::new() } else { format!(" Your own last word on it: \"{}\"", w.answer) };
-        // Alban, Rufus and Velora carried ambitions 224 days, never "done" (Oct 25): the night sees how long.
-        let long = if day { String::new() } else { format!(", {} days ago", (world.tick.saturating_sub(w.tick)) / 24) };
-        let _ = writeln!(s, "A whisper you cannot place, from somewhere beyond yourself, heard {}{long} and with you still (heed it or not, as you would): \"{}\"{word}", clock(w.tick), w.text);
-    }
     if !day && !c.whispers.is_empty() {
         let old: Vec<String> = c.whispers.iter().rev().take(3).map(|w| format!("{} \"{}\"{}{}", clock(w.tick), clip(&w.text, 160), if w.answer.is_empty() { String::new() } else { format!(" (you said: {})", clip(&w.answer, 160)) }, if w.done > 0 { format!(", set down as done {}", clock(w.done)) } else { String::new() })).collect();
         let _ = writeln!(s, "Earlier whispers: {}", old.join("; "));
@@ -1426,6 +1420,18 @@ fn people_creed(world: &World, content: &Content, c: &Character, day: bool) -> S
     }
 }
 
+/// The player's whisper, beside one's goals. Told "heed it or not, as you would" in the middle of
+/// the place's news, 48 of 65 whispers in w1 were still carried after up to 85 days and 7 of 342
+/// decisions on the day one came named it (Oct 26): it guides, and the night sets its next step.
+fn whisper_line(world: &World, c: &Character, day: bool) -> String {
+    let Some(w) = &c.whisper else { return String::new() };
+    // Alban, Rufus and Velora carried ambitions 224 days, never "done" (Oct 25): the night sees how long.
+    let long = if day { String::new() } else { format!(", {} days ago", (world.tick.saturating_sub(w.tick)) / 24) };
+    let step = if w.step.is_empty() { String::new() } else { format!(" Its next step, by your own plan: {}", w.step) };
+    let word = if w.answer.is_empty() || day { String::new() } else { format!(" Your own last word on it: \"{}\"", w.answer) };
+    format!("A whisper from beyond you, the voice that guides your fate (heard {}{long}): \"{}\" Follow it unless it cannot be done or would betray who you are, and then have a good reason.{step}{word}\n", clock(w.tick), w.text)
+}
+
 /// The character's secret aim, for their own prompts only.
 pub fn secret_line(c: &Character) -> String {
     if c.secret.is_empty() { String::new() } else { format!("Your secret (nobody knows it; you want it more than your public goals): {} Act on it with real deeds (stealing, lying, sabotage, dealing in the dark) when the chance comes, and keep it hidden.\n", c.secret) }
@@ -1505,6 +1511,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         let _ = writeln!(s, "- {}", g.text);
     }
     s.push_str(&secret_line(c));
+    s.push_str(&whisper_line(world, c, true));
     if !c.mind.lessons.is_empty() || !c.mind.memories.is_empty() {
         let _ = writeln!(s, "\n== YOU REMEMBER ==");
         for l in c.mind.lessons.iter().take(2) {
@@ -1758,6 +1765,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         let _ = writeln!(s, "Best hands in the valley (ask them for their work, or trade for it): {}.", best.join(", "));
     }
     s.push_str(&secret_line(c));
+    s.push_str(&whisper_line(world, c, false));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, true));
     let _ = writeln!(s, "You are at {}{}.", world.place_name(&c.place), land_of(world, c, &c.place));
     s.push_str(&land_laws(world, c, false));
@@ -1960,8 +1968,8 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
         },
         // The player hears back: their word on the whisper is shown beside it.
         whisper = match &c.whisper {
-            Some(w) if w.answer.is_empty() => ",\n  \"whisper\": \"one or two sentences, first person: what you made of the whisper and what you did or will do about it, or why you let it be\"",
-            Some(_) => ",\n  \"whisper\": \"optional, one or two sentences, first person: how you stand now on the whisper you carry, what you did about it or mean to (replaces your last word)\",\n  \"whisper_done\": \"only to set the whisper down and carry it no more: done (what it asked is done), mine (you made it your own: it lives on in your goals and story, as an ambition or a way of being), or let go (you will not, or it can no longer be); else leave this out\"",
+            Some(w) if w.answer.is_empty() => ",\n  \"whisper\": \"one or two sentences, first person: what you made of the whisper and what you did or will do about it\",\n  \"whisper_step\": \"the next concrete deed toward it that you can do tomorrow (what, where, with whom); break a great work into such steps\"",
+            Some(_) => ",\n  \"whisper\": \"one or two sentences, first person: how you stand now on the whisper you carry, what you did about it or mean to (replaces your last word)\",\n  \"whisper_step\": \"the next concrete deed toward it that you can do tomorrow (what, where, with whom); break a great work into such steps\",\n  \"whisper_done\": \"only to set the whisper down and carry it no more: done (what it asked is done), mine (you made it your own: it lives on in your goals and story, as an ambition or a way of being), or let go (only if it cannot be done, or doing it would betray who you are: your whisper word tonight must give the reason); else leave this out\"",
             None => "",
         },
         votes = if motions.is_empty() { "" } else { ",\n  \"votes\": {\"<motion id>\": \"yes or no\"}" },

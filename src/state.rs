@@ -900,6 +900,9 @@ pub struct Whisper {
     pub did: Vec<Thought>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub answer: String,
+    /// The next deed toward it, set by the night.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub step: String,
     /// When the character's night set it down: it then leaves their mind.
     #[serde(default, skip_serializing_if = "is_zero64")]
     pub done: u64,
