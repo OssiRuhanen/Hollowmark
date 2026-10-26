@@ -7443,15 +7443,19 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "to, skill",
         });
     }
-    let stockpile_here = world.factions.iter().find(|(_, f)| f.home == c.place);
-    if !others.is_empty() {
+    // A miser was offered every hand here and refused at each: Hester tried to give Brenna 12
+    // hive frames six times, Corvin and Seraphine their comrades water and gold, 21 in session
+    // 603. Greed names only whom one owes, and one's own people's store.
+    let givable: Vec<&str> = others.iter().map(|o| o.id.as_str()).filter(|o| !stingy(world, content, cid, o)).collect();
+    let stockpile_here = world.factions.iter().find(|(fid, f)| f.home == c.place && (**fid == c.faction || !stingy(world, content, cid, fid)));
+    if !givable.is_empty() {
         out.push(Choice {
             // Most failed gives went to someone elsewhere (27 in sessions 172-174): name who is here.
             // Thieves at the Crossroads gave to "brotherhood_of_thieves" 17 times, told "a faction id here"
             // and reading their own (sessions 475-480): name the one whose store this is.
             // What one carries stands under YOU; repeated here it made this the second longest
             // option (357 characters a prompt, session 552).
-            label: format!("give items or coins to someone here ({}{})", others.iter().map(|o| o.id.as_str()).collect::<Vec<_>>().join(", "), stockpile_here.map_or(String::new(), |(fid, f)| format!("; or {fid}: into {}",stockpile_of(&f.name)))),
+            label: format!("give items or coins to someone here ({}{})", givable.join(", "), stockpile_here.map_or(String::new(), |(fid, f)| format!("; or {fid}: into {}",stockpile_of(&f.name)))),
             template: json!({"verb":"give","to":"","items":{}}),
             // Away from home, Mordekai gave planks to "house_of_vel" 6 times in 8 (lab, Day 98).
             args: "to, items {\"<item>\": n, \"coins\": n}",
