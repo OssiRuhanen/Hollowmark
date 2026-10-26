@@ -230,16 +230,14 @@ function skillInfo(k, l) {
   const trades = Object.entries(wiki?.professions || {}).filter(([, p]) => p.skills?.includes(k)).map(([id]) => esc(id));
   const recipes = Object.entries(wiki?.recipes || {}).filter(([, r]) => r.skill === k).sort((a, b) => (a[1].min_skill || 0) - (b[1].min_skill || 0));
   const open = recipes.filter(([, r]) => (r.min_skill || 0) <= l), locked = recipes.filter(([, r]) => (r.min_skill || 0) > l);
-  // A recipe's name opens what it makes.
-  const name = (id) => { const r = wiki.recipes[id], out = Object.keys(r.outputs || {})[0], n = esc(id.replace(/_/g, " ")); return r.creature ? cref(r.creature, n) : out ? iref(out, n) : n; };
   const where = {};
   for (const p of Object.values(state.places)) for (const r of p.resources) if (r.skill === k) (where[r.item] ||= new Set()).add(p.name);
   for (const [id, b] of Object.entries(wiki?.buildings || {})) if (b.resource?.skill === k) (where[b.resource.item] ||= new Set()).add(`a ${b.name || id}`);
   const gathers = Object.entries(where).map(([item, at]) => `${iref(item)} <span class="muted">(${[...at].slice(0, 4).map(esc).join(", ")}${at.size > 4 ? "…" : ""})</span>`);
   return `${SKILL_RULES[k] ? `<div>${SKILL_RULES[k]}</div>` : ""}
     ${trades.length ? `<div><b>Trades:</b> ${trades.join(", ")}</div>` : ""}
-    ${open.length ? `<div><b>Can make · ${open.length}:</b> ${open.slice(0, 10).map(([id]) => name(id)).join(", ")}${open.length > 10 ? "…" : ""}</div>` : ""}
-    ${locked.length ? `<div class="muted"><b>Next:</b> ${locked.slice(0, 5).map(([id, r]) => `${name(id)} (${r.min_skill})`).join(", ")}${locked.length > 5 ? "…" : ""}</div>` : ""}
+    ${open.length ? `<div><b>Can make · ${open.length}:</b> ${open.slice(0, 10).map(([id]) => rref(id)).join(", ")}${open.length > 10 ? "…" : ""}</div>` : ""}
+    ${locked.length ? `<div class="muted"><b>Next:</b> ${locked.slice(0, 5).map(([id, r]) => `${rref(id)} (${r.min_skill})`).join(", ")}${locked.length > 5 ? "…" : ""}</div>` : ""}
     ${gathers.length ? `<div><b>Gathers:</b> ${gathers.join(", ")}</div>` : ""}
     ${!SKILL_RULES[k] && !trades.length && !recipes.length && !gathers.length ? "<div class='muted'>Rises by use; nothing in the valley's content names it yet.</div>" : ""}
     <div class="muted">Level is the square root of practice: ${(l + 1) ** 2} for level ${l + 1}.</div>`;
@@ -300,7 +298,7 @@ function buildingCard(kind) {
   for (const b of bs) owners[b.faction || ""] = (owners[b.faction || ""] || 0) + 1;
   const whose = Object.entries(owners).map(([f, n]) => `<span style="color:${factionColor[f] || "inherit"}">${f ? esc(state.factions[f]?.name || f) : "common"}</span>${n > 1 ? ` ×${n}` : ""}`).join(", ");
   const made = Object.entries(wiki.recipes || {}).filter(([, r]) => r.station === kind)
-    .map(([id, r]) => `<li><b>${esc(id.replace(/_/g, " "))}</b> <span class="muted">${wbag(r.inputs)} → ${r.creature ? "a " + cref(r.creature) : r.feast ? "a feast" : wbag(r.outputs)} · ${esc(r.skill)}${r.min_skill ? " " + r.min_skill : ""}</span></li>`);
+    .map(([id, r]) => `<li><b>${rref(id)}</b> <span class="muted">${wbag(r.inputs)} → ${r.creature ? "a " + cref(r.creature) : r.feast ? "a feast" : wbag(r.outputs)} · ${esc(r.skill)}${r.min_skill ? " " + r.min_skill : ""}</span></li>`);
   const levels = [...new Set(bs.map((b) => b.level))].sort((x, y) => x - y);
   // Whose each one is (homes stand on lots of their own).
   const byOwner = {};

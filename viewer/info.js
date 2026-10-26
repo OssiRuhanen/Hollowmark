@@ -15,6 +15,8 @@ const plref = (k, label) => ref("place", k, label);
 const iref = (k, label) => ref("item", k, label);
 const bref = (k, label) => ref("building", k, label);
 const cref = (k, label) => ref("creature", k, label);
+// A recipe's name opens what it makes: "pit saw" in a saw pit's list did nothing.
+const rref = (id) => { const r = wiki.recipes[id], out = Object.keys(r.outputs || {})[0], n = esc(id.replace(/_/g, " ")); return r.creature ? cref(r.creature, n) : out ? iref(out, n) : n; };
 const BOONS = { work: "gather, craft and build ×1.3", sated: "hunger stands still", vigour: "tire at half pace", mend: "heal 2 more an hour", fight: "+1 to hit and harm in fights" };
 const ibag = (b) => Object.entries(b || {}).map(([k, n]) => `${n} ${k === "coins" ? "coins" : iref(k)}`).join(", ") || "—";
 
@@ -123,7 +125,7 @@ function itemInfo(k) {
 function buildingInfo(k) {
   const d = wiki.buildings?.[k] || {};
   const made = Object.entries(wiki.recipes || {}).filter(([, r]) => r.station === k)
-    .map(([id, r]) => `<li><b>${esc(id.replace(/_/g, " "))}</b> ${ibag(r.inputs)} → ${r.creature ? "a " + cref(r.creature) : r.feast ? "a feast" : ibag(r.outputs)} <span class="muted">· ${esc(r.skill)}${r.min_skill ? " " + r.min_skill : ""} · ${r.hours}h${r.factions?.length ? " · only " + people(r.factions) : ""}</span></li>`);
+    .map(([id, r]) => `<li><b>${rref(id)}</b> ${ibag(r.inputs)} → ${r.creature ? "a " + cref(r.creature) : r.feast ? "a feast" : ibag(r.outputs)} <span class="muted">· ${esc(r.skill)}${r.min_skill ? " " + r.min_skill : ""} · ${r.hours}h${r.factions?.length ? " · only " + people(r.factions) : ""}</span></li>`);
   const stands = Object.values(state.places).map((p) => [p, p.buildings.filter((b) => b.kind === k)]).filter(([, bs]) => bs.length)
     .map(([p, bs]) => `${esc(p.name)}${bs.length > 1 ? ` ×${bs.length}` : ""} <span class="muted">(${[...new Set(bs.map((b) => b.faction ? state.factions[b.faction]?.name || b.faction : "common"))].map(esc).join(", ")})</span>`);
   const needs = [(d.requires || []).length && `needs ${d.requires.map((r) => bref(r)).join(", ")}`, d.min_skill && `building ${d.min_skill}+`, d.factions?.length && `only ${people(d.factions)}`].filter(Boolean).join("; ");
