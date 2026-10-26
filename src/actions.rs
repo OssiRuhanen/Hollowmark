@@ -1700,6 +1700,13 @@ pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, 
     build_blocker_for(world, content, c, at, bid, None)
 }
 
+/// The foundation this character laid at `at` that still waits on materials: one each at a time.
+/// Jaquki's keep, wanting 842 stone, kept the rest of the Pact from laying any at Bloodbriar,
+/// while Beard was told to lay his forge's for free five nights running (session 621).
+pub fn own_waiting_site<'a>(world: &'a World, c: &Character, at: &str) -> Option<&'a crate::state::Site> {
+    world.places[at].sites.iter().find(|s| !s.needed.is_empty() && s.faction.as_deref() == Some(&c.faction) && s.started_by == c.id)
+}
+
 /// As `build_blocker`, for a building to be owned by `owner` (a character id), if any.
 fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &str, bid: &str, owner: Option<&str>) -> Option<String> {
     let b = &content.buildings[bid];
@@ -4271,8 +4278,8 @@ fn build(world: &mut World, content: &Content, cid: &str, building: String, owne
         return Err(why);
     }
     // One construction waiting on materials at a time, or free foundations would fill every plot.
-    if let Some(w) = world.places[&here].sites.iter().find(|s| !s.needed.is_empty() && s.faction.as_deref() == Some(&c.faction)).filter(|_| !bag_has(&usable_bag(world, &c), &b.cost)) {
-        return Err(format!("your people's {} #{} here still wants {}; work on it or bring materials before laying another foundation without them", content.building_name(&w.kind), w.id, content.bag_text(&w.needed)));
+    if let Some(w) = own_waiting_site(world, &c, &here).filter(|_| !bag_has(&usable_bag(world, &c), &b.cost)) {
+        return Err(format!("the {} #{} you laid here still wants {}; work on it or bring materials before laying another foundation without them",content.building_name(&w.kind), w.id, content.bag_text(&w.needed)));
     }
     if let Some(o) = owner.as_ref().filter(|_| b.stash > 0) {
         home_blocker(world, content, &world.characters[o])?;
@@ -7299,7 +7306,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             }
         }
         // Short of materials, a foundation still costs nothing: they come as people work on it.
-        let waiting = place.sites.iter().any(|s| !s.needed.is_empty() && s.faction.as_deref() == Some(&c.faction));
+        let waiting = own_waiting_site(world, c, &c.place).is_some();
         let short = content.buildings.iter().any(|(id, b)| !bag_has(&usable, &b.cost) && build_blocker(world, content, c, &c.place, id).is_none());
         if short && !waiting {
             out.push(Choice {
