@@ -107,7 +107,8 @@ pub enum Action {
     Invent { text: String },
     /// A spell at someone anywhere: `text` the thought planted, `about` whom they forget.
     Cast { spell: String, target: String, #[serde(default)] text: String, #[serde(default)] about: String },
-    Perform { act: String },
+    /// `of`: a ballad of someone (performing BALLAD+) that sways what the valley thinks of them; `mock` to shame.
+    Perform { act: String, #[serde(default, skip_serializing_if = "String::is_empty")] of: String, #[serde(default, skip_serializing_if = "std::ops::Not::not")] mock: bool },
     /// A throw of dice for coins with everyone awake here; loaded dice win more and may be spotted.
     Dice { stake: u32 },
     Explore,
@@ -167,6 +168,9 @@ pub fn senseless(c: &Character) -> bool {
 /// Hours a stay in sanctuary lasts before one chooses again.
 const SANCTUARY_HOURS: u64 = 4;
 
+/// Performing a ballad of someone wants.
+const BALLAD: u32 = 30;
+
 /// Sheltering in a church: guards and holds pass one by, none may seize one, and an attack breaks the peace.
 pub fn in_sanctuary(c: &Character) -> bool {
     c.activity.as_ref().is_some_and(|a| matches!(a.action, Action::Sanctuary))
@@ -183,6 +187,11 @@ fn same_faith(world: &World, name: &str) -> Option<String> {
     let key = |s: &str| s.to_lowercase().replace("'s", "").trim_start_matches("the ").trim().to_string();
     let k = key(name);
     world.faiths.keys().find(|f| key(f) == k).or_else(|| world.faiths.keys().find(|f| { let x = key(f); x.len() >= 4 && k.len() >= 4 && (x.contains(&k) || k.contains(&x)) })).cloned()
+}
+
+/// How far a performance, ballad or sermon here carries: a great hall or cathedral's pull, or 1.
+fn sway(world: &World, content: &Content, place: &str) -> f64 {
+    world.places[place].buildings.iter().filter_map(|b| content.buildings.get(&b.kind)).map(|d| d.sway as f64).fold(1.0, f64::max)
 }
 
 /// The chance a sermon in a church wins over one who hears it: the preacher's devotion against
@@ -2375,6 +2384,13 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "act (what you perform, in a few words)",
         });
     }
+    if skill_level(c, "performing") >= BALLAD && done_today(world, c, "sing a ballad") == 0 && others.iter().any(|o| !o.asleep) {
+        out.push(Choice {
+            label: "sing a ballad of someone: all it moves here think better of them, or worse if you mock them, and the valley hears their name (2h)".into(),
+            template: json!({"verb":"perform","act":"","of":"","mock":false}),
+            args: "of (whom), act (the ballad, in a few words), mock (true to shame them)",
+        });
+    }
     if done_today(world, c, "preach") < 2 && others.iter().any(|o| !o.asleep) {
         let other: Vec<String> = world.faiths.keys().filter(|f| **f != c.faith).take(3).map(|f| format!("\"{f}\"")).collect();
         let other = if other.is_empty() { String::new() } else { format!("; or take up {}", other.join(", ")) };
@@ -2907,6 +2923,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
             Action::Build { building: content.buildings.iter().find(|(id, d)| **id == n || norm(&d.name) == n).map_or(n, |(id, _)| id.clone()), owner }
         }
         Action::Talk { to, about } => Action::Talk { to: find_char(world, &to), about },
+        Action::Perform { act, of, mock } if !of.is_empty() => Action::Perform { act, of: find_char(world, &of), mock },
         Action::Send { to, text, under } => Action::Send { to: find_char(world, &to), text, under: if under.is_empty() { under } else { find_char(world, &under) } },
         Action::Post { text, under } => Action::Post { text, under: if under.is_empty() { under } else { find_char(world, &under) } },
         Action::Disguise { name, people } => Action::Disguise { name, people: if matches!(people.trim().to_lowercase().as_str(), "" | "none" | "stranger") { String::new() } else { find_faction(world, &people) } },
@@ -3908,7 +3925,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     let mut rng = rand::thread_rng();
                     let open: Vec<String> = crowd.iter().filter(|o| world.characters[*o].faith != name && !world.faiths.values().any(|f| f.prophet == **o)).cloned().collect();
                     for o in &open {
-                        if rng.gen_bool(conversion_odds(&c, &world.characters[o])) {
+                        if rng.gen_bool((conversion_odds(&c, &world.characters[o]) * sway(world, content, &here)).min(0.9)) {
                             world.characters.get_mut(o).unwrap().faith = name.clone();
                             won.push(world.characters[o].name.clone());
                         }
@@ -4410,18 +4427,30 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             log.push(tick, "pry", None, &[cid], text);
             start(world, cid, action, "asking around".into(), 2, why, Bag::new());
         }
-        Action::Perform { act } => {
+        Action::Perform { act, of, mock } => {
             let act: String = act.trim().chars().take(200).collect();
             if act.is_empty() {
                 return Err("say what you perform".into());
+            }
+            if !of.is_empty() {
+                if skill_level(&c, "performing") < BALLAD {
+                    return Err(format!("a ballad that sways the valley wants performing {BALLAD}; perform for tips meanwhile"));
+                }
+                if !world.characters.contains_key(&of) {
+                    return Err(format!("nobody called {of} is known; name whom the ballad is of"));
+                }
+                if of == cid {
+                    return Err("a ballad of oneself sways nobody; sing of another".into());
+                }
             }
             let crowd: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| o.id.clone()).collect();
             if crowd.is_empty() {
                 return Err("nobody here is awake to watch".into());
             }
             let lvl = skill_level(&c, "performing");
-            // A flute or lute moves more of the crowd and fills the hat.
+            // A flute or lute moves more of the crowd and fills the hat; a great hall carries it further.
             let horn = instrument(&c, content).map_or(1.0, |t| t.1 as f64);
+            let sway = sway(world, content, &here);
             let odds = (0.5 + 0.05 * lvl as f64 + 0.1 * (horn - 1.0)).min(0.95);
             let mut rng = rand::thread_rng();
             let (mut liked, mut tips) = (0, 0);
@@ -4434,11 +4463,13 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 // A hungry fan tips nothing and no one more than a tenth of their purse: Viihdyttäjä Aki's
                 // shows took Brother Malachias's last 16 coins while he bought bread (session 260).
                 let spare = if fan.hunger >= 50.0 { 0 } else { fan.coins / 10 };
-                let tip = spare.min(((1 + lvl / 10) as f64 * horn).round() as u32);
+                let tip = spare.min(((1 + lvl / 10) as f64 * horn * sway).round() as u32);
                 fan.coins -= tip;
                 tips += tip;
-                let r = fan.mind.relations.entry(cid.to_string()).or_default();
-                r.shift(1);
+                fan.mind.relations.entry(cid.to_string()).or_default().shift(1);
+                if !of.is_empty() && *o != of {
+                    fan.mind.relations.entry(of.clone()).or_default().shift(if mock { -1 } else { 1 });
+                }
             }
             let me_c = world.characters.get_mut(cid).unwrap();
             me_c.coins += tips;
@@ -4447,8 +4478,22 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 wear(world, content, cid, Some("performing"), log);
             }
             let took = if liked == 0 { "nobody is moved".to_string() } else { format!("{liked} of {} enjoy it and tip {tips} coins", crowd.len()) };
-            log.push(tick, "perform", Some(&here), &[cid], format!("{me} performs at {}: {act}. {took}.", world.place_name(&here)));
-            start(world, cid, Action::Perform { act }, "performing".into(), 2, why, Bag::new());
+            if of.is_empty() {
+                log.push(tick, "perform", Some(&here), &[cid], format!("{me} performs at {}: {act}. {took}.", world.place_name(&here)));
+            } else {
+                // The valley hears the name: Aki at performing 66 moves it by 4, 8 in a great hall.
+                let by = if liked == 0 { 0 } else { ((1 + lvl / 20) as f64 * sway).round() as i32 };
+                let at = world.place_name(&here);
+                let subject = world.characters.get_mut(&of).unwrap();
+                subject.reputation += if mock { -by } else { by };
+                let whose = subject.name.clone();
+                let how = if mock { "mocking" } else { "praising" };
+                if subject.place != here {
+                    subject.mind.today.push_back(format!("{:02}:00 Word comes that {me} sang a ballad {how} you at {at}: \"{act}\".", hour_of(tick)));
+                }
+                log.push(tick, "perform", Some(&here), &[cid], format!("{me} sings a ballad {how} {whose} at {at}: {act}. {took}{}.", if by > 0 { format!("; {whose}'s name {} by {by}", if mock { "falls" } else { "rises" }) } else { String::new() }));
+            }
+            start(world, cid, Action::Perform { act, of, mock }, "performing".into(), 2, why, Bag::new());
         }
         Action::Dice { stake } => {
             let Some((k, p)) = dice(&c, content) else { return Err("you carry no dice: carve_dice makes bone dice".into()) };
@@ -7474,9 +7519,19 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 _ => String::new(),
             };
             bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, item, if sent.is_empty() { got } else { kept });
+            // A master's eye turns up what others pass by.
+            let hours = act.ends.min(tick) - act.started;
+            let skill = world.places[&here].resources.iter().find(|r| &r.def.item == item && r.building == *at).map(|r| r.def.skill.clone()).unwrap_or_default();
+            let mut rng = rand::thread_rng();
+            let found: Vec<String> = finds(content, &world.characters[cid], item, &skill).filter(|(_, p)| rng.gen_bool((1.0 - (1.0 - *p as f64).powi(hours as i32)).clamp(0.0, 1.0))).map(|(k, _)| k.clone()).collect();
+            let c = world.characters.get_mut(cid).unwrap();
+            for k in &found {
+                bag_add(&mut c.inventory, k, 1);
+            }
+            let found = if found.is_empty() { String::new() } else { format!(", and turns up {}", found.iter().map(|k| format!("a {}", content.item_name(k))).collect::<Vec<_>>().join(" and ")) };
             let drank = if drunk > 0 { " drinks their fill and" } else { "" };
             let beside = if act.crew { " beside others at the same work" } else { "" };
-            log.push(tick, "gathered", Some(&here), &[cid], format!("{name}{drank} gathers {got} {}{beside}{sent}.", content.item_name(item)));
+            log.push(tick, "gathered", Some(&here), &[cid], format!("{name}{drank} gathers {got} {}{beside}{sent}{found}.", content.item_name(item)));
         }
         Action::Craft { recipe, times } => {
             // Crafting cut short (e.g. by nightfall) makes only the finished batches; the rest's inputs come back.
@@ -7644,6 +7699,12 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
     }
 }
 
+/// The rare things `c` is master enough to turn up while gathering `item` by `skill`, with their chance an hour.
+fn finds<'a>(content: &'a Content, c: &Character, item: &str, skill: &str) -> impl Iterator<Item = (&'a String, f32)> {
+    let lvl = skill_level(c, skill);
+    content.items.iter().filter_map(move |(k, d)| d.found.as_ref().filter(|f| lvl >= f.min_skill && f.with.iter().any(|w| w == item)).map(|f| (k, f.chance)))
+}
+
 /// Gathering and crafting here.
 fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
     let place = &world.places[&c.place];
@@ -7670,10 +7731,14 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
         };
         out.push(Choice {
             label: format!(
-                "gather {} from {} ({} left; {} per {h}h{})",
+                "gather {} from {} ({} left; {} per {h}h{}{})",
                 content.item_name(&r.def.item), from, r.def.stock.floor(), y, match keeper.map_or(0, |b| b.fee_for(c)) {
                     0 => String::new(),
                     fee => format!("; {fee} coins to its keeper"),
+                },
+                match finds(content, c, &r.def.item, &r.def.skill).map(|(k, _)| content.item_name(k)).collect::<Vec<_>>() {
+                    f if f.is_empty() => String::new(),
+                    f => format!("; your hand may turn up {}", f.join(" or ")),
                 }
             ),
             template: json!({"verb":"gather","item":r.def.item,"hours":h,"at":r.building}),

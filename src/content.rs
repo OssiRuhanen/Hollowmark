@@ -29,6 +29,15 @@ pub fn boons_text(boons: &Bag) -> String {
     boons.iter().map(|(k, h)| format!("{} for {h}h", boon_text(k))).collect::<Vec<_>>().join("; ")
 }
 
+/// Turned up while gathering one of `with`, by one at least `min_skill` in that gathering's skill:
+/// `chance` an hour. Malachias foraged at 48 with nothing to forage beyond bones and water (Oct 26).
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Find {
+    pub with: Vec<String>,
+    pub min_skill: u32,
+    pub chance: f32,
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ItemDef {
     pub name: String,
@@ -109,6 +118,9 @@ pub struct ItemDef {
     /// The share of the harm its blows deal that heals its wielder (Nagash's Mortis Blade).
     #[serde(default)]
     pub drains: f32,
+    /// A rare thing a master turns up now and then while gathering something else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub found: Option<Find>,
     /// The one character (by id) whose hands it serves; in anyone else's it is dead weight.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub only: String,
@@ -507,6 +519,9 @@ pub struct BuildingDef {
     /// A pen: this many head a level of the livestock penned in it, at its people's home.
     #[serde(default)]
     pub pens: u32,
+    /// A performance, ballad or sermon here carries this many times as far (a great hall, a cathedral).
+    #[serde(default)]
+    pub sway: f32,
 }
 
 impl BuildingDef {
