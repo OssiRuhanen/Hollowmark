@@ -315,11 +315,22 @@ function buildingCard(kind) {
     <div>${bref(kind, "What it costs and where else it stands →")}</div>
     ${d.note ? `<div class="muted" style="margin-top:4px">${esc(d.note)}</div>` : ""}
     ${bs.length ? `<div class="muted" style="margin-top:6px">Level ${levels.join(", ")}${bs[0].wage ? ` · wage ${bs[0].wage}` : ""}</div>` : ""}
+    ${conditionLine(d, bs)}
     ${levelsUp(d) && levels.some((l) => l < 3) ? `<div class="muted">Next level: ${levels.filter((l) => l < 3).map((l) => `to ${l + 1}: ${upgradeText(d, l)}`).join(" · ")}</div>` : ""}
     ${sites.map((x) => `<h3>Being built${x.upgrade ? " (a level up)" : ""}</h3><div>${Math.round((100 * x.work_done) / x.work_needed)}% of the work done${Object.keys(x.needed || {}).length ? `; still wants ${wbag(x.needed)}` : ""}</div>`).join("")}
     ${owned}${free ? `<div class="muted" style="margin-top:6px">${free} nobody's home yet</div>` : ""}
     ${working ? `<h3>Here now</h3><div>${working}</div>` : ""}
     ${made.length ? `<h3>Made here · ${made.length}</h3><ul class="plain">${made.slice(0, 12).join("")}${made.length > 12 ? `<li class="muted">and ${made.length - 12} more (see the Wiki)</li>` : ""}</ul>` : ""}`;
+}
+
+// How worn buildings are (wear 1 a day from 100); below 50 a station works and a source yields at half.
+function conditionLine(d, bs) {
+  if (!bs.length) return "";
+  const cs = bs.map((b) => Math.round(b.condition ?? 100)).sort((x, y) => x - y), worn = cs.filter((x) => x < 50).length;
+  const half = worn && (d.station || d.resource) ? (d.station ? ", working at half speed" : ", yielding half") : "";
+  const range = cs[0] === cs[cs.length - 1] ? `${cs[0]}/100` : `${cs[0]}–${cs[cs.length - 1]}/100`;
+  const note = !worn ? "" : bs.length === 1 ? ` · worn${half}` : ` · ${worn} of ${bs.length} worn below 50${half}`;
+  return `<div class="muted">Condition <span style="color:${worn ? "var(--red)" : "var(--green)"}">${range}</span>${note}</div>`;
 }
 
 // One's home: whose it is, whether they are in, and what they keep in it.
@@ -332,6 +343,7 @@ function homeCard(p, cid) {
   return `<button class="close" onclick="cardClose()">×</button>
     <div class="who"><div class="face">${BUILDING_ICONS[b.kind] || "🏠"}</div><div><b>${esc(c.name)}'s home</b>
       <div class="muted">${esc(d.name || b.kind)} at ${esc(p.name)} · level ${b.level}</div></div></div>
+    ${conditionLine(d, [b])}
     <div style="margin-top:6px"><span class="chip" style="border-color:${factionColor[c.faction] || "var(--line)"};cursor:pointer" onclick="cardOpen({ person: '${esc(cid)}' })">${esc(c.name)}</span> <span class="muted">${where}</span></div>
     <h3>Kept here · ${b.stash?.coins || 0} coins</h3>${goodsTable(b.stash)}
     ${d.stash ? `<div class="muted" style="margin-top:4px">Room for weight ${d.stash * b.level}; only ${esc(c.name.split(" ")[0])} opens it.</div>` : ""}`;
