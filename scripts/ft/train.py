@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LoRA on the bf16 Qwen3.6-35B-A3B for day decisions without thinking: attention projections
+"""LoRA on the bf16 Qwen3.6-35B-A3B for day decisions, without thinking or with a brief thought: attention projections
 only (vLLM serves those on the NVFP4 base), loss on the reply alone, prompts as play sends them.
 Runs in the training container (scripts/ft/train.sh), never beside vLLM: the two do not fit the
 unified memory together, and running it out hangs the machine.
@@ -93,10 +93,11 @@ model.print_trainable_parameters()
 rows = [json.loads(l) for l in open(o.data)]
 examples = []
 for r in rows:
+    # A brief thought (scripts/ft/teach.py --think) is taught inside the template's open <think>.
     head = tok.apply_chat_template([{"role": "system", "content": r["system"]}, {"role": "user", "content": r["prompt"]}],
-                                   tokenize=False, add_generation_prompt=True, enable_thinking=False)
+                                   tokenize=False, add_generation_prompt=True, enable_thinking="think" in r)
     p = tok(head, add_special_tokens=False)["input_ids"]
-    c = tok(r["reply"] + "<|im_end|>\n", add_special_tokens=False)["input_ids"]
+    c = tok((f"{r['think']}\n</think>\n\n" if "think" in r else "") + r["reply"] + "<|im_end|>\n", add_special_tokens=False)["input_ids"]
     if len(p) + len(c) <= o.max_tokens:
         examples.append((p, c))
 print(f"{len(examples)} of {len(rows)} examples fit {o.max_tokens} tokens; mean {sum(len(p) + len(c) for p, c in examples) / len(examples):.0f} tokens", flush=True)
