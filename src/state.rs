@@ -1642,7 +1642,8 @@ impl World {
     /// Minions a faction's living people can keep however much they build.
     pub fn minion_limit(&self, faction: &str) -> u32 {
         // A necromancer holds more of the dead in thrall: one more for every four levels.
-        self.characters.values().filter(|c| c.alive && c.faction == faction).map(|c| MINIONS_PER_MEMBER + level(c.skills.get("necromancy").copied().unwrap_or(0.0)) / 4).sum()
+        // A lich holds one for every two levels: Nagash alone at necromancy 50 kept 15, an army of none.
+        self.characters.values().filter(|c| c.alive && c.faction == faction).map(|c| MINIONS_PER_MEMBER + level(c.skills.get("necromancy").copied().unwrap_or(0.0)) / if c.lich { 2 } else { 4 }).sum()
     }
 
     /// A minion's strength in a fight, a dread rite's boost included.

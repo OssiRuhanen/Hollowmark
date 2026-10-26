@@ -677,6 +677,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     } else {
         let _ = writeln!(s, "You are undead: no hunger or thirst. Health {:.0}/100.", c.health);
     }
+    s.push_str(&lich_line(c));
     if c.tired >= 14.0 {
         let how = if c.tired >= actions::SPENT {
             "WORN OUT: you work at half pace, fight badly and lose health"
@@ -1247,7 +1248,7 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
             let list: Vec<String> = mine.iter().map(|(k, n)| format!("{n} {k}")).collect();
             // Severine raised four ossuaries in a session and still kept nine skeletons (w1, session 144).
             let cap = world.minion_capacity(&c.faction, content);
-            let full = if !day && cap == world.minion_limit(&c.faction) { format!(", the most your people can keep: {} for each living one and 1 more for every 4 levels of a necromancer's skill; more buildings that house them add none", crate::state::MINIONS_PER_MEMBER) } else { String::new() };
+            let full = if !day && cap == world.minion_limit(&c.faction) { format!(", the most your people can keep: {} for each living one and 1 more for every {} levels of a necromancer's skill; more buildings that house them add none", crate::state::MINIONS_PER_MEMBER, if c.lich { "2 (you are a lich)" } else { "4" }) } else { String::new() };
             let _ = writeln!(s, "Your faction's minions ({}/{cap} capacity{full}): {}", world.minion_count(&c.faction), list.join("; "));
             // Severine spread four skeletons one to a place, and none ever matched a passer-by (lab).
             let holds: BTreeSet<&String> = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction)).filter_map(|m| match &m.order { Order::Hold { place } => Some(place), _ => None }).collect();
@@ -1279,6 +1280,19 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
 }
 
 /// When the caravan comes, what it sells and what it would pay for what you carry.
+/// What a lich must know of itself: Nagash wandered to the Crossroads, bought a sword and talked
+/// deals the living could not understand, not knowing what he was.
+fn lich_line(c: &Character) -> String {
+    let mut s = String::new();
+    if c.lich {
+        s += "You are a lich: slain, nothing raises you again, and every minion of your people crumbles with you; the living will seek to destroy you. Your might is your dead: raise them at your ossuaries and send them out.\n";
+    }
+    if !c.tongue.is_empty() {
+        s += &format!("You speak only the tongue of {}: none but your own people and necromancers understand you, so you can talk with no one else.\n", c.tongue);
+    }
+    s
+}
+
 pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
     if c.lich {
         return String::new();

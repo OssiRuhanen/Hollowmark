@@ -7772,7 +7772,8 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let aims = aims(c);
     let others = present(world, cid);
     // A sleeper hears no talk and answers no offer (Slimey Jaimie and Adanneon were offered trades asleep).
-    let talkable: Vec<&str> = others.iter().filter(|o| !o.asleep && can_talk(world, c, o)).map(|o| o.id.as_str()).collect();
+    // Nor can one talk with those who do not understand one's tongue (Nagash's of the dead).
+    let talkable: Vec<&str> = others.iter().filter(|o| !o.asleep && can_talk(world, c, o) && understands(o, c)).map(|o| o.id.as_str()).collect();
     let awake: Vec<&str> = others.iter().filter(|o| !o.asleep).map(|o| o.id.as_str()).collect();
     if !talkable.is_empty() {
         out.push(Choice {
