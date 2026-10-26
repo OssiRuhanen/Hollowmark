@@ -421,9 +421,13 @@ impl<'a> Sim<'a> {
             }
             let c = &self.world.characters[&id];
             let starving = c.hunger >= 100.0 || c.thirst >= 100.0;
-            if starving {
-                actions::hurt(&mut self.world, self.content, &id, 4.0, "hunger and thirst", &mut self.log);
-            } else {
+            // Hunger does not finish one lying senseless, who can do nothing about it: Will and Beard,
+            // beaten down far from home by a Rat King and an orc that took their food and water, died
+            // of thirst before they came round (sessions 625, 629). Awake, they may still save themselves.
+            let harm = if actions::senseless(c) { 4.0f32.min(c.health - 1.0) } else { 4.0 };
+            if starving && harm > 0.0 {
+                actions::hurt(&mut self.world, self.content, &id, harm, "hunger and thirst", &mut self.log);
+            } else if !starving {
                 let c = self.world.characters.get_mut(&id).unwrap();
                 let mend = if c.boons.contains_key("mend") { 2.0 } else { 0.0 };
                 let rest = if !sick && c.hunger < 70.0 && c.thirst < 70.0 { if c.asleep { 2.0 } else { 0.5 } } else { 0.0 };

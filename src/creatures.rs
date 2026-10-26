@@ -738,6 +738,8 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
     let mut rng = rand::thread_rng();
     let ids: Vec<u64> = world.creatures.iter().map(|m| m.id).collect();
     let mut fought: Vec<String> = vec![];
+    // Menders who stop are told once a people, not once a skeleton.
+    let mut stopped: Vec<String> = vec![];
     // Raiders beaten back, told once a place: Severine's 27 skeletons made 27 lines (session 479).
     let mut beaten: Vec<(String, String, Option<String>, String, u32)> = vec![];
     for id in ids {
@@ -780,7 +782,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
         let home = m.faction.as_ref().and_then(|f| world.factions.get(f)).map(|f| f.home.clone());
         let loaded: u32 = m.carrying.values().sum();
         // Anyone carrying goods brings them home first.
-        if loaded > 0 && (loaded >= carry || matches!(m.order, Order::Raid { .. } | Order::Idle | Order::Guard | Order::Hold { .. })) {
+        if loaded > 0 && (loaded >= carry || matches!(m.order, Order::Raid { .. } | Order::Idle | Order::Guard | Order::Hold { .. } | Order::Mend)) {
             if let Some(home) = &home {
                 if &m.place == home {
                     let f = world.factions.get_mut(m.faction.as_ref().unwrap()).unwrap();
@@ -836,6 +838,41 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                     bag_add(&mut m.carrying, &item, got);
                 }
             }
+            // The most worn of their people's buildings at home, an hour's mending at their pace
+            // (a builder's at gather rate x), its materials from the stockpile; done or short, they idle.
+            Order::Mend => match (&home, m.faction.clone()) {
+                (Some(h), _) if &m.place != h => travel(world, &mut m, h),
+                (Some(h), Some(f)) => {
+                    let pts = actions::REPAIR_PER_HOUR * kind.as_ref().map_or(0.5, |k| k.gather_rate);
+                    let worn = world.places[h].buildings.iter().filter(|b| b.faction.as_deref() == Some(f.as_str()) && b.condition < 100.0).min_by(|a, b| a.condition.total_cmp(&b.condition)).map(|b| (b.id, b.clone()));
+                    let why = match worn {
+                        None => Some("every building at home is sound".to_string()),
+                        Some((bid, b)) => {
+                            let pts = pts.min(100.0 - b.condition);
+                            let need = actions::mend_need(content, &b, pts);
+                            let store = &mut world.factions.get_mut(&f).unwrap().stockpile;
+                            if crate::state::bag_has(store, &need) {
+                                for (k, v) in &need {
+                                    crate::state::bag_take(store, k, *v);
+                                }
+                                let x = world.places.get_mut(h).unwrap().buildings.iter_mut().find(|x| x.id == bid).unwrap();
+                                (x.condition, x.used) = ((x.condition + pts).min(100.0), tick);
+                                None
+                            } else {
+                                Some(format!("the stockpile lacks {} to mend the {}", content.bag_text(&crate::state::bag_missing(store, &need)), content.building_name(&b.kind)))
+                            }
+                        }
+                    };
+                    if let Some(why) = why {
+                        m.order = Order::Idle;
+                        if !stopped.contains(&f) {
+                            log.push(tick, "minion_idle", Some(h), &[], format!("{}'s minions stop mending: {why}.", world.factions[&f].name));
+                            stopped.push(f.clone());
+                        }
+                    }
+                }
+                _ => m.order = Order::Idle,
+            },
             Order::Hold { place } => {
                 if m.place != place {
                     travel(world, &mut m, &place);

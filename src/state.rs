@@ -964,6 +964,8 @@ pub enum Order {
     Raid { place: String },
     /// Stand at a place away from home and fall on enemies who come there.
     Hold { place: String },
+    /// Mend their people's worn buildings at home with what the stockpile holds.
+    Mend,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

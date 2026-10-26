@@ -4819,6 +4819,8 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
             Order::Hold { place: place.clone() }
         }
         "idle" => Order::Idle,
+        // Nagash spent a session mending ossuaries and carrying stone himself while 28 minions stood guard.
+        "mend" => Order::Mend,
         "raid" => {
             let target = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone());
             match target {
@@ -4826,7 +4828,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 _ => return Err(format!("'{place}' is not an enemy settlement")),
             }
         }
-        _ => return Err("order must be gather, guard, raid, idle or dismiss".into()),
+        _ => return Err("order must be gather, guard, mend, raid, idle or dismiss".into()),
     };
     if let Some(to) = order_place(&new) {
         beyond_leash(world, content, &c, to)?;
@@ -4907,7 +4909,7 @@ pub const REPAIR_SHARE: f32 = 0.05;
 pub const WEAR_PER_DAY: f32 = 0.25;
 
 /// The materials mending a building `mended` points takes.
-fn mend_need(content: &Content, b: &Building, mended: f32) -> Bag {
+pub fn mend_need(content: &Content, b: &Building, mended: f32) -> Bag {
     content.buildings[&b.kind].cost.iter().filter(|(k, _)| k.as_str() != COINS).map(|(k, v)| (k.clone(), (*v as f32 * mended / 100.0 * REPAIR_SHARE).ceil() as u32)).filter(|(_, v)| *v > 0).collect()
 }
 
@@ -5734,7 +5736,7 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
 fn order_place(o: &Order) -> Option<&String> {
     match o {
         Order::Gather { place, .. } | Order::Raid { place } | Order::Hold { place } => Some(place),
-        Order::Idle | Order::Guard => None,
+        Order::Idle | Order::Guard | Order::Mend => None,
     }
 }
 
@@ -5753,6 +5755,7 @@ pub fn order_text(world: &World, content: &Content, o: &Order) -> String {
         Order::Gather { place, item } => format!("gather {} at {}", content.item_name(item), world.place_name(place)),
         Order::Raid { place } => format!("raid {}", world.place_name(place)),
         Order::Hold { place } => format!("hold {}", world.place_name(place)),
+        Order::Mend => "mend worn buildings at home".into(),
     }
 }
 
@@ -8469,7 +8472,7 @@ fn command_choices(world: &World, content: &Content, c: &Character, out: &mut Ve
         let wits = if wits.is_empty() { String::new() } else { format!("; each only what it has the wits for: {}", wits.join("; ")) };
         out.push(Choice {
             // Mordekai re-sent standing orders "so as not to waste the hour" (10-15 failures a session).
-            label: format!("command your minions (now: {}; orders stand): gather (place+item{wits}), guard (place), raid (enemy home), idle, dismiss", now.join("; ")),
+            label: format!("command your minions (now: {}; orders stand): gather (place+item{wits}), guard (place), mend (your people's worn buildings at home, from the stockpile), raid (enemy home), idle, dismiss", now.join("; ")),
             template: json!({"verb":"command","order":"","place":"","item":"","count":0}),
             args: if world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| &m.kind).collect::<BTreeSet<_>>().len() > 1 { "order, place, item, count (0 = all), kind" } else { "order, place, item, count (0 = all)" },
         });
@@ -9144,6 +9147,23 @@ mod tests {
         assert_eq!((w.characters["edda"].coins, w.characters["brann"].coins), (15, before + 5));
         w.places.get_mut("ashford").unwrap().buildings.iter_mut().find(|b| b.id == 998).unwrap().rule = "owner".into();
         assert!(craft_blocker(&w, &c, &w.characters["edda"], "hire_sellsword").is_some_and(|e| e.contains("Brann")));
+    }
+
+    // Rule: minions told to mend repair their people's most worn building at home from the stockpile.
+    #[test]
+    fn minions_mend_worn_buildings_at_home() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let f = w.characters["edda"].faction.clone();
+        let home = w.factions[&f].home.clone();
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 998, kind: "inn".into(), faction: Some(f.clone()), condition: 0.0, ..Default::default() });
+        for b in w.places.get_mut(&home).unwrap().buildings.iter_mut().filter(|b| b.id != 998) {
+            b.condition = 100.0;
+        }
+        w.factions.get_mut(&f).unwrap().stockpile = Bag::from([("plank".to_string(), 500), ("stone".to_string(), 500)]);
+        w.creatures.push(Creature { order: Order::Mend, ..Creature::new(9001, "skeleton", Some(&f), &home) });
+        crate::creatures::step(&mut w, &c, &mut log);
+        assert!(w.places[&home].buildings.iter().find(|b| b.id == 998).unwrap().condition > 0.0);
     }
 
     // Rule: a planted thought reaches the target as their own, burns the reagents, and a hallowed thing turns it.
