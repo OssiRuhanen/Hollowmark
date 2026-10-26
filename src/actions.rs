@@ -3043,8 +3043,10 @@ fn carried_of(c: &Character, items: Bag) -> Bag {
 const KEEP_COINS: u32 = 10;
 const KEEP_FOOD: u32 = 2;
 
-fn keep_back(content: &Content, c: &Character, mut items: Bag) -> Bag {
-    let food = |k: &str| content.items.get(k).is_some_and(|d| d.kind == "food" && d.hunger > 0);
+/// One who never hungers keeps no food back: Ted, undead, tried to give the Pact his egg
+/// and smoked ham 17 times, told his last 2 food never leave his pack (session 648).
+fn keep_back(content: &Content, c: &Character, mut items: Bag, eats: bool) -> Bag {
+    let food = |k: &str| eats && content.items.get(k).is_some_and(|d| d.kind == "food" && d.hunger > 0);
     if let Some(n) = items.get_mut(COINS) {
         *n = (*n).min(c.coins.saturating_sub(KEEP_COINS));
     }
@@ -3516,7 +3518,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // Cerys stored parched grain she did not carry and her last 2 cooked fish 10 times,
             // told only that she kept 2 food (session 288): name what she has, or that she has none.
             let carried = carried_of(&c, items);
-            let items = keep_back(content, &c, carried.clone());
+            let items = keep_back(content, &c, carried.clone(), world.has_needs(&c));
             if items.is_empty() {
                 if !char_has(&c, &carried) {
                     let have: Bag = carried.keys().map(|k| (k.clone(), if k == COINS { c.coins } else { c.inventory.get(k).copied().unwrap_or(0) })).collect();
@@ -8298,7 +8300,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             // "nothing but gear" beside "what you carry but 2 stockfish" read as "only 2 stockfish":
             // 19 deposits of the held-back food failed, Ted's five times (session 645). Say "except".
             let all = goods(content, c);
-            let spare = keep_back(content, c, all.clone());
+            let spare = keep_back(content, c, all.clone(), world.has_needs(c));
             if !c.inventory.is_empty() && room > 0 {
                 let kept: Bag = all.iter().filter_map(|(k, n)| Some((k.clone(), n - spare.get(k).copied().unwrap_or(0))).filter(|x| x.1 > 0)).collect();
                 let spare = if spare.is_empty() { "only gear: your last food and coins stay with you".into() } else if kept.is_empty() { "any of what you carry".into() } else { format!("all you carry except your last {}",content.bag_text(&kept)) };
