@@ -523,5 +523,8 @@
   "twist_silk_cord": {"inputs": {"silk": 1}, "outputs": {"rope": 3}, "hours": 1, "skill": "weaving"},
   "dry_crypt_caps": {"inputs": {"mushrooms": 3, "flax": 1}, "outputs": {"crypt_caps": 2}, "hours": 1, "skill": "cooking"},
   "steep_dreamcap": {"inputs": {"mushrooms": 3, "water": 1}, "outputs": {"draught": 1}, "hours": 1, "skill": "herbalism", "min_skill": 5},
-  "jar_foxfire": {"inputs": {"mushrooms": 4, "bottle": 1}, "outputs": {"foxfire_jar": 1}, "hours": 1, "skill": "necromancy", "min_skill": 5}
+  "jar_foxfire": {"inputs": {"mushrooms": 4, "bottle": 1}, "outputs": {"foxfire_jar": 1}, "hours": 1, "skill": "necromancy", "min_skill": 5},
+  "steep_sweet_water": {"inputs": {"herbs": 3, "water": 1, "bottle": 1}, "outputs": {"sweet_water": 1}, "hours": 1, "skill": "herbalism"},
+  "blend_night_musk": {"inputs": {"spirit": 1, "herbs": 2, "beeswax": 1, "bottle": 1}, "outputs": {"night_musk": 2}, "hours": 2, "skill": "herbalism", "min_skill": 10},
+  "compound_attar": {"inputs": {"ambergris": 1, "spice": 2, "spirit": 1, "honey": 1, "bottle": 1}, "outputs": {"attar": 2}, "hours": 3, "skill": "herbalism", "min_skill": 25}
 }
