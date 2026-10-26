@@ -284,7 +284,7 @@ fn hold_fight(world: &mut World, content: &Content, faction: &str, place: &str, 
     let Some(victim) = side
         .iter()
         .map(|id| &world.characters[id])
-        .filter(|c| c.health > WILD_FLOOR && c.fever.is_none() && world.tick >= c.held_up + 24)
+        .filter(|c| c.health > WILD_FLOOR && c.fever.is_none() && world.tick >= c.held_up + 24 && !actions::in_sanctuary(c))
         .min_by_key(|c| actions::strength(c, content))
         .map(|c| c.id.clone())
     else {

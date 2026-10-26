@@ -59,6 +59,8 @@ pub enum Action {
     Rumor { text: String },
     /// Found a faith with its teaching, take one up, or preach one's own.
     Preach { faith: String, #[serde(default)] teaching: String },
+    /// Take sanctuary in a church here: none may seize one there, and who lays hands on one breaks the peace.
+    Sanctuary,
     /// Go masked (a mummer's mask or visor) under another name and people; no name takes it off.
     Disguise { #[serde(default)] name: String, #[serde(default)] people: String },
     /// Free one held in the gaol here: by paying their bail, or (bail false) breaking them out with lockpicks.
@@ -160,6 +162,34 @@ pub fn choice_head(s: &str) -> String {
 
 pub fn senseless(c: &Character) -> bool {
     c.activity.as_ref().is_some_and(|a| a.label == crate::combat::SENSELESS_LABEL)
+}
+
+/// Hours a stay in sanctuary lasts before one chooses again.
+const SANCTUARY_HOURS: u64 = 4;
+
+/// Sheltering in a church: guards and holds pass one by, none may seize one, and an attack breaks the peace.
+pub fn in_sanctuary(c: &Character) -> bool {
+    c.activity.as_ref().is_some_and(|a| matches!(a.action, Action::Sanctuary))
+}
+
+/// A church at a place, for sermons that convert and for sanctuary.
+fn church(world: &World, content: &Content, place: &str) -> Option<u64> {
+    world.places[place].buildings.iter().find(|b| content.buildings.get(&b.kind).is_some_and(|d| d.station.as_deref() == Some("church"))).map(|b| b.id)
+}
+
+/// A faith already preached whose name is this one's, or holds it or is held in it ("The Quiet",
+/// "The Silent One" and "The Silent One's Quiet" were three faiths of four believers, w1 Oct 26).
+fn same_faith(world: &World, name: &str) -> Option<String> {
+    let key = |s: &str| s.to_lowercase().replace("'s", "").trim_start_matches("the ").trim().to_string();
+    let k = key(name);
+    world.faiths.keys().find(|f| key(f) == k).or_else(|| world.faiths.keys().find(|f| { let x = key(f); x.len() >= 4 && k.len() >= 4 && (x.contains(&k) || k.contains(&x)) })).cloned()
+}
+
+/// The chance a sermon in a church wins over one who hears it: the preacher's devotion against
+/// the listener's wits (investigation), and their trust in the preacher.
+fn conversion_odds(preacher: &Character, o: &Character) -> f64 {
+    let trust = o.mind.relations.get(&preacher.id).map_or(0, |r| r.trust);
+    (0.1 + 0.03 * skill_level(preacher, "devotion") as f64 - 0.03 * skill_level(o, "investigation") as f64 + 0.03 * trust as f64).clamp(0.02, 0.6)
 }
 
 /// The longest-holding bonds one carries, and their hours.
@@ -2348,9 +2378,20 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         let other: Vec<String> = world.faiths.keys().filter(|f| **f != c.faith).take(3).map(|f| format!("\"{f}\"")).collect();
         let other = if other.is_empty() { String::new() } else { format!("; or take up {}", other.join(", ")) };
         out.push(Choice {
-            label: if c.faith.is_empty() { format!("preach: found a faith with its teaching{other}") } else { format!("preach {} here: all hear its teaching, its believers are heartened and give you an offering (2h){other}", c.faith) },
+            label: if c.faith.is_empty() { format!("preach: found a faith with its teaching{other}") } else { format!("preach {} here: all hear its teaching, its believers are heartened and give you an offering (2h){}{other}", c.faith, if church(world, content, &c.place).is_some() { "; in this church it may win over those of other faiths or none (your devotion against their wits)" } else { "" }) },
             template: json!({"verb":"preach","faith":c.faith,"teaching":""}),
             args: "faith (its name), teaching (to found a new one)",
+        });
+    }
+    // Sanctuary is offered to one in danger: enemies or their minions here, or caught at a theft this week.
+    let danger = others.iter().any(|o| !o.asleep && world.is_hostile(&o.faction, &c.faction))
+        || world.creatures.iter().any(|m| m.place == c.place && m.faction.as_ref().is_some_and(|f| world.is_hostile(f, &c.faction)))
+        || c.caught > 0 && world.tick < c.caught + 7 * 24;
+    if danger && church(world, content, &c.place).is_some() {
+        out.push(Choice {
+            label: format!("take sanctuary in the church ({SANCTUARY_HOURS}h): none may seize you there, guards and holds pass you by, and whoever attacks you breaks the peace before everyone"),
+            template: json!({"verb":"sanctuary"}),
+            args: "",
         });
     }
     if let Some((k, p)) = dice(c, content).filter(|_| done_today(world, c, "throw dice") < 2 && c.coins > 0 && others.iter().any(|o| !o.asleep)) {
@@ -3820,7 +3861,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if name.is_empty() {
                 return Err("name the faith you preach".into());
             }
-            let name = world.faiths.keys().find(|k| k.eq_ignore_ascii_case(&name)).cloned().unwrap_or(name);
+            let name = same_faith(world, &name).unwrap_or(name);
             let crowd: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| o.id.clone()).collect();
             let text = if !world.faiths.contains_key(&name) {
                 let teaching: String = teaching.trim().chars().take(300).collect();
@@ -3849,13 +3890,39 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
                 world.characters.get_mut(cid).unwrap().coins += alms;
                 let heard = if flock.is_empty() { String::new() } else { format!(" {} believers are heartened (tire at half pace for 12h) and give {alms} coins.", flock.len()) };
-                format!("{me} preaches {name} at {}: \"{}\"{heard}", world.place_name(&here), world.faiths[&name].teaching)
+                // In a church a sermon wins souls; a faith's own prophet keeps to it.
+                let mut won = vec![];
+                if let Some(b) = church(world, content, &here) {
+                    let mut rng = rand::thread_rng();
+                    let open: Vec<String> = crowd.iter().filter(|o| world.characters[*o].faith != name && !world.faiths.values().any(|f| f.prophet == **o)).cloned().collect();
+                    for o in &open {
+                        if rng.gen_bool(conversion_odds(&c, &world.characters[o])) {
+                            world.characters.get_mut(o).unwrap().faith = name.clone();
+                            won.push(world.characters[o].name.clone());
+                        }
+                    }
+                    if let Some(b) = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|x| x.id == b) {
+                        b.used = tick;
+                    }
+                }
+                let won = if won.is_empty() { String::new() } else { format!(" Moved, {} take{} up {name}.", won.join(", "), if won.len() == 1 { "s" } else { "" }) };
+                format!("{me} preaches {name} at {}: \"{}\"{heard}{won}", world.place_name(&here), world.faiths[&name].teaching)
             };
             let me_c = world.characters.get_mut(cid).unwrap();
             me_c.faith = name.clone();
             practice(tick, me_c, "devotion", 2.0);
             log.push(tick, "preach", Some(&here), &[cid], text);
             start(world, cid, Action::Preach { faith: name, teaching: String::new() }, "preaching".into(), 2, why, Bag::new());
+        }
+        Action::Sanctuary => {
+            let b = church(world, content, &here).ok_or("there is no church here to take sanctuary in")?;
+            if let Some(b) = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|x| x.id == b) {
+                b.used = tick;
+            }
+            if !in_sanctuary(&c) {
+                log.push(tick, "sanctuary", Some(&here), &[cid], format!("{me} takes sanctuary in the church at {}.", world.place_name(&here)));
+            }
+            start(world, cid, action, "in sanctuary".into(), SANCTUARY_HOURS, why, Bag::new());
         }
         Action::Disguise { name, people } => {
             let name: String = name.trim().chars().take(40).collect();
@@ -4254,6 +4321,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Arrest { who } => {
             let t = world.characters.get(&who).filter(|t| t.alive && t.place == here && t.gaoled <= tick && t.id != cid).cloned().ok_or("they are not here to seize")?;
+            if in_sanctuary(&t) {
+                return Err(format!("{} has taken sanctuary in the church: none may seize them there; wait until they come out", t.name));
+            }
             let (b, _) = gaol_at(world, content, &here).ok_or("there is no gaol here to hold them in")?;
             let ours = b.faction.as_deref() == Some(c.faction.as_str());
             let captive = fettered_by(world, &t) == Some(cid);
@@ -5863,6 +5933,15 @@ fn attack(world: &mut World, content: &Content, cid: &str, target: &str, stance:
         }
         if !world.is_hostile(&world.characters[cid].faction, &world.characters[target].faction) {
             world.characters.get_mut(cid).unwrap().reputation -= 5;
+        }
+        // Breaking sanctuary is a sacrilege everyone there sees, enemy or not.
+        if in_sanctuary(&world.characters[target]) {
+            let (me, them) = (world.char_name(cid), world.char_name(target));
+            world.characters.get_mut(cid).unwrap().reputation -= 15;
+            for w in world.characters.values_mut().filter(|w| w.alive && w.place == here && w.id != cid) {
+                w.mind.relations.entry(cid.to_string()).or_default().shift(-5);
+            }
+            log.push(world.tick, "sanctuary", Some(&here), &[cid, target], format!("{me} breaks sanctuary, laying hands on {them} in the church at {}: all who see it hold it against them.", world.place_name(&here)));
         }
         if let Some(t) = world.characters.get_mut(target) {
             t.mind.relations.entry(cid.to_string()).or_default().shift(-3);
@@ -10190,6 +10269,32 @@ mod tests {
         let before = w.characters["edda"].coins;
         begin(&mut w, &c, "edda", preach("The Silent One", ""), "", &mut log).unwrap();
         assert!(w.characters["brann"].boons.contains_key("vigour") && w.characters["edda"].coins == before + 1);
+    }
+
+    // Bug: "The Quiet", "The Silent One" and "The Silent One's Quiet" were three faiths of four believers (w1, Oct 26).
+    #[test]
+    fn a_faith_named_like_one_preached_is_that_one() {
+        let (mut w, _) = world();
+        w.faiths.insert("The Silent One's Quiet".into(), Faith { teaching: "Cherish silence.".into(), prophet: "edda".into(), since: 0 });
+        for name in ["the quiet", "The Silent One", "Silent One's Quiet"] {
+            assert_eq!(same_faith(&w, name).as_deref(), Some("The Silent One's Quiet"), "{name}");
+        }
+        assert_eq!(same_faith(&w, "The Old Ways"), None);
+    }
+
+    // Rule: one in sanctuary cannot be arrested and guards pass them by; who attacks them breaks it before all.
+    #[test]
+    fn sanctuary_shelters_and_an_attack_breaks_it() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let here = w.characters["edda"].place.clone();
+        w.places.get_mut(&here).unwrap().buildings.push(Building { id: 994, kind: "church".into(), ..Default::default() });
+        w.characters.get_mut("brann").unwrap().place = here.clone();
+        begin(&mut w, &c, "edda", Action::Sanctuary, "", &mut log).unwrap();
+        assert!(in_sanctuary(&w.characters["edda"]));
+        let rep = w.characters["brann"].reputation;
+        attack(&mut w, &c, "brann", "edda", "steady", "rob", (0, false, 0), &mut log).unwrap();
+        assert!(w.characters["brann"].reputation <= rep - 15);
     }
 
     // Rule: a rumour is heard at a talking place without its teller, but never by the teller as news.

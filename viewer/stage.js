@@ -20,7 +20,7 @@ const stage = {
 const VERB_ICONS = {
   gather: "🧺", craft: "🔨", build: "🪚", work: "🪚", supply: "🪵", repair: "🔧", rest: "💤", talk: "💬", perform: "🎭", stall: "🪙",
   sell: "🪙", buy: "🪙", offer: "📜", give: "🎁", order: "🧾", steal: "🫳", backstab: "🗡️", attack: "⚔️", raid: "⚔️", tend: "🌿",
-  explore: "🧭", investigate: "🔎", stash: "📦", deposit: "📦", withdraw: "📤", pickup: "🫴", command: "📯", tame: "🦴", dice: "🎲",
+  explore: "🧭", investigate: "🔎", stash: "📦", deposit: "📦", withdraw: "📤", pickup: "🫴", command: "📯", tame: "🦴", dice: "🎲", preach: "📿", sanctuary: "⛪",
   post: "📌", invent: "💡", poison: "🧪", propose: "📨",
 };
 const BEAST_ICONS = {
@@ -34,7 +34,7 @@ const BUILDING_ICONS = {
   storehouse: "📦", ossuary: "🦴", well: "🪣", house: "🏠", oven: "🍞", hearth: "🔥", coppice: "🌳", watchtower: "🗼", cart_shed: "🛒",
   apiary: "🐝", farm: "🌾", forge: "⚒️", stone_pit: "🪨", inn: "🍺", bone_shrine: "💀", charnel_pit: "⚱️", crypt: "⚰️", tannery: "🥾",
   mill: "🥣", hideout: "🕳️", infirmary: "🩹", loom: "🧵", sawpit: "🪚", flax_field: "🌿", war_shrine: "⚔️", quarter: "🏘️",
-  still: "🧪", lookout: "👁️", keep: "🏰", bone_vault: "🗄️", deathforge: "⚒️", bone_spire: "🗼", black_pyramid: "🔺", stable: "🐎", den: "🐺", gaol: "⛓️", market: "🏪", chandlery: "🕯️", kiln: "🏺", smokehouse: "🍖", coop: "🐔", sty: "🐖", fold: "🐑", byre: "🐄",
+  still: "🧪", lookout: "👁️", keep: "🏰", bone_vault: "🗄️", deathforge: "⚒️", bone_spire: "🗼", black_pyramid: "🔺", stable: "🐎", den: "🐺", gaol: "⛓️", market: "🏪", chandlery: "🕯️", kiln: "🏺", smokehouse: "🍖", coop: "🐔", sty: "🐖", fold: "🐑", byre: "🐄", church: "⛪",
 };
 // Walls ring the square instead of standing on a lot: [colour, width, dash].
 const WALLS = { stone_wall: ["#6e6a62", 7, []], palisade: ["#6b4a2a", 5, [6, 3]], ditch: ["#3c2a19", 3, [2, 4]], wall_of_skulls: ["#d6ccb0", 7, [3, 2]], grave_trench: ["#241a1e", 3, [2, 4]] };
