@@ -5050,6 +5050,57 @@ pub fn home_purse<T>(world: &mut World, cid: &str, f: impl FnOnce(&mut World) ->
     out
 }
 
+/// At dawn a people with a forge at home arms its own there from its store: a weapon in the skill
+/// one knows best, and armor one's might carries, each only when better than what one bears (that
+/// goes back to the store). The Crimson Pact asked for it (session 627): stores held swords and
+/// mail while its farmers fell to wights bare-handed.
+pub fn armoury(world: &mut World, content: &Content, log: &mut Log) {
+    let fids: Vec<String> = world.factions.iter().filter(|(_, f)| world.station_level(&f.home, "forge", content) > 0).map(|(id, _)| id.clone()).collect();
+    for fid in fids {
+        let home = world.factions[&fid].home.clone();
+        let ids: Vec<String> = world.characters.values().filter(|c| c.alive && c.faction == fid && c.place == home).map(|c| c.id.clone()).collect();
+        let mut given = Vec::new();
+        for cid in &ids {
+            let c = &world.characters[cid];
+            let store = &world.factions[&fid].stockpile;
+            let held = |kind: &'static str| store.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get_key_value(k.as_str())).filter(move |(_, i)| i.kind == kind && i.power > 0);
+            let rank = |i: &crate::content::ItemDef| (skill_level(c, &i.arm), i.power);
+            let mut swaps: Vec<(String, Option<String>)> = Vec::new();
+            if let Some((k, i)) = held("weapon").max_by_key(|(_, i)| rank(i)) {
+                let bears = weapons(c, content)[i.ranged as usize];
+                if bears.is_none_or(|b| rank(&content.items[b]) < rank(i)) {
+                    swaps.push((k.clone(), bears.map(String::from)));
+                }
+            }
+            let carries = might(c, content) / MIGHT_PER_BULK;
+            let worn = gear(c, content).into_iter().find(|g| content.items[g.0].kind == "armor");
+            if let Some((k, i)) = held("armor").filter(|(_, i)| i.bulk <= carries).max_by_key(|(_, i)| i.power) {
+                if worn.is_none_or(|w| w.1 < i.power) {
+                    swaps.push((k.clone(), worn.map(|w| w.0.to_string())));
+                }
+            }
+            let names: Vec<&str> = swaps.iter().map(|s| content.items[&s.0].name.as_str()).collect();
+            if !names.is_empty() {
+                given.push(format!("{} ({})", c.name, names.join(", ")));
+            }
+            for (new, old) in swaps {
+                let f = world.factions.get_mut(&fid).unwrap();
+                bag_take(&mut f.stockpile, &new, 1);
+                let c = world.characters.get_mut(cid).unwrap();
+                if let Some(old) = old.filter(|o| bag_take(&mut c.inventory, o, 1)) {
+                    bag_add(&mut world.factions.get_mut(&fid).unwrap().stockpile, &old, 1);
+                }
+                bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, &new, 1);
+            }
+        }
+        if !given.is_empty() {
+            let actors: Vec<&str> = ids.iter().map(|s| s.as_str()).collect();
+            let text = format!("{} arm their own at the forge of {} from their store: {}.", world.factions[&fid].name, world.place_name(&home), given.join("; "));
+            log.push(world.tick, "armoury", Some(&home), &actors, text);
+        }
+    }
+}
+
 /// The hire one's people may make from the treasury: a recipe that hires a creature for coins.
 pub fn guard_hire(content: &Content) -> Option<(&str, &RecipeDef)> {
     content.recipes.values().filter(|r| r.inputs.contains_key(COINS)).find_map(|r| r.creature.as_deref().map(|k| (k, r)))
