@@ -8291,11 +8291,13 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             // What may go in, the last food and coins left out: Tamsin, Corvin and Mordekai stored
             // their last 1-2 food 6 times, shown it among what they carried (session 528).
             // The whole list repeated what YOU says (session 552): name only what is held back.
+            // "nothing but gear" beside "what you carry but 2 stockfish" read as "only 2 stockfish":
+            // 19 deposits of the held-back food failed, Ted's five times (session 645). Say "except".
             let all = goods(content, c);
             let spare = keep_back(content, c, all.clone());
             if !c.inventory.is_empty() && room > 0 {
                 let kept: Bag = all.iter().filter_map(|(k, n)| Some((k.clone(), n - spare.get(k).copied().unwrap_or(0))).filter(|x| x.1 > 0)).collect();
-                let spare = if spare.is_empty() { "nothing but gear".into() } else if kept.is_empty() { "any of what you carry".into() } else { format!("what you carry but {}", content.bag_text(&kept)) };
+                let spare = if spare.is_empty() { "only gear: your last food and coins stay with you".into() } else if kept.is_empty() { "any of what you carry".into() } else { format!("all you carry except your last {}",content.bag_text(&kept)) };
                 out.push(Choice {
                     label: format!("deposit items into {the}{} stockpile (you may store {spare}; room {room})", f.name),
                     template: json!({"verb":"deposit","items":{}}),
