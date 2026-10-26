@@ -510,6 +510,7 @@ function drawRealms() {
       <div class="muted">${esc(f.governance)} · home ${plref(f.home)}${home?.plots_total ? ` (${plotsText(home)})` : ""} · ${esc(f.governance_note)}</div>
       ${relationsLine(f, fid)}
       <div class="members">${members.map((c) => `<span class="member" data-person="${esc(c.id)}">${portrait(c.id, "portrait tiny")}${esc(c.name)}${c.leader ? " 👑" : ""}</span>`).join("") || "<span class='muted'>nobody left</span>"}</div>
+      ${f.aims?.length ? `<h3>Aims</h3><ol class="laws">${f.aims.map((l) => `<li>${esc(l.text)} <span class="muted">since ${clock(l.since)}</span></li>`).join("")}</ol>` : ""}
       ${f.laws?.length ? `<h3>Laws</h3><ol class="laws">${f.laws.map((l) => `<li>${esc(l.text)} <span class="muted">since ${clock(l.since)}</span></li>`).join("")}</ol>` : ""}
       <details class="fold"><summary>Stockpile · ${stockN.toLocaleString("en")} goods · treasury ${f.treasury} coins</summary>
         <div>${stock.map(([k, n]) => `<span class="chip">${n.toLocaleString("en")} ${iref(k)}</span>`).join("") || "<span class='muted'>empty</span>"}</div></details>

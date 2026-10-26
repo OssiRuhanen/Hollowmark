@@ -446,6 +446,8 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
         Motion::Law { text, replaces: Some(n) } => format!("rewrite law {n} as: \"{text}\""),
         Motion::Repeal { law } => format!("strike law {law} off the book"),
         Motion::Creed { text } => format!("make their creed: \"{text}\""),
+        Motion::Aim { text, replaces: None } => format!("set the people an aim: \"{text}\""),
+        Motion::Aim { text, replaces: Some(n) } => format!("rewrite aim {n} as: \"{text}\""),
         Motion::Tax { rate } => format!("set the tax on every sale at home to {rate} coins in a hundred, for the treasury"),
         Motion::Tithe { rate } => format!("tithe {rate} coins in a hundred of every sale our people make away from home (packs and stalls elsewhere), for the treasury"),
         Motion::Duty { rate } => format!("set the duty on every sale to the caravan at home to {rate} coins in a hundred, for the treasury"),
@@ -467,6 +469,13 @@ fn enact_law(world: &mut World, fid: &str, m: &Motion) -> bool {
             f.laws.remove(law - 1);
         }
         Motion::Creed { text } => f.creed = text.clone(),
+        Motion::Aim { text, replaces: None } => {
+            if f.aims.len() >= AIMS {
+                f.aims.remove(0);
+            }
+            f.aims.push(Law { text: text.clone(), since: tick });
+        }
+        Motion::Aim { text, replaces: Some(n) } if (1..=f.aims.len()).contains(n) => f.aims[n - 1] = Law { text: text.clone(), since: tick },
         _ => return false,
     }
     true
@@ -649,9 +658,9 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                     log.push_data(tick, "council", None, &[], format!("The {name} join {}'s war and declare war on you.", people_name(world, ally)), json!({"news_for": against}));
                 }
             },
-            Motion::Law { .. } | Motion::Repeal { .. } | Motion::Creed { .. } => {
+            Motion::Law { .. } | Motion::Repeal { .. } | Motion::Creed { .. } | Motion::Aim { .. } => {
                 if !enact_law(world, fid, &p.motion) {
-                    done += if matches!(p.motion, Motion::Law { replaces: None, .. }) { " But the book of laws is full." } else { " But that law is already gone." };
+                    done += match p.motion { Motion::Law { replaces: None, .. } => " But the book of laws is full.", Motion::Aim { .. } => " But that aim is already gone.", _ => " But that law is already gone." };
                 }
             }
         }
@@ -2487,7 +2496,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         // 22 of 27 keep a secret: prying is for a sleuth and for a plan that means to find something out.
         "pry" => skilled("investigation") || means(&["pry", "proof", "evidence", "find out", "learn what", "spy on", "papers", "suspect"]) || present(world, &c.id).iter().any(|o| o.loose_until > world.tick),
         // An offer or a call waiting for a ruler's word is always shown.
-        "propose" => ch.template["motion"] == "accept" || council_day || means(&["council", "motion", "withdraw", "vote", "law", "decree", "statute", "forbid", "outlaw", "creed", "declare war", "war on", "war against", "peace", "allian", "allies", "treaty", "truce"]),
+        "propose" => ch.template["motion"] == "accept" || council_day || means(&["council", "motion", "withdraw", "vote", "law", " aim", "decree", "statute", "forbid", "outlaw", "creed", "declare war", "war on", "war against", "peace", "allian", "allies", "treaty", "truce"]),
         "demolish" => means(&["tear down", "pull down", "demolish", "salvage", "abandon"]) || ch.template["building"] != 0 && means(&["relinquish", "give up", "household", "move my home", "move home", "new home"]),
         "raze" => means(&["burn", "raze", "arson", "torch"]),
         "preach" => !c.faith.is_empty() || skilled("devotion") || c.professions.iter().any(|p| p == "priest") || means(&["faith", "believ", "preach", "worship", "sermon", "prophet", "convert"]) || world.faiths.keys().any(|f| aims.contains(&f.to_lowercase())),
@@ -5628,9 +5637,9 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
         return Ok(());
     }
     // A people makes its own laws: a council votes on them, a lone ruler decrees them.
-    if motion == "law" || motion == "repeal" || motion == "creed" {
+    if motion == "law" || motion == "repeal" || motion == "creed" || motion == "aim" {
         if f.home != here {
-            return Err(format!("laws and creeds are made at {}", world.place_name(&f.home)));
+            return Err(format!("laws, aims and creeds are made at {}", world.place_name(&f.home)));
         }
         let m = if motion == "creed" {
             let text: String = law.trim().chars().take(CREED).collect();
@@ -5638,6 +5647,19 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 return Err(format!("write the creed itself (law), up to {CREED} characters: what your people live by and for"));
             }
             Motion::Creed { text }
+        } else if motion == "aim" {
+            let (replaces, words) = match law.trim().strip_prefix('#').map(|t| t.split_at(t.find(|ch: char| !ch.is_ascii_digit()).unwrap_or(t.len()))) {
+                Some((n, rest)) if !n.is_empty() => {
+                    let n = n.parse::<usize>().ok().filter(|n| (1..=f.aims.len()).contains(n)).ok_or(format!("there is no aim #{n}; your people keep {}", f.aims.len()))?;
+                    (Some(n), rest.trim_start_matches([':', '.', ' ']))
+                }
+                _ => (None, law.trim()),
+            };
+            let text: String = words.trim().chars().take(160).collect();
+            if text.is_empty() {
+                return Err("write the aim itself (law), in a sentence: what your people work toward together".into());
+            }
+            Motion::Aim { text, replaces }
         } else if motion == "law" {
             // "#3 ..." rewrites law 3: the Wardens filled their book with six near-alike gaol laws,
             // each a better wording of the last, since a law could only be added or struck.
@@ -5663,7 +5685,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
         let fid = c.faction.clone();
         if f.governance == "despot" || world.rules(&c) {
             if !world.rules(&c) {
-                return Err("only your leader makes your people's laws and creed".into());
+                return Err("only your leader makes your people's laws, aims and creed".into());
             }
             let what = motion_text(world, content, &m);
             enact_law(world, &fid, &m);
@@ -5705,7 +5727,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
     }
     // Session 135: Cerys put a 400-wheat reserve to a vote as "pay" seven times and
     // Brann a leader choice as "peace" with his own faction; no motion does either.
-    let no_vote = "the council votes only on tearing down, paying out coins, the terms or sale of a common building, laws, war and peace; it cannot set goods aside or choose a leader, so no vote is needed: do it yourself or agree it in talk, then get back to work";
+    let no_vote = "the council votes only on tearing down, paying out coins, the terms or sale of a common building, laws, aims, war and peace; it cannot set goods aside or choose a leader, so no vote is needed: do it yourself or agree it in talk, then get back to work";
     let common = |b: u64| world.places.values().flat_map(|p| &p.buildings).find(|x| x.id == b && x.owner.is_none() && x.faction.as_deref() == Some(c.faction.as_str())).cloned();
     // Session 567: Jaquki and Archeon put "shared use" of Archeon's own house to the council four
     // times; it was never the council's, and Jaquki already slept under it as one of its people.
@@ -8065,9 +8087,9 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         if !f.proposals.iter().any(|p| p.by == cid) {
             let when = if world.rules(c) { "as your people's only living member you decide it at once".to_string() } else { format!("vote at {}", next_council(world)) };
             out.push(Choice {
-                label: format!("propose a council motion ({when}): tear down, pay from the treasury ({} coins), {}set the tax on sales here (now {} in a hundred){} or the tithe on your people's sales elsewhere (now {}), set a common building's terms or sell it to one of you, make, rewrite or repeal a law for your people and land ({} of {LAWS}), write or rewrite your people's creed, declare war, offer peace or an alliance (their council answers), or break an alliance", f.treasury, if hire(f) { "hire guards for home from it, " } else { "" }, f.tax, duty_text(content, f), f.tithe, f.laws.len()),
+                label: format!("propose a council motion ({when}): tear down, pay from the treasury ({} coins), {}set the tax on sales here (now {} in a hundred){} or the tithe on your people's sales elsewhere (now {}), set a common building's terms or sell it to one of you, make, rewrite or repeal a law for your people and land ({} of {LAWS}), set or rewrite an aim your people work toward together ({} of {AIMS}; a new one past them drops the oldest), write or rewrite your people's creed, declare war, offer peace or an alliance (their council answers), or break an alliance", f.treasury, if hire(f) { "hire guards for home from it, " } else { "" }, f.tax, duty_text(content, f), f.tithe, f.laws.len(), f.aims.len()),
                 template: json!({"verb":"propose","motion":"","why":""}),
-                args: "motion (demolish|pay|guards|tax|tithe|duty|terms|sell|law|repeal|creed|war|peace|ally|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); duty: coins (0-80); terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words; begin with #N to rewrite law N); repeal: law (its number); creed: law (the creed's words, up to 500 characters); peace, ally: faction, coins (paid them from the treasury), ask (coins asked of theirs)",
+                args: "motion (demolish|pay|guards|tax|tithe|duty|terms|sell|law|repeal|aim|creed|war|peace|ally|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); duty: coins (0-80); terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words; begin with #N to rewrite law N); repeal: law (its number); aim: law (its words; begin with #N to rewrite aim N); creed: law (the creed's words, up to 500 characters); peace, ally: faction, coins (paid them from the treasury), ask (coins asked of theirs)",
             });
         }
     }
@@ -8097,9 +8119,9 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance == "despot" && f.home == c.place && c.leader) {
         out.push(Choice {
-            label: format!("decree or rewrite a law for your people and land ({} of {LAWS}), strike one off, or write your people's creed", f.laws.len()),
+            label: format!("decree or rewrite a law for your people and land ({} of {LAWS}), strike one off, set or rewrite an aim your people work toward together ({} of {AIMS}; a new one past them drops the oldest), or write your people's creed", f.laws.len(), f.aims.len()),
             template: json!({"verb":"propose","motion":"law","law":""}),
-            args: "motion (law|repeal|creed), law (its words, #N first to rewrite law N; the number to strike; or the creed up to 500 characters), why",
+            args: "motion (law|repeal|aim|creed), law (its words, #N first to rewrite law or aim N; the number to strike; or the creed up to 500 characters), why",
         });
     }
     for s in &place.sites {
@@ -9182,6 +9204,11 @@ mod tests {
         // Rule: a people writes its own creed, and its members are told it in place of content's.
         begin(&mut w, &c, &ruler, law("creed", "We keep the old roads."), "", &mut log).unwrap();
         assert!(crate::view::creed_line(&w, &c, &w.characters[&ruler], false).contains("We keep the old roads."));
+        // Rule: a people keeps AIMS aims; a new one past them drops the oldest, and #N rewrites aim N.
+        for t in ["A", "B", "C", "D", "#1 E"] {
+            begin(&mut w, &c, &ruler, law("aim", t), "", &mut log).unwrap();
+        }
+        assert_eq!(w.factions[&despot].aims.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["E", "C", "D"]);
         if let Some(sub) = subject {
             w.characters.get_mut(&sub).unwrap().place = home;
             assert!(begin(&mut w, &c, &sub, law("law", "Free bread."), "", &mut log).is_err());

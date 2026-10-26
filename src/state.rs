@@ -370,6 +370,10 @@ pub struct Faction {
     /// The laws its people made for themselves and their land, newest last (at most LAWS).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub laws: Vec<Law>,
+    /// What its people work toward together, set by council or ruler, oldest first (at most AIMS):
+    /// a people's council met but only voted on single motions, and nobody worked as one (Oct 25).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aims: Vec<Law>,
     /// The creed its people wrote for themselves (the user's wish: peoples write and rewrite their
     /// own by how they live); it stands in place of content's creed text.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -406,6 +410,8 @@ pub enum Motion {
     Law { text: String, #[serde(default)] replaces: Option<usize> },
     /// Strike law number `law` (from 1) off the book.
     Repeal { law: usize },
+    /// An aim the people works toward together; with `replaces` (from 1) it rewrites that aim.
+    Aim { text: String, #[serde(default)] replaces: Option<usize> },
     /// Write or rewrite their people's creed.
     Creed { text: String },
     /// The share in a hundred of each sale at home that goes to the treasury.
@@ -420,6 +426,8 @@ pub enum Motion {
 
 /// How many laws a people keeps.
 pub const LAWS: usize = 6;
+/// How many aims a people keeps; a new one past them drops the oldest.
+pub const AIMS: usize = 3;
 
 fn default_tax() -> u32 {
     10
@@ -1179,6 +1187,7 @@ impl World {
                         newcomers: 0,
                         proposals: vec![],
                         laws: vec![],
+                        aims: vec![],
                         creed: String::new(),
                         sigil: String::new(),
                     },
@@ -2012,7 +2021,7 @@ impl World {
                     name: g.name.clone(),
                     home: g.home.clone(),
                     governance: g.governance.clone(),
-                    governance_note: if g.governance == "despot" { "The leader alone tears down your people's buildings, makes their laws and creed and decides for them.".into() } else { "Members vote at the council on tearing down, paying out coins, the tax on sales at home, hiring guards, laws, their creed, war and peace.".into() },
+                    governance_note: if g.governance == "despot" { "The leader alone tears down your people's buildings, makes their laws, aims and creed and decides for them.".into() } else { "Members vote at the council on tearing down, paying out coins, the tax on sales at home, hiring guards, laws, aims, their creed, war and peace.".into() },
                     hostile: g.hostile.clone(),
                     allies: vec![],
                     truces: BTreeMap::new(),
@@ -2024,6 +2033,7 @@ impl World {
                     newcomers: 0,
                     proposals: vec![],
                     laws: vec![],
+                    aims: vec![],
                     creed: String::new(),
                     sigil: g.sigil.chars().take(4).collect(),
                 },

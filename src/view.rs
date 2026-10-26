@@ -1161,14 +1161,19 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
 
 /// By day a law's first words (`short`), at night in full: five near-alike gaol laws of the Wardens
 /// ran 1,070 characters in every day prompt at the Crossroads (w1 sessions 509-511).
-fn law_list(f: &crate::state::Faction, short: bool) -> String {
-    f.laws.iter().enumerate().map(|(i, l)| match l.text.char_indices().nth(LAW_DAY) {
-        Some((j, _)) if short => format!("{}. {}...", i + 1, l.text[..j].rsplit_once(' ').map_or(&l.text[..j], |(w, _)| w)),
-        _ => format!("{}. {}", i + 1, l.text),
-    }).collect::<Vec<_>>().join(" ")
+fn law_list(laws: &[Law], day: bool) -> String {
+    laws.iter().enumerate().map(|(i, l)| format!("{}. {}", i + 1, if day { short(&l.text, LAW_DAY) } else { l.text.clone() })).collect::<Vec<_>>().join(" ")
 }
 
 const LAW_DAY: usize = 70;
+
+/// The first words of `t`, up to `n` characters, cut at a word.
+fn short(t: &str, n: usize) -> String {
+    match t.char_indices().nth(n) {
+        Some((j, _)) => format!("{}...", t[..j].rsplit_once(' ').map_or(&t[..j], |(w, _)| w)),
+        None => t.to_string(),
+    }
+}
 
 /// The laws of the peoples whose land this is, for those not of them.
 /// ", the land of the Ashford Folk" (or "your people's land"), for whoever stands there.
@@ -1182,7 +1187,7 @@ fn land_of(world: &World, c: &Character, place: &str) -> String {
 
 fn land_laws(world: &World, c: &Character, short: bool) -> String {
     world.rulers(&c.place).into_iter().filter(|fid| **fid != c.faction).filter_map(|fid| world.factions.get(fid).filter(|f| !f.laws.is_empty()))
-        .map(|f| format!("This is the land of {}, under their laws: {}\n", f.name, law_list(f, short))).collect()
+        .map(|f| format!("This is the land of {}, under their laws: {}\n", f.name, law_list(&f.laws, short))).collect()
 }
 
 fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> String {
@@ -1256,8 +1261,11 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
             let _ = writeln!(s, "Your home {} is hidden: only your people and those shown the way know the road there, and whoever you tell may tell others.", world.place_name(&f.home));
         }
         if !day && !f.laws.is_empty() {
-            let laws = law_list(f, day);
+            let laws = law_list(&f.laws, day);
             let _ = writeln!(s, "Your people's laws, for them and their land: {laws}{}", if laws.ends_with("...") { "" } else { "." });
+        }
+        if day && !f.aims.is_empty() {
+            let _ = writeln!(s, "Your people's aims: {}", law_list(&f.aims, true));
         }
         if f.governance != "despot" {
             // The propose option names the meeting; say it here only when a motion waits.
@@ -1736,7 +1744,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let _ = writeln!(s, "A pack carries weight {} (stone, ore, iron, mail, casks and the like weigh 2, most goods 1, coins nothing; the best one carried of: {}). What you gather past a full pack goes to your people's store (drawn water excepted). With a full pack you cannot buy, withdraw or pick up more: store goods in a stockpile, sell, give or use them, and bring building materials to a construction a load at a time.", crate::content::PACK, haul.join(", "));
     // What may be done at all: a deed the night never named was seldom planned, and the day
     // then passed it by (rumours, seals and masks, unused until the night told of them).
-    let _ = writeln!(s, "Deeds (the day offers each where it can be done): cry prices on goods you carry so anyone you meet buys them at once, buy from others' packs and stalls, ask goods on credit (a debt), give, order goods from a maker or on a board, keep a stall that sells while you are away, keep goods and coins in a home (one each: pull your own down to make one elsewhere), or a chest at your people's home, that only you open, put coins in a construction's purse to pay whoever builds it; talk (who opens a talk rolls their charisma, performing, against the other's wits, investigation, and trust: one won over leans toward granting the ask), swear oaths in talk (lasting bargains, alliances, secret circles; only members know them), teach a skill you lead in, perform or throw dice for tips, or at performing 30 sing a ballad of someone that raises their name across the valley or, mocking, ruins it; post a notice (read only by those who come to its board), send a bird's message (read by its one reader, wherever they are); steal from a pack, home or store (locks, bells, traps and watchers guard them), drug or poison food, backstab from hiding with a small blade, fetter the senseless, raid an enemy store (best together, as a heist), rob the caravan, buy rare goods any hour at the black market in the Smugglers' Stair cove (prices change daily, 2-6 times their worth; one deal in five is short-changed and one in ten ends in a knife and no goods), burn an enemy building, investigate a theft, pry into someone's affairs (here, at their home, or the dead's) for what they themselves hold of a matter; fight enemies, beasts and holds (a people with a forge at home arms its own there at dawn from its store); command your minions; tame a beast with bait (a fighter, or livestock for your pens); keep livestock in pens at home and butcher it for meat; explore beyond the known roads; propose motions at your council (pay from the treasury, hire guards for home from it, set the tax its treasury takes of every sale at home, a duty in its place on sales to the caravan there, and the tithe of its people's sales elsewhere), make your people's own laws for their land, its crimes and their punishments, and write or rewrite their creed (a lone ruler decrees them; the laws bind by what people do about them); tend the sick and hurt; mend broken gear where it is made, or break it down there (scrap, from your pack or your store) for what mending one takes; change sides at another people's home; try to invent what the world lacks.");
+    let _ = writeln!(s, "Deeds (the day offers each where it can be done): cry prices on goods you carry so anyone you meet buys them at once, buy from others' packs and stalls, ask goods on credit (a debt), give, order goods from a maker or on a board, keep a stall that sells while you are away, keep goods and coins in a home (one each: pull your own down to make one elsewhere), or a chest at your people's home, that only you open, put coins in a construction's purse to pay whoever builds it; talk (who opens a talk rolls their charisma, performing, against the other's wits, investigation, and trust: one won over leans toward granting the ask), swear oaths in talk (lasting bargains, alliances, secret circles; only members know them), teach a skill you lead in, perform or throw dice for tips, or at performing 30 sing a ballad of someone that raises their name across the valley or, mocking, ruins it; post a notice (read only by those who come to its board), send a bird's message (read by its one reader, wherever they are); steal from a pack, home or store (locks, bells, traps and watchers guard them), drug or poison food, backstab from hiding with a small blade, fetter the senseless, raid an enemy store (best together, as a heist), rob the caravan, buy rare goods any hour at the black market in the Smugglers' Stair cove (prices change daily, 2-6 times their worth; one deal in five is short-changed and one in ten ends in a knife and no goods), burn an enemy building, investigate a theft, pry into someone's affairs (here, at their home, or the dead's) for what they themselves hold of a matter; fight enemies, beasts and holds (a people with a forge at home arms its own there at dawn from its store); command your minions; tame a beast with bait (a fighter, or livestock for your pens); keep livestock in pens at home and butcher it for meat; explore beyond the known roads; propose motions at your council (pay from the treasury, hire guards for home from it, set the tax its treasury takes of every sale at home, a duty in its place on sales to the caravan there, and the tithe of its people's sales elsewhere), make your people's own laws for their land, its crimes and their punishments, set up to 3 aims they work toward together, and write or rewrite their creed (a lone ruler decrees them; the laws bind by what people do about them); tend the sick and hurt; mend broken gear where it is made, or break it down there (scrap, from your pack or your store) for what mending one takes; change sides at another people's home; try to invent what the world lacks.");
     // Rumours, seals and masks went unused for a lab session while only the day offered them.
     let _ = writeln!(s, "Deceit: at an inn or a crossroads you may spread a rumour, true or false, about anyone, heard there for two days without its teller. A counterfeit seal (cut_false_seal, forgery 0) puts one notice or bird's message under another living person's name. A mummer's mask or masquer's visor lets you go 8h under any name and people, your deeds told under it; caught stealing or poisoning, it is torn off. A smith's branding iron (forge_brand_iron, smithing 10) pressed on someone asleep or senseless marks them a caught thief for a week, guilty or not. Counterfeit crowns (gild_false_crowns at a thieves' den) pay as coins in a buy before real ones; the seller is left holding them. A sharp eye (investigation) sees through each. Others may do the same to you: weigh what you hear.");
     let _ = writeln!(s, "Faith: anyone may found a faith (preach, naming it and its teaching), take up one preached in the valley, or preach their own where people are awake: all hear its teaching, and its believers there are heartened (tire at half pace for 12h) and give the preacher an offering. A faith's elder, its believer of most devotion, sets the common work all its believers read by preaching it with words; another believer's words are a sermon in their own voice.Believers are won by preaching and in talk; a sermon in a church may win over those of other faiths or none who hear it (the preacher's devotion against their wits and trust). A church also gives sanctuary: none may seize one sheltering in it, guards and holds pass them by, and whoever attacks them breaks the peace before everyone there. A faith is held across peoples, and its teaching binds only those who keep it.");
@@ -1850,6 +1858,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c, false));
     if let Some(f) = world.factions.get(&c.faction) {
         let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide: peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is called to your wars, and refusing breaks the alliance.", relations(world, &c.faction), if f.governance == "despot" { "ruler" } else { "council" });
+        s.push_str(&standing(world, content, c));
         if f.governance != "despot" || c.leader {
             s.push_str(&guard_line(world, content, &c.faction));
         }
@@ -1998,6 +2007,55 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
 pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a living fantasy world, reflecting as they lie down to sleep and planning what to do on waking. Be specific and practical, true to the character. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. The numbers you are shown (inventories, stockpiles, positions, buildings) are always accurate: never plan to count, verify, witness or reconcile them, and never treat them as disputed. What people say or write, rumours and masked strangers may lie. A thing exists only where your view names it: a paper, object or hiding place only talked of is not in the world until someone makes or finds it, so plan with what is shown. A standing building is finished: only a site under construction takes building work, and only one the view calls worn wants repair. Plan actions that change the world: gather, craft, build, trade, travel with purpose, fight. Write all text in English. Answer with JSON only.";
 
 /// "At war with the Brotherhood of Thieves; truce with House of Vel until Day 2070; allied with nobody."
+/// A people's aims and how it stands, as a state would weigh them, so its members plan as one:
+/// councils met but voted only on single motions, and no people worked toward one end (Oct 25 2026).
+fn standing(world: &World, content: &Content, c: &Character) -> String {
+    let f = &world.factions[&c.faction];
+    let mut s = String::new();
+    let who = if f.governance == "despot" { "your ruler decrees them" } else { "your council votes them in as aim motions" };
+    if f.aims.is_empty() {
+        let _ = writeln!(s, "Your people have set no aims: up to {AIMS} ends you work toward together, in defence, war or wealth; {who}.");
+    } else {
+        let aims = law_list(&f.aims, false);
+        let _ = writeln!(s, "Your people's aims ({who}): {aims}{} Take your own part in them into your goals; going against them is yours to choose, and your people will see it.", if aims.ends_with('.') { "" } else { "." });
+    }
+    let members: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.faction == c.faction).collect();
+    // The Brotherhood is told where its brothers are already.
+    let kin_known = content.creeds.get(&c.faction).is_some_and(|d| d.kin_known);
+    let kin: Vec<String> = members.iter().filter(|o| o.id != c.id).map(|o| format!("{}{}{}", o.name, if kin_known { String::new() } else { format!(" at {}", world.place_name(&o.place)) }, o.mind.goals.first().map(|g| format!(" (aim: {})", short(g.text.trim_end_matches('.'), 60))).unwrap_or_default())).collect();
+    if !kin.is_empty() {
+        let _ = writeln!(s, "Your people: {}.", kin.join("; "));
+    }
+    // A day awake and asleep raises hunger by about 48.
+    let mouths = members.iter().filter(|o| world.has_needs(o)).count() as i32;
+    if mouths > 0 {
+        let food: i32 = f.stockpile.iter().filter_map(|(k, n)| content.items.get(k).map(|d| d.hunger.max(0) * *n as i32)).sum();
+        let _ = writeln!(s, "Food in your store: about {} days for your {mouths}.", food / (48 * mouths));
+    }
+    let minions = |fid: &str| world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid)).count();
+    let others: Vec<String> = world.factions.iter().filter(|(k, _)| **k != c.faction).filter_map(|(k, o)| {
+        let n = world.characters.values().filter(|x| x.alive && x.faction == *k).count();
+        (n > 0).then(|| format!("{} {n} and {} minions{}", o.name, minions(k), if world.is_hostile(k, &c.faction) { " (at war with you)" } else { "" }))
+    }).collect();
+    let _ = writeln!(s, "Strength: your people {} and {} minions; {}.", members.len(), minions(&c.faction), others.join(", "));
+    // Trades no one of one's own keeps are what to buy, hire or win from others.
+    let ours: BTreeSet<&String> = members.iter().flat_map(|o| &o.professions).collect();
+    let mut theirs: BTreeMap<&String, BTreeSet<&str>> = BTreeMap::new();
+    for o in world.characters.values().filter(|o| o.alive && o.faction != c.faction) {
+        for p in o.professions.iter().filter(|p| !ours.contains(p)) {
+            theirs.entry(p).or_default().insert(world.factions.get(&o.faction).map_or("no people", |x| &x.name));
+        }
+    }
+    let mut plenty: Vec<(&String, &u32)> = f.stockpile.iter().filter(|(k, _)| *k != COINS).collect();
+    plenty.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
+    let plenty: Vec<String> = plenty.into_iter().take(3).map(|(k, n)| format!("{n} {}", content.item_name(k))).collect();
+    let lack: Vec<String> = theirs.iter().map(|(p, by)| format!("{p} ({})", by.iter().copied().collect::<Vec<_>>().join(", "))).collect();
+    if !lack.is_empty() || !plenty.is_empty() {
+        let _ = writeln!(s, "Trade: trades none of yours keeps, and who does: {}. Most plentiful in your store: {}.", if lack.is_empty() { "none".into() } else { lack.join(", ") }, if plenty.is_empty() { "nothing".into() } else { plenty.join(", ") });
+    }
+    s
+}
+
 fn relations(world: &World, fid: &str) -> String {
     let f = &world.factions[fid];
     let lands: Vec<String> = world.places.iter().filter(|(_, p)| p.owner.as_deref() == Some(fid)).map(|(pid, _)| world.place_name(pid)).collect();
@@ -2024,6 +2082,9 @@ pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: 
     }
     if !heard.is_empty() {
         let _ = writeln!(s, "Said so far:\n{}", heard.join("\n"));
+    }
+    if !f.aims.is_empty() {
+        let _ = writeln!(s, "Your people's aims now: {}", law_list(&f.aims, false));
     }
     let _ = writeln!(s, "Speak once and vote on every motion. Reply with only JSON: {{\"say\": \"your words\", \"votes\": {{\"<motion number>\": \"yes\" or \"no\"}}}}");
     s

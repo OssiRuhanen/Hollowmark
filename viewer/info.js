@@ -189,6 +189,7 @@ function peopleInfo(k) {
     ${f.allies?.length ? `<div><b>Allies:</b> ${f.allies.map((x) => fref(x)).join(", ")}</div>` : ""}
     ${truces.length ? `<div><b>Truce:</b> ${truces.join(", ")}</div>` : ""}
     ${creed ? `<h5>Creed</h5><div class="why">${esc(creed)}</div>` : ""}
+    ${f.aims?.length ? `<h5>Aims</h5><ol class="laws">${f.aims.map((l) => `<li>${esc(l.text)}</li>`).join("")}</ol>` : ""}
     ${f.laws?.length ? `<h5>Laws</h5><ol class="laws">${f.laws.map((l) => `<li>${esc(l.text)}</li>`).join("")}</ol>` : ""}
     <h5>Members · ${members.length}</h5><div>${members.map((c) => pref(c.id) + (c.leader ? " 👑" : "")).join(", ") || "<span class='muted'>nobody left</span>"}</div>
     ${minions ? `<h5>Minions · ${minions}</h5><div>${Object.entries(kinds).map(([m, n]) => `${n} ${cref(m)}`).join(", ")}</div>` : ""}
