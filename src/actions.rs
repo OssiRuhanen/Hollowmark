@@ -1876,12 +1876,15 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
             _ if ["mend_", "repair_", "fix_"].iter().any(|p| rid.starts_with(p)) => {
                 let have = usable_bag(world, c);
                 // Mordekai, told only the whole cost, sought ingots in his home and invented recipes (session 580).
-                let ways: Vec<String> = c.inventory.keys().filter_map(|k| k.strip_prefix("broken_")).filter_map(|i| content.mend(i, &have).map(|(_, need)| {
+                let ways: Vec<String> = have.keys().filter_map(|k| k.strip_prefix("broken_")).filter_map(|i| content.mend(i, &have).map(|(_, need)| {
                     let short: Vec<String> = need.iter().filter(|(k, n)| have.get(*k).copied().unwrap_or(0) < **n)
                         .map(|(k, n)| format!("{} {}{}", n - have.get(k).copied().unwrap_or(0), content.item_name(k), where_to_get(world, content, c, k, false))).collect();
                     format!("a broken {} takes {}{}", content.item_name(i), content.bag_text(&need), if short.is_empty() { String::new() } else { format!(" (you lack {})", short.join("; ")) })
                 })).collect();
-                format!("no recipe '{rid}': mend is its own option, offered once what it takes is at hand; {}", if ways.is_empty() { "you carry nothing broken".into() } else { ways.join(", ") })
+                // Aki mended a whole harp six times after making it anew (session 630).
+                let whole = find_item(content, rid.split_once('_').map_or("", |s| s.1));
+                let none = if have.contains_key(&whole) { format!("you hold nothing broken; your {} is whole: use it", content.item_name(&whole)) } else { "you hold nothing broken".into() };
+                format!("no recipe '{rid}': mend is its own option, offered once what it takes is at hand; {}", if ways.is_empty() { none } else { ways.join(", ") })
             }
             // Cerys crafted "read_corvin_poison_tally" thrice to read it (session 580).
             _ if ["read_", "study_", "examine_", "consult_", "decipher_"].iter().any(|p| rid.starts_with(p)) => {
@@ -4775,8 +4778,9 @@ fn building_here(world: &World, content: &Content, here: &str, id: u64) -> Resul
 fn mend(world: &mut World, content: &Content, cid: &str, item: &str, why: &str, log: &mut Log) -> Result<(), String> {
     let c = world.characters[cid].clone();
     let broken = format!("broken_{item}");
-    if c.inventory.get(&broken).copied().unwrap_or(0) == 0 {
-        return Err(format!("you carry no broken {}", content.item_name(item)));
+    // Stores held some 140 broken pieces while 7 were mended in ten sessions: only carried ones could be (session 630).
+    if usable_bag(world, &c).get(&broken).copied().unwrap_or(0) == 0 {
+        return Err(format!("neither you nor your store here holds a broken {}", content.item_name(item)));
     }
     let (r, need) = content.mend(item, &usable_bag(world, &c)).ok_or("that cannot be mended")?;
     if skill_level(&c, &r.skill) < r.min_skill / 2 {
@@ -4793,6 +4797,7 @@ fn mend(world: &mut World, content: &Content, cid: &str, item: &str, why: &str, 
         return Err(format!("mending a {} takes {}; you lack {}{ways}", content.item_name(item), content.bag_text(&need), content.bag_text(&lack)));
     }
     consume(world, cid, &need);
+    consume(world, cid, &Bag::from([(broken, 1)]));
     let tick = world.tick;
     if let Some(b) = &station {
         pay_fee(world, content, cid, b, log);
@@ -4802,7 +4807,6 @@ fn mend(world: &mut World, content: &Content, cid: &str, item: &str, why: &str, 
     }
     let hours = r.hours.div_ceil(2).max(1);
     let me = world.characters.get_mut(cid).unwrap();
-    bag_take(&mut me.inventory, &broken, 1);
     bag_add(&mut me.inventory, item, 1);
     practice(tick, me, &r.skill, hours as f32);
     log.push(tick, "mend", Some(&c.place), &[cid], format!("{} mends a broken {} with {}.", c.name, content.item_name(item), content.bag_text(&need)));
@@ -7563,27 +7567,30 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "building (#id), hours 1-6",
         });
     }
-    // Broken gear one carries, mended where what makes it stands.
+    // Broken gear one carries, or that one's trade makes in one's home or store here, mended where what makes it stands.
     let have = usable_bag(world, c);
-    for item in c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| k.strip_prefix("broken_")) {
+    let top = top_skills(c);
+    let mut stored = 0;
+    for item in have.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| k.strip_prefix("broken_")) {
         let Some((r, need)) = content.mend(item, &have) else { continue };
+        let carried = c.inventory.contains_key(&format!("broken_{item}"));
         // Offered with what it takes at hand: in a lab on a local model 13 of 126 failed
         // tries were mends without the hide, linen or dagger it takes.
-        if !bag_has(&have, &need) {
+        if !bag_has(&have, &need) || skill_level(c, &r.skill) < r.min_skill / 2 || !(carried || top.contains(&&r.skill) && stored < 2) {
             continue;
         }
+        stored += usize::from(!carried);
         let at = r.station.as_ref().map_or(String::new(), |st| match world.station_for(c, st, content) {
             Some(_) => format!(" at the {st} here"),
             None => format!(" at a {st}{}", station_where(world, content, c, st)),
         });
         out.push(Choice {
-            label: format!("mend your broken {} ({}h, {} {}+; takes {}{at})", content.item_name(item), r.hours.div_ceil(2).max(1), r.skill, r.min_skill / 2, content.bag_text(&need)),
+            label: format!("mend {} broken {} ({}h, {} {}+; takes {}{at})", if carried { "your" } else { "a stored" }, content.item_name(item), r.hours.div_ceil(2).max(1), r.skill, r.min_skill / 2, content.bag_text(&need)),
             template: json!({"verb":"mend","item":item}),
             args: "item",
         });
     }
     // Broken gear one carries, or that one's trade makes in the store here, broken down where it is made.
-    let top = top_skills(c);
     let mut parts: Vec<(bool, String, String)> = have.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| k.strip_prefix("broken_")).filter_map(|item| {
         let (r, b) = scrap_yield(content, item)?;
         let carried = c.inventory.contains_key(&format!("broken_{item}"));
@@ -10940,16 +10947,20 @@ mod tests {
     }
 
     #[test]
-    // Rule: broken gear breaks down for what mending one takes, so two broken mend one (session 610).
+    // Rule: broken gear breaks down for what mending one takes, so two broken mend one (session 610),
+    // and one in the store mends too: only carried ones could, and stores filled with them (session 630).
     fn two_broken_mend_one() {
         let (mut w, c) = world();
         let mut log = Log::default();
         let st = c.mend("axe", &Bag::new()).unwrap().0.station.clone().unwrap();
         let kind = c.buildings.iter().find(|(_, d)| d.station.as_deref() == Some(st.as_str())).unwrap().0.clone();
-        let place = w.characters["edda"].place.clone();
+        let (place, f) = (w.characters["edda"].place.clone(), w.characters["edda"].faction.clone());
         w.places.get_mut(&place).unwrap().buildings.push(Building { id: 990, kind, ..Default::default() });
+        let store = w.factions.get_mut(&f).unwrap();
+        store.home = place;
+        store.stockpile.insert("broken_axe".into(), 1);
         let e = w.characters.get_mut("edda").unwrap();
-        e.inventory = Bag::from([("broken_axe".into(), 2)]);
+        e.inventory = Bag::from([("broken_axe".into(), 1)]);
         e.skills.insert("smithing".into(), 10000.0);
         begin(&mut w, &c, "edda", Action::Scrap { item: "broken axe".into() }, "", &mut log).unwrap();
         w.characters.get_mut("edda").unwrap().activity = None;
