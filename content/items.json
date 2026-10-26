@@ -478,5 +478,11 @@
   "loose_ale": {"name": "tapster's loose-tongue ale", "kind": "poison", "value": 12, "loosens": 6, "spoils": 0.02},
   "truth_cordial": {"name": "honeyed truth-cordial", "kind": "poison", "value": 30, "loosens": 12},
   "file_loaf": {"name": "file loaf", "kind": "material", "value": 30, "files_bars": true},
-  "bola": {"name": "rawhide bola", "kind": "material", "value": 8, "tangles": true}
+  "bola": {"name": "rawhide bola", "kind": "material", "value": 8, "tangles": true},
+  "spice": {"name": "far-port spice", "kind": "material", "value": 18, "weight": 0},
+  "silk": {"name": "bolt of sea-silk", "kind": "material", "value": 28},
+  "pepperpot": {"name": "pepper-pot fish stew", "kind": "food", "hunger": 55, "value": 20, "spoils": 0.05, "boons": {"work": 10, "vigour": 10}},
+  "harbour_punch": {"name": "harbour punch", "kind": "drink", "thirst": 15, "value": 26, "spoils": 0.01, "boons": {"vigour": 8, "fight": 8}},
+  "doctored_arrack": {"name": "smugglers' doctored arrack", "kind": "poison", "value": 28, "loosens": 10},
+  "silk_finery": {"name": "sea-silk finery", "kind": "tool", "value": 120, "work": 3.0, "skills": ["performing"], "wear": 0.02}
 }

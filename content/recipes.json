@@ -515,5 +515,10 @@
   "brew_loose_ale": {"inputs": {"ale": 3, "honey": 1, "herbs": 1}, "outputs": {"loose_ale": 3}, "hours": 2, "skill": "brewing", "station": "inn", "min_skill": 5},
   "blend_truth_cordial": {"inputs": {"spirit": 1, "metheglin": 1, "herbs": 1}, "outputs": {"truth_cordial": 2}, "hours": 2, "skill": "brewing", "min_skill": 15},
   "bake_file_loaf": {"inputs": {"flour": 2, "iron_ingot": 1, "water": 1}, "outputs": {"file_loaf": 1}, "hours": 2, "skill": "baking", "station": "oven", "min_skill": 10},
-  "knot_bola": {"inputs": {"hide": 3, "bones": 2}, "outputs": {"bola": 2}, "hours": 2, "skill": "hunting", "min_skill": 5}
+  "knot_bola": {"inputs": {"hide": 3, "bones": 2}, "outputs": {"bola": 2}, "hours": 2, "skill": "hunting", "min_skill": 5},
+  "cook_pepperpot": {"inputs": {"fish": 2, "spice": 1, "wood": 1}, "outputs": {"pepperpot": 2}, "hours": 1, "skill": "cooking", "min_skill": 10},
+  "mix_harbour_punch": {"inputs": {"spirit": 2, "spice": 1, "honey": 1}, "outputs": {"harbour_punch": 3}, "hours": 1, "skill": "brewing", "min_skill": 5},
+  "doctor_arrack": {"inputs": {"spirit": 2, "spice": 1}, "outputs": {"doctored_arrack": 2}, "hours": 1, "skill": "stealing", "min_skill": 10, "factions": ["brotherhood_of_thieves"]},
+  "cut_silk_finery": {"inputs": {"silk": 3, "gold_wire": 1}, "outputs": {"silk_finery": 1}, "hours": 4, "skill": "weaving", "min_skill": 15},
+  "twist_silk_cord": {"inputs": {"silk": 1}, "outputs": {"rope": 3}, "hours": 1, "skill": "weaving"}
 }
