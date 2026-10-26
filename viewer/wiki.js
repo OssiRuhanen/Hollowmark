@@ -34,6 +34,14 @@ function itemEffect(d) {
   return e.join("; ");
 }
 
+// Raising a building a level from `level`, as the engine asks it (World::upgrade_cost): its cost
+// times the level, or doubling each level for walls and halls that open plots; its work times the level.
+const levelsUp = (d) => d.housing || d.minion_capacity || d.storage || d.defense || d.plots || d.station || d.resource;
+const upgradeText = (d, level) => {
+  const m = d.plots > 0 ? 2 ** level : level;
+  return `${wbag(Object.fromEntries(Object.entries(d.cost || {}).map(([k, v]) => [k, v * m])))}, ${d.work * level}h`;
+};
+
 function buildingEffect(d) {
   const e = [];
   if (d.storage) e.push(`+${d.storage} stockpile room a level (at home)`);
@@ -86,7 +94,7 @@ const RULES = [
     <p>A sleuth (investigation among one's best skills), or one whose plan means to find something out, may <b>pry</b> into someone's affairs (2h): someone where one stands, someone whose home is there, or anyone dead, asking about a few words. The chance is 35% + 6% an investigation level + 3% a stealth level − 4% a level of their stealth (15–90%). Success quotes up to two lines of what they themselves hold that touch those words (their story, beliefs, memories, secret, feelings about someone, or what they saw lying on the ground somewhere, which the prier then knows too), true or false as they believe it; nothing found says so too. One awake who sees a failed try knows what was asked.</p>
     <p><b>Lies and masks.</b> At an inn or a crossroads anyone may <b>spread a rumour</b> (1h, once a day), true or false, about anyone: for two days whoever passes hears it as talk, without its teller, unless their investigation beats the teller's performing by more than 5. A scribe cuts <b>counterfeit seals</b> (forgery 0: parchment, beeswax and dye make 2), each of which puts one notice on a board or one bird's message under another living person's name. With a <b>mummer's mask</b> or a <b>masquer's visor</b> one may go masked for 8 hours under any name, even a real one, as one of any people or as a stranger: others here see that name and people and an alias (stranger1234) that leads to the wearer, their trust in the face behind it is hidden, and deeds are told under the mask. One whose investigation beats the wearer's better of performing and stealth by more than 5 sees through it. Caught stealing or poisoning, the mask is torn off; taking it off shows all present who it was.</p>`],
   ["Building", `
-    <p>A building takes a plot at its place, except walls and halls that open plots. A stone wall replaces its own people's palisade there, not another people's. One may lay a foundation for free and put the materials in as the work goes, or start with everything in hand. An abandoned foundation's purse goes back to its people's treasury. Anyone may put coins in a construction's <b>purse</b> (give to its #id): it pays whoever works on it 5 coins an hour and the going price for what they bring from their own pack (not from the common store), and what is left when it stands goes to whose it is. Levels (up to 3) multiply what a building gives, cost and work.</p>
+    <p>A building takes a plot at its place, except walls and halls that open plots. A stone wall replaces its own people's palisade there, not another people's. One may lay a foundation for free and put the materials in as the work goes, or start with everything in hand. An abandoned foundation's purse goes back to its people's treasury. Anyone may put coins in a construction's <b>purse</b> (give to its #id): it pays whoever works on it 5 coins an hour and the going price for what they bring from their own pack (not from the common store), and what is left when it stands goes to whose it is. Levels (up to 3) multiply what a building gives. Raising one a level costs its price and work times the level it stands at (level 1 to 2 once more, 2 to 3 twice), and a wall or hall that opens plots doubles each level (twice its price to level 2, four times to 3); the table below gives each. A building whose level gives nothing more (a shrine) has none.</p>
     <p>A building is its people's, and they defend it; a builder may also build it for one of them (themselves or another), whose it then is, its materials coming from packs rather than the common store. An owner sets who may use it (anyone, their people, or themselves alone), a fee for each use (a craft at its station, a gathering from its yield), the wage its repairers are paid, and a price at which any of their people may buy it (what a home holds stays its seller's); they alone tear it down. A common building's terms, and its sale to one of its people, are the council's vote (a lone ruler sets them); its fees go to the treasury. One who dies leaves what they owned to the kin who comes after them, or, if none comes within a week (a player's character has none), to their people in common; one who leaves the valley or their people gives it back to them.</p>
     <p>Buildings wear 1 point a day from 100; below 50 a station works at half speed and a farm or well yields half. A builder repairs one of their people's buildings (about 5 points an hour, more with skill and tools), using a twentieth of its cost for a full mending, and is paid the wage by the hour from its owner's purse or, for a common one, the treasury, as far as they hold coins. A building worn to nothing that nobody has worked at, gathered from or mended for 30 days falls to ruin, half of what it was built of left in the rubble; defences, halls that keep minions or open plots, and stores and homes at their people's home never fall.</p>
     <p>A farm, apiary or coppice may be <b>sown</b> (sow_wheat, hive_fresh_frames, plant_coupe): the crop stands in it for anyone who may gather there. Each takes one sowing a day, and none past what it holds.</p>
@@ -152,7 +160,7 @@ function drawWiki() {
     [r.species?.length ? `only ${esc(r.species.join(", "))}` : "", r.factions?.length ? `only ${people(r.factions)}` : ""].filter(Boolean).join("; "),
   ]).filter(keep);
   const buildings = Object.entries(wiki.buildings || {}).map(([id, b]) => [
-    bref(id, `<b>${esc(b.name)}</b>`), wbag(b.cost), `${b.work}h`, buildingEffect(b),
+    bref(id, `<b>${esc(b.name)}</b>`), wbag(b.cost), `${b.work}h`, levelsUp(b) ? `to 2: ${upgradeText(b, 1)}<br>to 3: ${upgradeText(b, 2)}` : `<span class="muted">no levels</span>`, buildingEffect(b),
     [(b.requires || []).length ? `needs ${esc(b.requires.join(", "))}` : "", b.min_skill ? `building ${b.min_skill}+` : "", b.species?.length ? `only ${esc(b.species.join(", "))}` : "", b.factions?.length ? `only ${people(b.factions)}` : ""].filter(Boolean).join("; "),
     `<span class="muted">${esc(b.note || "")}</span>`,
   ]).filter(keep);
@@ -167,7 +175,7 @@ function drawWiki() {
     ${rules.map(([t, h]) => `<details class="fold wiki-rule" ${q ? "open" : ""}><summary>${t}</summary>${h}</details>`).join("")}
     <h3>Professions · ${trades.length}</h3>${table(["Profession", "Skills", "Work"], trades)}
     <h3>Peoples</h3>${table(["People", "Home", "Rule", "Enemies", "Creed"], factions)}
-    <h3>Buildings · ${buildings.length}</h3>${table(["Building", "Cost", "Work", "What it does", "Needs", ""], buildings)}
+    <h3>Buildings · ${buildings.length}</h3>${table(["Building", "Cost", "Work", "Level up", "What it does", "Needs", ""], buildings)}
     <h3>Recipes · ${recipes.length}</h3>${table(["Recipe", "Takes", "Makes", "Skill", "Where", "Time", ""], recipes)}
     <h3>Items · ${items.length}</h3>${table(["Item", "Kind", "Value", "Use"], items)}
     <h3>Minions</h3>${table(["Kind", "Strength", "Keep", "Reach"], creatures)}

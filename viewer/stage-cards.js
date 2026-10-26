@@ -315,6 +315,7 @@ function buildingCard(kind) {
     <div>${bref(kind, "What it costs and where else it stands →")}</div>
     ${d.note ? `<div class="muted" style="margin-top:4px">${esc(d.note)}</div>` : ""}
     ${bs.length ? `<div class="muted" style="margin-top:6px">Level ${levels.join(", ")}${bs[0].wage ? ` · wage ${bs[0].wage}` : ""}</div>` : ""}
+    ${levelsUp(d) && levels.some((l) => l < 3) ? `<div class="muted">Next level: ${levels.filter((l) => l < 3).map((l) => `to ${l + 1}: ${upgradeText(d, l)}`).join(" · ")}</div>` : ""}
     ${sites.map((x) => `<h3>Being built${x.upgrade ? " (a level up)" : ""}</h3><div>${Math.round((100 * x.work_done) / x.work_needed)}% of the work done${Object.keys(x.needed || {}).length ? `; still wants ${wbag(x.needed)}` : ""}</div>`).join("")}
     ${owned}${free ? `<div class="muted" style="margin-top:6px">${free} nobody's home yet</div>` : ""}
     ${working ? `<h3>Here now</h3><div>${working}</div>` : ""}
