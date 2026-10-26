@@ -258,7 +258,21 @@ pub fn talk_note(world: &World, cid: &str) -> Option<String> {
 /// characters spent days carrying planks to a man who had left a month before.
 /// Saying where they are lets you go to them: in session 147 Jaquki asked
 /// for Mira's planks 7 times while she worked at Tidewood.
-fn not_here(world: &World, id: &str) -> String {
+/// Who can tell cid the hidden way to a place, those beside them first: in session
+/// 615 Adanneon, told Sherlock was at Bloodbriar, set off for it 4 times while
+/// Archeon, Beard and Brenna, who knew it, stood beside him unnamed as such.
+fn way_guides(world: &World, cid: &str, to: &str) -> String {
+    let here = world.characters.get(cid).map(|c| c.place.as_str()).unwrap_or("");
+    let mut guides: Vec<&Character> = world.characters.values().filter(|o| o.id != cid && o.health > 0.0 && world.knows_way(&o.id, to)).collect();
+    guides.sort_by_key(|o| o.place != here);
+    if guides.is_empty() {
+        return "explore the lands around it to find it".into();
+    }
+    let names: Vec<String> = guides.iter().take(4).map(|o| if o.place == here { format!("{} (here)", o.name) } else { o.name.clone() }).collect();
+    format!("{} know it: talk with one and ask them to tell you the way", names.join(", "))
+}
+
+fn not_here(world: &World, cid: &str, id: &str) -> String {
     match world.characters.get(id) {
         // Rufus gave to "brotherhood" twice to pay his people their share (session 231).
         // An empty name matched the first people: Merrit, a Grey Warden, was told of Ashford Folk (session 597).
@@ -271,6 +285,9 @@ fn not_here(world: &World, id: &str) -> String {
         Some(o) if world.hideout(&o.faction, &o.place) => format!("{} is nowhere to be seen", o.name),
         Some(o) => match o.activity.as_ref().filter(|a| a.label.starts_with("travelling")) {
             Some(a) => format!("{} is not here: last seen leaving {}, {}", o.name, world.place_name(&o.place), a.label),
+            None if world.places.get(&o.place).is_some_and(|p| p.hidden) && !world.knows_way(cid, &o.place) => {
+                format!("{} is not here: they are at {}, whose way is hidden from you; {}, or leave word for them (post a notice, an order on a board)", o.name, world.place_name(&o.place), way_guides(world, cid, &o.place))
+            }
             None => format!("{} is not here: they are at {}; go there to deal with them", o.name, world.place_name(&o.place)),
         },
     }
@@ -672,7 +689,7 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
     let items = norm_bag(content, items);
     bag_parse_check(content, &items)?;
     if !is_present(world, from, to) {
-        return Err(not_here(world, to));
+        return Err(not_here(world, from, to));
     }
     hand_out(world, content, from, &items)?;
     char_give(world.characters.get_mut(to).unwrap(), &items);
@@ -2769,9 +2786,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             // Grist set off 5 times for Bloodbriar, a hidden wood he never found, and heard only "no road" (session 543).
             if world.places.get(&to).is_some_and(|p| p.hidden) && !world.knows_way(cid, &to) {
-                let guides: Vec<String> = world.characters.values().filter(|o| o.id != c.id && o.health > 0.0 && world.knows_way(&o.id, &to)).take(4).map(|o| o.name.clone()).collect();
-                let ask = if guides.is_empty() { "explore the lands around it to find it".to_string() } else { format!("{} know it: talk with one and ask them to tell you the way", guides.join(", ")) };
-                return Err(format!("the way to {} is hidden and you have not found it; {ask}", world.place_name(&to)));
+                return Err(format!("the way to {} is hidden and you have not found it; {}", world.place_name(&to), way_guides(world, cid, &to)));
             }
             let (hours, _) = world.route(&here, &to, &c.id).ok_or("no road leads there")?;
             let hours = journey(&c, content, hours);
@@ -2991,7 +3006,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Talk { to, .. } => {
             if !is_present(world, cid, &to) {
-                return Err(not_here(world, &to));
+                return Err(not_here(world, cid, &to));
             }
             if !can_talk(world, &c, &world.characters[&to]) {
                 return Err(talk_note(world, cid).unwrap_or_default());
@@ -3002,7 +3017,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         // pupil closes in on the teacher but never passes them.
         Action::Teach { to, skill } => {
             if !is_present(world, cid, &to) {
-                return Err(not_here(world, &to));
+                return Err(not_here(world, cid, &to));
             }
             let o = &world.characters[&to];
             let (mine, theirs) = (skill_level(&c, &skill), skill_level(o, &skill));
@@ -3107,7 +3122,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             bag_parse_check(content, &want)?;
             if !is_present(world, cid, &to) {
-                return Err(not_here(world, &to));
+                return Err(not_here(world, cid, &to));
             }
             if world.characters[&to].asleep {
                 return Err(format!("{} is asleep", world.char_name(&to)));
@@ -3605,7 +3620,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Backstab { target, mercy } => {
             if target.starts_with("creature:") || !is_present(world, cid, &target) {
-                return Err(not_here(world, &target));
+                return Err(not_here(world, cid, &target));
             }
             let them = world.characters[&target].clone();
             if sworn(content, &c, &them.faction) {
@@ -3670,7 +3685,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "lingering".into(), 1, why, Bag::new());
         }
         Action::Fetter { ref target } => {
-            let them = present(world, cid).into_iter().find(|o| o.id == *target).cloned().ok_or_else(|| not_here(world, target))?;
+            let them = present(world, cid).into_iter().find(|o| o.id == *target).cloned().ok_or_else(|| not_here(world, cid, target))?;
             let name = them.name.clone();
             match fettered_by(world, &them).map(str::to_string) {
                 Some(by) => {
@@ -3696,7 +3711,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "binding".into(), 1, why, Bag::new());
         }
         Action::Brand { ref target } => {
-            let them = present(world, cid).into_iter().find(|o| o.id == *target).cloned().ok_or_else(|| not_here(world, target))?;
+            let them = present(world, cid).into_iter().find(|o| o.id == *target).cloned().ok_or_else(|| not_here(world, cid, target))?;
             if !them.asleep && !senseless(&them) {
                 return Err(format!("{} is awake and on their feet; a brand goes on someone asleep or lying senseless", them.name));
             }
@@ -3722,7 +3737,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // The option names the tender "yourself" (Ivo in the test world was told no one by that name lives here).
             let who = if who.eq_ignore_ascii_case("yourself") { cid.to_string() } else { who };
             if who != cid && !is_present(world, cid, &who) {
-                return Err(not_here(world, &who));
+                return Err(not_here(world, cid, &who));
             }
             // Drugged sleepers were robbed where friends stood by (sessions 444-445): salts wake them.
             // Only when waking was chosen: a healer with salts woke a hurt sleeper instead of dressing his wounds.
@@ -5264,7 +5279,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             } else {
                 let purses: Vec<String> = sites.iter().map(|(at, s)| format!("{} #{} at {}", content.building_name(&s.kind), s.id, world.place_name(at))).collect();
                 let purses = if purses.is_empty() { String::new() } else { format!(", or into the purse of a construction of your people (to: its #id: {})", purses.join(", ")) };
-                return Err(format!("{}; the treasury pays one of the living (to: their id){purses}", not_here(world, &to)));
+                return Err(format!("{}; the treasury pays one of the living (to: their id){purses}", not_here(world, cid, &to)));
             }
         }
         "war" | "peace" | "ally" | "break" => {
@@ -5479,7 +5494,7 @@ fn attack(world: &mut World, content: &Content, cid: &str, target: &str, stance:
         a.faction = f;
     } else {
         if !is_present(world, cid, target) {
-            return Err(not_here(world, target));
+            return Err(not_here(world, cid, target));
         }
         // Velora and Corvin "robbed" Orren as he lay senseless six times in session 494, taking nothing:
         // each fight only kept him down 4h more.
@@ -6155,7 +6170,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
             }
             // Tobias reached for Petra's wood 8 times while she was at Greenwood (session 216): say where.
             if !is_present(world, cid, from) {
-                return Err(if world.characters.contains_key(from) { not_here(world, from) } else { format!("'{from}' is neither someone here nor a stockpile here") });
+                return Err(if world.characters.contains_key(from) { not_here(world, cid, from) } else { format!("'{from}' is neither someone here nor a stockpile here") });
             }
             let v = &world.characters[from];
             if let (Some(k), None) = (&coffer, &picks) {
