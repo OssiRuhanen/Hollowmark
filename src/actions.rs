@@ -1985,6 +1985,13 @@ pub fn pack_room_for(content: &Content, c: &Character, item: &str) -> u32 {
     }
 }
 
+/// How much of `item` a gatherer may bring in: what their pack holds, and all of it for one of a
+/// people, whose overflow goes to its store. The Crimson Pact asked for it (session 629).
+pub fn gather_room(world: &World, content: &Content, c: &Character, item: &str) -> u32 {
+    let drawn = content.items.get(item).is_some_and(|d| d.drawn);
+    if !drawn && world.factions.contains_key(&c.faction) { u32::MAX } else { pack_room_for(content, c, item) }
+}
+
 /// A relic not yet found that the tales place in country like this.
 pub fn untold_relic<'a>(world: &World, content: &'a Content, pid: &str) -> Option<&'a crate::content::RelicDef> {
     let kind = &world.places[pid].kind;
@@ -2913,14 +2920,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 });
             };
             let source = place.resources[i].building.and_then(|id| place.buildings.iter().find(|b| b.id == id)).cloned();
-            let place = world.places.get_mut(&here).unwrap();
-            let r = &mut place.resources[i];
-            let at = r.building;
-            let room = pack_room_for(content, &c, &item);
+            let at = place.resources[i].building;
+            let room = gather_room(world, content, &c, &item);
             if room == 0 {
                 return Err(content.full(&c.inventory));
             }
-            let skill = r.def.skill.clone();
+            let skill = place.resources[i].def.skill.clone();
             let crewed = crewed(world, cid, &skill);
             let place = world.places.get_mut(&here).unwrap();
             let r = &mut place.resources[i];
@@ -7171,10 +7176,20 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 c.thirst = (c.thirst - (drunk * d.thirst as u32) as f32).max(0.0);
             }
             let got = got - drunk;
-            bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, item, got);
+            // What the pack cannot hold goes to the gatherer's people's store.
+            let kept = got.min(pack_room_for(content, &world.characters[cid], item));
+            let faction = world.characters[cid].faction.clone();
+            let sent = match world.factions.get_mut(&faction) {
+                Some(f) if kept < got => {
+                    bag_add(&mut f.stockpile, item, got - kept);
+                    format!("; {} go to {}'s store", got - kept, f.name)
+                }
+                _ => String::new(),
+            };
+            bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, item, if sent.is_empty() { got } else { kept });
             let drank = if drunk > 0 { " drinks their fill and" } else { "" };
             let beside = if act.crew { " beside others at the same work" } else { "" };
-            log.push(tick, "gathered", Some(&here), &[cid], format!("{name}{drank} gathers {got} {}{beside}.", content.item_name(item)));
+            log.push(tick, "gathered", Some(&here), &[cid], format!("{name}{drank} gathers {got} {}{beside}{sent}.", content.item_name(item)));
         }
         Action::Craft { recipe, times } => {
             // Crafting cut short (e.g. by nightfall) makes only the finished batches; the rest's inputs come back.
@@ -7359,7 +7374,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
         // Velora, starving at the Blackthorn by night, tired and unskilled, got 0 boar meat in 2h, so
         // the meat her food hint named was never offered; she cut wood 5 times and died (session 495).
         // A slow source is offered over the fewest hours that yield something.
-        let room = pack_room_for(content, c, &r.def.item);
+        let room = gather_room(world, content, c, &r.def.item);
         let Some((h, y)) = (2..=6).map(|h| (h, gather_yield(c, content, r, h, pace(world, content, c)).min(room))).find(|(_, y)| *y > 0) else { continue };
         // Wells and farms carry no source text; name the building instead.
         let from = match keeper {
@@ -9513,6 +9528,25 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Gather { item: "wood".into(), hours: 1, at: None }, "", &mut log).unwrap();
         let act = w.characters["edda"].activity.as_ref().unwrap();
         assert!(act.pending["wood"] >= 1 && act.ends > w.tick + 1);
+    }
+
+    // Rule (the Crimson Pact's proposal, session 629): a full pack does not stop gathering;
+    // the overflow goes to the gatherer's people's store.
+    #[test]
+    fn gathering_past_a_full_pack_fills_the_peoples_store() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let e = w.characters.get_mut("edda").unwrap();
+        e.place = "greenwood".into();
+        e.inventory.insert("stone".into(), 200);
+        let faction = e.faction.clone();
+        let before = w.factions[&faction].stockpile.get("wood").copied().unwrap_or(0);
+        begin(&mut w, &c, "edda", Action::Gather { item: "wood".into(), hours: 6, at: None }, "", &mut log).unwrap();
+        let planned = w.characters["edda"].activity.as_ref().unwrap().pending["wood"];
+        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
+        complete(&mut w, &c, "edda", &mut log);
+        assert_eq!(w.factions[&faction].stockpile["wood"], before + planned);
+        assert!(!w.characters["edda"].inventory.contains_key("wood"));
     }
 
     #[test]
