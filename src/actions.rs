@@ -1811,7 +1811,7 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     let Some(r) = content.recipes.get(rid) else {
         let building = content.buildings.iter().find(|(k, d)| *k == rid || d.name.replace(' ', "_") == rid);
         // Raivo crafted "straw_skep" 5 times, never told plait_skep makes it (session 480).
-        let item = content.items.iter().find(|(k, i)| *k == rid || i.name.replace(' ', "_") == rid);
+        let item = content.items.get_key_value(&find_item(content, rid.strip_prefix("make_").unwrap_or(rid)));
         return Some(match (building, item) {
             (Some((k, _)), _) => format!("{k} is a building, not a recipe: build it"),
             (_, Some((k, i))) => format!("no recipe '{rid}': {} is goods, not a recipe{}", i.name, where_to_get(world, content, c, k, false)),
@@ -2491,7 +2491,33 @@ pub fn find_item(content: &Content, s: &str) -> String {
             let bare = |s: &str| s.replace('_', "");
             content.items.iter().find(|(k, d)| bare(k) == bare(&n) || bare(&clean(&d.name)) == bare(&n)).map(|(k, _)| k.clone())
         })
+        // "gold bar", "soot powder", "vel bone toll token" and "silver pilgrim medal" failed 20
+        // times in sessions 590-606: words that fit one item's name alone mean that item.
+        .or_else(|| {
+            let words = |s: &str| s.split('_').filter(|w| !w.is_empty()).map(|w| w.trim_end_matches('s').to_string()).collect::<Vec<_>>();
+            let want = words(&n);
+            let mut hits = content.items.iter().filter(|(_, d)| want.len() > 1 && want.iter().all(|w| words(&clean(&d.name)).contains(w)));
+            match (hits.next(), hits.next()) {
+                (Some((k, _)), None) => Some(k.clone()),
+                _ => None,
+            }
+        })
         .unwrap_or(n)
+}
+
+/// A recipe by its id, or by the goods only it makes: Severine crafted "grave_rot_powder"
+/// 4 times and others "make_vel_toll_token", "make_wax_candle" (sessions 590-606).
+fn find_recipe(content: &Content, s: &str) -> String {
+    let n = norm(s);
+    if content.recipes.contains_key(&n) {
+        return n;
+    }
+    let item = find_item(content, n.strip_prefix("make_").unwrap_or(&n));
+    let mut makers = content.recipes.iter().filter(|(_, r)| r.outputs.contains_key(&item));
+    match (makers.next(), makers.next()) {
+        (Some((k, _)), None) => k.clone(),
+        _ => n,
+    }
 }
 
 pub fn norm_bag(content: &Content, b: &Bag) -> Bag {
@@ -2538,7 +2564,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
     match a {
         Action::Move { to } => Action::Move { to: find_place(world, &to) },
         Action::Gather { item, hours, at } => Action::Gather { item: find_item(content, &item), hours, at },
-        Action::Craft { recipe, times } => Action::Craft { recipe: norm(&recipe), times },
+        Action::Craft { recipe, times } => Action::Craft { recipe: find_recipe(content, &recipe), times },
         Action::Mend { item } => Action::Mend { item: find_item(content, &item).trim_start_matches("broken_").to_string() },
         // "bread oven" is the oven's name; Petra's foundation failed six times on it (session 164).
         Action::Build { building, owner } => {
@@ -8955,6 +8981,8 @@ mod tests {
         assert_eq!(find_item(&c, "healing_sal\u{200b}ve"), "salve");
         assert_eq!(find_item(&c, "healing_sal_ve"), "salve");
         assert_eq!(find_item(&c, "mason's maul"), "maul");
+        assert_eq!(find_item(&c, "vel_bone_toll_token"), find_item(&c, "Vel's bone toll-token"));
+        assert_eq!(find_recipe(&c, "grave_rot_powder"), "grind_grave_rot");
     }
 
     // Bugs seen in review: "times": 1000 made 1000 batches for the price of
