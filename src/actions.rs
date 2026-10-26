@@ -2380,7 +2380,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         out.push(Choice {
             label: if c.faith.is_empty() { format!("preach: found a faith with its teaching{other}") } else { format!("preach {} here: all hear its teaching, its believers are heartened and give you an offering (2h){}{other}", c.faith, if church(world, content, &c.place).is_some() { "; in this church it may win over those of other faiths or none (your devotion against their wits)" } else { "" }) },
             template: json!({"verb":"preach","faith":c.faith,"teaching":""}),
-            args: "faith (its name), teaching (to found a new one)",
+            args: if !c.faith.is_empty() && crate::state::faith_elder(world, &c.faith).as_deref() == Some(c.id.as_str()) { "faith (its name), teaching (as its elder: its believers' common work)" } else { "faith (its name), teaching (to found a new one)" },
         });
     }
     // Sanctuary is offered to one in danger: enemies or their minions here, or caught at a theft this week.
@@ -3868,10 +3868,18 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 if teaching.is_empty() {
                     return Err(format!("\"{name}\" is a new faith: give its teaching, what its believers hold and do"));
                 }
-                world.faiths.insert(name.clone(), Faith { teaching: teaching.clone(), prophet: cid.to_string(), since: tick });
+                world.faiths.insert(name.clone(), Faith { teaching: teaching.clone(), prophet: cid.to_string(), since: tick, work: String::new() });
                 format!("{me} founds a faith, {name}, and preaches it at {}: \"{teaching}\"", world.place_name(&here))
             } else if c.faith != name {
                 format!("{me} takes up the faith of {name} at {}: \"{}\"", world.place_name(&here), world.faiths[&name].teaching)
+            } else if !teaching.trim().is_empty() {
+                // Words from the faith's elder set the work all its believers share.
+                if crate::state::faith_elder(world, &name).as_deref() != Some(cid) {
+                    return Err(format!("only {name}'s elder, its believer of most devotion, sets its common work; preach without words, or talk it over with them"));
+                }
+                let work: String = teaching.trim().chars().take(200).collect();
+                world.faiths.get_mut(&name).unwrap().work = work.clone();
+                format!("{me}, elder of {name}, sets its believers a common work at {}: \"{work}\"", world.place_name(&here))
             } else {
                 // A sermon: believers here are heartened and give the preacher an offering, as tips to a player.
                 let flock: Vec<String> = crowd.iter().filter(|o| world.characters[*o].faith == name).cloned().collect();
@@ -10275,7 +10283,7 @@ mod tests {
     #[test]
     fn a_faith_named_like_one_preached_is_that_one() {
         let (mut w, _) = world();
-        w.faiths.insert("The Silent One's Quiet".into(), Faith { teaching: "Cherish silence.".into(), prophet: "edda".into(), since: 0 });
+        w.faiths.insert("The Silent One's Quiet".into(), Faith { teaching: "Cherish silence.".into(), prophet: "edda".into(), since: 0, work: String::new() });
         for name in ["the quiet", "The Silent One", "Silent One's Quiet"] {
             assert_eq!(same_faith(&w, name).as_deref(), Some("The Silent One's Quiet"), "{name}");
         }

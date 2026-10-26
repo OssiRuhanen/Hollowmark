@@ -430,6 +430,16 @@ pub struct Faith {
     pub teaching: String,
     pub prophet: String,
     pub since: u64,
+    /// The common work its elder set, which every believer reads ("think not only of
+    /// their own good", a Crimson Pact proposal, w1 session 635).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub work: String,
+}
+
+/// The believer with the most devotion leads a faith.
+pub fn faith_elder(world: &World, faith: &str) -> Option<String> {
+    let dev = |c: &Character| c.skills.get("devotion").copied().unwrap_or(0.0);
+    world.characters.values().filter(|c| c.alive && c.faith == faith).max_by(|a, b| dev(a).total_cmp(&dev(b))).map(|c| c.id.clone())
 }
 
 /// An oath sworn in talk: terms its members keep, or break, as they will. The engine
