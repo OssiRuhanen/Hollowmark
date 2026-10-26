@@ -953,8 +953,9 @@ impl<'a> Sim<'a> {
                     self.log.push_data(tick, "say", None, &[who, other], heard, json!({"by": who, "meant": text}));
                 }
                 // In session 32 Jory said "here's a loaf" four times and Sabine starved; a gift in talk now changes hands.
-                if let Some(g) = give {
-                    let _ = actions::hand_over(&mut self.world, self.content, who, other, g, &mut self.log);
+                // A hand-over that fails (not carried) is told the giver, who saw nothing go wrong before.
+                if let Some(Err(e)) = give.as_ref().map(|g| actions::hand_over(&mut self.world, self.content, who, other, g, &mut self.log)) {
+                    self.world.characters.get_mut(who).unwrap().last_failure = Some(format!("handing over {} in talk -> {e}", actions::bag_text_coins(self.content, give.as_ref().unwrap())));
                 }
                 if let Some(s) = tell.as_ref().and_then(|p| Some((p, self.world.characters[who].seen.get(p)?.clone()))) {
                     self.world.learn(other, s.0, &s.1);
@@ -1845,6 +1846,11 @@ fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, abo
     }
     // Nobody told anyone in three sessions while it was offered only beside the piles (sessions 490-492).
     s += "What lies where, what stalls sell and how much is left to gather is known only by going there or being told. With \"tell\": \"<place>\" you tell them all you saw at a place you have been (ground, stalls, what is left to gather); they learn it. Ask them where something you need is to be had, or sell what you know for a price.\n";
+    // Greed dropped every "give" in talk unsaid: Hester promised Aki 100 coins and 5 linen in 17
+    // talks, fetching them from home and stockpile between, and nothing ever changed hands (session 639).
+    if actions::stingy(world, content, &c.id, other) {
+        s += &format!("Greed keeps your hand shut: nothing you \"give\" {} leaves your pack, as you owe them nothing on the board. Sell to them with an offer (they pay as you hand over), or promise nothing.\n", world.char_name(other));
+    }
     s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, or an offer they answer at once), but you can hand over what you carry right now with \"give\": it leaves your pack for theirs (to get something back, they must give it). A single trade or job is a deal, done with give, offers and orders, not an oath. What should bind you for many days (a split of every take, an alliance against someone, a circle with a hidden aim, a feud you share) you may swear as an oath, so both of you keep the same words and see them every night: \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} (or {\"join\": <id>} to bring them into an oath of yours); the other swears to it with \"swear\": true. Only its members know an oath; nothing but their word holds them to it. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"oath\": {...} (optional), \"swear\": true (optional), \"tell\": \"<place>\" (optional), \"end\": true|false (true when you are done talking)}";
     s
 }
