@@ -473,6 +473,18 @@ pub struct Oath {
 /// How many oaths one may be sworn to, and how many may swear one.
 pub const OATHS: usize = 3;
 pub const THREADS: usize = 3;
+
+/// The bounds of one's trust in one's whispers.
+pub const HEED: (i32, i32) = (-5, 10);
+
+/// What setting a whisper down does to one's trust in them: done or made one's own +2, let go -1.
+pub fn heed_change(how: &str) -> i32 {
+    match how {
+        "done" | "mine" => 2,
+        "let go" => -1,
+        _ => 0,
+    }
+}
 pub const OATH_MEMBERS: usize = 8;
 
 /// A scheme or tie one carries over days, in one's own words.
@@ -675,6 +687,10 @@ pub struct Character {
     /// Earlier whispers with what came of them, newest last (the last four).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub whispers: Vec<Whisper>,
+    /// How far they trust their whispers: up as one is carried through, down as one is let go.
+    /// None until counted from the whispers they remember (state from before Oct 27).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heed: Option<i32>,
     /// A private aim nobody else is told; it can set the character against
     /// friends. Shown only in their own prompts.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -864,6 +880,7 @@ impl Character {
             tired: 0.0,
             reflected: 0,
             whispers: vec![],
+            heed: Some(0),
             secret: String::new(),
             flaw: String::new(),
             craving: 0,
@@ -1451,7 +1468,11 @@ impl World {
 
     pub fn load(dir: &Path) -> anyhow::Result<World> {
         let text = std::fs::read_to_string(dir.join("state.json"))?;
-        Ok(serde_json::from_str(&text)?)
+        let mut world: World = serde_json::from_str(&text)?;
+        for c in world.characters.values_mut().filter(|c| c.heed.is_none()) {
+            c.heed = Some(c.whispers.iter().map(|w| heed_change(&w.how)).sum::<i32>().clamp(HEED.0, HEED.1));
+        }
+        Ok(world)
     }
 
     pub fn save(&self, dir: &Path) -> anyhow::Result<()> {

@@ -1471,7 +1471,14 @@ fn whisper_line(world: &World, c: &Character, day: bool) -> String {
     let long = if day { String::new() } else { format!(", {} days ago", (world.tick.saturating_sub(w.tick)) / 24) };
     let step = if w.step.is_empty() { String::new() } else { format!(" Its next step, by your own plan: {}", w.step) };
     let word = if w.answer.is_empty() || day { String::new() } else { format!(" Your own last word on it: \"{}\"", w.answer) };
-    format!("A whisper from beyond you, the voice that guides your fate (heard {}{long}): \"{}\" Follow it unless it cannot be done or would betray who you are, and then have a good reason.{step}{word}\n", clock(w.tick), w.text)
+    // Trust is earned: a voice that has led one well is followed readily, one let go is doubted.
+    let follow = match c.heed.unwrap_or(0) {
+        h if h >= 6 => "It has led you well many times and you trust it: follow it, and set it aside only if it truly cannot be done.",
+        h if h >= 2 => "It has led you well before: follow it unless it cannot be done or would betray who you are, and then have a good reason.",
+        h if h >= 0 => "Follow it unless it cannot be done or would betray who you are, and then have a good reason.",
+        _ => "You have come to doubt it: weigh what it asks, and follow it where you see good in it.",
+    };
+    format!("A whisper from beyond you, the voice that guides your fate (heard {}{long}): \"{}\" {follow}{step}{word}\n", clock(w.tick), w.text)
 }
 
 /// The character's secret aim, for their own prompts only.
@@ -2012,8 +2019,8 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
         },
         // The player hears back: their word on the whisper is shown beside it.
         whisper = match &c.whisper {
-            Some(w) if w.answer.is_empty() => ",\n  \"whisper\": \"one or two sentences, first person: what you made of the whisper and what you did or will do about it\",\n  \"whisper_step\": \"the next concrete deed toward it that you can do tomorrow (what, where, with whom); break a great work into such steps\"",
-            Some(_) => ",\n  \"whisper\": \"one or two sentences, first person: how you stand now on the whisper you carry, what you did about it or mean to (replaces your last word)\",\n  \"whisper_step\": \"the next concrete deed toward it that you can do tomorrow (what, where, with whom); break a great work into such steps\",\n  \"whisper_done\": \"only to set the whisper down and carry it no more: done (what it asked is done), mine (you made it your own: it lives on in your goals and story, as an ambition or a way of being), or let go (only if it cannot be done, or doing it would betray who you are: your whisper word tonight must give the reason); else leave this out\"",
+            Some(w) if w.answer.is_empty() => ",\n  \"whisper\": \"one or two sentences, first person: what you made of the whisper and what you did or will do about it; if you will not do all it asks, what you will do instead\",\n  \"whisper_step\": \"the next concrete deed toward it that you can do tomorrow (what, where, with whom); break a great work into such steps\"",
+            Some(_) => ",\n  \"whisper\": \"one or two sentences, first person: how you stand now on the whisper you carry, what you did about it or mean to; if you will not do all it asks, what you will do instead (replaces your last word)\",\n  \"whisper_step\": \"the next concrete deed toward it that you can do tomorrow (what, where, with whom); break a great work into such steps\",\n  \"whisper_done\": \"only to set the whisper down and carry it no more: done (what it asked is done), mine (you made it your own: it lives on in your goals and story, as an ambition or a way of being), or let go (only if it cannot be done, or doing it would betray who you are: your whisper word tonight must give the reason); else leave this out\"",
             None => "",
         },
         votes = format!("{}{}", if motions.is_empty() { "" } else { ",\n  \"votes\": {\"<motion id>\": \"yes or no\"}" }, if !actions::may_aim(world, c) { "" } else if world.rules(c) {

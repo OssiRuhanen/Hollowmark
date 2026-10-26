@@ -2024,6 +2024,7 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     if let Some(how) = how {
         if let Some(mut w) = c.whisper.take() {
             (w.done, w.how) = (tick, how.to_string());
+            c.heed = Some((c.heed.unwrap_or(0) + crate::state::heed_change(how)).clamp(crate::state::HEED.0, crate::state::HEED.1));
             c.whispers.push(w);
             if c.whispers.len() > 4 {
                 c.whispers.remove(0);
@@ -2083,7 +2084,8 @@ mod tests {
     }
 
     // Rule: a player's whisper stays with the character until another comes or their night sets it
-    // down (done, made their own, or let go, which wants a reason), its own last word beside it.
+    // down (done, made their own, or let go, which wants a reason), its own last word beside it;
+    // one carried through raises their trust in the voice.
     #[test]
     fn a_whisper_goes_with_the_character() {
         let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
@@ -2102,6 +2104,8 @@ mod tests {
         apply_reflection(&mut world, &content, "edda", &json!({"whisper": "The gaol stands.", "whisper_done": "mine"}));
         let c = &world.characters["edda"];
         assert!(c.whisper.is_none() && c.whispers.last().is_some_and(|w| w.done > 0 && w.how == "mine" && w.answer == "The gaol stands."));
+        // Carried through, it is trusted more.
+        assert_eq!(c.heed, Some(2));
     }
 
     // Rule: once a character has a story, the night shows only the last three days' memories and

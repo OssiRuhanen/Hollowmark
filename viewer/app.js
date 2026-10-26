@@ -211,6 +211,9 @@ function needBars(c) {
 
 const portrait = (id, cls) => portraits[id] ? `<img class="${cls}" alt="" src="${BASE}api/portraits/${encodeURIComponent(id)}?v=${portraits[id]}">` : "";
 
+// How far they trust their whispers: up 2 for each carried through, down 1 for each let go.
+const heedText = (c) => c.heed ? ` · trusts the voice ${c.heed > 0 ? "+" : ""}${c.heed}` : "";
+
 // A whisper stays with them until another comes.
 const hearing = (c) => c.alive && c.whisper;
 
@@ -352,7 +355,7 @@ function drawPerson() {
     <p>${esc(c.persona)}</p>
     ${c.secret ? `<p><b>Secret:</b> <i>${esc(c.secret)}</i> <span class="muted">(only they know)</span></p>` : ""}
     ${lifeOf(c)}
-    ${(() => { const w = whispersOf(c); return w ? fold("Whispers and what came of them", w, true) : ""; })()}
+    ${(() => { const w = whispersOf(c); return w ? fold(`Whispers and what came of them${heedText(c)}`, w, true) : ""; })()}
     <div class="cols">
       <div>
         <h3>Now</h3>
