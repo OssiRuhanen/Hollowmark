@@ -211,7 +211,13 @@ fn struck(world: &World, c: &Character, key: &str) -> bool {
 
 // Talking again within a few hours mostly repeats itself (seen in session 1).
 fn talked_lately(world: &World, c: &Character, o: &Character) -> bool {
-    c.mind.last_talk.get(&o.id).is_some_and(|t| world.tick < t + 4) || o.mind.last_talk.get(&c.id).is_some_and(|t| world.tick < t + 4)
+    talk_again(world, c, o).is_some()
+}
+
+/// The hour `c` and `o` may talk again, if not yet.
+fn talk_again(world: &World, c: &Character, o: &Character) -> Option<u64> {
+    let last = c.mind.last_talk.get(&o.id).max(o.mind.last_talk.get(&c.id))?;
+    (world.tick < last + 4).then(|| last + 4)
 }
 
 /// Hours one who turned down an offer hears no other from the same person: Hester offered
@@ -240,8 +246,10 @@ pub fn talk_note(world: &World, cid: &str) -> Option<String> {
     if done_today(world, c, "talk with") >= 3 {
         return Some("You have started three conversations today; talk again tomorrow, or post a notice.".into());
     }
-    let waiting: Vec<&str> = others.iter().filter(|o| talked_lately(world, c, o)).map(|o| o.name.as_str()).collect();
-    (!waiting.is_empty()).then(|| format!("You talked with {} in the last few hours; act on what you agreed first.", waiting.join(", ")))
+    // Named with no hour, 21 talks were tried again too soon in session 609, most of them
+    // to hand over goods already agreed or to pass word to a third.
+    let waiting: Vec<String> = others.iter().filter_map(|o| talk_again(world, c, o).map(|t| format!("{} from {:02}:00", o.name, hour_of(t)))).collect();
+    (!waiting.is_empty()).then(|| format!("You talked lately, so talk again only with {}; until then do what you agreed: give, offer or deliver the goods, or post a notice.", waiting.join(", ")))
 }
 
 /// Someone who left or died is not merely elsewhere; in session 29 two
