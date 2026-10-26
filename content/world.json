@@ -340,7 +340,8 @@
     "penned_ewe": { "name": "penned ewe", "strength": 2, "carry": 2, "gather_rate": 0.5, "upkeep": { "wheat": 1 }, "remains": { "raw_meat": 2, "hide": 1, "fleece": 2 }, "gathers": ["husbandry"] },
     "tamed_boar": { "name": "tamed boar", "strength": 9, "carry": 0, "gather_rate": 0, "upkeep": { "wheat": 2 }, "remains": { "raw_meat": 5, "hide": 2 }, "gathers": [] },
     "tamed_bear": { "name": "tamed bear", "strength": 14, "carry": 0, "gather_rate": 0, "upkeep": { "raw_meat": 2 }, "remains": { "raw_meat": 6, "hide": 3 }, "gathers": [] },
-    "tamed_drake": { "name": "tamed drake", "strength": 18, "carry": 0, "gather_rate": 0, "upkeep": { "raw_meat": 3 }, "remains": { "hide": 2 }, "gathers": [] }
+    "tamed_drake": { "name": "tamed drake", "strength": 18, "carry": 0, "gather_rate": 0, "upkeep": { "raw_meat": 3 }, "remains": { "hide": 2 }, "gathers": [] },
+    "tamed_wyrmling": { "name": "tamed wyrmling", "strength": 20, "carry": 0, "gather_rate": 0, "upkeep": { "raw_meat": 3 }, "remains": { "wyrm_scale": 3, "hide": 2 }, "gathers": [] }
   },
   "start_creatures": [
     { "kind": "skeleton", "faction": "vel", "place": "necropolis" },
