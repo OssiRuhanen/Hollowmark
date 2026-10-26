@@ -1,6 +1,7 @@
 {
   "drunken_zealot": {
     "name": "drunkenness",
+    "effect": "Drinks any strong drink they carry when the thirst comes. Drunk: words slur, they blurt their secret aim, and they see the risen dead in living faces of other peoples. A day dry: work and fights at 60%.",
     "text": "You are a drunkard. Whenever you carry ale, mead, stout, wine or spirit and the thirst for it comes, you drink it, whatever else you meant to do. Drunk, your tongue slurs, you blurt what you hide, and heaven shows you the risen dead hiding in living faces. A day without drink and your hands shake.",
     "craves": ["ale", "mead", "stout", "bramble_wine", "barleywine", "spirit"],
     "drunk_hours": 5,
@@ -10,6 +11,7 @@
   },
   "drunkard": {
     "name": "drunkenness",
+    "effect": "Drinks any strong drink they carry when the thirst comes. Drunk: words slur and they blurt their secret aim. A day dry: work and fights at 60%.",
     "text": "You have become a drunkard. Whenever you carry ale, mead, stout, wine or spirit and the thirst for it comes, you drink it, whatever else you meant to do. Drunk, your tongue slurs and you blurt what you hide. A day without drink and your hands shake.",
     "gained_by": "habit",
     "onset": "has drunk too deep too often: the cup now calls them whether they will or no.",
@@ -20,6 +22,7 @@
   },
   "greed": {
     "name": "greed",
+    "effect": "Gives nothing away without payment (debts are still paid). A day without the purse growing: work and fights at 60%.",
     "text": "Greed rules you. You cannot give anything away without payment: your hand will not open for a gift, a tithe or a stranger's store. Coins are the only thing that calms you; a day without your purse growing gnaws at you until your hands shake.",
     "gained_by": "robbed",
     "onset": "has been robbed of their purse, and a hard grip on every coin has taken hold of them.",
@@ -28,6 +31,7 @@
   },
   "guilt": {
     "name": "guilt",
+    "effect": "Sleep rests them half as well.",
     "text": "You killed someone who was no enemy of yours, and their face will not leave you: your sleep is broken and rests you half as well.",
     "gained_by": "murder",
     "onset": "has killed one who was no enemy, and cannot forget the face.",
@@ -35,6 +39,7 @@
   },
   "fear": {
     "name": "fear",
+    "effect": "Slow hands in a fight: 4 off their hit.",
     "text": "Since you were beaten senseless, fear lives in you: in a fight your hands are slow and your blows go wide.",
     "gained_by": "beaten",
     "onset": "was beaten senseless, and something in them has not got up again.",

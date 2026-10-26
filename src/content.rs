@@ -667,6 +667,9 @@ pub struct Content {
 pub struct FlawDef {
     /// What it is called ("drunkenness").
     pub name: String,
+    /// What it does, in a line for the viewer's card.
+    #[serde(default)]
+    pub effect: String,
     /// What its bearer is told about it.
     pub text: String,
     /// What gives it to one who has none: "habit" (what it craves, often taken), "murder"
@@ -707,6 +710,9 @@ pub struct FlawDef {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct VirtueDef {
     pub name: String,
+    /// What it does, in a line for the viewer's card.
+    #[serde(default)]
+    pub effect: String,
     /// What its bearer is told about it.
     pub text: String,
     /// Told when it is found, after the bearer's name.

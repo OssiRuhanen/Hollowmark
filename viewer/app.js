@@ -331,8 +331,9 @@ function deedLines(c, n) {
   }).join("");
 }
 
-// A flaw the engine holds them to, and how it holds them now.
-const flawLine = (c) => (c.virtue_now ? `<div class="virtue">✦ ${esc(c.virtue_now)}</div>` : "") + (c.flaw_now ? `<div class="flaw" title="${esc(c.flaw)}">⛓ ${esc(c.flaw_now)}</div>` : "");
+// A virtue and a flaw the engine holds them to, how they hold them now, and what they do.
+const flawLine = (c) => (c.virtue_now ? `<div class="virtue">✦ ${esc(c.virtue_now)}${c.virtue_does ? `<span class="does"> – ${esc(c.virtue_does)}</span>` : ""}</div>` : "")
+  + (c.flaw_now ? `<div class="flaw">⛓ ${esc(c.flaw_now)}${c.flaw_does ? `<span class="does"> – ${esc(c.flaw_does)}</span>` : ""}</div>` : "");
 
 function drawPerson() {
   const c = state.characters[selectedPerson];

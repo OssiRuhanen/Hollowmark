@@ -297,6 +297,7 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
         v["characters"][id]["fighting"] = json!({"gear": gear, "odds": odds});
         if let Some(vt) = crate::actions::virtue_of(content, c) {
             v["characters"][id]["virtue_now"] = json!(if c.fading { format!("{} (fading)", vt.name) } else { vt.name.clone() });
+            v["characters"][id]["virtue_does"] = json!(vt.effect);
         }
         // A flaw and how it holds them now, for the card.
         if let Some(f) = crate::actions::flaw_of(content, c) {
@@ -311,6 +312,7 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
                 now.push(format!("vow kept {}/7 days", c.kept / 24));
             }
             v["characters"][id]["flaw_now"] = json!(now.join(" · "));
+            v["characters"][id]["flaw_does"] = json!(f.effect);
         }
     }
     Ok(v)

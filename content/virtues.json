@@ -1,6 +1,7 @@
 {
   "clarity": {
     "name": "clarity",
+    "effect": "Tastes a drug or poison slipped into their food and sets it aside. Drinking deep again ends it.",
     "text": "You mastered the drink, and your head stays clear: you taste a drug or poison slipped into your food or cup and set it aside. Drink deep again and it is gone.",
     "onset": "has mastered the drink and wakes clear-headed: no draught slipped in their cup will take them now.",
     "grows_from": "drunkenness",
@@ -9,6 +10,7 @@
   },
   "generosity": {
     "name": "generosity",
+    "effect": "A gift wins the one given to (+1 trust). Fades after two weeks without giving.",
     "text": "You mastered your greed, and your hand is open: a gift of yours wins the one you give to (+1 trust). Give nothing for two weeks and it fades.",
     "onset": "has mastered their greed, and their hand has opened.",
     "grows_from": "greed",
@@ -19,6 +21,7 @@
   },
   "mercy": {
     "name": "mercy",
+    "effect": "A fallen foe they spare is won by it (+2 trust). A murder ends it.",
     "text": "You mastered your guilt, and learnt mercy: a fallen foe you spare is won by it (+2 trust). Kill one who is no enemy and it is gone.",
     "onset": "has laid their guilt to rest and found mercy in its place.",
     "grows_from": "guilt",
@@ -28,6 +31,7 @@
   },
   "courage": {
     "name": "courage",
+    "effect": "+2 to hit in a fight. Fades after two weeks without fighting.",
     "text": "You mastered your fear, and it left courage behind: in a fight you strike true (+2 to hit). Shun fights for two weeks and it fades.",
     "onset": "has mastered their fear, and stands the steadier for it.",
     "grows_from": "fear",
@@ -38,6 +42,7 @@
   },
   "good_word": {
     "name": "a good word",
+    "effect": "Those they deal with are told they keep their word. A broken debt ends it.",
     "text": "You are known to keep your word, repaying debts and bringing what is ordered of you: those you deal with are told so. Break a debt and it is gone.",
     "onset": "has repaid what they owed and brought what was ordered of them, time after time, and is known to keep their word.",
     "grows_from": "word",
