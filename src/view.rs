@@ -1121,10 +1121,10 @@ fn herd_line(world: &World, content: &Content, c: &Character) -> String {
         at.sort();
         let at: Vec<&str> = at.into_iter().take(3).map(|(_, n)| n).collect();
         let into = content.items.get(&t.into).map(|i| format!("a {} for your pens", i.name)).or_else(|| world.creature_kinds.get(&t.into).map(|k| format!("a {} that fights for you", k.name)))?;
-        (!at.is_empty()).then(|| format!("{} ({}; {} as bait, about {:.0}% for you; becomes {into})", d.name, at.join(", "), content.bag_text(&t.bait), 100.0 * actions::tame_odds(c, t.skill)))
+        (!at.is_empty()).then(|| format!("{} ({}; {} as bait, about {:.0}% for you; becomes {into})", d.name, at.join(", "), content.bag_text(&t.bait), 100.0 * actions::tame_odds(c, content, t.skill)))
     }).collect();
     if !beasts.is_empty() {
-        let _ = writeln!(s, "Beasts to tame, where they haunt nearest (bait in your pack; each try teaches husbandry, a failed one mauls you): {}.", beasts.join("; "));
+        let _ = writeln!(s, "Beasts to tame, where they haunt nearest (bait in your pack; each try teaches husbandry, a failed one mauls you; tamer's gear carried makes it likelier: a rope halter anyone braids of rope and hide, +10%; a muzzle and lead, +20%; a beast-ward's chain and goad, +30%): {}.", beasts.join("; "));
     }
     s
 }

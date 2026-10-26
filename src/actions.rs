@@ -911,6 +911,7 @@ pub fn wear(world: &mut World, content: &Content, cid: &str, skill: Option<&str>
         Some("sleep") => bedding(c, content).filter(|b| b.1 > shelter(world, content, c).0).map(|b| b.0).into_iter().collect(),
         Some("light") => lamp(c, content).filter(|_| in_the_dark(world, c)).map(|l| l.0).into_iter().collect(),
         Some("pry") => ear(c, content).map(|t| t.0).into_iter().collect(),
+        Some("tame") => halter(c, content).map(|t| t.0).into_iter().collect(),
         Some(s) => tool(c, content, s).map(|t| t.0).into_iter().collect(),
         None => gear(c, content).into_iter().map(|g| g.0).collect(),
     };
@@ -6966,9 +6967,17 @@ fn snared(world: &mut World, content: &Content, cid: &str, trap: &str, harm: f32
     hurt(world, content, cid, dmg, name.as_str(), log);
 }
 
-/// Even odds four levels of husbandry above what a beast asks; never sure, never hopeless.
-pub fn tame_odds(c: &Character, need: u32) -> f64 {
-    (0.26 + 0.06 * skill_level(c, "husbandry") as f64 - 0.06 * need as f64).clamp(0.05, 0.9)
+/// The best tamer's gear carried (a rope halter, a muzzle and lead).
+fn halter<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
+    c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
+        .filter(|(_, i)| i.tames > 0.0).map(|(id, i)| (id.as_str(), i.tames)).max_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+/// Even odds four levels of husbandry above what a beast asks, more with tamer's gear; never sure,
+/// never hopeless. Old Dirty Bastard, out for a bear, tried 'craft tame_bear' (session 637).
+pub fn tame_odds(c: &Character, content: &Content, need: u32) -> f64 {
+    let gear = halter(c, content).map_or(0.0, |h| h.1 as f64);
+    ((0.26 + 0.06 * skill_level(c, "husbandry") as f64 - 0.06 * need as f64).clamp(0.05, 0.9) + gear).min(0.95)
 }
 
 /// Win a wild beast over with bait. It becomes one's minion, if one's people have room for
@@ -6990,7 +6999,8 @@ fn tame(world: &mut World, content: &Content, cid: &str, target: &str, log: &mut
     let me = world.characters.get_mut(cid).unwrap();
     char_take(me, &t.bait);
     practice(tick, me, "husbandry", 2.0);
-    if rand::random::<f64>() < tame_odds(&c, t.skill) {
+    wear(world, content, cid, Some("tame"), log);
+    if rand::random::<f64>() < tame_odds(&c, content, t.skill) {
         world.creatures.retain(|x| x.id != id);
         if let Some(d) = stock {
             char_give(world.characters.get_mut(cid).unwrap(), &Bag::from([(t.into.clone(), 1)]));
@@ -8362,7 +8372,7 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                     None => world.creature_kinds.get(&t.into).map_or(String::new(), |k| format!("it fights, guards and holds for you{}, carries nothing, and eats {} a dawn", k.gathers.as_ref().filter(|g| !g.is_empty()).map_or(String::new(), |g| format!(" and gathers by {}", g.join(", "))), content.bag_text(&k.upkeep))),
                 };
                 out.push(Choice {
-                    label: format!("tame the {} #{} with {} as bait (2h; your husbandry {}: about {:.0}%; failing, it mauls you; tamed, {does})", d.name, m.id, content.bag_text(&t.bait), skill_level(c, "husbandry"), 100.0 * tame_odds(c, t.skill)),
+                    label: format!("tame the {} #{} with {} as bait (2h; your husbandry {}: about {:.0}%; failing, it mauls you; tamed, {does})", d.name, m.id, content.bag_text(&t.bait), skill_level(c, "husbandry"), 100.0 * tame_odds(c, content, t.skill)),
                     template: json!({"verb":"tame","target":format!("creature:{}", m.id)}),
                     args: "",
                 });

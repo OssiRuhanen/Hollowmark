@@ -164,6 +164,9 @@ pub struct ItemDef {
     /// Carried, prying into someone succeeds this much likelier; a pry may wear it out.
     #[serde(default)]
     pub pries: f32,
+    /// Carried, taming a wild beast succeeds this much likelier; a try may wear it out.
+    #[serde(default)]
+    pub tames: f32,
     /// Carried, one's secret aim is kept in cipher: prying never finds it, unless drink loosens one's tongue.
     #[serde(default)]
     pub ciphers: bool,
@@ -1419,6 +1422,8 @@ impl Content {
             format!(" (throw dice for coins with those here: wins {:.0}% of throws{})", i.dice * 100.0, if i.dice > 0.5 { "; loaded, so a sharp eye may spot it" } else { "" })
         } else if i.pries > 0.0 {
             format!(" (carried, prying into someone succeeds +{:.0}% likelier; a pry may wear it out, {:.0}%)", i.pries * 100.0, i.wear * 100.0)
+        } else if i.tames > 0.0 {
+            format!(" (carried, taming a wild beast succeeds +{:.0}% likelier; a try may wear it out, {:.0}%)", i.tames * 100.0, i.wear * 100.0)
         } else if i.ciphers {
             " (carried, your secret aim is kept in cipher: nobody prying into you finds it, unless drink has loosened your tongue; not spent)".into()
         } else if !i.stands_for.is_empty() {
