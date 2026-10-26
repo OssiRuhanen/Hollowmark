@@ -1870,6 +1870,11 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         let top: Vec<String> = fighters.iter().take(6).map(|(n, w)| format!("{w} {n}")).collect();
         let _ = writeln!(s, "Enemy holds: {}. Who could stand against them (strength): {}; any who are there together fight as one.", lines.join("; "), top.join(", "));
     }
+    // A builder hears when their people's home is full, and how it grows: the Brotherhood sat at
+    // Smugglers' Stair 9 of 9, told so only when a foundation failed there.
+    if let Some(home) = world.factions.get(&c.faction).map(|f| f.home.clone()).filter(|h| crate::actions::trade_does(content, c, "build") && world.places.contains_key(h) && world.free_plots(h, content) < 1) {
+        let _ = writeln!(s, "Your people's home {} is full, no plot free: {}.", world.place_name(&home), crate::actions::enlarge(world, content, c, &home));
+    }
     // A builder hears where their people's buildings are worn to half: nobody mended unasked.
     if crate::actions::trade_does(content, c, "repair") {
         let worn: Vec<String> = world.places.iter().filter_map(|(pid, p)| {

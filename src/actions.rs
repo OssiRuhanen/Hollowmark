@@ -1739,6 +1739,24 @@ pub fn foreign_ground(world: &World, content: &Content, at: &str, bid: &str) -> 
     Some(format!("{} is the {s}'s own ground: only their buildings rise and grow there ({})", world.place_name(at), theirs.join(", ")))
 }
 
+/// How a full place grows: the walls that could go up there next, or one's own raised a level.
+pub fn enlarge(world: &World, content: &Content, c: &Character, at: &str) -> String {
+    let fid = c.faction.as_str();
+    // Name the walls that could go up here next: nobody guessed them.
+    let walls: Vec<String> = content.buildings.iter()
+        // Hester at full Ashford was told to raise the Brotherhood's thieves' den (session 243).
+        .filter(|(id, d)| d.plots > 0 && (d.factions.is_empty() || d.factions.iter().any(|f| f == fid)) && (d.species.is_empty() || d.species.contains(&c.species)) && !world.has_building(at, id, content) && d.requires.iter().all(|r| world.has_building(at, r, content)) && foreign_ground(world, content, at, id).is_none())
+        .map(|(_, d)| format!("build a {} (+{} plots; {})", d.name, d.plots, content.bag_text(&d.cost)))
+        // Session 75: Ashford and the Fields sat full while their own
+        // palisades could be raised a level for more room.
+        .chain(world.places[at].buildings.iter()
+            .filter(|x| x.faction.as_deref() == Some(fid) && x.level < MAX_LEVEL && foreign_ground(world, content, at, &x.kind).is_none())
+            .filter_map(|x| content.buildings.get(&x.kind).filter(|d| d.plots > 0).map(|d| (x, d)))
+            .map(|(x, d)| format!("upgrade the {} #{} (+{} plots; {})", d.name, x.id, d.plots, content.bag_text(&World::upgrade_cost(d, x.level)))))
+        .collect();
+    if walls.is_empty() { "a wall would enlarge it".to_string() } else { format!("{} to enlarge it", walls.join(" or ")) }
+}
+
 /// As `build_blocker`, for a building to be owned by `owner` (a character id), if any.
 fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &str, bid: &str, owner: Option<&str>) -> Option<String> {
     let b = &content.buildings[bid];
@@ -1775,11 +1793,12 @@ fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &str, 
     if lvl < b.min_skill {
         return Some(format!("laying the foundations of a {} needs building level {} (yours {lvl}); a skilled builder must start it, then anyone can help", b.name, b.min_skill));
     }
-    site_blocker(world, content, at, bid, &c.faction, owner)
+    site_blocker(world, content, at, bid, c, owner)
 }
 
 /// What about the place itself stops faction `fid` putting a `bid` up there (one `owner`'s own, if named).
-fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, fid: &str, own: Option<&str>) -> Option<String> {
+fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Character, own: Option<&str>) -> Option<String> {
+    let fid = c.faction.as_str();
     let b = &content.buildings[bid];
     let place = &world.places[at];
     // Severine raised her first bone shrine at the Necropolis, where home already anchors (lab).
@@ -1825,19 +1844,7 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, fid: &str
         return Some(format!("a {} needs a {} at {} first", b.name, content.buildings[r].name, place.name));
     }
     if b.plots == 0 && world.free_plots(at, content) < 1 {
-        // Name the walls that could go up here next: nobody guessed them.
-        let walls: Vec<String> = content.buildings.iter()
-            // Hester at full Ashford was told to raise the Brotherhood's thieves' den (session 243).
-            .filter(|(id, d)| d.plots > 0 && (d.factions.is_empty() || d.factions.iter().any(|f| f == fid)) && !world.has_building(at, id, content) && d.requires.iter().all(|r| world.has_building(at, r, content)))
-            .map(|(_, d)| format!("build a {} (+{} plots; {})", d.name, d.plots, content.bag_text(&d.cost)))
-            // Session 75: Ashford and the Fields sat full while their own
-            // palisades could be raised a level for more room.
-            .chain(place.buildings.iter()
-                .filter(|x| x.faction.as_deref() == Some(fid) && x.level < MAX_LEVEL)
-                .filter_map(|x| content.buildings.get(&x.kind).filter(|d| d.plots > 0).map(|d| (x, d)))
-                .map(|(x, d)| format!("upgrade the {} #{} (+{} plots; {})", d.name, x.id, d.plots, content.bag_text(&World::upgrade_cost(d, x.level)))))
-            .collect();
-        let grow = if walls.is_empty() { "a wall would enlarge it".to_string() } else { format!("{} to enlarge it", walls.join(" or ")) };
+        let grow = enlarge(world, content, c, at);
         // Not "tear something down": Vel razed 13 of its own buildings over
         // two sessions hunting for one plot. Point at room next door instead.
         let room: Vec<String> = world.roads_from(at).iter()
