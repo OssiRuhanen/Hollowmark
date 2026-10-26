@@ -534,6 +534,8 @@
   "cut_silk_finery": {"inputs": {"silk": 3, "gold_wire": 1}, "outputs": {"silk_finery": 1}, "hours": 4, "skill": "weaving", "min_skill": 15},
   "twist_silk_cord": {"inputs": {"silk": 1}, "outputs": {"rope": 3}, "hours": 1, "skill": "weaving"},
   "dry_crypt_caps": {"inputs": {"mushrooms": 3, "flax": 1}, "outputs": {"crypt_caps": 2}, "hours": 1, "skill": "cooking"},
+  "pound_pemmican": {"inputs": {"raw_meat": 2, "tallow": 1, "berries": 2}, "outputs": {"pemmican": 3}, "hours": 2, "skill": "hunting", "station": "hearth", "min_skill": 10},
+  "set_bramble_jelly": {"inputs": {"berries": 4, "honey": 1, "bottle": 1}, "outputs": {"bramble_jelly": 3}, "hours": 1, "skill": "cooking", "station": "hearth", "min_skill": 5},
   "steep_dreamcap": {"inputs": {"mushrooms": 3, "water": 1}, "outputs": {"draught": 1}, "hours": 1, "skill": "herbalism", "min_skill": 5},
   "jar_foxfire": {"inputs": {"mushrooms": 4, "bottle": 1}, "outputs": {"foxfire_jar": 1}, "hours": 1, "skill": "necromancy", "min_skill": 5},
   "steep_sweet_water": {"inputs": {"herbs": 3, "water": 1, "bottle": 1}, "outputs": {"sweet_water": 1}, "hours": 1, "skill": "herbalism"},
