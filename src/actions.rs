@@ -116,6 +116,8 @@ pub enum Action {
     Repair { building: u64, #[serde(default = "two")] hours: u32 },
     /// Mend a broken tool, weapon or armour one carries.
     Mend { item: String },
+    /// Break a broken tool, weapon or armour into the parts that mend one.
+    Scrap { item: String },
     /// An owner's (or a lone ruler's) terms for a building; a price of 0 takes it off sale.
     Manage { building: u64, #[serde(default)] rule: Option<String>, #[serde(default)] fee: Option<u32>, #[serde(default)] wage: Option<u32>, #[serde(default)] price: Option<u32> },
     Acquire { building: u64 },
@@ -2615,6 +2617,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Gather { item, hours, at } => Action::Gather { item: find_item(content, &item), hours, at },
         Action::Craft { recipe, times } => Action::Craft { recipe: find_recipe(content, &recipe), times },
         Action::Mend { item } => Action::Mend { item: find_item(content, &item).trim_start_matches("broken_").to_string() },
+        Action::Scrap { item } => Action::Scrap { item: find_item(content, &item).trim_start_matches("broken_").to_string() },
         // "bread oven" is the oven's name; Petra's foundation failed six times on it (session 164).
         Action::Build { building, owner } => {
             let n = norm(&building);
@@ -3824,6 +3827,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Mend { item } => {
             mend(world, content, cid, &item, why, log)?;
         }
+        Action::Scrap { item } => {
+            scrap(world, content, cid, &item, why, log)?;
+        }
         Action::Manage { building, rule, fee, wage, price } => {
             manage(world, content, cid, building, rule, fee, wage, price, log)?;
         }
@@ -4645,6 +4651,39 @@ fn mend(world: &mut World, content: &Content, cid: &str, item: &str, why: &str, 
     practice(tick, me, &r.skill, hours as f32);
     log.push(tick, "mend", Some(&c.place), &[cid], format!("{} mends a broken {} with {}.", c.name, content.item_name(item), content.bag_text(&need)));
     start(world, cid, Action::Mend { item: item.to_string() }, format!("mending a {}", content.item_name(item)), hours as u64, why, Bag::new());
+    Ok(())
+}
+
+/// What breaking down a broken `item` gives, and the recipe whose station it takes: what mending
+/// one costs, so two broken make one whole. 280 broken pieces lay in the stores (session 610).
+fn scrap_yield<'a>(content: &'a Content, item: &str) -> Option<(&'a crate::content::RecipeDef, Bag)> {
+    content.mend(item, &Bag::new()).map(|(r, mut b)| {
+        b.remove(COINS);
+        (r, b)
+    })
+}
+
+/// Break a broken tool, weapon or armour, carried or in one's store here, into parts at the station that makes it.
+fn scrap(world: &mut World, content: &Content, cid: &str, item: &str, why: &str, log: &mut Log) -> Result<(), String> {
+    let c = world.characters[cid].clone();
+    let broken = format!("broken_{item}");
+    if usable_bag(world, &c).get(&broken).copied().unwrap_or(0) == 0 {
+        return Err(format!("neither you nor your store here holds a broken {}", content.item_name(item)));
+    }
+    let (r, parts) = scrap_yield(content, item).ok_or("that cannot be broken down")?;
+    if let Some(st) = &r.station {
+        let b = world.station_for(&c, st, content).cloned().ok_or_else(|| format!("breaking down a {} needs a {st} here{}", content.item_name(item), station_where(world, content, &c, st)))?;
+        pay_fee(world, content, cid, &b, log);
+    }
+    consume(world, cid, &Bag::from([(broken, 1)]));
+    let tick = world.tick;
+    let me = world.characters.get_mut(cid).unwrap();
+    for (k, v) in &parts {
+        bag_add(&mut me.inventory, k, *v);
+    }
+    practice(tick, me, &r.skill, 1.0);
+    log.push(tick, "mend", Some(&c.place), &[cid], format!("{} breaks down a broken {} for {}.", c.name, content.item_name(item), content.bag_text(&parts)));
+    start(world, cid, Action::Scrap { item: item.to_string() }, format!("breaking down a {}", content.item_name(item)), 1, why, Bag::new());
     Ok(())
 }
 
@@ -7312,6 +7351,22 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         out.push(Choice {
             label: format!("mend your broken {} ({}h, {} {}+; takes {}{at})", content.item_name(item), r.hours.div_ceil(2).max(1), r.skill, r.min_skill / 2, content.bag_text(&need)),
             template: json!({"verb":"mend","item":item}),
+            args: "item",
+        });
+    }
+    // Broken gear one carries, or that one's trade makes in the store here, broken down where it is made.
+    let top = top_skills(c);
+    let mut parts: Vec<(bool, String, String)> = have.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| k.strip_prefix("broken_")).filter_map(|item| {
+        let (r, b) = scrap_yield(content, item)?;
+        let carried = c.inventory.contains_key(&format!("broken_{item}"));
+        let fits = (carried || top.contains(&&r.skill)) && r.station.as_ref().is_none_or(|st| world.station_for(c, st, content).is_some());
+        fits.then(|| (!carried, item.to_string(), format!("{} -> {}", content.item_name(item), content.bag_text(&b))))
+    }).collect();
+    parts.sort();
+    if !parts.is_empty() {
+        out.push(Choice {
+            label: format!("break broken gear down for parts (1h; two broken mend one): {}", parts.iter().take(3).map(|p| p.2.as_str()).collect::<Vec<_>>().join("; ")),
+            template: json!({"verb":"scrap","item":parts[0].1}),
             args: "item",
         });
     }
@@ -10569,6 +10624,24 @@ mod tests {
         let inv = &w.characters["edda"].inventory;
         assert!(inv.get("axe") == Some(&1) && inv.get("broken_axe").copied().unwrap_or(0) == 0);
         assert!(need.keys().all(|k| inv.get(k).copied().unwrap_or(0) == 0));
+    }
+
+    #[test]
+    // Rule: broken gear breaks down for what mending one takes, so two broken mend one (session 610).
+    fn two_broken_mend_one() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let st = c.mend("axe", &Bag::new()).unwrap().0.station.clone().unwrap();
+        let kind = c.buildings.iter().find(|(_, d)| d.station.as_deref() == Some(st.as_str())).unwrap().0.clone();
+        let place = w.characters["edda"].place.clone();
+        w.places.get_mut(&place).unwrap().buildings.push(Building { id: 990, kind, ..Default::default() });
+        let e = w.characters.get_mut("edda").unwrap();
+        e.inventory = Bag::from([("broken_axe".into(), 2)]);
+        e.skills.insert("smithing".into(), 10000.0);
+        begin(&mut w, &c, "edda", Action::Scrap { item: "broken axe".into() }, "", &mut log).unwrap();
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", Action::Mend { item: "broken axe".into() }, "", &mut log).unwrap();
+        assert!(w.characters["edda"].inventory.get("axe") == Some(&1));
     }
 
     #[test]
