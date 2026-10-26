@@ -251,7 +251,12 @@
                  "description": "A drystone fold on the high grass between Ashford, the Downs and the Bee-Oaks, its shepherd long drowned and his flock gone wild: fell sheep graze the slopes and breed where two crop together, their wool tears off on the thorn-brakes, and the wolves come up for the lambs. Hunt them for meat, hide and fleece, or tempt one with wheat and pen it, and it grows wool for you. No people holds it.",
                  "resources": [ { "item": "fleece", "stock": 20, "max": 30, "regen_per_day": 4, "hours_per_unit": 1, "skill": "husbandry", "source": "wool torn off on the thorn-brakes, sheared from the fold's strays (4 a day)" },
                                 { "item": "water", "stock": 20, "max": 20, "regen_per_day": 15, "hours_per_unit": 0.25, "skill": "foraging", "source": "the fold's spring" },
-                                { "item": "herbs", "stock": 10, "max": 15, "regen_per_day": 4, "hours_per_unit": 1, "skill": "herbalism", "source": "wild thyme on the sheep-cropped turf" } ] }
+                                { "item": "herbs", "stock": 10, "max": 15, "regen_per_day": 4, "hours_per_unit": 1, "skill": "herbalism", "source": "wild thyme on the sheep-cropped turf" } ] },
+    "eelgarth": { "name": "The Eel-Garth", "x": -1.2, "y": 5, "kind": "weir", "plots": 2,
+                 "description": "A wattle eel-weir on the brook between Ashford, Greenwood and Bloodbriar, where the autumn eels run down to the sea and fill the old traps every night. The eel-reeve who kept it died in the plague year and left his reek-house stacked with barrels of salted eel put down for a winter he never saw; a weir troll now sits on the sluice and eats from them. The eels come again each night, the barrels never. No people holds it.",
+                 "resources": [ { "item": "salt_fish", "stock": 120, "max": 120, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "fishing", "source": "the dead reeve's barrels of salted eel (never refill)" },
+                                { "item": "fish", "stock": 30, "max": 40, "regen_per_day": 14, "hours_per_unit": 0.5, "skill": "fishing", "source": "eels from the weir's traps, the run refills them (14 a day)" },
+                                { "item": "water", "stock": 20, "max": 20, "regen_per_day": 15, "hours_per_unit": 0.25, "skill": "foraging", "source": "the brook above the weir" } ] }
   },
   "routes": [
     ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
@@ -285,7 +290,8 @@
     ["saltmere", "whalefall"], ["pearlshoals", "whalefall"],
     ["crossroads", "smouldermoss"], ["mirelake", "smouldermoss"], ["kingsbarrow", "smouldermoss"],
     ["archive", "strongroom"],
-    ["ashford", "highfold"], ["downs", "highfold"], ["beeoaks", "highfold"]
+    ["ashford", "highfold"], ["downs", "highfold"], ["beeoaks", "highfold"],
+    ["ashford", "eelgarth"], ["greenwood", "eelgarth"], ["bloodbriar", "eelgarth"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",
