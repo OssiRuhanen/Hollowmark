@@ -3303,7 +3303,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             caravan_open(world, content, &here)?;
             bag_parse_check(content, &items)?;
             if items.contains_key(COINS) || !bag_has(&world.caravan.stock, &items) {
-                return Err(format!("the caravan has only {} for sale", caravan_wares(content, &world.caravan.stock)));
+                // Ten asked it for bread, ale, charcoal or a sold-out ingot in session 600, told only
+                // its wares: name where else the missing goods are to be had.
+                let ways: String = items.iter().filter(|(k, n)| *k != COINS && world.caravan.stock.get(*k).copied().unwrap_or(0) < **n)
+                    .map(|(k, _)| where_to_get(world, content, &c, k, true)).collect();
+                return Err(format!("the caravan has only {} for sale{ways}", caravan_wares(content, &world.caravan.stock)));
             }
             let items = content.fit(&c.inventory, &items)?;
             let cost: u32 = items.iter().map(|(k, n)| caravan_asks(content, k) * n).sum();
@@ -10254,6 +10258,9 @@ mod tests {
         // The unsold bread would leave no room in her pack to buy.
         w.characters.get_mut("edda").unwrap().inventory.insert("bread".into(), 1);
         assert!(begin(&mut w, &c, "edda", Action::Buy { items: [("iron_ingot".to_string(), 99)].into(), from: String::new() }, "", &mut log).is_err());
+        // Ten asked the caravan for goods it does not sell in session 600: it says where else they are.
+        let e = begin(&mut w, &c, "edda", Action::Buy { items: [("flour".to_string(), 1)].into(), from: String::new() }, "", &mut log).unwrap_err();
+        assert!(e.contains("; flour: "), "{e}");
         begin(&mut w, &c, "edda", Action::Buy { items: [("iron_ingot".to_string(), 1)].into(), from: String::new() }, "", &mut log).unwrap();
         w.tick += d.stays_hours;
         w.characters.get_mut("edda").unwrap().activity = None;
