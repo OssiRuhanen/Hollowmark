@@ -294,6 +294,9 @@ pub struct ItemDef {
     /// counts, and each night's gathering may wear it out.
     #[serde(default)]
     pub lamp: f32,
+    /// Carried, it serves as this station where none stands open (a camp kettle for a hearth).
+    #[serde(default)]
+    pub serves: Option<String>,
     /// Gear that counts only while one of these is carried too (arrows need a bow).
     #[serde(default)]
     pub with: Vec<String>,
@@ -1329,6 +1332,7 @@ impl Content {
             let carry = if i.assays { format!("{carry}; carried, investigating can name who slipped poison or a draught into someone's food unseen") } else { carry };
             let carry = if i.veils { format!("{carry}; carried, a war swarm does not sting you or drive you off") } else { carry };
             let carry = if i.pries > 0.0 { format!("{carry}; carried, prying into someone succeeds +{:.0}% likelier", i.pries * 100.0) } else { carry };
+            let carry = if let Some(st) = &i.serves { format!("{carry}; carried, serves as a {st} where none stands") } else { carry };
             format!(" ({} x{}{carry})", i.skills.join("/"), i.work)
         } else if i.power > 0 && !i.with.is_empty() {
             // The oiled hone's label named all 15 weapons it fits, the 23rd option of a smith's prompt

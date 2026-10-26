@@ -1957,10 +1957,14 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
             _ => format!("no recipe '{rid}'; craft makes goods by a recipe id from your options, and deeds such as picking a lock or breaking into a store are done by steal"),
         });
     };
-    if let Some(st) = r.station.as_ref().filter(|st| world.station_for(c, st, content).is_none()) {
+    // A camp kettle carried serves as a hearth where none stands open: Brother Malachias failed
+    // griddle_bread three times at St. Aud's for want of one (session 640).
+    let serves: Vec<_> = content.items.iter().filter(|(_, d)| d.serves.is_some() && d.serves == r.station).collect();
+    if let Some(st) = r.station.as_ref().filter(|st| world.station_for(c, st, content).is_none() && !serves.iter().any(|(k, _)| c.inventory.get(*k).is_some_and(|n| *n > 0))) {
         // One stands here but its owner keeps it, or asks more than one has.
         let shut: Vec<String> = world.places[&c.place].buildings.iter().filter(|b| content.buildings.get(&b.kind).and_then(|d| d.station.as_deref()) == Some(st.as_str())).map(|b| keeper_terms(world, b)).collect();
-        return Some(if shut.is_empty() { format!("{rid} needs a {st}, and there is none here") } else { format!("{rid} needs a {st}; the one here is {}", shut.join("; ")) });
+        let kit: String = serves.iter().filter_map(|(k, d)| content.recipes.iter().find(|(_, q)| q.outputs.contains_key(*k)).map(|(q, x)| format!("; a {} carried serves for one ({q}, {} {})", d.name, x.skill, x.min_skill))).collect();
+        return Some(if shut.is_empty() { format!("{rid} needs a {st}, and there is none here{kit}") } else { format!("{rid} needs a {st}; the one here is {}{kit}", shut.join("; ")) });
     }
     // Raivo of Ashford learned necromancy gathering at Ashford's ossuary and raised his own skeletons (lab).
     if !r.species.is_empty() && !r.species.contains(&c.species) {
@@ -9188,6 +9192,17 @@ mod tests {
         bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "beeswax", 1);
         begin(&mut w, &c, "edda", Action::Craft { recipe: "wax_candle".into(), times: 1 }, "", &mut log).unwrap();
         assert!(matches!(&w.characters["edda"].activity.as_ref().unwrap().action, Action::Craft { recipe, .. } if recipe == "dip_candles"));
+    }
+
+    // Rule: a camp kettle carried serves as a hearth where none stands (session 640).
+    #[test]
+    fn a_camp_kettle_serves_as_a_hearth() {
+        let (mut w, c) = world();
+        let here = w.characters["edda"].place.clone();
+        w.places.get_mut(&here).unwrap().buildings.clear();
+        assert!(craft_blocker(&w, &c, &w.characters["edda"], "cook_meat").is_some_and(|e| e.contains("forge_camp_kettle")));
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "camp_kettle", 1);
+        assert_eq!(craft_blocker(&w, &c, &w.characters["edda"], "cook_meat"), None);
     }
 
     // Bug: Jaquki dipped candles and melted them back to beeswax 23 times in session 588.
