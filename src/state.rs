@@ -2077,9 +2077,19 @@ impl World {
         if c.leader {
             self.pass_leadership(&fid);
         }
-        // The last one out: the faction ends, its buildings stand unowned.
+        // The last one out: the faction ends, its buildings stand unowned and its hoard lies at
+        // its home for whoever comes. House of Vel's 54,695 coins and the Troll-Mother's Ember
+        // vanished with it when Grist and Lady Severine left (session 627).
         if !self.characters.values().any(|o| o.faction == fid) {
-            self.factions.remove(&fid);
+            if let Some(f) = self.factions.remove(&fid) {
+                if let Some(p) = self.places.get_mut(&f.home) {
+                    for (k, v) in f.stockpile {
+                        bag_add(&mut p.ground, &k, v);
+                    }
+                    bag_add(&mut p.ground, COINS, f.treasury);
+                    self.news.push(News { tick: self.tick, place: Some(f.home.clone()), text: format!("The {} are no more; their stores and {} coins lie unguarded at {}.", f.name, f.treasury, p.name) });
+                }
+            }
             for f in self.factions.values_mut() {
                 f.hostile.retain(|h| *h != fid);
                 f.allies.retain(|h| *h != fid);
@@ -2108,4 +2118,29 @@ fn is_zero64(n: &u64) -> bool {
 
 fn is_zero(n: &u32) -> bool {
     *n == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Bug: House of Vel's 54,695 coins and the Troll-Mother's Ember vanished when its last two left (session 627).
+    #[test]
+    fn a_people_whose_last_one_leaves_leaves_its_hoard_at_home() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = crate::content::Content::load(&dir).unwrap();
+        let mut world = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let home = world.factions["vel"].home.clone();
+        let last: Vec<String> = world.characters.values().filter(|c| c.faction == "vel").map(|c| c.id.clone()).collect();
+        let f = world.factions.get_mut("vel").unwrap();
+        f.treasury = 500;
+        bag_add(&mut f.stockpile, "troll_ember", 1);
+        let before = world.places[&home].ground.get(COINS).copied().unwrap_or(0);
+        for id in last {
+            world.depart(&id);
+        }
+        assert!(!world.factions.contains_key("vel"));
+        assert_eq!(world.places[&home].ground[COINS], before + 500);
+        assert_eq!(world.places[&home].ground["troll_ember"], 1);
+    }
 }
