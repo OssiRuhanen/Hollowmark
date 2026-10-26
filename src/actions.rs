@@ -458,6 +458,34 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
     }
 }
 
+/// Whether one's night may put an aim forward: their people has none, and fewer than AIMS wait.
+pub fn may_aim(world: &World, c: &Character) -> bool {
+    world.factions.get(&c.faction).is_some_and(|f| f.aims.is_empty() && (f.governance != "despot" || c.leader)
+        && !f.proposals.iter().any(|p| p.by == c.id) && f.proposals.iter().filter(|p| matches!(p.motion, Motion::Aim { .. })).count() < AIMS)
+}
+
+/// An aim the night puts forward goes to the council as one's motion, or stands as a ruler's
+/// decree: no member proposed one by day in a lab of 96 hours (Oct 26 2026).
+pub fn night_aim(world: &mut World, content: &Content, cid: &str, v: &Value, log: &mut Log) {
+    let c = &world.characters[cid];
+    let text: String = v.get("people_aim").and_then(|x| x.as_str()).unwrap_or("").trim().chars().take(160).collect();
+    if text.is_empty() || !may_aim(world, c) {
+        return;
+    }
+    let (tick, fid, me, home) = (world.tick, c.faction.clone(), world.char_name(cid), world.factions[&c.faction].home.clone());
+    let m = Motion::Aim { text, replaces: None };
+    let what = motion_text(world, content, &m);
+    if world.rules(c) {
+        enact_law(world, &fid, &m);
+        log.push_data(tick, "council", Some(&home), &[cid], format!("{me} decrees for {}: {what}.", world.factions[&fid].name), json!({"news_for": fid}));
+        return;
+    }
+    let id = world.new_id();
+    let text = format!("{me} puts a motion #{id} to {}: {what}. The council votes at {}.", council_of(&world.factions[&fid].name), next_council(world));
+    world.factions.get_mut(&fid).unwrap().proposals.push(Proposal { id, by: cid.into(), motion: m, why: String::new(), tick, ballots: BTreeMap::new() });
+    log.push_data(tick, "council", Some(&home), &[cid], text, json!({"news_for": fid}));
+}
+
 /// Write a law into a people's book, or strike one off; false when it cannot be done.
 fn enact_law(world: &mut World, fid: &str, m: &Motion) -> bool {
     let tick = world.tick;
@@ -9204,6 +9232,9 @@ mod tests {
         // Rule: a people writes its own creed, and its members are told it in place of content's.
         begin(&mut w, &c, &ruler, law("creed", "We keep the old roads."), "", &mut log).unwrap();
         assert!(crate::view::creed_line(&w, &c, &w.characters[&ruler], false).contains("We keep the old roads."));
+        // Bug: no member proposed an aim by day (lab, Oct 26): the night's people_aim puts one forward.
+        night_aim(&mut w, &c, &member, &json!({"people_aim": "Store a month of bread."}), &mut log);
+        assert!(w.factions[&council].proposals.iter().any(|p| p.motion == Motion::Aim { text: "Store a month of bread.".into(), replaces: None }));
         // Rule: a people keeps AIMS aims; a new one past them drops the oldest, and #N rewrites aim N.
         for t in ["A", "B", "C", "D", "#1 E"] {
             begin(&mut w, &c, &ruler, law("aim", t), "", &mut log).unwrap();

@@ -1995,7 +1995,11 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
             Some(_) => ",\n  \"whisper\": \"one or two sentences, first person: how you stand now on the whisper you carry, what you did about it or mean to (replaces your last word)\",\n  \"whisper_step\": \"the next concrete deed toward it that you can do tomorrow (what, where, with whom); break a great work into such steps\",\n  \"whisper_done\": \"only to set the whisper down and carry it no more: done (what it asked is done), mine (you made it your own: it lives on in your goals and story, as an ambition or a way of being), or let go (only if it cannot be done, or doing it would betray who you are: your whisper word tonight must give the reason); else leave this out\"",
             None => "",
         },
-        votes = if motions.is_empty() { "" } else { ",\n  \"votes\": {\"<motion id>\": \"yes or no\"}" },
+        votes = format!("{}{}", if motions.is_empty() { "" } else { ",\n  \"votes\": {\"<motion id>\": \"yes or no\"}" }, if !actions::may_aim(world, c) { "" } else if world.rules(c) {
+            ",\n  \"people_aim\": \"your people have no aims: one end, in a sentence, you will have them work toward together (defence, war or wealth); it stands as your decree\""
+        } else {
+            ",\n  \"people_aim\": \"your people have no aims: one end, in a sentence, you would have them work toward together (defence, war or wealth); it goes to your council as your motion\""
+        }),
         // A flaw can be fought: the night swears it, the engine holds one to it.
         vow = if c.flaw.is_empty() || c.vowed { "" } else {
             ",\n  \"vow\": \"optional, true to vow to master your flaw: a week kept without giving in weakens it, a second week ends it; giving in breaks the vow\""
@@ -2006,7 +2010,6 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
 
 pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a living fantasy world, reflecting as they lie down to sleep and planning what to do on waking. Be specific and practical, true to the character. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. The numbers you are shown (inventories, stockpiles, positions, buildings) are always accurate: never plan to count, verify, witness or reconcile them, and never treat them as disputed. What people say or write, rumours and masked strangers may lie. A thing exists only where your view names it: a paper, object or hiding place only talked of is not in the world until someone makes or finds it, so plan with what is shown. A standing building is finished: only a site under construction takes building work, and only one the view calls worn wants repair. Plan actions that change the world: gather, craft, build, trade, travel with purpose, fight. Write all text in English. Answer with JSON only.";
 
-/// "At war with the Brotherhood of Thieves; truce with House of Vel until Day 2070; allied with nobody."
 /// A people's aims and how it stands, as a state would weigh them, so its members plan as one:
 /// councils met but voted only on single motions, and no people worked toward one end (Oct 25 2026).
 fn standing(world: &World, content: &Content, c: &Character) -> String {
@@ -2014,7 +2017,8 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
     let mut s = String::new();
     let who = if f.governance == "despot" { "your ruler decrees them" } else { "your council votes them in as aim motions" };
     if f.aims.is_empty() {
-        let _ = writeln!(s, "Your people have set no aims: up to {AIMS} ends you work toward together, in defence, war or wealth; {who}.");
+        let tonight = if actions::may_aim(world, c) { " Put one forward tonight (people_aim)." } else { "" };
+        let _ = writeln!(s, "Your people have set no aims: up to {AIMS} ends you work toward together, in defence, war or wealth; {who}.{tonight}");
     } else {
         let aims = law_list(&f.aims, false);
         let _ = writeln!(s, "Your people's aims ({who}): {aims}{} Take your own part in them into your goals; going against them is yours to choose, and your people will see it.", if aims.ends_with('.') { "" } else { "." });
@@ -2056,6 +2060,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
     s
 }
 
+/// "At war with the Brotherhood of Thieves; truce with House of Vel until Day 2070; allied with nobody."
 fn relations(world: &World, fid: &str) -> String {
     let f = &world.factions[fid];
     let lands: Vec<String> = world.places.iter().filter(|(_, p)| p.owner.as_deref() == Some(fid)).map(|(pid, _)| world.place_name(pid)).collect();

@@ -1274,6 +1274,7 @@ impl<'a> Sim<'a> {
                     if c.alive {
                         apply_reflection(&mut self.world, self.content, &id, &v);
                         self.idea(tick, &id, &v);
+                        actions::night_aim(&mut self.world, self.content, &id, &v, &mut self.log);
                     }
                     self.trace.push(json!({"tick": tick, "night": id, "prompt": prompt, "reply": v}));
                 }
@@ -1312,6 +1313,7 @@ impl<'a> Sim<'a> {
                     let vowed = self.world.characters[&id].vowed;
                     apply_reflection(&mut self.world, self.content, &id, &v);
                     self.idea(tick, &id, &v);
+                    actions::night_aim(&mut self.world, self.content, &id, &v, &mut self.log);
                     let c = &self.world.characters[&id];
                     if c.vowed && !vowed {
                         let text = format!("{} vows to master their {}.", c.name, actions::flaw_of(self.content, c).map_or("", |f| f.name.as_str()));
