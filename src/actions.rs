@@ -8243,7 +8243,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let forge = if seals > 0 { format!("; as: someone living, to write it under their name and seal (spends a counterfeit seal, you have {seals})") } else { String::new() };
     if !posted_today(world, cid) {
         out.push(Choice {
-            label: format!("post a notice on the {} board (one a day){forge}", place.name),
+            label: format!("post a notice on the {} board (one a day; read only by those who come here, so a word for someone elsewhere goes by bird){forge}", place.name),
             template: if seals > 0 { json!({"verb":"post","text":"","as":""}) } else { json!({"verb":"post","text":""}) },
             args: "text",
         });

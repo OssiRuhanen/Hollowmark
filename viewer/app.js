@@ -517,7 +517,7 @@ function drawRealms() {
       ${lives?.peoples?.[fid]?.length ? `<details class="fold"><summary>History · ${lives.peoples[fid].length}</summary><ul class="plain changes">${marksList(lives.peoples[fid])}</ul></details>` : ""}
       ${sites.map((s) => `<div class="site">🚧 ${bref(s.kind)} at ${esc(s.at)} <span class="muted">${Math.round(s.work_done)}/${s.work_needed} work</span><div class="bar"><i style="width:${(100 * s.work_done) / s.work_needed}%;background:var(--gold)"></i></div></div>`).join("")}
       ${troops.length ? `<h3>Minions · ${minions.length}${upkeepText(minions)}</h3><ul class="plain">${troops.join("")}</ul>` : ""}
-      ${home?.notices?.length ? `<h3 style="margin-top:10px">Notice board</h3>` + home.notices.slice().reverse().map((n) => `<div class="notice">${esc(n.text)}<div style="font-size:11px;opacity:.7">— ${esc(state.characters[n.by]?.name)}, ${clock(n.tick)}</div></div>`).join("") : ""}
+      ${home?.notices?.length ? `<h3 style="margin-top:10px">Notice board at ${esc(home.name)}</h3><div class="muted" style="font-size:12px">The place's board, not the people's: anyone standing there may post one notice (a new one replaces their old, 8 at most), and only those who come there read it.</div>` + home.notices.slice().reverse().map((n) => `<div class="notice">${esc(n.text)}<div style="font-size:11px;opacity:.7">— ${esc(state.characters[n.by]?.name)}, ${clock(n.tick)}</div></div>`).join("") : ""}
     </div>`;
   }).join("");
   document.querySelectorAll("#realms .member").forEach((el) => el.addEventListener("click", () => openPerson(el.dataset.person)));
