@@ -101,7 +101,7 @@ function cardLink(id, btn) {
   navigator.clipboard?.writeText(url).then(() => (btn.textContent = "✓ copied"), () => prompt("Link:", url));
 }
 
-// One's own character can be whispered to from their card (once an hour, as on the Players tab).
+// One's own character can be whispered to from their card (once a minute, as on the Players tab).
 async function cardWhisper(ev, id) {
   ev.preventDefault();
   const ta = ev.target.querySelector("textarea");

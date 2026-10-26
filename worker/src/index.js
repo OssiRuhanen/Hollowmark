@@ -319,8 +319,10 @@ async function message(env, req) {
   if (kind === "whisper") {
     if (!text || text.length > 200) return json({ error: "a whisper is 1-200 characters" }, 400);
     if (!JSON.parse(g.ids || "[]").includes(body.to)) return json({ error: "you can whisper only to your own characters" }, 403);
-    const recent = await env.DB.prepare("SELECT 1 FROM messages WHERE kind = 'whisper' AND target = ? AND created > ?").bind(body.to, now() - 3600).first();
-    if (recent) return json({ error: "one whisper an hour per character" }, 429);
+    // A minute is about four hours in the valley while it plays (a tick takes ~14 s); an hour was
+    // ten days of it, and players wanted to whisper more.
+    const recent = await env.DB.prepare("SELECT 1 FROM messages WHERE kind = 'whisper' AND target = ? AND created > ?").bind(body.to, now() - 60).first();
+    if (recent) return json({ error: "one whisper a minute per character" }, 429);
   } else if (kind === "proposal") {
     if (!text || text.length > 1000) return json({ error: "a proposal is 1-1000 characters" }, 400);
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE kind = 'proposal' AND code = ? AND created > ?").bind(code, now() - 86400).first();
