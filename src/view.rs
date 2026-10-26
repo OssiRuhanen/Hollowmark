@@ -1617,6 +1617,11 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         let note = if goal_build(bid) { format!(" ; {}", b.note) } else if !owned.contains(&bid.as_str()) { format!(" ; {}", clip(b.note.split(';').next().unwrap_or_default(), 140)) } else { String::new() };
         let _ = writeln!(s, "- {bid}: {} ; {}h{req}{note}", content.bag_text(&b.cost), b.work);
     }
+    // Spells, for those with the skill for one: the night must say what a new verb does.
+    let spells: Vec<String> = content.spells.iter().filter(|(_, d)| actions::skill_level(c, &d.skill) >= d.min_skill).map(|(id, d)| format!("{id} ({}; burns {}): {}", if d.in_fight() { "in a fight" } else { "at anyone, anywhere" }, content.bag_text(&d.reagents), d.note)).collect();
+    if !spells.is_empty() {
+        let _ = writeln!(s, "Spells you know: {}. Cast one at anyone in the valley by day (1h, unseen by them), or name a fight spell as you attack or join a fight. A hallowed thing carried, or devotion against your skill, may turn it.", spells.join("; "));
+    }
     let _ = writeln!(s, "Recipes (inputs -> outputs; station), in full for your best skills ({}) and goals:", best.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(", "));
     let mut other: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     let mut beyond: Vec<String> = vec![];

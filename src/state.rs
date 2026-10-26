@@ -1012,6 +1012,8 @@ pub struct Ambush {
     pub sure: bool,
     /// The power of the small blade the blow from hiding is struck with.
     pub blade: u32,
+    /// A spell the one who strikes casts as the fight opens.
+    pub spell: String,
 }
 
 #[derive(Debug, Clone)]

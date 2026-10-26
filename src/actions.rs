@@ -73,7 +73,7 @@ pub enum Action {
     Deliver { order: u64 },
     /// Call off one's own order; its pay comes back.
     Unorder { order: u64 },
-    Attack { target: String, #[serde(default)] stance: String, #[serde(default)] mercy: String },
+    Attack { target: String, #[serde(default)] stance: String, #[serde(default)] mercy: String, #[serde(default, skip_serializing_if = "String::is_empty")] spell: String },
     /// Strike at someone here from hiding: unseen, the first blow lands before they can act.
     Backstab { target: String, #[serde(default)] mercy: String },
     /// Smear a poison on one's weapon: the next blows that land carry it.
@@ -103,6 +103,8 @@ pub enum Action {
     /// Sleep for `hours`, or with 0 until rested; where one lies down sets how well.
     Sleep { #[serde(default)] hours: u32 },
     Invent { text: String },
+    /// A spell at someone anywhere: `text` the thought planted, `about` whom they forget.
+    Cast { spell: String, target: String, #[serde(default)] text: String, #[serde(default)] about: String },
     Perform { act: String },
     /// A throw of dice for coins with everyone awake here; loaded dice win more and may be spotted.
     Dice { stake: u32 },
@@ -2342,6 +2344,16 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "stake (coins a throw)",
         });
     }
+    // Spells at someone anywhere, shown only to those who can cast one now.
+    let spells: Vec<String> = content.spells.iter().filter(|(_, d)| !d.in_fight() && can_cast(content, c, d).is_ok())
+        .map(|(id, d)| format!("{id} ({}{}: {})", content.bag_text(&d.reagents), match d.effect.as_str() { "plant" => "; text", "forget" => "; about", _ => "" }, d.note)).collect();
+    if !spells.is_empty() {
+        out.push(Choice {
+            label: format!("cast a spell at anyone in the valley, near or far (1h; unseen; a hallowed thing or devotion may turn it): {}", spells.join(", ")),
+            template: json!({"verb":"cast","spell":"","target":""}),
+            args: "spell, target (anyone), text (the thought, for grave_whisper), about (whom they forget, for veil_of_forgetting)",
+        });
+    }
     if !invented_today {
     out.push(Choice {
         label: "try to invent something the world lacks (the makers may add it)".into(),
@@ -2409,6 +2421,88 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         ch.label = veil(world, c, &ch.label);
     }
     out
+}
+
+/// Whether one can cast a spell now: the skill for it, and its reagents in the pack.
+pub fn can_cast(content: &Content, c: &Character, d: &crate::content::SpellDef) -> Result<(), String> {
+    let lvl = skill_level(c, &d.skill);
+    if lvl < d.min_skill {
+        return Err(format!("{} wants {} {} (yours {lvl})", d.name, d.skill, d.min_skill));
+    }
+    if !bag_has(&c.inventory, &d.reagents) {
+        return Err(format!("{} burns {} from your pack", d.name, content.bag_text(&d.reagents)));
+    }
+    Ok(())
+}
+
+/// Whether a spell is turned: a hallowed thing carried, or devotion against the caster's skill.
+pub fn resists(content: &Content, caster: &Character, t: &Character, d: &crate::content::SpellDef) -> bool {
+    let dev = skill_level(t, "devotion") as f64;
+    crate::combat::hallowed(t, content).is_some() || rand::thread_rng().gen_bool(dev / (dev + skill_level(caster, &d.skill).max(1) as f64))
+}
+
+/// A spell at someone anywhere in the valley, unseen: their mind read, a thought planted in it, or
+/// someone made to fall out of it. Nagash's powers, open to any with the skill.
+fn cast(world: &mut World, content: &Content, cid: &str, spell: &str, target: &str, text: &str, about: &str, log: &mut Log) -> Result<(), String> {
+    let tick = world.tick;
+    let Some(d) = content.spells.get(spell) else {
+        return Err(format!("no spell '{spell}'; known: {}", content.spells.keys().cloned().collect::<Vec<_>>().join(", ")));
+    };
+    if d.in_fight() {
+        return Err(format!("{} is cast in a fight: name it as you attack (spell) or when one asks you to join", d.name));
+    }
+    let c = world.characters[cid].clone();
+    can_cast(content, &c, d)?;
+    let Some(t) = world.characters.get(target).filter(|t| t.alive && t.id != cid).cloned() else {
+        return Err(format!("no one living called '{target}' to cast at"));
+    };
+    let text: String = text.trim().chars().take(200).collect();
+    if d.effect == "plant" && text.is_empty() {
+        return Err("say the thought to plant (text)".into());
+    }
+    if d.effect == "forget" && !world.characters.contains_key(about) {
+        return Err("name whom they are to forget (about)".into());
+    }
+    for (k, v) in &d.reagents {
+        bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, k, *v);
+    }
+    practice(tick, world.characters.get_mut(cid).unwrap(), &d.skill, 1.0);
+    let at = format!("{:02}:00", hour_of(tick));
+    if resists(content, &c, &t, d) {
+        world.characters.get_mut(target).unwrap().mind.today.push_back(format!("{at} Something cold brushed against your mind, and you shut it out."));
+        log.push(tick, "spell", None, &[cid, target], format!("{} casts {} at {}, but their mind is shut to it.", c.name, d.name, t.name));
+        return Ok(());
+    }
+    let what = match d.effect.as_str() {
+        "read" => {
+            let goals: Vec<&str> = t.mind.goals.iter().map(|g| g.text.as_str()).collect();
+            let thoughts: Vec<&str> = t.mind.memories.iter().rev().take(3).map(|m| m.text.as_str()).collect();
+            let seen = format!("{at} You read {}'s mind. Secret aim: {}. Plan: {}. Goals: {}. On their mind: {}.", t.name,
+                if t.secret.is_empty() { "none" } else { &t.secret }, if t.mind.plan.is_empty() { "none" } else { &t.mind.plan }, goals.join(" | "), thoughts.join(" | "));
+            world.characters.get_mut(cid).unwrap().mind.today.push_back(seen.clone());
+            seen
+        }
+        "plant" => {
+            let o = world.characters.get_mut(target).unwrap();
+            o.mind.today.push_back(format!("{at} A thought comes to you: {text}"));
+            o.mind.memories.push(Memory { tick, text: text.clone() });
+            format!("plants a thought in {}: \"{text}\"", t.name)
+        }
+        "forget" => {
+            let (gone, gone_name) = (about.to_string(), world.char_name(about));
+            let o = world.characters.get_mut(target).unwrap();
+            o.mind.relations.remove(&gone);
+            o.mind.memories.retain(|m| !m.text.contains(&gone_name));
+            o.mind.today.retain(|l| !l.contains(&gone_name));
+            o.mind.knowledge.retain(|k| !k.contains(&gone_name));
+            o.mind.threads.retain(|th| !th.with.contains(&gone));
+            format!("makes {} forget {gone_name}", t.name)
+        }
+        e => return Err(format!("{} does nothing ({e})", d.name)),
+    };
+    // Unseen: only the caster knows (and the viewer's god's eye).
+    log.push(tick, "spell", None, &[cid], format!("{} casts {} at {}: {what}", c.name, d.name, t.name));
+    Ok(())
 }
 
 /// Whether `listener` makes out what `speaker` says: a tongue of one's own reaches only one's
@@ -2777,7 +2871,8 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Free { who, bail } => Action::Free { who: find_char(world, &who), bail },
         Action::Arrest { who } => Action::Arrest { who: find_char(world, &who) },
         Action::Propose { motion, building, to, coins, faction, why, rule, wage, law, ask } => Action::Propose { motion: norm(&motion), building, to: find_char(world, &to), coins, faction: find_faction(world, &faction), why, rule: norm(&rule), wage, law, ask },
-        Action::Attack { target, stance, mercy } => Action::Attack { target: find_char(world, &target), stance: norm(&stance), mercy: norm(&mercy) },
+        Action::Attack { target, stance, mercy, spell } => Action::Attack { target: find_char(world, &target), stance: norm(&stance), mercy: norm(&mercy), spell: norm(&spell) },
+        Action::Cast { spell, target, text, about } => Action::Cast { spell: norm(&spell), target: find_char(world, &target), text, about: if about.is_empty() { about } else { find_char(world, &about) } },
         Action::Backstab { target, mercy } => Action::Backstab { target: find_char(world, &target), mercy: norm(&mercy) },
         Action::Coat { item } => Action::Coat { item: find_item(content, &item) },
         Action::Raid { want } => Action::Raid { want: norm_bag(content, &want).into_iter().filter(|(_, v)| *v > 0).collect() },
@@ -3764,9 +3859,13 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             start(world, cid, Action::Send { to: oid, text, under: String::new() }, "sending a bird".into(), 1, why, Bag::new());
         }
-        Action::Attack { target, stance, mercy } => {
+        Action::Attack { target, stance, mercy, spell } => {
             roused(world, content, cid, &target, log);
             attack(world, content, cid, &target, &stance, &mercy, (0, false, 0), log)?;
+            // A spell readied for the fight goes with the one who strikes.
+            if let Some(a) = world.ambushes.last_mut().filter(|a| a.attacker == cid && !spell.is_empty()) {
+                a.spell = spell.clone();
+            }
             start(world, cid, action, "fighting".into(), 1, why, Bag::new());
         }
         Action::Backstab { target, mercy } => {
@@ -4277,6 +4376,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             };
             log.push(tick, "dice", Some(&here), &[cid], text);
             start(world, cid, Action::Dice { stake }, "throwing dice".into(), 1, why, Bag::new());
+        }
+        Action::Cast { spell, target, text, about } => {
+            cast(world, content, cid, &spell, &target, &text, &about, log)?;
+            start(world, cid, action, "casting a spell".into(), 1, why, Bag::new());
         }
         Action::Invent { text } => {
             let text: String = text.trim().chars().take(400).collect();
@@ -5646,6 +5749,12 @@ fn settle_debts(world: &mut World, content: &Content, from: &str, to: &str, item
 /// How one fights, chosen with an attack.
 pub const FOE_ARGS: &str = "target, stance (bold|steady|careful), mercy (spare|rob|kill|capture)";
 pub const FIGHT_ARGS: &str = "stance (bold|steady|careful), mercy (spare|rob|kill|capture)";
+pub const FOE_SPELL_ARGS: &str = "target, stance (bold|steady|careful), mercy (spare|rob|kill|capture), spell (optional, cast as the fight opens)";
+
+/// The spells one can open a fight with now, said with what they burn and do.
+pub fn fight_spells(content: &Content, c: &Character) -> Vec<String> {
+    content.spells.iter().filter(|(_, d)| d.in_fight() && can_cast(content, c, d).is_ok()).map(|(id, d)| format!("{id} ({}: {})", content.bag_text(&d.reagents), d.note)).collect()
+}
 
 pub fn strength(c: &Character, content: &Content) -> i32 {
     let off = wielded(c, content).1;
@@ -8036,10 +8145,12 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let thieves: Vec<&str> = others.iter().filter(|o| !senseless(o) && world.is_hostile(&o.faction, &c.faction) && world.clues.iter().any(|k| k.thief == o.id && !k.poison && k.solved_by.contains(&c.id))).map(|o| o.id.as_str()).collect();
     let caught = if thieves.is_empty() { String::new() } else { format!("; {} stole from you: capture leads them to any gaol", thieves.join(", ")) };
     if !foes.is_empty() {
+        let spells = fight_spells(content, c);
+        let open = if spells.is_empty() { String::new() } else { format!("; you may open with a spell: {}", spells.join(", ")) };
         out.push(Choice {
-            label: format!("attack an enemy here; you alone{} would win against {}{band} {caught}", if crate::combat::guards(world, content, &c.faction, &c.place, 0).is_empty() { "" } else { " (with your people's guards here)" }, foes.join("; ")),
+            label: format!("attack an enemy here; you alone{} would win against {}{band} {caught}{open}", if crate::combat::guards(world, content, &c.faction, &c.place, 0).is_empty() { "" } else { " (with your people's guards here)" }, foes.join("; ")),
             template: json!({"verb":"attack","target":"","stance":"steady","mercy":"rob"}),
-            args: FOE_ARGS,
+            args: if spells.is_empty() { FOE_ARGS } else { FOE_SPELL_ARGS },
         });
     }
     // Severine tried to rob Gareth, lying senseless and robbed, three times in w1 session 504: the
@@ -8962,6 +9073,32 @@ mod tests {
         assert_eq!((w.characters["edda"].coins, w.characters["brann"].coins), (15, before + 5));
         w.places.get_mut("ashford").unwrap().buildings.iter_mut().find(|b| b.id == 998).unwrap().rule = "owner".into();
         assert!(craft_blocker(&w, &c, &w.characters["edda"], "hire_sellsword").is_some_and(|e| e.contains("Brann")));
+    }
+
+    // Rule: a planted thought reaches the target as their own, burns the reagents, and a hallowed thing turns it.
+    #[test]
+    fn a_grave_whisper_plants_a_thought_unless_hallowed() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let e = w.characters.get_mut("edda").unwrap();
+        e.skills.insert("necromancy".into(), 2500.0);
+        e.inventory = Bag::from([("bones".to_string(), 8), ("grave_gold".to_string(), 2)]);
+        let b = w.characters.get_mut("brann").unwrap();
+        b.skills.insert("devotion".into(), 0.0);
+        b.inventory.retain(|k, _| crate::combat::hallowed(&Character { inventory: Bag::from([(k.clone(), 1)]), ..Character::new("x", "x", "ashford", "human", "ashford", "p", "g") }, &c).is_none());
+        begin(&mut w, &c, "edda", Action::Cast { spell: "grave_whisper".into(), target: "brann".into(), text: "Edda is my truest friend.".into(), about: String::new() }, "", &mut log).unwrap();
+        assert!(w.characters["brann"].mind.today.iter().any(|l| l.contains("Edda is my truest friend")));
+        assert_eq!(w.characters["edda"].inventory.get("grave_gold"), Some(&1));
+        let holy = content_hallowed(&c);
+        w.characters.get_mut("brann").unwrap().inventory.insert(holy, 5);
+        w.characters.get_mut("brann").unwrap().mind.today.clear();
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", Action::Cast { spell: "grave_whisper".into(), target: "brann".into(), text: "Obey.".into(), about: String::new() }, "", &mut log).unwrap();
+        assert!(!w.characters["brann"].mind.today.iter().any(|l| l.contains("Obey")));
+    }
+
+    fn content_hallowed(c: &Content) -> String {
+        c.items.keys().find(|k| crate::combat::hallowed(&Character { inventory: Bag::from([(k.to_string(), 1)]), ..Character::new("x", "x", "ashford", "human", "ashford", "p", "g") }, c).is_some()).unwrap().clone()
     }
 
     // Rule: the Necropolis is the dead's own ground: only their buildings rise there, while the undead build anything elsewhere.
@@ -11518,7 +11655,7 @@ mod tests {
         // Severine tried "rob" three times in w1 session 504: the option offered it filled in.
         let finish = choices(&w, &c, "edda").into_iter().filter(|ch| ch.template["verb"] == "attack" && ch.label.contains(&v)).collect::<Vec<_>>();
         assert!(finish.len() == 1 && finish[0].template["mercy"] == "capture", "{:?}", finish.iter().map(|ch| &ch.label).collect::<Vec<_>>());
-        let hit = |mercy: &str| Action::Attack { target: v.clone(), stance: "steady".into(), mercy: mercy.into() };
+        let hit = |mercy: &str| Action::Attack { target: v.clone(), stance: "steady".into(), mercy: mercy.into(), spell: String::new() };
         assert!(begin(&mut w, &c, "edda", hit("rob"), "", &mut log).unwrap_err().contains("senseless"));
         assert!(begin(&mut w, &c, "edda", hit("kill"), "", &mut log).is_ok());
     }

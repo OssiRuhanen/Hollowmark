@@ -9,7 +9,7 @@ const PLACE_ICONS = { village: "🏘️", fields: "🌾", forest: "🌲", quarry
 // A kind Logos coins later takes the sign of a kind its name holds (queensbarrow: a barrow), else a plain mark.
 const placeIcon = (kind) => PLACE_ICONS[kind] || Object.entries(PLACE_ICONS).find(([k]) => kind.includes(k))?.[1] || "◆";
 const EVENT_ICONS = {
-  say: "💬", flaw: "⛓", virtue: "✦", drink: "🍺", arrive: "👣", depart: "🚶", gathered: "🧺", crafted: "🔨", build_start: "📐", work: "🪚", built: "🏛️",
+  say: "💬", flaw: "⛓", virtue: "✦", spell: "🔮", drink: "🍺", arrive: "👣", depart: "🚶", gathered: "🧺", crafted: "🔨", build_start: "📐", work: "🪚", built: "🏛️",
   trade: "🤝", offer: "📜", decline: "✋", give: "🎁", notice: "📌", raid: "⚔️", combat: "🗡️", beasts: "🐺", death: "☠️",
   raised: "🦴", command: "📯", invent: "💡", failed: "✗", debt_paid: "🪙", debt_broken: "💔", deposit: "📦",
   withdraw: "📤", council: "🏛️", night: "🌙", dawn: "🌅", logos_wake: "⚙️", logos: "⚙️", explore: "🧭", discovered: "🗺️", whisper: "🤫", proposal: "📨", order: "🧾", deliver: "📦", world_event: "⚡", leave: "🧳", arrival: "🎒", caravan: "🐫", market: "🪙", stall: "🏪", fever: "🤒", tend: "🌿", steal: "🫳", perform: "🎭", investigate: "🔎", raze: "🔥", feast: "🍖", defect: "🏳️", rite: "🕯️", poison: "🧪",

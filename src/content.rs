@@ -665,10 +665,42 @@ pub struct Content {
     pub titles: BTreeMap<String, String>,
     /// Weaknesses some characters carry: the engine holds them to it.
     pub flaws: BTreeMap<String, FlawDef>,
+    pub spells: BTreeMap<String, SpellDef>,
     /// Strengths some characters earn: the engine holds them to them too.
     pub virtues: BTreeMap<String, VirtueDef>,
     pub fever: FeverDef,
     pub explore: ExploreDef,
+}
+
+/// A spell: cast at someone anywhere in the valley (read, plant, forget), or in a fight (terror,
+/// drain), by one with the skill, burning its reagents from the pack.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct SpellDef {
+    pub name: String,
+    /// "read" (their secret, plan, goals and thoughts), "plant" (a thought they take for their own),
+    /// "forget" (someone falls out of their mind), "terror" (a foe in the fight flees),
+    /// "drain" (harm a foe in the fight and heal oneself by it).
+    pub effect: String,
+    #[serde(default = "necromancy")]
+    pub skill: String,
+    #[serde(default)]
+    pub min_skill: u32,
+    pub reagents: Bag,
+    /// A drain's harm: 1 to this, plus half one's skill.
+    #[serde(default)]
+    pub power: u32,
+    #[serde(default)]
+    pub note: String,
+}
+
+impl SpellDef {
+    pub fn in_fight(&self) -> bool {
+        matches!(self.effect.as_str(), "terror" | "drain")
+    }
+}
+
+fn necromancy() -> String {
+    "necromancy".into()
 }
 
 /// A weakness the engine enforces, so a model cannot reason it away.
@@ -1064,6 +1096,7 @@ impl Content {
             professions: read(&dir.join("professions.json"))?,
             titles: read(&dir.join("titles.json"))?,
             flaws: read(&dir.join("flaws.json"))?,
+            spells: read(&dir.join("spells.json"))?,
             virtues: read(&dir.join("virtues.json"))?,
         };
         content.add_broken();
@@ -1152,6 +1185,11 @@ impl Content {
         for (id, f) in &self.flaws {
             for k in &f.craves {
                 item(k, &format!("flaw {id}"))?;
+            }
+        }
+        for (id, s) in &self.spells {
+            for k in s.reagents.keys() {
+                item(k, &format!("spell {id}"))?;
             }
         }
         for (id, w) in &self.wild {

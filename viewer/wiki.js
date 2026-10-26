@@ -2,7 +2,7 @@
 // content files, so what Logos adds shows here at once; the rules are written
 // out by hand from the engine and name its numbers.
 
-const WIKI_FILES = ["items", "recipes", "buildings", "explore", "creeds", "sigils", "world", "caravan", "professions", "creatures", "looks"];
+const WIKI_FILES = ["items", "recipes", "buildings", "explore", "creeds", "sigils", "world", "caravan", "professions", "creatures", "looks", "spells"];
 let wiki = null;
 
 async function loadWiki() {
@@ -151,6 +151,7 @@ const RULES = [
     <p>The undead neither eat, drink nor fall ill, so nothing can be slipped into their food and no fever takes them. A killed one's spirit goes to their people's home, where any of them can call it back (60 bones and 4 grave gold); it rises there at 40 health.</p>
     <p>The Necropolis is the dead's own ground: only buildings of the dead alone rise there (ossuary, crypt, charnel pit, bone shrine, and the dead's own bone vault for stores, deathforge, grave trench, bone spire, wall of skulls and the Black Pyramid, each doing what the living's storehouse, forge, ditch, watchtower, stone wall and keep do, the walls and pyramid replacing those). What the living built there stands until pulled down. Elsewhere the undead build as anyone does.</p>
     <p>A <b>lich</b> is another matter: slain, nothing calls it back, neither its people nor the altar, and every minion of its people crumbles to dust with it. Nagash speaks only the tongue of the dead: his own people and necromancers (necromancy 10) understand him, to anyone else his words are sounds (the map shows what he meant). His Mortis Blade heals him by half the harm it deals, and it and his Black Armour serve no other hand; all four of his treasures fall where he dies. The caravan's traders will not deal with a lich, and it holds one minion for every two levels of necromancy, not four.</p>
+    <p><b>Spells.</b> Necromancy also casts spells, each burning its reagents from the pack (the table below): at anyone in the valley, near or far, unseen (an hour): <b>Read the Mind</b> lays bare their secret aim, plan, goals and thoughts; <b>Grave-Whisper</b> plants a thought they take for their own; <b>Veil of Forgetting</b> makes someone fall out of their mind. In a fight, named as one attacks or joins: <b>Dread Gaze</b> sends a foe fleeing, <b>Soul Drain</b> tears life from a foe into the caster. A hallowed thing carried turns any of them, and devotion may (its level against the caster's).</p>
     <p><b>Necromancy</b> raises stronger servants as it grows, at an ossuary: a skeleton (level 1; 3 bones; strength 10), a bone knight (level 3; 6 bones, 2 iron ingots; 18), a wraith (level 6; 4 bones, 2 grave gold, 6 candles; 24) and a bone colossus (level 10; 40 bones, 30 stone, 4 grave gold; 45).</p>
     <p>The dead work <b>rites</b> where they stand: mend bones (level 2; 6 bones) gives their people there 40 health and makes their minions whole; the rite of dread (level 4; 10 bones, 4 candles) makes their minions there fight 50% stronger for a day; the wasting curse (level 8; 8 bones, 1 grave gold) gives every living enemy there a fever.</p>
     <p>A bone shrine lets the dead's minions be sent as far from it as from home. Where a people's bone shrine stands and its minions hold the place, the land is the dead's: the living gather there at 60%, the dead at 125%, until someone breaks the guards.</p>
@@ -214,6 +215,7 @@ function drawWiki() {
     <h3>Items · ${items.length}</h3>${table(["Item", "Kind", "Value", "Use"], items)}
     <h3>Minions</h3>${table(["Kind", "Strength", "Keep", "Reach"], creatures)}
     <h3>Beasts and the wild · ${beasts.length}</h3>${table(["Creature", "Strength", "Haunts", "Leaves", ""], beasts)}
+    <h3>Spells</h3>${table(["Spell", "Skill", "Burns", "Where", "Does"], Object.entries(wiki.spells || {}).map(([id, d]) => [`<b>${esc(d.name)}</b> <span class="muted">${esc(id)}</span>`, `${esc(d.skill || "necromancy")} ${d.min_skill}+`, wbag(d.reagents), ["terror", "drain"].includes(d.effect) ? "in a fight" : "at anyone, anywhere", esc(d.note)]).filter(keep))}
     <h3>Relics</h3>${table(["Relic", "Found in", "Tale", "Use"], relics)}
     <h3>Veins found by exploring</h3>${table(["Vein", "Holds", "Found in", "Needs"], veins)}`;
 }

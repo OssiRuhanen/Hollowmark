@@ -993,6 +993,11 @@ impl<'a> Sim<'a> {
         let asks: Vec<String> = victim.map(|_| a.victim.clone()).into_iter().chain(world.characters.values().filter(|c| awake(c) && !ids.contains(&c.id)).map(|c| c.id.clone())).collect();
         let answers = par_map(&asks, self.parallel, |id| ask_fight(world, content, brain, a, &fighters, &opening, id));
         let (mut joined, mut first) = (vec![], String::new());
+        // Spells readied for the fight: the striker's, then any named in an answer.
+        let mut casts: Vec<(String, String, String)> = vec![];
+        if !a.spell.is_empty() {
+            casts.push((a.attacker.clone(), a.spell.clone(), a.victim.clone()));
+        }
         for (id, v) in asks.iter().zip(answers) {
             let v = v?;
             let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_lowercase();
@@ -1009,6 +1014,9 @@ impl<'a> Sim<'a> {
                     _ => continue,
                 }
             };
+            if !s("cast").is_empty() && s("answer") != "flee" && s("answer") != "yield" {
+                casts.push((id.clone(), s("cast"), s("at")));
+            }
             let me = Fighter { say: true, ..combat::person(c, content, side, &s("stance"), &s("mercy")) };
             match fighters.iter().position(|f| f.id == *id) {
                 Some(i) => fighters[i] = me,
@@ -1023,6 +1031,7 @@ impl<'a> Sim<'a> {
         }
         let mut rng = rand::thread_rng();
         let mut fight = combat::Fight::new(fighters);
+        cast_in_fight(&mut self.world, content, &mut fight, &casts, &a.place, &mut self.log);
         // Struck from hiding, the one attacked takes a blow before they can fight, run or yield.
         let at = |id: &str| fight.fighters.iter().position(|f| f.id == id);
         if let (true, Some(i), Some(t)) = (a.sneak > 0, at(&a.attacker), at(&a.victim)) {
@@ -1659,22 +1668,69 @@ fn ask_fight(world: &World, content: &Content, brain: &dyn Brain, a: &Ambush, fi
         if who.is_empty() { String::new() } else { format!(" Who they are: {}.", who.join("; ")) },
     );
     let with = |side| -> Vec<Fighter> { fighters.iter().cloned().chain(std::iter::once(combat::person(c, content, side, "steady", ""))).collect() };
+    // A caster may open with a spell: named in the reply, with the foe it is cast at.
+    let spells = actions::fight_spells(content, c);
+    let (spell, cast) = if spells.is_empty() { (String::new(), "") } else {
+        (format!("\n- cast (optional, as the fight opens, if you fight): {}; name the foe in \"at\" (else the strongest)", spells.join(", ")), ", \"cast\": \"spell id or none\", \"at\": \"a foe's name\"")
+    };
     let s = if id == a.victim {
         let people = fighters.iter().any(|f| f.side == 0 && f.person);
         let given = if people { "they decide: spare you, rob you, or kill you (they may refuse your surrender)".to_string() } else { format!("they take up to {} goods (not your gear) and let you go unhurt", crate::creatures::hold_carry(world, &crate::creatures::holders(world, &a.faction, &a.place))) };
         format!(
-            "{head}Others here may still join either side. As it stands your side wins {}.\n- fight: {STANCE}\n- flee: about {:.0}% to get away to a neighbouring place (a heavy load slows you); cut off, you must fight.\n- yield: {given}.\n{}\nReply with only JSON: {{\"answer\": \"fight\"|\"flee\"|\"yield\", \"stance\": \"bold\"|\"steady\"|\"careful\", \"mercy\": \"spare\"|\"rob\"|\"kill\", \"say\": \"a few words: what you do and why\"}}",
+            "{head}Others here may still join either side. As it stands your side wins {}.\n- fight: {STANCE}\n- flee: about {:.0}% to get away to a neighbouring place (a heavy load slows you); cut off, you must fight.\n- yield: {given}.{spell}\n{}\nReply with only JSON: {{\"answer\": \"fight\"|\"flee\"|\"yield\", \"stance\": \"bold\"|\"steady\"|\"careful\", \"mercy\": \"spare\"|\"rob\"|\"kill\"{cast}, \"say\": \"a few words: what you do and why\"}}",
             combat::percent(1.0 - combat::chance(fighters)), crate::creatures::flee_chance(c, content) * 100.0, if people { MERCY } else { "" },
         )
     } else {
         let fight = combat::Fight::new(fighters.to_vec());
         format!(
-            "{head}On one side (A): {}. On the other (B): {}. You may join either side, or stay out of it. Without you A wins {}; with you A wins {}; with you B wins {}.\n{STANCE}\n{MERCY}\nReply with only JSON: {{\"join\": \"A\"|\"B\"|\"none\", \"stance\": \"bold\"|\"steady\"|\"careful\", \"mercy\": \"spare\"|\"rob\"|\"kill\", \"say\": \"a few words: what you do and why\"}}",
+            "{head}On one side (A): {}. On the other (B): {}. You may join either side, or stay out of it. Without you A wins {}; with you A wins {}; with you B wins {}.\n{STANCE}\n{MERCY}{spell}\nReply with only JSON: {{\"join\": \"A\"|\"B\"|\"none\", \"stance\": \"bold\"|\"steady\"|\"careful\", \"mercy\": \"spare\"|\"rob\"|\"kill\"{cast}, \"say\": \"a few words: what you do and why\"}}",
             combat::side_text(&fight, 0), combat::side_text(&fight, 1),
             combat::percent(combat::chance(fighters)), combat::percent(combat::chance(&with(0))), combat::percent(1.0 - combat::chance(&with(1))),
         )
     };
     Ok(optional_reply(brain.say(c, TALK_SYSTEM, &s))?.unwrap_or(json!({})))
+}
+
+/// Spells cast as a fight opens: a foe (the one named, else the strongest standing) flees in terror
+/// or has the life torn from them into the caster. A hallowed thing or devotion may turn it.
+fn cast_in_fight(world: &mut World, content: &Content, fight: &mut combat::Fight, casts: &[(String, String, String)], place: &str, log: &mut Log) {
+    let mut rng = rand::thread_rng();
+    let tick = world.tick;
+    for (cid, spell, at) in casts {
+        let Some(d) = content.spells.get(spell).filter(|d| d.in_fight()) else { continue };
+        let Some(c) = world.characters.get(cid).cloned().filter(|c| actions::can_cast(content, c, d).is_ok()) else { continue };
+        let Some(i) = fight.fighters.iter().position(|f| &f.id == cid && f.out == combat::Out::Standing) else { continue };
+        let side = fight.fighters[i].side;
+        // Terror is for minds: a person flees, the mindless dead and beasts do not.
+        let foes: Vec<usize> = (0..fight.fighters.len()).filter(|&t| fight.fighters[t].side != side && fight.fighters[t].out == combat::Out::Standing && (d.effect != "terror" || fight.fighters[t].person)).collect();
+        let named = foes.iter().copied().find(|&t| fight.fighters[t].id == *at || fight.fighters[t].name.eq_ignore_ascii_case(at));
+        let Some(t) = named.or_else(|| foes.iter().copied().max_by(|x, y| fight.fighters[*x].hp.total_cmp(&fight.fighters[*y].hp))) else { continue };
+        let me = world.characters.get_mut(cid).unwrap();
+        for (k, v) in &d.reagents {
+            crate::state::bag_take(&mut me.inventory, k, *v);
+        }
+        actions::practice(tick, me, &d.skill, 1.0);
+        let foe = fight.fighters[t].name.clone();
+        let turned = world.characters.get(&fight.fighters[t].id).is_some_and(|o| actions::resists(content, &c, o, d));
+        let text = if turned {
+            format!("{} casts {} at {foe}, who stands firm against it.", c.name, d.name)
+        } else if d.effect == "terror" {
+            fight.fighters[t].out = combat::Out::Fled;
+            format!("{} casts {} at {foe}, who breaks and flees in terror.", c.name, d.name)
+        } else {
+            let harm = (rand::Rng::gen_range(&mut rng, 1..=d.power.max(1)) + actions::skill_level(&c, &d.skill) / 2) as f32;
+            let dealt = harm.min(fight.fighters[t].hp);
+            fight.fighters[t].hp -= dealt;
+            if fight.fighters[t].hp <= 0.0 {
+                fight.fighters[t].out = combat::Out::Down;
+            }
+            let me = &mut fight.fighters[i];
+            me.hp = (me.hp + dealt).min(me.max);
+            format!("{} casts {} at {foe}, tearing {dealt:.0} life from them into themselves.", c.name, d.name)
+        };
+        fight.notes.push(text.clone());
+        log.push(tick, "spell", Some(place), &[cid], text);
+    }
 }
 
 /// Below half health, once: go on, run or yield.
