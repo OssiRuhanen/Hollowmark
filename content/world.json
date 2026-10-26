@@ -40,7 +40,7 @@
                    "resources": [ { "item": "bones", "stock": 18, "max": 30, "regen_per_day": 1, "hours_per_unit": 1, "skill": "digging", "source": "burial mounds" },
                                   { "item": "stone", "stock": 300, "max": 300, "regen_per_day": 12, "hours_per_unit": 0.4, "skill": "mining", "source": "dressed blocks of the kings' halls, burst loose by the frost" } ] },
     "necropolis":{ "name": "Necropolis of Vel", "x": 10, "y": 0, "kind": "necropolis", "plots": 8,
-                   "description": "Black stone halls of the dead, half ruin and half reborn.",
+                   "description": "Black stone halls of the dead, half ruin and half reborn. Pale caps crowd the crypts, food for the living, a sleep in the cup, a cold glow in a jar.",
                    "resources": [ { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "cistern" },
                                   { "item": "mushrooms", "stock": 15, "max": 20, "regen_per_day": 8, "hours_per_unit": 0.5, "skill": "foraging", "source": "pale mushrooms in the crypts" } ],
                    "buildings": ["ossuary", "hearth"] },

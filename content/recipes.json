@@ -520,5 +520,8 @@
   "mix_harbour_punch": {"inputs": {"spirit": 2, "spice": 1, "honey": 1}, "outputs": {"harbour_punch": 3}, "hours": 1, "skill": "brewing", "min_skill": 5},
   "doctor_arrack": {"inputs": {"spirit": 2, "spice": 1}, "outputs": {"doctored_arrack": 2}, "hours": 1, "skill": "stealing", "min_skill": 10, "factions": ["brotherhood_of_thieves"]},
   "cut_silk_finery": {"inputs": {"silk": 3, "gold_wire": 1}, "outputs": {"silk_finery": 1}, "hours": 4, "skill": "weaving", "min_skill": 15},
-  "twist_silk_cord": {"inputs": {"silk": 1}, "outputs": {"rope": 3}, "hours": 1, "skill": "weaving"}
+  "twist_silk_cord": {"inputs": {"silk": 1}, "outputs": {"rope": 3}, "hours": 1, "skill": "weaving"},
+  "dry_crypt_caps": {"inputs": {"mushrooms": 3, "flax": 1}, "outputs": {"crypt_caps": 2}, "hours": 1, "skill": "cooking"},
+  "steep_dreamcap": {"inputs": {"mushrooms": 3, "water": 1}, "outputs": {"draught": 1}, "hours": 1, "skill": "herbalism", "min_skill": 5},
+  "jar_foxfire": {"inputs": {"mushrooms": 4, "bottle": 1}, "outputs": {"foxfire_jar": 1}, "hours": 1, "skill": "necromancy", "min_skill": 5}
 }
