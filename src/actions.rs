@@ -2066,6 +2066,47 @@ fn forged_hand(world: &World, content: &Content, cid: &str, under: &str) -> Resu
     Ok(Some((seal, o.id.clone())))
 }
 
+/// The false coin a buyer's pack pays of a cost before real coins (the Brotherhood's proposal, session 608).
+fn false_coins(content: &Content, c: &Character, cost: u32) -> Bag {
+    let mut left = cost;
+    let mut fake = Bag::new();
+    for (k, n) in c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.false_coin)) {
+        let m = (*n).min(left);
+        if m > 0 {
+            fake.insert(k.clone(), m);
+            left -= m;
+        }
+    }
+    fake
+}
+
+/// A seller awake here whose investigation beats the payer's forgery by 10 rings false coin and
+/// will not sell; the caravan's assayer sees as investigation 20. Spending it hands the pieces over.
+fn pass_false_coins(world: &mut World, cid: &str, seller: Option<&str>, fake: &Bag, log: &mut Log) -> Result<u32, String> {
+    let n: u32 = fake.values().sum();
+    if n == 0 {
+        return Ok(0);
+    }
+    let c = &world.characters[cid];
+    let (here, me, forgery) = (c.place.clone(), c.name.clone(), skill_level(c, "forgery"));
+    let eye = seller.map_or(20, |o| world.characters.get(o).filter(|o| !o.asleep && o.place == here).map_or(0, |o| skill_level(o, "investigation")));
+    let who = seller.map_or("the caravan's assayer".to_string(), |o| world.char_name(o));
+    if eye > forgery + 10 {
+        let hour = hour_of(world.tick);
+        if let Some(o) = seller.and_then(|o| world.characters.get_mut(o)) {
+            o.mind.today.push_back(format!("{hour:02}:00 {me} tried to pay you in false coin; you rang it and refused."));
+        }
+        log.push(world.tick, "market", Some(&here), &[cid], format!("{who} rings {me}'s coin on the counter: false, and says so for all to hear."));
+        return Err(format!("{who} rang your false coin and will not sell (their eye beats your forgery {forgery} by more than 10): leave the false pieces in a stash or store to pay in real coin, or pass them where eyes are duller"));
+    }
+    let buyer = world.characters.get_mut(cid).unwrap();
+    char_take(buyer, fake);
+    if let Some(o) = seller.and_then(|o| world.characters.get_mut(o)) {
+        char_give(o, fake);
+    }
+    Ok(n)
+}
+
 /// Food an exploring trip eats.
 const SUPPLIES: u32 = 3;
 
@@ -3233,24 +3274,27 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let items: Bag = items.iter().map(|(k, n)| (k.clone(), (*n).min(st.goods[k]))).collect();
             let items = content.fit(&c.inventory, &items)?;
             let cost: u32 = items.iter().map(|(k, n)| st.prices[k] * n).sum();
-            if c.coins < cost {
+            let fake = false_coins(content, &c, cost);
+            let faked: u32 = fake.values().sum();
+            if c.coins + faked < cost {
                 return Err(format!("that costs {cost} coins and {}", purse_short(world, content, &c, c.coins)));
             }
             let name = st.name.clone();
-            let tax = levy(world, &here, &from, cost);
+            let faked = pass_false_coins(world, cid, Some(&from), &fake, log)?;
+            let tax = levy(world, &here, &from, cost - faked);
             if pack {
                 let seller = world.characters.get_mut(&from).unwrap();
                 char_take(seller, &items);
-                seller.coins += cost - tax.0;
+                seller.coins += cost - faked - tax.0;
             } else {
                 let st = world.stalls.get_mut(&from).unwrap();
                 for (k, n) in &items {
                     bag_take(&mut st.goods, k, *n);
                 }
-                st.till += cost - tax.0;
+                st.till += cost - faked - tax.0;
             }
             let buyer = world.characters.get_mut(cid).unwrap();
-            buyer.coins -= cost;
+            buyer.coins -= cost - faked;
             char_give(buyer, &items);
             // What one buys is bought to keep: Mordekai's old cry of iron ingot at 12c sold Grist's
             // ingots back to Grist as fast as he bought them, three times (session 580).
@@ -3337,15 +3381,17 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             let items = content.fit(&c.inventory, &items)?;
             let cost: u32 = items.iter().map(|(k, n)| caravan_asks(content, k) * n).sum();
-            if c.coins < cost {
+            let fake = false_coins(content, &c, cost);
+            if c.coins + fake.values().sum::<u32>() < cost {
                 return Err(format!("that costs {cost} coins and {}", purse_short(world, content, &c, c.coins)));
             }
+            let faked = pass_false_coins(world, cid, None, &fake, log)?;
             for (k, n) in &items {
                 bag_take(&mut world.caravan.stock, k, *n);
             }
-            world.caravan.purse += cost;
+            world.caravan.purse += cost - faked;
             let buyer = world.characters.get_mut(cid).unwrap();
-            buyer.coins -= cost;
+            buyer.coins -= cost - faked;
             char_give(buyer, &items);
             log.push(tick, "market", Some(&here), &[cid], format!("{me} buys {} from the caravan for {cost} coins.", content.bag_text(&items)));
             start(world, cid, action, "trading with the caravan".into(), 1, why, Bag::new());
@@ -10071,6 +10117,28 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Buy { items: Bag::from([("flour".into(), 5)]), from: "brann".into() }, "", &mut log).unwrap();
         assert_eq!((w.characters["edda"].inventory["flour"], w.characters["edda"].coins, w.characters["brann"].coins), (3, 8, 12));
         assert!(!w.characters["brann"].inventory.contains_key("flour"));
+    }
+
+    // Rule: counterfeit crowns pay before real coins and reach the seller as pieces, never as coins
+    // (the Brotherhood's proposal, session 608).
+    #[test]
+    fn false_coin_pays_first_and_the_seller_holds_the_pieces() {
+        let (mut w, c) = world();
+        for f in w.factions.values_mut() {
+            f.tax = 0;
+        }
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.place, brann.activity, brann.asleep, brann.coins) = (place, None, false, 0);
+        brann.inventory.insert("flour".into(), 3);
+        begin(&mut w, &c, "brann", Action::Hawk { prices: Bag::from([("flour".into(), 4)]) }, "", &mut log).unwrap();
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.activity, edda.coins) = (None, 5);
+        edda.inventory.insert("false_coin".into(), 10);
+        begin(&mut w, &c, "edda", Action::Buy { items: Bag::from([("flour".into(), 3)]), from: "brann".into() }, "", &mut log).unwrap();
+        assert_eq!((w.characters["edda"].coins, w.characters["brann"].coins, w.characters["brann"].inventory["false_coin"]), (3, 2, 10));
+        assert!(!w.characters["edda"].inventory.contains_key("false_coin"));
     }
 
     // Bug: a hawk's 0 beside a price was dropped as padding, so the ware stayed cried and the try

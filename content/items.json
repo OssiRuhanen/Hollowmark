@@ -401,6 +401,7 @@
   "garnet": {"name": "cut garnet", "kind": "material", "value": 60, "weight": 0},
   "garnet_ring": {"name": "garnet ring", "kind": "material", "value": 95, "weight": 0},
   "paste_garnet": {"name": "paste garnet", "kind": "material", "value": 3, "weight": 0, "passes_for": "garnet"},
+  "false_coin": {"name": "counterfeit crown", "kind": "material", "value": 1, "weight": 0, "false_coin": true},
   "galena": {"weight": 2, "name": "galena", "kind": "material", "value": 10},
   "silver_bar": {"name": "cupelled silver bar", "kind": "material", "value": 120},
   "grave_blade": {"parry": 2, "arm": "blades", "name": "grave-cold blade", "kind": "weapon", "value": 50, "power": 9, "wear": 0.03},

@@ -248,6 +248,10 @@ pub struct ItemDef {
     /// Carried, a notice or a bird's message may go under another's name and seal; one is spent.
     #[serde(default)]
     pub forges: bool,
+    /// Carried, it pays as one coin a piece when buying at stalls, packs and the caravan,
+    /// before real coins; the seller gets the pieces, and a sharp eye rings them false.
+    #[serde(default)]
+    pub false_coin: bool,
     /// Carried, one may go masked as someone else (disguise verb); it is not spent.
     #[serde(default)]
     pub disguises: bool,
@@ -1250,6 +1254,8 @@ impl Content {
             " (carried, the next minions holding a place who would fall on you read its seal and let you pass; used up)".into()
         } else if i.forges {
             " (carried, a notice you post or a message you send by bird can go under someone else's name and seal, as: them; a sleuth may see the hand is wrong; used up)".into()
+        } else if i.false_coin {
+            " (carried, pays as a coin when you buy at a stall, a pack or the caravan, before your real coins; a seller whose investigation beats your forgery by 10, or the caravan's assayer under forgery 10, rings it false and will not sell)".into()
         } else if i.brands {
             format!(" (pressed on someone asleep or senseless here, all who meet them take them for a caught thief for a week, guilty or not; each branding may crack it, {:.0}%)", i.wear * 100.0)
         } else if i.files_bars {
