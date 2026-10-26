@@ -868,6 +868,12 @@ pub struct CaravanDef {
     /// Strength of its guards against one who robs it (0: it cannot be robbed).
     #[serde(default)]
     pub guards: i32,
+    /// While it is in the valley, its boats also put in here, buying from its purse
+    /// and selling `port_sells` (a player's proposal, session 624: a sea port at Smugglers' Stair).
+    #[serde(default)]
+    pub port: String,
+    #[serde(default)]
+    pub port_sells: Bag,
 }
 
 impl CaravanDef {
@@ -1125,7 +1131,7 @@ impl Content {
                 item(k, &format!("item {id}"))?;
             }
         }
-        for k in self.caravan.sells.keys() {
+        for k in self.caravan.sells.keys().chain(self.caravan.port_sells.keys()) {
             item(k, "caravan")?;
         }
         for (id, f) in &self.flaws {

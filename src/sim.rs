@@ -682,9 +682,13 @@ impl<'a> Sim<'a> {
         let place = d.place_at(tick).to_string();
         let at = self.world.place_name(&place);
         if let Some(arrived) = d.stay(tick).map(|h| tick - h).filter(|a| *a != self.world.caravan.arrived) {
-            self.world.caravan = Caravan { arrived, purse: d.purse, stock: d.sells.clone(), bought: Bag::new(), robbed: false };
+            self.world.caravan = Caravan { arrived, purse: d.purse, stock: d.sells.clone(), bought: Bag::new(), robbed: false, port_stock: d.port_sells.clone() };
             let wares = actions::caravan_wares(self.content, &d.sells);
             self.log.push(tick, "caravan", Some(&place), &[], format!("A caravan from beyond the valley rolls into {at} until {}, with {} coins to buy goods and {wares} for sale.", clock(arrived + d.stays_hours), d.purse));
+            if !d.port.is_empty() {
+                let wares = actions::caravan_wares(self.content, &d.port_sells);
+                self.log.push(tick, "caravan", Some(&d.port), &[], format!("Its boats put in at {} until {}, buying from the same purse, with {wares} from overseas for sale.", self.world.place_name(&d.port), clock(arrived + d.stays_hours)));
+            }
         } else if d.since(tick) == d.stays_hours {
             let bought = self.content.bag_text(&self.world.caravan.bought);
             self.log.push(tick, "caravan", Some(&place), &[], format!("The caravan leaves {at}, carrying off {bought}."));

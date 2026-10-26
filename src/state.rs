@@ -111,6 +111,20 @@ pub struct Caravan {
     /// Someone tried to rob it this visit; its guards are on their watch.
     #[serde(default)]
     pub robbed: bool,
+    /// What its boats at the port still have for sale.
+    #[serde(default)]
+    pub port_stock: Bag,
+}
+
+impl Caravan {
+    /// The wares for sale at this place: the boats' at the port, else the caravan's.
+    pub fn stock_at(&self, port: bool) -> &Bag {
+        if port { &self.port_stock } else { &self.stock }
+    }
+
+    pub fn stock_at_mut(&mut self, port: bool) -> &mut Bag {
+        if port { &mut self.port_stock } else { &mut self.stock }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

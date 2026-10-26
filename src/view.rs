@@ -1283,7 +1283,10 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
     let d = &content.caravan;
     let stay = d.stay(world.tick);
     let at = world.place_name(d.place_now(world.tick));
-    if let Some(h) = stay.filter(|_| c.place == d.place_at(world.tick)) {
+    if let Some(h) = stay.filter(|_| c.place == d.place_at(world.tick) || c.place == d.port) {
+        if c.place == d.port {
+            return format!("The caravan's night-boats are in the cove until {}, buying from its purse ({}c) and selling goods from overseas: trade with them below.\n", clock(world.tick + d.stays_hours - h), world.caravan.purse);
+        }
         if world.caravan.purse < actions::CARAVAN_SPENT {
             return format!("A caravan is here until {}, its purse spent ({}c): it buys nothing more; sell to people here or on a stall.\n", clock(world.tick + d.stays_hours - h), world.caravan.purse);
         }
@@ -1313,7 +1316,12 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
     let stock = if stay.is_some() { &world.caravan.stock } else { &d.sells };
     let wares: Vec<String> = stock.keys().map(|k| format!("{} {}c", content.item_name(k), actions::caravan_asks(content, k))).collect();
     let sells = if wares.is_empty() { String::new() } else { format!("sells {}; ", wares.join(", ")) };
-    format!("{when}: {sells}{pays}.\n")
+    // Its boats, told only to those who know the way to the port.
+    let boats = if d.port.is_empty() || c.place == d.port || !world.knows_way(&c.id, &d.port) { String::new() } else {
+        let stock = if stay.is_some() { &world.caravan.port_stock } else { &d.port_sells };
+        format!(" Its boats at {} meanwhile sell {}.", world.place_name(&d.port), actions::caravan_wares(content, stock))
+    };
+    format!("{when}: {sells}{pays}.{boats}\n")
 }
 
 /// Their people's creed: the Brotherhood of Thieves robbed each other and their
