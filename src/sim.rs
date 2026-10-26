@@ -1228,6 +1228,7 @@ impl<'a> Sim<'a> {
                     }
                     if c.alive {
                         apply_reflection(&mut self.world, self.content, &id, &v);
+                        self.idea(tick, &id, &v);
                     }
                     self.trace.push(json!({"tick": tick, "night": id, "prompt": prompt, "reply": v}));
                 }
@@ -1239,6 +1240,16 @@ impl<'a> Sim<'a> {
             }
         }
         Ok(())
+    }
+
+    /// An idea had at night goes to the makers like one tinkered with by day (Logos reads both):
+    /// by day it cost a turn, and only 15 came in a hundred sessions.
+    fn idea(&mut self, tick: u64, id: &str, v: &Value) {
+        let Some(text) = v.get("invent").and_then(|t| t.as_str()).map(str::trim).filter(|t| !t.is_empty()) else { return };
+        let text: String = text.chars().take(400).collect();
+        let c = &self.world.characters[id];
+        let (line, place) = (format!("{} tinkers with an idea: \"{text}\"", c.name), c.place.clone());
+        self.log.push(tick, "invent", Some(&place), &[id], line);
     }
 
     fn reflect(&mut self, ids: &[String], morning: bool) -> anyhow::Result<()> {
@@ -1255,6 +1266,7 @@ impl<'a> Sim<'a> {
                 Ok(v) => {
                     let vowed = self.world.characters[&id].vowed;
                     apply_reflection(&mut self.world, self.content, &id, &v);
+                    self.idea(tick, &id, &v);
                     let c = &self.world.characters[&id];
                     if c.vowed && !vowed {
                         let text = format!("{} vows to master their {}.", c.name, actions::flaw_of(self.content, c).map_or("", |f| f.name.as_str()));

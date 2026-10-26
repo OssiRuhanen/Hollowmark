@@ -1828,7 +1828,8 @@ carry your schemes as threads, bind allies with oaths sworn in talk, and keep or
   \"goals\": [{{\"text\": \"a goal in your own words\", \"targets\": [{{\"build\": \"<building id>\"}}, {{\"craft\": \"<recipe id>\"}}, {{\"have\": {{\"<item id>\": <n>}}}}]}}],
   \"professions\": [\"your two trades\"],
   \"study\": \"optional: one skill whose recipes you want to see in full from tomorrow night, to learn a new line of work (empty to stop)\",
-  \"plan\": \"your concrete steps after you wake, in order, under 400 characters\"{secret}{whisper}{votes}{vow}
+  \"plan\": \"your concrete steps after you wake, in order, under 400 characters\",
+  \"invent\": \"optional: something the valley lacks that you wish existed (a tool, good, craft, building, beast, rite or way of doing things), in a sentence or two; the makers may add it\"{secret}{whisper}{votes}{vow}
 }}
 Keep 1-3 goals; long-term goals may last many days. Targets must use ids from the lists above.",
         name = c.name,
