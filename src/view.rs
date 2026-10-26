@@ -514,7 +514,7 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
     let not_here = actions::build_blocker(world, content, c, &c.place, b).map_or(String::new(), |w| format!("; it cannot go up here at {} yet: {w}", world.place_name(&c.place)));
     if missing.is_empty() {
         if c.place == home {
-            let _ = writeln!(out, "  - {}: you have everything (costs {}); BUILD IT NOW, no more gathering needed.", def.name, content.bag_text(&cost));
+            let _ = writeln!(out, "  - {}: you have everything (costs {}); BUILD IT NOW, no more gathering needed{}.", def.name, content.bag_text(&cost), actions::spare_yield(world, content, &home, b));
         } else {
             let _ = writeln!(out, "  - {}: you carry everything it costs ({}); stop gathering, travel to {} ({h}h) and build it there{not_here}.", def.name, content.bag_text(&cost), world.place_name(&home));
         }
@@ -523,7 +523,7 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         // Rufus planned the Stair storehouse two nights, gathering for it, and never
         // laid the foundations that cost nothing (session 432).
         let lay = if c.place == home && !world.places[&home].sites.iter().any(|s| ours(&s)) && actions::own_waiting_site(world, c, &home).is_none() { "; lay its foundations here now, free, and work the materials in as they come" } else { "" };
-        let _ = writeln!(out, "  - build a {}{at} (costs {}{not_here}{lay}):", def.name, content.bag_text(&cost));
+        let _ = writeln!(out, "  - build a {}{at} (costs {}{not_here}{lay}){}:", def.name, content.bag_text(&cost), actions::spare_yield(world, content, &home, b));
         missing_lines(world, content, c, &missing, true, out);
     }
     false

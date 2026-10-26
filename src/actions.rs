@@ -1775,7 +1775,7 @@ pub fn enlarge(world: &World, content: &Content, c: &Character, at: &str) -> Str
     // Name the walls that could go up here next: nobody guessed them.
     let walls: Vec<String> = content.buildings.iter()
         // Hester at full Ashford was told to raise the Brotherhood's thieves' den (session 243).
-        .filter(|(id, d)| d.plots > 0 && (d.factions.is_empty() || d.factions.iter().any(|f| f == fid)) && (d.species.is_empty() || d.species.contains(&c.species)) && !world.has_building(at, id, content) && d.requires.iter().all(|r| world.has_building(at, r, content)) && foreign_ground(world, content, at, id).is_none())
+        .filter(|(id, d)| d.plots > 0 && (d.factions.is_empty() || d.factions.iter().any(|f| f == fid)) && (d.species.is_empty() || d.species.contains(&c.species)) && !world.has_building(at, id, content) && d.requires.iter().all(|r| world.has_required(at, r, content)) && foreign_ground(world, content, at, id).is_none())
         .map(|(_, d)| format!("build a {} (+{} plots; {})", d.name, d.plots, content.bag_text(&d.cost)))
         // Session 75: Ashford and the Fields sat full while their own
         // palisades could be raised a level for more room.
@@ -1870,7 +1870,7 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Chara
     if let Some(item) = b.needs_land.as_ref().filter(|i| !place.resources.iter().any(|r| r.building.is_none() && &r.def.item == *i)) {
         return Some(format!("a {} goes only where the land itself yields {item}, not at {}", b.name, place.name));
     }
-    if let Some(r) = b.requires.iter().find(|r| !world.has_building(at, r, content)) {
+    if let Some(r) = b.requires.iter().find(|r| !world.has_required(at, r, content)) {
         return Some(format!("a {} needs a {} at {} first", b.name, content.buildings[r].name, place.name));
     }
     if b.plots == 0 && world.free_plots(at, content) < 1 {
@@ -5683,6 +5683,11 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
         }
         "guards" => {
             let (kind, r) = guard_hire(content).ok_or("there is no one to hire")?;
+            // The Brotherhood passed a guards motion 5-0 with no inn at the Stair, and it hired nobody (chat note 16.1).
+            if let Some(st) = r.station.as_ref().filter(|st| world.station_level(&f.home, st, content) == 0) {
+                let at = content.buildings.iter().find(|(_, d)| d.station.as_deref() == Some(st.as_str())).map_or(st.clone(), |(_, d)| d.name.clone());
+                return Err(format!("{kind}s are hired at an {at}, and your people have none at {}: build one there first", world.place_name(&f.home)));
+            }
             let each = r.inputs[COINS];
             if coins == 0 || coins > 10 {
                 return Err(format!("name how many {kind}s to hire (coins), 1-10; each costs {} from the treasury ({} coins) and stores", bag_text_coins(content, &r.inputs), f.treasury));
@@ -7722,6 +7727,16 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
     }
 }
 
+/// A warning for a building whose yield a place already has as freely: Bloodbriar's well stood
+/// beside a spring as good, everyone drew from the spring, and the well fell to ruin unused (chat note 4.1).
+pub fn spare_yield(world: &World, content: &Content, place: &str, kind: &str) -> String {
+    let Some((d, r)) = content.buildings.get(kind).and_then(|d| Some((d, d.resource.as_ref()?))) else { return String::new() };
+    match world.places[place].resources.iter().find(|x| x.def.item == r.item && x.def.regen_per_day >= r.regen_per_day) {
+        Some(x) => format!(" - NOTE: {} here already gives {} ({} a day); a {} beside it would stand unused and fall to ruin", if x.def.source.is_empty() { "a source".to_string() } else { x.def.source.clone() }, content.item_name(&r.item), x.def.regen_per_day, d.name),
+        None => String::new(),
+    }
+}
+
 /// Building, upgrading, tearing down and council motions here, and work on sites.
 fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
     let cid = c.id.as_str();
@@ -7738,6 +7753,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 if b.minion_capacity > 0 && world.minion_capacity(&c.faction, content) == world.minion_limit(&c.faction) {
                     note += " - NOTE: houses no more minions, your people keep all they can";
                 }
+                note += &spare_yield(world, content, &c.place, bid);
                 out.push(Choice {
                     label: format!("build a {} here ({}; {} work hours){note}", b.name, content.bag_text(&cost), b.work),
                     template: json!({"verb":"build","building":bid}),
@@ -7938,11 +7954,13 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             });
         }
     }
+    // Guards are offered only where they can be hired: an inn at home (chat note 16.1).
+    let hire = |f: &Faction| guard_hire(content).is_some_and(|(_, r)| r.station.as_ref().is_none_or(|st| world.station_level(&f.home, st, content) > 0));
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance != "despot" && f.home == c.place) {
         if !f.proposals.iter().any(|p| p.by == cid) {
             let when = if world.rules(c) { "as your people's only living member you decide it at once".to_string() } else { format!("vote at {}", next_council(world)) };
             out.push(Choice {
-                label: format!("propose a council motion ({when}): tear down, pay from the treasury ({} coins), hire guards for home from it, set the tax on sales here (now {} in a hundred) or the tithe on your people's sales elsewhere (now {}), set a common building's terms or sell it to one of you, make, rewrite or repeal a law for your people and land ({} of {LAWS}), write or rewrite your people's creed, declare war, offer peace or an alliance (their council answers), or break an alliance", f.treasury, f.tax, f.tithe, f.laws.len()),
+                label: format!("propose a council motion ({when}): tear down, pay from the treasury ({} coins), {}set the tax on sales here (now {} in a hundred) or the tithe on your people's sales elsewhere (now {}), set a common building's terms or sell it to one of you, make, rewrite or repeal a law for your people and land ({} of {LAWS}), write or rewrite your people's creed, declare war, offer peace or an alliance (their council answers), or break an alliance", f.treasury, if hire(f) { "hire guards for home from it, " } else { "" }, f.tax, f.tithe, f.laws.len()),
                 template: json!({"verb":"propose","motion":"","why":""}),
                 args: "motion (demolish|pay|guards|tax|tithe|terms|sell|law|repeal|creed|war|peace|ally|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words; begin with #N to rewrite law N); repeal: law (its number); creed: law (the creed's words, up to 500 characters); peace, ally: faction, coins (paid them from the treasury), ask (coins asked of theirs)",
             });
@@ -7959,7 +7977,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance == "despot" && c.leader || world.rules(c)) {
         if f.governance == "despot" && f.home == c.place {
             out.push(Choice {
-                label: format!("declare war, offer peace or an alliance (their council answers), break an alliance, hire guards for home from the treasury, or set the tax on sales here (now {} in a hundred) or the tithe on your people's sales elsewhere (now {}): you decide alone (treasury {} coins)", f.tax, f.tithe, f.treasury),
+                label: format!("declare war, offer peace or an alliance (their council answers), break an alliance, {}or set the tax on sales here (now {} in a hundred) or the tithe on your people's sales elsewhere (now {}): you decide alone (treasury {} coins)", if hire(f) { "hire guards for home from the treasury, " } else { "" }, f.tax, f.tithe, f.treasury),
                 template: json!({"verb":"propose","motion":"","faction":"","why":""}),
                 args: "motion (war|peace|ally|break|guards|tax|tithe), faction, why; peace, ally: coins (paid them from the treasury), ask (coins asked of theirs); guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50)",
             });
@@ -11598,6 +11616,31 @@ mod tests {
         assert_eq!(levy(&mut w, &home, "aldric", 100).0, 10);
         assert_eq!(levy(&mut w, &away, "aldric", 100).0, 20);
         assert_eq!(w.factions["ashford"].treasury, 30);
+    }
+
+    // Bug: the Brotherhood passed a guards motion 5-0 with no inn at the Stair and hired nobody (chat note 16.1).
+    #[test]
+    fn a_guards_motion_wants_an_inn_at_home() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.places.get_mut(&home).unwrap().buildings.retain(|b| b.kind != "inn");
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.place, edda.faction) = (home.clone(), "ashford".into());
+        w.factions.get_mut("ashford").unwrap().treasury = 10_000;
+        let guards = Action::Propose { motion: "guards".into(), building: 0, to: String::new(), coins: 2, faction: String::new(), why: "thieves".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0 };
+        let e = begin(&mut w, &c, "edda", guards, "", &mut log).unwrap_err();
+        assert!(e.contains("inn"), "{e}");
+    }
+
+    // Bug: Bloodbriar had to raise a well beside its spring to build at all; the well stood unused and fell (chat note 4.1).
+    #[test]
+    fn a_spring_serves_as_a_well() {
+        let (w, c) = world();
+        let edda = &w.characters["edda"];
+        assert!(w.has_required("bloodbriar", "well", &c));
+        assert!(spare_yield(&w, &c, "bloodbriar", "well").contains("spring"));
+        assert!(!build_blocker(&w, &c, edda, "bloodbriar", "tannery").unwrap_or_default().contains("well"));
     }
 
     // Rule: a council's guards motion hires guards for home from the treasury and stores.

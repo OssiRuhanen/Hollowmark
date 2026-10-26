@@ -1824,6 +1824,14 @@ impl World {
         self.places[place].buildings.iter().any(|b| b.kind == kind || content.buildings.get(&b.kind).and_then(|d| d.replaces.as_deref()) == Some(kind))
     }
 
+    /// Whether what a building requires stands at a place: the building itself, or for one that only
+    /// yields (a well), the land's own source of it (Bloodbriar's spring). Bloodbriar had to raise a
+    /// well beside its spring to build at all, then drew from the spring, and the well fell (chat note 4.1).
+    pub fn has_required(&self, place: &str, kind: &str, content: &crate::content::Content) -> bool {
+        self.has_building(place, kind, content) || content.buildings.get(kind).filter(|d| d.station.is_none()).and_then(|d| d.resource.as_ref())
+            .is_some_and(|r| self.places[place].resources.iter().any(|x| x.building.is_none() && !x.found && x.def.item == r.item))
+    }
+
     /// An upgrade costs the base times the building's current level; one that adds
     /// plots doubles each level, since room is what a full village is short of.
     pub fn upgrade_cost(def: &crate::content::BuildingDef, level: u32) -> Bag {
