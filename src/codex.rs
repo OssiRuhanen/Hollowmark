@@ -8,7 +8,7 @@
 
 use base64::Engine;
 use serde_json::{Value, json};
-use std::io::BufRead;
+use std::io::{BufRead, Write};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -159,11 +159,33 @@ pub struct Codex {
     pub tier: Option<String>,
     /// Per model: input, cached input, output and reasoning tokens.
     usage: Mutex<BTreeMap<String, [u64; 4]>>,
+    /// The weekly limit's last used percent and each model's tokens since it last rose.
+    step: Mutex<(u64, BTreeMap<String, [u64; 4]>)>,
 }
+
+/// Where each rise of the weekly limit is written with the tokens spent since the last
+/// (set by `run`): which of day and night eats the user's week is told nowhere else (Oct 27 2026).
+pub static LIMITS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
 impl Codex {
     pub fn new(tier: Option<String>) -> Self {
-        Codex { agent: agent(), token: Mutex::new(None), tier, usage: Mutex::default() }
+        Codex { agent: agent(), token: Mutex::new(None), tier, usage: Mutex::default(), step: Mutex::default() }
+    }
+
+    /// A response tells the weekly limit as used before it: a rise closes a step.
+    fn limit(&self, used: Option<&str>) {
+        let (Some(path), Some(pct)) = (LIMITS.get(), used.and_then(|u| u.trim().parse::<u64>().ok())) else { return };
+        let mut step = self.step.lock().unwrap();
+        if pct > step.0 && step.0 > 0 {
+            let tokens: BTreeMap<_, _> = step.1.iter().map(|(m, t)| (m, json!({"input": t[0], "cached": t[1], "output": t[2], "reasoning": t[3]}))).collect();
+            let line = json!({"t": now(), "from": step.0, "to": pct, "tokens": tokens});
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                let _ = writeln!(f, "{line}");
+            }
+        }
+        if pct != step.0 {
+            *step = (pct, BTreeMap::new());
+        }
     }
 
     fn access_token(&self) -> anyhow::Result<String> {
@@ -205,7 +227,10 @@ impl Codex {
             req = req.set("x-openai-internal-codex-residency", r);
         }
         let resp = match req.send_json(body) {
-            Ok(r) => r,
+            Ok(r) => {
+                self.limit(r.header("x-codex-primary-used-percent"));
+                r
+            }
             Err(ureq::Error::Status(code, r)) => {
                 if code == 401 {
                     *self.token.lock().unwrap() = None;
@@ -238,8 +263,13 @@ impl Codex {
                     let n = |v: &Value| v.as_u64().unwrap_or(0);
                     let mut usage = self.usage.lock().unwrap();
                     let t = usage.entry(body["model"].as_str().unwrap_or("").to_string()).or_default();
-                    for (t, v) in t.iter_mut().zip([&u["input_tokens"], &u["input_tokens_details"]["cached_tokens"], &u["output_tokens"], &u["output_tokens_details"]["reasoning_tokens"]]) {
-                        *t += n(v);
+                    let got = [&u["input_tokens"], &u["input_tokens_details"]["cached_tokens"], &u["output_tokens"], &u["output_tokens_details"]["reasoning_tokens"]].map(n);
+                    for (t, v) in t.iter_mut().zip(got) {
+                        *t += v;
+                    }
+                    let mut step = self.step.lock().unwrap();
+                    for (t, v) in step.1.entry(body["model"].as_str().unwrap_or("").to_string()).or_default().iter_mut().zip(got) {
+                        *t += v;
                     }
                     return Ok(out);
                 }

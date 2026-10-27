@@ -196,6 +196,7 @@ fn main() -> anyhow::Result<()> {
             println!("Created {} at {}", w.name, world.display());
         }
         Cmd::Run { world, ticks, brain, day_model, night_model, day_reasoning, parallel, tier, publish } => {
+            let _ = codex::LIMITS.set(world.join("limits.jsonl"));
             let b = brain::make(&brain, &day_model, &night_model, &day_reasoning, "medium", tier.clone())?;
             let mut w = state::World::load(&world)?;
             // Check both models before intake, session bookkeeping, or any saved changes.
@@ -356,6 +357,7 @@ fn main() -> anyhow::Result<()> {
             let c = w.characters.values().next().unwrap();
             let v = if reasoning == "low" { b.say(c, &system, &prompt)? } else { b.reflect(c, &system, &prompt)? };
             println!("{v}");
+            eprintln!("usage {}", b.usage());
         }
         Cmd::Login => codex::login()?,
         Cmd::Lives { world } => lives::write(&world, &content)?,
