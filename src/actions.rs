@@ -3565,6 +3565,15 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     return Ok(());
                 }
             }
+            // Aki and Raivo "stored" honey-cured meat and hams already in, 16 times in session 687,
+            // told it failed though done: what pack and home hold none of, and the stockpile holds, is in.
+            let own = own_goods(world, &c);
+            let held: Bag = items.keys().filter(|k| *k != COINS && own.get(*k).is_none_or(|n| *n == 0)).filter_map(|k| f.stockpile.get(k).filter(|n| **n > 0).map(|n| (k.clone(), *n))).collect();
+            if !items.is_empty() && held.len() == items.len() {
+                log.push(tick, "deposit", Some(&here), &[cid], format!("{me} finds {} already in the stockpile: nothing more to store.", content.bag_text(&held)));
+                start(world, cid, Action::Deposit { items: Bag::new() }, "storing".into(), 1, why, Bag::new());
+                return Ok(());
+            }
             // What one carries of it is stored; the rest is named, or the deed is already done.
             // Cerys stored parched grain she did not carry and her last 2 cooked fish 10 times,
             // told only that she kept 2 food (session 288): name what she has, or that she has none.
@@ -11742,6 +11751,7 @@ mod tests {
     }
 
     // Bug seen in session 132: Mara stored 240 candles, tried again, took them out and stored them again.
+    // Session 687: told it failed, Aki and Raivo stored theirs again 16 times; it is done, not failed.
     #[test]
     fn storing_what_is_already_stored_says_it_is_done() {
         let (mut w, c) = world();
@@ -11753,7 +11763,8 @@ mod tests {
         let deposit = Action::Deposit { items: Bag::from([("candle".into(), 5)]) };
         begin(&mut w, &c, "edda", deposit.clone(), "", &mut log).unwrap();
         w.characters.get_mut("edda").unwrap().activity = None;
-        assert!(begin(&mut w, &c, "edda", deposit, "", &mut log).unwrap_err().contains("storing is done"));
+        begin(&mut w, &c, "edda", deposit, "", &mut log).unwrap();
+        assert_eq!(w.factions["ashford"].stockpile["candle"], 5);
     }
 
     // Rule: a trap in a store is used up on a thief: spotted, the thief takes it; sprung, they are
