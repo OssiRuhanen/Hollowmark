@@ -3604,6 +3604,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     got += p;
                 }
             }
+            if let Some(k) = items.keys().find(|k| unique(content, k)).filter(|_| sold.is_empty()) {
+                return Err(format!("the caravan will not carry {} out of the valley: it is one of a kind and stays here; sell or trade it to someone in the valley, or keep it", content.item_name(k)));
+            }
             if sold.is_empty() {
                 let buys = caravan_offers(world, content, &c);
                 let buys = if buys.is_empty() { "nothing you carry".into() } else { buys };
@@ -6636,8 +6639,18 @@ fn caravan_open(world: &World, content: &Content, c: &Character, place: &str) ->
 /// What the caravan pays for one more of an item: its value less one (water,
 /// wood and wheat fetch nothing), halving every `depth` it has bought this visit.
 
+/// One of a kind: a relic of the tales, or a thing made for one hand alone. It stays in the valley.
+pub fn unique(content: &Content, item: &str) -> bool {
+    content.explore.relics.iter().any(|r| r.item == item) || content.items.get(item).is_some_and(|i| !i.only.is_empty())
+}
+
 /// What the caravan pays `c` for one `item` now.
+/// It buys no relic: Saint Aud's Staff, the Deepdelver's Lamp and the Grey Wanderer's Cloak left the
+/// valley in its wagons for 300-odd coins each, and the tales lost them (the user, Oct 27 2026).
 pub fn caravan_pays(world: &World, content: &Content, item: &str) -> u32 {
+    if unique(content, item) {
+        return 0;
+    }
     let d = &content.caravan;
     let bought = if d.stay(world.tick).is_some() { world.caravan.bought.get(item).copied().unwrap_or(0) } else { 0 };
     let value = content.items.get(item).map_or(0, |i| i.value);
@@ -11461,6 +11474,21 @@ mod tests {
         assert!(w.caravan.stock.is_empty() && w.caravan.purse == 0 && w.characters["edda"].coins == coins + 100);
         w.characters.get_mut("edda").unwrap().activity = None;
         assert!(begin(&mut w, &c, "edda", Action::Rob, "", &mut log).is_err());
+    }
+
+    // Rule: relics stay in the valley; three left it in the caravan's wagons (the user, Oct 27 2026).
+    #[test]
+    fn the_caravan_buys_no_relic() {
+        let (mut w, c) = world();
+        let d = c.caravan.clone();
+        w.tick = d.next(w.tick);
+        let relic = c.explore.relics[0].item.clone();
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.place = d.place_at(w.tick).to_string();
+        edda.inventory.insert(relic.clone(), 1);
+        w.caravan = Caravan { arrived: w.tick, purse: 5000, stock: d.sells.clone(), ..Default::default() };
+        let e = begin(&mut w, &c, "edda", Action::Sell { items: [(relic.clone(), 1)].into() }, "", &mut Log::default()).unwrap_err();
+        assert!(e.contains("one of a kind") && w.characters["edda"].inventory[&relic] == 1, "{e}");
     }
 
     // Rule: the caravan pays less for each one it buys, never beyond its
