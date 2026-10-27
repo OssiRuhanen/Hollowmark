@@ -554,6 +554,11 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                         let _ = write!(line, "; nearest {st} at {}", at.iter().take(2).map(|(h, n)| if *h == 0 { "here".to_string() } else { format!("{n} ({h}h)") }).collect::<Vec<_>>().join(", "));
                     }
                 }
+                // Session 699: Jaquki sowed the hives once a day, and failed 9 times sowing again before the day was out,
+                // this line still sending them to the apiary here.
+                if let Some(t) = actions::next_sowing(world, content, c, r) {
+                    let _ = write!(line, "; sown here today, next sowing from {}: other work till then", clock(t));
+                }
                 // Aki planned to carve a flute night after night at carving 1, told only the level it needs (w1).
                 if skill_level(c, &r.skill) < r.min_skill {
                     let _ = write!(line, "; needs {} level {} (yours {}): {}", r.skill, r.min_skill, skill_level(c, &r.skill), makers(world, content, c, rid));

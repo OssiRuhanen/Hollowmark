@@ -2117,6 +2117,14 @@ fn sown_field(world: &World, content: &Content, c: &Character, r: &RecipeDef, la
         .map(|(i, _)| i)
 }
 
+/// When a sown recipe may next be sown here, if its field here was sown within the day.
+pub fn next_sowing(world: &World, content: &Content, c: &Character, r: &RecipeDef) -> Option<u64> {
+    if !r.sows || sown_field(world, content, c, r, false).is_some() {
+        return None;
+    }
+    sown_field(world, content, c, r, true).map(|i| world.places[&c.place].resources[i].sown + SOW_GAP)
+}
+
 /// Whether `n` batches' output fits the pack once their inputs are out of it, or the home one crafts at.
 fn craft_fits(world: &World, content: &Content, c: &Character, r: &RecipeDef, n: u32) -> bool {
     let used: Bag = r.inputs.iter().map(|(k, v)| (k.clone(), (v * n).min(c.inventory.get(k).copied().unwrap_or(0)))).collect();
