@@ -851,6 +851,18 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                     log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: the stockpile holds plenty.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
                 } else if m.place != place {
                     travel(world, &mut m, &place);
+                // A dry source sends them on to the nearest place that holds some: Nagash's four skeletons
+                // dug Grey Quarry's spent stone for days, and he ordered them there again 7 times (w1, session 682).
+                } else if let Some(next) = {
+                    let can = |r: &Resource| r.def.item == item && kind.as_ref().is_none_or(|k| k.can_gather(&r.def.skill));
+                    let dry = world.places[&place].resources.iter().filter(|r| can(r)).all(|r| r.def.stock < 1.0);
+                    let far = if dry { world.distances(&m.place, guide(&m)) } else { BTreeMap::new() };
+                    far.into_iter().filter(|(p, _)| *p != place && world.places[p].resources.iter().any(|r| can(r) && r.def.stock >= 10.0)).min_by_key(|(_, h)| *h).map(|(p, _)| p)
+                } {
+                    let (from, to) = (world.places[&place].name.clone(), world.places[&next].name.clone());
+                    log.push(tick, "minion_move", Some(&m.place), &[], format!("A {} of {} finds the {item} at {from} spent and goes on to gather it at {to}.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
+                    m.order = Order::Gather { place: next.clone(), item };
+                    travel(world, &mut m, &next);
                 // The richest source: the Verge's bare roadside stone held 1 while its two pits held 100,
                 // and the sellswords dug the bare one (w1, session 162).
                 } else if let Some(r) = world.places.get_mut(&place).and_then(|p| p.resources.iter_mut().filter(|r| r.def.item == item && kind.as_ref().is_none_or(|k| k.can_gather(&r.def.skill))).max_by(|a, b| a.def.stock.total_cmp(&b.def.stock))) {

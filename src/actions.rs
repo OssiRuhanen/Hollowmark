@@ -9659,6 +9659,20 @@ mod tests {
         assert!(w.places[&home].buildings.iter().find(|b| b.id == 998).unwrap().condition > 0.0);
     }
 
+    // Bug: Nagash's skeletons dug Grey Quarry's spent stone for days (session 682). Rule: minions
+    // at a dry source go on to the nearest place that holds some.
+    #[test]
+    fn minions_leave_a_dry_source_for_the_nearest_with_some() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let f = w.characters["edda"].faction.clone();
+        w.places.get_mut("quarry").unwrap().resources.iter_mut().filter(|r| r.def.item == "stone").for_each(|r| r.def.stock = 0.0);
+        w.creatures.push(Creature { order: Order::Gather { place: "quarry".into(), item: "stone".into() }, ..Creature::new(9002, "skeleton", Some(&f), "quarry") });
+        crate::creatures::step(&mut w, &c, &mut log);
+        let m = w.creatures.iter().find(|m| m.id == 9002).unwrap();
+        assert!(matches!(&m.order, Order::Gather { place, .. } if place != "quarry" && w.places[place].resources.iter().any(|r| r.def.item == "stone" && r.def.stock >= 10.0)));
+    }
+
     // Rule: a planted thought reaches the target as their own, burns the reagents, and a hallowed thing turns it.
     #[test]
     fn a_grave_whisper_plants_a_thought_unless_hallowed() {
