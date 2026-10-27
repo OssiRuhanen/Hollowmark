@@ -1388,7 +1388,8 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
     let at = world.place_name(d.place_now(world.tick));
     if let Some(h) = stay.filter(|_| c.place == d.place_at(world.tick) || c.place == d.port) {
         if c.place == d.port {
-            return format!("The caravan's night-boats are in the cove until {}, buying from its purse ({}c) and selling goods from overseas: trade with them below.\n", clock(world.tick + d.stays_hours - h), world.caravan.purse);
+            let buys = if d.port_buys { format!("buying from its purse ({}c) and selling", world.caravan.purse) } else { "wary of thieves: they buy nothing here, only sell".into() };
+            return format!("The caravan's night-boats are in the cove until {}, {buys} goods from overseas: trade with them below.\n", clock(world.tick + d.stays_hours - h));
         }
         if world.caravan.purse < actions::CARAVAN_SPENT {
             return format!("A caravan is here until {}, its purse spent ({}c): it buys nothing more; sell to people here or on a stall.\n", clock(world.tick + d.stays_hours - h), world.caravan.purse);

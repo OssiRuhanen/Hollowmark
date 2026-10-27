@@ -693,7 +693,8 @@ impl<'a> Sim<'a> {
             self.log.push(tick, "caravan", Some(&place), &[], format!("A caravan from beyond the valley rolls into {at} until {}, with {} coins to buy goods and {wares} for sale.", clock(arrived + d.stays_hours), d.purse));
             if !d.port.is_empty() {
                 let wares = actions::caravan_wares(self.content, &d.port_sells);
-                self.log.push(tick, "caravan", Some(&d.port), &[], format!("Its boats put in at {} until {}, buying from the same purse, with {wares} from overseas for sale.", self.world.place_name(&d.port), clock(arrived + d.stays_hours)));
+                let buys = if d.port_buys { "buying from the same purse" } else { "buying nothing at a thieves' landing" };
+                self.log.push(tick, "caravan", Some(&d.port), &[], format!("Its boats put in at {} until {}, {buys}, with {wares} from overseas for sale.", self.world.place_name(&d.port), clock(arrived + d.stays_hours)));
             }
         } else if d.since(tick) == d.stays_hours {
             let bought = self.content.bag_text(&self.world.caravan.bought);

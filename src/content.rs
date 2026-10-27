@@ -968,12 +968,16 @@ pub struct CaravanDef {
     /// Strength of its guards against one who robs it (0: it cannot be robbed).
     #[serde(default)]
     pub guards: i32,
-    /// While it is in the valley, its boats also put in here, buying from its purse
-    /// and selling `port_sells` (a player's proposal, session 624: a sea port at Smugglers' Stair).
+    /// While it is in the valley, its boats also put in here, selling `port_sells`
+    /// (a player's proposal, session 624: a sea port at Smugglers' Stair).
     #[serde(default)]
     pub port: String,
     #[serde(default)]
     pub port_sells: Bag,
+    /// Whether the boats also buy from its purse; wary of a thieves' landing, they did not
+    /// (the Brotherhood's proposal, session 667: their goods go to folk who come to the Stair).
+    #[serde(default)]
+    pub port_buys: bool,
     /// A black market at the port, open at all hours: rare goods at wild prices, a risky deal
     /// (the Brotherhood's proposal, session 631).
     #[serde(default)]
@@ -1026,6 +1030,11 @@ impl CaravanDef {
         let first = 24 * (self.day - 1) + self.arrive_hour;
         let visit = tick.saturating_sub(first) / (24 * self.every_days);
         &self.route[visit as usize % self.route.len()]
+    }
+
+    /// Whether it buys at `place` while there.
+    pub fn buys_at(&self, place: &str) -> bool {
+        self.port != place || self.port_buys
     }
 
     /// Where it is now, or where it comes next.

@@ -3563,6 +3563,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Sell { items } => {
             caravan_open(world, content, &c, &here)?;
+            let d = &content.caravan;
+            if !d.buys_at(&here) {
+                return Err(format!("the boats buy nothing at {}: wary of a thieves' landing, they only sell; sell to folk who come here, from a stall or your pack, or carry it to the caravan at {} until {}",
+                    world.place_name(&here), world.place_name(d.place_at(tick)), clock(tick + d.stays_hours - d.stay(tick).unwrap_or(0))));
+            }
             bag_parse_check(content, &items)?;
             if items.contains_key(COINS) {
                 return Err("coins are not wares".into());
@@ -3746,7 +3751,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 // Ashford to buy (session 519), as Corvin Shadeblade his iron: it buys only where it stands.
                 let d = &content.caravan;
                 let pays: Vec<String> = prices.keys().map(|k| (content.item_name(k), caravan_pays(world, content, k))).filter(|(_, p)| *p > 0).map(|(n, p)| format!("{n} {p}c")).collect();
-                if d.stay(tick).is_some() && d.place_at(tick) != c.place && d.port != c.place && world.caravan.purse >= CARAVAN_SPENT && !pays.is_empty() {
+                if d.stay(tick).is_some() && d.place_at(tick) != c.place && d.buys_at(&c.place) && world.caravan.purse >= CARAVAN_SPENT && !pays.is_empty() {
                     reason += &format!("; the caravan does not hear a cry: it buys ({}) only at {}, until {}: go there and sell to it", pays.join(", "), world.place_name(d.place_at(tick)), clock(tick + d.stays_hours - d.stay(tick).unwrap()));
                 }
                 // Crying them again is waiting for buyers (Cerys, Merrit and Alban 9 times in session 577,
@@ -5558,7 +5563,7 @@ fn hire_guards(world: &mut World, content: &Content, fid: &str, count: u32) -> S
 /// ", the duty on sales to the caravan here (now N)" for a people whose home the caravan buys at.
 fn duty_text(content: &Content, f: &Faction) -> String {
     let d = &content.caravan;
-    if d.route.contains(&f.home) || d.port == f.home {
+    if d.route.contains(&f.home) || (d.port == f.home && d.port_buys) {
         format!(", the duty on sales to the caravan here (now {})", f.duty.unwrap_or(f.tax))
     } else {
         String::new()
@@ -8397,7 +8402,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     if caravan_here(world, content, &c.place) && !c.lich {
         let pays = caravan_offers(world, content, c);
-        if !pays.is_empty() && world.caravan.purse >= CARAVAN_SPENT {
+        if !pays.is_empty() && world.caravan.purse >= CARAVAN_SPENT && content.caravan.buys_at(&c.place) {
             out.push(Choice {
                 label: format!("sell to the caravan for coin (each: {pays}; each one sold lowers its price; its purse holds {} coins)", world.caravan.purse),
                 template: json!({"verb":"sell","items":{}}),
@@ -11461,6 +11466,10 @@ mod tests {
         let edda = &w.characters["edda"];
         assert_eq!(edda.coins, 1000 - 5 * d.black.asks(&c, "beeswax", day_of(w.tick)));
         assert!(edda.inventory.get("beeswax").copied().unwrap_or(0) <= 5);
+        // Rule: the boats at the port buy nothing (the Brotherhood's proposal, session 667).
+        w.tick += 1;
+        w.characters.get_mut("edda").unwrap().activity = None;
+        assert!(begin(&mut w, &c, "edda", Action::Sell { items: [("beeswax".to_string(), 1)].into() }, "", &mut log).unwrap_err().contains("buy nothing"));
     }
 
     // Wild session 72: a pre-filled put rode along on every take-only stall call (44 failures).
