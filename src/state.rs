@@ -67,6 +67,9 @@ pub struct World {
     /// Oaths people swore to each other in talk: shared terms only their members see.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub oaths: Vec<Oath>,
+    /// Meetings people agreed in talk: a place and an hour, seen only by those meeting.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub meetings: Vec<Meeting>,
     /// Faiths people founded, by name (the Crimson Pact asked for a belief system, session 626).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub faiths: BTreeMap<String, Faith>,
@@ -497,6 +500,25 @@ pub struct Oath {
     pub members: Vec<String>,
     pub since: u64,
 }
+
+/// A meeting agreed in talk. Sherlock waited hours at the Crossroads yard for a drill Malachias had
+/// agreed to in talk, and Malachias, his own plan elsewhere, never came (Day 2614): nothing held the hour.
+/// Kept when all come within its three hours; whoever does not come breaks it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Meeting {
+    pub id: u64,
+    pub place: String,
+    pub at: u64,
+    pub what: String,
+    pub members: Vec<String>,
+    /// Those who have been there in its hours.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub came: Vec<String>,
+}
+
+/// How many meetings one may have agreed, and the hours one waits at one past its hour.
+pub const MEETINGS: usize = 3;
+pub const MEET_HOURS: u64 = 3;
 
 /// How many oaths one may be sworn to, and how many may swear one.
 pub const OATHS: usize = 3;
@@ -1296,6 +1318,7 @@ impl World {
             departed: vec![],
             relics_found: BTreeSet::new(),
             oaths: vec![],
+            meetings: vec![],
             faiths: BTreeMap::new(),
             clues: vec![],
             creature_kinds: def.creatures.clone(),
