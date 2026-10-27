@@ -827,7 +827,7 @@ fn tool<'a>(c: &Character, content: &'a Content, skill: &str) -> Option<(&'a str
         .max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
-fn tool_mult(c: &Character, content: &Content, skill: &str) -> f32 {
+pub fn tool_mult(c: &Character, content: &Content, skill: &str) -> f32 {
     tool(c, content, skill).map_or(1.0, |t| t.1)
 }
 
