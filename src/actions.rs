@@ -1993,6 +1993,14 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
                 let tools: Vec<String> = c.inventory.keys().filter_map(|k| content.items.get(k).filter(|d| d.kind == "tool").map(|d| format!("{} (your {} work x{})", d.name, d.skills.join(" and "), d.work))).collect();
                 format!("no recipe '{rid}': nothing is read by a deed; a tool you carry, such as a ledger or tally, serves by itself when you use its skills (pry, investigate, forge...){}", if tools.is_empty() { String::new() } else { format!("; you carry {}", tools.join(", ")) })
             }
+            // Old Dirty Bastard crafted "feed_boar" 6 times for the boar they tamed, Jaquki "pen_hens" 3 times (session 657).
+            _ if rid.starts_with("feed_") || rid.starts_with("pen_") => {
+                let mut kinds: Vec<&str> = world.creatures.iter().filter(|m| m.owner.as_deref() == Some(c.id.as_str())).map(|m| m.kind.as_str()).collect();
+                kinds.dedup();
+                let keep: Vec<String> = kinds.iter().map(|k| format!("your {} eats {}", k.replace('_', " "), content.bag_text(&world.upkeep_of(&c.faction, k)))).collect();
+                format!("no recipe '{rid}': a beast you tamed eats its keep from your pack by itself each day ({}), else from your people's store, and each feeding from your pack teaches you husbandry; livestock (hens, pigs, sheep, cows) are penned by storing them in your people's stockpile at home, in the pens there (hen coop, pigsty, sheepfold, byre), and eat from it",
+                    if keep.is_empty() { "you keep none now".into() } else { keep.join("; ") })
+            }
             _ if rid.starts_with("eat_") || rid.starts_with("drink_") => format!("no recipe '{rid}': you eat and drink by yourself from what you carry (raw meat and fish once hunger reaches 85)"),
             _ => format!("no recipe '{rid}'; craft makes goods by a recipe id from your options, and deeds such as picking a lock or breaking into a store are done by steal"),
         });
