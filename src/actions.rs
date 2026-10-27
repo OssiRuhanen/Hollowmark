@@ -2706,9 +2706,10 @@ pub fn wanted(content: &Content, aims: &str, top: &[&String], k: &str) -> bool {
 
 /// Upgrade, demolish and motions may name a building by its kind ("storehouse"):
 /// it is one's own of that kind here, the lowest level first. The view lists
-/// kinds, not the dozens of ids a town has.
+/// kinds, not the dozens of ids a town has. Manage too, one's own first: Father Cain's
+/// {"building":"chapel"} failed 4 times to parse (session 660).
 pub fn name_building(world: &World, content: &Content, c: &Character, choice: &Choice, args: &mut Value) {
-    if !matches!(choice.template["verb"].as_str(), Some("upgrade" | "demolish" | "propose")) {
+    if !matches!(choice.template["verb"].as_str(), Some("upgrade" | "demolish" | "propose" | "manage")) {
         return;
     }
     let Some(s) = args.get("building").and_then(Value::as_str) else { return };
@@ -2724,7 +2725,7 @@ pub fn name_building(world: &World, content: &Content, c: &Character, choice: &C
     }
     let pick = world.places[&c.place].buildings.iter()
         .filter(|b| kind(&b.kind))
-        .min_by_key(|b| (b.faction.as_deref() != Some(c.faction.as_str()), b.level));
+        .min_by_key(|b| (b.owner.as_deref() != Some(c.id.as_str()), b.faction.as_deref() != Some(c.faction.as_str()), b.level));
     if let Some(b) = pick {
         args["building"] = Value::from(b.id);
     }
