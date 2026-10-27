@@ -554,5 +554,9 @@
   "temper_egg_paint": {"inputs": {"ochre": 2, "egg": 2}, "outputs": {"paint": 3}, "hours": 1, "skill": "painting"},
   "pickle_eggs": {"inputs": {"egg": 8, "salt": 1, "bottle": 1}, "outputs": {"pickled_eggs": 4}, "hours": 1, "skill": "cooking", "station": "hearth", "min_skill": 5},
   "bake_custard_tart": {"inputs": {"flour": 2, "egg": 4, "honey": 1}, "outputs": {"custard_tart": 3}, "hours": 2, "skill": "baking", "station": "oven", "min_skill": 10},
-  "bake_egg_pie": {"inputs": {"flour": 3, "egg": 6, "cheese": 1, "raw_meat": 2}, "outputs": {"egg_pie": 2}, "hours": 3, "skill": "cooking", "station": "hearth", "min_skill": 20}
+  "bake_egg_pie": {"inputs": {"flour": 3, "egg": 6, "cheese": 1, "raw_meat": 2}, "outputs": {"egg_pie": 2}, "hours": 3, "skill": "cooking", "station": "hearth", "min_skill": 20},
+  "pluck_pigeons": {"inputs": {"pigeon": 2}, "outputs": {"raw_meat": 1, "feathers": 6}, "hours": 1, "skill": "husbandry"},
+  "cook_squab_pie": {"inputs": {"pigeon": 3, "flour": 2, "herbs": 1}, "outputs": {"squab_pie": 2}, "hours": 2, "skill": "cooking", "station": "hearth", "min_skill": 5},
+  "fletch_flight_arrows": {"inputs": {"plank": 1, "feathers": 4, "glue": 1}, "outputs": {"flight_arrows": 4}, "hours": 2, "skill": "archery", "min_skill": 5},
+  "cut_quills": {"inputs": {"feathers": 6, "dye": 1}, "outputs": {"quill": 1}, "hours": 1, "skill": "forgery"}
 }
