@@ -2046,6 +2046,8 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
                     if keep.is_empty() { "you keep none now".into() } else { keep.join("; ") })
             }
             _ if rid.starts_with("eat_") || rid.starts_with("drink_") => format!("no recipe '{rid}': you eat and drink by yourself from what you carry (raw meat and fish once hunger reaches 85)"),
+            // Mikey, Malachias, Will and others crafted "send_bird" and "private_bird" about 30 times in sessions 650-702.
+            _ if ["bird", "pigeon", "message", "letter"].iter().any(|w| rid.contains(w)) => format!("no recipe '{rid}': a message goes by send, offered with a messenger pigeon in your pack or in your people's stockpile where you stand (Ashford's holds most); a farmer rears them (rear_pigeons)"),
             _ => format!("no recipe '{rid}'; craft makes goods by a recipe id from your options, and deeds such as picking a lock or breaking into a store are done by steal"),
         });
     };
@@ -4271,8 +4273,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if text.is_empty() {
                 return Err("the message is empty".into());
             }
-            let bird = c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.sends)).map(|(k, _)| k.clone());
-            let bird = bird.ok_or("you carry no messenger bird; a farmer rears them (rear_pigeons at a farm)")?;
+            let (bird, _, stored) = bird_at_hand(world, content, &c).ok_or("you carry no messenger bird, nor does your people's stockpile here; a farmer rears them (rear_pigeons at a farm)")?;
             // Two Rufus Slyshreads, one dead: a name means the living one.
             let name = world.characters.get(&to).map(|o| o.name.clone()).unwrap_or_default();
             let o = world.characters.values().find(|o| o.alive && o.id != cid && (o.id == to || o.name == name)).ok_or(format!("nobody living called {to} for a bird to find"))?;
@@ -4280,8 +4281,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // A sleuth's eye (investigation 10 over the forger's forgery) sees the hand is wrong.
             let spotted = skill_level(o, "investigation") > skill_level(&c, "forgery") + 10;
             let forged = forged_hand(world, content, cid, &under)?;
+            let from = if stored { &mut world.factions.get_mut(&c.faction).unwrap().stockpile } else { &mut world.characters.get_mut(cid).unwrap().inventory };
+            bag_take(from, &bird, 1);
             let inv = &mut world.characters.get_mut(cid).unwrap().inventory;
-            bag_take(inv, &bird, 1);
             let bird = content.item_name(&bird);
             // No place: only the two of them hear of it.
             if let Some((seal, vid)) = forged {
@@ -8893,13 +8895,24 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "text",
         });
     }
-    if let Some((bird, n)) = c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.sends)) {
+    if let Some((bird, n, stored)) = bird_at_hand(world, content, c) {
+        let have = if stored { format!("your people's stockpile here has {n}") } else { format!("you have {n}") };
         out.push(Choice {
-            label: format!("send a message by {} to anyone in the valley, wherever they are; only they read it (you have {n}){forge}", content.item_name(bird)),
+            label: format!("send a message by {} to anyone in the valley, wherever they are; only they read it ({have}){forge}", content.item_name(&bird)),
             template: if seals > 0 { json!({"verb":"send","to":"","text":"","as":""}) } else { json!({"verb":"send","to":"","text":""}) },
             args: "to (a person), text",
         });
     }
+}
+
+/// A messenger bird in the pack, else in one's people's stockpile here (true): no one carried one in
+/// session 702 while Ashford's stockpile held 158 pigeons and Mikey crafted "send_bird" four times by the Pact's 6.
+fn bird_at_hand(world: &World, content: &Content, c: &Character) -> Option<(String, u32, bool)> {
+    let bird = |bag: &Bag| bag.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.sends)).map(|(k, n)| (k.clone(), *n));
+    if let Some((k, n)) = bird(&c.inventory) {
+        return Some((k, n, false));
+    }
+    world.factions.get(&c.faction).filter(|f| f.home == c.place).and_then(|f| bird(&f.stockpile)).map(|(k, n)| (k, n, true))
 }
 
 /// Enemies one's goals or plan name, or the strongest of an enemy people they name ("smash Vel's dead").
@@ -10984,6 +10997,14 @@ mod tests {
         let e = log.events.last().unwrap();
         assert!(e.place.is_none() && e.actors.contains(&"brann".to_string()) && e.text.contains("meet me at dusk"));
         assert_eq!(w.characters["edda"].inventory["pigeon"], 1);
+        // Session 702: nobody carried one while Ashford's stockpile held 158; one there flies from it.
+        w.characters.get_mut("edda").unwrap().inventory.remove("pigeon");
+        let home = w.factions["ashford"].home.clone();
+        w.characters.get_mut("edda").unwrap().place = home;
+        w.characters.get_mut("edda").unwrap().activity = None;
+        bag_add(&mut w.factions.get_mut("ashford").unwrap().stockpile, "pigeon", 3);
+        begin(&mut w, &c, "edda", Action::Send { to: "brann".into(), text: "again".into(), under: String::new() }, "", &mut log).unwrap();
+        assert_eq!(w.factions["ashford"].stockpile["pigeon"], 2);
     }
 
     // Rule: a mask hides its wearer everywhere one names people here (the list, the options, talk)
