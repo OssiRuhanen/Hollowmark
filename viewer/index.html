@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hollowmark</title>
-<link rel="stylesheet" href="style.css?v=39">
+<link rel="stylesheet" href="style.css?v=40">
 </head>
 <body>
 <header>
@@ -23,6 +23,7 @@
   </nav>
   <div id="logos-light" class="logos-light" title="Logos is reviewing the last session and may change the game" hidden>● Logos coding</div>
   <div id="live" class="live" title="Refreshes every few seconds">● live</div>
+  <button id="talk-open" class="feedback-open" title="Talk with the other players" hidden>💬 Tavern<span id="talk-new" class="talk-new" hidden></span></button>
   <button id="feedback-open" class="feedback-open" title="Tell the people who run the world what you think">✉ Feedback</button>
 </header>
 <dialog id="feedback">
@@ -34,6 +35,17 @@
     <div class="feedback-row"><span id="feedback-result" class="muted"></span><button type="button" id="feedback-cancel">Close</button><button type="submit">Send</button></div>
   </form>
 </dialog>
+
+<aside id="talk" class="talk" hidden>
+  <div class="ask-head"><b>💬 Tavern</b> <span class="muted">the players' room; no character hears it. Write @Logos to ask Logos here.</span> <button id="talk-close" title="Close">×</button></div>
+  <div id="talk-log" class="talk-log"></div>
+  <form id="talk-form">
+    <input name="name" maxlength="30" placeholder="Your name" required>
+    <textarea name="text" rows="2" maxlength="500" placeholder="Say something… (@Logos asks Logos)" required></textarea>
+    <button type="submit">Say</button>
+  </form>
+  <div id="talk-result" class="muted"></div>
+</aside>
 
 <main>
   <section id="tab-map" class="tab active">
@@ -186,11 +198,11 @@
 
 <script src="config.js?v=11"></script>
 <script src="terrain.js?v=14"></script>
-<script src="app.js?v=88"></script>
+<script src="app.js?v=89"></script>
 <script src="stage-art.js?v=9"></script>
 <script src="stage.js?v=31"></script>
 <script src="stage-cards.js?v=23"></script>
 <script src="info.js?v=10"></script>
-<script src="wiki.js?v=151"></script>
+<script src="wiki.js?v=152"></script>
 </body>
 </html>

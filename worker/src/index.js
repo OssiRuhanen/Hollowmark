@@ -30,6 +30,8 @@ const ASKS_A_DAY = 30;
 const ALL_ASKS_A_DAY = 100;
 // Feedback to the world's keepers: anyone may send it, the whole site 200 a day.
 const FEEDBACK_A_DAY = 200;
+// The tavern, where players with a code talk to each other: 300 lines a day per code, one each 3 s.
+const TALK_A_DAY = 300;
 
 const now = () => Math.floor(Date.now() / 1000);
 const json = (v, status = 200, extra = {}) =>
@@ -352,13 +354,43 @@ async function ask(env, req) {
   if (!(await env.DB.prepare("SELECT 1 FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first())) return json({ error: "this code has no group in the world" }, 403);
   const text = String(body.text || "").trim();
   if (!text || text.length > 1000) return json({ error: "a question is 1-1000 characters" }, 400);
-  if (await env.DB.prepare("SELECT 1 FROM chats WHERE code = ? AND status = 'pending'").bind(code).first()) return json({ error: "Logos is still answering your last question" }, 429);
+  const no = await askLogos(env, code, text, null);
+  return no ? json({ error: no }, 429) : json({ ok: true });
+}
+
+// Logos is asked when the limits allow; null when it is, else why not.
+async function askLogos(env, code, text, room) {
+  if (await env.DB.prepare("SELECT 1 FROM chats WHERE code = ? AND status = 'pending'").bind(code).first()) return "Logos is still answering your last question";
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM chats WHERE code = ? AND created > ?").bind(code, now() - 86400).first();
-  if (n.n >= ASKS_A_DAY) return json({ error: `${ASKS_A_DAY} questions a day per group` }, 429);
+  if (n.n >= ASKS_A_DAY) return `${ASKS_A_DAY} questions a day per group`;
   const all = await env.DB.prepare("SELECT COUNT(*) AS n FROM chats WHERE created > ?").bind(now() - 86400).first();
-  if (all.n >= ALL_ASKS_A_DAY) return json({ error: "Logos has answered all it will today; ask again tomorrow" }, 429);
-  await env.DB.prepare("INSERT INTO chats (code, question, status, created) VALUES (?, ?, 'pending', ?)").bind(code, text, now()).run();
-  return json({ ok: true });
+  if (all.n >= ALL_ASKS_A_DAY) return "Logos has answered all it will today; ask again tomorrow";
+  await env.DB.prepare("INSERT INTO chats (code, question, status, created, room) VALUES (?, ?, 'pending', ?, ?)").bind(code, text, now(), room).run();
+  return null;
+}
+
+// A line in the tavern from a player with a code, under the name they give and their group's;
+// "@Logos" in it asks Logos, who answers in the tavern for all to read.
+async function talk(env, req) {
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "send JSON" }, 400);
+  }
+  const code = String(body.code || "").trim().toLowerCase();
+  const g = await env.DB.prepare("SELECT body FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first();
+  if (!g) return json({ error: "this code has no group in the world" }, 403);
+  const text = String(body.text || "").trim(), name = String(body.name || "").trim();
+  if (!text || text.length > 500) return json({ error: "a line is 1-500 characters" }, 400);
+  if (!name || name.length > 30 || /^logos$/i.test(name)) return json({ error: "pick a name (up to 30 characters)" }, 400);
+  if (await env.DB.prepare("SELECT 1 FROM talk WHERE code = ? AND created > ?").bind(code, now() - 3).first()) return json({ error: "slow down a little" }, 429);
+  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM talk WHERE code = ? AND created > ?").bind(code, now() - 86400).first();
+  if (n.n >= TALK_A_DAY) return json({ error: `${TALK_A_DAY} lines a day per group` }, 429);
+  const r = await env.DB.prepare("INSERT INTO talk (code, name, grp, text, created) VALUES (?, ?, ?, ?, ?)")
+    .bind(code, name, JSON.parse(g.body).name, text, now()).run();
+  const logos = /@logos\b/i.test(text) ? await askLogos(env, code, text, r.meta.last_row_id) : undefined;
+  return json({ ok: true, logos });
 }
 
 // Feedback from anyone on the site to the people who run the world, read with `hollowmark site feedback`.
@@ -489,18 +521,29 @@ async function admin(env, req, path, ctx) {
     if (results.length) await env.DB.prepare(`UPDATE messages SET taken = 1 WHERE id IN (${results.map((r) => r.id).join(",")})`).run();
     return json(results.map((r) => ({ kind: r.kind, to: r.target, text: r.text, group: r.body ? JSON.parse(r.body).name : "" })));
   }
-  // The oldest waiting question, with its group and the code's last exchanges for context.
+  // The oldest waiting question, with its group and the code's last exchanges for context;
+  // one asked in the tavern ("room": its line's id) comes with the tavern's talk before it.
   if (m === "GET" && path === "/admin/chat") {
-    const q = await env.DB.prepare("SELECT c.id, c.code, c.question, g.body, g.ids FROM chats c LEFT JOIN groups g ON g.code = c.code WHERE c.status = 'pending' ORDER BY c.id LIMIT 1").first();
+    const q = await env.DB.prepare("SELECT c.id, c.code, c.question, c.room, g.body, g.ids FROM chats c LEFT JOIN groups g ON g.code = c.code WHERE c.status = 'pending' ORDER BY c.id LIMIT 1").first();
     if (!q) return json(null);
-    const { results } = await env.DB.prepare("SELECT question, answer FROM chats WHERE code = ? AND status = 'answered' ORDER BY id DESC LIMIT 6").bind(q.code).all();
-    return json({ id: q.id, code: q.code, question: q.question, group: q.body ? JSON.parse(q.body).name : "", ids: JSON.parse(q.ids || "[]"), history: results.reverse() });
+    const who = { id: q.id, code: q.code, question: q.question, group: q.body ? JSON.parse(q.body).name : "", ids: JSON.parse(q.ids || "[]") };
+    if (q.room) {
+      const { results } = await env.DB.prepare("SELECT name, grp, text FROM talk WHERE id <= ? ORDER BY id DESC LIMIT 20").bind(q.room).all();
+      return json({ ...who, room: results.reverse() });
+    }
+    const { results } = await env.DB.prepare("SELECT question, answer FROM chats WHERE code = ? AND status = 'answered' AND room IS NULL ORDER BY id DESC LIMIT 6").bind(q.code).all();
+    return json({ ...who, history: results.reverse() });
   }
   if (m === "POST" && path.startsWith("/admin/chat/")) {
     const id = parseInt(path.slice("/admin/chat/".length), 10);
     const { answer, error, notes } = await req.json();
     await env.DB.prepare("UPDATE chats SET answer = ?, status = ?, answered = ?, notes = ? WHERE id = ?")
       .bind(answer ?? error ?? "", answer ? "answered" : "failed", now(), notes?.length ? JSON.stringify(notes) : null, id).run();
+    // A tavern question is answered in the tavern (once: the host may send an answer again).
+    const c = await env.DB.prepare("SELECT room FROM chats WHERE id = ?").bind(id).first();
+    if (c?.room && !(await env.DB.prepare("SELECT 1 FROM talk WHERE reply = ?").bind(id).first())) {
+      await env.DB.prepare("INSERT INTO talk (code, name, grp, text, created, reply) VALUES (NULL, 'Logos', NULL, ?, ?, ?)").bind(answer ?? error ?? "", now(), id).run();
+    }
     return json({ ok: true });
   }
   // What Logos did with a note between sessions, so the player who raised it hears of it.
@@ -539,7 +582,7 @@ export default {
       if (path.startsWith("/admin/")) return await admin(env, req, path, ctx);
       // Whatever takes an invite code is rate limited by address: the codes (once one word and four
       // digits) could otherwise be swept in an hour.
-      const coded = req.method === "POST" || path.startsWith("/api/groups/") || path.startsWith("/api/messages/") || path.startsWith("/api/chat/");
+      const coded = req.method === "POST" || path.startsWith("/api/groups/") || path.startsWith("/api/messages/") || path.startsWith("/api/chat/") || path.startsWith("/api/talk/");
       if (coded && !(await env.CODES.limit({ key: req.headers.get("CF-Connecting-IP") || "" })).success) return json({ error: "too many tries; wait a minute" }, 429);
       if (req.method === "GET" && path === "/api/state") return await world(env, req, "state");
       // The state without what only a person's page reads, for the map's every poll.
@@ -560,10 +603,19 @@ export default {
       if (req.method === "POST" && path === "/api/portraits") return await portrait(env, req);
       if (req.method === "POST" && path === "/api/chat") return await ask(env, req);
       if (req.method === "POST" && path === "/api/feedback") return await feedback(env, req);
+      if (req.method === "POST" && path === "/api/talk") return await talk(env, req);
+      // The tavern's lines after ?after= (the last 100 at first), for players with a code only.
+      if (req.method === "GET" && path.startsWith("/api/talk/")) {
+        const code = decodeURIComponent(path.slice("/api/talk/".length)).trim().toLowerCase();
+        if (!(await env.DB.prepare("SELECT 1 FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first())) return json({ error: "this code has no group in the world" }, 403);
+        const after = parseInt(url.searchParams.get("after") || "0", 10) || 0;
+        const { results } = await env.DB.prepare("SELECT id, name, grp, text, created, code = ? AS mine FROM talk WHERE id > ? ORDER BY id DESC LIMIT 100").bind(code, after).all();
+        return json(results.reverse());
+      }
       // A code's own questions to Logos and the answers, oldest first.
       if (req.method === "GET" && path.startsWith("/api/chat/")) {
         const code = decodeURIComponent(path.slice("/api/chat/".length)).trim().toLowerCase();
-        const { results } = await env.DB.prepare("SELECT id, question, answer, status, created, notes FROM chats WHERE code = ? ORDER BY id DESC LIMIT 30").bind(code).all();
+        const { results } = await env.DB.prepare("SELECT id, question, answer, status, created, notes FROM chats WHERE code = ? AND room IS NULL ORDER BY id DESC LIMIT 30").bind(code).all();
         return json(results.reverse().map((r) => ({ ...r, notes: r.notes ? JSON.parse(r.notes) : [] })));
       }
       if (req.method === "POST" && path === "/api/characters") return await addCharacter(env, req);

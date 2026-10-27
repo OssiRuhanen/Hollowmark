@@ -27,9 +27,17 @@ CREATE TABLE IF NOT EXISTS chats (
   id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, question TEXT NOT NULL,
   answer TEXT, status TEXT NOT NULL, created INTEGER NOT NULL, answered INTEGER,
   -- What Logos noted for its next wake while answering, and what came of each: [{id, note, outcome, session}].
-  notes TEXT
+  notes TEXT,
+  -- Asked with @Logos in the tavern: the line's id (talk.id); the answer goes to the tavern.
+  room INTEGER
 );
 -- Feedback anyone sends from the site to the people who run the world (a code is kept if the sender has one).
 CREATE TABLE IF NOT EXISTS feedback (
   id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT, name TEXT, text TEXT NOT NULL, created INTEGER NOT NULL
+);
+-- The tavern: one room where players with a code talk to each other. "reply" is the chats.id
+-- a Logos line answers (code NULL). Not part of the game: no character hears it.
+CREATE TABLE IF NOT EXISTS talk (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT, name TEXT NOT NULL, grp TEXT, text TEXT NOT NULL,
+  created INTEGER NOT NULL, reply INTEGER
 );

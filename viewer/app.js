@@ -752,6 +752,8 @@ async function openCode(code) {
   drawMine(ids);
   drawMyVoices();
   $("#ask").hidden = !ids.length;
+  $("#talk-open").hidden = !ids.length;
+  pollTalk();
 }
 
 // ---------- ask Logos: questions about the world, answered by Logos on the world's host ----------
@@ -816,6 +818,66 @@ $("#ask-form").addEventListener("submit", async (ev) => {
   }
   $("#ask-box").hidden = false;
   drawAsk();
+});
+
+// ---------- the tavern: players with a code talk to each other; "@Logos" asks Logos there ----------
+let talkLast = 0, talkSeen = 0, talkNew = 0, talkTimer = null;
+try {
+  talkSeen = +localStorage.getItem("hollowmark-talk-seen") || 0;
+  $("#talk-form").elements.name.value = localStorage.getItem("hollowmark-name") || "";
+} catch {}
+const talkLine = (l) => `<div class="line${l.mine ? " mine" : ""}${l.name === "Logos" && !l.grp ? " logos" : ""}"><b>${esc(l.name)}</b> <span class="muted">${l.grp ? esc(l.grp) + " · " : ""}${new Date(l.created * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}</span><div>${askText(l.text)}</div></div>`;
+// New lines every 8 s while the room is open, every 30 s while it is shut (the ✦ count), none in a hidden tab.
+async function pollTalk() {
+  clearTimeout(talkTimer);
+  if (!myIds.length) return;
+  const open = !$("#talk").hidden;
+  if (document.visibilityState === "visible") {
+    try {
+      const lines = await fetch(`${BASE}api/talk/${encodeURIComponent(myCode)}?after=${talkLast}`).then((r) => r.json());
+      if (Array.isArray(lines) && lines.length) {
+        const log = $("#talk-log"), atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+        log.insertAdjacentHTML("beforeend", lines.map(talkLine).join(""));
+        if (atEnd || !talkLast) log.scrollTop = log.scrollHeight;
+        // The new others have said since one last looked; one's own lines are seen.
+        talkNew += lines.filter((l) => !l.mine && l.id > talkSeen).length;
+        talkLast = lines[lines.length - 1].id;
+      }
+    } catch {}
+  }
+  if (open) {
+    talkSeen = talkLast; talkNew = 0;
+    try { localStorage.setItem("hollowmark-talk-seen", talkSeen); } catch {}
+  }
+  $("#talk-new").textContent = talkNew;
+  $("#talk-new").hidden = !talkNew;
+  talkTimer = setTimeout(pollTalk, open ? 8000 : 30000);
+}
+$("#talk-open").addEventListener("click", () => {
+  $("#talk").hidden = !$("#talk").hidden;
+  pollTalk();
+  if (!$("#talk").hidden) $("#talk-form").elements[$("#talk-form").elements.name.value ? "text" : "name"].focus();
+});
+$("#talk-close").addEventListener("click", () => { $("#talk").hidden = true; pollTalk(); });
+$("#talk-form textarea").addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
+    ev.preventDefault();
+    $("#talk-form").requestSubmit();
+  }
+});
+$("#talk-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = ev.target.elements, text = f.text.value.trim(), name = f.name.value.trim();
+  if (!text || !name) return;
+  try { localStorage.setItem("hollowmark-name", name); } catch {}
+  try {
+    const r = await fetch(`${BASE}api/talk`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, name, text }) }).then((r) => r.json());
+    $("#talk-result").textContent = r.error || (r.logos === null ? "Logos is looking into it; the answer comes here in a minute or two." : r.logos ? `Logos was not asked: ${r.logos}.` : "");
+    if (!r.error) f.text.value = "";
+  } catch {
+    $("#talk-result").textContent = "Could not reach the mailbox.";
+  }
+  pollTalk();
 });
 
 // A player sends their own character away for good: they leave the valley between sessions,
