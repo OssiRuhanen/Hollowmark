@@ -963,6 +963,7 @@ pub fn wear(world: &mut World, content: &Content, cid: &str, skill: Option<&str>
         Some("light") => lamp(c, content).filter(|_| in_the_dark(world, c)).map(|l| l.0).into_iter().collect(),
         Some("pry") => ear(c, content).map(|t| t.0).into_iter().collect(),
         Some("tame") => halter(c, content).map(|t| t.0).into_iter().collect(),
+        Some("deft") => gloves(c, content).map(|t| t.0).into_iter().collect(),
         Some(s) => tool(c, content, s).map(|t| t.0).into_iter().collect(),
         None => gear(c, content).into_iter().map(|g| g.0).collect(),
     };
@@ -6811,9 +6812,20 @@ pub const PILFER_COINS: u32 = 10;
 /// What one theft can carry off: 4 items or 10 coins, 10% more for each level of
 /// stealing (learnt by stealing), times one's picks against a stockpile. Stealth
 /// decides whether one is caught; stealing, how much one gets away with.
-pub fn haul(c: &Character, n: u32) -> (u32, u32) {
-    let lvl = skill_level(c, "stealing");
+pub fn haul(c: &Character, content: &Content, n: u32) -> (u32, u32) {
+    let lvl = hand(c, content);
     ((PILFER_ITEMS + PILFER_ITEMS * lvl / 10) * n, (PILFER_COINS + PILFER_COINS * lvl / 10) * n)
+}
+
+/// The deftest thief's gloves worn, and the levels of stealing they add.
+fn gloves<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, u32)> {
+    c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get_key_value(k.as_str())).filter(|(_, d)| d.deft > 0).map(|(k, d)| (k.as_str(), d.deft)).max_by_key(|g| g.1)
+}
+
+/// Stealing with gloves on: Alban Morina thought up quiet-lined gloves that hush metal
+/// against stone without making a lockpick clumsy (session 691).
+fn hand(c: &Character, content: &Content) -> u32 {
+    skill_level(c, "stealing") + gloves(c, content).map_or(0, |g| g.1)
 }
 
 /// The best lockpicks (or the like) the thief carries, and how many handfuls
@@ -6914,6 +6926,7 @@ fn hood(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> f64 {
     let s = sly(c) * if crate::sim::is_night(tick) { 1.5 } else { 1.0 };
     let s = s / clank(c, content);
     practice(tick, c, "stealth", 2.0);
+    wear(world, content, cid, Some("deft"), log);
     let Some((_, w)) = cloak(&world.characters[cid], content) else { return s };
     wear(world, content, cid, Some("stealth"), log);
     s * w as f64
@@ -6944,7 +6957,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         // thieves still reached for the Wardens' empty treasury 9 times in session 471.
         let mut best: Vec<(&String, &u32)> = open.iter().filter(|(k, n)| **n > 0 && content.items.contains_key(*k)).collect();
         best.sort_by_key(|(k, _)| std::cmp::Reverse(content.items[*k].value));
-        let mut room = haul(&world.characters[cid], 1).0;
+        let mut room = haul(&world.characters[cid], content,1).0;
         for (k, n) in best {
             let n = (*n).min(room);
             if n == 0 { break; }
@@ -6964,7 +6977,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     let picks = picks(&world.characters[cid], content).filter(|_| victim_faction.is_some() || coffer.is_some());
     // Picks open a stockpile's many handfuls; on a coffer they only open it.
     let n = picks.as_ref().filter(|_| victim_faction.is_some()).map_or(1, |p| p.1);
-    let (most, purse) = haul(&world.characters[cid], n);
+    let (most, purse) = haul(&world.characters[cid], content,n);
     if count + coins == 0 || count > most || coins > purse {
         return Err(format!("you can slip away with up to {most} items or {purse} coins"));
     }
@@ -7222,7 +7235,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
 
 /// The chance lockpicks open one lock: stealing and better picks raise it, a lock's tumblers lower it.
 fn pick_odds(c: &Character, content: &Content, tumblers: u32) -> f64 {
-    let hand = skill_level(c, "stealing") + picks(c, content).map_or(0, |p| p.1);
+    let hand = hand(c, content) + picks(c, content).map_or(0, |p| p.1);
     (0.4 + 0.05 * (hand as f64 - tumblers as f64)).clamp(0.05, 0.95)
 }
 
@@ -7400,7 +7413,7 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     let items: Bag = reach.iter().map(|(k, v)| (k.clone(), (*v).min(open.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
     let coins = items.get(COINS).copied().unwrap_or(0);
     let count: u32 = items.iter().filter(|(k, _)| *k != COINS).map(|(_, v)| v).sum();
-    let (most, purse) = haul(&c, n);
+    let (most, purse) = haul(&c, content, n);
     if count > most || coins > purse {
         return Err(format!("you can slip away with up to {most} items or {purse} coins"));
     }
@@ -8853,7 +8866,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if world.tick >= steal_again(content, c) && !from.is_empty() {
         let picked = match picks(c, content).filter(|_| stockpile_here) {
             Some((k, n)) => {
-                let (i, m) = haul(c, n);
+                let (i, m) = haul(c, content, n);
                 format!("; with your {} up to {i} items or {m} coins from the stockpile, lost if caught", content.item_name(&k))
             }
             None => String::new(),
@@ -8882,7 +8895,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let picked = if padlocked.is_empty() { picked } else { format!("{picked}; padlocked, only lockpicks open them: {}", padlocked.join(", ")) };
         // Thieves named the absent (18 times) and stockpiles elsewhere (11) in sessions 163-165.
         out.push(Choice {
-            label: format!("steal up to {} items or {} coins here from {}, then not again for a {} (the more awake, the likelier caught{picked})", haul(c, 1).0, haul(c, 1).1, from.join(", "), if trade { "day" } else { "week" }),
+            label: format!("steal up to {} items or {} coins here from {}, then not again for a {} (the more awake, the likelier caught{picked})", haul(c, content, 1).0, haul(c, content, 1).1, from.join(", "), if trade { "day" } else { "week" }),
             template: json!({"verb":"steal","from":"","items":{}}),
             args: "from (character or faction id, or a home's #id), items {\"<item>\": n, \"coins\": n}",
         });

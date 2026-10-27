@@ -330,6 +330,8 @@
   "drugged_spirit": {"name": "drugged spirit", "kind": "poison", "value": 18, "sleep": 8},
   "wax_keys": {"name": "wax-cast false keys", "kind": "material", "value": 20, "picks": 6},
   "felt_soles": {"name": "felted soles", "kind": "tool", "value": 22, "work": 2.5, "skills": ["stealth"], "wear": 0.08},
+  "quiet_gloves": {"name": "quiet-lined gloves", "kind": "tool", "value": 24, "deft": 5, "wear": 0.08},
+  "cutpurse_gloves": {"name": "sea-silk cutpurse gloves", "kind": "tool", "value": 90, "deft": 12, "wear": 0.03},
   "fence_bar": {"name": "unmarked gold bar", "kind": "material", "value": 90},
   "lampblack": {"name": "lampblack grease", "kind": "tool", "value": 4, "work": 1.5, "skills": ["stealth"], "wear": 0.4},
   "smoke_pot": {"name": "smoke pot", "kind": "material", "value": 8, "smoke": 0.25},

@@ -97,6 +97,10 @@ pub struct ItemDef {
     /// once. Lost if the thief is caught.
     #[serde(default)]
     pub picks: u32,
+    /// Thief's gloves: carried, one steals as if this many levels of stealing higher
+    /// (hauls more, picks locks surer); a deed of stealth may wear them.
+    #[serde(default)]
+    pub deft: u32,
     /// A small blade (a dagger, a stiletto): the only kind a backstab is struck with.
     #[serde(default)]
     pub light: bool,
@@ -1362,6 +1366,8 @@ impl Content {
             format!(" (+{} strength; carried, you and all who fight beside you hit the dead harder and are hit less, as if hallowed, spending nothing; a fight may wear it out)", i.power)
         } else if i.lamp > 0.0 {
             format!(" (carried, you gather by night at x{} pace, not half; a night's gathering may burn it out)", i.lamp)
+        } else if i.deft > 0 {
+            format!(" (carried, you steal as with +{} stealing: carry off more, pick locks surer; may wear out)", i.deft)
         } else if i.work > 0.0 {
             let carry = if i.carry > 0 { format!("; carried, your pack holds weight {} more", i.carry) } else { String::new() };
             let carry = if i.assays { format!("{carry}; carried, investigating can name who slipped poison or a draught into someone's food unseen") } else { carry };
