@@ -1415,7 +1415,8 @@ impl Content {
         } else if i.excuses {
             " (carried, the next time you are caught stealing from a store or a pack you show it and walk off unpunished, empty-handed; used up)".into()
         } else if i.hides > 0 {
-            format!(" (kept in a stockpile, home or pack, it hides the {} dearest things there from a thief, who finds only the rest; not spent)", i.hides)
+            format!(" (kept in a stockpile, home or pack, it hides the {} dearest things there from a thief, who finds only the rest; carried, from one who beats and robs you too{}; not spent)", i.hides,
+                if i.wear > 0.0 { format!(", unless they find it: {:.0}% of the time", i.wear * 100.0) } else { String::new() })
         } else if i.keeps {
             " (carried, the food in your pack rots a quarter as fast; a day spends one)".into()
         } else if i.scrubs {

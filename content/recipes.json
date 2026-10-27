@@ -479,6 +479,7 @@
   "tilt_wagon": {"inputs": {"cart": 1, "linen": 6, "hoops": 4, "plank": 2}, "outputs": {"tilt_wagon": 1}, "hours": 4, "skill": "carpentry", "station": "cart_shed", "min_skill": 20},
   "fit_book_case": {"inputs": {"leather": 1, "ledger": 1, "linen": 1, "iron_ingot": 1}, "outputs": {"book_case": 1}, "hours": 3, "skill": "leatherwork", "station": "tannery", "min_skill": 15},
   "fit_bell_clasp": {"inputs": {"orren_gauge": 1, "book_case": 1, "tell_bells": 1, "iron_ingot": 1}, "outputs": {"orren_gauge": 1, "bell_clasp_chest": 1}, "hours": 3, "skill": "leatherwork", "min_skill": 15},
+  "sew_ore_satchel": {"inputs": {"hide": 2, "linen": 2, "needles": 1}, "outputs": {"ore_satchel": 1}, "hours": 2, "skill": "leatherwork", "min_skill": 10},
   "sew_money_belt": {"inputs": {"leather": 1, "needles": 1, "linen": 1}, "outputs": {"money_belt": 1}, "hours": 2, "skill": "leatherwork", "min_skill": 5},
   "quilt_smugglers_girdle": {"inputs": {"leather": 3, "needles": 2, "glue": 1, "beeswax": 1}, "outputs": {"smugglers_girdle": 1}, "hours": 4, "skill": "leatherwork", "station": "tannery", "min_skill": 20},
   "roll_bedroll": {"inputs": {"hide": 3, "rope": 1}, "outputs": {"bedroll": 1}, "hours": 2, "skill": "leatherwork"},

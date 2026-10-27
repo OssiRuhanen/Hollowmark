@@ -6683,7 +6683,7 @@ fn still_held(items: &Bag, bag: &Bag) -> Bag {
 
 /// What a thief finds in a store, home or pack: false spines and false bottoms hide its dearest
 /// goods. Orren Voss sought a hiding place for his two account books four sessions running (session 544).
-fn exposed(bag: &Bag, content: &Content) -> Bag {
+pub fn exposed(bag: &Bag, content: &Content) -> Bag {
     let mut room: u32 = bag.iter().filter_map(|(k, n)| content.items.get(k).map(|d| d.hides * n)).sum();
     let mut out = bag.clone();
     let mut dear: Vec<(&String, &u32)> = bag.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.hides == 0)).collect();

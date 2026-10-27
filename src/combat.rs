@@ -749,9 +749,13 @@ pub fn capital(s: &str) -> String {
 fn rob(world: &mut World, content: &Content, victim: &str, winner: &str, rng: &mut impl Rng) -> String {
     let belt = world.characters[victim].inventory.keys().filter_map(|k| content.items.get(k).filter(|d| d.belt > 0).map(|d| (k.clone(), d))).max_by_key(|(_, d)| d.belt);
     let hid = belt.filter(|(_, d)| !rng.gen_bool(d.wear.clamp(0.0, 1.0) as f64));
-    let goods: Bag = world.characters[victim].inventory.iter()
+    let pack: Bag = world.characters[victim].inventory.iter()
         .filter(|(k, _)| content.items.get(*k).is_none_or(|i| i.power == 0 && i.work == 0.0) && hid.as_ref().is_none_or(|(b, _)| b != *k))
         .map(|(k, n)| (k.clone(), *n)).collect();
+    // A padded satchel keeps its dearest goods from a robber as a false bottom does from a thief,
+    // unless they find it (its `wear` the chance): Roadman George sought one for his star iron (session 661).
+    let found = pack.keys().filter_map(|k| content.items.get(k)).any(|d| d.hides > 0 && rng.gen_bool(d.wear.clamp(0.0, 1.0) as f64));
+    let goods: Bag = if found { pack } else { actions::exposed(&pack, content).into_iter().filter(|(k, _)| content.items.get(k).is_none_or(|d| d.hides == 0)).collect() };
     let mut got = content.fit(&world.characters[winner].inventory, &goods).unwrap_or_default();
     for (k, n) in &got {
         bag_take(&mut world.characters.get_mut(victim).unwrap().inventory, k, *n);
@@ -965,6 +969,26 @@ mod tests {
             let v = &world.characters[&ids[0]];
             assert_eq!(v.inventory.contains_key("money_belt"), v.coins == 60);
             kept[(v.coins == 60) as usize] += 1;
+        }
+        assert!(kept[0] > 0 && kept[1] > kept[0], "{kept:?}");
+    }
+
+    // Rule: an ore satchel the robber does not find keeps the six dearest goods (star iron before hide).
+    #[test]
+    fn an_ore_satchel_keeps_its_dearest_goods_from_a_robber() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut world = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let ids: Vec<String> = world.characters.keys().take(2).cloned().collect();
+        let mut kept = [0, 0];
+        for seed in 0..40 {
+            world.characters.get_mut(&ids[0]).unwrap().inventory = Bag::from([("ore_satchel".to_string(), 1), ("star_iron".to_string(), 8), ("hide".to_string(), 4)]);
+            world.characters.get_mut(&ids[1]).unwrap().inventory.clear();
+            rob(&mut world, &content, &ids[0], &ids[1], &mut rand::rngs::StdRng::seed_from_u64(seed));
+            let v = &world.characters[&ids[0]].inventory;
+            assert!(!v.contains_key("hide"));
+            assert_eq!(v.get("star_iron").copied(), v.contains_key("ore_satchel").then_some(6));
+            kept[v.contains_key("ore_satchel") as usize] += 1;
         }
         assert!(kept[0] > 0 && kept[1] > kept[0], "{kept:?}");
     }
