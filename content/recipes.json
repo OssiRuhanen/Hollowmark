@@ -302,6 +302,8 @@
   "give_alms_supper": {"inputs": {"bread": 6, "water": 6, "candle": 4}, "outputs": {}, "hours": 2, "skill": "devotion", "min_skill": 5, "feast": true, "boons": {"mend": 12}, "species": ["human"]},
   "open_table": {"inputs": {"bread": 3, "water": 6, "candle": 1}, "outputs": {}, "hours": 2, "skill": "devotion", "station": "chapel", "feast": true, "boons": {"sated": 8}},
   "sing_vespers": {"inputs": {"candle": 6, "holy_water": 1}, "outputs": {}, "rite": {"mend": 20}, "hours": 2, "skill": "devotion", "station": "chapel", "min_skill": 5},
+  "join_plain_altar": {"inputs": {"plank": 2}, "outputs": {"plain_altar": 1}, "hours": 2, "skill": "carpentry"},
+  "dress_altar": {"inputs": {"plain_altar": 1, "linen": 2, "tapers": 2}, "outputs": {"dressed_altar": 1}, "hours": 2, "skill": "devotion", "min_skill": 15},
   "bind_psalter": {"inputs": {"linen": 2, "leather": 1, "dye": 1, "candle": 2}, "outputs": {"psalter": 1}, "hours": 3, "skill": "devotion", "station": "chapel", "min_skill": 10},
   "bless_holy_water": {"inputs": {"water": 4, "consecrated_earth": 1, "candle": 2}, "outputs": {"holy_water": 4}, "hours": 2, "skill": "devotion", "min_skill": 10, "species": ["human"]},
   "ring_sanctus_bell": {"inputs": {"hoops": 2, "holy_water": 2, "candle": 6, "rope": 1}, "outputs": {"sanctus_bell": 1}, "hours": 3, "skill": "devotion", "min_skill": 15, "species": ["human"]},
