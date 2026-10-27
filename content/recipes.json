@@ -236,6 +236,7 @@
   "press_brawn":  {"inputs": {"bones": 4, "raw_meat": 1, "salt": 1}, "outputs": {"brawn": 3}, "hours": 2, "skill": "cooking", "station": "hearth", "min_skill": 5},
   "hang_stockpot": {"inputs": {"hoops": 2, "iron_ingot": 1, "rope": 1}, "outputs": {"stockpot": 1}, "hours": 2, "skill": "cooking", "station": "hearth", "min_skill": 10},
   "forge_camp_kettle": {"inputs": {"iron_ingot": 1, "hoops": 2}, "outputs": {"camp_kettle": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 5},
+  "forge_pot_still": {"inputs": {"iron_ingot": 3, "hoops": 2, "plank": 1}, "outputs": {"pot_still": 1}, "hours": 3, "skill": "smithing", "station": "forge", "min_skill": 10},
   "boil_pottage": {"inputs": {"raw_meat": 1, "herbs": 1, "water": 2}, "outputs": {"pottage": 3}, "hours": 1, "skill": "cooking", "station": "hearth", "min_skill": 5},
   "boil_fish_pottage": {"inputs": {"fish": 2, "herbs": 1, "water": 2}, "outputs": {"pottage": 3}, "hours": 1, "skill": "cooking", "station": "hearth", "min_skill": 5},
   "pot_meat":     {"inputs": {"cooked_meat": 3, "beeswax": 2, "herbs": 1}, "outputs": {"potted_meat": 3}, "hours": 2, "skill": "cooking", "station": "hearth", "min_skill": 20},
