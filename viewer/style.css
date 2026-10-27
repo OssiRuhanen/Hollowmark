@@ -248,8 +248,9 @@ a.ref:hover { color: var(--gold); text-decoration-color: var(--gold); }
 .talk-new { margin-left: 4px; background: var(--gold); color: var(--bg); border-radius: 8px; padding: 0 5px; font-size: 11px; }
 .talk-new[hidden] { display: none; }
 
-/* The players' chat: at the bottom of the map, between the finder (left) and a card (right). */
-.chat { position: absolute; z-index: 5; left: 264px; right: 394px; bottom: 34px; min-width: 360px; height: min(55vh, calc(100% - 110px)); display: flex; flex-direction: column; background: rgba(33,28,22,.9); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.45); font-size: 13px; }
+/* The players' chat: at the bottom of the map, right of the finder, and left of a card while one is open. */
+.stage-card:not([hidden]) ~ .chat { right: 394px; }
+.chat { position: absolute; z-index: 5; left: 264px; right: 12px; bottom: 34px; height: min(35vh, calc(100% - 110px)); display: flex; flex-direction: column; background: rgba(33,28,22,.9); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.45); font-size: 13px; }
 .chat[hidden] { display: none; }
 .chat-head { display: flex; gap: 6px; align-items: center; padding: 5px 8px; border-bottom: 1px solid var(--line); }
 .chat-filters { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
@@ -275,17 +276,18 @@ a.ref:hover { color: var(--gold); text-decoration-color: var(--gold); }
 .chat-log .noted { font-size: 12px; color: var(--muted); border-left: 2px solid var(--gold); padding: 2px 0 2px 8px; margin-top: 4px; }
 .chat-form { display: flex; gap: 6px; padding: 6px; border-top: 1px solid var(--line); }
 .chat-form select, .chat-form input, .chat-form textarea { background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; font: inherit; }
-.chat-form select { max-width: 190px; }
-.chat-form input { width: 120px; }
+.chat-form select { flex: 0 1 190px; min-width: 70px; }
+.chat-form input { flex: 0 1 120px; min-width: 60px; }
 .chat-form input[hidden] { display: none; }
-.chat-form textarea { flex: 1; resize: none; }
-.chat-form button { padding: 0 14px; border-radius: 6px; border: 1px solid var(--gold); background: var(--panel2); color: var(--gold); font: inherit; cursor: pointer; }
+.chat-form textarea { flex: 1 1 0; min-width: 80px; resize: none; }
+.chat-form textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-form button { flex: none; padding: 0 14px; border-radius: 6px; border: 1px solid var(--gold); background: var(--panel2); color: var(--gold); font: inherit; cursor: pointer; }
 #ask-result { padding: 0 10px; font-size: 12px; }
 #ask-result:not(:empty) { padding-bottom: 6px; }
 @media (max-width: 900px) {
-  .chat { left: 8px; right: 8px; bottom: 34px; min-width: 0; }
+  .chat, .stage-card:not([hidden]) ~ .chat { left: 8px; right: 8px; bottom: 34px; }
   .chat:not([hidden]) ~ .stage-hud { bottom: 84px; }
-  .chat:not(.min) { height: 50vh; }
+  .chat:not(.min) { height: 35vh; }
 }
 
 /* The map's key, top left of the valley. */
