@@ -598,15 +598,17 @@ async function admin(env, req, path, ctx) {
 // Streamable HTTP without sessions: each POST is one JSON-RPC message, answered as JSON. The code
 // comes as "Authorization: Bearer <code>" or ?code=. An agent sees what the site shows (a god's view)
 // and acts as the player does: whispers, the voice's course, proposals, Logos, the tavern.
-const MCP_INFO = `You play Hollowmark for a player: a persistent fantasy valley whose people are LLM characters who decide for themselves, hour by hour. You do not move them. You are the voice that guides their fate: you whisper to your own characters (one deed at a time, up to 200 characters, one a minute per character, about four hours in the valley; a new whisper pushes out the last), set the course of the peoples you speak for (the long way the whole people goes, for seasons: who they become, whom they bind or break; their councils set the concrete aims that serve it, so leave single deeds to whispers), propose changes to Logos (the world's maker, who reads each session and changes one thing), ask Logos questions and talk with other players in the tavern. A concrete deed is followed best ("carry four wheat to Bloodbriar and sell them to Beard"); characters weigh a whisper against who they are, and their trust in the voice grows with each one carried through. Start with my_group, then read characters, peoples, places and events before you whisper. Ticks are hours: day = tick/24 + 1.`;
+const MCP_INFO = `You play Hollowmark for a player: a persistent fantasy valley whose people are LLM characters who decide for themselves, hour by hour. You do not move them. You are the voice that guides their fate: you whisper to your own characters (one deed at a time, up to 200 characters, one a minute per character, about four hours in the valley; a new whisper pushes out the last), set the course of the peoples you speak for (the long way the whole people goes, for seasons: who they become, whom they bind or break; their councils set the concrete aims that serve it, so leave single deeds to whispers), propose changes to Logos (the world's maker, who reads each session and changes one thing), ask Logos questions and talk with other players in the tavern. A concrete deed is followed best ("carry four wheat to Bloodbriar and sell them to Beard"); characters weigh a whisper against who they are, and their trust in the voice grows with each one carried through. Start with world and my_group, read your peoples' chronicle, then characters, peoples, places and events before you whisper; keep the since that events gives to read only what is new. Ticks are hours: day = tick/24 + 1.`;
 
 const arg = (d) => ({ type: "string", description: d });
 const MCP_TOOLS = [
+  { name: "world", description: "The valley at a glance: the clock, winter, news, the caravan, every people (members, minions, treasury, wars, allies, course, aims) and the latest headlines (councils, raids, thefts, buildings, deaths, feasts, rites, world events, Logos's changes).", inputSchema: { type: "object", properties: {} } },
   { name: "my_group", description: "Your group: your characters (where they are, what they do, their whisper and how it stands), the peoples you may set a course for, the valley's clock.", inputSchema: { type: "object", properties: {} } },
-  { name: "character", description: "One character's card, anyone's: needs, purse, pack, skills, plan, goals, story, threads, relations, last thoughts and memories, whispers.", inputSchema: { type: "object", properties: { id: arg("character id") }, required: ["id"] } },
-  { name: "people", description: "A people (faction): rule, treasury, tax, store, laws, aims, allies and foes, members and where they are. Without id, every people in short.", inputSchema: { type: "object", properties: { id: arg("faction id") } } },
+  { name: "character", description: "One character's card, anyone's: needs, purse, pack, skills, plan, goals, story, threads, relations, last thoughts and memories, whispers, and their life (title, deeds counted, its last marks).", inputSchema: { type: "object", properties: { id: arg("character id") }, required: ["id"] } },
+  { name: "people", description: "A people (faction): rule, treasury, tax, store, laws, course, aims, allies and foes, members and where they are, and the last marks of its history. Without id, every people in short.", inputSchema: { type: "object", properties: { id: arg("faction id") } } },
   { name: "place", description: "A place: who is there, buildings, stalls and their prices, notices, roads. Without id, every place in short.", inputSchema: { type: "object", properties: { id: arg("place id") } } },
-  { name: "events", description: "The latest lines of the valley's log, newest last; filter by a character, a place or a kind.", inputSchema: { type: "object", properties: { character: arg("only lines with this character id"), place: arg("only lines at this place id"), kind: arg("only this kind, e.g. talk, trade, fight, whisper"), limit: { type: "number", description: "lines, at most 200 (default 50)" } } } },
+  { name: "events", description: "Lines of the valley's log, newest last; filter by a character, a place or a kind. The first line gives since for the next call, which then brings only what came after.", inputSchema: { type: "object", properties: { since: { type: "number", description: "only lines after this point (from the last call's first line)" }, character: arg("only lines with this character id"), place: arg("only lines at this place id"), kind: arg("only this kind, e.g. talk, trade, fight, whisper"), limit: { type: "number", description: "lines, at most 200 (default 50)" } } } },
+  { name: "chronicle", description: "The chronicler's chapters of a people, newest first: a chapter after each session tells what its people did and what became of it. Without people, your own peoples'.", inputSchema: { type: "object", properties: { people: arg("faction id"), chapters: { type: "number", description: "chapters per people, 1-3 (default 1)" } } } },
   { name: "whisper", description: "Whisper to one of your own living characters: one concrete deed, 1-200 characters. One a minute per character; it replaces their last whisper.", inputSchema: { type: "object", properties: { to: arg("your character's id"), text: arg("the whisper") }, required: ["to", "text"] } },
   { name: "set_course", description: "Set the course of a people you speak for (see my_group): 1-500 characters, the long way it goes (\"become the valley's smiths, so every people buys its iron from us and owes us\"), not one deed. Its members plan by it at night and their council sets aims that serve it. It stands until you or another player of that people sends another.", inputSchema: { type: "object", properties: { people: arg("faction id"), text: arg("the course") }, required: ["people", "text"] } },
   { name: "propose", description: "Propose a change to the world to Logos (1-1000 characters, ten a day): a new item, craft, building, rule or event.", inputSchema: { type: "object", properties: { text: arg("the proposal") }, required: ["text"] } },
@@ -626,10 +628,44 @@ async function viaSite(env, fn, body) {
   return v;
 }
 
+// What makes the world tool's headlines: what changes a people or the valley, not the hour's work.
+const HEADLINES = new Set(["council", "raid", "steal", "theft", "built", "collapse", "ruin", "world_event", "logos", "caravan", "feast", "rite", "oath", "spell", "discovered", "invent", "poison"]);
+const logLine = (e) => `${clockOf(e.tick)} [${e.kind}${e.place ? " @" + e.place : ""}] ${String(e.text).slice(0, 500)}`;
+
 async function mcpTool(env, code, g, name, a) {
   const lean = () => blob(env, "lean").then((s) => JSON.parse(s ?? "null"));
+  const lives = () => blob(env, "lives").then((s) => JSON.parse(s ?? "null"));
   const ids = JSON.parse(g.ids || "[]");
   const brief = (c) => ({ id: c.id, name: c.name, people: c.faction, place: c.place, alive: c.alive, doing: c.activity?.label });
+  if (name === "world") {
+    const s = await lean(), count = await eventCount(env);
+    const log = JSON.parse(await events(env, Math.max(0, count - 3000))).events;
+    const minions = {};
+    for (const m of s.creatures || []) if (m.faction) minions[m.faction] = (minions[m.faction] || 0) + 1;
+    return {
+      clock: clockOf(s.tick), tick: s.tick, winter: s.winter, news: s.news, caravan: pick(s.caravan, ["arrived", "stock", "robbed"]),
+      peoples: Object.entries(s.factions).map(([id, f]) => ({
+        id, name: f.name, sigil: f.sigil, home: f.home, governance: f.governance, treasury: f.treasury, members: Object.values(s.characters).filter((c) => c.alive && c.faction === id).length,
+        minions: minions[id] || 0, at_war_with: f.hostile, allies: f.allies, course: f.course?.text, aims: (f.aims || []).map((l) => l.text),
+      })),
+      headlines: log.filter((e) => HEADLINES.has(e.kind) || (e.kind === "combat" && /\b(slain|dies|killed|dead)\b/i.test(e.text))).slice(-40).map(logLine).join("\n"),
+    };
+  }
+  if (name === "chronicle") {
+    const s = await lean(), n = Math.min(3, Math.max(1, +a.chapters || 1));
+    const want = a.people ? [a.people] : [...new Set(ids.map((id) => s.characters[id]?.faction).filter(Boolean))];
+    const { results } = await env.DB.prepare("SELECT key FROM blobs WHERE key LIKE 'stories:%'").all();
+    const got = Object.fromEntries(want.map((f) => [f, []]));
+    // Books newest first, each read only while a people still wants chapters.
+    for (const b of results.map((r) => +r.key.slice("stories:".length)).sort((x, y) => y - x)) {
+      if (want.every((f) => got[f].length >= n)) break;
+      for (const c of JSON.parse((await blob(env, `stories:${b}`)) ?? "[]").reverse()) {
+        const m = c.name?.match(/^chronicle-(.+)-(\d+)\.md$/);
+        if (m && got[m[1]] && got[m[1]].length < n) got[m[1]].push(`## ${s.factions[m[1]]?.name || m[1]}, after session ${m[2]}\n\n${c.text}`);
+      }
+    }
+    return want.flatMap((f) => got[f]).join("\n\n") || "no chapters yet";
+  }
   if (name === "my_group") {
     const s = await lean();
     const voice = {};
@@ -650,6 +686,7 @@ async function mcpTool(env, code, g, name, a) {
       whispers: (c.whispers || []).slice(-2),
       mind: { ...pick(m, ["plan", "today", "goals", "story", "threads", "relations"]), memories: (m.memories || []).slice(-6) },
       thoughts: (c.thoughts || []).slice(-5).map((t) => ({ tick: t.tick, action: t.action, why: t.why })),
+      life: (({ title, deeds, marks }) => ({ title, deeds, marks: (marks || []).slice(-12).map(logLine) }))((await lives())?.people?.[c.id] || {}),
       yours: ids.includes(c.id),
     };
   }
@@ -658,7 +695,7 @@ async function mcpTool(env, code, g, name, a) {
     if (!a.id) return Object.entries(s.factions).map(([id, f]) => ({ id, name: f.name, sigil: f.sigil, home: f.home, governance: f.governance, members: Object.values(s.characters).filter((c) => c.alive && c.faction === id).length }));
     const f = s.factions[a.id];
     if (!f) throw new Error("no such people");
-    return { id: a.id, ...f, members: Object.values(s.characters).filter((c) => c.alive && c.faction === a.id).map(brief) };
+    return { id: a.id, ...f, members: Object.values(s.characters).filter((c) => c.alive && c.faction === a.id).map(brief), history: ((await lives())?.peoples?.[a.id] || []).slice(-15).map(logLine) };
   }
   if (name === "place") {
     const s = await lean();
@@ -674,10 +711,11 @@ async function mcpTool(env, code, g, name, a) {
     };
   }
   if (name === "events") {
-    const count = await eventCount(env);
-    const all = JSON.parse(await events(env, Math.max(0, count - 2000))).events;
-    const lines = all.filter((e) => (!a.character || e.actors?.includes(a.character)) && (!a.place || e.place === a.place) && (!a.kind || e.kind === a.kind));
-    return lines.slice(-Math.min(200, Math.max(1, +a.limit || 50))).map((e) => `${clockOf(e.tick)} [${e.kind}${e.place ? " @" + e.place : ""}] ${String(e.text).slice(0, 500)}`).join("\n");
+    // From `since` a page at most (4000 lines, a gap of more is read on the next call), else the last 2000.
+    const count = await eventCount(env), since = a.since === undefined ? Math.max(0, count - 2000) : Math.max(0, +a.since || 0);
+    const page = JSON.parse(await events(env, since));
+    const lines = page.events.filter((e) => (!a.character || e.actors?.includes(a.character)) && (!a.place || e.place === a.place) && (!a.kind || e.kind === a.kind));
+    return [`since: ${page.total}${page.total < count ? " (more after it: call again)" : ""}`, ...lines.slice(-Math.min(200, Math.max(1, +a.limit || 50))).map(logLine)].join("\n");
   }
   if (name === "whisper") return viaSite(env, message, { code, kind: "whisper", to: a.to, text: a.text });
   if (name === "set_course") {
