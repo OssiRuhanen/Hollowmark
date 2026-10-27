@@ -7344,6 +7344,10 @@ fn snared(world: &mut World, content: &Content, cid: &str, trap: &str, harm: f32
     let told: Vec<&str> = told.iter().map(|s| s.as_str()).collect();
     log.push(tick, "theft", None, &told, format!("The {name} in {victim} has sprung on someone's hand; blood, but nothing taken."));
     hurt(world, content, cid, dmg, name.as_str(), log);
+    let c = &world.characters[cid];
+    if content.items[trap].curses && c.alive && world.has_needs(c) && c.fever.is_none() && fall_ill(world, content, cid, log) {
+        log.push(tick, "fever", None, &[cid], format!("The curse of the {name} clings to {}: a fever takes them.", world.char_name(cid)));
+    }
 }
 
 /// The best tamer's gear carried (a rope halter, a muzzle and lead).

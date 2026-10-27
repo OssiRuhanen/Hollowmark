@@ -158,6 +158,9 @@ pub struct ItemDef {
     /// does not spot it: this much harm, nothing taken. Spotted, the thief takes it.
     #[serde(default)]
     pub trap: f32,
+    /// A trap that also gives the one it springs on a fever (a ward holds it off).
+    #[serde(default)]
+    pub curses: bool,
     /// Carried, broken underfoot when one runs from a fight: this much more chance to get
     /// away. A getaway spends one.
     #[serde(default)]
@@ -1472,7 +1475,8 @@ impl Content {
             " (deposit in your people's stockpile: only a thief with lockpicks can rob it, and each picking breaks one)".into()
         } else if i.trap > 0.0 {
             // The hive-box's note in items.json was never read: nobody was told what it was for.
-            format!(" (kept in a stockpile, home or pack, it springs on a thief who reaches in and does not spot it: {:.0} harm, nothing taken, and is spent; one who spots it takes it)", i.trap)
+            let fever = if i.curses { " and a fever" } else { "" };
+            format!(" (kept in a stockpile, home or pack, it springs on a thief who reaches in and does not spot it: {:.0} harm{fever}, nothing taken, and is spent; one who spots it takes it)", i.trap)
         } else if i.stains {
             " (carried or in a stockpile, a thief who takes from it unseen is stained and known as a thief for a week, unless they spot it; one bursts each theft)".into()
         } else if i.wakes > 0.0 {

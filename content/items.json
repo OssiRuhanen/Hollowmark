@@ -78,6 +78,7 @@
   "coffer": {"weight": 2, "name": "iron-bound coffer", "kind": "material", "value": 30, "coffer": true},
   "decoy_box": {"weight": 4, "name": "decoy strongbox", "kind": "material", "value": 16, "decoy": 0},
   "rot_box": {"weight": 4, "name": "rot-rigged strongbox", "kind": "material", "value": 45, "decoy": 50},
+  "curse_box": {"weight": 4, "name": "grave-cursed coffer", "kind": "material", "value": 60, "trap": 25, "curses": true},
   "draught": {"name": "sleeping draught", "kind": "poison", "value": 10, "sleep": 6},
   "ledger": {"name": "ledger board", "kind": "material", "value": 20},
   "account_book": {"name": "leather-bound account book", "kind": "material", "value": 55},
