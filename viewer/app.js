@@ -779,12 +779,10 @@ async function openCode(code) {
 // Light markdown in an answer: **bold**, list lines, paragraphs.
 const askText = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^[-*] /gm, "• ").replace(/\n/g, "<br>");
 const CHANNELS = { tavern: "💬 Tavern", logos: "✦ Logos", whisper: "🤫 Whispers", course: "🧭 Courses", proposal: "📨 Proposals" };
-let chatShow = { tavern: true, logos: true, whisper: true, course: true, proposal: true, mine: false }, chatBig = false, chatSmall = false, chatTo = "tavern";
+let chatShow = { tavern: true, logos: true, whisper: true, course: true, proposal: true, mine: false }, chatSmall = true, chatTo = "tavern";
 let myPeoples = new Map(), talkLines = [], voices = [], chats = [], talkLast = 0, voiceLast = 0, chatPolls = 0, chatSeen = 0, chatTimer = null, chatShown = "", chatChrome = "";
 try {
   Object.assign(chatShow, JSON.parse(localStorage.getItem("hollowmark-chat-show") || "{}"));
-  chatBig = localStorage.getItem("hollowmark-chat-big") === "1";
-  chatSmall = localStorage.getItem("hollowmark-chat-min") === "1";
   chatTo = localStorage.getItem("hollowmark-voice") || "tavern";
   chatSeen = +localStorage.getItem("hollowmark-chat-seen") || 0;
   $("#ask-form").elements.name.value = localStorage.getItem("hollowmark-name") || "";
@@ -836,11 +834,7 @@ function chatDraw() {
   if (!state || !myIds.length) return;
   const targets = chatTargets();
   if (!targets.some(([k]) => k === chatTo)) chatTo = "tavern";
-  $("#ask").classList.toggle("big", chatBig);
   $("#ask").classList.toggle("min", chatSmall);
-  $("#chat-size").textContent = chatBig ? "▾" : "▴";
-  $("#chat-min").textContent = chatSmall ? "▢" : "–";
-  $("#chat-min").title = chatSmall ? "Open the chat" : "Minimise";
   // The buttons and the list are rebuilt only when they change: a rebuild with each poll shut
   // an open list and swallowed clicks.
   const f = $("#ask-form").elements, filters = Object.entries(CHANNELS).map(([k, label]) => `<button class="${chatShow[k] ? "on" : ""}" onclick="chatFilter('${k}')">${label}</button>`).join("")
@@ -866,29 +860,28 @@ function chatDraw() {
   }
   // What others said since one last had the map open counts on the 💬 in the header.
   const newest = all.reduce((t, e) => (e.mine ? t : Math.max(t, e.t)), 0);
+  // One who has never looked starts with all of it seen, not with the whole history counted as new.
+  if (!chatSeen && newest) chatKeep("hollowmark-chat-seen", (chatSeen = newest));
   if (!chatSmall && $("#tab-map").classList.contains("active") && document.visibilityState === "visible" && newest > chatSeen) chatKeep("hollowmark-chat-seen", (chatSeen = newest));
   const unseen = list.filter((e) => !e.mine && e.t > chatSeen).length;
   $("#talk-new").textContent = unseen;
   $("#talk-new").hidden = !unseen;
-  $(".chat-title").textContent = unseen ? `💬 Chat · ${unseen} new` : "💬 Chat";
 }
+// Shut, only the line shows; writing in it opens the stream above it, – or Esc shuts it again.
 function chatMin(small) {
+  if (chatSmall === small) return;
   chatSmall = small;
-  chatKeep("hollowmark-chat-min", small ? "1" : "0");
   chatShown = "";
   chatDraw();
+  if (small) document.activeElement?.blur();
 }
+for (const ev of ["focus", "click"]) $("#ask-form").elements.text.addEventListener(ev, () => chatMin(false));
+$("#ask-form").elements.text.addEventListener("keydown", (ev) => ev.key === "Escape" && chatMin(true));
 function chatFilter(k) {
   chatShow[k] = !chatShow[k];
   chatKeep("hollowmark-chat-show", JSON.stringify(chatShow));
   chatDraw();
 }
-$("#chat-size").addEventListener("click", () => {
-  chatBig = !chatBig;
-  chatKeep("hollowmark-chat-big", chatBig ? "1" : "0");
-  chatShown = "";
-  chatDraw();
-});
 $("#ask-form").elements.to.addEventListener("change", (ev) => {
   chatKeep("hollowmark-voice", (chatTo = ev.target.value));
   chatDraw();
