@@ -1476,7 +1476,7 @@ impl Content {
         } else if i.trap > 0.0 {
             // The hive-box's note in items.json was never read: nobody was told what it was for.
             let fever = if i.curses { " and a fever" } else { "" };
-            format!(" (kept in a stockpile, home or pack, it springs on a thief who reaches in and does not spot it: {:.0} harm{fever}, nothing taken, and is spent; one who spots it takes it)", i.trap)
+            format!(" (kept in a stockpile, home or pack, it springs on a thief who reaches in, or left on the ground on whoever lifts it, and does not spot it: {:.0} harm{fever}, nothing taken, and is spent; one who spots it takes it)", i.trap)
         } else if i.stains {
             " (carried or in a stockpile, a thief who takes from it unseen is stained and known as a thief for a week, unless they spot it; one bursts each theft)".into()
         } else if i.wakes > 0.0 {

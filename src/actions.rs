@@ -120,6 +120,8 @@ pub enum Action {
     Raze { building: String },
     /// Take what lies on the ground here (all of it when items is empty).
     Pickup { #[serde(default)] items: Bag },
+    /// Leave goods on the ground here: a lure, a trap for whoever picks it up.
+    Drop { items: Bag },
     /// A motion for the council's evening vote (see state::Motion).
     Propose { motion: String, #[serde(default)] building: u64, #[serde(default)] to: String, #[serde(default)] coins: u32, #[serde(default)] faction: String, #[serde(default)] why: String, #[serde(default, skip_serializing_if = "String::is_empty")] rule: String, #[serde(default, skip_serializing_if = "is_zero")] wage: u32, #[serde(default, skip_serializing_if = "String::is_empty")] law: String, #[serde(default, skip_serializing_if = "is_zero")] ask: u32 },
     Repair { building: u64, #[serde(default = "two")] hours: u32 },
@@ -4488,9 +4490,36 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if got.is_empty() {
                 return Err(if want.iter().any(|(k, _)| ground.get(k).is_some_and(|n| *n > 0)) { content.full(&c.inventory) } else { "nothing of that lies on the ground here".into() });
             }
+            // A trap left out springs on the hand that lifts it: Rufus and Corvin spent 12 ideas over
+            // sessions 694-695 on a coffer that curses whoever opens it, not one who reaches into a store.
+            match spring(&mut got, content, spot_odds(&c)) {
+                Some((k, Some(harm))) => {
+                    for (g, n) in &got {
+                        bag_add(ground, g, *n);
+                    }
+                    snared(world, content, cid, &k, harm, &format!("the goods lying at {}", world.place_name(&here)), &[], log);
+                    start(world, cid, action, "picking things up".into(), 1, why, Bag::new());
+                    return Ok(());
+                }
+                Some((k, None)) => bag_add(&mut got, &k, 1),
+                None => {}
+            }
             char_give(world.characters.get_mut(cid).unwrap(), &got);
             log.push(tick, "gathered", Some(&here), &[cid], format!("{me} picks up {} from the ground.", bag_text_coins(content, &got)));
             start(world, cid, action, "picking things up".into(), 1, why, Bag::new());
+        }
+        Action::Drop { items } => {
+            let items = norm_bag(content, &items);
+            if items.is_empty() {
+                return Err("name the goods to leave: items {\"<item>\": n}".into());
+            }
+            hand_out(world, content, cid, &items)?;
+            let ground = &mut world.places.get_mut(&here).unwrap().ground;
+            for (k, v) in &items {
+                bag_add(ground, k, *v);
+            }
+            log.push(tick, "drop", Some(&here), &[cid], format!("{me} leaves {} on the ground at {}.", bag_text_coins(content, &items), world.place_name(&here)));
+            start(world, cid, action, "leaving goods on the ground".into(), 1, why, Bag::new());
         }
         Action::Explore => {
             explore(world, content, cid, log)?;
@@ -8727,6 +8756,13 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "items {\"<item>\": n} (empty: all)",
         });
     }
+    if let Some((_, d)) = c.inventory.iter().filter(|(_, n)| **n > 0).find_map(|(k, _)| content.items.get(k).filter(|d| d.trap > 0.0).map(|d| (k, d))) {
+        out.push(Choice {
+            label: format!("leave goods on the ground here for anyone to take (a {} among them springs on whoever lifts it unspotted; word of it may draw them)", d.name),
+            template: json!({"verb":"drop","items":{}}),
+            args: "items {\"<item>\": n}",
+        });
+    }
     let seals = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.forges)).map(|(_, n)| *n).sum::<u32>();
     let forge = if seals > 0 { format!("; as: someone living, to write it under their name and seal (spends a counterfeit seal, you have {seals})") } else { String::new() };
     if !posted_today(world, cid) {
@@ -12383,6 +12419,28 @@ mod tests {
         // Session 513: "Rowena's tally board" came as "rowenas_tally_board", and the apostrophe kept it apart.
         begin(&mut w, &c, "edda", Action::Pickup { items: Bag::from([(find_item(&c, "Mara's branded"), 1)]) }, "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory.get("mara_frame"), Some(&3));
+    }
+
+    // Rule: a trap left on the ground springs on whoever lifts it unspotted, and they take nothing
+    // (Rufus and Corvin asked for an opener's curse in sessions 694-695).
+    #[test]
+    fn a_trap_on_the_ground_springs_on_who_lifts_it() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let here = w.characters["edda"].place.clone();
+        let other = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        w.characters.get_mut(&other).unwrap().place = here.clone();
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("curse_box".into(), 1)]);
+        begin(&mut w, &c, "edda", Action::Drop { items: Bag::from([("curse_box".into(), 1)]) }, "", &mut log).unwrap();
+        w.places.get_mut(&here).unwrap().ground.insert("bread".into(), 2);
+        let snared = (0..40).any(|_| {
+            let o = w.characters.get_mut(&other).unwrap();
+            (o.activity, o.health, o.inventory) = (None, 100.0, Bag::new());
+            w.places.get_mut(&here).unwrap().ground = Bag::from([("curse_box".into(), 1), ("bread".into(), 2)]);
+            begin(&mut w, &c, &other, Action::Pickup { items: Bag::new() }, "", &mut log).unwrap();
+            w.characters[&other].health < 100.0
+        });
+        assert!(snared && w.characters[&other].inventory.is_empty() && w.places[&here].ground.get("bread") == Some(&2));
     }
 
     // Bug seen in session 22: payments sent as {"to":..,"items":{},"coins":1} failed "no items given";
