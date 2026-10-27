@@ -2461,7 +2461,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let performed = done_today(world, c, "perform for");
     if performed < 2 && others.iter().any(|o| !o.asleep) {
         out.push(Choice {
-            label: format!("perform for those here, for tips and trust (2h; performing {}{})", skill_level(c, "performing"), match instrument(c, content) {
+            label: format!("perform for those here, for tips and trust; visitors it moves tire at half pace {}h (2h; performing {}{})", cheer_hours(c), skill_level(c, "performing"), match instrument(c, content) {
                 Some((k, w)) => format!("; your {} plays {w}-fold", content.item_name(k)),
                 None => String::new(),
             }),
@@ -4585,13 +4585,19 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let sway = sway(world, content, &here);
             let odds = (0.5 + 0.05 * lvl as f64 + 0.1 * (horn - 1.0)).min(0.95);
             let mut rng = rand::thread_rng();
-            let (mut liked, mut tips) = (0, 0);
+            let (mut liked, mut tips, mut cheered) = (0, 0, 0);
             for o in &crowd {
                 if !rng.gen_bool(odds) {
                     continue;
                 }
                 liked += 1;
                 let fan = world.characters.get_mut(o).unwrap();
+                // A show gives visitors a reason to come and stay (the Brotherhood's proposal, session 680:
+                // Velora's Golden Hour shows at the Stair moved only brothers, whose tips went round in a ring).
+                if fan.faction != c.faction {
+                    crate::sim::boon(fan, &Bag::from([("vigour".to_string(), cheer_hours(&c))]));
+                    cheered += 1;
+                }
                 // A hungry fan tips nothing and no one more than a tenth of their purse: Viihdyttäjä Aki's
                 // shows took Brother Malachias's last 16 coins while he bought bread (session 260).
                 let spare = if fan.hunger >= 50.0 { 0 } else { fan.coins / 10 };
@@ -4609,7 +4615,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if horn > 1.0 {
                 wear(world, content, cid, Some("performing"), log);
             }
-            let took = if liked == 0 { "nobody is moved".to_string() } else { format!("{liked} of {} enjoy it and tip {tips} coins", crowd.len()) };
+            let cheer = if cheered == 0 { String::new() } else { format!("; {cheered} visitors leave cheered (tire at half pace for {}h)", cheer_hours(&c)) };
+            let took = if liked == 0 { "nobody is moved".to_string() } else { format!("{liked} of {} enjoy it and tip {tips} coins{cheer}", crowd.len()) };
             if of.is_empty() {
                 log.push(tick, "perform", Some(&here), &[cid], format!("{me} performs at {}: {act}. {took}.", world.place_name(&here)));
             } else {
@@ -6811,6 +6818,11 @@ fn cloak<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
 /// The best instrument carried, for performing.
 fn instrument<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
     tool(c, content, "performing")
+}
+
+/// How long a show cheers the visitors it moves: 2h, and 1h more for each 5 of performing, up to 12.
+fn cheer_hours(c: &Character) -> u32 {
+    (2 + skill_level(c, "performing") / 5).min(12)
 }
 
 
