@@ -30,7 +30,7 @@ the game's code at its newest).
   `who`, `tick`, `verb`, `why`, `failed`, and the `prompt` they saw and their `reply`.
   The way to answer "why did X do that". Prompts are long: pick out lines.
 - What a character sees right now: `./target/release/hollowmark prompt {WORLD} <id>`.
-- The rules: `viewer/wiki.js` (the players' wiki), `content/*.json` (items,
+- The rules: `viewer/rules.md` (the players' wiki rules), `content/*.json` (items,
   recipes, buildings, creatures, creeds), and the engine in `src/`.
 
 Players see the whole world on the site (a god's view): nothing in it is

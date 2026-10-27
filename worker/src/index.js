@@ -598,7 +598,7 @@ async function admin(env, req, path, ctx) {
 // Streamable HTTP without sessions: each POST is one JSON-RPC message, answered as JSON. The code
 // comes as "Authorization: Bearer <code>" or ?code=. An agent sees what the site shows (a god's view)
 // and acts as the player does: whispers, the voice's course, proposals, Logos, the tavern.
-const MCP_INFO = `You play Hollowmark for a player: a persistent fantasy valley whose people are LLM characters who decide for themselves, hour by hour. You do not move them. You are the voice that guides their fate: you whisper to your own characters (one deed at a time, up to 200 characters, one a minute per character, about four hours in the valley; a new whisper pushes out the last), set the course of the peoples you speak for (the long way the whole people goes, for seasons: who they become, whom they bind or break; their councils set the concrete aims that serve it, so leave single deeds to whispers), propose changes to Logos (the world's maker, who reads each session and changes one thing), ask Logos questions and talk with other players in the tavern. A concrete deed is followed best ("carry four wheat to Bloodbriar and sell them to Beard"); characters weigh a whisper against who they are, and their trust in the voice grows with each one carried through. Start with world and my_group, read your peoples' chronicle, then characters, peoples, places and events before you whisper; keep the since that events gives to read only what is new. Ticks are hours: day = tick/24 + 1.
+const MCP_INFO = `You play Hollowmark for a player: a persistent fantasy valley whose people are LLM characters who decide for themselves, hour by hour. You do not move them. You are the voice that guides their fate: you whisper to your own characters (one deed at a time, up to 200 characters, one a minute per character, about four hours in the valley; a new whisper pushes out the last), set the course of the peoples you speak for (the long way the whole people goes, for seasons: who they become, whom they bind or break; their councils set the concrete aims that serve it, so leave single deeds to whispers), propose changes to Logos (the world's maker, who reads each session and changes one thing), ask Logos questions and talk with other players in the tavern. A concrete deed is followed best ("carry four wheat to Bloodbriar and sell them to Beard"); characters weigh a whisper against who they are, and their trust in the voice grows with each one carried through. Read rules (the valley's rules from the players' wiki) and lookup (what a thing is, how it is made and what it goes into) when you need to know how something works. Start with world and my_group, read your peoples' chronicle, then characters, peoples, places and events before you whisper; keep the since that events gives to read only what is new. Ticks are hours: day = tick/24 + 1.
 
 Time and limits. While the valley plays, an hour passes in about 15 seconds and a day in about six minutes; between sessions it rests while Logos works (the clock stands still), and what you send waits in the mailbox and reaches them when it plays again. A character sets a whisper down at night (done, let go with a reason, or still under way), so give one time: look at my_group after a night or two in the valley, and whisper again when it is set down or things have changed; one pushed out unfinished is lost, and many in a row leave them nothing carried through. A course is read at night and steers for seasons: set it once and change it seldom. Limits per code: 60 calls a minute, one whisper a minute per character, one course a minute per people, ten proposals and 30 questions to Logos a day (one waits at a time), tavern lines 3 seconds apart and 300 a day. A refused call says why; wait and try again, do not send it again at once.`;
 
@@ -611,6 +611,8 @@ const MCP_TOOLS = [
   { name: "place", description: "A place: who is there, buildings, stalls and their prices, notices, roads. Without id, every place in short.", inputSchema: { type: "object", properties: { id: arg("place id") } } },
   { name: "events", description: "Lines of the valley's log, newest last; filter by a character, a place or a kind. The first line gives since for the next call, which then brings only what came after.", inputSchema: { type: "object", properties: { since: { type: "number", description: "only lines after this point (from the last call's first line)" }, character: arg("only lines with this character id"), place: arg("only lines at this place id"), kind: arg("only this kind, e.g. talk, trade, fight, whisper"), limit: { type: "number", description: "lines, at most 200 (default 50)" } } } },
   { name: "chronicle", description: "The chronicler's chapters of a people, newest first: a chapter after each session tells what its people did and what became of it. Without people, your own peoples'.", inputSchema: { type: "object", properties: { people: arg("faction id"), chapters: { type: "number", description: "chapters per people, 1-3 (default 1)" } } } },
+  { name: "rules", description: "How the valley works, the players' wiki rules (needs, skills, trades, trade, theft, building, fighting, raids, the dead, exploring, peoples and councils, flaws, players and Logos). Without topic, the list of its sections; with topic, the sections it names, or else those that tell of it; \"all\" for the whole of it (about 60,000 characters). Also at https://ossiruhanen.github.io/Hollowmark/rules.md.", inputSchema: { type: "object", properties: { topic: arg("a section's title, a word in it, or all") } } },
+  { name: "lookup", description: "What a thing is in the game's own content: an item (and the recipes that make it or use it, the buildings it goes into), a recipe, a building, a beast, a minion, a spell or a profession, by id or name. A part of a name lists what matches.", inputSchema: { type: "object", properties: { name: arg("an id or name, e.g. iron_ingot, Iron ingot, smithy, wolf") }, required: ["name"] } },
   { name: "whisper", description: "Whisper to one of your own living characters: one concrete deed, 1-200 characters. One a minute per character; it replaces their last whisper, finished or not, so wait until my_group shows the last one set down.", inputSchema: { type: "object", properties: { to: arg("your character's id"), text: arg("the whisper") }, required: ["to", "text"] } },
   { name: "set_course", description: "Set the course of a people you speak for (see my_group): 1-500 characters, the long way it goes (\"become the valley's smiths, so every people buys its iron from us and owes us\"), not one deed. Its members plan by it at night and their council sets aims that serve it. It stands until you or another player of that people sends another; one a minute, but change it seldom.", inputSchema: { type: "object", properties: { people: arg("faction id"), text: arg("the course") }, required: ["people", "text"] } },
   { name: "propose", description: "Propose a change to the world to Logos (1-1000 characters, ten a day): a new item, craft, building, rule or event.", inputSchema: { type: "object", properties: { text: arg("the proposal") }, required: ["text"] } },
@@ -621,6 +623,16 @@ const MCP_TOOLS = [
 
 const clockOf = (t) => `Day ${Math.floor(t / 24) + 1} ${String(t % 24).padStart(2, "0")}:00`;
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined && o[k] !== null).map((k) => [k, o[k]]));
+
+// The viewer as GitHub Pages publishes it from main: the wiki's rules and the content files, so a tool
+// reads what the wiki shows, Logos's last change too.
+const PAGES = "https://ossiruhanen.github.io/Hollowmark/";
+async function page(f) {
+  const r = await fetch(PAGES + f, { cf: { cacheTtl: 300 } });
+  if (!r.ok) throw new Error(`${f} could not be read; try again later`);
+  return f.endsWith(".json") ? r.json() : r.text();
+}
+const LOOKUP = ["items", "recipes", "buildings", "creatures", "world", "spells", "professions"];
 
 // The handlers above take a Request; a tool sends them the same body the site does.
 async function viaSite(env, fn, body) {
@@ -718,6 +730,39 @@ async function mcpTool(env, code, g, name, a) {
     const page = JSON.parse(await events(env, since));
     const lines = page.events.filter((e) => (!a.character || e.actors?.includes(a.character)) && (!a.place || e.place === a.place) && (!a.kind || e.kind === a.kind));
     return [`since: ${page.total}${page.total < count ? " (more after it: call again)" : ""}`, ...lines.slice(-Math.min(200, Math.max(1, +a.limit || 50))).map(logLine)].join("\n");
+  }
+  if (name === "rules") {
+    const parts = (await page("rules.md")).split(/^(?=## )/m).slice(1).map((p) => p.trim());
+    const title = (p) => p.split("\n")[0].slice(3);
+    const q = String(a.topic || "").trim().toLowerCase();
+    if (!q) return `Sections (call rules with a topic):\n${parts.map((p) => "- " + title(p)).join("\n")}`;
+    if (q === "all") return parts.join("\n\n");
+    const named = parts.filter((p) => title(p).toLowerCase().includes(q));
+    return (named.length ? named : parts.filter((p) => p.toLowerCase().includes(q))).join("\n\n") || `no section tells of "${a.topic}"; rules without topic lists them`;
+  }
+  if (name === "lookup") {
+    const got = await Promise.all(LOOKUP.map((f) => page(`content/${f}.json`)));
+    const c = Object.fromEntries(LOOKUP.map((f, i) => [f, got[i]]));
+    const kinds = { item: c.items, recipe: c.recipes, building: c.buildings, beast: c.creatures, minion: c.world.creatures || {}, spell: c.spells, profession: c.professions };
+    const norm = (x) => String(x || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+    const q = norm(a.name);
+    const all = Object.entries(kinds).flatMap(([kind, d]) => Object.entries(d || {}).map(([id, v]) => ({ kind, id, v })));
+    const hit = all.filter((e) => e.id === q || norm(e.v?.name) === q);
+    if (!hit.length) {
+      const near = all.filter((e) => e.id.includes(q) || norm(e.v?.name).includes(q)).slice(0, 30);
+      return near.length ? `nothing is named "${a.name}"; near it:\n${near.map((e) => `${e.kind} ${e.id}`).join("\n")}` : `nothing is named "${a.name}"`;
+    }
+    return hit.map(({ kind, id, v }) => {
+      const out = { is: kind, id, ...v };
+      if (kind === "item") {
+        const r = Object.entries(c.recipes);
+        out.made_by = r.filter(([, x]) => x.outputs?.[id]).map(([k]) => k);
+        out.used_by = r.filter(([, x]) => x.inputs?.[id]).map(([k]) => k);
+        out.builds = Object.entries(c.buildings).filter(([, b]) => b.cost?.[id]).map(([k]) => k);
+      }
+      if (kind === "building") out.recipes_here = Object.entries(c.recipes).filter(([, x]) => x.station === id).map(([k]) => k);
+      return out;
+    });
   }
   if (name === "whisper") {
     if ((await lean())?.characters?.[a.to]?.alive === false) throw new Error("the dead hear no whispers");
