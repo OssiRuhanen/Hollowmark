@@ -3683,7 +3683,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             let name = st.name.clone();
             let faked = pass_false_coins(world, cid, Some(&from), &fake, log)?;
-            let tax = levy(world, &here, &from, cost - faked, false);
+            let mut tax = levy(world, &here, &from, cost - faked, false);
+            let rent = rent(world, content, &here, &from, cost - faked - tax.0);
+            tax = (tax.0 + rent.0, tax.1 + &rent.1);
             if pack {
                 let seller = world.characters.get_mut(&from).unwrap();
                 char_take(seller, &items);
@@ -5588,6 +5590,26 @@ fn levy(world: &mut World, place: &str, seller: &str, price: u32, caravan: bool)
         }
     }
     (taken, text)
+}
+
+/// A market court's fee from a sale at its place, to its owner or, held in common, its people's
+/// treasury; its owner's own sales pay none (the Brotherhood invented one 27 times in session 666).
+fn rent(world: &mut World, content: &Content, place: &str, seller: &str, left: u32) -> (u32, String) {
+    let Some(b) = world.places[place].buildings.iter().find(|b| b.fee > 0 && b.owner.as_deref() != Some(seller) && content.buildings.get(&b.kind).is_some_and(|d| d.rent)) else {
+        return (0, String::new());
+    };
+    let (fee, name) = (b.fee.min(left), content.building_name(&b.kind));
+    if let Some(o) = b.owner.clone().and_then(|o| world.characters.get_mut(&o)) {
+        o.coins += fee;
+        return (fee, format!(", {fee} rent to {}'s {name}", o.name));
+    }
+    match b.faction.clone().and_then(|f| world.factions.get_mut(&f)) {
+        Some(f) => {
+            f.treasury += fee;
+            (fee, format!(", {fee} rent to the {} {name}", f.name))
+        }
+        None => (0, String::new()),
+    }
 }
 
 /// Put away in one's home, or one's chest at one's people's home, or take out of it: only its owner opens it.
@@ -11452,12 +11474,20 @@ mod tests {
         assert!(put.is_empty());
         let here = w.characters["edda"].place.clone();
         w.characters.get_mut("edda").unwrap().inventory.insert("bread".into(), 5);
-        w.characters.get_mut("brann").unwrap().place = here;
+        w.characters.get_mut("brann").unwrap().place = here.clone();
         w.characters.get_mut("brann").unwrap().coins = 10;
         let coins = w.characters["edda"].coins;
         begin(&mut w, &c, "edda", Action::Stall { put: [("bread".to_string(), 5)].into(), prices: [("bread".to_string(), 3)].into(), take: Bag::new(), name: String::new() }, "", &mut log).unwrap();
         begin(&mut w, &c, "brann", Action::Buy { items: [("bread".to_string(), 2)].into(), from: "edda".into() }, "", &mut log).unwrap();
         assert_eq!((w.stalls["edda"].till, w.stalls["edda"].goods["bread"], w.characters["brann"].coins, w.characters["edda"].coins), (6, 3, 4, coins));
+        // Session 666: a market court's owner takes its fee from each sale at another's stall there.
+        let aldric = w.characters["aldric"].coins;
+        w.places.get_mut(&here).unwrap().buildings.push(crate::state::Building { id: 999, kind: "market_court".into(), owner: Some("aldric".into()), fee: 2, ..Default::default() });
+        w.characters.get_mut("brann").unwrap().activity = None;
+        begin(&mut w, &c, "brann", Action::Buy { items: [("bread".to_string(), 1)].into(), from: "edda".into() }, "", &mut log).unwrap();
+        assert_eq!((w.stalls["edda"].till, w.characters["aldric"].coins), (7, aldric + 2));
+        w.places.get_mut(&here).unwrap().buildings.retain(|b| b.id != 999);
+        w.characters.get_mut("brann").unwrap().coins = 4;
         // Session 180: asking 14 of a stall's 5 bread bought none; one buys what is left.
         w.characters.get_mut("brann").unwrap().activity = None;
         begin(&mut w, &c, "brann", Action::Buy { items: [("bread".to_string(), 1)].into(), from: "edda".into() }, "", &mut log).unwrap();

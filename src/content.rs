@@ -525,6 +525,9 @@ pub struct BuildingDef {
     /// A performance, ballad or sermon here carries this many times as far (a great hall, a cathedral).
     #[serde(default)]
     pub sway: f32,
+    /// A market court: each sale from another's stall or pack at its place pays it its fee.
+    #[serde(default)]
+    pub rent: bool,
 }
 
 impl BuildingDef {
