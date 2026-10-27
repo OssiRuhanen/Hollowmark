@@ -852,8 +852,28 @@ impl<'a> Sim<'a> {
             _ => true,
         };
         let go = fresh && !needs && worth && !c.stirred && c.health >= st.health - 1.0 && goals_met(world, c) == st.met;
+        // The Crimson Pact asked that one gathering iron where only 40 lie go on to the stone their
+        // people need (session 681): a dry source turns steady work to the richest other one here
+        // that one's people's store holds under 30 of, or one's plan or goals name.
+        let mut st = st;
+        if let Action::Gather { item, hours, .. } = &st.action {
+            let res = &world.places[&c.place].resources;
+            if !res.iter().any(|r| r.def.item == *item && r.def.stock >= 1.0) {
+                let aims = format!("{} {}", c.mind.plan, c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" ")).to_lowercase();
+                let store = world.factions.get(&c.faction).map(|f| &f.stockpile);
+                let need = |k: &str| {
+                    !content.items.get(k).is_some_and(|d| d.drawn)
+                        && (store.is_some_and(|s| s.get(k).copied().unwrap_or(0) < crate::creatures::STOCK_ENOUGH) || aims.contains(&content.item_name(k).to_lowercase()))
+                };
+                if let Some(r) = res.iter().filter(|r| r.def.stock >= 1.0 && r.def.item != *item && need(&r.def.item)).max_by(|a, b| a.def.stock.total_cmp(&b.def.stock)) {
+                    st.label = format!("gather {} (the {} ran dry)", content.item_name(&r.def.item), content.item_name(item));
+                    st.action = Action::Gather { item: r.def.item.clone(), hours: *hours, at: None };
+                }
+            }
+        }
         if go && begin(&mut self.world, self.content, id, st.action.clone(), &st.why, &mut self.log).is_ok() {
             let c = self.world.characters.get_mut(id).unwrap();
+            c.steady = Some(st.clone());
             c.thoughts.push_back(Thought { tick, action: st.label.clone(), why: "(keeps at it)".into(), failed: None });
             while c.thoughts.len() > 40 {
                 c.thoughts.pop_front();
@@ -2271,6 +2291,30 @@ mod tests {
         let c = sim.world.characters.get_mut("edda").unwrap();
         (c.steady, c.hunger, c.stirred) = (st, 0.0, true);
         assert!(!sim.keep_steady("edda"));
+    }
+
+    // Rule (the Crimson Pact's proposal, session 681): a steady gather whose source runs dry
+    // goes on to another source here that one's people lack, without a model call.
+    #[test]
+    fn a_dry_source_turns_steady_gathering_to_what_is_lacking() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        world.tick = 9;
+        let opens = |p: &crate::state::Place| -> Vec<String> { p.resources.iter().filter(|r| r.def.stock >= 10.0 && r.building.is_none() && !content.items[&r.def.item].drawn).map(|r| r.def.item.clone()).collect() };
+        let (pid, open) = world.places.iter().map(|(id, p)| (id.clone(), opens(p))).find(|(_, o)| o.iter().any(|k| *k != o[0])).unwrap();
+        world.characters.get_mut("edda").unwrap().place = pid.clone();
+        let c = world.characters["edda"].clone();
+        let res = &mut world.places.get_mut(&pid).unwrap().resources;
+        let (dry, other) = (open[0].clone(), open.iter().find(|k| **k != open[0]).unwrap().clone());
+        res.iter_mut().filter(|r| r.def.item == dry).for_each(|r| r.def.stock = 0.0);
+        world.factions.get_mut(&c.faction).unwrap().stockpile.remove(&other);
+        world.characters.get_mut("edda").unwrap().mind.goals.clear();
+        world.characters.get_mut("edda").unwrap().steady = Some(Steady { action: Action::Gather { item: dry, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, health: c.health, met: 0 });
+        let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        assert!(sim.keep_steady("edda"));
+        assert!(matches!(&sim.world.characters["edda"].steady.as_ref().unwrap().action, Action::Gather { item, .. } if *item != open[0]));
     }
 
     // Bug: Enna fled an orc in her sleep and slept on with nothing to wake her (lab). Rule: one
