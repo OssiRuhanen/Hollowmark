@@ -1078,9 +1078,16 @@ impl<'a> Sim<'a> {
         let ids: Vec<String> = fighters.iter().map(|f| f.id.clone()).collect();
         let awake = |c: &Character| c.alive && c.place == a.place && !c.asleep && !actions::travelling(c) && c.activity.as_ref().is_none_or(|x| x.label != combat::SENSELESS_LABEL);
         let victim = fighters.iter().position(|f| f.id == a.victim && f.person && awake(&world.characters[&f.id]));
-        let asks: Vec<String> = victim.map(|_| a.victim.clone()).into_iter().chain(world.characters.values().filter(|c| awake(c) && !ids.contains(&c.id)).map(|c| c.id.clone())).collect();
+        // A company stands with the one it goes with, unasked.
+        let company: Vec<(String, usize, String)> = world.characters.values().filter(|c| awake(c) && !ids.contains(&c.id)).filter_map(|c| fighters.iter().find(|f| f.person && f.id == c.follows).map(|f| (c.id.clone(), f.side, f.mercy.clone()))).collect();
+        let asks: Vec<String> = victim.map(|_| a.victim.clone()).into_iter().chain(world.characters.values().filter(|c| awake(c) && !ids.contains(&c.id) && !company.iter().any(|k| k.0 == c.id)).map(|c| c.id.clone())).collect();
         let answers = par_map(&asks, self.parallel, |id| ask_fight(world, content, brain, a, &fighters, &opening, id));
         let (mut joined, mut first) = (vec![], String::new());
+        for (id, side, mercy) in &company {
+            let c = &world.characters[id];
+            joined.push((*side, c.name.clone()));
+            fighters.push(Fighter { say: true, ..combat::person(c, content, *side, "steady", mercy) });
+        }
         // Spells readied for the fight: the striker's, then any named in an answer.
         let mut casts: Vec<(String, String, String)> = vec![];
         if !a.spell.is_empty() {

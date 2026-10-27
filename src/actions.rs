@@ -57,6 +57,8 @@ pub enum Action {
     Post { text: String, #[serde(default, rename = "as")] under: String },
     /// Spread word at an inn or crossroads, told there without its source.
     Rumor { text: String },
+    /// Go with someone as their company ("" parts).
+    Follow { #[serde(default)] target: String },
     /// Found a faith with its teaching, take one up, or preach one's own.
     Preach { faith: String, #[serde(default)] teaching: String },
     /// Take sanctuary in a church here: none may seize one there, and who lays hands on one breaks the peace.
@@ -3044,6 +3046,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Stall { put, prices, take, name } => Action::Stall { put: norm_bag(content, &put), prices: norm_bag(content, &prices), take: norm_bag(content, &take), name },
         Action::Stash { put, take } => Action::Stash { put: norm_bag(content, &put), take: norm_bag(content, &take) },
         Action::Tame { target } => Action::Tame { target: find_char(world, &target) },
+        Action::Follow { target } => Action::Follow { target: if target.is_empty() || target == "none" { String::new() } else { find_char(world, &target) } },
         // A masked prisoner is offered as "stranger999": freeing that name found nobody (review of Oct 23).
         Action::Free { who, bail } => Action::Free { who: find_char(world, &who), bail },
         Action::Arrest { who } => Action::Arrest { who: find_char(world, &who) },
@@ -3177,8 +3180,19 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // A captive goes where the captor goes, the same road at the same pace.
             let led = captives(world, cid);
             let along = if led.is_empty() { String::new() } else { format!(", leading {} in fetters", led.iter().map(|o| world.char_name(o)).collect::<Vec<_>>().join(", ")) };
-            log.push(tick, "depart", Some(&here), &[cid], format!("{me} sets off for {} ({hours}h){along}.", world.place_name(&to)));
+            // Ted and Nick agreed "we advance on Vel only together" night after night and never set
+            // off (session 682): a company sets off with the one it goes with, the same road and pace.
+            let company: Vec<String> = world.characters.values().filter(|o| o.follows == cid && o.alive && o.place == here && !o.asleep && !travelling(o) && !senseless(o) && o.gaoled <= tick && fettered_by(world, o).is_none()).map(|o| o.id.clone()).collect();
+            let with = if company.is_empty() { String::new() } else { format!(", {} with them", company.iter().map(|o| world.char_name(o)).collect::<Vec<_>>().join(", ")) };
+            log.push(tick, "depart", Some(&here), &[cid], format!("{me} sets off for {} ({hours}h){with}{along}.", world.place_name(&to)));
+            world.characters.get_mut(cid).unwrap().follows.clear();
             start(world, cid, Action::Move { to: to.clone() }, format!("travelling to {}", world.place_name(&to)), hours, why, Bag::new());
+            for o in &company {
+                interrupt(world, content, o, log);
+                let label = format!("travelling to {} with {me}", world.place_name(&to));
+                start(world, o, Action::Move { to: to.clone() }, label, hours, "", Bag::new());
+                world.characters.get_mut(o).unwrap().steady = None;
+            }
             for o in &led {
                 interrupt(world, content, o, log);
                 let (by, place) = (world.char_name(cid), world.place_name(&to));
@@ -3968,6 +3982,34 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             world.orders.retain(|x| x.id != order);
             world.characters.get_mut(cid).unwrap().coins += o.pay;
             log.push(tick, "order", Some(&here), &[cid], format!("{me} calls off order #{order} for {} {}; the {} coins come back.", o.count, content.item_name(&o.item), o.pay));
+        }
+        Action::Follow { target } => {
+            if target.is_empty() {
+                let was = std::mem::take(&mut world.characters.get_mut(cid).unwrap().follows);
+                if was.is_empty() {
+                    return Err("you go with nobody".into());
+                }
+                log.push(tick, "company", Some(&here), &[cid, &was], format!("{me} parts from {}'s company.", world.char_name(&was)));
+                return Ok(());
+            }
+            let Some(o) = world.characters.get(&target).filter(|o| o.alive && o.place == here && o.id != cid) else {
+                return Err(format!("'{target}' is not here; one goes with someone where they stand"));
+            };
+            if world.is_hostile(&o.faction, &c.faction) {
+                return Err(format!("{} is of a people at war with yours", o.name));
+            }
+            // A ring of companies would wait on itself: go with whom they go with.
+            let mut lead = target.clone();
+            for _ in 0..8 {
+                match world.characters.get(&lead).map(|x| x.follows.clone()).filter(|f| !f.is_empty()) {
+                    Some(f) if f == cid => return Err(format!("{} goes with you; one of you leads", world.char_name(&target))),
+                    Some(f) => lead = f,
+                    None => break,
+                }
+            }
+            let name = o.name.clone();
+            world.characters.get_mut(cid).unwrap().follows = target.clone();
+            log.push(tick, "company", Some(&here), &[cid, &target], format!("{me} goes with {name}: when they set off, {me} goes too, and stands with them in a fight."));
         }
         Action::Post { text, under } => {
             let text: String = text.trim().chars().take(300).collect();
@@ -8440,6 +8482,19 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "to, about",
         });
     }
+    // Going with someone, for those whose plan or goals name one of the friendly here; and parting.
+    let said: String = format!("{} {}", c.mind.plan, c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" ")).to_lowercase();
+    let said: BTreeSet<&str> = said.split(|ch: char| !ch.is_alphanumeric()).collect();
+    let named = |o: &Character| o.name.split_whitespace().map(str::to_lowercase).filter(|w| w.len() >= 4).chain([o.id.trim_end_matches('_').to_string()]).any(|w| said.contains(w.as_str()));
+    let mates: Vec<&str> = others.iter().filter(|o| o.id != c.follows && !world.is_hostile(&o.faction, &c.faction) && named(o)).map(|o| o.id.as_str()).collect();
+    if !mates.is_empty() || !c.follows.is_empty() {
+        let now = if c.follows.is_empty() { String::new() } else { format!("; you go with {} now, \"\" parts", c.follows) };
+        out.push(Choice {
+            label: format!("go with someone here as their company: you set off when they do and stand with them in a fight, till you set off alone{}{now}", if mates.is_empty() { String::new() } else { format!(": {}", mates.join(", ")) }),
+            template: json!({"verb":"follow","target":""}),
+            args: "target",
+        });
+    }
     // Mara and Aki agreed a paid queen-rearing lesson, Severine and Grist the mending
     // rite, through sessions 312-318, and nothing let one teach.
     // Jaquki (performing 29) tried three times to teach Aki (34), and 7 of 29 lessons failed
@@ -12454,6 +12509,34 @@ mod tests {
         assert!(begin(&mut w, &c, &v, Action::Move { to: to.clone() }, "", &mut log).is_err());
         w.characters.get_mut(&v).unwrap().thirst = 90.0;
         assert!(begin(&mut w, &c, &v, Action::Move { to }, "", &mut log).is_ok());
+    }
+
+    // Rule: a company sets off with the one it goes with, the same road and hours, and one who sets
+    // off alone leaves the company (Ted and Nick agreed to go to Vel together and never did, session 682).
+    #[test]
+    fn a_company_sets_off_with_its_leader() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.tick = 24 * 5 + 9;
+        let place = w.characters["edda"].place.clone();
+        let fid = w.characters["edda"].faction.clone();
+        let v = w.characters.values().find(|o| o.id != "edda" && !w.is_hostile(&o.faction, &fid)).unwrap().id.clone();
+        for id in ["edda", v.as_str()] {
+            let x = w.characters.get_mut(id).unwrap();
+            (x.place, x.asleep, x.activity, x.fettered) = (place.clone(), false, None, None);
+        }
+        begin(&mut w, &c, &v, Action::Follow { target: "edda".into() }, "", &mut log).unwrap();
+        assert!(begin(&mut w, &c, "edda", Action::Follow { target: v.clone() }, "", &mut log).is_err());
+        let to = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some()).unwrap().clone();
+        begin(&mut w, &c, "edda", Action::Move { to: to.clone() }, "", &mut log).unwrap();
+        let (a, b) = (w.characters["edda"].activity.clone().unwrap(), w.characters[&v].activity.clone().unwrap());
+        assert!(matches!(&b.action, Action::Move { to: t } if *t == to) && a.ends == b.ends);
+        assert_eq!(w.characters[&v].follows, "edda");
+        w.characters.get_mut(&v).unwrap().activity = None;
+        let back = place.clone();
+        w.characters.get_mut(&v).unwrap().place = to.clone();
+        begin(&mut w, &c, &v, Action::Move { to: back }, "", &mut log).unwrap();
+        assert!(w.characters[&v].follows.is_empty());
     }
 
     // Rule: a branding iron marks only someone asleep or senseless, and the burn wakes a sleeper.

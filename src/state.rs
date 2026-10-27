@@ -844,6 +844,10 @@ pub struct Character {
     /// In fetters until this tick, put on by this one: no travelling till then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fettered: Option<(u64, String)>,
+    /// Whom one goes with as their company: one sets off when they do, the same road, and stands
+    /// with them in their fights, until one sets off alone or parts.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub follows: String,
     /// One's own chest at one's people's home, for those without a home of their own there:
     /// coins put into the people's store went to its treasury, where only a council could spend
     /// them (Ashford held 26,577 coins and its people 120, Oct 25).
@@ -962,6 +966,7 @@ impl Character {
             profession_skills: vec![],
             professed: 0,
             fettered: None,
+            follows: String::new(),
             chest: Bag::new(),
             guise: None,
             faith: String::new(),
