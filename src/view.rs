@@ -1826,7 +1826,8 @@ pub fn meetings(world: &World, c: &Character) -> String {
             let road = world.route(&c.place, &m.place, &c.id).map_or(0, |r| r.0);
             if world.tick + road + 1 >= m.at { format!("; SET OUT NOW: the road takes {road}h") } else { format!("; the road there takes {road}h") }
         };
-        let _ = writeln!(s, "Your meeting #{} with {} at {}, {when}: {}{how}. Kept, trust grows; missed, it falls.", m.id, names.join(", "), world.place_name(&m.place), m.what);
+        let then = if m.then.is_empty() { String::new() } else { format!("; then all who came set off together for {}, {} leading", world.place_name(&m.then), world.true_name(&m.members[0])) };
+        let _ = writeln!(s, "Your meeting #{} with {} at {}, {when}: {}{then}{how}. Kept, trust grows; missed, it falls.", m.id, names.join(", "), world.place_name(&m.place), m.what);
     }
     s
 }

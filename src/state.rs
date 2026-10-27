@@ -502,6 +502,9 @@ pub struct Meeting {
     /// Those who have been there in its hours.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub came: Vec<String>,
+    /// Where those who came set off together at its hour, the one who put it forward leading.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub then: String,
 }
 
 /// How many meetings one may have agreed, and the hours one waits at one past its hour.
