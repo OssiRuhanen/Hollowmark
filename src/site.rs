@@ -227,13 +227,22 @@ impl Site {
             match m["kind"].as_str() {
                 Some("whisper") => {
                     if let Some(c) = world.characters.get_mut(to) {
-                        if let Some(old) = c.whisper.replace(Whisper { tick, text: text.clone(), did: vec![], answer: String::new(), done: 0, how: String::new(), step: String::new() }) {
+                        if let Some(mut old) = c.whisper.replace(Whisper { tick, text: text.clone(), did: vec![], answer: String::new(), done: 0, how: String::new(), step: String::new() }) {
+                            // Pushed out unfinished: it shows so, to them and their player, not as if it had vanished.
+                            (old.done, old.how) = (tick, "replaced".into());
                             c.whispers.push(old);
                             if c.whispers.len() > 4 {
                                 c.whispers.remove(0);
                             }
                         }
                         log.push(tick, "whisper", Some(&c.place), &[to], format!("A whisper reaches {}: \"{text}\"", c.name));
+                    }
+                }
+                // The mailbox lets only a people's founders send it an aim, through one of them.
+                Some("aim") => {
+                    if let Some(f) = world.characters.get(to).and_then(|c| world.factions.get_mut(&c.faction)) {
+                        f.voice_aim(&text, tick);
+                        log.push(tick, "whisper", Some(&f.home.clone()), &[], format!("A voice from beyond sets {} an aim: \"{text}\"", f.name));
                     }
                 }
                 Some("leave") => {

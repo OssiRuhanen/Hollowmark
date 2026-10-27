@@ -883,7 +883,7 @@ fn heard(world: &World, c: &Character, day: bool) -> String {
     // go with the character): it stays until another comes, with one's own last word on it, and
     // the night remembers the earlier ones and what was made of them.
     if !day && !c.whispers.is_empty() {
-        let old: Vec<String> = c.whispers.iter().rev().take(3).map(|w| format!("{} \"{}\"{}{}", clock(w.tick), clip(&w.text, 160), if w.answer.is_empty() { String::new() } else { format!(" (you said: {})", clip(&w.answer, 160)) }, if w.done > 0 { format!(", set down as done {}", clock(w.done)) } else { String::new() })).collect();
+        let old: Vec<String> = c.whispers.iter().rev().take(3).map(|w| format!("{} \"{}\"{}{}", clock(w.tick), clip(&w.text, 160), if w.answer.is_empty() { String::new() } else { format!(" (you said: {})", clip(&w.answer, 160)) }, match w.how.as_str() { _ if w.done == 0 => String::new(), "replaced" => format!(", left unfinished when a new one came {}", clock(w.done)), how => format!(", set down as {} {}", if how.is_empty() { "done" } else { how }, clock(w.done)) })).collect();
         let _ = writeln!(s, "Earlier whispers: {}", old.join("; "));
     }
     let reach = world.distances(&c.place, &c.id);
@@ -1192,7 +1192,7 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
 /// By day a law's first words (`short`), at night in full: five near-alike gaol laws of the Wardens
 /// ran 1,070 characters in every day prompt at the Crossroads (w1 sessions 509-511).
 fn law_list(laws: &[Law], day: bool) -> String {
-    laws.iter().enumerate().map(|(i, l)| format!("{}. {}", i + 1, if day { short(&l.text, LAW_DAY) } else { l.text.clone() })).collect::<Vec<_>>().join(" ")
+    laws.iter().enumerate().map(|(i, l)| format!("{}. {}{}", i + 1, if l.voice { "(the voice) " } else { "" }, if day { short(&l.text, LAW_DAY) } else { l.text.clone() })).collect::<Vec<_>>().join(" ")
 }
 
 const LAW_DAY: usize = 70;
@@ -2064,7 +2064,9 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "Your people have set no aims: up to {AIMS} ends you work toward together, in defence, war or wealth; {who}.{tonight}");
     } else {
         let aims = law_list(&f.aims, false);
-        let _ = writeln!(s, "Your people's aims ({who}): {aims}{} Take your own part in them into your goals; going against them is yours to choose, and your people will see it.", if aims.ends_with('.') { "" } else { "." });
+        // The players who founded a people may set it one aim, as they whisper to one of them.
+        let voice = if f.aims.iter().any(|l| l.voice) { " The one marked (the voice) comes from the voice that guides your fate: your people cannot rewrite it, only the voice changes it." } else { "" };
+        let _ = writeln!(s, "Your people's aims ({who}): {aims}{}{voice} Take your own part in them into your goals; going against them is yours to choose, and your people will see it.", if aims.ends_with('.') { "" } else { "." });
     }
     let members: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.faction == c.faction).collect();
     // The Brotherhood is told where its brothers are already.

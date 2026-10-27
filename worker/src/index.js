@@ -141,7 +141,7 @@ async function addCharacter(env, req) {
     return json({ error: "send JSON" }, 400);
   }
   const code = String(body.code || "").trim().toLowerCase();
-  const g = await env.DB.prepare("SELECT ids FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first();
+  const g = await env.DB.prepare("SELECT body, ids FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first();
   if (!g) return json({ error: "this code has no group in the world" }, 403);
   const err = checkChar(body.character);
   if (err) return json({ error: err }, 400);
@@ -166,6 +166,16 @@ async function addCharacter(env, req) {
   const img = portraitOf(body.character);
   if (img) await putPortrait(env, `pending:add:${r.meta.last_row_id}`, img).run();
   return json({ status: "pending" });
+}
+
+// The code's characters who founded a people (its first group, unless it joined one, and a second
+// people's founder): an aim from the voice goes to the people of one of them.
+async function founders(env, code, g) {
+  const { results } = await env.DB.prepare("SELECT body, cid FROM additions WHERE code = ? AND status = 'accepted'").bind(code).all();
+  const joined = results.filter((a) => JSON.parse(a.body).join !== undefined).map((a) => a.cid);
+  const found = results.filter((a) => JSON.parse(a.body).found !== undefined).map((a) => a.cid);
+  const first = JSON.parse(g.body).join === undefined ? JSON.parse(g.ids || "[]") : [];
+  return [...first.filter((id) => !joined.includes(id) && !found.includes(id)), ...found];
 }
 
 // Peoples a code has founded: its first group, and any second one sent or taken in.
@@ -314,7 +324,7 @@ async function message(env, req) {
     return json({ error: "send JSON" }, 400);
   }
   const code = String(body.code || "").trim().toLowerCase();
-  const g = await env.DB.prepare("SELECT ids FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first();
+  const g = await env.DB.prepare("SELECT body, ids FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first();
   if (!g) return json({ error: "this code has no group in the world" }, 403);
   const text = String(body.text || "").trim();
   const kind = body.kind;
@@ -325,6 +335,11 @@ async function message(env, req) {
     // ten days of it, and players wanted to whisper more.
     const recent = await env.DB.prepare("SELECT 1 FROM messages WHERE kind = 'whisper' AND target = ? AND created > ?").bind(body.to, now() - 60).first();
     if (recent) return json({ error: "one whisper a minute per character" }, 429);
+  } else if (kind === "aim") {
+    if (!text || text.length > 200) return json({ error: "an aim is 1-200 characters" }, 400);
+    if (!(await founders(env, code, g)).includes(body.to)) return json({ error: "you can set an aim only for a people you founded" }, 403);
+    const recent = await env.DB.prepare("SELECT 1 FROM messages WHERE kind = 'aim' AND target = ? AND created > ?").bind(body.to, now() - 60).first();
+    if (recent) return json({ error: "one aim a minute" }, 429);
   } else if (kind === "proposal") {
     if (!text || text.length > 1000) return json({ error: "a proposal is 1-1000 characters" }, 400);
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE kind = 'proposal' AND code = ? AND created > ?").bind(code, now() - 86400).first();
@@ -334,7 +349,7 @@ async function message(env, req) {
     if (!JSON.parse(g.ids || "[]").includes(body.to)) return json({ error: "you can send away only your own characters" }, 403);
     if (await env.DB.prepare("SELECT 1 FROM messages WHERE kind = 'leave' AND target = ?").bind(body.to).first()) return json({ error: "already sent away" }, 409);
     if (!text || text.length > 80) return json({ error: "type their name to send them away" }, 400);
-  } else return json({ error: "kind is whisper, proposal or leave" }, 400);
+  } else return json({ error: "kind is whisper, aim, proposal or leave" }, 400);
   await env.DB.prepare("INSERT INTO messages (kind, code, target, text, created) VALUES (?, ?, ?, ?, ?)")
     .bind(kind, code, kind === "proposal" ? null : body.to, text, now())
     .run();
@@ -643,7 +658,7 @@ export default {
         if (!r) return json({ status: "none" });
         const { results: adds } = await env.DB.prepare("SELECT body, status, reason FROM additions WHERE code = ? ORDER BY id DESC LIMIT 6").bind(code).all();
         const additions = adds.map((a) => ({ name: JSON.parse(a.body).name, status: a.status, reason: a.reason }));
-        return json({ status: r.status, reason: r.reason, ids: r.ids ? JSON.parse(r.ids) : [], group: JSON.parse(r.body), additions, founded: await founded(env, code) });
+        return json({ status: r.status, reason: r.reason, ids: r.ids ? JSON.parse(r.ids) : [], group: JSON.parse(r.body), additions, founded: await founded(env, code), founders: r.status === "accepted" ? await founders(env, code, r) : [] });
       }
       return json({ error: "not found" }, 404);
     } catch (e) {
