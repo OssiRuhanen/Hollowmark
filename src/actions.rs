@@ -3584,6 +3584,17 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // told it failed though done: what pack and home hold none of, and the stockpile holds, is in.
             let own = own_goods(world, &c);
             let held: Bag = items.keys().filter(|k| *k != COINS && own.get(*k).is_none_or(|n| *n == 0)).filter_map(|k| f.stockpile.get(k).filter(|n| **n > 0).map(|n| (k.clone(), *n))).collect();
+            // Told it was done, Rufus, Pete and Mikey stored the same goods again 3-6 times a day (sessions 692-693):
+            // a second time it fails, so three such leave the choice until tomorrow.
+            let day_start = world.tick - hour_of(world.tick);
+            let again = |b: &Bag| {
+                let mut args = c.thoughts.iter().filter(|t| t.tick >= day_start && t.action.starts_with("deposit")).filter_map(|t| t.action.find("{\"items\"").map(|i| &t.action[i..]));
+                args.any(|a| b.keys().any(|k| a.contains(&format!("\"{k}\"")) || a.contains(&format!("\"{}\"", content.item_name(k)))))
+            };
+            let done_again = |b: &Bag| format!("you carry none of {} and stored it earlier today: the stockpile holds it, and a craft here draws on it there; storing is done, do the next thing", content.bag_text(b));
+            if !items.is_empty() && held.len() == items.len() && again(&held) {
+                return Err(done_again(&held));
+            }
             if !items.is_empty() && held.len() == items.len() {
                 log.push(tick, "deposit", Some(&here), &[cid], format!("{me} finds {} already in the stockpile: nothing more to store.", content.bag_text(&held)));
                 start(world, cid, Action::Deposit { items: Bag::new() }, "storing".into(), 1, why, Bag::new());
@@ -3604,6 +3615,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 let held: Bag = carried.keys().filter_map(|k| f.stockpile.get(k).filter(|n| **n > 0).map(|n| (k.clone(), *n))).collect();
                 if held.is_empty() {
                     return Err(format!("your last {KEEP_FOOD} food and {KEEP_COINS} coins never leave your pack, so {} stays with you; gather, cook or buy more before you store any", bag_text_coins(content, &carried)));
+                }
+                if again(&held) {
+                    return Err(format!("{} stays in your pack as food for the road, and the stockpile holds {}: storing is done, do the next thing", bag_text_coins(content, &carried), content.bag_text(&held)));
                 }
                 // Told it failed, Velora, Sherlock and Raivo "delivered" their last 2 food 11 times
                 // (session 684), as owed still: the delivery is made, so it is told as done.
@@ -11857,8 +11871,13 @@ mod tests {
         let deposit = Action::Deposit { items: Bag::from([("candle".into(), 5)]) };
         begin(&mut w, &c, "edda", deposit.clone(), "", &mut log).unwrap();
         w.characters.get_mut("edda").unwrap().activity = None;
-        begin(&mut w, &c, "edda", deposit, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", deposit.clone(), "", &mut log).unwrap();
         assert_eq!(w.factions["ashford"].stockpile["candle"], 5);
+        // Sessions 692-693: told it was done, Rufus and Pete stored it again and again; the next time it fails.
+        let e = w.characters.get_mut("edda").unwrap();
+        e.activity = None;
+        e.thoughts.push_back(Thought { tick: w.tick, action: "deposit items into the stockpile {\"items\":{\"candle\":5}}".into(), why: String::new(), failed: None });
+        assert!(begin(&mut w, &c, "edda", deposit, "", &mut log).is_err_and(|e| e.contains("storing is done")));
     }
 
     // Rule: a trap in a store is used up on a thief: spotted, the thief takes it; sprung, they are
