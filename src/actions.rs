@@ -9176,8 +9176,11 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     }
     let poisons: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.fever || d.unbinds)).map(|(k, _)| k).collect();
     if c.coated.is_none() && !poisons.is_empty() && gear(c, content).iter().any(|(k, _)| content.items[*k].kind == "weapon") {
+        // Chat note 45.1: gravebane was labelled 1d6 on every blow; it deals 2d6, to the dead only.
+        let grave: Vec<String> = poisons.iter().filter(|k| content.items[**k].unbinds).map(|k| content.item_name(k)).collect();
+        let grave = if grave.is_empty() { String::new() } else { format!(", {} 2d6 on the dead only", grave.join(", ")) };
         out.push(Choice {
-            label: format!("coat your weapon with poison: {} (1h; the next {} blows that land carry it, 1d6 more each; your poisoning {})", poisons.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", "), 3 + skill_level(c, "poisoning") / 5, skill_level(c, "poisoning")),
+            label: format!("coat your weapon with poison: {} (1h; the next {} blows that land carry it, 1d6 more each{grave}; your poisoning {})", poisons.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", "), 3 + skill_level(c, "poisoning") / 5, skill_level(c, "poisoning")),
             template: json!({"verb":"coat","item":""}),
             args: "item",
         });
