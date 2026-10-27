@@ -23,3 +23,9 @@ binding = "IMAGES"
 name = "CODES"
 namespace_id = "1001"
 simple = { limit = 30, period = 60 }
+
+# MCP calls from a player's agent, per invite code: 60 a minute.
+[[ratelimits]]
+name = "AGENTS"
+namespace_id = "1002"
+simple = { limit = 60, period = 60 }

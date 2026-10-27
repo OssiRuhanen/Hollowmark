@@ -238,7 +238,7 @@ impl Site {
                         log.push(tick, "whisper", Some(&c.place), &[to], format!("A whisper reaches {}: \"{text}\"", c.name));
                     }
                 }
-                // The mailbox lets only a people's founders send it an aim, through one of them.
+                // The mailbox lets only a people's own players send it an aim, through one of their characters there.
                 Some("aim") => {
                     if let Some(f) = world.characters.get(to).and_then(|c| world.factions.get_mut(&c.faction)) {
                         f.voice_aim(&text, tick);

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hollowmark</title>
-<link rel="stylesheet" href="style.css?v=40">
+<link rel="stylesheet" href="style.css?v=41">
 </head>
 <body>
 <header>
@@ -168,7 +168,7 @@
       </form>
       <form id="aim-form" class="join" hidden>
         <h3>Set your people an aim</h3>
-        <p class="muted">For a people you founded: one aim every member reads by day and plans by at night, beside their council's own. It stays until you send another, and their council cannot rewrite or drop it. A whisper is for one deed; an aim is the end the whole people works toward. An end one can see reached works best ("raise the forge to level two", "keep a paid guard at home", "a month of food in the store"); "grow richer" gives them nothing to do. Everything here is public.</p>
+        <p class="muted">For a people you founded or your group joined: one aim every member reads by day and plans by at night, beside their council's own. It stays until you (or another player of that people) send another, and their council cannot rewrite or drop it. A whisper is for one deed; an aim is the end the whole people works toward. An end one can see reached works best ("raise the forge to level two", "keep a paid guard at home", "a month of food in the store"); "grow richer" gives them nothing to do. Everything here is public.</p>
         <label>People <select name="to" required></select></label>
         <label>Aim <textarea name="text" required maxlength="200" rows="2"></textarea></label>
         <button type="submit">Set the aim</button>
@@ -181,6 +181,12 @@
         <button type="submit">Propose</button>
         <div id="propose-result" class="muted"></div>
       </form>
+      <div class="join">
+        <h3>Play with your own agent</h3>
+        <p class="muted">An AI agent of yours (Claude, Codex, any MCP client) can play for you with this code: it reads the valley as you see it here and whispers, sets aims, proposes, asks Logos and talks in the tavern, as you do, under the same limits. Keep the code to yourself: whoever has it speaks for your group.</p>
+        <p class="muted">MCP server (Streamable HTTP): <code id="agent-url"></code>, with the header <code>Authorization: Bearer <span class="agent-code"></span></code>. In Claude Code:</p>
+        <pre id="agent-cmd"></pre>
+      </div>
     </div>
     <form id="join-form" class="join" hidden>
       <h3>Bring a group into the valley</h3>
@@ -206,11 +212,11 @@
 
 <script src="config.js?v=11"></script>
 <script src="terrain.js?v=14"></script>
-<script src="app.js?v=91"></script>
+<script src="app.js?v=92"></script>
 <script src="stage-art.js?v=9"></script>
 <script src="stage.js?v=31"></script>
 <script src="stage-cards.js?v=23"></script>
 <script src="info.js?v=11"></script>
-<script src="wiki.js?v=159"></script>
+<script src="wiki.js?v=160"></script>
 </body>
 </html>

@@ -10,7 +10,7 @@
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
 const LIMITS = { groupName: 60, name: 60, persona: 500, goal: 300 };
 // A code keeps up to six living characters in at most two peoples of its own; a group arrives with 1-3.
@@ -168,14 +168,20 @@ async function addCharacter(env, req) {
   return json({ status: "pending" });
 }
 
-// The code's characters who founded a people (its first group, unless it joined one, and a second
-// people's founder): an aim from the voice goes to the people of one of them.
+// The code's characters who speak for a people with the voice (its first group, in the people it founded
+// or, for a group that joined one, while they stay in it, and a second people's founder): an aim from
+// the voice goes to the people of one of them. Two codes in one people share its one voice's aim.
 async function founders(env, code, g) {
   const { results } = await env.DB.prepare("SELECT body, cid FROM additions WHERE code = ? AND status = 'accepted'").bind(code).all();
   const joined = results.filter((a) => JSON.parse(a.body).join !== undefined).map((a) => a.cid);
   const found = results.filter((a) => JSON.parse(a.body).found !== undefined).map((a) => a.cid);
-  const first = JSON.parse(g.body).join === undefined ? JSON.parse(g.ids || "[]") : [];
-  return [...first.filter((id) => !joined.includes(id) && !found.includes(id)), ...found];
+  const join = JSON.parse(g.body).join;
+  let first = JSON.parse(g.ids || "[]").filter((id) => !joined.includes(id) && !found.includes(id));
+  if (join !== undefined) {
+    const state = JSON.parse((await blob(env, "lean")) ?? "null");
+    first = first.filter((id) => state?.characters?.[id]?.faction === join);
+  }
+  return [...first, ...found];
 }
 
 // Peoples a code has founded: its first group, and any second one sent or taken in.
@@ -588,6 +594,145 @@ async function admin(env, req, path, ctx) {
   return json({ error: "not found" }, 404);
 }
 
+// ---------- MCP: a player's own agent plays with their code ----------
+// Streamable HTTP without sessions: each POST is one JSON-RPC message, answered as JSON. The code
+// comes as "Authorization: Bearer <code>" or ?code=. An agent sees what the site shows (a god's view)
+// and acts as the player does: whispers, the voice's aim, proposals, Logos, the tavern.
+const MCP_INFO = `You play Hollowmark for a player: a persistent fantasy valley whose people are LLM characters who decide for themselves, hour by hour. You do not move them. You are the voice that guides their fate: you whisper to your own characters (one deed at a time, up to 200 characters, one a minute per character, about four hours in the valley; a new whisper pushes out the last), set the aim of the peoples you speak for (the end the whole people works toward, it stands until you send another), propose changes to Logos (the world's maker, who reads each session and changes one thing), ask Logos questions and talk with other players in the tavern. A concrete deed is followed best ("carry four wheat to Bloodbriar and sell them to Beard"); characters weigh a whisper against who they are, and their trust in the voice grows with each one carried through. Start with my_group, then read characters, peoples, places and events before you whisper. Ticks are hours: day = tick/24 + 1.`;
+
+const arg = (d) => ({ type: "string", description: d });
+const MCP_TOOLS = [
+  { name: "my_group", description: "Your group: your characters (where they are, what they do, their whisper and how it stands), the peoples you may set an aim for, the valley's clock.", inputSchema: { type: "object", properties: {} } },
+  { name: "character", description: "One character's card, anyone's: needs, purse, pack, skills, plan, goals, story, threads, relations, last thoughts and memories, whispers.", inputSchema: { type: "object", properties: { id: arg("character id") }, required: ["id"] } },
+  { name: "people", description: "A people (faction): rule, treasury, tax, store, laws, aims, allies and foes, members and where they are. Without id, every people in short.", inputSchema: { type: "object", properties: { id: arg("faction id") } } },
+  { name: "place", description: "A place: who is there, buildings, stalls and their prices, notices, roads. Without id, every place in short.", inputSchema: { type: "object", properties: { id: arg("place id") } } },
+  { name: "events", description: "The latest lines of the valley's log, newest last; filter by a character, a place or a kind.", inputSchema: { type: "object", properties: { character: arg("only lines with this character id"), place: arg("only lines at this place id"), kind: arg("only this kind, e.g. talk, trade, fight, whisper"), limit: { type: "number", description: "lines, at most 200 (default 50)" } } } },
+  { name: "whisper", description: "Whisper to one of your own living characters: one concrete deed, 1-200 characters. One a minute per character; it replaces their last whisper.", inputSchema: { type: "object", properties: { to: arg("your character's id"), text: arg("the whisper") }, required: ["to", "text"] } },
+  { name: "set_aim", description: "Set the voice's aim of a people you speak for (see my_group): 1-200 characters, an end one can see reached. It stands first among its aims until you or another player of that people sends another.", inputSchema: { type: "object", properties: { people: arg("faction id"), text: arg("the aim") }, required: ["people", "text"] } },
+  { name: "propose", description: "Propose a change to the world to Logos (1-1000 characters, ten a day): a new item, craft, building, rule or event.", inputSchema: { type: "object", properties: { text: arg("the proposal") }, required: ["text"] } },
+  { name: "ask_logos", description: "Ask Logos a question about the world (1-1000 characters; one waits at a time). The answer comes in minutes: read it with my_messages.", inputSchema: { type: "object", properties: { text: arg("the question") }, required: ["text"] } },
+  { name: "my_messages", description: "What your code sent (whispers, aims, proposals) and your questions to Logos with its answers.", inputSchema: { type: "object", properties: {} } },
+  { name: "tavern", description: "The players' tavern: the last 30 lines, and with say, a line of yours first (@Logos in it asks Logos, who answers there). No character hears it.", inputSchema: { type: "object", properties: { say: arg("a line to say, 1-500 characters"), name: arg("the name you go by (default: your group's)") } } },
+];
+
+const clockOf = (t) => `Day ${Math.floor(t / 24) + 1} ${String(t % 24).padStart(2, "0")}:00`;
+const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined && o[k] !== null).map((k) => [k, o[k]]));
+
+// The handlers above take a Request; a tool sends them the same body the site does.
+async function viaSite(env, fn, body) {
+  const r = await fn(env, new Request("https://mcp/", { method: "POST", body: JSON.stringify(body) }));
+  const v = await r.json();
+  if (!r.ok) throw new Error(v.error);
+  return v;
+}
+
+async function mcpTool(env, code, g, name, a) {
+  const lean = () => blob(env, "lean").then((s) => JSON.parse(s ?? "null"));
+  const ids = JSON.parse(g.ids || "[]");
+  const brief = (c) => ({ id: c.id, name: c.name, people: c.faction, place: c.place, alive: c.alive, doing: c.activity?.label });
+  if (name === "my_group") {
+    const s = await lean();
+    const voice = {};
+    for (const id of await founders(env, code, g)) {
+      const f = s.characters[id]?.faction;
+      if (f && s.factions[f] && !voice[f]) voice[f] = { name: s.factions[f].name, aims: s.factions[f].aims };
+    }
+    const mine = ids.map((id) => s.characters[id]).filter(Boolean).map((c) => ({ ...brief(c), health: c.health, coins: c.coins, whisper: c.whisper, trust_in_voice: c.heed }));
+    return { group: JSON.parse(g.body).name, clock: clockOf(s.tick), tick: s.tick, characters: mine, voice_for: voice };
+  }
+  if (name === "character") {
+    const s = JSON.parse((await blob(env, "state")) ?? "null");
+    const c = s?.characters?.[a.id];
+    if (!c) throw new Error("no such character");
+    const m = c.mind || {};
+    return {
+      ...pick(c, ["id", "name", "species", "faction", "place", "alive", "died_of", "player", "persona", "seed_goal", "secret", "flaw", "flaw_does", "health", "hunger", "thirst", "tired", "coins", "purse", "inventory", "skills", "professions", "reputation", "activity", "leader", "gaoled", "heed", "whisper"]),
+      whispers: (c.whispers || []).slice(-2),
+      mind: { ...pick(m, ["plan", "today", "goals", "story", "threads", "relations"]), memories: (m.memories || []).slice(-6) },
+      thoughts: (c.thoughts || []).slice(-5).map((t) => ({ tick: t.tick, action: t.action, why: t.why })),
+      yours: ids.includes(c.id),
+    };
+  }
+  if (name === "people") {
+    const s = await lean();
+    if (!a.id) return Object.entries(s.factions).map(([id, f]) => ({ id, name: f.name, sigil: f.sigil, home: f.home, governance: f.governance, members: Object.values(s.characters).filter((c) => c.alive && c.faction === id).length }));
+    const f = s.factions[a.id];
+    if (!f) throw new Error("no such people");
+    return { id: a.id, ...f, members: Object.values(s.characters).filter((c) => c.alive && c.faction === a.id).map(brief) };
+  }
+  if (name === "place") {
+    const s = await lean();
+    if (!a.id) return Object.entries(s.places).map(([id, p]) => ({ id, name: p.name, kind: p.kind, owner: p.owner }));
+    const p = s.places[a.id];
+    if (!p) throw new Error("no such place");
+    return {
+      id: a.id, ...pick(p, ["name", "kind", "owner", "description", "notices", "resources"]),
+      buildings: (p.buildings || []).map((b) => pick(b, ["id", "kind", "faction", "owner", "level", "condition", "wage"])),
+      here: Object.values(s.characters).filter((c) => c.alive && c.place === a.id).map(brief),
+      stalls: Object.entries(s.stalls || {}).filter(([, st]) => st.place === a.id).map(([owner, st]) => ({ owner, name: st.name, goods: st.goods, prices: st.prices })),
+      roads: (s.routes || []).filter((r) => r.includes(a.id)).map((r) => r.find((x) => x !== a.id)),
+    };
+  }
+  if (name === "events") {
+    const count = await eventCount(env);
+    const all = JSON.parse(await events(env, Math.max(0, count - 2000))).events;
+    const lines = all.filter((e) => (!a.character || e.actors?.includes(a.character)) && (!a.place || e.place === a.place) && (!a.kind || e.kind === a.kind));
+    return lines.slice(-Math.min(200, Math.max(1, +a.limit || 50))).map((e) => `${clockOf(e.tick)} [${e.kind}${e.place ? " @" + e.place : ""}] ${String(e.text).slice(0, 500)}`).join("\n");
+  }
+  if (name === "whisper") return viaSite(env, message, { code, kind: "whisper", to: a.to, text: a.text });
+  if (name === "set_aim") {
+    const s = await lean();
+    const to = (await founders(env, code, g)).filter((id) => s.characters[id]?.faction === a.people).sort((x, y) => s.characters[y].alive - s.characters[x].alive)[0];
+    if (!to) throw new Error("you speak for no people of that id; my_group lists yours");
+    return viaSite(env, message, { code, kind: "aim", to, text: a.text });
+  }
+  if (name === "propose") return viaSite(env, message, { code, kind: "proposal", text: a.text });
+  if (name === "ask_logos") return viaSite(env, ask, { code, text: a.text });
+  if (name === "my_messages") {
+    const { results: sent } = await env.DB.prepare("SELECT kind, target, text, created FROM messages WHERE code = ? ORDER BY id DESC LIMIT 20").bind(code).all();
+    const { results: asked } = await env.DB.prepare("SELECT question, answer, status, created FROM chats WHERE code = ? AND room IS NULL ORDER BY id DESC LIMIT 10").bind(code).all();
+    return { sent, asked };
+  }
+  if (name === "tavern") {
+    if (a.say) await viaSite(env, talk, { code, name: String(a.name || JSON.parse(g.body).name).slice(0, 30), text: a.say });
+    const { results } = await env.DB.prepare("SELECT name, grp, text, created FROM talk ORDER BY id DESC LIMIT 30").all();
+    return results.reverse().map((r) => `${r.name}${r.grp ? " (" + r.grp + ")" : ""}: ${r.text}`).join("\n");
+  }
+  throw new Error(`no tool ${name}`);
+}
+
+async function mcp(env, req, url) {
+  if (req.method !== "POST") return json({ error: "POST JSON-RPC here (MCP, Streamable HTTP)" }, 405, { Allow: "POST" });
+  const code = ((req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "") || url.searchParams.get("code") || "").trim().toLowerCase();
+  const g = code && (await env.DB.prepare("SELECT body, ids FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first());
+  if (!g) {
+    // Only wrong codes count against the address, so an agent may read freely but no one sweeps codes.
+    if (!(await env.CODES.limit({ key: req.headers.get("CF-Connecting-IP") || "" })).success) return json({ error: "too many tries; wait a minute" }, 429);
+    return json({ error: "send your invite code: Authorization: Bearer <code>" }, 401);
+  }
+  if (!(await env.AGENTS.limit({ key: code })).success) return json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "60 calls a minute per code; wait a little" } }, 429);
+  let m;
+  try {
+    m = await req.json();
+  } catch {
+    return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "send JSON" } }, 400);
+  }
+  if (m.id === undefined) return new Response(null, { status: 202, headers: CORS });
+  const ok = (result) => json({ jsonrpc: "2.0", id: m.id, result });
+  if (m.method === "initialize") return ok({ protocolVersion: m.params?.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "hollowmark", version: "1" }, instructions: MCP_INFO });
+  if (m.method === "ping") return ok({});
+  if (m.method === "tools/list") return ok({ tools: MCP_TOOLS });
+  if (m.method === "tools/call") {
+    try {
+      const v = await mcpTool(env, code, g, m.params?.name, m.params?.arguments || {});
+      return ok({ content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v) }] });
+    } catch (e) {
+      return ok({ content: [{ type: "text", text: String(e.message || e) }], isError: true });
+    }
+  }
+  return json({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: `no method ${m.method}` } });
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -595,6 +740,7 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
     try {
       if (path.startsWith("/admin/")) return await admin(env, req, path, ctx);
+      if (path === "/mcp") return await mcp(env, req, url);
       // Whatever takes an invite code is rate limited by address: the codes (once one word and four
       // digits) could otherwise be swept in an hour.
       const coded = req.method === "POST" || path.startsWith("/api/groups/") || path.startsWith("/api/messages/") || path.startsWith("/api/chat/") || path.startsWith("/api/talk/");
