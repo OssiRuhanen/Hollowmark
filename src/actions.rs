@@ -59,6 +59,8 @@ pub enum Action {
     Rumor { text: String },
     /// Go with someone as their company ("" parts).
     Follow { #[serde(default)] target: String },
+    /// Raise a band against an enemy, join one, rally it, or leave it.
+    Band { #[serde(default)] target: String, #[serde(default)] join: u64, #[serde(default)] rally: bool, #[serde(default)] leave: bool },
     /// Found a faith with its teaching, take one up, or preach one's own.
     Preach { faith: String, #[serde(default)] teaching: String },
     /// Take sanctuary in a church here: none may seize one there, and who lays hands on one breaks the peace.
@@ -2781,7 +2783,7 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                 // Ids and counts sent as "1653", "#1653" (session 29) or "mill #304" (session 45) are numbers.
                 let num = val.as_str().and_then(|s| s.rsplit('#').next()?.trim().parse::<u64>().ok());
                 // An order id too: "#8420" failed 6 call-offs in sessions 185-186; a minion's order is a word.
-                let numeric = matches!(k.as_str(), "site" | "building" | "hours" | "times" | "count" | "coins" | "pay_later_hours")
+                let numeric = matches!(k.as_str(), "site" | "building" | "hours" | "times" | "count" | "coins" | "pay_later_hours" | "join")
                     || (k == "order" && obj["verb"] != "command");
                 // A construction named by its bare number, {"to": 22940}, is a word here (session 483: 3 purses unfilled).
                 let word = val.as_u64().filter(|_| k == "to").map(|n| Value::from(format!("#{n}")));
@@ -3052,6 +3054,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Stash { put, take } => Action::Stash { put: norm_bag(content, &put), take: norm_bag(content, &take) },
         Action::Tame { target } => Action::Tame { target: find_char(world, &target) },
         Action::Follow { target } => Action::Follow { target: if target.is_empty() || target == "none" { String::new() } else { find_char(world, &target) } },
+        Action::Band { target, join, rally, leave } => Action::Band { target: if target.is_empty() { target } else { find_char(world, &target) }, join, rally, leave },
         // A masked prisoner is offered as "stranger999": freeing that name found nobody (review of Oct 23).
         Action::Free { who, bail } => Action::Free { who: find_char(world, &who), bail },
         Action::Arrest { who } => Action::Arrest { who: find_char(world, &who) },
@@ -4011,6 +4014,71 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             world.orders.retain(|x| x.id != order);
             world.characters.get_mut(cid).unwrap().coins += o.pay;
             log.push(tick, "order", Some(&here), &[cid], format!("{me} calls off order #{order} for {} {}; the {} coins come back.", o.count, content.item_name(&o.item), o.pay));
+        }
+        Action::Band { target, join, rally, leave } => {
+            let mine = world.band_of(cid).map(|b| b.id);
+            if leave {
+                let Some(id) = mine else { return Err("you are in no band".into()) };
+                let i = world.bands.iter().position(|b| b.id == id).unwrap();
+                if world.bands[i].leader == cid {
+                    let b = world.bands.remove(i);
+                    for m in &b.members {
+                        let x = world.characters.get_mut(m).unwrap();
+                        if x.follows == cid {
+                            x.follows.clear();
+                        }
+                    }
+                    let all: Vec<&str> = std::iter::once(cid).chain(b.members.iter().map(String::as_str)).collect();
+                    log.push(tick, "band", Some(&here), &all, format!("{me} disbands their band against {}.", world.char_name(&b.target)));
+                } else {
+                    let lead = world.bands[i].leader.clone();
+                    world.bands[i].members.retain(|m| m != cid);
+                    let x = world.characters.get_mut(cid).unwrap();
+                    if x.follows == lead {
+                        x.follows.clear();
+                    }
+                    log.push(tick, "band", Some(&here), &[cid, &lead], format!("{me} leaves {}'s band.", world.char_name(&lead)));
+                }
+                return Ok(());
+            }
+            if rally {
+                let Some(b) = mine.and_then(|id| world.bands.iter_mut().find(|b| b.id == id && b.leader == cid)) else { return Err("you lead no band".into()) };
+                b.rally = true;
+                let all: Vec<String> = std::iter::once(cid.to_string()).chain(b.members.iter().cloned()).collect();
+                let all: Vec<&str> = all.iter().map(String::as_str).collect();
+                log.push(tick, "band", Some(&here), &all, format!("{me} rallies their band to {}: every member comes.", world.place_name(&here)));
+                return Ok(());
+            }
+            if mine.is_some() {
+                return Err("you are in a band already; leave it first".into());
+            }
+            if join > 0 {
+                let Some(b) = world.bands.iter().find(|b| b.id == join) else { return Err(format!("no band #{join}")) };
+                let (lead, foe) = (b.leader.clone(), b.target.clone());
+                if foe == cid || world.is_hostile(&world.characters[&lead].faction, &c.faction) {
+                    return Err(format!("{}'s band is not for you", world.char_name(&lead)));
+                }
+                if !world.characters.get(&foe).is_some_and(|o| world.is_hostile(&o.faction, &c.faction)) {
+                    return Err(format!("your people are not at war with {}", world.char_name(&foe)));
+                }
+                // A band's days run from its last new member or gathering: Raivo's broke up the day after
+                // it gathered four, ten days from its raising (lab band).
+                let b = world.bands.iter_mut().find(|b| b.id == join).unwrap();
+                b.members.push(cid.to_string());
+                b.since = tick;
+                log.push(tick, "band", Some(&here), &[cid, &lead], format!("{me} joins {}'s band against {}.", world.char_name(&lead), world.char_name(&foe)));
+                return Ok(());
+            }
+            let Some(o) = world.characters.get(&target).filter(|o| o.alive && world.is_hostile(&o.faction, &c.faction)) else {
+                return Err(format!("'{target}' is no enemy of your people"));
+            };
+            if let Some(b) = world.bands.iter().find(|b| b.target == target) {
+                return Err(format!("{} leads a band against them already: join #{}", world.char_name(&b.leader), b.id));
+            }
+            let name = o.name.clone();
+            let id = world.new_id();
+            world.bands.push(Band { id, leader: cid.to_string(), target: target.clone(), members: vec![], rally: false, since: tick, march: 0 });
+            log.push(tick, "band", Some(&here), &[cid, &target], format!("{me} raises a band against {name} (#{id}): anyone at war with them may join."));
         }
         Action::Follow { target } => {
             if target.is_empty() {
@@ -8558,9 +8626,10 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let said: String = format!("{} {}", c.mind.plan, c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" ")).to_lowercase();
     let said: BTreeSet<&str> = said.split(|ch: char| !ch.is_alphanumeric()).collect();
     let named = |o: &Character| o.name.split_whitespace().map(str::to_lowercase).filter(|w| w.len() >= 4).chain([o.id.trim_end_matches('_').to_string()]).any(|w| said.contains(w.as_str()));
+    band_choices(world, content, c, out);
     // Ted switched between Archeon and Nick, who went with Archeon, seven times in 48 hours (lab
     // muster): one in a company is offered only parting, and none who go with oneself.
-    if c.follows.is_empty() {
+    if world.band_of(&c.id).is_none() && c.follows.is_empty() {
         let mates: Vec<&str> = others.iter().filter(|o| o.follows != c.id && !world.is_hostile(&o.faction, &c.faction) && named(o)).map(|o| o.id.as_str()).collect();
         if !mates.is_empty() {
             out.push(Choice {
@@ -8569,7 +8638,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 args: "target",
             });
         }
-    } else {
+    } else if world.band_of(&c.id).is_none() {
         out.push(Choice {
             label: format!("part from {}'s company (setting off alone parts you too)", world.char_name(&c.follows)),
             template: json!({"verb":"follow","target":""}),
@@ -8790,6 +8859,50 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             template: if seals > 0 { json!({"verb":"send","to":"","text":"","as":""}) } else { json!({"verb":"send","to":"","text":""}) },
             args: "to (a person), text",
         });
+    }
+}
+
+/// Enemies one's goals or plan name, or the strongest of an enemy people they name ("smash Vel's dead").
+pub fn named_foes<'a>(world: &'a World, content: &Content, c: &Character) -> Vec<&'a Character> {
+    let text = format!("{} {}", c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" "), c.mind.plan).to_lowercase();
+    let said: BTreeSet<&str> = text.split(|ch: char| !ch.is_alphanumeric()).collect();
+    let named = |o: &Character| o.name.split_whitespace().map(str::to_lowercase).filter(|w| w.len() >= 4 && !["lord", "lady", "brother", "sister"].contains(&w.as_str())).chain([o.id.trim_end_matches('_').to_string()]).any(|w| said.contains(w.as_str()));
+    let foes = world.characters.values().filter(|o| o.alive && o.id != c.id && world.is_hostile(&o.faction, &c.faction));
+    let mut picked: Vec<&Character> = foes.clone().filter(|o| named(o)).collect();
+    for fid in world.factions.keys().filter(|f| world.is_hostile(f, &c.faction) && said.contains(f.as_str())) {
+        if let Some(o) = foes.clone().filter(|o| o.faction == *fid).max_by_key(|o| strength(o, content)) {
+            if !picked.iter().any(|p| p.id == o.id) {
+                picked.push(o);
+            }
+        }
+    }
+    picked.truncate(2);
+    picked
+}
+
+/// Ted, Nick, Raivo and Gareth met again and again to "agree on a definite departure" against
+/// Vel and never marched; one with a whisper to lead set a meeting and went at once (labs muster,
+/// muster-lead): a band has one leader who decides, and the rest come when called.
+fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
+    match world.band_of(&c.id) {
+        Some(b) if b.leader == c.id => {
+            let away = b.members.iter().filter(|m| world.characters[*m].place != c.place).count();
+            if !b.members.is_empty() && !b.rally && world.tick >= b.march {
+                out.push(Choice { label: format!("rally your band: {away} of its {} away come to you here; gathered, they go where you set off for a day", b.members.len()), template: json!({"verb":"band","rally":true}), args: "" });
+            }
+            out.push(Choice { label: "disband your band".into(), template: json!({"verb":"band","leave":true}), args: "" });
+        }
+        Some(b) => out.push(Choice { label: format!("leave {}'s band", world.char_name(&b.leader)), template: json!({"verb":"band","leave":true}), args: "" }),
+        None => {
+            let open: Vec<String> = world.bands.iter().filter(|b| b.target != c.id && !world.is_hostile(&world.characters[&b.leader].faction, &c.faction) && world.characters.get(&b.target).is_some_and(|o| world.is_hostile(&o.faction, &c.faction))).map(|b| format!("#{} {}'s against {} ({} strong)", b.id, b.leader, b.target, b.members.len() + 1)).collect();
+            if !open.is_empty() {
+                out.push(Choice { label: format!("join a band, wherever its leader is (when they rally it you go to them; with them you go where they go and stand with them in a fight): {}", open.join(", ")), template: json!({"verb":"band","join":0}), args: "join (its #)" });
+            }
+            let foes: Vec<&str> = named_foes(world, content, c).into_iter().filter(|o| !world.bands.iter().any(|b| b.target == o.id)).map(|o| o.id.as_str()).collect();
+            if !foes.is_empty() {
+                out.push(Choice { label: format!("raise a band against an enemy and lead it: anyone at war with them may join, and you alone decide when it gathers and where it goes: {}", foes.join(", ")), template: json!({"verb":"band","target":""}), args: "target" });
+            }
+        }
     }
 }
 

@@ -292,6 +292,7 @@ impl<'a> Sim<'a> {
             self.council()?;
         }
         self.meetings();
+        self.bands();
         // What this hour brought so far (arrivals, raids, the caravan) stirs steady work before it goes on.
         self.witness(first_event);
         let first_event = self.log.events.len();
@@ -830,6 +831,81 @@ impl<'a> Sim<'a> {
             }
             let all: Vec<&str> = m.members.iter().map(String::as_str).collect();
             self.log.push(tick, "meeting", Some(&m.place), &all, text);
+        }
+    }
+
+    /// Bands: the dead leave them, a fallen leader's strongest member leads, a dead foe or the
+    /// days run out ends them. A rally sends every free member to the leader, and with the leader a
+    /// member is their company; when all have come the leader is told.
+    fn bands(&mut self) {
+        let tick = self.world.tick;
+        let world = &mut self.world;
+        let mut i = 0;
+        while i < world.bands.len() {
+            let alive = |w: &World, id: &str| w.characters.get(id).is_some_and(|c| c.alive);
+            world.bands[i].members.retain(|m| world.characters.get(m).is_some_and(|c| c.alive));
+            let b = world.bands[i].clone();
+            if !alive(world, &b.leader) {
+                let next = b.members.iter().max_by_key(|m| actions::strength(&world.characters[*m], self.content)).cloned();
+                match next {
+                    Some(n) => {
+                        let text = format!("{} leads the band against {} now.", world.char_name(&n), world.char_name(&b.target));
+                        let b = &mut world.bands[i];
+                        b.members.retain(|m| *m != n);
+                        b.leader = n.clone();
+                        self.log.push(tick, "band", None, &[&n], text);
+                    }
+                    None => {
+                        world.bands.remove(i);
+                    }
+                }
+                continue;
+            }
+            if !alive(world, &b.target) || tick >= b.since + BAND_DAYS * 24 {
+                let why = if alive(world, &b.target) { format!("its {BAND_DAYS} days are over") } else { format!("{} is dead", world.char_name(&b.target)) };
+                for m in &b.members {
+                    let x = world.characters.get_mut(m).unwrap();
+                    if x.follows == b.leader {
+                        x.follows.clear();
+                    }
+                }
+                let all: Vec<&str> = std::iter::once(b.leader.as_str()).chain(b.members.iter().map(String::as_str)).collect();
+                let text = format!("{}'s band against {} breaks up: {why}.", world.char_name(&b.leader), world.char_name(&b.target));
+                self.log.push(tick, "band", None, &all, text);
+                world.bands.remove(i);
+                continue;
+            }
+            let lead = world.characters[&b.leader].clone();
+            let settled = !actions::travelling(&lead);
+            // Gareth went with Raivo to deliver grindstones, fetch honey and hunt in Greenwood for two
+            // days after one rally (lab band): a gathered band marches with its leader for a day.
+            let marching = tick < b.march;
+            for m in &b.members {
+                let x = &world.characters[m];
+                let free = x.alive && !x.asleep && x.gaoled <= tick && !actions::senseless(x) && actions::fettered_by(world, x).is_none();
+                if x.place == lead.place && !actions::travelling(x) && (marching || b.rally) {
+                    world.characters.get_mut(m).unwrap().follows = b.leader.clone();
+                } else if !marching && !b.rally && x.follows == b.leader {
+                    world.characters.get_mut(m).unwrap().follows.clear();
+                } else if b.rally && settled && free && !actions::travelling(x) {
+                    actions::interrupt(world, self.content, m, &mut self.log);
+                    world.characters.get_mut(m).unwrap().activity = None;
+                    if begin(world, self.content, m, Action::Move { to: lead.place.clone() }, "my band's leader calls", &mut self.log).is_ok() {
+                        world.characters.get_mut(m).unwrap().steady = None;
+                    }
+                }
+            }
+            if b.rally && settled && b.members.iter().all(|m| world.characters[m].place == lead.place && !actions::travelling(&world.characters[m])) {
+                (world.bands[i].rally, world.bands[i].march, world.bands[i].since) = (false, tick + MARCH_HOURS, tick);
+                let names: Vec<String> = b.members.iter().map(|m| world.char_name(m)).collect();
+                let text = format!("{}'s band against {} has gathered at {}: {}; for {MARCH_HOURS} hours they go where {} goes.", lead.name, world.char_name(&b.target), world.place_name(&lead.place), names.join(", "), lead.name);
+                let c = world.characters.get_mut(&b.leader).unwrap();
+                c.stirred = true;
+                c.mind.today.push_back(text.clone());
+                let all: Vec<&str> = std::iter::once(b.leader.as_str()).chain(b.members.iter().map(String::as_str)).collect();
+                self.log.push(tick, "band", Some(&lead.place), &all, text);
+            }
+            i += 1;
         }
     }
 
@@ -2556,6 +2632,46 @@ mod tests {
         assert_eq!(trust(&sim.world, "edda", "wren"), before + 1);
         assert_eq!(trust(&sim.world, "edda", "brann"), brann_before - 1);
         assert!(sim.world.characters["brann"].mind.today.back().is_some_and(|l| l.contains("did not come")));
+    }
+
+    // Rule: a rally sends a band's members to its leader, and once there they set off with the leader
+    // (Ted, Nick, Raivo and Gareth met again and again and never marched on Vel, labs muster).
+    #[test]
+    fn a_rallied_band_gathers_and_marches_with_its_leader() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let mut log = Log::default();
+        let fid = w.characters["edda"].faction.clone();
+        let foe = w.characters.values().find(|o| w.is_hostile(&o.faction, &fid)).map(|o| o.id.clone());
+        let foe = foe.unwrap_or_else(|| {
+            let o = w.characters.values().find(|o| o.faction != fid).unwrap().id.clone();
+            let of = w.characters[&o].faction.clone();
+            w.factions.get_mut(&fid).unwrap().hostile.push(of);
+            o
+        });
+        let mate = w.characters.values().find(|o| o.id != "edda" && o.id != foe && !w.is_hostile(&o.faction, &fid)).unwrap().id.clone();
+        let place = w.characters["edda"].place.clone();
+        let far = w.places.keys().find(|p| **p != place && w.route(&place, p, &mate).is_some()).unwrap().clone();
+        for (id, at) in [("edda", &place), (mate.as_str(), &far)] {
+            let c = w.characters.get_mut(id).unwrap();
+            (c.place, c.asleep, c.activity, c.alive) = (at.clone(), false, None, true);
+        }
+        begin(&mut w, &content, "edda", Action::Band { target: foe.clone(), join: 0, rally: false, leave: false }, "", &mut log).unwrap();
+        let id = w.bands[0].id;
+        begin(&mut w, &content, &mate, Action::Band { target: String::new(), join: id, rally: false, leave: false }, "", &mut log).unwrap();
+        begin(&mut w, &content, "edda", Action::Band { target: String::new(), join: 0, rally: true, leave: false }, "", &mut log).unwrap();
+        let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        sim.bands();
+        let ends = sim.world.characters[&mate].activity.as_ref().unwrap().ends;
+        let c = sim.world.characters.get_mut(&mate).unwrap();
+        (c.place, c.activity) = (place.clone(), None);
+        sim.world.tick = ends;
+        sim.bands();
+        assert!(!sim.world.bands[0].rally);
+        assert_eq!(sim.world.characters[&mate].follows, "edda");
+        begin(&mut sim.world, &content, "edda", Action::Move { to: far.clone() }, "", &mut log).unwrap();
+        assert!(matches!(&sim.world.characters[&mate].activity.as_ref().unwrap().action, Action::Move { to } if *to == far));
     }
 
     // brought into an oath the bringer is not in does not, and an oath left with one member ends.

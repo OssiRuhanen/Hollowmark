@@ -70,6 +70,8 @@ pub struct World {
     /// Meetings people agreed in talk: a place and an hour, seen only by those meeting.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub meetings: Vec<Meeting>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bands: Vec<Band>,
     /// Faiths people founded, by name (the Crimson Pact asked for a belief system, session 626).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub faiths: BTreeMap<String, Faith>,
@@ -491,6 +493,28 @@ pub struct Oath {
 
 /// A meeting agreed in talk. Sherlock waited hours at the Crossroads yard for a drill Malachias had
 /// agreed to in talk, and Malachias, his own plan elsewhere, never came (Day 2614): nothing held the hour.
+/// A band raised against one enemy: anyone at war with them may join, from any people. Its
+/// leader alone decides: a rally calls every member to them, and with them a member is their company.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Band {
+    pub id: u64,
+    pub leader: String,
+    pub target: String,
+    #[serde(default)]
+    pub members: Vec<String>,
+    #[serde(default)]
+    pub rally: bool,
+    pub since: u64,
+    /// Gathered by a rally, its members go with the leader as company until this tick.
+    #[serde(default)]
+    pub march: u64,
+}
+
+/// How many days a band holds together.
+pub const BAND_DAYS: u64 = 10;
+/// How many hours a gathered band marches with its leader.
+pub const MARCH_HOURS: u64 = 24;
+
 /// Kept when all come within its three hours; whoever does not come breaks it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Meeting {
@@ -1318,6 +1342,7 @@ impl World {
             relics_found: BTreeSet::new(),
             oaths: vec![],
             meetings: vec![],
+            bands: vec![],
             faiths: BTreeMap::new(),
             clues: vec![],
             creature_kinds: def.creatures.clone(),
@@ -1517,6 +1542,11 @@ impl World {
         }
         self.routes.push((prev, ids[0].clone()));
         Ok(ids[0].clone())
+    }
+
+    /// The band one leads or marches in.
+    pub fn band_of(&self, cid: &str) -> Option<&Band> {
+        self.bands.iter().find(|b| b.leader == cid || b.members.iter().any(|m| m == cid))
     }
 
     pub fn new_id(&mut self) -> u64 {
