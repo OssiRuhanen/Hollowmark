@@ -306,6 +306,8 @@
   "gin_pole": {"weight": 8, "name": "gin-pole and tackle", "kind": "tool", "value": 120, "work": 3.5, "skills": ["building", "mining"], "wear": 0.01},
   "manchet": {"name": "manchet loaf", "kind": "food", "hunger": 40, "value": 16, "spoils": 0.03, "boons": {"work": 14}},
   "iron_course": {"weight": 8, "name": "iron-bonded course", "kind": "material", "value": 40, "stands_for": {"iron_ingot": 5}},
+  "star_cramp": {"name": "star-iron cramp", "kind": "material", "value": 9},
+  "cramped_course": {"weight": 8, "name": "star-cramped course", "kind": "material", "value": 70, "stands_for": {"stone": 24}},
   "vault_arch": {"weight": 10, "name": "vaulted stone arch", "kind": "material", "value": 90, "stands_for": {"plank": 60}},
   "effigy": {"weight": 10, "name": "tomb effigy", "kind": "material", "value": 220},
   "gargoyle": {"weight": 10, "name": "sneering gargoyle", "kind": "material", "value": 110, "alarm": 0.9},
