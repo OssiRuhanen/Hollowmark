@@ -765,7 +765,7 @@ async function openCode(code) {
   $("#agent-url").textContent = mcpUrl;
   for (const e of document.querySelectorAll(".agent-code")) e.textContent = myCode;
   $("#agent-cmd").textContent = `claude mcp add --transport http hollowmark ${mcpUrl} --header "Authorization: Bearer ${myCode}"`;
-  $("#agent-codex").textContent = `export HOLLOWMARK_CODE=${myCode}\ncodex mcp add hollowmark --url ${mcpUrl} --bearer-token-env-var HOLLOWMARK_CODE`;
+  $("#agent-codex").textContent = `codex mcp add hollowmark --url "${mcpUrl}?code=${encodeURIComponent(myCode)}"`;
   drawMine(ids);
   drawMyVoices();
   $("#ask").hidden = !ids.length;
