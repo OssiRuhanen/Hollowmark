@@ -598,7 +598,9 @@ async function admin(env, req, path, ctx) {
 // Streamable HTTP without sessions: each POST is one JSON-RPC message, answered as JSON. The code
 // comes as "Authorization: Bearer <code>" or ?code=. An agent sees what the site shows (a god's view)
 // and acts as the player does: whispers, the voice's course, proposals, Logos, the tavern.
-const MCP_INFO = `You play Hollowmark for a player: a persistent fantasy valley whose people are LLM characters who decide for themselves, hour by hour. You do not move them. You are the voice that guides their fate: you whisper to your own characters (one deed at a time, up to 200 characters, one a minute per character, about four hours in the valley; a new whisper pushes out the last), set the course of the peoples you speak for (the long way the whole people goes, for seasons: who they become, whom they bind or break; their councils set the concrete aims that serve it, so leave single deeds to whispers), propose changes to Logos (the world's maker, who reads each session and changes one thing), ask Logos questions and talk with other players in the tavern. A concrete deed is followed best ("carry four wheat to Bloodbriar and sell them to Beard"); characters weigh a whisper against who they are, and their trust in the voice grows with each one carried through. Start with world and my_group, read your peoples' chronicle, then characters, peoples, places and events before you whisper; keep the since that events gives to read only what is new. Ticks are hours: day = tick/24 + 1.`;
+const MCP_INFO = `You play Hollowmark for a player: a persistent fantasy valley whose people are LLM characters who decide for themselves, hour by hour. You do not move them. You are the voice that guides their fate: you whisper to your own characters (one deed at a time, up to 200 characters, one a minute per character, about four hours in the valley; a new whisper pushes out the last), set the course of the peoples you speak for (the long way the whole people goes, for seasons: who they become, whom they bind or break; their councils set the concrete aims that serve it, so leave single deeds to whispers), propose changes to Logos (the world's maker, who reads each session and changes one thing), ask Logos questions and talk with other players in the tavern. A concrete deed is followed best ("carry four wheat to Bloodbriar and sell them to Beard"); characters weigh a whisper against who they are, and their trust in the voice grows with each one carried through. Start with world and my_group, read your peoples' chronicle, then characters, peoples, places and events before you whisper; keep the since that events gives to read only what is new. Ticks are hours: day = tick/24 + 1.
+
+Time and limits. While the valley plays, an hour passes in about 15 seconds and a day in about six minutes; between sessions it rests while Logos works (the clock stands still), and what you send waits in the mailbox and reaches them when it plays again. A character sets a whisper down at night (done, let go with a reason, or still under way), so give one time: look at my_group after a night or two in the valley, and whisper again when it is set down or things have changed; one pushed out unfinished is lost, and many in a row leave them nothing carried through. A course is read at night and steers for seasons: set it once and change it seldom. Limits per code: 60 calls a minute, one whisper a minute per character, one course a minute per people, ten proposals and 30 questions to Logos a day (one waits at a time), tavern lines 3 seconds apart and 300 a day. A refused call says why; wait and try again, do not send it again at once.`;
 
 const arg = (d) => ({ type: "string", description: d });
 const MCP_TOOLS = [
@@ -609,10 +611,10 @@ const MCP_TOOLS = [
   { name: "place", description: "A place: who is there, buildings, stalls and their prices, notices, roads. Without id, every place in short.", inputSchema: { type: "object", properties: { id: arg("place id") } } },
   { name: "events", description: "Lines of the valley's log, newest last; filter by a character, a place or a kind. The first line gives since for the next call, which then brings only what came after.", inputSchema: { type: "object", properties: { since: { type: "number", description: "only lines after this point (from the last call's first line)" }, character: arg("only lines with this character id"), place: arg("only lines at this place id"), kind: arg("only this kind, e.g. talk, trade, fight, whisper"), limit: { type: "number", description: "lines, at most 200 (default 50)" } } } },
   { name: "chronicle", description: "The chronicler's chapters of a people, newest first: a chapter after each session tells what its people did and what became of it. Without people, your own peoples'.", inputSchema: { type: "object", properties: { people: arg("faction id"), chapters: { type: "number", description: "chapters per people, 1-3 (default 1)" } } } },
-  { name: "whisper", description: "Whisper to one of your own living characters: one concrete deed, 1-200 characters. One a minute per character; it replaces their last whisper.", inputSchema: { type: "object", properties: { to: arg("your character's id"), text: arg("the whisper") }, required: ["to", "text"] } },
-  { name: "set_course", description: "Set the course of a people you speak for (see my_group): 1-500 characters, the long way it goes (\"become the valley's smiths, so every people buys its iron from us and owes us\"), not one deed. Its members plan by it at night and their council sets aims that serve it. It stands until you or another player of that people sends another.", inputSchema: { type: "object", properties: { people: arg("faction id"), text: arg("the course") }, required: ["people", "text"] } },
+  { name: "whisper", description: "Whisper to one of your own living characters: one concrete deed, 1-200 characters. One a minute per character; it replaces their last whisper, finished or not, so wait until my_group shows the last one set down.", inputSchema: { type: "object", properties: { to: arg("your character's id"), text: arg("the whisper") }, required: ["to", "text"] } },
+  { name: "set_course", description: "Set the course of a people you speak for (see my_group): 1-500 characters, the long way it goes (\"become the valley's smiths, so every people buys its iron from us and owes us\"), not one deed. Its members plan by it at night and their council sets aims that serve it. It stands until you or another player of that people sends another; one a minute, but change it seldom.", inputSchema: { type: "object", properties: { people: arg("faction id"), text: arg("the course") }, required: ["people", "text"] } },
   { name: "propose", description: "Propose a change to the world to Logos (1-1000 characters, ten a day): a new item, craft, building, rule or event.", inputSchema: { type: "object", properties: { text: arg("the proposal") }, required: ["text"] } },
-  { name: "ask_logos", description: "Ask Logos a question about the world (1-1000 characters; one waits at a time). The answer comes in minutes: read it with my_messages.", inputSchema: { type: "object", properties: { text: arg("the question") }, required: ["text"] } },
+  { name: "ask_logos", description: "Ask Logos a question about the world (1-1000 characters; 30 a day, one waits at a time). The answer comes in minutes: read it with my_messages.", inputSchema: { type: "object", properties: { text: arg("the question") }, required: ["text"] } },
   { name: "my_messages", description: "What your code sent (whispers, courses, proposals) and your questions to Logos with its answers.", inputSchema: { type: "object", properties: {} } },
   { name: "tavern", description: "The players' tavern: the last 30 lines, and with say, a line of yours first (@Logos in it asks Logos, who answers there). No character hears it.", inputSchema: { type: "object", properties: { say: arg("a line to say, 1-500 characters"), name: arg("the name you go by (default: your group's)") } } },
 ];
@@ -717,7 +719,11 @@ async function mcpTool(env, code, g, name, a) {
     const lines = page.events.filter((e) => (!a.character || e.actors?.includes(a.character)) && (!a.place || e.place === a.place) && (!a.kind || e.kind === a.kind));
     return [`since: ${page.total}${page.total < count ? " (more after it: call again)" : ""}`, ...lines.slice(-Math.min(200, Math.max(1, +a.limit || 50))).map(logLine)].join("\n");
   }
-  if (name === "whisper") return viaSite(env, message, { code, kind: "whisper", to: a.to, text: a.text });
+  if (name === "whisper") {
+    if ((await lean())?.characters?.[a.to]?.alive === false) throw new Error("the dead hear no whispers");
+    await viaSite(env, message, { code, kind: "whisper", to: a.to, text: a.text });
+    return "sent: it reaches them in the next hour the valley plays, and they set it down at night";
+  }
   if (name === "set_course") {
     const s = await lean();
     const to = (await founders(env, code, g)).filter((id) => s.characters[id]?.faction === a.people).sort((x, y) => s.characters[y].alive - s.characters[x].alive)[0];
@@ -748,7 +754,6 @@ async function mcp(env, req, url) {
     if (!(await env.CODES.limit({ key: req.headers.get("CF-Connecting-IP") || "" })).success) return json({ error: "too many tries; wait a minute" }, 429);
     return json({ error: "send your invite code: Authorization: Bearer <code>" }, 401);
   }
-  if (!(await env.AGENTS.limit({ key: code })).success) return json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "60 calls a minute per code; wait a little" } }, 429);
   let m;
   try {
     m = await req.json();
@@ -757,6 +762,12 @@ async function mcp(env, req, url) {
   }
   if (m.id === undefined) return new Response(null, { status: 202, headers: CORS });
   const ok = (result) => json({ jsonrpc: "2.0", id: m.id, result });
+  // Over the limit, a call is answered as a refused tool, so the agent reads it and waits; an HTTP 429
+  // with no id was taken by clients as the server failing.
+  if (!(await env.AGENTS.limit({ key: code })).success) {
+    const no = "60 calls a minute per code; wait a minute and go on";
+    return m.method === "tools/call" ? ok({ content: [{ type: "text", text: no }], isError: true }) : json({ jsonrpc: "2.0", id: m.id, error: { code: -32000, message: no } });
+  }
   if (m.method === "initialize") return ok({ protocolVersion: m.params?.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "hollowmark", version: "1" }, instructions: MCP_INFO });
   if (m.method === "ping") return ok({});
   if (m.method === "tools/list") return ok({ tools: MCP_TOOLS });
