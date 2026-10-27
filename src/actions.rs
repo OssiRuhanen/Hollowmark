@@ -3526,8 +3526,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
                 return Err(format!("your last {KEEP_FOOD} food and {KEEP_COINS} coins never leave your pack, so {} stays with you; gather, cook or buy more before you store any", bag_text_coins(content, &carried)));
             }
-            // Coins go into one's own chest, not the treasury, where only a council could spend them.
             let mut items = items;
+            let undone = stock_back(world, content, &c, &mut items, true);
+            if items.is_empty() {
+                return Err(format!("you took {} out of the stockpile within the last few hours: keep it for what you took it for, or leave it be and do the next thing", content.bag_text(&undone)));
+            }
+            // Coins go into one's own chest, not the treasury, where only a council could spend them.
             if let Some(n) = items.get(COINS).copied().filter(|_| has_chest(world, content, &c)) {
                 items.remove(COINS);
                 let me_c = world.characters.get_mut(cid).unwrap();
@@ -3540,6 +3544,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
             }
             store(world, content, cid, &c.faction, &items)?;
+            stock_moved(world, cid, &items, true);
             log.push(tick, "deposit", Some(&here), &[cid], format!("{me} adds {} to the stockpile.", bag_text_coins(content, &items)));
             start(world, cid, action, "storing goods".into(), 1, why, Bag::new());
         }
@@ -4873,6 +4878,25 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, prices: 
     Ok(())
 }
 
+/// Takes out of `items` the goods moved the other way between pack and stockpile within six
+/// hours, as for the home; food and drink may always come out. Will and Nick put the same wheat
+/// in and took it out again 27 times in session 651.
+fn stock_back(world: &World, content: &Content, c: &Character, items: &mut Bag, putting: bool) -> Bag {
+    let back = |k: &String| {
+        k != COINS && (putting || content.items.get(k).is_none_or(|d| d.hunger == 0 && d.thirst == 0)) && c.mind.stocked.get(k).is_some_and(|&(t, p)| p != putting && world.tick < t + 6)
+    };
+    let undone: Bag = items.iter().filter(|(k, _)| back(k)).map(|(k, v)| (k.clone(), *v)).collect();
+    items.retain(|k, _| !undone.contains_key(k));
+    undone
+}
+
+fn stock_moved(world: &mut World, cid: &str, items: &Bag, putting: bool) {
+    let tick = world.tick;
+    let m = &mut world.characters.get_mut(cid).unwrap().mind;
+    m.stocked.retain(|_, (t, _)| tick < *t + 6);
+    m.stocked.extend(items.keys().filter(|k| *k != COINS).map(|k| (k.clone(), (tick, putting))));
+}
+
 /// Take goods (and, under a leader, coins) from one's people's stockpile.
 fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &mut Log) -> Result<(), String> {
     let tick = world.tick;
@@ -4900,6 +4924,12 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     }
     // What the stockpile holds of what was asked is taken: Jory's twelve bandages stayed
     // in a store of 205 because it had no salve, and half of all withdrawals failed (session 158).
+    let mut items = items;
+    let undone = stock_back(world, content, &c, &mut items, false);
+    if items.is_empty() {
+        return Err(format!("you stored {} in the stockpile within the last few hours: leave it there; a craft here draws on the stockpile without taking it out", content.bag_text(&undone)));
+    }
+    let f = world.factions.get_mut(&c.faction).unwrap();
     let held = |k: &String| f.stockpile.get(k).copied().unwrap_or(0);
     let goods: Bag = items.iter().filter(|(k, _)| *k != COINS && held(k) > 0).map(|(k, v)| (k.clone(), (*v).min(held(k)))).collect();
     let none: Vec<String> = items.iter().filter(|(k, v)| *k != COINS && held(k) < **v).map(|(k, _)| content.item_name(k)).collect();
@@ -4922,6 +4952,7 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
         bag_take(&mut f.stockpile, k, *v);
     }
     char_give(world.characters.get_mut(cid).unwrap(), &items);
+    stock_moved(world, cid, &goods, false);
     let short = if none.is_empty() { String::new() } else { format!(" (it had no more {})", none.join(", ")) };
     log.push(tick, "withdraw", Some(&here), &[cid], format!("{me} takes {} from the stockpile{short}.", bag_text_coins(content, &items)));
     Ok(())
@@ -11722,6 +11753,20 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("plank".to_string(), 7)]) }, "", &mut log).unwrap();
         assert_eq!(w.factions["ashford"].stockpile["plank"], before + 7);
         assert!(home_of(&w, &c, "edda").unwrap().1.stash.get("plank").is_none());
+    }
+
+    // Session 651: Will and Nick put the same wheat into the stockpile and took it out 27 times.
+    #[test]
+    fn what_went_into_the_stockpile_stays_a_while() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.place = home;
+        edda.inventory.insert("plank".into(), 7);
+        begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("plank".to_string(), 7)]) }, "", &mut log).unwrap();
+        w.characters.get_mut("edda").unwrap().activity = None;
+        assert!(begin(&mut w, &c, "edda", Action::Withdraw { items: Bag::from([("plank".to_string(), 7)]) }, "", &mut log).unwrap_err().contains("leave it there"));
     }
 
     #[test]
