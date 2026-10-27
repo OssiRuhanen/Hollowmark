@@ -8486,13 +8486,22 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let said: String = format!("{} {}", c.mind.plan, c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" ")).to_lowercase();
     let said: BTreeSet<&str> = said.split(|ch: char| !ch.is_alphanumeric()).collect();
     let named = |o: &Character| o.name.split_whitespace().map(str::to_lowercase).filter(|w| w.len() >= 4).chain([o.id.trim_end_matches('_').to_string()]).any(|w| said.contains(w.as_str()));
-    let mates: Vec<&str> = others.iter().filter(|o| o.id != c.follows && !world.is_hostile(&o.faction, &c.faction) && named(o)).map(|o| o.id.as_str()).collect();
-    if !mates.is_empty() || !c.follows.is_empty() {
-        let now = if c.follows.is_empty() { String::new() } else { format!("; you go with {} now, \"\" parts", c.follows) };
+    // Ted switched between Archeon and Nick, who went with Archeon, seven times in 48 hours (lab
+    // muster): one in a company is offered only parting, and none who go with oneself.
+    if c.follows.is_empty() {
+        let mates: Vec<&str> = others.iter().filter(|o| o.follows != c.id && !world.is_hostile(&o.faction, &c.faction) && named(o)).map(|o| o.id.as_str()).collect();
+        if !mates.is_empty() {
+            out.push(Choice {
+                label: format!("go with someone here as their company: you set off when they do and stand with them in a fight, till you set off alone: {}", mates.join(", ")),
+                template: json!({"verb":"follow","target":""}),
+                args: "target",
+            });
+        }
+    } else {
         out.push(Choice {
-            label: format!("go with someone here as their company: you set off when they do and stand with them in a fight, till you set off alone{}{now}", if mates.is_empty() { String::new() } else { format!(": {}", mates.join(", ")) }),
+            label: format!("part from {}'s company (setting off alone parts you too)", world.char_name(&c.follows)),
             template: json!({"verb":"follow","target":""}),
-            args: "target",
+            args: "",
         });
     }
     // Mara and Aki agreed a paid queen-rearing lesson, Severine and Grist the mending
