@@ -1337,6 +1337,14 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
             let cap = world.minion_capacity(&c.faction, content);
             let full = if !day && cap == world.minion_limit(&c.faction) { format!(", the most your people can keep: {} for each living one and 1 more for every {} levels of a necromancer's skill; more buildings that house them add none", crate::state::MINIONS_PER_MEMBER, if c.lich { "2 (you are a lich)" } else { "4" }) } else { String::new() };
             let _ = writeln!(s, "Your faction's minions ({}/{cap} capacity{full}): {}", world.minion_count(&c.faction), list.join("; "));
+            // Nagash granted Ted "peaceful passage" to work on his Pyramid, and his guards beat
+            // and robbed Ted six hours after he came (session 681): words do not hold them back.
+            let guarding = world.creatures.iter().any(|m| m.faction.as_deref() == Some(&c.faction) && matches!(m.order, Order::Guard | Order::Hold { .. }));
+            if guarding && world.factions.get(&c.faction).is_some_and(|f| !f.hostile.is_empty()) {
+                let token = content.items.iter().find(|(_, d)| d.passes_hold && d.pass_of.as_deref() == Some(c.faction.as_str())).map(|(_, d)| d.name.clone());
+                let pass = token.map_or("only a forged safe-conduct lets one pass, once".into(), |t| format!("only one who carries a {t} passes, once: give one to whom you grant passage"));
+                let _ = writeln!(s, "Your guarding and holding minions fall on one enemy there a day, whatever you have promised them; {pass}.");
+            }
             // Severine spread four skeletons one to a place, and none ever matched a passer-by (lab).
             let holds: BTreeSet<&String> = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(&c.faction)).filter_map(|m| match &m.order { Order::Hold { place } => Some(place), _ => None }).collect();
             let foes: Vec<i32> = world.characters.values().filter(|o| o.alive && world.is_hostile(&o.faction, &c.faction)).map(|o| actions::strength(o, content)).collect();
