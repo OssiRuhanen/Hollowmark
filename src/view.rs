@@ -1645,6 +1645,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     if !hints.is_empty() {
         let _ = writeln!(s, "What your goals still need:\n{hints}");
     }
+    s.push_str(&tool_line(world, content, c));
     // Said once is enough: the same failure stood twice, as last and as repeated.
     let rep = repeats(world, c);
     let named = c.thoughts.back().and_then(|t| t.failed.as_ref()).is_some_and(|why| rep.contains(&format!("({why})")));
@@ -1852,23 +1853,23 @@ pub fn bonds(world: &World, c: &Character, here: Option<&str>) -> String {
 /// For each of one's trades, the nearest tool that would speed it beyond what one carries, and who makes it.
 /// The valley's best fisher never heard of fishhooks (fishing x2.2), nor its minstrels of flutes or its
 /// foragers of trugs, so no one carved them: carving, leatherwork and glazing grew no hours in 77 days (Oct 27 2026).
+/// The nearest tool that beats what one holds for a skill: its name, speed, maker's skill and the best hand at it.
+fn tool_step(world: &World, content: &Content, c: &Character, skill: &str) -> Option<String> {
+    let held = actions::tool_mult(c, content, skill);
+    let (id, i, r) = content.items.iter()
+        .filter(|(_, i)| i.work > held && i.only.is_empty() && i.skills.iter().any(|s| s == skill))
+        .filter_map(|(id, i)| content.recipes.values().filter(|r| r.outputs.contains_key(id) && r.creature.is_none()).min_by_key(|r| r.min_skill).map(|r| (id, i, r)))
+        .min_by(|a, b| a.2.min_skill.cmp(&b.2.min_skill).then(b.1.work.total_cmp(&a.1.work)))?;
+    let hand = world.characters.values().filter(|o| o.alive && actions::skill_level(o, &r.skill) > 0).max_by_key(|o| actions::skill_level(o, &r.skill))
+        .map_or("; anyone may learn it".to_string(), |o| format!("; best {} {}", if o.id == c.id { "you".to_string() } else { o.name.clone() }, actions::skill_level(o, &r.skill)));
+    Some(format!("{} x{} ({} {}{hand})", content.item_name(id), i.work, r.skill, r.min_skill))
+}
+
+/// At the work itself: a tool line in the night plan, for the week's skills, was read and never
+/// acted on (sessions 679-684: none of fishing net, flute, bellows, spade, trug made).
 fn tool_line(world: &World, content: &Content, c: &Character) -> String {
-    // The work one has done this week, not one's trades: eleven builders were offered a glassblower's pipe.
-    let mut used: Vec<&String> = c.skill_used.iter().filter(|(_, t)| **t + 7 * 24 >= world.tick).map(|(k, _)| k).collect();
-    used.sort_by_key(|k| std::cmp::Reverse(actions::skill_level(c, k)));
-    let mut lines = vec![];
-    for skill in used.into_iter().take(4) {
-        let held = actions::tool_mult(c, content, skill);
-        let step = content.items.iter()
-            .filter(|(_, i)| i.work > held && i.only.is_empty() && i.skills.iter().any(|s| s == skill))
-            .filter_map(|(id, i)| content.recipes.values().filter(|r| r.outputs.contains_key(id) && r.creature.is_none()).min_by_key(|r| r.min_skill).map(|r| (id, i, r)))
-            .min_by(|a, b| a.2.min_skill.cmp(&b.2.min_skill).then(b.1.work.total_cmp(&a.1.work)));
-        let Some((id, i, r)) = step else { continue };
-        let hand = world.characters.values().filter(|o| o.alive && actions::skill_level(o, &r.skill) > 0).max_by_key(|o| actions::skill_level(o, &r.skill))
-            .map_or("; anyone may learn it".to_string(), |o| format!("; best {} {}", if o.id == c.id { "you".to_string() } else { o.name.clone() }, actions::skill_level(o, &r.skill)));
-        lines.push(format!("{skill}: {} x{} ({} {}{hand})", content.item_name(id), i.work, r.skill, r.min_skill));
-    }
-    if lines.is_empty() { String::new() } else { format!("Tools that would speed your work (make, order or buy them): {}.\n", lines.join("; ")) }
+    let Some((skill, _)) = c.skill_used.iter().filter(|(_, t)| **t + 3 >= world.tick).max_by_key(|(_, t)| **t) else { return String::new() };
+    tool_step(world, content, c, skill).map_or(String::new(), |t| format!("A tool would speed your {skill}: {t}; make, order or buy one.\n"))
 }
 
 pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bool) -> String {
@@ -1886,7 +1887,6 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     if !best.is_empty() {
         let _ = writeln!(s, "Best hands in the valley (ask them for their work, or trade for it): {}.", best.join(", "));
     }
-    s.push_str(&tool_line(world, content, c));
     s.push_str(&secret_line(c));
     s.push_str(&whisper_line(world, c, false));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, true));
