@@ -754,7 +754,7 @@ async function openCode(code) {
   // The dead hear no whispers.
   $("#whisper-form select[name=to]").innerHTML = ids.filter((id) => state?.characters[id]?.alive !== false).map((id) => `<option value="${esc(id)}">${esc(state?.characters[id]?.name || id)}</option>`).join("");
   // A people the code founded or its group joined takes a course through one of its characters there (the first living one).
-  const peoples = new Map();
+  const peoples = (myPeoples = new Map());
   for (const id of v.founders || []) {
     const f = state?.characters[id]?.faction;
     if (f && state.factions[f] && (!peoples.has(f) || state.characters[peoples.get(f)]?.alive === false)) peoples.set(f, id);
@@ -770,6 +770,7 @@ async function openCode(code) {
   drawMyVoices();
   $("#ask").hidden = !ids.length;
   $("#talk-open").hidden = !ids.length;
+  drawVoice();
   pollTalk();
 }
 
@@ -780,6 +781,7 @@ const askText = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^[
 
 async function drawAsk() {
   clearTimeout(askTimer);
+  if (voiceTo !== "logos") return;
   let list = [];
   try {
     list = await fetch(`${BASE}api/chat/${encodeURIComponent(myCode)}`).then((r) => r.json());
@@ -804,11 +806,83 @@ async function drawAsk() {
   if (waiting && !$("#ask-box").hidden) askTimer = setTimeout(drawAsk, 5000);
 }
 
-// The talk opens above the question line when one starts to write.
+// ---------- the voice line: all a player says, at the bottom of the map: a question to Logos, a line in
+// the tavern, a whisper to one of their own, a course for a people they speak for ----------
+let voiceTo = "logos", myPeoples = new Map();
+try { voiceTo = localStorage.getItem("hollowmark-voice") || "logos"; } catch {}
+// Where the line can go: "logos", "tavern", "c:<character>", "p:<faction>".
+function voiceTargets() {
+  const t = [["logos", "✦ Logos"], ["tavern", "💬 Tavern"]];
+  for (const id of myIds) if (state?.characters[id]?.alive) t.push([`c:${id}`, `🤫 ${state.characters[id].name.split(" ")[0]}`]);
+  for (const f of myPeoples.keys()) t.push([`p:${f}`, `🧭 ${state.factions[f].sigil || ""} ${state.factions[f].name}`]);
+  return t;
+}
+const VOICE = {
+  logos: { note: "Logos reads the world and answers; it takes a minute or two.", hint: "✦ Ask Logos: what happened to…? why did…? how does…?", max: 1000, send: "Ask" },
+  tavern: { note: "The players' room; no character hears it. Write @Logos to ask Logos here.", hint: "Say something… (@Logos asks Logos)", max: 500, send: "Say" },
+  c: { note: "A whisper: one concrete deed, carried until the next whisper takes its place (one a minute, about four hours in the valley).", hint: "Whisper a deed, e.g. carry four wheat to Bloodbriar and sell them to Beard", max: 200, send: "Whisper" },
+  p: { note: "The people's course: the long way it goes, for seasons. Every member plans by it at night and their council sets the aims that serve it; a single deed goes to one of them as a whisper. Another player of this people may set it too: the last sent stands.", hint: "Who should they become, what do they want of the valley?", max: 500, send: "Set the course" },
+};
+const voiceKind = () => voiceTo.split(":")[0];
+const voiceOpen = () => !$("#ask").hidden && !$("#ask-box").hidden;
+
+// The tabs, the line's limits and what the box above it shows for where it goes.
+function drawVoice() {
+  if (!state || !myIds.length) return;
+  const targets = voiceTargets();
+  if (!targets.some(([k]) => k === voiceTo)) voiceTo = "logos";
+  const v = VOICE[voiceKind()], f = $("#ask-form").elements;
+  $("#voice-to").innerHTML = targets.map(([k, label]) => `<button class="${k === voiceTo ? "on" : ""}" onclick="voiceSet('${esc(k)}')">${esc(label)}</button>`).join("");
+  $("#voice-note").textContent = v.note;
+  f.text.maxLength = v.max;
+  f.text.placeholder = v.hint;
+  f.name.hidden = voiceTo !== "tavern";
+  f.name.required = voiceTo === "tavern";
+  $("#ask-form button").textContent = v.send;
+  $("#ask-form button").disabled = false;
+  $("#talk-log").hidden = voiceTo !== "tavern";
+  $("#ask-log").hidden = voiceTo === "tavern";
+  if (voiceTo === "logos") {
+    askShown = "";
+    drawAsk();
+  } else if (voiceTo === "tavern") {
+    pollTalk();
+  } else voiceRefresh();
+}
+// A character's whispers and a people's course move with the world: redrawn on each poll.
+function voiceRefresh() {
+  if (!voiceOpen() || !["c", "p"].includes(voiceKind())) return;
+  const id = voiceTo.slice(2), log = $("#ask-log");
+  let html;
+  if (voiceKind() === "c") {
+    const c = state.characters[id];
+    html = c ? heedLine(c) + (whispersOf(c) || `<div class="a wait">${esc(c.name)} has heard no whisper yet.</div>`) : "";
+  } else {
+    const fa = state.factions[id];
+    html = fa ? `<div class="a">${fa.course ? `🧭 <b>Course:</b> ${esc(fa.course.text)} <span class="muted">since ${clock(fa.course.since)}</span>` : `<span class="muted">${esc(fa.name)} has no course yet.</span>`}</div>`
+      + (fa.aims?.length ? `<div class="a"><b>Their aims, the next steps:</b><ol class="laws">${fa.aims.map((l) => `<li>${esc(l.text)} <span class="muted">since ${clock(l.since)}</span></li>`).join("")}</ol></div>` : `<div class="a wait">Their council has set no aims yet.</div>`) : "";
+  }
+  if (html === askShown) return;
+  // A new target reads from the top, where its newest whisper stands; a redraw keeps one's place.
+  const top = log.dataset.to === voiceTo ? log.scrollTop : 0;
+  log.innerHTML = askShown = html;
+  log.dataset.to = voiceTo;
+  log.scrollTop = top;
+}
+function voiceSet(k) {
+  voiceTo = k;
+  try { localStorage.setItem("hollowmark-voice", k); } catch {}
+  $("#ask-result").textContent = "";
+  $("#ask-box").hidden = false;
+  drawVoice();
+  $("#ask-form").elements[voiceTo === "tavern" && !$("#ask-form").elements.name.value ? "name" : "text"].focus();
+}
+
+// The box opens above the line when one starts to write.
 $("#ask-form textarea").addEventListener("focus", () => {
   if (!$("#ask-box").hidden) return;
   $("#ask-box").hidden = false;
-  drawAsk();
+  drawVoice();
 });
 // Enter sends, Shift+Enter breaks the line.
 $("#ask-form textarea").addEventListener("keydown", (ev) => {
@@ -820,35 +894,47 @@ $("#ask-form textarea").addEventListener("keydown", (ev) => {
 $("#ask-close").addEventListener("click", () => {
   $("#ask-box").hidden = true;
   clearTimeout(askTimer);
+  pollTalk();
 });
 $("#ask-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
-  const text = ev.target.elements.text.value.trim();
+  const f = ev.target.elements, text = f.text.value.trim(), kind = voiceKind();
   if (!text) return;
+  $("#ask-box").hidden = false;
+  if (kind === "c" || kind === "p") {
+    const to = kind === "c" ? voiceTo.slice(2) : myPeoples.get(voiceTo.slice(2));
+    if (await sendMessage({ kind: kind === "c" ? "whisper" : "course", to, text }, "#ask-result")) f.text.value = "";
+    return voiceRefresh();
+  }
+  const name = f.name.value.trim();
+  if (kind === "tavern") {
+    if (!name) return f.name.focus();
+    try { localStorage.setItem("hollowmark-name", name); } catch {}
+  }
   $("#ask-result").textContent = "Sending...";
   try {
-    const r = await fetch(`${BASE}api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, text }) }).then((r) => r.json());
-    $("#ask-result").textContent = r.error || "";
-    if (!r.error) ev.target.elements.text.value = "";
+    const r = await fetch(`${BASE}api/${kind === "tavern" ? "talk" : "chat"}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, text, ...(kind === "tavern" ? { name } : {}) }) }).then((r) => r.json());
+    $("#ask-result").textContent = r.error || (r.logos === null ? "Logos is looking into it; the answer comes here in a minute or two." : r.logos ? `Logos was not asked: ${r.logos}.` : "");
+    if (!r.error) f.text.value = "";
   } catch {
     $("#ask-result").textContent = "Could not reach the mailbox.";
   }
-  $("#ask-box").hidden = false;
-  drawAsk();
+  if (kind === "tavern") pollTalk();
+  else drawAsk();
 });
 
 // ---------- the tavern: players with a code talk to each other; "@Logos" asks Logos there ----------
 let talkLast = 0, talkSeen = 0, talkNew = 0, talkTimer = null;
 try {
   talkSeen = +localStorage.getItem("hollowmark-talk-seen") || 0;
-  $("#talk-form").elements.name.value = localStorage.getItem("hollowmark-name") || "";
+  $("#ask-form").elements.name.value = localStorage.getItem("hollowmark-name") || "";
 } catch {}
 const talkLine = (l) => `<div class="line${l.mine ? " mine" : ""}${l.name === "Logos" && !l.grp ? " logos" : ""}"><b>${esc(l.name)}</b> <span class="muted">${l.grp ? esc(l.grp) + " · " : ""}${new Date(l.created * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}</span><div>${askText(l.text)}</div></div>`;
-// New lines every 8 s while the room is open, every 30 s while it is shut (the ✦ count), none in a hidden tab.
+// New lines every 8 s while the tavern is open, every 30 s while it is not (the 💬 count), none in a hidden tab.
 async function pollTalk() {
   clearTimeout(talkTimer);
   if (!myIds.length) return;
-  const open = !$("#talk").hidden;
+  const open = voiceOpen() && voiceTo === "tavern";
   if (document.visibilityState === "visible") {
     try {
       const lines = await fetch(`${BASE}api/talk/${encodeURIComponent(myCode)}?after=${talkLast}`).then((r) => r.json());
@@ -870,31 +956,11 @@ async function pollTalk() {
   $("#talk-new").hidden = !talkNew;
   talkTimer = setTimeout(pollTalk, open ? 8000 : 30000);
 }
+// The 💬 in the header opens the tavern in the line at the bottom of the map.
 $("#talk-open").addEventListener("click", () => {
-  $("#talk").hidden = !$("#talk").hidden;
-  pollTalk();
-  if (!$("#talk").hidden) $("#talk-form").elements[$("#talk-form").elements.name.value ? "text" : "name"].focus();
-});
-$("#talk-close").addEventListener("click", () => { $("#talk").hidden = true; pollTalk(); });
-$("#talk-form textarea").addEventListener("keydown", (ev) => {
-  if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
-    ev.preventDefault();
-    $("#talk-form").requestSubmit();
-  }
-});
-$("#talk-form").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const f = ev.target.elements, text = f.text.value.trim(), name = f.name.value.trim();
-  if (!text || !name) return;
-  try { localStorage.setItem("hollowmark-name", name); } catch {}
-  try {
-    const r = await fetch(`${BASE}api/talk`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, name, text }) }).then((r) => r.json());
-    $("#talk-result").textContent = r.error || (r.logos === null ? "Logos is looking into it; the answer comes here in a minute or two." : r.logos ? `Logos was not asked: ${r.logos}.` : "");
-    if (!r.error) f.text.value = "";
-  } catch {
-    $("#talk-result").textContent = "Could not reach the mailbox.";
-  }
-  pollTalk();
+  if (voiceOpen() && voiceTo === "tavern") return $("#ask-close").click();
+  document.querySelector('#tabs button[data-tab="map"]')?.click();
+  voiceSet("tavern");
 });
 
 // A player sends their own character away for good: they leave the valley between sessions,
@@ -934,7 +1000,7 @@ async function drawMyVoices() {
     if (m.kind === "leave") return `<li>🧳 <b>sent away ${esc(m.text)}</b> <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${m.id > seen ? "on its way" : state?.characters[m.target] ? "leaves between sessions" : "left the valley"}</div></li>`;
     if (m.kind === "aim" || m.kind === "course") return `<li>${m.kind === "aim" ? "🎯 <b>aim" : "🧭 <b>course"} for ${esc(state?.factions[state?.characters[m.target]?.faction]?.name || "your people")}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${m.id > seen ? "on its way: it reaches the valley while the world plays" : "set"}</div></li>`;
     if (m.kind === "resurrect") return `<li>🕯️ <b>${who}</b> <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}</div></li>`;
-    return `<li>${m.kind === "whisper" ? "🤫" : "📨"} <b>${who}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}${w?.done ? `, ${setDown(w)} ${clock(w.done)}` : w === c?.whisper ? (w.answer ? ", carried" : ", carried; they answer it when they next sleep") : ""}</div>${w ? `<div class="came">${cameOf(c, w, 3)}</div>` : ""}</li>`;
+    return `<li>${m.kind === "whisper" ? "🤫" : "📨"} <b>${who}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}${w?.done ? `, ${setDown(w)} ${clock(w.done)}` : w && w === c.whisper ? (w.answer ? ", carried" : ", carried; they answer it when they next sleep") : ""}</div>${w ? `<div class="came">${cameOf(c, w, 3)}</div>` : ""}</li>`;
   }).join("") || "<li class='muted'>Nothing sent yet.</li>";
 }
 
