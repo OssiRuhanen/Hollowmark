@@ -614,6 +614,11 @@ pub struct Clue {
     pub solved_by: Vec<String>,
 }
 
+/// Goods moved between pack and stockpile lately: when, which way (true: in), how many.
+/// Reads the old `[tick, in]` pairs, as holding back none.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct Moved(pub u64, pub bool, #[serde(default)] pub u32);
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Mind {
     pub memories: Vec<Memory>,
@@ -642,9 +647,9 @@ pub struct Mind {
     /// When each good last went into the home (true) or out of it (false).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub stashed: BTreeMap<String, (u64, bool)>,
-    /// The same for the people's stockpile: into it (true) or out of it (false).
+    /// The same for the people's stockpile, with how many went that way.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub stocked: BTreeMap<String, (u64, bool)>,
+    pub stocked: BTreeMap<String, Moved>,
     /// When each ware was last cried at a price (`hawk`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub cried: BTreeMap<String, u64>,

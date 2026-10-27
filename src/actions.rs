@@ -4982,21 +4982,31 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, prices: 
 
 /// Takes out of `items` the goods moved the other way between pack and stockpile within six
 /// hours, as for the home; food and drink may always come out. Will and Nick put the same wheat
-/// in and took it out again 27 times in session 651.
+/// in and took it out again 27 times in session 651. Only as many as moved are held back:
+/// Pete stored 20 planks and could not take out the 100 he meant to haul to his pit, and Nagash
+/// stored 30 bones and could not take 57 (session 690).
 fn stock_back(world: &World, content: &Content, c: &Character, items: &mut Bag, putting: bool) -> Bag {
     let back = |k: &String| {
-        k != COINS && (putting || content.items.get(k).is_none_or(|d| d.hunger == 0 && d.thirst == 0)) && c.mind.stocked.get(k).is_some_and(|&(t, p)| p != putting && world.tick < t + 6)
+        let food = content.items.get(k).is_some_and(|d| d.hunger > 0 || d.thirst > 0);
+        let m = c.mind.stocked.get(k).filter(|m| k != COINS && (putting || !food) && m.1 != putting && world.tick < m.0 + 6);
+        m.map_or(0, |m| m.2)
     };
-    let undone: Bag = items.iter().filter(|(k, _)| back(k)).map(|(k, v)| (k.clone(), *v)).collect();
-    items.retain(|k, _| !undone.contains_key(k));
+    let undone: Bag = items.iter().map(|(k, v)| (k.clone(), back(k).min(*v))).filter(|(_, n)| *n > 0).collect();
+    for (k, n) in &undone {
+        bag_take(items, k, *n);
+    }
     undone
 }
 
 fn stock_moved(world: &mut World, cid: &str, items: &Bag, putting: bool) {
     let tick = world.tick;
     let m = &mut world.characters.get_mut(cid).unwrap().mind;
-    m.stocked.retain(|_, (t, _)| tick < *t + 6);
-    m.stocked.extend(items.keys().filter(|k| *k != COINS).map(|k| (k.clone(), (tick, putting))));
+    m.stocked.retain(|_, m| tick < m.0 + 6);
+    for (k, v) in items.iter().filter(|(k, _)| *k != COINS) {
+        let e = m.stocked.entry(k.clone()).or_default();
+        let n = if e.1 == putting { e.2 } else { 0 };
+        *e = Moved(tick, putting, n + v);
+    }
 }
 
 /// Take goods (and, under a leader, coins) from one's people's stockpile.
@@ -12034,6 +12044,11 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("plank".to_string(), 7)]) }, "", &mut log).unwrap();
         w.characters.get_mut("edda").unwrap().activity = None;
         assert!(begin(&mut w, &c, "edda", Action::Withdraw { items: Bag::from([("plank".to_string(), 7)]) }, "", &mut log).unwrap_err().contains("leave it there"));
+        // Session 690: only the 7 stay; Pete stored 20 planks and was refused the 100 he meant to haul.
+        bag_add(&mut w.factions.get_mut("ashford").unwrap().stockpile, "plank", 20);
+        let before = w.factions["ashford"].stockpile["plank"];
+        begin(&mut w, &c, "edda", Action::Withdraw { items: Bag::from([("plank".to_string(), 10)]) }, "", &mut log).unwrap();
+        assert_eq!(w.factions["ashford"].stockpile["plank"], before - 3);
     }
 
     #[test]
