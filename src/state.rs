@@ -1838,10 +1838,12 @@ impl World {
             || self.factions.get(b).is_some_and(|f| f.hostile.iter().any(|h| h == a))
     }
 
-    /// Items a faction's home has a source of and so need not store (water by a well).
+    /// Items a faction's home has a flowing source of and so need not store (water by a well).
+    /// A dry one does not count: Mikey carried water home to Bloodbriar's dry springs and
+    /// it was poured out 346 times in ~20 sessions (to 669).
     pub fn drawn_at_home(&self, fid: &str, item: &str, content: &crate::content::Content) -> bool {
         content.items.get(item).is_some_and(|d| d.drawn)
-            && self.factions.get(fid).is_some_and(|f| self.places[&f.home].resources.iter().any(|r| r.def.item == item))
+            && self.factions.get(fid).is_some_and(|f| self.places[&f.home].resources.iter().any(|r| r.def.item == item && r.def.stock >= 1.0))
     }
 
     /// Does a hideout of this people stand here? Its people and their store go

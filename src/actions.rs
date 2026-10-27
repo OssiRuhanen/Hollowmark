@@ -3508,7 +3508,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             // Drawn water is not stored but poured out: people emptied their packs of it 23 times
             // in vain once packs had a weight (lab).
-            let (poured, items): (Bag, Bag) = items.into_iter().partition(|(k, _)| content.items.get(k).is_some_and(|d| d.drawn));
+            let (poured, items): (Bag, Bag) = items.into_iter().partition(|(k, _)| world.drawn_at_home(&c.faction, k, content));
             if !poured.is_empty() {
                 if !char_has(&c, &poured) {
                     return Err(format!("you do not carry {}", content.bag_text(&poured)));
@@ -3517,7 +3517,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 for (k, v) in &poured {
                     bag_take(&mut me_c.inventory, k, *v);
                 }
-                log.push(tick, "deposit", Some(&here), &[cid], format!("{me} pours out {}.", content.bag_text(&poured)));
+                log.push(tick, "deposit", Some(&here), &[cid], format!("{me} pours out {}: it flows here for the drawing, and is stored only while the source runs dry.", content.bag_text(&poured)));
                 if items.is_empty() {
                     start(world, cid, Action::Deposit { items: poured }, "pouring out water".into(), 1, why, Bag::new());
                     return Ok(());
