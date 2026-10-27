@@ -2434,7 +2434,9 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let bedtime = crate::sim::is_night(world.tick) || crate::sim::is_night(world.tick + 2);
     let sleepy = c.tired >= if bedtime { 8.0 } else { TIRED };
     // Hester, Jaquki and Raivo waited 23 times "to sleep" with no sleep offered (session 580).
-    let awake = if sleepy { String::new() } else { format!("; not sleep: {:.0}h awake is too few", c.tired) };
+    // "Not sleep: 2h awake is too few" read as a wait to grow tired enough: Second-hand Mikey waited 17
+    // times at 0-17h awake "before tired hands turn work dangerous", and 55 of 87 waits came before 14h (session 678).
+    let awake = if sleepy { String::new() } else { format!("; at {:.0}h awake your hands are fresh: work slows only past {TIRED:.0}h, and you may not sleep yet", c.tired) };
     let rest = if c.health < 100.0 { format!("rest: mends 3 health an hour{unfed}{awake}") } else { format!("wait: does no work; only sleep eases tiredness{unfed}{awake}") };
     out.push(Choice { label: rest, template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
     if sleepy {
@@ -4343,7 +4345,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Rest { hours } => {
             let hours = hours.clamp(1, 4);
-            start(world, cid, Action::Rest { hours }, "resting".into(), hours as u64, why, Bag::new());
+            start(world, cid, Action::Rest { hours }, if c.health < 100.0 { "resting" } else { "waiting" }.into(), hours as u64, why, Bag::new());
         }
         Action::Sleep { hours } => {
             if c.tired < 4.0 {
