@@ -380,6 +380,11 @@ pub struct Faction {
     /// a people's council met but only voted on single motions, and nobody worked as one (Oct 25).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aims: Vec<Law>,
+    /// The course its players (the voice beyond) set it: a long way to go, which its own aims carry
+    /// a step at a time. Set as one of its aims, players sent it single deeds ("raise the forge to
+    /// level two") that whispers already carry (Oct 27 2026).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub course: Option<Law>,
     /// The creed its people wrote for themselves (the user's wish: peoples write and rewrite their
     /// own by how they live); it stands in place of content's creed text.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -452,25 +457,8 @@ pub const TRUCE_DAYS: u64 = 180;
 pub struct Law {
     pub text: String,
     pub since: u64,
-    /// An aim set by the players who founded the people (the voice beyond): it holds its place
-    /// until they change it, and no council or ruler rewrites or drops it.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub voice: bool,
 }
 
-impl Faction {
-    /// A people's aim from the voice beyond takes the place of the last one, first among its aims;
-    /// past AIMS the oldest of the people's own goes. Players' standing orders sent as whispers were
-    /// pushed out by the next whisper (35 of 65 in w1, Oct 27 2026), while aims were carried out.
-    pub fn voice_aim(&mut self, text: &str, tick: u64) {
-        self.aims.retain(|l| !l.voice);
-        self.aims.insert(0, Law { text: text.into(), since: tick, voice: true });
-        while self.aims.len() > AIMS {
-            let old = self.aims.iter().position(|l| !l.voice).unwrap();
-            self.aims.remove(old);
-        }
-    }
-}
 
 /// A faith someone founded: what it teaches and who first preached it. Anyone may take it up.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1262,6 +1250,7 @@ impl World {
                         proposals: vec![],
                         laws: vec![],
                         aims: vec![],
+                        course: None,
                         creed: String::new(),
                         sigil: String::new(),
                     },
@@ -2122,6 +2111,7 @@ impl World {
                     proposals: vec![],
                     laws: vec![],
                     aims: vec![],
+                    course: None,
                     creed: String::new(),
                     sigil: g.sigil.chars().take(4).collect(),
                 },

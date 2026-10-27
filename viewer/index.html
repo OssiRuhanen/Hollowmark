@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hollowmark</title>
-<link rel="stylesheet" href="style.css?v=41">
+<link rel="stylesheet" href="style.css?v=42">
 </head>
 <body>
 <header>
@@ -160,18 +160,18 @@
       </div>
       <form id="whisper-form" class="join">
         <h3>Whisper to your character</h3>
-        <p class="muted">Your character carries it as the voice that guides their fate, until it is done, made their own or (for a good reason) let go; by day they take a first step toward it, and each night (when they next sleep, which may be most of a day off) they answer it and set its next step. A concrete deed works best ("carry four wheat to the Blackthorn and tame a boar"); a great work, broken into steps over several whispers; what the whole people should work toward for long belongs in its aim below. One whisper a minute per character (about four hours in the valley); a new one takes the last one's place. Everything here is public.</p>
+        <p class="muted">Your character carries it as the voice that guides their fate, until it is done, made their own or (for a good reason) let go; by day they take a first step toward it, and each night (when they next sleep, which may be most of a day off) they answer it and set its next step. A concrete deed works best ("carry four wheat to the Blackthorn and tame a boar"); a great work, broken into steps over several whispers; the long way the whole people goes belongs in its course below. One whisper a minute per character (about four hours in the valley); a new one takes the last one's place. Everything here is public.</p>
         <label>Character <select name="to" required></select></label>
         <label>Whisper <textarea name="text" required maxlength="200" rows="2"></textarea></label>
         <button type="submit">Whisper</button>
         <div id="whisper-result" class="muted"></div>
       </form>
       <form id="aim-form" class="join" hidden>
-        <h3>Set your people an aim</h3>
-        <p class="muted">For a people you founded or your group joined: one aim every member reads by day and plans by at night, beside their council's own. It stays until you (or another player of that people) send another, and their council cannot rewrite or drop it. A whisper is for one deed; an aim is the end the whole people works toward. An end one can see reached works best ("raise the forge to level two", "keep a paid guard at home", "a month of food in the store"); "grow richer" gives them nothing to do. Everything here is public.</p>
+        <h3>Set your people a course</h3>
+        <p class="muted">For a people you founded or your group joined: the long way it goes, for seasons, not one deed. Every member plans by it at night, told it comes from the voice that guides their fate, and their council or ruler sets the aims that carry it a step at a time. It stays until you (or another player of that people) send another. Say who they should become and what they want of the valley ("become the valley's smiths and weavers, so every people buys its iron and cloth from Bloodbriar and owes us for it", "bring the Wardens' road under our banner, by trade or by war"); a single deed like "raise the forge to level two" goes to one of them as a whisper. Everything here is public.</p>
         <label>People <select name="to" required></select></label>
-        <label>Aim <textarea name="text" required maxlength="200" rows="2"></textarea></label>
-        <button type="submit">Set the aim</button>
+        <label>Course <textarea name="text" required maxlength="500" rows="4"></textarea></label>
+        <button type="submit">Set the course</button>
         <div id="aim-result" class="muted"></div>
       </form>
       <form id="propose-form" class="join">
@@ -183,9 +183,12 @@
       </form>
       <div class="join">
         <h3>Play with your own agent</h3>
-        <p class="muted">An AI agent of yours (Claude, Codex, any MCP client) can play for you with this code: it reads the valley as you see it here and whispers, sets aims, proposes, asks Logos and talks in the tavern, as you do, under the same limits. Keep the code to yourself: whoever has it speaks for your group.</p>
-        <p class="muted">MCP server (Streamable HTTP): <code id="agent-url"></code>, with the header <code>Authorization: Bearer <span class="agent-code"></span></code>. In Claude Code:</p>
-        <pre id="agent-cmd"></pre>
+        <p class="muted">An AI agent of yours (Claude, Codex, any MCP client) can play for you with this code: it reads the valley as you see it here and whispers, sets courses, proposes, asks Logos and talks in the tavern, as you do, under the same limits. Keep the code to yourself: whoever has it speaks for your group.</p>
+        <p class="muted">MCP server (Streamable HTTP): <code id="agent-url"></code>, with the header <code>Authorization: Bearer <span class="agent-code"></span></code> (or <code>?code=</code> on the address, for a client that takes no headers). In Claude Code:</p>
+        <pre id="agent-cmd" class="agent-cmd"></pre>
+        <p class="muted">In Codex (the code is read from the environment each time Codex starts):</p>
+        <pre id="agent-codex" class="agent-cmd"></pre>
+        <p class="muted">Then ask it to play, e.g. "Play Hollowmark for my group: look at my characters and the valley, then whisper each one a next deed and set our people a course."</p>
       </div>
     </div>
     <form id="join-form" class="join" hidden>
@@ -212,11 +215,11 @@
 
 <script src="config.js?v=11"></script>
 <script src="terrain.js?v=14"></script>
-<script src="app.js?v=92"></script>
+<script src="app.js?v=93"></script>
 <script src="stage-art.js?v=9"></script>
 <script src="stage.js?v=31"></script>
 <script src="stage-cards.js?v=23"></script>
 <script src="info.js?v=11"></script>
-<script src="wiki.js?v=160"></script>
+<script src="wiki.js?v=161"></script>
 </body>
 </html>

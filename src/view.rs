@@ -1193,7 +1193,7 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
 /// By day a law's first words (`short`), at night in full: five near-alike gaol laws of the Wardens
 /// ran 1,070 characters in every day prompt at the Crossroads (w1 sessions 509-511).
 fn law_list(laws: &[Law], day: bool) -> String {
-    laws.iter().enumerate().map(|(i, l)| format!("{}. {}{}", i + 1, if l.voice { "(the voice) " } else { "" }, if day { short(&l.text, LAW_DAY) } else { l.text.clone() })).collect::<Vec<_>>().join(" ")
+    laws.iter().enumerate().map(|(i, l)| format!("{}. {}", i + 1, if day { short(&l.text, LAW_DAY) } else { l.text.clone() })).collect::<Vec<_>>().join(" ")
 }
 
 const LAW_DAY: usize = 70;
@@ -2111,14 +2111,16 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
     let f = &world.factions[&c.faction];
     let mut s = String::new();
     let who = if f.governance == "despot" { "your ruler decrees them" } else { "your council votes them in as aim motions" };
+    // The players' course, the long way; the people's aims are its next steps.
+    if let Some(l) = &f.course {
+        let _ = writeln!(s, "Your people's course, set by the voice that guides your fate (since {}): \"{}\" It is the long way your people go; your aims are its next steps: when one is reached or none serves the course, put forward the next.", clock(l.since), l.text);
+    }
     if f.aims.is_empty() {
         let tonight = if actions::may_aim(world, c) { " Put one forward tonight (people_aim)." } else { "" };
         let _ = writeln!(s, "Your people have set no aims: up to {AIMS} ends you work toward together, in defence, war or wealth; {who}.{tonight}");
     } else {
         let aims = law_list(&f.aims, false);
-        // The players who founded a people may set it one aim, as they whisper to one of them.
-        let voice = if f.aims.iter().any(|l| l.voice) { " The one marked (the voice) comes from the voice that guides your fate: your people cannot rewrite it, only the voice changes it." } else { "" };
-        let _ = writeln!(s, "Your people's aims ({who}): {aims}{}{voice} Take your own part in them into your goals; going against them is yours to choose, and your people will see it.", if aims.ends_with('.') { "" } else { "." });
+        let _ = writeln!(s, "Your people's aims ({who}): {aims}{} Take your own part in them into your goals; going against them is yours to choose, and your people will see it.", if aims.ends_with('.') { "" } else { "." });
     }
     let members: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.faction == c.faction).collect();
     // The Brotherhood is told where its brothers are already.
@@ -2184,6 +2186,9 @@ pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: 
     }
     if !heard.is_empty() {
         let _ = writeln!(s, "Said so far:\n{}", heard.join("\n"));
+    }
+    if let Some(l) = &f.course {
+        let _ = writeln!(s, "Your people's course, from the voice that guides your fate: \"{}\"", l.text);
     }
     if !f.aims.is_empty() {
         let _ = writeln!(s, "Your people's aims now: {}", law_list(&f.aims, false));

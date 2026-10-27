@@ -519,7 +519,8 @@ function drawRealms() {
       <div class="muted">${esc(f.governance)} · home ${plref(f.home)}${home?.plots_total ? ` (${plotsText(home)})` : ""} · ${esc(f.governance_note)}</div>
       ${relationsLine(f, fid)}
       <div class="members">${members.map((c) => `<span class="member" data-person="${esc(c.id)}">${portrait(c.id, "portrait tiny")}${esc(c.name)}${c.leader ? " 👑" : ""}</span>`).join("") || "<span class='muted'>nobody left</span>"}</div>
-      ${f.aims?.length ? `<h3>Aims</h3><ol class="laws">${f.aims.map((l) => `<li>${l.voice ? "🎯 " : ""}${esc(l.text)} <span class="muted">${l.voice ? "from its players, the voice · " : ""}since ${clock(l.since)}</span></li>`).join("")}</ol>` : ""}
+      ${f.course ? `<h3>🧭 Course</h3><p>${esc(f.course.text)} <span class="muted">from its players, the voice · since ${clock(f.course.since)}</span></p>` : ""}
+      ${f.aims?.length ? `<h3>Aims</h3><ol class="laws">${f.aims.map((l) => `<li>${esc(l.text)} <span class="muted">since ${clock(l.since)}</span></li>`).join("")}</ol>` : ""}
       ${f.laws?.length ? `<h3>Laws</h3><ol class="laws">${f.laws.map((l) => `<li>${esc(l.text)} <span class="muted">since ${clock(l.since)}</span></li>`).join("")}</ol>` : ""}
       <details class="fold"><summary>Stockpile · ${stockN.toLocaleString("en")} goods · treasury ${f.treasury} coins</summary>
         <div>${stock.map(([k, n]) => `<span class="chip">${n.toLocaleString("en")} ${iref(k)}</span>`).join("") || "<span class='muted'>empty</span>"}</div></details>
@@ -752,7 +753,7 @@ async function openCode(code) {
   drawAdd(v, ids);
   // The dead hear no whispers.
   $("#whisper-form select[name=to]").innerHTML = ids.filter((id) => state?.characters[id]?.alive !== false).map((id) => `<option value="${esc(id)}">${esc(state?.characters[id]?.name || id)}</option>`).join("");
-  // A people the code founded or its group joined takes an aim through one of its characters there (the first living one).
+  // A people the code founded or its group joined takes a course through one of its characters there (the first living one).
   const peoples = new Map();
   for (const id of v.founders || []) {
     const f = state?.characters[id]?.faction;
@@ -764,6 +765,7 @@ async function openCode(code) {
   $("#agent-url").textContent = mcpUrl;
   for (const e of document.querySelectorAll(".agent-code")) e.textContent = myCode;
   $("#agent-cmd").textContent = `claude mcp add --transport http hollowmark ${mcpUrl} --header "Authorization: Bearer ${myCode}"`;
+  $("#agent-codex").textContent = `export HOLLOWMARK_CODE=${myCode}\ncodex mcp add hollowmark --url ${mcpUrl} --bearer-token-env-var HOLLOWMARK_CODE`;
   drawMine(ids);
   drawMyVoices();
   $("#ask").hidden = !ids.length;
@@ -930,7 +932,7 @@ async function drawMyVoices() {
     const c = m.kind === "whisper" && m.id <= seen && state?.characters[m.target];
     const w = whisperFor(c, m.text);
     if (m.kind === "leave") return `<li>🧳 <b>sent away ${esc(m.text)}</b> <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${m.id > seen ? "on its way" : state?.characters[m.target] ? "leaves between sessions" : "left the valley"}</div></li>`;
-    if (m.kind === "aim") return `<li>🎯 <b>aim for ${esc(state?.factions[state?.characters[m.target]?.faction]?.name || "your people")}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${m.id > seen ? "on its way: it reaches the valley while the world plays" : "set"}</div></li>`;
+    if (m.kind === "aim" || m.kind === "course") return `<li>${m.kind === "aim" ? "🎯 <b>aim" : "🧭 <b>course"} for ${esc(state?.factions[state?.characters[m.target]?.faction]?.name || "your people")}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${m.id > seen ? "on its way: it reaches the valley while the world plays" : "set"}</div></li>`;
     if (m.kind === "resurrect") return `<li>🕯️ <b>${who}</b> <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}</div></li>`;
     return `<li>${m.kind === "whisper" ? "🤫" : "📨"} <b>${who}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}${w?.done ? `, ${setDown(w)} ${clock(w.done)}` : w === c?.whisper ? (w.answer ? ", carried" : ", carried; they answer it when they next sleep") : ""}</div>${w ? `<div class="came">${cameOf(c, w, 3)}</div>` : ""}</li>`;
   }).join("") || "<li class='muted'>Nothing sent yet.</li>";
@@ -1066,7 +1068,7 @@ $("#whisper-form").addEventListener("submit", async (ev) => {
 $("#aim-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target;
-  if (await sendMessage({ kind: "aim", to: f.elements.to.value, text: f.elements.text.value }, "#aim-result")) f.elements.text.value = "";
+  if (await sendMessage({ kind: "course", to: f.elements.to.value, text: f.elements.text.value }, "#aim-result")) f.elements.text.value = "";
 });
 
 $("#propose-form").addEventListener("submit", async (ev) => {

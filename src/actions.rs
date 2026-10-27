@@ -492,20 +492,19 @@ fn enact_law(world: &mut World, fid: &str, m: &Motion) -> bool {
     let tick = world.tick;
     let f = world.factions.get_mut(fid).unwrap();
     match m {
-        Motion::Law { text, replaces: None } if f.laws.len() < LAWS => f.laws.push(Law { text: text.clone(), since: tick, voice: false }),
-        Motion::Law { text, replaces: Some(n) } if (1..=f.laws.len()).contains(n) => f.laws[n - 1] = Law { text: text.clone(), since: tick, voice: false },
+        Motion::Law { text, replaces: None } if f.laws.len() < LAWS => f.laws.push(Law { text: text.clone(), since: tick }),
+        Motion::Law { text, replaces: Some(n) } if (1..=f.laws.len()).contains(n) => f.laws[n - 1] = Law { text: text.clone(), since: tick },
         Motion::Repeal { law } if (1..=f.laws.len()).contains(law) => {
             f.laws.remove(law - 1);
         }
         Motion::Creed { text } => f.creed = text.clone(),
         Motion::Aim { text, replaces: None } => {
             if f.aims.len() >= AIMS {
-                let old = f.aims.iter().position(|l| !l.voice).unwrap();
-                f.aims.remove(old);
+                f.aims.remove(0);
             }
-            f.aims.push(Law { text: text.clone(), since: tick, voice: false });
+            f.aims.push(Law { text: text.clone(), since: tick });
         }
-        Motion::Aim { text, replaces: Some(n) } if f.aims.get(n.wrapping_sub(1)).is_some_and(|l| !l.voice) => f.aims[n - 1] = Law { text: text.clone(), since: tick, voice: false },
+        Motion::Aim { text, replaces: Some(n) } if (1..=f.aims.len()).contains(n) => f.aims[n - 1] = Law { text: text.clone(), since: tick },
         _ => return false,
     }
     true
@@ -5826,9 +5825,6 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             let (replaces, words) = match law.trim().strip_prefix('#').map(|t| t.split_at(t.find(|ch: char| !ch.is_ascii_digit()).unwrap_or(t.len()))) {
                 Some((n, rest)) if !n.is_empty() => {
                     let n = n.parse::<usize>().ok().filter(|n| (1..=f.aims.len()).contains(n)).ok_or(format!("there is no aim #{n}; your people keep {}", f.aims.len()))?;
-                    if f.aims[n - 1].voice {
-                        return Err(format!("aim #{n} is the voice's: it is not your people's to rewrite"));
-                    }
                     (Some(n), rest.trim_start_matches([':', '.', ' ']))
                 }
                 _ => (None, law.trim()),
@@ -9402,7 +9398,7 @@ mod tests {
         assert!(w.factions[&council].laws.is_empty());
         // Bug: repealing laws 2 and 3 at one meeting struck 2, then the law that had moved up to 3.
         let f = w.factions.get_mut(&council).unwrap();
-        f.laws = ["A", "B", "C", "D"].map(|t| Law { text: t.into(), since: 0, voice: false }).into();
+        f.laws = ["A", "B", "C", "D"].map(|t| Law { text: t.into(), since: 0 }).into();
         f.proposals = [2, 3].map(|n| Proposal { id: 900 + n as u64, by: member.clone(), motion: Motion::Repeal { law: n }, why: String::new(), tick: 0, ballots: BTreeMap::new() }).into();
         settle_motions(&mut w, &c, &council, &BTreeMap::from([(902, (5, 0)), (903, (5, 0))]), &mut log);
         assert_eq!(w.factions[&council].laws.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["A", "D"]);
@@ -9436,11 +9432,6 @@ mod tests {
             begin(&mut w, &c, &ruler, law("aim", t), "", &mut log).unwrap();
         }
         assert_eq!(w.factions[&despot].aims.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["E", "C", "D"]);
-        // Rule: the voice's aim holds its place: a new aim drops the people's oldest, #N may not rewrite it.
-        w.factions.get_mut(&despot).unwrap().voice_aim("V", 0);
-        assert!(begin(&mut w, &c, &ruler, law("aim", "#1 X"), "", &mut log).is_err());
-        begin(&mut w, &c, &ruler, law("aim", "F"), "", &mut log).unwrap();
-        assert_eq!(w.factions[&despot].aims.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["V", "D", "F"]);
         if let Some(sub) = subject {
             w.characters.get_mut(&sub).unwrap().place = home;
             assert!(begin(&mut w, &c, &sub, law("law", "Free bread."), "", &mut log).is_err());

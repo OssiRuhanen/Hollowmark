@@ -5,7 +5,7 @@
 //! Config: ~/.config/hollowmark/site.json {"url": "https://...", "key": "<ADMIN_KEY>"}.
 
 use crate::events::Log;
-use crate::state::{GroupDef, RegionRequest, Whisper, World};
+use crate::state::{GroupDef, RegionRequest, Law, Whisper, World};
 use rand::Rng;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -238,11 +238,11 @@ impl Site {
                         log.push(tick, "whisper", Some(&c.place), &[to], format!("A whisper reaches {}: \"{text}\"", c.name));
                     }
                 }
-                // The mailbox lets only a people's own players send it an aim, through one of their characters there.
-                Some("aim") => {
+                // The mailbox lets only a people's own players set its course, through one of their characters there.
+                Some("course") => {
                     if let Some(f) = world.characters.get(to).and_then(|c| world.factions.get_mut(&c.faction)) {
-                        f.voice_aim(&text, tick);
-                        log.push(tick, "whisper", Some(&f.home.clone()), &[], format!("A voice from beyond sets {} an aim: \"{text}\"", f.name));
+                        f.course = Some(Law { text: text.clone(), since: tick });
+                        log.push(tick, "whisper", Some(&f.home.clone()), &[], format!("A voice from beyond sets {} a course: \"{text}\"", f.name));
                     }
                 }
                 Some("leave") => {

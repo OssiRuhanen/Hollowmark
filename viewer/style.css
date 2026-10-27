@@ -156,7 +156,7 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
 .realm h2 { font-family: var(--serif); font-weight: normal; margin: 0 0 2px; }
 .site { margin: 6px 0; }
 .notice { background: #e9dcbc; color: #2b2116; padding: 8px 10px; border-radius: 4px; margin: 6px 0; font-family: var(--serif); transform: rotate(-.4deg); }
-#agent-cmd, .reports pre { white-space: pre-wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; font: 13px/1.5 ui-monospace, monospace; }
+.agent-cmd, .reports pre { white-space: pre-wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; font: 13px/1.5 ui-monospace, monospace; }
 .muted { color: var(--muted); }
 
 .dialogue { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
@@ -295,4 +295,4 @@ a.ref:hover { color: var(--gold); text-decoration-color: var(--gold); }
 .legend[hidden], .legend-open[hidden] { display: none; }
 .legend b { display: block; margin: 6px 0 4px; color: var(--gold); font-family: var(--serif); }
 .legend .grid { display: grid; grid-template-columns: 24px 1fr; gap: 3px 6px; }
-#agent-cmd { word-break: break-all; }
+.agent-cmd { word-break: break-all; }
