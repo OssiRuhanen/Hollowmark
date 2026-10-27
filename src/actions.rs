@@ -272,6 +272,8 @@ fn talk_again(world: &World, c: &Character, o: &Character) -> Option<u64> {
 /// Hours one who turned down an offer hears no other from the same person: Hester offered
 /// Corvin Slate plank 12 hours running, Merrin asked Ysolde 9 times (session 345, 144 of 160 offers refused).
 pub const REFUSED_HOURS: u64 = 6;
+/// Hours within which the same gift to the same person is taken as already made.
+const GIVEN_HOURS: u64 = 12;
 
 /// When `to` last turned down an offer of `c`'s, if within REFUSED_HOURS.
 fn turned_down(world: &World, c: &Character, to: &str) -> Option<u64> {
@@ -3438,6 +3440,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             bag_parse_check(content, &items)?;
             // What one carries of it is given: Liora offered twelve bread she did not have,
             // thirty failed gifts in three sessions (163-165).
+            let asked = items.clone();
             let items = carried_of(&c, items);
             // Coins into a construction's purse pay whoever works on it and brings what it wants.
             // A site named "#901" reads as "creature:901" by now, as a home's does.
@@ -3490,6 +3493,15 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     Some((pid, id)) => Err(format!("you cannot give to yourself; your own goods keep in your home #{id} at {}: put them away there", world.place_name(&pid))),
                     None => Err(format!("you cannot give to yourself, and you have no home to keep goods only you open (a storehouse is only room for your people's stockpile): {}", home_blocker(world, content, &c).err().unwrap_or("take an empty house of your people's, or lay the foundations of a house with yourself as owner".into()))),
                 };
+            }
+            // Corvin paid Bob his 143 coins three times in twelve hours, and Aki gave Gareth the same
+            // 3 firepots twice more, told only he carried none (session 696): the same gift is made once.
+            let since = tick.saturating_sub(GIVEN_HOURS);
+            let given = c.thoughts.iter().rev().filter(|t| t.tick >= since && t.failed.is_none() && t.action.starts_with("give"))
+                .find(|t| t.action.find("{\"items\"").and_then(|i| serde_json::from_str::<Value>(&t.action[i..]).ok())
+                    .is_some_and(|v| v["to"].as_str() == Some(to.as_str()) && serde_json::from_value::<Bag>(v["items"].clone()).is_ok_and(|b| norm_bag(content, &b) == asked)));
+            if let Some(t) = given {
+                return Err(format!("you gave {} {} at {}:00 already, so it is in their hands: giving it again would give it twice; do the next thing, or name another amount if you mean to give more", world.char_name(&to), bag_text_coins(content, &asked), hour_of(t.tick)));
             }
             hand_over(world, content, cid, &to, &items, log)?;
             start(world, cid, action, "giving".into(), 1, why, Bag::new());
@@ -12981,6 +12993,23 @@ mod tests {
         w.characters.get_mut("edda").unwrap().inventory = Bag::from([("plank".to_string(), 2)]);
         begin(&mut w, &c, "edda", Action::Give { to: "ash".into(), items: Bag::from([("plank".to_string(), 2)]) }, "", &mut log).unwrap();
         assert_eq!(w.factions["ashford"].stockpile.get("plank"), Some(&2));
+    }
+
+    // Bug (session 696): Corvin paid Bob the same 143 coins three times in twelve hours.
+    #[test]
+    fn the_same_gift_is_made_once() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("edda").unwrap().coins = 500;
+        let pay = || Action::Give { to: "brann".into(), items: Bag::from([(COINS.to_string(), 143)]) };
+        begin(&mut w, &c, "edda", pay(), "", &mut log).unwrap();
+        let tick = w.tick;
+        let e = w.characters.get_mut("edda").unwrap();
+        e.activity = None;
+        e.thoughts.push_back(Thought { tick, action: "give items or coins to someone here {\"items\":{\"coins\":143},\"to\":\"brann\"}".into(), why: String::new(), failed: None });
+        assert!(begin(&mut w, &c, "edda", pay(), "", &mut log).is_err());
+        assert_eq!(w.characters["edda"].coins, 357);
+        begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([(COINS.to_string(), 7)]) }, "", &mut log).unwrap();
     }
 
     // Rule: a feast is served at once, filling the guests and winning their trust.
