@@ -779,11 +779,12 @@ async function openCode(code) {
 // Light markdown in an answer: **bold**, list lines, paragraphs.
 const askText = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^[-*] /gm, "• ").replace(/\n/g, "<br>");
 const CHANNELS = { tavern: "💬 Tavern", logos: "✦ Logos", whisper: "🤫 Whispers", course: "🧭 Courses", proposal: "📨 Proposals" };
-let chatShow = { tavern: true, logos: true, whisper: true, course: true, proposal: true, mine: false }, chatBig = false, chatTo = "tavern";
-let myPeoples = new Map(), talkLines = [], voices = [], chats = [], talkLast = 0, voiceLast = 0, chatPolls = 0, chatSeen = 0, chatTimer = null, chatShown = "";
+let chatShow = { tavern: true, logos: true, whisper: true, course: true, proposal: true, mine: false }, chatBig = false, chatSmall = false, chatTo = "tavern";
+let myPeoples = new Map(), talkLines = [], voices = [], chats = [], talkLast = 0, voiceLast = 0, chatPolls = 0, chatSeen = 0, chatTimer = null, chatShown = "", chatChrome = "";
 try {
   Object.assign(chatShow, JSON.parse(localStorage.getItem("hollowmark-chat-show") || "{}"));
   chatBig = localStorage.getItem("hollowmark-chat-big") === "1";
+  chatSmall = localStorage.getItem("hollowmark-chat-min") === "1";
   chatTo = localStorage.getItem("hollowmark-voice") || "tavern";
   chatSeen = +localStorage.getItem("hollowmark-chat-seen") || 0;
   $("#ask-form").elements.name.value = localStorage.getItem("hollowmark-name") || "";
@@ -836,11 +837,21 @@ function chatDraw() {
   const targets = chatTargets();
   if (!targets.some(([k]) => k === chatTo)) chatTo = "tavern";
   $("#ask").classList.toggle("big", chatBig);
+  $("#ask").classList.toggle("min", chatSmall);
   $("#chat-size").textContent = chatBig ? "▾" : "▴";
-  $("#chat-filters").innerHTML = Object.entries(CHANNELS).map(([k, label]) => `<button class="${chatShow[k] ? "on" : ""}" onclick="chatFilter('${k}')">${label}</button>`).join("")
+  $("#chat-min").textContent = chatSmall ? "▢" : "–";
+  $("#chat-min").title = chatSmall ? "Open the chat" : "Minimise";
+  // The buttons and the list are rebuilt only when they change: a rebuild with each poll shut
+  // an open list and swallowed clicks.
+  const f = $("#ask-form").elements, filters = Object.entries(CHANNELS).map(([k, label]) => `<button class="${chatShow[k] ? "on" : ""}" onclick="chatFilter('${k}')">${label}</button>`).join("")
     + `<button class="${chatShow.mine ? "on" : ""}" onclick="chatFilter('mine')" title="Only what your group said">Only mine</button>`;
-  const f = $("#ask-form").elements, sel = targets.map(([k, label]) => `<option value="${esc(k)}"${k === chatTo ? " selected" : ""}>${esc(label)}</option>`).join("");
-  if (f.to.innerHTML !== sel) f.to.innerHTML = sel;
+  const sel = targets.map(([k, label]) => `<option value="${esc(k)}">${esc(label)}</option>`).join("");
+  if (filters + sel !== chatChrome) {
+    chatChrome = filters + sel;
+    $("#chat-filters").innerHTML = filters;
+    f.to.innerHTML = sel;
+  }
+  if (f.to.value !== chatTo) f.to.value = chatTo;
   const kind = chatKind(chatTo);
   f.text.maxLength = CHAT_TO[kind].max;
   f.text.placeholder = CHAT_TO[kind].hint(chatTo.slice(2));
@@ -855,10 +866,17 @@ function chatDraw() {
   }
   // What others said since one last had the map open counts on the 💬 in the header.
   const newest = all.reduce((t, e) => (e.mine ? t : Math.max(t, e.t)), 0);
-  if ($("#tab-map").classList.contains("active") && document.visibilityState === "visible" && newest > chatSeen) chatKeep("hollowmark-chat-seen", (chatSeen = newest));
+  if (!chatSmall && $("#tab-map").classList.contains("active") && document.visibilityState === "visible" && newest > chatSeen) chatKeep("hollowmark-chat-seen", (chatSeen = newest));
   const unseen = list.filter((e) => !e.mine && e.t > chatSeen).length;
   $("#talk-new").textContent = unseen;
   $("#talk-new").hidden = !unseen;
+  $(".chat-title").textContent = unseen ? `💬 Chat · ${unseen} new` : "💬 Chat";
+}
+function chatMin(small) {
+  chatSmall = small;
+  chatKeep("hollowmark-chat-min", small ? "1" : "0");
+  chatShown = "";
+  chatDraw();
 }
 function chatFilter(k) {
   chatShow[k] = !chatShow[k];
@@ -955,8 +973,8 @@ $("#ask-form").addEventListener("submit", async (ev) => {
 // The 💬 in the header brings one to the chat on the map.
 $("#talk-open").addEventListener("click", () => {
   document.querySelector('#tabs button[data-tab="map"]')?.click();
+  chatMin(false);
   $("#ask-form").elements.text.focus();
-  chatDraw();
 });
 
 // A player sends their own character away for good: they leave the valley between sessions,

@@ -1180,8 +1180,8 @@ function stageFrame(now) {
   if (!stage.scene && stage.caption && now - stage.caption.t0 < 8000) {
     ctx.font = "13px Georgia, serif";
     const text = stage.caption.text.length > 160 ? stage.caption.text.slice(0, 157) + "…" : stage.caption.text;
-    // Above the question line when it shows.
-    const ask = $("#ask"), cy = ask.hidden ? H - 26 : ask.offsetTop - 34;
+    // Along the very bottom, under the chat.
+    const cy = H - 26;
     ctx.fillStyle = "rgba(30,22,12,.75)"; ctx.fillRect(0, cy, W, 26);
     ctx.fillStyle = "#f0e2be"; ctx.fillText(text, 10, cy + 13);
   }
