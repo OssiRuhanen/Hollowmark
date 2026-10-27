@@ -197,6 +197,13 @@ pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
         };
         match payer {
             Some(p) => {
+                // Who keeps the dead they raised learns the art: necromancy rose only by rites, and
+                // Nagash, keeping ten skeletons, learnt 37 hours in 76 days (Oct 27 2026).
+                if let Some(o) = &owner {
+                    if content.recipes.values().any(|r| r.skill == "necromancy" && r.creature.as_deref() == Some(m.kind.as_str())) {
+                        actions::practice(tick, world.characters.get_mut(o).unwrap(), "necromancy", 0.5);
+                    }
+                }
                 let e = kept.entry((p, m.kind.clone(), owner)).or_default();
                 e.0 += 1;
                 for (k, v) in &cost {
