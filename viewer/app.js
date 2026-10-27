@@ -797,11 +797,11 @@ function chatTargets() {
   return t;
 }
 const CHAT_TO = {
-  tavern: { max: 500, hint: () => "Say something to the other players… (/help for commands)" },
-  logos: { max: 1000, hint: () => "Ask Logos: what happened to…? why did…? how does…?" },
-  proposal: { max: 1000, hint: () => "Propose a change to the world; Logos reads them after each session" },
-  c: { max: 200, hint: (id) => `Whisper ${state.characters[id]?.name.split(" ")[0]} one concrete deed (they carry it until the next)` },
-  p: { max: 500, hint: (id) => `${state.factions[id]?.name}'s course: who should they become, what do they want of the valley?` },
+  tavern: { max: 500, hint: () => "Say something… (/help)" },
+  logos: { max: 1000, hint: () => "Ask Logos…" },
+  proposal: { max: 1000, hint: () => "Propose a change…" },
+  c: { max: 200, hint: (id) => `A deed for ${state.characters[id]?.name.split(" ")[0]}…` },
+  p: { max: 500, hint: (id) => `${state.factions[id]?.name}'s long course…` },
 };
 const chatKind = (to) => to.split(":")[0];
 

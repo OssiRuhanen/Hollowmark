@@ -279,7 +279,7 @@ a.ref:hover { color: var(--gold); text-decoration-color: var(--gold); }
 .chat-form select { flex: 0 1 190px; min-width: 70px; }
 .chat-form input { flex: 0 1 120px; min-width: 60px; }
 .chat-form input[hidden] { display: none; }
-.chat-form textarea { flex: 1 1 0; min-width: 80px; resize: none; }
+.chat-form textarea { flex: 1 1 0; min-width: 80px; resize: none; overflow: hidden; }
 .chat-form textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-form button { flex: none; padding: 0 14px; border-radius: 6px; border: 1px solid var(--gold); background: var(--panel2); color: var(--gold); font: inherit; cursor: pointer; }
 #ask-result { padding: 0 10px; font-size: 12px; }
