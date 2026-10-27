@@ -5899,8 +5899,17 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
     }
     let c = world.characters[cid].clone();
     let home = home_of(world, content, cid).map(|(p, h)| (p.to_string(), h.clone()));
+    // Session 705: a chest kept from before one's home there could never be opened again (Will's
+    // thatch, Mikey's 20 wheat): Will carried 8 wheat between home and stockpile 25 times seeking it.
+    let fold = home.as_ref().is_some_and(|(pid, _)| *pid == c.place) && world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
     let (at, stored, room, word) = match home {
-        Some((pid, h)) if pid == c.place => (Some((pid, h.id)), h.stash.clone(), content.buildings[&h.kind].stash * h.level, "home"),
+        Some((pid, h)) if pid == c.place => {
+            let mut stored = h.stash.clone();
+            for (k, v) in c.chest.iter().filter(|_| fold) {
+                bag_add(&mut stored, k, *v);
+            }
+            (Some((pid, h.id)), stored, content.buildings[&h.kind].stash * h.level, "home")
+        }
         _ if has_chest(world, content, &c) => (None, c.chest.clone(), CHEST, "chest"),
         Some((pid, _)) => return Err(format!("your home is at {}", world.place_name(&pid))),
         None => return Err("you have no home of your own: take an empty house of your people's, or build one for yourself".into()),
@@ -5978,7 +5987,12 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
     me.mind.stashed.retain(|_, (t, _)| tick < *t + 6);
     me.mind.stashed.extend(put.keys().map(|k| (k.clone(), (tick, true))).chain(take.keys().map(|k| (k.clone(), (tick, false)))));
     match &at {
-        Some((pid, id)) => world.places.get_mut(pid).unwrap().buildings.iter_mut().find(|b| b.id == *id).unwrap().stash = after,
+        Some((pid, id)) => {
+            if fold {
+                me.chest.clear();
+            }
+            world.places.get_mut(pid).unwrap().buildings.iter_mut().find(|b| b.id == *id).unwrap().stash = after
+        }
         None => me.chest = after,
     }
     let what = [(&put, "puts away"), (&take, "takes out")].iter().filter(|(b, _)| !b.is_empty()).map(|(b, v)| format!("{v} {}", bag_text_coins(content, b))).collect::<Vec<_>>().join(" and ");
@@ -12573,6 +12587,19 @@ mod tests {
         (e.place, e.inventory, e.chest) = (w.factions["ashford"].home.clone(), Bag::new(), Bag::from([("plank".to_string(), 4)]));
         assert!(consume(&mut w, "edda", &Bag::from([("plank".to_string(), 3)])));
         assert_eq!(w.characters["edda"].chest["plank"], 1);
+    }
+
+    // Session 705: Will's chest from before his crypt at Bloodbriar could never be opened again.
+    #[test]
+    fn a_home_takes_in_the_old_chest_there() {
+        let (mut w, c) = world();
+        let home = w.factions["ashford"].home.clone();
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 995, kind: "house".into(), owner: Some("edda".into()), ..Default::default() });
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.inventory, e.chest) = (home.clone(), Bag::new(), Bag::from([("thatch".to_string(), 4)]));
+        stash(&mut w, &c, "edda", Bag::new(), Bag::from([("thatch".to_string(), 3)]), &mut Log::default()).unwrap();
+        assert_eq!((w.characters["edda"].inventory["thatch"], w.characters["edda"].chest.len()), (3, 0));
+        assert_eq!(w.places[&home].buildings.last().unwrap().stash["thatch"], 1);
     }
 
     // Session 266: Brother Malachias stored his food and coin and went begging; a deposit keeps some back.

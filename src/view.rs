@@ -863,16 +863,23 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         let held = crate::creatures::held_against(world, c, &st.place).map_or(String::new(), |(n, f)| format!("; {n} minions of {f}, your enemies, hold that place and may fall on you there once a day"));
         let _ = writeln!(s, "Your stall \"{}\" at {} (weight {} of {}): {wares}{till}{held}.", st.name, world.place_name(&st.place), content.weight(&st.goods), actions::STALL_HOLDS);
     }
-    if let Some((pid, h)) = actions::home_of(world, content, &c.id) {
-        let held = if h.stash.is_empty() { "nothing".to_string() } else if all_skills { actions::bag_text_coins(content, &h.stash) } else {
+    // A chest from before one's home at one's people's home goes into that home when it is next opened.
+    let at_hall = |pid: &str| world.factions.get(&c.faction).is_some_and(|f| f.home == pid);
+    let home = actions::home_of(world, content, &c.id);
+    if let Some((pid, h)) = home {
+        let mut stash = h.stash.clone();
+        for (k, v) in c.chest.iter().filter(|_| at_hall(pid)) {
+            bag_add(&mut stash, k, *v);
+        }
+        let held = if stash.is_empty() { "nothing".to_string() } else if all_skills { actions::bag_text_coins(content, &stash) } else {
             let (aims, top) = (actions::aims(c), actions::top_skills(c));
-            let (shown, rest): (Bag, Bag) = h.stash.iter().map(|(k, v)| (k.clone(), *v)).partition(|(k, _)| k == COINS || actions::wanted(content, &aims, &top, k));
+            let (shown, rest): (Bag, Bag) = stash.iter().map(|(k, v)| (k.clone(), *v)).partition(|(k, _)| k == COINS || actions::wanted(content, &aims, &top, k));
             let rest = if rest.is_empty() { String::new() } else { format!(" and {} other kinds", rest.len()) };
             format!("{}{rest}", actions::bag_text_coins(content, &shown))
         };
         let _ = writeln!(s, "Your home, {} #{} at {}, holds {held}.", content.building_name(&h.kind), h.id, world.place_name(pid));
     }
-    if !c.chest.is_empty() {
+    if !c.chest.is_empty() && !home.is_some_and(|(pid, _)| at_hall(pid)) {
         let home = world.factions.get(&c.faction).map_or(String::new(), |f| world.place_name(&f.home));
         let _ = writeln!(s, "Your chest at {home} holds {}.", actions::bag_text_coins(content, &c.chest));
     }
