@@ -3524,7 +3524,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     let have: Bag = carried.keys().map(|k| (k.clone(), if k == COINS { c.coins } else { c.inventory.get(k).copied().unwrap_or(0) })).collect();
                     return Err(format!("you carry {}: nothing of it to store", bag_text_coins(content, &have)));
                 }
-                return Err(format!("your last {KEEP_FOOD} food and {KEEP_COINS} coins never leave your pack, so {} stays with you; gather, cook or buy more before you store any", bag_text_coins(content, &carried)));
+                // Raivo, his five hams already in, tried to store his last two 8 times (session 654):
+                // say what the stockpile holds of it, so a delivery made shows as made.
+                let held: Bag = carried.keys().filter_map(|k| f.stockpile.get(k).filter(|n| **n > 0).map(|n| (k.clone(), *n))).collect();
+                let done = if held.is_empty() { "gather, cook or buy more before you store any".to_string() } else { format!("the stockpile already holds {}, so storing is done: do the next thing", content.bag_text(&held)) };
+                return Err(format!("your last {KEEP_FOOD} food and {KEEP_COINS} coins never leave your pack, so {} stays with you; {done}", bag_text_coins(content, &carried)));
             }
             let mut items = items;
             let undone = stock_back(world, content, &c, &mut items, true);
