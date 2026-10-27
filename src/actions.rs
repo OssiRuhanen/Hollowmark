@@ -2801,6 +2801,19 @@ pub fn find_place(world: &World, s: &str) -> String {
         .map(|(id, _)| id.clone())
         // "Ashford Infirmary" is a building at Ashford: Mara set off for it eight times (session 171).
         .or_else(|| world.places.iter().filter(|(_, p)| n2.starts_with(&format!("{}_", key(&p.name)))).max_by_key(|(_, p)| p.name.len()).map(|(id, _)| id.clone()))
+        // A people means its home: Ted set off 5 times for "Vel" (session 674).
+        .or_else(|| world.factions.get(&find_faction(world, s)).map(|f| f.home.clone()))
+        // A part of one place's name means it: "East Road", "St. Aud's", "Wolf's Queen Cairn"
+        // failed some 25 travels in sessions 640-674.
+        .or_else(|| {
+            let words = |s: &str| s.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).filter(|w| !w.is_empty() && *w != "the").map(String::from).collect::<Vec<_>>();
+            let want = words(s);
+            let mut hits = world.places.iter().filter(|(_, p)| !want.is_empty() && want.iter().all(|w| words(&p.name).contains(w)));
+            match (hits.next(), hits.next()) {
+                (Some((id, _)), None) => Some(id.clone()),
+                _ => None,
+            }
+        })
         .unwrap_or(n)
 }
 
@@ -9983,6 +9996,11 @@ mod tests {
         assert_eq!(find_place(&w, "Ashford Infirmary"), "ashford");
         assert_eq!(find_place(&w, "St. Aud’s Tithe Barn"), "abbey");
         assert_eq!(find_place(&w, "smugglers_stair"), "smugglers");
+        // Session 674: a people or part of one place's name.
+        assert_eq!(find_place(&w, "Vel"), "necropolis");
+        assert_eq!(find_place(&w, "East Road"), "eastroad");
+        assert_eq!(find_place(&w, "Wolf's Queen Cairn"), "wolfcairn");
+        assert_eq!(find_place(&w, "Hartsfell"), "hartsfell");
         assert_eq!(find_char(&w, "Mordekai"), "mordekai");
         assert_eq!(find_char(&w, "Sister Ysolde"), "ysolde");
         assert_eq!(find_char(&w, "deer #2766"), "creature:2766");
