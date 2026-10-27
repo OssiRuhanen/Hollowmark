@@ -564,6 +564,10 @@ pub struct PlaceDef {
     /// Unknown until someone explores into it from a neighbouring place.
     #[serde(default)]
     pub hidden: bool,
+    /// No law reaches it: a theft or poisoning here leaves no clue to investigate (a players'
+    /// proposal, session 663: Smugglers' Stair, the one place where everything goes).
+    #[serde(default)]
+    pub lawless: bool,
 }
 
 pub fn default_plots() -> u32 {

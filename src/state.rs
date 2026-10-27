@@ -171,6 +171,9 @@ pub struct Place {
     /// Exploring here has already found a shorter road.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub found_road: bool,
+    /// Follows the world file's `lawless`: thefts and poisonings here leave no clue.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lawless: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1167,6 +1170,7 @@ fn new_place(p: &crate::content::PlaceDef, owner: Option<String>, content: &crat
         found_road: false,
         known: vec![],
         owner: None,
+        lawless: p.lawless,
     };
     for b in &p.buildings {
         let bid = id();
@@ -1375,6 +1379,7 @@ impl World {
             // never reached w1 (session 281). Plots stay the world's own, set by hand.
             if let Some(p) = def.places.get(pid) {
                 place.description = p.description.clone();
+                place.lawless = p.lawless;
                 let new: Vec<ResourceDef> = p.resources.iter().filter(|d| !place.resources.iter().any(|r| r.building.is_none() && r.def.item == d.item)).cloned().collect();
                 for mut d in new {
                     d.stock = d.max;
@@ -1427,7 +1432,7 @@ impl World {
             id
         };
         let blank = |name: String, x: f32, y: f32, kind: &str, description: String, plots: u32, hidden: bool| Place {
-            name, x, y, kind: kind.into(), description, resources: vec![], buildings: vec![], sites: vec![], notices: vec![], rumors: vec![], ground: Bag::new(), plots, hidden, finds: None, found_road: false, known: vec![], owner: None,
+            name, x, y, kind: kind.into(), description, resources: vec![], buildings: vec![], sites: vec![], notices: vec![], rumors: vec![], ground: Bag::new(), plots, hidden, finds: None, found_road: false, known: vec![], owner: None, lawless: false,
         };
         // The hidden road: four wild places named from a word list.
         const FIRST: [&str; 10] = ["Mist", "Briar", "Raven", "Hollow", "Ash", "Fern", "Wolf", "Cinder", "Thorn", "Grey"];

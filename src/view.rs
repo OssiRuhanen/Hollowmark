@@ -977,7 +977,8 @@ fn famed_hoard(world: &World, content: &Content, c: &Character) -> String {
 fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let p = &world.places[&c.place];
     let mut s = String::new();
-    let _ = writeln!(s, "You are at {}{}.", p.name, land_of(world, c, &c.place));
+    let lawless = if p.lawless { " No law reaches here: a theft or a poisoning leaves no trail anyone can follow." } else { "" };
+    let _ = writeln!(s, "You are at {}{}.{lawless}", p.name, land_of(world, c, &c.place));
     s.push_str(&heard(world, c, true));
     s.push_str(&rumours(world, c));
     // The buildings here are the night's to know: by day the options name what one may use,

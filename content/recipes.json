@@ -534,6 +534,7 @@
   "knot_bola": {"inputs": {"hide": 3, "bones": 2}, "outputs": {"bola": 2}, "hours": 2, "skill": "hunting", "min_skill": 5},
   "cook_pepperpot": {"inputs": {"fish": 2, "spice": 1, "wood": 1}, "outputs": {"pepperpot": 2}, "hours": 1, "skill": "cooking", "min_skill": 10},
   "mix_harbour_punch": {"inputs": {"spirit": 2, "spice": 1, "honey": 1}, "outputs": {"harbour_punch": 3}, "hours": 1, "skill": "brewing", "min_skill": 5},
+  "steep_sailors_dream": {"inputs": {"spice": 1, "herbs": 2, "honey": 1}, "outputs": {"sailors_dream": 3}, "hours": 1, "skill": "poisoning", "min_skill": 10},
   "doctor_arrack": {"inputs": {"spirit": 2, "spice": 1}, "outputs": {"doctored_arrack": 2}, "hours": 1, "skill": "stealing", "min_skill": 10, "factions": ["brotherhood_of_thieves"]},
   "cut_silk_finery": {"inputs": {"silk": 3, "gold_wire": 1}, "outputs": {"silk_finery": 1}, "hours": 4, "skill": "weaving", "min_skill": 15},
   "twist_silk_cord": {"inputs": {"silk": 1}, "outputs": {"rope": 3}, "hours": 1, "skill": "weaving"},

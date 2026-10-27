@@ -4449,6 +4449,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Investigate => {
             let Some(i) = world.clues.iter().rposition(|k| traceable(world, assays(&c, content), &c, k)) else {
+                if world.places[&here].lawless {
+                    return Err(format!("no law reaches {}: what is stolen or slipped into a cup here leaves no trail; guard your pack, or settle it yourself", world.place_name(&here)));
+                }
                 return Err("no theft here this week is left for you to unravel (your own people's you know already; a poisoning's dregs want an assay case)".into());
             };
             let k = world.clues[i].clone();
@@ -7033,7 +7036,9 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     }
     // Unseen is not untraceable: whoever investigates here within a week may work it out.
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
-    world.clues.push(Clue { tick, place: here, thief: cid.to_string(), victim: victim_name, items: items.clone(), poison: false, solved_by: vec![] });
+    if !world.places[&here].lawless {
+        world.clues.push(Clue { tick, place: here, thief: cid.to_string(), victim: victim_name, items: items.clone(), poison: false, solved_by: vec![] });
+    }
     Ok(())
 }
 
@@ -7292,7 +7297,9 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     }
     log.push(tick, "steal", None, &[cid], format!("{} quietly takes {} from {victim}{disarmed}, unseen.", c.name, bag_text_coins(content, &items)));
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
-    world.clues.push(Clue { tick, place: here, thief: cid.to_string(), victim, items, poison: false, solved_by: vec![] });
+    if !world.places[&here].lawless {
+        world.clues.push(Clue { tick, place: here, thief: cid.to_string(), victim, items, poison: false, solved_by: vec![] });
+    }
     Ok(())
 }
 
@@ -7522,7 +7529,9 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
     }
     // Unseen, it leaves dregs in the food that an assay case can read within a week.
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
-    world.clues.push(Clue { tick, place: here.clone(), thief: cid.to_string(), victim: victim.clone(), items: Bag::from([(dose.clone(), 1)]), poison: true, solved_by: vec![] });
+    if !world.places[&here].lawless {
+        world.clues.push(Clue { tick, place: here.clone(), thief: cid.to_string(), victim: victim.clone(), items: Bag::from([(dose.clone(), 1)]), poison: true, solved_by: vec![] });
+    }
     // The victim tastes it and knows someone tried; the poisoner learns the dose was wasted.
     if let Some(w) = world.characters[target].inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.wards_poison)).cloned().filter(|_| !stills) {
         bag_take(&mut world.characters.get_mut(target).unwrap().inventory, &w, 1);
@@ -10680,6 +10689,23 @@ mod tests {
         assert_eq!(w.clues[0].solved_by, vec![sleuth.clone()]);
         assert!(w.characters[&sleuth].mind.knowledge.iter().any(|k| k.contains(&w.characters["edda"].name)));
         assert!(begin(&mut w, &c, &sleuth, Action::Investigate, "", &mut log).is_err());
+    }
+
+    // Rule: a theft at a lawless place leaves no clue (players' proposal, session 663: Smugglers' Stair).
+    #[test]
+    fn a_theft_where_no_law_reaches_leaves_no_trail() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        w.places.get_mut(&place).unwrap().lawless = true;
+        for o in w.characters.values_mut() {
+            o.asleep = o.id != "edda";
+        }
+        let victim = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        w.characters.get_mut(&victim).unwrap().place = place;
+        w.characters.get_mut(&victim).unwrap().coins = 50;
+        begin(&mut w, &c, "edda", Action::Steal { from: victim, items: Bag::from([(COINS.to_string(), 2)]) }, "", &mut log).unwrap();
+        assert!(w.clues.is_empty());
     }
 
     // Rule: an unseen poisoning's dregs are read only by someone carrying an assay case (session 382).
