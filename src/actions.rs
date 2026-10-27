@@ -6571,6 +6571,14 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
         for (k, v) in &ev.ground {
             bag_add(&mut world.places.get_mut(p).unwrap().ground, k, *v);
         }
+        // The word goes wherever the way is known: 40 ashlar lay three sessions at the Kings'
+        // Barrow, known to the one monk who heard it, while two peoples starved for stone (701).
+        let (ground, now) = (world.places[p].ground.clone(), world.tick);
+        let heard: Vec<String> = world.characters.values().filter(|c| c.alive && world.knows_way(&c.id, p)).map(|c| c.id.clone()).collect();
+        for cid in heard {
+            let s = world.characters.get_mut(&cid).unwrap().seen.entry(p.clone()).or_default();
+            (s.tick, s.ground) = (now, ground.clone());
+        }
     }
     let tick = world.tick;
     for (k, n) in &ev.beasts {
