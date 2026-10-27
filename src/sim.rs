@@ -1392,9 +1392,10 @@ fn vow(v: &Value) -> Option<Vow> {
 /// A persuasion roll as a talk opens (the Crimson Pact asked for persuasion and charisma, session 617):
 /// the opener's charisma (performing) against the other's wits (investigation), with the trust the
 /// other holds in them; a loosened tongue is easily swayed. Each is told how it fell; the words stay theirs.
-fn persuade(world: &World, a: &str, b: &str) -> (bool, [String; 2]) {
+fn persuade(world: &World, content: &Content, a: &str, b: &str) -> (bool, [String; 2]) {
     let (c, o) = (&world.characters[a], &world.characters[b]);
-    let (charm, wits) = (actions::skill_level(c, "performing") as f64, actions::skill_level(o, "investigation") as f64);
+    let flaw = actions::flaw_of(content, c).map_or(0, |f| if c.eased { f.charm / 2 } else { f.charm });
+    let (charm, wits) = ((actions::skill_level(c, "performing") as i32 + flaw).max(0) as f64, actions::skill_level(o, "investigation") as f64);
     let trust = o.mind.relations.get(a).map_or(0, |r| r.trust) as f64;
     let loose = if o.loose_until > world.tick { 0.25 } else { 0.0 };
     let odds = (0.4 + 0.02 * (charm - wits) + 0.05 * trust + loose).clamp(0.1, 0.9);
@@ -1413,7 +1414,7 @@ fn persuade(world: &World, a: &str, b: &str) -> (bool, [String; 2]) {
 fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &str, about: &str) -> anyhow::Result<(Vec<Line>, Vec<Value>, bool)> {
     let (mut lines, mut turns): (Vec<Line>, Vec<Value>) = (vec![], vec![]);
     let speakers = [a.to_string(), b.to_string()];
-    let (swayed, rolls) = persuade(world, a, b);
+    let (swayed, rolls) = persuade(world, content, a, b);
     for turn in 0..6 {
         let who = &speakers[turn % 2];
         let other = &speakers[(turn + 1) % 2];
@@ -1443,7 +1444,7 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
                 (
                     v.get("say").and_then(|s| s.as_str()).unwrap_or("").chars().take(300).collect::<String>(),
                     v.get("end").and_then(|e| e.as_bool()).unwrap_or(false),
-                    v.get("give").and_then(|g| serde_json::from_value::<Bag>(g.clone()).ok()).filter(|g| !g.is_empty() && !actions::stingy(world, content, who, other)),
+                    v.get("give").and_then(|g| serde_json::from_value::<Bag>(g.clone()).ok()).filter(|g| !g.is_empty()),
                     vow(&v),
                     v.get("tell").and_then(|t| t.as_str()).map(|t| actions::find_place(world, t)).filter(|p| c.seen.contains_key(p) || world.secret_ways(who).contains(p)),
                 )
@@ -1849,11 +1850,6 @@ fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, abo
     }
     // Nobody told anyone in three sessions while it was offered only beside the piles (sessions 490-492).
     s += "What lies where, what stalls sell and how much is left to gather is known only by going there or being told. With \"tell\": \"<place>\" you tell them all you saw at a place you have been (ground, stalls, what is left to gather); they learn it. Ask them where something you need is to be had, or sell what you know for a price.\n";
-    // Greed dropped every "give" in talk unsaid: Hester promised Aki 100 coins and 5 linen in 17
-    // talks, fetching them from home and stockpile between, and nothing ever changed hands (session 639).
-    if actions::stingy(world, content, &c.id, other) {
-        s += &format!("Greed keeps your hand shut: nothing you \"give\" {} leaves your pack, as you owe them nothing on the board. Sell to them with an offer (they pay as you hand over), or promise nothing.\n", world.char_name(other));
-    }
     s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, or an offer they answer at once), but you can hand over what you carry right now with \"give\": it leaves your pack for theirs (to get something back, they must give it). A single trade or job is a deal, done with give, offers and orders, not an oath. What should bind you for many days (a split of every take, an alliance against someone, a circle with a hidden aim, a feud you share) you may swear as an oath, so both of you keep the same words and see them every night: \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} (or {\"join\": <id>} to bring them into an oath of yours); the other swears to it with \"swear\": true. Only its members know an oath; nothing but their word holds them to it. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"oath\": {...} (optional), \"swear\": true (optional), \"tell\": \"<place>\" (optional), \"end\": true|false (true when you are done talking)}";
     s
 }

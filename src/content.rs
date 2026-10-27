@@ -789,9 +789,10 @@ pub struct FlawDef {
     /// Drunk, one sees someone here as a risen corpse in a living face.
     #[serde(default)]
     pub visions: bool,
-    /// One cannot give anything away without payment.
+    /// Added to one's charisma in a persuasion roll (greed's grasping manner, halved once weakened).
+    /// It once kept the hand shut for gifts: Malachias never handed Raivo the axe he had paid for (Day 2616).
     #[serde(default)]
-    pub miser: bool,
+    pub charm: i32,
     /// Sleep rests one half as well.
     #[serde(default)]
     pub restless: bool,

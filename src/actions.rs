@@ -1321,12 +1321,6 @@ pub fn betray(world: &mut World, content: &Content, cid: &str, how: &str, log: &
     log.push(world.tick, "virtue", Some(&place), &[cid], format!("{name} has lost their {}.", v.name));
 }
 
-/// A miser's hand stays shut, but for paying what they owe the one given to. A weakened greed opens it.
-pub fn stingy(world: &World, content: &Content, from: &str, to: &str) -> bool {
-    let c = &world.characters[from];
-    flaw_of(content, c).is_some_and(|f| f.miser && !c.eased)
-        && !world.contracts.iter().any(|k| k.status == Deal::Open && k.debtor == from && k.creditor == to)
-}
 
 /// How fast one gathers here and now: the land, one's tiredness, and for the living the dark of night,
 /// which a lamp lifts.
@@ -3460,9 +3454,6 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // Giving to one's own stockpile is depositing (which pours drawn water out).
             if to == c.faction {
                 return begin(world, content, cid, Action::Deposit { items }, why, log);
-            }
-            if to != cid && stingy(world, content, cid, &to) {
-                return Err("greed stays your hand: you give nothing away for nothing (only what you owe); sell it, offer it for coins, or put it in your own people's store".into());
             }
             if world.factions.contains_key(&to) {
                 store(world, content, cid, &to, &items)?;
@@ -8439,11 +8430,8 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "to, skill",
         });
     }
-    // A miser was offered every hand here and refused at each: Hester tried to give Brenna 12
-    // hive frames six times, Corvin and Seraphine their comrades water and gold, 21 in session
-    // 603. Greed names only whom one owes, and one's own people's store.
-    let givable: Vec<&str> = others.iter().map(|o| o.id.as_str()).filter(|o| !stingy(world, content, cid, o)).collect();
-    let stockpile_here = world.factions.iter().find(|(fid, f)| f.home == c.place && (**fid == c.faction || !stingy(world, content, cid, fid)));
+    let givable: Vec<&str> = others.iter().map(|o| o.id.as_str()).collect();
+    let stockpile_here = world.factions.iter().find(|(_, f)| f.home == c.place);
     if !givable.is_empty() {
         out.push(Choice {
             // Most failed gives went to someone elsewhere (27 in sessions 172-174): name who is here.
@@ -12676,21 +12664,6 @@ mod tests {
         w.characters.get_mut("edda").unwrap().inventory = Bag::from([("bread".to_string(), 1)]);
         begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("bread".to_string(), 1)]) }, "", &mut log).unwrap();
         assert!(w.characters["brann"].hunger < 100.0 && w.characters["brann"].inventory.is_empty());
-    }
-
-    // Rule: greed keeps the hand shut for gifts, but a debt is still paid by giving.
-    #[test]
-    fn a_miser_gives_nothing_but_what_is_owed() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        w.characters.get_mut("brann").unwrap().place = "ashford".into();
-        let edda = w.characters.get_mut("edda").unwrap();
-        (edda.flaw, edda.inventory) = ("greed".into(), Bag::from([("bread".to_string(), 2)]));
-        let bread = || Action::Give { to: "brann".into(), items: Bag::from([("bread".to_string(), 1)]) };
-        assert!(begin(&mut w, &c, "edda", bread(), "", &mut log).is_err());
-        w.contracts.push(Contract { id: 1, debtor: "edda".into(), creditor: "brann".into(), owed: Bag::from([("bread".to_string(), 1)]), due: w.tick + 24, status: Deal::Open });
-        begin(&mut w, &c, "edda", bread(), "", &mut log).unwrap();
-        assert_eq!(w.contracts[0].status, Deal::Fulfilled);
     }
 
     // Rule: a vow kept a week weakens a flaw and a second week masters it; a drink taken breaks the
