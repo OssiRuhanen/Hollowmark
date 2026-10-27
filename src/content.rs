@@ -161,6 +161,10 @@ pub struct ItemDef {
     /// A trap that also gives the one it springs on a fever (a ward holds it off).
     #[serde(default)]
     pub curses: bool,
+    /// A gift that springs on whoever is handed it and opens it unspotted: this much harm, a
+    /// fever if it `curses`, and it is spent. Spotted, they keep it shut.
+    #[serde(default)]
+    pub opens: f32,
     /// Carried, broken underfoot when one runs from a fight: this much more chance to get
     /// away. A getaway spends one.
     #[serde(default)]
@@ -1473,6 +1477,9 @@ impl Content {
             format!(" (deposit in your people's stockpile or keep at home: only a thief with lockpicks can rob it, and their stealing and picks must reach {} to be sure of it; each picking breaks one)", i.tumblers + 11)
         } else if i.locks {
             " (deposit in your people's stockpile: only a thief with lockpicks can rob it, and each picking breaks one)".into()
+        } else if i.opens > 0.0 {
+            let fever = if i.curses { " and a fever" } else { "" };
+            format!(" (given to someone, it springs as they open it, unless they spot the latch: {:.0} harm{fever}, and is spent; spotted, they keep it shut and may pass it on)", i.opens)
         } else if i.trap > 0.0 {
             // The hive-box's note in items.json was never read: nobody was told what it was for.
             let fever = if i.curses { " and a fever" } else { "" };

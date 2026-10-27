@@ -787,6 +787,11 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
     eat_now(world, content, to);
     let text = format!("{} gives {} to {}.", world.char_name(from), bag_text_coins(content, &items), world.char_name(to));
     log.push(world.tick, "give", Some(&world.characters[from].place.clone()), &[from, to], text);
+    // Rufus and Corvin spent ten ideas in session 700 on a casket whose lid poisons whoever opens
+    // it, not a thief who reaches in: a gift springs on the one handed it.
+    if let Some((k, harm)) = items.keys().find_map(|k| content.items.get(k).filter(|d| d.opens > 0.0).map(|d| (k.clone(), d.opens))) {
+        opened(world, content, to, &k, harm, from, log);
+    }
     // A gift, not a debt paid: it keeps generosity, and the generous win the one given to.
     if !world.contracts.iter().any(|k| k.status == Deal::Open && k.debtor == from && k.creditor == to) {
         if virtue_of(content, &world.characters[from]).is_some_and(|v| v.generous) {
@@ -7464,6 +7469,25 @@ fn snared(world: &mut World, content: &Content, cid: &str, trap: &str, harm: f32
     let c = &world.characters[cid];
     if content.items[trap].curses && c.alive && world.has_needs(c) && c.fever.is_none() && fall_ill(world, content, cid, log) {
         log.push(tick, "fever", None, &[cid], format!("The curse of the {name} clings to {}: a fever takes them.", world.char_name(cid)));
+    }
+}
+
+/// A poisoned gift opened: unspotted, it hurts (never to death), may fever, and is spent; the one
+/// handed it knows who gave it. Spotted, they keep it shut.
+fn opened(world: &mut World, content: &Content, cid: &str, k: &str, harm: f32, from: &str, log: &mut Log) {
+    let tick = world.tick;
+    let (name, who, me) = (content.item_name(k), world.char_name(from), world.char_name(cid));
+    let health = world.characters[cid].health;
+    if rand::random::<f64>() < spot_odds(&world.characters[cid]) {
+        log.push(tick, "poison", None, &[cid], format!("{me} finds a hidden latch under the lid of the {name} from {who} and keeps it shut."));
+        return;
+    }
+    bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, k, 1);
+    log.push(tick, "poison", None, &[cid, from], format!("{me} opens the {name} from {who}; poison springs from the lid into their face."));
+    hurt(world, content, cid, harm.min(health - 5.0).max(0.0), name.as_str(), log);
+    let c = &world.characters[cid];
+    if content.items[k].curses && c.alive && world.has_needs(c) && c.fever.is_none() && fall_ill(world, content, cid, log) {
+        log.push(tick, "fever", None, &[cid], format!("The poison of the {name} clings to {me}: a fever takes them."));
     }
 }
 
