@@ -213,6 +213,9 @@ const portrait = (id, cls) => portraits[id] ? `<img class="${cls}" alt="" src="$
 
 // How far they trust their whispers: up 2 for each carried through, down 1 for each let go.
 const heedText = (c) => c.heed ? ` · trusts the voice ${c.heed > 0 ? "+" : ""}${c.heed}` : "";
+// The same, as a line at the head of the card's Whispers tab, with what it does to them (-5 to 10).
+const heedLine = (c) => `<div class="whisper-now">🤫 Trusts the voice <b>${c.heed > 0 ? "+" : ""}${c.heed || 0}</b> <span class="muted">· ${
+  (c.heed || 0) >= 6 ? "follows it readily" : (c.heed || 0) >= 2 ? "it has led them well before" : (c.heed || 0) < 0 ? "weighs it before heeding" : "neither trusts nor doubts it yet"}</span></div>`;
 
 // A whisper stays with them until another comes.
 const hearing = (c) => c.alive && c.whisper;
