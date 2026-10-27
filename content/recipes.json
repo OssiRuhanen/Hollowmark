@@ -560,5 +560,7 @@
   "pluck_pigeons": {"inputs": {"pigeon": 2}, "outputs": {"raw_meat": 1, "feathers": 6}, "hours": 1, "skill": "husbandry"},
   "cook_squab_pie": {"inputs": {"pigeon": 3, "flour": 2, "herbs": 1}, "outputs": {"squab_pie": 2}, "hours": 2, "skill": "cooking", "station": "hearth", "min_skill": 5},
   "fletch_flight_arrows": {"inputs": {"plank": 1, "feathers": 4, "glue": 1}, "outputs": {"flight_arrows": 4}, "hours": 2, "skill": "archery", "min_skill": 5},
-  "cut_quills": {"inputs": {"feathers": 6, "dye": 1}, "outputs": {"quill": 1}, "hours": 1, "skill": "forgery"}
+  "cut_quills": {"inputs": {"feathers": 6, "dye": 1}, "outputs": {"quill": 1}, "hours": 1, "skill": "forgery"},
+  "brew_berserker_mead": {"inputs": {"honey": 2, "fly_agaric": 3, "water": 2}, "outputs": {"berserker_mead": 3}, "hours": 3, "skill": "brewing", "station": "inn", "min_skill": 10},
+  "howl_berserkergang": {"inputs": {"fly_agaric": 6, "berserker_mead": 1}, "outputs": {}, "rite": {"hearten": 2, "hours": 12}, "hours": 1, "skill": "axes", "min_skill": 15}
 }
