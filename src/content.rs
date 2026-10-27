@@ -169,6 +169,10 @@ pub struct ItemDef {
     /// The `sleep` works only on the dead, lit before them rather than eaten.
     #[serde(default)]
     pub stills: bool,
+    /// Coated on a blade, it bites only the dead, 2d6 a blow, and the living leave it unspent
+    /// (Rufus invented "gravebane" six times in session 688, the valley at war with Vel).
+    #[serde(default)]
+    pub unbinds: bool,
     /// Slipped into someone's drink (poison verb), their tongue runs loose this many hours:
     /// prying into them hardly fails and is never caught.
     #[serde(default)]
@@ -1444,6 +1448,8 @@ impl Content {
             " (carried, skeletons and the other dead hit you less often and you hit them harder; a fight with the dead spends one)".into()
         } else if i.fever {
             " (slipped into food, gives a fever)".into()
+        } else if i.unbinds {
+            " (coated on a blade, its blows bite only the dead, 2d6 more each; the living spend none of it)".into()
         } else if i.stills {
             format!(" (lit before one of the dead, they lie still {}h and can be robbed or bound)", i.sleep)
         } else if i.sleep > 0 {

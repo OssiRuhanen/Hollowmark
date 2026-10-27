@@ -379,6 +379,7 @@
   "cheese_wheel": {"name": "wax-rinded cheese wheel", "kind": "food", "hunger": 60, "value": 24, "spoils": 0.002, "boons": {"sated": 12}},
   "prize_boar": {"weight": 3, "name": "prize breeding boar", "kind": "tool", "value": 130, "work": 3.0, "skills": ["husbandry"], "wear": 0.01},
   "grave_rot": {"name": "grave-rot powder", "kind": "poison", "harm": 20, "value": 8},
+  "gravebane": {"name": "gravebane", "kind": "poison", "value": 18, "unbinds": true},
   "plague_rag": {"name": "plague-rag scrapings", "kind": "poison", "fever": true, "value": 20},
   "slumber_wax": {"name": "slumber-wax pastille", "kind": "poison", "sleep": 9, "value": 18},
   "corpse_candle": {"name": "corpse-candle", "kind": "poison", "sleep": 8, "stills": true, "value": 22},

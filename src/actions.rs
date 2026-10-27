@@ -4177,7 +4177,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if gear(&c, content).iter().all(|(k, _)| content.items[*k].kind != "weapon") {
                 return Err("you carry no weapon to coat".into());
             }
-            let doses: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.fever)).map(|(k, _)| k).collect();
+            let doses: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.fever || d.unbinds)).map(|(k, _)| k).collect();
             let dose = doses.iter().find(|k| **k == &item).or(doses.first()).map(|k| k.to_string()).ok_or("you carry no poison to coat a blade with")?;
             let me_c = world.characters.get_mut(cid).unwrap();
             bag_take(&mut me_c.inventory, &dose, 1);
@@ -9083,7 +9083,7 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
             args: "target, mercy (spare|rob|kill|capture)",
         });
     }
-    let poisons: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.fever)).map(|(k, _)| k).collect();
+    let poisons: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.fever || d.unbinds)).map(|(k, _)| k).collect();
     if c.coated.is_none() && !poisons.is_empty() && gear(c, content).iter().any(|(k, _)| content.items[*k].kind == "weapon") {
         out.push(Choice {
             label: format!("coat your weapon with poison: {} (1h; the next {} blows that land carry it, 1d6 more each; your poisoning {})", poisons.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", "), 3 + skill_level(c, "poisoning") / 5, skill_level(c, "poisoning")),

@@ -424,6 +424,7 @@
   "grind_grave_rot": {"inputs": {"bones": 3, "water": 1}, "outputs": {"grave_rot": 2}, "hours": 1, "skill": "poisoning"},
   "scrape_plague_rag": {"inputs": {"linen": 2, "bones": 2}, "outputs": {"plague_rag": 1}, "hours": 2, "skill": "poisoning", "min_skill": 5},
   "roll_slumber_wax": {"inputs": {"draught": 2, "candle": 2, "honey": 1}, "outputs": {"slumber_wax": 3}, "hours": 2, "skill": "poisoning", "min_skill": 10},
+  "steep_gravebane": {"inputs": {"holy_water": 1, "herbs": 2, "bottle": 1}, "outputs": {"gravebane": 2}, "hours": 2, "skill": "poisoning", "min_skill": 15, "species": ["human"]},
   "pour_corpse_candle": {"inputs": {"grave_rot": 3, "tapers": 1, "tallow": 1}, "outputs": {"corpse_candle": 2}, "hours": 2, "skill": "poisoning", "min_skill": 15},
   "steep_hellebore": {"inputs": {"berries": 3, "herbs": 2, "spirit": 1}, "outputs": {"hellebore": 2}, "hours": 2, "skill": "poisoning", "min_skill": 15},
   "render_wyrm_gall": {"inputs": {"wyrm_scale": 1, "nightshade": 1, "grave_gold": 2}, "outputs": {"wyrm_gall": 2}, "hours": 3, "skill": "poisoning", "min_skill": 25},

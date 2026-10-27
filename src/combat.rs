@@ -51,6 +51,8 @@ pub struct Fighter {
     /// Poisoned blows left on one's weapon, and how strongly the poison bites (×).
     pub venom: u32,
     pub venom_power: f32,
+    /// The coat is gravebane: it bites only the dead, 2d6.
+    pub grave: bool,
     /// The share of the harm one's blows deal that heals one.
     pub drain: f32,
     /// One of the dead, and one of the living carrying hallowed salt against them.
@@ -164,6 +166,7 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         mercy: if ["spare", "rob", "kill", "capture"].contains(&mercy) { mercy.into() } else { "rob".into() },
         venom: c.coated.as_ref().map_or(0, |k| k.hits),
         venom_power: 1.0 + 0.05 * actions::skill_level(c, "poisoning") as f32,
+        grave: c.coated.as_ref().is_some_and(|k| content.items.get(&k.item).is_some_and(|d| d.unbinds)),
         drain: held.map_or(0.0, |d| d.drains),
         undead: c.species == "undead",
         hallowed: c.species != "undead" && hallowed(c, content).is_some(),
@@ -243,6 +246,7 @@ pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> 
         mercy: "rob".into(),
         venom: 0,
         venom_power: 1.0,
+        grave: false,
         drain: 0.0,
         undead,
         hallowed: false,
@@ -362,7 +366,7 @@ impl Fight {
                 } else {
                     0
                 };
-                let dmg = dmg + self.venom(i, dmg, rng);
+                let dmg = dmg + self.venom(i, t, dmg, rng);
                 let d = &mut self.fighters[t];
                 let dealt = (dmg as f32).min(d.hp);
                 d.hp = (d.hp - dmg as f32).max(0.0);
@@ -394,14 +398,17 @@ impl Fight {
         }
     }
 
-    /// A poisoned blade adds 1d6 (stronger with poisoning) to each blow that lands, while it lasts.
-    fn venom(&mut self, i: usize, dmg: i32, rng: &mut impl Rng) -> i32 {
+    /// A poisoned blade adds 1d6 (stronger with poisoning) to each blow that lands, while it lasts;
+    /// gravebane adds 2d6, to the dead only.
+    fn venom(&mut self, i: usize, t: usize, dmg: i32, rng: &mut impl Rng) -> i32 {
+        let undead = self.fighters[t].undead;
         let f = &mut self.fighters[i];
-        if dmg <= 0 || f.venom == 0 {
+        if dmg <= 0 || f.venom == 0 || f.grave && !undead {
             return 0;
         }
         f.venom -= 1;
-        (rng.gen_range(1..=6) as f32 * f.venom_power).round() as i32
+        let n = if f.grave { 2 } else { 1 };
+        ((0..n).map(|_| rng.gen_range(1..=6)).sum::<i32>() as f32 * f.venom_power).round() as i32
     }
 
     /// A blow struck from hiding before the fight begins: the better of two d20 (sure to land
@@ -422,7 +429,7 @@ impl Fight {
         } else {
             0
         };
-        let dmg = dmg + self.venom(i, dmg, rng);
+        let dmg = dmg + self.venom(i, t, dmg, rng);
         let d = &mut self.fighters[t];
         d.hp = (d.hp - dmg as f32).max(0.0);
         if d.hp <= 0.0 {
@@ -797,7 +804,7 @@ mod tests {
     use super::*;
 
     fn fighter(side: usize, hp: f32, hit: i32, ac: i32, dice: (u32, u32), bonus: i32) -> Fighter {
-        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0, drain: 0.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, troll: false, steeled: false, ranged: false, reach: false, pierce: 0, hews: false, armor: 0, shield: 0, other: None, bola: false }
+        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0, grave: false, drain: 0.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, troll: false, steeled: false, ranged: false, reach: false, pierce: 0, hews: false, armor: 0, shield: 0, other: None, bola: false }
     }
 
     #[test]
@@ -839,10 +846,15 @@ mod tests {
         assert!(f.fighters[1].hp < 100.0);
         assert_eq!(f.blows.len(), 1);
         let mut f = Fight::new(vec![Fighter { venom: 2, ..fighter(0, 100.0, 50, 10, (1, 1), 0) }, fighter(1, 100.0, 0, 10, (1, 1), 0)]);
-        assert!(f.venom(0, 1, &mut rng) >= 1);
-        f.venom(0, 1, &mut rng);
+        assert!(f.venom(0, 1, 1, &mut rng) >= 1);
+        f.venom(0, 1, 1, &mut rng);
         assert_eq!(f.fighters[0].venom, 0);
-        assert_eq!(f.venom(0, 1, &mut rng), 0);
+        assert_eq!(f.venom(0, 1, 1, &mut rng), 0);
+        // Rule: gravebane bites only the dead, and a living foe leaves it unspent.
+        let mut f = Fight::new(vec![Fighter { venom: 1, grave: true, ..fighter(0, 100.0, 50, 10, (1, 1), 0) }, fighter(1, 100.0, 0, 10, (1, 1), 0), Fighter { undead: true, ..fighter(1, 100.0, 0, 10, (1, 1), 0) }]);
+        assert_eq!(f.venom(0, 1, 1, &mut rng), 0);
+        assert!(f.venom(0, 2, 1, &mut rng) >= 2);
+        assert_eq!(f.fighters[0].venom, 0);
     }
 
     // Rule: a bola thrown as the fight opens tangles the foe likeliest to run, who then gets away
