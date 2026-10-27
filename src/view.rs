@@ -1872,6 +1872,44 @@ fn tool_line(world: &World, content: &Content, c: &Character) -> String {
     tool_step(world, content, c, skill).map_or(String::new(), |t| format!("A tool would speed your {skill}: {t}; make, order or buy one.\n"))
 }
 
+/// How a fight with an enemy one's goals or plan name would go, alone and with the living here at war
+/// with them. Ted and Raivo planned to kill Nagash with five more at the Crossroads for days and
+/// never set off, each seeing only "blades nagash 52" at night (session 682); together they win ~90%.
+fn foe_odds(world: &World, content: &Content, c: &Character) -> String {
+    let text = format!("{} {}", c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" "), c.mind.plan).to_lowercase();
+    let said: BTreeSet<&str> = text.split(|ch: char| !ch.is_alphanumeric()).collect();
+    let named = |o: &Character| o.name.split_whitespace().map(str::to_lowercase).filter(|w| w.len() >= 4 && !["lord", "lady", "brother", "sister"].contains(&w.as_str())).chain([o.id.trim_end_matches('_').to_string()]).any(|w| said.contains(w.as_str()));
+    // "Smash Vel's dead" names a people: its strongest is the fight that decides it.
+    let foes = world.characters.values().filter(|o| o.alive && o.id != c.id && world.is_hostile(&o.faction, &c.faction));
+    let mut picked: Vec<&Character> = foes.clone().filter(|o| named(o)).collect();
+    for fid in world.factions.keys().filter(|f| world.is_hostile(f, &c.faction) && said.contains(f.as_str())) {
+        if let Some(o) = foes.clone().filter(|o| o.faction == *fid).max_by_key(|o| actions::strength(o, content)) {
+            if !picked.iter().any(|p| p.id == o.id) {
+                picked.push(o);
+            }
+        }
+    }
+    let mut s = String::new();
+    for o in picked.into_iter().take(2) {
+        let band: Vec<&Character> = world.characters.values().filter(|x| x.alive && x.id != c.id && x.id != o.id && x.place == c.place && x.gaoled <= world.tick && world.is_hostile(&x.faction, &o.faction) && !world.is_hostile(&x.faction, &c.faction)).collect();
+        let fight = |with: &[&Character], home: bool| {
+            let mut fs: Vec<crate::combat::Fighter> = std::iter::once(c).chain(with.iter().copied()).map(|x| crate::combat::person(x, content, 0, "steady", "")).collect();
+            fs.push(crate::combat::person(o, content, 1, "steady", ""));
+            if home {
+                fs.extend(world.factions.get(&o.faction).map_or(vec![], |f| crate::combat::guards(world, content, &o.faction, &f.home, 1)));
+            }
+            crate::combat::percent(crate::combat::chance(&fs))
+        };
+        let with = if band.is_empty() { String::new() } else {
+            let names: Vec<&str> = band.iter().map(|x| x.id.as_str()).collect();
+            let home = world.factions.get(&o.faction).filter(|f| !crate::combat::guards(world, content, &o.faction, &f.home, 1).is_empty()).map_or(String::new(), |f| format!(", at {} beside their guards {}", world.place_name(&f.home), fight(&band, true)));
+            format!("; with {} (here, at war with them) {}{home}", names.join(", "), fight(&band, false))
+        };
+        let _ = writeln!(s, "A fight with {} [{}]: you alone win {}{with}.", o.name, o.id, fight(&[], false));
+    }
+    s
+}
+
 pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bool) -> String {
     let mut s = String::new();
     if morning {
@@ -1912,6 +1950,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let _ = writeln!(s, "\n== YOUR MIND SO FAR ==");
     let _ = writeln!(s, "Goals: {}", c.mind.goals.iter().map(|g| g.text.clone()).collect::<Vec<_>>().join(" | "));
     let _ = writeln!(s, "Plan you had: {}", if c.mind.plan.is_empty() { "(none)" } else { &c.mind.plan });
+    s.push_str(&foe_odds(world, content, c));
     // Forty raw memories ran to 6-8k characters a night (session 471). The last three days stand as
     // they were; what is older lives on in one's own story, and a memory gets one night as fading,
     // to be folded into it, before it leaves the prompt (all of them while there is no story yet).

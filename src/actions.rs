@@ -8662,7 +8662,11 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         // Hester, Aki, Orla and Gareth stood at Ashford against Corvin, Rufus and Alban, each told
         // only their own odds alone (lab captive2).
         let able = |f: &str| -> Vec<&Character> { others.iter().filter(|x| x.faction == f && x.id != o.id && !x.asleep && !senseless(x) && !travelling(x)).copied().collect() };
-        let (mine, theirs) = (able(&c.faction), able(&o.faction));
+        // Any of the living at war with them may join, not only one's own people: Raivo (Ashford),
+        // Sherlock (Wardens) and four of the Pact stood at the Crossroads against Nagash, each
+        // counting only their own (session 682).
+        let mine: Vec<&Character> = others.iter().filter(|x| x.id != o.id && !x.asleep && !senseless(x) && !travelling(x) && (x.faction == c.faction || (world.is_hostile(&x.faction, &o.faction) && !world.is_hostile(&x.faction, &c.faction)))).copied().collect();
+        let theirs = able(&o.faction);
         if !mine.is_empty() {
             let p = crate::combat::percent(crate::combat::chance(&[side(&c.faction, c, 0, &mine), side(&o.faction, o, 1, &theirs)].concat()));
             together.entry(p.trim_start_matches("about ").to_string()).or_default().push(&o.id);
