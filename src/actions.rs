@@ -3723,6 +3723,18 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // Only what one carries is cried; a price of 0 takes it off. Cerys, sold out, was told
             // she cried her bread already, 3 times (session 480): what is not carried is said first.
             // Cerys, Viihdyttäjä, Sherlock and Björn cried what stood on their stalls, 9 times (session 580).
+            // Then Bob, Corvin and Velora cried what stood on their stalls where they stood, 11 times
+            // (session 672): that cry reprices the stall.
+            let mut prices = prices;
+            let restall: Bag = world.stalls.get(cid).filter(|st| st.place == here).map(|st| prices.iter().filter(|(k, p)| **p > 0 && !c.inventory.contains_key(*k) && st.goods.contains_key(*k)).map(|(k, p)| (k.clone(), *p)).collect()).unwrap_or_default();
+            if !restall.is_empty() {
+                stall(world, content, cid, Bag::new(), restall.clone(), Bag::new(), String::new(), log)?;
+                prices.retain(|k, _| !restall.contains_key(k));
+                if prices.is_empty() {
+                    start(world, cid, Action::Stall { put: Bag::new(), prices: restall, take: Bag::new(), name: String::new() }, "minding the stall".into(), 1, why, Bag::new());
+                    return Ok(());
+                }
+            }
             let stalled: String = world.stalls.get(cid).map(|st| prices.keys().filter_map(|k| st.goods.get(k).map(|n| format!("; {} stands on your stall at {} ({}c, {n} left) and sells while you are away: change its price or take it off with the stall options, standing there", content.item_name(k), world.place_name(&st.place), st.prices.get(k).copied().unwrap_or(0)))).collect()).unwrap_or_default();
             let unheld: Vec<String> = prices.iter().filter(|(k, p)| **p > 0 && !c.inventory.contains_key(*k)).map(|(k, _)| content.item_name(k)).collect();
             if !unheld.is_empty() {
@@ -11237,6 +11249,21 @@ mod tests {
         let a = normalize(&w, &c, Action::Hawk { prices: Bag::from([("flour".into(), 0), ("wood".into(), 2)]) });
         begin(&mut w, &c, "brann", a, "", &mut log).unwrap();
         assert_eq!(w.characters["brann"].wares, Bag::from([("wood".into(), 2)]));
+    }
+
+    // Bug: Bob, Corvin and Velora cried what stood on their stalls where they stood, and failed
+    // 11 times (session 672): the cry reprices the stall.
+    #[test]
+    fn crying_a_ware_on_ones_stall_here_reprices_it() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.activity, brann.asleep) = (None, false);
+        brann.inventory.remove("bread");
+        let place = brann.place.clone();
+        w.stalls.insert("brann".into(), Stall { place, name: "Brann's".into(), goods: Bag::from([("bread".into(), 5)]), prices: Bag::from([("bread".into(), 9)]), till: 0 });
+        begin(&mut w, &c, "brann", Action::Hawk { prices: Bag::from([("bread".into(), 4)]) }, "", &mut log).unwrap();
+        assert_eq!(w.stalls["brann"].prices["bread"], 4);
     }
 
     // Bug: Severine cried her arms at 1c and took them off at 0 by turns, 16 times (session 582).
