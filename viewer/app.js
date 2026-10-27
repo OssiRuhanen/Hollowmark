@@ -877,13 +877,19 @@ function chatMin(small) {
 }
 for (const ev of ["focus", "click"]) $("#ask-form").elements.text.addEventListener(ev, () => chatMin(false));
 $("#ask-form").elements.text.addEventListener("keydown", (ev) => ev.key === "Escape" && chatMin(true));
+// A channel's filter and where a line goes follow each other: clicked to a filter, one wrote on
+// to the line still set to another and set a people's course with a word meant for the tavern.
+const chatChannel = (to) => ({ c: "whisper", p: "course" })[chatKind(to)] || to;
 function chatFilter(k) {
   chatShow[k] = !chatShow[k];
   chatKeep("hollowmark-chat-show", JSON.stringify(chatShow));
+  const to = chatShow[k] && chatTargets().find(([t]) => chatChannel(t) === k);
+  if (to && chatChannel(chatTo) !== k) chatKeep("hollowmark-voice", (chatTo = to[0]));
   chatDraw();
 }
 $("#ask-form").elements.to.addEventListener("change", (ev) => {
   chatKeep("hollowmark-voice", (chatTo = ev.target.value));
+  if (!chatShow[chatChannel(chatTo)]) chatShow[chatChannel(chatTo)] = true, chatKeep("hollowmark-chat-show", JSON.stringify(chatShow));
   chatDraw();
   $("#ask-form").elements[chatTo === "tavern" && !$("#ask-form").elements.name.value ? "name" : "text"].focus();
 });
