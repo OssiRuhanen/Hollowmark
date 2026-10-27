@@ -331,6 +331,7 @@
   "broadaxe": {"name": "forester's broadaxe", "kind": "tool", "value": 30, "work": 2.5, "skills": ["woodcutting", "carpentry"], "wear": 0.03},
   "oak_bole": {"weight": 3, "name": "seasoned oak bole", "kind": "material", "value": 75},
   "slip_picks": {"name": "bone slip-picks", "kind": "material", "value": 5, "picks": 2},
+  "pick_jig": {"name": "pick-filing jig", "kind": "tool", "value": 30, "work": 2.5, "skills": ["stealing"], "wear": 0.03},
   "drugged_spirit": {"name": "drugged spirit", "kind": "poison", "value": 18, "sleep": 8},
   "wax_keys": {"name": "wax-cast false keys", "kind": "material", "value": 20, "picks": 6},
   "felt_soles": {"name": "felted soles", "kind": "tool", "value": 22, "work": 2.5, "skills": ["stealth"], "wear": 0.08},
