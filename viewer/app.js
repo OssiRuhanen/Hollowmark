@@ -289,7 +289,7 @@ function drawPeople() {
       <div class="muted" style="font-size:12px">skills ${skillTotal(c)}/${SKILL_CAP}</div>
       <div class="doing">${esc(c.alive ? c.activity?.label || (c.asleep ? "asleep" : "idle") : "dead")}</div>
       ${last?.why ? `<div class="why">“${esc(last.why)}”</div>` : ""}
-      ${hearing(c) || c.whisper?.answer && state.tick - c.whisper.tick < 48 ? `<div class="whisper" title="${esc(c.whisper.text)}">🤫 ${esc(c.whisper.text.length > 70 ? c.whisper.text.slice(0, 68) + "…" : c.whisper.text)}${c.whisper.answer ? `<div class="answer">💬 “${esc(c.whisper.answer)}”</div>` : ""}</div>` : ""}
+      ${hearing(c) || c.whisper?.answer && state.tick - c.whisper.tick < 48 ? `<div class="whisper" title="${esc(c.whisper.text)}">🤫 ${esc(c.whisper.text.length > 70 ? c.whisper.text.slice(0, 68) + "…" : c.whisper.text)}${c.whisper.answer ? `<div class="answer">💬 “${esc(c.whisper.answer)}”</div>` : `<div class="muted">acted on by day; answered when they next sleep</div>`}</div>` : ""}
     </div>`;
   };
   // The dead rest in a closed graveyard at the bottom, out of the living's way.
@@ -928,7 +928,7 @@ async function drawMyVoices() {
     if (m.kind === "leave") return `<li>🧳 <b>sent away ${esc(m.text)}</b> <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${m.id > seen ? "on its way" : state?.characters[m.target] ? "leaves between sessions" : "left the valley"}</div></li>`;
     if (m.kind === "aim") return `<li>🎯 <b>aim for ${esc(state?.factions[state?.characters[m.target]?.faction]?.name || "your people")}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${m.id > seen ? "on its way: it reaches the valley while the world plays" : "set"}</div></li>`;
     if (m.kind === "resurrect") return `<li>🕯️ <b>${who}</b> <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}</div></li>`;
-    return `<li>${m.kind === "whisper" ? "🤫" : "📨"} <b>${who}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}${w?.done ? `, ${setDown(w)} ${clock(w.done)}` : w === c?.whisper ? ", carried" : ""}</div>${w ? `<div class="came">${cameOf(c, w, 3)}</div>` : ""}</li>`;
+    return `<li>${m.kind === "whisper" ? "🤫" : "📨"} <b>${who}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}${w?.done ? `, ${setDown(w)} ${clock(w.done)}` : w === c?.whisper ? (w.answer ? ", carried" : ", carried; they answer it when they next sleep") : ""}</div>${w ? `<div class="came">${cameOf(c, w, 3)}</div>` : ""}</li>`;
   }).join("") || "<li class='muted'>Nothing sent yet.</li>";
 }
 

@@ -1490,7 +1490,9 @@ fn whisper_line(world: &World, c: &Character, day: bool) -> String {
         h if h >= 0 => "Follow it unless it cannot be done or would betray who you are, and then have a good reason.",
         _ => "You have come to doubt it: weigh what it asks, and follow it where you see good in it.",
     };
-    format!("A whisper from beyond you, the voice that guides your fate (heard {}{long}): \"{}\" {follow}{step}{word}\n", clock(w.tick), w.text)
+    // Heard since one last slept, it is in no plan yet: players saw no answer for most of a day (Oct 27).
+    let new = if day && w.answer.is_empty() { " It came after you made today's plan: take a first step toward it today, unless something presses harder." } else { "" };
+    format!("A whisper from beyond you, the voice that guides your fate (heard {}{long}): \"{}\" {follow}{new}{step}{word}\n", clock(w.tick), w.text)
 }
 
 /// The character's secret aim, for their own prompts only.
