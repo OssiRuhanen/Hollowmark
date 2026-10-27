@@ -131,6 +131,9 @@ pub struct ItemDef {
     /// Its blows go through this much of the guard armor gives (a crossbow bolt, a stiletto).
     #[serde(default)]
     pub pierce: i32,
+    /// Armor of so close a weave that bolts and stilettos go through none of it (sea-silk).
+    #[serde(default)]
+    pub tight: bool,
     /// Its blows hew through shields: the guard a shield gives counts nothing against it (an axe).
     #[serde(default)]
     pub hews: bool,
@@ -1405,6 +1408,8 @@ impl Content {
             format!(" (+{} strength on top of weapon, armor and shield; a fight may burn it down)", i.power)
         } else if i.power > 0 && i.light {
             format!(" (+{} strength; a small blade, the one to strike from hiding with)", i.power)
+        } else if i.power > 0 && i.tight {
+            format!(" (+{} strength, light; bolts, stilettos and picks go through none of it)", i.power)
         } else if i.power > 0 && i.bulk > 0 {
             format!(" (+{} strength; heavy ({}): unless heavy work or arms have hardened you, you are likelier caught stealing, miss more and run slower in it)", i.power, i.bulk)
         } else if i.power > 0 {

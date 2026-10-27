@@ -73,7 +73,7 @@ pub struct Fighter {
     /// How much of a guard's armor one's blows go through, and whether they hew through shields.
     pub pierce: i32,
     pub hews: bool,
-    /// What of this one's guard is armor, and what is shield.
+    /// What of this one's guard is armor a pierce goes through, and what is shield.
     pub armor: i32,
     pub shield: i32,
     /// The other weapon carried: the far one loosed in the opening round, or the near one an
@@ -148,6 +148,9 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
     let held = main.map(|k| &content.items[k]);
     let m = arm(main);
     let (armor, shield) = (of("armor") / 2, if held.is_some_and(|d| d.two_hands) { 0 } else { of("shield") / 2 });
+    // A bolt finds no gap in sea-silk: what of the guard a pierce may go through.
+    let worn = gear.iter().filter(|(id, _)| content.items[*id].kind == "armor").max_by_key(|g| g.1);
+    let piercable = if worn.is_some_and(|(id, _)| content.items[*id].tight) { 0 } else { armor };
     Fighter {
         id: c.id.clone(),
         name: c.name.clone(),
@@ -179,7 +182,7 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         reach: held.is_some_and(|d| d.reach),
         pierce: m.pierce,
         hews: m.hews,
-        armor,
+        armor: piercable,
         shield,
         other: other.map(|k| arm(Some(k))),
         bola: c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.tangles)),
