@@ -545,5 +545,7 @@
   "compound_attar": {"inputs": {"ambergris": 1, "spice": 2, "spirit": 1, "honey": 1, "bottle": 1}, "outputs": {"attar": 2}, "hours": 3, "skill": "herbalism", "min_skill": 25},
   "leach_acorns": {"inputs": {"acorns": 4, "water": 3}, "outputs": {"acorn_meal": 3}, "hours": 2, "skill": "milling"},
   "bake_acorn_cakes": {"inputs": {"acorn_meal": 3, "honey": 1, "water": 1}, "outputs": {"acorn_cake": 4}, "hours": 2, "skill": "baking", "station": "hearth", "min_skill": 5},
-  "fatten_hog": {"inputs": {"pig": 1, "acorns": 10}, "outputs": {"raw_meat": 9, "hide": 1, "bones": 1, "tallow": 2}, "hours": 3, "skill": "husbandry", "station": "sty", "min_skill": 5}
+  "fatten_hog": {"inputs": {"pig": 1, "acorns": 10}, "outputs": {"raw_meat": 9, "hide": 1, "bones": 1, "tallow": 2}, "hours": 3, "skill": "husbandry", "station": "sty", "min_skill": 5},
+  "strip_tanbark": {"inputs": {"wood": 2}, "outputs": {"tanbark": 3}, "hours": 1, "skill": "woodcutting"},
+  "bark_tan_hides": {"inputs": {"hide": 3, "tanbark": 2, "water": 2}, "outputs": {"leather": 2}, "hours": 4, "skill": "leatherwork", "station": "hearth"}
 }
