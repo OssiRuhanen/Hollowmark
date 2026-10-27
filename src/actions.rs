@@ -5163,9 +5163,14 @@ pub const REPAIR_SHARE: f32 = 0.05;
 /// at half): keeping 166 buildings sound took 33 builder-hours a day that nobody gave.
 pub const WEAR_PER_DAY: f32 = 0.25;
 
-/// The materials mending a building `mended` points takes.
+/// What a building holds at least this many of is its bulk, which wears; fewer are fitted parts, which do not.
+/// Each mending took one of every part, rounded up: a gaol's fetters, a stone pit's tools, a weir's rope
+/// failed 17 repairs in 22 days, and an inn would have wanted paint and dice each time (Oct 27 2026).
+pub const REPAIR_BULK: u32 = 20;
+
+/// The materials mending a building `mended` points takes: a share of its bulk.
 pub fn mend_need(content: &Content, b: &Building, mended: f32) -> Bag {
-    content.buildings[&b.kind].cost.iter().filter(|(k, _)| k.as_str() != COINS).map(|(k, v)| (k.clone(), (*v as f32 * mended / 100.0 * REPAIR_SHARE).ceil() as u32)).filter(|(_, v)| *v > 0).collect()
+    content.buildings[&b.kind].cost.iter().filter(|(k, v)| k.as_str() != COINS && **v >= REPAIR_BULK).map(|(k, v)| (k.clone(), (*v as f32 * mended / 100.0 * REPAIR_SHARE).ceil() as u32)).filter(|(_, v)| *v > 0).collect()
 }
 
 /// Where a mending's materials come from: an owned building's from the pack, a common one's from the pack and the people's store here.
@@ -5276,7 +5281,7 @@ fn repair(world: &mut World, content: &Content, cid: &str, building: u64, hours:
     let usable = mend_stores(world, &c, &b);
     // Corvin Slate asked three times to mend his well 36 points with the 2 stone he had (session 417): mend what the materials at hand cover.
     let mut mended = (REPAIR_PER_HOUR * hours.clamp(1, 6) as f32 * speed).min(100.0 - b.condition);
-    for (k, v) in def.cost.iter().filter(|(k, _)| k.as_str() != COINS) {
+    for (k, v) in def.cost.iter().filter(|(k, v)| k.as_str() != COINS && **v >= REPAIR_BULK) {
         mended = mended.min((*usable.get(k).unwrap_or(&0) as f32 / (*v as f32 * REPAIR_SHARE / 100.0)).floor());
     }
     let hours = ((mended / (REPAIR_PER_HOUR * speed)).ceil() as u32).clamp(1, 6);

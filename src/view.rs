@@ -1713,10 +1713,14 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     // Costs and needs are for builders, who raise them, and for one's goal: a minstrel read
     // 42 buildings' costs a night only to learn that builders build (session 471).
     if builder {
-    let _ = writeln!(s, "Buildings (base cost; work hours; what must stand there first; building skill to start it). Every building takes one plot of its place; walls add plots, one of each kind a place, and raising a wall's level costs double each time. A full village grows only by a new quarter. A foundation costs nothing to lay: whoever works on it puts in what they carry, or what the stockpile holds at home, and the work goes as far as the materials allow.");
+    let _ = writeln!(s, "Buildings (base cost; work hours; what must stand there first; building skill to start it). Every building takes one plot of its place; walls add plots, one of each kind a place, and raising a wall's level costs double each time. A full village grows only by a new quarter. A foundation costs nothing to lay: whoever works on it puts in what they carry, or what the stockpile holds at home, and the work goes as far as the materials allow. Parts other trades make (glass, paint, leather, salves, parchment) come best from them: order or buy them.");
     } else {
+        // 15 of 25 took up building, saying "ask one, or take up building", and used its verbs in
+        // 1% of their days, while no one was a tanner, herbalist, carver, goldsmith or brewer (Oct 27 2026).
         let names: Vec<&str> = content.buildings.iter().filter(|(bid, b)| ours(&b.factions) && !goal_build(bid)).map(|(bid, _)| bid.as_str()).collect();
-        let _ = writeln!(s, "Buildings, raised by builders (ask one, or take up building): {}", names.join(", "));
+        let hands: Vec<String> = world.characters.values().filter(|o| o.alive && o.faction == c.faction && o.professions.iter().any(|p| p == "builder")).map(|o| o.name.clone()).collect();
+        let ask = if hands.is_empty() { "your people have none; ask another's".to_string() } else { format!("of yours: {}", hands.join(", ")) };
+        let _ = writeln!(s, "Buildings, laid by builders ({ask}); anyone may work on one laid and bring what it takes: {}", names.join(", "));
     }
     // A builder read every building's cost a night, 11% of them building the next day (sessions
     // 475-479): those one's people already have are named, their costs the day gives where they stand.
