@@ -1055,6 +1055,42 @@ pub fn crewed(world: &World, cid: &str, skill: &str) -> bool {
     present(world, cid).into_iter().any(|o| !o.asleep && o.activity.as_ref().and_then(work_skill) == Some(skill))
 }
 
+/// Whether `master` is a far better hand at `skill` than one at `level`: twice it and five more.
+pub fn leads(master: u32, level: u32) -> bool {
+    master >= (2 * level).max(level + 5)
+}
+
+/// Whether a far better hand works at `skill` beside one here: they learn twice as fast. Sherlock
+/// waited hours for Malachias at the training yard and nothing made a master worth drilling beside (Day 2614).
+pub fn mentored(world: &World, cid: &str, skill: &str) -> bool {
+    let mine = skill_level(&world.characters[cid], skill);
+    present(world, cid).into_iter().any(|o| !o.asleep && o.activity.as_ref().and_then(work_skill) == Some(skill) && leads(skill_level(o, skill), mine))
+}
+
+/// One starts work at `skill`: they and those already at it here learn as a crew (the first at work
+/// once got nothing of the quarter more the view promised "each of you"), and each from a far better hand.
+fn crew_up(world: &mut World, cid: &str, skill: &str) {
+    let (crew, mentor) = (crewed(world, cid, skill), mentored(world, cid, skill));
+    let mine = skill_level(&world.characters[cid], skill);
+    let others: Vec<String> = present(world, cid).into_iter().filter(|o| !o.asleep).map(|o| o.id.clone()).collect();
+    for o in others {
+        let o = world.characters.get_mut(&o).unwrap();
+        let theirs = skill_level(o, skill);
+        if let Some(a) = o.activity.as_mut().filter(|a| a.practice.as_deref() == Some(skill)) {
+            a.crew = true;
+            a.mentor |= leads(mine, theirs);
+        }
+    }
+    if let Some(a) = world.characters.get_mut(cid).unwrap().activity.as_mut() {
+        (a.practice, a.crew, a.mentor) = (Some(skill.to_string()), crew, mentor);
+    }
+}
+
+/// How much more one learns beside others: a quarter in a crew, twice beside a far better hand.
+fn learning(crew: bool, mentor: bool) -> f32 {
+    (if crew { CREW } else { 1.0 }) * if mentor { 2.0 } else { 1.0 }
+}
+
 /// Days one keeps one's professions before changing them again.
 pub const PROFESSION_DAYS: u64 = 3;
 
@@ -2764,7 +2800,7 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
 fn start(world: &mut World, cid: &str, action: Action, label: String, hours: u64, why: &str, pending: Bag) {
     let tick = world.tick;
     let c = world.characters.get_mut(cid).unwrap();
-    c.activity = Some(Activity { action, label, started: tick, ends: tick + hours.max(1), why: why.to_string(), pending, spent: Bag::new(), practice: None, crew: false });
+    c.activity = Some(Activity { action, label, started: tick, ends: tick + hours.max(1), why: why.to_string(), pending, spent: Bag::new(), practice: None, crew: false, mentor: false });
 }
 
 pub fn norm(s: &str) -> String {
@@ -3153,7 +3189,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 let (by, place) = (world.char_name(cid), world.place_name(&to));
                 let t = world.characters.get_mut(o).unwrap();
                 t.asleep = false;
-                t.activity = Some(Activity { action: Action::Move { to: to.clone() }, label: format!("led in fetters by {by} to {place}"), started: tick, ends: tick + hours.max(1), why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false });
+                t.activity = Some(Activity { action: Action::Move { to: to.clone() }, label: format!("led in fetters by {by} to {place}"), started: tick, ends: tick + hours.max(1), why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, mentor: false });
             }
         }
         Action::Gather { item, hours, at } => {
@@ -3199,8 +3235,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             wear(world, content, cid, Some(&skill), log);
             wear(world, content, cid, Some("light"), log);
             start(world, cid, Action::Gather { item: item.clone(), hours, at }, format!("gathering {}", content.item_name(&item)), hours as u64, why, pending);
-            let act = world.characters.get_mut(cid).unwrap().activity.as_mut().unwrap();
-            (act.practice, act.crew) = (Some(skill), crewed);
+            crew_up(world, cid, &skill);
         }
         Action::Craft { recipe, times } => {
             // Grist crafted "dressed_ashlar" 9 times and others "wax_candle", "salt_meat" (sessions 545-555):
@@ -3245,7 +3280,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // An upgraded station works faster: a level 2 oven bakes twice as fast, a worn one at half.
             let station = r.station.as_ref().and_then(|st| world.station_for(&c, st, content)).cloned();
             let crewed = crewed(world, cid, &r.skill);
-            let speed = skill_mult(&c, &r.skill) * tool_mult(&c, content, &r.skill) * station.as_ref().map_or(1.0, |b| b.power()) * vigour(content, &c) * if crewed { CREW } else { 1.0 };
+            // A drill's hours are its practice: neither skill nor company cuts them short.
+            let speed = if r.drill() { 1.0 } else { skill_mult(&c, &r.skill) * tool_mult(&c, content, &r.skill) * station.as_ref().map_or(1.0, |b| b.power()) * vigour(content, &c) * if crewed { CREW } else { 1.0 } };
             if let Some(b) = &station {
                 pay_fee(world, content, cid, b, log);
                 let tick = world.tick;
@@ -3259,7 +3295,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // What was paid is kept with the work, so a recipe changed meanwhile cannot change it.
             let act = world.characters.get_mut(cid).unwrap().activity.as_mut().unwrap();
             act.spent = need;
-            (act.practice, act.crew) = (Some(r.skill), crewed);
+            crew_up(world, cid, &r.skill);
         }
         Action::Build { building, owner } => {
             build(world, content, cid, building, owner, why, log)?;
@@ -7167,7 +7203,7 @@ pub fn hold(world: &mut World, content: &Content, cid: &str, worth: u32, log: &m
     let c = world.characters.get_mut(cid).unwrap();
     c.inventory.retain(|k, _| !content.items.get(k).is_some_and(|d| d.files_bars));
     (c.gaoled, c.bail, c.steady) = (until, bail, None);
-    c.activity = Some(Activity { action: Action::Rest { hours: hours as u32 }, label: format!("held in the {name} until {}", clock(until)), started: tick, ends: until, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false });
+    c.activity = Some(Activity { action: Action::Rest { hours: hours as u32 }, label: format!("held in the {name} until {}", clock(until)), started: tick, ends: until, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, mentor: false });
     let (who, fid) = (c.name.clone(), c.faction.clone());
     log.push_data(tick, "gaol", None, &[], format!("Word comes that {who} is held in the {name} at {} until {} (bail {bail} coins).", world.place_name(&place), clock(until)), json!({"news_for": fid}));
     format!(", and is put in the {name}{keepers} until {} (bail {bail} coins)", clock(until))
@@ -7685,8 +7721,9 @@ pub fn finish_practice(tick: u64, c: &mut Character) {
     let Some(act) = c.activity.as_mut() else { return };
     let Some(skill) = act.practice.take() else { return };
     let hours = act.ends.min(tick) - act.started;
+    let learn = learning(act.crew, act.mentor);
     if hours > 0 {
-        practice(tick, c, &skill, hours as f32);
+        practice(tick, c, &skill, hours as f32 * learn);
     }
 }
 
@@ -7840,8 +7877,10 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             // Work cut short (e.g. by nightfall) counts only the hours actually spent.
             let hours = (act.ends.min(tick) - act.started).max(1) as f32;
             let c = &world.characters[cid];
-            let speed = skill_mult(c, "building") * tool_mult(c, content, "building") * vigour(content, c) * if crewed(world, cid, "building") { CREW } else { 1.0 };
-            practice(world.tick, world.characters.get_mut(cid).unwrap(), "building", hours);
+            let crew = crewed(world, cid, "building");
+            let speed = skill_mult(c, "building") * tool_mult(c, content, "building") * vigour(content, c) * if crew { CREW } else { 1.0 };
+            let learn = learning(crew, mentored(world, cid, "building"));
+            practice(world.tick, world.characters.get_mut(cid).unwrap(), "building", hours * learn);
             wear(world, content, cid, Some("building"), log);
             // Nella, 6,823 coins at home, would not lift a stone on Sherlock's gaol without "a definite
             // wage" (session 480): a construction's purse pays whoever works on it.
@@ -7962,11 +8001,19 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
     let top = top_skills(c);
     let aims = aims(c);
     let mut others = vec![];
+    let mut drills = vec![];
     for (rid, r) in &content.recipes {
         if craft_blocker(world, content, c, rid).is_some() || struck(world, c, &format!("craft {rid}")) {
             continue;
         }
-        let max = r.inputs.iter().map(|(k, v)| usable.get(k).copied().unwrap_or(0) / v).min().unwrap_or(0);
+        let max = r.inputs.iter().map(|(k, v)| usable.get(k).copied().unwrap_or(0) / v).min().unwrap_or(5);
+        // The yard's drills share a line, those short of arrows or stones too: a drill missing its
+        // inputs once left no line at all, and Old Dirty Bastard slept instead (Day 2612).
+        if r.drill() {
+            let cost = if r.inputs.is_empty() { String::new() } else if max == 0 { format!(" needs {}, none at hand", content.bag_text(&r.inputs)) } else { format!(" takes {}", content.bag_text(&r.inputs)) };
+            drills.push(format!("{rid} ({} {}{cost})", r.skill, skill_level(c, &r.skill)));
+            continue;
+        }
         if max == 0 {
             continue;
         }
@@ -7976,7 +8023,6 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
         let relevant = r.creature.is_some()
             || r.feast
             || r.rite.is_some()
-            || r.drill()
             || top.contains(&&r.skill)
             || meets_need
             || r.outputs.keys().any(|k| aims.contains(k.as_str()) || aims.contains(&content.item_name(k).to_lowercase()));
@@ -7990,7 +8036,6 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             None if r.feast => format!("a feast for the {} others here: they eat and drink their fill and trust you more{}", present(world, &c.id).len(), if r.boons.is_empty() { String::new() } else { format!(", then: {}", crate::content::boons_text(&r.boons)) }),
             None if r.rite.is_some() => r.rite.as_ref().unwrap().text(),
             None if r.sows => format!("{} standing in the field here to gather", content.bag_text(&r.outputs)),
-            None if r.drill() => format!("nothing but practice: {} {} now", r.skill, skill_level(c, &r.skill)),
             None => content.bag_text(&r.outputs),
         };
         let at = r.station.as_ref().and_then(|st| world.station_for(c, st, content));
@@ -8004,6 +8049,13 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             ),
             template: json!({"verb":"craft","recipe":rid,"times":1}),
             args: "times",
+        });
+    }
+    if !drills.is_empty() {
+        out.push(Choice {
+            label: format!("drill at the training yard, 2h each, nothing made but practice: {}", drills.join(", ")),
+            template: json!({"verb":"craft","recipe":"","times":1}),
+            args: "recipe, times",
         });
     }
     // Every other recipe by id ran to 1,500 characters for Mordekai (session 466): the night
@@ -9401,15 +9453,37 @@ mod tests {
         let mut log = Log::default();
         let here = w.characters["edda"].place.clone();
         w.places.get_mut(&here).unwrap().buildings.push(Building { id: 996, kind: "training_yard".into(), ..Default::default() });
-        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "wood", 1);
         let before = w.characters["edda"].skills.get("blades").copied().unwrap_or(0.0);
         let goods = w.characters["edda"].inventory.values().sum::<u32>();
-        assert!(choices(&w, &c, "edda").iter().any(|x| x.label.starts_with("craft drill_blades")));
+        assert!(choices(&w, &c, "edda").iter().any(|x| x.label.starts_with("drill at the training yard") && x.label.contains("drill_blades")));
         begin(&mut w, &c, "edda", Action::Craft { recipe: "drill_blades".into(), times: 1 }, "", &mut log).unwrap();
         w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
         complete(&mut w, &c, "edda", &mut log);
         assert!(w.characters["edda"].skills["blades"] >= before + 2.0);
-        assert_eq!(w.characters["edda"].inventory.values().sum::<u32>(), goods - 1);
+        assert_eq!(w.characters["edda"].inventory.values().sum::<u32>(), goods);
+    }
+
+    // Rule: the first at work learns with the crew that joins them (the view says "all of you"),
+    // and beside a far better hand one learns twice as much (Sherlock drilled alone, Day 2614).
+    #[test]
+    fn a_crew_teaches_the_first_too_and_a_master_twice() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let here = w.characters["edda"].place.clone();
+        w.places.get_mut(&here).unwrap().buildings.push(Building { id: 996, kind: "training_yard".into(), ..Default::default() });
+        w.characters.get_mut("aldric").unwrap().place = here;
+        w.characters.get_mut("edda").unwrap().skills.insert("blades".into(), 4.0);
+        w.characters.get_mut("aldric").unwrap().skills.insert("blades".into(), 400.0);
+        let drill = Action::Craft { recipe: "drill_blades".into(), times: 1 };
+        begin(&mut w, &c, "edda", drill.clone(), "", &mut log).unwrap();
+        begin(&mut w, &c, "aldric", drill, "", &mut log).unwrap();
+        let (e, a) = (w.characters["edda"].activity.as_ref().unwrap(), w.characters["aldric"].activity.as_ref().unwrap());
+        assert!(e.crew && e.mentor && a.crew && !a.mentor);
+        // Company does not cut a drill short: its hours are the practice.
+        assert_eq!(e.ends - e.started, 2);
+        w.tick = e.ends;
+        complete(&mut w, &c, "edda", &mut log);
+        assert!((w.characters["edda"].skills["blades"] - (4.0 + 2.0 * CREW * 2.0)).abs() < 0.01);
     }
 
     // Bug: Grist crafted "dressed_ashlar" 9 times and was told it is goods, not a recipe (sessions 545-555).
@@ -12381,7 +12455,7 @@ mod tests {
         let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
         let victim = w.characters.get_mut(&v).unwrap();
         victim.place = place;
-        victim.activity = Some(Activity { action: Action::Rest { hours: 4 }, label: crate::combat::SENSELESS_LABEL.into(), started: 0, ends: 4, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false });
+        victim.activity = Some(Activity { action: Action::Rest { hours: 4 }, label: crate::combat::SENSELESS_LABEL.into(), started: 0, ends: 4, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, mentor: false });
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.asleep, edda.activity) = (false, None);
         let (ef, vf) = (w.characters["edda"].faction.clone(), w.characters[&v].faction.clone());

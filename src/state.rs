@@ -656,9 +656,12 @@ pub struct Activity {
     /// Skill practised at completion; absent for legacy activities already credited at their start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub practice: Option<String>,
-    /// Begun beside others at the same skill: a quarter more done.
+    /// Beside others at the same skill: a quarter more done (if one joined them) and learnt.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub crew: bool,
+    /// Beside a far better hand at the same skill: twice the learning.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mentor: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

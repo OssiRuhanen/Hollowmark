@@ -120,7 +120,7 @@ impl<'a> Sim<'a> {
         let tick = self.world.tick;
         for c in self.world.characters.values_mut().filter(|c| c.alive && c.asleep && c.activity.is_none()) {
             let hours = (DAWN_HOUR + 24 - hour_of(tick)) % 24;
-            c.activity = Some(Activity { action: Action::Sleep { hours: hours as u32 }, label: "asleep".into(), started: tick, ends: tick + hours.max(1), why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false });
+            c.activity = Some(Activity { action: Action::Sleep { hours: hours as u32 }, label: "asleep".into(), started: tick, ends: tick + hours.max(1), why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, mentor: false });
             c.reflected = tick;
         }
         // Characters without a plan (new arrivals, a fresh world) plan before acting.
@@ -827,7 +827,7 @@ impl<'a> Sim<'a> {
                 // Two failures in a row: the character pauses for an hour.
                 let tick = self.world.tick;
                 if let Some(c) = self.world.characters.get_mut(&id) {
-                    c.activity = Some(Activity { action: Action::Rest { hours: 1 }, label: "hesitating".into(), started: tick, ends: tick + 1, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false });
+                    c.activity = Some(Activity { action: Action::Rest { hours: 1 }, label: "hesitating".into(), started: tick, ends: tick + 1, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, mentor: false });
                 }
             }
         }
