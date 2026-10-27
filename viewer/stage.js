@@ -86,7 +86,7 @@ function stageSync() {
   // Buildings and recipes come from the content the wiki reads.
   stage.loading ||= wiki ? Promise.resolve() : loadWiki();
   cardRefresh();
-  voiceRefresh();
+  chatDraw();
 }
 
 // A narrow screen (a phone held upright) gets its own framing.

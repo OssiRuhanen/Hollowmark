@@ -743,7 +743,7 @@ export default {
       if (path === "/mcp") return await mcp(env, req, url);
       // Whatever takes an invite code is rate limited by address: the codes (once one word and four
       // digits) could otherwise be swept in an hour.
-      const coded = req.method === "POST" || path.startsWith("/api/groups/") || path.startsWith("/api/messages/") || path.startsWith("/api/chat/") || path.startsWith("/api/talk/");
+      const coded = req.method === "POST" || path.startsWith("/api/groups/") || path.startsWith("/api/messages/") || path.startsWith("/api/chat/") || path.startsWith("/api/talk/") || path.startsWith("/api/voices/");
       if (coded && !(await env.CODES.limit({ key: req.headers.get("CF-Connecting-IP") || "" })).success) return json({ error: "too many tries; wait a minute" }, 429);
       if (req.method === "GET" && path === "/api/state") return await world(env, req, "state");
       // The state without what only a person's page reads, for the map's every poll.
@@ -771,6 +771,15 @@ export default {
         if (!(await env.DB.prepare("SELECT 1 FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first())) return json({ error: "this code has no group in the world" }, 403);
         const after = parseInt(url.searchParams.get("after") || "0", 10) || 0;
         const { results } = await env.DB.prepare("SELECT id, name, grp, text, created, code = ? AS mine FROM talk WHERE id > ? ORDER BY id DESC LIMIT 100").bind(code, after).all();
+        return json(results.reverse());
+      }
+      // What every code has said to the valley (whispers, courses, proposals), after ?after= (the last 200 at
+      // first), for the players' chat: all of it is public on the characters' cards and the Logos tab anyway.
+      if (req.method === "GET" && path.startsWith("/api/voices/")) {
+        const code = decodeURIComponent(path.slice("/api/voices/".length)).trim().toLowerCase();
+        if (!(await env.DB.prepare("SELECT 1 FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first())) return json({ error: "this code has no group in the world" }, 403);
+        const after = parseInt(url.searchParams.get("after") || "0", 10) || 0;
+        const { results } = await env.DB.prepare("SELECT m.id, m.kind, m.target, m.text, m.created, m.code = ? AS mine, json_extract(g.body, '$.name') AS grp FROM messages m LEFT JOIN groups g ON g.code = m.code WHERE m.kind IN ('whisper', 'course', 'aim', 'proposal') AND m.id > ? ORDER BY m.id DESC LIMIT 200").bind(code, after).all();
         return json(results.reverse());
       }
       // A code's own questions to Logos and the answers, oldest first.

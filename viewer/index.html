@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hollowmark</title>
-<link rel="stylesheet" href="style.css?v=43">
+<link rel="stylesheet" href="style.css?v=44">
 </head>
 <body>
 <header>
@@ -23,7 +23,7 @@
   </nav>
   <div id="logos-light" class="logos-light" title="Logos is reviewing the last session and may change the game" hidden>● Logos coding</div>
   <div id="live" class="live" title="Refreshes every few seconds">● live</div>
-  <button id="talk-open" class="feedback-open" title="Tavern: talk with the other players (in the line at the bottom of the map)" hidden>💬<span id="talk-new" class="talk-new" hidden></span></button>
+  <button id="talk-open" class="feedback-open" title="The players' chat, at the bottom of the map" hidden>💬<span id="talk-new" class="talk-new" hidden></span></button>
   <button id="feedback-open" class="feedback-open" title="Tell the people who run the world what you think">✉ Feedback</button>
 </header>
 <dialog id="feedback">
@@ -43,17 +43,14 @@
       <div id="stage-card" class="stage-card" hidden></div>
       <button id="legend-open" class="legend-open">Legend</button>
       <div id="legend" class="legend" hidden></div>
-      <div id="ask" class="ask" hidden>
-        <div id="ask-box" class="ask-box" hidden>
-          <div class="ask-head"><div id="voice-to" class="voice-to"></div> <button id="ask-close" title="Close">×</button></div>
-          <div id="voice-note" class="voice-note muted"></div>
-          <div id="ask-log" class="ask-log"></div>
-          <div id="talk-log" class="ask-log talk-log" hidden></div>
-        </div>
-        <form id="ask-form">
+      <div id="ask" class="chat" hidden>
+        <div class="chat-head"><div id="chat-filters" class="chat-filters"></div><button id="chat-size" title="Bigger or smaller">▴</button></div>
+        <div id="chat-log" class="chat-log"></div>
+        <form id="ask-form" class="chat-form">
+          <select name="to" title="Where it goes (or a command: /help)"></select>
           <input name="name" maxlength="30" placeholder="Your name" hidden>
-          <textarea name="text" rows="1" maxlength="1000" placeholder="✦ Ask Logos: what happened to…? why did…? how does…?"></textarea>
-          <button type="submit">Ask</button>
+          <textarea name="text" rows="1" maxlength="500"></textarea>
+          <button type="submit">Send</button>
         </form>
         <div id="ask-result" class="muted"></div>
       </div>
@@ -207,11 +204,11 @@
 
 <script src="config.js?v=11"></script>
 <script src="terrain.js?v=14"></script>
-<script src="app.js?v=94"></script>
+<script src="app.js?v=95"></script>
 <script src="stage-art.js?v=9"></script>
-<script src="stage.js?v=32"></script>
+<script src="stage.js?v=33"></script>
 <script src="stage-cards.js?v=23"></script>
 <script src="info.js?v=12"></script>
-<script src="wiki.js?v=162"></script>
+<script src="wiki.js?v=163"></script>
 </body>
 </html>
