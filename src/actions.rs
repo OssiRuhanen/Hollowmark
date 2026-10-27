@@ -3578,8 +3578,14 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 // Raivo, his five hams already in, tried to store his last two 8 times (session 654):
                 // say what the stockpile holds of it, so a delivery made shows as made.
                 let held: Bag = carried.keys().filter_map(|k| f.stockpile.get(k).filter(|n| **n > 0).map(|n| (k.clone(), *n))).collect();
-                let done = if held.is_empty() { "gather, cook or buy more before you store any".to_string() } else { format!("the stockpile already holds {}, so storing is done: do the next thing", content.bag_text(&held)) };
-                return Err(format!("your last {KEEP_FOOD} food and {KEEP_COINS} coins never leave your pack, so {} stays with you; {done}", bag_text_coins(content, &carried)));
+                if held.is_empty() {
+                    return Err(format!("your last {KEEP_FOOD} food and {KEEP_COINS} coins never leave your pack, so {} stays with you; gather, cook or buy more before you store any", bag_text_coins(content, &carried)));
+                }
+                // Told it failed, Velora, Sherlock and Raivo "delivered" their last 2 food 11 times
+                // (session 684), as owed still: the delivery is made, so it is told as done.
+                log.push(tick, "deposit", Some(&here), &[cid], format!("{me} has stored what was meant for the stockpile: it holds {}; {} stays in the pack as food for the road.", content.bag_text(&held), bag_text_coins(content, &carried)));
+                start(world, cid, Action::Deposit { items: Bag::new() }, "storing".into(), 1, why, Bag::new());
+                return Ok(());
             }
             let mut items = items;
             let undone = stock_back(world, content, &c, &mut items, true);
@@ -12226,6 +12232,10 @@ mod tests {
         e.coins = 15;
         begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("bread".into(), 5), (COINS.into(), 15)]) }, "", &mut log).unwrap();
         assert_eq!((w.characters["edda"].inventory["bread"], w.characters["edda"].coins), (KEEP_FOOD, KEEP_COINS));
+        // Session 684: told it failed, people "delivered" their last 2 food 11 times; it is done.
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("bread".into(), 2)]) }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory["bread"], KEEP_FOOD);
     }
 
     // Session 504: {"hive_frame": 48} picked up none of the 48 Mara's branded hive frames lying there.
