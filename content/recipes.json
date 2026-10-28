@@ -574,6 +574,7 @@
   "doctor_arrack": {"inputs": {"spirit": 2, "spice": 1}, "outputs": {"doctored_arrack": 2}, "hours": 1, "skill": "stealing", "min_skill": 10, "factions": ["brotherhood_of_thieves"]},
   "cut_silk_finery": {"inputs": {"silk": 3, "gold_wire": 1}, "outputs": {"silk_finery": 1}, "hours": 4, "skill": "weaving", "min_skill": 15},
   "quilt_silk_coat": {"inputs": {"silk": 4, "beeswax": 2}, "outputs": {"silk_coat": 1}, "hours": 4, "skill": "weaving", "min_skill": 20},
+  "weave_silk_tapestry": {"inputs": {"silk": 6, "linen": 2, "dye": 2}, "outputs": {"silk_tapestry": 1}, "hours": 6, "skill": "weaving", "station": "loom", "min_skill": 30},
   "twist_silk_cord": {"inputs": {"silk": 1}, "outputs": {"rope": 3}, "hours": 1, "skill": "weaving"},
   "dry_crypt_caps": {"inputs": {"mushrooms": 3, "flax": 1}, "outputs": {"crypt_caps": 2}, "hours": 1, "skill": "cooking"},
   "pound_pemmican": {"inputs": {"raw_meat": 2, "tallow": 1, "berries": 2}, "outputs": {"pemmican": 3}, "hours": 2, "skill": "hunting", "station": "hearth", "min_skill": 10},

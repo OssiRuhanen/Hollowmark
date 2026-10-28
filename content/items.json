@@ -533,6 +533,7 @@
   "doctored_arrack": {"name": "smugglers' doctored arrack", "kind": "poison", "value": 28, "loosens": 10},
   "silk_finery": {"name": "sea-silk finery", "kind": "tool", "value": 120, "work": 3.0, "skills": ["performing"], "wear": 0.02},
   "silk_coat": {"name": "sea-silk coat", "kind": "armor", "value": 125, "power": 7, "tight": true, "wear": 0.02},
+  "silk_tapestry": {"weight": 2, "name": "sea-silk tapestry", "kind": "material", "value": 220, "treasure": true},
   "crypt_caps": {"name": "dried crypt-caps", "kind": "food", "hunger": 20, "value": 5, "spoils": 0.005, "boons": {"sated": 8}},
   "pemmican": {"name": "berry pemmican", "kind": "food", "hunger": 50, "value": 12, "spoils": 0.002, "boons": {"vigour": 8}},
   "bramble_jelly": {"name": "jar of bramble jelly", "kind": "food", "hunger": 30, "value": 8, "spoils": 0.002, "boons": {"mend": 6}},
