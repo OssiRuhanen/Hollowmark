@@ -864,6 +864,20 @@ pub fn journey(c: &Character, content: &Content, hours: u64) -> u64 {
     boots(c, content).map_or(hours, |(_, w)| ((hours as f32 / w).round() as u64).max(1))
 }
 
+/// A beast one tamed that bears a rider, here and at rest, with its saddle in one's pack.
+/// Old Dirty Bastard went for a Tidewood bear "to ride once it trusts me" (session 709).
+fn mount(world: &World, c: &Character) -> Option<(u64, f32)> {
+    world.creatures.iter().filter(|m| m.owner.as_deref() == Some(c.id.as_str()) && m.place == c.place && m.heading.is_none() && m.busy_until <= world.tick)
+        .filter_map(|m| world.creature_kinds.get(&m.kind).filter(|k| k.rides > 1.0 && c.inventory.get(&k.saddle).is_some_and(|n| *n > 0)).map(|k| (m.id, k.rides)))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+/// A journey's hours on the faster of one's boots and one's mount.
+pub fn ride_hours(world: &World, content: &Content, c: &Character, hours: u64) -> u64 {
+    let walked = journey(c, content, hours);
+    mount(world, c).map_or(walked, |(_, r)| walked.min(((hours as f32 / r).round() as u64).max(1)))
+}
+
 /// The best thing carried to pry with (a listening cup, an eavesdropper's horn).
 fn ear<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
     c.inventory
@@ -3198,8 +3212,17 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Err(format!("the way to {} is hidden and you have not found it; {}", world.place_name(&to), way_guides(world, cid, &to)));
             }
             let (hours, _) = world.route(&here, &to, &c.id).ok_or("no road leads there")?;
-            let hours = journey(&c, content, hours);
+            let ridden = mount(world, &c).filter(|_| ride_hours(world, content, &c, hours) < journey(&c, content, hours));
+            let hours = ride_hours(world, content, &c, hours);
             wear(world, content, cid, Some("travel"), log);
+            // The mount goes the same road at the rider's pace and waits where they get down.
+            let riding = ridden.map_or(String::new(), |(id, _)| {
+                let m = world.creatures.iter_mut().find(|m| m.id == id).unwrap();
+                (m.heading, m.busy_until, m.order) = (Some(to.clone()), tick + hours, Order::Idle);
+                let kind = m.kind.clone();
+                practice(tick, world.characters.get_mut(cid).unwrap(), "husbandry", 0.5);
+                format!(", riding their {}", world.creature_kinds.get(&kind).map_or(kind, |k| k.name.clone()))
+            });
             // A captive goes where the captor goes, the same road at the same pace.
             let led = captives(world, cid);
             let along = if led.is_empty() { String::new() } else { format!(", leading {} in fetters", led.iter().map(|o| world.char_name(o)).collect::<Vec<_>>().join(", ")) };
@@ -3207,7 +3230,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // off (session 682): a company sets off with the one it goes with, the same road and pace.
             let company: Vec<String> = world.characters.values().filter(|o| o.follows == cid && o.alive && o.place == here && !o.asleep && !travelling(o) && !senseless(o) && o.gaoled <= tick && fettered_by(world, o).is_none()).map(|o| o.id.clone()).collect();
             let with = if company.is_empty() { String::new() } else { format!(", {} with them", company.iter().map(|o| world.char_name(o)).collect::<Vec<_>>().join(", ")) };
-            log.push(tick, "depart", Some(&here), &[cid], format!("{me} sets off for {} ({hours}h){with}{along}.", world.place_name(&to)));
+            log.push(tick, "depart", Some(&here), &[cid], format!("{me} sets off for {} ({hours}h){riding}{with}{along}.", world.place_name(&to)));
             world.characters.get_mut(cid).unwrap().follows.clear();
             start(world, cid, Action::Move { to: to.clone() }, format!("travelling to {}", world.place_name(&to)), hours, why, Bag::new());
             for o in &company {
@@ -9287,7 +9310,7 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         .places
         .keys()
         .filter(|p| **p != c.place)
-        .filter_map(|p| hours.get(p).map(|&h| (journey(c, content, h), p.clone())))
+        .filter_map(|p| hours.get(p).map(|&h| (ride_hours(world, content, c, h), p.clone())))
         .collect();
     dests.sort();
     if !dests.is_empty() {
@@ -13095,6 +13118,26 @@ mod tests {
         assert_eq!(journey(&edda, &c, 9), 9);
         edda.inventory.insert("boots".into(), 1);
         assert_eq!(journey(&edda, &c, 9), 6);
+    }
+
+    // Rule: a tamed bear carries its tamer twice as fast only with a saddle carried, and goes along.
+    #[test]
+    fn a_saddled_bear_carries_its_tamer() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let here = w.characters["edda"].place.clone();
+        let id = w.next_id;
+        w.next_id += 1;
+        let f = w.characters["edda"].faction.clone();
+        w.creatures.push(Creature { owner: Some("edda".into()), ..Creature::new(id, "tamed_bear", Some(&f), &here) });
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.inventory = Bag::new();
+        assert_eq!(ride_hours(&w, &c, &w.characters["edda"], 8), 8);
+        w.characters.get_mut("edda").unwrap().inventory.insert("saddle".into(), 1);
+        assert_eq!(ride_hours(&w, &c, &w.characters["edda"], 8), 4);
+        let to = w.distances(&here, "edda").into_keys().find(|p| *p != here).unwrap();
+        begin(&mut w, &c, "edda", Action::Move { to: to.clone() }, "", &mut log).unwrap();
+        assert_eq!(w.creatures.iter().find(|m| m.id == id).unwrap().heading.as_deref(), Some(to.as_str()));
     }
 
     // Rule: a sellsword is paid from the purse (coins are not in the pack)

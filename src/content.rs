@@ -666,6 +666,11 @@ pub struct CreatureDef {
     /// cut wood and forage); none listed, any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gathers: Option<Vec<String>>,
+    /// Ridden by its tamer who carries `saddle`: so many times as fast as walking (a bear 2).
+    #[serde(default)]
+    pub rides: f32,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub saddle: String,
 }
 
 impl CreatureDef {

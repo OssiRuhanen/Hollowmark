@@ -1171,7 +1171,7 @@ fn herd_line(world: &World, content: &Content, c: &Character) -> String {
         let mut at: Vec<(u64, &str)> = world.places.iter().filter(|(_, p)| d.haunts.contains(&p.kind)).filter_map(|(id, p)| Some((world.route(&c.place, id, &c.id)?.0, p.name.as_str()))).collect();
         at.sort();
         let at: Vec<&str> = at.into_iter().take(3).map(|(_, n)| n).collect();
-        let into = content.items.get(&t.into).map(|i| format!("a {} for your pens", i.name)).or_else(|| world.creature_kinds.get(&t.into).map(|k| format!("a {} that fights for you", k.name)))?;
+        let into = content.items.get(&t.into).map(|i| format!("a {} for your pens", i.name)).or_else(|| world.creature_kinds.get(&t.into).map(|k| format!("a {} that fights for you{}", k.name, if k.rides > 1.0 { format!(" and, with a {} in your pack, carries you {}x as fast as you walk", content.item_name(&k.saddle), k.rides) } else { String::new() })))?;
         (!at.is_empty()).then(|| format!("{} ({}; {} as bait, about {:.0}% for you; becomes {into})", d.name, at.join(", "), t.bait_text(content), 100.0 * actions::tame_odds(c, content, t.skill)))
     }).collect();
     if !beasts.is_empty() {
