@@ -996,7 +996,14 @@ fn renown_line(world: &World, content: &Content, c: &Character) -> String {
     let mut kinds: Vec<(&str, u32)> = content.items.iter().filter(|(_, d)| d.treasure).map(|(_, d)| (d.name.as_str(), d.value)).collect();
     kinds.sort_by_key(|k| std::cmp::Reverse(k.1));
     let mine = world.renown(&c.faction, content);
-    format!("Renown, the worth of the treasures in a people's store ({}): {standing}. It lends its folk's words +1 charisma for each {RENOWN_CHARM} (yours {mine}), draws one more settler for each {RENOWN_SETTLER}, and a treasure given wins the one given it +1 trust for each {TREASURE_TRUST} of its worth.\n", kinds.iter().map(|k| k.0).collect::<Vec<_>>().join(", "))
+    // A master is told which treasures are in their hands: in a lab none was made, the recipes
+    // in no one's catalog and their inputs (dye, grave gold, a cask) in no one's pack.
+    let yours: Vec<String> = content.recipes.iter()
+        .filter(|(_, r)| r.outputs.keys().any(|k| content.items.get(k).is_some_and(|d| d.treasure)) && r.min_skill > 0 && actions::skill_level(c, &r.skill) >= r.min_skill)
+        .map(|(rid, r)| format!("{rid} ({} -> {}; {})", content.bag_text(&r.inputs), content.bag_text(&r.outputs), r.station.as_deref().unwrap_or("anywhere")))
+        .take(3).collect();
+    let yours = if yours.is_empty() { String::new() } else { format!(" Your hands can make: {}.", yours.join("; ")) };
+    format!("Renown, the worth of the treasures in a people's store ({}): {standing}. It lends its folk's words +1 charisma for each {RENOWN_CHARM} (yours {mine}), draws one more settler for each {RENOWN_SETTLER}, and a treasure given wins the one given it +1 trust for each {TREASURE_TRUST} of its worth.{yours}\n", kinds.iter().map(|k| k.0).collect::<Vec<_>>().join(", "))
 }
 
 fn place_block(world: &World, content: &Content, c: &Character) -> String {
