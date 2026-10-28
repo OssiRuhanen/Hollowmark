@@ -259,8 +259,12 @@ pub fn craft_key(action: &str) -> Option<String> {
 /// days at his whisper's step, Gareth and Aki their "guard loaves" at their plan. Both go;
 /// the next choice, or the night, sets new ones. A gift made twice is the same: 39 refusals
 /// in sessions 716-720, Gareth giving Malachias his promised 8 cured meat three times.
-fn stored_done(world: &mut World, cid: &str) {
+/// A goal naming the goods goes too: plan and step cleared, Beard stored his silver-edged
+/// sword 13 more times in session 729 at his goal "put the finished silver-edged sword into stock".
+fn stored_done(world: &mut World, content: &Content, cid: &str, items: &Bag) {
+    let names: Vec<String> = items.keys().filter(|k| *k != COINS).map(|k| content.item_name(k).to_lowercase()).collect();
     let c = world.characters.get_mut(cid).unwrap();
+    c.mind.goals.retain(|g| !names.iter().any(|n| g.text.to_lowercase().contains(n.as_str())));
     c.mind.plan.clear();
     if let Some(w) = &mut c.whisper {
         w.step.clear();
@@ -3625,7 +3629,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 .find(|t| t.action.find("{\"items\"").and_then(|i| serde_json::from_str::<Value>(&t.action[i..]).ok())
                     .is_some_and(|v| v["to"].as_str() == Some(to.as_str()) && serde_json::from_value::<Bag>(v["items"].clone()).is_ok_and(|b| norm_bag(content, &b) == asked)));
             if let Some(t) = given {
-                stored_done(world, cid);
+                stored_done(world, content, cid, &asked);
                 return Err(format!("you gave {} {} at {}:00 already, so it is in their hands: giving it again would give it twice; do the next thing, or name another amount if you mean to give more", world.char_name(&to), bag_text_coins(content, &asked), hour_of(t.tick)));
             }
             hand_over(world, content, cid, &to, &items, log)?;
@@ -3732,7 +3736,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             };
             let done_again = |b: &Bag| format!("you carry none of {} and stored it earlier today: the stockpile holds it, and a craft here draws on it there; storing is done, do the next thing", content.bag_text(b));
             if !items.is_empty() && held.len() == items.len() && again(&held) {
-                stored_done(world, cid);
+                stored_done(world, content, cid, &held);
                 return Err(done_again(&held));
             }
             if !items.is_empty() && held.len() == items.len() {
@@ -3757,7 +3761,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     return Err(format!("your last {KEEP_FOOD} food and {KEEP_COINS} coins never leave your pack, so {} stays with you; gather, cook or buy more before you store any", bag_text_coins(content, &carried)));
                 }
                 if again(&held) {
-                    stored_done(world, cid);
+                    stored_done(world, content, cid, &held);
                     return Err(format!("{} stays in your pack as food for the road, and the stockpile holds {}: storing is done, do the next thing", bag_text_coins(content, &carried), content.bag_text(&held)));
                 }
                 // Told it failed, Velora, Sherlock and Raivo "delivered" their last 2 food 11 times
@@ -12271,9 +12275,13 @@ mod tests {
         e.activity = None;
         e.thoughts.push_back(Thought { tick: w.tick, action: "deposit items into the stockpile {\"items\":{\"candle\":5}}".into(), why: String::new(), failed: None });
         e.mind.plan = "Store my 5 candles, then sell bread.".into();
+        let goal = |t: &str| crate::state::Goal { text: t.into(), ..Default::default() };
+        e.mind.goals = vec![goal(&format!("Put the {} into stock.", c.item_name("candle"))), goal("Sell bread.")];
         assert!(begin(&mut w, &c, "edda", deposit, "", &mut log).is_err_and(|e| e.contains("storing is done")));
         // Session 714: the plan still said "store", so 31 more tries; it goes with the refusal.
+        // Session 729: so must a goal naming the goods (Beard's silver-edged sword, 13 more tries).
         assert!(w.characters["edda"].mind.plan.is_empty());
+        assert_eq!(w.characters["edda"].mind.goals.len(), 1);
     }
 
     // Rule: a trap in a store is used up on a thief: spotted, the thief takes it; sprung, they are
