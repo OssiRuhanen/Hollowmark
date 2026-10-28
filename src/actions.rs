@@ -5996,6 +5996,32 @@ pub fn guard_hire(content: &Content) -> Option<(&str, &RecipeDef)> {
     content.recipes.values().filter(|r| r.inputs.contains_key(COINS)).find_map(|r| r.creature.as_deref().map(|k| (k, r)))
 }
 
+/// Why a people cannot hire even one guard now, said exactly: Sherlock, the Wardens' last, passed
+/// 49 hires told only "the treasury and stores cannot pay ... or there is no room", his treasury
+/// full and his store without the 2 bread a sellsword asks (w1, Days 2770-2900).
+fn hire_blocker(world: &World, content: &Content, fid: &str, kind: &str, r: &RecipeDef) -> Option<String> {
+    let f = &world.factions[fid];
+    if world.minion_room(fid, content) == 0 {
+        return Some(format!("your people have no room for more minions ({} kept)", world.minion_count(fid)));
+    }
+    let each = r.inputs[COINS];
+    if f.treasury < each {
+        return Some(format!("the treasury holds {} coins; a {kind} costs {each}", f.treasury));
+    }
+    let short: Vec<String> = r.inputs.iter().filter(|(k, _)| *k != COINS).filter_map(|(k, v)| {
+        let has = f.stockpile.get(k).copied().unwrap_or(0);
+        (has < *v).then(|| format!("{v} {} (it holds {has})", content.item_name(k)))
+    }).collect();
+    if !short.is_empty() {
+        return Some(format!("a {kind} also takes from the stockpile {}: bring it there first", short.join(", ")));
+    }
+    let needs = crate::creatures::one_more_needs(world, fid, kind, each);
+    if !crate::creatures::keeps_one_more(world, fid, kind, "", each) {
+        return Some(format!("hiring one more {kind} would leave less than a month of your hired hands' keep: that needs {needs} coins, and the treasury and their masters hold {}", crate::creatures::keep_purse(world, fid, "")));
+    }
+    None
+}
+
 /// A people hires guards for its home from its treasury and stores, as many as it can pay and keep.
 fn hire_guards(world: &mut World, content: &Content, fid: &str, count: u32) -> String {
     let Some((kind, r)) = guard_hire(content) else { return " But there is no one to hire.".into() };
@@ -6006,11 +6032,8 @@ fn hire_guards(world: &mut World, content: &Content, fid: &str, count: u32) -> S
     let goods: Bag = r.inputs.iter().filter(|(k, _)| *k != COINS).map(|(k, v)| (k.clone(), *v)).collect();
     let mut hired = 0;
     // One the treasury could not keep a month would only leave at dawn.
-    while hired < count && world.minion_room(fid, content) > 0 && crate::creatures::keeps_one_more(world, fid, kind, "", r.inputs[COINS]) {
+    while hired < count && hire_blocker(world, content, fid, kind, r).is_none() {
         let f = world.factions.get_mut(fid).unwrap();
-        if f.treasury < r.inputs[COINS] || !bag_has(&f.stockpile, &goods) {
-            break;
-        }
         f.treasury -= r.inputs[COINS];
         for (k, v) in &goods {
             bag_take(&mut f.stockpile, k, *v);
@@ -6020,7 +6043,7 @@ fn hire_guards(world: &mut World, content: &Content, fid: &str, count: u32) -> S
         hired += 1;
     }
     match hired {
-        0 => format!(" But the treasury and stores cannot pay for one ({}) and keep a month of their pay, or there is no room for more minions.", bag_text_coins(content, &r.inputs)),
+        0 => format!(" But none is hired: {}.", hire_blocker(world, content, fid, kind, r).unwrap_or_default()),
         n if n < count => format!(" Only {n} {kind}(s) could be hired and kept; they stand guard at {}.", world.place_name(&home)),
         n => format!(" {n} {kind}(s) stand guard at {}.", world.place_name(&home)),
     }
@@ -6374,12 +6397,11 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 let at = content.buildings.iter().find(|(_, d)| d.station.as_deref() == Some(st.as_str())).map_or(st.clone(), |(_, d)| d.name.clone());
                 return Err(format!("{kind}s are hired at an {at}, and your people have none at {}: build one there first", world.place_name(&f.home)));
             }
-            let each = r.inputs[COINS];
             if coins == 0 || coins > 10 {
                 return Err(format!("name how many {kind}s to hire (coins), 1-10; each costs {} from the treasury ({} coins) and stores", bag_text_coins(content, &r.inputs), f.treasury));
             }
-            if f.treasury < each {
-                return Err(format!("the treasury holds {} coins; a {kind} costs {each}", f.treasury));
+            if let Some(why) = hire_blocker(world, content, &c.faction, kind, r) {
+                return Err(why);
             }
             Motion::Guards { count: coins }
         }
@@ -12909,6 +12931,31 @@ mod tests {
         let guards = Action::Propose { motion: "guards".into(), building: 0, to: String::new(), coins: 2, faction: String::new(), why: "thieves".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0 };
         let e = begin(&mut w, &c, "edda", guards, "", &mut log).unwrap_err();
         assert!(e.contains("inn"), "{e}");
+    }
+
+    // Bug: Sherlock, the Wardens' last, passed 49 guard hires that hired nobody, told only that "the treasury
+    // and stores cannot pay ... or there is no room": his store had none of the bread a sellsword asks (w1, Day 2900).
+    #[test]
+    fn a_guards_motion_says_what_the_store_lacks() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let Some((_, r)) = guard_hire(&c) else { return };
+        let Some((item, _)) = r.inputs.iter().find(|(k, _)| *k != COINS) else { return };
+        let home = w.factions["ashford"].home.clone();
+        if let Some(st) = &r.station {
+            if w.station_level(&home, st, &c) == 0 {
+                let b = c.buildings.iter().find(|(_, d)| d.station.as_deref() == Some(st.as_str())).unwrap().0.clone();
+                w.places.get_mut(&home).unwrap().buildings.push(Building { id: 996, kind: b, faction: Some("ashford".into()), level: 1, ..Default::default() });
+            }
+        }
+        let f = w.factions.get_mut("ashford").unwrap();
+        (f.treasury, f.governance) = (10_000, "council".into());
+        f.stockpile.remove(item);
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.place, edda.faction) = (home.clone(), "ashford".into());
+        let guards = Action::Propose { motion: "guards".into(), building: 0, to: String::new(), coins: 2, faction: String::new(), why: "thieves".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0 };
+        let e = begin(&mut w, &c, "edda", guards, "", &mut log).unwrap_err();
+        assert!(e.contains(&c.item_name(item)), "{e}");
     }
 
     // Bug: Bloodbriar had to raise a well beside its spring to build at all; the well stood unused and fell (chat note 4.1).

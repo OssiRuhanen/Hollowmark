@@ -130,12 +130,17 @@ pub fn keep_purse(world: &World, fid: &str, hirer: &str) -> u32 {
     world.factions.get(fid).map_or(0, |f| f.treasury) + masters.iter().filter_map(|o| world.characters.get(*o)).filter(|c| c.alive).map(|c| c.coins).sum::<u32>()
 }
 
-/// Whether a people could keep a month of its minions' coins with one more of `kind`, `spend` paid out first.
-pub fn keeps_one_more(world: &World, fid: &str, kind: &str, hirer: &str, spend: u32) -> bool {
+/// The coins a people must hold to pay out `spend` and keep a month of its minions' coins with one more of `kind`.
+pub fn one_more_needs(world: &World, fid: &str, kind: &str, spend: u32) -> u32 {
     let base = world.creature_kinds.get(kind).and_then(|d| d.upkeep.get(COINS)).copied().unwrap_or(0);
     let n = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid) && m.kind == kind).count() as u32;
     let keep = coin_keep(world, fid) - n * keep_each(base, n) + (n + 1) * keep_each(base, n + 1);
-    keep_purse(world, fid, hirer) >= spend + RESERVE_DAYS * keep
+    spend + RESERVE_DAYS * keep
+}
+
+/// Whether a people could keep a month of its minions' coins with one more of `kind`, `spend` paid out first.
+pub fn keeps_one_more(world: &World, fid: &str, kind: &str, hirer: &str, spend: u32) -> bool {
+    keep_purse(world, fid, hirer) >= one_more_needs(world, fid, kind, spend)
 }
 
 /// At dawn hired and sworn minions take their keep from whoever commands them,
