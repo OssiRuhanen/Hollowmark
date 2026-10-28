@@ -2149,10 +2149,17 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
                 format!("no recipe '{rid}': nothing is read by a deed; a tool you carry, such as a ledger or tally, serves by itself when you use its skills (pry, investigate, forge...){}", if tools.is_empty() { String::new() } else { format!("; you carry {}", tools.join(", ")) })
             }
             // Old Dirty Bastard crafted "feed_boar" 6 times for the boar they tamed, Jaquki "pen_hens" 3 times (session 657).
-            _ if rid.starts_with("feed_") || rid.starts_with("pen_") => {
+            _ if rid.starts_with("feed_") || rid.starts_with("pen_") || rid.starts_with("tend_") => {
                 let mut kinds: Vec<&str> = world.creatures.iter().filter(|m| m.owner.as_deref() == Some(c.id.as_str())).map(|m| m.kind.as_str()).collect();
                 kinds.dedup();
-                let keep: Vec<String> = kinds.iter().map(|k| format!("your {} eats {}", k.replace('_', " "), content.bag_text(&world.upkeep_of(&c.faction, k)))).collect();
+                // He tried again in session 762 with 10 salt meat in his pack, told only "eats 2 raw meat":
+                // name every keep it takes, and whether the pack already holds it.
+                let keep: Vec<String> = kinds.iter().map(|k| {
+                    let options = world.upkeeps_of(&c.faction, k);
+                    let fed = options.iter().any(|b| !b.is_empty() && b.iter().all(|(i, n)| c.inventory.get(i).copied().unwrap_or(0) >= *n));
+                    let eats: Vec<String> = options.iter().map(|b| content.bag_text(b)).collect();
+                    format!("your {} eats {}{}", k.replace('_', " "), eats.join(" or "), if fed { ", and your pack holds it: nothing more to do" } else { "" })
+                }).collect();
                 format!("no recipe '{rid}': a beast you tamed eats its keep from your pack by itself each day ({}), else from your people's store, and each feeding from your pack teaches you husbandry; livestock (hens, pigs, sheep, cows) are penned by storing them in your people's stockpile at home, in the pens there (hen coop, pigsty, sheepfold, byre), and eat from it",
                     if keep.is_empty() { "you keep none now".into() } else { keep.join("; ") })
             }
