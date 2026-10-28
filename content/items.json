@@ -418,6 +418,8 @@
   "winged_spear": {"reach": true, "two_hands": true, "weight": 2, "arm": "spears", "name": "winged spear", "kind": "weapon", "value": 75, "power": 11, "wear": 0.02},
   "headsman_axe": {"hews": true, "two_hands": true, "weight": 2, "arm": "axes", "name": "wyrm-bitted headsman's axe", "kind": "weapon", "value": 260, "power": 14, "wear": 0.01},
   "trail_cake": {"name": "trail cake", "kind": "food", "hunger": 30, "value": 4, "spoils": 0.01},
+  "field_draught": {"name": "wax-sealed field draught", "kind": "medicine", "heal": 30, "value": 7},
+  "restorative": {"name": "wayfarer's restorative", "kind": "medicine", "heal": 60, "value": 20},
   "wayfinders_kit": {"name": "wayfinder's kit", "kind": "tool", "value": 12, "work": 1.3, "skills": ["exploring"], "wear": 0.15},
   "survey_chart": {"name": "surveyor's chart", "kind": "tool", "value": 35, "work": 1.6, "skills": ["exploring"], "wear": 0.06},
   "lodestone_needle": {"name": "lodestone needle", "kind": "tool", "value": 70, "work": 2.0, "skills": ["exploring"], "wear": 0.02},
