@@ -261,7 +261,12 @@
                  "description": "A wattle eel-weir on the brook between Ashford, Greenwood and Bloodbriar, where the autumn eels run down to the sea and fill the old traps every night. The eel-reeve who kept it died in the plague year and left his reek-house stacked with barrels of salted eel put down for a winter he never saw; a weir troll now sits on the sluice and eats from them. The eels come again each night, the barrels never. No people holds it.",
                  "resources": [ { "item": "salt_fish", "stock": 120, "max": 120, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "fishing", "source": "the dead reeve's barrels of salted eel (never refill)" },
                                 { "item": "fish", "stock": 30, "max": 40, "regen_per_day": 14, "hours_per_unit": 0.5, "skill": "fishing", "source": "eels from the weir's traps, the run refills them (14 a day)" },
-                                { "item": "water", "stock": 20, "max": 20, "regen_per_day": 15, "hours_per_unit": 0.25, "skill": "foraging", "source": "the brook above the weir" } ] }
+                                { "item": "water", "stock": 20, "max": 20, "regen_per_day": 15, "hours_per_unit": 0.25, "skill": "foraging", "source": "the brook above the weir" } ] },
+    "splitcrag": { "name": "The Split Crag", "x": 2, "y": 8.5, "kind": "crag", "plots": 2,
+                 "description": "A grey crag just south of Bloodbriar that the first frost split in two, spilling a scree of clean building stone into the briar and baring a seam of red garnets in the cleft. Something old was walled inside it: a masterless colossus of stone and bone, raised by a necromancer nobody remembers, that now stands in the cleft and crushes the living who come for its stone. The dead it lets pass. No house holds it yet.",
+                 "resources": [ { "item": "stone", "stock": 160, "max": 160, "regen_per_day": 3, "hours_per_unit": 0.5, "skill": "mining", "source": "the frost-split scree" },
+                                { "item": "rough_garnet", "stock": 30, "max": 30, "regen_per_day": 0, "hours_per_unit": 2, "skill": "mining", "source": "the garnet seam in the cleft (never refills)" },
+                                { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "a spring the split let out" } ] }
   },
   "routes": [
     ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
@@ -296,7 +301,8 @@
     ["crossroads", "smouldermoss"], ["mirelake", "smouldermoss"], ["kingsbarrow", "smouldermoss"],
     ["archive", "strongroom"],
     ["ashford", "highfold"], ["downs", "highfold"], ["beeoaks", "highfold"],
-    ["ashford", "eelgarth"], ["greenwood", "eelgarth"], ["bloodbriar", "eelgarth"]
+    ["ashford", "eelgarth"], ["greenwood", "eelgarth"], ["bloodbriar", "eelgarth"],
+    ["bloodbriar", "splitcrag"], ["wyrmbed", "splitcrag"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",
