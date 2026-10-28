@@ -2119,6 +2119,15 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
                     format!("no recipe '{rid}': exploring is its own option, explore, offered with {SUPPLIES} food in your pack (you carry {food}) where something is still hidden; {}", if hidden.is_empty() { "the country you know is charted".into() } else { format!("still hidden near you: {hidden}") })
                 }
             }
+            // Beard crafted "drill_smithing" 8 times toward his goal of smithing 35 by drills (session 723).
+            _ if rid.starts_with("drill_") || rid.starts_with("practice_") || rid.starts_with("train_") => {
+                let drills: Vec<&str> = content.recipes.iter().filter(|(_, r)| r.drill()).map(|(k, _)| k.as_str()).collect();
+                let skill = rid.split_once('_').map_or("", |s| s.1);
+                let mut work: Vec<(&String, u32)> = content.recipes.iter().filter(|(_, r)| r.skill == skill && !r.drill() && r.min_skill <= skill_level(c, skill)).map(|(k, r)| (k, r.min_skill)).collect();
+                work.sort_by_key(|(_, m)| std::cmp::Reverse(*m));
+                let work = if work.is_empty() { String::new() } else { format!("; {skill} grows by its own work, each {skill} recipe you make (beside a far better hand twice as much): {}", work.iter().take(3).map(|(k, _)| k.as_str()).collect::<Vec<_>>().join(", ")) };
+                format!("no recipe '{rid}': a training yard drills only arms ({}){work}", drills.join(", "))
+            }
             _ if rid.starts_with("eat_") || rid.starts_with("drink_") => format!("no recipe '{rid}': you eat and drink by yourself from what you carry (raw meat and fish once hunger reaches 85)"),
             // Mikey, Malachias, Will and others crafted "send_bird" and "private_bird" about 30 times in sessions 650-702.
             _ if ["bird", "pigeon", "message", "letter"].iter().any(|w| rid.contains(w)) => format!("no recipe '{rid}': a message goes by send, offered with a messenger pigeon in your pack or in your people's stockpile where you stand (Ashford's holds most); a farmer rears them (rear_pigeons)"),
@@ -9902,6 +9911,14 @@ mod tests {
             w.characters.get_mut(&sub).unwrap().place = home;
             assert!(begin(&mut w, &c, &sub, law("law", "Free bread."), "", &mut log).is_err());
         }
+    }
+
+    // Bug: Beard crafted "drill_smithing" 8 times and was told only there is no such recipe (session 723).
+    #[test]
+    fn a_trade_drill_names_the_work_that_teaches_it() {
+        let (w, c) = world();
+        let why = craft_blocker(&w, &c, &w.characters["edda"], "drill_smithing").unwrap();
+        assert!(why.contains("drill_blades") && why.contains("smithing grows by its own work"), "{why}");
     }
 
     // Rule: a drill at a training yard makes nothing and teaches its weapon as work teaches a trade
