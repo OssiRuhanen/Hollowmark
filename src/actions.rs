@@ -815,9 +815,13 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
     }
     // A gift, not a debt paid: it keeps generosity, and the generous win the one given to.
     if !world.contracts.iter().any(|k| k.status == Deal::Open && k.debtor == from && k.creditor == to) {
-        if virtue_of(content, &world.characters[from]).is_some_and(|v| v.generous) {
+        // A treasure given wins the one given it, by its worth: the masterworks were made by no one.
+        let worth: u32 = items.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.treasure).map(|d| d.value * n)).sum();
+        let won = if worth > 0 { (worth / crate::state::TREASURE_TRUST).max(1) as i32 } else { 0 };
+        let generous = i32::from(virtue_of(content, &world.characters[from]).is_some_and(|v| v.generous));
+        if won + generous > 0 {
             let r = world.characters.get_mut(to).unwrap().mind.relations.entry(from.to_string()).or_default();
-            r.shift(1);
+            r.shift(won + generous);
         }
         live(world, content, from, "give", log);
     }
@@ -12975,6 +12979,24 @@ mod tests {
         let guards = Action::Propose { motion: "guards".into(), building: 0, to: String::new(), coins: 2, faction: String::new(), why: "thieves".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0 };
         let e = begin(&mut w, &c, "edda", guards, "", &mut log).unwrap_err();
         assert!(e.contains(&c.item_name(item)), "{e}");
+    }
+
+    // Rule: a treasure kept counts to its people's renown, and given, it wins the one given it by its worth
+    // (masterworks with no use but their price were made by no master, w1 sessions 740-749).
+    #[test]
+    fn a_treasure_is_renown_kept_and_trust_given() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let Some((k, d)) = c.items.iter().find(|(_, d)| d.treasure && d.value >= 200) else { return };
+        let (k, value) = (k.clone(), d.value);
+        bag_add(&mut w.factions.get_mut("ashford").unwrap().stockpile, &k, 2);
+        assert_eq!(w.renown("ashford", &c), 2 * value);
+        let here = w.characters["edda"].place.clone();
+        w.characters.get_mut("brann").unwrap().place = here;
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, &k, 1);
+        let before = w.characters["brann"].mind.relations.get("edda").map_or(0, |r| r.trust);
+        hand_over(&mut w, &c, "edda", "brann", &Bag::from([(k.clone(), 1)]), &mut log).unwrap();
+        assert_eq!(w.characters["brann"].mind.relations["edda"].trust, (before + (value / crate::state::TREASURE_TRUST) as i32).min(5));
     }
 
     // Bug: Bloodbriar had to raise a well beside its spring to build at all; the well stood unused and fell (chat note 4.1).

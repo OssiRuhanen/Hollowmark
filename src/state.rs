@@ -1947,6 +1947,12 @@ impl World {
                 .sum::<u32>()
     }
 
+    /// A people's renown: the worth of the treasures in its store. It lends its folk's words weight,
+    /// draws settlers and makes a treasure a gift that wins trust, so masterworks have a use.
+    pub fn renown(&self, fid: &str, content: &crate::content::Content) -> u32 {
+        self.factions.get(fid).map_or(0, |f| f.stockpile.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.treasure).map(|d| d.value * n)).sum())
+    }
+
     /// Plots still free at a place. Walls add plots (times their level) and
     /// take none; every other building or construction site takes one;
     /// upgrades take none.
@@ -2100,6 +2106,11 @@ pub const MAX_CHARACTERS: usize = 24;
 pub const NEWCOMER_LIMIT: usize = 10;
 /// Stockpile room without any storehouse.
 pub const BASE_STOCK: u32 = 60;
+/// Renown a point of charisma, an extra settler, a point of trust won by a treasure given.
+pub const RENOWN_CHARM: u32 = 100;
+pub const RENOWN_CHARM_MAX: u32 = 20;
+pub const RENOWN_SETTLER: u32 = 300;
+pub const TREASURE_TRUST: u32 = 100;
 pub const MINIONS_PER_MEMBER: u32 = 3;
 
 impl World {

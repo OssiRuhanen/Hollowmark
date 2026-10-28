@@ -649,7 +649,8 @@ impl<'a> Sim<'a> {
             let Some(host) = self.world.characters.values().find(|c| c.alive && c.faction == fid).cloned() else { continue };
             // A house of the dead draws its own kind, who need no food in store.
             let fed = !self.world.has_needs(&host) || f.stockpile.iter().filter(|(k, _)| self.content.items.get(*k).is_some_and(|d| d.kind == "food")).map(|(_, v)| v).sum::<u32>() >= NEWCOMER_FOOD;
-            if housing <= f.newcomers || !fed {
+            // Renown draws settlers beyond the roofs a people has raised.
+            if housing + self.world.renown(&fid, self.content) / crate::state::RENOWN_SETTLER <= f.newcomers || !fed {
                 continue;
             }
             let prompt = view::newcomer_prompt(&self.world, self.content, &fid);
@@ -1588,8 +1589,10 @@ fn persuade(world: &World, content: &Content, a: &str, b: &str) -> (bool, [Strin
     let (c, o) = (&world.characters[a], &world.characters[b]);
     let flaw = actions::flaw_of(content, c).map_or(0, |f| if c.eased { f.charm / 2 } else { f.charm });
     let scent = scent(c, content);
-    let worn = scent.map_or(String::new(), |(k, n)| format!(", {} +{n}", content.item_name(k)));
-    let (charm, wits) = ((actions::skill_level(c, "performing") as i32 + flaw + scent.map_or(0, |s| s.1)).max(0) as f64, actions::skill_level(o, "investigation") as f64);
+    // A people famed for its treasures is heard: renown lends its folk's words weight.
+    let fame = (world.renown(&c.faction, content) / crate::state::RENOWN_CHARM).min(crate::state::RENOWN_CHARM_MAX) as i32;
+    let worn = scent.map_or(String::new(), |(k, n)| format!(", {} +{n}", content.item_name(k))) + &if fame > 0 { format!(", your people's renown +{fame}") } else { String::new() };
+    let (charm, wits) = ((actions::skill_level(c, "performing") as i32 + flaw + fame + scent.map_or(0, |s| s.1)).max(0) as f64, actions::skill_level(o, "investigation") as f64);
     let trust = o.mind.relations.get(a).map_or(0, |r| r.trust) as f64;
     let loose = if o.loose_until > world.tick { 0.25 } else { 0.0 };
     let odds = (0.4 + 0.02 * (charm - wits) + 0.05 * trust + loose).clamp(0.1, 0.9);

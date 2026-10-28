@@ -986,6 +986,19 @@ fn famed_hoard(world: &World, content: &Content, c: &Character) -> String {
     }
 }
 
+/// The peoples' renown, at night: masterworks with no use but the caravan's price were made by no
+/// master (0 of 214 crafts past skill 20, w1 sessions 740-749); kept or given, treasures now count.
+fn renown_line(world: &World, content: &Content, c: &Character) -> String {
+    use crate::state::{RENOWN_CHARM, RENOWN_SETTLER, TREASURE_TRUST};
+    let mut known: Vec<(u32, &str)> = world.factions.iter().map(|(fid, f)| (world.renown(fid, content), f.name.as_str())).filter(|(r, _)| *r > 0).collect();
+    known.sort_by(|a, b| b.cmp(a));
+    let standing = if known.is_empty() { "no people keeps any yet".to_string() } else { known.iter().map(|(r, n)| format!("{n} {r}")).collect::<Vec<_>>().join(", ") };
+    let mut kinds: Vec<(&str, u32)> = content.items.iter().filter(|(_, d)| d.treasure).map(|(_, d)| (d.name.as_str(), d.value)).collect();
+    kinds.sort_by_key(|k| std::cmp::Reverse(k.1));
+    let mine = world.renown(&c.faction, content);
+    format!("Renown, the worth of the treasures in a people's store ({}): {standing}. It lends its folk's words +1 charisma for each {RENOWN_CHARM} (yours {mine}), draws one more settler for each {RENOWN_SETTLER}, and a treasure given wins the one given it +1 trust for each {TREASURE_TRUST} of its worth.\n", kinds.iter().map(|k| k.0).collect::<Vec<_>>().join(", "))
+}
+
 fn place_block(world: &World, content: &Content, c: &Character) -> String {
     let p = &world.places[&c.place];
     let mut s = String::new();
@@ -1999,6 +2012,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&talk(world, c));
     s.push_str(&rich_purse(world, content, c));
     s.push_str(&famed_hoard(world, content, c));
+    s.push_str(&renown_line(world, content, c));
     let _ = writeln!(s, "\n== TODAY ==");
     if c.mind.today.is_empty() {
         let _ = writeln!(s, "(nothing of note)");

@@ -176,6 +176,10 @@ pub struct ItemDef {
     /// both opens nothing; a later gift without it springs as ever.
     #[serde(default)]
     pub catches: bool,
+    /// A treasure: kept in a people's store it adds its worth to their renown. Masterworks like the
+    /// pearl coronet and the carved rood had no use but the caravan's price, and no master made them.
+    #[serde(default)]
+    pub treasure: bool,
     /// Carried, broken underfoot when one runs from a fight: this much more chance to get
     /// away. A getaway spends one.
     #[serde(default)]
