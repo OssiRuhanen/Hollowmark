@@ -312,6 +312,10 @@ pub struct ItemDef {
     /// and each sleep in it may wear it out.
     #[serde(default)]
     pub beds: f32,
+    /// Carried by a hurt one resting or anyone beside them (a litter borne to shelter), each hour of
+    /// rest mends this much more health; the best counts, and each rest on it may wear it out.
+    #[serde(default)]
+    pub mends: f32,
     /// Carried by a sleeper, the chance it wakes them as a blade comes: the blow is no longer
     /// sure and they wake to fight, run or yield. Spent each time, or broken at `wear` if it has one.
     #[serde(default)]
@@ -1519,6 +1523,8 @@ impl Content {
             format!(" (carried, prying into someone succeeds +{:.0}% likelier; a pry may wear it out, {:.0}%)", i.pries * 100.0, i.wear * 100.0)
         } else if i.tames > 0.0 {
             format!(" (carried, taming a wild beast succeeds +{:.0}% likelier; a try may wear it out, {:.0}%)", i.tames * 100.0, i.wear * 100.0)
+        } else if i.mends > 0.0 {
+            format!(" (carried by the hurt or one beside them, rest mends {:.0} more health an hour; a rest may wear it out, {:.0}%)", i.mends, i.wear * 100.0)
         } else if i.ciphers {
             " (carried, your secret aim is kept in cipher: nobody prying into you finds it, unless drink has loosened your tongue; not spent)".into()
         } else if !i.stands_for.is_empty() {

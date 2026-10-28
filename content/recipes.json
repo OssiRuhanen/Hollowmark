@@ -78,6 +78,7 @@
   "forge_hoops":   {"inputs": {"iron_ingot": 1}, "outputs": {"hoops": 4}, "hours": 2, "skill": "smithing", "min_skill": 0, "station": "forge"},
   "raise_cask":    {"inputs": {"plank": 6, "hoops": 2}, "outputs": {"cask": 1}, "hours": 3, "skill": "carpentry", "min_skill": 5},
   "fill_cask":     {"inputs": {"cask": 1, "ale": 10}, "outputs": {"cask_ale": 1}, "hours": 1, "skill": "brewing", "station": "inn"},
+  "lash_litter":   {"inputs": {"plank": 2, "rope": 4}, "outputs": {"litter": 1}, "hours": 2, "skill": "carpentry", "min_skill": 5},
   "pin_buckler":   {"inputs": {"plank": 3, "hide": 1}, "outputs": {"buckler": 1}, "hours": 2, "skill": "carpentry", "min_skill": 0},
   "boss_shield":   {"inputs": {"plank": 4, "leather": 1, "hoops": 2, "glue": 1}, "outputs": {"shield": 1}, "hours": 3, "skill": "carpentry", "min_skill": 10},
   "dress_whetstone": {"inputs": {"stone": 3, "water": 1}, "outputs": {"whetstone": 2}, "hours": 1, "skill": "building"},

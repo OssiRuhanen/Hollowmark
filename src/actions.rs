@@ -1006,6 +1006,7 @@ pub fn wear(world: &mut World, content: &Content, cid: &str, skill: Option<&str>
         Some("pry") => ear(c, content).map(|t| t.0).into_iter().collect(),
         Some("tame") => halter(c, content).map(|t| t.0).into_iter().collect(),
         Some("deft") => gloves(c, content).map(|t| t.0).into_iter().collect(),
+        Some("litter") => c.inventory.keys().filter_map(|k| content.items.get_key_value(k)).filter(|(_, d)| d.mends > 0.0).max_by(|a, b| a.1.mends.total_cmp(&b.1.mends)).map(|(id, _)| id.as_str()).into_iter().collect(),
         Some(s) => tool(c, content, s).map(|t| t.0).into_iter().collect(),
         None => gear(c, content).into_iter().map(|g| g.0).collect(),
     };
@@ -1398,6 +1399,15 @@ pub fn bed<'a>(world: &'a World, content: &Content, c: &Character) -> (f32, Stri
         Some((id, beds)) if beds > rate => (beds, format!("in your {}", content.item_name(id)), None),
         _ => (rate, at, inn),
     }
+}
+
+/// The best litter a hurt one may rest on, carried by them or anyone beside them: its bearer, the
+/// litter and the health more an hour it mends. Mikey invented a casualty litter five times (session 739).
+fn litter<'a>(world: &World, content: &'a Content, c: &Character) -> Option<(String, &'a str, f32)> {
+    std::iter::once(c)
+        .chain(present(world, &c.id))
+        .flat_map(|o| o.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get_key_value(k).filter(|(_, d)| d.mends > 0.0).map(|(id, d)| (o.id.clone(), id.as_str(), d.mends))))
+        .max_by(|a, b| a.2.total_cmp(&b.2))
 }
 
 /// The best bedding one carries and how much an hour asleep in it rests.
@@ -2566,7 +2576,11 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     // "Not sleep: 2h awake is too few" read as a wait to grow tired enough: Second-hand Mikey waited 17
     // times at 0-17h awake "before tired hands turn work dangerous", and 55 of 87 waits came before 14h (session 678).
     let awake = if sleepy { String::new() } else { format!("; at {:.0}h awake your hands are fresh: work slows only past {TIRED:.0}h, and you may not sleep yet", c.tired) };
-    let rest = if c.health < 100.0 { format!("rest: mends 3 health an hour{unfed}{awake}") } else { format!("wait: does no work; only sleep eases tiredness{unfed}{awake}") };
+    let on = match litter(world, content, c).filter(|_| c.fever.is_none()) {
+        Some((who, id, m)) => format!(" (+{m:.0} on {} {})", if who == c.id { "your".to_string() } else { format!("{}'s", world.char_name(&who)) }, content.item_name(id)),
+        None => String::new(),
+    };
+    let rest = if c.health < 100.0 { format!("rest: mends 3 health an hour{on}{unfed}{awake}") } else { format!("wait: does no work; only sleep eases tiredness{unfed}{awake}") };
     out.push(Choice { label: rest, template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
     if sleepy {
         let ((h, got), at) = (sleep_hours(world, content, c), bed(world, content, c).1);
@@ -8342,12 +8356,17 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
         }
         Action::Rest { .. } => {
             let hours = act.ends.min(tick) - act.started;
+            let c = &world.characters[cid];
+            let bore = litter(world, content, c).filter(|_| c.health < 100.0 && c.fever.is_none() && hours > 0);
             let c = world.characters.get_mut(cid).unwrap();
             if c.fever.is_none() {
-                c.health = (c.health + 3.0 * hours as f32).min(100.0);
+                c.health = (c.health + (3.0 + bore.as_ref().map_or(0.0, |l| l.2)) * hours as f32).min(100.0);
             }
             // A drugged sleeper wakes.
             c.asleep = false;
+            if let Some((holder, _, _)) = bore {
+                wear(world, content, &holder, Some("litter"), log);
+            }
         }
         Action::Sleep { .. } => world.characters.get_mut(cid).unwrap().asleep = false,
         _ => {}
