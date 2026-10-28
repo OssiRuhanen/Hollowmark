@@ -805,8 +805,10 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
     let text = format!("{} gives {} to {}.", world.char_name(from), bag_text_coins(content, &items), world.char_name(to));
     log.push(world.tick, "give", Some(&world.characters[from].place.clone()), &[from, to], text);
     // Rufus and Corvin spent ten ideas in session 700 on a casket whose lid poisons whoever opens
-    // it, not a thief who reaches in: a gift springs on the one handed it.
-    if let Some((k, harm)) = items.keys().find_map(|k| content.items.get(k).filter(|d| d.opens > 0.0).map(|d| (k.clone(), d.opens))) {
+    // it, not a thief who reaches in: a gift springs on the one handed it. Rufus wanted a catch
+    // so a casket could pass between brothers unsprung (four ideas, session 745).
+    let caught = items.keys().any(|k| content.items.get(k).is_some_and(|d| d.catches));
+    if let Some((k, harm)) = items.keys().find_map(|k| content.items.get(k).filter(|d| d.opens > 0.0).map(|d| (k.clone(), d.opens))).filter(|_| !caught) {
         opened(world, content, to, &k, harm, from, log);
     }
     // A gift, not a debt paid: it keeps generosity, and the generous win the one given to.
@@ -10064,6 +10066,19 @@ mod tests {
         bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "cutpurse_dummy", 1);
         begin(&mut w, &c, "edda", Action::Craft { recipe: "drill_stealth".into(), times: 1 }, "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory.get("cutpurse_dummy").copied().unwrap_or(0), 0);
+    }
+
+    // Rule: a casket handed over with its safety catch springs on nobody (Rufus's idea, session 745).
+    #[test]
+    fn a_caught_casket_does_not_spring() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("brann").unwrap().place = w.characters["edda"].place.clone();
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "lid_casket", 1);
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "casket_catch", 1);
+        let gift = Bag::from([("lid_casket".to_string(), 1), ("casket_catch".to_string(), 1)]);
+        begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: gift }, "", &mut log).unwrap();
+        assert_eq!(w.characters["brann"].inventory.get("lid_casket").copied(), Some(1));
     }
 
     // Bug: Jaquki dipped candles and melted them back to beeswax 23 times in session 588.

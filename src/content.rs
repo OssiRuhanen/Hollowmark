@@ -172,6 +172,10 @@ pub struct ItemDef {
     /// fever if it `curses`, and it is spent. Spotted, they keep it shut.
     #[serde(default)]
     pub opens: f32,
+    /// A safety catch: handed over with a gift that `opens`, it blocks the lid, so the one handed
+    /// both opens nothing; a later gift without it springs as ever.
+    #[serde(default)]
+    pub catches: bool,
     /// Carried, broken underfoot when one runs from a fight: this much more chance to get
     /// away. A getaway spends one.
     #[serde(default)]
@@ -1506,6 +1510,8 @@ impl Content {
         } else if i.opens > 0.0 {
             let fever = if i.curses { " and a fever" } else { "" };
             format!(" (given to someone, it springs as they open it, unless they spot the latch: {:.0} harm{fever}, and is spent; spotted, they keep it shut and may pass it on)", i.opens)
+        } else if i.catches {
+            " (given along with a poisoned casket, it holds the lid shut: the one handed both is not sprung on, and may pass the casket on without it to spring it)".into()
         } else if i.trap > 0.0 {
             // The hive-box's note in items.json was never read: nobody was told what it was for.
             let fever = if i.curses { " and a fever" } else { "" };
