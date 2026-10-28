@@ -3210,20 +3210,31 @@ fn carried_of(c: &Character, items: Bag) -> Bag {
 const KEEP_COINS: u32 = 10;
 const KEEP_FOOD: u32 = 2;
 
-/// One who never hungers keeps no food back: Ted, undead, tried to give the Pact his egg
-/// and smoked ham 17 times, told his last 2 food never leave his pack (session 648).
-fn keep_back(content: &Content, c: &Character, mut items: Bag, eats: bool) -> Bag {
-    let food = |k: &str| eats && content.items.get(k).is_some_and(|d| d.kind == "food" && d.hunger > 0);
+/// The last coins stay in the pack. Food goes in freely, for one eats from the store at home:
+/// keeping the last 2 back failed storing for years, Raivo's last ham 6 times (session 732);
+/// one leaving home with none takes some for the road instead (`road_food`).
+fn keep_back(c: &Character, mut items: Bag) -> Bag {
     if let Some(n) = items.get_mut(COINS) {
         *n = (*n).min(c.coins.saturating_sub(KEEP_COINS));
     }
-    let mut spare = c.inventory.iter().filter(|(k, _)| food(k)).map(|(_, v)| v).sum::<u32>().saturating_sub(KEEP_FOOD);
-    for (_, n) in items.iter_mut().filter(|(k, _)| food(k)) {
-        *n = (*n).min(spare);
-        spare -= *n;
-    }
     items.retain(|_, n| *n > 0);
     items
+}
+
+/// One setting off from home with less than 2 food takes the store's most plentiful food
+/// (Malachias stored all his food and went begging, session 266).
+fn road_food(world: &mut World, content: &Content, cid: &str) -> String {
+    let c = &world.characters[cid];
+    let food = |k: &str| content.items.get(k).is_some_and(|d| d.kind == "food" && d.hunger > 0);
+    let have: u32 = c.inventory.iter().filter(|(k, _)| food(k)).map(|(_, n)| n).sum();
+    if have >= KEEP_FOOD || !world.has_needs(c) {
+        return String::new();
+    }
+    let Some(f) = world.factions.get_mut(&c.faction).filter(|f| f.home == c.place) else { return String::new() };
+    let Some((k, n)) = f.stockpile.iter().filter(|(k, n)| **n > 0 && food(k)).max_by_key(|(_, n)| **n).map(|(k, n)| (k.clone(), (*n).min(KEEP_FOOD - have))) else { return String::new() };
+    bag_take(&mut f.stockpile, &k, n);
+    bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, &k, n);
+    format!(", taking {n} {} from the store for the road", content.item_name(&k))
 }
 
 /// Put goods into a faction's stockpile, coins into its treasury, if it has room for them.
@@ -3303,7 +3314,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // off (session 682): a company sets off with the one it goes with, the same road and pace.
             let company: Vec<String> = world.characters.values().filter(|o| o.follows == cid && o.alive && o.place == here && !o.asleep && !travelling(o) && !senseless(o) && o.gaoled <= tick && fettered_by(world, o).is_none()).map(|o| o.id.clone()).collect();
             let with = if company.is_empty() { String::new() } else { format!(", {} with them", company.iter().map(|o| world.char_name(o)).collect::<Vec<_>>().join(", ")) };
-            log.push(tick, "depart", Some(&here), &[cid], format!("{me} sets off for {} ({hours}h){riding}{with}{along}.", world.place_name(&to)));
+            let packed = road_food(world, content, cid);
+            log.push(tick, "depart", Some(&here), &[cid], format!("{me} sets off for {} ({hours}h){riding}{with}{along}{packed}.", world.place_name(&to)));
             world.characters.get_mut(cid).unwrap().follows.clear();
             start(world, cid, Action::Move { to: to.clone() }, format!("travelling to {}", world.place_name(&to)), hours, why, Bag::new());
             for o in &company {
@@ -3748,27 +3760,13 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // Cerys stored parched grain she did not carry and her last 2 cooked fish 10 times,
             // told only that she kept 2 food (session 288): name what she has, or that she has none.
             let carried = carried_of(&c, items);
-            let items = keep_back(content, &c, carried.clone(), world.has_needs(&c));
+            let items = keep_back(&c, carried.clone());
             if items.is_empty() {
                 if !char_has(&c, &carried) {
                     let have: Bag = carried.keys().map(|k| (k.clone(), if k == COINS { c.coins } else { c.inventory.get(k).copied().unwrap_or(0) })).collect();
                     return Err(format!("you carry {}: nothing of it to store", bag_text_coins(content, &have)));
                 }
-                // Raivo, his five hams already in, tried to store his last two 8 times (session 654):
-                // say what the stockpile holds of it, so a delivery made shows as made.
-                let held: Bag = carried.keys().filter_map(|k| f.stockpile.get(k).filter(|n| **n > 0).map(|n| (k.clone(), *n))).collect();
-                if held.is_empty() {
-                    return Err(format!("your last {KEEP_FOOD} food and {KEEP_COINS} coins never leave your pack, so {} stays with you; gather, cook or buy more before you store any", bag_text_coins(content, &carried)));
-                }
-                if again(&held) {
-                    stored_done(world, content, cid, &held);
-                    return Err(format!("{} stays in your pack as food for the road, and the stockpile holds {}: storing is done, do the next thing", bag_text_coins(content, &carried), content.bag_text(&held)));
-                }
-                // Told it failed, Velora, Sherlock and Raivo "delivered" their last 2 food 11 times
-                // (session 684), as owed still: the delivery is made, so it is told as done.
-                log.push(tick, "deposit", Some(&here), &[cid], format!("{me} has stored what was meant for the stockpile: it holds {}; {} stays in the pack as food for the road.", content.bag_text(&held), bag_text_coins(content, &carried)));
-                start(world, cid, Action::Deposit { items: Bag::new() }, "storing".into(), 1, why, Bag::new());
-                return Ok(());
+                return Err(format!("your last {KEEP_COINS} coins never leave your pack; store goods, or coins above that"));
             }
             let mut items = items;
             let undone = stock_back(world, content, &c, &mut items, true);
@@ -8881,18 +8879,9 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             let pack = content.room(&c.inventory);
             // "your stockpile" read as a private store: in session 111 Liora put her
             // own winter wheat in it seven times "to keep it from Edda".
-            // What may go in, the last food and coins left out: Tamsin, Corvin and Mordekai stored
-            // their last 1-2 food 6 times, shown it among what they carried (session 528).
-            // The whole list repeated what YOU says (session 552): name only what is held back.
-            // "nothing but gear" beside "what you carry but 2 stockfish" read as "only 2 stockfish":
-            // 19 deposits of the held-back food failed, Ted's five times (session 645). Say "except".
-            let all = goods(content, c);
-            let spare = keep_back(content, c, all.clone(), world.has_needs(c));
             if !c.inventory.is_empty() && room > 0 {
-                let kept: Bag = all.iter().filter_map(|(k, n)| Some((k.clone(), n - spare.get(k).copied().unwrap_or(0))).filter(|x| x.1 > 0)).collect();
-                let spare = if spare.is_empty() { "only gear: your last food and coins stay with you".into() } else if kept.is_empty() { "any of what you carry".into() } else { format!("all you carry except your last {}",content.bag_text(&kept)) };
                 out.push(Choice {
-                    label: format!("deposit items into {the}{} stockpile (you may store {spare}; room {room})", f.name),
+                    label: format!("deposit items into {the}{} stockpile (you may store any of what you carry; room {room})", f.name),
                     template: json!({"verb":"deposit","items":{}}),
                     args: "items {\"<item>\": n}",
                 });
@@ -12780,22 +12769,23 @@ mod tests {
         assert_eq!(w.places[&home].buildings.last().unwrap().stash["thatch"], 1);
     }
 
-    // Session 266: Brother Malachias stored his food and coin and went begging; a deposit keeps some back.
+    // Session 266: Brother Malachias stored his food and coin and went begging; a deposit keeps coins
+    // back. Session 732: Raivo failed 6 times storing his last ham; it goes in, and leaving takes food.
     #[test]
-    fn a_deposit_keeps_coins_and_food_back() {
+    fn a_deposit_keeps_coins_back_and_leaving_takes_food() {
         let (mut w, c) = world();
         let mut log = Log::default();
         let home = w.factions["ashford"].home.clone();
         let e = w.characters.get_mut("edda").unwrap();
-        e.place = home;
+        (e.place, e.asleep, e.activity) = (home.clone(), false, None);
         e.inventory = Bag::from([("bread".into(), 5)]);
         e.coins = 15;
         begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("bread".into(), 5), (COINS.into(), 15)]) }, "", &mut log).unwrap();
-        assert_eq!((w.characters["edda"].inventory["bread"], w.characters["edda"].coins), (KEEP_FOOD, KEEP_COINS));
-        // Session 684: told it failed, people "delivered" their last 2 food 11 times; it is done.
+        assert_eq!((w.characters["edda"].inventory.get("bread"), w.characters["edda"].coins), (None, KEEP_COINS));
         w.characters.get_mut("edda").unwrap().activity = None;
-        begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("bread".into(), 2)]) }, "", &mut log).unwrap();
-        assert_eq!(w.characters["edda"].inventory["bread"], KEEP_FOOD);
+        let to = w.places.keys().find(|p| **p != home && !w.places[*p].hidden && w.route(&home, p, "edda").is_some()).unwrap().clone();
+        begin(&mut w, &c, "edda", Action::Move { to }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory.get("bread"), Some(&KEEP_FOOD));
     }
 
     // Session 504: {"hive_frame": 48} picked up none of the 48 Mara's branded hive frames lying there.
