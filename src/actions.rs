@@ -4782,15 +4782,16 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if act.is_empty() {
                 return Err("say what you perform".into());
             }
+            // A ballad of oneself is a show like any other: tips and the crowd's liking, but the
+            // valley's word of one rises only from another's song. Seraphine sang of herself 3 times
+            // in session 711 and failed each time.
+            let of = if of == cid { String::new() } else { of };
             if !of.is_empty() {
                 if skill_level(&c, "performing") < BALLAD {
                     return Err(format!("a ballad that sways the valley wants performing {BALLAD}; perform for tips meanwhile"));
                 }
                 if !world.characters.contains_key(&of) {
                     return Err(format!("nobody called {of} is known; name whom the ballad is of"));
-                }
-                if of == cid {
-                    return Err("a ballad of oneself sways nobody; sing of another".into());
                 }
             }
             let crowd: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| o.id.clone()).collect();

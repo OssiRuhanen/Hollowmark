@@ -58,7 +58,7 @@ Anyone may **order** goods they cannot make or would rather not: from a maker by
 
 Anyone may **perform** for those awake nearby, twice a day: each who enjoys it (50% + 5% a performing level) trusts the performer more and tips a coin or two, but never more than a tenth of their purse, and nothing when hungry. A bone flute moves 1.8 times the crowd and the hat, a lute 2.5 times, and while anyone performs, a thief there is half as likely to be caught.
 
-At performing 30 one may also **sing a ballad** of someone, once a day (2h): each hearer who enjoys it trusts its subject a point more, or a point less if it mocks them, and the subject's name across the valley rises or falls by 1 + a level in 20 of the singer's performing (Aki at 66: 4). The subject hears of it wherever they are. In a **great hall** (240 plank, 200 stone, 10 seasoned oak boles, 2 hearts of an old oak, 3 hunting arras, a tumbler lock; building 35) a performance fills the hat twice over and a ballad sways a name twice as far.
+At performing 30 one may also **sing a ballad** of someone, once a day (2h): each hearer who enjoys it trusts its subject a point more, or a point less if it mocks them, and the subject's name across the valley rises or falls by 1 + a level in 20 of the singer's performing (Aki at 66: 4). The subject hears of it wherever they are. A ballad of oneself is only a show: tips and liking, no rise in one's name. In a **great hall** (240 plank, 200 stone, 10 seasoned oak boles, 2 hearts of an old oak, 3 hunting arras, a tumbler lock; building 35) a performance fills the hat twice over and a ballad sways a name twice as far.
 
 ## Theft, poison and investigation
 
