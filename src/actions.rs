@@ -257,7 +257,8 @@ pub fn craft_key(action: &str) -> Option<String> {
 /// A delivery stored twice is done, but the day's plan and the whisper's step still said
 /// "deposit": 31 refusals in session 714, Beard storing beeswax he had not carried for three
 /// days at his whisper's step, Gareth and Aki their "guard loaves" at their plan. Both go;
-/// the next choice, or the night, sets new ones.
+/// the next choice, or the night, sets new ones. A gift made twice is the same: 39 refusals
+/// in sessions 716-720, Gareth giving Malachias his promised 8 cured meat three times.
 fn stored_done(world: &mut World, cid: &str) {
     let c = world.characters.get_mut(cid).unwrap();
     c.mind.plan.clear();
@@ -3615,6 +3616,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 .find(|t| t.action.find("{\"items\"").and_then(|i| serde_json::from_str::<Value>(&t.action[i..]).ok())
                     .is_some_and(|v| v["to"].as_str() == Some(to.as_str()) && serde_json::from_value::<Bag>(v["items"].clone()).is_ok_and(|b| norm_bag(content, &b) == asked)));
             if let Some(t) = given {
+                stored_done(world, cid);
                 return Err(format!("you gave {} {} at {}:00 already, so it is in their hands: giving it again would give it twice; do the next thing, or name another amount if you mean to give more", world.char_name(&to), bag_text_coins(content, &asked), hour_of(t.tick)));
             }
             hand_over(world, content, cid, &to, &items, log)?;
@@ -13370,8 +13372,11 @@ mod tests {
         let e = w.characters.get_mut("edda").unwrap();
         e.activity = None;
         e.thoughts.push_back(Thought { tick, action: "give items or coins to someone here {\"items\":{\"coins\":143},\"to\":\"brann\"}".into(), why: String::new(), failed: None });
+        e.mind.plan = "Pay Brann his 143 coins.".into();
         assert!(begin(&mut w, &c, "edda", pay(), "", &mut log).is_err());
         assert_eq!(w.characters["edda"].coins, 357);
+        // Sessions 716-720: the plan still said "give", so 39 more tries; it goes with the refusal.
+        assert!(w.characters["edda"].mind.plan.is_empty());
         begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([(COINS.to_string(), 7)]) }, "", &mut log).unwrap();
     }
 
