@@ -3732,11 +3732,19 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 if !char_has(&c, &poured) {
                     return Err(format!("you do not carry {}", content.bag_text(&poured)));
                 }
+                // Will the Farmer drew water and poured it out at Bloodbriar 20 times in session 730, and Roadman
+                // George 28 at a time in 731, for a winter reserve the spring already is: once a day, then it fails.
+                let day_start = world.tick - hour_of(world.tick);
+                let named = |a: &str| poured.keys().any(|k| a.contains(&format!("\"{k}\"")) || a.contains(&format!("\"{}\"", content.item_name(k))));
+                if c.thoughts.iter().any(|t| t.tick >= day_start && t.failed.is_none() && (t.action.starts_with("deposit") || t.action.starts_with("give")) && named(&t.action)) {
+                    stored_done(world, content, cid, &poured);
+                    return Err(format!("you poured out {} here already today: the source here gives it to every craft and thirst at home, so your people need no store of it; keep what you carry for the road and do the next thing", content.bag_text(&poured)));
+                }
                 let me_c = world.characters.get_mut(cid).unwrap();
                 for (k, v) in &poured {
                     bag_take(&mut me_c.inventory, k, *v);
                 }
-                log.push(tick, "deposit", Some(&here), &[cid], format!("{me} pours out {}: it flows here for the drawing, and is stored only while the source runs dry.", content.bag_text(&poured)));
+                log.push(tick, "deposit", Some(&here), &[cid], format!("{me} pours out {}: the source here gives it to every craft and thirst at home, so none is stored while it runs.", content.bag_text(&poured)));
                 if items.is_empty() {
                     start(world, cid, Action::Deposit { items: poured }, "pouring out water".into(), 1, why, Bag::new());
                     return Ok(());
@@ -12278,6 +12286,28 @@ mod tests {
         // Session 729: so must a goal naming the goods (Beard's silver-edged sword, 13 more tries).
         assert!(w.characters["edda"].mind.plan.is_empty());
         assert_eq!(w.characters["edda"].mind.goals.len(), 1);
+    }
+
+    // Bug: Will the Farmer drew water and poured it out at home 20 times in session 730, for a reserve
+    // the spring already is; a second pour in a day fails, keeps the water and drops the plan.
+    #[test]
+    fn water_is_poured_out_at_home_once_a_day() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        assert!(w.drawn_at_home("ashford", "water", &c));
+        let e = w.characters.get_mut("edda").unwrap();
+        e.place = home;
+        e.inventory.insert("water".into(), 16);
+        let pour = Action::Deposit { items: Bag::from([("water".into(), 8)]) };
+        begin(&mut w, &c, "edda", pour.clone(), "", &mut log).unwrap();
+        let e = w.characters.get_mut("edda").unwrap();
+        e.activity = None;
+        e.thoughts.push_back(Thought { tick: w.tick, action: "deposit items into the stockpile {\"items\":{\"water\":8}}".into(), why: String::new(), failed: None });
+        e.mind.plan = "Store 8 water for the volunteers.".into();
+        assert!(begin(&mut w, &c, "edda", pour, "", &mut log).is_err_and(|e| e.contains("already today")));
+        assert_eq!(w.characters["edda"].inventory["water"], 8);
+        assert!(w.characters["edda"].mind.plan.is_empty());
     }
 
     // Rule: a trap in a store is used up on a thief: spotted, the thief takes it; sprung, they are
