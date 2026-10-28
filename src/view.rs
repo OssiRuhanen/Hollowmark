@@ -1787,7 +1787,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
             other.entry(r.skill.as_str()).or_default().push(rid);
             continue;
         }
-        let outp = r.creature.as_ref().map(|k| format!("a {k}")).or(r.feast.then(|| if r.drunk > 0 { format!("a carouse that fills all here, binds them and sends them to sleep {}h", r.drunk) } else { "a feast that fills all here and wins their trust".into() })).or(r.rite.as_ref().map(|x| x.text())).unwrap_or_else(|| content.bag_text(&r.outputs) + &r.outputs.keys().map(|k| content.item_use(k)).collect::<String>());
+        let outp = r.creature.as_ref().map(|k| format!("a {k}")).or(r.feast.then(|| if r.drunk > 0 { format!("a carouse that fills all here{}, binds them and sends them to sleep {}h", if r.admission > 0 { format!(" for {} coins each at the door (twice in a great hall)", r.admission) } else { String::new() }, r.drunk) } else { "a feast that fills all here and wins their trust".into() })).or(r.rite.as_ref().map(|x| x.text())).unwrap_or_else(|| content.bag_text(&r.outputs) + &r.outputs.keys().map(|k| content.item_use(k)).collect::<String>());
         // Master works far past one's hand are named, not spelled out (a fifth of a builder's recipe lines).
         if r.min_skill > crate::actions::skill_level(c, &r.skill) + 5 && !targets.iter().any(|t| t.craft.as_deref() == Some(rid)) {
             beyond.push(format!("{rid} ({} {})", r.skill, r.min_skill));

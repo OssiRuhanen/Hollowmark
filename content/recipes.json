@@ -395,6 +395,7 @@
   "hang_rattle_chain": {"inputs": {"steel": 1, "hoops": 4, "rope": 2}, "outputs": {"alarm_chain": 1}, "hours": 3, "skill": "investigation", "min_skill": 25},
   "stretch_tabor": {"inputs": {"hide": 1, "wood": 1}, "outputs": {"tabor": 1}, "hours": 1, "skill": "performing"},
   "beat_war_drums": {"inputs": {"tabor": 1}, "outputs": {}, "rite": {"empower": 25, "hours": 12}, "hours": 2, "skill": "performing", "min_skill": 5},
+  "hold_revel": {"inputs": {"ale": 12, "bread": 6, "candle": 8, "tabor": 1}, "outputs": {}, "hours": 4, "skill": "performing", "min_skill": 15, "feast": true, "drunk": 6, "admission": 8},
   "sing_lullaby": {"inputs": {"candle": 2, "honey": 1}, "outputs": {}, "rite": {"lull": 3}, "hours": 1, "skill": "performing", "min_skill": 10},
   "sing_cradle_song": {"inputs": {"candle": 6, "honey": 2, "mead": 1}, "outputs": {}, "rite": {"lull": 8}, "hours": 2, "skill": "performing", "station": "inn", "min_skill": 35},
   "sew_mummers_masks": {"inputs": {"linen": 1, "dye": 1, "candle": 1}, "outputs": {"mummers_mask": 2}, "hours": 1, "skill": "performing"},

@@ -8297,8 +8297,22 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                         let r = o.mind.relations.entry(cid.to_string()).or_default();
                         r.shift(2 * done as i32);
                     }
+                    // A revel with a door: the guests pay to come in, twice over in a great hall
+                    // (the Brotherhood's quarterly festival, proposed in session 749).
+                    let door = (content.recipes[recipe].admission as f64 * sway(world, content, &here)).round() as u32;
+                    let mut took = 0;
+                    for g in guests.iter().filter(|_| door > 0) {
+                        let o = world.characters.get_mut(g).unwrap();
+                        let paid = o.coins.min(door);
+                        o.coins -= paid;
+                        took += paid;
+                    }
+                    world.characters.get_mut(cid).unwrap().coins += took;
                     let names: Vec<String> = guests.iter().map(|g| world.char_name(g)).collect();
                     let mut who = if names.is_empty() { "no one comes to eat it".into() } else { format!("{} eat and drink their fill and think better of {name}", names.join(", ")) };
+                    if took > 0 {
+                        who += &format!(", paying {took} coins at the door");
+                    }
                     // A carouse: the guests brawl in good fun, grow closer, and sleep off the drink
                     // while a sober host does as they please. The Brotherhood asked for it in session 237.
                     let drunk = content.recipes[recipe].drunk;
@@ -8525,7 +8539,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
         }
         let out_text = match &r.creature {
             Some(k) => format!("a {k} (strength {}; you command it{}; ordered to guard home, it fights beside your people there and watches your store)", world.creature_kinds.get(k).map_or(3, |d| d.strength), keep_text(world, content, k)),
-            None if r.feast && r.drunk > 0 => format!("a carouse for the {} others here: they eat and drink their fill, trust you and each other more, and sleep it off {}h while you stay sober", present(world, &c.id).len(), r.drunk),
+            None if r.feast && r.drunk > 0 => format!("a carouse for the {} others here: they {}eat and drink their fill, trust you and each other more, and sleep it off {}h while you stay sober", present(world, &c.id).len(), if r.admission > 0 { format!("pay you {} coins each at the door, ", (r.admission as f64 * sway(world, content, &c.place)).round()) } else { String::new() }, r.drunk),
             None if r.feast => format!("a feast for the {} others here: they eat and drink their fill and trust you more{}", present(world, &c.id).len(), if r.boons.is_empty() { String::new() } else { format!(", then: {}", crate::content::boons_text(&r.boons)) }),
             None if r.rite.is_some() => r.rite.as_ref().unwrap().text(),
             None if r.sows => format!("{} standing in the field here to gather", content.bag_text(&r.outputs)),
@@ -13699,5 +13713,24 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         assert_eq!(w.characters["brann"].hunger, 0.0);
         assert_eq!(w.characters["brann"].mind.relations["edda"].trust, 2);
+    }
+
+    // Rule: a revel's guests pay the host at the door, as far as their purse goes.
+    #[test]
+    fn revel_takes_the_door() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.place, brann.coins) = ("ashford".into(), 5);
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.skills.insert("performing".into(), 400.0);
+        edda.inventory = Bag::from([("ale".to_string(), 12), ("bread".to_string(), 6), ("candle".to_string(), 8), ("tabor".to_string(), 1)]);
+        let before = edda.coins;
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "hold_revel".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
+        complete(&mut w, &c, "edda", &mut log);
+        assert_eq!(w.characters["brann"].coins, 0);
+        assert!(w.characters["edda"].coins >= before + 5);
+        assert!(w.characters["brann"].asleep);
     }
 }

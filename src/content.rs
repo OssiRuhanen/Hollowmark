@@ -382,6 +382,9 @@ pub struct RecipeDef {
     /// A feast with drink: the guests (not the host) brawl, grow closer and sleep it off this many hours.
     #[serde(default)]
     pub drunk: u64,
+    /// A feast with a door: each guest pays the host so many coins (as far as their purse goes), twice in a great hall.
+    #[serde(default)]
+    pub admission: u32,
     /// A rite: it makes no goods but works on those here.
     #[serde(default)]
     pub rite: Option<RiteDef>,
