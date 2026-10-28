@@ -1187,15 +1187,18 @@ fn herd_line(world: &World, content: &Content, c: &Character) -> String {
             let _ = writeln!(s, "Your people's livestock in the store at home: {}. Each dawn the penned lay, give milk or grow fleece in their pens to gather by husbandry and breed while there is room; hens and pigs eat wheat from the store; wolves and bears next door take them where nobody guards home.", herds.join(", "));
         }
     }
-    let beasts: Vec<String> = content.wild.values().filter_map(|d| Some((d, d.tame.as_ref()?))).filter_map(|(d, t)| {
-        let mut at: Vec<(u64, &str)> = world.places.iter().filter(|(_, p)| d.haunts.contains(&p.kind)).filter_map(|(id, p)| Some((world.route(&c.place, id, &c.id)?.0, p.name.as_str()))).collect();
+    // Where one stands now, not where its kind may haunt: the only honey bear was at the Bee-Oaks,
+    // but "wilds" sent Old Dirty Bastard to bearless Hartsfell Downs four times (session 753).
+    let beasts: Vec<String> = content.wild.iter().filter_map(|(k, d)| Some((k, d, d.tame.as_ref()?))).filter_map(|(k, d, t)| {
+        let mut at: Vec<(u64, &str)> = world.places.iter().filter(|(id, _)| world.creatures.iter().any(|m| &m.kind == k && m.faction.is_none() && &m.place == *id))
+            .filter_map(|(id, p)| Some((world.route(&c.place, id, &c.id)?.0, p.name.as_str()))).collect();
         at.sort();
         let at: Vec<&str> = at.into_iter().take(3).map(|(_, n)| n).collect();
         let into = content.items.get(&t.into).map(|i| format!("a {} for your pens", i.name)).or_else(|| world.creature_kinds.get(&t.into).map(|k| format!("a {} that fights for you{}", k.name, if k.rides > 1.0 { format!(" and, with a {} in your pack, carries you {}x as fast as you walk", content.item_name(&k.saddle), k.rides) } else { String::new() })))?;
         (!at.is_empty()).then(|| format!("{} ({}; {} as bait, about {:.0}% for you; becomes {into})", d.name, at.join(", "), t.bait_text(content), 100.0 * actions::tame_odds(c, content, t.skill)))
     }).collect();
     if !beasts.is_empty() {
-        let _ = writeln!(s, "Beasts to tame, where they haunt nearest (bait in your pack; each try teaches husbandry, the more the harder the beast, and so does feeding one you tamed; a failed one mauls you; tamer's gear carried makes it likelier: a rope halter anyone braids of rope and hide, +10%; a muzzle and lead, +20%; a beast-ward's chain and goad, +30%): {}.", beasts.join("; "));
+        let _ = writeln!(s, "Beasts to tame, where one is now, nearest first (bait in your pack; each try teaches husbandry, the more the harder the beast, and so does feeding one you tamed; a failed one mauls you; tamer's gear carried makes it likelier: a rope halter anyone braids of rope and hide, +10%; a muzzle and lead, +20%; a beast-ward's chain and goad, +30%): {}.", beasts.join("; "));
     }
     s
 }
