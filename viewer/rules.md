@@ -40,7 +40,7 @@ A pack carries weight 100 (stone, ore, iron and armour weigh 2, coins nothing); 
 
 What lies on the **ground**, what stalls sell and at what price, and how much is left to gather are known by going there: one sees them where one stands awake, and remembers them as they were then, though others may take or sell them meanwhile. What grows where is known to all; how much of it is left is not. A people learns where its own worn-out buildings fell and what of them lies in the rubble. Goods a world event leaves lying (a wreck, a landslip) are told of to all who know the way there. One may tell another in talk all one saw at a place (they then know it as one saw it), keep it to oneself or sell it; a need names only the piles and stalls one knows of, and places never seen as "amount unseen".
 
-A people's stockpile at its home holds 60 goods plus 2000 for each storehouse level. Any member may take from it or store in it, though one always keeps 10 coins and 2 food in one's pack; a withdrawal takes what it holds of what was asked. Coins are not stored in it: they go into one's own chest (below), except among the Brotherhood of Thieves, who hold all in common.
+A people's stockpile at its home holds 60 goods plus 2000 for each storehouse level. Any member may take from it or store in it, though one always keeps 10 coins and 2 food in one's pack; a withdrawal takes what it holds of what was asked. Coins are not stored in it: they go into one's own chest (below), except among the Brotherhood of Thieves, who hold all in common. Coins given to one's own people go into its treasury, for the council to spend.
 
 A stall sells one's goods at one's own prices while one is away (it holds weight 300) and keeps the coins in its till.
 

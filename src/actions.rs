@@ -3549,9 +3549,23 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if let Some(f) = world.factions.get(&to).filter(|f| f.home != here) {
                 return Err(format!("{} is at {}; give it there, or to someone here", stockpile_of(&f.name), world.place_name(&f.home)));
             }
-            // Giving to one's own stockpile is depositing (which pours drawn water out).
+            // Giving to one's own stockpile is depositing (which pours drawn water out), but coins given
+            // fill the treasury: Sherlock, the Wardens' last, voted a guard and had no way to fund it,
+            // stored coins going to his chest (session 717).
             if to == c.faction {
-                return begin(world, content, cid, Action::Deposit { items }, why, log);
+                let mut items = items;
+                let Some(coins) = items.remove(COINS).filter(|n| *n > 0) else {
+                    return begin(world, content, cid, Action::Deposit { items }, why, log);
+                };
+                world.characters.get_mut(cid).unwrap().coins -= coins;
+                let f = world.factions.get_mut(&to).unwrap();
+                f.treasury += coins;
+                log.push(tick, "give", Some(&here), &[cid], format!("{me} gives {coins} coins to the treasury of {} ({} in all), for their council to spend.", f.name, f.treasury));
+                if !items.is_empty() {
+                    return begin(world, content, cid, Action::Deposit { items }, why, log);
+                }
+                start(world, cid, action, "giving".into(), 1, why, Bag::new());
+                return Ok(());
             }
             if world.factions.contains_key(&to) {
                 store(world, content, cid, &to, &items)?;
@@ -6260,7 +6274,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
         }
         "pay" => {
             if coins == 0 || coins > f.treasury {
-                return Err(format!("the treasury holds {} coins; name 1-{} coins", f.treasury, f.treasury));
+                return Err(format!("the treasury holds {} coins: name at most that, or first give coins to {fid} (the treasury, not your chest)", f.treasury, fid = c.faction));
             }
             if let Some((_, s)) = site {
                 Motion::Pay { to: format!("#{}", s.id), coins }
@@ -8797,7 +8811,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             // and reading their own (sessions 475-480): name the one whose store this is.
             // What one carries stands under YOU; repeated here it made this the second longest
             // option (357 characters a prompt, session 552).
-            label: format!("give items or coins to someone here ({}{})", givable.join(", "), stockpile_here.map_or(String::new(), |(fid, f)| format!("; or {fid}: into {}",stockpile_of(&f.name)))),
+            label: format!("give items or coins to someone here ({}{})", givable.join(", "), stockpile_here.map_or(String::new(), |(fid, f)| format!("; or {fid}: into {}{}", stockpile_of(&f.name), if *fid == c.faction { ", coins into its treasury" } else { "" }))),
             template: json!({"verb":"give","to":"","items":{}}),
             // Away from home, Mordekai gave planks to "house_of_vel" 6 times in 8 (lab, Day 98).
             args: "to, items {\"<item>\": n, \"coins\": n}",
@@ -12558,6 +12572,20 @@ mod tests {
         home_purse(&mut w, "edda", |w| begin(w, &c, "edda", buy, "", &mut log)).unwrap();
         assert_eq!((w.characters["edda"].coins, w.characters["edda"].chest[COINS]), (10, 30));
         assert_eq!((w.stalls["aldric"].till, w.factions["ashford"].treasury), (18, treasury + 2));
+    }
+
+    // Bug: coins given to one's own people went into one's chest, so no member could fill the
+    // treasury a council spends (Sherlock, session 717). Rule: given coins go to the treasury.
+    #[test]
+    fn coins_given_to_ones_people_fill_the_treasury() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        let ch = w.characters.get_mut("edda").unwrap();
+        (ch.place, ch.faction, ch.activity, ch.coins) = (home, "ashford".into(), None, 60);
+        let treasury = w.factions["ashford"].treasury;
+        begin(&mut w, &c, "edda", Action::Give { to: "ashford".into(), items: Bag::from([(COINS.to_string(), 50)]) }, "", &mut log).unwrap();
+        assert_eq!((w.characters["edda"].coins, w.factions["ashford"].treasury), (10, treasury + 50));
     }
 
     // Rule: a people's tithe takes its share of its members' sales away from home, after the
