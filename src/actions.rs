@@ -9384,14 +9384,23 @@ fn command_choices(world: &World, content: &Content, c: &Character, out: &mut Ve
         // Severine re-sent the same hold eight times, Raivo six (sessions 163-165): say what they do now.
         let mut now: BTreeMap<String, u32> = BTreeMap::new();
         for m in world.creatures.iter().filter(|m| commands(world, c, m)) {
-            *now.entry(format!("{} {}", m.kind, order_text(world, content, &m.order))).or_default() += 1;
+            *now.entry(format!("{} {}", world.creature_kinds.get(&m.kind).map_or(&m.kind, |k| &k.name), order_text(world, content, &m.order))).or_default() += 1;
         }
         let now: Vec<String> = now.iter().map(|(k, n)| format!("{n} {k}")).collect();
-        let wits: Vec<String> = world.creatures.iter().filter(|m| commands(world, c, m)).filter_map(|m| world.creature_kinds.get(&m.kind)).filter_map(|k| k.gathers.as_ref().map(|g| format!("{} {}", k.name, g.join(", ")))).collect::<BTreeSet<_>>().into_iter().collect();
-        let wits = if wits.is_empty() { String::new() } else { format!("; each only what it has the wits for: {}", wits.join("; ")) };
+        let kinds: Vec<_> = world.creatures.iter().filter(|m| commands(world, c, m)).filter_map(|m| world.creature_kinds.get(&m.kind)).collect();
+        let wits: Vec<String> = kinds.iter().filter_map(|k| k.gathers.as_ref().filter(|g| !g.is_empty()).map(|g| format!("{} {}", k.name, g.join(", ")))).collect::<BTreeSet<_>>().into_iter().collect();
+        // Old Dirty Bastard sent a tamed boar and bear to gather wheat three times (session 726)
+        // under "gather (...the wits for: tamed boar )": beasts gather nothing, so gather is not offered.
+        let gather = if kinds.iter().all(|k| k.gathers.as_ref().is_some_and(|g| g.is_empty())) {
+            String::new()
+        } else if wits.is_empty() {
+            "gather (place+item), ".into()
+        } else {
+            format!("gather (place+item; each only what it has the wits for: {}), ", wits.join("; "))
+        };
         out.push(Choice {
             // Mordekai re-sent standing orders "so as not to waste the hour" (10-15 failures a session).
-            label: format!("command your minions (now: {}; orders stand): gather (place+item{wits}), guard (place), mend (your people's worn buildings at home, from the stockpile), raid (enemy home), idle, dismiss", now.join("; ")),
+            label: format!("command your minions (now: {}; orders stand): {gather}guard (place), mend (your people's worn buildings at home, from the stockpile), raid (enemy home), idle, dismiss", now.join("; ")),
             template: json!({"verb":"command","order":"","place":"","item":"","count":0}),
             args: if world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| &m.kind).collect::<BTreeSet<_>>().len() > 1 { "order, place, item, count (0 = all), kind" } else { "order, place, item, count (0 = all)" },
         });
