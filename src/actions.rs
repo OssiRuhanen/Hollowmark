@@ -6774,13 +6774,21 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
         for (k, v) in &ev.ground {
             bag_add(&mut world.places.get_mut(p).unwrap().ground, k, *v);
         }
-        // The word goes wherever the way is known: 40 ashlar lay three sessions at the Kings'
-        // Barrow, known to the one monk who heard it, while two peoples starved for stone (701).
+    }
+    // The word goes wherever the way is known: 40 ashlar lay three sessions at the Kings'
+    // Barrow, known to the one monk who heard it, while two peoples starved for stone (701).
+    // What is left to gather goes with it: Mirelake's new bog iron, seen before it was there,
+    // read as none to the Pact's smiths, 7h from any other ore (session 746).
+    if let Some(p) = &place {
+        let mut stock = Bag::new();
+        for r in world.places[p].resources.iter().filter(|r| r.def.stock >= 1.0) {
+            bag_add(&mut stock, &r.def.item, r.def.stock.floor() as u32);
+        }
         let (ground, now) = (world.places[p].ground.clone(), world.tick);
         let heard: Vec<String> = world.characters.values().filter(|c| c.alive && world.knows_way(&c.id, p)).map(|c| c.id.clone()).collect();
         for cid in heard {
             let s = world.characters.get_mut(&cid).unwrap().seen.entry(p.clone()).or_default();
-            (s.tick, s.ground) = (now, ground.clone());
+            (s.tick, s.ground, s.stock) = (now, ground.clone(), Some(stock.clone()));
         }
     }
     let tick = world.tick;
