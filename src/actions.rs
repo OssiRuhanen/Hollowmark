@@ -3305,7 +3305,23 @@ fn store(world: &mut World, content: &Content, cid: &str, fid: &str, items: &Bag
     for (k, v) in items {
         if k == COINS { f.treasury += v } else { bag_add(&mut f.stockpile, k, *v) }
     }
+    // Beard stored 4 ingots, and the next hour his whisper's step still said "Deposit my four
+    // carried iron ingots": 34 of 134 failures in session 756 stored again what was stored.
+    let c = world.characters.get_mut(cid).unwrap();
+    stored_step(&mut c.mind.plan);
+    if let Some(w) = &mut c.whisper {
+        stored_step(&mut w.step);
+    }
     Ok(())
+}
+
+/// Drop a plan's first step if it was to store something: it is done.
+fn stored_step(text: &mut String) {
+    let cut = ["; ", ". ", ", then "].iter().filter_map(|s| text.find(s).map(|i| (i, i + s.len()))).min();
+    let (head, rest) = cut.unwrap_or((text.len(), text.len()));
+    if text[..head].to_lowercase().split(|ch: char| !ch.is_alphanumeric()).any(|w| matches!(w, "deposit" | "store" | "stores" | "storing" | "stockpile")) {
+        *text = text[rest..].trim().to_string();
+    }
 }
 
 /// Validate and begin an action. Instant effects happen now; timed outputs
@@ -12494,8 +12510,11 @@ mod tests {
         let e = w.characters.get_mut("edda").unwrap();
         e.place = home;
         e.inventory.insert("candle".into(), 5);
+        e.mind.plan = "Deposit my 5 candles, then sell bread.".into();
         let deposit = Action::Deposit { items: Bag::from([("candle".into(), 5)]) };
         begin(&mut w, &c, "edda", deposit.clone(), "", &mut log).unwrap();
+        // Session 756: the plan's step stayed after the deposit, and 34 tries stored again.
+        assert_eq!(w.characters["edda"].mind.plan, "sell bread.");
         w.characters.get_mut("edda").unwrap().activity = None;
         begin(&mut w, &c, "edda", deposit.clone(), "", &mut log).unwrap();
         assert_eq!(w.factions["ashford"].stockpile["candle"], 5);
