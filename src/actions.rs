@@ -2071,6 +2071,30 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
                 format!("no recipe '{rid}': a beast you tamed eats its keep from your pack by itself each day ({}), else from your people's store, and each feeding from your pack teaches you husbandry; livestock (hens, pigs, sheep, cows) are penned by storing them in your people's stockpile at home, in the pens there (hen coop, pigsty, sheepfold, byre), and eat from it",
                     if keep.is_empty() { "you keep none now".into() } else { keep.join("; ") })
             }
+            // Old Dirty Bastard crafted "tame_boar" 6 times at Greenwood with wheat and halter, where no
+            // boar stood; Corvin "explore_cairn_ridge" twice with no food for the road (session 715).
+            _ if ["tame", "taming", "explor"].iter().any(|w| rid.contains(w)) => {
+                let near = |places: Vec<&String>| -> String {
+                    let mut at: Vec<(u64, &str)> = places.into_iter().filter_map(|p| Some((world.route(&c.place, p, &c.id)?.0, world.places.get(p)?.name.as_str()))).collect();
+                    at.sort();
+                    at.dedup();
+                    at.iter().take(3).map(|(h, n)| if *h == 0 { format!("{n} (here)") } else { format!("{n} ({h}h)") }).collect::<Vec<_>>().join(", ")
+                };
+                if !rid.contains("explor") {
+                    let named: Vec<&String> = content.wild.iter().filter(|(k, d)| d.tame.is_some() && rid.contains(k.as_str())).map(|(k, _)| k).collect();
+                    let kinds: Vec<&String> = if named.is_empty() { content.wild.iter().filter(|(_, d)| d.tame.is_some()).map(|(k, _)| k).collect() } else { named };
+                    let seen: Vec<String> = kinds.iter().filter_map(|k| {
+                        let (d, t) = (&content.wild[*k], content.wild[*k].tame.as_ref()?);
+                        let at = near(world.creatures.iter().filter(|m| &m.kind == *k && m.owner.is_none() && m.faction.is_none()).map(|m| &m.place).collect());
+                        (!at.is_empty()).then(|| format!("{} ({} as bait) at {at}", d.name, t.bait_text(content)))
+                    }).collect();
+                    format!("no recipe '{rid}': taming is its own option, tame, offered where a wild beast stands with its bait in your pack; {}", if seen.is_empty() { "none roams the country you know now".into() } else { format!("wild ones stand now: {}", seen.join("; ")) })
+                } else {
+                    let hidden = near(world.places.keys().filter(|p| world.knows_way(&c.id, p) && (finds_left(world, content, p) > 0 || !unknown_roads(world, &c.id, p).0.is_empty())).collect());
+                    let food: u32 = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|i| i.kind == "food")).map(|(_, n)| *n).sum();
+                    format!("no recipe '{rid}': exploring is its own option, explore, offered with {SUPPLIES} food in your pack (you carry {food}) where something is still hidden; {}", if hidden.is_empty() { "the country you know is charted".into() } else { format!("still hidden near you: {hidden}") })
+                }
+            }
             _ if rid.starts_with("eat_") || rid.starts_with("drink_") => format!("no recipe '{rid}': you eat and drink by yourself from what you carry (raw meat and fish once hunger reaches 85)"),
             // Mikey, Malachias, Will and others crafted "send_bird" and "private_bird" about 30 times in sessions 650-702.
             _ if ["bird", "pigeon", "message", "letter"].iter().any(|w| rid.contains(w)) => format!("no recipe '{rid}': a message goes by send, offered with a messenger pigeon in your pack or in your people's stockpile where you stand (Ashford's holds most); a farmer rears them (rear_pigeons)"),
