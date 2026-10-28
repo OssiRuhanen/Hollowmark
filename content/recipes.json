@@ -586,5 +586,7 @@
   "cut_quills": {"inputs": {"feathers": 6, "dye": 1}, "outputs": {"quill": 1}, "hours": 1, "skill": "forgery"},
   "brew_berserker_mead": {"inputs": {"honey": 2, "fly_agaric": 3, "water": 2}, "outputs": {"berserker_mead": 3}, "hours": 3, "skill": "brewing", "station": "inn", "min_skill": 10},
   "howl_berserkergang": {"inputs": {"fly_agaric": 6, "berserker_mead": 1}, "outputs": {}, "rite": {"hearten": 2, "hours": 12}, "hours": 1, "skill": "axes", "min_skill": 15},
-  "steep_bitters": {"inputs": {"mirewort": 2, "spice": 1, "water": 1}, "outputs": {"bitters": 3}, "hours": 2, "skill": "herbalism", "min_skill": 10}
+  "steep_bitters": {"inputs": {"mirewort": 2, "spice": 1, "water": 1}, "outputs": {"bitters": 3}, "hours": 2, "skill": "herbalism", "min_skill": 10},
+  "stretch_great_drum": {"inputs": {"hide": 6, "hoops": 3, "plank": 4, "glue": 1}, "outputs": {"great_drum": 1}, "hours": 4, "skill": "performing", "min_skill": 35},
+  "string_silk_harp": {"inputs": {"harp": 1, "silk": 2, "gold_wire": 2}, "outputs": {"silk_harp": 1}, "hours": 4, "skill": "performing", "min_skill": 45}
 }
