@@ -1560,6 +1560,10 @@ impl World {
         for c in world.characters.values_mut().filter(|c| c.heed.is_none()) {
             c.heed = Some(c.whispers.iter().map(|w| heed_change(&w.how)).sum::<i32>().clamp(HEED.0, HEED.1));
         }
+        // A purse wrapped below nothing is empty: Corvin's read 4294966145 (session 743).
+        for c in world.characters.values_mut().filter(|c| c.coins > u32::MAX / 2) {
+            c.coins = 0;
+        }
         Ok(world)
     }
 

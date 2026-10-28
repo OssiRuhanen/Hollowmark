@@ -3653,6 +3653,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 let Some(coins) = items.remove(COINS).filter(|n| *n > 0) else {
                     return begin(world, content, cid, Action::Deposit { items }, why, log);
                 };
+                // Corvin gave Rufus 458 coins, then the treasury the same 458 he no longer had, and
+                // his purse wrapped to four billion (session 743).
+                if coins > c.coins {
+                    return Err(format!("you carry only {} coins", c.coins));
+                }
                 world.characters.get_mut(cid).unwrap().coins -= coins;
                 let f = world.factions.get_mut(&to).unwrap();
                 f.treasury += coins;
@@ -12763,6 +12768,11 @@ mod tests {
         let treasury = w.factions["ashford"].treasury;
         begin(&mut w, &c, "edda", Action::Give { to: "ashford".into(), items: Bag::from([(COINS.to_string(), 50)]) }, "", &mut log).unwrap();
         assert_eq!((w.characters["edda"].coins, w.factions["ashford"].treasury), (10, treasury + 50));
+        // Bug: coins one no longer had wrapped the purse to four billion (Corvin, session 743).
+        let ch = w.characters.get_mut("edda").unwrap();
+        (ch.activity, ch.coins) = (None, 0);
+        assert!(begin(&mut w, &c, "edda", Action::Give { to: "ashford".into(), items: Bag::from([(COINS.to_string(), 50)]) }, "", &mut log).is_err());
+        assert_eq!(w.characters["edda"].coins, 0);
     }
 
     // Rule: a people's tithe takes its share of its members' sales away from home, after the
