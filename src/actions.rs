@@ -1694,6 +1694,18 @@ pub fn char_has(c: &Character, bag: &Bag) -> bool {
 /// Take a bag from someone who gives it away, or say what they do carry: Aldric
 /// deposited 102 wood that was already in eleven times (wild session 88).
 fn hand_out(world: &mut World, content: &Content, cid: &str, items: &Bag) -> Result<(), String> {
+    // Grist bid the Vel stockpile take the 19 bones in his home beside it 13 times (session 492), and
+    // Archeon bade Ted take 68 plank from the chest beside him twice, told he carried none (session 738):
+    // the home or chest one stands at gives, as it pays for crafts.
+    let c = &world.characters[cid];
+    let own = own_goods(world, c);
+    let short: Bag = items.iter().filter(|(k, _)| *k != COINS).map(|(k, n)| (k.clone(), n.saturating_sub(c.inventory.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
+    if !short.is_empty() && items.iter().all(|(k, n)| k == COINS || own.get(k).copied().unwrap_or(0) >= *n) {
+        for (k, n) in &short {
+            draw_stored(world, cid, k, *n);
+        }
+        char_give(world.characters.get_mut(cid).unwrap(), &short);
+    }
     if char_take(world.characters.get_mut(cid).unwrap(), items) {
         return Ok(());
     }
@@ -3247,16 +3259,6 @@ fn road_food(world: &mut World, content: &Content, cid: &str) -> String {
 /// Put goods into a faction's stockpile, coins into its treasury, if it has room for them.
 fn store(world: &mut World, content: &Content, cid: &str, fid: &str, items: &Bag) -> Result<(), String> {
     stock_room(world, content, cid, fid, items)?;
-    // Grist bid the Vel stockpile take the 19 bones in his home beside it 13 times, told it held
-    // them already (session 492): the home one stands at gives to the store, as it pays for crafts.
-    let c = &world.characters[cid];
-    let short: Bag = items.iter().filter(|(k, _)| *k != COINS).map(|(k, n)| (k.clone(), n.saturating_sub(c.inventory.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
-    if !short.is_empty() {
-        for (k, n) in &short {
-            draw_stored(world, cid, k, *n);
-        }
-        char_give(world.characters.get_mut(cid).unwrap(), &short);
-    }
     hand_out(world, content, cid, items)?;
     let f = world.factions.get_mut(fid).unwrap();
     for (k, v) in items {
@@ -3574,7 +3576,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // What one carries of it is given: Liora offered twelve bread she did not have,
             // thirty failed gifts in three sessions (163-165).
             let asked = items.clone();
-            let items = carried_of(&c, items);
+            let own = own_goods(world, &c);
+            let items = if items.iter().all(|(k, n)| k != COINS && own.get(k).copied().unwrap_or(0) >= *n) { items } else { carried_of(&c, items) };
             // Coins into a construction's purse pay whoever works on it and brings what it wants.
             // A site named "#901" reads as "creature:901" by now, as a home's does.
             if let Some(id) = to.rsplit(|ch: char| !ch.is_ascii_digit()).next().and_then(|d| d.parse::<u64>().ok()).filter(|id| world.places[&here].sites.iter().any(|s| s.id == *id)) {
@@ -12790,6 +12793,24 @@ mod tests {
         let e = w.characters.get_mut("edda").unwrap();
         (e.place, e.inventory, e.chest) = (w.factions["ashford"].home.clone(), Bag::new(), Bag::from([("plank".to_string(), 4)]));
         assert!(consume(&mut w, "edda", &Bag::from([("plank".to_string(), 3)])));
+        assert_eq!(w.characters["edda"].chest["plank"], 1);
+    }
+
+    // Session 738: Archeon bade Ted take 68 plank from the chest beside him twice, told he carried none.
+    #[test]
+    fn a_gift_draws_on_ones_chest_at_home() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.characters.get_mut("brann").unwrap().place = home.clone();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.inventory, e.chest) = (home, Bag::new(), Bag::from([("plank".to_string(), 5)]));
+        let before = w.characters["brann"].inventory.get("plank").copied().unwrap_or(0);
+        begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("plank".to_string(), 4)]) }, "", &mut log).unwrap();
+        assert_eq!((w.characters["brann"].inventory["plank"], w.characters["edda"].chest["plank"]), (before + 4, 1));
+        // What neither pack nor chest holds is not given.
+        w.characters.get_mut("edda").unwrap().activity = None;
+        assert!(begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("plank".to_string(), 3)]) }, "", &mut log).is_err());
         assert_eq!(w.characters["edda"].chest["plank"], 1);
     }
 
