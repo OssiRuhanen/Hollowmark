@@ -101,6 +101,10 @@ pub struct ItemDef {
     /// (hauls more, picks locks surer); a deed of stealth may wear them.
     #[serde(default)]
     pub deft: u32,
+    /// A scent: dabbed on as one opens a talk, the best carried adds this to one's charisma
+    /// in the persuasion roll, and that talk may wear it out.
+    #[serde(default)]
+    pub charm: i32,
     /// A small blade (a dagger, a stiletto): the only kind a backstab is struck with.
     #[serde(default)]
     pub light: bool,
@@ -1388,6 +1392,7 @@ impl Content {
             let carry = if i.assays { format!("{carry}; carried, investigating can name who slipped poison or a draught into someone's food unseen") } else { carry };
             let carry = if i.veils { format!("{carry}; carried, a war swarm does not sting you or drive you off") } else { carry };
             let carry = if i.pries > 0.0 { format!("{carry}; carried, prying into someone succeeds +{:.0}% likelier", i.pries * 100.0) } else { carry };
+            let carry = if i.charm > 0 { format!("{carry}; dabbed on as you open a talk, +{} charisma in its persuasion roll", i.charm) } else { carry };
             let carry = if let Some(st) = &i.serves { format!("{carry}; carried, serves as a {st} where none stands") } else { carry };
             format!(" ({} x{}{carry})", i.skills.join("/"), i.work)
         } else if i.power > 0 && !i.with.is_empty() {

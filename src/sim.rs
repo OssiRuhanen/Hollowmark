@@ -1098,6 +1098,9 @@ impl<'a> Sim<'a> {
                 self.log.push(tick, "talk", Some(&place), &[], format!("{an} and {bn} talk quietly."));
                 self.log.push(tick, "persuade", None, &[a, b], if swayed { format!("{an}'s words win {bn} over.") } else { format!("{bn} sees past {an}'s charm.") });
                 actions::practice(tick, self.world.characters.get_mut(a).unwrap(), "performing", 0.5);
+                if let Some((k, _)) = scent(&self.world.characters[a], self.content).filter(|(k, _)| rand::random::<f32>() < self.content.items[*k].wear) {
+                    bag_take(&mut self.world.characters.get_mut(a).unwrap().inventory, k, 1);
+                }
             }
             // A secret blurted is out; the next drink loosens the tongue again.
             for (who, _, l, ..) in &lines {
@@ -1584,13 +1587,15 @@ fn vow(v: &Value) -> Option<Vow> {
 fn persuade(world: &World, content: &Content, a: &str, b: &str) -> (bool, [String; 2]) {
     let (c, o) = (&world.characters[a], &world.characters[b]);
     let flaw = actions::flaw_of(content, c).map_or(0, |f| if c.eased { f.charm / 2 } else { f.charm });
-    let (charm, wits) = ((actions::skill_level(c, "performing") as i32 + flaw).max(0) as f64, actions::skill_level(o, "investigation") as f64);
+    let scent = scent(c, content);
+    let worn = scent.map_or(String::new(), |(k, n)| format!(", {} +{n}", content.item_name(k)));
+    let (charm, wits) = ((actions::skill_level(c, "performing") as i32 + flaw + scent.map_or(0, |s| s.1)).max(0) as f64, actions::skill_level(o, "investigation") as f64);
     let trust = o.mind.relations.get(a).map_or(0, |r| r.trust) as f64;
     let loose = if o.loose_until > world.tick { 0.25 } else { 0.0 };
     let odds = (0.4 + 0.02 * (charm - wits) + 0.05 * trust + loose).clamp(0.1, 0.9);
     let swayed = rand::Rng::gen_bool(&mut rand::thread_rng(), odds);
     let (an, bn) = (world.char_name(a), world.char_name(b));
-    let roll = format!("Persuasion roll: {an}'s charisma (performing {charm}) against {bn}'s wits (investigation {wits}), {:.0}%:", odds * 100.0);
+    let roll = format!("Persuasion roll: {an}'s charisma ({charm}: performing{worn}) against {bn}'s wits (investigation {wits}), {:.0}%:", odds * 100.0);
     if swayed {
         (true, [format!("{roll} your words win {bn} over; they lean toward what you ask, if you ask it now."),
             format!("{roll} {an}'s words win you over; lean toward granting what they ask, unless it would ruin you or your people.")])
@@ -1598,6 +1603,11 @@ fn persuade(world: &World, content: &Content, a: &str, b: &str) -> (bool, [Strin
         (false, [format!("{roll} your words fall flat; {bn} weighs what you ask coolly."),
             format!("{roll} you see past {an}'s charm; weigh what they ask coolly.")])
     }
+}
+
+/// The strongest scent someone carries, dabbed on as they open a talk.
+fn scent<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, i32)> {
+    c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get_key_value(k.as_str())).filter(|(_, d)| d.charm > 0).map(|(k, d)| (k.as_str(), d.charm)).max_by_key(|s| s.1)
 }
 
 fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &str, about: &str) -> anyhow::Result<(Vec<Line>, Vec<Value>, bool)> {
