@@ -3831,10 +3831,6 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Err(format!("your last {KEEP_COINS} coins never leave your pack; store goods, or coins above that"));
             }
             let mut items = items;
-            let undone = stock_back(world, content, &c, &mut items, true);
-            if items.is_empty() {
-                return Err(format!("you took {} out of the stockpile within the last few hours: keep it for what you took it for, or leave it be and do the next thing", content.bag_text(&undone)));
-            }
             // Coins go into one's own chest, not the treasury, where only a council could spend them.
             if let Some(n) = items.get(COINS).copied().filter(|_| has_chest(world, content, &c)) {
                 items.remove(COINS);
@@ -5335,15 +5331,17 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, prices: 
     Ok(())
 }
 
-/// Takes out of `items` the goods moved the other way between pack and stockpile within six
-/// hours, as for the home; food and drink may always come out. Will and Nick put the same wheat
-/// in and took it out again 27 times in session 651. Only as many as moved are held back:
-/// Pete stored 20 planks and could not take out the 100 he meant to haul to his pit, and Nagash
-/// stored 30 bones and could not take 57 (session 690).
-fn stock_back(world: &World, content: &Content, c: &Character, items: &mut Bag, putting: bool) -> Bag {
+/// Takes out of `items` the goods put into the stockpile within six hours; food and drink may
+/// come out, unless they were taken goods put back. Will and Nick put the same wheat in and
+/// took it out again 27 times in session 651. Only as many as moved are held back: Pete stored
+/// 20 planks and could not take out the 100 he meant to haul to his pit, and Nagash stored 30
+/// bones and could not take 57 (session 690). What was taken may go back: Bob, Beard and Ted
+/// failed ten times to return a fish, an ingot and bread they took and no longer meant to use
+/// (session 747); the return then stays, so the loop still ends.
+fn stock_back(world: &World, content: &Content, c: &Character, items: &mut Bag) -> Bag {
     let back = |k: &String| {
         let food = content.items.get(k).is_some_and(|d| d.hunger > 0 || d.thirst > 0);
-        let m = c.mind.stocked.get(k).filter(|m| k != COINS && (putting || !food) && m.1 != putting && world.tick < m.0 + 6);
+        let m = c.mind.stocked.get(k).filter(|m| k != COINS && (!food || m.3) && m.1 && world.tick < m.0 + 6);
         m.map_or(0, |m| m.2)
     };
     let undone: Bag = items.iter().map(|(k, v)| (k.clone(), back(k).min(*v))).filter(|(_, n)| *n > 0).collect();
@@ -5358,9 +5356,10 @@ fn stock_moved(world: &mut World, cid: &str, items: &Bag, putting: bool) {
     let m = &mut world.characters.get_mut(cid).unwrap().mind;
     m.stocked.retain(|_, m| tick < m.0 + 6);
     for (k, v) in items.iter().filter(|(k, _)| *k != COINS) {
+        let returned = putting && m.stocked.get(k).is_some_and(|e| !e.1);
         let e = m.stocked.entry(k.clone()).or_default();
         let n = if e.1 == putting { e.2 } else { 0 };
-        *e = Moved(tick, putting, n + v);
+        *e = Moved(tick, putting, n + v, returned || (putting && e.1 && e.3));
     }
 }
 
@@ -5392,7 +5391,7 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     // What the stockpile holds of what was asked is taken: Jory's twelve bandages stayed
     // in a store of 205 because it had no salve, and half of all withdrawals failed (session 158).
     let mut items = items;
-    let undone = stock_back(world, content, &c, &mut items, false);
+    let undone = stock_back(world, content, &c, &mut items);
     if items.is_empty() {
         return Err(format!("you stored {} in the stockpile within the last few hours: leave it there; a craft here draws on the stockpile without taking it out", content.bag_text(&undone)));
     }
@@ -11103,6 +11102,22 @@ mod tests {
         assert_eq!(w.characters["edda"].inventory["bread"], had + 3);
         let none = Action::Withdraw { items: Bag::from([("salve".into(), 2)]) };
         assert!(begin(&mut w, &c, "edda", none, "", &mut log).is_err());
+    }
+
+    // Bug seen in session 747: Bob, Beard and Ted could not put back what they took (ten
+    // failures); the rule of session 651 holds: what went back does not come out again soon.
+    #[test]
+    fn what_was_taken_goes_back_once() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.characters.get_mut("edda").unwrap().place = home;
+        w.factions.get_mut("ashford").unwrap().stockpile.insert("bread".into(), 5);
+        let bread = || Bag::from([("bread".into(), 1)]);
+        begin(&mut w, &c, "edda", Action::Withdraw { items: bread() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Deposit { items: bread() }, "", &mut log).unwrap();
+        assert_eq!(w.factions["ashford"].stockpile["bread"], 5);
+        assert!(begin(&mut w, &c, "edda", Action::Withdraw { items: bread() }, "", &mut log).is_err());
     }
 
     // Bug seen in w1: a stall was a store without bounds (Mira's held 14,820 planks).

@@ -638,10 +638,10 @@ pub struct Clue {
     pub solved_by: Vec<String>,
 }
 
-/// Goods moved between pack and stockpile lately: when, which way (true: in), how many.
-/// Reads the old `[tick, in]` pairs, as holding back none.
+/// Goods moved between pack and stockpile lately: when, which way (true: in), how many, and
+/// whether it was taken goods put back. Reads the old `[tick, in]` pairs, as holding back none.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct Moved(pub u64, pub bool, #[serde(default)] pub u32);
+pub struct Moved(pub u64, pub bool, #[serde(default)] pub u32, #[serde(default)] pub bool);
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Mind {
