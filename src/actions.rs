@@ -6090,7 +6090,10 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
             for (k, v) in c.chest.iter().filter(|_| fold) {
                 bag_add(&mut stored, k, *v);
             }
-            (Some((pid, h.id)), stored, content.buildings[&h.kind].stash * h.level, "home")
+            // Session 744: Malachias's chest (weight 99) folded into his home (184 of 200) made it
+            // 283, and every take and put failed "that would make it 281": what is folded in stays.
+            let room = (content.buildings[&h.kind].stash * h.level).max(content.weight(&stored));
+            (Some((pid, h.id)), stored, room, "home")
         }
         _ if has_chest(world, content, &c) => (None, c.chest.clone(), CHEST, "chest"),
         Some((pid, _)) => return Err(format!("your home is at {}", world.place_name(&pid))),
