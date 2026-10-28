@@ -1499,12 +1499,15 @@ fn lay(world: &mut World, content: &Content, cid: &str, cost: &Bag, private: boo
 /// What a builder can put in from `usable` of what a construction `needs`: the pieces given,
 /// and what they cover. A timber frame covers 24 plank, so a palisade far from home need not
 /// be carried there 240 plank at a time (11 foundations planned for nights, session 193).
-fn cover(content: &Content, usable: &Bag, needs: &Bag) -> (Bag, Bag) {
+pub fn cover(content: &Content, usable: &Bag, needs: &Bag) -> (Bag, Bag) {
     let (mut give, mut covered) = (Bag::new(), Bag::new());
     for (k, v) in needs {
         let mut rest = (*v).min(usable.get(k).copied().unwrap_or(0));
         bag_add(&mut give, k, rest);
-        for (b, n) in content.items.iter().filter_map(|(b, i)| i.stands_for.get(k).map(|n| (b, *n))) {
+        // The smallest first, so an hour's mending spends a wattle panel before a 24-stone course.
+        let mut stand: Vec<(&String, u32)> = content.items.iter().filter_map(|(b, i)| i.stands_for.get(k).map(|n| (b, *n))).collect();
+        stand.sort_by_key(|s| s.1);
+        for (b, n) in stand {
             let pieces = usable.get(b).copied().unwrap_or(0).min((v - rest).div_ceil(n));
             bag_add(&mut give, b, pieces);
             rest = (rest + pieces * n).min(*v);
@@ -1514,6 +1517,26 @@ fn cover(content: &Content, usable: &Bag, needs: &Bag) -> (Bag, Bag) {
     give.retain(|_, n| *n > 0);
     covered.retain(|_, n| *n > 0);
     (give, covered)
+}
+
+/// What `usable` covers of each material, its stand-ins counted (a star-cramped course for 24 stone):
+/// Bloodbriar's builders failed to mend for want of stone with 21 such courses in their store (session 718).
+pub fn stood_for(content: &Content, usable: &Bag) -> Bag {
+    let mut out = usable.clone();
+    for (b, n) in usable {
+        for (k, m) in content.items.get(b).map(|d| &d.stands_for).into_iter().flatten() {
+            bag_add(&mut out, k, n * m);
+        }
+    }
+    out
+}
+
+/// What a mending spends of `held` for `need`, and what its stand-ins leave over: a course broken for one stone leaves 23.
+pub fn mend_spend(content: &Content, held: &Bag, need: &Bag) -> (Bag, Bag) {
+    let (give, _) = cover(content, held, need);
+    let mut spare = bag_missing(need, &stood_for(content, &give));
+    spare.retain(|k, _| need.contains_key(k));
+    (give, spare)
 }
 
 /// Lay out a construction here, a new `kind` or an upgrade of building `of`: the builder puts
@@ -5596,7 +5619,8 @@ fn repair(world: &mut World, content: &Content, cid: &str, building: u64, hours:
         return Err(format!("the {} #{building} is sound", def.name));
     }
     let speed = skill_mult(&c, "building") * tool_mult(&c, content, "building");
-    let usable = mend_stores(world, &c, &b);
+    let held = mend_stores(world, &c, &b);
+    let usable = stood_for(content, &held);
     // Corvin Slate asked three times to mend his well 36 points with the 2 stone he had (session 417): mend what the materials at hand cover.
     let mut mended = (REPAIR_PER_HOUR * hours.clamp(1, 6) as f32 * speed).min(100.0 - b.condition);
     for (k, v) in def.cost.iter().filter(|(k, v)| k.as_str() != COINS && **v >= REPAIR_BULK) {
@@ -5609,10 +5633,19 @@ fn repair(world: &mut World, content: &Content, cid: &str, building: u64, hours:
         let mended = (REPAIR_PER_HOUR * speed).min(100.0 - b.condition);
         // Tobias Reed asked three times to mend his inn with 6 plank and no stone, told only it "takes 3 plank, 2 stone" (session 453): name what is short and where to get it.
         let short = bag_missing(&usable, &need);
-        let lack = if short.is_empty() { String::new() } else { format!("; you lack {}{}", content.bag_text(&short), short.keys().map(|k| where_to_get(world, content, &c, k, false)).collect::<String>()) };
+        let stand: Vec<String> = short.keys().flat_map(|k| content.items.values().filter_map(move |d| d.stands_for.get(k).map(|n| format!("{} ({n} {})", d.name, content.item_name(k))))).collect();
+        let stand = if stand.is_empty() { String::new() } else { format!("; or what stands for it: {}", stand.join(", ")) };
+        let lack = if short.is_empty() { String::new() } else { format!("; you lack {}{}{stand}", content.bag_text(&short), short.keys().map(|k| where_to_get(world, content, &c, k, false)).collect::<String>()) };
         return Err(format!("mending the {} {:.0} points takes {}{}{lack}", def.name, mended, content.bag_text(&need), if b.owner.is_some() { " from your pack or home (it is its owner's, not your people's store)" } else { "" }));
     }
+    let (need, spare) = mend_spend(content, &held, &need);
     consume(world, cid, &need);
+    // Left at home in the people's store for a common building, else in the pack.
+    let store = b.owner.is_none() && world.factions[&c.faction].home == here;
+    for (k, n) in &spare {
+        bag_add(if store { &mut world.factions.get_mut(&c.faction).unwrap().stockpile } else { &mut world.characters.get_mut(cid).unwrap().inventory }, k, *n);
+    }
+    let left = if spare.is_empty() { String::new() } else { format!(" ({} left over)", content.bag_text(&spare)) };
     let wage = b.repair_wage() * hours;
     let (paid, from) = match &b.owner {
         Some(o) if o == cid => (0, String::new()),
@@ -5636,7 +5669,7 @@ fn repair(world: &mut World, content: &Content, cid: &str, building: u64, hours:
     wear(world, content, cid, Some("building"), log);
     let pay = if paid > 0 { format!("; {from} pays {paid} coins") } else { String::new() };
     let me = world.char_name(cid);
-    log.push(world.tick, "repair", Some(&here), &[cid], format!("{me} repairs the {} #{building} at {} to {now:.0}% with {}{pay}.", def.name, world.place_name(&here), content.bag_text(&need)));
+    log.push(world.tick, "repair", Some(&here), &[cid], format!("{me} repairs the {} #{building} at {} to {now:.0}% with {}{left}{pay}.", def.name, world.place_name(&here), content.bag_text(&need)));
     start(world, cid, Action::Repair { building, hours }, format!("repairing the {}", def.name), hours as u64, why, Bag::new());
     Ok(())
 }
@@ -8510,7 +8543,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let hour = REPAIR_PER_HOUR * skill_mult(c, "building") * tool_mult(c, content, "building");
     let mut worn: Vec<(&Building, Bag, bool)> = place.buildings.iter().filter(|b| b.condition < 80.0 && b.faction.as_deref() == Some(c.faction.as_str())).map(|b| {
         let need = mend_need(content, b, hour);
-        let ready = bag_has(&mend_stores(world, c, b), &need);
+        let ready = bag_has(&stood_for(content, &mend_stores(world, c, b)), &need);
         (b, need, ready)
     }).collect();
     worn.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.condition.total_cmp(&b.0.condition)));
@@ -8525,7 +8558,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             format!("{} #{} {:.0}% ({payer}; an hour takes {}{short})", content.building_name(&b.kind), b.id, b.condition, content.bag_text(need))
         }).collect();
         out.push(Choice {
-            label: format!("repair a building here: {} (below 50% it works at half; an hour mends about {hour:.0} points)", list.join(", ")),
+            label: format!("repair a building here: {} (below 50% it works at half; an hour mends about {hour:.0} points; what stands for stone or plank counts)", list.join(", ")),
             template: json!({"verb":"repair","building":worn[0].0.id,"hours":2}),
             args: "building (#id), hours 1-6",
         });
@@ -10201,6 +10234,22 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Repair { building: 998, hours: 6 }, "", &mut log).unwrap();
         assert!(w.places[&edda.place].buildings.iter().find(|b| b.id == 998).unwrap().condition > 40.0);
         assert_eq!(w.characters["edda"].inventory.get("stone").copied().unwrap_or(0), 0);
+    }
+
+    // Bug (session 718): Bloodbriar's builders could not mend for want of stone with 21 star-cramped
+    // courses in their store. A stand-in mends; the smallest goes first and its rest is left as stone.
+    #[test]
+    fn a_repair_takes_what_stands_for_stone() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let edda = w.characters["edda"].clone();
+        w.places.get_mut(&edda.place).unwrap().buildings.push(Building { id: 998, kind: "well".into(), faction: Some(edda.faction.clone()), owner: Some("edda".into()), condition: 90.0, ..Default::default() });
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("cramped_course".to_string(), 1), ("wattle_daub".to_string(), 1)]);
+        begin(&mut w, &c, "edda", Action::Repair { building: 998, hours: 1 }, "", &mut log).unwrap();
+        assert!(w.places[&edda.place].buildings.iter().find(|b| b.id == 998).unwrap().condition > 90.0);
+        let inv = &w.characters["edda"].inventory;
+        assert_eq!((inv.get("cramped_course").copied(), inv.get("wattle_daub").copied().unwrap_or(0)), (Some(1), 0));
+        assert!(inv.get("stone").copied().unwrap_or(0) > 0);
     }
 
     // Rule: a timber frame worked into a site covers 24 plank, and only as many go in as it wants.

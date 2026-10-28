@@ -887,15 +887,19 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                             let pts = pts.min(100.0 - b.condition);
                             let need = actions::mend_need(content, &b, pts);
                             let store = &mut world.factions.get_mut(&f).unwrap().stockpile;
-                            if crate::state::bag_has(store, &need) {
-                                for (k, v) in &need {
+                            if crate::state::bag_has(&actions::stood_for(content, store), &need) {
+                                let (give, spare) = actions::mend_spend(content, store, &need);
+                                for (k, v) in &give {
                                     crate::state::bag_take(store, k, *v);
+                                }
+                                for (k, v) in &spare {
+                                    crate::state::bag_add(store, k, *v);
                                 }
                                 let x = world.places.get_mut(h).unwrap().buildings.iter_mut().find(|x| x.id == bid).unwrap();
                                 (x.condition, x.used) = ((x.condition + pts).min(100.0), tick);
                                 None
                             } else {
-                                Some(format!("the stockpile lacks {} to mend the {}", content.bag_text(&crate::state::bag_missing(store, &need)), content.building_name(&b.kind)))
+                                Some(format!("the stockpile lacks {} to mend the {}", content.bag_text(&crate::state::bag_missing(&actions::stood_for(content, store), &need)), content.building_name(&b.kind)))
                             }
                         }
                     };
