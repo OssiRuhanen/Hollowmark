@@ -478,6 +478,7 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
         Motion::Tax { rate } => format!("set the tax on every sale at home to {rate} coins in a hundred, for the treasury"),
         Motion::Tithe { rate } => format!("tithe {rate} coins in a hundred of every sale our people make away from home (packs and stalls elsewhere), for the treasury"),
         Motion::Duty { rate } => format!("set the duty on every sale to the caravan at home to {rate} coins in a hundred, for the treasury"),
+        Motion::Toll { coins } => format!("set the toll each outsider pays the treasury on coming into our home to {coins} coins"),
         Motion::Guards { count } => match guard_hire(content) {
             Some((kind, r)) => format!("hire {count} {kind}(s) from the treasury to guard home ({} each, and their keep each dawn)", bag_text_coins(content, &r.inputs)),
             None => format!("hire {count} guards"),
@@ -626,6 +627,7 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
             Motion::Tax { rate } => world.factions.get_mut(fid).unwrap().tax = *rate,
             Motion::Tithe { rate } => world.factions.get_mut(fid).unwrap().tithe = *rate,
             Motion::Duty { rate } => world.factions.get_mut(fid).unwrap().duty = Some(*rate),
+            Motion::Toll { coins } => world.factions.get_mut(fid).unwrap().toll = *coins,
             Motion::Guards { count } => done += &hire_guards(world, content, fid, *count),
             Motion::Pay { to, coins } => {
                 // Into a construction's purse, if it is one: Tilda put the palisade's planks to a
@@ -6352,9 +6354,9 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
         settle_motions(world, content, &c.faction.clone(), &BTreeMap::from([(id, vote)]), log);
         return Ok(());
     }
-    let politics = matches!(motion.as_str(), "war" | "peace" | "ally" | "break" | "tax" | "tithe" | "duty" | "guards");
+    let politics = matches!(motion.as_str(), "war" | "peace" | "ally" | "break" | "tax" | "tithe" | "duty" | "toll" | "guards");
     if despot && !(politics && c.leader) {
-        return Err(if politics { "only your leader decides war, peace, alliances, the tax, the tithe and guards" } else { "your leader decides alone; there is no council to propose to" }.into());
+        return Err(if politics { "only your leader decides war, peace, alliances, the tax, the tithe, the toll and guards" } else { "your leader decides alone; there is no council to propose to" }.into());
     }
     if f.home != here {
         return Err(format!("motions are made at {}, where the council meets", world.place_name(&f.home)));
@@ -6415,6 +6417,12 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 return Err("name the duty (coins) in coins of a hundred, 0-80".into());
             }
             Motion::Duty { rate: coins }
+        }
+        "toll" => {
+            if coins > 50 {
+                return Err("name the toll (coins) each outsider pays on coming into your home, 0-50".into());
+            }
+            Motion::Toll { coins }
         }
         "guards" => {
             let (kind, r) = guard_hire(content).ok_or("there is no one to hire")?;
@@ -8242,6 +8250,19 @@ pub fn finish_practice(tick: u64, c: &mut Character) {
     }
 }
 
+/// The toll an outsider pays, from their purse as far as it goes, on coming into a people's home
+/// that set one, and how their arrival says so (chat note 61.1).
+fn pay_toll(world: &mut World, cid: &str, to: &str) -> String {
+    let c = world.characters.get_mut(cid).unwrap();
+    let Some(f) = world.factions.iter_mut().find(|(id, f)| f.home == to && f.toll > 0 && **id != c.faction).map(|(_, f)| f) else {
+        return String::new();
+    };
+    let paid = f.toll.min(c.coins);
+    c.coins -= paid;
+    f.treasury += paid;
+    if paid == f.toll { format!(" and pays the {} their toll of {paid} coins", f.name) } else { format!(" and pays the {} {paid} of their {}-coin toll, all they carry", f.name, f.toll) }
+}
+
 /// Finish an activity whose time is up.
 pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
     let tick = world.tick;
@@ -8253,7 +8274,8 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
     match &act.action {
         Action::Move { to } => {
             world.characters.get_mut(cid).unwrap().place = to.clone();
-            log.push(tick, "arrive", Some(to), &[cid], format!("{name} arrives at {}.", world.place_name(to)));
+            let toll = pay_toll(world, cid, to);
+            log.push(tick, "arrive", Some(to), &[cid], format!("{name} arrives at {}{toll}.", world.place_name(to)));
         }
         Action::Gather { item, at, .. } => {
             // Gathering cut short yields a share; the rest stays in the ground.
@@ -8849,9 +8871,9 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             out.push(Choice {
                 // What each motion does is the night's to tell: told here it ran to 1,350 characters
                 // for one pick in a hundred (w1 sessions 740-746).
-                label: format!("propose a council motion ({when}; treasury {} coins, tax {}{}, tithe {}, laws {} of {LAWS}, aims {} of {AIMS}{})", f.treasury, f.tax, duty_text(content, f), f.tithe, f.laws.len(), f.aims.len(), if hire(f) { "; guards may be hired" } else { "" }),
+                label: format!("propose a council motion ({when}; treasury {} coins, tax {}{}, tithe {}, toll {}, laws {} of {LAWS}, aims {} of {AIMS}{})", f.treasury, f.tax, duty_text(content, f), f.tithe, f.toll, f.laws.len(), f.aims.len(), if hire(f) { "; guards may be hired" } else { "" }),
                 template: json!({"verb":"propose","motion":"","why":""}),
-                args: "motion (demolish|pay|guards|tax|tithe|duty|terms|sell|law|repeal|aim|creed|war|peace|ally|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); duty: coins (0-80); terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words; begin with #N to rewrite law N); repeal: law (its number); aim: law (its words; begin with #N to rewrite aim N); creed: law (the creed's words, up to 500 characters); peace, ally: faction, coins (paid them from the treasury), ask (coins asked of theirs)",
+                args: "motion (demolish|pay|guards|tax|tithe|duty|toll|terms|sell|law|repeal|aim|creed|war|peace|ally|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); duty: coins (0-80); toll: coins (each outsider pays on coming here, 0-50); terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words; begin with #N to rewrite law N); repeal: law (its number); aim: law (its words; begin with #N to rewrite aim N); creed: law (the creed's words, up to 500 characters); peace, ally: faction, coins (paid them from the treasury), ask (coins asked of theirs)",
             });
         }
     }
@@ -8866,9 +8888,9 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance == "despot" && c.leader || world.rules(c)) {
         if f.governance == "despot" && f.home == c.place {
             out.push(Choice {
-                label: format!("declare war, offer peace or an alliance (their council answers), break an alliance, {}or set the tax on sales here (now {} in a hundred) or the tithe on your people's sales elsewhere (now {}): you decide alone (treasury {} coins)", if hire(f) { "hire guards for home from the treasury, " } else { "" }, f.tax, f.tithe, f.treasury),
+                label: format!("declare war, offer peace or an alliance (their council answers), break an alliance, {}or set the tax on sales here (now {} in a hundred) , the tithe on your people's sales elsewhere (now {}) or the toll each outsider pays on coming here (now {}): you decide alone (treasury {} coins)", if hire(f) { "hire guards for home from the treasury, " } else { "" }, f.tax, f.tithe, f.toll, f.treasury),
                 template: json!({"verb":"propose","motion":"","faction":"","why":""}),
-                args: "motion (war|peace|ally|break|guards|tax|tithe), faction, why; peace, ally: coins (paid them from the treasury), ask (coins asked of theirs); guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50)",
+                args: "motion (war|peace|ally|break|guards|tax|tithe|toll), faction, why; peace, ally: coins (paid them from the treasury), ask (coins asked of theirs); guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); toll: coins (0-50)",
             });
         }
         for p in f.proposals.iter().filter(|p| matches!(p.motion, Motion::Accept { .. } | Motion::JoinWar { .. })) {
@@ -12965,6 +12987,23 @@ mod tests {
         w.factions.get_mut("ashford").unwrap().duty = Some(80);
         assert_eq!(levy(&mut w, &home, "aldric", 100, true).0, 80);
         assert_eq!(levy(&mut w, &home, "aldric", 100, false).0, 10);
+    }
+
+    // Rule: a toll falls on outsiders coming into a people's home, never on its own (the
+    // Brotherhood's admission law, chat note 61.1).
+    #[test]
+    fn a_toll_is_paid_by_outsiders_only() {
+        let (mut w, _) = world();
+        let home = w.factions["ashford"].home.clone();
+        let f = w.factions.get_mut("ashford").unwrap();
+        (f.toll, f.treasury) = (5, 0);
+        let other = w.factions.keys().find(|k| *k != "ashford").unwrap().clone();
+        for (id, fid, coins) in [("aldric", "ashford", 20), ("edda", other.as_str(), 3)] {
+            let ch = w.characters.get_mut(id).unwrap();
+            (ch.faction, ch.coins) = (fid.into(), coins);
+            pay_toll(&mut w, id, &home);
+        }
+        assert_eq!((w.characters["aldric"].coins, w.characters["edda"].coins, w.factions["ashford"].treasury), (20, 0, 3));
     }
 
     // Bug: the Brotherhood passed a guards motion 5-0 with no inn at the Stair and hired nobody (chat note 16.1).
