@@ -119,6 +119,8 @@ pub enum Action {
     Investigate,
     /// Pry into someone's affairs (here, at their home here, or dead) for what they know of something.
     Pry { whom: String, #[serde(default)] about: String },
+    /// Spy on another people at their home: their treasury, stores, guards and aims.
+    Spy,
     Raze { building: String },
     /// Take what lies on the ground here (all of it when items is empty).
     Pickup { #[serde(default)] items: Bag },
@@ -2728,6 +2730,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         "investigate" => skilled("investigation") || means(&["investigat", "culprit", "who stole", "thief who"]),
         // 22 of 27 keep a secret: prying is for a sleuth and for a plan that means to find something out.
         "pry" => skilled("investigation") || means(&["pry", "proof", "evidence", "find out", "learn what", "spy on", "papers", "suspect"]) || present(world, &c.id).iter().any(|o| o.loose_until > world.tick),
+        "spy" => skilled("investigation") || skilled("stealth") || means(&["spy", "scout", "their stores", "their treasury", "their guards", "weak", "raid", "heist"]),
         // An offer or a call waiting for a ruler's word is always shown.
         "propose" => ch.template["motion"] == "accept" || council_day || means(&["council", "motion", "withdraw", "vote", "law", "decree", "statute", "forbid", "outlaw", "creed", "declare war", "war on", "war against", "peace", "allian", "allies", "treaty", "truce"]),
         "demolish" => means(&["tear down", "pull down", "demolish", "salvage", "abandon"]) || ch.template["building"] != 0 && means(&["relinquish", "give up", "household", "move my home", "move home", "new home"]),
@@ -4922,6 +4925,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let text = pry(world, content, cid, whom, about, log)?;
             log.push(tick, "pry", None, &[cid], text);
             start(world, cid, action, "asking around".into(), 2, why, Bag::new());
+        }
+        Action::Spy => {
+            let text = spy(world, content, cid, log)?;
+            log.push(tick, "pry", None, &[cid], text);
+            start(world, cid, action, "spying".into(), 3, why, Bag::new());
         }
         Action::Perform { act, of, mock } => {
             let act: String = act.trim().chars().take(200).collect();
@@ -9650,6 +9658,14 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         template: json!({"verb":"pry","whom":"","about":""}),
         args: "whom, about (a few words)",
     });
+    if let Some((fid, f)) = world.factions.iter().find(|(id, f)| f.home == c.place && **id != c.faction) {
+        let eyes = others.iter().filter(|o| o.faction == *fid && !o.asleep).count();
+        out.push(Choice {
+            label: format!("spy on {}: their plans, guards, aims and fattest home purses (3h; stealth {}, investigation {}; {eyes} awake here could catch you)", f.name, skill_level(c, "stealth"), skill_level(c, "investigation")),
+            template: json!({"verb":"spy"}),
+            args: "",
+        });
+    }
     if open > 0 {
         let unread = if dregs > 0 { format!("; {dregs} poisoning{} here left dregs only a poisoner's assay case (fit_assay_case, investigation 30) reads", if dregs > 1 { "s" } else { "" }) } else { String::new() };
         out.push(Choice {
@@ -9739,6 +9755,54 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
         k.remove(0);
     }
     Ok(format!("{me} pries into {them}'s affairs and learns what they hold: \"{}\"", found.join(" ... ")))
+}
+
+/// A spy mission at another people's home learns what their stockpile there does not show: what
+/// their people mean to do today and where they are, their guards, aims and fattest home purses. The Brotherhood asked for spy missions to learn
+/// the state of affairs that is not common knowledge (session 748). Their own awake may catch it.
+fn spy(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result<String, String> {
+    let c = world.characters[cid].clone();
+    let Some((fid, f)) = world.factions.iter().find(|(id, f)| f.home == c.place && **id != c.faction).map(|(id, f)| (id.clone(), f.clone())) else {
+        return Err("spy where another people lives: their stores and council are at their home".into());
+    };
+    let eyes: Vec<Character> = present(world, cid).into_iter().filter(|o| o.faction == fid && !o.asleep).cloned().collect();
+    let sharp = eyes.iter().map(|o| skill_level(o, "investigation")).max().unwrap_or(0);
+    let odds = (0.5 + 0.03 * (skill_level(&c, "stealth") + skill_level(&c, "investigation")) as f64 - 0.08 * eyes.len() as f64 - 0.02 * sharp as f64).clamp(0.15, 0.9);
+    practice(world.tick, world.characters.get_mut(cid).unwrap(), "stealth", 2.0);
+    practice(world.tick, world.characters.get_mut(cid).unwrap(), "investigation", 1.0);
+    let me = c.name.clone();
+    if !rand::thread_rng().gen_bool(odds) {
+        if let Some(o) = eyes.first() {
+            let seen = world.masked(o, &c).map_or(c.name.clone(), |g| g.name.clone());
+            log.push(world.tick, "pry", None, &[o.id.as_str()], format!("{} catches {seen} spying on {}'s stores and council.", o.name, f.name));
+            return Ok(format!("{me} spies on {} and {} catches them at it.", f.name, o.name));
+        }
+        return Ok(format!("{me} spies on {} but learns little yet: doors shut, nobody talks.", f.name));
+    }
+    // What standing at their home does not show already: where their people and guards are, what
+    // each means to do today, and whose home holds the most coin.
+    let guards = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid.as_str())).count();
+    let home = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid.as_str()) && m.place == f.home).count();
+    let folk: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.faction == fid).collect();
+    let short = |s: &str, n: usize| s.chars().take(n).collect::<String>();
+    let plans: Vec<String> = folk.iter().take(6).map(|o| {
+        let at = if o.place == f.home { String::new() } else { format!(" (at {})", world.place_name(&o.place)) };
+        format!("{}{at}: {}", o.name, if o.mind.plan.is_empty() { "no plan".into() } else { short(&o.mind.plan, 90) })
+    }).collect();
+    let mut purses: Vec<(String, u32)> = folk.iter().filter_map(|o| home_of(world, content, &o.id).map(|(_, h)| (o.name.clone(), h.stash.get(COINS).copied().unwrap_or(0)))).filter(|p| p.1 > 0).collect();
+    purses.sort_by_key(|p| std::cmp::Reverse(p.1));
+    let purses: Vec<String> = purses.iter().take(3).map(|(n, k)| format!("{n}'s home {k}")).collect();
+    let aims: Vec<&str> = f.aims.iter().map(|a| a.text.as_str()).collect();
+    let text = format!("{}, spied on {}: {guards} guards and minions, {home} at home; coins in homes: {}; aims: {}; their plans: {}.",
+        f.name, clock(world.tick), if purses.is_empty() { "none".into() } else { purses.join(", ") },
+        if aims.is_empty() { "none".into() } else { short(&aims.join("; "), 160) }, plans.join("; "));
+    let k = &mut world.characters.get_mut(cid).unwrap().mind.knowledge;
+    k.retain(|x| !x.starts_with(&format!("{}, spied on", f.name)));
+    k.push(text.clone());
+    if k.len() > 10 {
+        k.remove(0);
+    }
+    Ok(format!("{me} spies unseen on {text}"))
 }
 
 /// A theft here this week that this person may still unravel: not their own people's (they know that work,
