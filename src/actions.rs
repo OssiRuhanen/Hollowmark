@@ -1807,10 +1807,27 @@ fn consume(world: &mut World, cid: &str, cost: &Bag) -> bool {
     true
 }
 
+/// Raivo ordered "keeping_food" three times and Gareth took a "horn" from home (session 741), told only
+/// it was unknown: name the goods that share a word with it or are of its kind, keeping food first.
+fn unknown_item(content: &Content, k: &str) -> String {
+    let words: Vec<String> = k.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).filter(|w| w.len() >= 3).map(String::from).collect();
+    let mut like: Vec<_> = content.items.iter().filter(|(id, d)| {
+        let name = format!("{id} {}", d.name).to_lowercase();
+        words.iter().any(|w| d.kind == *w || name.split(|ch: char| !ch.is_alphanumeric()).any(|n| n == w))
+    }).collect();
+    like.sort_by(|a, b| a.1.spoils.total_cmp(&b.1.spoils).then(b.1.value.cmp(&a.1.value)));
+    let like: Vec<&str> = like.iter().take(6).map(|(id, _)| id.as_str()).collect();
+    if like.is_empty() {
+        format!("'{k}' is not a known item: name the goods themselves, e.g. {{\"plank\": 1}}")
+    } else {
+        format!("'{k}' is not a known item; goods by that word: {}", like.join(", "))
+    }
+}
+
 fn bag_parse_check(content: &Content, bag: &Bag) -> Result<(), String> {
     for (k, v) in bag {
         if k != COINS && !content.items.contains_key(k) {
-            return Err(format!("'{k}' is not a known item: name the goods themselves, e.g. {{\"plank\": {v}}}"));
+            return Err(unknown_item(content, k));
         }
         if *v == 0 {
             // Hester sold her guardian gargoyle 0 times to the caravan to keep it (session 522).
@@ -4089,7 +4106,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Order { item, count, pay, maker } => {
             if !content.items.contains_key(&item) {
-                return Err(format!("'{item}' is not a known item"));
+                return Err(unknown_item(content, &item));
             }
             // An order runs to 50 at most: 439 planks for 2,499 coins is 50 for its share of the pay
             // (orders for 121 to 545 failed whole, session 176).
@@ -10296,6 +10313,14 @@ mod tests {
 
     // Bug (session 718): Bloodbriar's builders could not mend for want of stone with 21 star-cramped
     // courses in their store. A stand-in mends; the smallest goes first and its rest is left as stone.
+    #[test]
+    fn an_unknown_item_names_goods_by_its_word() {
+        let (_, c) = world();
+        let e = unknown_item(&c, "keeping_food");
+        assert!(e.contains("ration"), "{e}");
+        assert!(unknown_item(&c, "horn").contains("horn"));
+    }
+
     #[test]
     fn a_repair_takes_what_stands_for_stone() {
         let (mut w, c) = world();
