@@ -523,6 +523,7 @@
   "bola": {"name": "rawhide bola", "kind": "material", "value": 8, "tangles": true},
   "spice": {"name": "far-port spice", "kind": "material", "value": 18, "weight": 0},
   "silk": {"name": "bolt of sea-silk", "kind": "material", "value": 28},
+  "wassail": {"name": "hot wassail", "kind": "drink", "thirst": 30, "value": 8, "spoils": 0.05, "boons": {"vigour": 6}},
   "pepperpot": {"name": "pepper-pot fish stew", "kind": "food", "hunger": 55, "value": 20, "spoils": 0.05, "boons": {"work": 10, "vigour": 10}},
   "harbour_punch": {"name": "harbour punch", "kind": "drink", "thirst": 15, "value": 26, "spoils": 0.01, "boons": {"vigour": 8, "fight": 8}},
   "sailors_dream": {"name": "sailor's dream", "kind": "drink", "thirst": 5, "value": 30, "spoils": 0.005, "boons": {"mend": 8, "sated": 8}},
