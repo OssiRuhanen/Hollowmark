@@ -90,8 +90,11 @@ impl Site {
             from += chunk.len();
         }
         self.pushed = Some((from, offset + whole as u64));
-        // The mirror holds no god's view: each people's view, whole and lean, and a visitor's.
+        // Each people's view, whole and lean, a visitor's, and the whole valley under "all" for the
+        // keeper's codes (the worker's GOD_CODES).
         let state = public_value(dir, content)?;
+        self.put("fogl:all", lean_state(&state)?)?;
+        self.put("fog:all", serde_json::to_vec(&state)?)?;
         let members: Map<String, Value> = world.characters.iter().map(|(id, c)| (id.clone(), json!({"faction": c.faction, "alive": c.alive}))).collect();
         self.put("members", serde_json::to_vec(&json!({"session": world.session, "of": members}))?)?;
         self.put("fog", serde_json::to_vec(&fog::view(&world, &state, &Eyes::of(&world, None)))?)?;
@@ -131,6 +134,7 @@ impl Site {
         let all: Value = serde_json::from_slice(&crate::server::lives(dir))?;
         if !all.is_null() {
             let world = World::load(dir)?;
+            self.put("lives:all", serde_json::to_vec(&all)?)?;
             self.put("lives", serde_json::to_vec(&fog::lives(&all, &Eyes::of(&world, None)))?)?;
             for f in world.factions.keys() {
                 self.put(&format!("lives:{f}"), serde_json::to_vec(&fog::lives(&all, &Eyes::of(&world, Some(f))))?)?;

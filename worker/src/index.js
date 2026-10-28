@@ -98,7 +98,8 @@ async function events(env, since, see = () => true) {
 // The mirror holds no god's view. The engine pushes each people's view of the valley (fog:<people>,
 // lean fogl:<people>, lives:<people>), a visitor's (fog, lives) and who belongs to which people
 // (members); a code sees as the peoples its characters belong to. Event lines come marked with the
-// peoples that saw them ({"to":"a b",...}, "*" everyone).
+// peoples that saw them ({"to":"a b",...}, "*" everyone). The codes in the GOD_CODES secret
+// (comma-separated, the keeper's own) see the whole valley (fog:all, fogl:all, lives:all).
 const FOG_KEY = /^(members|fog|lives|(fog|fogl|lives):[a-z0-9_]+)$/;
 // A people's chapters are everyone's to read this many sessions after (about ten hours).
 const CHAPTERS_OPEN = 20;
@@ -113,10 +114,12 @@ async function eyesOf(env, code, g) {
   const m = await membersOf(env);
   const peoples = g ? [...new Set(JSON.parse(g.ids || "[]").map((id) => m.of[id]?.faction).filter(Boolean))].sort() : [];
   const ids = Object.keys(m.of).filter((id) => peoples.includes(m.of[id].faction));
-  return { peoples, ids, session: m.session, of: m.of, known: !!g };
+  const all = !!g && (env.GOD_CODES || "").split(",").map((c) => c.trim()).includes(code);
+  return { peoples, ids, session: m.session, of: m.of, known: !!g, all };
 }
 
 function seeLine(eyes) {
+  if (eyes.all) return () => true;
   return (line) => {
     const to = line.match(/^\{"to":"([^"]*)"/);
     if (to) return to[1] === "*" || to[1].split(" ").some((p) => eyes.peoples.includes(p));
@@ -128,7 +131,7 @@ function seeLine(eyes) {
 
 const seeChapter = (eyes) => (c) => {
   const m = c.name?.match(/^chronicle-(.+)-(\d+)\.md$/);
-  return !m || eyes.peoples.includes(m[1]) || +m[2] <= eyes.session - CHAPTERS_OPEN;
+  return !m || eyes.all || eyes.peoples.includes(m[1]) || +m[2] <= eyes.session - CHAPTERS_OPEN;
 };
 
 // A code in two peoples sees what either knows: of each thing, the fuller telling.
@@ -149,6 +152,7 @@ function merge(views) {
 
 // kind: fog (whole), fogl (lean) or lives; a visitor's has no lean.
 function fogKeys(eyes, kind) {
+  if (eyes.all) return [`${kind}:all`];
   return eyes.peoples.length ? eyes.peoples.map((p) => `${kind}:${p}`) : [kind === "fogl" ? "fog" : kind];
 }
 async function fogged(env, req, eyes, kind) {
@@ -948,7 +952,7 @@ export default {
         if (!eyes.known) return json({ error: "this code has no group in the world" }, 403);
         const after = parseInt(url.searchParams.get("after") || "0", 10) || 0;
         const { results } = await env.DB.prepare("SELECT m.id, m.kind, m.target, m.text, m.created, m.code = ? AS mine, json_extract(g.body, '$.name') AS grp FROM messages m LEFT JOIN groups g ON g.code = m.code WHERE m.kind IN ('whisper', 'course', 'aim', 'proposal') AND m.id > ? ORDER BY m.id DESC LIMIT 200").bind(code, after).all();
-        return json(results.filter((r) => r.mine || r.kind === "proposal" || eyes.ids.includes(r.target)).reverse());
+        return json(results.filter((r) => r.mine || r.kind === "proposal" || eyes.all || eyes.ids.includes(r.target)).reverse());
       }
       // A code's own questions to Logos and the answers, oldest first.
       if (req.method === "GET" && path.startsWith("/api/chat/")) {
