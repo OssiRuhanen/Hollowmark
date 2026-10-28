@@ -1286,6 +1286,13 @@ pub fn indulge(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
     if c.drunk > 0 || c.craving < thirst || c.asleep {
         return;
     }
+    // Rufus sought a bitter cordial that steadies a drinker's hands without loosening his tongue (session 733).
+    if let Some(k) = c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.steadies)).map(|(k, _)| k.clone()).filter(|_| !f.craves.iter().any(|k| k == COINS)) {
+        bag_take(&mut c.inventory, &k, 1);
+        c.craving = 0;
+        log.push(tick, "drink", Some(&place), &[cid], format!("{name} takes a {} instead of the cup: the thirst passes and the hands steady.", content.item_name(&k)));
+        return;
+    }
     let Some(k) = f.craves.iter().find(|k| c.inventory.get(*k).is_some_and(|n| *n > 0)).cloned() else { return };
     bag_take(&mut c.inventory, &k, 1);
     c.thirst = (c.thirst - content.items[&k].thirst as f32).max(0.0);

@@ -641,7 +641,7 @@ fn flaw_lines(world: &World, content: &Content, c: &Character) -> String {
     if c.drunk > 0 {
         let _ = writeln!(s, "You are DRUNK for {} more hours.", c.drunk);
     }
-    let want = if f.craves.iter().any(|k| k == COINS) { "your purse grows".to_string() } else { format!("you drink ({})", f.craves.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ")) };
+    let want = if f.craves.iter().any(|k| k == COINS) { "your purse grows".to_string() } else { format!("you drink ({}) or take steadying bitters", f.craves.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ")) };
     let shake = (actions::shaking(content, c) * 100.0).round();
     if c.craving >= actions::crave_after(c) {
         let _ = writeln!(s, "CRAVING: your hands shake; you work and fight at {shake}% until {want}.");

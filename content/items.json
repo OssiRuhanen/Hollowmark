@@ -553,5 +553,6 @@
   "flight_arrows": {"name": "sheaf of flight arrows", "kind": "ammo", "value": 6, "power": 4, "wear": 0.2, "with": ["bow", "backed_bow", "horn_bow", "longbow", "warbow"]},
   "quill": {"name": "quill and ink-horn", "kind": "tool", "value": 8, "work": 1.5, "skills": ["forgery"], "wear": 0.05},
   "fly_agaric": {"name": "fly agaric", "kind": "food", "hunger": 4, "value": 3, "spoils": 0.04, "boons": {"fight": 3}},
-  "berserker_mead": {"name": "berserker's mead", "kind": "drink", "thirst": 25, "value": 16, "spoils": 0.01, "boons": {"fight": 12, "vigour": 6}}
+  "berserker_mead": {"name": "berserker's mead", "kind": "drink", "thirst": 25, "value": 16, "spoils": 0.01, "boons": {"fight": 12, "vigour": 6}},
+  "bitters": {"name": "steadying bitters", "kind": "material", "value": 12, "steadies": true}
 }

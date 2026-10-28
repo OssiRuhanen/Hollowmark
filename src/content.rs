@@ -213,6 +213,10 @@ pub struct ItemDef {
     /// Carried, it turns one dose slipped into one's food (poison, draught or fever) and is used up.
     #[serde(default)]
     pub wards_poison: bool,
+    /// Carried, a drunkard takes it instead of the drink when the thirst comes: the craving
+    /// passes without drunkenness, a blurted secret or a broken vow; used up.
+    #[serde(default)]
+    pub steadies: bool,
     /// Held under the nose of someone asleep here (tend), it wakes them and is used up.
     #[serde(default)]
     pub rouses: bool,
@@ -1449,6 +1453,8 @@ impl Content {
             " (carried, a lullaby sung where you stand does not put you to sleep; that song spends one)".into()
         } else if i.wards_poison {
             " (carried, turns one poison, draught or fever slipped into your food)".into()
+        } else if i.steadies {
+            " (carried, a drunkard takes it instead of the drink when the thirst comes: the hands steady a day, with no drunkenness, blurted secret or broken vow; used up)".into()
         } else if i.passes_hold && i.pass_of.is_some() {
             " (carried, the next minions of the people whose mark it bears who would fall on you while holding a place let you pass; used up)".into()
         } else if i.passes_hold {
