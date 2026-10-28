@@ -528,7 +528,10 @@ function relationsLine(f, fid) {
 const plotsText = (p) => p?.plots_total ? `plots ${p.plots_used}/${p.plots_total} (${p.plots_used >= p.plots_total ? "full" : `${p.plots_total - p.plots_used} free`})` : "";
 
 function drawRealms() {
-  $("#realms").innerHTML = Object.entries(state.factions).map(([fid, f]) => {
+  // Renown is public: the worth of the treasures in each people's store, most famed first.
+  const famed = Object.entries(state.factions).sort((a, b) => (b[1].renown || 0) - (a[1].renown || 0));
+  const board = `<div class="realm renown-board"><h2>🏆 Renown</h2><div class="muted">The worth of the treasures in each people's store. It stiffens their home's defense (an ally's counts half), fetches more from the caravan and lends their words weight.</div><ol class="laws">${famed.map(([fid, f]) => `<li>${sig(fid)}${esc(f.name)} <b>${(f.renown || 0).toLocaleString("en")}</b></li>`).join("")}</ol></div>`;
+  $("#realms").innerHTML = board + famed.map(([fid, f]) => {
     const members = Object.values(state.characters).filter((c) => c.faction === fid && c.alive).sort((a, b) => b.leader - a.leader || a.name.localeCompare(b.name));
     const home = state.places[f.home];
     const minions = state.creatures.filter((m) => m.faction === fid);
@@ -552,7 +555,7 @@ function drawRealms() {
       return `<details class="fold"><summary>${esc(p.name)} · ${own.length} building${own.length > 1 ? "s" : ""}${plots}</summary><div>${list.join(", ")}</div>${more}</details>`;
     }).join("");
     return `<div class="realm" style="border-top-color:${factionColor[fid]}">
-      <h2>${sig(fid)}${esc(f.name)}</h2>
+      <h2>${sig(fid)}${esc(f.name)}${f.renown ? ` <span class="muted">🏆 ${f.renown.toLocaleString("en")}</span>` : ""}</h2>
       <div class="muted">${esc(f.governance)} · home ${plref(f.home)}${home?.plots_total ? ` (${plotsText(home)})` : ""} · ${esc(f.governance_note)}</div>
       ${relationsLine(f, fid)}
       <div class="members">${members.map((c) => `<span class="member" data-person="${esc(c.id)}">${portrait(c.id, "portrait tiny")}${esc(c.name)}${c.leader ? " 👑" : ""}</span>`).join("") || "<span class='muted'>nobody left</span>"}</div>

@@ -3898,12 +3898,18 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 let rich = if rich.is_empty() { "; or".into() } else { format!("; {} here carry coins: offer them a trade, or", rich.join(", ")) };
                 return Err(format!("the caravan will not pay for that (its purse holds {} coins); it would buy {buys}{rich} put it on a stall of your own", world.caravan.purse));
             }
+            // Wares from a famed people fetch more: the caravan pays a share more for its renown.
+            let pct = (world.renown(&c.faction, content) / crate::state::RENOWN_TRADE).min(crate::state::RENOWN_TRADE_MAX);
+            let fame = (got * pct / 100).min(world.caravan.purse);
+            world.caravan.purse -= fame;
+            got += fame;
             let tax = levy(world, &here, cid, got, true);
             let seller = world.characters.get_mut(cid).unwrap();
             char_take(seller, &sold);
             seller.coins += got - tax.0;
             let rest = if sold == items { "" } else { " (it would take no more)" };
-            log.push(tick, "market", Some(&here), &[cid], format!("{me} sells {} to the caravan for {got} coins{}{rest}.", content.bag_text(&sold), tax.1));
+            let famed = if fame > 0 { format!(" ({fame} of them for their people's renown)") } else { String::new() };
+            log.push(tick, "market", Some(&here), &[cid], format!("{me} sells {} to the caravan for {got} coins{famed}{}{rest}.", content.bag_text(&sold), tax.1));
             start(world, cid, action, "trading with the caravan".into(), 1, why, Bag::new());
         }
         Action::Buy { items, from } if from.is_empty() && here == content.caravan.port && !items.is_empty()
@@ -6956,7 +6962,7 @@ pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) 
     let guards: i32 = world.creatures.iter().filter(|m| m.place == here && m.faction.as_deref() == Some(&fid)).map(|m| world.minion_strength(m)).sum();
     let walls = 3 - if ladder(me, content).is_some() { 2 } else { 0 } - if firepot(me, content).is_some() { 1 } else { 0 };
     let rammed = ram(me, content).and(world.strongest_wall(here, content)).map_or(0, |(_, d)| d);
-    let def = defenders.iter().map(|d| strength(&world.characters[d], content)).sum::<i32>() + guards + (world.defense_at(here, content) - rammed) * walls;
+    let def = defenders.iter().map(|d| strength(&world.characters[d], content)).sum::<i32>() + guards + (world.defense_at(here, content) - rammed) * walls + world.banner(&fid, here, content);
     Some((fid, atk, def, mine.iter().map(|m| m.id).collect(), defenders))
 }
 
@@ -6966,6 +6972,7 @@ pub fn settlement_defense(world: &World, content: &Content, fid: &str, place: &s
     world.characters.values().filter(|c| c.alive && c.place == place && c.faction == fid && !travelling(c)).map(|c| strength(c, content)).sum::<i32>()
         + world.creatures.iter().filter(|m| m.place == place && m.heading.is_none() && m.faction.as_deref() == Some(fid)).map(kin).sum::<i32>()
         + world.defense_at(place, content) * 3
+        + world.banner(fid, place, content)
 }
 
 /// The strength of the minions `c` commands, all of them.
@@ -12991,6 +12998,8 @@ mod tests {
         let (k, value) = (k.clone(), d.value);
         bag_add(&mut w.factions.get_mut("ashford").unwrap().stockpile, &k, 2);
         assert_eq!(w.renown("ashford", &c), 2 * value);
+        let home = w.factions["ashford"].home.clone();
+        assert_eq!(w.banner("ashford", &home, &c), (2 * value / crate::state::RENOWN_BANNER) as i32);
         let here = w.characters["edda"].place.clone();
         w.characters.get_mut("brann").unwrap().place = here;
         bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, &k, 1);

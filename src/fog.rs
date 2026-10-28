@@ -19,7 +19,7 @@ const PRIVATE: &[&str] = &[
 const STRANGER: &[&str] = &["id", "name", "faction", "species", "alive", "died", "died_of", "player", "leader", "persona", "professions", "spirit"];
 const IN_SIGHT: &[&str] = &["place", "activity", "asleep", "health", "gaoled"];
 /// What anyone knows of another people.
-const PEOPLE: &[&str] = &["name", "home", "governance", "hostile", "allies", "truces", "creed", "sigil"];
+const PEOPLE: &[&str] = &["name", "home", "governance", "hostile", "allies", "truces", "creed", "sigil", "renown"];
 
 /// What a people knows: its members, where its eyes stand now (living members not on the road,
 /// its minions) and the places it knows of.

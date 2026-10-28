@@ -1953,6 +1953,13 @@ impl World {
         self.factions.get(fid).map_or(0, |f| f.stockpile.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.treasure).map(|d| d.value * n)).sum())
     }
 
+    /// A people's banner at its home: its renown, and half its allies', stiffen its defenders.
+    pub fn banner(&self, fid: &str, place: &str, content: &crate::content::Content) -> i32 {
+        let Some(f) = self.factions.get(fid).filter(|f| f.home == place) else { return 0 };
+        let allied: u32 = f.allies.iter().map(|a| self.renown(a, content) / 2).sum();
+        ((self.renown(fid, content) + allied) / RENOWN_BANNER) as i32
+    }
+
     /// Plots still free at a place. Walls add plots (times their level) and
     /// take none; every other building or construction site takes one;
     /// upgrades take none.
@@ -2109,8 +2116,11 @@ pub const BASE_STOCK: u32 = 60;
 /// Renown a point of charisma, an extra settler, a point of trust won by a treasure given.
 pub const RENOWN_CHARM: u32 = 100;
 pub const RENOWN_CHARM_MAX: u32 = 20;
-pub const RENOWN_SETTLER: u32 = 300;
 pub const TREASURE_TRUST: u32 = 100;
+/// Renown a point of a home's defense (an ally's counts half), and a percent more from the caravan.
+pub const RENOWN_BANNER: u32 = 100;
+pub const RENOWN_TRADE: u32 = 100;
+pub const RENOWN_TRADE_MAX: u32 = 25;
 pub const MINIONS_PER_MEMBER: u32 = 3;
 
 impl World {

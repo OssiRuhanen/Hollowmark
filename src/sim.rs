@@ -649,8 +649,7 @@ impl<'a> Sim<'a> {
             let Some(host) = self.world.characters.values().find(|c| c.alive && c.faction == fid).cloned() else { continue };
             // A house of the dead draws its own kind, who need no food in store.
             let fed = !self.world.has_needs(&host) || f.stockpile.iter().filter(|(k, _)| self.content.items.get(*k).is_some_and(|d| d.kind == "food")).map(|(_, v)| v).sum::<u32>() >= NEWCOMER_FOOD;
-            // Renown draws settlers beyond the roofs a people has raised.
-            if housing + self.world.renown(&fid, self.content) / crate::state::RENOWN_SETTLER <= f.newcomers || !fed {
+            if housing <= f.newcomers || !fed {
                 continue;
             }
             let prompt = view::newcomer_prompt(&self.world, self.content, &fid);
