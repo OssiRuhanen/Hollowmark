@@ -1302,8 +1302,9 @@ impl Content {
             for k in r.inputs.keys().chain(r.outputs.keys()) {
                 item(k, &format!("recipe {id}"))?;
             }
-            if let Some(st) = r.station.as_ref().filter(|st| !self.buildings.values().any(|b| b.station.as_ref() == Some(*st))) {
-                anyhow::bail!("recipe {id}: no building is a '{st}'");
+            let kit = |st: &String| self.items.values().any(|i| i.serves.as_ref() == Some(st));
+            if let Some(st) = r.station.as_ref().filter(|st| !self.buildings.values().any(|b| b.station.as_ref() == Some(*st)) && !kit(st)) {
+                anyhow::bail!("recipe {id}: no building or carried kit is a '{st}'");
             }
         }
         for (id, k) in self.items.iter().flat_map(|(id, i)| i.boons.keys().map(move |k| (id, k))).chain(self.recipes.iter().flat_map(|(id, r)| r.boons.keys().map(move |k| (id, k)))) {

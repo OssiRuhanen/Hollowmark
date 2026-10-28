@@ -1007,6 +1007,7 @@ pub fn wear(world: &mut World, content: &Content, cid: &str, skill: Option<&str>
         Some("tame") => halter(c, content).map(|t| t.0).into_iter().collect(),
         Some("deft") => gloves(c, content).map(|t| t.0).into_iter().collect(),
         Some("litter") => c.inventory.keys().filter_map(|k| content.items.get_key_value(k)).filter(|(_, d)| d.mends > 0.0).max_by(|a, b| a.1.mends.total_cmp(&b.1.mends)).map(|(id, _)| id.as_str()).into_iter().collect(),
+        Some(s) if content.items.contains_key(s) => vec![s],
         Some(s) => tool(c, content, s).map(|t| t.0).into_iter().collect(),
         None => gear(c, content).into_iter().map(|g| g.0).collect(),
     };
@@ -2176,7 +2177,7 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
                 let mut work: Vec<(&String, u32)> = content.recipes.iter().filter(|(_, r)| r.skill == skill && !r.drill() && r.min_skill <= skill_level(c, skill)).map(|(k, r)| (k, r.min_skill)).collect();
                 work.sort_by_key(|(_, m)| std::cmp::Reverse(*m));
                 let work = if work.is_empty() { String::new() } else { format!("; {skill} grows by its own work, each {skill} recipe you make (beside a far better hand twice as much): {}", work.iter().take(3).map(|(k, _)| k.as_str()).collect::<Vec<_>>().join(", ")) };
-                format!("no recipe '{rid}': a training yard drills only arms ({}){work}", drills.join(", "))
+                format!("no recipe '{rid}': drills train only arms at a training yard and a thief's hands at a cutpurse's dummy ({}){work}", drills.join(", "))
             }
             _ if rid.starts_with("eat_") || rid.starts_with("drink_") => format!("no recipe '{rid}': you eat and drink by yourself from what you carry (raw meat and fish once hunger reaches 85)"),
             // Mikey, Malachias, Will and others crafted "send_bird" and "private_bird" about 30 times in sessions 650-702.
@@ -3471,6 +3472,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             let hours = ((r.hours * times) as f32 / speed).ceil() as u64;
             wear(world, content, cid, Some(&r.skill), log);
+            // A kit carried in a station's stead wears with its use (a cutpurse's dummy drilled on).
+            let kit = r.station.as_ref().filter(|_| station.is_none()).and_then(|st| c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.serves.as_ref() == Some(st))));
+            if let Some((k, _)) = kit {
+                wear(world, content, cid, Some(k), log);
+            }
             start(world, cid, Action::Craft { recipe: recipe.clone(), times }, format!("crafting {recipe} x{times}"), hours, why, pending);
             // What was paid is kept with the work, so a recipe changed meanwhile cannot change it.
             let act = world.characters.get_mut(cid).unwrap().activity.as_mut().unwrap();
@@ -8493,7 +8499,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
     }
     if !drills.is_empty() {
         out.push(Choice {
-            label: format!("drill at the training yard, 2h each, nothing made but practice: {}", drills.join(", ")),
+            label: format!("drill, 2h each, nothing made but practice: {}", drills.join(", ")),
             template: json!({"verb":"craft","recipe":"","times":1}),
             args: "recipe, times",
         });
@@ -9987,7 +9993,7 @@ mod tests {
         w.places.get_mut(&here).unwrap().buildings.push(Building { id: 996, kind: "training_yard".into(), ..Default::default() });
         let before = w.characters["edda"].skills.get("blades").copied().unwrap_or(0.0);
         let goods = w.characters["edda"].inventory.values().sum::<u32>();
-        assert!(choices(&w, &c, "edda").iter().any(|x| x.label.starts_with("drill at the training yard") && x.label.contains("drill_blades")));
+        assert!(choices(&w, &c, "edda").iter().any(|x| x.label.starts_with("drill, 2h each") && x.label.contains("drill_blades")));
         begin(&mut w, &c, "edda", Action::Craft { recipe: "drill_blades".into(), times: 1 }, "", &mut log).unwrap();
         w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
         complete(&mut w, &c, "edda", &mut log);
@@ -10037,6 +10043,19 @@ mod tests {
         assert!(craft_blocker(&w, &c, &w.characters["edda"], "cook_meat").is_some_and(|e| e.contains("forge_camp_kettle")));
         bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "camp_kettle", 1);
         assert_eq!(craft_blocker(&w, &c, &w.characters["edda"], "cook_meat"), None);
+    }
+
+    // Rule: a cutpurse's dummy carried serves thieves' drills and wears with them, so it is
+    // spent like the yard's arrows (Seraphine asked twice to drill with no mark, session 742).
+    #[test]
+    fn a_cutpurse_dummy_serves_drills_and_wears() {
+        let (mut w, mut c) = world();
+        let mut log = Log::default();
+        c.items.get_mut("cutpurse_dummy").unwrap().wear = 1.0;
+        assert!(craft_blocker(&w, &c, &w.characters["edda"], "drill_stealth").is_some_and(|e| e.contains("rig_cutpurse_dummy")));
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "cutpurse_dummy", 1);
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "drill_stealth".into(), times: 1 }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory.get("cutpurse_dummy").copied().unwrap_or(0), 0);
     }
 
     // Bug: Jaquki dipped candles and melted them back to beeswax 23 times in session 588.
