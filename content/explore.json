@@ -12,7 +12,8 @@
     { "bag": { "iron_ingot": 4, "leather": 2 }, "text": "a travelling smith's lost pack" },
     { "bag": { "candle": 10, "rope": 3 }, "text": "a hermit's abandoned cell" },
     { "bag": { "star_iron": 3 }, "text": "black star shards in a burnt hollow", "min_skill": 6 },
-    { "bag": { "coins": 80, "grave_gold": 2 }, "text": "an old lord's hidden strongbox", "min_skill": 10 }
+    { "bag": { "coins": 80, "grave_gold": 2 }, "text": "an old lord's hidden strongbox", "min_skill": 10 },
+    { "bag": { "coins": 150, "spice": 6, "silk": 2, "garnet": 2 }, "text": "a lost caravan's iron-bound chest", "min_skill": 20 }
   ],
   "relics": [
     { "item": "kings_blade", "kinds": ["barrow", "necropolis"], "tale": "the Barrow King was buried with his blade, and no one has found his grave" },
@@ -21,6 +22,7 @@
     { "item": "deep_lamp", "kinds": ["mine", "quarry"], "tale": "the first delver's lamp still burns in some forgotten gallery", "min_skill": 4 },
     { "item": "pilgrim_staff", "kinds": ["abbey", "crossroads", "wilds"], "tale": "Saint Aud's staff, which shortens every road, was hidden from raiders", "min_skill": 4 },
     { "item": "wanderer_cloak", "kinds": ["wilds", "coast", "warcamp", "lake"], "tale": "the Grey Wanderer left his cloak, which no eye can follow, where the land is emptiest", "min_skill": 8 },
+    { "item": "astrolabe", "kinds": ["wilds", "ruin", "mine", "coast"], "tale": "the first surveyor of the valley fell in the wild country with his brass astrolabe, and only a master's eye reads the ground to where it lies", "min_skill": 25 },
     { "item": "great_seal", "kinds": ["strongroom"], "tale": "the Kings' Great Seal, whose stamp makes any roll the crown's, was hidden by the last treasurer" }
   ]
 }
