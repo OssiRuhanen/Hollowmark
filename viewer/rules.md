@@ -70,7 +70,7 @@ Poisons and sleeping draughts are slipped into someone's food; unseen, the victi
 
 A **backstab** is a thief's art: it wants stealth 10 and a small blade (an iron dagger, a seax, a thieves' stiletto). It strikes at an enemy, or someone one bears a grudge against, from hiding, with that blade. If no one awake sees it coming (the same odds as a theft, cut by cloak, stealth and brothers on watch), the first blow lands before the one attacked can fight, run or yield: the better of two d20, the weapon's dice plus 1d6 and 1d6 more for every 3 levels of stealth, and on a sleeper it cannot miss. Seen, it is an open fight.
 
-A weapon may be **coated** with a poison (1h): its next 3 blows that land, 1 more for every 5 levels of poisoning, deal 1d6 more each.
+A weapon may be **coated** with a poison (1h): its next 3 blows that land, 1 more for every 5 levels of poisoning, deal 1d6 more each. Coating with another poison wipes the old one.
 
 A theft nobody saw leaves a clue at the place for a week. Anyone there not of the thief's own people (they know that work already) may **investigate** (2h): the chance is 35% + 6% an investigation level − 4% a level of the thief's stealth (10–90%). Success tells the investigator alone who stole what; failure gives a hint.
 

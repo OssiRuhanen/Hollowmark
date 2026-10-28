@@ -9660,13 +9660,18 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
             args: "target, mercy (spare|rob|kill|capture)",
         });
     }
-    let poisons: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.fever || d.unbinds)).map(|(k, _)| k).collect();
-    if c.coated.is_none() && !poisons.is_empty() && gear(c, content).iter().any(|(k, _)| content.items[*k].kind == "weapon") {
+    // Rufus and Corvin kept a last blow of gravebane, which the living leave unspent, and so were never
+    // offered the wyrm-gall they carried: Rufus tried "coat_wyrm_gall" and the like as recipes 4 times
+    // (session 750). A coat on the blade is wiped for another poison.
+    let on = c.coated.as_ref().map(|k| k.item.as_str());
+    let poisons: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && on != Some(k.as_str()) && content.items.get(*k).is_some_and(|d| d.harm > 0 || d.fever || d.unbinds)).map(|(k, _)| k).collect();
+    if !poisons.is_empty() && gear(c, content).iter().any(|(k, _)| content.items[*k].kind == "weapon") {
         // Chat note 45.1: gravebane was labelled 1d6 on every blow; it deals 2d6, to the dead only.
         let grave: Vec<String> = poisons.iter().filter(|k| content.items[**k].unbinds).map(|k| content.item_name(k)).collect();
         let grave = if grave.is_empty() { String::new() } else { format!(", {} 2d6 on the dead only", grave.join(", ")) };
+        let wipe = c.coated.as_ref().map(|k| format!("; wipes the {} on it", content.item_name(&k.item))).unwrap_or_default();
         out.push(Choice {
-            label: format!("coat your weapon with poison: {} (1h; the next {} blows that land carry it, 1d6 more each{grave}; your poisoning {})", poisons.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", "), 3 + skill_level(c, "poisoning") / 5, skill_level(c, "poisoning")),
+            label: format!("coat your weapon with poison: {} (1h; the next {} blows that land carry it, 1d6 more each{grave}{wipe}; your poisoning {})", poisons.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", "), 3 + skill_level(c, "poisoning") / 5, skill_level(c, "poisoning")),
             template: json!({"verb":"coat","item":""}),
             args: "item",
         });
