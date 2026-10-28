@@ -1035,13 +1035,21 @@ impl<'a> Sim<'a> {
                         Ok(action) => {
                             let action = actions::normalize(&self.world, self.content, action);
                             let label = ch.label.clone();
-                            let r = begin(&mut self.world, self.content, &id, action.clone(), &d.why, &mut self.log);
+                            // Rufus and Corvin chose to talk with each other in the same hour, and the
+                            // second's talk failed as "talked lately" 8 times in session 708: it joins
+                            // the talk already begun, its topic told to the one who opened it.
+                            let name = self.world.char_name(&id);
+                            let joined = match &action {
+                                Action::Talk { to, about } => talks.iter_mut().find(|(a, b, _)| a == to && *b == id).map(|t| t.2 += &format!(" ({name} wanted to talk about: {about})")).is_some(),
+                                _ => false,
+                            };
+                            let r = if joined { Ok(()) } else { begin(&mut self.world, self.content, &id, action.clone(), &d.why, &mut self.log) };
                             let steady = (r.is_ok() && matches!(action, Action::Craft { .. } | Action::Gather { .. } | Action::Rest { .. })).then(|| {
                                 let c = &self.world.characters[&id];
                                 Steady { action: action.clone(), label: label.clone(), why: d.why.clone(), since: tick, health: c.health, met: goals_met(&self.world, c) }
                             });
                             self.world.characters.get_mut(&id).unwrap().steady = steady;
-                            if r.is_ok() {
+                            if r.is_ok() && !joined {
                                 if let Action::Talk { to, about } = &action {
                                     talks.push((id.clone(), to.clone(), about.clone()));
                                     let tick = self.world.tick;
