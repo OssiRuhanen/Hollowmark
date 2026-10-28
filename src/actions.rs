@@ -1992,6 +1992,11 @@ pub fn enlarge(world: &World, content: &Content, c: &Character, at: &str) -> Str
     if walls.is_empty() { "a wall would enlarge it".to_string() } else { format!("{} to enlarge it", walls.join(" or ")) }
 }
 
+/// Storage and housing count only at home: Vel raised 14 storehouses and 8 crypts across the valley for nothing (w1).
+fn home_only(b: &crate::content::BuildingDef) -> bool {
+    (b.storage > 0 || b.housing > 0) && b.defense == 0 && b.station.is_none() && b.resource.is_none() && b.minion_capacity == 0 && b.plots == 0 || b.pens > 0
+}
+
 /// As `build_blocker`, for a building to be owned by `owner` (a character id), if any.
 fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &str, bid: &str, owner: Option<&str>) -> Option<String> {
     let b = &content.buildings[bid];
@@ -2019,9 +2024,7 @@ fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &str, 
     if let Some(why) = foreign_ground(world, content, at, bid) {
         return Some(why);
     }
-    // Storage and housing count only at home: Vel raised 14 storehouses and 8 crypts across the valley for nothing (w1).
-    let home_only = (b.storage > 0 || b.housing > 0) && b.defense == 0 && b.station.is_none() && b.resource.is_none() && b.minion_capacity == 0 && b.plots == 0 || b.pens > 0;
-    if let Some(f) = world.factions.get(&c.faction).filter(|f| home_only && f.home != at) {
+    if let Some(f) = world.factions.get(&c.faction).filter(|f| home_only(b) && f.home != at) {
         return Some(format!("a {} away from home stores and houses nothing; raise it at {}", b.name, world.place_name(&f.home)));
     }
     let lvl = skill_level(c, "building");
@@ -2081,9 +2084,11 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Chara
     if b.plots == 0 && world.free_plots(at, content) < 1 {
         let grow = enlarge(world, content, c, at);
         // Not "tear something down": Vel razed 13 of its own buildings over
-        // two sessions hunting for one plot. Point at room next door instead.
+        // two sessions hunting for one plot. Point at room next door instead,
+        // but not for what counts only at home: Old Dirty Bastard walked between full
+        // Ashford and the Fields with his sheepfold four nights (session 765).
         let room: Vec<String> = world.roads_from(at).iter()
-            .filter(|n| world.free_plots(n, content) > 0)
+            .filter(|n| !home_only(b) && world.free_plots(n, content) > 0)
             .map(|n| format!("{} ({} free)", world.places[n].name, world.free_plots(n, content)))
             .collect();
         let next = if room.is_empty() { String::new() } else { format!(", or build next door: {}", room.join(", ")) };
