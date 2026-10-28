@@ -5,9 +5,11 @@
 //! Config: ~/.config/hollowmark/site.json {"url": "https://...", "key": "<ADMIN_KEY>"}.
 
 use crate::events::Log;
+use crate::fog::{self, Eyes};
 use crate::state::{GroupDef, RegionRequest, Law, Whisper, World};
 use rand::Rng;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -27,7 +29,6 @@ pub struct Site {
     /// events.jsonl (None until asked), so a push reads only what is new.
     pushed: Option<(usize, u64)>,
     last_push: Option<Instant>,
-    lean_failed: bool,
 }
 
 impl Site {
@@ -40,7 +41,6 @@ impl Site {
             agent: ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).build(),
             pushed: None,
             last_push: None,
-            lean_failed: false,
         })
     }
 
@@ -75,20 +75,30 @@ impl Site {
         std::io::Read::read_to_string(&mut f, &mut text)?;
         // A line still being written waits for the next push.
         let whole = text.rfind('\n').map_or(0, |i| i + 1);
-        let lines: Vec<&str> = text[..whole].lines().collect();
+        // Each line goes up marked with who sees it (fog.rs), the mark first so the mirror reads it cheaply.
+        let world = World::load(dir)?;
+        let eyes: BTreeMap<String, Eyes> = world.factions.keys().map(|f| (f.clone(), Eyes::of(&world, Some(f)))).collect();
+        let lines: Vec<String> = text[..whole]
+            .lines()
+            .map(|l| match serde_json::from_str::<crate::events::Event>(l) {
+                Ok(e) => format!("{{\"to\":{},{}", json!(fog::tag(&eyes, &e)), &l[1..]),
+                Err(_) => l.to_string(),
+            })
+            .collect();
         for chunk in lines.chunks(EVENT_BATCH) {
             self.req("POST", "/admin/events").send_json(json!({"from": from, "lines": chunk}))?;
             from += chunk.len();
         }
         self.pushed = Some((from, offset + whole as u64));
+        // The mirror holds no god's view: each people's view, whole and lean, and a visitor's.
         let state = public_value(dir, content)?;
-        self.req("PUT", "/admin/state").set("Content-Type", "application/json").send_bytes(&serde_json::to_vec(&state)?)?;
-        // A mirror not yet redeployed with /admin/lean must not stop play (said once).
-        if let Err(e) = self.req("PUT", "/admin/lean").set("Content-Type", "application/json").send_bytes(&lean_state(&state)?) {
-            if !self.lean_failed {
-                eprintln!("lean state not pushed: {e}");
-                self.lean_failed = true;
-            }
+        let members: Map<String, Value> = world.characters.iter().map(|(id, c)| (id.clone(), json!({"faction": c.faction, "alive": c.alive}))).collect();
+        self.put("members", serde_json::to_vec(&json!({"session": world.session, "of": members}))?)?;
+        self.put("fog", serde_json::to_vec(&fog::view(&world, &state, &Eyes::of(&world, None)))?)?;
+        for (f, e) in &eyes {
+            let v = fog::view(&world, &state, e);
+            self.put(&format!("fogl:{f}"), lean_state(&v)?)?;
+            self.put(&format!("fog:{f}"), serde_json::to_vec(&v)?)?;
         }
         if force {
             self.push_reports(dir)?;
@@ -96,9 +106,16 @@ impl Site {
         Ok(())
     }
 
+    fn put(&self, key: &str, body: Vec<u8>) -> anyhow::Result<()> {
+        self.req("PUT", &format!("/admin/fog/{key}")).set("Content-Type", "application/json").send_bytes(&body)?;
+        Ok(())
+    }
+
     /// Send only the reports and lives (the chronicler runs beside play, which owns the rest).
     pub fn push_reports(&self, dir: &Path) -> anyhow::Result<()> {
-        self.req("PUT", "/admin/reports").set("Content-Type", "application/json").send_bytes(&serde_json::to_vec(&crate::server::reports(dir))?)?;
+        // Logos's reports only: a session's health report tells of every people.
+        let reports: Vec<Value> = crate::server::reports(dir).into_iter().filter(|r| !r["name"].as_str().is_some_and(|n| n.starts_with("session-"))).collect();
+        self.req("PUT", "/admin/reports").set("Content-Type", "application/json").send_bytes(&serde_json::to_vec(&reports)?)?;
         // The chapters go up a book at a time: the last two (a session's chapters may close one), and any the mirror lacks.
         let books = crate::server::stories(dir);
         let held: Vec<u64> = self.agent.get(&format!("{}/api/books", self.url)).call().ok().and_then(|r| r.into_json().ok()).unwrap_or_default();
@@ -110,9 +127,14 @@ impl Site {
                 break;
             }
         }
-        // A mirror not yet redeployed with /admin/lives must not stop play.
-        if let Err(e) = self.req("PUT", "/admin/lives").set("Content-Type", "application/json").send_bytes(&crate::server::lives(dir)) {
-            eprintln!("lives not pushed: {e}");
+        // Lives as each people knows them, and a visitor.
+        let all: Value = serde_json::from_slice(&crate::server::lives(dir))?;
+        if !all.is_null() {
+            let world = World::load(dir)?;
+            self.put("lives", serde_json::to_vec(&fog::lives(&all, &Eyes::of(&world, None)))?)?;
+            for f in world.factions.keys() {
+                self.put(&format!("lives:{f}"), serde_json::to_vec(&fog::lives(&all, &Eyes::of(&world, Some(f))))?)?;
+            }
         }
         Ok(())
     }
@@ -242,7 +264,7 @@ impl Site {
                 Some("course") => {
                     if let Some(f) = world.characters.get(to).and_then(|c| world.factions.get_mut(&c.faction)) {
                         f.course = Some(Law { text: text.clone(), since: tick });
-                        log.push(tick, "whisper", Some(&f.home.clone()), &[], format!("A voice from beyond sets {} a course: \"{text}\"", f.name));
+                        log.push(tick, "whisper", Some(&f.home.clone()), &[to], format!("A voice from beyond sets {} a course: \"{text}\"", f.name));
                     }
                 }
                 Some("leave") => {
@@ -288,6 +310,12 @@ pub fn verdict(result: &anyhow::Result<Vec<String>>) -> Value {
 /// plots in use and in all, which the viewer cannot work out without the content.
 pub fn public_state(dir: &Path, content: &crate::content::Content) -> anyhow::Result<Vec<u8>> {
     Ok(serde_json::to_vec(&public_value(dir, content)?)?)
+}
+
+/// The world as a people knows it (a visitor's with None), as the mirror serves it.
+pub fn fog_state(dir: &Path, content: &crate::content::Content, people: Option<&str>) -> anyhow::Result<Vec<u8>> {
+    let world = World::load(dir)?;
+    Ok(serde_json::to_vec(&fog::view(&world, &public_value(dir, content)?, &Eyes::of(&world, people)))?)
 }
 
 /// The public state without what only a person's page reads: four fifths of it were

@@ -78,23 +78,48 @@ document.querySelectorAll("#tabs button").forEach((b) =>
 );
 
 // ---------- data ----------
+// Fog of war: the mirror sends the valley as the code's peoples know it (a visitor what everyone knows).
+// The code goes with every read of the world; a stranger's card comes with only what is known, so
+// what it lacks is filled empty here, and one out of sight has no place.
+const coded = (u) => (myCode ? `${u}${u.includes("?") ? "&" : "?"}code=${encodeURIComponent(myCode)}` : u);
+function fogFill(s) {
+  if (!s) return s;
+  for (const c of Object.values(s.characters || {})) {
+    // Only their own people's needs are known: a stranger is veiled.
+    c.veiled = c.hunger === undefined;
+    for (const k of ["skills", "inventory", "profession_skills", "mind"]) c[k] ||= {};
+    for (const k of ["thoughts", "whispers", "professions"]) c[k] ||= [];
+    c.mind.relations ||= {};
+    c.fighting ||= { gear: [] };
+  }
+  for (const f of Object.values(s.factions || {})) {
+    f.stockpile ||= {};
+    f.truces ||= {};
+    for (const k of ["laws", "aims", "proposals", "allies", "hostile"]) f[k] ||= [];
+  }
+  for (const p of Object.values(s.places || {})) for (const k of ["buildings", "resources", "sites", "notices", "rumors"]) p[k] ||= [];
+  return s;
+}
+// Where a stranger is, as far as one's people know.
+const veiledWhere = (c) => (!c.alive ? deathOf(c) : state.places[c.place] ? `at ${esc(state.places[c.place].name)} · ${esc(c.asleep ? "asleep" : c.activity?.label || "idle")}` : "out of your people's sight");
+const veiledNote = `<div class="muted">Only what your people know of them: go and see, or ask.</div>`;
 // The map polls the lean state (no thoughts or minds past the last few); a person's page,
 // the Players tab and the map card's pages of a mind take the whole.
 let leanServed = true;
 const wantWhole = () => ["tab-people", "tab-join"].includes(document.querySelector(".tab.active")?.id) || (stage.card?.person && ["people", "mind", "deeds", "whispers"].includes(stage.cardTab));
 async function fetchState() {
   if (BASE && leanServed && !wantWhole()) {
-    const r = await fetch(API.lean, { cache: "no-cache" });
-    if (r.ok) return r.json();
+    const r = await fetch(coded(API.lean), { cache: "no-cache" });
+    if (r.ok) return fogFill(await r.json());
     if (r.status === 404) leanServed = false;
   }
   stage.whole = true;
-  return fetch(API.state, { cache: "no-cache" }).then((r) => r.json());
+  return fetch(coded(API.state), { cache: "no-cache" }).then((r) => r.json()).then(fogFill);
 }
 // Opening something that wants the whole state fetches it at once, not at the next poll.
 async function wholeNow() {
   if (!BASE || !leanServed || stage.whole === state) return;
-  const s = await fetch(API.state, { cache: "no-cache" }).then((r) => r.json()).catch(() => null);
+  const s = await fetch(coded(API.state), { cache: "no-cache" }).then((r) => r.json()).then(fogFill).catch(() => null);
   if (s) { state = s; stage.whole = s; render(); }
 }
 
@@ -104,10 +129,10 @@ async function poll() {
     if (!s) throw new Error("no world published yet");
     if (eventStart < 0) {
       // Asking past the end tells where the log ends.
-      const top = (await fetch(`${API.events}?since=999999999`, { cache: "no-store" }).then((r) => r.json())).total;
+      const top = (await fetch(coded(`${API.events}?since=999999999`), { cache: "no-store" }).then((r) => r.json())).total;
       eventStart = eventTotal = Math.max(0, top - RECENT);
     }
-    const e = await fetch(`${API.events}?since=${eventTotal}`, { cache: "no-store" }).then((r) => r.json());
+    const e = await fetch(coded(`${API.events}?since=${eventTotal}`), { cache: "no-store" }).then((r) => r.json());
     // The mirror now shows another, shorter world: start over.
     if (e.total < eventTotal) {
       events = [];
@@ -121,7 +146,7 @@ async function poll() {
     if (BASE) portraits = await fetch(`${BASE}api/portraits`).then((r) => r.json()).catch(() => portraits);
     if (Date.now() - livesAt > 300000) {
       livesAt = Date.now();
-      lives = await fetch(API.lives, { cache: "no-store" }).then((r) => r.json()).catch(() => lives);
+      lives = await fetch(coded(API.lives), { cache: "no-store" }).then((r) => r.json()).catch(() => lives);
     }
     // A static export ignores ?since= and always sends everything from 0.
     if (e.from === 0) { events = e.events; eventStart = 0; }
@@ -145,7 +170,7 @@ async function loadOlder() {
   loadingOlder = true;
   try {
     const from = Math.max(0, eventStart - OLDER);
-    const e = await fetch(`${API.events}?since=${from}`, { cache: "no-store" }).then((r) => r.json());
+    const e = await fetch(coded(`${API.events}?since=${from}`), { cache: "no-store" }).then((r) => r.json());
     events = e.events.slice(0, eventStart - e.from).concat(events);
     eventStart = e.from;
   } finally {
@@ -178,7 +203,7 @@ function render() {
 }
 
 // ---------- places ----------
-// Players see the whole valley, hidden places too; the join form offers only open ones.
+// The places the code's peoples know (fog of war); the join form offers only open ones.
 const known = () => Object.entries(state.places);
 const openPlaces = () => Object.entries(state.places).filter(([, p]) => !p.hidden);
 
@@ -279,6 +304,11 @@ function drawPeople() {
   const list = all.sort((a, b) => (lean[b.faction] > 0) - (lean[a.faction] > 0) || a.faction.localeCompare(b.faction)
     || b.player - a.player || a.name.localeCompare(b.name));
   const card = (c) => {
+    if (c.veiled) return `<div class="card" data-person="${c.id}" style="border-top-color:${factionColor[c.faction]}">
+      ${portrait(c.id, "portrait")}<h4>${sig(c.faction)}${esc(c.name)} ${c.alive ? "" : "☠️"}</h4>
+      ${titleOf(c) ? `<div class="epithet">${esc(titleOf(c))}</div>` : ""}
+      ${c.professions?.length ? `<div class="meta">⚒ ${c.professions.map(esc).join(" · ")}</div>` : ""}
+      <div class="meta">${esc(state.factions[c.faction]?.name || "")}</div><div class="doing">${veiledWhere(c)}</div></div>`;
     const last = c.thoughts[c.thoughts.length - 1];
     return `<div class="card" data-person="${c.id}" style="border-top-color:${factionColor[c.faction]}">
       ${portrait(c.id, "portrait")}<h4>${sig(c.faction)}${esc(c.name)} ${c.alive ? "" : "☠️"}</h4>
@@ -349,6 +379,13 @@ function drawPerson() {
   if (!c) return;
   const el = $("#person");
   el.hidden = false;
+  if (c.veiled) {
+    el.innerHTML = `<button class="close" onclick="document.getElementById('person').hidden=true">×</button>
+      ${portrait(c.id, "portrait big")}<h2 style="color:${factionColor[c.faction]}">${sig(c.faction)}${esc(c.name)}${titleOf(c) ? `<span class="epithet">, ${esc(titleOf(c))}</span>` : ""}</h2>
+      <div class="muted">${esc(state.factions[c.faction]?.name)} · ${esc(c.species)} · ${veiledWhere(c)}${c.leader ? " · leader" : ""}</div>
+      <p>${esc(c.persona)}</p>${veiledNote}`;
+    return;
+  }
   const skills = skillChips(c), rel = relationLines(c), goals = goalLines(c), thoughts = thoughtLines(c), mems = memoryLines(c), done = deedLines(c, 15);
   // The living they have formed no view of yet are named too, so the list holds everyone.
   const unknown = Object.values(state.characters).filter((o) => o.alive && o.id !== c.id && !c.mind.relations[o.id]).map((o) => sig(o.faction) + esc(o.name));
@@ -522,8 +559,8 @@ function drawRealms() {
       ${f.course ? `<h3>🧭 Course</h3><p>${esc(f.course.text)} <span class="muted">from its players, the voice · since ${clock(f.course.since)}</span></p>` : ""}
       ${f.aims?.length ? `<h3>Aims</h3><ol class="laws">${f.aims.map((l) => `<li>${esc(l.text)} <span class="muted">since ${clock(l.since)}</span></li>`).join("")}</ol>` : ""}
       ${f.laws?.length ? `<h3>Laws</h3><ol class="laws">${f.laws.map((l) => `<li>${esc(l.text)} <span class="muted">since ${clock(l.since)}</span></li>`).join("")}</ol>` : ""}
-      <details class="fold"><summary>Stockpile · ${stockN.toLocaleString("en")} goods · treasury ${f.treasury} coins</summary>
-        <div>${stock.map(([k, n]) => `<span class="chip">${n.toLocaleString("en")} ${iref(k)}</span>`).join("") || "<span class='muted'>empty</span>"}</div></details>
+      ${f.treasury === undefined ? `<div class="muted">Their stores, treasury and laws are their own (fog of war).</div>` : `<details class="fold"><summary>Stockpile · ${stockN.toLocaleString("en")} goods · treasury ${f.treasury} coins</summary>
+        <div>${stock.map(([k, n]) => `<span class="chip">${n.toLocaleString("en")} ${iref(k)}</span>`).join("") || "<span class='muted'>empty</span>"}</div></details>`}
       <h3>Buildings</h3>${blds || "<div class='muted'>none</div>"}
       ${lives?.peoples?.[fid]?.length ? `<details class="fold"><summary>History · ${lives.peoples[fid].length}</summary><ul class="plain changes">${marksList(lives.peoples[fid])}</ul></details>` : ""}
       ${sites.map((s) => `<div class="site">🚧 ${bref(s.kind)} at ${esc(s.at)} <span class="muted">${Math.round(s.work_done)}/${s.work_needed} work</span><div class="bar"><i style="width:${(100 * s.work_done) / s.work_needed}%;background:var(--gold)"></i></div></div>`).join("")}
@@ -553,7 +590,7 @@ $("#f-group").addEventListener("change", drawStories);
 const asChapters = (list) => list.filter((x) => x.name.startsWith("chronicle-")).map((x) => ({ ...x, fid: x.name.replace(/^chronicle-/, "").replace(/-\d+\.md$/, "") }));
 let books = [];
 async function loadBook() {
-  const more = await fetch(`${API.stories}/${books.pop()}`, { cache: "no-store" }).then((x) => x.json()).catch(() => []);
+  const more = await fetch(coded(`${API.stories}/${books.pop()}`), { cache: "no-store" }).then((x) => x.json()).catch(() => []);
   chapters = chapters.concat(asChapters(more).sort((a, b) => reportNum(b) - reportNum(a)));
   fillGroups();
 }
@@ -729,6 +766,14 @@ async function shrink(file) {
 
 async function openCode(code) {
   if (!state) return setTimeout(() => openCode(code), 1000);
+  // Another code sees another valley: its log and lives are read again.
+  if (code.trim().toLowerCase() !== myCode) {
+    events = [];
+    eventStart = -1;
+    eventTotal = 0;
+    livesAt = 0;
+    stage.whole = null;
+  }
   myCode = code.trim().toLowerCase();
   try { localStorage.setItem("hollowmark-code", myCode); } catch {}
   $("#check-result").textContent = "Looking...";

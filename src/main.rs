@@ -6,6 +6,7 @@ mod combat;
 mod content;
 mod creatures;
 mod events;
+mod fog;
 mod health;
 mod lives;
 mod server;
@@ -64,6 +65,11 @@ enum Cmd {
         character: String,
         #[arg(long)]
         night: bool,
+    },
+    /// Print the world as a people knows it, as its players see it on the site (no people: a visitor's).
+    Fog {
+        world: PathBuf,
+        people: Option<String>,
     },
     /// Ask a character for its decision N times on the current snapshot
     /// without changing the world (prompt tuning).
@@ -250,6 +256,9 @@ fn main() -> anyhow::Result<()> {
                 let ch = actions::choices(&w, &content, &character);
                 println!("{}", view::day_prompt(&w, &content, c, &ch));
             }
+        }
+        Cmd::Fog { world, people } => {
+            std::io::stdout().write_all(&site::fog_state(&world, &content, people.as_deref())?)?;
         }
         Cmd::Lab { world, character, n, model, brain } => {
             let w = state::World::load(&world)?;

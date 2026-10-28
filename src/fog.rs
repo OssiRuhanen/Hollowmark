@@ -1,0 +1,236 @@
+//! Fog of war on the public mirror: a player sees the valley as their people know it, a visitor
+//! without a code only what everyone knows. Built from the world when it is pushed (never in play);
+//! characters' prompts keep their own knowledge (view.rs).
+
+use crate::events::Event;
+use crate::state::World;
+use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Lines everyone sees, a visitor too: the valley's clock and what the whole valley hears of.
+const PUBLIC: &[&str] = &["night", "dawn", "world_event", "logos", "logos_wake", "caravan", "arrival", "leave", "death", "region", "proposal"];
+/// Lines only the doers' peoples see, though others stand there: what goes on in a mind, a council,
+/// a whisper, a stash or a shadow.
+const PRIVATE: &[&str] = &[
+    "whisper", "stash", "steal", "pry", "investigate", "spell", "invent", "failed", "council", "command", "minion_idle", "upkeep", "armoury", "poison",
+    "meeting", "oath", "band", "secret", "flaw", "virtue", "letter", "disguise", "say", "theft", "debt_paid", "debt_broken", "manage", "discovered",
+];
+/// What anyone may know of a stranger out of sight, and more when one of the people stands by them.
+const STRANGER: &[&str] = &["id", "name", "faction", "species", "alive", "died", "died_of", "player", "leader", "persona", "professions", "spirit"];
+const IN_SIGHT: &[&str] = &["place", "activity", "asleep", "health", "gaoled"];
+/// What anyone knows of another people.
+const PEOPLE: &[&str] = &["name", "home", "governance", "hostile", "allies", "truces", "creed", "sigil"];
+
+/// What a people knows: its members, where its eyes stand now (living members not on the road,
+/// its minions) and the places it knows of.
+pub struct Eyes {
+    people: Option<String>,
+    members: BTreeSet<String>,
+    here: BTreeSet<String>,
+    known: BTreeSet<String>,
+}
+
+impl Eyes {
+    /// None: a visitor, who knows the open places and nothing more.
+    pub fn of(world: &World, people: Option<&str>) -> Eyes {
+        let members: BTreeSet<String> = world.characters.values().filter(|c| Some(c.faction.as_str()) == people).map(|c| c.id.clone()).collect();
+        let mut here: BTreeSet<String> = world.characters.values().filter(|c| members.contains(&c.id) && c.alive && !crate::actions::travelling(c)).map(|c| c.place.clone()).collect();
+        here.extend(world.creatures.iter().filter(|m| m.faction.is_some() && m.faction.as_deref() == people).map(|m| m.place.clone()));
+        let known = world
+            .places
+            .iter()
+            .filter(|(pid, p)| {
+                !p.hidden
+                    || here.contains(*pid)
+                    || people.is_some_and(|f| p.owner.as_deref() == Some(f) || world.knows_way(f, pid))
+                    || members.iter().any(|m| world.knows_way(m, pid) || world.characters[m].seen.contains_key(*pid))
+            })
+            .map(|(pid, _)| pid.clone())
+            .collect();
+        Eyes { people: people.map(String::from), members, here, known }
+    }
+
+    fn ours(&self, id: &str) -> bool {
+        self.members.contains(id)
+    }
+
+    /// Does this people see the line: its own did it, or it happened where they stand.
+    pub fn sees(&self, e: &Event) -> bool {
+        e.actors.iter().any(|a| self.ours(a)) || (!PRIVATE.contains(&e.kind.as_str()) && e.place.as_ref().is_some_and(|p| self.here.contains(p)))
+    }
+}
+
+impl Eyes {
+    /// Does the line show to this people's players (a visitor's: the public lines).
+    pub fn shows(&self, e: &Event) -> bool {
+        PUBLIC.contains(&e.kind.as_str()) || self.sees(e)
+    }
+}
+
+/// Who sees an event line on the mirror: "*" everyone, else the peoples that do, space-separated.
+pub fn tag(eyes: &BTreeMap<String, Eyes>, e: &Event) -> String {
+    if PUBLIC.contains(&e.kind.as_str()) {
+        return "*".into();
+    }
+    eyes.iter().filter(|(_, x)| x.sees(e)).map(|(f, _)| f.as_str()).collect::<Vec<_>>().join(" ")
+}
+
+fn keep(v: &Value, keys: &[&str]) -> Value {
+    if !v.is_object() {
+        return Value::Null;
+    }
+    Value::Object(keys.iter().filter_map(|k| v.get(*k).map(|x| (k.to_string(), x.clone()))).collect())
+}
+
+fn among(v: &Value, eyes: &Eyes) -> bool {
+    v.as_str().is_some_and(|s| eyes.ours(s))
+}
+
+/// The world as one people (or a visitor) knows it, from the mirror's whole public state.
+pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
+    let mut v = whole.clone();
+    let o = v.as_object_mut().expect("the world is an object");
+    let ours = |id: &str| eyes.ours(id);
+
+    let mut places = Map::new();
+    for (pid, p) in whole["places"].as_object().into_iter().flatten().filter(|(pid, _)| eyes.known.contains(*pid)) {
+        let mut p = p.clone();
+        if !eyes.here.contains(pid) {
+            // Away from it, a place is what stands there and what one of the people last saw lie and grow there.
+            let seen = eyes.members.iter().filter_map(|m| world.characters[m].seen.get(pid)).max_by_key(|s| s.tick);
+            let q = p.as_object_mut().unwrap();
+            for k in ["notices", "rumors", "known", "finds", "ground"] {
+                q.remove(k);
+            }
+            let res: Vec<Value> = match seen {
+                Some(s) => q["resources"].as_array().into_iter().flatten().map(|r| {
+                    let mut r = r.clone();
+                    let item = r["item"].as_str().unwrap_or("");
+                    r["stock"] = json!(s.stock.as_ref().and_then(|b| b.get(item)).copied().unwrap_or(0));
+                    r
+                }).collect(),
+                None => vec![],
+            };
+            q.insert("resources".into(), Value::Array(res));
+            // "seen": when they last saw it (null: never); a place where the people stand has none.
+            q.insert("seen".into(), json!(seen.map(|s| s.tick)));
+            if let Some(s) = seen {
+                q.insert("ground".into(), json!(s.ground));
+            }
+        }
+        // A home's stash is its owner's.
+        for b in p["buildings"].as_array_mut().into_iter().flatten() {
+            if !b["owner"].as_str().is_some_and(ours) {
+                b.as_object_mut().unwrap().remove("stash");
+            }
+        }
+        places.insert(pid.clone(), p);
+    }
+    o.insert("places".into(), Value::Object(places));
+    let routes: Vec<Value> = whole["routes"].as_array().into_iter().flatten().filter(|r| (0..2).all(|i| r[i].as_str().is_some_and(|p| eyes.known.contains(p)))).cloned().collect();
+    o.insert("routes".into(), Value::Array(routes));
+
+    let mut chars = Map::new();
+    for (id, c) in whole["characters"].as_object().into_iter().flatten() {
+        if ours(id) {
+            chars.insert(id.clone(), c.clone());
+            continue;
+        }
+        let ch = &world.characters[id];
+        let seen = ch.alive && eyes.here.contains(&ch.place);
+        let mut s = keep(c, STRANGER);
+        // A mask hides who wears it: in sight the guise stands there, the wearer is nowhere.
+        if let Some(g) = world.guise(ch) {
+            if seen {
+                let mut m = keep(c, IN_SIGHT);
+                m["activity"] = keep(&c["activity"], &["label", "action", "started", "ends"]);
+                m["id"] = json!(g.alias);
+                m["name"] = json!(g.name);
+                m["faction"] = json!(g.faction);
+                m["alive"] = json!(true);
+                m["species"] = c["species"].clone();
+                chars.insert(g.alias.clone(), m);
+            }
+        } else if seen {
+            for k in IN_SIGHT {
+                if let Some(x) = c.get(*k) {
+                    s[*k] = x.clone();
+                }
+            }
+            // What they are at shows, not why.
+            s["activity"] = keep(&c["activity"], &["label", "action", "started", "ends"]);
+            s["fighting"] = json!({"gear": c["fighting"]["gear"]});
+        }
+        chars.insert(id.clone(), s);
+    }
+    o.insert("characters".into(), Value::Object(chars));
+
+    let mut factions = Map::new();
+    for (fid, f) in whole["factions"].as_object().into_iter().flatten() {
+        factions.insert(fid.clone(), if eyes.people.as_deref() == Some(fid) { f.clone() } else { keep(f, PEOPLE) });
+    }
+    o.insert("factions".into(), Value::Object(factions));
+
+    let here = |x: &Value| x["place"].as_str().is_some_and(|p| eyes.here.contains(p));
+    let mine = |x: &Value, keys: &[&str]| keys.iter().any(|k| among(&x[*k], eyes) || x[*k].as_array().is_some_and(|a| a.iter().any(|m| among(m, eyes))));
+    let filter = |o: &mut Map<String, Value>, key: &str, f: &dyn Fn(&Value) -> bool| {
+        if let Some(a) = o.get_mut(key).and_then(Value::as_array_mut) {
+            a.retain(|x| f(x));
+        }
+    };
+    let people = eyes.people.clone().unwrap_or_default();
+    filter(o, "creatures", &|m| m["faction"].as_str() == Some(people.as_str()) || mine(m, &["owner"]) || here(m));
+    filter(o, "offers", &|x| mine(x, &["from", "to"]));
+    filter(o, "contracts", &|x| mine(x, &["debtor", "creditor"]));
+    filter(o, "orders", &|x| mine(x, &["by", "maker"]) || here(x));
+    filter(o, "ambushes", &|x| x["faction"].as_str() == Some(people.as_str()));
+    filter(o, "clues", &|x| mine(x, &["victim", "solved_by"]));
+    filter(o, "oaths", &|x| mine(x, &["members"]));
+    filter(o, "meetings", &|x| mine(x, &["members"]));
+    filter(o, "bands", &|x| mine(x, &["leader", "members"]));
+    if let Some(s) = o.get_mut("stalls").and_then(Value::as_object_mut) {
+        s.retain(|owner, st| ours(owner) || here(st));
+    }
+    v
+}
+
+/// Lives as one people knows them: its own in full, of others the title they are known by.
+pub fn lives(all: &Value, eyes: &Eyes) -> Value {
+    let mut v = all.clone();
+    if let Some(people) = v["people"].as_object_mut() {
+        for (id, l) in people.iter_mut() {
+            if !eyes.ours(id) {
+                *l = keep(l, &["first", "last", "title"]);
+            }
+        }
+    }
+    if let Some(p) = v["peoples"].as_object_mut() {
+        p.retain(|f, _| eyes.people.as_deref() == Some(f));
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Rule: another people's stores, minds and doings out of sight stay hidden from a people's players.
+    #[test]
+    fn a_people_sees_only_what_it_knows() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = crate::content::Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        w.factions.get_mut("vel").unwrap().treasury = 900;
+        w.characters.get_mut("grist").unwrap().place = "ashford".into();
+        w.characters.get_mut("mordekai").unwrap().mind.plan = "raid Ashford at dawn".into();
+        let eyes = Eyes::of(&w, Some("ashford"));
+        let v = view(&w, &serde_json::to_value(&w).unwrap(), &eyes);
+        assert!(v["factions"]["vel"].get("treasury").is_none() && v["factions"]["ashford"].get("treasury").is_some());
+        assert!(v["characters"]["mordekai"].get("mind").is_none() && v["characters"]["mordekai"].get("place").is_none());
+        assert_eq!(v["characters"]["grist"]["place"], "ashford");
+        assert!(v["characters"]["edda"].get("mind").is_some());
+        let at = |kind: &str| Event { tick: 1, kind: kind.into(), place: Some("ashford".into()), actors: vec!["grist".into()], text: String::new(), data: Value::Null };
+        assert!(eyes.shows(&at("crafted")) && !eyes.shows(&at("steal")));
+        assert!(!Eyes::of(&w, None).shows(&at("crafted")));
+    }
+}

@@ -185,7 +185,7 @@ function peopleInfo(k) {
   const truces = Object.entries(f.truces || {}).filter(([, t]) => t > state.tick).map(([id]) => fref(id));
   const buildings = Object.values(state.places).reduce((s, p) => s + p.buildings.filter((b) => b.faction === k).length, 0);
   const creed = f.creed || wiki.creeds?.[k]?.text;
-  return `<h4>${sig(k)}${esc(f.name)}</h4><div class="muted">${esc(f.governance)} · home ${plref(f.home)}${state.places[f.home]?.plots_total ? ` (${plotsText(state.places[f.home])})` : ""} · treasury ${f.treasury} coins · ${buildings} buildings</div>
+  return `<h4>${sig(k)}${esc(f.name)}</h4><div class="muted">${esc(f.governance)} · home ${plref(f.home)}${state.places[f.home]?.plots_total ? ` (${plotsText(state.places[f.home])})` : ""}${f.treasury === undefined ? "" : ` · treasury ${f.treasury} coins`} · ${buildings} buildings</div>
     ${land.length ? `<div><b>Land:</b> ${land.join(", ")}</div>` : ""}
     <div><b>At war with:</b> ${(f.hostile || []).map((h) => fref(h)).join(", ") || "nobody"}</div>
     ${f.allies?.length ? `<div><b>Allies:</b> ${f.allies.map((x) => fref(x)).join(", ")}</div>` : ""}

@@ -197,7 +197,8 @@ function valleyTargets(proj, now) {
   const ring = Math.min(120, 30 + 24 * (stage.cam.s - 1));
   const at = {};
   for (const c of Object.values(state.characters)) {
-    if (!c.alive) continue;
+    // Out of the people's sight (fog of war): no place.
+    if (!c.alive || !state.places[c.place]) continue;
     const a = c.activity;
     if (a?.action?.verb === "move" && state.places[a.action.to]) {
       const [x, y] = proj(state.places[c.place].x, state.places[c.place].y);

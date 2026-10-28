@@ -22,14 +22,24 @@ pub fn serve(world: &Path, viewer: &Path, port: u16, content: &crate::content::C
         let (path, query) = url.split_once('?').unwrap_or((&url, ""));
         let body: Option<(Vec<u8>, &str)> = match path {
             // As the mirror has it: with plots in use and fighting sheets the viewer shows.
-            "/api/state" => crate::site::public_state(world, content).ok().map(|b| (b, "application/json")),
+            // The keeper's whole world; with ?code=<people> as that people's players see it on the mirror,
+            // with any other code as a visitor does (there are no codes here).
+            "/api/state" => match query.split('&').find_map(|q| q.strip_prefix("code=")).filter(|c| !c.is_empty()) {
+                Some(p) => crate::site::fog_state(world, content, Some(p)),
+                None => crate::site::public_state(world, content),
+            }
+            .ok()
+            .map(|b| (b, "application/json")),
             // /api/log: content blockers drop paths like /api/events as analytics.
             "/api/log" | "/api/events" => {
                 // ?since=<line number>: events appended after that many lines.
-                let since: usize = query.strip_prefix("since=").and_then(|s| s.parse().ok()).unwrap_or(0);
+                let since: usize = query.split('&').find_map(|q| q.strip_prefix("since=")?.parse().ok()).unwrap_or(0);
                 let text = std::fs::read_to_string(world.join("events.jsonl")).unwrap_or_default();
                 let lines: Vec<&str> = text.lines().collect();
-                let tail = lines.get(since.min(lines.len())..).unwrap_or(&[]).join(",");
+                // With ?code=<people>, the lines that people sees as if they stood where they stand now.
+                let eyes = query.split('&').find_map(|q| q.strip_prefix("code=")).filter(|c| !c.is_empty()).and_then(|p| Some(crate::fog::Eyes::of(&crate::state::World::load(world).ok()?, Some(p))));
+                let seen = |l: &&&str| eyes.as_ref().is_none_or(|e| serde_json::from_str(l).is_ok_and(|ev| e.shows(&ev)));
+                let tail = lines.get(since.min(lines.len())..).unwrap_or(&[]).iter().filter(seen).copied().collect::<Vec<_>>().join(",");
                 Some((format!("{{\"from\":{},\"total\":{},\"events\":[{tail}]}}", since.min(lines.len()), lines.len()).into_bytes(), "application/json"))
             }
             "/api/reports" => Some((serde_json::to_vec(&reports(world))?, "application/json")),

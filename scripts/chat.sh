@@ -63,6 +63,15 @@ while [ ! -e "$dir/STOP" ]; do
   echo "[$(date +%H:%M)] question $id from $group"
   prompt=$(sed "s|{WORLD}|$world|g" "$tree/logos/CHAT.md")
   prompt+=$'\n\n## Who asks\n\n'"The players of $group; their characters: $(jq -r '.ids | join(", ")' <<< "$q")."
+  # What they may be told: the valley as their peoples know it, in the tavern as everyone does (fog of war).
+  rm -f "$dir"/view-*.json
+  if jq -e .room > /dev/null <<< "$q"; then peoples=""; else
+    peoples=$(jq -r --argjson ids "$(jq -c .ids <<< "$q")" '[.characters[$ids[]]?.faction] | unique | join(" ")' "$world/state.json")
+  fi
+  for p in ${peoples:-visitor}; do
+    "$tree/target/release/hollowmark" fog "$world" $([ "$p" = visitor ] || echo "$p") > "$dir/view-$p.json"
+  done
+  prompt+=$'\n\n## What they know\n\n'"Their view of the valley: $(ls "$dir"/view-*.json | tr '\n' ' ')"
   if jq -e .room > /dev/null <<< "$q"; then
     # Asked with @Logos in the tavern, where every player reads the answer.
     prompt+=$'\n\nThey asked in the tavern, where all the players talk and all of them read your answer: answer the room, briefly.'

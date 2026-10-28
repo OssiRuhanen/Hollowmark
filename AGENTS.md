@@ -61,6 +61,7 @@ are LLM characters. Treat it like a game engine, not like a bank.
 - `src/server.rs`   HTTP for the viewer
 - `src/chronicle.rs` the chronicler: a chapter per player group after each session
 - `src/site.rs`     the public mirror: push the world, take in groups, whispers, proposals
+- `src/fog.rs`      fog of war on the mirror: the valley as each people (or a visitor) knows it
 - `viewer/`         static web viewer (no build step)
 - `worker/`         Cloudflare worker: public mirror and mailbox (invite codes)
 - `scripts/cycle.sh` the play loop: Logos, then a session, forever

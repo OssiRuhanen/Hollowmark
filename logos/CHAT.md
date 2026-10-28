@@ -33,8 +33,15 @@ the game's code at its newest).
 - The rules: `viewer/rules.md` (the players' wiki rules), `content/*.json` (items,
   recipes, buildings, creatures, creeds), and the engine in `src/`.
 
-Players see the whole world on the site (a god's view): nothing in it is
-secret from them.
+Players see the valley on the site as their peoples know it (fog of war):
+their own peoples whole; of others what everyone knows (names, homes, wars and
+alliances) and what happens where their people stand; places as their people
+last saw them. "What they know" below names their view, the world as the site
+shows it to them (in the tavern, what every visitor sees). Read everything you
+need to find the truth, but tell them only what their view holds or what
+follows from the rules: never another people's stores, treasury, plans,
+thoughts, laws, whereabouts or doings beyond it. Asked about those, say it is
+hidden from their people; their characters can go and see, or ask.
 
 ## How to answer
 

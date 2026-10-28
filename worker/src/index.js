@@ -1,6 +1,7 @@
 // Hollowmark mailbox and public mirror.
 //
-// Public: the viewer reads the world (state, a lean state, events, reports, lives, painted buildings) and friends
+// Public: the viewer reads the world as the code's peoples know it, a visitor what everyone knows (fog of war,
+// below: state, a lean state, events, lives, chapters), reports and painted buildings, and friends
 // submit a group with an invite code; with the same code they whisper to
 // their own characters, propose world events and ask Logos about the world. Admin (Bearer ADMIN_KEY): the world
 // host pushes the world and pulls pending groups. Portraits live here only:
@@ -56,7 +57,7 @@ async function blob(env, key) {
 async function world(env, req, key) {
   const t = await env.DB.prepare("SELECT updated FROM blobs WHERE key = ?").bind(key).first();
   // No state yet reads as null, as it always has; no lean state is a 404, so the viewer takes the whole.
-  if (!t) return key === "state" ? raw("null", 10) : json({ error: "not pushed yet" }, 404);
+  if (!t) return key.startsWith("fogl:") ? json({ error: "not pushed yet" }, 404) : raw("null", 10);
   const tag = `"${t.updated}"`, h = { "Content-Type": "application/json", "Cache-Control": "no-cache", ETag: tag, ...CORS };
   if (req.headers.get("If-None-Match") === tag) return new Response(null, { status: 304, headers: h });
   return new Response(await blob(env, key), { headers: h });
@@ -81,7 +82,7 @@ async function eventCount(env) {
   return n;
 }
 
-async function events(env, since) {
+async function events(env, since, see = () => true) {
   const count = await eventCount(env);
   const from = Math.min(since, count);
   const first = Math.floor(from / LINES);
@@ -89,8 +90,76 @@ async function events(env, since) {
   // Only the lines held from the start, never a gap's empty places: a page written past a
   // gap after the deploy sent "[,,,]" and the viewer could not read the log at all.
   const lines = results.flatMap((r) => r.lines.split("\n")).slice(from - first * LINES, from - first * LINES + Math.min(EVENT_PAGE, count - from));
-  // "total" is where the next poll continues, so a long log arrives in pages.
-  return `{"from":${from},"total":${from + lines.length},"events":[${lines.join(",")}]}`;
+  // "total" is where the next poll continues, so a long log arrives in pages; lines unseen are left out.
+  return `{"from":${from},"total":${from + lines.length},"events":[${lines.filter(see).join(",")}]}`;
+}
+
+// ---------- fog of war ----------
+// The mirror holds no god's view. The engine pushes each people's view of the valley (fog:<people>,
+// lean fogl:<people>, lives:<people>), a visitor's (fog, lives) and who belongs to which people
+// (members); a code sees as the peoples its characters belong to. Event lines come marked with the
+// peoples that saw them ({"to":"a b",...}, "*" everyone).
+const FOG_KEY = /^(members|fog|lives|(fog|fogl|lives):[a-z0-9_]+)$/;
+// A people's chapters are everyone's to read this many sessions after (about ten hours).
+const CHAPTERS_OPEN = 20;
+// Unmarked lines (before the fog) everyone saw: as fog.rs PUBLIC.
+const PUBLIC_KINDS = new Set(["night", "dawn", "world_event", "logos", "logos_wake", "caravan", "arrival", "leave", "death", "region", "proposal"]);
+
+const membersOf = async (env) => JSON.parse((await blob(env, "members")) ?? "null") || { session: 0, of: {} };
+
+// The peoples a code sees as (none: a visitor), and every character ever of them.
+async function eyesOf(env, code, g) {
+  g ??= code ? await env.DB.prepare("SELECT ids FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first() : null;
+  const m = await membersOf(env);
+  const peoples = g ? [...new Set(JSON.parse(g.ids || "[]").map((id) => m.of[id]?.faction).filter(Boolean))].sort() : [];
+  const ids = Object.keys(m.of).filter((id) => peoples.includes(m.of[id].faction));
+  return { peoples, ids, session: m.session, of: m.of, known: !!g };
+}
+
+function seeLine(eyes) {
+  return (line) => {
+    const to = line.match(/^\{"to":"([^"]*)"/);
+    if (to) return to[1] === "*" || to[1].split(" ").some((p) => eyes.peoples.includes(p));
+    if (PUBLIC_KINDS.has(line.match(/"kind":"([a-z_]+)"/)?.[1])) return true;
+    const actors = line.match(/"actors":\[([^\]]*)\]/)?.[1];
+    return !!actors && eyes.ids.some((id) => actors.includes(`"${id}"`));
+  };
+}
+
+const seeChapter = (eyes) => (c) => {
+  const m = c.name?.match(/^chronicle-(.+)-(\d+)\.md$/);
+  return !m || eyes.peoples.includes(m[1]) || +m[2] <= eyes.session - CHAPTERS_OPEN;
+};
+
+// A code in two peoples sees what either knows: of each thing, the fuller telling.
+function merge(views) {
+  const [v, ...rest] = views;
+  for (const w of rest)
+    for (const [k, x] of Object.entries(w || {})) {
+      if (Array.isArray(x)) {
+        const have = new Set((v[k] || []).map((e) => JSON.stringify(e)));
+        v[k] = [...(v[k] || []), ...x.filter((e) => !have.has(JSON.stringify(e)))];
+      } else if (x && typeof x === "object") {
+        v[k] ||= {};
+        for (const [id, e] of Object.entries(x)) if (!v[k][id] || Object.keys(e || {}).length > Object.keys(v[k][id] || {}).length) v[k][id] = e;
+      }
+    }
+  return v;
+}
+
+// kind: fog (whole), fogl (lean) or lives; a visitor's has no lean.
+function fogKeys(eyes, kind) {
+  return eyes.peoples.length ? eyes.peoples.map((p) => `${kind}:${p}`) : [kind === "fogl" ? "fog" : kind];
+}
+async function fogged(env, req, eyes, kind) {
+  const keys = fogKeys(eyes, kind);
+  if (keys.length === 1) return world(env, req, keys[0]);
+  const got = await Promise.all(keys.map((k) => blob(env, k)));
+  return new Response(JSON.stringify(merge(got.map((s) => JSON.parse(s ?? "null") || {}))), { headers: { "Content-Type": "application/json", "Cache-Control": "no-cache", ...CORS } });
+}
+async function view(env, eyes, kind) {
+  const got = await Promise.all(fogKeys(eyes, kind).map((k) => blob(env, k)));
+  return merge(got.map((s) => JSON.parse(s ?? "null") || {}));
 }
 
 const str = (v, max) => typeof v === "string" && v.trim().length > 0 && v.length <= max;
@@ -155,8 +224,8 @@ async function addCharacter(env, req) {
     if ((await founded(env, code)) >= MAX_PEOPLES) return json({ error: `a code founds at most ${MAX_PEOPLES} peoples` }, 409);
     found = { name: f.name.trim(), home: f.home, governance: f.governance, hostile: f.hostile, sigil: (f.sigil || "").trim() };
   }
-  const state = JSON.parse((await blob(env, "state")) ?? "null");
-  const living = JSON.parse(g.ids || "[]").filter((id) => state?.characters?.[id]?.alive).length;
+  const { of } = await membersOf(env);
+  const living = JSON.parse(g.ids || "[]").filter((id) => of[id]?.alive).length;
   const waiting = (await env.DB.prepare("SELECT COUNT(*) AS n FROM additions WHERE code = ? AND status = 'pending'").bind(code).first()).n;
   if (living + waiting >= MAX_CHARS) return json({ error: `a code keeps at most ${MAX_CHARS} living characters` }, 409);
   const t = now();
@@ -178,8 +247,8 @@ async function founders(env, code, g) {
   const join = JSON.parse(g.body).join;
   let first = JSON.parse(g.ids || "[]").filter((id) => !joined.includes(id) && !found.includes(id));
   if (join !== undefined) {
-    const state = JSON.parse((await blob(env, "lean")) ?? "null");
-    first = first.filter((id) => state?.characters?.[id]?.faction === join);
+    const { of } = await membersOf(env);
+    first = first.filter((id) => of[id]?.faction === join);
   }
   return [...first, ...found];
 }
@@ -304,7 +373,7 @@ async function portrait(env, req) {
     const old = await env.DB.prepare("SELECT updated FROM portraits WHERE id = ?").bind(body.to).first();
     if (old && old.updated > now() - PAINT_EVERY) return json({ error: "this portrait is fresh; paint again in a few minutes" }, 429);
     // A character added after the group came is not in its body: paint them from the world.
-    const c = JSON.parse(g.body).characters[i] ?? JSON.parse((await blob(env, "state")) ?? "null")?.characters?.[body.to];
+    const c = JSON.parse(g.body).characters[i] ?? (await view(env, await eyesOf(env, code, g), "fog")).characters?.[body.to];
     if (!c) return json({ error: "this character is not in the world yet" }, 409);
     img = await paint(env, c);
   }
@@ -436,14 +505,15 @@ async function admin(env, req, path, ctx) {
   // An unset secret must not make "Bearer undefined" the key.
   if (!env.ADMIN_KEY || !sameKey(req.headers.get("Authorization") || "", `Bearer ${env.ADMIN_KEY}`)) return json({ error: "forbidden" }, 403);
   const m = req.method;
-  if (m === "PUT" && path === "/admin/state") {
-    await putBlob(env, "state", await req.text());
+  // The views of the fog. An engine from before it still sends the god's view and lives: taken and dropped.
+  if (m === "PUT" && path.startsWith("/admin/fog/")) {
+    const key = path.slice("/admin/fog/".length);
+    if (!FOG_KEY.test(key)) return json({ error: "not a view of the fog" }, 400);
+    await putBlob(env, key, await req.text());
+    if (key === "members") await env.DB.prepare("DELETE FROM blobs WHERE key IN ('state', 'lean')").run();
     return json({ ok: true });
   }
-  if (m === "PUT" && path === "/admin/lean") {
-    await putBlob(env, "lean", await req.text());
-    return json({ ok: true });
-  }
+  if (m === "PUT" && ["/admin/state", "/admin/lean", "/admin/lives"].includes(path)) return json({ ok: true });
   // A building kind's painting, made once (and again when asked) by the world host only.
   if (m === "POST" && path.startsWith("/admin/art/")) {
     const kind = decodeURIComponent(path.slice("/admin/art/".length));
@@ -459,10 +529,6 @@ async function admin(env, req, path, ctx) {
   }
   if (m === "PUT" && path === "/admin/reports") {
     await putBlob(env, "reports", await req.text());
-    return json({ ok: true });
-  }
-  if (m === "PUT" && path === "/admin/lives") {
-    await putBlob(env, "lives", await req.text());
     return json({ ok: true });
   }
   if (m === "GET" && path === "/admin/events/count") {
@@ -598,19 +664,19 @@ async function admin(env, req, path, ctx) {
 // Streamable HTTP without sessions: each POST is one JSON-RPC message, answered as JSON. The code
 // comes as "Authorization: Bearer <code>" or ?code=. An agent sees what the site shows (a god's view)
 // and acts as the player does: whispers, the voice's course, proposals, Logos, the tavern.
-const MCP_INFO = `You play Hollowmark for a player: a persistent fantasy valley whose people are LLM characters who decide for themselves, hour by hour. You do not move them. You are the voice that guides their fate: you whisper to your own characters (one deed at a time, up to 200 characters, one a minute per character, about four hours in the valley; a new whisper pushes out the last), set the course of the peoples you speak for (the long way the whole people goes, for seasons: who they become, whom they bind or break; their councils set the concrete aims that serve it, so leave single deeds to whispers), propose changes to Logos (the world's maker, who reads each session and changes one thing), ask Logos questions and talk with other players in the tavern. A concrete deed is followed best ("carry four wheat to Bloodbriar and sell them to Beard"); characters weigh a whisper against who they are, and their trust in the voice grows with each one carried through. Read rules (the valley's rules from the players' wiki) and lookup (what a thing is, how it is made and what it goes into) when you need to know how something works. Start with world and my_group, read your peoples' chronicle, then characters, peoples, places and events before you whisper; keep the since that events gives to read only what is new. Ticks are hours: day = tick/24 + 1.
+const MCP_INFO = `You play Hollowmark for a player: a persistent fantasy valley whose people are LLM characters who decide for themselves, hour by hour. You do not move them. You are the voice that guides their fate: you whisper to your own characters (one deed at a time, up to 200 characters, one a minute per character, about four hours in the valley; a new whisper pushes out the last), set the course of the peoples you speak for (the long way the whole people goes, for seasons: who they become, whom they bind or break; their councils set the concrete aims that serve it, so leave single deeds to whispers), propose changes to Logos (the world's maker, who reads each session and changes one thing), ask Logos questions and talk with other players in the tavern. A concrete deed is followed best ("carry four wheat to Bloodbriar and sell them to Beard"); characters weigh a whisper against who they are, and their trust in the voice grows with each one carried through. Read rules (the valley's rules from the players' wiki) and lookup (what a thing is, how it is made and what it goes into) when you need to know how something works. You see the valley as your peoples know it (fog of war): your own peoples whole; of others what everyone knows (names, homes, wars, alliances) and what happens where your people stand now; places as they last saw them; events your people did or witnessed. Start with world and my_group, read your peoples' chronicle, then characters, peoples, places and events before you whisper; keep the since that events gives to read only what is new. Ticks are hours: day = tick/24 + 1.
 
 Time and limits. While the valley plays, an hour passes in about 15 seconds and a day in about six minutes; between sessions it rests while Logos works (the clock stands still), and what you send waits in the mailbox and reaches them when it plays again. A character sets a whisper down at night (done, let go with a reason, or still under way), so give one time: look at my_group after a night or two in the valley, and whisper again when it is set down or things have changed; one pushed out unfinished is lost, and many in a row leave them nothing carried through. A course is read at night and steers for seasons: set it once and change it seldom. Limits per code: 60 calls a minute, one whisper a minute per character, one course a minute per people, ten proposals and 30 questions to Logos a day (one waits at a time), tavern lines 3 seconds apart and 300 a day. A refused call says why; wait and try again, do not send it again at once.`;
 
 const arg = (d) => ({ type: "string", description: d });
 const MCP_TOOLS = [
-  { name: "world", description: "The valley at a glance: the clock, winter, news, the caravan, every people (members, minions, treasury, wars, allies, course, aims) and the latest headlines (councils, raids, thefts, buildings, deaths, feasts, rites, world events, Logos's changes).", inputSchema: { type: "object", properties: {} } },
+  { name: "world", description: "The valley at a glance: the clock, winter, news, the caravan, every people (members, minions seen, wars, allies; treasury, course and aims of your own) and the latest headlines (councils, raids, thefts, buildings, deaths, feasts, rites, world events, Logos's changes).", inputSchema: { type: "object", properties: {} } },
   { name: "my_group", description: "Your group: your characters (where they are, what they do, their whisper and how it stands), the peoples you may set a course for, the valley's clock.", inputSchema: { type: "object", properties: {} } },
-  { name: "character", description: "One character's card, anyone's: needs, purse, pack, skills, plan, goals, story, threads, relations, last thoughts and memories, whispers, and their life (title, deeds counted, its last marks).", inputSchema: { type: "object", properties: { id: arg("character id") }, required: ["id"] } },
+  { name: "character", description: "One character's card as your peoples know them (a stranger shows little, and more while one of yours stands by them): needs, purse, pack, skills, plan, goals, story, threads, relations, last thoughts and memories, whispers, and their life (title, deeds counted, its last marks).", inputSchema: { type: "object", properties: { id: arg("character id") }, required: ["id"] } },
   { name: "people", description: "A people (faction): rule, treasury, tax, store, laws, course, aims, allies and foes, members and where they are, and the last marks of its history. Without id, every people in short.", inputSchema: { type: "object", properties: { id: arg("faction id") } } },
   { name: "place", description: "A place: who is there, buildings, stalls and their prices, notices, roads. Without id, every place in short.", inputSchema: { type: "object", properties: { id: arg("place id") } } },
   { name: "events", description: "Lines of the valley's log, newest last; filter by a character, a place or a kind. The first line gives since for the next call, which then brings only what came after.", inputSchema: { type: "object", properties: { since: { type: "number", description: "only lines after this point (from the last call's first line)" }, character: arg("only lines with this character id"), place: arg("only lines at this place id"), kind: arg("only this kind, e.g. talk, trade, fight, whisper"), limit: { type: "number", description: "lines, at most 200 (default 50)" } } } },
-  { name: "chronicle", description: "The chronicler's chapters of a people, newest first: a chapter after each session tells what its people did and what became of it. Without people, your own peoples'.", inputSchema: { type: "object", properties: { people: arg("faction id"), chapters: { type: "number", description: "chapters per people, 1-3 (default 1)" } } } },
+  { name: "chronicle", description: "The chronicler's chapters of a people, newest first: a chapter after each session tells what its people did and what became of it. Without people, your own peoples'; another people's open 20 sessions after.", inputSchema: { type: "object", properties: { people: arg("faction id"), chapters: { type: "number", description: "chapters per people, 1-3 (default 1)" } } } },
   { name: "rules", description: "How the valley works, the players' wiki rules (needs, skills, trades, trade, theft, building, fighting, raids, the dead, exploring, peoples and councils, flaws, players and Logos). Without topic, the list of its sections; with topic, the sections it names, or else those that tell of it; \"all\" for the whole of it (about 60,000 characters). Also at https://ossiruhanen.github.io/Hollowmark/rules.md.", inputSchema: { type: "object", properties: { topic: arg("a section's title, a word in it, or all") } } },
   { name: "lookup", description: "What a thing is in the game's own content: an item (and the recipes that make it or use it, the buildings it goes into), a recipe, a building, a beast, a minion, a spell or a profession, by id or name. A part of a name lists what matches.", inputSchema: { type: "object", properties: { name: arg("an id or name, e.g. iron_ingot, Iron ingot, smithy, wolf") }, required: ["name"] } },
   { name: "whisper", description: "Whisper to one of your own living characters: one concrete deed, 1-200 characters. One a minute per character; it replaces their last whisper, finished or not, so wait until my_group shows the last one set down.", inputSchema: { type: "object", properties: { to: arg("your character's id"), text: arg("the whisper") }, required: ["to", "text"] } },
@@ -647,13 +713,15 @@ const HEADLINES = new Set(["council", "raid", "steal", "theft", "built", "collap
 const logLine = (e) => `${clockOf(e.tick)} [${e.kind}${e.place ? " @" + e.place : ""}] ${String(e.text).slice(0, 500)}`;
 
 async function mcpTool(env, code, g, name, a) {
-  const lean = () => blob(env, "lean").then((s) => JSON.parse(s ?? "null"));
-  const lives = () => blob(env, "lives").then((s) => JSON.parse(s ?? "null"));
+  // All as the code's peoples know the valley (the fog above).
+  const eyes = await eyesOf(env, code, g);
+  const lean = () => view(env, eyes, "fogl");
+  const lives = () => view(env, eyes, "lives");
   const ids = JSON.parse(g.ids || "[]");
   const brief = (c) => ({ id: c.id, name: c.name, people: c.faction, place: c.place, alive: c.alive, doing: c.activity?.label });
   if (name === "world") {
     const s = await lean(), count = await eventCount(env);
-    const log = JSON.parse(await events(env, Math.max(0, count - 3000))).events;
+    const log = JSON.parse(await events(env, Math.max(0, count - 3000), seeLine(eyes))).events;
     const minions = {};
     for (const m of s.creatures || []) if (m.faction) minions[m.faction] = (minions[m.faction] || 0) + 1;
     return {
@@ -667,18 +735,18 @@ async function mcpTool(env, code, g, name, a) {
   }
   if (name === "chronicle") {
     const s = await lean(), n = Math.min(3, Math.max(1, +a.chapters || 1));
-    const want = a.people ? [a.people] : [...new Set(ids.map((id) => s.characters[id]?.faction).filter(Boolean))];
+    const want = a.people ? [a.people] : eyes.peoples;
     const { results } = await env.DB.prepare("SELECT key FROM blobs WHERE key LIKE 'stories:%'").all();
     const got = Object.fromEntries(want.map((f) => [f, []]));
     // Books newest first, each read only while a people still wants chapters.
     for (const b of results.map((r) => +r.key.slice("stories:".length)).sort((x, y) => y - x)) {
       if (want.every((f) => got[f].length >= n)) break;
-      for (const c of JSON.parse((await blob(env, `stories:${b}`)) ?? "[]").reverse()) {
+      for (const c of JSON.parse((await blob(env, `stories:${b}`)) ?? "[]").filter(seeChapter(eyes)).reverse()) {
         const m = c.name?.match(/^chronicle-(.+)-(\d+)\.md$/);
         if (m && got[m[1]] && got[m[1]].length < n) got[m[1]].push(`## ${s.factions[m[1]]?.name || m[1]}, after session ${m[2]}\n\n${c.text}`);
       }
     }
-    return want.flatMap((f) => got[f]).join("\n\n") || "no chapters yet";
+    return want.flatMap((f) => got[f]).join("\n\n") || `no chapters yet${a.people && !eyes.peoples.includes(a.people) ? ` (another people's chapters are open to you ${CHAPTERS_OPEN} sessions after)` : ""}`;
   }
   if (name === "my_group") {
     const s = await lean();
@@ -691,9 +759,9 @@ async function mcpTool(env, code, g, name, a) {
     return { group: JSON.parse(g.body).name, clock: clockOf(s.tick), tick: s.tick, characters: mine, voice_for: voice };
   }
   if (name === "character") {
-    const s = JSON.parse((await blob(env, "state")) ?? "null");
+    const s = await view(env, eyes, "fog");
     const c = s?.characters?.[a.id];
-    if (!c) throw new Error("no such character");
+    if (!c) throw new Error("no such character known to your peoples");
     const m = c.mind || {};
     return {
       ...pick(c, ["id", "name", "species", "faction", "place", "alive", "died_of", "player", "persona", "seed_goal", "secret", "flaw", "flaw_does", "health", "hunger", "thirst", "tired", "coins", "purse", "inventory", "skills", "professions", "reputation", "activity", "leader", "gaoled", "heed", "whisper"]),
@@ -727,7 +795,7 @@ async function mcpTool(env, code, g, name, a) {
   if (name === "events") {
     // From `since` a page at most (4000 lines, a gap of more is read on the next call), else the last 2000.
     const count = await eventCount(env), since = a.since === undefined ? Math.max(0, count - 2000) : Math.max(0, +a.since || 0);
-    const page = JSON.parse(await events(env, since));
+    const page = JSON.parse(await events(env, since, seeLine(eyes)));
     const lines = page.events.filter((e) => (!a.character || e.actors?.includes(a.character)) && (!a.place || e.place === a.place) && (!a.kind || e.kind === a.kind));
     return [`since: ${page.total}${page.total < count ? " (more after it: call again)" : ""}`, ...lines.slice(-Math.min(200, Math.max(1, +a.limit || 50))).map(logLine)].join("\n");
   }
@@ -839,19 +907,24 @@ export default {
       // digits) could otherwise be swept in an hour.
       const coded = req.method === "POST" || path.startsWith("/api/groups/") || path.startsWith("/api/messages/") || path.startsWith("/api/chat/") || path.startsWith("/api/talk/") || path.startsWith("/api/voices/");
       if (coded && !(await env.CODES.limit({ key: req.headers.get("CF-Connecting-IP") || "" })).success) return json({ error: "too many tries; wait a minute" }, 429);
-      if (req.method === "GET" && path === "/api/state") return await world(env, req, "state");
-      // The state without what only a person's page reads, for the map's every poll.
-      if (req.method === "GET" && path === "/api/lean") return await world(env, req, "lean");
+      // The valley as the code (?code=, the viewer's own) sees it, without one as a visitor; a wrong code
+      // reads as none and counts against the address, so no one sweeps codes by what they show.
+      if (req.method === "GET" && (["/api/state", "/api/lean", "/api/lives", "/api/log", "/api/events"].includes(path) || /^\/api\/stories\/\d+$/.test(path))) {
+        const code = (url.searchParams.get("code") || "").trim().toLowerCase();
+        const eyes = await eyesOf(env, code);
+        if (code && !eyes.known && !(await env.CODES.limit({ key: req.headers.get("CF-Connecting-IP") || "" })).success) return json({ error: "too many tries; wait a minute" }, 429);
+        if (path === "/api/state") return await fogged(env, req, eyes, "fog");
+        // The state without what only a person's page reads, for the map's every poll.
+        if (path === "/api/lean") return await fogged(env, req, eyes, "fogl");
+        if (path === "/api/lives") return await fogged(env, req, eyes, "lives");
+        // /api/log: content blockers drop paths like /api/events as analytics.
+        if (path.startsWith("/api/stories/")) return raw(JSON.stringify(JSON.parse((await blob(env, `stories:${path.split("/").pop()}`)) ?? "[]").filter(seeChapter(eyes))), 60);
+        return raw(await events(env, Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0), seeLine(eyes)), 5);
+      }
       if (req.method === "GET" && path === "/api/reports") return raw((await blob(env, "reports")) ?? "[]", 60);
       if (req.method === "GET" && path === "/api/books") {
         const { results } = await env.DB.prepare("SELECT key FROM blobs WHERE key LIKE 'stories:%'").all();
         return json(results.map((r) => +r.key.slice("stories:".length)).sort((a, b) => a - b));
-      }
-      if (req.method === "GET" && /^\/api\/stories\/\d+$/.test(path)) return raw((await blob(env, `stories:${path.split("/").pop()}`)) ?? "[]", 60);
-      if (req.method === "GET" && path === "/api/lives") return raw((await blob(env, "lives")) ?? "null", 60);
-      // /api/log: content blockers drop paths like /api/events as analytics.
-      if (req.method === "GET" && (path === "/api/log" || path === "/api/events")) {
-        return raw(await events(env, Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0)), 5);
       }
       if (req.method === "POST" && path === "/api/groups") return await submit(env, req);
       if (req.method === "POST" && path === "/api/messages") return await message(env, req);
@@ -867,14 +940,15 @@ export default {
         const { results } = await env.DB.prepare("SELECT id, name, grp, text, created, code = ? AS mine FROM talk WHERE id > ? ORDER BY id DESC LIMIT 100").bind(code, after).all();
         return json(results.reverse());
       }
-      // What every code has said to the valley (whispers, courses, proposals), after ?after= (the last 200 at
-      // first), for the players' chat: all of it is public on the characters' cards and the Logos tab anyway.
+      // What was said to the valley, after ?after= (the last 200 at first), for the players' chat: every
+      // proposal (the Logos tab shows them), and the whispers and courses to the code's own peoples.
       if (req.method === "GET" && path.startsWith("/api/voices/")) {
         const code = decodeURIComponent(path.slice("/api/voices/".length)).trim().toLowerCase();
-        if (!(await env.DB.prepare("SELECT 1 FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first())) return json({ error: "this code has no group in the world" }, 403);
+        const eyes = await eyesOf(env, code);
+        if (!eyes.known) return json({ error: "this code has no group in the world" }, 403);
         const after = parseInt(url.searchParams.get("after") || "0", 10) || 0;
         const { results } = await env.DB.prepare("SELECT m.id, m.kind, m.target, m.text, m.created, m.code = ? AS mine, json_extract(g.body, '$.name') AS grp FROM messages m LEFT JOIN groups g ON g.code = m.code WHERE m.kind IN ('whisper', 'course', 'aim', 'proposal') AND m.id > ? ORDER BY m.id DESC LIMIT 200").bind(code, after).all();
-        return json(results.reverse());
+        return json(results.filter((r) => r.mine || r.kind === "proposal" || eyes.ids.includes(r.target)).reverse());
       }
       // A code's own questions to Logos and the answers, oldest first.
       if (req.method === "GET" && path.startsWith("/api/chat/")) {
