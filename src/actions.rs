@@ -254,6 +254,18 @@ pub fn craft_key(action: &str) -> Option<String> {
     (!rid.is_empty()).then(|| format!("craft {rid}"))
 }
 
+/// A delivery stored twice is done, but the day's plan and the whisper's step still said
+/// "deposit": 31 refusals in session 714, Beard storing beeswax he had not carried for three
+/// days at his whisper's step, Gareth and Aki their "guard loaves" at their plan. Both go;
+/// the next choice, or the night, sets new ones.
+fn stored_done(world: &mut World, cid: &str) {
+    let c = world.characters.get_mut(cid).unwrap();
+    c.mind.plan.clear();
+    if let Some(w) = &mut c.whisper {
+        w.step.clear();
+    }
+}
+
 /// What failed three times today leaves the menu until tomorrow.
 fn struck(world: &World, c: &Character, key: &str) -> bool {
     let day_start = world.tick - hour_of(world.tick);
@@ -3648,6 +3660,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             };
             let done_again = |b: &Bag| format!("you carry none of {} and stored it earlier today: the stockpile holds it, and a craft here draws on it there; storing is done, do the next thing", content.bag_text(b));
             if !items.is_empty() && held.len() == items.len() && again(&held) {
+                stored_done(world, cid);
                 return Err(done_again(&held));
             }
             if !items.is_empty() && held.len() == items.len() {
@@ -3672,6 +3685,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     return Err(format!("your last {KEEP_FOOD} food and {KEEP_COINS} coins never leave your pack, so {} stays with you; gather, cook or buy more before you store any", bag_text_coins(content, &carried)));
                 }
                 if again(&held) {
+                    stored_done(world, cid);
                     return Err(format!("{} stays in your pack as food for the road, and the stockpile holds {}: storing is done, do the next thing", bag_text_coins(content, &carried), content.bag_text(&held)));
                 }
                 // Told it failed, Velora, Sherlock and Raivo "delivered" their last 2 food 11 times
@@ -12141,7 +12155,10 @@ mod tests {
         let e = w.characters.get_mut("edda").unwrap();
         e.activity = None;
         e.thoughts.push_back(Thought { tick: w.tick, action: "deposit items into the stockpile {\"items\":{\"candle\":5}}".into(), why: String::new(), failed: None });
+        e.mind.plan = "Store my 5 candles, then sell bread.".into();
         assert!(begin(&mut w, &c, "edda", deposit, "", &mut log).is_err_and(|e| e.contains("storing is done")));
+        // Session 714: the plan still said "store", so 31 more tries; it goes with the refusal.
+        assert!(w.characters["edda"].mind.plan.is_empty());
     }
 
     // Rule: a trap in a store is used up on a thief: spotted, the thief takes it; sprung, they are
