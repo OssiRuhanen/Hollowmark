@@ -617,21 +617,38 @@ function leversOf(fid, f) {
     <div class="muted">You are a voice, not a ruler: your people's own minds decide, and others may sway them. <b>Stance</b> is your wish for how your people hold each other; their leader (or first member) weighs it at night, and what they hold shapes their plans, never what they may do. A <b>motion</b> goes to your council; an offer goes on to the other people's council to answer.</div>
     <div class="stances">${stances}</div>
     <form class="motion-form" data-to="${esc(to)}">
-      <select name="motion">${["treaty", "peace", "ally", "pact", "war", "break", "guards"].map((m) => `<option>${m}</option>`).join("")}</select>
-      <select name="faction">${others.map((o) => `<option value="${esc(o)}">${esc(state.factions[o].name)}</option>`).join("")}</select>
-      <input name="coins" type="number" min="0" placeholder="coins once / guards">
-      <input name="ask" type="number" min="0" placeholder="coins asked once">
-      <input name="daily" type="number" min="0" placeholder="a day paid them">
-      <input name="tribute" type="number" min="0" placeholder="a day asked of them">
-      <input name="days" type="number" min="0" placeholder="days (0: until broken)">
-      <label><input name="trade" type="checkbox"> free trade</label>
-      <input name="cede" placeholder="places you give (ids, commas)">
-      <input name="claim" placeholder="places you ask (ids, commas)">
-      <input name="terms" maxlength="200" placeholder="promises, in words">
-      <input name="why" maxlength="200" placeholder="why">
+      <div class="motion-head"><b>Motion</b> <select name="motion">${Object.keys(MOTIONS).map((m) => `<option>${m}</option>`).join("")}</select>
+        <span data-only="treaty peace ally pact war break">with <select name="faction">${others.map((o) => `<option value="${esc(o)}">${esc(state.factions[o].name)}</option>`).join("")}</select></span></div>
+      <div class="motion-what muted"></div>
+      <div class="motion-fields">${MOTION_FIELDS.map(([name, label, only, help, type]) => `<label class="field" data-only="${only}"><span>${label} <a class="hint" tabindex="0" title="what this is">ⓘ</a></span>${type === "check" ? `<input name="${name}" type="checkbox">` : `<input name="${name}"${type === "num" ? ' type="number" min="0"' : ' maxlength="200"'}>`}<small class="muted" hidden>${help}</small></label>`).join("")}</div>
       <button>Put to the council</button> <span class="motion-result muted"></span>
     </form></div>`;
 }
+
+// The council motions a voice may put, and what each does (actions::propose, the wiki's diplomacy).
+const MOTIONS = {
+  treaty: "In peace, bind both peoples to the clauses below for its days or until one breaks it. Their council accepts or refuses; a treaty broken is heard by all and counted against the breaker's word.",
+  peace: "End your war with them: both are held to a truce of 180 days. It may carry the same clauses as a treaty. Their council accepts or refuses.",
+  ally: "An open alliance: each is called to the other's wars, and refusing breaks it; an ally's renown counts half toward your home's defense. It may carry clauses. Their council answers.",
+  pact: "An alliance sworn in secret: no other people hears of it unless they spy or pry it out or are told, and it comes to light when your ally marches to your war. Their council answers.",
+  war: "Declare war on them. It breaks any treaty you have with them, which every people hears and counts against your word.",
+  break: "Break your alliance or treaty with them. A treaty broken is heard by all and counted against your word.",
+  guards: "Hire sellswords to guard your home (needs an inn there): each keeps 5 coins a day from the treasury, a fifth more for each other one.",
+};
+// [field, label, motions it is for, what it is, kind]
+const MOTION_FIELDS = [
+  ["guards", "Guards to hire", "guards", "How many sellswords stand guard at home in all.", "num"],
+  ["coins", "Coins paid once", "treaty peace ally pact", "Coins your treasury pays them once, when they accept: a sweetener.", "num"],
+  ["ask", "Coins asked once", "treaty peace ally pact", "Coins you ask from their treasury once, when they accept.", "num"],
+  ["daily", "Paid them a day", "treaty peace ally", "Tribute: coins your treasury pays theirs each dawn while it runs. Left unpaid, the treaty breaks.", "num"],
+  ["tribute", "Asked of them a day", "treaty peace ally", "Tribute they pay your treasury each dawn while it runs. If they cannot pay, the treaty breaks.", "num"],
+  ["days", "Days it runs", "treaty peace ally", "How long the clauses hold, up to 360; 0 or empty holds until one breaks it.", "num"],
+  ["trade", "Free trade", "treaty peace ally", "Neither people's tax, caravan duty or toll falls on the other's people.", "check"],
+  ["cede", "Places you give", "treaty peace ally", "Place ids you give up to them, with your common buildings there (never a home). Commas between.", "text"],
+  ["claim", "Places you ask", "treaty peace ally", "Place ids you ask of them, with their common buildings there (never a home). Commas between.", "text"],
+  ["terms", "Promises", "treaty peace ally", "Promises in your own words (not passage through, no raids...). The engine does not enforce them: each people keeps its word or breaks it, and the valley sees.", "text"],
+  ["why", "Why", "treaty peace ally pact war break guards", "Your reason, in a sentence: your council reads it before it votes.", "text"],
+];
 
 // What each rate does, as the engine levies it (actions::levy and the toll on coming in).
 function rateCards(f) {
@@ -658,13 +675,26 @@ function bindLevers() {
     for (const i of changed) if (!(await sendMessage({ kind: "levy", to: form.dataset.to, text: `${i.name}=${Math.round(+i.value)}` }, out))) return;
   });
   for (const sel of document.querySelectorAll("#realms select[data-stance]")) sel.addEventListener("change", () => sendMessage({ kind: "stance", to: sel.dataset.to, text: `${sel.dataset.stance}=${sel.value}` }, "#realms .motion-result"));
-  for (const form of document.querySelectorAll("#realms .motion-form")) form.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const e = form.elements, n = (k) => +e[k].value || 0, list = (k) => e[k].value.split(",").map((x) => x.trim()).filter(Boolean);
-    const clauses = Object.fromEntries(Object.entries({ daily: n("daily"), tribute: n("tribute"), days: n("days"), trade: e.trade.checked, cede: list("cede"), claim: list("claim"), terms: e.terms.value.trim() }).filter(([, v]) => v && (!Array.isArray(v) || v.length)));
-    const m = { motion: e.motion.value, faction: e.faction.value, coins: n("coins"), ask: n("ask"), why: e.why.value.trim(), clauses };
-    if (await sendMessage({ kind: "motion", to: form.dataset.to, text: JSON.stringify(m) }, form.querySelector(".motion-result"))) form.reset();
-  });
+  for (const form of document.querySelectorAll("#realms .motion-form")) {
+    // Only the fields the chosen motion takes show (and are sent), and the motion says what it does.
+    const show = () => {
+      const m = form.elements.motion.value;
+      for (const el of form.querySelectorAll("[data-only]")) el.hidden = !el.dataset.only.split(" ").includes(m);
+      form.querySelector(".motion-what").textContent = MOTIONS[m];
+    };
+    form.elements.motion.addEventListener("change", show);
+    show();
+    for (const a of form.querySelectorAll(".hint")) a.addEventListener("click", (ev) => { ev.preventDefault(); const h = a.closest("label").querySelector("small"); h.hidden = !h.hidden; });
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const e = form.elements, on = (k) => !e[k].closest("[data-only]")?.hidden;
+      const n = (k) => (on(k) && +e[k].value) || 0, text = (k) => (on(k) ? e[k].value.trim() : ""), list = (k) => text(k).split(",").map((x) => x.trim()).filter(Boolean);
+      const clauses = Object.fromEntries(Object.entries({ daily: n("daily"), tribute: n("tribute"), days: n("days"), trade: on("trade") && e.trade.checked, cede: list("cede"), claim: list("claim"), terms: text("terms") }).filter(([, v]) => v && (!Array.isArray(v) || v.length)));
+      const motion = e.motion.value;
+      const m = { motion, faction: e.faction.value, coins: motion === "guards" ? n("guards") : n("coins"), ask: n("ask"), why: text("why"), clauses };
+      if (await sendMessage({ kind: "motion", to: form.dataset.to, text: JSON.stringify(m) }, form.querySelector(".motion-result"))) { form.reset(); show(); }
+    });
+  }
 }
 
 // A place's building plots: in use, in all, how many free.

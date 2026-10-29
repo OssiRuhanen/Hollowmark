@@ -303,8 +303,15 @@ table.diplo { border-collapse: collapse; margin: 8px 0; font-size: 13px; }
 table.diplo th, table.diplo td { padding: 3px 8px; text-align: center; border-bottom: 1px solid var(--line, #3333); }
 table.diplo tr th:first-child { text-align: left; }
 .levers .stances { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0; }
-.levers .motion-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.levers .motion-form input:not([type=checkbox]) { width: 140px; }
+.levers .motion-form { display: block; }
+.motion-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.motion-what { margin: 6px 0; font-size: 13px; }
+.motion-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin: 6px 0 8px; }
+.motion-fields .field { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.motion-fields .field[hidden] { display: none; }
+.motion-fields .field input:not([type=checkbox]) { width: 100%; box-sizing: border-box; }
+.motion-fields .field input[type=checkbox] { align-self: flex-start; }
+.hint { cursor: pointer; color: var(--gold); text-decoration: none; }
 .levers .course-form, .levers .levy-form { margin: 8px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .levers .course-form textarea { width: 100%; }
 .levers .levy-form input { width: 60px; }
