@@ -264,6 +264,10 @@ pub struct ItemDef {
     /// Carried, it shows who stands at the places within this many hours' road and who comes this way.
     #[serde(default)]
     pub sees: u32,
+    /// Left on the ground where the land's catch is gathered by its first skill, it draws this many
+    /// of that catch onto the ground beside it each dawn, for whoever comes to lift it.
+    #[serde(default)]
+    pub fills: u32,
     /// Carried, minions holding a place who would fall on one let one pass instead, once.
     #[serde(default)]
     pub passes_hold: bool,

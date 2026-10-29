@@ -8236,6 +8236,34 @@ fn halter<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
         .filter(|(_, i)| i.tames > 0.0).map(|(id, i)| (id.as_str(), i.tames)).max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
+/// The land's catch here a trap left on the ground draws from: the food its first skill gathers.
+fn trap_catch(content: &Content, place: &crate::state::Place, d: &crate::content::ItemDef) -> Option<usize> {
+    let skill = d.skills.first()?;
+    place.resources.iter().position(|r| r.building.is_none() && &r.def.skill == skill && r.def.stock >= 1.0 && content.items.get(&r.def.item).is_some_and(|i| i.kind.contains("food")))
+}
+
+/// Dawn at the traps: each left on the ground draws its catch from the land beside it. Fishers
+/// sat out whole days at a weir; a trap fishes while they sleep, and anyone may empty it.
+pub fn fill_traps(world: &mut World, content: &Content, log: &mut Log) {
+    for (pid, p) in world.places.iter_mut() {
+        let traps: Vec<(String, u32)> = p.ground.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.fills > 0)).map(|(k, n)| (k.clone(), *n)).collect();
+        let mut caught = Bag::new();
+        for (k, n) in traps {
+            let Some(i) = trap_catch(content, p, &content.items[&k]) else { continue };
+            let r = &mut p.resources[i];
+            let got = (content.items[&k].fills * n).min(r.def.stock.floor() as u32);
+            r.def.stock -= got as f32;
+            bag_add(&mut caught, &r.def.item, got);
+        }
+        for (k, v) in caught.iter().filter(|(_, v)| **v > 0) {
+            bag_add(&mut p.ground, k, *v);
+        }
+        if caught.values().any(|v| *v > 0) {
+            log.push(world.tick, "gathered", Some(pid), &[], format!("The traps left at {} hold {} at dawn.", p.name, content.bag_text(&caught)));
+        }
+    }
+}
+
 /// A lure set: the nearest wild game within 8h of road scents it and comes to where it was set,
 /// for a hunter to meet, or, a wolf or bear set on a settlement, to fall on it. Hunters went
 /// days without game where theirs was hunted out, and the beast lure only sped the hunt.
@@ -9688,6 +9716,14 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             label: format!("pick up what lies on the ground here (your pack has room for weight {}): {}", content.room(&c.inventory), bag_text_coins(content, &place.ground)),
             template: json!({"verb":"pickup","items":{}}),
             args: "items {\"<item>\": n} (empty: all)",
+        });
+    }
+    if let Some((k, d)) = c.inventory.iter().filter(|(_, n)| **n > 0).find_map(|(k, _)| content.items.get(k).filter(|d| d.fills > 0 && trap_catch(content, place, d).is_some()).map(|d| (k, d))) {
+        let catch = &place.resources[trap_catch(content, place, d).unwrap()].def.item;
+        out.push(Choice {
+            label: format!("set your {} here (left on the ground, it draws up to {} {} a dawn beside it; anyone here may lift the catch, or the trap)", d.name, d.fills, content.item_name(catch)),
+            template: json!({"verb":"drop","items":{k: 1}}),
+            args: "items {\"<item>\": n}",
         });
     }
     if let Some((_, d)) = c.inventory.iter().filter(|(_, n)| **n > 0).find_map(|(k, _)| content.items.get(k).filter(|d| d.trap > 0.0).map(|d| (k, d))) {
@@ -14410,6 +14446,18 @@ mod tests {
         find(&mut w, &c, "quarry", "edda", "Edda", 50);
         assert!(w.places["quarry"].resources.iter().any(|r| r.found && r.def.stock >= 1.0) && w.places["quarry"].ground.is_empty());
         assert!(!dowsable(&w, &c, &w.characters["edda"], "quarry"));
+    }
+
+    // Rule: a trap left on the ground fills with the land's food at dawn, not its pearls or gold.
+    #[test]
+    fn a_trap_left_fills_with_food() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let (pid, before) = w.places.iter().filter(|(_, p)| p.resources.iter().filter(|r| r.def.skill == "fishing").count() == 1).find_map(|(pid, p)| p.resources.iter().find(|r| r.def.item == "fish" && r.building.is_none() && r.def.stock >= 3.0).map(|r| (pid.clone(), r.def.stock))).unwrap();
+        w.places.get_mut(&pid).unwrap().ground = Bag::from([("eel_trap".to_string(), 1)]);
+        fill_traps(&mut w, &c, &mut log);
+        assert_eq!(w.places[&pid].ground.get("fish"), Some(&3));
+        assert!(w.places[&pid].resources.iter().any(|r| r.def.item == "fish" && r.def.stock == before - 3.0));
     }
 
     // Rule: a beast lure set draws the nearest wild game to where it was set.
