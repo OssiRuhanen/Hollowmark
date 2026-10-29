@@ -1527,7 +1527,7 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
 fn lich_line(c: &Character) -> String {
     let mut s = String::new();
     if c.lich {
-        s += "You are a lich: slain, nothing raises you again, and every minion of your people crumbles with you; the living will seek to destroy you. Your might is your dead: raise them at your ossuaries and send them out; they gather, mend and raid for you, and a lord of the dead does not carry stone.\n";
+        s += "You are a lich: slain, nothing raises you again, and every minion of your people crumbles with you; the living will seek to destroy you. Your might is your dead: raise them at your ossuaries and send them out; they gather, mend and raid for you while you build and conquer.\n";
     }
     if !c.tongue.is_empty() {
         s += &format!("You speak only the tongue of {}: none but your own people and necromancers understand you, so you can talk with no one else.\n", c.tongue);
