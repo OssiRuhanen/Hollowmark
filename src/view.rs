@@ -623,6 +623,16 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
     if !offered && (c.mind.plan.to_lowercase().contains("explor") || c.mind.goals.iter().any(|g| g.text.to_lowercase().contains("explor"))) {
         let _ = writeln!(out, "  - exploring: not offered here; it is {terms}");
     }
+    if let Some((who, fid)) = actions::peace_foe(world, c) {
+        let fname = &world.factions[&fid].name;
+        let how = match world.factions.get(&c.faction) {
+            Some(f) if f.governance == "despot" && !c.leader => "your ruler declares war on them".to_string(),
+            Some(f) if f.governance == "despot" => format!("you declare war on them (propose, motion war, {fid})"),
+            _ => format!("your council votes war on them (propose a war motion on {fid}; the vote is at the next council)"),
+        };
+        let truce = world.truce(&c.faction, &fid).map(|t| format!("; your truce with them holds until Day {}, and till then no war", day_of(t))).unwrap_or_default();
+        let _ = writeln!(out, "  - fighting {who}: your people is at peace with {fname}, so nobody of yours can attack them or join a band against them until {how}{truce}; stealing from them needs no war");
+    }
     out
 }
 
@@ -2314,7 +2324,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&gone_line(world, c));
     let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c, false));
     if let Some(f) = world.factions.get(&c.faction) {
-        let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide: peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is called to your wars, and refusing breaks the alliance; a pact is an alliance sworn in secret, which no other people hears of unless they spy or pry it out or are told, and which comes to light when the ally marches to your war. A treaty, offered in peace (and peace or an open alliance may carry the same), binds both to its clauses: coins a day from one treasury to the other (left unpaid, it breaks), no tax, duty or toll on each other's people, land given up or asked with its common buildings (never a home), goods handed from one store to the other at signing (a treasure carries its renown), and promises in your own words that only you keep; it runs its days or until one breaks it, and a treaty broken, or its people made war on, is heard by all and counted against the breaker's word.", relations(world, content, &c.faction), if f.governance == "despot" { "ruler" } else { "council" });
+        let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide, and only peoples at war fight: nobody attacks another people's folk or joins a band against them without a war, though stealing needs none; peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is called to your wars, and refusing breaks the alliance; a pact is an alliance sworn in secret, which no other people hears of unless they spy or pry it out or are told, and which comes to light when the ally marches to your war. A treaty, offered in peace (and peace or an open alliance may carry the same), binds both to its clauses: coins a day from one treasury to the other (left unpaid, it breaks), no tax, duty or toll on each other's people, land given up or asked with its common buildings (never a home), goods handed from one store to the other at signing (a treasure carries its renown), and promises in your own words that only you keep; it runs its days or until one breaks it, and a treaty broken, or its people made war on, is heard by all and counted against the breaker's word.", relations(world, content, &c.faction), if f.governance == "despot" { "ruler" } else { "council" });
         s.push_str(&standing(world, content, c));
         if f.governance != "despot" || c.leader {
             s.push_str(&guard_line(world, content, &c.faction));

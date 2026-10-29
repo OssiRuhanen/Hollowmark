@@ -3087,7 +3087,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         "pry" => skilled("investigation") || means(&["pry", "proof", "evidence", "find out", "learn what", "spy on", "papers", "suspect"]) || present(world, &c.id).iter().any(|o| o.loose_until > world.tick || o.drunk > 0),
         "spy" => skilled("investigation") || skilled("stealth") || means(&["spy", "scout", "their stores", "their treasury", "their guards", "weak", "raid", "heist"]),
         // An offer or a call waiting for a ruler's word is always shown.
-        "propose" => ch.template["motion"] == "accept" || council_day || means(&["council", "motion", "withdraw", "vote", "law", "decree", "statute", "forbid", "outlaw", "creed", "declare war", "war on", "war against", "peace", "allian", "allies", "treaty", "truce"]),
+        "propose" => ch.template["motion"] == "accept" || council_day || peace_foe(world, c).is_some() || means(&["council", "motion", "withdraw", "vote", "law", "decree", "statute", "forbid", "outlaw", "creed", "declare war", "war on", "war against", "peace", "allian", "allies", "treaty", "truce"]),
         "demolish" => means(&["tear down", "pull down", "demolish", "salvage", "abandon"]) || ch.template["building"] != 0 && means(&["relinquish", "give up", "household", "move my home", "move home", "new home"]),
         "raze" => means(&["burn", "raze", "arson", "torch"]),
         "preach" => !c.faith.is_empty() || skilled("devotion") || c.professions.iter().any(|p| p == "priest") || means(&["faith", "believ", "preach", "worship", "sermon", "prophet", "convert"]) || world.faiths.keys().any(|f| aims.contains(&f.to_lowercase())),
@@ -3239,6 +3239,23 @@ pub fn top_skills(c: &Character) -> Vec<&String> {
 /// One's plan and goals in lower case, to find what they name.
 pub fn aims(c: &Character) -> String {
     format!("{} {}", c.mind.plan, c.mind.goals.iter().map(|g| format!("{} {}", g.text, json!(g.targets))).collect::<String>()).to_lowercase()
+}
+
+/// Whom the plan, goals or a whisper mean to fight though their people is at peace with one's own:
+/// no attack is offered on them and no band can be raised or joined until a war. The Brotherhood
+/// planned a "Nagash raid" for five days at peace with Vel, waiting for all six to agree, and no
+/// line said a war was wanted first (sessions 816-818).
+pub fn peace_foe(world: &World, c: &Character) -> Option<(String, String)> {
+    if !world.factions.contains_key(&c.faction) {
+        return None;
+    }
+    // The foe and the blow in one sentence: Raivo's goals named Beard, his band's own, beside a fight.
+    let all = format!("{} {}", aims(c), c.whispers.iter().filter(|w| w.done == 0).map(|w| w.text.to_lowercase()).collect::<Vec<_>>().join(". "));
+    let fights: Vec<&str> = all.split(['.', ';', '!', '?', '\n']).filter(|s| ["attack", "raid", "kill", "slay", "fight", "assault", "ambush", "strike", "march on"].iter().any(|w| s.contains(w))).collect();
+    let at_peace = |fid: &str| fid != c.faction && world.factions.contains_key(fid) && !world.is_hostile(fid, &c.faction);
+    let named = |n: &str| n.len() >= 4 && fights.iter().any(|s| s.contains(&n.to_lowercase()));
+    world.characters.values().filter(|o| o.alive && at_peace(&o.faction)).find(|o| o.name.split([' ', ',']).next().is_some_and(named)).map(|o| (o.name.split(',').next().unwrap_or(&o.name).to_string(), o.faction.clone()))
+        .or_else(|| world.factions.iter().find(|(fid, f)| at_peace(fid) && named(&f.name)).map(|(fid, f)| (f.name.clone(), fid.clone())))
 }
 
 /// What an item goes for: the middle of the prices stalls in the valley ask, else its worth in
