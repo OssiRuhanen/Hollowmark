@@ -247,7 +247,7 @@ impl Site {
     /// Take the whispers and proposals players sent since the last one taken:
     /// a whisper reaches its character, a proposal waits in the log for Logos.
     /// The last id is saved with the world, so a crash neither loses nor repeats one.
-    pub fn messages(&self, world: &mut World, log: &mut Log) -> anyhow::Result<()> {
+    pub fn messages(&self, world: &mut World, content: &crate::content::Content, log: &mut Log) -> anyhow::Result<()> {
         let msgs: Vec<Value> = self.req("GET", &format!("/admin/messages?after={}", world.mailbox_seen)).call()?.into_json()?;
         let tick = world.tick;
         for m in msgs {
@@ -279,6 +279,21 @@ impl Site {
                     if let Some(f) = world.characters.get(to).and_then(|c| world.factions.get_mut(&c.faction)) {
                         f.course = Some(Law { text: text.clone(), since: tick });
                         log.push(tick, "whisper", Some(&f.home.clone()), &[to], format!("A voice from beyond sets {} a course: \"{text}\"", f.name));
+                    }
+                }
+                // The voice sets how its people hold another ("vel=rival"), or puts a motion to its council.
+                Some("stance") => {
+                    let (other, st) = text.split_once('=').unwrap_or(("", ""));
+                    if let Some(fid) = world.characters.get(to).map(|c| c.faction.clone()) {
+                        let other = crate::actions::find_faction(world, other);
+                        if world.set_stance(&fid, &other, st) {
+                            log.push_data(tick, "council", None, &[to], format!("A voice from beyond: {} hold {} as {} now.", world.factions[&fid].name, world.factions[&other].name, world.stance(&fid, &other)), serde_json::json!({"news_for": fid}));
+                        }
+                    }
+                }
+                Some("motion") => {
+                    if let Ok(v) = serde_json::from_str::<Value>(&text) {
+                        crate::actions::voice_motion(world, content, to, &v, log);
                     }
                 }
                 Some("leave") => {

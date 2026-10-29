@@ -287,7 +287,7 @@ impl<'a> Sim<'a> {
         self.log.masks = self.world.characters.values().filter_map(|c| self.world.guise(c).map(|g| (c.id.clone(), g.alias.clone()))).collect();
         // Read inside the tick, so a whisper's arrival is witnessed (it was logged before and never seen).
         if let Some(site) = self.site.as_ref() {
-            if let Err(e) = site.messages(&mut self.world, &mut self.log) {
+            if let Err(e) = site.messages(&mut self.world, self.content, &mut self.log) {
                 eprintln!("messages failed: {e}");
             }
         }
@@ -315,6 +315,7 @@ impl<'a> Sim<'a> {
             self.log.push(tick, "dawn", None, &[], format!("Dawn of day {}.", day_of(tick)));
             crate::creatures::upkeep(&mut self.world, self.content, &mut self.log);
             actions::armoury(&mut self.world, self.content, &mut self.log);
+            actions::treaty_dawn(&mut self.world, &mut self.log);
             self.heirs()?;
             self.newcomers()?;
         }

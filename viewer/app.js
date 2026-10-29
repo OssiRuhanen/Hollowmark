@@ -555,25 +555,93 @@ function relationsLine(f, fid) {
   const lands = Object.entries(state.places).filter(([, p]) => p.owner === fid).map(([id]) => plref(id));
   const truces = Object.entries(f.truces || {}).filter(([, t]) => t > state.tick).map(([id, t]) => `${name(id)} until ${clock(t)}`);
   const offers = (f.proposals || []).filter((p) => p.motion === "accept" || p.motion === "join_war")
-    .map((p) => p.motion === "accept" ? `${p.ally ? "alliance" : "peace"} offered by ${name(p.from)}` : `${name(p.ally)}'s call to war on ${name(p.against)}`);
+    .map((p) => p.motion === "accept" ? `${p.ally ? "alliance" : p.treaty ? "treaty" : "peace"} offered by ${name(p.from)}${clausesText(p.clauses)}` : `${name(p.ally)}'s call to war on ${name(p.against)}`);
   const parts = [
     `🏳 land: ${lands.join(", ") || "none"}`,
     `⚔ at war with ${f.hostile.map(name).join(", ") || "nobody"}`,
     truces.length ? `🕊 truce with ${truces.join(", ")}` : "",
     f.allies?.length ? `🤝 allied with ${f.allies.map(name).join(", ")}` : "",
     offers.length ? `✉ waiting: ${offers.join("; ")}` : "",
+    f.broken ? `💔 broke ${f.broken} treat${f.broken === 1 ? "y" : "ies"}` : "",
   ].filter(Boolean);
   return `<div class="relations">${parts.join(" · ")}</div>`;
+}
+
+// A treaty's clauses in words, from its offerer's side.
+function clausesText(c) {
+  if (!c) return "";
+  const lands = (ps) => ps.map((p) => state.places[p]?.name || p).join(", ");
+  const parts = [
+    c.daily ? `${c.daily} coins a day paid` : "", c.tribute ? `${c.tribute} coins a day asked` : "", c.trade ? "free trade" : "",
+    c.cede?.length ? `gives up ${lands(c.cede)}` : "", c.claim?.length ? `asks ${lands(c.claim)}` : "", c.terms ? `“${esc(c.terms)}”` : "",
+    c.days ? `for ${c.days} days` : "",
+  ].filter(Boolean);
+  return parts.length ? `: ${parts.join(", ")}` : "";
+}
+
+// Who stands how with whom: a cell per pair (war, truce, alliance, treaty), then the treaties in force.
+function diplomacyBoard() {
+  const ids = Object.keys(state.factions);
+  const cell = (a, b) => {
+    if (a === b) return `<td class="muted">·</td>`;
+    const f = state.factions[a];
+    const t = (state.treaties || []).find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+    const marks = [f.hostile.includes(b) ? "⚔" : "", (f.truces?.[b] || 0) > state.tick ? "🕊" : "", f.allies?.includes(b) ? "🤝" : "", t ? "📜" : ""].join("");
+    return `<td title="${esc(f.name)} · ${esc(state.factions[b].name)}">${marks || "<span class='muted'>–</span>"}</td>`;
+  };
+  const table = `<table class="diplo"><tr><th></th>${ids.map((b) => `<th>${sig(b)}</th>`).join("")}</tr>${ids.map((a) => `<tr><th>${sig(a)}${esc(state.factions[a].name)}</th>${ids.map((b) => cell(a, b)).join("")}</tr>`).join("")}</table>`;
+  const treaties = (state.treaties || []).map((t) => `<li>${fref(t.a)} with ${fref(t.b)}${clausesText(t.clauses)} <span class="muted">since ${clock(t.since)}${t.until ? `, until ${clock(t.until)}` : ""}</span></li>`).join("");
+  return `<div class="realm diplo-board"><h2>⚖ Diplomacy</h2><div class="muted">⚔ war · 🕊 truce · 🤝 alliance · 📜 treaty. A treaty binds two peoples to its clauses (tribute, free trade, land, promises) until it runs its days or one breaks it, and every people hears who broke it.</div>${table}${treaties ? `<h3>Treaties in force</h3><ul class="plain">${treaties}</ul>` : ""}</div>`;
+}
+
+// The levers of a people the code speaks for: how it holds each other people, and a motion to its council.
+function leversOf(fid, f) {
+  const to = myPeoples.get(fid);
+  if (!to) return "";
+  const others = Object.keys(state.factions).filter((x) => x !== fid);
+  const opt = (v, cur) => ["friend", "neutral", "rival", "enemy"].map((s) => `<option${s === (cur || "neutral") ? " selected" : ""}>${s}</option>`).join("");
+  const stances = others.map((o) => `<label>${sig(o)}${esc(state.factions[o].name)} <select data-stance="${esc(o)}" data-to="${esc(to)}">${opt(o, f.stance?.[o])}</select></label>`).join("");
+  return `<details class="fold levers"><summary>🎚 Levers · your voice</summary>
+    <div class="muted">Stance changes what your people plan by at night, never what they may do. A motion goes to your council (a ruler decides at once); an offer goes on to the other people's council to answer.</div>
+    <div class="stances">${stances}</div>
+    <form class="motion-form" data-to="${esc(to)}">
+      <select name="motion">${["treaty", "peace", "ally", "pact", "war", "break", "tax", "tithe", "duty", "toll", "guards"].map((m) => `<option>${m}</option>`).join("")}</select>
+      <select name="faction">${others.map((o) => `<option value="${esc(o)}">${esc(state.factions[o].name)}</option>`).join("")}</select>
+      <input name="coins" type="number" min="0" placeholder="coins once / rate">
+      <input name="ask" type="number" min="0" placeholder="coins asked once">
+      <input name="daily" type="number" min="0" placeholder="a day paid them">
+      <input name="tribute" type="number" min="0" placeholder="a day asked of them">
+      <input name="days" type="number" min="0" placeholder="days (0: until broken)">
+      <label><input name="trade" type="checkbox"> free trade</label>
+      <input name="cede" placeholder="places you give (ids, commas)">
+      <input name="claim" placeholder="places you ask (ids, commas)">
+      <input name="terms" maxlength="200" placeholder="promises, in words">
+      <input name="why" maxlength="200" placeholder="why">
+      <button>Put to the council</button> <span class="motion-result muted"></span>
+    </form></details>`;
+}
+
+function bindLevers() {
+  for (const sel of document.querySelectorAll("#realms select[data-stance]")) sel.addEventListener("change", () => sendMessage({ kind: "stance", to: sel.dataset.to, text: `${sel.dataset.stance}=${sel.value}` }, "#realms .motion-result"));
+  for (const form of document.querySelectorAll("#realms .motion-form")) form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const e = form.elements, n = (k) => +e[k].value || 0, list = (k) => e[k].value.split(",").map((x) => x.trim()).filter(Boolean);
+    const clauses = Object.fromEntries(Object.entries({ daily: n("daily"), tribute: n("tribute"), days: n("days"), trade: e.trade.checked, cede: list("cede"), claim: list("claim"), terms: e.terms.value.trim() }).filter(([, v]) => v && (!Array.isArray(v) || v.length)));
+    const m = { motion: e.motion.value, faction: e.faction.value, coins: n("coins"), ask: n("ask"), why: e.why.value.trim(), clauses };
+    if (await sendMessage({ kind: "motion", to: form.dataset.to, text: JSON.stringify(m) }, form.querySelector(".motion-result"))) form.reset();
+  });
 }
 
 // A place's building plots: in use, in all, how many free.
 const plotsText = (p) => p?.plots_total ? `plots ${p.plots_used}/${p.plots_total} (${p.plots_used >= p.plots_total ? "full" : `${p.plots_total - p.plots_used} free`})` : "";
 
 function drawRealms() {
+  // A refresh must not wipe a motion being written.
+  if (document.activeElement?.closest?.("#realms form, #realms select")) return;
   // Renown is public: the worth of the treasures in each people's store, most famed first.
   const famed = Object.entries(state.factions).sort((a, b) => (b[1].renown || 0) - (a[1].renown || 0));
   const board = `<div class="realm renown-board"><h2>🏆 Renown</h2><div class="muted">The worth of the treasures in each people's store. It stiffens their home's defense (an ally's counts half), fetches more from the caravan and lends their words weight.</div><ol class="laws">${famed.map(([fid, f]) => `<li>${sig(fid)}${esc(f.name)} <b>${(f.renown || 0).toLocaleString("en")}</b></li>`).join("")}</ol></div>`;
-  $("#realms").innerHTML = board + famed.map(([fid, f]) => {
+  $("#realms").innerHTML = diplomacyBoard() + board + famed.map(([fid, f]) => {
     const members = Object.values(state.characters).filter((c) => c.faction === fid && c.alive).sort((a, b) => b.leader - a.leader || a.name.localeCompare(b.name));
     const home = state.places[f.home];
     const minions = state.creatures.filter((m) => m.faction === fid);
@@ -600,6 +668,7 @@ function drawRealms() {
       <h2>${sig(fid)}${esc(f.name)}${f.renown ? ` <span class="muted">🏆 ${f.renown.toLocaleString("en")}</span>` : ""}</h2>
       <div class="muted">${esc(f.governance)} · home ${plref(f.home)}${home?.plots_total ? ` (${plotsText(home)})` : ""} · ${esc(f.governance_note)}</div>
       ${relationsLine(f, fid)}
+      ${leversOf(fid, f)}
       <div class="members">${members.map((c) => `<span class="member" data-person="${esc(c.id)}">${portrait(c.id, "portrait tiny")}${esc(c.name)}${c.leader ? " 👑" : ""}</span>`).join("") || "<span class='muted'>nobody left</span>"}</div>
       ${f.course ? `<h3>🧭 Course</h3><p>${esc(f.course.text)} <span class="muted">from its players, the voice · since ${clock(f.course.since)}</span></p>` : ""}
       ${f.aims?.length ? `<h3>Aims</h3><ol class="laws">${f.aims.map((l) => `<li>${esc(l.text)} <span class="muted">since ${clock(l.since)}</span></li>`).join("")}</ol>` : ""}
@@ -615,6 +684,7 @@ function drawRealms() {
   }).join("");
   document.querySelectorAll("#realms .member").forEach((el) => el.addEventListener("click", () => openPerson(el.dataset.person)));
   keepFolds($("#realms"));
+  bindLevers();
 }
 
 // ---------- reports and Logos ----------
@@ -1215,16 +1285,17 @@ function lineOf(c, out) {
   return { x, line: line ? `<div class="muted">Then, in turn:</div><ol class="whisper-line">${line}</ol>` : "" };
 }
 
-async function sendMessage(body, out) {
-  $(out).textContent = "Sending...";
+async function sendMessage(body, to) {
+  const out = typeof to === "string" ? $(to) : to;
+  out.textContent = "Sending...";
   try {
     const r = await fetch(`${BASE}api/messages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, ...body }) });
     const v = await r.json();
-    $(out).textContent = r.ok ? "Sent. It reaches the valley within a minute while the world plays." : `Not sent: ${v.error}`;
+    out.textContent = r.ok ? "Sent. It reaches the valley within a minute while the world plays." : `Not sent: ${v.error}`;
     if (r.ok) drawMyVoices();
     return r.ok;
   } catch {
-    $(out).textContent = "Could not reach the mailbox.";
+    out.textContent = "Could not reach the mailbox.";
   }
 }
 

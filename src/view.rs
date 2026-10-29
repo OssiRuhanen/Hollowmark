@@ -2212,7 +2212,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&gone_line(world, c));
     let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c, false));
     if let Some(f) = world.factions.get(&c.faction) {
-        let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide: peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is called to your wars, and refusing breaks the alliance; a pact is an alliance sworn in secret, which no other people hears of unless they spy or pry it out or are told, and which comes to light when the ally marches to your war.", relations(world, &c.faction), if f.governance == "despot" { "ruler" } else { "council" });
+        let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide: peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is called to your wars, and refusing breaks the alliance; a pact is an alliance sworn in secret, which no other people hears of unless they spy or pry it out or are told, and which comes to light when the ally marches to your war. A treaty, offered in peace (and peace or an open alliance may carry the same), binds both to its clauses: coins a day from one treasury to the other (left unpaid, it breaks), no tax, duty or toll on each other's people, land given up or asked with its common buildings (never a home), and promises in your own words that only you keep; it runs its days or until one breaks it, and a treaty broken, or its people made war on, is heard by all and counted against the breaker's word.", relations(world, &c.faction), if f.governance == "despot" { "ruler" } else { "council" });
         s.push_str(&standing(world, content, c));
         if f.governance != "despot" || c.leader {
             s.push_str(&guard_line(world, content, &c.faction));
@@ -2335,12 +2335,15 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     } else {
         ",\n  \"people_aim\": \"your people have no aims: one end, in a sentence, you would have them work toward together (defence, war or wealth); it goes to your council as your motion\""
     });
+    let stances = if actions::chancellor(world, c) && world.factions.len() > 1 {
+        ",\n  \"stances\": {\"<people id>\": \"friend, neutral, rival or enemy: how your people hold them from now; only those you would change\"}"
+    } else { "" };
     // A flaw can be fought: the night swears it, the engine holds one to it.
     let vow = if c.flaw.is_empty() || c.vowed { "" } else {
         ",\n  \"vow\": \"optional, true to vow to master your flaw: a week kept without giving in weakens it, a second week ends it; giving in breaks the vow\""
     };
     // The form of the answer is in the head (night_head); only these fields are one's own.
-    let extra = [secret, whisper, &votes, vow].concat();
+    let extra = [secret, whisper, &votes, stances, vow].concat();
     let fields = if extra.is_empty() { " Reply with only JSON in the form told at the top.".to_string() } else { format!(" Reply with only JSON in the form told at the top, with these fields as well:\n{{{}\n}}", extra.trim_start_matches(',')) };
     let _ = writeln!(
         s,
@@ -2426,7 +2429,18 @@ fn relations(world: &World, fid: &str) -> String {
         }
     }
     let others = if others.is_empty() { String::new() } else { format!(" Alliances you know of: {}.", others.join("; ")) };
-    format!("At war with {}.{truce} Allied with {}.{secret}{others}{lands}", names(f.hostile.iter().collect()), names(f.allies.iter().collect()))
+    let name = |h: &str| world.factions.get(h).map_or(h.to_string(), |o| o.name.clone());
+    // Treaties one's people keep, each from its own side.
+    let treaties: String = world.treaties.iter().filter(|t| t.a == fid || t.b == fid).map(|t| {
+        let (other, terms) = if t.a == fid { (&t.b, actions::clauses_text(world, &t.clauses, "them", "we")) } else { (&t.a, actions::clauses_text(world, &t.clauses, "us", "they")) };
+        let until = t.until.map_or(String::new(), |u| format!(" (ends Day {})", day_of(u)));
+        format!(" Treaty with {}: {}{until}.", name(other), terms.trim_start_matches("; "))
+    }).collect();
+    let word: Vec<String> = world.factions.iter().filter(|(_, o)| o.broken > 0).map(|(h, o)| format!("{} {}", if h == fid { "you".to_string() } else { o.name.clone() }, o.broken)).collect();
+    let word = if word.is_empty() { String::new() } else { format!(" Treaties broken: {}.", word.join(", ")) };
+    let stance: Vec<String> = f.stance.iter().map(|(h, s)| format!("{} as {}", name(h), if s == "friend" { "friends (seek their trade and treaties, stand by them)" } else if s == "rival" { "rivals (outdo them, spy on them, drive hard bargains)" } else { "enemies (weaken them: raid, steal, war)" })).collect();
+    let stance = if stance.is_empty() { String::new() } else { format!(" Your people hold {}; the rest neutral.", stance.join(", ")) };
+    format!("At war with {}.{truce} Allied with {}.{secret}{others}{treaties}{word}{stance}{lands}", names(f.hostile.iter().collect()), names(f.allies.iter().collect()))
 }
 
 pub const COUNCIL_SYSTEM: &str = "You speak as one member of a council in a living fantasy world, in character, briefly (one to three sentences). Weigh each motion for your people and for yourself, then vote. Write all text in English. Answer with JSON only.";

@@ -127,7 +127,7 @@ pub enum Action {
     /// Leave goods on the ground here: a lure, a trap for whoever picks it up.
     Drop { items: Bag },
     /// A motion for the council's evening vote (see state::Motion).
-    Propose { motion: String, #[serde(default)] building: u64, #[serde(default)] to: String, #[serde(default)] coins: u32, #[serde(default)] faction: String, #[serde(default)] why: String, #[serde(default, skip_serializing_if = "String::is_empty")] rule: String, #[serde(default, skip_serializing_if = "is_zero")] wage: u32, #[serde(default, skip_serializing_if = "String::is_empty")] law: String, #[serde(default, skip_serializing_if = "is_zero")] ask: u32 },
+    Propose { motion: String, #[serde(default)] building: u64, #[serde(default)] to: String, #[serde(default)] coins: u32, #[serde(default)] faction: String, #[serde(default)] why: String, #[serde(default, skip_serializing_if = "String::is_empty")] rule: String, #[serde(default, skip_serializing_if = "is_zero")] wage: u32, #[serde(default, skip_serializing_if = "String::is_empty")] law: String, #[serde(default, skip_serializing_if = "is_zero")] ask: u32, #[serde(default, skip_serializing_if = "Clauses::is_empty")] clauses: Clauses },
     Repair { building: u64, #[serde(default = "two")] hours: u32 },
     /// Mend a broken tool, weapon or armour one carries.
     Mend { item: String },
@@ -459,6 +459,118 @@ fn terms_text(give: u32, ask: u32, to: &str) -> String {
     }
 }
 
+/// Most a treaty may pay or ask a day, and run.
+pub const TRIBUTE: u32 = 500;
+pub const TREATY_DAYS: u32 = 360;
+
+/// A treaty's clauses in words, its offerer called `we` and its answerer `them`.
+pub fn clauses_text(world: &World, c: &Clauses, them: &str, we: &str) -> String {
+    let lands = |ps: &[String]| ps.iter().map(|p| world.place_name(p)).collect::<Vec<_>>().join(", ");
+    let mut parts = vec![];
+    if c.daily > 0 {
+        parts.push(format!("{} coins a day paid to {them}", c.daily));
+    }
+    if c.tribute > 0 {
+        parts.push(format!("{} coins a day asked of {them}", c.tribute));
+    }
+    if c.trade {
+        parts.push("no tax, duty or toll on each other's people".to_string());
+    }
+    if !c.cede.is_empty() {
+        parts.push(format!("{we} give up {}", lands(&c.cede)));
+    }
+    if !c.claim.is_empty() {
+        parts.push(format!("{} asked of {them}", lands(&c.claim)));
+    }
+    if !c.terms.is_empty() {
+        parts.push(format!("promising \"{}\"", c.terms));
+    }
+    if parts.is_empty() {
+        return String::new();
+    }
+    let days = if c.days > 0 { format!(", for {} days", c.days) } else if c.standing() { ", until broken".to_string() } else { String::new() };
+    format!("; {}{days}", parts.join(", "))
+}
+
+/// Why `fid` may not offer `other` these clauses, if it may not: lands named must be the giver's
+/// own and no people's home.
+fn clauses_bar(world: &World, fid: &str, other: &str, c: &Clauses) -> Option<String> {
+    let homes: Vec<&str> = world.factions.values().map(|f| f.home.as_str()).collect();
+    for (lands, whose) in [(&c.cede, fid), (&c.claim, other)] {
+        for p in lands {
+            let Some(place) = world.places.get(p) else { return Some(format!("there is no place '{p}'")) };
+            if homes.contains(&p.as_str()) {
+                return Some(format!("{} is a people's home and is not given in a treaty", place.name));
+            }
+            if place.owner.as_deref() != Some(whose) {
+                return Some(format!("{} is not {}'s land", place.name, people_name(world, whose)));
+            }
+        }
+    }
+    if c.daily > TRIBUTE || c.tribute > TRIBUTE || c.days > TREATY_DAYS {
+        return Some(format!("a treaty pays or asks at most {TRIBUTE} coins a day and runs at most {TREATY_DAYS} days"));
+    }
+    None
+}
+
+/// What a treaty's clauses do once both peoples agree (`a` offered them, `b` accepted): lands and
+/// their common buildings change hands, and terms that run on are kept as the pair's treaty.
+fn sign_clauses(world: &mut World, a: &str, b: &str, c: &Clauses) {
+    let tick = world.tick;
+    for (lands, from, to) in [(&c.cede, a, b), (&c.claim, b, a)] {
+        for p in lands {
+            let place = world.places.get_mut(p).unwrap();
+            place.owner = Some(to.to_string());
+            for bl in place.buildings.iter_mut().filter(|bl| bl.faction.as_deref() == Some(from) && bl.owner.is_none()) {
+                bl.faction = Some(to.to_string());
+            }
+        }
+    }
+    if c.standing() {
+        world.treaties.retain(|t| !((t.a == a && t.b == b) || (t.a == b && t.b == a)));
+        let id = world.new_id();
+        let until = (c.days > 0).then(|| tick + c.days as u64 * 24);
+        world.treaties.push(Treaty { id, a: a.into(), b: b.into(), clauses: Clauses { cede: vec![], claim: vec![], ..c.clone() }, since: tick, until });
+    }
+}
+
+/// Word of a treaty broken goes to every people, with the breaker's tally.
+fn tell_broken(world: &World, by: &str, other: &str, how: &str, log: &mut Log) {
+    let n = world.factions[by].broken;
+    log.push(world.tick, "council", None, &[], format!("The {} {how} their treaty with {}: they have broken {n} treat{} now.", people_name(world, by), people_name(world, other), if n == 1 { "y" } else { "ies" }));
+}
+
+/// Each dawn treaties pay what they owe: a treasury that cannot breaks its treaty; one run its
+/// days ends, and both hear.
+pub fn treaty_dawn(world: &mut World, log: &mut Log) {
+    let tick = world.tick;
+    for t in world.treaties.clone() {
+        if t.until.is_some_and(|u| u <= tick) {
+            world.treaties.retain(|x| x.id != t.id);
+            for (x, y) in [(&t.a, &t.b), (&t.b, &t.a)] {
+                log.push_data(tick, "council", None, &[], format!("Your treaty with {} has run its days and ends.", people_name(world, y)), json!({"news_for": x}));
+            }
+            continue;
+        }
+        for (payer, to, coins) in [(&t.a, &t.b, t.clauses.daily), (&t.b, &t.a, t.clauses.tribute)] {
+            if coins == 0 || !world.factions.contains_key(to) {
+                continue;
+            }
+            match world.factions.get_mut(payer) {
+                Some(f) if f.treasury >= coins => {
+                    f.treasury -= coins;
+                    world.factions.get_mut(to).unwrap().treasury += coins;
+                }
+                _ => {
+                    world.break_treaty(payer, to);
+                    tell_broken(world, payer, to, &format!("fail to pay the {coins} coins a day of"), log);
+                    break;
+                }
+            }
+        }
+    }
+}
+
 pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
     match m {
         Motion::Demolish { building } => {
@@ -479,12 +591,13 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
             format!("sell the {kind} #{building} to {} for {coins} coins", world.char_name(to))
         }
         Motion::War { faction } => format!("declare war on {}", world.factions.get(faction).map_or(faction.as_str(), |f| &f.name)),
-        Motion::Peace { faction, give, ask } => format!("offer peace to {}{}", people_name(world, faction), terms_text(*give, *ask, "them")),
-        Motion::Ally { faction, give, ask, secret } => format!("offer {} to {}{}", if *secret { "a secret alliance" } else { "an alliance" }, people_name(world, faction), terms_text(*give, *ask, "them")),
-        Motion::Break { faction } => format!("break the alliance with {}", people_name(world, faction)),
-        Motion::Accept { from, ally, give, ask, secret } => {
-            let what = if *secret { "a secret alliance".to_string() } else if *ally { "an alliance".to_string() } else { format!("peace and a truce of {TRUCE_DAYS} days") };
-            format!("accept the offer of {what} from {}{}", people_name(world, from), terms_text(*give, *ask, "us"))
+        Motion::Peace { faction, give, ask, clauses } => format!("offer peace to {}{}{}", people_name(world, faction), terms_text(*give, *ask, "them"), clauses_text(world, clauses, "them", "we")),
+        Motion::Ally { faction, give, ask, secret, clauses } => format!("offer {} to {}{}{}", if *secret { "a secret alliance" } else { "an alliance" }, people_name(world, faction), terms_text(*give, *ask, "them"), clauses_text(world, clauses, "them", "we")),
+        Motion::Treaty { faction, give, ask, clauses } => format!("offer a treaty to {}{}{}", people_name(world, faction), terms_text(*give, *ask, "them"), clauses_text(world, clauses, "them", "we")),
+        Motion::Break { faction } => format!("break the alliance and treaty with {}", people_name(world, faction)),
+        Motion::Accept { from, ally, give, ask, secret, clauses, treaty } => {
+            let what = if *secret { "a secret alliance".to_string() } else if *ally { "an alliance".to_string() } else if *treaty { "a treaty".to_string() } else { format!("peace and a truce of {TRUCE_DAYS} days") };
+            format!("accept the offer of {what} from {}{}{}", people_name(world, from), terms_text(*give, *ask, "us"), clauses_text(world, clauses, "us", "they"))
         }
         Motion::JoinWar { ally, against } => format!("answer our ally {}'s call to war against {} (no breaks the alliance)", people_name(world, ally), people_name(world, against)),
         Motion::Law { text, replaces: None } => format!("make it law: \"{text}\""),
@@ -513,7 +626,25 @@ pub fn may_aim(world: &World, c: &Character) -> bool {
 
 /// An aim the night puts forward goes to the council as one's motion, or stands as a ruler's
 /// decree: no member proposed one by day in a lab of 96 hours (Oct 26 2026).
+/// Who sets how a people holds the others when no voice beyond does: its leader, or with none its
+/// first living member (the night's chancellor).
+pub fn chancellor(world: &World, c: &Character) -> bool {
+    let Some(f) = world.factions.get(&c.faction).filter(|f| f.course.is_none()) else { return false };
+    let mut members = world.characters.values().filter(|o| o.alive && o.faction == c.faction);
+    c.alive && (c.leader || !world.characters.values().any(|o| o.alive && o.faction == c.faction && o.leader) && members.next().is_some_and(|o| o.id == c.id)) && !f.home.is_empty()
+}
+
 pub fn night_aim(world: &mut World, content: &Content, cid: &str, v: &Value, log: &mut Log) {
+    if let Some(m) = v.get("stances").and_then(|x| x.as_object()).filter(|_| chancellor(world, &world.characters[cid])) {
+        let fid = world.characters[cid].faction.clone();
+        for (other, st) in m {
+            let other = find_faction(world, other);
+            if world.set_stance(&fid, &other, st.as_str().unwrap_or("")) {
+                let text = format!("{} holds {} as {} now.", world.factions[&fid].name, people_name(world, &other), world.stance(&fid, &other));
+                log.push_data(world.tick, "council", None, &[cid], text, json!({"news_for": fid}));
+            }
+        }
+    }
     let c = &world.characters[cid];
     let text: String = v.get("people_aim").and_then(|x| x.as_str()).unwrap_or("").trim().chars().take(160).collect();
     if text.is_empty() || !may_aim(world, c) {
@@ -588,6 +719,7 @@ fn diplomacy_bar(world: &World, fid: &str, other: &str, what: &str) -> Option<St
         "war" if allied => Some(format!("{} are your allies; break the alliance first", o.name)),
         "war" => world.truce(fid, other).map(|t| format!("your truce with {} holds until Day {}", o.name, day_of(t))),
         "peace" if !war => Some(format!("you are not at war with {}", o.name)),
+        "treaty" if war => Some(format!("you are at war with {}; offer peace, which may carry the same terms", o.name)),
         "ally" if war => Some(format!("you are at war with {}; make peace first", o.name)),
         "ally" if allied => Some(format!("{} are your allies already", o.name)),
         _ => None,
@@ -694,18 +826,21 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
             Motion::War { faction } => match diplomacy_bar(world, fid, faction, "war") {
                 Some(why) => done += &format!(" But {why}."),
                 None => {
+                    if world.break_treaty(fid, faction) {
+                        tell_broken(world, fid, faction, "declare war and break", log);
+                    }
                     world.war(fid, faction);
                     log.push_data(tick, "council", None, &[], format!("The {name} have declared war on you."), json!({"news_for": faction}));
                     call_allies(world, fid, faction, &p.by, log);
                 }
             },
-            Motion::Peace { faction, give, ask } | Motion::Ally { faction, give, ask, .. } => {
-                let (ally, secret) = (matches!(p.motion, Motion::Ally { .. }), matches!(p.motion, Motion::Ally { secret: true, .. }));
-                match diplomacy_bar(world, fid, faction, if ally { "ally" } else { "peace" }) {
+            Motion::Peace { faction, give, ask, clauses } | Motion::Ally { faction, give, ask, clauses, .. } | Motion::Treaty { faction, give, ask, clauses } => {
+                let (ally, secret, treaty) = (matches!(p.motion, Motion::Ally { .. }), matches!(p.motion, Motion::Ally { secret: true, .. }), matches!(p.motion, Motion::Treaty { .. }));
+                match diplomacy_bar(world, fid, faction, if ally { "ally" } else if treaty { "treaty" } else { "peace" }).or_else(|| clauses_bar(world, fid, faction, clauses)) {
                     Some(why) => done += &format!(" But {why}."),
                     None => {
                         let id = world.new_id();
-                        let offer = Motion::Accept { from: fid.to_string(), ally, give: *give, ask: *ask, secret };
+                        let offer = Motion::Accept { from: fid.to_string(), ally, give: *give, ask: *ask, secret, clauses: clauses.clone(), treaty };
                         let text = format!("The {name} offer you {}: your {} answers it.", motion_text(world, content, &offer).trim_start_matches("accept the offer of "), council_of(&world.factions[faction].name));
                         let them = world.factions.get_mut(faction).unwrap();
                         them.proposals.retain(|q| !matches!(&q.motion, Motion::Accept { from, .. } if from == fid));
@@ -715,11 +850,16 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                 }
             }
             Motion::Break { faction } => {
-                tell_pact(world, fid, faction, format!("The {name} break their alliance with {}.", people_name(world, faction)), log);
-                world.ally(fid, faction, false, false);
+                if world.break_treaty(fid, faction) {
+                    tell_broken(world, fid, faction, "break", log);
+                }
+                if world.factions[fid].allies.contains(faction) {
+                    tell_pact(world, fid, faction, format!("The {name} break their alliance with {}.", people_name(world, faction)), log);
+                    world.ally(fid, faction, false, false);
+                }
             }
-            Motion::Accept { from, ally, give, ask, secret } => {
-                let bar = diplomacy_bar(world, fid, from, if *ally { "ally" } else { "peace" });
+            Motion::Accept { from, ally, give, ask, secret, clauses, treaty } => {
+                let bar = diplomacy_bar(world, fid, from, if *ally { "ally" } else if *treaty { "treaty" } else { "peace" }).or_else(|| clauses_bar(world, from, fid, clauses));
                 let paid = world.factions.get(from).is_some_and(|o| o.treasury >= *give) && world.factions[fid].treasury >= *ask;
                 match bar {
                     Some(why) => done += &format!(" But {why}."),
@@ -729,13 +869,17 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                         world.factions.get_mut(fid).unwrap().treasury += give;
                         world.factions.get_mut(fid).unwrap().treasury -= ask;
                         world.factions.get_mut(from).unwrap().treasury += ask;
-                        if *ally {
+                        sign_clauses(world, from, fid, clauses);
+                        let terms = clauses_text(world, clauses, &format!("the {name}"), people_name(world, from));
+                        if *treaty {
+                            log.push(tick, "council", None, &[], format!("The {name} and {} sign a treaty{terms}.", people_name(world, from)));
+                        } else if *ally {
                             world.ally(fid, from, true, *secret);
-                            let text = format!("The {name} and {} swear {}.", people_name(world, from), if *secret { "an alliance in secret: no other people hears of it" } else { "an alliance" });
+                            let text = format!("The {name} and {} swear {}{terms}.", people_name(world, from), if *secret { "an alliance in secret: no other people hears of it" } else { "an alliance" });
                             tell_pact(world, fid, from, text, log);
                         } else {
                             world.peace(fid, from, tick + TRUCE_DAYS * 24);
-                            log.push(tick, "council", None, &[], format!("The {name} and {} make peace; neither may make war on the other until Day {}.", people_name(world, from), day_of(tick) + TRUCE_DAYS));
+                            log.push(tick, "council", None, &[], format!("The {name} and {} make peace{terms}; neither may make war on the other until Day {}.", people_name(world, from), day_of(tick) + TRUCE_DAYS));
                         }
                     }
                 }
@@ -3341,7 +3485,11 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         // A masked prisoner is offered as "stranger999": freeing that name found nobody (review of Oct 23).
         Action::Free { who, bail } => Action::Free { who: find_char(world, &who), bail },
         Action::Arrest { who } => Action::Arrest { who: find_char(world, &who) },
-        Action::Propose { motion, building, to, coins, faction, why, rule, wage, law, ask } => Action::Propose { motion: norm(&motion), building, to: find_char(world, &to), coins, faction: find_faction(world, &faction), why, rule: norm(&rule), wage, law, ask },
+        Action::Propose { motion, building, to, coins, faction, why, rule, wage, law, ask, clauses } => {
+            let lands = |ps: Vec<String>| ps.iter().map(|p| find_place(world, p)).collect();
+            let clauses = Clauses { cede: lands(clauses.cede), claim: lands(clauses.claim), terms: clauses.terms.trim().chars().take(200).collect(), ..clauses };
+            Action::Propose { motion: norm(&motion), building, to: find_char(world, &to), coins, faction: find_faction(world, &faction), why, rule: norm(&rule), wage, law, ask, clauses }
+        }
         Action::Attack { target, stance, mercy, spell } => Action::Attack { target: find_char(world, &target), stance: norm(&stance), mercy: norm(&mercy), spell: norm(&spell) },
         Action::Cast { spell, target, text, about } => Action::Cast { spell: norm(&spell), target: find_char(world, &target), text, about: if about.is_empty() { about } else { find_char(world, &about) } },
         Action::Backstab { target, mercy } => Action::Backstab { target: find_char(world, &target), mercy: norm(&mercy) },
@@ -4895,8 +5043,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             stash(world, content, cid, put, take, log)?;
             start(world, cid, action, "seeing to their home".into(), 1, why, Bag::new());
         }
-        Action::Propose { motion, building, to, coins, faction, why: reason, rule, wage, law, ask } => {
-            propose(world, content, cid, motion, building, to, coins, faction, reason, rule, wage, law, ask, log)?;
+        Action::Propose { motion, building, to, coins, faction, why: reason, rule, wage, law, ask, clauses } => {
+            propose(world, content, cid, motion, building, to, coins, faction, reason, rule, wage, law, ask, clauses.clone(), log)?;
             start(world, cid, action, "putting a motion to the council".into(), 1, why, Bag::new());
         }
         Action::Pickup { items } => {
@@ -6264,7 +6412,9 @@ fn duty_text(content: &Content, f: &Faction) -> String {
 /// A sale to the caravan pays their duty in place of the tax, once they set one.
 fn levy(world: &mut World, place: &str, seller: &str, price: u32, caravan: bool) -> (u32, String) {
     let (mut taken, mut text) = (0, String::new());
-    if let Some(f) = world.factions.values_mut().find(|f| f.home == place) {
+    let fid = world.characters.get(seller).map(|c| c.faction.clone()).unwrap_or_default();
+    let free: Vec<String> = world.factions.keys().filter(|h| world.free_trade(&fid, h)).cloned().collect();
+    if let Some(f) = world.factions.iter_mut().find(|(h, f)| f.home == place && !free.contains(h)).map(|(_, f)| f) {
         let rate = if caravan { f.duty.unwrap_or(f.tax) } else { f.tax };
         taken = price * rate.min(100) / 100;
         f.treasury += taken;
@@ -6272,7 +6422,6 @@ fn levy(world: &mut World, place: &str, seller: &str, price: u32, caravan: bool)
             text = format!(", {taken} of them to the {} treasury", f.name);
         }
     }
-    let fid = world.characters.get(seller).map(|c| c.faction.clone()).unwrap_or_default();
     if let Some(f) = world.factions.get_mut(&fid).filter(|f| f.home != place && f.tithe > 0) {
         let tithe = (price - taken) * f.tithe.min(100) / 100;
         f.treasury += tithe;
@@ -6437,8 +6586,33 @@ pub fn has_chest(world: &World, content: &Content, c: &Character) -> bool {
 /// How long a people's own creed may run.
 pub const CREED: usize = 500;
 
+/// A motion the voice beyond (a people's players) puts to its council in the name of one of their
+/// characters, wherever they stand; why it cannot be put goes back to that people's news.
+pub fn voice_motion(world: &mut World, content: &Content, cid: &str, v: &Value, log: &mut Log) {
+    let Some(c) = world.characters.get(cid).filter(|c| c.alive) else { return };
+    let (fid, place) = (c.faction.clone(), c.place.clone());
+    let Some(home) = world.factions.get(&fid).map(|f| f.home.clone()) else { return };
+    let mut v = v.clone();
+    v["verb"] = json!("propose");
+    let why = format!("the voice beyond: {}", v.get("why").and_then(|x| x.as_str()).unwrap_or(""));
+    v["why"] = json!(why.trim_end_matches([' ', ':']));
+    let result = match serde_json::from_value::<Action>(v).map(|a| normalize(world, content, a)) {
+        Ok(Action::Propose { motion, building, to, coins, faction, why, rule, wage, law, ask, clauses }) => {
+            // The council meets at home; the voice is heard there wherever its speaker stands.
+            world.characters.get_mut(cid).unwrap().place = home;
+            let r = propose(world, content, cid, motion, building, to, coins, faction, why, rule, wage, law, ask, clauses, log);
+            world.characters.get_mut(cid).unwrap().place = place;
+            r
+        }
+        _ => Err("a motion names motion and its fields as the council's propose takes them".into()),
+    };
+    if let Err(why) = result {
+        log.push_data(world.tick, "council", None, &[cid], format!("The voice's motion is not put: {why}."), json!({"news_for": fid}));
+    }
+}
+
 /// Put a motion to one's council for its next meeting.
-fn propose(world: &mut World, content: &Content, cid: &str, motion: String, building: u64, to: String, coins: u32, faction: String, reason: String, rule: String, wage: u32, law: String, ask: u32, log: &mut Log) -> Result<(), String> {
+fn propose(world: &mut World, content: &Content, cid: &str, motion: String, building: u64, to: String, coins: u32, faction: String, reason: String, rule: String, wage: u32, law: String, ask: u32, clauses: Clauses, log: &mut Log) -> Result<(), String> {
     let tick = world.tick;
     let c = world.characters[cid].clone();
     let here = c.place.clone();
@@ -6533,7 +6707,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
         settle_motions(world, content, &c.faction.clone(), &BTreeMap::from([(id, vote)]), log);
         return Ok(());
     }
-    let politics = matches!(motion.as_str(), "war" | "peace" | "ally" | "break" | "tax" | "tithe" | "duty" | "toll" | "guards");
+    let politics = matches!(motion.as_str(), "war" | "peace" | "ally" | "treaty" | "break" | "tax" | "tithe" | "duty" | "toll" | "guards");
     if despot && !(politics && c.leader) {
         return Err(if politics { "only your leader decides war, peace, alliances, the tax, the tithe, the toll and guards" } else { "your leader decides alone; there is no council to propose to" }.into());
     }
@@ -6563,7 +6737,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
     let site = to.rsplit(|ch: char| !ch.is_ascii_digit()).next().and_then(|d| d.parse::<u64>().ok()).or(Some(building)).and_then(|id| sites.iter().find(|(_, s)| s.id == id));
     let motion = match motion.as_str() {
         "pay" if coins == 0 && !world.characters.contains_key(&to) && !to.contains(|ch: char| ch.is_ascii_digit()) => return Err(no_vote.into()),
-        "war" | "peace" | "ally" | "break" if faction.is_empty() || faction == c.faction => return Err(no_vote.into()),
+        "war" | "peace" | "ally" | "treaty" | "break" if faction.is_empty() || faction == c.faction => return Err(no_vote.into()),
         "demolish" => {
             world.places[&here].buildings.iter().find(|b| b.id == building && b.faction.as_deref() == Some(&c.faction) && b.owner.is_none()).ok_or(format!("your faction holds no building #{building} here in common"))?;
             Motion::Demolish { building }
@@ -6639,27 +6813,34 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 return Err(format!("{}; the treasury pays one of the living (to: their id){purses}", not_here(world, cid, &to)));
             }
         }
-        "war" | "peace" | "ally" | "break" => {
+        "war" | "peace" | "ally" | "treaty" | "break" => {
             if !world.factions.contains_key(&faction) || faction == c.faction {
                 return Err(format!("'{faction}' is not another faction"));
             }
-            if motion == "break" && !f.allies.contains(&faction) {
-                return Err(format!("{} are not your allies", world.factions[&faction].name));
+            if motion == "break" && !f.allies.contains(&faction) && world.treaty(&c.faction, &faction).is_none() {
+                return Err(format!("you have neither alliance nor treaty with {}", world.factions[&faction].name));
             }
-            if let Some(why) = diplomacy_bar(world, &c.faction, &faction, &motion) {
+            if let Some(why) = diplomacy_bar(world, &c.faction, &faction, &motion).or_else(|| clauses_bar(world, &c.faction, &faction, &clauses)) {
                 return Err(why);
+            }
+            if secret && clauses.standing() {
+                return Err("a secret alliance keeps no standing terms (daily, tribute, trade, terms): those are seen by all; swear them in an open treaty".into());
+            }
+            if motion == "treaty" && coins == 0 && ask == 0 && clauses.is_empty() {
+                return Err("name what the treaty binds you to (clauses: daily, tribute, days, trade, cede, claim, terms) or coins paid or asked".into());
             }
             if coins > f.treasury {
                 return Err(format!("the treasury holds {} coins to pay them", f.treasury));
             }
             match motion.as_str() {
                 "war" => Motion::War { faction },
-                "peace" => Motion::Peace { faction, give: coins, ask },
-                "ally" => Motion::Ally { faction, give: coins, ask, secret },
+                "peace" => Motion::Peace { faction, give: coins, ask, clauses },
+                "ally" => Motion::Ally { faction, give: coins, ask, secret, clauses },
+                "treaty" => Motion::Treaty { faction, give: coins, ask, clauses },
                 _ => Motion::Break { faction },
             }
         }
-        _ => return Err("motion must be demolish, pay, terms, sell, tax, guards, law, repeal, war, peace, ally, pact or break; building needs nobody's leave".into()),
+        _ => return Err("motion must be demolish, pay, terms, sell, tax, guards, law, repeal, war, peace, ally, pact, treaty or break; building needs nobody's leave".into()),
     };
     let council = f.name.clone();
     let id = world.new_id();
@@ -8482,8 +8663,10 @@ pub fn finish_practice(tick: u64, c: &mut Character) {
 /// The toll an outsider pays, from their purse as far as it goes, on coming into a people's home
 /// that set one, and how their arrival says so (chat note 61.1).
 fn pay_toll(world: &mut World, cid: &str, to: &str) -> String {
+    let mine = world.characters[cid].faction.clone();
+    let free: Vec<String> = world.factions.keys().filter(|h| world.free_trade(&mine, h)).cloned().collect();
     let c = world.characters.get_mut(cid).unwrap();
-    let Some(f) = world.factions.iter_mut().find(|(id, f)| f.home == to && f.toll > 0 && **id != c.faction).map(|(_, f)| f) else {
+    let Some(f) = world.factions.iter_mut().find(|(id, f)| f.home == to && f.toll > 0 && **id != c.faction && !free.contains(id)).map(|(_, f)| f) else {
         return String::new();
     };
     let paid = f.toll.min(c.coins);
@@ -9120,7 +9303,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 // for one pick in a hundred (w1 sessions 740-746).
                 label: format!("propose a council motion ({when}; treasury {} coins, tax {}{}, tithe {}, toll {}, laws {} of {LAWS}, aims {} of {AIMS}{})", f.treasury, f.tax, duty_text(content, f), f.tithe, f.toll, f.laws.len(), f.aims.len(), if hire(f) { "; guards may be hired" } else { "" }),
                 template: json!({"verb":"propose","motion":"","why":""}),
-                args: "motion (demolish|pay|guards|tax|tithe|duty|toll|terms|sell|law|repeal|aim|creed|war|peace|ally|pact|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); duty: coins (0-80); toll: coins (each outsider pays on coming here, 0-50); terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words; begin with #N to rewrite law N); repeal: law (its number); aim: law (its words; begin with #N to rewrite aim N); creed: law (the creed's words, up to 500 characters); peace, ally, pact (an alliance no other people hears of): faction, coins (paid them from the treasury), ask (coins asked of theirs)",
+                args: "motion (demolish|pay|guards|tax|tithe|duty|toll|terms|sell|law|repeal|aim|creed|war|peace|ally|pact|treaty|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); duty: coins (0-80); toll: coins (each outsider pays on coming here, 0-50); terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words; begin with #N to rewrite law N); repeal: law (its number); aim: law (its words; begin with #N to rewrite aim N); creed: law (the creed's words, up to 500 characters); peace, ally, pact (an alliance no other people hears of): faction, coins (paid them from the treasury), ask (coins asked of theirs); treaty, peace, ally: clauses {daily (coins a day paid them), tribute (a day asked of them), days, trade (true), cede, claim (place ids given, asked), terms (promises, words)}",
             });
         }
     }
@@ -9135,9 +9318,9 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance == "despot" && c.leader || world.rules(c)) {
         if f.governance == "despot" && f.home == c.place {
             out.push(Choice {
-                label: format!("declare war, offer peace or an alliance, open or secret (their council answers), break an alliance, {}or set the tax on sales here (now {} in a hundred) , the tithe on your people's sales elsewhere (now {}) or the toll each outsider pays on coming here (now {}): you decide alone (treasury {} coins)", if hire(f) { "hire guards for home from the treasury, " } else { "" }, f.tax, f.tithe, f.toll, f.treasury),
+                label: format!("declare war, offer peace, a treaty or an alliance, open or secret (their council answers), break an alliance or treaty, {}or set the tax on sales here (now {} in a hundred) , the tithe on your people's sales elsewhere (now {}) or the toll each outsider pays on coming here (now {}): you decide alone (treasury {} coins)", if hire(f) { "hire guards for home from the treasury, " } else { "" }, f.tax, f.tithe, f.toll, f.treasury),
                 template: json!({"verb":"propose","motion":"","faction":"","why":""}),
-                args: "motion (war|peace|ally|pact|break|guards|tax|tithe|toll), faction, why; peace, ally, pact (an alliance no other people hears of): coins (paid them from the treasury), ask (coins asked of theirs); guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); toll: coins (0-50)",
+                args: "motion (war|peace|ally|pact|treaty|break|guards|tax|tithe|toll), faction, why; peace, ally, pact (an alliance no other people hears of): coins (paid them from the treasury), ask (coins asked of theirs); treaty, peace, ally: clauses {daily (coins a day paid them), tribute (a day asked of them), days, trade (true), cede, claim (place ids given, asked), terms (promises, words)}; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); toll: coins (0-50)",
             });
         }
         for p in f.proposals.iter().filter(|p| matches!(p.motion, Motion::Accept { .. } | Motion::JoinWar { .. })) {
@@ -10366,7 +10549,7 @@ mod tests {
     fn peoples_make_their_own_laws() {
         let (mut w, c) = world();
         let mut log = Log::default();
-        let law = |m: &str, text: &str| Action::Propose { motion: m.into(), building: 0, to: String::new(), coins: 0, faction: String::new(), why: "order".into(), rule: String::new(), wage: 0, law: text.into(), ask: 0 };
+        let law = |m: &str, text: &str| Action::Propose { motion: m.into(), building: 0, to: String::new(), coins: 0, faction: String::new(), why: "order".into(), rule: String::new(), wage: 0, law: text.into(), ask: 0, clauses: Clauses::default() };
         let council = w.factions.iter().find(|(_, f)| f.governance != "despot").map(|(k, _)| k.clone()).unwrap();
         let member = w.characters.values().find(|o| o.alive && o.faction == council).unwrap().id.clone();
         w.characters.get_mut(&member).unwrap().place = w.factions[&council].home.clone();
@@ -10582,7 +10765,7 @@ mod tests {
         w.characters.get_mut(last).unwrap().place = w.factions[&council].home.clone();
         w.factions.get_mut(&council).unwrap().treasury = 500;
         assert!(w.rules(&w.characters[last]));
-        let pay = Action::Propose { motion: "pay".into(), building: 0, to: last.clone(), coins: 100, faction: String::new(), why: "a raising".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0 };
+        let pay = Action::Propose { motion: "pay".into(), building: 0, to: last.clone(), coins: 100, faction: String::new(), why: "a raising".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0, clauses: Clauses::default() };
         begin(&mut w, &c, last, pay, "", &mut log).unwrap();
         assert_eq!(w.factions[&council].treasury, 400);
         assert!(w.factions[&council].proposals.is_empty());
@@ -11483,7 +11666,7 @@ mod tests {
             id
         };
         w.factions.get_mut(&a).unwrap().treasury = 100;
-        let id = motion(&mut w, &a, Motion::Peace { faction: b.clone(), give: 40, ask: 0 });
+        let id = motion(&mut w, &a, Motion::Peace { faction: b.clone(), give: 40, ask: 0, clauses: Clauses::default() });
         settle_motions(&mut w, &c, &a, &BTreeMap::from([(id, (9, 0))]), &mut log);
         assert!(w.is_hostile(&a, &b));
         let offer = w.factions[&b].proposals.iter().find(|p| matches!(p.motion, Motion::Accept { .. })).unwrap().id;
@@ -11501,6 +11684,38 @@ mod tests {
         let call = w.factions[&x].proposals.iter().find(|p| matches!(p.motion, Motion::JoinWar { .. })).unwrap().id;
         settle_motions(&mut w, &c, &x, &BTreeMap::from([(call, (0, 9))]), &mut log);
         assert!(!w.factions[&a].allies.contains(&x) && !w.is_hostile(&x, &b));
+    }
+
+    // Rule: a treaty's clauses do what they say: land and its common buildings change hands, free
+    // trade lifts the toll, tribute is paid at dawn, and a treasury that cannot pay breaks it and
+    // stains the payer's word (diplomacy went unused once nothing agreed ran on, Oct 29 2026).
+    #[test]
+    fn a_treaty_runs_on_and_breaks_when_unpaid() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let (a, b) = ("ashford".to_string(), "vel".to_string());
+        for f in [&a, &b] {
+            w.factions.get_mut(f).unwrap().hostile.clear();
+        }
+        let land = w.places.keys().find(|p| !w.factions.values().any(|f| &f.home == *p)).unwrap().clone();
+        w.places.get_mut(&land).unwrap().owner = Some(a.clone());
+        let by = w.characters.values().find(|o| o.faction == a).unwrap().id.clone();
+        let clauses = Clauses { tribute: 30, trade: true, cede: vec![land.clone()], ..Clauses::default() };
+        let id = w.new_id();
+        w.factions.get_mut(&a).unwrap().proposals.push(Proposal { id, by, motion: Motion::Treaty { faction: b.clone(), give: 0, ask: 0, clauses }, why: String::new(), tick: 0, ballots: BTreeMap::new() });
+        settle_motions(&mut w, &c, &a, &BTreeMap::from([(id, (9, 0))]), &mut log);
+        let offer = w.factions[&b].proposals.iter().find(|p| matches!(p.motion, Motion::Accept { treaty: true, .. })).unwrap().id;
+        settle_motions(&mut w, &c, &b, &BTreeMap::from([(offer, (9, 0))]), &mut log);
+        assert_eq!(w.places[&land].owner.as_deref(), Some(b.as_str()));
+        assert!(w.free_trade(&a, &b) && w.free_trade(&b, &a));
+        // Vel pays Ashford its tribute each dawn while it can.
+        w.factions.get_mut(&b).unwrap().treasury = 40;
+        let ours = w.factions[&a].treasury;
+        treaty_dawn(&mut w, &mut log);
+        assert_eq!((w.factions[&a].treasury, w.factions[&b].treasury), (ours + 30, 10));
+        treaty_dawn(&mut w, &mut log);
+        assert!(w.treaty(&a, &b).is_none());
+        assert_eq!((w.factions[&b].broken, w.factions[&a].broken), (1, 0));
     }
 
     // Rule: the way to a hidden place is known by one alone: its own people, and each who found it
@@ -12101,7 +12316,7 @@ mod tests {
         let (mut w, c) = world();
         let mut log = Log::default();
         let house = w.places["ashford"].buildings.iter().find(|b| b.kind == "house").unwrap().id;
-        let motion = |m: &str| Action::Propose { motion: m.into(), building: house, to: String::new(), coins: 0, faction: String::new(), why: "x".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0 };
+        let motion = |m: &str| Action::Propose { motion: m.into(), building: house, to: String::new(), coins: 0, faction: String::new(), why: "x".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0, clauses: Clauses::default() };
         begin(&mut w, &c, "edda", motion("demolish"), "", &mut log).unwrap();
         let e = w.characters.get_mut("edda").unwrap();
         (e.activity, e.mind.plan) = (None, "Withdraw #28596.".into());
@@ -12135,7 +12350,7 @@ mod tests {
         let mut log = Log::default();
         let house = w.places["ashford"].buildings.iter().find(|b| b.kind == "house").unwrap().id;
         assert!(begin(&mut w, &c, "edda", Action::Demolish { building: house }, "", &mut log).is_err());
-        let propose = Action::Propose { motion: "demolish".into(), building: house, to: String::new(), coins: 0, faction: String::new(), why: "x".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0 };
+        let propose = Action::Propose { motion: "demolish".into(), building: house, to: String::new(), coins: 0, faction: String::new(), why: "x".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0, clauses: Clauses::default() };
         begin(&mut w, &c, "edda", propose.clone(), "", &mut log).unwrap();
         assert!(begin(&mut w, &c, "edda", propose.clone(), "", &mut log).is_err());
         let id = w.factions["ashford"].proposals[0].id;
@@ -13368,7 +13583,7 @@ mod tests {
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.place, edda.faction) = (home.clone(), "ashford".into());
         w.factions.get_mut("ashford").unwrap().treasury = 10_000;
-        let guards = Action::Propose { motion: "guards".into(), building: 0, to: String::new(), coins: 2, faction: String::new(), why: "thieves".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0 };
+        let guards = Action::Propose { motion: "guards".into(), building: 0, to: String::new(), coins: 2, faction: String::new(), why: "thieves".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0, clauses: Clauses::default() };
         let e = begin(&mut w, &c, "edda", guards, "", &mut log).unwrap_err();
         assert!(e.contains("inn"), "{e}");
     }
@@ -13393,7 +13608,7 @@ mod tests {
         f.stockpile.remove(item);
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.place, edda.faction) = (home.clone(), "ashford".into());
-        let guards = Action::Propose { motion: "guards".into(), building: 0, to: String::new(), coins: 2, faction: String::new(), why: "thieves".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0 };
+        let guards = Action::Propose { motion: "guards".into(), building: 0, to: String::new(), coins: 2, faction: String::new(), why: "thieves".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0, clauses: Clauses::default() };
         let e = begin(&mut w, &c, "edda", guards, "", &mut log).unwrap_err();
         assert!(e.contains(&c.item_name(item)), "{e}");
     }

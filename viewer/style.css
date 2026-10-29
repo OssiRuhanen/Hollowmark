@@ -297,3 +297,10 @@ a.ref:hover { color: var(--gold); text-decoration-color: var(--gold); }
 .legend b { display: block; margin: 6px 0 4px; color: var(--gold); font-family: var(--serif); }
 .legend .grid { display: grid; grid-template-columns: 24px 1fr; gap: 3px 6px; }
 .agent-cmd { word-break: break-all; }
+.diplo-board { grid-column: 1 / -1; }
+table.diplo { border-collapse: collapse; margin: 8px 0; font-size: 13px; }
+table.diplo th, table.diplo td { padding: 3px 8px; text-align: center; border-bottom: 1px solid var(--line, #3333); }
+table.diplo tr th:first-child { text-align: left; }
+.levers .stances { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0; }
+.levers .motion-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.levers .motion-form input:not([type=checkbox]) { width: 140px; }

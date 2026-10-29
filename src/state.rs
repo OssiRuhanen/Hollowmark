@@ -96,6 +96,9 @@ pub struct World {
     /// Each person's one stall, by owner id.
     #[serde(default)]
     pub stalls: BTreeMap<String, Stall>,
+    /// Treaties in force between two peoples, with terms that run day by day.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub treaties: Vec<Treaty>,
     /// Building kinds that hide their people and store from outsiders (read afresh from content).
     #[serde(skip)]
     pub hiding: BTreeSet<String>,
@@ -367,6 +370,14 @@ pub struct Faction {
     /// or pry it out, or are told, know of it (Black Library's player, Oct 29 2026).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub secret: Vec<String>,
+    /// How it holds each other people, by its voice (or, with none, its leader at night): friend,
+    /// rival or enemy; neutral when not named. It changes what its people see, never what they may do.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub stance: BTreeMap<String, String>,
+    /// Treaties it broke: every people sees its word by them (diplomacy went unused after peace
+    /// was made in Oct 2026, nothing it agreed to running on or able to be broken).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub broken: u32,
     /// Peoples it made peace with, and the tick until which neither may declare war on the other.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub truces: BTreeMap<String, u64>,
@@ -428,13 +439,16 @@ pub enum Motion {
     War { faction: String },
     /// Offer peace: passed, it goes to the other people to answer; `give` coins from the
     /// treasury to them, `ask` coins from theirs.
-    Peace { faction: String, #[serde(default)] give: u32, #[serde(default)] ask: u32 },
+    Peace { faction: String, #[serde(default)] give: u32, #[serde(default)] ask: u32, #[serde(default, skip_serializing_if = "is_plain")] clauses: Clauses },
     /// Offer an alliance, answered likewise; `secret`, sworn so no other people hears of it.
-    Ally { faction: String, #[serde(default)] give: u32, #[serde(default)] ask: u32, #[serde(default, skip_serializing_if = "is_false")] secret: bool },
-    /// Break an alliance: one side's word is enough.
+    Ally { faction: String, #[serde(default)] give: u32, #[serde(default)] ask: u32, #[serde(default, skip_serializing_if = "is_false")] secret: bool, #[serde(default, skip_serializing_if = "is_plain")] clauses: Clauses },
+    /// Offer a treaty in peace (trade, tribute, land, promises), answered likewise.
+    Treaty { faction: String, #[serde(default)] give: u32, #[serde(default)] ask: u32, #[serde(default)] clauses: Clauses },
+    /// Break an alliance or a treaty: one side's word is enough, and a treaty broken stains it.
     Break { faction: String },
-    /// Another people's offer to answer (`give` and `ask` as they offered them).
-    Accept { from: String, ally: bool, give: u32, ask: u32, #[serde(default, skip_serializing_if = "is_false")] secret: bool },
+    /// Another people's offer to answer (`give` and `ask` as they offered them); `treaty`, one
+    /// in peace with neither peace nor alliance in it.
+    Accept { from: String, ally: bool, give: u32, ask: u32, #[serde(default, skip_serializing_if = "is_false")] secret: bool, #[serde(default, skip_serializing_if = "is_plain")] clauses: Clauses, #[serde(default, skip_serializing_if = "std::ops::Not::not")] treaty: bool },
     /// An ally's call to its war; refused, the alliance is broken.
     JoinWar { ally: String, against: String },
     /// A law in their own words, for their people and their land; the engine enforces none.
@@ -475,6 +489,56 @@ fn default_tax() -> u32 {
 }
 /// Days a truce holds after peace: neither side may declare war on the other till then.
 pub const TRUCE_DAYS: u64 = 180;
+
+/// How a people may hold another, and what its night is told each means.
+pub const STANCES: [&str; 4] = ["friend", "neutral", "rival", "enemy"];
+
+/// What a treaty binds two peoples to beside peace or an alliance, as its offerer put it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Clauses {
+    /// Coins a day the offerer pays from its treasury into theirs, and (`tribute`) asks of theirs.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub daily: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub tribute: u32,
+    /// Days the treaty runs; 0, until one breaks it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub days: u32,
+    /// Neither people's tax, duty or toll falls on the other's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trade: bool,
+    /// Lands the offerer gives up to them, and those it asks of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cede: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub claim: Vec<String>,
+    /// Other promises, in their own words; the engine keeps none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub terms: String,
+}
+
+impl Clauses {
+    pub fn is_empty(&self) -> bool {
+        *self == Clauses::default()
+    }
+
+    /// Terms that run on after signing, so a treaty is kept for them.
+    pub fn standing(&self) -> bool {
+        self.daily > 0 || self.tribute > 0 || self.trade || !self.terms.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Treaty {
+    pub id: u64,
+    /// The people that offered it (`clauses` are from its side) and the one that accepted.
+    pub a: String,
+    pub b: String,
+    pub clauses: Clauses,
+    pub since: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<u64>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Law {
@@ -1414,6 +1478,8 @@ impl World {
                         hostile: f.hostile.clone(),
                         allies: vec![],
                         secret: vec![],
+                        stance: BTreeMap::new(),
+                        broken: 0,
                         truces: BTreeMap::new(),
                         tax: default_tax(),
                         tithe: 0,
@@ -1493,6 +1559,7 @@ impl World {
             leaving: vec![],
             caravan: Caravan::default(),
             stalls: BTreeMap::new(),
+            treaties: vec![],
             hiding: content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect(),
         }
     }
@@ -2058,6 +2125,49 @@ impl World {
         }
     }
 
+    /// The treaty in force between two peoples, if any.
+    pub fn treaty(&self, a: &str, b: &str) -> Option<&Treaty> {
+        self.treaties.iter().find(|t| (t.a == a && t.b == b) || (t.a == b && t.b == a))
+    }
+
+    /// Does a treaty free the two peoples of each other's tax, duty and toll?
+    pub fn free_trade(&self, a: &str, b: &str) -> bool {
+        self.treaty(a, b).is_some_and(|t| t.clauses.trade)
+    }
+
+    /// `by` breaks its treaty with `other`: it ends, and `by`'s word bears it.
+    pub fn break_treaty(&mut self, by: &str, other: &str) -> bool {
+        let n = self.treaties.len();
+        self.treaties.retain(|t| !((t.a == by && t.b == other) || (t.a == other && t.b == by)));
+        let broke = self.treaties.len() < n;
+        if broke {
+            if let Some(f) = self.factions.get_mut(by) {
+                f.broken += 1;
+            }
+        }
+        broke
+    }
+
+    /// `a` comes to hold `b` so; false for a stance that is none of the four.
+    pub fn set_stance(&mut self, a: &str, b: &str, stance: &str) -> bool {
+        let stance = stance.trim().to_lowercase();
+        if !STANCES.contains(&stance.as_str()) || a == b || !self.factions.contains_key(b) {
+            return false;
+        }
+        let Some(f) = self.factions.get_mut(a) else { return false };
+        if stance == "neutral" {
+            f.stance.remove(b);
+        } else {
+            f.stance.insert(b.to_string(), stance);
+        }
+        true
+    }
+
+    /// How `a` holds `b`: friend, rival, enemy or neutral.
+    pub fn stance(&self, a: &str, b: &str) -> &str {
+        self.factions.get(a).and_then(|f| f.stance.get(b)).map_or("neutral", |s| s.as_str())
+    }
+
     /// Does `people` know of the alliance of `a` and `b`: an open one everyone does, a secret one
     /// its two peoples and whoever of `people` found it out or was told.
     pub fn knows_pact(&self, people: Option<&str>, a: &str, b: &str) -> bool {
@@ -2341,6 +2451,8 @@ impl World {
                     hostile: g.hostile.clone(),
                     allies: vec![],
                     secret: vec![],
+                    stance: BTreeMap::new(),
+                    broken: 0,
                     truces: BTreeMap::new(),
                     tax: default_tax(),
                     tithe: 0,
@@ -2516,6 +2628,10 @@ fn is_false(b: &bool) -> bool {
 
 fn is_zero(n: &u32) -> bool {
     *n == 0
+}
+
+fn is_plain(p: &Clauses) -> bool {
+    *p == Clauses::default()
 }
 
 #[cfg(test)]
