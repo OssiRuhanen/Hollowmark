@@ -196,8 +196,14 @@ pub fn write(dir: &Path, content: &Content) -> anyhow::Result<()> {
             ("arrival" | "leave" | "defect", Some(a)) => big(&mut out, a, String::new(), true, true, true),
             // Those who left the valley for good are no longer in the state, but the valley remembers them.
             ("death" | "arrival" | "leave" | "defect", None) => out.valley.push(mark()),
-            // A flaw taken, fought, weakened or mastered is a turn in a life.
-            ("flaw" | "virtue", Some(a)) => big(&mut out, a, String::new(), true, false, false),
+            // A virtue fading or lost, a flaw loosening, is not a turn in a life: a good word lost
+            // and won back filled cards with the same lines (Aki's 20 of his last 40, Oct 29 2026).
+            ("flaw" | "virtue", Some(_)) if [" fades for want", " is gone, for want", " has lost their ", " loosens its hold"].iter().any(|w| e.text.contains(w)) => {}
+            // A flaw taken or mastered, a virtue won, is a turn in a life: each the first time.
+            ("flaw" | "virtue", Some(a)) => {
+                let line = e.text.strip_prefix(world.characters[a].name.as_str()).unwrap_or(&e.text);
+                big(&mut out, a, format!("{}:{line}", e.kind), false, false, false);
+            }
             ("feast", Some(a)) => {
                 add(&mut out, a, "feasts", 1);
                 big(&mut out, a, "feast".into(), false, true, false);
