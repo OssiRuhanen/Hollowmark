@@ -1406,13 +1406,26 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
     // while Mikey, the best carpenter, kept 150 plank at home and waited 7h a day (session 777).
     let stash = actions::home_of(world, content, &c.id).map(|(_, h)| &h.stash);
     let held = |item: &str| c.inventory.get(item).copied().unwrap_or(0) + stash.and_then(|b| b.get(item)).copied().unwrap_or(0);
-    let mut wanted: Vec<_> = world.orders.iter().filter(|o| o.maker.is_empty() && !o.ready && o.by != c.id && o.place != c.place && held(&o.item) >= o.count).collect();
+    // The Pact kept 769 plank while the Library and the Brotherhood posted plank orders (Alban's
+    // 27 for 1287 coins) that no carpenter of the Pact was shown, holding none himself (session 822).
+    let top = actions::top_skills(c);
+    let store = world.factions.get(&c.faction).map(|f| &f.stockpile);
+    let pooled = |o: &WorkOrder| {
+        let ours = world.characters.get(&o.by).is_some_and(|b| b.faction == c.faction);
+        let trade = content.recipes.values().any(|r| r.outputs.contains_key(&o.item) && top.contains(&&r.skill));
+        store.filter(|_| trade && !ours).and_then(|b| b.get(&o.item)).copied().unwrap_or(0)
+    };
+    let mut wanted: Vec<_> = world.orders.iter().filter(|o| o.maker.is_empty() && !o.ready && o.by != c.id && o.place != c.place && held(&o.item) + pooled(o) >= o.count).collect();
     wanted.sort_by_key(|o| std::cmp::Reverse(o.pay));
     if !wanted.is_empty() {
         let dist = world.distances(&c.place, &c.id);
         for o in wanted.into_iter().take(2) {
             let at = dist.get(&o.place).map_or(String::new(), |h| format!(" ({h}h away)"));
-            let _ = writeln!(s, "WANTED AT {}{at}: #{} {} wants {} {} for {} coins on the board; you hold {} (pack and home): bring them there and deliver.", world.place_name(&o.place), o.id, world.char_name(&o.by), o.count, content.item_name(&o.item), o.pay, held(&o.item));
+            let pool = match pooled(o) {
+                0 => String::new(),
+                n => format!(", your people's stockpile {n} (take them out to sell)"),
+            };
+            let _ = writeln!(s, "WANTED AT {}{at}: #{} {} wants {} {} for {} coins on the board; you hold {} (pack and home){pool}: bring them there and deliver.", world.place_name(&o.place), o.id, world.char_name(&o.by), o.count, content.item_name(&o.item), o.pay, held(&o.item));
         }
     }
     for k in world.contracts.iter().filter(|k| k.status == Deal::Open) {
