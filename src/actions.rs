@@ -1968,13 +1968,14 @@ pub fn own_kind<'a>(content: &'a Content, species: &String, bid: &str) -> Option
 
 /// What bounds a people's minions: what each member may keep, or the buildings that
 /// house them, those `c`'s kind and people can raise named.
-fn why_no_room(world: &World, content: &Content, c: &Character) -> String {
-    if world.minion_capacity(&c.faction, content) == world.minion_limit(&c.faction) {
+fn why_no_room(world: &World, content: &Content, fid: &str, species: Option<&str>) -> String {
+    let cap = world.minion_capacity(fid, content);
+    if cap == world.minion_limit(fid) {
         return format!("your people keep all they may, {MINIONS_PER_MEMBER} for each living one and 1 more for every 4 levels of a necromancer's skill");
     }
-    let ours = |d: &crate::content::BuildingDef| (d.species.is_empty() || d.species.contains(&c.species)) && (d.factions.is_empty() || d.factions.contains(&c.faction));
+    let ours = |d: &crate::content::BuildingDef| species.is_none_or(|s| d.species.is_empty() || d.species.iter().any(|x| x == s)) && (d.factions.is_empty() || d.factions.iter().any(|x| x == fid));
     let houses: Vec<String> = content.buildings.values().filter(|d| d.minion_capacity > 0 && ours(d)).map(|d| format!("a {} houses {} a level", d.name, d.minion_capacity)).collect();
-    houses.join(", ")
+    format!("your people's buildings lodge {cap}, all taken; build or upgrade one for more: {}", houses.join(", "))
 }
 
 /// Why this character cannot lay the foundations of `bid` here, if anything
@@ -2281,7 +2282,7 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
         return Some(format!("no crop stands in the fields here for {rid} to blight: wheat and flax grow at farms, flax fields and open fields"));
     }
     if r.creature.is_some() && world.minion_room(&c.faction, content) == 0 {
-        return Some(format!("no room for more minions; {}", why_no_room(world, content, c)));
+        return Some(format!("no room for more minions; {}", why_no_room(world, content, &c.faction, Some(&c.species))));
     }
     if let Some(k) = r.creature.as_ref().filter(|k| !crate::creatures::keeps_one_more(world, &c.faction, k, &c.id, r.inputs.get(COINS).copied().unwrap_or(0))) {
         return Some(format!("your people and the masters of its minions could not keep a month of their hired hands' pay with one more {k} ({} coins a day each now, more with each one kept)", world.upkeep_of(&c.faction, k).get(COINS).copied().unwrap_or(0)));
@@ -3534,7 +3535,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if r.creature.is_some() {
                 let room = world.minion_room(&c.faction, content);
                 if room < times {
-                    return Err(format!("only room for {room} more minions; {}", why_no_room(world, content, &c)));
+                    return Err(format!("only room for {room} more minions; {}", why_no_room(world, content, &c.faction, Some(&c.species))));
                 }
             }
             if !consume(world, cid, &need) {
@@ -6099,8 +6100,10 @@ pub fn guard_hire(content: &Content) -> Option<(&str, &RecipeDef)> {
 /// full and his store without the 2 bread a sellsword asks (w1, Days 2770-2900).
 fn hire_blocker(world: &World, content: &Content, fid: &str, kind: &str, r: &RecipeDef) -> Option<String> {
     let f = &world.factions[fid];
+    // Chat note 65.1: Brotherhood councils voted 10 sellswords and got 1, told only "Only 1 could be
+    // hired and kept", never that the inn's one bed was the limit.
     if world.minion_room(fid, content) == 0 {
-        return Some(format!("your people have no room for more minions ({} kept)", world.minion_count(fid)));
+        return Some(format!("no room for more minions ({} kept): {}", world.minion_count(fid), why_no_room(world, content, fid, None)));
     }
     let each = r.inputs[COINS];
     if f.treasury < each {
@@ -6142,7 +6145,7 @@ fn hire_guards(world: &mut World, content: &Content, fid: &str, count: u32) -> S
     }
     match hired {
         0 => format!(" But none is hired: {}.", hire_blocker(world, content, fid, kind, r).unwrap_or_default()),
-        n if n < count => format!(" Only {n} {kind}(s) could be hired and kept; they stand guard at {}.", world.place_name(&home)),
+        n if n < count => format!(" Only {n} {kind}(s) could be hired and kept ({}); they stand guard at {}.", hire_blocker(world, content, fid, kind, r).unwrap_or_default(), world.place_name(&home)),
         n => format!(" {n} {kind}(s) stand guard at {}.", world.place_name(&home)),
     }
 }
@@ -7889,7 +7892,7 @@ fn tame(world: &mut World, content: &Content, cid: &str, target: &str, log: &mut
     let t = w.tame.clone().ok_or(format!("a {} cannot be tamed", w.name))?;
     let stock = content.items.get(&t.into).filter(|d| d.herd.is_some());
     if stock.is_none() && world.minion_room(&c.faction, content) == 0 {
-        return Err(format!("your people have no room for a tamed beast; {}", why_no_room(world, content, &c)));
+        return Err(format!("your people have no room for a tamed beast; {}", why_no_room(world, content, &c.faction, Some(&c.species))));
     }
     let bait = bait_of(&c, &t).ok_or(format!("taming a {} takes {} as bait", w.name, t.bait_text(content)))?.clone();
     let me = world.characters.get_mut(cid).unwrap();
