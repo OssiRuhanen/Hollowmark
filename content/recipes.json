@@ -420,6 +420,8 @@
   "gild_masquers_visor": {"inputs": {"mummers_mask": 2, "grave_gold": 1, "glue": 1, "candle": 2}, "outputs": {"masquers_visor": 1}, "hours": 3, "skill": "performing", "min_skill": 25},
   "illuminate_songbook": {"inputs": {"linen": 2, "dye": 2, "candle": 4, "grave_gold": 1}, "outputs": {"songbook": 1}, "hours": 4, "skill": "performing", "min_skill": 30},
   "sing_battle_hymn": {"inputs": {"tabor": 1, "honey": 2}, "outputs": {}, "rite": {"hearten": 3, "hours": 12}, "hours": 1, "skill": "performing", "min_skill": 40},
+  "open_the_lantern": {"inputs": {"candle": 6, "mead": 4, "sweet_water": 1}, "outputs": {}, "hours": 4, "skill": "performing", "station": "red_lantern", "min_skill": 5, "feast": true, "boons": {"vigour": 8}, "loosens": 8, "admission": 12},
+  "hold_velvet_night": {"inputs": {"candle": 10, "bramble_wine": 6, "honey": 2, "night_musk": 1}, "outputs": {}, "hours": 4, "skill": "performing", "station": "red_lantern", "min_skill": 25, "feast": true, "drunk": 6, "loosens": 12, "admission": 25},
   "hold_masque": {"inputs": {"doctored_arrack": 6, "mummers_mask": 4, "spice": 2, "honey": 2, "candle": 10}, "outputs": {}, "hours": 4, "skill": "performing", "station": "inn", "min_skill": 50, "feast": true, "drunk": 6, "loosens": 12, "admission": 20},
   "cut_javelins": {"inputs": {"wood": 2, "bones": 2}, "outputs": {"javelins": 2}, "hours": 1, "skill": "throwing"},
   "hone_throwing_knives": {"inputs": {"iron_ingot": 1, "whetstone": 2}, "outputs": {"throwing_knives": 3}, "hours": 2, "skill": "throwing", "station": "forge", "min_skill": 5},
