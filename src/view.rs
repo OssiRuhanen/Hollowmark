@@ -1920,7 +1920,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
         let names: Vec<&str> = content.buildings.iter().filter(|(bid, b)| ours(&b.factions) && !goal_build(bid)).map(|(bid, _)| bid.as_str()).collect();
         let hands: Vec<String> = world.characters.values().filter(|o| o.alive && o.faction == c.faction && o.professions.iter().any(|p| p == "builder")).map(|o| o.name.clone()).collect();
         let ask = if hands.is_empty() { "your people have none; ask another's".to_string() } else { format!("of yours: {}", hands.join(", ")) };
-        let _ = writeln!(s, "Buildings, laid by builders ({ask}); anyone may work on one laid and bring what it takes: {}", names.join(", "));
+        let _ = writeln!(s, "Buildings: your own (owner: you) you may lay and raise yourself, more slowly than a builder; in common they are laid by builders ({ask}); anyone may work on one laid and bring what it takes: {}", names.join(", "));
     }
     // A builder read every building's cost a night, 11% of them building the next day (sessions
     // 475-479): those one's people already have are named, their costs the day gives where they stand.
@@ -2444,9 +2444,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     // Edda (a crypt) and Cerys (a storehouse), bakers both, planned foundations four nights
     // running; only the day view told them a builder must lay them (session 330).
     let build = c.mind.goals.iter().flat_map(|g| &g.targets).filter_map(|t| t.build.as_deref()).find(|b| content.buildings.contains_key(*b));
-    if let Some(b) = build.filter(|_| crate::actions::set_aside(content, c, "build").is_some()) {
-        let why = crate::actions::build_blocker(world, content, c, &c.place, b).unwrap_or_default();
-        let _ = writeln!(s, "Your goal's {} will not rise by your hands: {why}; else drop the goal.", content.buildings[b].name);
+    let own = crate::actions::set_aside(content, c, "build").is_some().then_some(c.id.as_str());
+    if let Some((b, why)) = build.filter(|_| own.is_some()).and_then(|b| Some((b, crate::actions::build_blocker_for(world, content, c, &c.place, b, own)?))) {
+        let _ = writeln!(s, "Your goal's {} will not rise by your hands as your own: {why}; else drop the goal.", content.buildings[b].name);
     }
     let _ = writeln!(s, "\n== PLACES, BUILDINGS AND RECIPES ==\n{}", catalog(world, content, c));
     // A secret can outlive its point: Malachias's end was set for Day 950, by Day 1800, and

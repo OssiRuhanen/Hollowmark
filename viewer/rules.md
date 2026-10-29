@@ -34,7 +34,7 @@ Notable skills: **stealth** (learnt by stealing and slipping doses; divides the 
 
 Each person follows two professions, chosen at night and kept at least 3 days before changing them. A profession gives a person a direction, not a bonus: every skill grows the same for everyone, and anyone may use and learn any skill. Talk, trade, gifts, orders, councils and scheming are everyone's.
 
-Only a **builder** lays foundations and raises a building a level; anyone may work on a construction and bring it materials. Only the Brotherhood of Thieves may take up **thief**; anyone else may still steal now and then (once a week).
+Only a **builder** lays the foundations of a people's common buildings and raises a building a level; anyone may lay and raise **their own** (a house, sheepfold, mill, farm...; not walls or halls), more slowly while their building skill is low, and anyone may work on a construction and bring it materials. Only the Brotherhood of Thieves may take up **thief**; anyone else may still steal now and then (once a week).
 
 ## Carrying and stores
 

@@ -2276,11 +2276,12 @@ fn home_only(b: &crate::content::BuildingDef) -> bool {
 }
 
 /// As `build_blocker`, for a building to be owned by `owner` (a character id), if any.
-fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &str, bid: &str, owner: Option<&str>) -> Option<String> {
+pub fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &str, bid: &str, owner: Option<&str>) -> Option<String> {
     let b = &content.buildings[bid];
     // Adanneon carried all a cliff hideout costs to Smugglers' Stair four nights,
     // told "BUILD IT NOW" with no build choice: he was no builder (session 278).
-    if let Some(why) = set_aside(content, c, "build") {
+    if let Some(why) = set_aside(content, c, "build").filter(|_| owner != Some(c.id.as_str()) || b.common()) {
+        let own = if b.common() { String::new() } else { " in common; lay it as your own (owner: you)".to_string() };
         // Tobias, Petra, Mara and Ysolde planned houses, an inn, ovens and hearths four nights
         // running while Corvin, a builder of Tobias's people, stood beside him wanting work (session 312).
         let builders = || world.characters.values().filter(|o| o.alive && o.id != c.id && o.faction == c.faction && !o.professions.is_empty() && set_aside(content, o, "build").is_none());
@@ -2290,11 +2291,11 @@ fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &str, 
         let by: Vec<_> = by.iter().take(3).map(|o| format!("{} [{}] at {}", o.name, o.id, world.place_name(&o.place))).collect();
         if by.is_empty() {
             return Some(match builders().max_by_key(|o| skill_level(o, "building")) {
-                Some(o) => format!("{why}; no builder among your people has the building level {} a {} needs (best: {} at {})", b.min_skill, b.name, o.name, skill_level(o, "building")),
-                None => format!("{why}; no builder is among your people"),
+                Some(o) => format!("{why}{own}; no builder among your people has the building level {} a {} needs (best: {} at {})", b.min_skill, b.name, o.name, skill_level(o, "building")),
+                None => format!("{why}{own}; no builder is among your people"),
             });
         }
-        return Some(format!("{why}, or pay a builder of your people ({}) to lay its foundations with you as owner, then work on it yourself", by.join(", ")));
+        return Some(format!("{why}{own}, or pay a builder of your people ({}) to raise it", by.join(", ")));
     }
     if !b.species.is_empty() && !b.species.contains(&c.species) {
         // Severine and Grist, both undead, traded planks for a human house four nights running (s131).
@@ -3069,7 +3070,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             });
         }
     }
-    out.retain(|ch| set_aside(content, c, ch.template["verb"].as_str().unwrap_or("")).is_none());
+    out.retain(|ch| ch.template["owner"] == c.id.as_str() || set_aside(content, c, ch.template["verb"].as_str().unwrap_or("")).is_none());
     // What one's trade, skills, plan and goals never touch is not offered: in sessions 464-466 a
     // council motion was picked 0 times in 1,453 offers, pulling down an idle building 0 in 1,219,
     // razing 0 in 895, setting terms 8 in 2,577, repairs 5 in 1,506 and upgrades 5 in 1,492, and
@@ -3712,7 +3713,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
     let tick = world.tick;
     let c = world.characters[cid].clone();
     let action = fit(world, &c, action);
-    if let Some(aside) = serde_json::to_value(&action).ok().and_then(|v| set_aside(content, &c, v["verb"].as_str()?)) {
+    // One's own building is anyone's to raise: 69 times in w1 someone gave up baking, farming or
+    // smithing to become a builder only to lay their own mill, fold or house (sessions 638-818).
+    let own = matches!(&action, Action::Build { owner, .. } if owner == cid || matches!(owner.as_str(), "you" | "me" | "myself" | "self"));
+    if let Some(aside) = serde_json::to_value(&action).ok().and_then(|v| set_aside(content, &c, v["verb"].as_str()?)).filter(|_| !own) {
         return Err(aside);
     }
     let here = c.place.clone();
@@ -9189,6 +9193,8 @@ pub fn spare_yield(world: &World, content: &Content, place: &str, kind: &str) ->
 /// Building, upgrading, tearing down and council motions here, and work on sites.
 fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
     let cid = c.id.as_str();
+    // No builder raises their own, not their people's.
+    let mine = set_aside(content, c, "build").is_some().then_some(cid);
     let place = &world.places[&c.place];
     let usable = usable_bag(world, c);
     let hostile_home = in_enemy_home(world, c);
@@ -9197,23 +9203,30 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             let cost = b.cost.clone();
             // One that would stand unused beside as good a yield was offered with a warning and
             // never built (0 of 1,700 shown, w1 sessions 740-746): it is not offered.
-            if bag_has(&usable, &cost) && build_blocker(world, content, c, &c.place, bid).is_none() && spare_yield(world, content, &c.place, bid).is_empty() {
+            if bag_has(&usable, &cost) && build_blocker_for(world, content, c, &c.place, bid, mine).is_none() && spare_yield(world, content, &c.place, bid).is_empty() {
                 // Session 2 built a second oven right after the first was finished.
                 let existing = place.buildings.iter().filter(|x| &x.kind == bid).count();
                 let mut note = if existing > 0 { format!(" - NOTE: {existing} already stand here") } else { String::new() };
                 if b.minion_capacity > 0 && world.minion_capacity(&c.faction, content) == world.minion_limit(&c.faction) {
                     note += " - NOTE: houses no more minions, your people keep all they can";
                 }
-                out.push(Choice {
-                    label: format!("build a {} here ({}; {} work hours){note}", b.name, content.bag_text(&cost), b.work),
-                    template: json!({"verb":"build","building":bid}),
-                    args: "owner (optional: you or another of your people; else in common)",
+                out.push(match mine {
+                    Some(me) => Choice {
+                        label: format!("build your own {} here ({}; {} work hours){note}", b.name, content.bag_text(&cost), b.work),
+                        template: json!({"verb":"build","building":bid,"owner":me}),
+                        args: "",
+                    },
+                    None => Choice {
+                        label: format!("build a {} here ({}; {} work hours){note}", b.name, content.bag_text(&cost), b.work),
+                        template: json!({"verb":"build","building":bid}),
+                        args: "owner (optional: you or another of your people; else in common)",
+                    },
                 });
             }
         }
         // Short of materials, a foundation still costs nothing: they come as people work on it.
         let waiting = own_waiting_site(world, c, &c.place).is_some();
-        let short = content.buildings.iter().any(|(id, b)| !bag_has(&usable, &b.cost) && build_blocker(world, content, c, &c.place, id).is_none());
+        let short = content.buildings.iter().any(|(id, b)| !bag_has(&usable, &b.cost) && build_blocker_for(world, content, c, &c.place, id, mine).is_none());
         if short && !waiting {
             // On the dead's own ground the examples are theirs.
             let ground = world.species_grounds.iter().find(|(_, g)| g.contains(&place.kind)).map_or(String::new(), |(s, _)| {
@@ -9222,8 +9235,8 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             out.push(Choice {
                 // Sessions 577-580: Jaquki laid four wells meant for Bloodbriar, at Ashford, Old Barrow and the Red Hand Warcamp.
                 label: format!("lay the foundations of a building here at {}, though its materials are not at hand (free now; the work puts them in as they come; it stands where you lay it, so to build elsewhere go there first{ground})", world.place_name(&c.place)),
-                template: json!({"verb":"build","building":""}),
-                args: "building (a building id: house, well, oven...), owner (optional: you or another of your people; else in common)",
+                template: match mine { Some(me) => json!({"verb":"build","building":"","owner":me}), None => json!({"verb":"build","building":""}) },
+                args: if mine.is_some() { "building (a building id: house, well, oven...), your own" } else { "building (a building id: house, well, oven...), owner (optional: you or another of your people; else in common)" },
             });
         }
         // Alike buildings share one entry, "well #121 #125": with the plan gone every one is offered.
@@ -12291,6 +12304,9 @@ mod tests {
         let err = begin(&mut w, &c, "edda", Action::Build { building: "well".into(), owner: String::new() }, "", &mut log).unwrap_err();
         assert!(err.contains("builder"), "{err}");
         assert!(set_aside(&c, &w.characters["edda"], "offer").is_none());
+        // Rule: one's own building is anyone's to lay (69 trades given up for builder in w1 to lay one's own).
+        begin(&mut w, &c, "edda", Action::Build { building: "well".into(), owner: "you".into() }, "", &mut log).unwrap();
+        assert!(w.places[&w.characters["edda"].place].sites.iter().any(|s| s.kind == "well" && s.owner.as_deref() == Some("edda")));
     }
 
     // Bug: Petra could not lay her own oven beside her people's common one, told to use or upgrade it (session 486).
