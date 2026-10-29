@@ -1295,7 +1295,19 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
             } else { String::new() };
             let _ = writeln!(s, "Your order #{}: {what} {from}; {state}{slow}.", o.id);
         } else if o.maker == c.id && !o.ready {
-            let _ = writeln!(s, "ORDER FOR YOU #{}: {} [{}] wants {what} and holds {} coins for it; make it and deliver it at {} or to them in person.", o.id, world.true_name(&o.by), o.by, o.pay, world.place_name(&o.place));
+            // Mikey had 150 plank at home and his people 328 while Alban's order for 50 was told
+            // "make it", and stood undelivered as Alban re-posted it 18 times (session 774).
+            let mut have = Vec::new();
+            if let Some(n) = c.inventory.get(&o.item).filter(|n| **n > 0) {
+                have.push(format!("you carry {n}"));
+            }
+            have.extend(actions::home_holds(world, content, c, &o.item));
+            if let Some((f, n)) = world.factions.get(&c.faction).and_then(|f| Some((f, *f.stockpile.get(&o.item).filter(|n| **n > 0)?))) {
+                have.push(format!("{} stockpile at {} has {n}", f.name, world.place_name(&f.home)));
+            }
+            let how = if have.is_empty() { "make it".to_string() } else { format!("no need to make it: {}", have.join("; ")) };
+            let at = if o.place == c.place { " (here)".to_string() } else { world.distances(&c.place, &c.id).get(&o.place).map_or(String::new(), |h| format!(" ({h}h away)")) };
+            let _ = writeln!(s, "ORDER FOR YOU #{}: {} [{}] wants {what} and holds {} coins for it; {how}; deliver it at {}{at} or to them in person.", o.id, world.true_name(&o.by), o.by, o.pay, world.place_name(&o.place));
         }
     }
     for k in world.contracts.iter().filter(|k| k.status == Deal::Open) {
