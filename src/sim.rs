@@ -599,7 +599,10 @@ impl<'a> Sim<'a> {
             rotted
         };
         for f in self.world.factions.values_mut() {
-            rot(&mut f.stockpile, 1.0);
+            // Jars, crocks and casks in the store keep their fill from rotting: a potter's work for the winter.
+            let kept: u32 = f.stockpile.iter().filter_map(|(k, n)| content.items.get(k).map(|d| d.stores * n)).sum();
+            let food: u32 = f.stockpile.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.spoils > 0.0)).map(|(_, n)| *n).sum();
+            rot(&mut f.stockpile, if food == 0 { 1.0 } else { 1.0 - (kept as f32 / food as f32).min(1.0) });
         }
         for c in self.world.characters.values_mut() {
             // A cerecloth wraps the food in one's pack (never a store): a quarter of the rot, and a day spends one.

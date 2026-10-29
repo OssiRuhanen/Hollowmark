@@ -328,6 +328,9 @@ pub struct ItemDef {
     /// Carried, the food in one's pack rots at a quarter the rate; each day it does, one is spent.
     #[serde(default)]
     pub keeps: bool,
+    /// Kept in a people's store, each keeps this much of the store's food from rotting.
+    #[serde(default)]
+    pub stores: u32,
     /// Carried, it flies a message to anyone living in the valley, wherever they are (send verb); one is spent.
     #[serde(default)]
     pub sends: bool,
