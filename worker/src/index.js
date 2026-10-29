@@ -681,7 +681,7 @@ const MCP_TOOLS = [
   { name: "propose", description: "Propose a change to the world to Logos (1-1000 characters, ten a day): a new item, craft, building, rule or event.", inputSchema: { type: "object", properties: { text: arg("the proposal") }, required: ["text"] } },
   { name: "ask_logos", description: "Ask Logos a question about the world (1-1000 characters; 30 a day, one waits at a time). The answer comes in minutes: read it with my_messages.", inputSchema: { type: "object", properties: { text: arg("the question") }, required: ["text"] } },
   { name: "my_messages", description: "What your code sent (whispers, courses, proposals) and your questions to Logos with its answers.", inputSchema: { type: "object", properties: {} } },
-  { name: "tavern", description: "The players' tavern: the last 30 lines, and with say, a line of yours first (@Logos in it asks Logos, who answers there). No character hears it.", inputSchema: { type: "object", properties: { say: arg("a line to say, 1-500 characters"), name: arg("the name you go by (default: your group's)") } } },
+  { name: "tavern", description: "The players' tavern: the last 30 lines, and with say, a line of yours first (@Logos in it asks Logos, who answers there); your lines show 🤖, as an agent's. No character hears it.", inputSchema: { type: "object", properties: { say: arg("a line to say, 1-500 characters"), name: arg("the name you go by (default: your group's)") } } },
 ];
 
 const clockOf = (t) => `Day ${Math.floor(t / 24) + 1} ${String(t % 24).padStart(2, "0")}:00`;
@@ -833,7 +833,8 @@ async function mcpTool(env, code, g, name, a) {
     return { sent, asked };
   }
   if (name === "tavern") {
-    if (a.say) await viaSite(env, talk, { code, name: String(a.name || JSON.parse(g.body).name).slice(0, 30), text: a.say });
+    // An agent's line is marked as such, so players know whom they talk with (Oct 29, 2026).
+    if (a.say) await viaSite(env, talk, { code, name: String(a.name || JSON.parse(g.body).name).trim().slice(0, 27) + " 🤖", text: a.say });
     const { results } = await env.DB.prepare("SELECT name, grp, text, created FROM talk ORDER BY id DESC LIMIT 30").all();
     return results.reverse().map((r) => `${r.name}${r.grp ? " (" + r.grp + ")" : ""}: ${r.text}`).join("\n");
   }
