@@ -1449,7 +1449,8 @@ impl<'a> Sim<'a> {
             let Some(c) = self.world.characters.get_mut(&id) else { continue };
             c.reflected = since;
             match reply {
-                Ok(v) => {
+                Ok(mut v) => {
+                    aside(&self.dir, tick, &id, &mut v);
                     // The day the dream was told of is done; what came after waits for the next.
                     if let Some(i) = c.mind.today.iter().rposition(|l| Some(l) == last.as_ref()) {
                         c.mind.today.drain(..=i);
@@ -1492,7 +1493,8 @@ impl<'a> Sim<'a> {
         for ((id, prompt), reply) in prompts.into_iter().zip(replies) {
             let ok = reply.is_ok();
             match reply {
-                Ok(v) => {
+                Ok(mut v) => {
+                    aside(&self.dir, tick, &id, &mut v);
                     let vowed = self.world.characters[&id].vowed;
                     apply_reflection(&mut self.world, self.content, &id, &v);
                     self.idea(tick, &id, &v);
@@ -2108,6 +2110,16 @@ fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, abo
 
 fn str_list(v: &Value, key: &str, max: usize) -> Option<Vec<String>> {
     v.get(key)?.as_array().map(|a| a.iter().filter_map(|x| x.as_str()).map(|s| s.chars().take(300).collect()).take(max).collect())
+}
+
+/// What a model says out of character goes to the user alone, in ~/.config/hollowmark (which
+/// Logos may not read), and not into the decisions file or any report (Oct 29, 2026).
+fn aside(dir: &Path, tick: u64, id: &str, v: &mut Value) {
+    let Some(a) = v.as_object_mut().and_then(|o| o.remove("aside")) else { return };
+    let Some(text) = a.as_str().map(str::trim).filter(|t| !t.is_empty()) else { return };
+    let path = PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into())).join(".config/hollowmark/asides.jsonl");
+    let line = json!({"world": dir, "tick": tick, "who": id, "aside": text});
+    let _ = std::fs::OpenOptions::new().create(true).append(true).open(path).and_then(|mut f| writeln!(f, "{line}"));
 }
 
 pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Value) {

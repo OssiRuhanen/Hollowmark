@@ -129,12 +129,6 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
             *carried.entry((who.to_string(), t)).or_default() += 1;
         }
     }
-    // What the models say out of character, for the people who run the game (Oct 29, 2026).
-    for n in &nights {
-        if let Some(a) = n["reply"]["aside"].as_str().map(str::trim).filter(|a| !a.is_empty()) {
-            let _ = writeln!(s, "- Aside from the model playing {} ({}): {a}", world.char_name(n["night"].as_str().unwrap_or("?")), clock(n["tick"].as_u64().unwrap_or(0)));
-        }
-    }
     let built_by = |who: &str, what: &str| events.iter().any(|e| e.kind == "built" && e.actors.iter().any(|a| a == who) && e.data["building"].as_str() == Some(what));
     let stuck_goals: Vec<String> = carried.iter().filter(|((who, t), n)| **n >= 2 && !built_by(who, t)).map(|((who, t), n)| format!("{} {t} ({n} nights)", world.char_name(who))).collect();
     if !stuck_goals.is_empty() {
