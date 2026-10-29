@@ -596,5 +596,8 @@
   "treatise_blades": {"weight": 2, "name": "fencing manual", "kind": "material", "value": 150, "teaches": 20, "skills": ["blades"], "wear": 0.03},
   "treatise_necromancy": {"weight": 2, "name": "black grimoire", "kind": "material", "value": 200, "teaches": 20, "skills": ["necromancy"], "wear": 0.03},
   "belladonna": {"name": "deadly nightshade", "kind": "material", "value": 4},
-  "belle_drops": {"name": "phial of belladonna eye-drops", "kind": "tool", "value": 20, "work": 1.6, "skills": ["performing"], "wear": 0.08, "charm": 8}
+  "belle_drops": {"name": "phial of belladonna eye-drops", "kind": "tool", "value": 20, "work": 1.6, "skills": ["performing"], "wear": 0.08, "charm": 8},
+  "pine_incense": {"name": "cone of pine incense", "kind": "material", "value": 5, "weight": 0, "incense": 5},
+  "temple_incense": {"name": "pinch of temple incense", "kind": "material", "value": 26, "weight": 0, "incense": 12},
+  "sanctity_incense": {"name": "censer-cake of sanctity", "kind": "material", "value": 70, "weight": 0, "incense": 25}
 }

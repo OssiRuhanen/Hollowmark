@@ -641,5 +641,8 @@
   "set_belladonna_slips": {"inputs": {"belladonna": 1, "water": 2}, "outputs": {"belladonna": 5}, "hours": 2, "skill": "poisoning", "station": "nightshade_bed", "min_skill": 10, "sows": true},
   "steep_belladonna": {"inputs": {"belladonna": 4, "water": 1}, "outputs": {"nightshade": 2}, "hours": 2, "skill": "poisoning", "min_skill": 20},
   "steep_belladonna_draught": {"inputs": {"belladonna": 2, "water": 1}, "outputs": {"draught": 1}, "hours": 1, "skill": "herbalism", "min_skill": 10},
-  "distil_belle_drops": {"inputs": {"belladonna": 2, "water": 1, "bottle": 1}, "outputs": {"belle_drops": 1}, "hours": 1, "skill": "herbalism", "min_skill": 15}
+  "distil_belle_drops": {"inputs": {"belladonna": 2, "water": 1, "bottle": 1}, "outputs": {"belle_drops": 1}, "hours": 1, "skill": "herbalism", "min_skill": 15},
+  "roll_pine_incense": {"inputs": {"pitch": 2, "charcoal": 1}, "outputs": {"pine_incense": 3}, "hours": 1, "skill": "devotion", "min_skill": 0},
+  "blend_temple_incense": {"inputs": {"spice": 1, "pine_incense": 2, "propolis": 1}, "outputs": {"temple_incense": 2}, "hours": 2, "skill": "devotion", "min_skill": 15},
+  "bake_sanctity_incense": {"inputs": {"temple_incense": 2, "consecrated_earth": 2, "tapers": 1}, "outputs": {"sanctity_incense": 2}, "hours": 3, "skill": "devotion", "min_skill": 30, "station": "chapel"}
 }

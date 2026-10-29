@@ -334,6 +334,10 @@ pub struct ItemDef {
     /// Put on someone asleep or senseless (fetter verb), they cannot travel this many hours; one is spent.
     #[serde(default)]
     pub binds: u64,
+    /// Burned as one preaches: one is spent, each hearer in a church is this many points likelier
+    /// won, and each believer gives a coin more for every 5.
+    #[serde(default)]
+    pub incense: u32,
     /// Pressed hot on someone asleep or senseless (brand verb), all take them for a caught thief for a week.
     #[serde(default)]
     pub brands: bool,
@@ -1429,6 +1433,8 @@ impl Content {
         let Some(i) = self.items.get(id) else { return String::new() };
         if i.treasure {
             format!(" (a treasure: {} renown in your people's store, or a gift that wins trust)", i.value)
+        } else if i.incense > 0 {
+            format!(" (burned as you preach: in a church each hearer +{}% likelier won, each believer gives {} coin more; one is spent)", i.incense, i.incense / 5)
         } else if i.burns {
             format!(" (+{} strength, breaks half the fights; a raid with it counts the walls once fewer)", i.power)
         } else if i.hallows && i.power > 0 {

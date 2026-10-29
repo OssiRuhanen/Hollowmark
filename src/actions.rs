@@ -2726,6 +2726,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     if done_today(world, c, "preach") < 2 && others.iter().any(|o| !o.asleep) {
         let other: Vec<String> = world.faiths.keys().filter(|f| **f != c.faith).take(3).map(|f| format!("\"{f}\"")).collect();
         let other = if other.is_empty() { String::new() } else { format!("; or take up {}", other.join(", ")) };
+        let other = match c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k)).filter(|d| d.incense > 0).max_by_key(|d| d.incense) {
+            Some(d) if !c.faith.is_empty() => format!("; burns one {} (+{}% to win each)", d.name, d.incense) + &other,
+            _ => other,
+        };
         out.push(Choice {
             label: if c.faith.is_empty() { format!("preach: found a faith with its teaching{other}") } else { format!("preach {} here: all hear its teaching, its believers are heartened and give you an offering (2h){}{other}", c.faith, if church(world, content, &c.place).is_some() { "; in this church it may win over those of other faiths or none (your devotion against their wits)" } else { "" }) },
             template: json!({"verb":"preach","faith":c.faith,"teaching":""}),
@@ -4482,7 +4486,13 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 if crowd.is_empty() {
                     return Err("nobody here is awake to hear you; preach where people gather".into());
                 }
-                let gift = 1 + skill_level(&c, "devotion") / 10;
+                // Incense carried is burned over them: one is spent, and it moves hearers and purses.
+                let incense = c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k).filter(|d| d.incense > 0).map(|d| (k.clone(), d.incense))).max_by_key(|s| s.1);
+                if let Some((k, _)) = &incense {
+                    bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, k, 1);
+                }
+                let smoke = incense.as_ref().map_or(0, |s| s.1);
+                let gift = 1 + skill_level(&c, "devotion") / 10 + smoke / 5;
                 let mut alms = 0;
                 for o in &flock {
                     let b = world.characters.get_mut(o).unwrap();
@@ -4500,7 +4510,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     let mut rng = rand::thread_rng();
                     let open: Vec<String> = crowd.iter().filter(|o| world.characters[*o].faith != name && !world.faiths.values().any(|f| f.prophet == **o)).cloned().collect();
                     for o in &open {
-                        if rng.gen_bool((conversion_odds(&c, &world.characters[o]) * sway(world, content, &here)).min(0.9)) {
+                        if rng.gen_bool(((conversion_odds(&c, &world.characters[o]) + smoke as f64 / 100.0) * sway(world, content, &here)).min(0.9)) {
                             world.characters.get_mut(o).unwrap().faith = name.clone();
                             won.push(world.characters[o].name.clone());
                         }
@@ -4510,6 +4520,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     }
                 }
                 let won = if won.is_empty() { String::new() } else { format!(" Moved, {} take{} up {name}.", won.join(", "), if won.len() == 1 { "s" } else { "" }) };
+                let won = match &incense { Some((k, _)) => format!(" The smoke of a {} hangs over them.{won}", content.item_name(k)), None => won };
                 // Another believer's words are a sermon in their own voice; only the elder's set the common work.
                 let words: String = teaching.trim().chars().take(300).collect();
                 let words = if words.is_empty() { world.faiths[&name].teaching.clone() } else { words };
