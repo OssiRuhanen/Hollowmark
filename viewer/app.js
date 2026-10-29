@@ -11,7 +11,7 @@ const placeIcon = (kind) => PLACE_ICONS[kind] || Object.entries(PLACE_ICONS).fin
 const EVENT_ICONS = {
   say: "💬", flaw: "⛓", virtue: "✦", spell: "🔮", drink: "🍺", arrive: "👣", depart: "🚶", gathered: "🧺", crafted: "🔨", build_start: "📐", work: "🪚", built: "🏛️",
   trade: "🤝", offer: "📜", decline: "✋", give: "🎁", notice: "📌", raid: "⚔️", combat: "🗡️", beasts: "🐺", death: "☠️",
-  raised: "🦴", command: "📯", invent: "💡", failed: "✗", debt_paid: "🪙", debt_broken: "💔", deposit: "📦",
+  raised: "🦴", command: "📯", invent: "💡", idea_built: "✅", failed: "✗", debt_paid: "🪙", debt_broken: "💔", deposit: "📦",
   withdraw: "📤", council: "🏛️", night: "🌙", dawn: "🌅", logos_wake: "⚙️", logos: "⚙️", explore: "🧭", discovered: "🗺️", whisper: "🤫", proposal: "📨", order: "🧾", deliver: "📦", world_event: "⚡", leave: "🧳", arrival: "🎒", caravan: "🐫", market: "🪙", stall: "🏪", fever: "🤒", tend: "🌿", steal: "🫳", perform: "🎭", investigate: "🔎", raze: "🔥", feast: "🍖", defect: "🏳️", rite: "🕯️", poison: "🧪",
 };
 
@@ -289,8 +289,7 @@ const marksList = (marks) => [...marks].reverse().map((m) => {
   return `<li title="${esc(m.text)}"><span class="muted">Day ${Math.floor(m.tick / 24) + 1}</span> ${EVENT_ICONS[m.kind] || "•"} ${esc(t)}</li>`;
 }).join("");
 const titleOf = (c) => lives?.people?.[c.id]?.title || "";
-// What they invented, newest first: ideas for the world Logos may build.
-const ideasCount = (l) => (l.deeds.invented > l.ideas.length ? `newest ${l.ideas.length} of ${num(l.deeds.invented)}` : l.ideas.length);
+// Their ideas Logos built into the world, newest first.
 const ideasOf = (c) => `<ul class="plain changes">${marksList(lives?.people?.[c.id]?.ideas || [])}</ul>`;
 function lifeOf(c, ideas = true) {
   const l = lives?.people?.[c.id];
@@ -301,7 +300,7 @@ function lifeOf(c, ideas = true) {
     `<span class="chip">${icon} ${num(l.deeds[k])} ${name}${k === "made" ? goods(l.made) : k === "gathered" ? goods(l.gathered) : ""}</span>`).join("");
   return `<div class="life"><h3>Life <span class="muted">· Day ${from}–${to}${c.alive ? "" : " ☠️"}, ${to - from + 1} days</span></h3>
     <div>${deeds || "<span class='muted'>nothing done yet</span>"}</div>
-    ${ideas && l.ideas?.length ? `<details class="fold"><summary>💡 Ideas · ${ideasCount(l)}</summary>${ideasOf(c)}</details>` : ""}
+    ${ideas && l.ideas?.length ? `<details class="fold"><summary>💡 Ideas made real · ${l.ideas.length}</summary>${ideasOf(c)}</details>` : ""}
     ${l.marks.length ? `<details class="fold" open><summary>Milestones · ${l.marks.length}</summary><ul class="plain changes">${marksList(l.marks)}</ul></details>` : ""}</div>`;
 }
 

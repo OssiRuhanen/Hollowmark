@@ -127,12 +127,12 @@ function personCard(c) {
     <p>${esc(c.persona || "")}</p>${knownBlock(c, "What your people know of them")}${veiledNote}`;
   const ideas = lives?.people?.[c.id]?.ideas?.length || 0;
   const tabs = CARD_TABS.filter(([t]) => (t !== "whispers" || heard) && (t !== "ideas" || ideas));
-  const page = { now: nowTab, bag: bagTab, skills: skillsTab, people: (c) => `<ul class="plain">${relationLines(c) || "<li class='muted'>none yet</li>"}</ul>${knownBlock(c, "What others think of them")}`, mind: mindTab, deeds: deedsTab, whispers: (c) => heedLine(c) + whispersOf(c), ideas: (c) => `<h3>💡 Ideas · ${ideasCount(lives.people[c.id])}</h3>${ideasOf(c)}`, life: lifeTab }[tabs.some(([t]) => t === stage.cardTab) ? stage.cardTab : "now"];
+  const page = { now: nowTab, bag: bagTab, skills: skillsTab, people: (c) => `<ul class="plain">${relationLines(c) || "<li class='muted'>none yet</li>"}</ul>${knownBlock(c, "What others think of them")}`, mind: mindTab, deeds: deedsTab, whispers: (c) => heedLine(c) + whispersOf(c), ideas: (c) => `<h3>💡 Ideas made real · ${ideas}</h3>${ideasOf(c)}`, life: lifeTab }[tabs.some(([t]) => t === stage.cardTab) ? stage.cardTab : "now"];
   return `<button class="close" onclick="cardClose()">×</button>
     <div class="who">${face}<div><b style="color:${col}">${sig(c.faction)}${esc(c.name)}</b>${titleOf(c) ? `<span class="muted">, ${esc(titleOf(c))}</span>` : ""}
       <div class="muted">${state.factions[c.faction] ? fref(c.faction) : ""} · ${where}</div>${flawLine(c)}</div></div>
     <div class="acts"><button onclick="cardFollow()">${stage.follow === c.id ? "■ Stop following" : "👁 Follow"}</button><button onclick="openPerson('${esc(c.id)}')">Full page →</button><button onclick="cardLink('${esc(c.id)}', this)" title="Copy a link that follows them">🔗</button></div>
-    <div class="tabs">${tabs.map(([t, label]) => `<button class="${t === stage.cardTab ? "on" : ""}" onclick="cardTab('${t}')">${label}${t === "whispers" ? " · " + heard : t === "ideas" ? " · " + num(lives.people[c.id].deeds.invented || ideas) : ""}</button>`).join("")}</div>
+    <div class="tabs">${tabs.map(([t, label]) => `<button class="${t === stage.cardTab ? "on" : ""}" onclick="cardTab('${t}')">${label}${t === "whispers" ? " · " + heard : t === "ideas" ? " · " + ideas : ""}</button>`).join("")}</div>
     ${page(c)}`;
 }
 

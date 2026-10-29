@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Lines everyone sees, a visitor too: the valley's clock and what the whole valley hears of.
-const PUBLIC: &[&str] = &["night", "dawn", "world_event", "logos", "logos_wake", "caravan", "arrival", "leave", "death", "region", "proposal"];
+const PUBLIC: &[&str] = &["night", "dawn", "world_event", "logos", "logos_wake", "caravan", "arrival", "leave", "death", "region", "proposal", "idea_built"];
 /// Lines only the doers' peoples see, though others stand there: what goes on in a mind, a council,
 /// a whisper, a stash or a shadow.
 const PRIVATE: &[&str] = &[
@@ -200,7 +200,7 @@ pub fn lives(all: &Value, eyes: &Eyes) -> Value {
     if let Some(people) = v["people"].as_object_mut() {
         for (id, l) in people.iter_mut() {
             if !eyes.ours(id) {
-                *l = keep(l, &["first", "last", "title"]);
+                *l = keep(l, &["first", "last", "title", "ideas"]);
             }
         }
     }

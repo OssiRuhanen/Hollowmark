@@ -62,6 +62,9 @@ while [ ! -e "$world/STOP" ]; do
       # main may have moved while Logos worked: rebase onto it once.
       if git pull -q --rebase origin main && scripts/gate.sh "$world" && git push -q origin HEAD:main; then
         printf '\n**Live:** %s\n' "$(git log --oneline -1)" >> "$report"
+        # The characters' ideas this change made real, for their cards: [{"who": id, "text": what}].
+        jq -c --slurpfile s "$world/state.json" --argjson t "$(jq .tick "$world/state.json")" '.[]? | select(.who as $w | $s[0].characters | has($w))
+          | {tick: $t, kind: "idea_built", actors: [.who], text: .text}' "$out/ideas.json" 2>/dev/null >> "$world/events.jsonl"
         done_note="Logos changed the world: $(git log -1 --format=%s | sed 's/^Logos: //')"
       else
         printf '\n**Not applied:** the change failed the gate or could not be pushed.\n' >> "$report"
