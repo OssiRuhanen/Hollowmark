@@ -5460,6 +5460,14 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     if items.is_empty() {
         return Err(format!("you stored {} in the stockpile within the last few hours: leave it there; a craft here draws on the stockpile without taking it out", content.bag_text(&undone)));
     }
+    // Jaquki took 1 bread an hour eight times and put the 7 back, Jack the same with cooked fish,
+    // Pete his kit five times (session 783): what was taken and is still carried is not taken again.
+    let taken = |k: &String| c.mind.stocked.get(k).filter(|m| !m.1 && tick < m.0 + 6 && c.inventory.get(k).copied().unwrap_or(0) >= m.2);
+    if coins == 0 && items.keys().all(|k| taken(k).is_some()) {
+        let at = items.keys().filter_map(|k| taken(k)).map(|m| m.0).max().unwrap_or(tick);
+        stored_done(world, content, cid, &items);
+        return Err(format!("you took {} from the stockpile at {}:00 already and carry it still: taking it again would take it twice; you eat and drink from your pack by yourself, so do the next thing", content.bag_text(&items), hour_of(at)));
+    }
     let f = world.factions.get_mut(&c.faction).unwrap();
     let held = |k: &String| f.stockpile.get(k).copied().unwrap_or(0);
     let goods: Bag = items.iter().filter(|(k, _)| *k != COINS && held(k) > 0).map(|(k, v)| (k.clone(), (*v).min(held(k)))).collect();
@@ -11330,6 +11338,22 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Deposit { items: bread() }, "", &mut log).unwrap();
         assert_eq!(w.factions["ashford"].stockpile["bread"], 5);
         assert!(begin(&mut w, &c, "edda", Action::Withdraw { items: bread() }, "", &mut log).is_err());
+    }
+
+    // Bug seen in session 783: Jaquki took 1 bread an hour eight times while carrying it.
+    // Once eaten, it may be taken again.
+    #[test]
+    fn what_is_taken_and_still_carried_is_not_taken_again() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.characters.get_mut("edda").unwrap().place = home;
+        w.factions.get_mut("ashford").unwrap().stockpile.insert("bread".into(), 5);
+        let bread = || Bag::from([("bread".into(), 1)]);
+        begin(&mut w, &c, "edda", Action::Withdraw { items: bread() }, "", &mut log).unwrap();
+        assert!(begin(&mut w, &c, "edda", Action::Withdraw { items: bread() }, "", &mut log).is_err());
+        w.characters.get_mut("edda").unwrap().inventory.remove("bread");
+        begin(&mut w, &c, "edda", Action::Withdraw { items: bread() }, "", &mut log).unwrap();
     }
 
     // Bug seen in w1: a stall was a store without bounds (Mira's held 14,820 planks).
