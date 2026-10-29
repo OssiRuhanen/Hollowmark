@@ -36,10 +36,12 @@ CREATE TABLE IF NOT EXISTS feedback (
   id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT, name TEXT, text TEXT NOT NULL, created INTEGER NOT NULL
 );
 -- The tavern: one room where players with a code talk to each other. "reply" is the chats.id
--- a Logos line answers (code NULL). Not part of the game: no character hears it.
+-- a Logos line answers (code NULL). Not part of the game: no character hears it. "room" is a people's
+-- hall (its faction id), read only by codes with someone in it; NULL the tavern.
+-- Added Oct 29 2026: ALTER TABLE talk ADD COLUMN room TEXT;
 CREATE TABLE IF NOT EXISTS talk (
   id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT, name TEXT NOT NULL, grp TEXT, text TEXT NOT NULL,
-  created INTEGER NOT NULL, reply INTEGER
+  created INTEGER NOT NULL, reply INTEGER, room TEXT
 );
 -- How often each group's agent calls each MCP tool, by UTC day: what agents use (the chronicle tool
 -- was dropped on Oct 29 2026 with no way to tell whether any agent read it).

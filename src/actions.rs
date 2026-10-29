@@ -4529,6 +4529,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let name: String = name.trim().chars().take(40).collect();
             if name.is_empty() {
                 world.characters.get_mut(cid).unwrap().guise = None;
+                log.masks.remove(cid);
                 log.push(tick, "disguise", Some(&here), &[cid], format!("{} takes off a mask: it was {} all along.", me, c.name));
                 return Ok(());
             }
@@ -4539,8 +4540,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let alias = format!("stranger{}", world.new_id());
             let mask = content.item_name(mask);
             let until = tick + GUISE_HOURS;
-            world.characters.get_mut(cid).unwrap().guise = Some(Guise { name: name.clone(), alias, faction: people, until });
+            world.characters.get_mut(cid).unwrap().guise = Some(Guise { name: name.clone(), alias: alias.clone(), faction: people, until });
             log.push(tick, "disguise", None, &[cid], format!("{} puts on a {mask} and goes as {name} until {}.", c.name, clock(until)));
+            log.masks.insert(cid.to_string(), alias);
             start(world, cid, action, "putting on a mask".into(), 1, why, Bag::new());
         }
         Action::Send { to, text, under } => {

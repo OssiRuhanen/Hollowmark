@@ -256,6 +256,7 @@ impl<'a> Sim<'a> {
         self.world.tick += 1;
         let tick = self.world.tick;
         let first_event = self.log.events.len();
+        self.log.masks = self.world.characters.values().filter_map(|c| self.world.guise(c).map(|g| (c.id.clone(), g.alias.clone()))).collect();
         // Read inside the tick, so a whisper's arrival is witnessed (it was logged before and never seen).
         if let Some(site) = self.site.as_ref() {
             if let Err(e) = site.messages(&mut self.world, &mut self.log) {

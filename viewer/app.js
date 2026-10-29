@@ -784,12 +784,12 @@ async function openCode(code) {
 }
 
 // ---------- the chat: at the bottom of the map, all that players say, as one stream with channels one may
-// filter out: the tavern, one's own questions to Logos, every code's whispers and courses (public on the
+// filter out: the tavern, one's peoples' halls (their players only), one's own questions to Logos, every code's whispers and courses (public on the
 // cards and people pages anyway) and proposals. One writes where the list points, or by a command. ----------
 // Light markdown in an answer: **bold**, list lines, paragraphs.
 const askText = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^[-*] /gm, "• ").replace(/\n/g, "<br>");
-const CHANNELS = { tavern: "💬 Tavern", logos: "✦ Logos", whisper: "🤫 Whispers", course: "🧭 Courses", proposal: "📨 Proposals" };
-let chatShow = { tavern: true, logos: true, whisper: true, course: true, proposal: true, mine: false }, chatSmall = true, chatTo = "tavern";
+const CHANNELS = { tavern: "💬 Tavern", hall: "🛡 Hall", logos: "✦ Logos", whisper: "🤫 Whispers", course: "🧭 Courses", proposal: "📨 Proposals" };
+let chatShow = { tavern: true, hall: true, logos: true, whisper: true, course: true, proposal: true, mine: false }, chatSmall = true, chatTo = "tavern";
 let myPeoples = new Map(), talkLines = [], voices = [], chats = [], talkLast = 0, voiceLast = 0, chatPolls = 0, chatSeen = 0, chatTimer = null, chatShown = "", chatChrome = "";
 try {
   Object.assign(chatShow, JSON.parse(localStorage.getItem("hollowmark-chat-show") || "{}"));
@@ -799,25 +799,29 @@ try {
 } catch {}
 const chatKeep = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
-// Where a line can go: "tavern", "logos", "proposal", "c:<one's character>", "p:<a people one speaks for>".
+// Where a line can go: "tavern", "h:<one's people's hall>", "logos", "proposal", "c:<one's character>", "p:<a people one speaks for>".
 function chatTargets() {
-  const t = [["tavern", "💬 Tavern"], ["logos", "✦ Ask Logos"], ["proposal", "📨 Propose to Logos"]];
+  const t = [["tavern", "💬 Tavern"]];
+  for (const f of new Set(myIds.map((id) => state?.characters[id]?.faction))) if (state?.factions[f]) t.push([`h:${f}`, `🛡 ${state.factions[f].name}'s hall`]);
+  t.push(["logos", "✦ Ask Logos"], ["proposal", "📨 Propose to Logos"]);
   for (const id of myIds) if (state?.characters[id]?.alive) t.push([`c:${id}`, `🤫 ${state.characters[id].name}`]);
   for (const f of myPeoples.keys()) t.push([`p:${f}`, `🧭 ${state.factions[f].name}'s course`]);
   return t;
 }
 const CHAT_TO = {
   tavern: { max: 500, hint: () => "Say something… (/help)" },
+  h: { max: 500, hint: (id) => `Only ${state.factions[id]?.name}'s players read this…` },
   logos: { max: 1000, hint: () => "Ask Logos…" },
   proposal: { max: 1000, hint: () => "Propose a change…" },
   c: { max: 200, hint: (id) => `A deed for ${state.characters[id]?.name.split(" ")[0]}…` },
   p: { max: 500, hint: (id) => `${state.factions[id]?.name}'s long course…` },
 };
 const chatKind = (to) => to.split(":")[0];
+const talks = (kind) => kind === "tavern" || kind === "h";
 
 const chatWhen = (t) => `<span class="muted">${new Date(t * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}</span>`;
 const chatLine = (cls, who, t, body) => `<div class="line ${cls}"><b>${who}</b> ${chatWhen(t)}<div>${body}</div></div>`;
-const talkLine = (l) => chatLine(`${l.mine ? "mine" : ""}${l.name === "Logos" && !l.grp ? " logos" : ""}`, esc(l.name) + (l.grp ? ` <span class="muted">${esc(l.grp)}</span>` : ""), l.created, askText(l.text));
+const talkLine = (l) => chatLine(`${l.mine ? "mine" : ""}${l.name === "Logos" && !l.grp ? " logos" : ""}`, (l.room ? `🛡 <span class="muted">${esc(state.factions[l.room]?.name || l.room)}</span> ` : "") + esc(l.name) + (l.grp ? ` <span class="muted">${esc(l.grp)}</span>` : ""), l.created, askText(l.text));
 // What Logos noted for its next wake, and what it did with it after a session: the asker helped.
 const noted = (n) => `<div class="noted">${n.outcome
   ? `${/^fixed/.test(n.outcome) ? "✓ Thanks to your question, Logos" : "Logos looked into what your question turned up"} after session ${n.session}: ${esc(n.outcome)}`
@@ -832,7 +836,7 @@ function voiceLine(m) {
   return chatLine(`${cls} whisper`, `🤫 ${grp} <span class="muted">→</span> ${c ? `<a onclick="cardOpen({ person: '${esc(c.id)}' })">${esc(c.name)}</a>` : esc(m.target)}`, m.created, `“${esc(m.text)}”${came}`);
 }
 function chatEntries() {
-  const e = talkLines.map((l) => ({ t: l.created, ch: "tavern", mine: !!l.mine, html: talkLine(l) }));
+  const e = talkLines.map((l) => ({ t: l.created, ch: l.room ? "hall" : "tavern", mine: !!l.mine, html: talkLine(l) }));
   for (const c of chats) e.push({ t: c.created, ch: "logos", mine: true, html: chatLine("mine", "You <span class='muted'>ask ✦ Logos</span>", c.created, esc(c.question))
     + (c.status === "pending" ? `<div class="line logos wait">Logos is looking into it…</div>` : `<div class="line logos"><b>✦ Logos</b><div>${askText(c.answer)}</div>${(c.notes || []).map(noted).join("")}</div>`) });
   for (const m of voices) e.push({ t: m.created, ch: m.kind === "aim" ? "course" : m.kind, mine: !!m.mine, html: voiceLine(m) });
@@ -859,7 +863,7 @@ function chatDraw() {
   const kind = chatKind(chatTo);
   f.text.maxLength = CHAT_TO[kind].max;
   f.text.placeholder = CHAT_TO[kind].hint(chatTo.slice(2));
-  f.name.hidden = chatTo !== "tavern";
+  f.name.hidden = !talks(kind);
   const all = chatEntries(), list = all.filter((e) => chatShow[e.ch] && (!chatShow.mine || e.mine));
   const html = list.map((e) => e.html).join("") || "<div class='muted'>Nothing here yet. Write below, or /help for the commands.</div>";
   const log = $("#chat-log");
@@ -889,7 +893,7 @@ for (const ev of ["focus", "click"]) $("#ask-form").elements.text.addEventListen
 $("#ask-form").elements.text.addEventListener("keydown", (ev) => ev.key === "Escape" && chatMin(true));
 // A channel's filter and where a line goes follow each other: clicked to a filter, one wrote on
 // to the line still set to another and set a people's course with a word meant for the tavern.
-const chatChannel = (to) => ({ c: "whisper", p: "course" })[chatKind(to)] || to;
+const chatChannel = (to) => ({ c: "whisper", p: "course", h: "hall" })[chatKind(to)] || to;
 function chatFilter(k) {
   chatShow[k] = !chatShow[k];
   chatKeep("hollowmark-chat-show", JSON.stringify(chatShow));
@@ -901,7 +905,7 @@ $("#ask-form").elements.to.addEventListener("change", (ev) => {
   chatKeep("hollowmark-voice", (chatTo = ev.target.value));
   if (!chatShow[chatChannel(chatTo)]) chatShow[chatChannel(chatTo)] = true, chatKeep("hollowmark-chat-show", JSON.stringify(chatShow));
   chatDraw();
-  $("#ask-form").elements[chatTo === "tavern" && !$("#ask-form").elements.name.value ? "name" : "text"].focus();
+  $("#ask-form").elements[talks(chatKind(chatTo)) && !$("#ask-form").elements.name.value ? "name" : "text"].focus();
 });
 
 // New lines every 15 s (the addresses' limit is 30 calls a minute), none in a hidden tab; one's own
@@ -922,12 +926,16 @@ async function chatPoll() {
 }
 
 // A command picks where the line goes for this once: /t, /l, /p, /w <character>, /c <people>.
-const CHAT_HELP = "/t words: the tavern · /l question: ask Logos · /p proposal: propose to Logos · /w Name deed: whisper to your character · /c People course: set the course of a people you speak for";
+const CHAT_HELP = "/t words: the tavern · /h words: your people's hall · /l question: ask Logos · /p proposal: propose to Logos · /w Name deed: whisper to your character · /c People course: set the course of a people you speak for";
 function chatCommand(text) {
   const m = text.match(/^\/(\w+)\s*([\s\S]*)$/);
   if (!m) return [chatTo, text];
   const cmd = m[1].toLowerCase(), rest = m[2];
   if (["t", "tavern", "say"].includes(cmd)) return ["tavern", rest];
+  if (["h", "hall"].includes(cmd)) {
+    const hall = chatTargets().find(([k]) => k.startsWith("h:"))?.[0];
+    return hall ? [hall, rest] : [null, "you have no people's hall yet"];
+  }
   if (["l", "logos", "ask"].includes(cmd)) return ["logos", rest];
   if (["p", "propose"].includes(cmd)) return ["proposal", rest];
   const who = ["w", "whisper"].includes(cmd) ? "c" : ["c", "course"].includes(cmd) ? "p" : null;
@@ -956,19 +964,19 @@ $("#ask-form").addEventListener("submit", async (ev) => {
   if (!to) return (out.textContent = text);
   if (!text.trim()) return (out.textContent = "Write something to send.");
   const kind = chatKind(to), name = f.name.value.trim();
-  if (kind === "tavern" && !name) {
+  if (talks(kind) && !name) {
     f.name.hidden = false;
     out.textContent = "Pick the name you go by in the tavern first.";
     return f.name.focus();
   }
-  if (kind === "tavern") chatKeep("hollowmark-name", name);
+  if (talks(kind)) chatKeep("hollowmark-name", name);
   let sent;
   if (kind === "c" || kind === "p" || kind === "proposal") {
     sent = await sendMessage(kind === "proposal" ? { kind: "proposal", text } : { kind: kind === "c" ? "whisper" : "course", to: kind === "c" ? to.slice(2) : myPeoples.get(to.slice(2)), text }, "#ask-result");
   } else {
     out.textContent = "Sending...";
     try {
-      const r = await fetch(`${BASE}api/${kind === "tavern" ? "talk" : "chat"}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, text, ...(kind === "tavern" ? { name } : {}) }) }).then((r) => r.json());
+      const r = await fetch(`${BASE}api/${talks(kind) ? "talk" : "chat"}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: myCode, text, ...(talks(kind) ? { name, room: kind === "h" ? to.slice(2) : undefined } : {}) }) }).then((r) => r.json());
       out.textContent = r.error || (r.logos === null ? "Logos is looking into it; the answer comes here in a minute or two." : r.logos ? `Logos was not asked: ${r.logos}.` : "");
       sent = !r.error;
     } catch {

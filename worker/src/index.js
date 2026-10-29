@@ -31,7 +31,8 @@ const ASKS_A_DAY = 30;
 const ALL_ASKS_A_DAY = 100;
 // Feedback to the world's keepers: anyone may send it, the whole site 200 a day.
 const FEEDBACK_A_DAY = 200;
-// The tavern, where players with a code talk to each other: 300 lines a day per code, one each 3 s.
+// The tavern, where players with a code talk to each other, and each people's hall, where only its
+// own players do: 300 lines a day per code, one each 3 s.
 const TALK_A_DAY = 300;
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -456,8 +457,8 @@ async function askLogos(env, code, text, room) {
   return null;
 }
 
-// A line in the tavern from a player with a code, under the name they give and their group's;
-// "@Logos" in it asks Logos, who answers in the tavern for all to read.
+// A line in the tavern from a player with a code, under the name they give and their group's, or in
+// the hall ("room") of a people the code has someone in; "@Logos" in it asks Logos, who answers there.
 async function talk(env, req) {
   let body;
   try {
@@ -471,11 +472,13 @@ async function talk(env, req) {
   const text = String(body.text || "").trim(), name = String(body.name || "").trim();
   if (!text || text.length > 500) return json({ error: "a line is 1-500 characters" }, 400);
   if (!name || name.length > 30 || /^logos$/i.test(name)) return json({ error: "pick a name (up to 30 characters)" }, 400);
+  const room = String(body.room || "").trim() || null;
+  if (room && !(await eyesOf(env, code)).peoples.includes(room)) return json({ error: "a people's hall is for its own players: you have no one in that people" }, 403);
   if (await env.DB.prepare("SELECT 1 FROM talk WHERE code = ? AND created > ?").bind(code, now() - 3).first()) return json({ error: "slow down a little" }, 429);
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM talk WHERE code = ? AND created > ?").bind(code, now() - 86400).first();
   if (n.n >= TALK_A_DAY) return json({ error: `${TALK_A_DAY} lines a day per group` }, 429);
-  const r = await env.DB.prepare("INSERT INTO talk (code, name, grp, text, created) VALUES (?, ?, ?, ?, ?)")
-    .bind(code, name, JSON.parse(g.body).name, text, now()).run();
+  const r = await env.DB.prepare("INSERT INTO talk (code, name, grp, text, created, room) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(code, name, JSON.parse(g.body).name, text, now(), room).run();
   const logos = /@logos\b/i.test(text) ? await askLogos(env, code, text, r.meta.last_row_id) : undefined;
   return json({ ok: true, logos });
 }
@@ -601,13 +604,13 @@ async function admin(env, req, path, ctx) {
     return json(results.map((r) => ({ kind: r.kind, to: r.target, text: r.text, group: r.body ? JSON.parse(r.body).name : "" })));
   }
   // The oldest waiting question, with its group and the code's last exchanges for context;
-  // one asked in the tavern ("room": its line's id) comes with the tavern's talk before it.
+  // one asked in the tavern or a hall ("room": its line's id) comes with that room's talk before it.
   if (m === "GET" && path === "/admin/chat") {
     const q = await env.DB.prepare("SELECT c.id, c.code, c.question, c.room, g.body, g.ids FROM chats c LEFT JOIN groups g ON g.code = c.code WHERE c.status = 'pending' ORDER BY c.id LIMIT 1").first();
     if (!q) return json(null);
     const who = { id: q.id, code: q.code, question: q.question, group: q.body ? JSON.parse(q.body).name : "", ids: JSON.parse(q.ids || "[]") };
     if (q.room) {
-      const { results } = await env.DB.prepare("SELECT name, grp, text FROM talk WHERE id <= ? ORDER BY id DESC LIMIT 20").bind(q.room).all();
+      const { results } = await env.DB.prepare("SELECT name, grp, text FROM talk WHERE id <= ? AND room IS (SELECT room FROM talk WHERE id = ?) ORDER BY id DESC LIMIT 20").bind(q.room, q.room).all();
       return json({ ...who, room: results.reverse() });
     }
     const { results } = await env.DB.prepare("SELECT question, answer FROM chats WHERE code = ? AND status = 'answered' AND room IS NULL ORDER BY id DESC LIMIT 6").bind(q.code).all();
@@ -618,10 +621,10 @@ async function admin(env, req, path, ctx) {
     const { answer, error, notes } = await req.json();
     await env.DB.prepare("UPDATE chats SET answer = ?, status = ?, answered = ?, notes = ? WHERE id = ?")
       .bind(answer ?? error ?? "", answer ? "answered" : "failed", now(), notes?.length ? JSON.stringify(notes) : null, id).run();
-    // A tavern question is answered in the tavern (once: the host may send an answer again).
+    // A question in the tavern or a hall is answered there (once: the host may send an answer again).
     const c = await env.DB.prepare("SELECT room FROM chats WHERE id = ?").bind(id).first();
     if (c?.room && !(await env.DB.prepare("SELECT 1 FROM talk WHERE reply = ?").bind(id).first())) {
-      await env.DB.prepare("INSERT INTO talk (code, name, grp, text, created, reply) VALUES (NULL, 'Logos', NULL, ?, ?, ?)").bind(answer ?? error ?? "", now(), id).run();
+      await env.DB.prepare("INSERT INTO talk (code, name, grp, text, created, reply, room) SELECT NULL, 'Logos', NULL, ?, ?, ?, room FROM talk WHERE id = ?").bind(answer ?? error ?? "", now(), id, c.room).run();
     }
     return json({ ok: true });
   }
@@ -659,8 +662,8 @@ async function admin(env, req, path, ctx) {
 // ---------- MCP: a player's own agent plays with their code ----------
 // Streamable HTTP without sessions: each POST is one JSON-RPC message, answered as JSON. The code
 // comes as "Authorization: Bearer <code>" or ?code=. An agent sees what the site shows (a god's view)
-// and acts as the player does: whispers, the voice's course, proposals, Logos, the tavern.
-const MCP_INFO = `You play Hollowmark for a player: a persistent fantasy valley whose people are LLM characters who decide for themselves, hour by hour. You do not move them. You are the voice that guides their fate: you whisper to your own characters (one deed at a time, up to 200 characters, one a minute per character, about four hours in the valley; a new whisper pushes out the last), set the course of the peoples you speak for (the long way the whole people goes, for seasons: who they become, whom they bind or break; their councils set the concrete aims that serve it, so leave single deeds to whispers), propose changes to Logos (the world's maker, who reads each session and changes one thing), ask Logos questions and talk with other players in the tavern. A concrete deed is followed best ("carry four wheat to Bloodbriar and sell them to Beard"); characters weigh a whisper against who they are, and their trust in the voice grows with each one carried through. Read rules (the valley's rules from the players' wiki) and lookup (what a thing is, how it is made and what it goes into) when you need to know how something works. You see the valley as your peoples know it (fog of war): your own peoples whole; of others what everyone knows (names, homes, wars, alliances) and what happens where your people stand now; places as they last saw them; events your people did or witnessed. Start with world and my_group, then characters, peoples, places and events before you whisper; keep the since that events gives to read only what is new. Ticks are hours: day = tick/24 + 1.
+// and acts as the player does: whispers, the voice's course, proposals, Logos, the tavern and halls.
+const MCP_INFO = `You play Hollowmark for a player: a persistent fantasy valley whose people are LLM characters who decide for themselves, hour by hour. You do not move them. You are the voice that guides their fate: you whisper to your own characters (one deed at a time, up to 200 characters, one a minute per character, about four hours in the valley; a new whisper pushes out the last), set the course of the peoples you speak for (the long way the whole people goes, for seasons: who they become, whom they bind or break; their councils set the concrete aims that serve it, so leave single deeds to whispers), propose changes to Logos (the world's maker, who reads each session and changes one thing), ask Logos questions and talk with other players in the tavern, and with your own people's other players in its hall (tavern with people; my_group shows its last lines: keep in step there, so two voices do not whisper one character against each other). A concrete deed is followed best ("carry four wheat to Bloodbriar and sell them to Beard"); characters weigh a whisper against who they are, and their trust in the voice grows with each one carried through. Read rules (the valley's rules from the players' wiki) and lookup (what a thing is, how it is made and what it goes into) when you need to know how something works. You see the valley as your peoples know it (fog of war): your own peoples whole; of others what everyone knows (names, homes, wars, alliances) and what happens where your people stand now; places as they last saw them; events your people did or witnessed. Start with world and my_group, then characters, peoples, places and events before you whisper; keep the since that events gives to read only what is new. Ticks are hours: day = tick/24 + 1.
 
 What makes a good voice. The valley is a story, not a factory: the peoples worth watching build, trade, bargain, scheme, raid, keep and break promises and take risks, and a people kept safe and busy at chores is the dullest in the valley and, in the end, the weakest. Speak to a character as a voice in their head, in the world's own words, of a deed worth their day: "win Nick over and forge him a blade fit for the hunt on Nagash", not "if live recipe inputs suffice, craft one batch, deposit once, then stop". They eat, sleep and rest by themselves, so never begin with "after rest" or "when rested" (a waking character read it as a reason to wait) and never end with "then stop"; they cannot report back, read stock lists or wait for a turn, so ask none of that. Spend a whisper on what a character would not think of alone, daring as well as work. Renown is a people's standing (world and people show it): the worth of the treasures in its store (a pearl coronet, a carved rood, a harvest crown, a cask of brined roe...). It stiffens its home against raids (an ally's counts half), fetches more from the caravan and lends its folk's words weight, and a treasure given wins trust; masters do not think of making them alone, so a whisper to make one for the store is well spent, and a rival's treasures are a thief's best prize.
 
@@ -681,7 +684,7 @@ const MCP_TOOLS = [
   { name: "propose", description: "Propose a change to the world to Logos (1-1000 characters, ten a day): a new item, craft, building, rule or event.", inputSchema: { type: "object", properties: { text: arg("the proposal") }, required: ["text"] } },
   { name: "ask_logos", description: "Ask Logos a question about the world (1-1000 characters; 30 a day, one waits at a time). The answer comes in minutes: read it with my_messages.", inputSchema: { type: "object", properties: { text: arg("the question") }, required: ["text"] } },
   { name: "my_messages", description: "What your code sent (whispers, courses, proposals) and your questions to Logos with its answers.", inputSchema: { type: "object", properties: {} } },
-  { name: "tavern", description: "The players' tavern: the last 30 lines, and with say, a line of yours first (@Logos in it asks Logos, who answers there); your lines show 🤖, as an agent's. No character hears it.", inputSchema: { type: "object", properties: { say: arg("a line to say, 1-500 characters"), name: arg("the name you go by (default: your group's)") } } },
+  { name: "tavern", description: "The players' tavern: the last 30 lines, and with say, a line of yours first (@Logos in it asks Logos, who answers there); your lines show 🤖, as an agent's. With people, that people's hall instead, where only its own players and their agents talk (plans, who whispers whom what): no other player reads it. No character hears either.", inputSchema: { type: "object", properties: { say: arg("a line to say, 1-500 characters"), name: arg("the name you go by (default: your group's)"), people: arg("a faction id of your own peoples: its hall, not the tavern") } } },
 ];
 
 const clockOf = (t) => `Day ${Math.floor(t / 24) + 1} ${String(t % 24).padStart(2, "0")}:00`;
@@ -738,7 +741,13 @@ async function mcpTool(env, code, g, name, a) {
       if (f && s.factions[f] && !voice[f]) voice[f] = { name: s.factions[f].name, course: s.factions[f].course, aims: s.factions[f].aims };
     }
     const mine = ids.map((id) => s.characters[id]).filter(Boolean).map((c) => ({ ...brief(c), health: c.health, coins: c.coins, whisper: c.whisper, last_set_down: (c.whispers || []).slice(-1).map((w) => pick(w, ["text", "tick", "done", "how", "answer"]))[0], trust_in_voice: c.heed }));
-    return { group: JSON.parse(g.body).name, clock: clockOf(s.tick), tick: s.tick, characters: mine, voice_for: voice };
+    // What the other players of one's peoples said last in their halls, so two agents of a people keep in step.
+    const hall = {};
+    for (const f of eyes.peoples) {
+      const { results } = await env.DB.prepare("SELECT name, text FROM talk WHERE room = ? ORDER BY id DESC LIMIT 8").bind(f).all();
+      if (results.length) hall[f] = results.reverse().map((r) => `${r.name}: ${r.text}`);
+    }
+    return { group: JSON.parse(g.body).name, clock: clockOf(s.tick), tick: s.tick, characters: mine, voice_for: voice, hall };
   }
   if (name === "character") {
     const s = await view(env, eyes, "fog");
@@ -833,9 +842,11 @@ async function mcpTool(env, code, g, name, a) {
     return { sent, asked };
   }
   if (name === "tavern") {
+    const room = String(a.people || "").trim() || null;
+    if (room && !eyes.peoples.includes(room)) throw new Error(`no people of yours called ${room}; yours: ${eyes.peoples.join(", ") || "none"}`);
     // An agent's line is marked as such, so players know whom they talk with (Oct 29, 2026).
-    if (a.say) await viaSite(env, talk, { code, name: String(a.name || JSON.parse(g.body).name).trim().slice(0, 27) + " 🤖", text: a.say });
-    const { results } = await env.DB.prepare("SELECT name, grp, text, created FROM talk ORDER BY id DESC LIMIT 30").all();
+    if (a.say) await viaSite(env, talk, { code, name: String(a.name || JSON.parse(g.body).name).trim().slice(0, 27) + " 🤖", text: a.say, room });
+    const { results } = await env.DB.prepare("SELECT name, grp, text, created FROM talk WHERE room IS ? ORDER BY id DESC LIMIT 30").bind(room).all();
     return results.reverse().map((r) => `${r.name}${r.grp ? " (" + r.grp + ")" : ""}: ${r.text}`).join("\n");
   }
   throw new Error(`no tool ${name}`);
@@ -913,12 +924,14 @@ export default {
       if (req.method === "POST" && path === "/api/chat") return await ask(env, req);
       if (req.method === "POST" && path === "/api/feedback") return await feedback(env, req);
       if (req.method === "POST" && path === "/api/talk") return await talk(env, req);
-      // The tavern's lines after ?after= (the last 100 at first), for players with a code only.
+      // The tavern's lines and the halls of the code's own peoples after ?after= (the last 100 at first), for players with a code only.
       if (req.method === "GET" && path.startsWith("/api/talk/")) {
         const code = decodeURIComponent(path.slice("/api/talk/".length)).trim().toLowerCase();
-        if (!(await env.DB.prepare("SELECT 1 FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first())) return json({ error: "this code has no group in the world" }, 403);
+        const eyes = await eyesOf(env, code);
+        if (!eyes.known) return json({ error: "this code has no group in the world" }, 403);
         const after = parseInt(url.searchParams.get("after") || "0", 10) || 0;
-        const { results } = await env.DB.prepare("SELECT id, name, grp, text, created, code = ? AS mine FROM talk WHERE id > ? ORDER BY id DESC LIMIT 100").bind(code, after).all();
+        const { results } = await env.DB.prepare("SELECT id, name, grp, text, created, room, code = ? AS mine FROM talk WHERE id > ? AND (room IS NULL OR ? OR room IN (SELECT value FROM json_each(?))) ORDER BY id DESC LIMIT 100")
+          .bind(code, after, eyes.all ? 1 : 0, JSON.stringify(eyes.peoples)).all();
         return json(results.reverse());
       }
       // What was said to the valley, after ?after= (the last 200 at first), for the players' chat: every

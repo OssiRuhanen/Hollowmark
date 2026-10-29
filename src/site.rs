@@ -75,16 +75,9 @@ impl Site {
         std::io::Read::read_to_string(&mut f, &mut text)?;
         // A line still being written waits for the next push.
         let whole = text.rfind('\n').map_or(0, |i| i + 1);
-        // Each line goes up marked with who sees it (fog.rs), the mark first so the mirror reads it cheaply.
         let world = World::load(dir)?;
         let eyes: BTreeMap<String, Eyes> = world.factions.keys().map(|f| (f.clone(), Eyes::of(&world, Some(f)))).collect();
-        let lines: Vec<String> = text[..whole]
-            .lines()
-            .map(|l| match serde_json::from_str::<crate::events::Event>(l) {
-                Ok(e) => format!("{{\"to\":{},{}", json!(fog::tag(&eyes, &e)), &l[1..]),
-                Err(_) => l.to_string(),
-            })
-            .collect();
+        let lines: Vec<String> = text[..whole].lines().map(|l| mirror_line(&eyes, l)).collect();
         for chunk in lines.chunks(EVENT_BATCH) {
             self.req("POST", "/admin/events").send_json(json!({"from": from, "lines": chunk}))?;
             from += chunk.len();
@@ -431,6 +424,24 @@ fn arrive(world: &mut World, def: &GroupDef, log: &mut Log) -> anyhow::Result<Ve
     Ok(ids)
 }
 
+/// An event line as it goes up: marked first with who sees it (fog.rs), so the mirror reads it
+/// cheaply; a mask's wearer is seen by their own people, and shown to all under its alias.
+fn mirror_line(eyes: &BTreeMap<String, Eyes>, l: &str) -> String {
+    let Ok(mut e) = serde_json::from_str::<crate::events::Event>(l) else { return l.to_string() };
+    let to = json!(fog::tag(eyes, &e));
+    let Some(m) = e.data.as_object_mut().and_then(|d| d.remove("masked")) else { return format!("{{\"to\":{to},{}", &l[1..]) };
+    for a in e.actors.iter_mut() {
+        if let Some(al) = m[a.as_str()].as_str() {
+            *a = al.to_string();
+        }
+    }
+    if e.data.as_object().is_some_and(|d| d.is_empty()) {
+        e.data = Value::Null;
+    }
+    let l = serde_json::to_string(&e).unwrap();
+    format!("{{\"to\":{to},{}", &l[1..])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -523,5 +534,27 @@ mod tests {
         }
         assert_eq!(log.events[3].kind, "arrival");
         assert_eq!(log.events[3].actors, ids);
+    }
+    // Bug: a masked letter's sender stood in the line's actors under their real id, so the reader's
+    // player found them by filtering the log by each suspect (Oct 29, 2026).
+    #[test]
+    fn a_masked_sender_goes_up_under_the_alias() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = crate::content::Content::load(&dir).unwrap();
+        let mut world = full_valley(0);
+        let ids: Vec<String> = world.characters.keys().take(2).cloned().collect();
+        let (who, to) = (ids[0].clone(), ids[1].clone());
+        let c = world.characters.get_mut(&who).unwrap();
+        c.inventory.insert("pigeon".into(), 1);
+        c.guise = Some(crate::state::Guise { name: "Grey Mantle".into(), alias: "stranger7".into(), faction: String::new(), until: world.tick + 8 });
+        let mut log = Log::default();
+        log.masks.insert(who.clone(), "stranger7".into());
+        crate::actions::begin(&mut world, &content, &who, crate::actions::Action::Send { to: to.clone(), text: "beware".into(), under: String::new() }, "", &mut log).unwrap();
+        let eyes: BTreeMap<String, Eyes> = world.factions.keys().map(|f| (f.clone(), Eyes::of(&world, Some(f)))).collect();
+
+        let line = mirror_line(&eyes, &serde_json::to_string(&log.events[0]).unwrap());
+
+        assert!(line.contains("stranger7") && !line.contains(&format!("\"{who}\"")) && !line.contains("masked"), "{line}");
+        assert!(line.contains(&world.characters[&who].faction), "the wearer's people still see it: {line}");
     }
 }
