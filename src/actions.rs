@@ -3008,7 +3008,9 @@ pub fn name_building(world: &World, content: &Content, c: &Character, choice: &C
         args["building"] = Value::from(site.id);
         return;
     }
-    let pick = world.places[&c.place].buildings.iter()
+    // One's own anywhere may be managed: Nick's {"building":"training_yard"} failed away from Bloodbriar (session 807).
+    let own = world.places.values().flat_map(|p| &p.buildings).find(|b| choice.template["verb"] == "manage" && b.owner.as_deref() == Some(c.id.as_str()) && kind(&b.kind));
+    let pick = own.into_iter().chain(world.places[&c.place].buildings.iter())
         .filter(|b| kind(&b.kind))
         .min_by_key(|b| (b.owner.as_deref() != Some(c.id.as_str()), b.faction.as_deref() != Some(c.faction.as_str()), b.level));
     if let Some(b) = pick {
@@ -5900,6 +5902,7 @@ fn manage(world: &mut World, content: &Content, cid: &str, building: u64, rule: 
     if !mine {
         return Err(format!("the {name} #{building} is not yours to manage; a common one's terms are the council's vote (propose terms)"));
     }
+    let before = (b.rule.clone(), b.fee, b.wage, b.price);
     if let Some(r) = rule.map(|r| norm(&r)) {
         b.rule = match r.as_str() {
             "open" | "" | "anyone" => String::new(),
@@ -5916,8 +5919,14 @@ fn manage(world: &mut World, content: &Content, cid: &str, building: u64, rule: 
     if let Some(p) = price {
         b.price = (p > 0).then_some(p);
     }
-    let terms = keeper_terms(world, &world.places.values().flat_map(|p| &p.buildings).find(|b| b.id == building).unwrap().clone());
+    let same = before == (b.rule.clone(), b.fee, b.wage, b.price);
     let b = world.places.values().flat_map(|p| &p.buildings).find(|b| b.id == building).unwrap();
+    // Nick set his training yard open and free 18 times in session 807, told only "Nick the Neck's".
+    let open = if b.rule.is_empty() && b.fee == 0 { ", open to anyone, free" } else { "" };
+    let terms = format!("{}{open}", keeper_terms(world, b));
+    if same {
+        return Err(format!("the {name} #{building} stands on those terms already ({terms}, repairs paid {} an hour): nothing changes, so do the next thing", b.wage));
+    }
     let sale = b.price.map_or(String::new(), |p| format!("; for sale at {p} coins"));
     log.push(world.tick, "manage", Some(&c.place), &[cid], format!("{} sets the terms of the {name} #{building}: {terms}, repairs paid {} an hour{sale}.", c.name, b.wage));
     Ok(())
