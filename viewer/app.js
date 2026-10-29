@@ -601,7 +601,8 @@ function leversOf(fid, f) {
   const others = Object.keys(state.factions).filter((x) => x !== fid);
   const opt = (v, cur) => ["friend", "neutral", "rival", "enemy"].map((s) => `<option${s === (cur || "neutral") ? " selected" : ""}>${s}</option>`).join("");
   const stances = others.map((o) => `<label>${sig(o)}${esc(state.factions[o].name)} <select data-stance="${esc(o)}" data-to="${esc(to)}">${opt(o, f.stance?.[o])}</select></label>`).join("");
-  return `<details class="fold levers"><summary>🎚 Levers · your voice</summary>
+  return `<div class="realm levers" style="border-top-color:${factionColor[fid]}"><h2>🎚 ${sig(fid)}${esc(f.name)} · your levers</h2>
+    <div class="muted">treasury ${f.treasury ?? "?"} coins · tax ${f.tax ?? 0} · tithe ${f.tithe ?? 0} · toll ${f.toll ?? 0}${f.proposals?.length ? ` · ${f.proposals.length} motion(s) waiting for the council` : ""}</div>
     <div class="muted">Stance changes what your people plan by at night, never what they may do. A motion goes to your council (a ruler decides at once); an offer goes on to the other people's council to answer.</div>
     <div class="stances">${stances}</div>
     <form class="motion-form" data-to="${esc(to)}">
@@ -618,7 +619,7 @@ function leversOf(fid, f) {
       <input name="terms" maxlength="200" placeholder="promises, in words">
       <input name="why" maxlength="200" placeholder="why">
       <button>Put to the council</button> <span class="motion-result muted"></span>
-    </form></details>`;
+    </form></div>`;
 }
 
 function bindLevers() {
@@ -641,7 +642,10 @@ function drawRealms() {
   // Renown is public: the worth of each people's treasures and treasury, most famed first.
   const famed = Object.entries(state.factions).sort((a, b) => (b[1].renown || 0) - (a[1].renown || 0));
   const board = `<div class="realm renown-board"><h2>🏆 Renown</h2><div class="muted">The worth of the treasures in each people's store (each more of a kind counts half the one before) and twice the square root of its treasury. It stiffens their home's defense (an ally's counts half), fetches more from the caravan and lends their words weight.</div><ol class="laws">${famed.map(([fid, f]) => `<li>${sig(fid)}${esc(f.name)} <b>${(f.renown || 0).toLocaleString("en")}</b></li>`).join("")}</ol></div>`;
-  $("#realms").innerHTML = diplomacyBoard() + board + famed.map(([fid, f]) => {
+  // One's own peoples' levers first; a keeper picks whose eyes to see through here as well.
+  const keeper = isKeeper ? `<div class="realm diplo-board"><label>👁 Keeper: see the valley as <select onchange="setViewAs(this.value)"><option value="">the whole valley</option>${Object.entries(state.factions).map(([id, x]) => `<option value="${esc(id)}"${id === viewAs ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label> <span class="muted">${viewAs ? "its players' levers show below; the mailbox takes them only from its own players" : "pick a people to see its levers as its players do"}</span></div>` : "";
+  const levers = [...myPeoples.keys()].filter((id) => state.factions[id]).map((id) => leversOf(id, state.factions[id])).join("");
+  $("#realms").innerHTML = keeper + levers + diplomacyBoard() + board + famed.map(([fid, f]) => {
     const members = Object.values(state.characters).filter((c) => c.faction === fid && c.alive).sort((a, b) => b.leader - a.leader || a.name.localeCompare(b.name));
     const home = state.places[f.home];
     const minions = state.creatures.filter((m) => m.faction === fid);
@@ -668,7 +672,6 @@ function drawRealms() {
       <h2>${sig(fid)}${esc(f.name)}${f.renown ? ` <span class="muted">🏆 ${f.renown.toLocaleString("en")}</span>` : ""}</h2>
       <div class="muted">${esc(f.governance)} · home ${plref(f.home)}${home?.plots_total ? ` (${plotsText(home)})` : ""} · ${esc(f.governance_note)}</div>
       ${relationsLine(f, fid)}
-      ${leversOf(fid, f)}
       <div class="members">${members.map((c) => `<span class="member" data-person="${esc(c.id)}">${portrait(c.id, "portrait tiny")}${esc(c.name)}${c.leader ? " 👑" : ""}</span>`).join("") || "<span class='muted'>nobody left</span>"}</div>
       ${f.course ? `<h3>🧭 Course</h3><p>${esc(f.course.text)} <span class="muted">from its players, the voice · since ${clock(f.course.since)}</span></p>` : ""}
       ${f.aims?.length ? `<h3>Aims</h3><ol class="laws">${f.aims.map((l) => `<li>${esc(l.text)} <span class="muted">since ${clock(l.since)}</span></li>`).join("")}</ol>` : ""}
@@ -833,6 +836,7 @@ $("#join-form").addEventListener("submit", async (ev) => {
 // ---------- your code: your group, its characters, whispers and proposals ----------
 let myCode = "";
 // A keeper's code may look through one people's eyes (its fog and levers) in place of the whole valley.
+let isKeeper = false;
 let viewAs = (() => { try { return localStorage.getItem("hollowmark-as") || ""; } catch { return ""; } })();
 // The ids of the characters this code brought (the map shows them first).
 let myIds = [];
@@ -901,6 +905,7 @@ async function openCode(code) {
   $("#whisper-form select[name=to]").innerHTML = ids.filter((id) => state?.characters[id]?.alive !== false).map((id) => `<option value="${esc(id)}">${esc(state?.characters[id]?.name || id)}</option>`).join("");
   // A people the code founded or its group joined takes a course through one of its characters there (the first living one).
   const peoples = (myPeoples = new Map());
+  isKeeper = !!v.keeper;
   $("#view-as").hidden = !v.keeper;
   if (!v.keeper) viewAs = "";
   else {
