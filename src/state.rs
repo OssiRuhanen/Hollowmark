@@ -2403,8 +2403,10 @@ pub const RENOWN_CHARM_MAX: u32 = 20;
 pub const TREASURE_TRUST: u32 = 100;
 /// Renown a point of a home's defense (an ally's counts half), and a percent more from the caravan.
 pub const RENOWN_BANNER: u32 = 100;
-/// Renown for each square root of a treasury's coins: 10,000 coins are 200 renown, 40,000 are 400.
-pub const RENOWN_WEALTH: u32 = 2;
+/// Renown for each square root of a treasury's coins: 10,000 coins are 100 renown, 40,000 are 200.
+/// Halved (was 2): the Brotherhood's 125,000 coins, much of it the caravan's, outweighed every
+/// people's treasures (the user, Oct 29 2026).
+pub const RENOWN_WEALTH: u32 = 1;
 pub const RENOWN_TRADE: u32 = 100;
 pub const RENOWN_TRADE_MAX: u32 = 25;
 pub const MINIONS_PER_MEMBER: u32 = 3;
