@@ -387,6 +387,8 @@
   "sew_cutpurse_gloves": {"inputs": {"quiet_gloves": 1, "silk": 1, "lampblack": 1}, "outputs": {"cutpurse_gloves": 1}, "hours": 3, "skill": "stealing", "min_skill": 25},
   "melt_the_take": {"inputs": {"grave_gold": 5, "charcoal": 1}, "outputs": {"fence_bar": 1}, "hours": 3, "skill": "stealing", "min_skill": 20},
   "bind_picklock_roll": {"inputs": {"steel": 1, "leather": 1, "slip_picks": 2}, "outputs": {"picklock_roll": 1}, "hours": 3, "skill": "stealing", "min_skill": 25},
+  "file_skeleton_keys": {"inputs": {"star_iron": 1, "wax_keys": 2, "lampblack": 1}, "outputs": {"skeleton_keys": 1}, "hours": 3, "skill": "stealing", "min_skill": 30},
+  "gild_night_sceptre": {"inputs": {"fence_bar": 4, "pearl": 4, "garnet": 4, "lampblack": 1}, "outputs": {"night_sceptre": 1}, "hours": 8, "skill": "stealing", "station": "den", "min_skill": 40},
   "render_lampblack": {"inputs": {"charcoal": 1, "beeswax": 1}, "outputs": {"lampblack": 2}, "hours": 1, "skill": "stealth"},
   "pack_smoke_pot": {"inputs": {"smudge": 1, "charcoal": 1, "linen": 1}, "outputs": {"smoke_pot": 2}, "hours": 1, "skill": "stealth", "min_skill": 10},
   "seal_fume_pot": {"inputs": {"smoke_pot": 1, "draught": 1, "candle": 2}, "outputs": {"fume_pot": 1}, "hours": 2, "skill": "stealth", "min_skill": 20},
