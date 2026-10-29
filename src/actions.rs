@@ -2133,6 +2133,18 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
             (_, Some((k, i))) => format!("no recipe '{rid}': {} is goods, not a recipe{}", i.name, where_to_get(world, content, c, k, false)),
             // Grist crafted "gather_stone" and "mine_stone", Sherlock "eat_raw_meat" (sessions 476-480).
             _ if ["gather_", "mine_", "dig_", "fish_", "chop_", "cut_", "hunt_", "forage_"].iter().any(|p| rid.starts_with(p)) => format!("no recipe '{rid}': gathering is its own option, gather, where the goods are found"),
+            // Ted crafted "build_wall", "build_palisade", "build_battlement" and "build_spiked_barricade" 6 times
+            // at Bloodbriar for "one defense addition", its bone spire site wanting only bones (session 768).
+            _ if ["build_", "raise_", "construct_", "erect_", "fortify"].iter().any(|p| rid.starts_with(p)) || ["wall", "palisade", "barricade", "battlement", "rampart"].iter().any(|w| rid.contains(w)) => {
+                let p = &world.places[&c.place];
+                let ok: Vec<&str> = content.buildings.keys().filter(|id| build_blocker(world, content, c, &c.place, id).is_none()).map(|s| s.as_str()).collect();
+                let sites: Vec<String> = p.sites.iter().filter(|s| !s.needed.is_empty()).map(|s| format!("the {} site here wants {}", content.building_name(&s.kind), content.bag_text(&s.needed))).collect();
+                let walls: Vec<String> = p.buildings.iter().filter(|b| content.buildings.get(&b.kind).is_some_and(|d| d.defense > 0)).map(|b| content.building_name(&b.kind)).collect();
+                format!("no recipe '{rid}': buildings and defenses go up by build, not craft; here you can found {}{}{}",
+                    if ok.is_empty() { "nothing".into() } else { ok.join(", ") },
+                    if sites.is_empty() { String::new() } else { format!("; {}: bring it or buy it delivered", sites.join("; ")) },
+                    if walls.is_empty() { String::new() } else { format!("; already standing here: {} (a worn one is mended by repair)", walls.join(", ")) })
+            }
             // Veyra crafted "mend_assay_case" and "repair_assay_case", her mend not offered for
             // want of what it takes, and was told only there is no such recipe (session 528).
             _ if ["mend_", "repair_", "fix_"].iter().any(|p| rid.starts_with(p)) => {
@@ -10177,6 +10189,14 @@ mod tests {
         let (w, c) = world();
         let why = craft_blocker(&w, &c, &w.characters["edda"], "drill_smithing").unwrap();
         assert!(why.contains("drill_blades") && why.contains("smithing grows by its own work"), "{why}");
+    }
+
+    // Bug: Ted crafted "build_palisade" and three other invented wall recipes 6 times (session 768).
+    #[test]
+    fn an_invented_wall_recipe_points_to_build() {
+        let (w, c) = world();
+        let why = craft_blocker(&w, &c, &w.characters["edda"], "build_palisade").unwrap();
+        assert!(why.contains("go up by build") && why.contains("here you can found"), "{why}");
     }
 
     // Rule: a drill at a training yard makes nothing and teaches its weapon as work teaches a trade
