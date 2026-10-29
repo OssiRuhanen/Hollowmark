@@ -1310,6 +1310,19 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
             let _ = writeln!(s, "ORDER FOR YOU #{}: {} [{}] wants {what} and holds {} coins for it; {how}; deliver it at {}{at} or to them in person.", o.id, world.true_name(&o.by), o.by, o.pay, world.place_name(&o.place));
         }
     }
+    // Corvin's board order for 46 plank at 414 coins stood at Smugglers' Stair, seen only there,
+    // while Mikey, the best carpenter, kept 150 plank at home and waited 7h a day (session 777).
+    let stash = actions::home_of(world, content, &c.id).map(|(_, h)| &h.stash);
+    let held = |item: &str| c.inventory.get(item).copied().unwrap_or(0) + stash.and_then(|b| b.get(item)).copied().unwrap_or(0);
+    let mut wanted: Vec<_> = world.orders.iter().filter(|o| o.maker.is_empty() && !o.ready && o.by != c.id && o.place != c.place && held(&o.item) >= o.count).collect();
+    wanted.sort_by_key(|o| std::cmp::Reverse(o.pay));
+    if !wanted.is_empty() {
+        let dist = world.distances(&c.place, &c.id);
+        for o in wanted.into_iter().take(2) {
+            let at = dist.get(&o.place).map_or(String::new(), |h| format!(" ({h}h away)"));
+            let _ = writeln!(s, "WANTED AT {}{at}: #{} {} wants {} {} for {} coins on the board; you hold {} (pack and home): bring them there and deliver.", world.place_name(&o.place), o.id, world.char_name(&o.by), o.count, content.item_name(&o.item), o.pay, held(&o.item));
+        }
+    }
     for k in world.contracts.iter().filter(|k| k.status == Deal::Open) {
         if k.debtor == c.id {
             let _ = writeln!(s, "You OWE {} {} by {} (give it to them to repay).", world.true_name(&k.creditor), bag_text_coins(content, &k.owed), clock(k.due));
