@@ -764,6 +764,7 @@ impl<'a> Sim<'a> {
         let w = &self.world;
         let seen: Vec<(String, String, String)> = w.characters.values().filter(|c| c.alive && !c.asleep && !actions::travelling(c))
             .flat_map(|c| actions::present(w, &c.id).into_iter().map(move |o| (c.id.clone(), w.guise(o).map_or(o.id.clone(), |g| g.alias.clone()), c.place.clone())))
+            .chain(w.characters.values().filter(|c| c.alive && !c.asleep).flat_map(|c| actions::in_sight(w, &self.content, c).into_iter().map(move |(o, _)| (c.id.clone(), w.guise(o).map_or(o.id.clone(), |g| g.alias.clone()), o.place.clone()))))
             .collect();
         let tick = w.tick;
         for (by, of, place) in seen {

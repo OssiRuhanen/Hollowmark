@@ -961,6 +961,28 @@ pub fn present<'a>(world: &'a World, cid: &str) -> Vec<&'a Character> {
         .collect()
 }
 
+/// The farthest a glass `c` carries sees, in hours of road; 0 without one, or on the road.
+pub fn sight(content: &Content, c: &Character) -> u64 {
+    if travelling(c) {
+        return 0;
+    }
+    c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(i, _)| content.items.get(i)).map(|d| d.sees as u64).max().unwrap_or(0)
+}
+
+/// Other peoples' folk a spyglass shows at the places within its reach, with the hours to each:
+/// a watchtower one carries. Those inside a hideout stay hidden.
+pub fn in_sight<'a>(world: &'a World, content: &Content, c: &Character) -> Vec<(&'a Character, u64)> {
+    let reach = sight(content, c);
+    if reach == 0 {
+        return vec![];
+    }
+    let far = world.distances(&c.place, &c.id);
+    world.characters.values()
+        .filter(|o| o.alive && o.faction != c.faction && o.place != c.place && !world.hideout(&o.faction, &o.place))
+        .filter_map(|o| far.get(&o.place).filter(|h| **h <= reach).map(|h| (o, *h)))
+        .collect()
+}
+
 fn is_present(world: &World, cid: &str, other: &str) -> bool {
     present(world, cid).iter().any(|c| c.id == other)
 }
@@ -2591,7 +2613,7 @@ pub fn untold_relic<'a>(world: &World, content: &'a Content, pid: &str) -> Optio
 
 /// Whether explore is offered here, and on what terms, with where something is still hidden nearby.
 pub fn explore_terms(world: &World, content: &Content, c: &Character) -> (bool, String) {
-    let hidden_at = |p: &String| finds_left(world, content, p) > 0 || untold_relic(world, content, p).is_some() || !unknown_roads(world, &c.id, p).0.is_empty();
+    let hidden_at = |p: &String| finds_left(world, content, p) > 0 || untold_relic(world, content, p).is_some() || !unknown_roads(world, &c.id, p).0.is_empty() || dowsable(world, content, c, p);
     let mut at: Vec<(u64, &str)> = world.places.keys().filter(|p| world.knows_way(&c.id, p) && hidden_at(p)).filter_map(|p| Some((world.route(&c.place, p, &c.id)?.0, world.places.get(p)?.name.as_str()))).collect();
     at.sort();
     at.dedup();
@@ -2605,6 +2627,16 @@ pub fn explore_terms(world: &World, content: &Content, c: &Character) -> (bool, 
 pub fn finds_left(world: &World, content: &Content, pid: &str) -> u32 {
     let p = &world.places[pid];
     p.finds.unwrap_or_else(|| content.explore.finds.get(&p.kind).copied().unwrap_or(0))
+}
+
+/// Country searched out where a dowsing rod carried still finds a vein: its kind holds one and
+/// the last found there is dug out. Miners stood idle at spent seams with no find left to make.
+pub fn dowsable(world: &World, content: &Content, c: &Character, pid: &str) -> bool {
+    let p = &world.places[pid];
+    finds_left(world, content, pid) == 0
+        && c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.dowses))
+        && content.explore.veins.iter().any(|v| v.kinds.contains(&p.kind))
+        && !p.resources.iter().any(|r| r.found && r.def.stock >= 1.0)
 }
 
 /// One find spent from the country around `here`: a shorter road first (once
@@ -2640,8 +2672,9 @@ fn find(world: &mut World, content: &Content, here: &str, cid: &str, me: &str, l
     use rand::seq::SliceRandom;
     let mut rng = rand::thread_rng();
     let place = &world.places[here];
-    let veins: Vec<&crate::content::VeinDef> = e.veins.iter().filter(|v| v.kinds.contains(&place.kind) && v.min_skill <= lvl && !place.resources.iter().any(|r| r.found)).collect();
-    let caches: Vec<&crate::content::CacheDef> = e.caches.iter().filter(|c| c.min_skill <= lvl).collect();
+    let veins: Vec<&crate::content::VeinDef> = e.veins.iter().filter(|v| v.kinds.contains(&place.kind) && v.min_skill <= lvl && !place.resources.iter().any(|r| r.found && r.def.stock >= 1.0)).collect();
+    // Searched out, only a dowsing rod finds more, and only a vein.
+    let caches: Vec<&crate::content::CacheDef> = e.caches.iter().filter(|c| c.min_skill <= lvl && !sure).collect();
     if let Some(v) = veins.choose(&mut rng).filter(|_| caches.is_empty() || rng.gen_bool(0.5)) {
         let def = crate::content::ResourceDef { item: v.item.clone(), stock: v.stock, max: v.stock, regen_per_day: 0.0, hours_per_unit: v.hours_per_unit, skill: v.skill.clone(), source: v.source.clone() };
         world.places.get_mut(here).unwrap().resources.push(Resource { def, building: None, found: true, used: 0, sown: 0 });
@@ -6951,7 +6984,8 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
     let me = world.char_name(&c.id);
     let (unknown, homes) = unknown_roads(world, cid, &here);
     let left = finds_left(world, content, &here);
-    if unknown.is_empty() && left == 0 && homes.is_empty() && untold_relic(world, content, &here).is_none() {
+    let dowse = dowsable(world, content, &c, &here);
+    if unknown.is_empty() && left == 0 && homes.is_empty() && untold_relic(world, content, &here).is_none() && !dowse {
         return Err(format!("the country around {} is charted; nothing more is hidden here", world.place_name(&here)));
     }
     // Supplies for the road: whatever food the explorer carries most of.
@@ -6975,7 +7009,7 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
     wear(world, content, cid, Some("exploring"), log);
     let chance = 0.25 + 0.1 * level as f64;
     let relic = untold_relic(world, content, &here).is_some_and(|r| r.min_skill <= level);
-    if unknown.is_empty() && (left > 0 || relic) && rand::thread_rng().gen_bool(chance.min(0.8)) {
+    if unknown.is_empty() && (left > 0 || relic || dowse) && rand::thread_rng().gen_bool(chance.min(0.8)) {
         let text = find(world, content, &here, cid, &me, level);
         if left > 0 {
             world.places.get_mut(&here).unwrap().finds = Some(left - 1);
@@ -8202,6 +8236,29 @@ fn halter<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
         .filter(|(_, i)| i.tames > 0.0).map(|(id, i)| (id.as_str(), i.tames)).max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
+/// A lure set: the nearest wild game within 8h of road scents it and comes to where it was set,
+/// for a hunter to meet, or, a wolf or bear set on a settlement, to fall on it. Hunters went
+/// days without game where theirs was hunted out, and the beast lure only sped the hunt.
+fn lure(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
+    let (here, me) = (world.characters[cid].place.clone(), world.char_name(cid));
+    let far = world.distances(&here, "");
+    let beast = world.creatures.iter()
+        .filter(|m| m.faction.is_none() && m.place != here && m.heading.is_none())
+        .filter(|m| content.wild.get(&m.kind).is_some_and(|d| d.game && !d.roams && d.seeks.is_none() && d.rests.is_none() && !d.keeps))
+        .filter_map(|m| far.get(&m.place).filter(|h| **h <= 8).map(|h| (*h, m.id)))
+        .min();
+    let Some((hours, id)) = beast else {
+        log.push(world.tick, "crafted", Some(&here), &[cid], format!("{me} sets a beast lure at {}, but no game within 8h of road scents it.", world.place_name(&here)));
+        return;
+    };
+    let tick = world.tick;
+    let m = world.creatures.iter_mut().find(|m| m.id == id).unwrap();
+    m.heading = Some(here.clone());
+    m.busy_until = tick + hours.max(1);
+    let (name, from) = (content.wild[&m.kind].name.clone(), m.place.clone());
+    log.push(tick, "crafted", Some(&here), &[cid], format!("{me} sets a beast lure at {}: a {name} at {} scents it and comes, here in {}h.", world.place_name(&here), world.place_name(&from), hours.max(1)));
+}
+
 /// The bait in one's pack a beast takes: its own first, then the others it takes.
 pub fn bait_of<'a>(c: &Character, t: &'a crate::content::TameDef) -> Option<&'a Bag> {
     std::iter::once(&t.bait).chain(&t.or).find(|b| char_has(c, b))
@@ -8770,6 +8827,8 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 log.push(tick, "raised", Some(&here), &[cid], format!("{name} {how} {done} {kind}(s); they take orders from {name}."));
             } else if let Some(rite) = content.recipes.get(recipe).and_then(|r| r.rite.as_ref()).filter(|_| done > 0) {
                 rite_done(world, content, cid, rite, log);
+            } else if content.recipes.get(recipe).is_some_and(|r| r.lures) && done > 0 {
+                lure(world, content, cid, log);
             } else if content.recipes.get(recipe).is_some_and(|r| r.feast) {
                 if done > 0 {
                     let guests: Vec<String> = present(world, cid).iter().map(|o| o.id.clone()).collect();
@@ -9027,6 +9086,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
         // Carrying the inputs no longer earns a line: nine full crafts a prompt (session 466)
         // drew people off their trades; the rest are counted below and made by id.
         let relevant = r.creature.is_some()
+            || r.lures
             || r.feast
             || r.rite.is_some()
             || top.contains(&&r.skill)
@@ -9042,6 +9102,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             None if r.feast => format!("a feast for the {} others here: they eat and drink their fill and trust you more{}", present(world, &c.id).len(), if r.boons.is_empty() { String::new() } else { format!(", then: {}", crate::content::boons_text(&r.boons)) }),
             None if r.rite.is_some() => r.rite.as_ref().unwrap().text(),
             None if r.sows => format!("{} standing in the field here to gather", content.bag_text(&r.outputs)),
+            None if r.lures => "the nearest wild game within 8h of road comes here".into(),
             None => content.bag_text(&r.outputs),
         };
         let at = r.station.as_ref().and_then(|st| world.station_for(c, st, content));
@@ -14330,6 +14391,42 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         assert_eq!(w.characters["edda"].coins, 20);
         assert!(can_command(&w, &w.characters["edda"]) && !can_command(&w, &w.characters["brann"]));
+    }
+
+    // Rule: a dowsing rod finds a vein in country searched out once its last vein is dug out, and nothing else there.
+    #[test]
+    fn a_dowsing_rod_finds_a_vein_where_the_country_is_spent() {
+        let (mut w, c) = world();
+        for r in &c.explore.relics {
+            w.relics_found.insert(r.item.clone());
+        }
+        w.places.get_mut("quarry").unwrap().finds = Some(0);
+        w.places.get_mut("quarry").unwrap().found_road = true;
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.place = "quarry".into();
+        assert!(!dowsable(&w, &c, &w.characters["edda"], "quarry"));
+        w.characters.get_mut("edda").unwrap().inventory.insert("dowsing_rod".into(), 1);
+        assert!(dowsable(&w, &c, &w.characters["edda"], "quarry"));
+        find(&mut w, &c, "quarry", "edda", "Edda", 50);
+        assert!(w.places["quarry"].resources.iter().any(|r| r.found && r.def.stock >= 1.0) && w.places["quarry"].ground.is_empty());
+        assert!(!dowsable(&w, &c, &w.characters["edda"], "quarry"));
+    }
+
+    // Rule: a beast lure set draws the nearest wild game to where it was set.
+    #[test]
+    fn a_beast_lure_draws_game() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.creatures.retain(|m| m.faction.is_some());
+        let near = w.roads_from("ashford")[0].clone();
+        let id = w.new_id();
+        w.creatures.push(Creature::new(id, "hare", None, &near));
+        w.characters.get_mut("edda").unwrap().inventory.insert("beast_lure".into(), 1);
+        w.characters.get_mut("edda").unwrap().skills.insert("hunting".into(), 1000.0);
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "set_beast_lure".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
+        complete(&mut w, &c, "edda", &mut log);
+        assert_eq!(w.creatures.iter().find(|m| m.id == id).unwrap().heading.as_deref(), Some("ashford"));
     }
 
     // Bug (session 231): Rufus starved after giving away, the same hour, the loaf he was handed.

@@ -1773,6 +1773,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         let _ = writeln!(s, "Night until {}:00: {eyes}; it hides thieves, and most people sleep.", crate::sim::DAWN_HOUR);
     }
     let _ = writeln!(s, "\n== HERE ==\n{}{}", place_block(world, content, c), bonds(world, c, Some(&c.place)));
+    s.push_str(&glass_line(world, content, c));
     let social = social_block(world, content, c, true);
     if !social.is_empty() {
         let _ = writeln!(s, "== DEALS AND YOUR PEOPLE ==\n{social}");
@@ -2051,6 +2052,51 @@ fn tool_step(world: &World, content: &Content, c: &Character, skill: &str) -> Op
 
 /// At the work itself: a tool line in the night plan, for the week's skills, was read and never
 /// acted on (sessions 679-684: none of fishing net, flute, bellows, spade, trug made).
+/// What a spyglass shows: other peoples' folk and beasts within its reach, and who comes this way.
+fn glass_line(world: &World, content: &Content, c: &Character) -> String {
+    let reach = actions::sight(content, c);
+    if reach == 0 {
+        return String::new();
+    }
+    let mut at: BTreeMap<(u64, String), Vec<String>> = BTreeMap::new();
+    let mut coming = vec![];
+    for (o, h) in actions::in_sight(world, content, c) {
+        let who = format!("{} ({})", world.char_name(&o.id), world.factions.get(&o.faction).map_or("no people", |f| f.name.as_str()));
+        match o.activity.as_ref().map(|a| &a.action) {
+            Some(actions::Action::Move { to }) if *to == c.place => coming.push(format!("{who} from {}", world.place_name(&o.place))),
+            _ => at.entry((h, o.place.clone())).or_default().push(who),
+        }
+    }
+    let far = world.distances(&c.place, &c.id);
+    let mut beasts: BTreeMap<(u64, String), BTreeMap<String, u32>> = BTreeMap::new();
+    for m in world.creatures.iter().filter(|m| m.faction.as_deref() != Some(c.faction.as_str()) && m.place != c.place) {
+        let Some(h) = far.get(&m.place).filter(|h| **h <= reach) else { continue };
+        let name = content.wild.get(&m.kind).map_or_else(|| format!("{} of {}", m.kind.replace('_', " "), m.faction.as_deref().map_or("none", |f| world.factions.get(f).map_or(f, |x| x.name.as_str()))), |d| d.name.clone());
+        if m.heading.as_deref() == Some(c.place.as_str()) {
+            coming.push(name);
+        } else {
+            *beasts.entry((*h, m.place.clone())).or_default().entry(name).or_default() += 1;
+        }
+    }
+    let mut parts = vec![];
+    let keys: std::collections::BTreeSet<(u64, String)> = at.keys().chain(beasts.keys()).cloned().collect();
+    for k in keys.into_iter().take(6) {
+        let mut seen: Vec<String> = at.get(&k).map(|v| v.iter().take(4).cloned().collect()).unwrap_or_default();
+        if let Some(n) = at.get(&k).map(|v| v.len()).filter(|n| *n > 4) {
+            seen.push(format!("{} more", n - 4));
+        }
+        seen.extend(beasts.get(&k).into_iter().flatten().map(|(b, n)| if *n > 1 { format!("{n} {b}") } else { b.clone() }));
+        parts.push(format!("{} ({}h): {}", world.place_name(&k.1), k.0, seen.join(", ")));
+    }
+    if !coming.is_empty() {
+        parts.push(format!("coming this way: {}", coming.join(", ")));
+    }
+    if parts.is_empty() {
+        return format!("Your spyglass shows no stranger within {reach}h.\n");
+    }
+    format!("Through your spyglass (within {reach}h): {}.\n", parts.join("; "))
+}
+
 fn tool_line(world: &World, content: &Content, c: &Character) -> String {
     let Some((skill, _)) = c.skill_used.iter().filter(|(_, t)| **t + 3 >= world.tick).max_by_key(|(_, t)| **t) else { return String::new() };
     tool_step(world, content, c, skill).map_or(String::new(), |t| format!("A tool would speed your {skill}: {t}; make, order or buy one.\n"))

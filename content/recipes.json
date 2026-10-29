@@ -328,6 +328,7 @@
   "haft_boar_spear": {"inputs": {"plank": 1, "bones": 2, "rope": 1}, "outputs": {"boar_spear": 1}, "hours": 2, "skill": "hunting", "min_skill": 5},
   "sew_hide_mantle": {"inputs": {"hide": 6, "bones": 1, "rope": 1}, "outputs": {"hide_mantle": 1}, "hours": 3, "skill": "hunting", "min_skill": 10},
   "mix_beast_lure": {"inputs": {"raw_meat": 2, "honey": 1, "herbs": 1}, "outputs": {"beast_lure": 1}, "hours": 1, "skill": "hunting", "min_skill": 15},
+  "set_beast_lure": {"inputs": {"beast_lure": 1}, "outputs": {}, "hours": 1, "skill": "hunting", "min_skill": 5, "lures": true},
   "spread_carrion_reek": {"inputs": {"grave_rot": 4, "hide": 3}, "outputs": {}, "rite": {"lure": 8}, "hours": 2, "skill": "hunting", "min_skill": 10},
   "mount_trophy": {"inputs": {"hide": 6, "bones": 6, "glue": 1, "plank": 1}, "outputs": {"trophy": 1}, "hours": 4, "skill": "hunting", "min_skill": 25},
   "sew_stalking_cloak": {"inputs": {"hide": 4, "herbs": 2, "rope": 1}, "outputs": {"stalking_cloak": 1}, "hours": 3, "skill": "hunting", "min_skill": 20},

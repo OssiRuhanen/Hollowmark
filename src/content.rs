@@ -258,6 +258,12 @@ pub struct ItemDef {
     /// Carried, a theft worked out also says where its goods lie now: the thief's pack or home.
     #[serde(default)]
     pub traces: bool,
+    /// Carried by one exploring, it finds a fresh vein in country searched out, once the last is dug out.
+    #[serde(default)]
+    pub dowses: bool,
+    /// Carried, it shows who stands at the places within this many hours' road and who comes this way.
+    #[serde(default)]
+    pub sees: u32,
     /// Carried, minions holding a place who would fall on one let one pass instead, once.
     #[serde(default)]
     pub passes_hold: bool,
@@ -427,12 +433,15 @@ pub struct RecipeDef {
     /// Sown: its outputs stand in the emptiest field of its station here, to be gathered, not in the pack.
     #[serde(default)]
     pub sows: bool,
+    /// Done, it draws the nearest wild game within 8h of road to where it was done.
+    #[serde(default)]
+    pub lures: bool,
 }
 
 impl RecipeDef {
     /// A drill makes nothing: its hours are practice (a pell hacked at a training yard).
     pub fn drill(&self) -> bool {
-        self.outputs.is_empty() && self.rite.is_none() && !self.feast && self.creature.is_none()
+        self.outputs.is_empty() && self.rite.is_none() && !self.feast && self.creature.is_none() && !self.lures
     }
 }
 
