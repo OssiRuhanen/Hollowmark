@@ -291,6 +291,23 @@ impl Site {
                         }
                     }
                 }
+                // The voice sets its people's tax, tithe, duty or toll at once ("toll=5"), as a ruler would.
+                Some("levy") => {
+                    let (what, n) = text.split_once('=').unwrap_or(("", ""));
+                    let n: u32 = n.trim().parse().unwrap_or(u32::MAX);
+                    let max = if what == "duty" { 80 } else { 50 };
+                    if let Some(f) = world.characters.get(to).and_then(|c| world.factions.get_mut(&c.faction)).filter(|_| n <= max) {
+                        let line = match what {
+                            "tax" => { f.tax = n; format!("the tax on every sale at home to {n} in a hundred") }
+                            "tithe" => { f.tithe = n; format!("the tithe on their sales elsewhere to {n} in a hundred") }
+                            "duty" => { f.duty = Some(n); format!("the duty on sales to the caravan at home to {n} in a hundred") }
+                            "toll" => { f.toll = n; format!("the toll each outsider pays on coming into their home to {n} coins") }
+                            _ => continue,
+                        };
+                        let (fid, name) = (world.characters[to].faction.clone(), f.name.clone());
+                        log.push_data(tick, "council", None, &[to], format!("A voice from beyond sets {name}'s {line}."), serde_json::json!({"news_for": fid}));
+                    }
+                }
                 Some("motion") => {
                     if let Ok(v) = serde_json::from_str::<Value>(&text) {
                         crate::actions::voice_motion(world, content, to, &v, log);

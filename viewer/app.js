@@ -602,13 +602,22 @@ function leversOf(fid, f) {
   const opt = (v, cur) => ["friend", "neutral", "rival", "enemy"].map((s) => `<option${s === (cur || "neutral") ? " selected" : ""}>${s}</option>`).join("");
   const stances = others.map((o) => `<label>${sig(o)}${esc(state.factions[o].name)} <select data-stance="${esc(o)}" data-to="${esc(to)}">${opt(o, f.stance?.[o])}</select></label>`).join("");
   return `<div class="realm levers" style="border-top-color:${factionColor[fid]}"><h2>🎚 ${sig(fid)}${esc(f.name)} · your levers</h2>
-    <div class="muted">treasury ${f.treasury ?? "?"} coins · tax ${f.tax ?? 0} · tithe ${f.tithe ?? 0} · toll ${f.toll ?? 0}${f.proposals?.length ? ` · ${f.proposals.length} motion(s) waiting for the council` : ""}</div>
-    <div class="muted">Stance changes what your people plan by at night, never what they may do. A motion goes to your council (a ruler decides at once); an offer goes on to the other people's council to answer.</div>
+    <div class="muted">treasury ${f.treasury ?? "?"} coins${f.proposals?.length ? ` · ${f.proposals.length} motion(s) waiting for the council` : ""}</div>
+    <form class="course-form" data-to="${esc(to)}"><b>🧭 Course</b> <span class="muted">the long way your people goes, for seasons; its nights plan by it and its council sets aims that serve it</span>
+      <textarea name="text" maxlength="500" rows="2">${esc(f.course?.text || "")}</textarea> <button>Set course</button> <span class="lever-result muted"></span></form>
+    <form class="levy-form" data-to="${esc(to)}"><b>Rates, set at once</b>
+      <label>tax <input name="tax" type="number" min="0" max="50" value="${f.tax ?? 0}"></label>
+      <label>tithe <input name="tithe" type="number" min="0" max="50" value="${f.tithe ?? 0}"></label>
+      <label>caravan duty <input name="duty" type="number" min="0" max="80" value="${f.duty ?? f.tax ?? 0}"></label>
+      <label>toll <input name="toll" type="number" min="0" max="50" value="${f.toll ?? 0}"></label>
+      <button>Set</button> <span class="lever-result muted"></span>
+      <div class="muted">tax: coins in a hundred of every sale at home to the treasury · tithe: of your people's sales elsewhere · duty: of sales to the caravan at home, in place of the tax · toll: coins each outsider pays on coming into your home</div></form>
+    <div class="muted"><b>Stance</b> changes what your people plan by at night, never what they may do. A <b>motion</b> goes to your council (a ruler decides at once); an offer goes on to the other people's council to answer.</div>
     <div class="stances">${stances}</div>
     <form class="motion-form" data-to="${esc(to)}">
-      <select name="motion">${["treaty", "peace", "ally", "pact", "war", "break", "tax", "tithe", "duty", "toll", "guards"].map((m) => `<option>${m}</option>`).join("")}</select>
+      <select name="motion">${["treaty", "peace", "ally", "pact", "war", "break", "guards"].map((m) => `<option>${m}</option>`).join("")}</select>
       <select name="faction">${others.map((o) => `<option value="${esc(o)}">${esc(state.factions[o].name)}</option>`).join("")}</select>
-      <input name="coins" type="number" min="0" placeholder="coins once / rate">
+      <input name="coins" type="number" min="0" placeholder="coins once / guards">
       <input name="ask" type="number" min="0" placeholder="coins asked once">
       <input name="daily" type="number" min="0" placeholder="a day paid them">
       <input name="tribute" type="number" min="0" placeholder="a day asked of them">
@@ -623,6 +632,18 @@ function leversOf(fid, f) {
 }
 
 function bindLevers() {
+  for (const form of document.querySelectorAll("#realms .course-form")) form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    sendMessage({ kind: "course", to: form.dataset.to, text: form.elements.text.value.trim() }, form.querySelector(".lever-result"));
+  });
+  // Only the rates changed go, each its own message.
+  for (const form of document.querySelectorAll("#realms .levy-form")) form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const out = form.querySelector(".lever-result");
+    const changed = [...form.querySelectorAll("input")].filter((i) => i.value !== i.defaultValue);
+    if (!changed.length) return (out.textContent = "nothing changed");
+    for (const i of changed) if (!(await sendMessage({ kind: "levy", to: form.dataset.to, text: `${i.name}=${Math.round(+i.value)}` }, out))) return;
+  });
   for (const sel of document.querySelectorAll("#realms select[data-stance]")) sel.addEventListener("change", () => sendMessage({ kind: "stance", to: sel.dataset.to, text: `${sel.dataset.stance}=${sel.value}` }, "#realms .motion-result"));
   for (const form of document.querySelectorAll("#realms .motion-form")) form.addEventListener("submit", async (ev) => {
     ev.preventDefault();

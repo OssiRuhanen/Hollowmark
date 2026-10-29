@@ -304,3 +304,6 @@ table.diplo tr th:first-child { text-align: left; }
 .levers .stances { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0; }
 .levers .motion-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .levers .motion-form input:not([type=checkbox]) { width: 140px; }
+.levers .course-form, .levers .levy-form { margin: 8px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.levers .course-form textarea { width: 100%; }
+.levers .levy-form input { width: 60px; }
