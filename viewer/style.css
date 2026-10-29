@@ -221,8 +221,7 @@ table.wiki td { padding: 5px 8px; border-top: 1px solid #2e271e; vertical-align:
 h2 .epithet { font-size: 0.7em; }
 .life { margin: 10px 0 4px; }
 .life h3 { margin: 0 0 6px; }
-.life .changes, .realm .changes, #valley-history .changes { max-height: 300px; overflow-y: auto; scrollbar-color: var(--line) transparent; }
-#valley-history:empty { display: none; }
+.life .changes, .realm .changes { max-height: 300px; overflow-y: auto; scrollbar-color: var(--line) transparent; }
 .realm ol.laws { margin: 4px 0 10px 20px; padding: 0; font-family: var(--serif); }
 
 /* Item, building and creature cards that open over anything (info.js). */

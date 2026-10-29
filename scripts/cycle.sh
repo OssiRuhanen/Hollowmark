@@ -96,7 +96,5 @@ while [ ! -e "$world/STOP" ]; do
     sleep 900
     continue
   fi
-  # The chronicler (a slow model) writes the player groups' chapters beside the next round; it never holds play up.
-  ( ./target/release/hollowmark chronicle "$world" --publish >> "$world/chronicle.log" 2>&1 & )
 done
 rm -f "$world/STOP"

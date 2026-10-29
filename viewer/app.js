@@ -2,7 +2,7 @@
 // people, a chronicle and settlements. No build step.
 
 const BASE = window.HOLLOWMARK_API || "";
-const API = { state: `${BASE}api/state`, lean: `${BASE}api/lean`, events: `${BASE}api/log`, reports: `${BASE}api/reports`, books: `${BASE}api/books`, stories: `${BASE}api/stories`, lives: `${BASE}api/lives`, groups: `${BASE}api/groups` };
+const API = { state: `${BASE}api/state`, lean: `${BASE}api/lean`, events: `${BASE}api/log`, reports: `${BASE}api/reports`, lives: `${BASE}api/lives`, groups: `${BASE}api/groups` };
 const FACTION_COLORS = ["#d9a441", "#9b7fd6", "#5b9bd5", "#7fae5b", "#c9573f", "#d27fb0"];
 const PLACE_ICONS = { village: "🏘️", fields: "🌾", forest: "🌲", quarry: "⛏️", lake: "🌊", crossroads: "✦", barrow: "⚱️", necropolis: "💀", coast: "⚓", wilds: "🌫️", abbey: "⛪", crater: "☄️", altar: "🕯️", deepwood: "🌳", mine: "⚒️", ruin: "🏚️", warcamp: "⛺",
   grove: "🌳", weir: "🐟", strongroom: "🔐", strand: "🐚", reef: "🪸", pasture: "🐑", mint: "🪙", grave: "✝️", ford: "💧", burn: "🔥", bog: "🐸", battlefield: "⚔️", archive: "📜", pipe: "💎", cave: "🕳️", marsh: "🐸", hill: "⛰️", tower: "🗼", shrine: "🕯️", camp: "⛺", port: "⚓" };
@@ -71,7 +71,7 @@ document.querySelectorAll("#tabs button").forEach((b) =>
   b.addEventListener("click", () => {
     document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("active", x === b));
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === `tab-${b.dataset.tab}`));
-    if (["reports", "logos", "stories"].includes(b.dataset.tab)) loadReports();
+    if (b.dataset.tab === "logos") loadReports();
     render();
     if (wantWhole()) wholeNow();
   }),
@@ -576,50 +576,12 @@ function drawRealms() {
 }
 
 // ---------- reports and Logos ----------
-// One group's chapters only, if the reader picked one (kept in this browser).
-let chapters = [];
-function drawStories() {
-  $("#valley-history").innerHTML = lives?.valley?.length ? `<details class="fold" open><summary>The valley so far · ${lives.valley.length}</summary><ul class="plain changes">${marksList(lives.valley)}</ul></details>` : "";
-  keepFolds($("#valley-history"));
-  const g = $("#f-group").value;
-  try { localStorage.setItem("hollowmark-group", g); } catch {}
-  $("#stories").innerHTML = chapters.filter((x) => !g || x.fid === g).map((x) => {
-    const [title, ...rest] = x.text.split("\n");
-    return `<h3>${esc(title.replace(/^#\s*/, ""))}</h3><div class="muted">${esc(state?.factions?.[x.fid]?.name || x.fid)}, session ${reportNum(x)}</div>${rest.join("\n").split(/\n\s*\n/).filter((p) => p.trim()).map((p) => `<p>${esc(p.trim())}</p>`).join("")}`;
-  }).join("") || "<div class='muted'>No chapters yet. They appear after a session in which a player's group took part.</div>";
-}
-$("#f-group").addEventListener("change", drawStories);
-// Chapters are named chronicle-<faction>-<session>.md and start with "# title".
-const asChapters = (list) => list.filter((x) => x.name.startsWith("chronicle-")).map((x) => ({ ...x, fid: x.name.replace(/^chronicle-/, "").replace(/-\d+\.md$/, "") }));
-let books = [];
-async function loadBook() {
-  const more = await fetch(coded(`${API.stories}/${books.pop()}`), { cache: "no-store" }).then((x) => x.json()).catch(() => []);
-  chapters = chapters.concat(asChapters(more).sort((a, b) => reportNum(b) - reportNum(a)));
-  fillGroups();
-}
-function fillGroups() {
-  const sel = $("#f-group"), groups = [...new Set(chapters.map((x) => x.fid))];
-  const pick = sel.value || (() => { try { return localStorage.getItem("hollowmark-group") || ""; } catch { return ""; } })();
-  sel.innerHTML = `<option value="">All groups</option>` + groups.map((f) => `<option value="${esc(f)}">${esc(state?.factions?.[f]?.name || f)}</option>`).join("");
-  sel.value = groups.includes(pick) ? pick : "";
-  $("#stories-more").hidden = !books.length;
-  drawStories();
-}
-$("#stories-more").addEventListener("click", loadBook);
 // Session numbers sort as numbers: session-10 after session-9.
 const reportNum = (x) => +(x.name.match(/(\d+)\.md$/)?.[1] || 0);
 async function loadReports() {
   try {
     const r = (await fetch(API.reports, { cache: "no-store" }).then((x) => x.json())).sort((a, b) => reportNum(b) - reportNum(a));
     const show = (list) => list.map((x) => `<h3>${esc(x.name)}</h3><pre>${esc(x.text)}</pre>`).join("");
-    $("#reports").innerHTML = show(r.filter((x) => !/^(logos|chronicle)-/.test(x.name))) || "<div class='muted'>No reports yet.</div>";
-    // Chapters come a book of sessions at a time, newest first (a mirror from before books keeps them in the reports).
-    chapters = asChapters(r);
-    books = await fetch(API.books, { cache: "no-store" }).then((x) => (x.ok ? x.json() : [])).catch(() => []);
-    if (books.length) {
-      chapters = [];
-      await loadBook();
-    } else fillGroups();
     // A short line per change: what went live (the commit, without its "since" story and
     // parentheses), or the first sentence of what it did.
     const logos = r.filter((x) => x.name.startsWith("logos-"));
@@ -648,7 +610,7 @@ async function loadReports() {
     drawIdeas();
     $("#logos").innerHTML = show(logos.map((x) => ({ name: "", text: x.text }))) ||
       "<div class='muted'>Logos has not looked at the valley yet. It wakes when a session ends.</div>";
-  } catch { $("#reports").textContent = $("#logos").textContent = "Could not load reports."; }
+  } catch { $("#logos").textContent = "Could not load reports."; }
 }
 
 function drawIdeas() {

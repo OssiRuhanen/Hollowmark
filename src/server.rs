@@ -43,8 +43,6 @@ pub fn serve(world: &Path, viewer: &Path, port: u16, content: &crate::content::C
                 Some((format!("{{\"from\":{},\"total\":{},\"events\":[{tail}]}}", since.min(lines.len()), lines.len()).into_bytes(), "application/json"))
             }
             "/api/reports" => Some((serde_json::to_vec(&reports(world))?, "application/json")),
-            "/api/books" => Some((serde_json::to_vec(&stories(world).keys().collect::<Vec<_>>())?, "application/json")),
-            p if p.starts_with("/api/stories/") => p["/api/stories/".len()..].parse::<u64>().ok().and_then(|n| stories(world).remove(&n)).map(|b| serde_json::to_vec(&b)).transpose()?.map(|b| (b, "application/json")),
             "/api/lives" => Some((lives(world), "application/json")),
             _ => {
                 let rel = if path == "/" { "index.html" } else { path.trim_start_matches('/') };
@@ -69,24 +67,13 @@ pub fn serve(world: &Path, viewer: &Path, port: u16, content: &crate::content::C
 }
 
 /// Sessions a book of chapters spans: 1,550 chapters (4.3 MB) in the reports filled most of the mirror's blob.
-pub const BOOK: u64 = 50;
-
-/// The chronicler's chapters, by book (session / BOOK).
-pub fn stories(world: &Path) -> std::collections::BTreeMap<u64, Vec<serde_json::Value>> {
-    let mut out: std::collections::BTreeMap<u64, Vec<serde_json::Value>> = Default::default();
-    for v in report_files(world, true) {
-        let n = v["name"].as_str().and_then(|n| n.strip_suffix(".md")?.rsplit('-').next()?.parse::<u64>().ok()).unwrap_or(0);
-        out.entry(n / BOOK).or_default().push(v);
-    }
-    out
-}
-
-fn report_files(world: &Path, chapters: bool) -> Vec<serde_json::Value> {
+/// Session and Logos reports (the chronicler's old chapters stay on disk, unread).
+fn report_files(world: &Path) -> Vec<serde_json::Value> {
     let mut out = vec![];
     if let Ok(rd) = std::fs::read_dir(world.join("reports")) {
         for e in rd.flatten() {
             let name = e.file_name().to_string_lossy().to_string();
-            if name.ends_with(".md") && name.starts_with("chronicle-") == chapters {
+            if name.ends_with(".md") && !name.starts_with("chronicle-") {
                 out.push(serde_json::json!({"name": name, "text": std::fs::read_to_string(e.path()).unwrap_or_default()}));
             }
         }
@@ -95,9 +82,8 @@ fn report_files(world: &Path, chapters: bool) -> Vec<serde_json::Value> {
     out
 }
 
-/// Session and Logos reports; the chapters go by book (`stories`).
 pub fn reports(world: &Path) -> Vec<serde_json::Value> {
-    let mut out = report_files(world, false);
+    let mut out = report_files(world);
     // The last 20 session reports only: with all 267 (6.3 MB) the reports passed the mirror's 8 MiB
     // a blob, and from session 270 on the viewer showed day 1001's.
     let num = |v: &serde_json::Value| v["name"].as_str().and_then(|n| n.strip_prefix("session-")?.strip_suffix(".md")?.parse::<u64>().ok());
@@ -129,12 +115,6 @@ pub fn export(world: &Path, viewer: &Path, content_dir: &Path, out: &Path, conte
     let lines: Vec<&str> = text.lines().collect();
     std::fs::write(out.join("api/log"), format!("{{\"from\":0,\"total\":{},\"events\":[{}]}}", lines.len(), lines.join(",")))?;
     std::fs::write(out.join("api/reports"), serde_json::to_vec(&reports(world))?)?;
-    let books = stories(world);
-    std::fs::create_dir_all(out.join("api/stories"))?;
-    std::fs::write(out.join("api/books"), serde_json::to_vec(&books.keys().collect::<Vec<_>>())?)?;
-    for (n, b) in books {
-        std::fs::write(out.join(format!("api/stories/{n}")), serde_json::to_vec(&b)?)?;
-    }
     std::fs::write(out.join("api/lives"), lives(world))?;
     Ok(())
 }

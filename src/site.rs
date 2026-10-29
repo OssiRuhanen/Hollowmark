@@ -114,22 +114,11 @@ impl Site {
         Ok(())
     }
 
-    /// Send only the reports and lives (the chronicler runs beside play, which owns the rest).
+    /// Send the reports and lives.
     pub fn push_reports(&self, dir: &Path) -> anyhow::Result<()> {
         // Logos's reports only: a session's health report tells of every people.
         let reports: Vec<Value> = crate::server::reports(dir).into_iter().filter(|r| !r["name"].as_str().is_some_and(|n| n.starts_with("session-"))).collect();
         self.req("PUT", "/admin/reports").set("Content-Type", "application/json").send_bytes(&serde_json::to_vec(&reports)?)?;
-        // The chapters go up a book at a time: the last two (a session's chapters may close one), and any the mirror lacks.
-        let books = crate::server::stories(dir);
-        let held: Vec<u64> = self.agent.get(&format!("{}/api/books", self.url)).call().ok().and_then(|r| r.into_json().ok()).unwrap_or_default();
-        let last: Vec<u64> = books.keys().rev().take(2).copied().collect();
-        for (n, b) in books.iter().filter(|(n, _)| last.contains(n) || !held.contains(n)) {
-            // A mirror not yet redeployed with /admin/stories must not stop play.
-            if let Err(e) = self.req("PUT", &format!("/admin/stories/{n}")).set("Content-Type", "application/json").send_bytes(&serde_json::to_vec(b)?) {
-                eprintln!("stories not pushed: {e}");
-                break;
-            }
-        }
         // Lives as each people knows them, and a visitor.
         let all: Value = serde_json::from_slice(&crate::server::lives(dir))?;
         if !all.is_null() {

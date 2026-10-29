@@ -22,7 +22,6 @@ the game's code at its newest).
   or by kind (`say`, `steal`, `fight`, `raid`, `feast`, `defect`, `council`, `build`...).
 - `{WORLD}/reports/lives.json`: each character's and people's life in short;
   start here for "who is" and "what has X done".
-- `{WORLD}/reports/chronicle-<people>-<session>.md`: the chronicler's chapters per people.
 - `{WORLD}/reports/session-<n>.md`: the health report of each session (96 hours);
   `{WORLD}/sessions.jsonl` gives each session's start tick.
 - `{WORLD}/reports/logos-<n>.md`: what you (as keeper) changed after each session.

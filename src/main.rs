@@ -1,6 +1,5 @@
 mod actions;
 mod brain;
-mod chronicle;
 mod codex;
 mod combat;
 mod content;
@@ -95,18 +94,6 @@ enum Cmd {
     },
     /// Sign in to the Codex API once (device code) so hollowmark has its own token.
     Login,
-    /// Write the last session's chronicle chapters for the player groups
-    /// (a slow model is fine: it runs beside play), then send them to the mirror.
-    Chronicle {
-        world: PathBuf,
-        #[arg(long, default_value = "gpt-6.1-sol")]
-        model: String,
-        #[arg(long)]
-        publish: bool,
-        /// Which session (default: the last).
-        #[arg(long)]
-        session: Option<u64>,
-    },
     /// Count every character's, people's and the valley's life from the archive into reports/lives.json
     /// (done after each session; this rebuilds it by hand).
     Lives { world: PathBuf },
@@ -370,12 +357,6 @@ fn main() -> anyhow::Result<()> {
         }
         Cmd::Login => codex::login()?,
         Cmd::Lives { world } => lives::write(&world, &content)?,
-        Cmd::Chronicle { world, model, publish, session } => {
-            chronicle::write(&world, &model, session)?;
-            if publish {
-                site::Site::load()?.push_reports(&world)?;
-            }
-        }
         Cmd::Site { cmd } => {
             let mut site = site::Site::load()?;
             match cmd {

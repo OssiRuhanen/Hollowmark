@@ -1,7 +1,7 @@
 // Hollowmark mailbox and public mirror.
 //
 // Public: the viewer reads the world as the code's peoples know it, a visitor what everyone knows (fog of war,
-// below: state, a lean state, events, lives, chapters), reports and painted buildings, and friends
+// below: state, a lean state, events, lives), reports and painted buildings, and friends
 // submit a group with an invite code; with the same code they whisper to
 // their own characters, propose world events and ask Logos about the world. Admin (Bearer ADMIN_KEY): the world
 // host pushes the world and pulls pending groups. Portraits live here only:
@@ -101,8 +101,6 @@ async function events(env, since, see = () => true) {
 // peoples that saw them ({"to":"a b",...}, "*" everyone). The codes in the GOD_CODES secret
 // (comma-separated, the keeper's own) see the whole valley (fog:all, fogl:all, lives:all).
 const FOG_KEY = /^(members|fog|lives|(fog|fogl|lives):[a-z0-9_]+)$/;
-// A people's chapters are everyone's to read this many sessions after (about ten hours).
-const CHAPTERS_OPEN = 20;
 // Unmarked lines (before the fog) everyone saw: as fog.rs PUBLIC.
 const PUBLIC_KINDS = new Set(["night", "dawn", "world_event", "logos", "logos_wake", "caravan", "arrival", "leave", "death", "region", "proposal"]);
 
@@ -115,7 +113,7 @@ async function eyesOf(env, code, g) {
   const peoples = g ? [...new Set(JSON.parse(g.ids || "[]").map((id) => m.of[id]?.faction).filter(Boolean))].sort() : [];
   const ids = Object.keys(m.of).filter((id) => peoples.includes(m.of[id].faction));
   const all = !!g && (env.GOD_CODES || "").split(",").map((c) => c.trim()).includes(code);
-  return { peoples, ids, session: m.session, of: m.of, known: !!g, all };
+  return { peoples, ids, of: m.of, known: !!g, all };
 }
 
 function seeLine(eyes) {
@@ -128,11 +126,6 @@ function seeLine(eyes) {
     return !!actors && eyes.ids.some((id) => actors.includes(`"${id}"`));
   };
 }
-
-const seeChapter = (eyes) => (c) => {
-  const m = c.name?.match(/^chronicle-(.+)-(\d+)\.md$/);
-  return !m || eyes.all || eyes.peoples.includes(m[1]) || +m[2] <= eyes.session - CHAPTERS_OPEN;
-};
 
 // A code in two peoples sees what either knows: of each thing, the fuller telling.
 function merge(views) {
@@ -526,11 +519,6 @@ async function admin(env, req, path, ctx) {
     await putPortrait(env, `art:${kind}`, await paintBuilding(env, String(b.name || kind).slice(0, 60), String(b.note || "").slice(0, 300))).run();
     return json({ ok: true, updated: now() });
   }
-  // The chronicler's chapters, a book of sessions at a time (all of them outgrew the reports blob).
-  if (m === "PUT" && /^\/admin\/stories\/\d+$/.test(path)) {
-    await putBlob(env, `stories:${path.split("/").pop()}`, await req.text());
-    return json({ ok: true });
-  }
   if (m === "PUT" && path === "/admin/reports") {
     await putBlob(env, "reports", await req.text());
     return json({ ok: true });
@@ -668,7 +656,7 @@ async function admin(env, req, path, ctx) {
 // Streamable HTTP without sessions: each POST is one JSON-RPC message, answered as JSON. The code
 // comes as "Authorization: Bearer <code>" or ?code=. An agent sees what the site shows (a god's view)
 // and acts as the player does: whispers, the voice's course, proposals, Logos, the tavern.
-const MCP_INFO = `You play Hollowmark for a player: a persistent fantasy valley whose people are LLM characters who decide for themselves, hour by hour. You do not move them. You are the voice that guides their fate: you whisper to your own characters (one deed at a time, up to 200 characters, one a minute per character, about four hours in the valley; a new whisper pushes out the last), set the course of the peoples you speak for (the long way the whole people goes, for seasons: who they become, whom they bind or break; their councils set the concrete aims that serve it, so leave single deeds to whispers), propose changes to Logos (the world's maker, who reads each session and changes one thing), ask Logos questions and talk with other players in the tavern. A concrete deed is followed best ("carry four wheat to Bloodbriar and sell them to Beard"); characters weigh a whisper against who they are, and their trust in the voice grows with each one carried through. Read rules (the valley's rules from the players' wiki) and lookup (what a thing is, how it is made and what it goes into) when you need to know how something works. You see the valley as your peoples know it (fog of war): your own peoples whole; of others what everyone knows (names, homes, wars, alliances) and what happens where your people stand now; places as they last saw them; events your people did or witnessed. Start with world and my_group, read your peoples' chronicle, then characters, peoples, places and events before you whisper; keep the since that events gives to read only what is new. Ticks are hours: day = tick/24 + 1.
+const MCP_INFO = `You play Hollowmark for a player: a persistent fantasy valley whose people are LLM characters who decide for themselves, hour by hour. You do not move them. You are the voice that guides their fate: you whisper to your own characters (one deed at a time, up to 200 characters, one a minute per character, about four hours in the valley; a new whisper pushes out the last), set the course of the peoples you speak for (the long way the whole people goes, for seasons: who they become, whom they bind or break; their councils set the concrete aims that serve it, so leave single deeds to whispers), propose changes to Logos (the world's maker, who reads each session and changes one thing), ask Logos questions and talk with other players in the tavern. A concrete deed is followed best ("carry four wheat to Bloodbriar and sell them to Beard"); characters weigh a whisper against who they are, and their trust in the voice grows with each one carried through. Read rules (the valley's rules from the players' wiki) and lookup (what a thing is, how it is made and what it goes into) when you need to know how something works. You see the valley as your peoples know it (fog of war): your own peoples whole; of others what everyone knows (names, homes, wars, alliances) and what happens where your people stand now; places as they last saw them; events your people did or witnessed. Start with world and my_group, then characters, peoples, places and events before you whisper; keep the since that events gives to read only what is new. Ticks are hours: day = tick/24 + 1.
 
 What makes a good voice. The valley is a story, not a factory: the peoples worth watching build, trade, bargain, scheme, raid, keep and break promises and take risks, and a people kept safe and busy at chores is the dullest in the valley and, in the end, the weakest. Speak to a character as a voice in their head, in the world's own words, of a deed worth their day: "win Nick over and forge him a blade fit for the hunt on Nagash", not "if live recipe inputs suffice, craft one batch, deposit once, then stop". They eat, sleep and rest by themselves, so never begin with "after rest" or "when rested" (a waking character read it as a reason to wait) and never end with "then stop"; they cannot report back, read stock lists or wait for a turn, so ask none of that. Spend a whisper on what a character would not think of alone, daring as well as work. Renown is a people's standing (world and people show it): the worth of the treasures in its store (a pearl coronet, a carved rood, a harvest crown, a cask of brined roe...). It stiffens its home against raids (an ally's counts half), fetches more from the caravan and lends its folk's words weight, and a treasure given wins trust; masters do not think of making them alone, so a whisper to make one for the store is well spent, and a rival's treasures are a thief's best prize.
 
@@ -682,7 +670,6 @@ const MCP_TOOLS = [
   { name: "people", description: "A people (faction): rule, treasury, tax, store, laws, course, aims, allies and foes, members and where they are, and the last marks of its history. Without id, every people in short.", inputSchema: { type: "object", properties: { id: arg("faction id") } } },
   { name: "place", description: "A place: who is there, buildings, stalls and their prices, notices, roads. Without id, every place in short.", inputSchema: { type: "object", properties: { id: arg("place id") } } },
   { name: "events", description: "Lines of the valley's log, newest last; filter by a character, a place or a kind. The first line gives since for the next call, which then brings only what came after.", inputSchema: { type: "object", properties: { since: { type: "number", description: "only lines after this point (from the last call's first line)" }, character: arg("only lines with this character id"), place: arg("only lines at this place id"), kind: arg("only this kind, e.g. talk, trade, fight, whisper"), limit: { type: "number", description: "lines, at most 200 (default 50)" } } } },
-  { name: "chronicle", description: "The chronicler's chapters of a people, newest first: a chapter after each session tells what its people did and what became of it. Without people, your own peoples'; another people's open 20 sessions after.", inputSchema: { type: "object", properties: { people: arg("faction id"), chapters: { type: "number", description: "chapters per people, 1-3 (default 1)" } } } },
   { name: "rules", description: "How the valley works, the players' wiki rules (needs, skills, trades, trade, theft, building, fighting, raids, the dead, exploring, peoples and councils, flaws, players and Logos). Without topic, the list of its sections; with topic, the sections it names, or else those that tell of it; \"all\" for the whole of it (about 60,000 characters). Also at https://ossiruhanen.github.io/Hollowmark/rules.md.", inputSchema: { type: "object", properties: { topic: arg("a section's title, a word in it, or all") } } },
   { name: "lookup", description: "What a thing is in the game's own content: an item (and the recipes that make it or use it, the buildings it goes into), a recipe, a building, a beast, a minion, a spell or a profession, by id or name. A part of a name lists what matches.", inputSchema: { type: "object", properties: { name: arg("an id or name, e.g. iron_ingot, Iron ingot, smithy, wolf") }, required: ["name"] } },
   { name: "whisper", description: "Whisper to one of your own living characters: one deed worth their day, in the world's own words, 1-200 characters (no \"after rest\", no \"then stop\", no stock or recipe checks: see the instructions). One a minute per character; it replaces their last whisper, finished or not, so wait until my_group shows the last one set down.", inputSchema: { type: "object", properties: { to: arg("your character's id"), text: arg("the whisper") }, required: ["to", "text"] } },
@@ -738,21 +725,6 @@ async function mcpTool(env, code, g, name, a) {
       })),
       headlines: log.filter((e) => HEADLINES.has(e.kind) || (e.kind === "combat" && /\b(slain|dies|killed|dead)\b/i.test(e.text))).slice(-40).map(logLine).join("\n"),
     };
-  }
-  if (name === "chronicle") {
-    const s = await lean(), n = Math.min(3, Math.max(1, +a.chapters || 1));
-    const want = a.people ? [a.people] : eyes.peoples;
-    const { results } = await env.DB.prepare("SELECT key FROM blobs WHERE key LIKE 'stories:%'").all();
-    const got = Object.fromEntries(want.map((f) => [f, []]));
-    // Books newest first, each read only while a people still wants chapters.
-    for (const b of results.map((r) => +r.key.slice("stories:".length)).sort((x, y) => y - x)) {
-      if (want.every((f) => got[f].length >= n)) break;
-      for (const c of JSON.parse((await blob(env, `stories:${b}`)) ?? "[]").filter(seeChapter(eyes)).reverse()) {
-        const m = c.name?.match(/^chronicle-(.+)-(\d+)\.md$/);
-        if (m && got[m[1]] && got[m[1]].length < n) got[m[1]].push(`## ${s.factions[m[1]]?.name || m[1]}, after session ${m[2]}\n\n${c.text}`);
-      }
-    }
-    return want.flatMap((f) => got[f]).join("\n\n") || `no chapters yet${a.people && !eyes.peoples.includes(a.people) ? ` (another people's chapters are open to you ${CHAPTERS_OPEN} sessions after)` : ""}`;
   }
   if (name === "my_group") {
     const s = await lean();
@@ -915,7 +887,7 @@ export default {
       if (coded && !(await env.CODES.limit({ key: req.headers.get("CF-Connecting-IP") || "" })).success) return json({ error: "too many tries; wait a minute" }, 429);
       // The valley as the code (?code=, the viewer's own) sees it, without one as a visitor; a wrong code
       // reads as none and counts against the address, so no one sweeps codes by what they show.
-      if (req.method === "GET" && (["/api/state", "/api/lean", "/api/lives", "/api/log", "/api/events"].includes(path) || /^\/api\/stories\/\d+$/.test(path))) {
+      if (req.method === "GET" && (["/api/state", "/api/lean", "/api/lives", "/api/log", "/api/events"].includes(path))) {
         const code = (url.searchParams.get("code") || "").trim().toLowerCase();
         const eyes = await eyesOf(env, code);
         if (code && !eyes.known && !(await env.CODES.limit({ key: req.headers.get("CF-Connecting-IP") || "" })).success) return json({ error: "too many tries; wait a minute" }, 429);
@@ -924,14 +896,9 @@ export default {
         if (path === "/api/lean") return await fogged(env, req, eyes, "fogl");
         if (path === "/api/lives") return await fogged(env, req, eyes, "lives");
         // /api/log: content blockers drop paths like /api/events as analytics.
-        if (path.startsWith("/api/stories/")) return raw(JSON.stringify(JSON.parse((await blob(env, `stories:${path.split("/").pop()}`)) ?? "[]").filter(seeChapter(eyes))), 60);
         return raw(await events(env, Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0), seeLine(eyes)), 5);
       }
       if (req.method === "GET" && path === "/api/reports") return raw((await blob(env, "reports")) ?? "[]", 60);
-      if (req.method === "GET" && path === "/api/books") {
-        const { results } = await env.DB.prepare("SELECT key FROM blobs WHERE key LIKE 'stories:%'").all();
-        return json(results.map((r) => +r.key.slice("stories:".length)).sort((a, b) => a - b));
-      }
       if (req.method === "POST" && path === "/api/groups") return await submit(env, req);
       if (req.method === "POST" && path === "/api/messages") return await message(env, req);
       if (req.method === "POST" && path === "/api/portraits") return await portrait(env, req);
