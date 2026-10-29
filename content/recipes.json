@@ -360,6 +360,8 @@
   "carve_gargoyle": {"inputs": {"ashlar": 2, "lime_mortar": 1, "dye": 1}, "outputs": {"gargoyle": 1}, "hours": 5, "skill": "building", "min_skill": 35},
   "rig_gin_pole": {"inputs": {"oak_bole": 1, "rope": 4, "hoops": 4, "steel": 1}, "outputs": {"gin_pole": 1}, "hours": 6, "skill": "building", "min_skill": 40},
   "frame_great_saw": {"inputs": {"steel": 2, "oak_bole": 1, "leather": 1}, "outputs": {"frame_saw": 1}, "hours": 6, "skill": "carpentry", "station": "sawpit", "min_skill": 40},
+  "scarf_heartwood": {"inputs": {"oak_bole": 2, "glue": 2, "hoops": 2}, "outputs": {"heartwood": 1}, "hours": 8, "skill": "carpentry", "station": "sawpit", "min_skill": 40},
+  "carve_high_seat": {"inputs": {"oak_bole": 2, "plank": 8, "glue": 2, "dye": 2, "gold_wire": 1}, "outputs": {"high_seat": 1}, "hours": 8, "skill": "carpentry", "station": "sawpit", "min_skill": 40},
   "grind_pepper_dust": {"inputs": {"herbs": 2, "charcoal": 1}, "outputs": {"pepper_dust": 3}, "hours": 1, "skill": "herbalism", "min_skill": 5},
   "brew_feverfew": {"inputs": {"herbs": 3, "honey": 1, "water": 1}, "outputs": {"feverfew": 2}, "hours": 2, "skill": "herbalism", "station": "infirmary", "min_skill": 15},
   "set_mirewort_roots": {"inputs": {"mirewort": 1, "water": 2}, "outputs": {"mirewort": 5}, "hours": 2, "skill": "herbalism", "station": "physic_garden", "min_skill": 10, "sows": true},
