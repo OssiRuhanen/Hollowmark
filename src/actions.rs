@@ -5514,7 +5514,7 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     if coins == 0 && items.keys().all(|k| taken(k).is_some()) {
         let at = items.keys().filter_map(|k| taken(k)).map(|m| m.0).max().unwrap_or(tick);
         stored_done(world, content, cid, &items);
-        return Err(format!("you took {} from the stockpile at {}:00 already and carry it still: taking it again would take it twice; you eat and drink from your pack by yourself, so do the next thing", content.bag_text(&items), hour_of(at)));
+        return Err(format!("you took {} from the stockpile at {}:00 already and carry it still: taking it again would take it twice; you eat and drink from your pack by yourself, and at home from the stockpile itself, so do the next thing", content.bag_text(&items), hour_of(at)));
     }
     let f = world.factions.get_mut(&c.faction).unwrap();
     let held = |k: &String| f.stockpile.get(k).copied().unwrap_or(0);

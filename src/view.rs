@@ -675,6 +675,10 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         // Archeon, hungry with 9 berries in his pack, spent 12 turns trying to eat (session 580).
         let food = c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.hunger > 0 || d.thirst > 0));
         let auto = if food && (c.hunger >= 40.0 || c.thirst >= 40.0) { " You eat and drink from your pack by yourself once either reaches 50: no deed needed." } else { "" };
+        // The Crimson Pact spent about a hundred decisions in session 798 taking, storing and giving one
+        // "carried meal" at Bloodbriar, not knowing the store at home feeds them by itself.
+        let home = world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
+        let auto = if home { format!("{auto} At home, with your pack bare, you eat and drink from your people's stockpile by yourself: carry food only for the road.") } else { auto.to_string() };
         let _ = writeln!(s, "Hunger {:.0}/100 ({}), thirst {:.0}/100 ({}), health {:.0}/100.{auto}", c.hunger, need_word(c.hunger), c.thirst, need_word(c.thirst), c.health);
         if !c.boons.is_empty() {
             let _ = writeln!(s, "Well fed: {}.", crate::content::boons_text(&c.boons));
@@ -1861,7 +1865,7 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     let other: Vec<String> = other.iter().map(|(k, v)| format!("{k} {} ({})", v.len(), crate::actions::skill_level(c, k))).collect();
     let _ = writeln!(s, "Other lines of work (recipes; your level): {}. To learn one, name its skill in \"study\" and its recipes stand here in full from tomorrow night; to make it your trade, change your trades.", other.join(", "));
     let names = |f: fn(&crate::content::ItemDef) -> bool| content.items.values().filter(|d| f(d)).map(|d| d.name.as_str()).collect::<Vec<_>>().join(", ");
-    let _ = writeln!(s, "Food: {} feed you; {} quench thirst. People eat and drink automatically from what they carry; raw meat and fish are eaten raw only when starving (hunger 85+). Food spoils: each day 10-20% of every stack of food rots, so store only what will be eaten soon; a cerecloth carried slows your pack's to a quarter.", names(|d| d.hunger > 0 && d.kind != "raw_food"), names(|d| d.thirst > 0));
+    let _ = writeln!(s, "Food: {} feed you; {} quench thirst. People eat and drink automatically from what they carry, and at home from their people's stockpile, so a meal need be carried only on the road; raw meat and fish are eaten raw only when starving (hunger 85+). Food spoils: each day 10-20% of every stack of food rots, so store only what will be eaten soon; a cerecloth carried slows your pack's to a quarter.", names(|d| d.hunger > 0 && d.kind != "raw_food"), names(|d| d.thirst > 0));
     let haul: Vec<String> = content.items.iter().filter(|(_, d)| d.carry > 0).map(|(k, d)| format!("{} [{k}] adds {}", d.name, d.carry)).collect();
     let mut finds: Vec<String> = content.items.values().filter_map(|d| d.found.as_ref().map(|f| format!("{} among {} ({}+)", d.name, f.with.iter().map(|w| content.item_name(w)).collect::<Vec<_>>().join(" or "), f.min_skill))).collect();
     finds.sort();
