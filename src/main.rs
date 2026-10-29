@@ -233,8 +233,11 @@ fn main() -> anyhow::Result<()> {
             let report = health::report(&world, &content, Some(session))?;
             println!("{report}");
             lives::write(&world, &content)?;
+            // The session is played and saved: a busy mirror (fog 503s, Oct 29 2026) failed it whole, as in play it does not.
             if let Some(site) = s.site.as_mut() {
-                site.push(&world, &content, true)?;
+                if let Err(e) = site.push(&world, &content, true) {
+                    eprintln!("publish failed: {e}");
+                }
             }
         }
         Cmd::Prompt { world, character, night } => {
