@@ -3411,17 +3411,20 @@ pub fn find_char(world: &World, s: &str) -> String {
     if let Some(c) = world.characters.values().find(|c| world.guise(c).is_some_and(|g| g.alias == n || norm(&g.name) == n)) {
         return c.id.clone();
     }
+    // A name's first words mean its bearer: "corvin_thorne" for Corvin Thorne — The Keeper of Whispers [corvin__]
+    // and "mara_quill" failed 21 birds in session 819.
+    let head = |name: &str| n.contains('_') && format!("{}_", norm(&name.replace(',', ""))).starts_with(&format!("{n}_"));
     world
         .characters
         .iter()
-        .filter(|(id, c)| **id == n || norm(&c.name) == n || c.name.split_whitespace().any(|w| norm(w) == n))
+        .filter(|(id, c)| **id == n || norm(&c.name) == n || c.name.split_whitespace().any(|w| norm(w) == n) || head(&c.name))
         // The living first: "Voss" meant dead Ansel, not Seraphine, and her gifts failed "not here" (Oct 29 2026).
         .min_by_key(|(_, c)| !c.alive)
         .map(|(id, _)| id.clone())
-        // Viihdyttäjä Aki's id "viihdyttj" came back as "viihddyttj", "viihdytтj" and three more (session 300):
-        // a name off by a letter or two means the one person it is closest to.
+        // Viihdyttäjä Aki's id "viihdyttj" came back as "viihddyttj", "viihdytтj" and three more (session 300),
+        // and as "viihdyttja_aki" (session 819): a name off by a letter or two means the one person it is closest to.
         .or_else(|| {
-            let near = |c: &crate::state::Character, id: &str| c.name.split_whitespace().map(norm).chain([id.to_string()]).map(|w| edits(&w, &n)).min().unwrap_or(9);
+            let near = |c: &crate::state::Character, id: &str| c.name.split_whitespace().map(norm).chain([norm(&c.name), id.to_string()]).map(|w| edits(&w, &n)).min().unwrap_or(9);
             let mut d: Vec<(usize, &String)> = world.characters.iter().map(|(id, c)| (near(c, id), id)).filter(|(d, _)| *d <= 2 && n.chars().count() > 4).collect();
             d.sort();
             (d.len() == 1 || d.len() > 1 && d[0].0 < d[1].0).then(|| d[0].1.clone())
@@ -11491,6 +11494,12 @@ mod tests {
         assert_eq!(find_place(&w, "Hartsfell"), "hartsfell");
         assert_eq!(find_char(&w, "Mordekai"), "mordekai");
         assert_eq!(find_char(&w, "Sister Ysolde"), "ysolde");
+        // Session 819: a titled name's first words, and the whole name off by a letter or two.
+        let mut w2 = w.clone();
+        w2.characters.get_mut("mordekai").unwrap().name = "Mordekai Vane — The Keeper of Whispers".into();
+        assert_eq!(find_char(&w2, "mordekai_vane"), "mordekai");
+        w2.characters.get_mut("ysolde").unwrap().name = "Viihdyttäjä Aki".into();
+        assert_eq!(find_char(&w2, "viihdyttja_aki"), "ysolde");
         assert_eq!(find_char(&w, "deer #2766"), "creature:2766");
         assert_eq!(find_char(&w, "2766"), "creature:2766");
         assert_eq!(find_item(&c, "iron ore"), "iron_ore");
