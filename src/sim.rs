@@ -1830,7 +1830,19 @@ fn agree(world: &mut World, log: &mut Log, by: &str, to: &str, what: &Vow) {
             if !world.places.contains_key(&place) {
                 return;
             }
-            let at = (tick + 1..=tick + 24).find(|t| hour_of(*t) == *hour).unwrap();
+            // Corvin agreed to meet at the Necropolis at 16:00 while 8h away at the Stair, then at Cairn
+            // Ridge the next dawn (session 812): the hour falls on the first day both can reach the
+            // place and keep their other meetings.
+            let from_here = world.distances(&place, by);
+            let hours = |id: &str| if world.characters[id].place == place { Some(0) } else { world.distances(&world.characters[id].place, id).get(&place).copied() };
+            let (Some(hb), Some(ht)) = (hours(by), hours(to)) else { return };
+            let free = |id: &str, h: u64, t: u64| {
+                tick + h <= t && world.meetings.iter().filter(|m| m.members.iter().any(|x| x == id)).all(|m| {
+                    let gap = MEET_HOURS + from_here.get(&m.place).copied().unwrap_or(0);
+                    t >= m.at + gap || t + gap <= m.at
+                })
+            };
+            let Some(at) = (tick + 1..=tick + 72).find(|t| hour_of(*t) == *hour && free(by, hb, *t) && free(to, ht, *t)) else { return };
             let id = world.next_id;
             world.next_id += 1;
             let text = format!("{} and {} agree to meet at {} at {}: {what}", world.char_name(to), world.char_name(by), world.place_name(&place), clock(at));
@@ -2866,6 +2878,9 @@ mod tests {
         agree(&mut w, &mut log, "brann", "edda", &Vow::MeetJoin(id));
         assert_eq!(w.meetings[0].members, ["edda", "wren", "brann"]);
         assert_eq!(w.meetings[0].at, w.tick + 2);
+        // The same hour again clashes with that meeting, so it falls a day later (Corvin, session 812).
+        agree(&mut w, &mut log, "edda", "wren", &put);
+        assert_eq!(w.meetings.pop().unwrap().at, w.tick + 26);
         let trust = |w: &World, a: &str, b: &str| w.characters[a].mind.relations.get(b).map_or(0, |r| r.trust);
         let (before, brann_before) = (trust(&w, "edda", "wren"), trust(&w, "edda", "brann"));
         w.characters.get_mut("brann").unwrap().place = "nowhere".into();
