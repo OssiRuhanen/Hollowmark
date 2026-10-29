@@ -48,6 +48,15 @@ function sameKey(a, b) {
   return d === 0;
 }
 
+// The codes are one word and four digits until the next season (Oct 29 2026): a code no invite has
+// counts against the whole site, 60 an hour, so no one sweeps them from many addresses at once.
+async function wrongCode(env, code) {
+  if (await env.DB.prepare("SELECT 1 FROM codes WHERE code = ?").bind(code).first()) return false;
+  const r = await env.DB.prepare("INSERT INTO blobs (key, value, updated) VALUES ('wrong-codes', '1', ?) ON CONFLICT(key) DO UPDATE SET value = CASE WHEN updated = excluded.updated THEN CAST(value AS INTEGER) + 1 ELSE 1 END, updated = excluded.updated RETURNING value")
+    .bind(Math.floor(now() / 3600)).first();
+  return +r.value > 60;
+}
+
 async function blob(env, key) {
   const r = await env.DB.prepare("SELECT value FROM blobs WHERE key = ?").bind(key).first();
   return r?.value;
@@ -111,7 +120,7 @@ const membersOf = async (env) => JSON.parse((await blob(env, "members")) ?? "nul
 async function eyesOf(env, code, g) {
   g ??= code ? await env.DB.prepare("SELECT ids FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first() : null;
   const m = await membersOf(env);
-  const peoples = g ? [...new Set(JSON.parse(g.ids || "[]").map((id) => m.of[id]?.faction).filter(Boolean))].sort() : [];
+  const peoples = g ? [...new Set(JSON.parse(g.ids || "[]").filter((id) => m.of[id]?.alive).map((id) => m.of[id].faction).filter(Boolean))].sort() : [];
   const ids = Object.keys(m.of).filter((id) => peoples.includes(m.of[id].faction));
   const all = !!g && (env.GOD_CODES || "").split(",").map((c) => c.trim()).includes(code);
   return { peoples, ids, of: m.of, known: !!g, all };
@@ -870,7 +879,7 @@ async function mcp(env, req, url) {
   const g = code && (await env.DB.prepare("SELECT body, ids FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first());
   if (!g) {
     // Only wrong codes count against the address, so an agent may read freely but no one sweeps codes.
-    if (!(await env.CODES.limit({ key: req.headers.get("CF-Connecting-IP") || "" })).success) return json({ error: "too many tries; wait a minute" }, 429);
+    if (!(await env.CODES.limit({ key: req.headers.get("CF-Connecting-IP") || "" })).success || (code && (await wrongCode(env, code)))) return json({ error: "too many tries; wait a minute" }, 429);
     return json({ error: "send your invite code: Authorization: Bearer <code>" }, 401);
   }
   let m;
@@ -916,12 +925,16 @@ export default {
       // digits) could otherwise be swept in an hour.
       const coded = req.method === "POST" || path.startsWith("/api/groups/") || path.startsWith("/api/messages/") || path.startsWith("/api/chat/") || path.startsWith("/api/talk/") || path.startsWith("/api/voices/");
       if (coded && !(await env.CODES.limit({ key: req.headers.get("CF-Connecting-IP") || "" })).success) return json({ error: "too many tries; wait a minute" }, 429);
+      if (coded && path !== "/api/feedback") {
+        const code = (req.method === "POST" ? String((await req.clone().json().catch(() => ({}))).code || "") : decodeURIComponent(path.split("/")[3] || "")).trim().toLowerCase();
+        if (await wrongCode(env, code)) return json({ error: "too many wrong codes on the site; wait an hour" }, 429);
+      }
       // The valley as the code (?code=, the viewer's own) sees it, without one as a visitor; a wrong code
       // reads as none and counts against the address, so no one sweeps codes by what they show.
       if (req.method === "GET" && (["/api/state", "/api/lean", "/api/lives", "/api/log", "/api/events"].includes(path))) {
         const code = (url.searchParams.get("code") || "").trim().toLowerCase();
         const eyes = await eyesOf(env, code);
-        if (code && !eyes.known && !(await env.CODES.limit({ key: req.headers.get("CF-Connecting-IP") || "" })).success) return json({ error: "too many tries; wait a minute" }, 429);
+        if (code && !eyes.known && (!(await env.CODES.limit({ key: req.headers.get("CF-Connecting-IP") || "" })).success || (await wrongCode(env, code)))) return json({ error: "too many tries; wait a minute" }, 429);
         if (path === "/api/state") return await fogged(env, req, eyes, "fog");
         // The state without what only a person's page reads, for the map's every poll.
         if (path === "/api/lean") return await fogged(env, req, eyes, "fogl");
@@ -983,6 +996,8 @@ export default {
       if (req.method === "GET" && path.startsWith("/api/art/")) return await portraitImage(env, "art:" + decodeURIComponent(path.slice("/api/art/".length)));
       if (req.method === "GET" && path.startsWith("/api/groups/")) {
         const code = decodeURIComponent(path.slice("/api/groups/".length)).trim().toLowerCase();
+        // A code no invite has (a retired one too): the viewer forgets it.
+        if (!(await env.DB.prepare("SELECT 1 FROM codes WHERE code = ?").bind(code).first())) return json({ status: "unknown" });
         const r = await env.DB.prepare("SELECT body, status, reason, ids FROM groups WHERE code = ?").bind(code).first();
         if (!r) return json({ status: "none" });
         const { results: adds } = await env.DB.prepare("SELECT body, status, reason FROM additions WHERE code = ? ORDER BY id DESC LIMIT 6").bind(code).all();

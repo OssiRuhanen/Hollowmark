@@ -52,9 +52,10 @@ while [ ! -e "$world/STOP" ]; do
     # Only what Logos committed counts; anything it left uncommitted is dropped before the gate runs.
     git reset -q --hard HEAD && git clean -qfd
     done_note="Logos looked at session $n and left the world as it was."
-    # Logos may not touch its own leash: the loop, its prompt and sandbox, the mirror.
-    if git diff --name-only "$before" HEAD | grep -qE '^(scripts|logos|worker|\.github)/'; then
-      printf '\n**Not applied:** the change touched scripts/, logos/, worker/ or .github/.\n' >> "$report"
+    # Logos may not touch its own leash: the loop, its prompt and sandbox, the mirror; nor what cargo runs
+    # outside the sandbox at build time (a crate, a build script).
+    if git diff --name-only "$before" HEAD | grep -qE '^(scripts|logos|worker|\.github)/|^Cargo\.(toml|lock)$|(^|/)build\.rs$'; then
+      printf '\n**Not applied:** the change touched scripts/, logos/, worker/, .github/, Cargo.toml, Cargo.lock or a build.rs.\n' >> "$report"
       git reset -q --hard "$before"
     fi
     if [ "$(git rev-parse HEAD)" != "$before" ]; then

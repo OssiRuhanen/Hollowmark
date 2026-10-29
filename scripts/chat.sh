@@ -19,11 +19,14 @@ rm -f "$dir/STOP"
 
 # Logos's sandbox, and nothing may be written: not the world, not the code, not this checkout.
 # Reads go only to the world and the code: the answer goes to a player, so whatever the model
-# reads could be handed on (a bare Read once opened ~/.claude/.credentials.json).
+# reads could be handed on (a bare Read once opened ~/.claude/.credentials.json). The loop's logs and the
+# world's backups hold invite codes: a player could ask for another's.
 jq --arg w "$world" --arg t "$tree" --arg r "$repo" '
   .sandbox.autoAllowBashIfSandboxed = false
   | .sandbox.filesystem.denyWrite += [$w, $t, $r]
-  | .permissions.deny += ["Edit(/" + $w + "/**)", "Edit(/" + $t + "/**)", "Edit(/" + $r + "/**)"]' \
+  | .sandbox.filesystem.denyRead += [$w + "/backups", $w + "/cycle-sol.log", $w + "-cycle.log"]
+  | .permissions.deny += ["Edit(/" + $w + "/**)", "Edit(/" + $t + "/**)", "Edit(/" + $r + "/**)",
+      "Read(/" + $w + "/backups/**)", "Read(/" + $w + "/*.log)", "Read(/" + $w + "-cycle.log)"]' \
   "$repo/logos/sandbox.json" > "$dir/settings.json"
 
 # An answer the mirror did not take is sent again, never asked of the model twice.

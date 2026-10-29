@@ -774,6 +774,11 @@ async function openCode(code) {
     $("#check-result").textContent = "Could not reach the mailbox.";
     return;
   }
+  // A wrong or retired code is not kept: its every poll would count against the site's wrong codes.
+  if (v.status === "unknown") {
+    myCode = "";
+    try { localStorage.removeItem("hollowmark-code"); } catch {}
+  }
   $("#check-result").textContent = {
     none: "No group sent with this code yet. Bring one in below.",
     pending: `${v.group?.name} is waiting for the next session. You can still change it and send it again below.`,

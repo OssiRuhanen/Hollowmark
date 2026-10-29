@@ -158,14 +158,14 @@ impl Site {
                 world.region_requests.retain(|r| r.code != code);
                 world.region_requests.push(RegionRequest { code: code.clone(), group: g.clone(), text, tick: world.tick });
                 world.verdicts.insert(code.clone(), json!({"status": "building"}));
-                out.push(format!("{} asks for a region of their own (code {code})", g["name"].as_str().unwrap_or("?")));
+                out.push(format!("{} asks for a region of their own", g["name"].as_str().unwrap_or("?")));
                 continue;
             }
             let result = admit(world, g, log);
             world.verdicts.insert(code.clone(), verdict(&result));
             out.push(match result {
-                Ok(ids) => format!("{} joined at {} ({}; code {code})", g["name"].as_str().unwrap_or("?"), g["home"].as_str().unwrap_or("?"), ids.join(", ")),
-                Err(e) => format!("rejected {} (code {code}): {e}", g["name"].as_str().unwrap_or("?")),
+                Ok(ids) => format!("{} joined at {} ({})", g["name"].as_str().unwrap_or("?"), g["home"].as_str().unwrap_or("?"), ids.join(", ")),
+                Err(e) => format!("rejected {}: {e}", g["name"].as_str().unwrap_or("?")),
             });
         }
         // A character added to a group already here joins its faction at home, or the
@@ -217,7 +217,8 @@ impl Site {
                 Ok(_) => {
                     world.verdicts.remove(&code);
                 }
-                Err(e) => eprintln!("verdict for {code} not delivered: {e}"),
+                // The log is read by the chat Logos: the invite code stays out of it.
+                Err(e) => eprintln!("a verdict not delivered: {}", e.to_string().replace(&code, "<code>")),
             }
         }
     }
