@@ -465,6 +465,8 @@
   "forge_pollaxe": {"inputs": {"steel": 1, "plank": 2, "hoops": 1}, "outputs": {"pollaxe": 1}, "hours": 4, "skill": "axes", "station": "forge", "min_skill": 20},
   "forge_halberd": {"inputs": {"iron_ingot": 2, "plank": 3, "hoops": 1}, "outputs": {"halberd": 1}, "hours": 4, "skill": "spears", "station": "forge", "min_skill": 15},
   "temper_longsword": {"inputs": {"steel": 2, "leather": 1, "whetstone": 4}, "outputs": {"longsword": 1}, "hours": 5, "skill": "blades", "station": "forge", "min_skill": 25},
+  "forge_estoc": {"inputs": {"steel": 2, "iron_ingot": 1, "leather": 1, "whetstone": 4}, "outputs": {"estoc": 1}, "hours": 5, "skill": "blades", "station": "forge", "min_skill": 30},
+  "forge_star_greatsword": {"inputs": {"star_iron": 4, "steel": 2, "leather": 2, "gold_wire": 1, "whetstone": 4}, "outputs": {"star_greatsword": 1}, "hours": 6, "skill": "blades", "station": "forge", "min_skill": 35},
   "forge_falchion": {"inputs": {"iron_ingot": 2, "leather": 1, "whetstone": 2}, "outputs": {"falchion": 1}, "hours": 3, "skill": "blades", "station": "forge", "min_skill": 10},
   "hone_seax": {"inputs": {"iron_ingot": 1, "bones": 2, "whetstone": 1}, "outputs": {"seax": 1}, "hours": 2, "skill": "blades", "station": "forge", "min_skill": 5},
   "forge_backsword": {"inputs": {"iron_ingot": 2, "leather": 1, "bones": 2, "whetstone": 2}, "outputs": {"backsword": 1}, "hours": 3, "skill": "blades", "station": "forge", "min_skill": 15},
