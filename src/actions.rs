@@ -3268,6 +3268,24 @@ pub fn going_price(world: &World, content: &Content, item: &str) -> u32 {
     asked.get(asked.len() / 2).copied().unwrap_or_else(|| content.items.get(item).map_or(0, |d| d.value))
 }
 
+/// What one's goals' crafts, buildings and holdings still lack beyond what one can reach.
+pub fn goal_short(world: &World, content: &Content, c: &Character) -> Bag {
+    let have = usable_bag(world, c);
+    let mut short = Bag::new();
+    for t in c.mind.goals.iter().flat_map(|g| &g.targets) {
+        let craft = t.craft.as_ref().and_then(|r| content.recipes.get(r)).map(|r| &r.inputs);
+        let build = t.build.as_ref().and_then(|b| content.buildings.get(b)).map(|b| &b.cost);
+        for (k, n) in craft.into_iter().chain(build).chain(t.have.as_ref()).flatten().filter(|(k, _)| *k != COINS) {
+            let lack = n.saturating_sub(have.get(k).copied().unwrap_or(0));
+            if lack > 0 {
+                let e = short.entry(k.clone()).or_insert(0);
+                *e = (*e).max(lack);
+            }
+        }
+    }
+    short
+}
+
 /// Whether goods are worth naming to someone: food, drink and remedies, what
 /// their plan or goals name, or what their best skills work with.
 pub fn wanted(content: &Content, aims: &str, top: &[&String], k: &str) -> bool {
@@ -4122,9 +4140,6 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if give.is_empty() && !want.contains_key(COINS) && bag_parse_check(content, &want).is_ok() && (1..=c.coins).contains(&worth) {
                 give.insert(COINS.into(), worth);
             }
-            if pay_later_hours == 0 {
-                return Err("to pay now, buy from a pack or stall here at its prices, or ask in talk that its owner cry them; an offer asks goods on credit, paid within pay_later_hours".into());
-            }
             // Malachias, 4 coins in purse, asked 6 bread on credit with give {} twice (session 580).
             if give.is_empty() {
                 return Err(format!("a bare plea is almost always turned down (6 of 448 were taken); offer coins (you have {}) or goods for it, buy it at a stall, order it, or ask in talk, where a gift can change hands; to hand over what you carry, give it{}", c.coins, if worth > c.coins { format!("; on credit, give names what you will pay later, e.g. {{\"coins\": {worth}}}") } else { String::new() }));
@@ -4172,9 +4187,14 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
                 return Err(e);
             }
+            // A trade paid now hands over only what one carries.
+            if pay_later_hours == 0 && !char_has(&c, &give) {
+                return Err(format!("you do not carry {}: offer what is in your pack, or name pay_later_hours to owe it", bag_text_coins(content, &give)));
+            }
             // Hester owed Petra 90 coins "within 1h", one hour of work (lab): a debt runs a day to a week.
-            let pay_later_hours = pay_later_hours.clamp(24, 168);
-            log.push(tick, "offer", Some(&here), &[cid, &to], format!("{me} offers {} {} for {} (paid within {pay_later_hours}h).", world.char_name(&to), bag_text_coins(content, &give), bag_text_coins(content, &want)));
+            let pay_later_hours = if pay_later_hours == 0 { 0 } else { pay_later_hours.clamp(24, 168) };
+            let later = if pay_later_hours > 0 { format!(" (paid within {pay_later_hours}h)") } else { String::new() };
+            log.push(tick, "offer", Some(&here), &[cid, &to], format!("{me} offers {} {} for {}{later}.", world.char_name(&to), bag_text_coins(content, &give), bag_text_coins(content, &want)));
             world.offers.push(Offer { from: cid.into(), to, give, want, pay_later_hours });
             start(world, cid, action, "making an offer".into(), 1, why, Bag::new());
         }
@@ -4379,7 +4399,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     return format!("; {} is asleep and sells from their pack again once awake", o.name);
                 }
                 let held: Bag = items.keys().filter(|k| !o.wares.contains_key(*k)).filter_map(|k| o.inventory.get(k).filter(|n| **n > 0).map(|n| (k.clone(), *n))).collect();
-                if held.is_empty() { String::new() } else { format!("; {} carries {} but does not cry it: ask them in talk to cry it, then buy", o.name, content.bag_text(&held)) }
+                if held.is_empty() { String::new() } else { format!("; {} carries {} but does not cry it: offer them a trade for it", o.name, content.bag_text(&held)) }
             }).unwrap_or_default();
             let (_, st, pack) = mine.iter().find(|(_, st, _)| items.keys().all(|k| st.goods.contains_key(&stall_key(content, &st.goods, k)))).or(mine.first()).copied()
                 .ok_or(format!("{} keeps no stall here and cries no wares{owner}", world.char_name(&from)))?;
@@ -9613,6 +9633,21 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     // Asking goods on credit was picked 0.1% of the times it was shown and no offer was taken in
     // a hundred sessions (w1 640-746), 128 characters a prompt: the day no longer offers it.
+    // With it gone no offer was made in w1's last 20 sessions, across peoples or within, while
+    // stores overflowed: a trade paid at once is offered beside one who carries what one's goals
+    // lack (what others carry is seen, as a need's sources say; what they lack is their own).
+    let mine = goal_short(world, content, c);
+    let deals: Vec<String> = others.iter().filter(|o| !o.asleep && understands(o, c)).filter_map(|o| {
+        let has: Vec<String> = mine.keys().filter_map(|k| o.inventory.get(k).filter(|n| **n > 0).map(|n| format!("{n} {}", content.item_name(k)))).collect();
+        (!has.is_empty()).then(|| format!("{} ({})", o.id, has.join(", ")))
+    }).collect();
+    if !deals.is_empty() {
+        out.push(Choice {
+            label: format!("offer a trade for what your goals lack, your goods or coins for theirs, settled at once if they agree: {}", deals.join(", ")),
+            template: json!({"verb":"offer","to":"","give":{},"want":{}}),
+            args: "to, give, want (each {\"<item>\": n, \"coins\": n})",
+        });
+    }
     if let Some(f) = world.factions.get(&c.faction) {
         if f.home == c.place {
             let the = if f.name.starts_with("The ") { "" } else { "the " };
@@ -12872,6 +12907,16 @@ mod tests {
         w.characters.get_mut("edda").unwrap().coins = 50;
         let again = Action::Offer { to: "brann".into(), give: Bag::from([("coins".into(), 2)]), want: Bag::from([("flour".into(), 1)]), pay_later_hours: 24 };
         assert!(begin(&mut w, &c, "edda", again, "", &mut log).unwrap_err().contains("turned down"));
+        // Rule: a trade paid at once is an offer, settled hand to hand with no debt: refused
+        // outright, no offer was made in w1's last 20 sessions while stores overflowed.
+        w.characters.get_mut("edda").unwrap().mind.turned_down.clear();
+        w.characters.get_mut("edda").unwrap().activity = None;
+        let now = Action::Offer { to: "brann".into(), give: Bag::from([("coins".into(), 5)]), want: Bag::from([("flour".into(), 2)]), pay_later_hours: 0 };
+        begin(&mut w, &c, "edda", now, "", &mut log).unwrap();
+        let o = w.offers.pop().unwrap();
+        settle(&mut w, &c, &o, &mut log).unwrap();
+        assert_eq!((w.characters["edda"].coins, w.characters["brann"].inventory["flour"]), (45, 1));
+        assert!(w.contracts.is_empty());
     }
 
     // Rule: wares cried from a pack are bought at once, the coins to the seller, without asking them
