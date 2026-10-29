@@ -5911,10 +5911,12 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
     // A count is how many in all should have the order: Severine's "7 to hold Old Barrow", with 7
     // there already, pulled the 7 off Ashford Fields, and she swapped the two holds 9 times (session 435).
     let have = world.creatures.iter().filter(|m| commands(world, &c, m) && m.order == new && (kind.is_empty() || m.kind == kind)).count();
-    if count > 0 && have >= count as usize {
-        // Mordekai and Severine restated standing orders 30 times in sessions 470-473: say it holds, and how to add.
-        let more = if ids.is_empty() { String::new() } else { format!("; to add some, count is the total, e.g. count {} for one more (at most {})", have + 1, have + ids.len()) };
-        return Err(format!("{have} of your minions already {}, as many as you asked: that order stands until you change it, so do something else{more}", order_text(world, content, &new)));
+    // Mordekai and Severine restated standing orders 30 times in sessions 470-473, and Nagash 55 times in
+    // sessions 801-810, each refused, which dropped the deed planned next: a restated order stands, and says how to add.
+    if have > 0 && if count == 0 { ids.is_empty() } else { have >= count as usize } {
+        let more = if ids.is_empty() { String::new() } else { format!(" (count is the total: count {} adds one)", have + 1) };
+        log.push(tick, "command", Some(&here), &[cid], format!("{me}'s orders stand: {have} minions already {}{more}.", order_text(world, content, &new)));
+        return Ok(());
     }
     // Severine sent "3 to hold Old Barrow" five times with her one skeleton already there, the
     // other 13 being Mordekai's; the bare "already has that order" never said whose they were (session 207).
@@ -11132,7 +11134,9 @@ mod tests {
             let order = if hold { Order::Hold { place: "barrow".into() } } else { Order::Guard };
             w.creatures.push(Creature { order, owner: Some("edda".into()), ..Creature::new(id, "skeleton", Some("vel"), "barrow") });
         }
-        assert!(command(&mut w, &c, "edda", "guard".into(), "barrow".into(), String::new(), 2, String::new(), &mut log).is_err());
+        // A restated order stands and moves no one; refusing it dropped Nagash's next deed 55 times (sessions 801-810).
+        command(&mut w, &c, "edda", "guard".into(), "barrow".into(), String::new(), 2, String::new(), &mut log).unwrap();
+        assert_eq!(w.creatures.iter().filter(|m| m.order == Order::Guard).count(), 2);
         command(&mut w, &c, "edda", "guard".into(), "barrow".into(), String::new(), 3, String::new(), &mut log).unwrap();
         assert_eq!(w.creatures.iter().filter(|m| m.order == Order::Guard).count(), 1);
     }
