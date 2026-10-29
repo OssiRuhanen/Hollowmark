@@ -248,7 +248,7 @@ const hearing = (c) => c.alive && c.whisper;
 // A person's whispers, newest first; each keeps what came of it (older ones only what thoughts still hold).
 const heardBy = (c) => [...(c.queued || []).slice().reverse(), c.whisper, ...(c.whispers || []).slice().reverse()].filter(Boolean);
 const inLine = (c, w) => (c?.queued || []).includes(w);
-// What failed lately in the deeds toward the whisper carried: the step it lacks is often the next whisper.
+// What failed lately while the whisper is carried: the step it lacks is often the next whisper.
 const failedOf = (w) => (w.did || []).filter((t) => t.failed).slice(-1).map((t) => `<div class="fail">⚠ ${clock(t.tick)} ${esc(shortDeed(t.action))}: ${esc(t.failed)}</div>`).join("");
 const shortDeed = (a) => { const t = a.split(/ [({]/)[0]; return t.length > 60 ? t.slice(0, 57) + "…" : t; };
 const whisperFor = (c, text) => c && heardBy(c).find((w) => w.text.slice(0, 60) === text.slice(0, 60));
