@@ -15,6 +15,9 @@ use std::time::{Duration, Instant};
 
 /// Push at most this often during a run; the end of a session always pushes.
 const PUSH_EVERY: Duration = Duration::from_secs(15);
+/// The keeper's whole-valley views (2.5 and 1.1 MB of a push's 8 MB on Oct 29 2026) go up this seldom,
+/// each alone: in the one batch the worker ran out of its 10 ms and failed one push in eleven with a 503.
+const ALL_EVERY: Duration = Duration::from_secs(60);
 const EVENT_BATCH: usize = 1000;
 
 pub fn config_path() -> PathBuf {
@@ -29,6 +32,8 @@ pub struct Site {
     /// events.jsonl (None until asked), so a push reads only what is new.
     pushed: Option<(usize, u64)>,
     last_push: Option<Instant>,
+    /// When the keeper's whole-valley views last went up.
+    last_all: Option<Instant>,
 }
 
 impl Site {
@@ -41,6 +46,7 @@ impl Site {
             agent: ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).build(),
             pushed: None,
             last_push: None,
+            last_all: None,
         })
     }
 
@@ -89,8 +95,6 @@ impl Site {
         let state = public_value(dir, content)?;
         let members: Map<String, Value> = world.characters.iter().map(|(id, c)| (id.clone(), json!({"faction": c.faction, "alive": c.alive}))).collect();
         let mut views = vec![
-            ("fogl:all".to_string(), lean_state(&state)?),
-            ("fog:all".to_string(), serde_json::to_vec(&state)?),
             ("members".to_string(), serde_json::to_vec(&json!({"session": world.session, "of": members}))?),
             ("fog".to_string(), serde_json::to_vec(&fog::view(&world, &state, &Eyes::of(&world, None)))?),
         ];
@@ -100,6 +104,12 @@ impl Site {
             views.push((format!("fog:{f}"), serde_json::to_vec(&v)?));
         }
         self.put_all(views)?;
+        // After the peoples' views, so a busy worker failing these keeps none of those back.
+        if force || self.last_all.is_none_or(|t| t.elapsed() >= ALL_EVERY) {
+            self.last_all = Some(Instant::now());
+            self.put_all(vec![("fogl:all".to_string(), lean_state(&state)?)])?;
+            self.put_all(vec![("fog:all".to_string(), serde_json::to_vec(&state)?)])?;
+        }
         if force {
             self.push_reports(dir)?;
         }
