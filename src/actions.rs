@@ -13661,7 +13661,8 @@ mod tests {
     }
 
     // Rule: a treasure kept counts to its people's renown, and given, it wins the one given it by its worth
-    // (masterworks with no use but their price were made by no master, w1 sessions 740-749).
+    // (masterworks with no use but their price were made by no master, w1 sessions 740-749); a second of
+    // a kind counts half and the treasury its square root (the user, Oct 29 2026: no spamming one recipe).
     #[test]
     fn a_treasure_is_renown_kept_and_trust_given() {
         let (mut w, c) = world();
@@ -13669,9 +13670,11 @@ mod tests {
         let Some((k, d)) = c.items.iter().find(|(_, d)| d.treasure && d.value >= 200) else { return };
         let (k, value) = (k.clone(), d.value);
         bag_add(&mut w.factions.get_mut("ashford").unwrap().stockpile, &k, 2);
-        assert_eq!(w.renown("ashford", &c), 2 * value);
+        w.factions.get_mut("ashford").unwrap().treasury = 10_000;
+        let renown = value + value / 2 + 100 * crate::state::RENOWN_WEALTH;
+        assert_eq!(w.renown("ashford", &c), renown);
         let home = w.factions["ashford"].home.clone();
-        assert_eq!(w.banner("ashford", &home, &c), (2 * value / crate::state::RENOWN_BANNER) as i32);
+        assert_eq!(w.banner("ashford", &home, &c), (renown / crate::state::RENOWN_BANNER) as i32);
         let here = w.characters["edda"].place.clone();
         w.characters.get_mut("brann").unwrap().place = here;
         bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, &k, 1);

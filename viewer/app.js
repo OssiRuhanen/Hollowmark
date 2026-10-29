@@ -638,9 +638,9 @@ const plotsText = (p) => p?.plots_total ? `plots ${p.plots_used}/${p.plots_total
 function drawRealms() {
   // A refresh must not wipe a motion being written.
   if (document.activeElement?.closest?.("#realms form, #realms select")) return;
-  // Renown is public: the worth of the treasures in each people's store, most famed first.
+  // Renown is public: the worth of each people's treasures and treasury, most famed first.
   const famed = Object.entries(state.factions).sort((a, b) => (b[1].renown || 0) - (a[1].renown || 0));
-  const board = `<div class="realm renown-board"><h2>🏆 Renown</h2><div class="muted">The worth of the treasures in each people's store. It stiffens their home's defense (an ally's counts half), fetches more from the caravan and lends their words weight.</div><ol class="laws">${famed.map(([fid, f]) => `<li>${sig(fid)}${esc(f.name)} <b>${(f.renown || 0).toLocaleString("en")}</b></li>`).join("")}</ol></div>`;
+  const board = `<div class="realm renown-board"><h2>🏆 Renown</h2><div class="muted">The worth of the treasures in each people's store (each more of a kind counts half the one before) and twice the square root of its treasury. It stiffens their home's defense (an ally's counts half), fetches more from the caravan and lends their words weight.</div><ol class="laws">${famed.map(([fid, f]) => `<li>${sig(fid)}${esc(f.name)} <b>${(f.renown || 0).toLocaleString("en")}</b></li>`).join("")}</ol></div>`;
   $("#realms").innerHTML = diplomacyBoard() + board + famed.map(([fid, f]) => {
     const members = Object.values(state.characters).filter((c) => c.faction === fid && c.alive).sort((a, b) => b.leader - a.leader || a.name.localeCompare(b.name));
     const home = state.places[f.home];

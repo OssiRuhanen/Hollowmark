@@ -1024,7 +1024,7 @@ fn renown_line(world: &World, content: &Content, c: &Character) -> String {
         .map(|(rid, r)| format!("{rid} ({} -> {}; {})", content.bag_text(&r.inputs), content.bag_text(&r.outputs), r.station.as_deref().unwrap_or("anywhere")))
         .take(3).collect();
     let yours = if yours.is_empty() { String::new() } else { format!(" Your hands can make: {}.", yours.join("; ")) };
-    format!("Renown, the worth of the treasures in a people's store ({}): {standing}. Yours is {mine}. For each {RENOWN_BANNER} its home is defended +1 stronger (an ally's renown counts half: a famed people is an ally worth having), the caravan pays its folk 1% more for their wares (at most {RENOWN_TRADE_MAX}%) and their words win +1 charisma; a treasure given wins the one given it +1 trust for each {TREASURE_TRUST} of its worth.{yours}\n", kinds.iter().map(|k| k.0).collect::<Vec<_>>().join(", "))
+    format!("Renown, the worth of the treasures in a people's store ({}; each more of a kind counts half the one before) and twice the square root of its treasury: {standing}. Yours is {mine}. For each {RENOWN_BANNER} its home is defended +1 stronger (an ally's renown counts half: a famed people is an ally worth having), the caravan pays its folk 1% more for their wares (at most {RENOWN_TRADE_MAX}%) and their words win +1 charisma; a treasure given wins the one given it +1 trust for each {TREASURE_TRUST} of its worth.{yours}\n", kinds.iter().map(|k| k.0).collect::<Vec<_>>().join(", "))
 }
 
 fn place_block(world: &World, content: &Content, c: &Character) -> String {
@@ -2460,7 +2460,7 @@ pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: 
     // Whom to ally with: a famed people's renown lends half its weight to an ally's home.
     let fame: Vec<String> = world.factions.iter().map(|(fid, o)| (world.renown(fid, content), &o.name)).filter(|(r, _)| *r > 0).map(|(r, n)| format!("{n} {r}")).collect();
     if !fame.is_empty() {
-        let _ = writeln!(s, "Renown (the worth of treasures in each store; an ally's counts half toward your home's defense): {}.", fame.join(", "));
+        let _ = writeln!(s, "Renown (treasures in each store, and treasury; an ally's counts half toward your home's defense): {}.", fame.join(", "));
     }
     let _ = writeln!(s, "Motions:");
     for p in motions {

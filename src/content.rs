@@ -1436,7 +1436,7 @@ impl Content {
     fn item_use_plain(&self, id: &str) -> String {
         let Some(i) = self.items.get(id) else { return String::new() };
         if i.treasure {
-            format!(" (a treasure: {} renown in your people's store, or a gift that wins trust)", i.value)
+            format!(" (a treasure: {} renown in your people's store, half for each more of its kind, or a gift that wins trust)", i.value)
         } else if i.incense > 0 {
             format!(" (burned as you preach: in a church each hearer +{}% likelier won, each believer gives {} coin more; one is spent)", i.incense, i.incense / 5)
         } else if i.burns {

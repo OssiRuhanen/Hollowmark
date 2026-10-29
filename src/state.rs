@@ -2230,10 +2230,14 @@ impl World {
                 .sum::<u32>()
     }
 
-    /// A people's renown: the worth of the treasures in its store. It lends its folk's words weight,
-    /// draws settlers and makes a treasure a gift that wins trust, so masterworks have a use.
+    /// A people's renown: the worth of the treasures in its store and of its treasury. It lends its
+    /// folk's words weight and makes a treasure a gift that wins trust, so masterworks have a use.
+    /// Each more treasure of a kind counts half the one before and coins count by their square root,
+    /// so neither one recipe made over and over nor a hoard alone buys fame (the user, Oct 29 2026).
     pub fn renown(&self, fid: &str, content: &crate::content::Content) -> u32 {
-        self.factions.get(fid).map_or(0, |f| f.stockpile.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.treasure).map(|d| d.value * n)).sum())
+        let Some(f) = self.factions.get(fid) else { return 0 };
+        let treasures: u32 = f.stockpile.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.treasure).map(|d| (0..(*n).min(32)).map(|i| d.value >> i).sum::<u32>())).sum();
+        treasures + RENOWN_WEALTH * f.treasury.isqrt()
     }
 
     /// A people's banner at its home: its renown, and half its allies', stiffen its defenders.
@@ -2402,6 +2406,8 @@ pub const RENOWN_CHARM_MAX: u32 = 20;
 pub const TREASURE_TRUST: u32 = 100;
 /// Renown a point of a home's defense (an ally's counts half), and a percent more from the caravan.
 pub const RENOWN_BANNER: u32 = 100;
+/// Renown for each square root of a treasury's coins: 10,000 coins are 200 renown, 40,000 are 400.
+pub const RENOWN_WEALTH: u32 = 2;
 pub const RENOWN_TRADE: u32 = 100;
 pub const RENOWN_TRADE_MAX: u32 = 25;
 pub const MINIONS_PER_MEMBER: u32 = 3;
