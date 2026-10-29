@@ -39,6 +39,7 @@ impl Eyes {
         let members: BTreeSet<String> = world.characters.values().filter(|c| Some(c.faction.as_str()) == people).map(|c| c.id.clone()).collect();
         let mut here: BTreeSet<String> = world.characters.values().filter(|c| members.contains(&c.id) && c.alive && !crate::actions::travelling(c)).map(|c| c.place.clone()).collect();
         here.extend(world.creatures.iter().filter(|m| m.faction.is_some() && m.faction.as_deref() == people).map(|m| m.place.clone()));
+        here.extend(people.map(|f| world.watched(f)).unwrap_or_default());
         let known = world
             .places
             .iter()

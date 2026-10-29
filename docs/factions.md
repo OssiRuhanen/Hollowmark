@@ -169,3 +169,11 @@ Päätetty 29.10.:
   Muut ehdot kirjoitetaan vapaana tekstinä, ja ne ovat lupauksia. Sopimuksen rikkominen (`break`, tai sodanjulistus sopimuskumppanille) kerrotaan kaikille, ja kansan sanaan tulee merkintä, jonka kaikki näkevät.
 - **C. Lähettiläät** (myöhemmin): `parley` toisen kansan kotona jättää sopimusluonnoksen isäntäneuvostolle.
 - **D. Panokset** (myöhemmin): miehitys (kohta 3) ja sotapisteet, jotka rajaavat rauhan ehtoja.
+
+## 3. Etuvartiot ja tieto (29.10.2026, live)
+
+- **Vartiopaikka** (`watch_post`, content) ja vanhat watchtower ja lookout saavat `sight`-kentän. Kansa näkee rakennuksen paikan ja paikat tien päässä siitä.
+- **Yöllä** näkyy rivi "Your people's watch posts see: ..." vain silloin, kun siellä on vieraita: muiden kansojen hahmoja ja minioneita. Tieto on nykytilasta, historiaa ei lueta.
+- **Mirrorilla** nämä paikat pysyvät auki kansan sumussa (`Eyes::of`).
+- **Maa:** omistamattomassa paikassa vartiorakennus lasketaan kahdeksi, joten yksi riittää valtaamaan paikan kansan maaksi, ja kartta värjää sen. Toisen kansan maata se ei vie: omistus vaihtuu yhä vain sopimuksella.
+- **Seuraavaksi:** harvinaiset aineet ulkona (roadmapin kohta 4). Tuotto kertyy etuvartion omaan varastoon ja pitää kuljettaa kotiin, ja kuljetus on ryöstökohde. Sumuun voisi tulla myös "viimeksi nähty" -kerros.

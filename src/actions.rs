@@ -11650,6 +11650,18 @@ mod tests {
         assert!(w.route("quarry", "cairnridge", "grist").is_none());
     }
 
+    // Rule: a watch post alone makes unowned land its people's and sees a road away (the user, Oct 29 2026).
+    #[test]
+    fn a_watch_post_takes_the_land_and_sees_the_roads() {
+        let (mut w, _) = world();
+        w.claim_lands();
+        let place = w.places.iter().find(|(pid, p)| p.owner.is_none() && !w.factions.values().any(|f| &f.home == *pid) && p.buildings.is_empty() && !w.roads_from(pid).is_empty()).map(|(k, _)| k.clone()).unwrap();
+        w.places.get_mut(&place).unwrap().buildings.push(Building { id: 0, kind: "watch_post".into(), faction: Some("ashford".into()), ..Default::default() });
+        assert_eq!(w.claim_lands(), vec![(place.clone(), "ashford".to_string())]);
+        let road = w.roads_from(&place)[0].clone();
+        assert!(w.watched("ashford").contains(&road) && !w.watched("vel").contains(&road));
+    }
+
     // Rule: land is taken by building only while no people owns it; after that building changes nothing
     // (the user's wish, Oct 23: the map must not flip with every shed).
     #[test]

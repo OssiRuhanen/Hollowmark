@@ -136,6 +136,9 @@ pub struct World {
     /// Building kinds that hide their people and store from outsiders (read afresh from content).
     #[serde(skip)]
     pub hiding: BTreeSet<String>,
+    /// Building kinds that watch their place and the roads out of it, and count twice in taking land.
+    #[serde(skip)]
+    pub sights: BTreeSet<String>,
     /// Building kinds whose people see other councils' motions (the mirror reads it with no content).
     #[serde(skip)]
     pub watching: BTreeSet<String>,
@@ -1602,6 +1605,7 @@ impl World {
             treaties: vec![],
             hiding: content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect(),
             watching: content.buildings.iter().filter(|(_, d)| d.councils).map(|(k, _)| k.clone()).collect(),
+            sights: content.buildings.iter().filter(|(_, d)| d.sight).map(|(k, _)| k.clone()).collect(),
         }
     }
 
@@ -1615,6 +1619,13 @@ impl World {
     pub fn read_hiding(&mut self, content: &crate::content::Content) {
         self.hiding = content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect();
         self.watching = content.buildings.iter().filter(|(_, d)| d.councils).map(|(k, _)| k.clone()).collect();
+        self.sights = content.buildings.iter().filter(|(_, d)| d.sight).map(|(k, _)| k.clone()).collect();
+    }
+
+    /// The places a people's watch posts see: where one stands and every road's end from there.
+    pub fn watched(&self, fid: &str) -> BTreeSet<String> {
+        let posts = self.places.iter().filter(|(_, p)| p.buildings.iter().any(|b| b.faction.as_deref() == Some(fid) && self.sights.contains(&b.kind)));
+        posts.flat_map(|(pid, _)| std::iter::once(pid.clone()).chain(self.roads_from(pid))).collect()
     }
 
     /// Does this people see every other council's motions?
@@ -1876,7 +1887,8 @@ impl World {
     }
 
     /// Land taken by building: each home is its people's, and an unowned place goes to the people
-    /// with 2 or more buildings there and more than any other. Returns the places newly taken.
+    /// with 2 or more buildings there and more than any other, a watch post counting as two (the
+    /// user, Oct 29 2026: a tower marks the land as its people's). Returns the places newly taken.
     pub fn claim_lands(&mut self) -> Vec<(String, String)> {
         let mut taken = vec![];
         for (pid, p) in self.places.iter_mut() {
@@ -1885,7 +1897,7 @@ impl World {
                 let mut n: BTreeMap<&String, u32> = BTreeMap::new();
                 for b in &p.buildings {
                     if let Some(f) = b.faction.as_ref().filter(|f| self.factions.contains_key(*f)) {
-                        *n.entry(f).or_default() += 1;
+                        *n.entry(f).or_default() += if self.sights.contains(&b.kind) { 2 } else { 1 };
                     }
                 }
                 let mut v: Vec<(&String, u32)> = n.into_iter().collect();

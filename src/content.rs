@@ -570,6 +570,9 @@ pub struct BuildingDef {
     /// Its people at its place, and their store there, are unseen by outsiders (World::hideout).
     #[serde(default)]
     pub hides: bool,
+    /// Its people see its place and the places a road away, at night and on the mirror (World::watched).
+    #[serde(default)]
+    pub sight: bool,
     /// A gaol: one caught stealing at its place who cannot slip away is held this many hours,
     /// and this many more for every coin of what they reached for, up to the most.
     #[serde(default)]

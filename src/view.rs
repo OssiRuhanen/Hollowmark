@@ -1013,6 +1013,30 @@ fn famed_hoard(world: &World, content: &Content, c: &Character) -> String {
     }
 }
 
+/// Strangers in sight of one's people's watch posts, at night; nothing when the roads are quiet.
+fn watch_line(world: &World, c: &Character) -> String {
+    let mut seen: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    let people = |f: &str| world.factions.get(f).map_or(f.to_string(), |p| p.name.clone());
+    for pid in world.watched(&c.faction) {
+        let Some(pid) = world.places.get_key_value(&pid).map(|(k, _)| k.as_str()) else { continue };
+        for o in world.characters.values().filter(|o| o.alive && o.place == pid && o.faction != c.faction && !actions::travelling(o) && !world.hideout(&o.faction, pid)) {
+            seen.entry(pid).or_default().push(format!("{} ({})", o.name, people(&o.faction)));
+        }
+        let mut minions: BTreeMap<(&str, &str), u32> = BTreeMap::new();
+        for m in world.creatures.iter().filter(|m| m.place == pid && m.faction.as_deref().is_some_and(|f| f != c.faction)) {
+            *minions.entry((m.kind.as_str(), m.faction.as_deref().unwrap())).or_default() += 1;
+        }
+        for ((kind, f), n) in minions {
+            seen.entry(pid).or_default().push(format!("{n} {} ({})", kind.replace('_', " "), people(f)));
+        }
+    }
+    if seen.is_empty() {
+        return String::new();
+    }
+    let list: Vec<String> = seen.iter().map(|(pid, v)| format!("{}: {}", world.place_name(pid), v.join(", "))).collect();
+    format!("Your people's watch posts see: {}.\n", list.join("; "))
+}
+
 /// The peoples' renown, at night: masterworks with no use but the caravan's price were made by no
 /// master (0 of 214 crafts past skill 20, w1 sessions 740-749); kept or given, treasures now count.
 fn renown_line(world: &World, content: &Content, c: &Character) -> String {
@@ -2164,6 +2188,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&rich_purse(world, content, c));
     s.push_str(&famed_hoard(world, content, c));
     s.push_str(&renown_line(world, content, c));
+    s.push_str(&watch_line(world, c));
     let _ = writeln!(s, "\n== TODAY ==");
     if c.mind.today.is_empty() {
         let _ = writeln!(s, "(nothing of note)");
