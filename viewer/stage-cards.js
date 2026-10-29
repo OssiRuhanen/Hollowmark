@@ -112,7 +112,7 @@ async function cardWhisper(ev, id) {
 
 // A person's card: who they are and where, then one of their pages. The open page stays
 // open from person to person, so one can go round comparing packs or skills.
-const CARD_TABS = [["now", "Now"], ["bag", "Bag"], ["skills", "Skills"], ["people", "People"], ["mind", "Mind"], ["deeds", "Deeds"], ["whispers", "Whispers"], ["life", "Life"]];
+const CARD_TABS = [["now", "Now"], ["bag", "Bag"], ["skills", "Skills"], ["people", "People"], ["mind", "Mind"], ["deeds", "Deeds"], ["whispers", "Whispers"], ["ideas", "Ideas"], ["life", "Life"]];
 function cardTab(t) { stage.cardTab = t; cardRefresh(true); $("#stage-card").scrollTop = 0; if (wantWhole()) wholeNow(); }
 
 function personCard(c) {
@@ -125,13 +125,14 @@ function personCard(c) {
     <div class="who">${face}<div><b style="color:${col}">${sig(c.faction)}${esc(c.name)}</b>${titleOf(c) ? `<span class="muted">, ${esc(titleOf(c))}</span>` : ""}
       <div class="muted">${state.factions[c.faction] ? fref(c.faction) : ""} · ${veiledWhere(c)}</div></div></div>
     <p>${esc(c.persona || "")}</p>${veiledNote}`;
-  const tabs = CARD_TABS.filter(([t]) => t !== "whispers" || heard);
-  const page = { now: nowTab, bag: bagTab, skills: skillsTab, people: (c) => `<ul class="plain">${relationLines(c) || "<li class='muted'>none yet</li>"}</ul>`, mind: mindTab, deeds: deedsTab, whispers: (c) => heedLine(c) + whispersOf(c), life: lifeTab }[tabs.some(([t]) => t === stage.cardTab) ? stage.cardTab : "now"];
+  const ideas = lives?.people?.[c.id]?.ideas?.length || 0;
+  const tabs = CARD_TABS.filter(([t]) => (t !== "whispers" || heard) && (t !== "ideas" || ideas));
+  const page = { now: nowTab, bag: bagTab, skills: skillsTab, people: (c) => `<ul class="plain">${relationLines(c) || "<li class='muted'>none yet</li>"}</ul>`, mind: mindTab, deeds: deedsTab, whispers: (c) => heedLine(c) + whispersOf(c), ideas: (c) => `<h3>💡 Ideas · ${ideasCount(lives.people[c.id])}</h3>${ideasOf(c)}`, life: lifeTab }[tabs.some(([t]) => t === stage.cardTab) ? stage.cardTab : "now"];
   return `<button class="close" onclick="cardClose()">×</button>
     <div class="who">${face}<div><b style="color:${col}">${sig(c.faction)}${esc(c.name)}</b>${titleOf(c) ? `<span class="muted">, ${esc(titleOf(c))}</span>` : ""}
       <div class="muted">${state.factions[c.faction] ? fref(c.faction) : ""} · ${where}</div>${flawLine(c)}</div></div>
     <div class="acts"><button onclick="cardFollow()">${stage.follow === c.id ? "■ Stop following" : "👁 Follow"}</button><button onclick="openPerson('${esc(c.id)}')">Full page →</button><button onclick="cardLink('${esc(c.id)}', this)" title="Copy a link that follows them">🔗</button></div>
-    <div class="tabs">${tabs.map(([t, label]) => `<button class="${t === stage.cardTab ? "on" : ""}" onclick="cardTab('${t}')">${label}${t === "whispers" ? " · " + heard : ""}</button>`).join("")}</div>
+    <div class="tabs">${tabs.map(([t, label]) => `<button class="${t === stage.cardTab ? "on" : ""}" onclick="cardTab('${t}')">${label}${t === "whispers" ? " · " + heard : t === "ideas" ? " · " + num(lives.people[c.id].deeds.invented || ideas) : ""}</button>`).join("")}</div>
     ${page(c)}`;
 }
 
@@ -253,7 +254,7 @@ const deedsTab = (c) => `<h3>What they did</h3><ul class="plain">${deedLines(c, 
 const lifeTab = (c) => `<div>${esc(c.species)} · ${esc(c.persona)}</div>
   ${c.seed_goal ? `<div class="muted">Came seeking: ${esc(c.seed_goal)}</div>` : ""}
   ${c.secret ? `<p><b>Secret:</b> <i>${esc(c.secret)}</i> <span class="muted">(only they know)</span></p>` : ""}
-  ${lifeOf(c)}`;
+  ${lifeOf(c, false)}`;
 
 // A place: what it is, what can be gathered there, its people's stockpile, what is going up and who is here.
 function placeCard(pid) {

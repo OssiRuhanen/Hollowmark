@@ -26,6 +26,8 @@ struct Life {
     made: Vec<(String, u32)>,
     gathered: Vec<(String, u32)>,
     marks: Vec<Mark>,
+    /// What they invented (the night's or day's "invent"), the newest IDEAS, for Logos to build on.
+    ideas: Vec<Mark>,
     #[serde(skip)]
     made_all: BTreeMap<String, u32>,
     #[serde(skip)]
@@ -53,6 +55,9 @@ struct Proposal {
     text: String,
     session: Option<u64>,
 }
+
+/// How many of a life's inventions its card keeps, the newest.
+const IDEAS: usize = 20;
 
 /// "makes 1 beeswax, 2 honey." -> [(1, "beeswax"), (2, "honey")]
 fn amounts<'a>(text: &'a str, verb: &str) -> Vec<(u32, &'a str)> {
@@ -227,6 +232,12 @@ pub fn write(dir: &Path, content: &Content) -> anyhow::Result<()> {
                 add(&mut out, a, "rites", 1);
                 big(&mut out, a, "rite".into(), false, false, false);
             }
+            // "Bob tinkers with an idea: \"...\"": the idea alone.
+            ("invent", Some(a)) => {
+                add(&mut out, a, "invented", 1);
+                let idea = e.text.split_once(" an idea: ").map_or(e.text.as_str(), |x| x.1).trim_matches('"');
+                out.people.get_mut(a).unwrap().ideas.push(Mark { tick: e.tick, kind: e.kind.clone(), text: idea.to_string() });
+            }
             ("stall", Some(a)) if e.text.contains(" keeps ") => big(&mut out, a, "stall".into(), false, false, false),
             // A people's own vote goes to the valley; the word sent to the other side only to them.
             ("council", _) if e.text.contains("passes motion") && (e.text.contains("to declare war") || e.text.contains("to make peace")) || e.text.ends_with("declared war on you.") || e.text.ends_with("offer peace.") => {
@@ -258,6 +269,7 @@ pub fn write(dir: &Path, content: &Content) -> anyhow::Result<()> {
     for (id, l) in out.people.iter_mut() {
         l.made = top(&l.made_all);
         l.gathered = top(&l.gathered_all);
+        l.ideas.drain(..l.ideas.len().saturating_sub(IDEAS));
         // Named for the skill they hold highest that has a name (content/titles.json).
         let c = &world.characters[id];
         l.title = c.skills.iter().filter(|(s, x)| content.titles.contains_key(*s) && **x >= 9.0).max_by(|a, b| a.1.total_cmp(b.1)).map(|(s, _)| content.titles[s].clone()).unwrap_or_default();
