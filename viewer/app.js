@@ -307,8 +307,26 @@ const marksList = (marks) => [...marks].reverse().map((m) => {
   return `<li title="${esc(m.text)}"><span class="muted">Day ${Math.floor(m.tick / 24) + 1}</span> ${EVENT_ICONS[m.kind] || "•"} ${esc(t)}</li>`;
 }).join("");
 const titleOf = (c) => lives?.people?.[c.id]?.title || "";
-// Their ideas Logos built into the world, newest first.
-const ideasOf = (c) => `<ul class="plain changes">${marksList(lives?.people?.[c.id]?.ideas || [])}</ul>`;
+// Their ideas Logos built into the world, newest first. Each opens the card of what Logos made of it;
+// an older idea, before Logos listed that, links the things it names: item names of two words or
+// five letters, and recipe ids ("to hide books" is no animal hide).
+const madeRef = (id) => wiki.items?.[id] ? iref(id) : wiki.buildings?.[id] ? bref(id) : wiki.creatures?.[id] ? cref(id) : wiki.recipes?.[id] ? rref(id) : esc(id.replace(/_/g, " "));
+let ideaNames;
+function ideaText(text) {
+  if (!ideaNames) {
+    const m = {};
+    for (const [id, d] of Object.entries(wiki.items || {})) if (d.name && (d.name.includes(" ") || d.name.length >= 5)) m[d.name] = ["item", id];
+    for (const [id, r] of Object.entries(wiki.recipes || {})) if (id.includes("_") && (r.creature || r.outputs)) m[id] ??= r.creature ? ["creature", r.creature] : ["item", Object.keys(r.outputs).find((k) => !r.inputs?.[k]) || Object.keys(r.outputs)[0]];
+    const keys = Object.keys(m).sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    ideaNames = [m, new RegExp(`\\b(${keys.join("|")})s?\\b`, "g")];
+  }
+  const [m, re] = ideaNames;
+  let out = "", at = 0;
+  for (const x of text.matchAll(re)) { out += esc(text.slice(at, x.index)) + ref(...m[x[1]], esc(x[0].replace(/_/g, " "))); at = x.index + x[0].length; }
+  return out + esc(text.slice(at));
+}
+const ideasOf = (c) => `<ul class="plain changes">${[...(lives?.people?.[c.id]?.ideas || [])].reverse().map((m) => `<li><span class="muted">Day ${Math.floor(m.tick / 24) + 1}</span> ✅ ${
+  !wiki ? esc(m.text) : m.made?.length ? `${esc(m.text)}: ${m.made.map(madeRef).join(", ")}` : ideaText(m.text)}</li>`).join("")}</ul>`;
 function lifeOf(c, ideas = true) {
   const l = lives?.people?.[c.id];
   if (!l) return "";

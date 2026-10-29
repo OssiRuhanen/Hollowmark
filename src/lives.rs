@@ -15,6 +15,9 @@ struct Mark {
     tick: u64,
     kind: String,
     text: String,
+    /// What Logos made of an idea, by content id (an item, recipe, building or creature).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    made: Vec<String>,
 }
 
 #[derive(Default, Serialize)]
@@ -74,7 +77,12 @@ pub fn write(dir: &Path, content: &Content) -> anyhow::Result<()> {
     let file = std::fs::File::open(dir.join("events.jsonl"))?;
     for line in std::io::BufReader::new(file).lines() {
         let Ok(e) = serde_json::from_str::<Event>(&line?) else { continue };
-        let mark = || Mark { tick: e.tick, kind: e.kind.clone(), text: e.text.clone() };
+        let mark = || Mark {
+            tick: e.tick,
+            kind: e.kind.clone(),
+            text: e.text.clone(),
+            made: e.data["made"].as_array().map_or(vec![], |a| a.iter().filter_map(|x| Some(x.as_str()?.to_string())).collect()),
+        };
         // A trip is a setting off and the next arrival, along the road one would take now.
         match (e.kind.as_str(), e.actors.first(), &e.place) {
             ("depart", Some(a), Some(p)) if e.tick >= since => _ = setting_off.insert(a.clone(), p.clone()),

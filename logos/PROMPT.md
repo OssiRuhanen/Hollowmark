@@ -39,7 +39,9 @@ loop applies once your turn is over.
   `jq -r 'select(.tick >= {START} and .kind == "invent") | .text' {WORLD}/events.jsonl`
   When your change takes up a character's idea, write {OUT}/ideas.json
   (no commit needed): `[{"who": "<character id>", "text": "what you built of
-  it, a few words"}]`. It shows on their card once the change goes live.
+  it, a few words", "made": ["<content id of each item, recipe, building or
+  creature it added>"]}]`. It shows on their card once the change goes live,
+  each of "made" a link to what it is.
 - Laws the peoples made for themselves (the engine enforces none of them):
   `jq -r '.factions[] | select(.laws) | .name + ": " + ([.laws[].text] | join(" | "))' {WORLD}/state.json`
   A law that is kept, broken or fought over may be given teeth in a fix or
