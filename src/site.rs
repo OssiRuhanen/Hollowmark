@@ -411,10 +411,8 @@ pub fn admit(world: &mut World, g: &Value, log: &mut Log) -> anyhow::Result<Vec<
     if world.factions.contains_key(&faction) || world.factions.values().any(|f| f.name.eq_ignore_ascii_case(name)) {
         anyhow::bail!("a faction called {name} already exists");
     }
-    let hostile: Vec<&str> = g["hostile"].as_array().map(|a| a.iter().filter_map(|h| h.as_str()).collect()).unwrap_or_default();
-    if let Some(h) = hostile.iter().find(|h| !world.factions.contains_key(**h)) {
-        anyhow::bail!("unknown faction to be hostile to: {h}");
-    }
+    // A foe that left the valley while the group waited is no reason to turn the group away.
+    let hostile: Vec<&str> = g["hostile"].as_array().map(|a| a.iter().filter_map(|h| h.as_str()).filter(|h| world.factions.contains_key(*h)).collect()).unwrap_or_default();
     let def: GroupDef = serde_json::from_value(json!({
         "faction": faction, "name": name, "home": g["home"], "governance": g["governance"],
         "hostile": hostile, "characters": g["characters"], "player": true, "sigil": g["sigil"].as_str().unwrap_or(""),
@@ -477,6 +475,21 @@ mod tests {
         assert_eq!(world.characters[&ids[0]].faction, "vel");
         assert!(world.characters[&ids[0]].leader);
         assert!(world.places[&home].buildings.iter().all(|b| b.faction.as_deref() == Some("vel")));
+    }
+
+    // Bug: a group that named a people as its foe was turned away ("unknown faction to be hostile to")
+    // when that people left the valley before the group came in.
+    #[test]
+    fn a_founding_group_comes_in_though_a_named_foe_has_left() {
+        let mut world = full_valley(1);
+        world.factions.remove("vel");
+        let home = world.factions["ashford"].home.clone();
+        let g = json!({"name": "Newcomers", "home": home, "governance": "council", "hostile": ["vel", "ashford"], "characters": [{"name": "One", "persona": "p", "seed_goal": "g"}]});
+        let mut log = Log::default();
+
+        let ids = admit(&mut world, &g, &mut log).unwrap();
+
+        assert_eq!(world.factions[&world.characters[&ids[0]].faction].hostile, ["ashford"]);
     }
 
     // Rule: players are never turned away from a full valley: the one NPC leaves, and the valley holds 26.
