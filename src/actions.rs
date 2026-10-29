@@ -1352,7 +1352,12 @@ pub fn work_skill(a: &crate::state::Activity) -> Option<&str> {
 /// Whether one works at `skill` beside others here, awake: everyone worked alone, and nothing
 /// made working beside another worth more (w1, Oct 2026).
 pub fn crewed(world: &World, cid: &str, skill: &str) -> bool {
-    present(world, cid).into_iter().any(|o| !o.asleep && o.activity.as_ref().and_then(work_skill) == Some(skill))
+    crew_count(world, cid, skill) > 0
+}
+
+/// How many others here are at work at `skill` beside one.
+pub fn crew_count(world: &World, cid: &str, skill: &str) -> u32 {
+    present(world, cid).into_iter().filter(|o| !o.asleep && o.activity.as_ref().and_then(work_skill) == Some(skill)).count() as u32
 }
 
 /// Whether `master` is a far better hand at `skill` than one at `level`: twice it and five more.
@@ -1377,7 +1382,7 @@ fn treatise<'a>(c: &Character, content: &'a Content, skill: &str) -> Option<&'a 
 /// once got nothing of the quarter more the view promised "each of you"), and each from a far better hand.
 fn crew_up(world: &mut World, content: &Content, cid: &str, skill: &str, log: &mut Log) {
     let book = treatise(&world.characters[cid], content, skill);
-    let (crew, mentor) = (crewed(world, cid, skill), book.is_some() || mentored(world, cid, skill));
+    let (crew, mentor) = (crew_count(world, cid, skill), book.is_some() || mentored(world, cid, skill));
     if let Some(b) = book {
         wear(world, content, cid, Some(b), log);
     }
@@ -1388,17 +1393,19 @@ fn crew_up(world: &mut World, content: &Content, cid: &str, skill: &str, log: &m
         let theirs = skill_level(o, skill);
         if let Some(a) = o.activity.as_mut().filter(|a| a.practice.as_deref() == Some(skill)) {
             a.crew = true;
+            a.crew_size = a.crew_size.max(crew);
             a.mentor |= leads(mine, theirs);
         }
     }
     if let Some(a) = world.characters.get_mut(cid).unwrap().activity.as_mut() {
-        (a.practice, a.crew, a.mentor) = (Some(skill.to_string()), crew, mentor);
+        (a.practice, a.crew, a.crew_size, a.mentor) = (Some(skill.to_string()), crew > 0, crew, mentor);
     }
 }
 
-/// How much more one learns beside others: a quarter in a crew, twice beside a far better hand.
-fn learning(crew: bool, mentor: bool) -> f32 {
-    (if crew { CREW } else { 1.0 }) * if mentor { 2.0 } else { 1.0 }
+/// How much more one learns beside others: a quarter for each other at the work, up to three (the
+/// user, Oct 30 2026: together one learns better), twice beside a far better hand.
+fn learning(crew: u32, mentor: bool) -> f32 {
+    (1.0 + (CREW - 1.0) * crew.min(3) as f32) * if mentor { 2.0 } else { 1.0 }
 }
 
 /// Days one keeps one's professions before changing them again.
@@ -3357,7 +3364,7 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
 fn start(world: &mut World, cid: &str, action: Action, label: String, hours: u64, why: &str, pending: Bag) {
     let tick = world.tick;
     let c = world.characters.get_mut(cid).unwrap();
-    c.activity = Some(Activity { action, label, started: tick, ends: tick + hours.max(1), why: why.to_string(), pending, spent: Bag::new(), practice: None, crew: false, mentor: false });
+    c.activity = Some(Activity { action, label, started: tick, ends: tick + hours.max(1), why: why.to_string(), pending, spent: Bag::new(), practice: None, crew: false, crew_size: 0, mentor: false });
 }
 
 pub fn norm(s: &str) -> String {
@@ -3800,7 +3807,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 let (by, place) = (world.char_name(cid), world.place_name(&to));
                 let t = world.characters.get_mut(o).unwrap();
                 t.asleep = false;
-                t.activity = Some(Activity { action: Action::Move { to: to.clone() }, label: format!("led in fetters by {by} to {place}"), started: tick, ends: tick + hours.max(1), why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, mentor: false });
+                t.activity = Some(Activity { action: Action::Move { to: to.clone() }, label: format!("led in fetters by {by} to {place}"), started: tick, ends: tick + hours.max(1), why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, crew_size: 0, mentor: false });
             }
         }
         Action::Gather { item, hours, at } => {
@@ -8223,7 +8230,7 @@ pub fn hold(world: &mut World, content: &Content, cid: &str, worth: u32, log: &m
     let c = world.characters.get_mut(cid).unwrap();
     c.inventory.retain(|k, _| !content.items.get(k).is_some_and(|d| d.files_bars));
     (c.gaoled, c.bail, c.steady) = (until, bail, None);
-    c.activity = Some(Activity { action: Action::Rest { hours: hours as u32 }, label: format!("held in the {name} until {}", clock(until)), started: tick, ends: until, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, mentor: false });
+    c.activity = Some(Activity { action: Action::Rest { hours: hours as u32 }, label: format!("held in the {name} until {}", clock(until)), started: tick, ends: until, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, crew_size: 0, mentor: false });
     let (who, fid) = (c.name.clone(), c.faction.clone());
     log.push_data(tick, "gaol", None, &[], format!("Word comes that {who} is held in the {name} at {} until {} (bail {bail} coins).", world.place_name(&place), clock(until)), json!({"news_for": fid}));
     format!(", and is put in the {name}{keepers} until {} (bail {bail} coins)", clock(until))
@@ -8298,6 +8305,23 @@ fn opened(world: &mut World, content: &Content, cid: &str, k: &str, harm: f32, f
 fn halter<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
     c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
         .filter(|(_, i)| i.tames > 0.0).map(|(id, i)| (id.as_str(), i.tames)).max_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+/// A building stands: whose it is trusts each who helped raise it, a people each helper of
+/// another people, and every hand's name grows. Of 86 constructions in w1 sessions 780-820, 26
+/// went up by one pair of hands, and helpers of another people worked on a handful.
+fn thank_hands(chars: &mut BTreeMap<String, Character>, s: &crate::state::Site, hands: &[&str]) {
+    for h in hands {
+        let Some(their) = chars.get(*h).map(|x| x.faction.clone()) else { continue };
+        for o in chars.values_mut().filter(|o| o.alive && o.id != *h) {
+            if s.owner.as_deref() == Some(o.id.as_str()) || (s.owner.is_none() && s.faction.as_deref() == Some(o.faction.as_str()) && o.faction != their) {
+                o.mind.relations.entry(h.to_string()).or_default().shift(1);
+            }
+        }
+        if let Some(x) = chars.get_mut(*h) {
+            x.reputation += 1;
+        }
+    }
 }
 
 /// The land's catch here a trap left on the ground draws from: the food its first skill gathers.
@@ -8799,7 +8823,7 @@ pub fn finish_practice(tick: u64, c: &mut Character) {
     let Some(act) = c.activity.as_mut() else { return };
     let Some(skill) = act.practice.take() else { return };
     let hours = act.ends.min(tick) - act.started;
-    let learn = learning(act.crew, act.mentor);
+    let learn = learning(act.crew_size.max(act.crew as u32), act.mentor);
     if hours > 0 {
         practice(tick, c, &skill, hours as f32 * learn);
     }
@@ -9001,8 +9025,8 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             // Work cut short (e.g. by nightfall) counts only the hours actually spent.
             let hours = (act.ends.min(tick) - act.started).max(1) as f32;
             let c = &world.characters[cid];
-            let crew = crewed(world, cid, "building");
-            let speed = skill_mult(c, "building") * tool_mult(c, content, "building") * vigour(content, c) * if crew { CREW } else { 1.0 };
+            let crew = crew_count(world, cid, "building");
+            let speed = skill_mult(c, "building") * tool_mult(c, content, "building") * vigour(content, c) * if crew > 0 { CREW } else { 1.0 };
             let book = treatise(c, content, "building");
             let learn = learning(crew, book.is_some() || mentored(world, cid, "building"));
             practice(world.tick, world.characters.get_mut(cid).unwrap(), "building", hours * learn);
@@ -9032,6 +9056,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                     let def = &content.buildings[&s.kind];
                     // Liora kept "completing" oven #8574 for four nights after Petra finished it (session 204): everyone who put in hears, by its number.
                     let hands: Vec<&str> = std::iter::once(cid).chain(s.hands.iter().map(|h| h.as_str()).filter(|h| *h != cid)).collect();
+                    thank_hands(&mut world.characters, &s, &hands);
                     if let Some(bid) = s.upgrade {
                         let Some(b) = place.buildings.iter_mut().find(|b| b.id == bid) else { return };
                         let scale = (b.level + 1) as f32 / b.level as f32;
@@ -14315,7 +14340,7 @@ mod tests {
         let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
         let victim = w.characters.get_mut(&v).unwrap();
         victim.place = place;
-        victim.activity = Some(Activity { action: Action::Rest { hours: 4 }, label: crate::combat::SENSELESS_LABEL.into(), started: 0, ends: 4, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, mentor: false });
+        victim.activity = Some(Activity { action: Action::Rest { hours: 4 }, label: crate::combat::SENSELESS_LABEL.into(), started: 0, ends: 4, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, crew_size: 0, mentor: false });
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.asleep, edda.activity) = (false, None);
         let (ef, vf) = (w.characters["edda"].faction.clone(), w.characters[&v].faction.clone());

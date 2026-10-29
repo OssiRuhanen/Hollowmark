@@ -1167,7 +1167,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     }
     if !work.is_empty() {
         let list: Vec<String> = work.iter().map(|(k, who)| format!("{k} ({})", who.join("; "))).collect();
-        let _ = writeln!(s, "At work here: {}. Join them at the same skill (a drill too) and you get a quarter more done and all of you learn a quarter more; beside a far better hand you learn twice as much.", list.join(", "));
+        let _ = writeln!(s, "At work here: {}. Join them at the same skill (a drill too): more done, and each of you learns more.", list.join(", "));
     }
     // What one believes stood only in the night's view: what is known of those here or this place comes by day.
     let known: Vec<String> = c.mind.knowledge.iter().chain(c.intel.iter().map(|i| &i.text)).filter(|k| { let k = k.to_lowercase(); keys.iter().any(|w| k.contains(w.as_str())) }).take(3).map(|k| clip(k, 140)).collect();
@@ -1297,7 +1297,12 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
     let top = actions::top_skills(c);
     let wanted = |k: &str| actions::wanted(content, &aims, &top, k) || p.sites.iter().any(|x| x.needed.contains_key(k));
     let (shown, rest): (Bag, Bag) = f.stockpile.iter().map(|(k, v)| (k.clone(), *v)).partition(|(k, _)| wanted(k));
-    let rest = if rest.is_empty() { String::new() } else { format!(" and {} other kinds (take any by name)", rest.len()) };
+    // Of those, the twelve most plentiful: the Brotherhood's store still named 24 kinds a day (Oct 30 2026).
+    let mut most: Vec<(String, u32)> = shown.into_iter().collect();
+    most.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    let rest = rest.len() + most.len().saturating_sub(12);
+    let shown: Bag = most.into_iter().take(12).collect();
+    let rest = if rest == 0 { String::new() } else { format!(" and {rest} other kinds (take any by name)") };
     // Tobias and Liora asked it 35 times for stone and planks the quarter wanted and it never held.
     let mut lacks: BTreeSet<String> = p.sites.iter().filter(|x| x.faction.as_deref() == Some(fid)).flat_map(|x| x.needed.keys()).filter(|k| !f.stockpile.contains_key(*k)).map(|k| content.item_name(k)).collect();
     // And what one's plan or goals name: Aki asked Ashford's empty store for bread three times
@@ -1990,7 +1995,7 @@ pub fn rules(content: &Content) -> String {
     let haul: Vec<String> = content.items.iter().filter(|(_, d)| d.carry > 0).map(|(k, d)| format!("{} [{k}] adds {}", d.name, d.carry)).collect();
     let mut finds: Vec<String> = content.items.values().filter_map(|d| d.found.as_ref().map(|f| format!("{} among {} ({}+)", d.name, f.with.iter().map(|w| content.item_name(w)).collect::<Vec<_>>().join(" or "), f.min_skill))).collect();
     finds.sort();
-    let _ = writeln!(s, "Crews: work at the same skill beside another here (gathering, crafting, building or drilling at a training yard): who joins gets a quarter more done, and all of you learn a quarter more; beside one with twice your level and five more, you learn twice as much (a master trains others best by working beside them). Drills at a training yard take nothing but time (archery takes arrows, throwing stones). A master's eye turns up rare things now and then while gathering, at that gathering's skill: {}.", finds.join(", "));
+    let _ = writeln!(s, "Crews: work at the same skill beside another here (gathering, crafting, building or drilling at a training yard): who joins gets a quarter more done, and each learns a quarter more for every other at the work, up to three (alone ×1, four together ×1.75); beside one with twice your level and five more, you learn twice as much (a master trains others best by working beside them). Help raise another's building: when it stands its owner trusts you more, a people trusts the helpers of other peoples on its common works, and every hand's name grows. Drills at a training yard take nothing but time (archery takes arrows, throwing stones). A master's eye turns up rare things now and then while gathering, at that gathering's skill: {}.", finds.join(", "));
     // The day's attack option once carried this; the night plans fights, the day names the target.
     let _ = writeln!(s, "Fights: a bold stance hits more and is hit more; a fallen foe you spare, rob, kill or capture as you choose. Killing one not your enemy makes you a murderer; a captive is bound and led with you, for your people's gaol and a ransom, or any gaol if you worked out a theft of theirs.");
     let _ = writeln!(s, "Sleep when you choose: waking hours tire you (past {}h you work and fight at three quarters, past {}h at half and lose health, at {}h you drop asleep where you stand). An hour asleep rests 3h of it in your own home, 2h under a roof of your people's, in their hideout or at an inn, 1.5h on the bare ground, by night; by day the living sleep shallow and rest half as much, so most sleep at night. Sleepers see nothing, answer no one and are easy to rob. Night runs {}:00-{}:00: the living gather at half pace in the dark, and it hides thieves.", actions::TIRED, actions::SPENT, actions::COLLAPSE, crate::sim::DUSK_HOUR, crate::sim::DAWN_HOUR);

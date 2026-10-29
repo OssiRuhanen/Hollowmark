@@ -681,7 +681,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
         if f.out == Out::Down {
             let c = world.characters.get_mut(&f.id).unwrap();
             actions::finish_practice(tick, c);
-            c.activity = Some(Activity { action: actions::Action::Rest { hours: SENSELESS as u32 }, label: SENSELESS_LABEL.into(), started: tick, ends: tick + SENSELESS, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, mentor: false });
+            c.activity = Some(Activity { action: actions::Action::Rest { hours: SENSELESS as u32 }, label: SENSELESS_LABEL.into(), started: tick, ends: tick + SENSELESS, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, crew_size: 0, mentor: false });
         }
     }
     fates.extend(crumbled.into_iter().map(|(k, n)| if n == 1 { format!("{} crumbles", a(&k)) } else { format!("{n} {k}s crumble") }));

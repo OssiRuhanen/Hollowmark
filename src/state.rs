@@ -843,6 +843,9 @@ pub struct Activity {
     /// Beside others at the same skill: a quarter more done (if one joined them) and learnt.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub crew: bool,
+    /// How many others work at it beside one, the most seen while at it: each teaches a quarter more, up to three.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub crew_size: u32,
     /// Beside a far better hand at the same skill: twice the learning.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mentor: bool,
