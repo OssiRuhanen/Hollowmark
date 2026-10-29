@@ -1,0 +1,14 @@
+# The mirror on this machine (scripts/host.sh) as a user service, up again after a reboot (linger is on).
+# Install: cp scripts/hollowmark-host.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now hollowmark-host
+[Unit]
+Description=Hollowmark mirror on this machine (scripts/host.sh)
+After=network-online.target
+
+[Service]
+ExecStart=%h/projects/hollowmark-host/scripts/host.sh
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

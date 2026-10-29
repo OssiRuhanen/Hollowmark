@@ -1,0 +1,8 @@
+# The old workers.dev address as a pass-through to the mirror on the host's machine (proxy.js).
+# Deploy: npx wrangler deploy -c proxy.toml. Back to the worker on Cloudflare: npx wrangler deploy.
+name = "hollowmark"
+main = "proxy.js"
+compatibility_date = "2026-09-01"
+
+[vars]
+HOST_URL = ""
