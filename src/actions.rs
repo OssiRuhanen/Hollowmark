@@ -8431,6 +8431,14 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                         }
                         who += &format!("; they drink deep, brawl in good fun and fall asleep drunk for {drunk}h");
                     }
+                    // A masque pours the smugglers' doctored arrack: 149 stood idle in the Brotherhood's store (session 784).
+                    let loosens = content.recipes[recipe].loosens;
+                    if loosens > 0 && !guests.is_empty() {
+                        for g in &guests {
+                            world.characters.get_mut(g).unwrap().loose_until = tick + loosens;
+                        }
+                        who += &format!(", and their tongues run loose {loosens}h");
+                    }
                     let ids: Vec<&str> = std::iter::once(cid).chain(guests.iter().map(|g| g.as_str())).collect();
                     log.push(tick, "feast", Some(&here), &ids, format!("{name} lays a feast at {}: {who}.", world.place_name(&here)));
                 }
@@ -8641,7 +8649,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
         }
         let out_text = match &r.creature {
             Some(k) => format!("a {k} (strength {}; you command it{}; ordered to guard home, it fights beside your people there and watches your store)", world.creature_kinds.get(k).map_or(3, |d| d.strength), keep_text(world, content, k)),
-            None if r.feast && r.drunk > 0 => format!("a carouse for the {} others here: they {}eat and drink their fill, trust you and each other more, and sleep it off {}h while you stay sober", present(world, &c.id).len(), if r.admission > 0 { format!("pay you {} coins each at the door, ", (r.admission as f64 * sway(world, content, &c.place)).round()) } else { String::new() }, r.drunk),
+            None if r.feast && r.drunk > 0 => format!("a carouse for the {} others here: they {}eat and drink their fill, trust you and each other more, and sleep it off {}h while you stay sober{}", present(world, &c.id).len(), if r.admission > 0 { format!("pay you {} coins each at the door, ", (r.admission as f64 * sway(world, content, &c.place)).round()) } else { String::new() }, r.drunk, if r.loosens > 0 { format!("; for {}h after, prying into them hardly fails", r.loosens) } else { String::new() }),
             None if r.feast => format!("a feast for the {} others here: they eat and drink their fill and trust you more{}", present(world, &c.id).len(), if r.boons.is_empty() { String::new() } else { format!(", then: {}", crate::content::boons_text(&r.boons)) }),
             None if r.rite.is_some() => r.rite.as_ref().unwrap().text(),
             None if r.sows => format!("{} standing in the field here to gather", content.bag_text(&r.outputs)),
