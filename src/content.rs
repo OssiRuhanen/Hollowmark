@@ -183,6 +183,10 @@ pub struct ItemDef {
     /// pearl coronet and the carved rood had no use but the caravan's price, and no master made them.
     #[serde(default)]
     pub treasure: bool,
+    /// A relic: carried by one of a people or kept in its store, it adds this to their renown,
+    /// so whoever takes Nagash's from him takes his fame (the user, Oct 29 2026).
+    #[serde(default)]
+    pub renown: u32,
     /// Carried, broken underfoot when one runs from a fight: this much more chance to get
     /// away. A getaway spends one.
     #[serde(default)]

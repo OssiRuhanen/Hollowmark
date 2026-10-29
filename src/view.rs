@@ -1016,6 +1016,8 @@ fn renown_line(world: &World, content: &Content, c: &Character) -> String {
     let standing = if known.is_empty() { "no people keeps any yet".to_string() } else { known.iter().map(|(r, n)| format!("{n} {r}")).collect::<Vec<_>>().join(", ") };
     let mut kinds: Vec<(&str, u32)> = content.items.iter().filter(|(_, d)| d.treasure).map(|(_, d)| (d.name.as_str(), d.value)).collect();
     kinds.sort_by_key(|k| std::cmp::Reverse(k.1));
+    let relics: Vec<&str> = content.items.values().filter(|d| d.renown > 0).map(|d| d.name.as_str()).collect();
+    let relics = if relics.is_empty() { String::new() } else { format!(", and relics carried by one of the people or kept in its store ({})", relics.join(", ")) };
     let mine = world.renown(&c.faction, content);
     // A master is told which treasures are in their hands: in a lab none was made, the recipes
     // in no one's catalog and their inputs (dye, grave gold, a cask) in no one's pack.
@@ -1024,7 +1026,7 @@ fn renown_line(world: &World, content: &Content, c: &Character) -> String {
         .map(|(rid, r)| format!("{rid} ({} -> {}; {})", content.bag_text(&r.inputs), content.bag_text(&r.outputs), r.station.as_deref().unwrap_or("anywhere")))
         .take(3).collect();
     let yours = if yours.is_empty() { String::new() } else { format!(" Your hands can make: {}.", yours.join("; ")) };
-    format!("Renown, the worth of the treasures in a people's store ({}; each more of a kind counts half the one before) and twice the square root of its treasury: {standing}. Yours is {mine}. For each {RENOWN_BANNER} its home is defended +1 stronger (an ally's renown counts half: a famed people is an ally worth having), the caravan pays its folk 1% more for their wares (at most {RENOWN_TRADE_MAX}%) and their words win +1 charisma; a treasure given wins the one given it +1 trust for each {TREASURE_TRUST} of its worth.{yours}\n", kinds.iter().map(|k| k.0).collect::<Vec<_>>().join(", "))
+    format!("Renown, the worth of the treasures in a people's store ({}; each more of a kind counts half the one before){relics} and twice the square root of its treasury: {standing}. Yours is {mine}. For each {RENOWN_BANNER} its home is defended +1 stronger (an ally's renown counts half: a famed people is an ally worth having), the caravan pays its folk 1% more for their wares (at most {RENOWN_TRADE_MAX}%) and their words win +1 charisma; a treasure given wins the one given it +1 trust for each {TREASURE_TRUST} of its worth.{yours}\n", kinds.iter().map(|k| k.0).collect::<Vec<_>>().join(", "))
 }
 
 fn place_block(world: &World, content: &Content, c: &Character) -> String {

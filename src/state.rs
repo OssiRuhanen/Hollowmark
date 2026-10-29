@@ -2242,7 +2242,9 @@ impl World {
     pub fn renown(&self, fid: &str, content: &crate::content::Content) -> u32 {
         let Some(f) = self.factions.get(fid) else { return 0 };
         let treasures: u32 = f.stockpile.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.treasure).map(|d| (0..(*n).min(32)).map(|i| d.value >> i).sum::<u32>())).sum();
-        treasures + RENOWN_WEALTH * f.treasury.isqrt()
+        let relics: u32 = self.characters.values().filter(|c| c.alive && c.faction == fid).flat_map(|c| &c.inventory).chain(&f.stockpile)
+            .filter_map(|(k, n)| content.items.get(k).map(|d| d.renown * n)).sum();
+        treasures + relics + RENOWN_WEALTH * f.treasury.isqrt()
     }
 
     /// A people's banner at its home: its renown, and half its allies', stiffen its defenders.
