@@ -199,6 +199,9 @@ pub struct ItemDef {
     /// (Rufus invented "gravebane" six times in session 688, the valley at war with Vel).
     #[serde(default)]
     pub unbinds: bool,
+    /// Coated on a blade, it lasts this many more landed blows.
+    #[serde(default)]
+    pub clings: u32,
     /// Slipped into someone's drink (poison verb), their tongue runs loose this many hours:
     /// prying into them hardly fails and is never caught.
     #[serde(default)]
@@ -1517,7 +1520,8 @@ impl Content {
         } else if i.sleep > 0 {
             format!(" (slipped into food, sleeps them {}h)", i.sleep)
         } else if i.harm > 0 {
-            format!(" (slipped into food or coated on a blade, harm {})", i.harm)
+            let cling = if i.clings > 0 { format!(", clinging {} blows longer", i.clings) } else { String::new() };
+            format!(" (slipped into food or coated on a blade, harm {}; a blade's bite {}d6{cling})", i.harm, 1 + i.harm / 50)
         } else if i.belt > 0 {
             format!(" (worn, whoever beats and robs you in a fight leaves you {} coins, unless they find it: {:.0}% of the time)", i.belt, i.wear * 100.0)
         } else if i.coffer {

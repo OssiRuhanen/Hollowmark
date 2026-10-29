@@ -4600,7 +4600,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let dose = doses.iter().find(|k| **k == &item).or(doses.first()).map(|k| k.to_string()).ok_or("you carry no poison to coat a blade with")?;
             let me_c = world.characters.get_mut(cid).unwrap();
             bag_take(&mut me_c.inventory, &dose, 1);
-            let hits = 3 + skill_level(me_c, "poisoning") / 5;
+            let hits = 3 + skill_level(me_c, "poisoning") / 5 + content.items[&dose].clings;
             me_c.coated = Some(Coat { item: dose.clone(), hits });
             practice(tick, me_c, "poisoning", 1.0);
             log.push(tick, "poison", None, &[cid], format!("{me} smears {} on their blade: the next {hits} blows that land carry it.", content.item_name(&dose)));
@@ -9819,6 +9819,8 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         // Chat note 45.1: gravebane was labelled 1d6 on every blow; it deals 2d6, to the dead only.
         let grave: Vec<String> = poisons.iter().filter(|k| content.items[**k].unbinds).map(|k| content.item_name(k)).collect();
         let grave = if grave.is_empty() { String::new() } else { format!(", {} 2d6 on the dead only", grave.join(", ")) };
+        let strong: Vec<String> = poisons.iter().map(|k| &content.items[*k]).filter(|d| d.harm >= 50).map(|d| if d.clings > 0 { format!("{} 2d6 and {} blows more", d.name, d.clings) } else { format!("{} 2d6", d.name) }).collect();
+        let grave = if strong.is_empty() { grave } else { format!(", {}{grave}", strong.join(", ")) };
         let wipe = c.coated.as_ref().map(|k| format!("; wipes the {} on it", content.item_name(&k.item))).unwrap_or_default();
         out.push(Choice {
             label: format!("coat your weapon with poison: {} (1h; the next {} blows that land carry it, 1d6 more each{grave}{wipe}; your poisoning {})", poisons.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", "), 3 + skill_level(c, "poisoning") / 5, skill_level(c, "poisoning")),

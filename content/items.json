@@ -404,6 +404,8 @@
   "corpse_candle": {"name": "corpse-candle", "kind": "poison", "sleep": 8, "stills": true, "value": 22},
   "hellebore": {"name": "black hellebore", "kind": "poison", "harm": 45, "value": 30},
   "wyrm_gall": {"name": "wyrm-gall venom", "kind": "poison", "harm": 60, "value": 90},
+  "widows_kiss": {"name": "widow's-kiss oil", "kind": "poison", "harm": 75, "clings": 4, "value": 150},
+  "poison_kit": {"name": "poisoner's mortar and phials", "kind": "tool", "value": 50, "work": 1.8, "skills": ["poisoning"], "wear": 0.04},
   "rot_dagger": {"arm": "blades", "name": "grave-rot dagger", "kind": "weapon", "value": 30, "power": 6, "light": true, "wear": 0.1},
   "black_stiletto": {"pierce": 3, "arm": "blades", "name": "hellebore-black stiletto", "kind": "weapon", "value": 65, "power": 9, "light": true, "wear": 0.07},
   "ash_pike": {"reach": true, "two_hands": true, "weight": 2, "arm": "spears", "name": "ash pike", "kind": "weapon", "value": 34, "power": 8, "wear": 0.03},

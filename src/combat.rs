@@ -168,7 +168,8 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         flee: crate::creatures::flee_chance(c, content),
         mercy: if ["spare", "rob", "kill", "capture"].contains(&mercy) { mercy.into() } else { "rob".into() },
         venom: c.coated.as_ref().map_or(0, |k| k.hits),
-        venom_power: 1.0 + 0.05 * actions::skill_level(c, "poisoning") as f32,
+        // Wyrm-gall bit no harder than grave-rot powder (session 793): harm 50 or more doubles it.
+        venom_power: (1.0 + 0.05 * actions::skill_level(c, "poisoning") as f32) * c.coated.as_ref().and_then(|k| content.items.get(&k.item)).map_or(1.0, |d| 1.0 + (d.harm / 50) as f32),
         grave: c.coated.as_ref().is_some_and(|k| content.items.get(&k.item).is_some_and(|d| d.unbinds)),
         drain: held.map_or(0.0, |d| d.drains),
         undead: c.species == "undead",
