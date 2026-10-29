@@ -284,7 +284,7 @@
   "soap": {"name": "cake of lye soap", "kind": "material", "value": 5, "scrubs": true, "wards_fever": true},
   "boar_spear": {"reach": true, "arm": "spears", "name": "boar spear", "kind": "weapon", "value": 14, "power": 5, "work": 2.0, "skills": ["hunting"], "wear": 0.05},
   "hide_mantle": {"bulk": 1, "name": "hide mantle", "kind": "armor", "value": 18, "power": 4, "wear": 0.04},
-  "beast_lure": {"name": "beast lure", "kind": "tool", "value": 10, "work": 3.5, "skills": ["hunting"], "wear": 0.3},
+  "beast_lure": {"name": "beast lure", "kind": "material", "value": 10},
   "trophy": {"name": "mounted trophy", "kind": "material", "value": 50, "treasure": true},
   "stalking_cloak": {"name": "stalker's hide cloak", "kind": "tool", "value": 22, "work": 3.0, "skills": ["hunting"], "wear": 0.03},
   "goshawk": {"name": "hooded goshawk", "kind": "tool", "value": 90, "work": 4.0, "skills": ["hunting", "foraging"], "wear": 0.01, "sees": 3},
