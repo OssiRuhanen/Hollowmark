@@ -552,9 +552,16 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 }
                 let mut line = format!("  - {rid} ({} -> {})", content.bag_text(&r.inputs), if r.creature.is_some() { "a minion".into() } else { content.bag_text(&r.outputs) });
                 if let Some(st) = &r.station {
-                    let mut at: Vec<(u64, String)> = world.places.iter().filter(|(pid, _)| world.station_level(pid, st, content) > 0).filter_map(|(pid, p)| Some((*hours.get(pid)?, p.name.clone()))).collect();
+                    let stands: Vec<_> = world.places.iter().filter(|(pid, _)| world.station_level(pid, st, content) > 0).collect();
+                    // Bennet walked between the Crossroads and St. Aud's farms some 30 times in session 808 to sow,
+                    // both fields too full to sow, this line naming them still.
+                    let out = r.outputs.values().sum::<u32>() as f32;
+                    let bare = |p: &crate::state::Place| p.resources.iter().any(|x| r.outputs.contains_key(&x.def.item) && x.building.is_some() && x.def.stock + out <= x.def.max);
+                    let mut at: Vec<(u64, String)> = stands.iter().filter(|(_, p)| !r.sows || bare(p)).filter_map(|(pid, p)| Some((*hours.get(*pid)?, p.name.clone()))).collect();
                     at.sort();
-                    if at.is_empty() {
+                    if at.is_empty() && !stands.is_empty() {
+                        let _ = write!(line, "; every {st} field stands too full to sow: gather it, and sow once one is near bare");
+                    } else if at.is_empty() {
                         let _ = write!(line, "; needs a {st} and none exists yet - build one");
                     } else {
                         let _ = write!(line, "; nearest {st} at {}", at.iter().take(2).map(|(h, n)| if *h == 0 { "here".to_string() } else { format!("{n} ({h}h)") }).collect::<Vec<_>>().join(", "));
