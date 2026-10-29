@@ -981,7 +981,7 @@ impl<'a> Sim<'a> {
         let (world, content, tick) = (&self.world, self.content, self.world.tick);
         let c = &world.characters[id];
         let Some(st) = c.steady.clone() else { return false };
-        let fresh = day_of(st.since) == day_of(tick) && tick < st.since + if st.once { 12 } else { 4 } && c.whisper.as_ref().is_none_or(|w| w.tick < st.since);
+        let fresh = day_of(st.since) == day_of(tick) && tick < st.since + 4 && c.whisper.as_ref().is_none_or(|w| w.tick < st.since);
         let needs = world.has_needs(c) && (c.hunger >= 50.0 || c.thirst >= 50.0);
         let worth = match &st.action {
             // A glut (50 in one's people's store) wants a choice. A goal's own craft goes on: the
@@ -991,6 +991,10 @@ impl<'a> Sim<'a> {
             _ => true,
         };
         let go = fresh && !needs && worth && !c.stirred && c.health >= st.health - 1.0 && goals_met(world, c) == st.met;
+        // A deed named as the next was chosen knowing what comes: of 25 dropped in a lab hour run, 10 were
+        // stirred (someone came or spoke), 5 crossed midnight, 7 were a meal's hunger, a scratch or the
+        // goal it was for being met. It waits up to 12 hours, for a fight, real hunger or a wound only.
+        let go = go || st.once && tick < st.since + 12 && worth && !(world.has_needs(c) && (c.hunger >= 80.0 || c.thirst >= 80.0)) && c.health >= st.health - 10.0 && c.whisper.as_ref().is_none_or(|w| w.tick < st.since);
         // The Crimson Pact asked that one gathering iron where only 40 lie go on to the stone their
         // people need (session 681): a dry source turns steady work to the richest other one here
         // that one's people's store holds under 30 of, or one's plan or goals name.
