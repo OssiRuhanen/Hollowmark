@@ -1475,7 +1475,10 @@ impl Content {
 
     fn item_use_plain(&self, id: &str) -> String {
         let Some(i) = self.items.get(id) else { return String::new() };
-        if i.treasure {
+        if i.treasure && i.blesses {
+            // The saints' shrine (devotion 45): a people's fame in its store, or carried, a war band's hallowing.
+            format!(" (+{} strength; carried, you and all who fight beside you hit the dead harder and are hit less, as if hallowed; a fight may wear it out; kept in your people's store instead, a treasure: {} renown)", i.power, i.value)
+        } else if i.treasure {
             format!(" (a treasure: {} renown in your people's store, half for each more of its kind, or a gift that wins trust)", i.value)
         } else if i.incense > 0 {
             format!(" (burned as you preach: in a church each hearer +{}% likelier won, each believer gives {} coin more; one is spent)", i.incense, i.incense / 5)

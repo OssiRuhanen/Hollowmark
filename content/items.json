@@ -240,6 +240,7 @@
   "holy_water": {"name": "holy water", "kind": "material", "value": 5, "hallows": true},
   "sanctus_bell": {"name": "sanctus bell", "kind": "ward", "value": 45, "power": 3, "wear": 0.08, "blesses": true},
   "saints_bones": {"name": "saint's bones", "kind": "ward", "value": 200, "power": 8, "wear": 0.02},
+  "saints_shrine": {"name": "jewelled shrine of the saints", "kind": "ward", "value": 320, "power": 9, "wear": 0.02, "weight": 4, "blesses": true, "treasure": true},
   "swarm_pot": {"arm": "throwing", "ranged": true, "name": "swarm pot", "kind": "weapon", "value": 12, "power": 9, "wear": 0.5},
   "royal_jelly": {"name": "royal jelly", "kind": "medicine", "heal": 60, "value": 40, "spoils": 0.02},
   "bee_veil": {"name": "bee veil", "kind": "tool", "value": 12, "work": 1.5, "skills": ["beekeeping"], "wear": 0.04, "veils": true},
