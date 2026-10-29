@@ -157,6 +157,8 @@
   "forge_miners_lamp": {"inputs": {"iron_ingot": 2, "tallow": 3, "flax": 1}, "outputs": {"miners_lamp": 1}, "hours": 3, "skill": "smithing", "station": "forge", "min_skill": 15},
   "forge_fine_tools": {"inputs": {"iron_ingot": 3, "leather": 1}, "outputs": {"fine_tools": 1}, "hours": 4, "skill": "smithing", "station": "forge", "min_skill": 30},
   "forge_fine_mail": {"inputs": {"iron_ingot": 6, "leather": 2}, "outputs": {"fine_mail": 1}, "hours": 6, "skill": "smithing", "station": "forge", "min_skill": 35},
+  "forge_plate_harness": {"inputs": {"steel": 4, "iron_ingot": 4, "leather": 2, "hoops": 1}, "outputs": {"plate_harness": 1}, "hours": 8, "skill": "smithing", "station": "forge", "min_skill": 40},
+  "chase_parade_harness": {"inputs": {"plate_harness": 1, "star_iron": 4, "silver_medal": 6, "linseed_oil": 2}, "outputs": {"parade_harness": 1}, "hours": 8, "skill": "smithing", "station": "forge", "min_skill": 40},
   "carve_longbow": {"inputs": {"plank": 3, "rope": 1, "glue": 1}, "outputs": {"longbow": 1}, "hours": 3, "skill": "carpentry", "min_skill": 30},
   "hew_battering_ram": {"inputs": {"oak_bole": 1, "hoops": 4, "hide": 6, "rope": 2}, "outputs": {"battering_ram": 1}, "hours": 6, "skill": "carpentry", "station": "cart_shed", "min_skill": 35},
   "brew_elixir": {"inputs": {"mirewort": 2, "honey": 1, "spirit": 1}, "outputs": {"elixir": 1}, "hours": 2, "skill": "herbalism", "min_skill": 30},
