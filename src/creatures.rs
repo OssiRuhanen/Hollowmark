@@ -887,7 +887,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                     let pts = actions::REPAIR_PER_HOUR * kind.as_ref().map_or(0.5, |k| k.gather_rate);
                     let worn = world.places[h].buildings.iter().filter(|b| b.faction.as_deref() == Some(f.as_str()) && b.condition < 100.0).min_by(|a, b| a.condition.total_cmp(&b.condition)).map(|b| (b.id, b.clone()));
                     let why = match worn {
-                        None => Some("every building at home is sound".to_string()),
+                        None => Some(("every building at home is sound".to_string(), Bag::new())),
                         Some((bid, b)) => {
                             let pts = pts.min(100.0 - b.condition);
                             let need = actions::mend_need(content, &b, pts);
@@ -904,14 +904,23 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                                 (x.condition, x.used) = ((x.condition + pts).min(100.0), tick);
                                 None
                             } else {
-                                Some(format!("the stockpile lacks {} to mend the {}", content.bag_text(&crate::state::bag_missing(&actions::stood_for(content, store), &need)), content.building_name(&b.kind)))
+                                let short = crate::state::bag_missing(&actions::stood_for(content, store), &need);
+                                Some((format!("the stockpile lacks {} to mend the {}", content.bag_text(&short), content.building_name(&b.kind)), short))
                             }
                         }
                     };
-                    if let Some(why) = why {
-                        m.order = Order::Idle;
+                    if let Some((why, short)) = why {
+                        // Short, they go and gather what is lacking: Nagash ordered his knights to mend 30 times
+                        // in a day while they idled for want of 2 stone, 5h from stone (w1, session 780).
+                        let far = if short.is_empty() { BTreeMap::new() } else { world.distances(&m.place, guide(&m)) };
+                        let fetch = short.keys().find_map(|item| {
+                            let can = |r: &Resource| &r.def.item == item && r.def.stock >= 10.0 && kind.as_ref().is_none_or(|k| k.can_gather(&r.def.skill));
+                            far.iter().filter(|(p, _)| world.places[*p].resources.iter().any(can)).min_by_key(|(_, h)| **h).map(|(p, _)| (p.clone(), item.clone()))
+                        });
+                        let then = fetch.as_ref().map_or(String::new(), |(p, item)| format!("; they go to gather {} at {}", content.item_name(item), world.places[p].name));
+                        m.order = fetch.map_or(Order::Idle, |(place, item)| Order::Gather { place, item });
                         if !stopped.contains(&f) {
-                            log.push(tick, "minion_idle", Some(h), &[], format!("{}'s minions stop mending: {why}.", world.factions[&f].name));
+                            log.push(tick, "minion_idle", Some(h), &[], format!("{}'s minions stop mending: {why}{then}.", world.factions[&f].name));
                             stopped.push(f.clone());
                         }
                     }

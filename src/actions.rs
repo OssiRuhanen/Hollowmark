@@ -10449,6 +10449,14 @@ mod tests {
         w.creatures.push(Creature { order: Order::Mend, ..Creature::new(9001, "skeleton", Some(&f), &home) });
         crate::creatures::step(&mut w, &c, &mut log);
         assert!(w.places[&home].buildings.iter().find(|b| b.id == 998).unwrap().condition > 0.0);
+        // Bug: Nagash's knights idled for want of 2 stone, 30 mend orders in a day (session 780).
+        // Rule: minions short of mending stuff go and gather it.
+        w.places.get_mut(&home).unwrap().buildings.iter_mut().find(|b| b.id == 998).unwrap().condition = 0.0;
+        w.factions.get_mut(&f).unwrap().stockpile = Bag::from([("plank".to_string(), 500)]);
+        w.creatures.iter_mut().find(|m| m.id == 9001).unwrap().order = Order::Mend;
+        w.tick += 1;
+        crate::creatures::step(&mut w, &c, &mut log);
+        assert!(matches!(&w.creatures.iter().find(|m| m.id == 9001).unwrap().order, Order::Gather { item, .. } if item == "stone"));
     }
 
     // Bug: Nagash's skeletons dug Grey Quarry's spent stone for days (session 682). Rule: minions
