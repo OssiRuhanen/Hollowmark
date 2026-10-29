@@ -594,5 +594,7 @@
   "treatise_beekeeping": {"weight": 2, "name": "beekeeper's almanac", "kind": "material", "value": 150, "teaches": 20, "skills": ["beekeeping"], "wear": 0.03},
   "treatise_performing": {"weight": 2, "name": "minstrel's songbook", "kind": "material", "value": 150, "teaches": 20, "skills": ["performing"], "wear": 0.03},
   "treatise_blades": {"weight": 2, "name": "fencing manual", "kind": "material", "value": 150, "teaches": 20, "skills": ["blades"], "wear": 0.03},
-  "treatise_necromancy": {"weight": 2, "name": "black grimoire", "kind": "material", "value": 200, "teaches": 20, "skills": ["necromancy"], "wear": 0.03}
+  "treatise_necromancy": {"weight": 2, "name": "black grimoire", "kind": "material", "value": 200, "teaches": 20, "skills": ["necromancy"], "wear": 0.03},
+  "belladonna": {"name": "deadly nightshade", "kind": "material", "value": 4},
+  "belle_drops": {"name": "phial of belladonna eye-drops", "kind": "tool", "value": 20, "work": 1.6, "skills": ["performing"], "wear": 0.08, "charm": 8}
 }
