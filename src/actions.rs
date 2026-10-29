@@ -3036,7 +3036,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     if !invented_today {
     out.push(Choice {
-        label: "try to invent something the world lacks (the makers may add it)".into(),
+        label: "try to invent a tool, good, building, beast or rite the world lacks, worth striving for in your trade (not a message, order or plan; the makers may add it)".into(),
         template: json!({"verb":"invent","text":""}),
         args: "text",
     });

@@ -16,7 +16,7 @@ repaired:
 - {N} one more than that, a **craft** wake: deepen the valley's crafts.
   The valley has some 600 goods, many never made or good only for coins
   (`hollowmark health` lists those unmade). First give an existing good a
-  reason to be made: it opens or bars an act, another trade needs it, it
+  reason to be made, or build an idea of this session (below): it opens or bars an act, another trade needs it, it
   moves trust or power (a gift, a treaty, renown, faith), it is used up so
   demand returns, or it answers a danger. Or fold a needless one into its
   nearest kin in content/retired.json (old id -> kept id; every world's
@@ -41,8 +41,21 @@ The live world is {WORLD}; you can read it but not write it. What you hand
 back goes in {OUT}: your report, and the event and regions below, which the
 loop applies once your turn is over.
 - Session report (start here): {WORLD}/reports/session-{N}.md
-- Ideas characters had this session:
-  `jq -r 'select(.tick >= {START} and .kind == "invent") | .text' {WORLD}/events.jsonl`
+- Ideas characters had this session, by inventor, most repeated first:
+  `jq -rn '[inputs | select(.tick >= {START} and .kind == "invent")] | group_by(.actors[0]) | sort_by(-length) | .[] | "\(.[0].actors[0]) (\(length)x): " + ([.[].text | sub("^[^\"]*\""; "") | rtrimstr("\"")] | unique | join(" | "))' {WORLD}/events.jsonl`
+  An idea is a seed, not a spec: build what it would be at its best. Choose
+  by what it does to the world, not by how often it was repeated: one
+  obsessed character repeats an idea a dozen times (the Brotherhood's
+  poisoners had half the ideas built by Oct 29, 2026), so pass over the
+  people whose idea you built last. Give it a reach beyond its maker: it
+  needs another trade's goods, serves another trade, or acts on others
+  (trade, trust, power, faith, danger); a bare +N or xN to one's own skill
+  only when nothing better fits. Skills run to 100 and the valley's masters
+  stand at 40-85, while recipes stop at 30-55: set the idea at or just
+  past its inventor's level in its skill
+  (`jq '.characters["<id>"].skills | map_values(sqrt | floor)' {WORLD}/state.json`),
+  a reach that makes them train, with a humbler form below it only if
+  others of the trade need one. One or two goods, not a line of them.
   When your change takes up a character's idea, write {OUT}/ideas.json
   (no commit needed): `[{"who": "<character id>", "text": "what you built of
   it, a few words", "made": ["<content id of each item, recipe, building or
@@ -136,7 +149,7 @@ in state.json); creeds.json is only the one a people began with.
 
 You may change:
 - `content/*.json`: items, recipes, buildings, places, species, what exploring finds (explore.json), a people's starting creed (creeds.json; a people's own, written in council, stands before it), a people's sigil emoji (sigils.json)
-  Recipes climb in tiers of 5 skill levels: 0 for basic materials and the simplest goods, then 5, 10, 15, 20, 25 as items grow better, and 30 or more for master work; give a new recipe the tier its item deserves among its skill's others.
+  Recipes climb in tiers of 5 skill levels: 0 for basic materials and the simplest goods, then 5, 10, 15, 20, 25 as items grow better, 30 or more for master work, and on to 100 for what only the valley's best can hope to make; give a new recipe the tier its item deserves among its skill's others. Where a trade's best already pass its highest recipe, the next one belongs above them.
   Each person follows two professions (professions.json): they give a direction, not a bonus: every skill grows the same for all. A new skill belongs in a profession; a profession may grow to several skills, and a deed only one trade may do goes in its `verbs`. A new weapon names the skill it is fought with in `arm` (blades, axes, spears, archery, throwing) and is `ranged` if shot or thrown. Buildings may be owned by one person (fees, rules, sale) and wear 1 a day; builders repair them for a wage paid by the owner or treasury.
 - `src/view.rs`: what characters see (keep the day view compact: new content
   reaches it through option labels, goal hints and creeds, so give a long

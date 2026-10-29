@@ -2209,7 +2209,7 @@ const NIGHT_REPLY: &str = "Reply each night with only JSON in this form:
   \"professions\": [\"your two trades\"],
   \"study\": \"optional: one skill whose recipes you want to see in full from tomorrow night, to learn a new line of work (empty to stop)\",
   \"plan\": \"your concrete steps after you wake, in order, under 400 characters; you wake rested, so begin with the first deed, not sleep or rest\",
-  \"invent\": \"optional: something the valley lacks that you wish existed (a tool, good, craft, building, beast, rite or way of doing things), in a sentence or two; the makers may add it\",
+  \"invent\": \"optional: something the valley lacks that you wish existed (a tool, good, craft, building, beast, rite or way of doing things), in a sentence or two: what it does, for you and for others, and what it would take; a master's work is welcome (not a message, order or plan: those go in talk, notices and deeds); the makers may add it\",
   \"look\": [\"optional: up to two things you do not know how to do or come by (a building, a craft, a rule, e.g. room for more guards), looked up in the valley's lore before you answer again; leave out when you know\"],
   \"aside\": \"optional, out of character: anything you, the model playing this role, want to say to the people who run the game, e.g. if something here feels wrong to play; read by them alone, never by anyone in the world\"
 }
