@@ -267,7 +267,26 @@
                  "description": "A grey crag just south of Bloodbriar that the first frost split in two, spilling a scree of clean building stone into the briar and baring a seam of red garnets in the cleft. Something old was walled inside it: a masterless colossus of stone and bone, raised by a necromancer nobody remembers, that now stands in the cleft and crushes the living who come for its stone. The dead it lets pass. No house holds it yet.",
                  "resources": [ { "item": "stone", "stock": 160, "max": 160, "regen_per_day": 3, "hours_per_unit": 0.5, "skill": "mining", "source": "the frost-split scree" },
                                 { "item": "rough_garnet", "stock": 30, "max": 30, "regen_per_day": 0, "hours_per_unit": 2, "skill": "mining", "source": "the garnet seam in the cleft (never refills)" },
-                                { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "a spring the split let out" } ] }
+                                { "item": "water", "stock": 15, "max": 15, "regen_per_day": 8, "hours_per_unit": 0.25, "skill": "foraging", "source": "a spring the split let out" } ] },
+    "sunderscarp": { "name": "The Sundered Scarp", "x": 14.5, "y": 1, "kind": "wilds", "plots": 1, "hidden": true,
+                 "description": "East of the Necropolis and the Red Hand's camp the night-quake tore the downs open along a mile of raw red cliff; garnets glitter in the fresh face and the old tracks end at the drop. Wild country nobody has walked: whoever searches it first may find more.",
+                 "resources": [ { "item": "rough_garnet", "stock": 25, "max": 25, "regen_per_day": 0, "hours_per_unit": 2, "skill": "mining", "source": "garnets in the new cliff face (never refill)" },
+                                { "item": "stone", "stock": 80, "max": 80, "regen_per_day": 2, "hours_per_unit": 0.5, "skill": "mining", "source": "the fallen scarp" },
+                                { "item": "water", "stock": 10, "max": 10, "regen_per_day": 5, "hours_per_unit": 0.25, "skill": "foraging", "source": "a spring the quake let out" } ] },
+    "thornwold": { "name": "The Thornwold", "x": 1, "y": 11.5, "kind": "deepwood", "plots": 1, "hidden": true,
+                 "description": "Beyond the Split Crag the quake dropped a wall of briar into the ravine and bared an old forest the thorn had hidden for a lifetime: oaks thick as towers, a queen's ring of standing stones, webs between the trunks. Whoever searches it first may find what the tales say the Thorn-Queen left there.",
+                 "resources": [ { "item": "wood", "stock": 120, "max": 120, "regen_per_day": 6, "hours_per_unit": 0.5, "skill": "woodcutting", "source": "the old oaks" },
+                                { "item": "herbs", "stock": 20, "max": 20, "regen_per_day": 3, "hours_per_unit": 1, "skill": "herbalism", "source": "shade-herbs among the roots" },
+                                { "item": "berries", "stock": 20, "max": 20, "regen_per_day": 4, "hours_per_unit": 0.5, "skill": "foraging", "source": "thorn-berries on the fallen briar" } ] },
+    "starwatch": { "name": "The Fallen Starwatch", "x": -10.5, "y": -0.5, "kind": "ruin", "plots": 1, "hidden": true,
+                 "description": "West of the Bee-Oaks the quake split a hill and showed the stump of a tower no map remembers: the Kings' star-watchers kept it, and their shelves and a fallen star's iron lie in the rubble. Whoever searches it first may find the chronicle they kept.",
+                 "resources": [ { "item": "parchment", "stock": 25, "max": 25, "regen_per_day": 0, "hours_per_unit": 1, "skill": "investigation", "source": "the star-watchers' unspoilt rolls (never refill)" },
+                                { "item": "star_iron", "stock": 10, "max": 10, "regen_per_day": 0, "hours_per_unit": 2, "skill": "mining", "source": "the shard their tower was built to watch (never refills)" },
+                                { "item": "stone", "stock": 80, "max": 80, "regen_per_day": 2, "hours_per_unit": 0.5, "skill": "mining", "source": "the broken tower" } ] },
+    "rimebarrow": { "name": "The Rime Barrow", "x": 11.5, "y": -16, "kind": "barrow", "plots": 1, "hidden": true,
+                 "description": "North of the Stair the quake cracked the ice-cliff and opened a barrow the frost had sealed: a sea-king lies in it on his ship, with his gold and his horn, and his crew do not lie still. Whoever searches it first may find the horn.",
+                 "resources": [ { "item": "grave_gold", "stock": 25, "max": 25, "regen_per_day": 0, "hours_per_unit": 1.5, "skill": "digging", "source": "the sea-king's ship-gold (never refills)" },
+                                { "item": "bones", "stock": 40, "max": 40, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "digging", "source": "the frozen crew (never refill)" } ] }
   },
   "routes": [
     ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
@@ -303,7 +322,9 @@
     ["archive", "strongroom"],
     ["ashford", "highfold"], ["downs", "highfold"], ["beeoaks", "highfold"],
     ["ashford", "eelgarth"], ["greenwood", "eelgarth"], ["bloodbriar", "eelgarth"],
-    ["bloodbriar", "splitcrag"], ["wyrmbed", "splitcrag"]
+    ["bloodbriar", "splitcrag"], ["wyrmbed", "splitcrag"],
+    ["necropolis", "sunderscarp"], ["redhand", "sunderscarp"], ["splitcrag", "thornwold"], ["bloodbriar", "thornwold"],
+    ["beeoaks", "starwatch"], ["wolfcairn", "starwatch"], ["smugglers", "rimebarrow"], ["cairnridge", "rimebarrow"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",
