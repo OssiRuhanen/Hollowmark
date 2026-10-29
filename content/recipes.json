@@ -634,6 +634,8 @@
   "stretch_great_drum": {"inputs": {"hide": 6, "hoops": 3, "plank": 4, "glue": 1}, "outputs": {"great_drum": 1}, "hours": 4, "skill": "performing", "min_skill": 35},
   "string_silk_harp": {"inputs": {"harp": 1, "silk": 2, "gold_wire": 2}, "outputs": {"silk_harp": 1}, "hours": 4, "skill": "performing", "min_skill": 45},
   "bind_blank_codex": {"inputs": {"parchment": 8, "leather": 1, "glue": 1, "dye": 1}, "outputs": {"blank_codex": 1}, "hours": 4, "skill": "forgery", "min_skill": 10},
+  "copy_starwatch_chronicle": {"inputs": {"starwatch_chronicle": 1, "parchment": 6, "dye": 1, "candle": 2}, "outputs": {"starwatch_chronicle": 1, "chronicle_copy": 1}, "hours": 4, "skill": "forgery"},
+  "illuminate_chronicle": {"inputs": {"chronicle_copy": 1, "gold_wire": 2, "paint": 2, "candle": 2}, "outputs": {"illuminated_chronicle": 1}, "hours": 5, "skill": "forgery", "min_skill": 15},
   "write_builders_treatise": {"inputs": {"blank_codex": 1, "dye": 2, "candle": 2}, "outputs": {"treatise_building": 1}, "hours": 6, "skill": "building", "min_skill": 30},
   "write_smiths_treatise": {"inputs": {"blank_codex": 1, "dye": 2, "candle": 2}, "outputs": {"treatise_smithing": 1}, "hours": 6, "skill": "smithing", "min_skill": 30},
   "write_joiners_treatise": {"inputs": {"blank_codex": 1, "dye": 2, "candle": 2}, "outputs": {"treatise_carpentry": 1}, "hours": 6, "skill": "carpentry", "min_skill": 30},

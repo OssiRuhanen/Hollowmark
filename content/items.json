@@ -591,6 +591,8 @@
   "great_drum": {"weight": 3, "name": "great war drum", "kind": "tool", "value": 75, "work": 3.0, "skills": ["performing"], "wear": 0.02},
   "silk_harp": {"name": "sea-silk harp", "kind": "tool", "value": 280, "work": 4.0, "skills": ["performing"], "wear": 0.01},
   "blank_codex": {"weight": 2, "name": "blank parchment codex", "kind": "material", "value": 45},
+  "chronicle_copy": {"weight": 2, "name": "fair copy of the Starwatch Chronicle", "kind": "material", "value": 60, "teaches": 15, "skills": ["investigation"], "wear": 0.03},
+  "illuminated_chronicle": {"weight": 2, "name": "illuminated Starwatch Chronicle", "kind": "material", "value": 240, "treasure": true},
   "treatise_building": {"weight": 2, "name": "builder's treatise", "kind": "material", "value": 150, "teaches": 20, "skills": ["building"], "wear": 0.03},
   "treatise_smithing": {"weight": 2, "name": "smith's treatise", "kind": "material", "value": 150, "teaches": 20, "skills": ["smithing"], "wear": 0.03},
   "treatise_carpentry": {"weight": 2, "name": "joiner's treatise", "kind": "material", "value": 150, "teaches": 20, "skills": ["carpentry"], "wear": 0.03},
