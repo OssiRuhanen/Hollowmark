@@ -542,6 +542,11 @@ pub const MEET_HOURS: u64 = 3;
 pub const OATHS: usize = 3;
 pub const THREADS: usize = 3;
 
+/// Whispers that may wait behind the one carried, each taken up when the last is set down: a
+/// great work wants steps (a guard wants a bed first), and Brotherhood whispers were pushed out
+/// unanswered, two of three, when a new one came (Oct 29 2026).
+pub const WHISPER_QUEUE: usize = 2;
+
 /// The hours a whisper may keep one waiting, whole, before it is set down ("idle").
 pub const WHISPER_IDLE: u32 = 2;
 
@@ -766,6 +771,9 @@ pub struct Character {
     /// The player's last whisper; heard for a day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub whisper: Option<Whisper>,
+    /// Whispers waiting their turn behind it, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub queued: Vec<Whisper>,
     /// Earlier whispers with what came of them, newest last (the last four).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub whispers: Vec<Whisper>,
@@ -957,6 +965,7 @@ impl Character {
             mind: Mind { goals: vec![Goal { text: seed_goal.into(), targets: vec![] }], ..Default::default() },
             thoughts: VecDeque::new(),
             whisper: None,
+            queued: vec![],
             coated: None,
             heartened: None,
             steady: None,
@@ -1028,6 +1037,54 @@ pub struct Whisper {
     /// or "idle" (it kept them waiting, whole, and the engine set it down).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub how: String,
+}
+
+impl Whisper {
+    pub fn new(tick: u64, text: String) -> Whisper {
+        Whisper { tick, text, did: vec![], answer: String::new(), step: String::new(), done: 0, how: String::new() }
+    }
+}
+
+impl Character {
+    /// Set the carried whisper down as `how`, and take up the next one waiting, heard from now.
+    pub fn set_down_whisper(&mut self, tick: u64, how: &str) {
+        let Some(mut w) = self.whisper.take() else { return };
+        (w.done, w.how) = (tick, how.to_string());
+        self.whispers.push(w);
+        if self.whispers.len() > 4 {
+            self.whispers.remove(0);
+        }
+        if !self.queued.is_empty() {
+            let mut next = self.queued.remove(0);
+            next.tick = tick;
+            self.whisper = Some(next);
+        }
+    }
+
+    /// A player's whisper joins the line behind the one carried; the line full, it takes the last place.
+    pub fn hear_whisper(&mut self, tick: u64, text: String) {
+        let w = Whisper::new(tick, text);
+        if self.whisper.is_none() {
+            self.whisper = Some(w);
+            return;
+        }
+        if self.queued.len() >= WHISPER_QUEUE {
+            let mut old = self.queued.pop().unwrap();
+            (old.done, old.how) = (tick, "replaced".into());
+            self.whispers.push(old);
+            if self.whispers.len() > 4 {
+                self.whispers.remove(0);
+            }
+        }
+        self.queued.push(w);
+    }
+
+    /// The player hushes the voice: the whisper carried and all waiting are set down unfinished.
+    pub fn hush(&mut self, tick: u64) {
+        while self.whisper.is_some() {
+            self.set_down_whisper(tick, "replaced");
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

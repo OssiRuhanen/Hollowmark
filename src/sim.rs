@@ -2291,15 +2291,9 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     };
     // Saying no wants a reason, given that night: Archeon let two whispers go in a line (Oct 26).
     let how = how.filter(|h| *h != "let go" || word.is_some());
-    if let Some(how) = how {
-        if let Some(mut w) = c.whisper.take() {
-            (w.done, w.how) = (tick, how.to_string());
-            c.heed = Some((c.heed.unwrap_or(0) + crate::state::heed_change(how)).clamp(crate::state::HEED.0, crate::state::HEED.1));
-            c.whispers.push(w);
-            if c.whispers.len() > 4 {
-                c.whispers.remove(0);
-            }
-        }
+    if let Some(how) = how.filter(|_| c.whisper.is_some()) {
+        c.heed = Some((c.heed.unwrap_or(0) + crate::state::heed_change(how)).clamp(crate::state::HEED.0, crate::state::HEED.1));
+        c.set_down_whisper(tick, how);
     }
 }
 
@@ -2311,12 +2305,7 @@ fn set_down_idle(c: &mut Character, tick: u64) -> bool {
     if !c.whisper.as_ref().is_some_and(|w| crate::actions::waiting_since(c, w.tick) >= crate::state::WHISPER_IDLE) {
         return false;
     }
-    let mut w = c.whisper.take().unwrap();
-    (w.done, w.how) = (tick, "idle".into());
-    c.whispers.push(w);
-    if c.whispers.len() > 4 {
-        c.whispers.remove(0);
-    }
+    c.set_down_whisper(tick, "idle");
     true
 }
 
@@ -2415,6 +2404,31 @@ mod tests {
         assert!(c.whisper.is_none() && c.whispers.last().is_some_and(|w| w.done > 0 && w.how == "mine" && w.answer == "The gaol stands."));
         // Carried through, it is trusted more.
         assert_eq!(c.heed, Some(2));
+    }
+
+    // Rule: whispers wait in line behind the one carried, the day sees only that one, and setting it
+    // down takes up the next, heard from then; a full line gives up its last place, never the one carried.
+    #[test]
+    fn whispers_wait_their_turn() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        world.tick = 20 * 24 + 10;
+        let c = world.characters.get_mut("edda").unwrap();
+        for (t, text) in ["Add beds to the inn.", "Hire a guard.", "Drill the guard.", "Feast the guard."].into_iter().enumerate() {
+            c.hear_whisper(t as u64, text.into());
+        }
+        assert_eq!(c.whisper.as_ref().unwrap().text, "Add beds to the inn.");
+        assert_eq!(c.queued.iter().map(|w| w.text.as_str()).collect::<Vec<_>>(), ["Hire a guard.", "Feast the guard."]);
+        assert!(c.whispers.last().is_some_and(|w| w.text == "Drill the guard." && w.how == "replaced"));
+        let choices = actions::choices(&world, &content, "edda");
+        let day = view::day_prompt(&world, &content, &world.characters["edda"], &choices);
+        let night = view::night_prompt(&world, &content, &world.characters["edda"], false);
+        assert!(!day.contains("Hire a guard.") && night.contains("Hire a guard."));
+        apply_reflection(&mut world, &content, "edda", &json!({"whisper": "Two beds stand.", "whisper_done": "done"}));
+        let c = &world.characters["edda"];
+        assert!(c.whisper.as_ref().is_some_and(|w| w.text == "Hire a guard." && w.tick == world.tick) && c.queued.len() == 1);
     }
 
     // Rule: once a character has a story, the night shows only the last three days' memories and

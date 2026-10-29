@@ -1572,7 +1572,9 @@ fn whisper_line(world: &World, c: &Character, day: bool) -> String {
     };
     // Heard since one last slept, it is in no plan yet: players saw no answer for most of a day (Oct 27).
     let new = if day && w.answer.is_empty() { " It came after you made today's plan: take a first step toward it today, unless something presses harder." } else { "" };
-    format!("A whisper from beyond you, the voice that guides your fate (heard {}{long}): \"{}\" {follow}{new}{step}{word}\n", clock(w.tick), w.text)
+    // The night plans the steps the voice laid out after it; the day keeps to the one carried.
+    let next = if day || c.queued.is_empty() { String::new() } else { format!(" After it the voice asks, in turn, each taken up once you set the last down: {}.", c.queued.iter().map(|q| format!("\"{}\"", q.text)).collect::<Vec<_>>().join("; then ")) };
+    format!("A whisper from beyond you, the voice that guides your fate (heard {}{long}): \"{}\" {follow}{new}{step}{word}{next}\n", clock(w.tick), w.text)
 }
 
 /// The character's secret aim, for their own prompts only.

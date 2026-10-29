@@ -141,6 +141,7 @@ details.fold summary, #logos-full summary { cursor: pointer; opacity: .75; paddi
 .thought { border-left: 2px solid var(--line); padding: 4px 10px; margin: 6px 0; }
 .thought .a { font-size: 12px; color: var(--muted); }
 .thought.fail { border-color: var(--red); }
+.whisper .fail { color: var(--red); font-size: 0.9em; }
 .plan { white-space: pre-wrap; background: var(--panel2); padding: 8px 10px; border-radius: 6px; }
 ul.plain { margin: 4px 0; padding-left: 18px; }
 ul.note { margin: 3px 0 0; padding-left: 16px; }

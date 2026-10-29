@@ -6,7 +6,7 @@
 
 use crate::events::Log;
 use crate::fog::{self, Eyes};
-use crate::state::{GroupDef, RegionRequest, Law, Whisper, World};
+use crate::state::{GroupDef, RegionRequest, Law, World};
 use rand::Rng;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -235,15 +235,16 @@ impl Site {
             match m["kind"].as_str() {
                 Some("whisper") => {
                     if let Some(c) = world.characters.get_mut(to) {
-                        if let Some(mut old) = c.whisper.replace(Whisper { tick, text: text.clone(), did: vec![], answer: String::new(), done: 0, how: String::new(), step: String::new() }) {
-                            // Pushed out unfinished: it shows so, to them and their player, not as if it had vanished.
-                            (old.done, old.how) = (tick, "replaced".into());
-                            c.whispers.push(old);
-                            if c.whispers.len() > 4 {
-                                c.whispers.remove(0);
-                            }
-                        }
-                        log.push(tick, "whisper", Some(&c.place), &[to], format!("A whisper reaches {}: \"{text}\"", c.name));
+                        let wait = if c.whisper.is_some() { ", to follow the one they carry" } else { "" };
+                        c.hear_whisper(tick, text.clone());
+                        log.push(tick, "whisper", Some(&c.place), &[to], format!("A whisper reaches {}{wait}: \"{text}\"", c.name));
+                    }
+                }
+                // Pushed out unfinished, whispers show so, to them and their player, not as if they had vanished.
+                Some("hush") => {
+                    if let Some(c) = world.characters.get_mut(to).filter(|c| c.whisper.is_some()) {
+                        c.hush(tick);
+                        log.push(tick, "whisper", Some(&c.place), &[to], format!("The voice that guides {} falls silent: they set its whispers down.", c.name));
                     }
                 }
                 // The mailbox lets only a people's own players set its course, through one of their characters there.

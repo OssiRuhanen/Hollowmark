@@ -246,7 +246,11 @@ const heedLine = (c) => `<div class="whisper-now">🤫 Trusts the voice <b>${c.h
 const hearing = (c) => c.alive && c.whisper;
 
 // A person's whispers, newest first; each keeps what came of it (older ones only what thoughts still hold).
-const heardBy = (c) => [c.whisper, ...(c.whispers || []).slice().reverse()].filter(Boolean);
+const heardBy = (c) => [...(c.queued || []).slice().reverse(), c.whisper, ...(c.whispers || []).slice().reverse()].filter(Boolean);
+const inLine = (c, w) => (c?.queued || []).includes(w);
+// What failed lately in the deeds toward the whisper carried: the step it lacks is often the next whisper.
+const failedOf = (w) => (w.did || []).filter((t) => t.failed).slice(-1).map((t) => `<div class="fail">⚠ ${clock(t.tick)} ${esc(shortDeed(t.action))}: ${esc(t.failed)}</div>`).join("");
+const shortDeed = (a) => { const t = a.split(/ [({]/)[0]; return t.length > 60 ? t.slice(0, 57) + "…" : t; };
 const whisperFor = (c, text) => c && heardBy(c).find((w) => w.text.slice(0, 60) === text.slice(0, 60));
 
 // What came of a whisper: their own word on it that night, and the day's decisions after it.
@@ -264,7 +268,7 @@ const setDown = (w) => ({ mine: "made their own", "let go": "let go", replaced: 
 function whispersOf(c) {
   return heardBy(c).map((w) => {
     const how = setDown(w);
-    const now = w.done ? ` <span class="chip">${how} ${clock(w.done)}</span>` : w === c.whisper ? ` <span class="chip">carried</span>` : "";
+    const now = w.done ? ` <span class="chip">${how} ${clock(w.done)}</span>` : w === c.whisper ? ` <span class="chip">carried</span>` : inLine(c, w) ? ` <span class="chip">waiting in line</span>` : "";
     return `<div class="whisper-block"><div>🤫 <b>“${esc(w.text)}”</b> <span class="muted">${clock(w.tick)}</span>${now}</div>${cameOf(c, w, 6)}</div>`;
   }).join("");
 }
@@ -832,7 +836,7 @@ function voiceLine(m) {
   if (m.kind !== "whisper") return chatLine(`${cls} course`, `🧭 ${grp} <span class="muted">sets ${esc(state.factions[state.characters[m.target]?.faction]?.name || "their people")} a course</span>`, m.created, `“${esc(m.text)}”`);
   // A whisper heard shows what came of it: their word on it and how it was set down.
   const c = state.characters[m.target], w = m.id <= (state.mailbox_seen || 0) && whisperFor(c, m.text);
-  const came = w ? (w.answer ? `<div class="came">💬 ${esc(c.name)}: “${esc(w.answer)}”</div>` : "") + (w.done ? `<div class="muted">${setDown(w)} ${clock(w.done)}</div>` : "") : "";
+  const came = w ? (w.answer ? `<div class="came">💬 ${esc(c.name)}: “${esc(w.answer)}”</div>` : "") + (w.done ? `<div class="muted">${setDown(w)} ${clock(w.done)}</div>` : inLine(c, w) ? `<div class="muted">waiting in line behind the one they carry</div>` : failedOf(w)) : "";
   return chatLine(`${cls} whisper`, `🤫 ${grp} <span class="muted">→</span> ${c ? `<a onclick="cardOpen({ person: '${esc(c.id)}' })">${esc(c.name)}</a>` : esc(m.target)}`, m.created, `“${esc(m.text)}”${came}`);
 }
 function chatEntries() {
@@ -926,7 +930,7 @@ async function chatPoll() {
 }
 
 // A command picks where the line goes for this once: /t, /l, /p, /w <character>, /c <people>.
-const CHAT_HELP = "/t words: the tavern · /h words: your people's hall · /l question: ask Logos · /p proposal: propose to Logos · /w Name deed: whisper to your character · /c People course: set the course of a people you speak for";
+const CHAT_HELP = "/t words: the tavern · /h words: your people's hall · /l question: ask Logos · /p proposal: propose to Logos · /w Name deed: whisper to your character (it waits in line behind up to two) · /r Name deed: in place of the rest · /c People course: set the course of a people you speak for";
 function chatCommand(text) {
   const m = text.match(/^\/(\w+)\s*([\s\S]*)$/);
   if (!m) return [chatTo, text];
@@ -960,7 +964,9 @@ $("#ask-form textarea").addEventListener("keydown", (ev) => {
 $("#ask-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target.elements, out = $("#ask-result");
-  const [to, text] = chatCommand(f.text.value.trim());
+  // /r is a whisper in place of the rest.
+  const replace = /^\/r\s/i.test(f.text.value.trim());
+  const [to, text] = chatCommand(f.text.value.trim().replace(/^\/r\s/i, "/w "));
   if (!to) return (out.textContent = text);
   if (!text.trim()) return (out.textContent = "Write something to send.");
   const kind = chatKind(to), name = f.name.value.trim();
@@ -972,7 +978,8 @@ $("#ask-form").addEventListener("submit", async (ev) => {
   if (talks(kind)) chatKeep("hollowmark-name", name);
   let sent;
   if (kind === "c" || kind === "p" || kind === "proposal") {
-    sent = await sendMessage(kind === "proposal" ? { kind: "proposal", text } : { kind: kind === "c" ? "whisper" : "course", to: kind === "c" ? to.slice(2) : myPeoples.get(to.slice(2)), text }, "#ask-result");
+    sent = kind === "c" ? await sendWhisper(to.slice(2), text, replace, "#ask-result")
+      : await sendMessage(kind === "proposal" ? { kind: "proposal", text } : { kind: "course", to: myPeoples.get(to.slice(2)), text }, "#ask-result");
   } else {
     out.textContent = "Sending...";
     try {
@@ -1031,7 +1038,7 @@ async function drawMyVoices() {
     if (m.kind === "leave") return `<li>🧳 <b>sent away ${esc(m.text)}</b> <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${m.id > seen ? "on its way" : state?.characters[m.target] ? "leaves between sessions" : "left the valley"}</div></li>`;
     if (m.kind === "aim" || m.kind === "course") return `<li>${m.kind === "aim" ? "🎯 <b>aim" : "🧭 <b>course"} for ${esc(state?.factions[state?.characters[m.target]?.faction]?.name || "your people")}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${m.id > seen ? "on its way: it reaches the valley while the world plays" : "set"}</div></li>`;
     if (m.kind === "resurrect") return `<li>🕯️ <b>${who}</b> <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}</div></li>`;
-    return `<li>${m.kind === "whisper" ? "🤫" : "📨"} <b>${who}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}${w?.done ? `, ${setDown(w)} ${clock(w.done)}` : w && w === c.whisper ? (w.answer ? ", carried" : ", carried; they answer it when they next sleep") : ""}</div>${w ? `<div class="came">${cameOf(c, w, 3)}</div>` : ""}</li>`;
+    return `<li>${m.kind === "whisper" ? "🤫" : "📨"} <b>${who}:</b> “${esc(m.text)}” <div class="muted">${new Date(m.created * 1000).toLocaleString()} · ${status}${w?.done ? `, ${setDown(w)} ${clock(w.done)}` : w && w === c.whisper ? (w.answer ? ", carried" : ", carried; they answer it when they next sleep") : inLine(c, w) ? ", waiting in line behind the one they carry" : ""}</div>${w ? `<div class="came">${cameOf(c, w, 3)}</div>` : ""}</li>`;
   }).join("") || "<li class='muted'>Nothing sent yet.</li>";
 }
 
@@ -1143,6 +1150,12 @@ try {
   }
 } catch {}
 
+// A whisper waits in line; "in place of the rest" hushes the voice first (the mailbox takes them in order).
+async function sendWhisper(to, text, replace, out) {
+  if (replace && !(await sendMessage({ kind: "hush", to }, out))) return false;
+  return sendMessage({ kind: "whisper", to, text }, out);
+}
+
 async function sendMessage(body, out) {
   $(out).textContent = "Sending...";
   try {
@@ -1159,7 +1172,7 @@ async function sendMessage(body, out) {
 $("#whisper-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target;
-  if (await sendMessage({ kind: "whisper", to: f.elements.to.value, text: f.elements.text.value }, "#whisper-result")) f.elements.text.value = "";
+  if (await sendWhisper(f.elements.to.value, f.elements.text.value, f.elements.replace.checked, "#whisper-result")) f.elements.text.value = "";
 });
 
 $("#aim-form").addEventListener("submit", async (ev) => {
