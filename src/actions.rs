@@ -6256,7 +6256,14 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
         let held = if stored.is_empty() { "nothing".to_string() } else { bag_text_coins(content, &stored) };
         let stored = put.iter().all(|(k, n)| stored.get(k).is_some_and(|s| s >= n));
         // Grist and Mordekai "put" 100 coins thrice to take them out for the caravan (session 534).
-        let done = if stored { format!(", so they are put away already: leave them there, or to carry them away say take {} (not put)", serde_json::to_string(&put).unwrap_or_default()) } else { String::new() };
+        let json = serde_json::to_string(&put).unwrap_or_default();
+        // Nagash "put" his chest's bones 6 times and Beard his ingots 3 (session 801) to move them into
+        // the stores, told to leave them there: only one's own deeds reach a chest, no minion's keep.
+        let done = match world.factions.get(&c.faction) {
+            Some(f) if stored && f.home == c.place => format!(", so they are put away already, for your own deeds alone: your people's crafts and minions' keep do not reach them; to move them into {}' stockpile, take {json} here, then store them there", f.name),
+            _ if stored => format!(", so they are put away already: leave them there, or to carry them away say take {json} (not put)"),
+            _ => String::new(),
+        };
         return Err(format!("you do not carry {}; your {word} already holds {held}{done}", bag_text_coins(content, &put)));
     }
     let asked = take.clone();
