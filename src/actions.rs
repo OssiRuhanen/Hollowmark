@@ -1577,23 +1577,39 @@ fn lay(world: &mut World, content: &Content, cid: &str, cost: &Bag, private: boo
 /// and what they cover. A timber frame covers 24 plank, so a palisade far from home need not
 /// be carried there 240 plank at a time (11 foundations planned for nights, session 193).
 pub fn cover(content: &Content, usable: &Bag, needs: &Bag) -> (Bag, Bag) {
-    let (mut give, mut covered) = (Bag::new(), Bag::new());
+    let (give, covered, _) = cover_over(content, usable, needs);
+    (give, covered)
+}
+
+/// `cover`, and what the stand-ins given cover beyond the need: a course broken for one stone leaves 23.
+fn cover_over(content: &Content, usable: &Bag, needs: &Bag) -> (Bag, Bag, Bag) {
+    let (mut give, mut covered, mut over) = (Bag::new(), Bag::new(), Bag::new());
+    // What is left once earlier needs took theirs: 60 ashlar given as ashlar were counted again for
+    // the cathedral's stone, consume failed and all of it was marked in (Oct 29 2026).
+    let left = |b: &str, give: &Bag| usable.get(b).copied().unwrap_or(0).saturating_sub(give.get(b).copied().unwrap_or(0));
     for (k, v) in needs {
-        let mut rest = (*v).min(usable.get(k).copied().unwrap_or(0));
+        let mut rest = (*v).min(left(k, &give));
         bag_add(&mut give, k, rest);
         // The smallest first, so an hour's mending spends a wattle panel before a 24-stone course.
         let mut stand: Vec<(&String, u32)> = content.items.iter().filter_map(|(b, i)| i.stands_for.get(k).map(|n| (b, *n))).collect();
         stand.sort_by_key(|s| s.1);
         for (b, n) in stand {
-            let pieces = usable.get(b).copied().unwrap_or(0).min((v - rest).div_ceil(n));
+            let pieces = left(b, &give).min(v.saturating_sub(rest).div_ceil(n));
             bag_add(&mut give, b, pieces);
-            rest = (rest + pieces * n).min(*v);
+            rest += pieces * n;
         }
-        bag_add(&mut covered, k, rest);
+        bag_add(&mut over, k, rest.saturating_sub(*v));
+        bag_add(&mut covered, k, rest.min(*v));
     }
     give.retain(|_, n| *n > 0);
     covered.retain(|_, n| *n > 0);
-    (give, covered)
+    over.retain(|_, n| *n > 0);
+    (give, covered, over)
+}
+
+/// Whether `usable` covers all of `need`, each piece counted once.
+pub fn covers(content: &Content, usable: &Bag, need: &Bag) -> bool {
+    bag_has(&cover(content, usable, need).1, need)
 }
 
 /// What `usable` covers of each material, its stand-ins counted (a star-cramped course for 24 stone):
@@ -1609,10 +1625,9 @@ pub fn stood_for(content: &Content, usable: &Bag) -> Bag {
 }
 
 /// What a mending spends of `held` for `need`, and what its stand-ins leave over: a course broken for one stone leaves 23.
+/// The spare was once counted from every piece given, so 2 ashlar for 1 ashlar and 2 stone left 22 stone (Oct 29 2026).
 pub fn mend_spend(content: &Content, held: &Bag, need: &Bag) -> (Bag, Bag) {
-    let (give, _) = cover(content, held, need);
-    let mut spare = bag_missing(need, &stood_for(content, &give));
-    spare.retain(|k, _| need.contains_key(k));
+    let (give, _, spare) = cover_over(content, held, need);
     (give, spare)
 }
 
@@ -3147,7 +3162,9 @@ pub fn find_char(world: &World, s: &str) -> String {
     world
         .characters
         .iter()
-        .find(|(id, c)| **id == n || norm(&c.name) == n || c.name.split_whitespace().any(|w| norm(w) == n))
+        .filter(|(id, c)| **id == n || norm(&c.name) == n || c.name.split_whitespace().any(|w| norm(w) == n))
+        // The living first: "Voss" meant dead Ansel, not Seraphine, and her gifts failed "not here" (Oct 29 2026).
+        .min_by_key(|(_, c)| !c.alive)
         .map(|(id, _)| id.clone())
         // Viihdyttäjä Aki's id "viihdyttj" came back as "viihddyttj", "viihdytтj" and three more (session 300):
         // a name off by a letter or two means the one person it is closest to.
@@ -3260,7 +3277,8 @@ fn fit(world: &World, c: &Character, a: Action) -> Action {
         let got: Bag = want.iter().map(|(k, v)| (k.clone(), (*v).min(have.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
         (got.len() == want.len() && got != *want).then_some(got)
     };
-    let mut pack = c.inventory.clone();
+    // What one's home and chest here hold too: 1 bone carried cut a deposit of 20 to 1, the 19 at home never drawn (Oct 29 2026).
+    let mut pack = own_goods(world, c);
     if c.coins > 0 {
         pack.insert(COINS.into(), c.coins);
     }
@@ -3786,14 +3804,18 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 if coins > c.coins {
                     return Err(format!("you carry only {} coins", c.coins));
                 }
+                // The goods first: coins put in before a full store refused them were given again on the retry (Oct 29 2026).
+                let goods = !items.is_empty();
+                if goods {
+                    begin(world, content, cid, Action::Deposit { items }, why, log)?;
+                }
                 world.characters.get_mut(cid).unwrap().coins -= coins;
                 let f = world.factions.get_mut(&to).unwrap();
                 f.treasury += coins;
                 log.push(tick, "give", Some(&here), &[cid], format!("{me} gives {coins} coins to the treasury of {} ({} in all), for their council to spend.", f.name, f.treasury));
-                if !items.is_empty() {
-                    return begin(world, content, cid, Action::Deposit { items }, why, log);
+                if !goods {
+                    start(world, cid, action, "giving".into(), 1, why, Bag::new());
                 }
-                start(world, cid, action, "giving".into(), 1, why, Bag::new());
                 return Ok(());
             }
             if world.factions.contains_key(&to) {
@@ -3957,9 +3979,16 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Err(format!("your last {KEEP_COINS} coins never leave your pack; store goods, or coins above that"));
             }
             let mut items = items;
-            // Coins go into one's own chest, not the treasury, where only a council could spend them.
-            if let Some(n) = items.get(COINS).copied().filter(|_| has_chest(world, content, &c)) {
+            // Coins go into one's own chest, not the treasury, where only a council could spend them;
+            // once the goods are in, so a store that refused them leaves the coins where they were (Oct 29 2026).
+            let chest = items.get(COINS).copied().filter(|_| has_chest(world, content, &c));
+            if chest.is_some() {
                 items.remove(COINS);
+            }
+            if !items.is_empty() {
+                store(world, content, cid, &c.faction, &items)?;
+            }
+            if let Some(n) = chest {
                 let me_c = world.characters.get_mut(cid).unwrap();
                 me_c.coins -= n;
                 bag_add(&mut me_c.chest, COINS, n);
@@ -3969,7 +3998,6 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     return Ok(());
                 }
             }
-            store(world, content, cid, &c.faction, &items)?;
             stock_moved(world, cid, &items, true);
             log.push(tick, "deposit", Some(&here), &[cid], format!("{me} adds {} to the stockpile.", bag_text_coins(content, &items)));
             start(world, cid, action, "storing goods".into(), 1, why, Bag::new());
@@ -4256,7 +4284,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             // An order runs to 50 at most: 439 planks for 2,499 coins is 50 for its share of the pay
             // (orders for 121 to 545 failed whole, session 176).
-            let (count, pay) = if count > 50 { (50, (pay * 50 / count).max(1)) } else { (count, pay) };
+            let (count, pay) = if count > 50 { (50, (pay as u64 * 50 / count as u64).max(1) as u32) } else { (count, pay) };
             if count == 0 || pay == 0 {
                 return Err("an order names 1-50 of an item and a pay of at least 1 coin".into());
             }
@@ -4680,8 +4708,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 Some(home) => burgle(world, content, cid, home, &items, log)?,
                 None => pilfer(world, content, cid, &from, &items, log)?,
             }
-            // Onlookers see only this.
-            start(world, cid, action, "lingering".into(), 1, why, Bag::new());
+            // Onlookers see only this. One caught and held keeps the gaol's rest (Oct 29 2026: it was overwritten).
+            if world.characters[cid].gaoled <= world.tick {
+                start(world, cid, action, "lingering".into(), 1, why, Bag::new());
+            }
         }
         Action::Poison { ref target, ref item } => {
             slip_poison(world, content, cid, target, item, log)?;
@@ -5162,7 +5192,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Err("nobody here awake and fed has coins to stake".into());
             }
             let mut rng = rand::thread_rng();
-            let (mut won, mut lines, mut spotted) = (0i64, vec![], None);
+            let (mut won, mut lines, mut spotted, mut lost) = (0i64, vec![], None, vec![]);
             for o in &players {
                 let (bet, eye) = { let oc = &world.characters[o]; (stake.min(oc.coins / 10).min(world.characters[cid].coins), skill_level(oc, "investigation")) };
                 if bet == 0 {
@@ -5176,20 +5206,26 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 world.characters.get_mut(from).unwrap().coins -= bet;
                 world.characters.get_mut(to).unwrap().coins += bet;
                 won += if win { bet as i64 } else { -(bet as i64) };
+                if win {
+                    lost.push((o.clone(), bet));
+                }
                 lines.push(format!("{} {} {bet}", world.char_name(o), if win { "loses" } else { "wins" }));
             }
             let what = content.item_name(&k);
             let text = match spotted {
-                // Spotted loaded dice: every stake is paid back to every player, the dice are taken and the cheat is known.
+                // Spotted loaded dice: what each lost is paid back, the dice are taken and the cheat is known.
+                // Every player once got the whole stake, those who bet nothing or won too (Oct 29 2026).
                 Some(eye) => {
                     let mut paid = 0;
                     for o in &players {
+                        world.characters.get_mut(o).unwrap().mind.relations.entry(cid.to_string()).or_default().shift(-2);
+                    }
+                    for (o, bet) in &lost {
                         let t = world.characters.get_mut(cid).unwrap();
-                        let bet = stake.min(t.coins);
+                        let bet = (*bet).min(t.coins);
                         t.coins -= bet;
                         paid += bet;
                         world.characters.get_mut(o).unwrap().coins += bet;
-                        world.characters.get_mut(o).unwrap().mind.relations.entry(cid.to_string()).or_default().shift(-2);
                     }
                     let t = world.characters.get_mut(cid).unwrap();
                     bag_take(&mut t.inventory, &k, 1);
@@ -5863,11 +5899,11 @@ fn repair(world: &mut World, content: &Content, cid: &str, building: u64, hours:
     }
     let hours = ((mended / (REPAIR_PER_HOUR * speed)).ceil() as u32).clamp(1, 6);
     let need = mend_need(content, &b, mended);
-    if mended < 1.0 || !bag_has(&usable, &need) {
+    if mended < 1.0 || !covers(content, &held, &need) {
         let need = mend_need(content, &b, (REPAIR_PER_HOUR * speed).min(100.0 - b.condition));
         let mended = (REPAIR_PER_HOUR * speed).min(100.0 - b.condition);
         // Tobias Reed asked three times to mend his inn with 6 plank and no stone, told only it "takes 3 plank, 2 stone" (session 453): name what is short and where to get it.
-        let short = bag_missing(&usable, &need);
+        let short = bag_missing(&cover(content, &held, &need).1, &need);
         let stand: Vec<String> = short.keys().flat_map(|k| content.items.values().filter_map(move |d| d.stands_for.get(k).map(|n| format!("{} ({n} {})", d.name, content.item_name(k))))).collect();
         let stand = if stand.is_empty() { String::new() } else { format!("; or what stands for it: {}", stand.join(", ")) };
         let lack = if short.is_empty() { String::new() } else { format!("; you lack {}{}{stand}", content.bag_text(&short), short.keys().map(|k| where_to_get(world, content, &c, k, false)).collect::<String>()) };
@@ -6963,6 +6999,13 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
                 }
             }
         }
+        // What rots away entirely leaves no entry: a stall of only that ware was listed, empty, as selling (Oct 29 2026).
+        for f in world.factions.values_mut() {
+            f.stockpile.retain(|_, n| *n > 0);
+        }
+        for s in world.stalls.values_mut() {
+            s.goods.retain(|_, n| *n > 0);
+        }
         for r in world.places.values_mut().flat_map(|p| p.resources.iter_mut()).filter(|r| &r.def.item == k) {
             r.def.stock = 0.0;
             fields = true;
@@ -7244,7 +7287,8 @@ const ROB_COINS: u32 = 500;
 /// minions here against its guards. None if it is not here or already tried.
 pub fn rob_sides(world: &World, content: &Content, me: &Character) -> Option<(i32, i32)> {
     let guards = content.caravan.guards;
-    if guards == 0 || world.caravan.robbed || !caravan_here(world, content, &me.place) {
+    let watch = if content.caravan.boats_at(&me.place, world.tick) { world.caravan.boats_robbed } else { world.caravan.robbed };
+    if guards == 0 || watch || !caravan_here(world, content, &me.place) {
         return None;
     }
     let mine: i32 = at_hand(world, &me.faction, &me.place).iter().map(|m| world.minion_strength(m)).sum();
@@ -7258,8 +7302,8 @@ fn rob(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
     let (atk, def) = rob_sides(world, content, &me).ok_or("there is no caravan here to rob, or its guards are already on watch")?;
     let mut rng = rand::thread_rng();
     let (atk, def) = (atk + rng.gen_range(1..=20), def + rng.gen_range(1..=20));
-    world.caravan.robbed = true;
     let here = me.place.clone();
+    if content.caravan.boats_at(&here, tick) { world.caravan.boats_robbed = true } else { world.caravan.robbed = true }
     let witnesses: Vec<String> = present(world, cid).iter().map(|o| o.id.clone()).collect();
     for w in &witnesses {
         world.characters.get_mut(w).unwrap().mind.relations.entry(cid.to_string()).or_default().shift(-2);
@@ -8024,6 +8068,10 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     if owner == cid {
         return Err("it is your own home: put things away or take them out instead".into());
     }
+    // A hideout hides its people's homes as it hides their store (Oct 29 2026: outsiders burgled them by #id).
+    if world.characters.get(&owner).is_some_and(|o| o.faction != c.faction && world.hideout(&o.faction, &here)) {
+        return Err(format!("you find no home #{home} here"));
+    }
     let Some((k, n)) = picks(&c, content) else {
         return Err(format!("{victim} is locked; only lockpicks open it"));
     };
@@ -8153,7 +8201,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
     // A minstrel's lullaby, the singer's own carouse: a thief's partner sings while the thief works.
     if rite.lull > 0 {
         let (mut heard, mut deaf) = (vec![], vec![]);
-        for o in present(world, cid).iter().filter(|o| !o.asleep) {
+        for o in present(world, cid).iter().filter(|o| !o.asleep && o.gaoled <= world.tick) {
             match o.inventory.iter().find(|(k, n)| !rite.unheard && **n > 0 && content.items.get(*k).is_some_and(|d| d.stops_ears)) {
                 Some((k, _)) => deaf.push((o.id.clone(), k.clone())),
                 None => heard.push(o.id.clone()),
@@ -8237,7 +8285,9 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
             let p = world.characters.get_mut(&o).unwrap();
             p.health = (p.health - rite.sting).max(1.0);
             if let Some((to, name)) = to {
-                finish_practice(tick, p);
+                // Cut off as a fight cuts work off: dropped, a craft's spent inputs and a gather's held units were lost (Oct 29 2026).
+                interrupt(world, content, &o, log);
+                let p = world.characters.get_mut(&o).unwrap();
                 (p.place, p.activity) = (to, None);
                 fled.push(format!("{} to {name}", p.name));
             }
@@ -8273,6 +8323,8 @@ fn defect(world: &mut World, cid: &str, to: &str, log: &mut Log) -> Result<(), S
     if world.places[&home].hidden {
         world.places.get_mut(&home).unwrap().known.push(cid.to_string());
     }
+    // The chest stays at the home they leave, with the people there: released after the change it went to the new one (Oct 29 2026).
+    release(world, cid);
     let r = world.characters.get_mut(cid).unwrap();
     (r.faction, r.leader) = (to.to_string(), false);
     if c.leader {
@@ -8282,7 +8334,6 @@ fn defect(world: &mut World, cid: &str, to: &str, log: &mut Log) -> Result<(), S
     for m in world.creatures.iter_mut().filter(|m| m.owner.as_deref() == Some(cid)) {
         m.owner = None;
     }
-    release(world, cid);
     for o in world.characters.values_mut().filter(|o| o.faction == old) {
         o.mind.relations.entry(cid.to_string()).or_default().shift(-5);
     }
@@ -8544,7 +8595,11 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                     // while a sober host does as they please. The Brotherhood asked for it in session 237.
                     let drunk = content.recipes[recipe].drunk;
                     if drunk > 0 && !guests.is_empty() {
+                        // The gaol's rest is kept: a carouse or lullaby once ended it (Oct 29 2026).
                         for g in &guests {
+                            if world.characters[g].gaoled > tick {
+                                continue;
+                            }
                             complete(world, content, g, log);
                             start(world, g, Action::Rest { hours: drunk as u32 }, "asleep".into(), drunk, "", Bag::new());
                             let o = world.characters.get_mut(g).unwrap();
@@ -8917,7 +8972,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let hour = REPAIR_PER_HOUR * skill_mult(c, "building") * tool_mult(c, content, "building");
     let mut worn: Vec<(&Building, Bag, bool)> = place.buildings.iter().filter(|b| b.condition < 80.0 && b.faction.as_deref() == Some(c.faction.as_str())).map(|b| {
         let need = mend_need(content, b, hour);
-        let ready = bag_has(&stood_for(content, &mend_stores(world, c, b)), &need);
+        let ready = covers(content, &mend_stores(world, c, b), &need);
         (b, need, ready)
     }).collect();
     worn.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.condition.total_cmp(&b.0.condition)));
@@ -9581,7 +9636,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let homes: Vec<(u64, String)> = world.places[&c.place].buildings.iter()
         .filter(|b| content.buildings.get(&b.kind).is_some_and(|d| d.stash > 0))
         .filter_map(|b| Some((b.id, world.characters.get(b.owner.as_deref()?)?)))
-        .filter(|(_, o)| o.id != c.id && !sworn(content, c, &o.faction))
+        .filter(|(_, o)| o.id != c.id && !sworn(content, c, &o.faction) && (o.faction == c.faction || !world.hideout(&o.faction, &c.place)))
         .map(|(id, o)| (id, format!("{}'s home", o.name))).collect();
     let mut from = from;
     match picks(c, content) {
@@ -9985,7 +10040,9 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
     let o = world.characters[whom].clone();
     let c = world.characters[cid].clone();
     let home_here = home_of(world, content, whom).is_some_and(|(pid, _)| pid == c.place);
-    if o.alive && o.place != c.place && !home_here {
+    // One at their people's hideout is not found there, nor their home (Oct 29 2026: pried by id).
+    let hidden = o.faction != c.faction && world.hideout(&o.faction, &c.place);
+    if o.alive && (hidden || o.place != c.place && !home_here) {
         return Err(format!("{} is not here and has no home here; pry where they are or live, or into the affairs of the dead anywhere", o.name));
     }
     let words: Vec<String> = about.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).filter(|w| w.len() > 2 && !STOPWORDS.contains(w)).map(str::to_string).collect();
@@ -10048,7 +10105,8 @@ fn spy(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
     let Some((fid, f)) = world.factions.iter().find(|(id, f)| f.home == c.place && **id != c.faction).map(|(id, f)| (id.clone(), f.clone())) else {
         return Err("spy where another people lives: their stores and council are at their home".into());
     };
-    let eyes: Vec<Character> = present(world, cid).into_iter().filter(|o| o.faction == fid && !o.asleep).cloned().collect();
+    // Those hidden in a hideout watch too: they see everyone (Oct 29 2026: they never caught a spy).
+    let eyes: Vec<Character> = world.characters.values().filter(|o| o.alive && o.place == c.place && !travelling(o) && o.faction == fid && !o.asleep).cloned().collect();
     let sharp = eyes.iter().map(|o| skill_level(o, "investigation")).max().unwrap_or(0);
     let odds = (0.5 + 0.03 * (skill_level(&c, "stealth") + skill_level(&c, "investigation")) as f64 - 0.08 * eyes.len() as f64 - 0.02 * sharp as f64).clamp(0.15, 0.9);
     practice(world.tick, world.characters.get_mut(cid).unwrap(), "stealth", 2.0);
@@ -10779,6 +10837,18 @@ mod tests {
         let (give, covered) = cover(&c, &have, &Bag::from([("plank".into(), 60), ("stone".into(), 4)]));
         assert_eq!(give, Bag::from([("plank".into(), 5), ("timber_frame".into(), 3)]));
         assert_eq!(covered, Bag::from([("plank".into(), 60)]));
+    }
+
+    // Bug (Oct 29 2026): ashlar given as ashlar was counted again for stone, consume failed
+    // and a cathedral's 400 stone went in for nothing; a mend's spare came out of nothing.
+    #[test]
+    fn a_stand_in_is_given_once() {
+        let (_, c) = world();
+        let have = Bag::from([("ashlar".into(), 60)]);
+        let (give, covered) = cover(&c, &have, &Bag::from([("ashlar".into(), 60), ("stone".into(), 400)]));
+        assert_eq!((give, covered), (have.clone(), have));
+        let (give, spare) = mend_spend(&c, &Bag::from([("ashlar".into(), 2)]), &Bag::from([("ashlar".into(), 1), ("stone".into(), 2)]));
+        assert_eq!((give, spare), (Bag::from([("ashlar".into(), 2)]), Bag::from([("stone".into(), 10)])));
     }
 
     // Rule: necromancy binds stronger dead, a necromancer may keep more, and an order by kind
@@ -13420,10 +13490,10 @@ mod tests {
         let before = w.characters["brann"].inventory.get("plank").copied().unwrap_or(0);
         begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("plank".to_string(), 4)]) }, "", &mut log).unwrap();
         assert_eq!((w.characters["brann"].inventory["plank"], w.characters["edda"].chest["plank"]), (before + 4, 1));
-        // What neither pack nor chest holds is not given.
+        // Asked for more than pack and chest hold, one gives what there is (Oct 29 2026: the chest was left out of it).
         w.characters.get_mut("edda").unwrap().activity = None;
-        assert!(begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("plank".to_string(), 3)]) }, "", &mut log).is_err());
-        assert_eq!(w.characters["edda"].chest["plank"], 1);
+        begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("plank".to_string(), 3)]) }, "", &mut log).unwrap();
+        assert_eq!((w.characters["brann"].inventory["plank"], w.characters["edda"].chest.get("plank").copied().unwrap_or(0)), (before + 5, 0));
     }
 
     // Session 705: Will's chest from before his crypt at Bloodbriar could never be opened again.
@@ -13587,6 +13657,13 @@ mod tests {
         w.factions.get_mut("vel").unwrap().stockpile.insert("bones".into(), 30);
         assert!(present(&w, "edda").iter().all(|o| o.faction != "vel"));
         assert!(present(&w, &vels[0]).iter().any(|o| o.id == vels[1]) && present(&w, &vels[0]).iter().any(|o| o.id == "edda"));
+        // Nor do the prompt's hints, its store line or the mirror show them (Oct 29 2026: all three did).
+        w.characters.get_mut(&vels[0]).unwrap().inventory.insert("bread".into(), 3);
+        w.characters.get_mut("edda").unwrap().hunger = 80.0;
+        let prompt = crate::view::day_prompt(&w, &c, &w.characters["edda"], &choices(&w, &c, "edda"));
+        assert!(!prompt.contains(&w.characters[&vels[0]].name) && !prompt.contains("30 bone"), "{prompt}");
+        let fog = crate::fog::view(&w, &serde_json::to_value(&w).unwrap(), &crate::fog::Eyes::of(&w, Some("ashford")));
+        assert!(fog["characters"][&vels[0]].get("place").is_none());
         let steal = Action::Steal { from: "vel".into(), items: Bag::from([("bones".to_string(), 1)]) };
         assert!(begin(&mut w, &c, "edda", steal, "", &mut log).unwrap_err().contains("hideout"));
     }

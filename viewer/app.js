@@ -803,6 +803,7 @@ async function openCode(code) {
   $("#check-result").textContent = {
     none: "No group sent with this code yet. Bring one in below.",
     pending: `${v.group?.name} is waiting for the next session. You can still change it and send it again below.`,
+    taken: `${v.group?.name} is being taken into the valley; it can no longer be changed.`,
     building: `Logos is shaping the region of ${v.group?.name}; the group arrives once it stands, usually after the next session.`,
     accepted: `${v.group?.name} is in the valley.`,
     rejected: `${v.group?.name} was not taken in: ${v.reason}. Fix it and send again below.`,
@@ -1197,12 +1198,9 @@ try {
   }
 } catch {}
 
-// A whisper takes the place of what they carry (the voice is hushed first; the mailbox keeps the order),
+// A whisper takes the place of what they carry (the mailbox hushes them first, only if the whisper is taken),
 // or, then, waits in line behind it.
-async function sendWhisper(to, text, then, out) {
-  if (!then && state?.characters[to]?.whisper && !(await sendMessage({ kind: "hush", to }, out))) return false;
-  return sendMessage({ kind: "whisper", to, text }, out);
-}
+const sendWhisper = (to, text, then, out) => sendMessage({ kind: "whisper", to, text, hush: !then && !!state?.characters[to]?.whisper }, out);
 
 // The whisper carried (i -1, the next is taken up) or one waiting, taken back by its words.
 async function dropWhisper(id, i, out) {

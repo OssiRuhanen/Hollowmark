@@ -75,7 +75,8 @@ impl Site {
         std::io::Read::read_to_string(&mut f, &mut text)?;
         // A line still being written waits for the next push.
         let whole = text.rfind('\n').map_or(0, |i| i + 1);
-        let world = World::load(dir)?;
+        let mut world = World::load(dir)?;
+        world.read_hiding(content);
         let eyes: BTreeMap<String, Eyes> = world.factions.keys().map(|f| (f.clone(), Eyes::of(&world, Some(f)))).collect();
         let lines: Vec<String> = text[..whole].lines().map(|l| mirror_line(&eyes, l)).collect();
         for chunk in lines.chunks(EVENT_BATCH) {
@@ -331,7 +332,8 @@ pub fn public_state(dir: &Path, content: &crate::content::Content) -> anyhow::Re
 
 /// The world as a people knows it (a visitor's with None), as the mirror serves it.
 pub fn fog_state(dir: &Path, content: &crate::content::Content, people: Option<&str>) -> anyhow::Result<Vec<u8>> {
-    let world = World::load(dir)?;
+    let mut world = World::load(dir)?;
+    world.read_hiding(content);
     Ok(serde_json::to_vec(&fog::view(&world, &public_value(dir, content)?, &Eyes::of(&world, people)))?)
 }
 

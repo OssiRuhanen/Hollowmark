@@ -244,20 +244,24 @@ async function addCharacter(env, req) {
   return json({ status: "pending" });
 }
 
-// The code's characters who speak for a people with the voice (its first group, in the people it founded
-// or, for a group that joined one, while they stay in it, and a second people's founder): a course from
-// the voice goes to the people of one of them. Two codes in one people share its one course.
+// The faction id the engine gives a people it founds, from its name (site::admit).
+const peopleId = (name) => name.trim().toLowerCase().replace(/[^a-z0-9]/gu, "_").replace(/^_+|_+$/g, "");
+
+// The code's characters who speak for a people with the voice: its first group (and those added to it)
+// while they stay in the people it founded or joined, and a second people's founder while in theirs.
+// A course from the voice goes to the people of one of them. Two codes in one people share its one course.
+// Only the people they still belong to: a founder who defected set the new people's course (Oct 29 2026).
 async function founders(env, code, g) {
   const { results } = await env.DB.prepare("SELECT body, cid FROM additions WHERE code = ? AND status = 'accepted'").bind(code).all();
-  const joined = results.filter((a) => JSON.parse(a.body).join !== undefined).map((a) => a.cid);
-  const found = results.filter((a) => JSON.parse(a.body).found !== undefined).map((a) => a.cid);
-  const join = JSON.parse(g.body).join;
-  let first = JSON.parse(g.ids || "[]").filter((id) => !joined.includes(id) && !found.includes(id));
-  if (join !== undefined) {
-    const { of } = await membersOf(env);
-    first = first.filter((id) => of[id]?.faction === join);
+  const body = JSON.parse(g.body);
+  const voice = Object.fromEntries(JSON.parse(g.ids || "[]").map((id) => [id, body.join ?? peopleId(body.name)]));
+  for (const a of results) {
+    const b = JSON.parse(a.body);
+    if (b.found !== undefined) voice[a.cid] = peopleId(b.found.name);
+    else if (b.join !== undefined) delete voice[a.cid];
   }
-  return [...first, ...found];
+  const { of } = await membersOf(env);
+  return Object.keys(voice).filter((id) => of[id]?.faction === voice[id]);
 }
 
 // Peoples a code has founded: its first group, and any second one sent or taken in.
@@ -275,8 +279,6 @@ async function submit(env, req) {
   }
   const code = String(body.code || "").trim().toLowerCase();
   if (!(await env.DB.prepare("SELECT 1 FROM codes WHERE code = ?").bind(code).first())) return json({ error: "unknown invite code" }, 403);
-  const old = await env.DB.prepare("SELECT status FROM groups WHERE code = ?").bind(code).first();
-  if (old?.status === "accepted") return json({ error: "this code's group is already in the world" }, 409);
   const err = checkGroup(body.group);
   if (err) return json({ error: err }, 400);
   const g = body.group;
@@ -287,12 +289,18 @@ async function submit(env, req) {
     characters: g.characters.map(cleanChar),
   };
   const t = now();
-  await env.DB.prepare(
+  // Only one still waiting or turned away is sent again: one the engine has taken (taken, building) was
+  // admitted twice or had its portraits put on the wrong ids (Oct 29 2026). In the upsert, so no race.
+  const r = await env.DB.prepare(
     "INSERT INTO groups (code, body, status, reason, ids, submitted, updated) VALUES (?, ?, 'pending', NULL, NULL, ?, ?) " +
-      "ON CONFLICT(code) DO UPDATE SET body = excluded.body, status = 'pending', reason = NULL, submitted = excluded.submitted, updated = excluded.updated",
+      "ON CONFLICT(code) DO UPDATE SET body = excluded.body, status = 'pending', reason = NULL, submitted = excluded.submitted, updated = excluded.updated WHERE groups.status IN ('pending', 'rejected')",
   )
     .bind(code, JSON.stringify(group), t, t)
     .run();
+  if (!r.meta.changes) {
+    const { status } = await env.DB.prepare("SELECT status FROM groups WHERE code = ?").bind(code).first();
+    return json({ error: status === "accepted" ? "this code's group is already in the world" : "this code's group is being taken in; it can no longer be changed" }, 409);
+  }
   // Portraits wait beside the group until it is taken in and its characters have ids.
   await env.DB.batch([
     env.DB.prepare("DELETE FROM portraits WHERE id LIKE ?").bind(`pending:${code}:%`),
@@ -437,9 +445,10 @@ async function message(env, req) {
     if (await env.DB.prepare("SELECT 1 FROM messages WHERE kind = 'leave' AND target = ?").bind(body.to).first()) return json({ error: "already sent away" }, 409);
     if (!text || text.length > 80) return json({ error: "type their name to send them away" }, 400);
   } else return json({ error: "kind is whisper, hush, drop, course, proposal or leave" }, 400);
-  await env.DB.prepare("INSERT INTO messages (kind, code, target, text, created) VALUES (?, ?, ?, ?, ?)")
-    .bind(kind, code, kind === "proposal" ? null : body.to, text, now())
-    .run();
+  const put = (k, t) => env.DB.prepare("INSERT INTO messages (kind, code, target, text, created) VALUES (?, ?, ?, ?, ?)").bind(k, code, kind === "proposal" ? null : body.to, t, now());
+  // A whisper in place of what they carry hushes them first, in one batch once it passed: sent apart,
+  // a refused whisper (a minute too soon) left them hushed with nothing (Oct 29 2026).
+  await (kind === "whisper" && body.hush ? env.DB.batch([put("hush", ""), put(kind, text)]) : put(kind, text).run());
   return json({ ok: true });
 }
 
@@ -579,8 +588,14 @@ async function admin(env, req, path, ctx) {
     return json({ ok: true });
   }
   if (m === "GET" && path === "/admin/groups") {
-    const { results } = await env.DB.prepare("SELECT g.*, c.note FROM groups g LEFT JOIN codes c ON c.code = g.code WHERE g.status = 'pending' ORDER BY submitted").all();
-    return json(results.map((r) => ({ code: r.code, note: r.note, group: JSON.parse(r.body), submitted: r.submitted })));
+    // Read, a group is taken: it may no longer be sent again until its verdict comes (one taken and lost
+    // in a crash before the world was saved is offered again).
+    const [{ results }, { results: notes }] = await env.DB.batch([
+      env.DB.prepare("UPDATE groups SET status = 'taken' WHERE status IN ('pending', 'taken') RETURNING code, body, submitted"),
+      env.DB.prepare("SELECT code, note FROM codes"),
+    ]);
+    const note = Object.fromEntries(notes.map((n) => [n.code, n.note]));
+    return json(results.sort((a, b) => a.submitted - b.submitted).map((r) => ({ code: r.code, note: note[r.code] ?? null, group: JSON.parse(r.body), submitted: r.submitted })));
   }
   if (m === "POST" && path.startsWith("/admin/groups/")) {
     const code = decodeURIComponent(path.slice("/admin/groups/".length));
@@ -856,8 +871,7 @@ async function mcpTool(env, code, g, name, a) {
     // Agents wrote whispers each in place of the last (the Pact's sent 141 on Oct 29): so it stays,
     // and the reply says what it did, for one that read the tool before the line came.
     const carried = c?.whisper?.text, waiting = (c?.queued || []).length;
-    if (!a.then) await viaSite(env, message, { code, kind: "hush", to: a.to });
-    await viaSite(env, message, { code, kind: "whisper", to: a.to, text: a.text });
+    await viaSite(env, message, { code, kind: "whisper", to: a.to, text: a.text, hush: !a.then });
     const when = "it reaches them in the next hour the valley plays";
     if (!carried) return `sent: ${when}, and they carry it`;
     return a.then ? `sent: ${when}, and waits ${waiting + 1}${["st", "nd", "rd"][waiting] || "th"} in line behind "${carried}"` : `sent: ${when}, in place of "${carried}"${waiting ? ` and the ${waiting} waiting` : ""}`;
@@ -1006,7 +1020,11 @@ export default {
         const { results } = await env.DB.prepare("SELECT id, updated FROM portraits WHERE id NOT LIKE 'pending:%' AND id NOT LIKE 'art:%'").all();
         return raw(JSON.stringify(Object.fromEntries(results.map((r) => [r.id, r.updated]))), 30);
       }
-      if (req.method === "GET" && path.startsWith("/api/portraits/")) return await portraitImage(env, decodeURIComponent(path.slice("/api/portraits/".length)));
+      // Uploads waiting with a group or addition are not anyone's to see yet (Oct 29 2026).
+      if (req.method === "GET" && path.startsWith("/api/portraits/")) {
+        const id = decodeURIComponent(path.slice("/api/portraits/".length));
+        return id.startsWith("pending:") ? json({ error: "no portrait" }, 404) : await portraitImage(env, id);
+      }
       // Painted buildings: which kinds have one (and since when), and each painting.
       if (req.method === "GET" && path === "/api/art") {
         const { results } = await env.DB.prepare("SELECT id, updated FROM portraits WHERE id LIKE 'art:%'").all();

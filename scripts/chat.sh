@@ -69,7 +69,8 @@ while [ ! -e "$dir/STOP" ]; do
   # What they may be told: the valley as their peoples know it, in the tavern as everyone does (fog of war).
   rm -f "$dir"/view-*.json
   if jq -e .room > /dev/null <<< "$q"; then peoples=""; else
-    peoples=$(jq -r --argjson ids "$(jq -c .ids <<< "$q")" '[.characters[$ids[]]?.faction] | unique | join(" ")' "$world/state.json")
+    # Living members only, as the mirror's eyes: a dead group kept its view (Oct 29 2026).
+    peoples=$(jq -r --argjson ids "$(jq -c .ids <<< "$q")" '[.characters[$ids[]]? | select(.alive) | .faction] | unique | join(" ")' "$world/state.json")
   fi
   for p in ${peoples:-visitor}; do
     "$tree/target/release/hollowmark" fog "$world" $([ "$p" = visitor ] || echo "$p") > "$dir/view-$p.json"

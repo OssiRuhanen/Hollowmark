@@ -125,6 +125,10 @@ pub struct Caravan {
     /// Someone tried to rob it this visit; its guards are on their watch.
     #[serde(default)]
     pub robbed: bool,
+    /// The same for its boats at the port, on their own watch: one flag for both let a try at the
+    /// boats stop a robbery of the wagons at their own stop (Oct 29 2026).
+    #[serde(default)]
+    pub boats_robbed: bool,
     /// Robbed, its wagons fled: they trade no more this visit.
     #[serde(default)]
     pub fled: bool,
@@ -1498,6 +1502,12 @@ impl World {
     /// (resource rates and caps, species needs, minion kinds) is read afresh.
     /// Only amounts (stock) are the world's own. Without this a changed farm
     /// yield reached new farms only.
+    /// The building kinds that hide their people: not saved, so every load that shows or plays the world reads them
+    /// (`prompt`, `lab` and the fog listed hidden brothers by name, Oct 29 2026).
+    pub fn read_hiding(&mut self, content: &crate::content::Content) {
+        self.hiding = content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect();
+    }
+
     pub fn sync_rules(&mut self, def: &WorldDef, content: &crate::content::Content) {
         // A source counts as worked when it was first kept, so none is idle on the day it is.
         let tick = self.tick;
@@ -1539,7 +1549,7 @@ impl World {
         self.winter = def.winter.clone();
         self.altar = def.altar.clone();
         self.creature_kinds = def.creatures.clone();
-        self.hiding = content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect();
+        self.read_hiding(content);
         for (fid, f) in &mut self.factions {
             if let Some(s) = content.sigils.get(fid) {
                 f.sigil = s.clone();
@@ -2415,6 +2425,16 @@ impl World {
             p.notices.retain(|n| n.by != id);
         }
         self.contracts.retain(|k| k.debtor != id && k.creditor != id);
+        // Bands lose them too: `prompt` and `lab` indexed a departed leader, member or target (Oct 29 2026).
+        self.bands.retain(|b| b.target != id);
+        for b in self.bands.iter_mut() {
+            b.members.retain(|m| m != id);
+            if b.leader == id {
+                b.leader = b.members.first().cloned().unwrap_or_default();
+                b.members.retain(|m| *m != b.leader);
+            }
+        }
+        self.bands.retain(|b| !b.leader.is_empty());
         // What they owned stays with their people, with what their home and stall held: the
         // stash stayed in the house for whoever took it next, and the stall's wares were lost.
         crate::actions::release(self, id);
@@ -2472,6 +2492,14 @@ impl World {
             }
             for s in p.sites.iter_mut().filter(|s| s.faction.as_deref() == Some(&fid)) {
                 s.faction = None;
+            }
+        }
+        // Their minions go, and what they carried stays where they stood (Oct 29 2026: it went with them).
+        for m in self.creatures.iter().filter(|m| m.faction.as_deref() == Some(&fid)) {
+            if let Some(p) = self.places.get_mut(&m.place) {
+                for (k, v) in &m.carrying {
+                    bag_add(&mut p.ground, k, *v);
+                }
             }
         }
         self.creatures.retain(|m| m.faction.as_deref() != Some(&fid));

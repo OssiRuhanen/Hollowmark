@@ -227,7 +227,14 @@ pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
         let whose = owner.as_ref().map(|o| world.char_name(o)).unwrap_or_else(|| world.factions[&fid].name.clone());
         let actors: Vec<&str> = owner.iter().map(String::as_str).collect();
         log.push(tick, "leave", Some(&place), &actors, format!("{whose}'s {kind} #{id} goes unpaid ({} a day) and leaves; another will each dawn its keep is short.", actions::bag_text_coins(content, &cost)));
+        // What it carried stays on the ground, as with one that falls: it went with it (Oct 29 2026).
+        let m = world.creatures.iter_mut().find(|m| m.id == id).unwrap();
+        let carried = std::mem::take(&mut m.carrying);
         world.creatures.retain(|m| m.id != id);
+        let ground = &mut world.places.get_mut(&place).unwrap().ground;
+        for (k, v) in &carried {
+            bag_add(ground, k, *v);
+        }
     }
     for ((payer, kind, owner), (n, bag)) in kept {
         let actors: Vec<&str> = owner.iter().map(String::as_str).collect();
@@ -488,8 +495,16 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
         world.creatures.retain(|x| !slain.iter().any(|p| p.id == x.id));
         // Only the slain are named slain: a warlord beaten back with his orcs read as dead (lab, session 269).
         let names = slain.iter().map(|x| content.wild[&x.kind].name.clone()).collect::<Vec<_>>().join(", ");
-        if let Some(g) = giants.first() {
-            wander(world, content, g.id, &mut rng);
+        if !giants.is_empty() {
+            // Each moves on or lies low, as a fed band does: one left behind, or one with no road, came again within the hour (Oct 29 2026).
+            for g in &giants {
+                if world.creatures.iter().any(|c| c.id == g.id && c.busy_until <= tick) {
+                    wander(world, content, g.id, &mut rng);
+                }
+                if let Some(c) = world.creatures.iter_mut().find(|c| c.id == g.id && c.busy_until <= tick) {
+                    c.busy_until = tick + 6;
+                }
+            }
             let gone = giants.iter().map(|x| content.wild[&x.kind].name.clone()).collect::<Vec<_>>().join(", ");
             if slain.is_empty() {
                 return log.push_data(tick, "combat", Some(place), &actors, format!("Raiders ({gone}) fall on {}. {battered}Beaten back, the {gone} makes off to come again. ({fname})", world.place_name(place)), serde_json::json!({"news_for": fid}));
@@ -892,7 +907,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                             let pts = pts.min(100.0 - b.condition);
                             let need = actions::mend_need(content, &b, pts);
                             let store = &mut world.factions.get_mut(&f).unwrap().stockpile;
-                            if crate::state::bag_has(&actions::stood_for(content, store), &need) {
+                            if actions::covers(content, store, &need) {
                                 let (give, spare) = actions::mend_spend(content, store, &need);
                                 for (k, v) in &give {
                                     crate::state::bag_take(store, k, *v);
@@ -904,7 +919,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                                 (x.condition, x.used) = ((x.condition + pts).min(100.0), tick);
                                 None
                             } else {
-                                let short = crate::state::bag_missing(&actions::stood_for(content, store), &need);
+                                let short = crate::state::bag_missing(&actions::cover(content, store, &need).1, &need);
                                 Some((format!("the stockpile lacks {} to mend the {}", content.bag_text(&short), content.building_name(&b.kind)), short))
                             }
                         }

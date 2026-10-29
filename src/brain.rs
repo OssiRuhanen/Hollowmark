@@ -106,11 +106,19 @@ pub trait Call: Sync {
 /// for reflection, each over its own transport.
 pub struct Llm {
     pub transport: Box<dyn Call>,
-    pub night: Box<dyn Call>,
+    /// None: the night calls go through the day's transport. Two Codex transports each logged their
+    /// part of one rise in the weekly limit, so tokens per % read wrong (Oct 29 2026).
+    pub night: Option<Box<dyn Call>>,
     pub day_model: String,
     pub night_model: String,
     pub reasoning_day: String,
     pub reasoning_night: String,
+}
+
+impl Llm {
+    fn night(&self) -> &dyn Call {
+        self.night.as_deref().unwrap_or(self.transport.as_ref())
+    }
 }
 
 impl Brain for Llm {
@@ -125,7 +133,7 @@ impl Brain for Llm {
         };
         check(self.transport.as_ref(), &self.day_model, &self.reasoning_day)?;
         if self.night_model != self.day_model {
-            check(self.night.as_ref(), &self.night_model, &self.reasoning_night)?;
+            check(self.night(), &self.night_model, &self.reasoning_night)?;
         }
         Ok(())
     }
@@ -137,14 +145,14 @@ impl Brain for Llm {
     fn reflect(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
         // One people's nights share their head (view::HEAD_END), so they share a cache.
         let key = if c.faction.is_empty() { &c.id } else { &c.faction };
-        extract_json(&self.night.call(&self.night_model, &self.reasoning_night, key, system, prompt)?)
+        extract_json(&self.night().call(&self.night_model, &self.reasoning_night, key, system, prompt)?)
     }
     fn say(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
         extract_json(&self.transport.call(&self.day_model, &self.reasoning_day, &c.id, system, prompt)?)
     }
     fn usage(&self) -> Value {
         let mut u = self.transport.usage();
-        if let (Some(day), Value::Object(night)) = (u.as_object_mut(), self.night.usage()) {
+        if let (Some(day), Some(Value::Object(night))) = (u.as_object_mut(), self.night.as_ref().map(|n| n.usage())) {
             day.extend(night);
         }
         u
@@ -313,6 +321,7 @@ pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_day: &str,
     if name == "scripted" {
         return Ok(Box::new(Scripted));
     }
+    let own = |model: &str| ["claude-", "local:", "or:"].iter().any(|p| model.starts_with(p));
     let pick = |model: &str| -> anyhow::Result<Box<dyn Call>> {
         if model.starts_with("claude-") {
             Ok(Box::new(Claude::default()))
@@ -324,7 +333,8 @@ pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_day: &str,
             transport(name)
         }
     };
-    Ok(Box::new(Llm { transport: pick(day_model)?, night: pick(night_model)?, day_model: day_model.into(), night_model: night_model.into(), reasoning_day: reasoning_day.into(), reasoning_night: reasoning_night.into() }))
+    let night = if own(day_model) || own(night_model) { Some(pick(night_model)?) } else { None };
+    Ok(Box::new(Llm { transport: pick(day_model)?, night, day_model: day_model.into(), night_model: night_model.into(), reasoning_day: reasoning_day.into(), reasoning_night: reasoning_night.into() }))
 }
 
 /// Offline brain: prefers productive options, never calls a model.
@@ -390,7 +400,7 @@ mod tests {
         let calls = Arc::new(Mutex::new(Vec::new()));
         let brain = Llm {
             transport: Box::new(ProbeCall { calls: calls.clone(), transport: "day", reply: Some("Ready, no JSON needed.") }),
-            night: Box::new(ProbeCall { calls: calls.clone(), transport: "night", reply }),
+            night: Some(Box::new(ProbeCall { calls: calls.clone(), transport: "night", reply })),
             day_model: day.into(), night_model: night.into(), reasoning_day: "low".into(), reasoning_night: "high".into(),
         };
         (brain, calls)

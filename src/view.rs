@@ -27,7 +27,8 @@ fn help_near(world: &World, content: &Content, c: &Character, want: impl Fn(&cra
             out.push(format!("{} {}c from {}'s {} (buy)", content.item_name(k), st.prices.get(k).copied().unwrap_or(0), world.char_name(&o), if pack { "pack" } else { "stall" }));
         }
     }
-    let carry: Vec<&str> = world.characters.values().filter(|o| o.alive && o.place == c.place && o.id != c.id && o.inventory.iter().any(|(k, n)| *n > 0 && ok(k) && !o.wares.contains_key(k))).map(|o| o.name.as_str()).collect();
+    // Those here to ask, awake and by the name they go by: the hidden, the departed, sleepers and a mask's wearer were named (Oct 29 2026).
+    let carry: Vec<String> = actions::present(world, &c.id).into_iter().filter(|o| !o.asleep && o.inventory.iter().any(|(k, n)| *n > 0 && ok(k) && !o.wares.contains_key(k))).map(|o| world.char_name(&o.id)).collect();
     if !carry.is_empty() {
         out.push(format!("{} {} some (ask in talk that they cry it for sale)", carry.join(", "), if carry.len() == 1 { "carries" } else { "carry" }));
     }
@@ -276,7 +277,9 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                         _ => "or raid".into(),
                     }
                 };
-                out.push(format!("your enemy {} [{fid}] holds {n} at {}: steal {raid}", o.name, world.place_name(&o.home)));
+                // A hideout's store no thief finds (Oct 29 2026: offered, it always failed).
+                let how = if world.hideout(fid, &o.home) { raid.trim_start_matches("or ").to_string() } else { format!("steal {raid}") };
+                out.push(format!("your enemy {} [{fid}] holds {n} at {}: {how}", o.name, world.place_name(&o.home)));
             }
         }
     }
@@ -308,10 +311,11 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     }
     // Four offers in five were turned down, three in four of them "I need it myself" (sessions
     // 475-479): who works with it, or means to, is named so; those who do not come first.
-    let mut trade: Vec<(bool, String)> = actions::present(world, &c.id).into_iter().filter_map(|o| {
+    // The awake, by the name they go by: a mask's wearer was named, and sleepers asked (Oct 29 2026).
+    let mut trade: Vec<(bool, String)> = actions::present(world, &c.id).into_iter().filter(|o| !o.asleep).filter_map(|o| {
         let n = o.inventory.get(item)?;
         let keeps = actions::wanted(content, &actions::aims(o), &actions::top_skills(o), item);
-        Some((keeps, format!("ask {} in talk to cry it (here, carries {n}{})", o.name, if keeps { "; they use it themselves" } else { "" })))
+        Some((keeps, format!("ask {} in talk to cry it (here, carries {n}{})", world.char_name(&o.id), if keeps { "; they use it themselves" } else { "" })))
     }).collect();
     trade.sort_by_key(|t| t.0);
     out.extend(trade.into_iter().map(|t| t.1));
@@ -1056,7 +1060,8 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     if !away.is_empty() {
         let _ = writeln!(s, "Your unfinished work elsewhere: {}.", away.join("; "));
     }
-    for fid in world.factions.iter().filter(|(_, f)| f.home == c.place).map(|(fid, _)| fid) {
+    // Not another people's hidden store: Smugglers' Stair showed every visitor the Brotherhood's (Oct 29 2026).
+    for fid in world.factions.iter().filter(|(fid, f)| f.home == c.place && (**fid == c.faction || !world.hideout(fid, &c.place))).map(|(fid, _)| fid) {
         s.push_str(&store_line(world, content, c, fid));
     }
     let others = actions::present(world, &c.id);
@@ -1611,15 +1616,22 @@ pub fn secret_line(c: &Character) -> String {
 /// his stone, waiting on Jory, who had left the valley some 195 days before (w1, session 222).
 fn gone_line(world: &World, c: &Character) -> String {
     let m = &c.mind;
-    let texts = m.goals.iter().map(|g| &g.text).chain(m.memories.iter().map(|x| &x.text)).chain(&m.lessons).chain(&m.knowledge).chain([&m.plan]);
-    let words: BTreeSet<&str> = texts.flat_map(|t| t.split(|ch: char| !ch.is_alphanumeric())).collect();
+    let texts: Vec<&String> = m.goals.iter().map(|g| &g.text).chain(m.memories.iter().map(|x| &x.text)).chain(&m.lessons).chain(&m.knowledge).chain([&m.plan]).collect();
+    let words: BTreeSet<&str> = texts.iter().flat_map(|t| t.split(|ch: char| !ch.is_alphanumeric())).collect();
     // A name a living person bears is theirs: Merrin Kestrel and Rufus Slyshread were
     // told to Cerys and others as gone for good, after an older Merrin left and another Rufus died (w1, session 407).
     let living: BTreeSet<&str> = world.characters.values().filter(|o| o.alive).filter_map(|o| o.name.split(' ').next()).collect();
     let words: BTreeSet<&str> = words.difference(&living).copied().collect();
     // A departed person is gone from the state; their id is their first name.
     let left = world.departed.iter().map(|id| id[..1].to_uppercase() + &id[1..]).filter(|n| words.contains(n.as_str())).map(|n| format!("{n} has left the valley for good"));
-    let dead = world.characters.values().filter(|o| !o.alive && o.name.split(' ').next().is_some_and(|n| words.contains(n))).map(|o| format!("{} is dead", o.name));
+    // By the whole name, or a first name that is no place's word nor anyone else's: "Old Hesk is dead" was
+    // told to 22 who remembered only the Old Delving (Oct 29 2026).
+    let common: BTreeSet<&str> = world.places.values().flat_map(|p| p.name.split(' ')).collect();
+    fn first(o: &Character) -> &str {
+        o.name.split(' ').next().unwrap_or_default()
+    }
+    let alone = |n: &str| !common.contains(n) && world.characters.values().filter(|o| first(o) == n).count() == 1;
+    let dead = world.characters.values().filter(|o| !o.alive && (texts.iter().any(|t| t.contains(&o.name)) || words.contains(first(o)) && alone(first(o)))).map(|o| format!("{} is dead", o.name));
     let mut gone: Vec<String> = left.chain(dead).collect();
     gone.dedup();
     if gone.is_empty() { String::new() } else { format!("Gone, whatever you remember: {}. Nobody can answer, pay or meet for them.\n", gone.join("; ")) }

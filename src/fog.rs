@@ -28,6 +28,9 @@ pub struct Eyes {
     members: BTreeSet<String>,
     here: BTreeSet<String>,
     known: BTreeSet<String>,
+    /// Others at their own people's hideout, unseen as in play: the mirror showed them and their
+    /// doings to any people standing there (Oct 29 2026).
+    veiled: BTreeSet<String>,
 }
 
 impl Eyes {
@@ -47,7 +50,8 @@ impl Eyes {
             })
             .map(|(pid, _)| pid.clone())
             .collect();
-        Eyes { people: people.map(String::from), members, here, known }
+        let veiled = world.characters.values().filter(|c| Some(c.faction.as_str()) != people && world.hideout(&c.faction, &c.place)).map(|c| c.id.clone()).collect();
+        Eyes { people: people.map(String::from), members, here, known, veiled }
     }
 
     fn ours(&self, id: &str) -> bool {
@@ -56,7 +60,8 @@ impl Eyes {
 
     /// Does this people see the line: its own did it, or it happened where they stand.
     pub fn sees(&self, e: &Event) -> bool {
-        e.actors.iter().any(|a| self.ours(a)) || (!PRIVATE.contains(&e.kind.as_str()) && e.place.as_ref().is_some_and(|p| self.here.contains(p)))
+        let unseen = !e.actors.is_empty() && e.actors.iter().all(|a| self.veiled.contains(a));
+        e.actors.iter().any(|a| self.ours(a)) || (!PRIVATE.contains(&e.kind.as_str()) && !unseen && e.place.as_ref().is_some_and(|p| self.here.contains(p)))
     }
 }
 
@@ -137,7 +142,7 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
             continue;
         }
         let ch = &world.characters[id];
-        let seen = ch.alive && eyes.here.contains(&ch.place);
+        let seen = ch.alive && eyes.here.contains(&ch.place) && !eyes.veiled.contains(id);
         let mut s = keep(c, STRANGER);
         // A mask hides who wears it: in sight the guise stands there, the wearer is nowhere.
         if let Some(g) = world.guise(ch) {
@@ -205,7 +210,7 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
     filter(o, "meetings", &|x| mine(x, &["members"]));
     filter(o, "bands", &|x| mine(x, &["leader", "members"]));
     if let Some(s) = o.get_mut("stalls").and_then(Value::as_object_mut) {
-        s.retain(|owner, st| ours(owner) || here(st));
+        s.retain(|owner, st| ours(owner) || here(st) && !eyes.veiled.contains(owner));
     }
     v
 }

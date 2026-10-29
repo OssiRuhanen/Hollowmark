@@ -67,7 +67,8 @@ fn goals_met(world: &World, c: &Character) -> usize {
 fn begin(world: &mut World, content: &Content, cid: &str, action: Action, why: &str, log: &mut Log) -> Result<(), String> {
     match action {
         Action::Move { .. } | Action::Stash { .. } | Action::Deposit { .. } => actions::begin(world, content, cid, action, why, log),
-        Action::Give { ref to, .. } if to == cid => actions::begin(world, content, cid, action, why, log),
+        // By name too: "Aki" giving to "Aki" was stored at home and put back by the purse, nothing moved (Oct 29 2026).
+        Action::Give { ref to, .. } if to == cid || !world.factions.contains_key(&actions::find_faction(world, to)) && actions::find_char(world, to) == cid => actions::begin(world, content, cid, action, why, log),
         _ => actions::home_purse(world, cid, |w| actions::begin(w, content, cid, action, why, log)),
     }
 }
@@ -355,6 +356,8 @@ impl<'a> Sim<'a> {
             if c.heartened.is_some_and(|h| h.0 <= tick) {
                 c.heartened = None;
             }
+            // Outside the needs: the dead never ate, so a feast's mend and vigour lasted them forever (Oct 29 2026).
+            c.boons.retain(|_, n| { *n -= 1; *n > 0 });
             if has_needs {
                 // The gaol feeds those it holds, bread and water enough to bring the starving round:
                 // one taken at hunger 100 starved in gaol, unable to act (review of Oct 23).
@@ -362,7 +365,6 @@ impl<'a> Sim<'a> {
                 let h = if c.boons.contains_key("sated") { h.min(0.0) } else { h };
                 c.hunger = (c.hunger + h).clamp(0.0, 100.0);
                 c.thirst = (c.thirst + t).clamp(0.0, 100.0);
-                c.boons.retain(|_, n| { *n -= 1; *n > 0 });
                 auto_consume(c, self.content);
                 // At home, people eat from the shared stockpile when their own pack is empty.
                 let c = self.world.characters.get_mut(&id).unwrap();
@@ -631,6 +633,8 @@ impl<'a> Sim<'a> {
             let nc = optional_reply(self.brain.reflect(&host, view::NEWCOMER_SYSTEM, &view::heir_prompt(&self.world, &d)))?
                 .and_then(|v| serde_json::from_value::<NewCharacter>(v).ok())
                 .filter(|n| !n.name.trim().is_empty() && !n.persona.trim().is_empty())
+                // Of the dead one's kind, as newcomers are of their host's: a reply without one made a dead lord's kin human (Oct 29 2026).
+                .map(|n| NewCharacter { species: d.species.clone(), ..n })
                 .unwrap_or_else(|| NewCharacter {
                     name: format!("Young {}", d.name),
                     persona: format!("Kin of {}, come to take up what they left.", d.name),
@@ -730,7 +734,7 @@ impl<'a> Sim<'a> {
             }
             c.arrived = arrived;
             c.bought.clear();
-            (c.robbed, c.fled) = (false, false);
+            (c.robbed, c.boats_robbed, c.fled) = (false, false, false);
             // At the port the wagons meet the boats and take on their wares.
             let port = place == d.port;
             c.port_stock = if port { Bag::new() } else { d.port_sells.clone() };
@@ -1247,7 +1251,8 @@ impl<'a> Sim<'a> {
         let (tick, content, brain) = (self.world.tick, self.content, self.brain);
         let world = &self.world;
         let ids: Vec<String> = fighters.iter().map(|f| f.id.clone()).collect();
-        let awake = |c: &Character| c.alive && c.place == a.place && !c.asleep && !actions::travelling(c) && c.activity.as_ref().is_none_or(|x| x.label != combat::SENSELESS_LABEL);
+        // Not those the gaol holds: a prisoner joined a fight at the gaol and fled out of it (Oct 29 2026).
+        let awake = |c: &Character| c.alive && c.place == a.place && !c.asleep && c.gaoled <= world.tick && !actions::travelling(c) && c.activity.as_ref().is_none_or(|x| x.label != combat::SENSELESS_LABEL);
         let victim = fighters.iter().position(|f| f.id == a.victim && f.person && awake(&world.characters[&f.id]));
         // A company stands with the one it goes with, unasked.
         let company: Vec<(String, usize, String)> = world.characters.values().filter(|c| awake(c) && !ids.contains(&c.id)).filter_map(|c| fighters.iter().find(|f| f.person && f.id == c.follows).map(|f| (c.id.clone(), f.side, f.mercy.clone()))).collect();
@@ -1346,7 +1351,9 @@ impl<'a> Sim<'a> {
         let fallen = |f: &combat::Fighter| f.person && win.is_some_and(|s| s != f.side) && matches!(f.out, combat::Out::Down | combat::Out::Yielded);
         let Some(attacker) = self.world.characters.get(&a.attacker).filter(|c| c.alive).cloned() else { return };
         let side = fight.fighters.iter().find(|f| f.id == a.attacker).map(|f| f.side);
-        if a.mercy == "capture" && win == side {
+        // Only one still standing takes captives: the fallen were bound to a senseless attacker when a joiner won (Oct 29 2026).
+        let standing = fight.fighters.iter().any(|f| f.id == a.attacker && f.out == combat::Out::Standing);
+        if a.mercy == "capture" && win == side && standing {
             let tick = self.world.tick;
             for f in fight.fighters.iter().filter(|f| fallen(f)) {
                 if !self.world.characters.get(&f.id).is_some_and(|c| c.alive) {
@@ -1760,7 +1767,8 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
         };
         let first = !lines.iter().any(|(w, ..)| w == who);
         let line = drunk_words(content, c, line, first);
-        if !line.is_empty() || oath.is_some() || tell.is_some() {
+        // A silent hand-over counts too: {"say": "", "give": ...} was dropped unsaid (Oct 29 2026).
+        if !line.is_empty() || give.is_some() || oath.is_some() || tell.is_some() {
             lines.push((who.clone(), other.clone(), line, give, oath, tell));
         }
         if end && turn >= 1 {

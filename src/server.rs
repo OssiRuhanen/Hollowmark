@@ -37,7 +37,11 @@ pub fn serve(world: &Path, viewer: &Path, port: u16, content: &crate::content::C
                 let text = std::fs::read_to_string(world.join("events.jsonl")).unwrap_or_default();
                 let lines: Vec<&str> = text.lines().collect();
                 // With ?code=<people>, the lines that people sees as if they stood where they stand now.
-                let eyes = query.split('&').find_map(|q| q.strip_prefix("code=")).filter(|c| !c.is_empty()).and_then(|p| Some(crate::fog::Eyes::of(&crate::state::World::load(world).ok()?, Some(p))));
+                let eyes = query.split('&').find_map(|q| q.strip_prefix("code=")).filter(|c| !c.is_empty()).and_then(|p| {
+                    let mut w = crate::state::World::load(world).ok()?;
+                    w.read_hiding(content);
+                    Some(crate::fog::Eyes::of(&w, Some(p)))
+                });
                 let seen = |l: &&&str| eyes.as_ref().is_none_or(|e| serde_json::from_str(l).is_ok_and(|ev| e.shows(&ev)));
                 let tail = lines.get(since.min(lines.len())..).unwrap_or(&[]).iter().filter(seen).copied().collect::<Vec<_>>().join(",");
                 Some((format!("{{\"from\":{},\"total\":{},\"events\":[{tail}]}}", since.min(lines.len()), lines.len()).into_bytes(), "application/json"))

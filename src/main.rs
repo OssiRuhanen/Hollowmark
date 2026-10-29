@@ -238,7 +238,8 @@ fn main() -> anyhow::Result<()> {
             }
         }
         Cmd::Prompt { world, character, night } => {
-            let w = state::World::load(&world)?;
+            let mut w = state::World::load(&world)?;
+            w.read_hiding(&content);
             let c = w.characters.get(&character).ok_or_else(|| anyhow::anyhow!("no character '{character}'"))?;
             if night {
                 println!("{}", view::night_prompt(&w, &content, c, false));
@@ -251,7 +252,8 @@ fn main() -> anyhow::Result<()> {
             std::io::stdout().write_all(&site::fog_state(&world, &content, people.as_deref())?)?;
         }
         Cmd::Lab { world, character, n, model, brain } => {
-            let w = state::World::load(&world)?;
+            let mut w = state::World::load(&world)?;
+            w.read_hiding(&content);
             let c = w.characters.get(&character).ok_or_else(|| anyhow::anyhow!("no character '{character}'"))?;
             let ch = actions::choices(&w, &content, &character);
             let prompt = view::day_prompt(&w, &content, c, &ch);
