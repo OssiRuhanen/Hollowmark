@@ -445,6 +445,10 @@ fn site_named<'a>(world: &'a World, to: &str) -> Option<&'a Site> {
     world.places.values().flat_map(|p| &p.sites).find(|s| s.id == id)
 }
 
+fn offer_what(ally: bool, secret: bool, treaty: bool) -> String {
+    if secret { "a secret alliance".into() } else if ally { "an alliance".into() } else if treaty { "a treaty".into() } else { format!("peace and a truce of {TRUCE_DAYS} days") }
+}
+
 fn people_name<'a>(world: &'a World, fid: &'a str) -> &'a str {
     world.factions.get(fid).map_or(fid, |f| &f.name)
 }
@@ -596,7 +600,7 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
         Motion::Treaty { faction, give, ask, clauses } => format!("offer a treaty to {}{}{}", people_name(world, faction), terms_text(*give, *ask, "them"), clauses_text(world, clauses, "them", "we")),
         Motion::Break { faction } => format!("break the alliance and treaty with {}", people_name(world, faction)),
         Motion::Accept { from, ally, give, ask, secret, clauses, treaty } => {
-            let what = if *secret { "a secret alliance".to_string() } else if *ally { "an alliance".to_string() } else if *treaty { "a treaty".to_string() } else { format!("peace and a truce of {TRUCE_DAYS} days") };
+            let what = offer_what(*ally, *secret, *treaty);
             format!("accept the offer of {what} from {}{}{}", people_name(world, from), terms_text(*give, *ask, "us"), clauses_text(world, clauses, "us", "they"))
         }
         Motion::JoinWar { ally, against } => format!("answer our ally {}'s call to war against {} (no breaks the alliance)", people_name(world, ally), people_name(world, against)),
@@ -841,7 +845,8 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                     None => {
                         let id = world.new_id();
                         let offer = Motion::Accept { from: fid.to_string(), ally, give: *give, ask: *ask, secret, clauses: clauses.clone(), treaty };
-                        let text = format!("The {name} offer you {}: your {} answers it.", motion_text(world, content, &offer).trim_start_matches("accept the offer of "), council_of(&world.factions[faction].name));
+                        // "The Brotherhood of Thieves offer you a secret alliance from Brotherhood of Thieves: your the Ashford Folk council answers it" (w1, Oct 29 2026).
+                        let text = format!("{} offer you {}{}{}: {} answers it.", people_name(world, fid), offer_what(ally, secret, treaty), terms_text(*give, *ask, "us"), clauses_text(world, clauses, "us", "they"), council_of(&world.factions[faction].name));
                         let them = world.factions.get_mut(faction).unwrap();
                         them.proposals.retain(|q| !matches!(&q.motion, Motion::Accept { from, .. } if from == fid));
                         them.proposals.push(Proposal { id, by: p.by.clone(), motion: offer, why: p.why.clone(), tick, ballots: BTreeMap::new() });

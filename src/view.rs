@@ -1078,7 +1078,9 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     };
     let mut keys: Vec<String> = world.place_name(&c.place).split_whitespace().map(str::to_lowercase).filter(|w| w.len() >= 4).collect();
     for o in &others {
-        let doing = if o.asleep { "asleep".to_string() } else { o.activity.as_ref().map_or("idle".to_string(), |a| a.label.clone()) };
+        // Jack and Jaquki agreed a search at the Barge, then each slept while the other waited, 12h and
+        // more, for they saw only "asleep" (w1, session 812, Oct 29 2026): the hour one wakes is shown.
+        let doing = if o.asleep { o.activity.as_ref().map_or("asleep".to_string(), |a| format!("asleep until {:02}:00", crate::state::hour_of(a.ends))) } else { o.activity.as_ref().map_or("idle".to_string(), |a| a.label.clone()) };
         // A mask shows its name and people, and nothing one knows of the face behind it.
         let g = world.masked(c, o);
         let (name, id, faction) = g.map_or((&o.name, &o.id, &o.faction), |g| (&g.name, &g.alias, &g.faction));
