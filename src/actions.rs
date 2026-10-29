@@ -1821,6 +1821,14 @@ fn consume(world: &mut World, cid: &str, cost: &Bag) -> bool {
 /// Raivo ordered "keeping_food" three times and Gareth took a "horn" from home (session 741), told only
 /// it was unknown: name the goods that share a word with it or are of its kind, keeping food first.
 fn unknown_item(content: &Content, k: &str) -> String {
+    // Alban ordered a "great hall foundation" about ten times from three makers (session 786).
+    let key = format!("_{}_", k.to_lowercase().replace(|ch: char| !ch.is_alphanumeric(), "_"));
+    if let Some((_, b)) = content.buildings.iter().filter(|(id, _)| key.contains(&format!("_{id}_"))).max_by_key(|(id, _)| id.len()) {
+        return format!("a {} is a building, not goods: a builder of your people lays its foundations where it shall stand (build), with you as owner if you pay them", b.name);
+    }
+    if key.contains("_foundation") {
+        return format!("'{k}' is not goods: a builder of your people lays foundations where the building shall stand (build)");
+    }
     let words: Vec<String> = k.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).filter(|w| w.len() >= 3).map(String::from).collect();
     let mut like: Vec<_> = content.items.iter().filter(|(id, d)| {
         let name = format!("{id} {}", d.name).to_lowercase();
@@ -2005,11 +2013,16 @@ fn build_blocker_for(world: &World, content: &Content, c: &Character, at: &str, 
     if let Some(why) = set_aside(content, c, "build") {
         // Tobias, Petra, Mara and Ysolde planned houses, an inn, ovens and hearths four nights
         // running while Corvin, a builder of Tobias's people, stood beside him wanting work (session 312).
-        let mut by: Vec<_> = world.characters.values().filter(|o| o.alive && o.id != c.id && o.faction == c.faction && !o.professions.is_empty() && set_aside(content, o, "build").is_none()).collect();
+        let builders = || world.characters.values().filter(|o| o.alive && o.id != c.id && o.faction == c.faction && !o.professions.is_empty() && set_aside(content, o, "build").is_none());
+        // Alban was sent to Adanneon, Bob and Corvin for a great hall (building 35) none of them could lay (session 786).
+        let mut by: Vec<_> = builders().filter(|o| skill_level(o, "building") >= b.min_skill).collect();
         by.sort_by_key(|o| o.place != c.place);
         let by: Vec<_> = by.iter().take(3).map(|o| format!("{} [{}] at {}", o.name, o.id, world.place_name(&o.place))).collect();
         if by.is_empty() {
-            return Some(format!("{why}; no builder is among your people"));
+            return Some(match builders().max_by_key(|o| skill_level(o, "building")) {
+                Some(o) => format!("{why}; no builder among your people has the building level {} a {} needs (best: {} at {})", b.min_skill, b.name, o.name, skill_level(o, "building")),
+                None => format!("{why}; no builder is among your people"),
+            });
         }
         return Some(format!("{why}, or pay a builder of your people ({}) to lay its foundations with you as owner, then work on it yourself", by.join(", ")));
     }
