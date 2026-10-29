@@ -440,15 +440,12 @@ pub struct RecipeDef {
     /// Sown: its outputs stand in the emptiest field of its station here, to be gathered, not in the pack.
     #[serde(default)]
     pub sows: bool,
-    /// Done, it draws the nearest wild game within 8h of road to where it was done.
-    #[serde(default)]
-    pub lures: bool,
 }
 
 impl RecipeDef {
     /// A drill makes nothing: its hours are practice (a pell hacked at a training yard).
     pub fn drill(&self) -> bool {
-        self.outputs.is_empty() && self.rite.is_none() && !self.feast && self.creature.is_none() && !self.lures
+        self.outputs.is_empty() && self.rite.is_none() && !self.feast && self.creature.is_none()
     }
 }
 

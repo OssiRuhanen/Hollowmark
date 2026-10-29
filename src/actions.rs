@@ -8264,29 +8264,6 @@ pub fn fill_traps(world: &mut World, content: &Content, log: &mut Log) {
     }
 }
 
-/// A lure set: the nearest wild game within 8h of road scents it and comes to where it was set,
-/// for a hunter to meet, or, a wolf or bear set on a settlement, to fall on it. Hunters went
-/// days without game where theirs was hunted out, and the beast lure only sped the hunt.
-fn lure(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
-    let (here, me) = (world.characters[cid].place.clone(), world.char_name(cid));
-    let far = world.distances(&here, "");
-    let beast = world.creatures.iter()
-        .filter(|m| m.faction.is_none() && m.place != here && m.heading.is_none())
-        .filter(|m| content.wild.get(&m.kind).is_some_and(|d| d.game && !d.roams && d.seeks.is_none() && d.rests.is_none() && !d.keeps))
-        .filter_map(|m| far.get(&m.place).filter(|h| **h <= 8).map(|h| (*h, m.id)))
-        .min();
-    let Some((hours, id)) = beast else {
-        log.push(world.tick, "crafted", Some(&here), &[cid], format!("{me} sets a beast lure at {}, but no game within 8h of road scents it.", world.place_name(&here)));
-        return;
-    };
-    let tick = world.tick;
-    let m = world.creatures.iter_mut().find(|m| m.id == id).unwrap();
-    m.heading = Some(here.clone());
-    m.busy_until = tick + hours.max(1);
-    let (name, from) = (content.wild[&m.kind].name.clone(), m.place.clone());
-    log.push(tick, "crafted", Some(&here), &[cid], format!("{me} sets a beast lure at {}: a {name} at {} scents it and comes, here in {}h.", world.place_name(&here), world.place_name(&from), hours.max(1)));
-}
-
 /// The bait in one's pack a beast takes: its own first, then the others it takes.
 pub fn bait_of<'a>(c: &Character, t: &'a crate::content::TameDef) -> Option<&'a Bag> {
     std::iter::once(&t.bait).chain(&t.or).find(|b| char_has(c, b))
@@ -8855,8 +8832,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 log.push(tick, "raised", Some(&here), &[cid], format!("{name} {how} {done} {kind}(s); they take orders from {name}."));
             } else if let Some(rite) = content.recipes.get(recipe).and_then(|r| r.rite.as_ref()).filter(|_| done > 0) {
                 rite_done(world, content, cid, rite, log);
-            } else if content.recipes.get(recipe).is_some_and(|r| r.lures) && done > 0 {
-                lure(world, content, cid, log);
+
             } else if content.recipes.get(recipe).is_some_and(|r| r.feast) {
                 if done > 0 {
                     let guests: Vec<String> = present(world, cid).iter().map(|o| o.id.clone()).collect();
@@ -9114,7 +9090,6 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
         // Carrying the inputs no longer earns a line: nine full crafts a prompt (session 466)
         // drew people off their trades; the rest are counted below and made by id.
         let relevant = r.creature.is_some()
-            || r.lures
             || r.feast
             || r.rite.is_some()
             || top.contains(&&r.skill)
@@ -9130,7 +9105,6 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             None if r.feast => format!("a feast for the {} others here: they eat and drink their fill and trust you more{}", present(world, &c.id).len(), if r.boons.is_empty() { String::new() } else { format!(", then: {}", crate::content::boons_text(&r.boons)) }),
             None if r.rite.is_some() => r.rite.as_ref().unwrap().text(),
             None if r.sows => format!("{} standing in the field here to gather", content.bag_text(&r.outputs)),
-            None if r.lures => "the nearest wild game within 8h of road comes here".into(),
             None => content.bag_text(&r.outputs),
         };
         let at = r.station.as_ref().and_then(|st| world.station_for(c, st, content));
@@ -14458,23 +14432,6 @@ mod tests {
         fill_traps(&mut w, &c, &mut log);
         assert_eq!(w.places[&pid].ground.get("fish"), Some(&3));
         assert!(w.places[&pid].resources.iter().any(|r| r.def.item == "fish" && r.def.stock == before - 3.0));
-    }
-
-    // Rule: a beast lure set draws the nearest wild game to where it was set.
-    #[test]
-    fn a_beast_lure_draws_game() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        w.creatures.retain(|m| m.faction.is_some());
-        let near = w.roads_from("ashford")[0].clone();
-        let id = w.new_id();
-        w.creatures.push(Creature::new(id, "hare", None, &near));
-        w.characters.get_mut("edda").unwrap().inventory.insert("beast_lure".into(), 1);
-        w.characters.get_mut("edda").unwrap().skills.insert("hunting".into(), 1000.0);
-        begin(&mut w, &c, "edda", Action::Craft { recipe: "set_beast_lure".into(), times: 1 }, "", &mut log).unwrap();
-        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
-        complete(&mut w, &c, "edda", &mut log);
-        assert_eq!(w.creatures.iter().find(|m| m.id == id).unwrap().heading.as_deref(), Some("ashford"));
     }
 
     // Bug (session 231): Rufus starved after giving away, the same hour, the loaf he was handed.
