@@ -969,9 +969,12 @@ fn rumours(world: &World, c: &Character) -> String {
 
 /// The valley's talk, for the night: who carries a heavy purse (to takers), who has a good or
 /// bad name. Thieves asked each other for "a rich outsider" for days and nobody knew one.
-fn talk(world: &World, c: &Character) -> String {
+/// Only purses one may take: Corvin heard of his own brothers' (Adanneon, Alban, Velora), whom
+/// the creed forbids, and of no outsider's (Garrick 1140, Archeon 1099), and in 20 w1 sessions
+/// the Brotherhood never backstabbed or poisoned (Oct 30, 2026).
+fn talk(world: &World, content: &Content, c: &Character) -> String {
     let others: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.id != c.id).collect();
-    let mut rich: Vec<&&Character> = others.iter().filter(|o| o.coins >= 300).collect();
+    let mut rich: Vec<&&Character> = others.iter().filter(|o| o.coins >= 300 && !actions::sworn(content, c, &o.faction)).collect();
     rich.sort_by_key(|o| std::cmp::Reverse(o.coins));
     let mut talk: Vec<String> = rich.iter().take(if taker(c) { 3 } else { 0 }).map(|o| {
         let purse = if o.coins >= 1000 { "a heavy purse" } else { "a fat purse" };
@@ -2250,7 +2253,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&land_laws(world, c, false));
     s.push_str(&caravan_line(world, content, c));
     s.push_str(&heard(world, c, false));
-    s.push_str(&talk(world, c));
+    s.push_str(&talk(world, content, c));
     s.push_str(&rich_purse(world, content, c));
     s.push_str(&famed_hoard(world, content, c));
     s.push_str(&renown_line(world, content, c));

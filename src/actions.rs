@@ -218,7 +218,7 @@ fn branding(c: &Character, content: &Content) -> Option<String> {
 }
 
 /// Is `fid` the people of `c`, sworn by its creed never to steal from each other or their own store?
-fn sworn(content: &Content, c: &Character, fid: &str) -> bool {
+pub fn sworn(content: &Content, c: &Character, fid: &str) -> bool {
     fid == c.faction && content.creeds.get(fid).is_some_and(|d| d.no_theft_within)
 }
 
