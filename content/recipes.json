@@ -267,6 +267,8 @@
   "scrape_propolis": {"inputs": {"honeycomb": 3, "beeswax": 1}, "outputs": {"propolis": 2}, "hours": 2, "skill": "beekeeping", "station": "apiary", "min_skill": 25},
   "work_propolis_salve": {"inputs": {"propolis": 1, "beeswax": 1, "herbs": 1}, "outputs": {"propolis_salve": 2}, "hours": 2, "skill": "beekeeping", "min_skill": 30},
   "varnish_amber_lute": {"inputs": {"lute": 1, "propolis": 3, "linseed_oil": 1}, "outputs": {"amber_lute": 1}, "hours": 4, "skill": "beekeeping", "min_skill": 50},
+  "cut_jelly_comb": {"inputs": {"royal_jelly": 1, "honeycomb": 4, "beeswax": 1}, "outputs": {"jelly_comb": 3}, "hours": 3, "skill": "beekeeping", "min_skill": 40},
+  "seal_amber_skep": {"inputs": {"queen_hive": 1, "propolis": 6, "beeswax": 10, "royal_jelly": 2}, "outputs": {"amber_skep": 1}, "hours": 8, "skill": "beekeeping", "station": "apiary", "min_skill": 55},
   "bind_thatch": {"inputs": {"wheat": 8}, "outputs": {"thatch": 2}, "hours": 2, "skill": "farming", "station": "farm", "min_skill": 5},
   "bind_flail": {"inputs": {"plank": 2, "rope": 1, "leather": 1}, "outputs": {"flail": 1}, "hours": 2, "skill": "farming", "station": "farm", "min_skill": 10},
   "hang_war_scythe": {"inputs": {"sickle": 1, "plank": 2, "iron_ingot": 1, "leather": 1}, "outputs": {"war_scythe": 1}, "hours": 3, "skill": "farming", "station": "farm", "min_skill": 20},
