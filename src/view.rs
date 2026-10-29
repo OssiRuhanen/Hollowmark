@@ -1756,7 +1756,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     }
     let _ = writeln!(
         s,
-        "\nChoose ONE action. Reply with only JSON: {{\"choice\": <number>, \"args\": {{...fields from [args], if any}}, \"why\": \"<one or two sentences, in character>\", \"plan\": \"<only if it changes: the rest of today's plan, short>\"}}"
+        "\nChoose ONE action. Reply with only JSON: {{\"choice\": <number>, \"args\": {{...fields from [args], if any}}, \"why\": \"<one or two sentences, in character>\", \"plan\": \"<only if it changes: the rest of today's plan, short>\", \"then\": {{\"choice\": <number>, \"args\": {{...}}}} <optional: your next deed from this list, done when this one ends without asking you, unless something happens>}}"
     );
     s
 }

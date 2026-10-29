@@ -981,7 +981,7 @@ impl<'a> Sim<'a> {
         let (world, content, tick) = (&self.world, self.content, self.world.tick);
         let c = &world.characters[id];
         let Some(st) = c.steady.clone() else { return false };
-        let fresh = day_of(st.since) == day_of(tick) && tick < st.since + 4 && c.whisper.as_ref().is_none_or(|w| w.tick < st.since);
+        let fresh = day_of(st.since) == day_of(tick) && tick < st.since + if st.once { 12 } else { 4 } && c.whisper.as_ref().is_none_or(|w| w.tick < st.since);
         let needs = world.has_needs(c) && (c.hunger >= 50.0 || c.thirst >= 50.0);
         let worth = match &st.action {
             // A glut (50 in one's people's store) wants a choice. A goal's own craft goes on: the
@@ -1012,12 +1012,12 @@ impl<'a> Sim<'a> {
         }
         if go && begin(&mut self.world, self.content, id, st.action.clone(), &st.why, &mut self.log).is_ok() {
             let c = self.world.characters.get_mut(id).unwrap();
-            c.steady = Some(st.clone());
-            c.thoughts.push_back(Thought { tick, action: st.label.clone(), why: "(keeps at it)".into(), failed: None });
+            c.steady = (!st.once).then(|| st.clone());
+            c.thoughts.push_back(Thought { tick, action: st.label.clone(), why: if st.once { "(next, as planned)" } else { "(keeps at it)" }.into(), failed: None });
             while c.thoughts.len() > 40 {
                 c.thoughts.pop_front();
             }
-            self.trace.push(json!({"tick": tick, "who": id, "verb": "steady", "kept": serde_json::to_value(&st.action).unwrap_or_default()}));
+            self.trace.push(json!({"tick": tick, "who": id, "verb": if st.once { "then" } else { "steady" }, "kept": serde_json::to_value(&st.action).unwrap_or_default()}));
             return true;
         }
         self.world.characters.get_mut(id).unwrap().steady = None;
@@ -1107,10 +1107,20 @@ impl<'a> Sim<'a> {
                                 _ => false,
                             };
                             let r = if joined { Ok(()) } else { begin(&mut self.world, self.content, &id, action.clone(), &d.why, &mut self.log) };
-                            let steady = (r.is_ok() && matches!(action, Action::Craft { .. } | Action::Gather { .. } | Action::Rest { .. })).then(|| {
-                                let c = &self.world.characters[&id];
-                                Steady { action: action.clone(), label: label.clone(), why: d.why.clone(), since: tick, health: c.health, met: goals_met(&self.world, c) }
+                            let c = &self.world.characters[&id];
+                            let (health, met) = (c.health, goals_met(&self.world, c));
+                            let steady = (r.is_ok() && matches!(action, Action::Craft { .. } | Action::Gather { .. } | Action::Rest { .. }))
+                                .then(|| Steady { action: action.clone(), label: label.clone(), why: d.why.clone(), since: tick, health, met, once: false });
+                            // 85% of day choices were already offered the hour before (session 802): a deed
+                            // named as the next goes on without asking, as steady work does (keep_steady).
+                            let then = d.then.as_ref().filter(|_| r.is_ok()).and_then(|(i, a)| {
+                                let ch = &choices[*i];
+                                let mut a = a.clone();
+                                actions::name_building(&self.world, self.content, c, ch, &mut a);
+                                let next = actions::normalize(&self.world, self.content, actions::resolve(ch, &a).ok()?);
+                                (!matches!(next, Action::Talk { .. })).then(|| Steady { action: next, label: ch.label.clone(), why: d.why.clone(), since: tick, health, met, once: true })
                             });
+                            let steady = then.or(steady);
                             self.world.characters.get_mut(&id).unwrap().steady = steady;
                             if r.is_ok() && !joined {
                                 if let Action::Talk { to, about } = &action {
@@ -2524,7 +2534,7 @@ mod tests {
         c.mind.goals.clear();
         let item = world.places[&c.place].resources.iter().find(|r| r.def.stock >= 10.0).unwrap().def.item.clone();
         let c = world.characters.get_mut("edda").unwrap();
-        c.steady = Some(Steady { action: Action::Gather { item, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, health: c.health, met: 0 });
+        c.steady = Some(Steady { action: Action::Gather { item, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, health: c.health, met: 0, once: false });
         let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         assert!(sim.keep_steady("edda"));
         let offer = crate::events::Event { tick: 9, kind: "offer".into(), place: None, actors: vec!["brann".into(), "edda".into()], text: String::new(), data: Value::Null };
@@ -2536,6 +2546,23 @@ mod tests {
         let c = sim.world.characters.get_mut("edda").unwrap();
         (c.steady, c.hunger, c.stirred) = (st, 0.0, true);
         assert!(!sim.keep_steady("edda"));
+    }
+
+    // Rule: a deed named as the next ("then") is done once without asking, not repeated as steady work.
+    #[test]
+    fn a_then_deed_is_done_once() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        world.tick = 9;
+        let c = world.characters.get_mut("edda").unwrap();
+        c.mind.goals.clear();
+        let item = world.places[&c.place].resources.iter().find(|r| r.def.stock >= 10.0).unwrap().def.item.clone();
+        let c = world.characters.get_mut("edda").unwrap();
+        c.steady = Some(Steady { action: Action::Gather { item, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, health: c.health, met: 0, once: true });
+        let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        assert!(sim.keep_steady("edda") && sim.world.characters["edda"].steady.is_none());
     }
 
     // Rule (the Crimson Pact's proposal, session 681): a steady gather whose source runs dry
@@ -2556,7 +2583,7 @@ mod tests {
         res.iter_mut().filter(|r| r.def.item == dry).for_each(|r| r.def.stock = 0.0);
         world.factions.get_mut(&c.faction).unwrap().stockpile.remove(&other);
         world.characters.get_mut("edda").unwrap().mind.goals.clear();
-        world.characters.get_mut("edda").unwrap().steady = Some(Steady { action: Action::Gather { item: dry, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, health: c.health, met: 0 });
+        world.characters.get_mut("edda").unwrap().steady = Some(Steady { action: Action::Gather { item: dry, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, health: c.health, met: 0, once: false });
         let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         assert!(sim.keep_steady("edda"));
         assert!(matches!(&sim.world.characters["edda"].steady.as_ref().unwrap().action, Action::Gather { item, .. } if *item != open[0]));

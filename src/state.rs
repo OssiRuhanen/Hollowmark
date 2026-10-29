@@ -1180,6 +1180,9 @@ pub struct Steady {
     pub since: u64,
     pub health: f32,
     pub met: usize,
+    /// A deed named as the next ("then"), done once when the one before ends.
+    #[serde(default)]
+    pub once: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
