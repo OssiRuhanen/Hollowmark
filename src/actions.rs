@@ -2169,11 +2169,15 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
             // at Bloodbriar for "one defense addition", its bone spire site wanting only bones (session 768).
             _ if ["build_", "raise_", "construct_", "erect_", "fortify"].iter().any(|p| rid.starts_with(p)) || ["wall", "palisade", "barricade", "battlement", "rampart"].iter().any(|w| rid.contains(w)) => {
                 let p = &world.places[&c.place];
-                let ok: Vec<&str> = content.buildings.keys().filter(|id| build_blocker(world, content, c, &c.place, id).is_none()).map(|s| s.as_str()).collect();
+                // Alban was told "here you can found palisade" four times while their own well site
+                // still waited on stone, and so no foundation was offered him (session 792).
+                let (usable, mine) = (usable_bag(world, c), own_waiting_site(world, c, &c.place));
+                let ok: Vec<&str> = content.buildings.iter().filter(|(id, d)| build_blocker(world, content, c, &c.place, id).is_none() && (mine.is_none() || bag_has(&usable, &d.cost))).map(|(s, _)| s.as_str()).collect();
+                let none = mine.map_or("nothing".into(), |w| format!("nothing more until the {} you laid here has all it wants", content.building_name(&w.kind)));
                 let sites: Vec<String> = p.sites.iter().filter(|s| !s.needed.is_empty()).map(|s| format!("the {} site here wants {}", content.building_name(&s.kind), content.bag_text(&s.needed))).collect();
                 let walls: Vec<String> = p.buildings.iter().filter(|b| content.buildings.get(&b.kind).is_some_and(|d| d.defense > 0)).map(|b| content.building_name(&b.kind)).collect();
                 format!("no recipe '{rid}': buildings and defenses go up by build, not craft; here you can found {}{}{}",
-                    if ok.is_empty() { "nothing".into() } else { ok.join(", ") },
+                    if ok.is_empty() { none } else { ok.join(", ") },
                     if sites.is_empty() { String::new() } else { format!("; {}: bring it or buy it delivered", sites.join("; ")) },
                     if walls.is_empty() { String::new() } else { format!("; already standing here: {} (a worn one is mended by repair)", walls.join(", ")) })
             }
