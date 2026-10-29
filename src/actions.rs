@@ -4972,6 +4972,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 world.clues[i].solved_by.push(cid.to_string());
                 let found = if k.poison {
                     format!("{} slipped {} into {}'s food at {}", thief.name, bag_text_coins(content, &k.items), k.victim, clock(k.tick))
+                } else if c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.traces)) {
+                    format!("{} stole {what}; {}", thief.name, trail(world, content, &thief, &k.items))
                 } else {
                     format!("{} stole {what}", thief.name)
                 };
@@ -9971,6 +9973,31 @@ fn spy(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
 
 /// A theft here this week that this person may still unravel: not their own people's (they know that work,
 /// and Rufus traced his brother Alban 13 times for nothing), nor one they have solved.
+/// Where a worked-out theft's goods lie now, read by a master's tracing glass: Sherlock and Gareth
+/// named Corvin and Bob for Wardens' goods (session 786) but none could say where the take went.
+fn trail(world: &World, content: &Content, thief: &Character, items: &Bag) -> String {
+    let home = home_of(world, content, &thief.id);
+    let (mut pack, mut kept) = (Bag::new(), Bag::new());
+    for (i, n) in items {
+        let p = (if i == COINS { thief.coins } else { thief.inventory.get(i).copied().unwrap_or(0) }).min(*n);
+        let h = home.and_then(|(_, b)| b.stash.get(i).copied()).unwrap_or(0).min(n - p);
+        if p > 0 {
+            pack.insert(i.clone(), p);
+        }
+        if h > 0 {
+            kept.insert(i.clone(), h);
+        }
+    }
+    let mut out = Vec::new();
+    if !pack.is_empty() {
+        out.push(format!("they still carry {} (now at {})", bag_text_coins(content, &pack), world.place_name(&thief.place)));
+    }
+    if let Some((pid, b)) = home.filter(|_| !kept.is_empty()) {
+        out.push(format!("their home #{} at {} holds {}", b.id, world.place_name(pid), bag_text_coins(content, &kept)));
+    }
+    if out.is_empty() { "the glass finds none of it left with them: spent, sold or passed on".into() } else { format!("the glass traces the take: {}", out.join("; ")) }
+}
+
 fn assays(c: &Character, content: &Content) -> bool {
     c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.assays))
 }

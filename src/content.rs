@@ -237,6 +237,9 @@ pub struct ItemDef {
     /// Carried, it reads the dregs an unseen poisoning leaves, so investigating can name the poisoner.
     #[serde(default)]
     pub assays: bool,
+    /// Carried, a theft worked out also says where its goods lie now: the thief's pack or home.
+    #[serde(default)]
+    pub traces: bool,
     /// Carried, minions holding a place who would fall on one let one pass instead, once.
     #[serde(default)]
     pub passes_hold: bool,
