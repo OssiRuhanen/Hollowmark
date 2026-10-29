@@ -24,6 +24,38 @@ fn read_jsonl(path: &Path) -> Vec<Value> {
         .collect()
 }
 
+/// What has fallen out of play: verbs and events seen in any earlier session but at most 5
+/// times in the last 20, and buildings that stand nowhere. A list to fix why, not to cut
+/// (the user, Oct 29 2026: they work to bring these to life, and the finds matter).
+fn uptake(dir: &Path, world: &World, content: &Content, session: u64, verbs: &BTreeMap<String, u32>, kinds: &BTreeMap<String, u32>) -> String {
+    let (mut ever_v, mut ever_k) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
+    let (mut recent_v, mut recent_k) = (verbs.clone(), kinds.clone());
+    for n in 1..session {
+        let Ok(text) = std::fs::read_to_string(dir.join(format!("reports/session-{n}.json"))) else { continue };
+        let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
+        for (field, ever, recent) in [("by_verb", &mut ever_v, &mut recent_v), ("events", &mut ever_k, &mut recent_k)] {
+            for (k, c) in v[field].as_object().into_iter().flatten() {
+                ever.insert(k.clone());
+                if n + 20 > session {
+                    *recent.entry(k.clone()).or_default() += c.as_u64().unwrap_or(0) as u32;
+                }
+            }
+        }
+    }
+    let rare = |ever: &std::collections::BTreeSet<String>, recent: &BTreeMap<String, u32>| {
+        let mut r: Vec<(u32, &String)> = ever.iter().filter(|k| *k != "steady").map(|k| (recent.get(k).copied().unwrap_or(0), k)).filter(|(c, _)| *c <= 5).collect();
+        r.sort();
+        r.iter().map(|(c, k)| format!("{k} {c}")).collect::<Vec<_>>().join(", ")
+    };
+    let standing: std::collections::BTreeSet<&str> = world.places.values().flat_map(|p| p.buildings.iter().map(|b| b.kind.as_str())).collect();
+    let mut none: Vec<&str> = content.buildings.keys().map(|k| k.as_str()).filter(|k| !standing.contains(k)).collect();
+    none.sort();
+    format!(
+        "\n## Fallen out of play (last 20 sessions; fix why before cutting)\n\n- Day verbs chosen 5 times or fewer: {}\n- Events 5 times or fewer: {}\n- Buildings standing nowhere: {}\n",
+        rare(&ever_v, &recent_v), rare(&ever_k, &recent_k), none.join(", ")
+    )
+}
+
 fn count_lines(dir: &Path, exts: &[&str]) -> usize {
     let mut n = 0;
     if let Ok(rd) = std::fs::read_dir(dir) {
@@ -202,6 +234,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let src = count_lines(Path::new("src"), &["rs"]);
     let viewer = count_lines(Path::new("viewer"), &["js", "html", "css"]);
     let _ = writeln!(s, "\n## Codebase size\n\n- Rust {src} lines, viewer {viewer} lines.");
+    let _ = write!(s, "{}", uptake(dir, &world, content, session, &by_verb, &by_kind));
 
     let summary = json!({
         "session": session, "decisions": total, "failed": failed, "productive": productive, "world_changing": world_changing,
