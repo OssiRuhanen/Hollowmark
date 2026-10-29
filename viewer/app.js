@@ -259,7 +259,7 @@ function cameOf(c, w, n) {
 }
 
 // How a whisper was set down; "replaced" when a newer one pushed it out unfinished.
-const setDown = (w) => ({ mine: "made their own", "let go": "let go", replaced: "pushed out by a newer one" })[w.how] || "done";
+const setDown = (w) => ({ mine: "made their own", "let go": "let go", replaced: "pushed out by a newer one", idle: "set down: it kept them idle" })[w.how] || "done";
 
 function whispersOf(c) {
   return heardBy(c).map((w) => {

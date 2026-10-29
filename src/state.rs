@@ -542,6 +542,9 @@ pub const MEET_HOURS: u64 = 3;
 pub const OATHS: usize = 3;
 pub const THREADS: usize = 3;
 
+/// The hours a whisper may keep one waiting, whole, before it is set down ("idle").
+pub const WHISPER_IDLE: u32 = 2;
+
 /// The bounds of one's trust in one's whispers.
 pub const HEED: (i32, i32) = (-5, 10);
 
@@ -1021,7 +1024,8 @@ pub struct Whisper {
     /// When the character's night set it down: it then leaves their mind.
     #[serde(default, skip_serializing_if = "is_zero64")]
     pub done: u64,
-    /// How they set it down: "done", "mine" (made their own, in their goals and story) or "let go".
+    /// How they set it down: "done", "mine" (made their own, in their goals and story), "let go",
+    /// or "idle" (it kept them waiting, whole, and the engine set it down).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub how: String,
 }

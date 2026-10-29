@@ -1073,6 +1073,9 @@ impl<'a> Sim<'a> {
             while c.thoughts.len() > 40 {
                 c.thoughts.pop_front();
             }
+            if set_down_idle(c, tick) {
+                self.log.push(tick, "whisper", Some(&c.place), &[&id], format!("{} has waited {}h on a whisper, whole, and sets it down: a voice does not keep them idle", c.name, crate::state::WHISPER_IDLE));
+            }
             match &failed_reason {
                 Some(f) => {
                     c.last_failure = Some(format!("{action_text} -> {f}"));
@@ -2275,6 +2278,23 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     }
 }
 
+/// A whisper holds no one idle: kept waiting two hours in a row, whole, it is set down, and they go their
+/// own way. The Crimson Pact's voice ended its whispers "then rest", "do no new work today":
+/// Jaquki waited 9h a day on one, the Pact's waits rose from ~60 to ~190 a session (sessions
+/// 749-787, Oct 29). Waits summed over days set down Rufus's "brew day after day" (lab).
+fn set_down_idle(c: &mut Character, tick: u64) -> bool {
+    if !c.whisper.as_ref().is_some_and(|w| crate::actions::waiting_since(c, w.tick) >= crate::state::WHISPER_IDLE) {
+        return false;
+    }
+    let mut w = c.whisper.take().unwrap();
+    (w.done, w.how) = (tick, "idle".into());
+    c.whispers.push(w);
+    if c.whispers.len() > 4 {
+        c.whispers.remove(0);
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2328,6 +2348,28 @@ mod tests {
     // Rule: a player's whisper stays with the character until another comes or their night sets it
     // down (done, made their own, or let go, which wants a reason), its own last word beside it;
     // one carried through raises their trust in the voice.
+    // Rule: a whisper keeps one waiting, whole, at most 2 hours in a row; an hour's wait, waits
+    // parted by a deed, or a wait before it came leave it carried (the Pact's "then rest" whispers held Jaquki 9h a day, Oct 29).
+    #[test]
+    fn a_whisper_holds_no_one_idle() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        let c = world.characters.get_mut("edda").unwrap();
+        let wait = |tick| Thought { tick, action: "wait: does no work {\"hours\":1}".into(), why: String::new(), failed: None };
+        c.thoughts.push_back(wait(5));
+        c.whisper = Some(Whisper { tick: 10, text: "Rest at home.".into(), did: vec![], answer: String::new(), done: 0, how: String::new(), step: String::new() });
+        c.thoughts.push_back(wait(11));
+        assert!(!set_down_idle(c, 11) && c.whisper.is_some());
+        // A deed between two waits: no two hours in a row.
+        c.thoughts.push_back(Thought { tick: 12, action: "craft bread".into(), why: String::new(), failed: None });
+        c.thoughts.push_back(wait(13));
+        assert!(!set_down_idle(c, 13) && c.whisper.is_some());
+        c.thoughts.push_back(wait(14));
+        assert!(set_down_idle(c, 14) && c.whisper.is_none() && c.whispers.last().is_some_and(|w| w.how == "idle" && w.done == 14));
+    }
+
     #[test]
     fn a_whisper_goes_with_the_character() {
         let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");

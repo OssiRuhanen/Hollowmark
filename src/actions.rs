@@ -256,6 +256,24 @@ pub fn craft_key(action: &str) -> Option<String> {
     (!rid.is_empty()).then(|| format!("craft {rid}"))
 }
 
+fn wait_hours(t: &Thought) -> u32 {
+    t.action.rsplit("\"hours\":").next().and_then(|s| s.trim_end_matches('}').trim().parse().ok()).unwrap_or(1)
+}
+
+fn is_wait(t: &Thought) -> bool {
+    t.failed.is_none() && t.action.starts_with("wait:")
+}
+
+/// Hours one has waited, whole and idle (not resting a wound), since the tick.
+pub fn waited_since(c: &Character, since: u64) -> u32 {
+    c.thoughts.iter().filter(|t| t.tick >= since && is_wait(t)).map(wait_hours).sum()
+}
+
+/// Hours one has waited since the tick in a row, up to now, with no other deed between.
+pub fn waiting_since(c: &Character, since: u64) -> u32 {
+    c.thoughts.iter().rev().take_while(|t| t.tick >= since && is_wait(t)).map(wait_hours).sum()
+}
+
 /// A delivery stored twice is done, but the day's plan and the whisper's step still said
 /// "deposit": 31 refusals in session 714, Beard storing beeswax he had not carried for three
 /// days at his whisper's step, Gareth and Aki their "guard loaves" at their plan. Both go;
@@ -2648,7 +2666,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     // The Quiet's "one silent hour" was kept hour after hour at Bloodbriar, each wait the first in
     // the model's eyes: Will waited 36 of his last 40 choices, Ted 23 and Jack 15 (session 771).
     let day_start = world.tick - hour_of(world.tick);
-    let waited: u32 = c.thoughts.iter().filter(|t| t.tick >= day_start && t.failed.is_none() && t.action.starts_with("wait:")).map(|t| t.action.rsplit("\"hours\":").next().and_then(|s| s.trim_end_matches('}').trim().parse().ok()).unwrap_or(1)).sum();
+    let waited = waited_since(c, day_start);
     let waited = if waited >= 2 { format!("; you have waited {waited}h today already, and nothing came of it") } else { String::new() };
     let rest = if c.health < 100.0 { format!("rest: mends 3 health an hour{on}{unfed}{awake}") } else { format!("wait: does no work; only sleep eases tiredness{unfed}{awake}{waited}") };
     out.push(Choice { label: rest, template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
