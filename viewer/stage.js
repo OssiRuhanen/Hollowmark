@@ -37,7 +37,7 @@ const BUILDING_ICONS = {
   still: "🧪", lookout: "👁️", keep: "🏰", bone_vault: "🗄️", deathforge: "⚒️", bone_spire: "🗼", black_pyramid: "🔺", stable: "🐎", den: "🐺", gaol: "⛓️", market: "🏪", chandlery: "🕯️", kiln: "🏺", smokehouse: "🍖", coop: "🐔", sty: "🐖", fold: "🐑", byre: "🐄", church: "⛪",
 };
 // Walls ring the square instead of standing on a lot: [colour, width, dash].
-const WALLS = { stone_wall: ["#6e6a62", 7, []], palisade: ["#6b4a2a", 5, [6, 3]], ditch: ["#3c2a19", 3, [2, 4]], wall_of_skulls: ["#d6ccb0", 7, [3, 2]], grave_trench: ["#241a1e", 3, [2, 4]] };
+const WALLS = { stone_wall: ["#6e6a62", 7, []], palisade: ["#6b4a2a", 5, [6, 3]], ditch: ["#3c2a19", 3, [2, 4]], wall_of_skulls: ["#d6ccb0", 7, [3, 2]], grave_trench: ["#241a1e", 3, [2, 4]], briar_hedge: ["#7a2a26", 5, [2, 2]] };
 // Beasts that walk on two legs are drawn as figures, the dead among them pale.
 const UPRIGHT = new Set(["skeleton", "bone_knight", "wight", "unburied", "drowned", "ashen", "wraith", "orc", "troll", "weir_troll", "bandit", "highwayman", "sellsword", "oathsworn", "moneyer", "collier", "brazen_warden", "colossus"]);
 const RISEN = new Set(["skeleton", "bone_knight", "wight", "unburied", "drowned", "ashen", "wraith", "colossus"]);
@@ -625,6 +625,14 @@ function paintScene(L, W, H, dpr, season) {
         const a = g.t + s * 0.085, x = SQUARE.x + Math.cos(a) * rx, y = SQUARE.y + Math.sin(a) * ry;
         ctx.fillStyle = "#8a857a"; ctx.fillRect(x - 7, y - 22, 14, 24); ctx.fillStyle = "#a8a296"; ctx.fillRect(x - 8, y - 25, 16, 4);
       }
+      continue;
+    }
+    if (kind === "briar_hedge") {
+      // Red thorn on its stakes, berried.
+      ctx.strokeStyle = "#4a3022"; ctx.lineWidth = 9; arcs(rx - 30, ry - 20, 0);
+      ctx.strokeStyle = "#7a2a26"; ctx.lineWidth = 4; arcs(rx - 30, ry - 20, -5);
+      ctx.fillStyle = "#b03a34";
+      for (let a = 0; a < 2 * Math.PI; a += 0.04) if (!open(a)) { const h = hashOf("briar" + a.toFixed(2)); ctx.beginPath(); ctx.arc(SQUARE.x + Math.cos(a) * (rx - 30) + (h - 0.5) * 8, SQUARE.y + Math.sin(a) * (ry - 20) - 5 - h * 6, 1.6, 0, 7); ctx.fill(); }
       continue;
     }
     ctx.fillStyle = "#6b4a2a";
