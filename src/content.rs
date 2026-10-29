@@ -1054,6 +1054,10 @@ pub struct CaravanDef {
     /// (the Brotherhood's proposal, session 667: their goods go to folk who come to the Stair).
     #[serde(default)]
     pub port_buys: bool,
+    /// Sailors ashore at the port while the boats are in and unrobbed: a crowd for shows and dice
+    /// with coin from overseas (chat note 61.1: shows at the Stair drew 1-4, mostly brothers).
+    #[serde(default)]
+    pub crew: u32,
     /// A black market at the port, open at all hours: rare goods at wild prices, a risky deal
     /// (the Brotherhood's proposal, session 631).
     #[serde(default)]

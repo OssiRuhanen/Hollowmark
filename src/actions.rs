@@ -2884,9 +2884,11 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     covert_choices(world, content, c, &mut out);
     // Viihdyttäjä Aki, an entertainer, rested 36 hours of 147 with nothing to perform (sessions 170-172).
     let performed = done_today(world, c, "perform for");
-    if performed < 2 && others.iter().any(|o| !o.asleep) {
+    let ashore = sailors(world, content, &c.place);
+    let tars = if ashore == 0 { String::new() } else { format!(" and the {ashore} sailors ashore") };
+    if performed < 2 && (ashore > 0 || others.iter().any(|o| !o.asleep)) {
         out.push(Choice {
-            label: format!("perform for those here, for tips and trust; visitors it moves tire at half pace {}h (2h; performing {}{})", cheer_hours(c), skill_level(c, "performing"), match instrument(c, content) {
+            label: format!("perform for those here{tars}, for tips and trust; visitors it moves tire at half pace {}h (2h; performing {}{})", cheer_hours(c), skill_level(c, "performing"), match instrument(c, content) {
                 Some((k, w)) => format!("; your {} plays {w}-fold", content.item_name(k)),
                 None => String::new(),
             }),
@@ -2925,10 +2927,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             args: "",
         });
     }
-    if let Some((k, p)) = dice(c, content).filter(|_| done_today(world, c, "throw dice") < 2 && c.coins > 0 && others.iter().any(|o| !o.asleep)) {
+    if let Some((k, p)) = dice(c, content).filter(|_| done_today(world, c, "throw dice") < 2 && c.coins > 0 && (ashore > 0 || others.iter().any(|o| !o.asleep))) {
         let loaded = if p > 0.5 { "; loaded, so each player may spot it (their investigation against your stealth): spotted, you pay every stake, lose the dice and are known as a cheat for a week" } else { "" };
         out.push(Choice {
-            label: format!("throw dice with those here (1h): each awake one not hungry stakes up to `stake` coins (at most a tenth of their purse) against yours, one throw each; your {} win {:.0}% of throws{loaded}; twice a day", content.item_name(k), p * 100.0),
+            label: format!("throw dice with those here{tars} (1h): each awake one not hungry stakes up to `stake` coins (at most a tenth of their purse) against yours, one throw each; your {} win {:.0}% of throws{loaded}; twice a day", content.item_name(k), p * 100.0),
             template: json!({"verb":"dice","stake":5}),
             args: "stake (coins a throw)",
         });
@@ -5272,7 +5274,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
             }
             let crowd: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| o.id.clone()).collect();
-            if crowd.is_empty() {
+            let sailors = sailors(world, content, &here);
+            if crowd.is_empty() && sailors == 0 {
                 return Err("nobody here is awake to watch".into());
             }
             let lvl = skill_level(&c, "performing");
@@ -5305,6 +5308,15 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     fan.mind.relations.entry(of.clone()).or_default().shift(if mock { -1 } else { 1 });
                 }
             }
+            // Sailors ashore tip in coin from overseas, as a fed fan with a full purse would.
+            let mut tars = 0;
+            for _ in 0..sailors {
+                if rng.gen_bool(odds) {
+                    tars += 1;
+                    tips += ((1 + lvl / 10) as f64 * horn * sway).round() as u32;
+                }
+            }
+            liked += tars;
             let me_c = world.characters.get_mut(cid).unwrap();
             me_c.coins += tips;
             practice(tick, me_c, "performing", 2.0);
@@ -5312,7 +5324,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 wear(world, content, cid, Some("performing"), log);
             }
             let cheer = if cheered == 0 { String::new() } else { format!("; {cheered} visitors leave cheered (tire at half pace for {}h)", cheer_hours(&c)) };
-            let took = if liked == 0 { "nobody is moved".to_string() } else { format!("{liked} of {} enjoy it and tip {tips} coins{cheer}", crowd.len()) };
+            let tars = if sailors == 0 { String::new() } else { format!(" ({tars} of {sailors} sailors ashore)") };
+            let took = if liked == 0 { "nobody is moved".to_string() } else { format!("{liked} of {}{tars} enjoy it and tip {tips} coins{cheer}", crowd.len() + sailors as usize) };
             if of.is_empty() {
                 log.push(tick, "perform", Some(&here), &[cid], format!("{me} performs at {}: {act}. {took}.", world.place_name(&here)));
             } else {
@@ -5336,18 +5349,43 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let stake = stake.clamp(1, 100);
             // Like a show's tips: the hungry do not play, and no one stakes more than a tenth of their purse.
             let players: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && o.hunger < 50.0 && o.coins >= 10).map(|o| o.id.clone()).collect();
-            if players.is_empty() {
+            let sailors = sailors(world, content, &here);
+            if players.is_empty() && sailors == 0 {
                 return Err("nobody here awake and fed has coins to stake".into());
             }
             let mut rng = rand::thread_rng();
             let (mut won, mut lines, mut spotted, mut lost) = (0i64, vec![], None, vec![]);
+            // Sailors ashore stake up to 20 from overseas pay; their eye is a novice's (investigation 5).
+            let (mut tars, mut tar_won) = (0, 0i64);
+            for _ in 0..sailors {
+                let bet = stake.min(20).min(world.characters[cid].coins);
+                if bet == 0 {
+                    break;
+                }
+                if p > 0.5 && spotted.is_none() && rng.gen_bool((0.15 / sly(&c)).min(0.9)) {
+                    spotted = Some("a sailor".to_string());
+                }
+                let win = rng.gen_bool(p as f64);
+                let me_c = world.characters.get_mut(cid).unwrap();
+                if win { me_c.coins += bet } else { me_c.coins -= bet }
+                tars += 1;
+                tar_won += if win { bet as i64 } else { -(bet as i64) };
+            }
+            won += tar_won;
+            if tars > 0 {
+                // What a cheat took from the sailors is paid back from the same purse if caught.
+                if tar_won > 0 {
+                    lost.push((String::new(), tar_won as u32));
+                }
+                lines.push(format!("{tars} sailors {} {}", if tar_won >= 0 { "lose" } else { "win" }, tar_won.abs()));
+            }
             for o in &players {
                 let (bet, eye) = { let oc = &world.characters[o]; (stake.min(oc.coins / 10).min(world.characters[cid].coins), skill_level(oc, "investigation")) };
                 if bet == 0 {
                     continue;
                 }
                 if p > 0.5 && spotted.is_none() && rng.gen_bool(((0.05 + 0.02 * eye as f64) / sly(&c)).min(0.9)) {
-                    spotted = Some(o.clone());
+                    spotted = Some(world.char_name(o));
                 }
                 let win = rng.gen_bool(p as f64);
                 let (from, to) = if win { (o.as_str(), cid) } else { (cid, o.as_str()) };
@@ -5373,12 +5411,14 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                         let bet = (*bet).min(t.coins);
                         t.coins -= bet;
                         paid += bet;
-                        world.characters.get_mut(o).unwrap().coins += bet;
+                        if let Some(o) = world.characters.get_mut(o) {
+                            o.coins += bet;
+                        }
                     }
                     let t = world.characters.get_mut(cid).unwrap();
                     bag_take(&mut t.inventory, &k, 1);
                     t.caught = tick;
-                    format!("{} spots that {me}'s {what} are loaded ({}): {me} pays back {paid} coins, the dice are taken, and all will know them as a cheat for a week!", world.char_name(&eye), lines.join(", "))
+                    format!("{eye} spots that {me}'s {what} are loaded ({}): {me} pays back {paid} coins, the dice are taken, and all will know them as a cheat for a week!", lines.join(", "))
                 }
                 None => {
                     if rng.gen_bool(content.items[&k].wear as f64) {
@@ -7531,6 +7571,13 @@ pub fn caravan_here(world: &World, content: &Content, place: &str) -> bool {
     d.stay(world.tick).is_some() && (d.boats_at(place, world.tick) || d.place_at(world.tick) == place && !world.caravan.fled)
 }
 
+/// The sailors ashore at this place: the boats' crew at the port, while they are in and unrobbed.
+pub fn sailors(world: &World, content: &Content, place: &str) -> u32 {
+    let d = &content.caravan;
+    let robbed = world.caravan.boats_robbed || world.caravan.fled && d.place_at(world.tick) == place;
+    if d.port == place && d.stay(world.tick).is_some() && !robbed { d.crew } else { 0 }
+}
+
 fn caravan_open(world: &World, content: &Content, c: &Character, place: &str) -> Result<(), String> {
     let d = &content.caravan;
     // The traders flee a lich: Nagash never deals with them (the user's wish).
@@ -7708,7 +7755,7 @@ fn cheer_hours(c: &Character) -> u32 {
 
 
 /// The dice carried that win most often, and how often.
-fn dice<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
+pub fn dice<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
     c.inventory.keys().filter_map(|k| content.items.get_key_value(k)).filter(|(_, d)| d.dice > 0.0).map(|(k, d)| (k.as_str(), d.dice)).max_by(|a, b| a.1.total_cmp(&b.1))
 }
 

@@ -1493,7 +1493,9 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
         }
         if d.boats_at(&c.place, world.tick) {
             let buys = if d.port_buys { format!("buying from its purse ({}c) and selling", world.caravan.purse) } else { "wary of thieves: they buy nothing here, only sell".into() };
-            return format!("The caravan's night-boats are in the cove until {}, {buys} goods from overseas: trade with them below.\n", clock(world.tick + d.stays_hours - h));
+            let ashore = actions::sailors(world, content, &c.place);
+            let ashore = if ashore == 0 { String::new() } else { format!(" {ashore} sailors are ashore, to pay for a show or throw dice.") };
+            return format!("The caravan's night-boats are in the cove until {}, {buys} goods from overseas: trade with them below.{ashore}\n", clock(world.tick + d.stays_hours - h));
         }
         if world.caravan.purse < actions::CARAVAN_SPENT {
             return format!("A caravan is here until {}, its purse spent ({}c): it buys nothing more; sell to people here or on a stall.\n", clock(world.tick + d.stays_hours - h), world.caravan.purse);
@@ -1533,7 +1535,9 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
     // Its boats, told only to those who know the way to the port, while the wagons are elsewhere.
     let boats = if d.port.is_empty() || c.place == d.port || now == d.port || !world.knows_way(&c.id, &d.port) { String::new() } else {
         let stock = if stay.is_some() { &world.caravan.port_stock } else { &d.port_sells };
-        format!(" Its boats at {} meanwhile sell {}.", world.place_name(&d.port), actions::caravan_wares(content, stock))
+        // Their sailors pay for shows and dice: told to performers and dice-throwers.
+        let tars = if d.crew > 0 && (actions::skill_level(c, "performing") >= 10 || actions::dice(c, content).is_some()) { format!(", and {} sailors come ashore for shows and dice", d.crew) } else { String::new() };
+        format!(" Its boats at {} meanwhile sell {}{tars}.", world.place_name(&d.port), actions::caravan_wares(content, stock))
     };
     format!("{when}: {sells}{pays}.{boats}\n")
 }
