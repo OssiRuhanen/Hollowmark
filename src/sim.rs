@@ -867,6 +867,29 @@ impl<'a> Sim<'a> {
                 }
             }
         }
+        // Ted and Nick agreed "nobody goes to Vel unless the company agrees" at meeting after meeting
+        // and never set off (lab, session 682): a meeting with an onward place sets off at its hour,
+        // when all have come or at its last hour, with whoever is there and awake.
+        for i in 0..world.meetings.len() {
+            let m = world.meetings[i].clone();
+            let ready = |c: &Character| c.alive && c.place == m.place && !c.asleep && !actions::travelling(c) && !actions::senseless(c) && c.gaoled <= tick && actions::fettered_by(world, c).is_none();
+            let here: Vec<String> = m.members.iter().filter(|x| world.characters.get(*x).is_some_and(|c| ready(c))).cloned().collect();
+            let all = m.members.iter().all(|x| here.contains(x) || world.characters.get(x).is_none_or(|c| !c.alive));
+            if m.then.is_empty() || tick < m.at || here.len() < 2 || !(all || tick + 1 == m.at + MEET_HOURS) {
+                continue;
+            }
+            world.meetings[i].then.clear();
+            let lead = here[0].clone();
+            for x in &here[1..] {
+                if !world.is_hostile(&world.characters[x].faction, &world.characters[&lead].faction) {
+                    world.characters.get_mut(x).unwrap().follows = lead.clone();
+                }
+            }
+            actions::interrupt(world, self.content, &lead, &mut self.log);
+            world.characters.get_mut(&lead).unwrap().activity = None;
+            let _ = begin(world, self.content, &lead, Action::Move { to: m.then.clone() }, &m.what, &mut self.log);
+            world.characters.get_mut(&lead).unwrap().steady = None;
+        }
         let (over, open): (Vec<Meeting>, Vec<Meeting>) = std::mem::take(&mut world.meetings).into_iter().partition(|m| tick >= m.at + MEET_HOURS);
         world.meetings = open;
         for m in over {
@@ -1644,7 +1667,7 @@ enum Vow {
     Propose { name: String, terms: String },
     Join(u64),
     Swear,
-    Meet { place: String, hour: u64, what: String },
+    Meet { place: String, hour: u64, what: String, then: String },
     MeetJoin(u64),
     Agree,
 }
@@ -1672,8 +1695,9 @@ fn vow(v: &Value) -> Option<Vow> {
         let place = m.get("place").and_then(|p| p.as_str()).unwrap_or("").trim().to_string();
         let hour = m.get("hour").and_then(|h| h.as_u64().or_else(|| h.as_str()?.split(':').next()?.trim().parse().ok())).filter(|h| *h < 24);
         let what: String = m.get("for").and_then(|w| w.as_str()).unwrap_or("").trim().chars().take(120).collect();
+        let then = m.get("then").and_then(|p| p.as_str()).unwrap_or("").trim().to_string();
         if let (false, Some(hour)) = (place.is_empty(), hour) {
-            return Some(Vow::Meet { place, hour, what });
+            return Some(Vow::Meet { place, hour, what, then });
         }
     }
     let p = v.get("oath")?;
@@ -1741,7 +1765,7 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
                 Some(Vow::Propose { name, terms }) => format!(" [puts forward an oath, \"{name}\": {terms}]"),
                 Some(Vow::Join(id)) => world.oaths.iter().find(|p| p.id == *id).map_or(String::new(), |p| format!(" [asks to bring you into their oath #{id}, \"{}\": {}]", p.name, p.terms)),
                 Some(Vow::Swear) => " [swears to it]".into(),
-                Some(Vow::Meet { place, hour, what }) => format!(" [asks to meet at {} at {hour:02}:00: {what}]", world.place_name(&actions::find_place(world, place))),
+                Some(Vow::Meet { place, hour, what, then }) => format!(" [asks to meet at {} at {hour:02}:00: {what}{}]", world.place_name(&actions::find_place(world, place)), if then.is_empty() { String::new() } else { format!("; then all set off together for {}", world.place_name(&actions::find_place(world, then))) }),
                 Some(Vow::MeetJoin(id)) => world.meetings.iter().find(|m| m.id == *id).map_or(String::new(), |m| format!(" [asks you to join their meeting #{id} at {}, {}: {}]", world.place_name(&m.place), clock(m.at), m.what)),
                 Some(Vow::Agree) => " [agrees to meet]".into(),
                 None => String::new(),
@@ -1829,7 +1853,7 @@ fn agree(world: &mut World, log: &mut Log, by: &str, to: &str, what: &Vow) {
     }
     let tick = world.tick;
     match what {
-        Vow::Meet { place, hour, what } if count(world, to) < MEETINGS => {
+        Vow::Meet { place, hour, what, then } if count(world, to) < MEETINGS => {
             let place = actions::find_place(world, place);
             if !world.places.contains_key(&place) {
                 return;
@@ -1847,10 +1871,12 @@ fn agree(world: &mut World, log: &mut Log, by: &str, to: &str, what: &Vow) {
                 })
             };
             let Some(at) = (tick + 1..=tick + 72).find(|t| hour_of(*t) == *hour && free(by, hb, *t) && free(to, ht, *t)) else { return };
+            let then = Some(actions::find_place(world, then)).filter(|p| world.places.contains_key(p) && *p != place).unwrap_or_default();
+            let onward = if then.is_empty() { String::new() } else { format!(", then together to {}", world.place_name(&then)) };
             let id = world.next_id;
             world.next_id += 1;
-            let text = format!("{} and {} agree to meet at {} at {}: {what}", world.char_name(to), world.char_name(by), world.place_name(&place), clock(at));
-            world.meetings.push(Meeting { id, place, at, what: what.clone(), members: vec![to.to_string(), by.to_string()], came: vec![] });
+            let text = format!("{} and {} agree to meet at {} at {}: {what}{onward}", world.char_name(to), world.char_name(by), world.place_name(&place), clock(at));
+            world.meetings.push(Meeting { id, place, at, what: what.clone(), members: vec![to.to_string(), by.to_string()], came: vec![], then });
             log.push(tick, "meeting", None, &[to, by], text);
         }
         Vow::MeetJoin(id) => {
@@ -2230,7 +2256,7 @@ fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, abo
     }
     // Nobody told anyone in three sessions while it was offered only beside the piles (sessions 490-492).
     s += "What lies where, what stalls sell and how much is left to gather is known only by going there or being told. With \"tell\": \"<place>\" you tell them all you saw at a place you have been (ground, stalls, what is left to gather); they learn it. Ask them where something you need is to be had, or sell what you know for a price.\n";
-    s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, or an offer they answer at once), but you can hand over what you carry right now with \"give\": it leaves your pack for theirs (to get something back, they must give it). A single trade or job is a deal, done with give, offers and orders, not an oath. What should bind you for many days (a split of every take, an alliance against someone, a circle with a hidden aim, a feud you share) you may swear as an oath, so both of you keep the same words and see them every night: \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} (or {\"join\": <id>} to bring them into an oath of yours); the other swears to it with \"swear\": true. Only its members know an oath; nothing but their word holds them to it. To be somewhere together (to work or drill side by side, trade, raid), set a meeting: \"meet\": {\"place\": \"<place>\", \"hour\": 0-23 (the next time the clock shows it), \"for\": \"what you will do there\"} (or {\"join\": <id>} to bring them into one of yours); they agree with \"meet\": true. Both then see it until it is kept or missed. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"oath\": {...} (optional), \"swear\": true (optional), \"meet\": {...} or true (optional), \"tell\": \"<place>\" or \"#N\" (optional), \"end\": true|false (true when you are done talking)}";
+    s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, or an offer they answer at once), but you can hand over what you carry right now with \"give\": it leaves your pack for theirs (to get something back, they must give it). A single trade or job is a deal, done with give, offers and orders, not an oath. What should bind you for many days (a split of every take, an alliance against someone, a circle with a hidden aim, a feud you share) you may swear as an oath, so both of you keep the same words and see them every night: \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} (or {\"join\": <id>} to bring them into an oath of yours); the other swears to it with \"swear\": true. Only its members know an oath; nothing but their word holds them to it. To be somewhere together (to work or drill side by side, trade, raid), set a meeting: \"meet\": {\"place\": \"<place>\", \"hour\": 0-23 (the next time the clock shows it), \"for\": \"what you will do there\"} (or {\"join\": <id>} to bring them into one of yours); add \"then\": \"<place>\" and at its hour those who came set off there together, its maker leading, as in {\"place\": \"The Crossroads\", \"hour\": 8, \"for\": \"march on the hold\", \"then\": \"The East Road Verge\"}; they agree with \"meet\": true. Both then see it until it is kept or missed. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"oath\": {...} (optional), \"swear\": true (optional), \"meet\": {...} or true (optional), \"tell\": \"<place>\" or \"#N\" (optional), \"end\": true|false (true when you are done talking)}";
     s
 }
 
@@ -2937,6 +2963,31 @@ mod tests {
         assert_eq!(sim.world.characters[&mate].follows, "edda");
         begin(&mut sim.world, &content, "edda", Action::Move { to: far.clone() }, "", &mut log).unwrap();
         assert!(matches!(&sim.world.characters[&mate].activity.as_ref().unwrap().action, Action::Move { to } if *to == far));
+    }
+
+    // Rule: a meeting with an onward place sets off at its hour, its maker leading and the rest as
+    // company, the same road (Ted and Nick agreed to march on Vel together and never did, session 682).
+    #[test]
+    fn a_meeting_with_somewhere_to_go_sets_off_together() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        let to = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some()).unwrap().clone();
+        for id in ["edda", "wren"] {
+            let c = w.characters.get_mut(id).unwrap();
+            (c.place, c.asleep, c.activity) = (place.clone(), false, None);
+        }
+        let hour = (hour_of(w.tick) + 1) % 24;
+        agree(&mut w, &mut log, "wren", "edda", &vow(&json!({"meet": {"place": place, "hour": hour, "for": "march", "then": to}})).unwrap());
+        let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        sim.world.tick += 1;
+        sim.meetings();
+        let go = |id: &str| sim.world.characters[id].activity.as_ref().map(|a| (a.action.clone(), a.ends));
+        assert!(matches!(go("edda"), Some((Action::Move { to: t }, _)) if t == to));
+        assert_eq!(go("edda"), go("wren"));
+        assert_eq!(sim.world.characters["wren"].follows, "edda");
     }
 
     // brought into an oath the bringer is not in does not, and an oath left with one member ends.
