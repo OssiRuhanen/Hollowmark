@@ -124,10 +124,10 @@ function personCard(c) {
   if (c.veiled) return `<button class="close" onclick="cardClose()">×</button>
     <div class="who">${face}<div><b style="color:${col}">${sig(c.faction)}${esc(c.name)}</b>${titleOf(c) ? `<span class="muted">, ${esc(titleOf(c))}</span>` : ""}
       <div class="muted">${state.factions[c.faction] ? fref(c.faction) : ""} · ${veiledWhere(c)}</div></div></div>
-    <p>${esc(c.persona || "")}</p>${veiledNote}`;
+    <p>${esc(c.persona || "")}</p>${knownBlock(c, "What your people know of them")}${veiledNote}`;
   const ideas = lives?.people?.[c.id]?.ideas?.length || 0;
   const tabs = CARD_TABS.filter(([t]) => (t !== "whispers" || heard) && (t !== "ideas" || ideas));
-  const page = { now: nowTab, bag: bagTab, skills: skillsTab, people: (c) => `<ul class="plain">${relationLines(c) || "<li class='muted'>none yet</li>"}</ul>`, mind: mindTab, deeds: deedsTab, whispers: (c) => heedLine(c) + whispersOf(c), ideas: (c) => `<h3>💡 Ideas · ${ideasCount(lives.people[c.id])}</h3>${ideasOf(c)}`, life: lifeTab }[tabs.some(([t]) => t === stage.cardTab) ? stage.cardTab : "now"];
+  const page = { now: nowTab, bag: bagTab, skills: skillsTab, people: (c) => `<ul class="plain">${relationLines(c) || "<li class='muted'>none yet</li>"}</ul>${knownBlock(c, "What others think of them")}`, mind: mindTab, deeds: deedsTab, whispers: (c) => heedLine(c) + whispersOf(c), ideas: (c) => `<h3>💡 Ideas · ${ideasCount(lives.people[c.id])}</h3>${ideasOf(c)}`, life: lifeTab }[tabs.some(([t]) => t === stage.cardTab) ? stage.cardTab : "now"];
   return `<button class="close" onclick="cardClose()">×</button>
     <div class="who">${face}<div><b style="color:${col}">${sig(c.faction)}${esc(c.name)}</b>${titleOf(c) ? `<span class="muted">, ${esc(titleOf(c))}</span>` : ""}
       <div class="muted">${state.factions[c.faction] ? fref(c.faction) : ""} · ${where}</div>${flawLine(c)}</div></div>

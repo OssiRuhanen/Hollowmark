@@ -911,6 +911,16 @@ pub struct Character {
     /// gather and the stalls are known by going there, not seen from afar.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub seen: BTreeMap<String, Seen>,
+    /// Whom one last saw awake beside one, where and when, by the id they go by (a mask's alias):
+    /// for the mirror, what one's people know of someone (the user, Oct 29 2026).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sighted: BTreeMap<String, Sighting>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Sighting {
+    pub tick: u64,
+    pub place: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -1020,6 +1030,7 @@ impl Character {
             guise: None,
             faith: String::new(),
             seen: BTreeMap::new(),
+            sighted: BTreeMap::new(),
         }
     }
 }

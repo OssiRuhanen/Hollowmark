@@ -106,7 +106,7 @@ const veiledNote = `<div class="muted">Only what your people know of them: go an
 // The map polls the lean state (no thoughts or minds past the last few); a person's page,
 // the Players tab and the map card's pages of a mind take the whole.
 let leanServed = true;
-const wantWhole = () => ["tab-people", "tab-join"].includes(document.querySelector(".tab.active")?.id) || (stage.card?.person && ["people", "mind", "deeds", "whispers"].includes(stage.cardTab));
+const wantWhole = () => ["tab-people", "tab-join"].includes(document.querySelector(".tab.active")?.id) || (stage.card?.person && (["people", "mind", "deeds", "whispers"].includes(stage.cardTab) || state.characters[stage.card.person]?.veiled));
 async function fetchState() {
   if (BASE && leanServed && !wantWhole()) {
     const r = await fetch(coded(API.lean), { cache: "no-cache" });
@@ -358,6 +358,22 @@ function relationLines(c) {
   return Object.entries(c.mind.relations).sort(([a], [b]) => rank(a) - rank(b))
     .map(([k, r]) => `<li${state.characters[k]?.alive === false ? ' class="muted"' : ""}><b>${state.characters[k] ? sig(state.characters[k].faction) + pref(k) : esc(k)}</b>${state.characters[k]?.alive === false ? " ☠️" : ""} — ${esc(r.feeling)} (trust ${r.trust}) <span class="muted">${esc(r.note)}</span></li>`).join("");
 }
+// What one's people know of someone (all who know them, in the god's view): each one's view of
+// them, where they last saw them, and what they know or remember of them, the strongest feelings first.
+function knownOf(c) {
+  const first = c.name.split(" ")[0];
+  const names = (t) => t.includes(c.name) || (first.length > 3 && t.includes(first));
+  const rows = Object.values(state.characters).filter((o) => o.id !== c.id && !o.veiled && o.mind).map((o) => {
+    const r = o.mind.relations?.[c.id], s = o.sighted?.[c.id];
+    const said = [...(o.mind.knowledge || []), ...(o.mind.memories || []).map((m) => m.text)].filter((t) => typeof t === "string" && names(t)).slice(-3);
+    return { o, r, s, said };
+  }).filter(({ r, s, said }) => r || s || said.length);
+  rows.sort((a, b) => Math.abs(b.r?.trust || 0) - Math.abs(a.r?.trust || 0) || (b.s?.tick || 0) - (a.s?.tick || 0));
+  return rows.map(({ o, r, s, said }) => `<li${o.alive ? "" : ' class="muted"'}><b>${sig(o.faction)}${pref(o.id)}</b>${o.alive ? "" : " ☠️"}${r ? ` — ${esc(r.feeling)} (trust ${r.trust})${r.note ? ` <span class="muted">${esc(r.note)}</span>` : ""}` : ""}
+    ${s ? `<div class="muted">saw them last at ${esc(state.places[s.place]?.name || s.place)}, ${clock(s.tick)}</div>` : ""}
+    ${said.map((t) => `<div class="muted">“${esc(t)}”</div>`).join("")}</li>`).join("");
+}
+const knownBlock = (c, title) => { const k = knownOf(c); return `<h3>${title}</h3>${k ? `<ul class="plain">${k}</ul>` : "<div class='muted'>No one has a word of them yet.</div>"}`; };
 const goalLines = (c) => c.mind.goals.map((g) => `<li>${esc(g.text)}${g.targets?.length ? `<div class="muted">${g.targets.map((t) => esc(t.build ? "build " + t.build : t.craft ? "craft " + t.craft : "have " + bag(t.have))).join(" · ")}</div>` : ""}</li>`).join("");
 const thoughtLines = (c, n = Infinity) => c.thoughts.slice(-n).reverse().map((t) => `<div class="thought ${t.failed ? "fail" : ""}"><div class="a">${clock(t.tick)} · ${esc(t.action)}</div>${t.why ? `<div>“${esc(t.why)}”</div>` : ""}${t.failed ? `<div class="muted">✗ ${esc(t.failed)}</div>` : ""}</div>`).join("");
 // Memories are written at night, so the day they belong to says more than the hour.
@@ -391,7 +407,7 @@ function drawPerson() {
     el.innerHTML = `<button class="close" onclick="document.getElementById('person').hidden=true">×</button>
       ${portrait(c.id, "portrait big")}<h2 style="color:${factionColor[c.faction]}">${sig(c.faction)}${esc(c.name)}${titleOf(c) ? `<span class="epithet">, ${esc(titleOf(c))}</span>` : ""}</h2>
       <div class="muted">${esc(state.factions[c.faction]?.name)} · ${esc(c.species)} · ${veiledWhere(c)}${c.leader ? " · leader" : ""}</div>
-      <p>${esc(c.persona)}</p>${veiledNote}`;
+      <p>${esc(c.persona)}</p>${knownBlock(c, "What your people know of them")}${veiledNote}`;
     return;
   }
   const skills = skillChips(c), rel = relationLines(c), goals = goalLines(c), thoughts = thoughtLines(c), mems = memoryLines(c), done = deedLines(c, 15);
@@ -425,6 +441,7 @@ function drawPerson() {
       </div>
       <div>
         ${fold(`Relations · ${relCount}`, `<ul class="plain">${rel || "<li class='muted'>none yet</li>"}</ul>${unknown.length ? `<div class="muted">No view yet of: ${unknown.join(", ")}</div>` : ""}`, false)}
+        ${fold("What others think of them", `<ul class="plain">${knownOf(c) || "<li class='muted'>no one has a word of them yet</li>"}</ul>`, false)}
         ${c.mind.story ? fold("Their story", `<p>${esc(c.mind.story)}</p>`, false) : ""}
         ${bondsHtml(c) ? fold("Oaths & schemes", bondsHtml(c), true) : ""}
         ${fold(`Memories · ${c.mind.memories.length}`, `<ul class="plain">${mems || "<li class='muted'>none yet</li>"}</ul>`, false)}

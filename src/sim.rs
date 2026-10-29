@@ -296,6 +296,7 @@ impl<'a> Sim<'a> {
         }
         crate::creatures::step(&mut self.world, self.content, &mut self.log);
         self.fights()?;
+        self.sightings();
         if hour_of(tick) == 0 {
             self.daily();
         }
@@ -749,6 +750,18 @@ impl<'a> Sim<'a> {
             let bought = if bought.is_empty() { "nothing".into() } else { self.content.bag_text(bought) };
             let next = self.world.place_name(d.place_at(d.next(tick)));
             self.log.push(tick, "caravan", Some(&place), &[], format!("The caravan leaves {at} for {next}, having bought {bought} here."));
+        }
+    }
+
+    /// Who saw whom this hour: the awake, of those beside them, by the id they go by.
+    fn sightings(&mut self) {
+        let w = &self.world;
+        let seen: Vec<(String, String, String)> = w.characters.values().filter(|c| c.alive && !c.asleep && !actions::travelling(c))
+            .flat_map(|c| actions::present(w, &c.id).into_iter().map(move |o| (c.id.clone(), w.guise(o).map_or(o.id.clone(), |g| g.alias.clone()), c.place.clone())))
+            .collect();
+        let tick = w.tick;
+        for (by, of, place) in seen {
+            self.world.characters.get_mut(&by).unwrap().sighted.insert(of, Sighting { tick, place });
         }
     }
 
