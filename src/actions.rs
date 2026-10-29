@@ -2450,9 +2450,7 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
                     }).collect();
                     format!("no recipe '{rid}': taming is its own option, tame, offered where a wild beast stands with its bait in your pack; {}", if seen.is_empty() { "none roams the country you know now".into() } else { format!("wild ones stand now: {}", seen.join("; ")) })
                 } else {
-                    let hidden = near(world.places.keys().filter(|p| world.knows_way(&c.id, p) && (finds_left(world, content, p) > 0 || untold_relic(world, content, p).is_some() || !unknown_roads(world, &c.id, p).0.is_empty())).collect());
-                    let food: u32 = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|i| i.kind == "food")).map(|(_, n)| *n).sum();
-                    format!("no recipe '{rid}': exploring is its own option, explore, offered with {SUPPLIES} food in your pack (you carry {food}) where something is still hidden; {}", if hidden.is_empty() { "the country you know is charted".into() } else { format!("still hidden near you: {hidden}") })
+                    format!("no recipe '{rid}': exploring is its own option, explore, {}", explore_terms(world, content, c).1)
                 }
             }
             // Beard crafted "drill_smithing" 8 times toward his goal of smithing 35 by drills (session 723).
@@ -2589,6 +2587,18 @@ pub fn gather_room(world: &World, content: &Content, c: &Character, item: &str) 
 pub fn untold_relic<'a>(world: &World, content: &'a Content, pid: &str) -> Option<&'a crate::content::RelicDef> {
     let kind = &world.places[pid].kind;
     content.explore.relics.iter().find(|r| r.kinds.contains(kind) && !world.relics_found.contains(&r.item))
+}
+
+/// Whether explore is offered here, and on what terms, with where something is still hidden nearby.
+pub fn explore_terms(world: &World, content: &Content, c: &Character) -> (bool, String) {
+    let hidden_at = |p: &String| finds_left(world, content, p) > 0 || untold_relic(world, content, p).is_some() || !unknown_roads(world, &c.id, p).0.is_empty();
+    let mut at: Vec<(u64, &str)> = world.places.keys().filter(|p| world.knows_way(&c.id, p) && hidden_at(p)).filter_map(|p| Some((world.route(&c.place, p, &c.id)?.0, world.places.get(p)?.name.as_str()))).collect();
+    at.sort();
+    at.dedup();
+    let hidden = at.iter().take(3).map(|(h, n)| if *h == 0 { format!("{n} (here)") } else { format!("{n} ({h}h)") }).collect::<Vec<_>>().join(", ");
+    let food: u32 = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|i| i.kind == "food")).map(|(_, n)| *n).sum();
+    let offered = food >= SUPPLIES && hidden_at(&c.place);
+    (offered, format!("offered with {SUPPLIES} food in your pack (you carry {food}; raw fish, meat and honeycomb do not count) where something is still hidden; {}", if hidden.is_empty() { "the country you know is charted".into() } else { format!("still hidden near you: {hidden}") }))
 }
 
 /// Finds still hidden in the country around a place.
