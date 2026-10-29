@@ -163,6 +163,8 @@ enum SiteCmd {
         #[arg(long, default_value_t = 0)]
         after: u64,
     },
+    /// How often each group's agent called each MCP tool, by day.
+    Tools,
     /// Take submitted groups into a world now (not while it runs).
     Groups { world: PathBuf },
     /// Make this world the public one: replace the mirror with it.
@@ -376,6 +378,11 @@ fn main() -> anyhow::Result<()> {
                         let hours = (now - f["created"].as_i64().unwrap_or(now)) / 3600;
                         let who = [f["name"].as_str(), f["code"].as_str()].into_iter().flatten().collect::<Vec<_>>().join(" / ");
                         println!("#{} {hours}h ago, {}\n{}\n", f["id"], if who.is_empty() { "anonymous" } else { &who }, f["text"].as_str().unwrap_or(""));
+                    }
+                }
+                SiteCmd::Tools => {
+                    for t in site.tools()? {
+                        println!("{}  {:<28} {:<14} {}", t["day"].as_str().unwrap_or(""), t["grp"].as_str().unwrap_or(""), t["tool"].as_str().unwrap_or(""), t["n"]);
                     }
                 }
                 SiteCmd::Groups { world } => {

@@ -41,3 +41,8 @@ CREATE TABLE IF NOT EXISTS talk (
   id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT, name TEXT NOT NULL, grp TEXT, text TEXT NOT NULL,
   created INTEGER NOT NULL, reply INTEGER
 );
+-- How often each group's agent calls each MCP tool, by UTC day: what agents use (the chronicle tool
+-- was dropped on Oct 29 2026 with no way to tell whether any agent read it).
+CREATE TABLE IF NOT EXISTS tool_calls (
+  day TEXT NOT NULL, grp TEXT NOT NULL, tool TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, grp, tool)
+);

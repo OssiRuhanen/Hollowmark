@@ -645,6 +645,10 @@ async function admin(env, req, path, ctx) {
     const { results } = await env.DB.prepare("SELECT id, code, name, text, created FROM feedback WHERE id > ? ORDER BY id").bind(after).all();
     return json(results);
   }
+  if (m === "GET" && path === "/admin/tools") {
+    const { results } = await env.DB.prepare("SELECT day, grp, tool, n FROM tool_calls ORDER BY day, grp, n DESC").all();
+    return json(results);
+  }
   if (m === "GET" && path === "/admin/codes") {
     const { results } = await env.DB.prepare("SELECT c.code, c.note, g.status, g.reason FROM codes c LEFT JOIN groups g ON g.code = c.code ORDER BY c.created").all();
     return json(results);
@@ -863,6 +867,9 @@ async function mcp(env, req, url) {
   if (m.method === "ping") return ok({});
   if (m.method === "tools/list") return ok({ tools: MCP_TOOLS });
   if (m.method === "tools/call") {
+    // Counted, never in the way: a mirror whose D1 lacks the table still answers.
+    await env.DB.prepare("INSERT INTO tool_calls (day, grp, tool, n) VALUES (?, ?, ?, 1) ON CONFLICT(day, grp, tool) DO UPDATE SET n = n + 1")
+      .bind(new Date().toISOString().slice(0, 10), JSON.parse(g.body).name || code, String(m.params?.name || "?").slice(0, 40)).run().catch(() => {});
     try {
       const v = await mcpTool(env, code, g, m.params?.name, m.params?.arguments || {});
       return ok({ content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v) }] });

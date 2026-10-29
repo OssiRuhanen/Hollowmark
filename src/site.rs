@@ -289,6 +289,10 @@ impl Site {
     pub fn feedback(&self, after: u64) -> anyhow::Result<Vec<Value>> {
         Ok(self.req("GET", &format!("/admin/feedback?after={after}")).call()?.into_json()?)
     }
+
+    pub fn tools(&self) -> anyhow::Result<Vec<Value>> {
+        Ok(self.req("GET", "/admin/tools").call()?.into_json()?)
+    }
 }
 
 pub fn verdict(result: &anyhow::Result<Vec<String>>) -> Value {
