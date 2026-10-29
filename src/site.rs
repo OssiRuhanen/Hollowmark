@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// Push at most this often during a run; the end of a session always pushes.
-const PUSH_EVERY: Duration = Duration::from_secs(30);
+const PUSH_EVERY: Duration = Duration::from_secs(15);
 const EVENT_BATCH: usize = 1000;
 
 pub fn config_path() -> PathBuf {

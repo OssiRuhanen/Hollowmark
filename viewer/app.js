@@ -123,16 +123,27 @@ async function wholeNow() {
   if (s) { state = s; stage.whole = s; render(); }
 }
 
+// The lean state and the new log lines in one request (the worker counts each), once the log's
+// start is known; a worker from before /api/now answers 404 and the two are asked apart.
+let nowServed = true;
+async function fetchNow() {
+  if (!BASE || !leanServed || !nowServed || eventStart < 0 || wantWhole()) return null;
+  const r = await fetch(coded(`${BASE}api/now?since=${eventTotal}`), { cache: "no-store" });
+  if (r.status === 404) nowServed = false;
+  const v = r.ok ? await r.json() : null;
+  return v?.state ? { s: fogFill(v.state), e: v.log } : null;
+}
 async function poll() {
   try {
-    const s = await fetchState();
+    const now = await fetchNow().catch(() => null);
+    const s = now ? now.s : await fetchState();
     if (!s) throw new Error("no world published yet");
     if (eventStart < 0) {
       // Asking past the end tells where the log ends.
       const top = (await fetch(coded(`${API.events}?since=999999999`), { cache: "no-store" }).then((r) => r.json())).total;
       eventStart = eventTotal = Math.max(0, top - RECENT);
     }
-    const e = await fetch(coded(`${API.events}?since=${eventTotal}`), { cache: "no-store" }).then((r) => r.json());
+    const e = now ? now.e : await fetch(coded(`${API.events}?since=${eventTotal}`), { cache: "no-store" }).then((r) => r.json());
     // The mirror now shows another, shorter world: start over.
     if (e.total < eventTotal) {
       events = [];
@@ -179,9 +190,9 @@ async function loadOlder() {
   render();
 }
 
-// The public mirror refreshes every 30 s at most, so it is asked as often, and not at all from a
-// hidden tab: every open tab asked three times in 15 s, near 17,000 of the worker's 100,000 requests
-// a day (Oct 29 2026). Coming back to the tab asks at once.
+// The public mirror refreshes every 15 s at most, so it is asked as often, in one request, and not
+// at all from a hidden tab: every open tab asked three times in 15 s, hidden or not, near 17,000 of
+// the worker's 100,000 requests a day (Oct 29 2026). Coming back to the tab asks at once.
 // The next poll waits for this one, so a slow reply cannot add events twice.
 let pollTimer, polling = false;
 async function loop() {
@@ -189,7 +200,7 @@ async function loop() {
   clearTimeout(pollTimer);
   polling = true;
   try { if (document.visibilityState !== "hidden" || !state) await poll(); } finally { polling = false; }
-  pollTimer = setTimeout(loop, BASE ? 30000 : 4000);
+  pollTimer = setTimeout(loop, BASE ? 15000 : 4000);
 }
 document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && BASE && loop());
 // After every script has run: the first poll asks stage.js's state, loaded after this file,

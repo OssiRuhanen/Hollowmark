@@ -63,7 +63,7 @@ async function blob(env, key) {
 }
 
 // The world as the engine last pushed it, with its push time as an ETag: a viewer asking
-// again before the next push (both come every 30 s) gets a bare 304.
+// again before the next push (both come every 15 s) gets a bare 304.
 async function world(env, req, key) {
   const t = await env.DB.prepare("SELECT updated FROM blobs WHERE key = ?").bind(key).first();
   // No state yet reads as null, as it always has; no lean state is a 404, so the viewer takes the whole.
@@ -944,7 +944,7 @@ export default {
       }
       // The valley as the code (?code=, the viewer's own) sees it, without one as a visitor; a wrong code
       // reads as none and counts against the address, so no one sweeps codes by what they show.
-      if (req.method === "GET" && (["/api/state", "/api/lean", "/api/lives", "/api/log", "/api/events"].includes(path))) {
+      if (req.method === "GET" && (["/api/state", "/api/lean", "/api/lives", "/api/log", "/api/events", "/api/now"].includes(path))) {
         const code = (url.searchParams.get("code") || "").trim().toLowerCase();
         const eyes = await eyesOf(env, code);
         if (code && !eyes.known && (!(await env.CODES.limit({ key: req.headers.get("CF-Connecting-IP") || "" })).success || (await wrongCode(env, code)))) return json({ error: "too many tries; wait a minute" }, 429);
@@ -952,6 +952,12 @@ export default {
         // The state without what only a person's page reads, for the map's every poll.
         if (path === "/api/lean") return await fogged(env, req, eyes, "fogl");
         if (path === "/api/lives") return await fogged(env, req, eyes, "lives");
+        // The map's poll in one request: the lean state and the log since ?since= (two before).
+        if (path === "/api/now") {
+          const keys = fogKeys(eyes, "fogl");
+          const state = keys.length === 1 ? (await blob(env, keys[0])) ?? "null" : JSON.stringify(await view(env, eyes, "fogl"));
+          return raw(`{"state":${state},"log":${await events(env, Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0), seeLine(eyes))}}`, 5);
+        }
         // /api/log: content blockers drop paths like /api/events as analytics.
         return raw(await events(env, Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0), seeLine(eyes)), 5);
       }
