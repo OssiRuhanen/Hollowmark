@@ -1466,9 +1466,14 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
     }
     let d = &content.caravan;
     let stay = d.stay(world.tick);
-    let at = world.place_name(d.place_now(world.tick));
+    let now = d.place_now(world.tick);
+    // It stops at hidden homes too; who does not know the way is not told where.
+    let at = if world.knows_way(&c.id, now) { world.place_name(now) } else { "a hidden place".into() };
     if let Some(h) = stay.filter(|_| c.place == d.place_at(world.tick) || c.place == d.port) {
-        if c.place == d.port {
+        if world.caravan.fled && !d.boats_at(&c.place, world.tick) {
+            return format!("The caravan's wagons were robbed here and have fled: they trade no more until they come round again {}.\n", clock(d.next(world.tick)));
+        }
+        if d.boats_at(&c.place, world.tick) {
             let buys = if d.port_buys { format!("buying from its purse ({}c) and selling", world.caravan.purse) } else { "wary of thieves: they buy nothing here, only sell".into() };
             return format!("The caravan's night-boats are in the cove until {}, {buys} goods from overseas: trade with them below.\n", clock(world.tick + d.stays_hours - h));
         }
@@ -1498,11 +1503,17 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
         Some(h) => format!("Caravan at {at} until {}, purse {}c", clock(world.tick + d.stays_hours - h), world.caravan.purse),
         None => format!("Caravan at {at} from {} for {}h", clock(d.next(world.tick)), d.stays_hours),
     };
-    let stock = if stay.is_some() { &world.caravan.stock } else { &d.sells };
-    let wares: Vec<String> = stock.keys().map(|k| format!("{} {}c", content.item_name(k), actions::caravan_asks(content, k))).collect();
+    // What it carries from its last stops grows: name what is of use to one, and how many others.
+    let (aims, top) = (actions::aims(c), actions::top_skills(c));
+    let stock = if world.caravan.kept { &world.caravan.stock } else { &d.sells };
+    let (shown, rest): (Vec<&String>, Vec<&String>) = stock.keys().partition(|k| d.sells.contains_key(*k) || actions::wanted(content, &aims, &top, k));
+    let mut wares: Vec<String> = shown.iter().map(|k| format!("{} {}c", content.item_name(k), actions::caravan_asks(content, k))).collect();
+    if !rest.is_empty() {
+        wares.push(format!("and {} other wares", rest.len()));
+    }
     let sells = if wares.is_empty() { String::new() } else { format!("sells {}; ", wares.join(", ")) };
-    // Its boats, told only to those who know the way to the port.
-    let boats = if d.port.is_empty() || c.place == d.port || !world.knows_way(&c.id, &d.port) { String::new() } else {
+    // Its boats, told only to those who know the way to the port, while the wagons are elsewhere.
+    let boats = if d.port.is_empty() || c.place == d.port || now == d.port || !world.knows_way(&c.id, &d.port) { String::new() } else {
         let stock = if stay.is_some() { &world.caravan.port_stock } else { &d.port_sells };
         format!(" Its boats at {} meanwhile sell {}.", world.place_name(&d.port), actions::caravan_wares(content, stock))
     };

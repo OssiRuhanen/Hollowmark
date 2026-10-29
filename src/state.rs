@@ -90,7 +90,7 @@ pub struct World {
     /// What a newcomer carries on arrival (from the world file).
     #[serde(default)]
     pub provisions: Bag,
-    /// The caravan's goods and purse for its current or last visit.
+    /// The caravan's goods and purse, kept from visit to visit.
     #[serde(default)]
     pub caravan: Caravan,
     /// Each person's one stall, by owner id.
@@ -125,6 +125,13 @@ pub struct Caravan {
     /// Someone tried to rob it this visit; its guards are on their watch.
     #[serde(default)]
     pub robbed: bool,
+    /// Robbed, its wagons fled: they trade no more this visit.
+    #[serde(default)]
+    pub fled: bool,
+    /// Its purse and wares go on from visit to visit; false before its first visit (and in a
+    /// world from before Oct 29 2026, when it came afresh each time).
+    #[serde(default)]
+    pub kept: bool,
     /// What its boats at the port still have for sale.
     #[serde(default)]
     pub port_stock: Bag,
@@ -1733,7 +1740,8 @@ impl World {
     /// Whether `who` (a character, or a people for minions without a master) knows the way to
     /// `place`: an open place anyone does, a hidden one its own people and those who found or were told it.
     pub fn knows_way(&self, who: &str, place: &str) -> bool {
-        let p = &self.places[place];
+        // The caravan's route names homes Logos raised in w1 that a fresh world lacks.
+        let Some(p) = self.places.get(place) else { return false };
         if !p.hidden || p.known.iter().any(|k| k == who) {
             return true;
         }

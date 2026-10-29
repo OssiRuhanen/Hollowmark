@@ -3952,7 +3952,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Sell { items } => {
             caravan_open(world, content, &c, &here)?;
             let d = &content.caravan;
-            if !d.buys_at(&here) {
+            if !d.buys_at(&here, tick) {
                 return Err(format!("the boats buy nothing at {}: wary of a thieves' landing, they only sell; sell to folk who come here, from a stall or your pack, or carry it to the caravan at {} until {}",
                     world.place_name(&here), world.place_name(d.place_at(tick)), clock(tick + d.stays_hours - d.stay(tick).unwrap_or(0))));
             }
@@ -3975,6 +3975,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     }
                     world.caravan.purse -= p;
                     bag_add(&mut world.caravan.bought, k, 1);
+                    bag_add(&mut world.caravan.stock, k, 1);
                     bag_add(&mut sold, k, 1);
                     got += p;
                 }
@@ -4008,7 +4009,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Buy { items, from } if from.is_empty() && here == content.caravan.port && !items.is_empty()
             && items.keys().all(|k| content.caravan.black.wares.contains(k))
-            && !(caravan_here(world, content, &here) && bag_has(&world.caravan.port_stock, &items))
+            && !(caravan_here(world, content, &here) && bag_has(world.caravan.stock_at(content.caravan.boats_at(&here, tick)), &items))
             && !stalls_here(world, &c).iter().any(|(_, st, _)| items.keys().all(|k| st.goods.contains_key(&stall_key(content, &st.goods, k)))) => {
             // The black market: rare goods any hour at wild prices, and the deal may go bad.
             let d = &content.caravan.black;
@@ -4160,7 +4161,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 // Ashford to buy (session 519), as Corvin Shadeblade his iron: it buys only where it stands.
                 let d = &content.caravan;
                 let pays: Vec<String> = prices.keys().map(|k| (content.item_name(k), caravan_pays(world, content, k))).filter(|(_, p)| *p > 0).map(|(n, p)| format!("{n} {p}c")).collect();
-                if d.stay(tick).is_some() && d.place_at(tick) != c.place && d.buys_at(&c.place) && world.caravan.purse >= CARAVAN_SPENT && !pays.is_empty() {
+                if d.stay(tick).is_some() && d.place_at(tick) != c.place && d.buys_at(&c.place, tick) && world.caravan.purse >= CARAVAN_SPENT && !pays.is_empty() {
                     reason += &format!("; the caravan does not hear a cry: it buys ({}) only at {}, until {}: go there and sell to it", pays.join(", "), world.place_name(d.place_at(tick)), clock(tick + d.stays_hours - d.stay(tick).unwrap()));
                 }
                 // Crying them again is waiting for buyers (Cerys, Merrit and Alban 9 times in session 577,
@@ -4190,7 +4191,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Buy { items, .. } => {
             caravan_open(world, content, &c, &here)?;
             bag_parse_check(content, &items)?;
-            let port = here == content.caravan.port;
+            let port = content.caravan.boats_at(&here, tick);
             let stock = world.caravan.stock_at(port).clone();
             if items.contains_key(COINS) || !bag_has(&stock, &items) {
                 // Ten asked it for bread, ale, charcoal or a sold-out ingot in session 600, told only
@@ -7190,6 +7191,9 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
 
 /// How many of the caravan's costliest wares a robber carries off.
 const ROB_WARES: u32 = 6;
+/// The most coins a robber carries off: its purse is kept from visit to visit, 50,000 at first
+/// (the user, Oct 29 2026: not too much to steal).
+const ROB_COINS: u32 = 500;
 
 /// Both sides of robbing the caravan here, before the dice: me and my
 /// minions here against its guards. None if it is not here or already tried.
@@ -7202,7 +7206,7 @@ pub fn rob_sides(world: &World, content: &Content, me: &Character) -> Option<(i3
     Some((strength(me, content) + mine, guards))
 }
 
-// Rule: one try a visit; a won robbery strips the caravan so no one trades with it after.
+// Rule: one try a visit; a won robbery takes little of its purse, and the wagons flee for the visit.
 fn rob(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result<(), String> {
     let tick = world.tick;
     let me = world.characters[cid].clone();
@@ -7216,7 +7220,7 @@ fn rob(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
         world.characters.get_mut(w).unwrap().mind.relations.entry(cid.to_string()).or_default().shift(-2);
     }
     if atk > def {
-        let port = here == content.caravan.port;
+        let port = content.caravan.boats_at(&here, tick);
         let mut wares: Vec<(String, u32)> = world.caravan.stock_at(port).iter().map(|(k, n)| (k.clone(), *n)).collect();
         wares.sort_by_key(|(k, _)| std::cmp::Reverse(content.items[k].value));
         let mut got = Bag::new();
@@ -7228,12 +7232,21 @@ fn rob(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
                 left -= take;
             }
         }
-        bag_add(&mut got, COINS, world.caravan.purse / 4);
+        let coins = (world.caravan.purse / 4).min(ROB_COINS);
+        bag_add(&mut got, COINS, coins);
         let robber = world.characters.get_mut(cid).unwrap();
         char_give(robber, &got);
         robber.reputation -= 2;
-        world.caravan.purse = 0;
-        world.caravan.stock_at_mut(port).clear();
+        world.caravan.purse -= coins;
+        for (k, n) in &got {
+            bag_take(world.caravan.stock_at_mut(port), k, *n);
+        }
+        // The boats sail with what is left, and bring their wares afresh next time.
+        if port {
+            world.caravan.port_stock.clear();
+        } else {
+            world.caravan.fled = true;
+        }
         log.push_data(tick, "raid", Some(&here), &[cid], format!("{} falls on the caravan's guards, carries off {}, and the caravan flees {} with the rest.", me.name, bag_text_coins(content, &got), world.place_name(&here)), json!({"success": true, "attack": atk, "defense": def}));
     } else {
         log.push_data(tick, "raid", Some(&here), &[cid], format!("{} tries to rob the caravan but its guards drive them off.", me.name), json!({"success": false, "attack": atk, "defense": def}));
@@ -7245,7 +7258,7 @@ fn rob(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
 /// Whether the caravan is at this place now.
 pub fn caravan_here(world: &World, content: &Content, place: &str) -> bool {
     let d = &content.caravan;
-    (d.place_at(world.tick) == place || d.port == place) && d.stay(world.tick).is_some()
+    d.stay(world.tick).is_some() && (d.boats_at(place, world.tick) || d.place_at(world.tick) == place && !world.caravan.fled)
 }
 
 fn caravan_open(world: &World, content: &Content, c: &Character, place: &str) -> Result<(), String> {
@@ -7262,7 +7275,7 @@ fn caravan_open(world: &World, content: &Content, c: &Character, place: &str) ->
 }
 
 /// What the caravan pays for one more of an item: its value less one (water,
-/// wood and wheat fetch nothing), halving every `depth` it has bought this visit.
+/// wood and wheat fetch nothing), halving every `depth` of it in its wagons.
 
 /// One of a kind: a relic of the tales, or a thing made for one hand alone. It stays in the valley.
 pub fn unique(content: &Content, item: &str) -> bool {
@@ -7277,10 +7290,10 @@ pub fn caravan_pays(world: &World, content: &Content, item: &str) -> u32 {
         return 0;
     }
     let d = &content.caravan;
-    let bought = if d.stay(world.tick).is_some() { world.caravan.bought.get(item).copied().unwrap_or(0) } else { 0 };
+    let held = world.caravan.stock.get(item).copied().unwrap_or(0);
     let value = content.items.get(item).map_or(0, |i| i.value);
     let v = value.saturating_sub(1) as f32;
-    (v * 0.5f32.powf(bought as f32 / d.depth)).round() as u32
+    (v * 0.5f32.powf(held as f32 / d.depth)).round() as u32
 }
 
 /// Below this the caravan's purse is spent: in session 225 five sellers at a time chose
@@ -7307,6 +7320,13 @@ pub fn stall_wares(content: &Content, st: &Stall) -> String {
         return "nothing".into();
     }
     st.goods.iter().map(|(k, n)| format!("{} {}c ({n} left)", content.item_name(content.sold_as(k)), st.prices[k])).collect::<Vec<_>>().join(", ")
+}
+
+/// The `n` costliest kinds of ware in `stock`.
+pub fn top_wares(content: &Content, stock: &Bag, n: usize) -> Bag {
+    let mut w: Vec<(&String, &u32)> = stock.iter().collect();
+    w.sort_by_key(|(k, _)| std::cmp::Reverse(content.items[*k].value));
+    w.into_iter().take(n).map(|(k, n)| (k.clone(), *n)).collect()
 }
 
 pub fn caravan_wares(content: &Content, stock: &Bag) -> String {
@@ -9201,14 +9221,14 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     if caravan_here(world, content, &c.place) && !c.lich {
         let pays = caravan_offers(world, content, c);
-        if !pays.is_empty() && world.caravan.purse >= CARAVAN_SPENT && content.caravan.buys_at(&c.place) {
+        if !pays.is_empty() && world.caravan.purse >= CARAVAN_SPENT && content.caravan.buys_at(&c.place, world.tick) {
             out.push(Choice {
                 label: format!("sell to the caravan for coin (each: {pays}; each one sold lowers its price; its purse holds {} coins)", world.caravan.purse),
                 template: json!({"verb":"sell","items":{}}),
                 args: "items {\"<item>\": n}",
             });
         }
-        let port = c.place == content.caravan.port;
+        let port = content.caravan.boats_at(&c.place, world.tick);
         let stock = world.caravan.stock_at(port);
         if !stock.is_empty() && content.room(&c.inventory) > 0 {
             // Hester's wares sat on her stall, so nothing offered to sell them: she took this for
@@ -9230,7 +9250,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         }
         if let Some((atk, def)) = rob_sides(world, content, c).filter(|(a, d)| raid_winnable(*a, *d)) {
             out.push(Choice {
-                label: format!("rob the caravan (once a visit; all here see it): your side {atk} vs its guards {def}, each +1-20; higher takes a quarter of its purse and its {ROB_WARES} costliest wares and it flees, lower costs you 15 health"),
+                label: format!("rob the caravan (once a visit; all here see it): your side {atk} vs its guards {def}, each +1-20; higher takes a quarter of its purse (at most {ROB_COINS}) and its {ROB_WARES} costliest wares and it flees, lower costs you 15 health"),
                 template: json!({"verb":"rob"}),
                 args: "",
             });
@@ -12551,7 +12571,8 @@ mod tests {
         assert_eq!(w.factions["ashford"].treasury, treasury + 100 - 3 * SITE_WAGE);
     }
 
-    // Rule: the caravan can be robbed once a visit; a won robbery strips it bare.
+    // Rule: the caravan can be robbed once a visit; a won robbery takes at most ROB_COINS of its
+    // kept purse (the user, Oct 29 2026), and its wagons trade no more that visit.
     #[test]
     fn caravan_robbed_once_a_visit() {
         let (mut w, c) = world();
@@ -12562,10 +12583,11 @@ mod tests {
         edda.place = d.place_at(w.tick).to_string();
         edda.skills.insert("blades".into(), 1e6);
         edda.inventory.insert("sword".into(), 1);
-        w.caravan = Caravan { arrived: w.tick, purse: 400, stock: d.sells.clone(), ..Default::default() };
+        w.caravan = Caravan { arrived: w.tick, purse: 50_000, stock: d.sells.clone(), kept: true, ..Default::default() };
         let coins = w.characters["edda"].coins;
         begin(&mut w, &c, "edda", Action::Rob, "", &mut log).unwrap();
-        assert!(w.caravan.stock.is_empty() && w.caravan.purse == 0 && w.characters["edda"].coins == coins + 100);
+        assert!(w.caravan.purse == 50_000 - ROB_COINS && w.characters["edda"].coins == coins + ROB_COINS);
+        assert!(!w.caravan.stock.is_empty() && !caravan_here(&w, &c, d.place_at(w.tick)));
         w.characters.get_mut("edda").unwrap().activity = None;
         assert!(begin(&mut w, &c, "edda", Action::Rob, "", &mut log).is_err());
     }
@@ -12604,6 +12626,8 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Sell { items: [("bread".to_string(), 500)].into() }, "", &mut log).unwrap();
         assert!(w.caravan.bought["bread"] < 500 && w.caravan.purse < fresh && w.characters["edda"].coins + w.caravan.purse == 48);
         assert!(caravan_pays(&w, &c, "bread") < fresh);
+        // What it buys it carries on to sell (the user, Oct 29 2026).
+        assert_eq!(w.caravan.stock["bread"], w.caravan.bought["bread"]);
         w.characters.get_mut("edda").unwrap().activity = None;
         // The unsold bread would leave no room in her pack to buy.
         w.characters.get_mut("edda").unwrap().inventory.insert("bread".into(), 1);

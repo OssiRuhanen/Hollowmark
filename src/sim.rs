@@ -713,24 +713,42 @@ impl<'a> Sim<'a> {
         Ok(())
     }
 
-    /// The caravan comes with fresh goods and purse and goes with what it bought.
+    /// The caravan comes round with what it bought at its last stops, its wagons topped up with
+    /// goods from beyond the valley, and its purse as it was; the boats bring theirs afresh.
     fn caravan(&mut self) {
         let d = &self.content.caravan;
         let tick = self.world.tick;
         let place = d.place_at(tick).to_string();
         let at = self.world.place_name(&place);
         if let Some(arrived) = d.stay(tick).map(|h| tick - h).filter(|a| *a != self.world.caravan.arrived) {
-            self.world.caravan = Caravan { arrived, purse: d.purse, stock: d.sells.clone(), bought: Bag::new(), robbed: false, port_stock: d.port_sells.clone() };
-            let wares = actions::caravan_wares(self.content, &d.sells);
-            self.log.push(tick, "caravan", Some(&place), &[], format!("A caravan from beyond the valley rolls into {at} until {}, with {} coins to buy goods and {wares} for sale.", clock(arrived + d.stays_hours), d.purse));
-            if !d.port.is_empty() {
+            let c = &mut self.world.caravan;
+            if !c.kept {
+                *c = Caravan { kept: true, purse: d.purse, ..Default::default() };
+            }
+            c.arrived = arrived;
+            c.bought.clear();
+            (c.robbed, c.fled) = (false, false);
+            // At the port the wagons meet the boats and take on their wares.
+            let port = place == d.port;
+            c.port_stock = if port { Bag::new() } else { d.port_sells.clone() };
+            for (k, n) in d.sells.iter().chain(d.port_sells.iter().filter(|_| port)) {
+                let have = c.stock.entry(k.clone()).or_default();
+                *have = (*have).max(*n);
+            }
+            let wares = actions::caravan_wares(self.content, &actions::top_wares(self.content, &c.stock, 8));
+            let more = c.stock.len().saturating_sub(8);
+            let more = if more > 0 { format!(" and {more} other wares") } else { String::new() };
+            self.log.push(tick, "caravan", Some(&place), &[], format!("A caravan rolls into {at} until {}, with {} coins to buy goods and {wares}{more} for sale.", clock(arrived + d.stays_hours), self.world.caravan.purse));
+            if !d.port.is_empty() && !port {
                 let wares = actions::caravan_wares(self.content, &d.port_sells);
                 let buys = if d.port_buys { "buying from the same purse" } else { "buying nothing at a thieves' landing" };
                 self.log.push(tick, "caravan", Some(&d.port), &[], format!("Its boats put in at {} until {}, {buys}, with {wares} from overseas for sale.", self.world.place_name(&d.port), clock(arrived + d.stays_hours)));
             }
         } else if d.since(tick) == d.stays_hours {
-            let bought = self.content.bag_text(&self.world.caravan.bought);
-            self.log.push(tick, "caravan", Some(&place), &[], format!("The caravan leaves {at}, carrying off {bought}."));
+            let bought = &self.world.caravan.bought;
+            let bought = if bought.is_empty() { "nothing".into() } else { self.content.bag_text(bought) };
+            let next = self.world.place_name(d.place_at(d.next(tick)));
+            self.log.push(tick, "caravan", Some(&place), &[], format!("The caravan leaves {at} for {next}, having bought {bought} here."));
         }
     }
 
@@ -2525,6 +2543,31 @@ mod tests {
         let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         assert!(sim.keep_steady("edda"));
         assert!(matches!(&sim.world.characters["edda"].steady.as_ref().unwrap().action, Action::Gather { item, .. } if *item != open[0]));
+    }
+
+    // Rule: the caravan keeps its purse and what it bought from stop to stop, its own wares
+    // topped up; it no longer comes with a fresh purse each visit (the user, Oct 29 2026).
+    #[test]
+    fn the_caravan_carries_its_purse_and_goods_on() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        let d = content.caravan.clone();
+        world.tick = d.next(0);
+        let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        sim.caravan();
+        let c = &mut sim.world.caravan;
+        assert_eq!(c.purse, d.purse);
+        let (iron, n) = d.sells.iter().next().unwrap();
+        c.purse = 123;
+        c.stock.insert(iron.clone(), 0);
+        c.stock.insert("bread".into(), 7);
+        sim.world.tick = d.next(sim.world.tick);
+        sim.caravan();
+        let c = &sim.world.caravan;
+        assert_eq!(c.purse, 123);
+        assert_eq!((c.stock[iron], c.stock["bread"]), (*n, 7));
     }
 
     // Bug: Enna fled an orc in her sleep and slept on with nothing to wake her (lab). Rule: one

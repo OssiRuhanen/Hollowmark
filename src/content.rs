@@ -1030,11 +1030,12 @@ pub struct CaravanDef {
     pub every_days: u64,
     pub arrive_hour: u64,
     pub stays_hours: u64,
-    /// Coins it brings to buy with each visit.
+    /// Coins it first comes with. It keeps its purse from visit to visit, and what it buys
+    /// it carries on to sell at its next stops; a spent purse buys nothing (the user, Oct 29 2026).
     pub purse: u32,
-    /// Its price for an item halves after it has bought this many of it.
+    /// Its price for an item halves for each this many of it in its wagons.
     pub depth: f32,
-    /// What it brings to sell each visit.
+    /// What it brings from beyond the valley: each visit tops its wagons up to this.
     pub sells: Bag,
     /// Strength of its guards against one who robs it (0: it cannot be robbed).
     #[serde(default)]
@@ -1103,9 +1104,14 @@ impl CaravanDef {
         &self.route[visit as usize % self.route.len()]
     }
 
+    /// Whether its boats alone are at `place`: the port, while the wagons are elsewhere.
+    pub fn boats_at(&self, place: &str, tick: u64) -> bool {
+        self.port == place && self.place_at(tick) != place
+    }
+
     /// Whether it buys at `place` while there.
-    pub fn buys_at(&self, place: &str) -> bool {
-        self.port != place || self.port_buys
+    pub fn buys_at(&self, place: &str, tick: u64) -> bool {
+        !self.boats_at(place, tick) || self.port_buys
     }
 
     /// Where it is now, or where it comes next.
