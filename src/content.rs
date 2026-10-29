@@ -1491,6 +1491,14 @@ impl Content {
             format!(" (carried, you steal as with +{} stealing: carry off more, pick locks surer; may wear out)", i.deft)
         } else if i.teaches > 0 {
             format!(" (carried, below {} at {} you learn it twice as fast, as beside a master; a job may wear it out)", i.teaches, i.skills.join("/"))
+        } else if i.dowses {
+            format!(" (carried when exploring, finds a fresh vein where the country is searched out and its last vein dug out; x{} at {})", i.work, i.skills.join("/"))
+        } else if i.sees > 0 {
+            format!(" (carried, shows the other peoples' folk and the beasts within {}h of road, and who comes your way)", i.sees)
+        } else if i.fills > 0 {
+            format!(" (left on the ground where the land's {} food is gathered, draws {} of it beside it each dawn, for whoever lifts it)", i.skills.first().map_or("", |s| s.as_str()), i.fills)
+        } else if i.stores > 0 {
+            format!(" (kept in your people's store, keeps {} of its food from rotting)", i.stores)
         } else if i.work > 0.0 {
             let carry = if i.carry > 0 { format!("; carried, your pack holds weight {} more", i.carry) } else { String::new() };
             let carry = if i.assays { format!("{carry}; carried, investigating can name who slipped poison or a draught into someone's food unseen") } else { carry };
