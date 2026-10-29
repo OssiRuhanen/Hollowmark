@@ -308,5 +308,10 @@ table.diplo tr th:first-child { text-align: left; }
 .levers .course-form, .levers .levy-form { margin: 8px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .levers .course-form textarea { width: 100%; }
 .levers .levy-form input { width: 60px; }
+.rate-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; width: 100%; margin-top: 4px; align-items: start; }
+.rate-card { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+.rate-card summary { cursor: pointer; }
+.rate-card[open] { border-color: var(--gold); }
+.rate-card p { margin: 6px 0 0; }
 .levers input:not([type=checkbox]), .levers textarea, .levers button { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; }
 .levers button { cursor: pointer; }

@@ -612,7 +612,8 @@ function leversOf(fid, f) {
       <label>caravan duty <input name="duty" type="number" min="0" max="80" value="${f.duty ?? f.tax ?? 0}"></label>
       <label>toll <input name="toll" type="number" min="0" max="50" value="${f.toll ?? 0}"></label>
       <button>Propose</button> <span class="lever-result muted"></span>
-      <div class="muted">each rate changed goes to your council as a motion in a member's name · tax: coins in a hundred of every sale at home to the treasury · tithe: of your people's sales elsewhere · duty: of sales to the caravan at home, in place of the tax · toll: coins each outsider pays on coming into your home</div></form>
+      <div class="muted">each rate changed goes to your council as a motion in a member's name; click a card for what it does</div>
+      <div class="rate-cards">${rateCards(f)}</div></form>
     <div class="muted">You are a voice, not a ruler: your people's own minds decide, and others may sway them. <b>Stance</b> is your wish for how your people hold each other; their leader (or first member) weighs it at night, and what they hold shapes their plans, never what they may do. A <b>motion</b> goes to your council; an offer goes on to the other people's council to answer.</div>
     <div class="stances">${stances}</div>
     <form class="motion-form" data-to="${esc(to)}">
@@ -630,6 +631,17 @@ function leversOf(fid, f) {
       <input name="why" maxlength="200" placeholder="why">
       <button>Put to the council</button> <span class="motion-result muted"></span>
     </form></div>`;
+}
+
+// What each rate does, as the engine levies it (actions::levy and the toll on coming in).
+function rateCards(f) {
+  const cards = [
+    ["🏛 Tax", `${f.tax ?? 0} in 100`, "Every sale at your home, from a stall, a pack or to the caravan, gives this share to your treasury, whoever sells, your own people too. Set 0-50.", "Higher fills the treasury but sends sellers to other markets. A people you hold free trade with pays none."],
+    ["🧺 Tithe", `${f.tithe ?? 0} in 100`, "Your own people's sales away from home: after the local people's tax, this share of what is left comes home to your treasury. Set 0-50.", "Fills the treasury from members who trade abroad; too high and they keep little of what they earn."],
+    ["🐫 Caravan duty", `${f.duty ?? f.tax ?? 0} in 100`, "Sales to the caravan at your home pay this in place of the tax; until set it is the tax. Only where the caravan comes to buy. Set 0-80.", "High duty keeps goods at home for buyers in person; low duty turns your market into the caravan's. Free trade spares that people."],
+    ["🚪 Toll", `${f.toll ?? 0} coins`, "Each outsider coming into your home pays this to your treasury, from what they carry, as far as it goes. Set 0-50.", "A toll pays from every visitor but keeps traders, buyers and guests away. A people you hold free trade with pays none."],
+  ];
+  return cards.map(([name, now, what, weigh]) => `<details class="rate-card"><summary><b>${name}</b> <span class="muted">${now}</span></summary><p>${what}</p><p class="muted">${weigh}</p></details>`).join("");
 }
 
 function bindLevers() {
