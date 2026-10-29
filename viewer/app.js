@@ -436,6 +436,8 @@ const flawLine = (c) => (c.virtue_now ? `<div class="virtue">✦ ${esc(c.virtue_
 function drawPerson() {
   const c = state.characters[selectedPerson];
   if (!c) return;
+  // Their ideas link to the wiki's cards: the map loads it, the page alone did not.
+  if (!wiki) (stage.loading ||= loadWiki()).then(drawPerson);
   const el = $("#person");
   el.hidden = false;
   if (c.veiled) {
