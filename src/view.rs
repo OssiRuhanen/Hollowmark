@@ -1159,6 +1159,11 @@ pub fn guard_line(world: &World, content: &Content, fid: &str) -> String {
     let guards = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid) && m.place == f.home && m.order == Order::Guard).count();
     let keep = format!(", {} a day each now (each one more raises every one's keep; short of a month of it in the treasury, the newest leaves)", actions::bag_text_coins(content, &world.upkeep_of(fid, kind)));
     let slain = if slain.is_empty() { String::new() } else { format!("; slain this week: {}", slain.join(", ")) };
+    // The Brotherhood, 122,575 coins in its treasury and its inn's one bed taken, proposed guards
+    // five times in session 795, each refused for want of room.
+    if world.minion_room(fid, content) == 0 {
+        return format!("Harm to your people: {} thefts at {} this week ({coins} coins and goods){slain}. {guards} {kind}(s) guard it now; no more can be hired: {}.\n", thefts.len(), world.place_name(&f.home), actions::why_no_room(world, content, fid, None));
+    }
     format!(
         "Harm to your people: {} thefts at {} this week ({coins} coins and goods){slain}. {guards} {kind}(s) guard it now; a guards motion hires more from the treasury ({} coins), {} each{keep}: they fight beside your people there, a sleeper too, and watch the store.\n",
         thefts.len(), world.place_name(&f.home), f.treasury, actions::bag_text_coins(content, &r.inputs),

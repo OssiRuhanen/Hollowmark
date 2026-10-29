@@ -1968,7 +1968,7 @@ pub fn own_kind<'a>(content: &'a Content, species: &String, bid: &str) -> Option
 
 /// What bounds a people's minions: what each member may keep, or the buildings that
 /// house them, those `c`'s kind and people can raise named.
-fn why_no_room(world: &World, content: &Content, fid: &str, species: Option<&str>) -> String {
+pub fn why_no_room(world: &World, content: &Content, fid: &str, species: Option<&str>) -> String {
     let cap = world.minion_capacity(fid, content);
     if cap == world.minion_limit(fid) {
         return format!("your people keep all they may, {MINIONS_PER_MEMBER} for each living one and 1 more for every 4 levels of a necromancer's skill");
@@ -8965,7 +8965,9 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         }
     }
     // Guards are offered only where they can be hired: an inn at home (chat note 16.1).
-    let hire = |f: &Faction| guard_hire(content).is_some_and(|(_, r)| r.station.as_ref().is_none_or(|st| world.station_level(&f.home, st, content) > 0));
+    // ...and only while a bed is free: the Brotherhood, told "guards may be hired" with its inn's one
+    // bed taken, proposed guards five times in session 795 and was refused each time.
+    let hire = |f: &Faction| world.minion_room(&c.faction, content) > 0 && guard_hire(content).is_some_and(|(_, r)| r.station.as_ref().is_none_or(|st| world.station_level(&f.home, st, content) > 0));
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance != "despot" && f.home == c.place) {
         if !f.proposals.iter().any(|p| p.by == cid) {
             let when = if world.rules(c) { "as your people's only living member you decide it at once".to_string() } else { format!("vote at {}", next_council(world)) };
