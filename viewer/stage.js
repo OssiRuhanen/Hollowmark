@@ -150,6 +150,19 @@ const turn = (a, b) => Math.abs(((a - b + 3 * Math.PI) % (2 * Math.PI)) - Math.P
 const stageTick = (now) => state.tick + Math.min(2, stage.rate * (now - stage.pollAt));
 const progress = (a, tick) => Math.min(1, Math.max(0, (tick - a.started) / Math.max(1, a.ends - a.started)));
 
+// Where the caravan is, by its timetable in caravan.json (as the engine reckons it): at a stop,
+// or on the road between two, rolling from the last to the next while it is away.
+function caravanWhere(tick) {
+  const d = wiki?.caravan;
+  if (!d?.route?.length) return null;
+  const period = 24 * d.every_days, first = 24 * (d.day - 1) + d.arrive_hour;
+  const since = (((tick - (first % period)) % period) + period) % period;
+  const stop = (t) => d.route[Math.floor(Math.max(0, t - first) / period) % d.route.length];
+  const t = Math.floor(tick), next = t + period - since;
+  if (since < d.stays_hours) return { at: stop(t), until: t - since + d.stays_hours, boats: d.port };
+  return { from: stop(t), to: stop(next), f: (since - d.stays_hours) / (period - d.stays_hours), arrives: next };
+}
+
 // ---------- what happened lately: marks on the map ----------
 
 // The deeds worth a mark on the map; fights only between people, council only over war and peace.
@@ -432,6 +445,31 @@ function drawValley(ctx, W, H, now, dt, season) {
       ctx.fillStyle = "rgba(30,22,12,.94)"; ctx.beginPath(); ctx.roundRect(tx, ty, tw, lines.length * 17 + 10, 6); ctx.fill();
       ctx.fillStyle = "#f0e2be"; lines.forEach((l, i) => ctx.fillText(l, tx + 8, ty + 14 + i * 17));
       ctx.textAlign = "center";
+    }
+    // The caravan: its wagons at a stop or on the road, its boats at the cove while it is in the valley.
+    stage.caravanBox = null;
+    const cw = caravanWhere(stageTick(now)), spot = (pid) => state.places[pid] && toScreen(...proj(state.places[pid].x, state.places[pid].y));
+    let cx = null;
+    if (cw?.at && spot(cw.at)) { const [x, y] = spot(cw.at); cx = [x - 26, y + 20]; }
+    else if (cw?.from && spot(cw.from) && spot(cw.to)) { const [ax, ay] = spot(cw.from), [bx, by] = spot(cw.to); cx = [ax + (bx - ax) * cw.f, ay + (by - ay) * cw.f]; }
+    if (cw?.at && cw.boats && cw.boats !== cw.at && spot(cw.boats)) { const [x, y] = spot(cw.boats); ctx.font = "16px serif"; ctx.fillText("⛵", x + 26, y + 20); }
+    if (cx && !(cw.at && state.caravan?.fled)) {
+      const [x, y] = cx;
+      ctx.fillStyle = "rgba(244,232,204,.95)"; ctx.strokeStyle = "#7a5530"; ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.arc(x, y, 12, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.font = "15px serif"; ctx.fillText("🐪", x, y + 1);
+      stage.caravanBox = [x - 12, y - 12, 24, 24];
+      if (stage.hoverCaravan) {
+        const name = (pid) => state.places[pid]?.name || pid, cv = state.caravan || {};
+        const wares = Object.entries(cv.stock || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => `${wiki.items?.[k]?.name || k} ×${n}`);
+        const lines = [cw.at ? `🐪 The caravan at ${name(cw.at)} until ${clock(cw.until)}` : `🐪 The caravan on the road to ${name(cw.to)}, there ${clock(cw.arrives)}`,
+          `Purse ${cv.purse ?? "?"} coins; ${Object.keys(cv.stock || {}).length} kinds of ware`, ...(wares.length ? [wares.join(", ")] : [])];
+        ctx.font = "12px Georgia, serif"; ctx.textAlign = "left";
+        const tw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 16, tx = Math.max(8, Math.min(x - tw / 2, W - tw - 8)), ty = y + 18;
+        ctx.fillStyle = "rgba(30,22,12,.94)"; ctx.beginPath(); ctx.roundRect(tx, ty, tw, lines.length * 17 + 10, 6); ctx.fill();
+        ctx.fillStyle = "#f0e2be"; lines.forEach((l, i) => ctx.fillText(l, tx + 8, ty + 14 + i * 17));
+        ctx.textAlign = "center";
+      }
     }
     fxLayer(ctx, W, now, (f) => {
       if (f.place) { const p = state.places[f.place]; return p && toScreen(...proj(p.x, p.y)); }
@@ -1365,11 +1403,13 @@ function leavePlace() {
     }
     const named = nameAt(x, y);
     stage.hoverMark = markAt(x, y);
+    const cb = !stage.scene && stage.caravanBox;
+    stage.hoverCaravan = cb && x >= cb[0] && x <= cb[0] + cb[2] && y >= cb[1] && y <= cb[1] + cb[3];
     stage.hover = named || stage.hoverMark || lotAt(x, y) ? null : who(x, y);
     stage.hoverPlace = named || placeAt(x, y)?.pid;
     const b = stage.backBox;
     const t = stage.titleBox, onTitle = stage.scene && t && x > t[0] && x < t[0] + t[2] && y < t[1] + t[3];
-    cv.style.cursor = stage.hover || stage.hoverPlace || stage.hoverMark || signAt(x, y) || foldAt(x, y) || lotAt(x, y) || onTitle || (stage.scene && b && x < b[0] + b[2] && y < b[1] + b[3]) ? "pointer" : stage.scene ? "default" : "grab";
+    cv.style.cursor = stage.hover || stage.hoverPlace || stage.hoverMark || stage.hoverCaravan || signAt(x, y) || foldAt(x, y) || lotAt(x, y) || onTitle || (stage.scene && b && x < b[0] + b[2] && y < b[1] + b[3]) ? "pointer" : stage.scene ? "default" : "grab";
   });
   cv.addEventListener("pointerup", (e) => {
     touches.delete(e.pointerId);
@@ -1437,5 +1477,5 @@ $("#legend-open").addEventListener("click", () => {
   l.innerHTML = `<b>Pins</b> <span class="muted">what happened in the last session; hover or click one</span>
     <div class="grid">${Object.entries(MARK_MEANS).map(([i, t]) => `<span>${i}</span><span>${t}</span>`).join("")}</div>
     <b>Lines</b><div class="grid"><span>┄</span><span>someone on the road, to where they are bound</span><span>➔</span><span>a people's band on the march; bold, a raid on another people's home</span><span style="color:#b0413e">▬</span><span>a people's border; its land faintly in its colour</span><span>━</span><span>a road; bolder the more it is walked</span></div>
-    <b>Places</b><div class="grid">${Object.entries(kinds).map(([i, ks]) => `<span>${i}</span><span>${[...new Set(ks)].join(", ")}</span>`).join("")}<span>🏠</span><span>houses: a settlement; a people's home is named with its sign</span></div>`;
+    <b>Places</b><div class="grid">${Object.entries(kinds).map(([i, ks]) => `<span>${i}</span><span>${[...new Set(ks)].join(", ")}</span>`).join("")}<span>🏠</span><span>houses: a settlement; a people's home is named with its sign</span><span>🐪</span><span>the caravan, at a stop or on the road to the next; hover it</span><span>⛵</span><span>its boats at the cove while it is in the valley</span></div>`;
 });
