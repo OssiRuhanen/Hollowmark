@@ -103,6 +103,11 @@ sets amounts, puts the region on the map and hides four places between it and
 the known world. The group arrives before the next session. The code is an
 invite code: name the group, never the code, in your report (it is public).
 
+The caravan stops at every people's home. Homes not yet on its round:
+  `jq -r --slurpfile c content/caravan.json '.factions[] | select(.home as $h | $c[0].route | index($h) | not) | .home' {WORLD}/state.json`
+Put each in `route` in content/caravan.json where it fits the round by the
+map (`x`, `y` of the places in state.json). This is not your one change either.
+
 ## The game
 
 Look for: characters failing at the same thing again and again; characters
