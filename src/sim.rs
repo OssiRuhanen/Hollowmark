@@ -83,7 +83,9 @@ pub fn is_night(tick: u64) -> bool {
 /// A night's reflection, which may first look up up to two things it does not know how to do
 /// (lore.rs) and then answer again knowing them; the prompt it last answered is returned for the trace.
 fn dream(brain: &dyn Brain, content: &Content, c: &Character, prompt: String) -> (String, anyhow::Result<Value>) {
-    let first = match brain.reflect(c, view::NIGHT_SYSTEM, &prompt) {
+    let (head, own) = prompt.split_once(view::HEAD_END).unwrap_or(("", &prompt));
+    let system = format!("{}\n\n{head}", view::NIGHT_SYSTEM);
+    let first = match brain.reflect(c, &system, own) {
         Ok(v) => v,
         e => return (prompt, e),
     };
@@ -91,14 +93,14 @@ fn dream(brain: &dyn Brain, content: &Content, c: &Character, prompt: String) ->
     if asked.is_empty() {
         return (prompt, Ok(first));
     }
-    let again = format!("{prompt}\n\nYour first answer:\n{first}\n\n{}\nNow give your whole answer again as one JSON object, using what you learnt (in your plan and whisper_step, in the valley's own terms), with no look.", crate::lore::look(content, &asked));
-    match brain.reflect(c, view::NIGHT_SYSTEM, &again) {
+    let more = format!("\n\nYour first answer:\n{first}\n\n{}\nNow give your whole answer again as one JSON object, using what you learnt (in your plan and whisper_step, in the valley's own terms), with no look.", crate::lore::look(content, &asked));
+    match brain.reflect(c, &system, &format!("{own}{more}")) {
         Ok(mut v) => {
             if let Some(o) = v.as_object_mut() {
                 o.remove("look");
                 o.insert("looked".into(), json!(asked));
             }
-            (again, Ok(v))
+            (format!("{prompt}{more}"), Ok(v))
         }
         // The first answer stands if the second fails.
         Err(_) => (prompt, Ok(first)),

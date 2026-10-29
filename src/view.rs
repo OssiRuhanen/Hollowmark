@@ -1877,6 +1877,14 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     // only to know the work is there and how to take it up.
     let other: Vec<String> = other.iter().map(|(k, v)| format!("{k} {} ({})", v.len(), crate::actions::skill_level(c, k))).collect();
     let _ = writeln!(s, "Other lines of work (recipes; your level): {}. To learn one, name its skill in \"study\" and its recipes stand here in full from tomorrow night; to make it your trade, change your trades.", other.join(", "));
+    s
+}
+
+/// The rules that are the same for everyone open the night and go with the system prompt, the
+/// only part of a call the Codex service caches: a shared head in the user message was cached in
+/// 0 of 8 calls, in the system prompt in 6 of 8 (Oct 29 2026).
+pub fn rules(content: &Content) -> String {
+    let mut s = String::new();
     let names = |f: fn(&crate::content::ItemDef) -> bool| content.items.values().filter(|d| f(d)).map(|d| d.name.as_str()).collect::<Vec<_>>().join(", ");
     let _ = writeln!(s, "Food: {} feed you; {} quench thirst. People eat and drink automatically from what they carry, and at home from their people's stockpile, so a meal need be carried only on the road; raw meat and fish are eaten raw only when starving (hunger 85+). Food spoils: each day 10-20% of every stack of food rots, so store only what will be eaten soon; a cerecloth carried slows your pack's to a quarter.", names(|d| d.hunger > 0 && d.kind != "raw_food"), names(|d| d.thirst > 0));
     let haul: Vec<String> = content.items.iter().filter(|(_, d)| d.carry > 0).map(|(k, d)| format!("{} [{k}] adds {}", d.name, d.carry)).collect();
@@ -2044,8 +2052,32 @@ fn company_line(world: &World, c: &Character) -> String {
     s
 }
 
+/// The form of the night's answer, the same for all, in the head: only fields of one's own stand at the end.
+const NIGHT_REPLY: &str = "Reply each night with only JSON in this form:
+{
+  \"memories\": [\"1-4 short first-person memories worth keeping from today\"],
+  \"relations\": {\"<character id>\": {\"trust\": -5..5, \"feeling\": \"one or two words\", \"note\": \"why\"}},
+  \"story\": \"your story so far, under 700 characters: who you are becoming and what still matters from your past (promises, debts, grudges, secrets, what the whispers asked of you, turning points); fold in what is worth keeping from the fading memories; debts, orders and oaths are shown true each night, so keep no sums here (replaces the old story)\",
+  \"threads\": [{\"with\": [\"<character id>\"], \"aim\": \"a scheme, alliance, rivalry or promise you carry over many days, and how it should end\", \"next\": \"the next step and when\"}] (up to 3; replaces the old list; keep one going until it ends),
+  \"forsake\": [<oath id fulfilled, or that you break or leave>] (optional; you keep at most 3),
+  \"knowledge\": [\"up to 8 facts you believe that this view does not show (stores, packs, sites, orders, debts and the caravan are shown true each night; do not keep them here) (replaces the old list)\"],
+  \"lessons\": [\"up to 4 lessons from experience, e.g. what failed and why (replaces the old list)\"],
+  \"goals\": [{\"text\": \"a goal in your own words\", \"targets\": [{\"build\": \"<building id>\"}, {\"craft\": \"<recipe id>\"}, {\"have\": {\"<item id>\": <n>}}]}],
+  \"professions\": [\"your two trades\"],
+  \"study\": \"optional: one skill whose recipes you want to see in full from tomorrow night, to learn a new line of work (empty to stop)\",
+  \"plan\": \"your concrete steps after you wake, in order, under 400 characters; you wake rested, so begin with the first deed, not sleep or rest\",
+  \"invent\": \"optional: something the valley lacks that you wish existed (a tool, good, craft, building, beast, rite or way of doing things), in a sentence or two; the makers may add it\",
+  \"look\": [\"optional: up to two things you do not know how to do or come by (a building, a craft, a rule, e.g. room for more guards), looked up in the valley's lore before you answer again; leave out when you know\"],
+  \"aside\": \"optional, out of character: anything you, the model playing this role, want to say to the people who run the game, e.g. if something here feels wrong to play; read by them alone, never by anyone in the world\"
+}
+Keep 1-3 goals; long-term goals may last many days. Targets must use ids from the lists in your view.
+";
+
+/// Ends the night's head: what all of one people see alike, sent with the system prompt (see `rules`).
+pub const HEAD_END: &str = "\n== YOUR NIGHT ==\n";
+
 pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bool) -> String {
-    let mut s = String::new();
+    let mut s = format!("== HOW THE WORLD WORKS ==\n{}\n== YOUR ANSWER ==\n{NIGHT_REPLY}\n{}{HEAD_END}", rules(content), people_creed(world, content, c, false));
     if morning {
         let _ = writeln!(s, "It is early morning ({}), before your day begins. You are {} [{}], thinking over your life and making a plan.", clock(world.tick), c.name, c.id);
     } else {
@@ -2053,7 +2085,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     }
     let _ = writeln!(s, "Who you are: {}", c.persona);
     let _ = writeln!(s, "Your original ambition: {}", c.seed_goal);
-    s.push_str(&creed_line(world, content, c, false));
+    s.push_str(&faith_line(world, c, false));
     // A master's name tells whom to ask for their work, so skills can be traded.
     let best: Vec<String> = masters(world, content, c).into_iter().map(|(k, (o, l))| format!("{k} {} {l}", if o.id == c.id { "you" } else { &o.id })).collect();
     if !best.is_empty() {
@@ -2227,7 +2259,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let line: Vec<String> = content.professions.iter().filter(|(_, d)| d.open_to(&c.faction)).map(|(k, d)| {
         let skills = d.skills.iter().map(|x| format!("{x} {}", crate::actions::skill_level(c, x))).collect::<Vec<_>>().join(", ");
         match () {
-            _ if c.professions.contains(k) => format!("{k} ({skills}: {})", d.text),
+            // Logos grows each trade's text with its master work, to ~3k characters by session 802; the
+            // recipes stand in full below, so one's own trade is told in its first 400.
+            _ if c.professions.contains(k) => format!("{k} ({skills}: {})", clip(&d.text, 400)),
             _ if choosing => format!("{k} ({skills}: {})", d.text.split(';').next().unwrap_or_default()),
             _ => format!("{k} ({skills})"),
         }
@@ -2240,51 +2274,37 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         let why = crate::actions::build_blocker(world, content, c, &c.place, b).unwrap_or_default();
         let _ = writeln!(s, "Your goal's {} will not rise by your hands: {why}; else drop the goal.", content.buildings[b].name);
     }
-    let _ = writeln!(s, "\n== HOW THE WORLD WORKS ==\n{}", catalog(world, content, c));
+    let _ = writeln!(s, "\n== PLACES, BUILDINGS AND RECIPES ==\n{}", catalog(world, content, c));
+    // A secret can outlive its point: Malachias's end was set for Day 950, by Day 1800, and
+    // Mordekai's informant Wren was dead. The one who keeps it may set a new one.
+    let secret = if c.secret.is_empty() { "" } else {
+        ",\n  \"secret\": \"only if your secret aim is fulfilled or can no longer be (its people gone, its day long past): a new secret aim of your own, in a sentence or two; else leave this out\""
+    };
+    // The player hears back: their word on the whisper is shown beside it.
+    let whisper = match &c.whisper {
+        Some(w) if w.answer.is_empty() => ",\n  \"whisper\": \"one or two sentences, first person: what you made of the whisper and what you did or will do about it; if you will not do all it asks, what you will do instead\",\n  \"whisper_step\": \"the next concrete deed toward it that you can do tomorrow (what, where, with whom); break a great work into such steps\"",
+        Some(_) => ",\n  \"whisper\": \"one or two sentences, first person: how you stand now on the whisper you carry, what you did about it or mean to; if you will not do all it asks, what you will do instead (replaces your last word)\",\n  \"whisper_step\": \"the next concrete deed toward it that you can do tomorrow (what, where, with whom); break a great work into such steps\",\n  \"whisper_done\": \"only to set the whisper down and carry it no more: done (what it asked is done), mine (you made it your own: it lives on in your goals and story, as an ambition or a way of being), or let go (only if it cannot be done, or doing it would betray who you are: your whisper word tonight must give the reason); else leave this out\"",
+        None => "",
+    };
+    let votes = format!("{}{}", if motions.is_empty() { "" } else { ",\n  \"votes\": {\"<motion id>\": \"yes or no\"}" }, if !actions::may_aim(world, c) { "" } else if world.rules(c) {
+        ",\n  \"people_aim\": \"your people have no aims: one end, in a sentence, you will have them work toward together (defence, war or wealth); it stands as your decree\""
+    } else {
+        ",\n  \"people_aim\": \"your people have no aims: one end, in a sentence, you would have them work toward together (defence, war or wealth); it goes to your council as your motion\""
+    });
+    // A flaw can be fought: the night swears it, the engine holds one to it.
+    let vow = if c.flaw.is_empty() || c.vowed { "" } else {
+        ",\n  \"vow\": \"optional, true to vow to master your flaw: a week kept without giving in weakens it, a second week ends it; giving in breaks the vow\""
+    };
+    // The form of the answer is in the head (night_head); only these fields are one's own.
+    let extra = [secret, whisper, &votes, vow].concat();
+    let fields = if extra.is_empty() { " Reply with only JSON in the form told at the top.".to_string() } else { format!(" Reply with only JSON in the form told at the top, with these fields as well:\n{{{}\n}}", extra.trim_start_matches(',')) };
     let _ = writeln!(
         s,
         "\nReflect as {name}, then plan the coming day. Think like a person with ambitions: \
 what do you want in the long run, what is the next concrete step, who could help or trade with you, \
 whom do you trust, and who may be lying to you or stealing? Great deeds take many days and other people: \
-carry your schemes as threads, bind allies with oaths sworn in talk, and keep or betray them as you see fit. A good plan names places, items and people. Reply with only JSON:
-{{
-  \"memories\": [\"1-4 short first-person memories worth keeping from today\"],
-  \"relations\": {{\"<character id>\": {{\"trust\": -5..5, \"feeling\": \"one or two words\", \"note\": \"why\"}}}},
-  \"story\": \"your story so far, under 700 characters: who you are becoming and what still matters from your past (promises, debts, grudges, secrets, what the whispers asked of you, turning points); fold in what is worth keeping from the fading memories; debts, orders and oaths are shown true each night, so keep no sums here (replaces the old story)\",
-  \"threads\": [{{\"with\": [\"<character id>\"], \"aim\": \"a scheme, alliance, rivalry or promise you carry over many days, and how it should end\", \"next\": \"the next step and when\"}}] (up to 3; replaces the old list; keep one going until it ends),
-  \"forsake\": [<oath id fulfilled, or that you break or leave>] (optional; you keep at most 3),
-  \"knowledge\": [\"up to 8 facts you believe that this view does not show (stores, packs, sites, orders, debts and the caravan are shown true each night; do not keep them here) (replaces the old list)\"],
-  \"lessons\": [\"up to 4 lessons from experience, e.g. what failed and why (replaces the old list)\"],
-  \"goals\": [{{\"text\": \"a goal in your own words\", \"targets\": [{{\"build\": \"<building id>\"}}, {{\"craft\": \"<recipe id>\"}}, {{\"have\": {{\"<item id>\": <n>}}}}]}}],
-  \"professions\": [\"your two trades\"],
-  \"study\": \"optional: one skill whose recipes you want to see in full from tomorrow night, to learn a new line of work (empty to stop)\",
-  \"plan\": \"your concrete steps after you wake, in order, under 400 characters; you wake rested, so begin with the first deed, not sleep or rest\",
-  \"invent\": \"optional: something the valley lacks that you wish existed (a tool, good, craft, building, beast, rite or way of doing things), in a sentence or two; the makers may add it\",
-  \"look\": [\"optional: up to two things you do not know how to do or come by (a building, a craft, a rule, e.g. room for more guards), looked up in the valley's lore before you answer again; leave out when you know\"],
-  \"aside\": \"optional, out of character: anything you, the model playing this role, want to say to the people who run the game, e.g. if something here feels wrong to play; read by them alone, never by anyone in the world\"{secret}{whisper}{votes}{vow}
-}}
-Keep 1-3 goals; long-term goals may last many days. Targets must use ids from the lists above.",
+carry your schemes as threads, bind allies with oaths sworn in talk, and keep or betray them as you see fit. A good plan names places, items and people.{fields}",
         name = c.name,
-        // A secret can outlive its point: Malachias's end was set for Day 950, by Day 1800, and
-        // Mordekai's informant Wren was dead. The one who keeps it may set a new one.
-        secret = if c.secret.is_empty() { "" } else {
-            ",\n  \"secret\": \"only if your secret aim is fulfilled or can no longer be (its people gone, its day long past): a new secret aim of your own, in a sentence or two; else leave this out\""
-        },
-        // The player hears back: their word on the whisper is shown beside it.
-        whisper = match &c.whisper {
-            Some(w) if w.answer.is_empty() => ",\n  \"whisper\": \"one or two sentences, first person: what you made of the whisper and what you did or will do about it; if you will not do all it asks, what you will do instead\",\n  \"whisper_step\": \"the next concrete deed toward it that you can do tomorrow (what, where, with whom); break a great work into such steps\"",
-            Some(_) => ",\n  \"whisper\": \"one or two sentences, first person: how you stand now on the whisper you carry, what you did about it or mean to; if you will not do all it asks, what you will do instead (replaces your last word)\",\n  \"whisper_step\": \"the next concrete deed toward it that you can do tomorrow (what, where, with whom); break a great work into such steps\",\n  \"whisper_done\": \"only to set the whisper down and carry it no more: done (what it asked is done), mine (you made it your own: it lives on in your goals and story, as an ambition or a way of being), or let go (only if it cannot be done, or doing it would betray who you are: your whisper word tonight must give the reason); else leave this out\"",
-            None => "",
-        },
-        votes = format!("{}{}", if motions.is_empty() { "" } else { ",\n  \"votes\": {\"<motion id>\": \"yes or no\"}" }, if !actions::may_aim(world, c) { "" } else if world.rules(c) {
-            ",\n  \"people_aim\": \"your people have no aims: one end, in a sentence, you will have them work toward together (defence, war or wealth); it stands as your decree\""
-        } else {
-            ",\n  \"people_aim\": \"your people have no aims: one end, in a sentence, you would have them work toward together (defence, war or wealth); it goes to your council as your motion\""
-        }),
-        // A flaw can be fought: the night swears it, the engine holds one to it.
-        vow = if c.flaw.is_empty() || c.vowed { "" } else {
-            ",\n  \"vow\": \"optional, true to vow to master your flaw: a week kept without giving in weakens it, a second week ends it; giving in breaks the vow\""
-        },
     );
     s
 }

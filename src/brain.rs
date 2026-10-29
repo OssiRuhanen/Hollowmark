@@ -132,7 +132,9 @@ impl Brain for Llm {
         Ok((d, raw))
     }
     fn reflect(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
-        extract_json(&self.night.call(&self.night_model, &self.reasoning_night, &c.id, system, prompt)?)
+        // One people's nights share their head (view::HEAD_END), so they share a cache.
+        let key = if c.faction.is_empty() { &c.id } else { &c.faction };
+        extract_json(&self.night.call(&self.night_model, &self.reasoning_night, key, system, prompt)?)
     }
     fn say(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
         extract_json(&self.transport.call(&self.day_model, &self.reasoning_day, &c.id, system, prompt)?)
