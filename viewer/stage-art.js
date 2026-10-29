@@ -360,6 +360,8 @@ const LOOKS = {
   // Pale limestone under red tile: a cloister's.
   monastic: { wall: [[238, 230, 210], [226, 218, 196]], roof: [[178, 92, 64], [160, 80, 56]], light: [255, 226, 160], paint: "sepia(0.15) saturate(0.75) brightness(1.12)" , detail: "courses" },
   // Red-stained timber under black roofs.
+  // Soot-black stone under lead, lit by candles: a library's.
+  library: { wall: [[70, 70, 82], [58, 60, 72], [84, 82, 90]], roof: [[40, 44, 54], [52, 56, 66]], light: [255, 200, 120], paint: "saturate(0.55) brightness(0.8)" , detail: "courses" },
   blood: { wall: [[150, 92, 80], [132, 78, 70], [166, 112, 98]], roof: [[58, 36, 36], [76, 44, 40]], light: [255, 150, 110], paint: "hue-rotate(-18deg) saturate(1.25) brightness(0.78)" , detail: "frame" },
 };
 const lookOf = (fid) => LOOKS[wiki?.looks?.[fid]] || (fid ? [LOOKS.timber, LOOKS.stone, LOOKS.smuggler, LOOKS.monastic, LOOKS.blood][Math.floor(hashOf(fid) * 5)] : LOOKS.timber);
