@@ -413,7 +413,8 @@ impl<'a> Sim<'a> {
             } else if c.gaoled <= tick {
                 c.tired += (if has_needs { 1.0 } else { 0.5 }) * if c.boons.contains_key("vigour") { 0.5 } else { 1.0 };
             }
-            if c.tired >= actions::COLLAPSE && !c.asleep && !actions::travelling(c) && c.gaoled <= tick {
+            let woken = c.health < 30.0 && (c.hunger >= 100.0 || c.thirst >= 100.0);
+            if c.tired >= actions::COLLAPSE && !c.asleep && !actions::travelling(c) && c.gaoled <= tick && !woken {
                 actions::collapse(&mut self.world, self.content, &id, &mut self.log);
             }
             let c = self.world.characters.get_mut(&id).unwrap();
@@ -461,6 +462,16 @@ impl<'a> Sim<'a> {
             let harm = if actions::senseless(c) { 4.0f32.min(c.health - 1.0) } else { 4.0 };
             if starving && harm > 0.0 {
                 actions::hurt(&mut self.world, self.content, &id, harm, "hunger and thirst", &mut self.log);
+                // Hunger wakes a sleeper before it kills: Beard, worn past bearing and starving, dropped
+                // asleep at the Crossroads and died 12h later without waking (session 824).
+                let c = &self.world.characters[&id];
+                if c.alive && c.asleep && c.health < 30.0 && !actions::senseless(c) {
+                    actions::interrupt(&mut self.world, self.content, &id, &mut self.log);
+                    let c = self.world.characters.get_mut(&id).unwrap();
+                    (c.asleep, c.activity) = (false, None);
+                    let (place, text) = (c.place.clone(), format!("{} wakes, weak with hunger and thirst: food and drink now, or death.", c.name));
+                    self.log.push(tick, "woke", Some(&place), &[&id], text);
+                }
             } else if !starving {
                 let c = self.world.characters.get_mut(&id).unwrap();
                 let mend = if c.boons.contains_key("mend") { 2.0 } else { 0.0 };
