@@ -602,6 +602,7 @@ function drawRealms() {
 // ---------- reports and Logos ----------
 // Session numbers sort as numbers: session-10 after session-9.
 const reportNum = (x) => +(x.name.match(/(\d+)\.md$/)?.[1] || 0);
+const WIKI_SAYS = /[.;]\s*[^.;]*\bwiki\b[^.;]*\bsays? so\b[^.;]*\.?$/i;
 async function loadReports() {
   try {
     const r = (await fetch(API.reports, { cache: "no-store" }).then((x) => x.json())).sort((a, b) => reportNum(b) - reportNum(a));
@@ -615,9 +616,12 @@ async function loadReports() {
     const wake = { Fix: "🔧", Craft: "⚒️", World: "🌍" };
     $("#logos-changes").innerHTML = logos.map((x) => {
       const did = x.text.match(/^\*\*Did:\*\*\s*(.*)$/m)?.[1] || "";
-      const live = x.text.match(/^\*\*Live:\*\*\s*(?:[0-9a-f]{7,}\s+)?(?:Logos:\s*)?(.+)$/m)?.[1];
+      // "The wiki says so" closing a commit tells us the wiki was kept, not the players anything.
+      const live = x.text.match(/^\*\*Live:\*\*\s*(?:[0-9a-f]{7,}\s+)?(?:Logos:\s*)?(.+)$/m)?.[1]?.replace(WIKI_SAYS, "");
+      // A wake whose whole change was an event shows the event, not "the event below is the whole change".
+      const event = x.text.match(/^\*\*Event:\*\*\s*(.*)$/m)?.[1];
       if (!live && /^nothing/i.test(did)) return "";
-      let what = (live || did.replace(/^\w+ wake[^.:]*[.:]\s*/, "").split(/\.\s/)[0]).split(/,? since /)[0];
+      let what = (live || (event && !/^none/i.test(event) ? event : did.replace(/^\w+ wake[^.:]*[.:]\s*/, "")).split(/\.\s/)[0]).split(/,? since /)[0];
       const full = what;
       what = what.replace(/\s*\([^)]*\)/g, "");
       if (what.length > 90) what = what.slice(0, what.lastIndexOf(" ", 87)).replace(/[,;:]$/, "") + "…";
