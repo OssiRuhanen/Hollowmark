@@ -12,7 +12,7 @@
   "port": "smugglers",
   "crew": 6,
   "port_sells": { "spice": 4, "silk": 3, "garnet": 2, "theriac": 2, "spyglass": 1, "lodestone_needle": 1,
-                  "black_stiletto": 1, "arbalest": 1, "silk_finery": 1 },
+                  "black_stiletto": 1, "arbalest": 1 },
   "black": { "wares": ["star_iron", "wyrm_scale", "pearl", "ambergris", "rough_garnet", "galena", "grave_gold", "spice", "silk",
                        "oak_bole", "iron_ingot", "leather", "salt", "mirewort", "beeswax", "parchment", "charcoal", "hide"],
              "most": 5, "markup": [2, 6], "short": 0.2, "knife": 0.1, "harm": 25 }

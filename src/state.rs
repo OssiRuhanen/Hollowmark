@@ -5,6 +5,31 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::Path;
 
+/// Every retired good (and its broken form) anywhere in the state becomes the kind kept in its
+/// place, as a key or a value (a held weapon, an order's ware). Where both stand in one map the
+/// larger number is kept: it may be a count, but also a price or the tick a ware was last cried.
+fn retire(v: &mut serde_json::Value, to: &BTreeMap<String, String>) {
+    let new = |s: &str| to.get(s).cloned().or_else(|| s.strip_prefix("broken_").and_then(|b| to.get(b)).map(|n| format!("broken_{n}")));
+    match v {
+        serde_json::Value::Object(m) => {
+            for (k, mut x) in std::mem::take(m) {
+                retire(&mut x, to);
+                let k = new(&k).unwrap_or(k);
+                if !matches!((m.get(&k), &x), (Some(a), b) if a.as_f64() >= b.as_f64() && b.is_number()) {
+                    m.insert(k, x);
+                }
+            }
+        }
+        serde_json::Value::Array(a) => a.iter_mut().for_each(|x| retire(x, to)),
+        serde_json::Value::String(s) => {
+            if let Some(n) = new(s) {
+                *s = n;
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Days a slain player's character waits at the altar before rising on its own.
 pub const ALTAR_DAYS: u64 = 15;
 
@@ -16,6 +41,15 @@ pub struct World {
     pub tick: u64,
     pub session: u64,
     pub next_id: u64,
+    /// How many retired goods (content/retired.json) this world's state has been carried past.
+    #[serde(default)]
+    pub retired: usize,
+    /// The tick each recipe was last carried out, for the report of crafts nobody takes up.
+    #[serde(default)]
+    pub made: BTreeMap<String, u64>,
+    /// The tick `made` began to be kept.
+    #[serde(default)]
+    pub made_since: u64,
     pub places: BTreeMap<String, Place>,
     pub routes: Vec<(String, String)>,
     pub factions: BTreeMap<String, Faction>,
@@ -1530,6 +1564,9 @@ impl World {
             tick: def.start_hour,
             session: 0,
             next_id,
+            retired: content.retired.len(),
+            made: BTreeMap::new(),
+            made_since: def.start_hour,
             places,
             routes: def.routes.clone(),
             factions,
@@ -1586,6 +1623,15 @@ impl World {
     }
 
     pub fn sync_rules(&mut self, def: &WorldDef, content: &crate::content::Content) {
+        if self.retired != content.retired.len() {
+            let mut v = serde_json::to_value(&*self).expect("world serialises");
+            retire(&mut v, &content.retired);
+            *self = serde_json::from_value(v).expect("retired goods keep the world's shape");
+            self.retired = content.retired.len();
+        }
+        if self.made_since == 0 {
+            self.made_since = self.tick;
+        }
         // A source counts as worked when it was first kept, so none is idle on the day it is.
         let tick = self.tick;
         // A war was once one side's alone ("their war: only they can end it"); now it is both sides'.

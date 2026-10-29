@@ -8757,6 +8757,9 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             let spent = &act.spent;
             let c = world.characters.get_mut(cid).unwrap();
             char_give(c, &spent.iter().map(|(k, v)| (k.clone(), v / times * (times - done))).collect());
+            if done > 0 {
+                world.made.insert(recipe.clone(), tick);
+            }
             if let Some(kind) = content.recipes.get(recipe).and_then(|r| r.creature.as_ref()) {
                 let faction = world.characters[cid].faction.clone();
                 for _ in 0..done {
@@ -11011,7 +11014,7 @@ mod tests {
     fn an_unknown_item_names_goods_by_its_word() {
         let (_, c) = world();
         let e = unknown_item(&c, "keeping_food");
-        assert!(e.contains("ration"), "{e}");
+        assert!(e.contains("pemmican"), "{e}");
         assert!(unknown_item(&c, "horn").contains("horn"));
     }
 

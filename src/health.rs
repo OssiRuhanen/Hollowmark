@@ -231,6 +231,17 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     if !stuck.is_empty() {
         let _ = writeln!(s, "- In need (hunger or thirst > 80): {}", stuck.join(", "));
     }
+    // What the craft wakes deepen or fold away: recipes nobody has carried out in 14 days.
+    let mut idle: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (id, r) in content.recipes.iter().filter(|_| world.made_since + 14 * 24 < world.tick) {
+        if world.made.get(id).is_none_or(|t| t + 14 * 24 < world.tick) {
+            idle.entry(r.skill.as_str()).or_default().push(id);
+        }
+    }
+    let _ = writeln!(s, "\n## Crafts not made in 14 days ({} of {} recipes; kept since tick {})\n", idle.values().map(Vec::len).sum::<usize>(), content.recipes.len(), world.made_since);
+    for (skill, ids) in &idle {
+        let _ = writeln!(s, "- {skill}: {}", ids.join(", "));
+    }
     let src = count_lines(Path::new("src"), &["rs"]);
     let viewer = count_lines(Path::new("viewer"), &["js", "html", "css"]);
     let _ = writeln!(s, "\n## Codebase size\n\n- Rust {src} lines, viewer {viewer} lines.");

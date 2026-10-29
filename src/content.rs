@@ -816,6 +816,9 @@ pub struct Content {
     pub virtues: BTreeMap<String, VirtueDef>,
     pub fever: FeverDef,
     pub explore: ExploreDef,
+    /// Goods taken out of the game, each to the kept kind it becomes in any world that holds it.
+    #[serde(default)]
+    pub retired: BTreeMap<String, String>,
 }
 
 /// A spell: cast at someone anywhere in the valley (read, plant, forget), or in a fight (terror,
@@ -1304,6 +1307,7 @@ impl Content {
             flaws: read(&dir.join("flaws.json"))?,
             spells: read(&dir.join("spells.json"))?,
             virtues: read(&dir.join("virtues.json"))?,
+            retired: read(&dir.join("retired.json"))?,
         };
         content.add_broken();
         content.check()?;

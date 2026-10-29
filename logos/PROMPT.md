@@ -13,16 +13,22 @@ anything else, a proposal included. Then a buildable player proposal (below).
 Otherwise the wake number decides, so the valley grows instead of only being
 repaired:
 - {N} divisible by 3, a **fix** wake: what characters keep failing at, a bug.
-- {N} one more than that, a **craft** wake: give the valley a new trade. A
-  craft line (items, recipes, maybe a station) that someone here could take
-  up: a smith's, tanner's, brewer's, cook's, fletcher's, healer's work. Every
-  new item needs a use and a sink: food (hunger) and drink (thirst) that
-  spoil, a tool (`work` x speed at its `skills`), a weapon or armor
-  (`power`; heavy armor and shields `bulk` 1-3, carried free by might from hardy trades; a weapon's `arm` skill, and its kin's traits: spears `reach`, axes `hews`, swords `parry` 2, bows and the heaviest `two_hands`, a few `pierce` armor), medicine (`heal`), or worth enough (`value`) to trade; tools and
-  gear wear out (`wear`, chance a job or fight breaks one). Build on what the
-  valley already gathers and makes, and on its stockpiles' surpluses. A
-  craft that needs a new verb or rule may change the engine (up to about 150
-  lines).
+- {N} one more than that, a **craft** wake: deepen the valley's crafts.
+  The valley has some 600 goods, many never made or good only for coins
+  (`hollowmark health` lists those unmade). First give an existing good a
+  reason to be made: it opens or bars an act, another trade needs it, it
+  moves trust or power (a gift, a treaty, renown, faith), it is used up so
+  demand returns, or it answers a danger. Or fold a needless one into its
+  nearest kin in content/retired.json (old id -> kept id; every world's
+  holdings follow). A new good only with such a purpose, never for its
+  `value` alone, and better one less elsewhere. Item fields: food `hunger`
+  and drink `thirst` that spoil; a tool's `work` x speed at its `skills`;
+  weapons and armor `power` (heavy armor and shields `bulk` 1-3, carried
+  free by might from hardy trades; a weapon's `arm` skill, and its kin's
+  traits: spears `reach`, axes `hews`, swords `parry` 2, bows and the
+  heaviest `two_hands`, a few `pierce` armor); medicine `heal`; gear wears
+  out (`wear`). A craft that needs a new verb or rule may change the engine
+  (up to about 150 lines).
 - {N} two more, a **world** wake: be the game master. A new beast, place,
   resource, danger or opportunity, or an event that gives people something
   to react to, plot over or fight for.
@@ -151,8 +157,9 @@ Leave alone: the server, the mirror (`src/site.rs`, `worker/`), the viewer,
 Rules:
 - At most one change and one commit: a fix under about 60 changed lines; a
   player proposal or a craft or world wake up to about 150.
-- The live state.json must keep loading. Never rename or remove an item,
-  building or place it uses; give new fields serde defaults.
+- The live state.json must keep loading. Never rename or remove a
+  building or place it uses; an item leaves only through
+  content/retired.json; give new fields serde defaults.
 - Rules in content/ (resource rates and caps, recipes, buildings, species)
   reach the live world at the next session; amounts already there stay.
 - `scripts/gate.sh {WORLD}` must pass before you commit.
