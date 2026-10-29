@@ -143,9 +143,9 @@ async function poll() {
     // A lean reply that comes back after a person's page fetched the whole does not replace it.
     if (stage.whole === true) state = stage.whole = s;
     else if (!(wantWhole() && state && state === stage.whole)) state = s;
-    if (BASE) portraits = await fetch(`${BASE}api/portraits`).then((r) => r.json()).catch(() => portraits);
     if (Date.now() - livesAt > 300000) {
       livesAt = Date.now();
+      if (BASE) portraits = await fetch(`${BASE}api/portraits`).then((r) => r.json()).catch(() => portraits);
       lives = await fetch(coded(API.lives), { cache: "no-store" }).then((r) => r.json()).catch(() => lives);
     }
     // A static export ignores ?since= and always sends everything from 0.
@@ -179,12 +179,19 @@ async function loadOlder() {
   render();
 }
 
-// The public mirror refreshes every 30 s at most; no need to ask it often.
+// The public mirror refreshes every 30 s at most, so it is asked as often, and not at all from a
+// hidden tab: every open tab asked three times in 15 s, near 17,000 of the worker's 100,000 requests
+// a day (Oct 29 2026). Coming back to the tab asks at once.
 // The next poll waits for this one, so a slow reply cannot add events twice.
+let pollTimer, polling = false;
 async function loop() {
-  await poll();
-  setTimeout(loop, BASE ? 15000 : 4000);
+  if (polling) return;
+  clearTimeout(pollTimer);
+  polling = true;
+  try { if (document.visibilityState !== "hidden" || !state) await poll(); } finally { polling = false; }
+  pollTimer = setTimeout(loop, BASE ? 30000 : 4000);
 }
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && BASE && loop());
 // After every script has run: the first poll asks stage.js's state, loaded after this file,
 // and threw, so the valley first showed 15 s late.
 addEventListener("DOMContentLoaded", loop);

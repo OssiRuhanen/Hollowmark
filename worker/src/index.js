@@ -63,7 +63,7 @@ async function blob(env, key) {
 }
 
 // The world as the engine last pushed it, with its push time as an ETag: a viewer asking
-// again before the next push (pushes come every 30 s, polls every 15 s) gets a bare 304.
+// again before the next push (both come every 30 s) gets a bare 304.
 async function world(env, req, key) {
   const t = await env.DB.prepare("SELECT updated FROM blobs WHERE key = ?").bind(key).first();
   // No state yet reads as null, as it always has; no lean state is a 404, so the viewer takes the whole.
@@ -525,6 +525,19 @@ async function admin(env, req, path, ctx) {
     if (!FOG_KEY.test(key)) return json({ error: "not a view of the fog" }, 400);
     await putBlob(env, key, await req.text());
     if (key === "members") await env.DB.prepare("DELETE FROM blobs WHERE key IN ('state', 'lean')").run();
+    return json({ ok: true });
+  }
+  // All the views of one push in one request (site.rs put_all): a JSON line of [key, bytes], then the
+  // views one after another. One request a view was 15 every 30 s, near half the day's allowance.
+  if (m === "POST" && path === "/admin/fogs") {
+    const buf = new Uint8Array(await req.arrayBuffer()), nl = buf.indexOf(10), dec = new TextDecoder();
+    const head = JSON.parse(dec.decode(buf.subarray(0, nl)));
+    if (!Array.isArray(head) || head.some(([k]) => !FOG_KEY.test(k))) return json({ error: "not views of the fog" }, 400);
+    let at = nl + 1;
+    const t = now(), put = env.DB.prepare("INSERT INTO blobs (key, value, updated) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated = excluded.updated");
+    const writes = head.map(([k, n]) => put.bind(k, dec.decode(buf.subarray(at, (at += n))), t));
+    if (head.some(([k]) => k === "members")) writes.push(env.DB.prepare("DELETE FROM blobs WHERE key IN ('state', 'lean')"));
+    await env.DB.batch(writes);
     return json({ ok: true });
   }
   if (m === "PUT" && ["/admin/state", "/admin/lean", "/admin/lives"].includes(path)) return json({ ok: true });

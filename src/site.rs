@@ -86,25 +86,45 @@ impl Site {
         // Each people's view, whole and lean, a visitor's, and the whole valley under "all" for the
         // keeper's codes (the worker's GOD_CODES).
         let state = public_value(dir, content)?;
-        self.put("fogl:all", lean_state(&state)?)?;
-        self.put("fog:all", serde_json::to_vec(&state)?)?;
         let members: Map<String, Value> = world.characters.iter().map(|(id, c)| (id.clone(), json!({"faction": c.faction, "alive": c.alive}))).collect();
-        self.put("members", serde_json::to_vec(&json!({"session": world.session, "of": members}))?)?;
-        self.put("fog", serde_json::to_vec(&fog::view(&world, &state, &Eyes::of(&world, None)))?)?;
+        let mut views = vec![
+            ("fogl:all".to_string(), lean_state(&state)?),
+            ("fog:all".to_string(), serde_json::to_vec(&state)?),
+            ("members".to_string(), serde_json::to_vec(&json!({"session": world.session, "of": members}))?),
+            ("fog".to_string(), serde_json::to_vec(&fog::view(&world, &state, &Eyes::of(&world, None)))?),
+        ];
         for (f, e) in &eyes {
             let v = fog::view(&world, &state, e);
-            self.put(&format!("fogl:{f}"), lean_state(&v)?)?;
-            self.put(&format!("fog:{f}"), serde_json::to_vec(&v)?)?;
+            views.push((format!("fogl:{f}"), lean_state(&v)?));
+            views.push((format!("fog:{f}"), serde_json::to_vec(&v)?));
         }
+        self.put_all(views)?;
         if force {
             self.push_reports(dir)?;
         }
         Ok(())
     }
 
-    fn put(&self, key: &str, body: Vec<u8>) -> anyhow::Result<()> {
-        self.req("PUT", &format!("/admin/fog/{key}")).set("Content-Type", "application/json").send_bytes(&body)?;
-        Ok(())
+    /// The views go up in one request: one each, a push was 15 of the worker's requests every 30 s,
+    /// some 43,000 a day of the plan's 100,000 (Oct 29 2026). The body is a JSON line of [key, bytes]
+    /// pairs, then the views one after another.
+    fn put_all(&self, views: Vec<(String, Vec<u8>)>) -> anyhow::Result<()> {
+        let head: Vec<Value> = views.iter().map(|(k, v)| json!([k, v.len()])).collect();
+        let mut body = serde_json::to_vec(&head)?;
+        body.push(b'\n');
+        for (_, v) in &views {
+            body.extend_from_slice(v);
+        }
+        // A worker from before the batch answers 404; one over its CPU time, 503: each then goes alone.
+        match self.req("POST", "/admin/fogs").send_bytes(&body) {
+            Err(ureq::Error::Status(..)) => {
+                for (key, v) in views {
+                    self.req("PUT", &format!("/admin/fog/{key}")).set("Content-Type", "application/json").send_bytes(&v)?;
+                }
+                Ok(())
+            }
+            r => r.map(|_| ()).map_err(Into::into),
+        }
     }
 
     /// Send the reports and lives.
@@ -116,11 +136,11 @@ impl Site {
         let all: Value = serde_json::from_slice(&crate::server::lives(dir))?;
         if !all.is_null() {
             let world = World::load(dir)?;
-            self.put("lives:all", serde_json::to_vec(&all)?)?;
-            self.put("lives", serde_json::to_vec(&fog::lives(&all, &Eyes::of(&world, None)))?)?;
+            let mut views = vec![("lives:all".to_string(), serde_json::to_vec(&all)?), ("lives".to_string(), serde_json::to_vec(&fog::lives(&all, &Eyes::of(&world, None)))?)];
             for f in world.factions.keys() {
-                self.put(&format!("lives:{f}"), serde_json::to_vec(&fog::lives(&all, &Eyes::of(&world, Some(f))))?)?;
+                views.push((format!("lives:{f}"), serde_json::to_vec(&fog::lives(&all, &Eyes::of(&world, Some(f))))?));
             }
+            self.put_all(views)?;
         }
         Ok(())
     }
