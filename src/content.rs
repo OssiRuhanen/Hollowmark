@@ -9,6 +9,8 @@ pub type Bag = BTreeMap<String, u32>;
 
 /// How much faster one gathers, crafts and builds while well fed by a cook's dish.
 pub const WELL_FED: f32 = 1.3;
+/// How much slower one works through a hangover, kept as a boon kind ("hangover").
+pub const HANGOVER: f32 = 0.7;
 
 /// The kinds of good a cook's dish or a brewer's drink does for some hours, as Valheim's foods:
 /// kinds stack, the same kind does not. A dish of a kind one lacks is eaten first.
@@ -20,6 +22,7 @@ pub fn boon_text(kind: &str) -> String {
         "sated" => "hunger stands still".into(),
         "vigour" => "tire at half pace".into(),
         "mend" => "heal 2 more an hour".into(),
+        "hangover" => format!("hungover, the gut churning: gather, craft and build x{HANGOVER}"),
         _ => "+1 to hit and harm in fights".into(),
     }
 }
@@ -210,6 +213,10 @@ pub struct ItemDef {
     /// prying into them hardly fails and is never caught.
     #[serde(default)]
     pub loosens: u64,
+    /// Drunk, leaves anyone drunk so many hours (tongue loose: prying into them hardly fails),
+    /// then hungover (`HANGOVER`). The Brotherhood's kilju (proposal, session 799).
+    #[serde(default)]
+    pub drunk: u32,
     /// Carried, prying into someone succeeds this much likelier; a pry may wear it out.
     #[serde(default)]
     pub pries: f32,
@@ -1465,6 +1472,8 @@ impl Content {
             format!(" (+{} strength; heavy ({}): unless heavy work or arms have hardened you, you are likelier caught stealing, miss more and run slower in it)", i.power, i.bulk)
         } else if i.power > 0 {
             format!(" (+{} strength)", i.power)
+        } else if i.drunk > 0 {
+            format!(" (quenches {} when no other drink is at hand; drunk {}h, tongue loose, then hungover {}h: work x{HANGOVER})", i.thirst, i.drunk, i.drunk + 12)
         } else if !i.boons.is_empty() && i.thirst > 0 {
             format!(" (quenches {}, then {})", i.thirst, boons_text(&i.boons))
         } else if !i.boons.is_empty() {

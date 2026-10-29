@@ -1603,7 +1603,7 @@ fn persuade(world: &World, content: &Content, a: &str, b: &str) -> (bool, [Strin
     let worn = scent.map_or(String::new(), |(k, n)| format!(", {} +{n}", content.item_name(k))) + &if fame > 0 { format!(", your people's renown +{fame}") } else { String::new() };
     let (charm, wits) = ((actions::skill_level(c, "performing") as i32 + flaw + fame + scent.map_or(0, |s| s.1)).max(0) as f64, actions::skill_level(o, "investigation") as f64);
     let trust = o.mind.relations.get(a).map_or(0, |r| r.trust) as f64;
-    let loose = if o.loose_until > world.tick { 0.25 } else { 0.0 };
+    let loose = if o.loose_until > world.tick || o.drunk > 0 { 0.25 } else { 0.0 };
     let odds = (0.4 + 0.02 * (charm - wits) + 0.05 * trust + loose).clamp(0.1, 0.9);
     let swayed = rand::Rng::gen_bool(&mut rand::thread_rng(), odds);
     let (an, bn) = (world.char_name(a), world.char_name(b));
@@ -1755,12 +1755,15 @@ fn agree(world: &mut World, log: &mut Log, by: &str, to: &str, what: &Vow) {
 
 /// Drink in one's words: they slur, and a drunk blurter's first line in a talk spills the secret.
 fn drunk_words(content: &Content, c: &Character, line: String, first: bool) -> String {
-    let Some(f) = content.flaws.get(&c.flaw).filter(|_| c.drunk > 0 && !line.is_empty()) else { return line };
+    if c.drunk == 0 || line.is_empty() {
+        return line;
+    }
     let mut line = line;
     if first && c.blurt && !c.secret.is_empty() {
         line += &format!(" ...between you and me, what I truly mean to do: {}", c.secret.chars().take(200).collect::<String>());
     }
-    if !f.slur {
+    // Kilju slurs anyone's words, flaw or none.
+    if content.flaws.get(&c.flaw).is_some_and(|f| !f.slur) {
         return line;
     }
     line.split(' ').enumerate().map(|(i, w)| {
@@ -1773,11 +1776,16 @@ fn drunk_words(content: &Content, c: &Character, line: String, first: bool) -> S
 pub fn auto_consume(c: &mut Character, content: &Content) {
     if c.thirst >= 50.0 {
         // A brewer's drink of a good one lacks goes first, as a cook's dish does.
-        if let Some(item) = best(c, content, |d| if d.thirst > 0 && fresh(c, d) { 1 } else { d.thirst }) {
+        // Kilju only when nothing else is at hand, or a store of it keeps its whole people hungover.
+        if let Some(item) = best(c, content, |d| if d.thirst > 0 && d.drunk > 0 { 100 + d.thirst } else if d.thirst > 0 && fresh(c, d) { 1 } else { d.thirst }) {
             bag_take(&mut c.inventory, &item, 1);
             let d = &content.items[&item];
             c.thirst = (c.thirst - d.thirst as f32).max(0.0);
             boon(c, &d.boons);
+            if d.drunk > 0 {
+                c.drunk = c.drunk.max(d.drunk);
+                boon(c, &Bag::from([("hangover".to_string(), d.drunk + 12)]));
+            }
             if content.flaws.values().any(|f| f.gained_by == "habit" && f.craves.contains(&item)) {
                 c.tipple += 1;
             }

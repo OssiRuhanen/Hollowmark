@@ -865,6 +865,7 @@ pub fn skill_level(c: &Character, skill: &str) -> u32 {
 /// 1 + 0.2 a level Edda milled 10.4 times a novice at level 47 and Ashford held 2000 flour (session 146).
 fn skill_mult(c: &Character, skill: &str) -> f32 {
     (1.0 + 0.5 * (skill_level(c, skill) as f32).sqrt()) * if c.boons.contains_key("work") { crate::content::WELL_FED } else { 1.0 }
+        * if c.boons.contains_key("hangover") { crate::content::HANGOVER } else { 1.0 }
 }
 
 /// The best tool held for a skill.
@@ -1267,6 +1268,7 @@ pub fn indulge(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
     if tick % 24 == 0 {
         c.tipple /= 2;
     }
+    c.drunk = c.drunk.saturating_sub(1);
     let (name, place) = (c.name.clone(), c.place.clone());
     // A good word earned when three kept words were enough (18 of 24 carried one) waits for the ten.
     if virtue_of(content, c).is_some_and(|v| v.grows_from == "word") && c.word < WORD {
@@ -1316,7 +1318,6 @@ pub fn indulge(world: &mut World, content: &Content, cid: &str, log: &mut Log) {
     if f.craves.is_empty() {
         return;
     }
-    c.drunk = c.drunk.saturating_sub(1);
     c.craving += 1;
     if f.craves.iter().any(|k| k == COINS) && c.coins > c.purse {
         c.craving = 0;
@@ -2810,7 +2811,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         "perform" => skilled("performing") || skill_level(c, "performing") >= 10 || means(&["perform", "song", "sing", "music", "tale", "audience", "tips"]),
         "investigate" => skilled("investigation") || means(&["investigat", "culprit", "who stole", "thief who"]),
         // 22 of 27 keep a secret: prying is for a sleuth and for a plan that means to find something out.
-        "pry" => skilled("investigation") || means(&["pry", "proof", "evidence", "find out", "learn what", "spy on", "papers", "suspect"]) || present(world, &c.id).iter().any(|o| o.loose_until > world.tick),
+        "pry" => skilled("investigation") || means(&["pry", "proof", "evidence", "find out", "learn what", "spy on", "papers", "suspect"]) || present(world, &c.id).iter().any(|o| o.loose_until > world.tick || o.drunk > 0),
         "spy" => skilled("investigation") || skilled("stealth") || means(&["spy", "scout", "their stores", "their treasury", "their guards", "weak", "raid", "heist"]),
         // An offer or a call waiting for a ruler's word is always shown.
         "propose" => ch.template["motion"] == "accept" || council_day || means(&["council", "motion", "withdraw", "vote", "law", "decree", "statute", "forbid", "outlaw", "creed", "declare war", "war on", "war against", "peace", "allian", "allies", "treaty", "truce"]),
@@ -9921,7 +9922,7 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
     }
     let m = &o.mind;
     // A loose tongue babbles to anyone and never notices the asking; it gives away even a secret kept in cipher.
-    let loose = o.loose_until > world.tick;
+    let loose = o.loose_until > world.tick || o.drunk > 0;
     let ciphered = !loose && o.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.ciphers));
     let secret = if ciphered { String::new() } else { o.secret.clone() };
     let mut lines: Vec<String> = [secret, m.story.clone()].into_iter().chain(m.knowledge.iter().cloned()).chain(m.memories.iter().rev().take(12).map(|x| x.text.clone())).collect();
@@ -13905,6 +13906,26 @@ mod tests {
         w.characters.get_mut("edda").unwrap().inventory = Bag::from([("bread".to_string(), 1)]);
         begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("bread".to_string(), 1)]) }, "", &mut log).unwrap();
         assert!(w.characters["brann"].hunger < 100.0 && w.characters["brann"].inventory.is_empty());
+    }
+
+    // Rule: kilju makes anyone drunk and hungover, and the drunkenness wears off for one with no flaw
+    // too (easy to break: only a flaw's hunger counted the drunk hours down).
+    #[test]
+    fn kilju_makes_the_flawless_drunk_and_it_wears_off() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.flaw, edda.thirst, edda.inventory) = (String::new(), 60.0, Bag::from([("water".into(), 1), ("kilju".into(), 1)]));
+        // Water goes first, or a store of kilju keeps a whole people hungover.
+        crate::sim::auto_consume(edda, &c);
+        assert!(edda.drunk == 0 && !edda.inventory.contains_key("water"));
+        edda.thirst = 60.0;
+        crate::sim::auto_consume(edda, &c);
+        assert!(edda.drunk == 4 && edda.boons.contains_key("hangover") && !edda.inventory.contains_key("kilju"));
+        for _ in 0..4 {
+            indulge(&mut w, &c, "edda", &mut log);
+        }
+        assert_eq!(w.characters["edda"].drunk, 0);
     }
 
     // Rule: a vow kept a week weakens a flaw and a second week masters it; a drink taken breaks the

@@ -591,6 +591,7 @@
   "cook_pepperpot": {"inputs": {"fish": 2, "spice": 1, "wood": 1}, "outputs": {"pepperpot": 2}, "hours": 1, "skill": "cooking", "min_skill": 10},
   "mix_harbour_punch": {"inputs": {"spirit": 2, "spice": 1, "honey": 1}, "outputs": {"harbour_punch": 3}, "hours": 1, "skill": "brewing", "min_skill": 5},
   "steep_sailors_dream": {"inputs": {"spice": 1, "herbs": 2, "honey": 1}, "outputs": {"sailors_dream": 3}, "hours": 1, "skill": "poisoning", "min_skill": 10},
+  "ferment_kilju": {"inputs": {"wheat": 2, "water": 5}, "outputs": {"kilju": 6}, "hours": 2, "skill": "brewing", "factions": ["brotherhood_of_thieves"]},
   "doctor_arrack": {"inputs": {"spirit": 2, "spice": 1}, "outputs": {"doctored_arrack": 2}, "hours": 1, "skill": "stealing", "min_skill": 10, "factions": ["brotherhood_of_thieves"]},
   "cut_silk_finery": {"inputs": {"silk": 3, "gold_wire": 1}, "outputs": {"silk_finery": 1}, "hours": 4, "skill": "weaving", "min_skill": 15},
   "quilt_silk_coat": {"inputs": {"silk": 4, "beeswax": 2}, "outputs": {"silk_coat": 1}, "hours": 4, "skill": "weaving", "min_skill": 20},
