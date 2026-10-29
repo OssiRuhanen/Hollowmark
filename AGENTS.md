@@ -81,3 +81,9 @@ are LLM characters. Treat it like a game engine, not like a bank.
   world) with your checkout's code and real models, unpublished, in
   `worlds/lab/<name>`. Try a change there before it goes live; work in the
   `../hollowmark-lab` worktree when someone else is using the main checkout.
+
+## Going live
+
+When `scripts/gate.sh worlds/w1` passes, an agent may put the change live
+itself, without asking: `npx wrangler deploy` in `worker/` (and its D1
+migrations) first, then `git push` to main (pull --rebase first if behind).
