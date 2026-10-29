@@ -3083,7 +3083,9 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let mender = trade_does(content, c, "repair");
     out.retain(|ch| match ch.template["verb"].as_str().unwrap_or("") {
         "perform" => skilled("performing") || skill_level(c, "performing") >= 10 || means(&["perform", "song", "sing", "music", "tale", "audience", "tips"]),
-        "investigate" => skilled("investigation") || means(&["investigat", "culprit", "who stole", "thief who"]),
+        // In w1's last 20 sessions nobody investigated: the robbed, who alone knew of an unseen
+        // theft, never saw the option unless investigation was among their best skills.
+        "investigate" => skilled("investigation") || means(&["investigat", "culprit", "who stole", "thief who"]) || robbed_here(world, c),
         // 22 of 27 keep a secret: prying is for a sleuth and for a plan that means to find something out.
         "pry" => skilled("investigation") || means(&["pry", "proof", "evidence", "find out", "learn what", "spy on", "papers", "suspect"]) || present(world, &c.id).iter().any(|o| o.loose_until > world.tick || o.drunk > 0),
         "spy" => skilled("investigation") || skilled("stealth") || means(&["spy", "scout", "their stores", "their treasury", "their guards", "weak", "raid", "heist"]),
@@ -10362,8 +10364,15 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     }
     if open > 0 {
         let unread = if dregs > 0 { format!("; {dregs} poisoning{} here left dregs only a poisoner's assay case (fit_assay_case, investigation 30) reads", if dregs > 1 { "s" } else { "" }) } else { String::new() };
+        // Mara, robbed twice, was offered "the 1 unseen theft" 119 times in 20 w1 sessions and never
+        // took it: a bare count named nothing of hers. The latest few name what went from whom.
+        let named: Vec<String> = world.clues.iter().rev().filter(|k| traceable(world, case, c, k)).take(2)
+            .map(|k| {
+                let whom = if k.victim == c.name { "you".to_string() } else { k.victim.clone() };
+                if k.poison { format!("slipped {} into {whom}'s food", bag_text_coins(content, &k.items)) } else { format!("took {} from {whom}", bag_text_coins(content, &k.items)) }
+            }).collect();
         out.push(Choice {
-            label: format!("investigate the {open} unseen theft{} or poisoning{} done here this week (2h; your investigation {}{}; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep{unread})", if open != 1 { "s" } else { "" }, if open != 1 { "s" } else { "" }, skill_level(c, "investigation"),
+            label: format!("investigate who {}{} here this week (2h; your investigation {}{}; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep{unread})", named.join("; "), if open > 2 { format!(" and {} more", open - 2) } else { String::new() }, skill_level(c, "investigation"),
                 tool(c, content, "investigation").map_or(", a smith's dark lantern would help".to_string(), |t| format!(", your {} x{}", content.item_name(t.0), t.1))),
             template: json!({"verb":"investigate"}),
             args: "",
@@ -10537,6 +10546,12 @@ fn trail(world: &World, content: &Content, thief: &Character, items: &Bag) -> St
 
 fn assays(c: &Character, content: &Content) -> bool {
     c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.assays))
+}
+
+/// An unseen theft from one's own pack or people's stockpile here is still to be traced.
+fn robbed_here(world: &World, c: &Character) -> bool {
+    let store = world.factions.get(&c.faction).map(|f| format!("{} stockpile", f.name));
+    world.clues.iter().any(|k| traceable(world, false, c, k) && (k.victim == c.name || store.as_ref().is_some_and(|s| k.victim.ends_with(s.as_str()))))
 }
 
 fn traceable(world: &World, case: bool, c: &Character, k: &Clue) -> bool {
@@ -12461,6 +12476,23 @@ mod tests {
         assert!(begin(&mut w, &c, &sleuth, Action::Investigate, "", &mut log).is_err());
         w.characters.get_mut(&sleuth).unwrap().inventory.insert("assay_case".into(), 1);
         assert!(begin(&mut w, &c, &sleuth, Action::Investigate, "", &mut log).is_ok());
+    }
+
+    // Bug: nobody investigated in 20 w1 sessions; the robbed, no sleuths, were never offered it.
+    #[test]
+    fn the_robbed_may_investigate_where_it_happened() {
+        let (mut w, c) = world();
+        let place = w.characters["edda"].place.clone();
+        let victim = w.characters.values().find(|o| o.faction != w.characters["edda"].faction).unwrap().id.clone();
+        let v = w.characters.get_mut(&victim).unwrap();
+        (v.place, v.asleep) = (place.clone(), false);
+        v.skills.clear();
+        let name = v.name.clone();
+        let offered = |w: &World| choices(w, &c, &victim).iter().any(|ch| ch.template["verb"] == "investigate");
+        w.clues.push(Clue { tick: w.tick, place: place.clone(), thief: "edda".into(), victim: "someone".into(), items: Bag::from([(COINS.to_string(), 5)]), poison: false, solved_by: vec![] });
+        assert!(!offered(&w));
+        w.clues[0].victim = name;
+        assert!(offered(&w));
     }
 
     // Rule: an enemy building away from its people's home burns only while none of them or their guards stand by.
