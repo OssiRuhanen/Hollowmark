@@ -200,8 +200,11 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         out.insert(0, h);
     }
     let usable = actions::usable_bag(world, c);
+    // Not by spending what is made from it: Nagash, writing a black grimoire for want of bone-black
+    // dye, was told to get the dye by burning a black grimoire (Oct 30 2026).
+    let made_from = |k: &String| content.recipes.values().any(|q| q.inputs.contains_key(item) && q.outputs.contains_key(k));
     for (rid, r) in &content.recipes {
-        if r.outputs.contains_key(item) {
+        if r.outputs.contains_key(item) && !r.inputs.keys().any(made_from) {
             let st = r.station.as_ref().map(|s| format!(" at a {s}")).unwrap_or_default();
             // Brann planned Ashford's keep four nights told "craft smelt_iron", while his own
             // people carried 62 iron ore and 20 charcoal unsmelted; 3 ingots were made (session 108).
@@ -2064,7 +2067,9 @@ fn tool_step(world: &World, content: &Content, c: &Character, skill: &str) -> Op
         .filter(|(_, i)| i.work > held && i.only.is_empty() && i.skills.iter().any(|s| s == skill))
         .filter_map(|(id, i)| content.recipes.values().filter(|r| r.outputs.contains_key(id) && r.creature.is_none()).min_by_key(|r| r.min_skill).map(|r| (id, i, r)))
         .min_by(|a, b| a.2.min_skill.cmp(&b.2.min_skill).then(b.1.work.total_cmp(&a.1.work)))?;
-    let hand = world.characters.values().filter(|o| o.alive && actions::skill_level(o, &r.skill) > 0).max_by_key(|o| actions::skill_level(o, &r.skill))
+    // A maker one can deal with: the living were sent to Nagash, at war with them and speaking only the dead's tongue, for mauls and mortars (Oct 30 2026).
+    let dealable = |o: &Character| o.id == c.id || (!world.is_hostile(&o.faction, &c.faction) && actions::understands(c, o));
+    let hand = world.characters.values().filter(|o| o.alive && actions::skill_level(o, &r.skill) > 0 && dealable(o)).max_by_key(|o| actions::skill_level(o, &r.skill))
         .map_or("; anyone may learn it".to_string(), |o| format!("; best {} {}", if o.id == c.id { "you".to_string() } else { o.name.clone() }, actions::skill_level(o, &r.skill)));
     Some(format!("{} x{} ({} {}{hand})", content.item_name(id), i.work, r.skill, r.min_skill))
 }

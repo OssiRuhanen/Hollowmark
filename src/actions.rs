@@ -969,6 +969,12 @@ pub fn stalls_here(world: &World, c: &Character) -> Vec<(String, Stall, bool)> {
     stalls.chain(packs).filter(|(_, st, _)| !st.goods.is_empty()).collect()
 }
 
+/// Those an option reaches, or "anyone here" when it reaches all who stand here (HERE names them):
+/// the same six to eight names ran in talk, teach and give at Bloodbriar (Oct 30 2026).
+fn whom(ids: &[&str], here: usize) -> String {
+    if ids.len() >= 3 && ids.len() == here { "anyone here".into() } else { ids.join(", ") }
+}
+
 pub fn present<'a>(world: &'a World, cid: &str) -> Vec<&'a Character> {
     let me = &world.characters[cid];
     world
@@ -9156,7 +9162,13 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
     }
     // A workshop town offered Mara 22 recipes in a 39-line list (w1, session 69). Those
     // that touch her pack, best skills, goals or needs get a full line; the rest one line of names.
-    let top = top_skills(c);
+    // A trade's skills it barely knows go by id: a builder and carpenter had 37 full lines, glazing,
+    // painting and pottery among them at nothing (second_hand, Oct 30 2026).
+    let top: Vec<&String> = c.professions.iter().filter_map(|p| content.professions.get(p)).flat_map(|d| {
+        let best = d.skills.iter().max_by_key(|k| (skill_level(c, k), std::cmp::Reverse(d.skills.iter().position(|x| x == *k))));
+        d.skills.iter().filter(move |k| skill_level(c, k) >= 10 || Some(*k) == best)
+    }).collect();
+    let top = if c.professions.is_empty() { top_skills(c) } else { top };
     let aims = aims(c);
     let mut others = vec![];
     let mut drills = vec![];
@@ -9590,7 +9602,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let talkable: Vec<&str> = others.iter().filter(|o| !o.asleep && can_talk(world, c, o) && understands(o, c)).map(|o| o.id.as_str()).collect();
     if !talkable.is_empty() {
         out.push(Choice {
-            label: format!("talk with someone here (deals, oaths; your charisma: performing {}): {}", skill_level(c, "performing"), talkable.join(", ")),
+            label: format!("talk with someone here (deals, oaths; your charisma: performing {}): {}", skill_level(c, "performing"), whom(&talkable, others.len())),
             template: json!({"verb":"talk","to":talkable[0],"about":""}),
             args: "to, about",
         });
@@ -9638,7 +9650,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if let Some(first) = pupils.values().next().map(|v| v[0]).filter(|_| done_today(world, c, "teach") < 2) {
         let best: Vec<String> = best3.iter().map(|k| format!("{k} {}", skill_level(c, k))).collect();
         out.push(Choice {
-            label: format!("teach someone awake here (2h; your {}): {}", best.join(", "), pupils.values().flatten().copied().collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().join(", ")),
+            label: format!("teach someone awake here (2h; your {}): {}", best.join(", "), whom(&pupils.values().flatten().copied().collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>(), others.len())),
             template: json!({"verb":"teach","to":first,"skill":""}),
             args: "to, skill",
         });
@@ -9652,7 +9664,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             // and reading their own (sessions 475-480): name the one whose store this is.
             // What one carries stands under YOU; repeated here it made this the second longest
             // option (357 characters a prompt, session 552).
-            label: format!("give items or coins to someone here ({}{})", givable.join(", "), stockpile_here.map_or(String::new(), |(fid, f)| format!("; or {fid}: into {}{}", stockpile_of(&f.name), if *fid == c.faction { ", coins into its treasury" } else { "" }))),
+            label: format!("give items or coins to someone here ({}{})", whom(&givable, others.len()), stockpile_here.map_or(String::new(), |(fid, f)| format!("; or {fid}: into {}{}", stockpile_of(&f.name), if *fid == c.faction { ", coins into its treasury" } else { "" }))),
             template: json!({"verb":"give","to":"","items":{}}),
             // Away from home, Mordekai gave planks to "house_of_vel" 6 times in 8 (lab, Day 98).
             args: "to, items {\"<item>\": n, \"coins\": n}",
