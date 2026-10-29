@@ -81,7 +81,7 @@ document.querySelectorAll("#tabs button").forEach((b) =>
 // Fog of war: the mirror sends the valley as the code's peoples know it (a visitor what everyone knows).
 // The code goes with every read of the world; a stranger's card comes with only what is known, so
 // what it lacks is filled empty here, and one out of sight has no place.
-const coded = (u) => (myCode ? `${u}${u.includes("?") ? "&" : "?"}code=${encodeURIComponent(myCode)}` : u);
+const coded = (u) => (myCode ? `${u}${u.includes("?") ? "&" : "?"}code=${encodeURIComponent(myCode)}${viewAs ? `&as=${encodeURIComponent(viewAs)}` : ""}` : u);
 function fogFill(s) {
   if (!s) return s;
   for (const c of Object.values(s.characters || {})) {
@@ -832,6 +832,8 @@ $("#join-form").addEventListener("submit", async (ev) => {
 
 // ---------- your code: your group, its characters, whispers and proposals ----------
 let myCode = "";
+// A keeper's code may look through one people's eyes (its fog and levers) in place of the whole valley.
+let viewAs = (() => { try { return localStorage.getItem("hollowmark-as") || ""; } catch { return ""; } })();
 // The ids of the characters this code brought (the map shows them first).
 let myIds = [];
 
@@ -843,6 +845,18 @@ async function shrink(file) {
   cv.width = cv.height = out;
   cv.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, out, out);
   return cv.toDataURL("image/jpeg", 0.85);
+}
+
+function setViewAs(f) {
+  viewAs = f;
+  try { f ? localStorage.setItem("hollowmark-as", f) : localStorage.removeItem("hollowmark-as"); } catch {}
+  events = [];
+  eventStart = -1;
+  eventTotal = 0;
+  livesAt = 0;
+  stage.whole = null;
+  openCode(myCode);
+  poll();
 }
 
 async function openCode(code) {
@@ -887,6 +901,14 @@ async function openCode(code) {
   $("#whisper-form select[name=to]").innerHTML = ids.filter((id) => state?.characters[id]?.alive !== false).map((id) => `<option value="${esc(id)}">${esc(state?.characters[id]?.name || id)}</option>`).join("");
   // A people the code founded or its group joined takes a course through one of its characters there (the first living one).
   const peoples = (myPeoples = new Map());
+  $("#view-as").hidden = !v.keeper;
+  if (!v.keeper) viewAs = "";
+  else {
+    $("#view-as select").innerHTML = `<option value="">the whole valley</option>` + Object.entries(state.factions).map(([f, x]) => `<option value="${esc(f)}"${f === viewAs ? " selected" : ""}>${esc(x.name)}</option>`).join("");
+    // Seen as a people, its levers show as its players see them (the mailbox takes them only from its own).
+    const m = viewAs && Object.values(state.characters).find((c) => c.faction === viewAs && c.alive);
+    if (m) peoples.set(viewAs, m.id);
+  }
   for (const id of v.founders || []) {
     const f = state?.characters[id]?.faction;
     if (f && state.factions[f] && (!peoples.has(f) || state.characters[peoples.get(f)]?.alive === false)) peoples.set(f, id);

@@ -116,15 +116,19 @@ const PUBLIC_KINDS = new Set(["night", "dawn", "world_event", "logos", "logos_wa
 
 const membersOf = async (env) => JSON.parse((await blob(env, "members")) ?? "null") || { session: 0, of: {} };
 
-// The peoples a code sees as (none: a visitor), and every character ever of them.
-async function eyesOf(env, code, g) {
+// The peoples a code sees as (none: a visitor), and every character ever of them. A keeper's code
+// sees the whole valley, or with `as` the valley as that one people knows it (to see their page).
+async function eyesOf(env, code, g, as) {
   g ??= code ? await env.DB.prepare("SELECT ids FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first() : null;
   const m = await membersOf(env);
   const peoples = g ? [...new Set(JSON.parse(g.ids || "[]").filter((id) => m.of[id]?.alive).map((id) => m.of[id].faction).filter(Boolean))].sort() : [];
   const ids = Object.keys(m.of).filter((id) => peoples.includes(m.of[id].faction));
-  const all = !!g && (env.GOD_CODES || "").split(",").map((c) => c.trim()).includes(code);
+  const all = isKeeper(env, g, code);
+  if (all && as && /^[a-z0-9_]+$/.test(as)) return { peoples: [as], ids: Object.keys(m.of).filter((id) => m.of[id].faction === as), of: m.of, known: true, all: false };
   return { peoples, ids, of: m.of, known: !!g, all };
 }
+
+const isKeeper = (env, g, code) => !!g && (env.GOD_CODES || "").split(",").map((c) => c.trim()).includes(code);
 
 function seeLine(eyes) {
   if (eyes.all) return () => true;
@@ -983,7 +987,7 @@ export default {
       // reads as none and counts against the address, so no one sweeps codes by what they show.
       if (req.method === "GET" && (["/api/state", "/api/lean", "/api/lives", "/api/log", "/api/events", "/api/now"].includes(path))) {
         const code = (url.searchParams.get("code") || "").trim().toLowerCase();
-        const eyes = await eyesOf(env, code);
+        const eyes = await eyesOf(env, code, null, url.searchParams.get("as"));
         if (code && !eyes.known && (!(await env.CODES.limit({ key: req.headers.get("CF-Connecting-IP") || "" })).success || (await wrongCode(env, code)))) return json({ error: "too many tries; wait a minute" }, 429);
         if (path === "/api/state") return await fogged(env, req, eyes, "fog");
         // The state without what only a person's page reads, for the map's every poll.
@@ -1062,7 +1066,7 @@ export default {
         if (!r) return json({ status: "none" });
         const { results: adds } = await env.DB.prepare("SELECT body, status, reason FROM additions WHERE code = ? ORDER BY id DESC LIMIT 6").bind(code).all();
         const additions = adds.map((a) => ({ name: JSON.parse(a.body).name, status: a.status, reason: a.reason }));
-        return json({ status: r.status, reason: r.reason, ids: r.ids ? JSON.parse(r.ids) : [], group: JSON.parse(r.body), additions, founded: await founded(env, code), founders: r.status === "accepted" ? await founders(env, code, r) : [] });
+        return json({ status: r.status, reason: r.reason, ids: r.ids ? JSON.parse(r.ids) : [], group: JSON.parse(r.body), additions, founded: await founded(env, code), founders: r.status === "accepted" ? await founders(env, code, r) : [], keeper: isKeeper(env, r, code) });
       }
       return json({ error: "not found" }, 404);
     } catch (e) {
