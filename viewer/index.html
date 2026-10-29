@@ -135,11 +135,10 @@
       </div>
       <form id="whisper-form" class="join">
         <h3>Whisper to your character</h3>
-        <p class="muted">Your character carries it as the voice that guides their fate, until it is done, made their own or (for a good reason) let go; by day they take a first step toward it, and each night (when they next sleep, which may be most of a day off) they answer it and set its next step. A concrete deed works best ("carry four wheat to the Blackthorn and tame a boar"); a great work, broken into steps: up to three whispers wait in line, each taken up when the last is set down ("add two beds to the inn", then "hire a guard"); the long way the whole people goes belongs in its course below. One whisper a minute per character (about four hours in the valley); "in place of the rest" sets down what they carry and what waits, unfinished. Your people's players see it; other peoples do not.</p>
+        <p class="muted">Your character carries it as the voice that guides their fate, until it is done, made their own or (for a good reason) let go; by day they take a first step toward it, and each night (when they next sleep, which may be most of a day off) they answer it and set its next step. A concrete deed works best ("carry four wheat to the Blackthorn and tame a boar"); a great work, broken into steps: Whisper takes the place of what they carry, Then adds a step in line after it (up to four wait, each taken up when the last is set down: "add two beds to the inn", then "hire a guard"; ✕ on their card takes one back); the long way the whole people goes belongs in its course below. One whisper a minute per character (about four hours in the valley). Your people's players see it; other peoples do not.</p>
         <label>Character <select name="to" required></select></label>
         <label>Whisper <textarea name="text" required maxlength="200" rows="2"></textarea></label>
-        <label><input type="checkbox" name="replace"> in place of the rest</label>
-        <button type="submit">Whisper</button>
+        <button type="submit" value="now">Whisper</button> <button type="submit" value="then">➕ Then</button>
         <div id="whisper-result" class="muted"></div>
       </form>
       <form id="aim-form" class="join" hidden>

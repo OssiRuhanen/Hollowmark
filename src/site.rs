@@ -240,6 +240,11 @@ impl Site {
                         log.push(tick, "whisper", Some(&c.place), &[to], format!("A whisper reaches {}{wait}: \"{text}\"", c.name));
                     }
                 }
+                Some("drop") => {
+                    if let Some(c) = world.characters.get_mut(to) {
+                        c.drop_whisper(tick, &text);
+                    }
+                }
                 // Pushed out unfinished, whispers show so, to them and their player, not as if they had vanished.
                 Some("hush") => {
                     if let Some(c) = world.characters.get_mut(to).filter(|c| c.whisper.is_some()) {

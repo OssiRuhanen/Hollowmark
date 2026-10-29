@@ -951,7 +951,7 @@ async function chatPoll() {
 }
 
 // A command picks where the line goes for this once: /t, /l, /p, /w <character>, /c <people>.
-const CHAT_HELP = "/t words: the tavern · /h words: your people's hall · /l question: ask Logos · /p proposal: propose to Logos · /w Name deed: whisper to your character (it waits in line behind up to two) · /r Name deed: in place of the rest · /c People course: set the course of a people you speak for";
+const CHAT_HELP = "/t words: the tavern · /h words: your people's hall · /l question: ask Logos · /p proposal: propose to Logos · /w Name deed: whisper to your character (in place of what they carry) · /n Name deed: next, in line after it · /c People course: set the course of a people you speak for";
 function chatCommand(text) {
   const m = text.match(/^\/(\w+)\s*([\s\S]*)$/);
   if (!m) return [chatTo, text];
@@ -985,9 +985,9 @@ $("#ask-form textarea").addEventListener("keydown", (ev) => {
 $("#ask-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target.elements, out = $("#ask-result");
-  // /r is a whisper in place of the rest.
-  const replace = /^\/r\s/i.test(f.text.value.trim());
-  const [to, text] = chatCommand(f.text.value.trim().replace(/^\/r\s/i, "/w "));
+  // /n is a whisper that waits in line behind the one carried; any other takes its place.
+  const then = /^\/n\s/i.test(f.text.value.trim());
+  const [to, text] = chatCommand(f.text.value.trim().replace(/^\/n\s/i, "/w "));
   if (!to) return (out.textContent = text);
   if (!text.trim()) return (out.textContent = "Write something to send.");
   const kind = chatKind(to), name = f.name.value.trim();
@@ -999,7 +999,7 @@ $("#ask-form").addEventListener("submit", async (ev) => {
   if (talks(kind)) chatKeep("hollowmark-name", name);
   let sent;
   if (kind === "c" || kind === "p" || kind === "proposal") {
-    sent = kind === "c" ? await sendWhisper(to.slice(2), text, replace, "#ask-result")
+    sent = kind === "c" ? await sendWhisper(to.slice(2), text, then, "#ask-result")
       : await sendMessage(kind === "proposal" ? { kind: "proposal", text } : { kind: "course", to: myPeoples.get(to.slice(2)), text }, "#ask-result");
   } else {
     out.textContent = "Sending...";
@@ -1171,10 +1171,24 @@ try {
   }
 } catch {}
 
-// A whisper waits in line; "in place of the rest" hushes the voice first (the mailbox takes them in order).
-async function sendWhisper(to, text, replace, out) {
-  if (replace && !(await sendMessage({ kind: "hush", to }, out))) return false;
+// A whisper takes the place of what they carry (the voice is hushed first; the mailbox keeps the order),
+// or, then, waits in line behind it.
+async function sendWhisper(to, text, then, out) {
+  if (!then && state?.characters[to]?.whisper && !(await sendMessage({ kind: "hush", to }, out))) return false;
   return sendMessage({ kind: "whisper", to, text }, out);
+}
+
+// The whisper carried (i -1, the next is taken up) or one waiting, taken back by its words.
+async function dropWhisper(id, i, out) {
+  const c = state.characters[id], w = i < 0 ? c?.whisper : c?.queued?.[i];
+  if (w && (await sendMessage({ kind: "drop", to: id, text: w.text }, out))) $(out).textContent = "Taken back: it leaves them within a minute while the world plays.";
+}
+
+// The line behind the whisper carried, each with ✕ for one's own.
+function lineOf(c, out) {
+  const mine = BASE && myIds.includes(c.id), x = (i) => (mine ? ` <a class="muted" title="take it back" onclick="dropWhisper('${esc(c.id)}', ${i}, '${out}')">✕</a>` : "");
+  const line = (c.queued || []).map((w, i) => `<li>“${esc(w.text)}”${x(i)}</li>`).join("");
+  return { x, line: line ? `<div class="muted">Then, in turn:</div><ol class="whisper-line">${line}</ol>` : "" };
 }
 
 async function sendMessage(body, out) {
@@ -1193,7 +1207,7 @@ async function sendMessage(body, out) {
 $("#whisper-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target;
-  if (await sendWhisper(f.elements.to.value, f.elements.text.value, f.elements.replace.checked, "#whisper-result")) f.elements.text.value = "";
+  if (await sendWhisper(f.elements.to.value, f.elements.text.value, ev.submitter?.value === "then", "#whisper-result")) f.elements.text.value = "";
 });
 
 $("#aim-form").addEventListener("submit", async (ev) => {

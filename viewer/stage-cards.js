@@ -105,7 +105,7 @@ function cardLink(id, btn) {
 async function cardWhisper(ev, id) {
   ev.preventDefault();
   const ta = ev.target.querySelector("textarea");
-  const sent = await sendWhisper(id, ta.value, ev.target.querySelector("input")?.checked, "#card-whisper-out");
+  const sent = await sendWhisper(id, ta.value, ev.submitter?.value === "then", "#card-whisper-out");
   stage.cardNote = $("#card-whisper-out")?.textContent || "";
   if (sent) ta.value = "";
 }
@@ -146,8 +146,10 @@ function nowTab(c) {
   const memory = c.mind?.memories?.[c.mind.memories.length - 1];
   // A whisper they carry steers what they do, so it stands first.
   const w = c.whisper;
-  const carried = w && !w.done ? `<div class="whisper-now">🤫 <b>Whispered to them</b> <span class="muted">${clock(w.tick)}${heedText(c)}</span><div class="why">“${esc(w.text)}”</div>${w.answer ? `<div>💬 “${esc(w.answer)}”</div>` : ""}${w.step ? `<div class="muted">Next step: ${esc(w.step)}</div>` : ""}</div>` : "";
-  const whisperForm = BASE && c.alive && myIds.includes(c.id) ? `<form class="card-whisper" onsubmit="cardWhisper(event, '${esc(c.id)}')"><textarea maxlength="200" rows="2" placeholder="Whisper to ${esc(c.name.split(" ")[0])} (a concrete deed works best; up to three wait in line)" required></textarea><label class="muted"><input type="checkbox"> in place of the rest</label> <button>🤫 Whisper</button> <span id="card-whisper-out" class="muted">${esc(stage.cardNote || "")}</span></form>` : "";
+  const { x, line } = lineOf(c, "#card-whisper-out");
+  const carried = w && !w.done ? `<div class="whisper-now">🤫 <b>Whispered to them</b> <span class="muted">${clock(w.tick)}${heedText(c)}</span>${x(-1)}<div class="why">“${esc(w.text)}”</div>${w.answer ? `<div>💬 “${esc(w.answer)}”</div>` : ""}${w.step ? `<div class="muted">Next step: ${esc(w.step)}</div>` : ""}${failedOf(w)}${line}</div>` : "";
+  // Whisper takes the place of what they carry; Then adds a step in line after it.
+  const whisperForm = BASE && c.alive && myIds.includes(c.id) ? `<form class="card-whisper" onsubmit="cardWhisper(event, '${esc(c.id)}')"><textarea maxlength="200" rows="2" placeholder="Whisper to ${esc(c.name.split(" ")[0])} (a concrete deed works best)" required></textarea><button value="now">🤫 Whisper</button> <button value="then" title="after the one they carry, up to four in line">➕ Then</button> <span id="card-whisper-out" class="muted">${esc(stage.cardNote || "")}</span></form>` : "";
   if (!c.alive) return `<h3>Dead</h3><div>☠️ ${deathOf(c)}</div>
     ${memory ? `<h3>Their last night's memory</h3><div class="why">${esc(memory.text)}</div>` : ""}`;
   return `${carried}${whisperForm}${needBars(c)}

@@ -551,8 +551,9 @@ pub const THREADS: usize = 3;
 
 /// Whispers that may wait behind the one carried, each taken up when the last is set down: a
 /// great work wants steps (a guard wants a bed first), and Brotherhood whispers were pushed out
-/// unanswered, two of three, when a new one came (Oct 29 2026).
-pub const WHISPER_QUEUE: usize = 2;
+/// unanswered, two of three, when a new one came (Oct 29 2026). Players sent there to build long
+/// chains without an agent; a whisper sent plainly still replaces them all.
+pub const WHISPER_QUEUE: usize = 4;
 
 /// The hours a whisper may keep one waiting, whole, before it is set down ("idle").
 pub const WHISPER_IDLE: u32 = 2;
@@ -1095,6 +1096,22 @@ impl Character {
             }
         }
         self.queued.push(w);
+    }
+
+    /// The player takes one whisper back, carried (the next is taken up) or waiting.
+    pub fn drop_whisper(&mut self, tick: u64, text: &str) -> bool {
+        if self.whisper.as_ref().is_some_and(|w| w.text == text) {
+            self.set_down_whisper(tick, "replaced");
+            return true;
+        }
+        let Some(i) = self.queued.iter().position(|w| w.text == text) else { return false };
+        let mut w = self.queued.remove(i);
+        (w.done, w.how) = (tick, "replaced".into());
+        self.whispers.push(w);
+        if self.whispers.len() > 4 {
+            self.whispers.remove(0);
+        }
+        true
     }
 
     /// The player hushes the voice: the whisper carried and all waiting are set down unfinished.

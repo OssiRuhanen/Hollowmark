@@ -2473,19 +2473,21 @@ mod tests {
         let mut world = World::from_def(&def, &content);
         world.tick = 20 * 24 + 10;
         let c = world.characters.get_mut("edda").unwrap();
-        for (t, text) in ["Add beds to the inn.", "Hire a guard.", "Drill the guard.", "Feast the guard."].into_iter().enumerate() {
+        for (t, text) in ["Add beds to the inn.", "Hire a guard.", "Drill the guard.", "Arm the guard.", "Pay the guard.", "Feast the guard."].into_iter().enumerate() {
             c.hear_whisper(t as u64, text.into());
         }
         assert_eq!(c.whisper.as_ref().unwrap().text, "Add beds to the inn.");
-        assert_eq!(c.queued.iter().map(|w| w.text.as_str()).collect::<Vec<_>>(), ["Hire a guard.", "Feast the guard."]);
-        assert!(c.whispers.last().is_some_and(|w| w.text == "Drill the guard." && w.how == "replaced"));
+        assert_eq!(c.queued.iter().map(|w| w.text.as_str()).collect::<Vec<_>>(), ["Hire a guard.", "Drill the guard.", "Arm the guard.", "Feast the guard."]);
+        assert!(c.whispers.last().is_some_and(|w| w.text == "Pay the guard." && w.how == "replaced"));
+        // One taken back leaves the line, the rest in order.
+        assert!(c.drop_whisper(5, "Arm the guard.") && c.queued.len() == 3);
         let choices = actions::choices(&world, &content, "edda");
         let day = view::day_prompt(&world, &content, &world.characters["edda"], &choices);
         let night = view::night_prompt(&world, &content, &world.characters["edda"], false);
         assert!(!day.contains("Hire a guard.") && night.contains("Hire a guard."));
         apply_reflection(&mut world, &content, "edda", &json!({"whisper": "Two beds stand.", "whisper_done": "done"}));
         let c = &world.characters["edda"];
-        assert!(c.whisper.as_ref().is_some_and(|w| w.text == "Hire a guard." && w.tick == world.tick) && c.queued.len() == 1);
+        assert!(c.whisper.as_ref().is_some_and(|w| w.text == "Hire a guard." && w.tick == world.tick) && c.queued.len() == 2);
     }
 
     // Rule: once a character has a story, the night shows only the last three days' memories and
