@@ -625,5 +625,14 @@
   "howl_berserkergang": {"inputs": {"fly_agaric": 6, "berserker_mead": 1}, "outputs": {}, "rite": {"hearten": 2, "hours": 12}, "hours": 1, "skill": "axes", "min_skill": 15},
   "steep_bitters": {"inputs": {"mirewort": 2, "spice": 1, "water": 1}, "outputs": {"bitters": 3}, "hours": 2, "skill": "herbalism", "min_skill": 10},
   "stretch_great_drum": {"inputs": {"hide": 6, "hoops": 3, "plank": 4, "glue": 1}, "outputs": {"great_drum": 1}, "hours": 4, "skill": "performing", "min_skill": 35},
-  "string_silk_harp": {"inputs": {"harp": 1, "silk": 2, "gold_wire": 2}, "outputs": {"silk_harp": 1}, "hours": 4, "skill": "performing", "min_skill": 45}
+  "string_silk_harp": {"inputs": {"harp": 1, "silk": 2, "gold_wire": 2}, "outputs": {"silk_harp": 1}, "hours": 4, "skill": "performing", "min_skill": 45},
+  "bind_blank_codex": {"inputs": {"parchment": 8, "leather": 1, "glue": 1, "dye": 1}, "outputs": {"blank_codex": 1}, "hours": 4, "skill": "forgery", "min_skill": 10},
+  "write_builders_treatise": {"inputs": {"blank_codex": 1, "dye": 2, "candle": 2}, "outputs": {"treatise_building": 1}, "hours": 6, "skill": "building", "min_skill": 30},
+  "write_smiths_treatise": {"inputs": {"blank_codex": 1, "dye": 2, "candle": 2}, "outputs": {"treatise_smithing": 1}, "hours": 6, "skill": "smithing", "min_skill": 30},
+  "write_joiners_treatise": {"inputs": {"blank_codex": 1, "dye": 2, "candle": 2}, "outputs": {"treatise_carpentry": 1}, "hours": 6, "skill": "carpentry", "min_skill": 30},
+  "write_pattern_book": {"inputs": {"blank_codex": 1, "dye": 2, "candle": 2}, "outputs": {"treatise_weaving": 1}, "hours": 6, "skill": "weaving", "min_skill": 30},
+  "write_beekeepers_almanac": {"inputs": {"blank_codex": 1, "dye": 2, "candle": 2}, "outputs": {"treatise_beekeeping": 1}, "hours": 6, "skill": "beekeeping", "min_skill": 30},
+  "write_songbook": {"inputs": {"blank_codex": 1, "dye": 2, "candle": 2}, "outputs": {"treatise_performing": 1}, "hours": 6, "skill": "performing", "min_skill": 30},
+  "write_fencing_manual": {"inputs": {"blank_codex": 1, "dye": 2, "candle": 2}, "outputs": {"treatise_blades": 1}, "hours": 6, "skill": "blades", "min_skill": 30},
+  "write_black_grimoire": {"inputs": {"blank_codex": 1, "dye": 2, "candle": 4, "bones": 3}, "outputs": {"treatise_necromancy": 1}, "hours": 6, "skill": "necromancy", "min_skill": 30}
 }

@@ -584,5 +584,14 @@
   "berserker_mead": {"name": "berserker's mead", "kind": "drink", "thirst": 25, "value": 16, "spoils": 0.01, "boons": {"fight": 12, "vigour": 6}},
   "bitters": {"name": "steadying bitters", "kind": "material", "value": 12, "steadies": true},
   "great_drum": {"weight": 3, "name": "great war drum", "kind": "tool", "value": 75, "work": 3.0, "skills": ["performing"], "wear": 0.02},
-  "silk_harp": {"name": "sea-silk harp", "kind": "tool", "value": 280, "work": 4.0, "skills": ["performing"], "wear": 0.01}
+  "silk_harp": {"name": "sea-silk harp", "kind": "tool", "value": 280, "work": 4.0, "skills": ["performing"], "wear": 0.01},
+  "blank_codex": {"weight": 2, "name": "blank parchment codex", "kind": "material", "value": 45},
+  "treatise_building": {"weight": 2, "name": "builder's treatise", "kind": "material", "value": 150, "teaches": 20, "skills": ["building"], "wear": 0.03},
+  "treatise_smithing": {"weight": 2, "name": "smith's treatise", "kind": "material", "value": 150, "teaches": 20, "skills": ["smithing"], "wear": 0.03},
+  "treatise_carpentry": {"weight": 2, "name": "joiner's treatise", "kind": "material", "value": 150, "teaches": 20, "skills": ["carpentry"], "wear": 0.03},
+  "treatise_weaving": {"weight": 2, "name": "weaver's pattern-book", "kind": "material", "value": 150, "teaches": 20, "skills": ["weaving"], "wear": 0.03},
+  "treatise_beekeeping": {"weight": 2, "name": "beekeeper's almanac", "kind": "material", "value": 150, "teaches": 20, "skills": ["beekeeping"], "wear": 0.03},
+  "treatise_performing": {"weight": 2, "name": "minstrel's songbook", "kind": "material", "value": 150, "teaches": 20, "skills": ["performing"], "wear": 0.03},
+  "treatise_blades": {"weight": 2, "name": "fencing manual", "kind": "material", "value": 150, "teaches": 20, "skills": ["blades"], "wear": 0.03},
+  "treatise_necromancy": {"weight": 2, "name": "black grimoire", "kind": "material", "value": 200, "teaches": 20, "skills": ["necromancy"], "wear": 0.03}
 }

@@ -202,6 +202,10 @@ pub struct ItemDef {
     /// Coated on a blade, it lasts this many more landed blows.
     #[serde(default)]
     pub clings: u32,
+    /// A master's treatise: carried, one below this level at its `skills` learns them twice as
+    /// fast, as beside a master, and a job may wear it out (craft wake 796: masters worked alone).
+    #[serde(default)]
+    pub teaches: u32,
     /// Slipped into someone's drink (poison verb), their tongue runs loose this many hours:
     /// prying into them hardly fails and is never caught.
     #[serde(default)]
@@ -1422,6 +1426,8 @@ impl Content {
             format!(" (carried, you gather by night at x{} pace, not half; a night's gathering may burn it out)", i.lamp)
         } else if i.deft > 0 {
             format!(" (carried, you steal as with +{} stealing: carry off more, pick locks surer; may wear out)", i.deft)
+        } else if i.teaches > 0 {
+            format!(" (carried, below {} at {} you learn it twice as fast, as beside a master; a job may wear it out)", i.teaches, i.skills.join("/"))
         } else if i.work > 0.0 {
             let carry = if i.carry > 0 { format!("; carried, your pack holds weight {} more", i.carry) } else { String::new() };
             let carry = if i.assays { format!("{carry}; carried, investigating can name who slipped poison or a draught into someone's food unseen") } else { carry };

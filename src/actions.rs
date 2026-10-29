@@ -1141,10 +1141,20 @@ pub fn mentored(world: &World, cid: &str, skill: &str) -> bool {
     present(world, cid).into_iter().any(|o| !o.asleep && o.activity.as_ref().and_then(work_skill) == Some(skill) && leads(skill_level(o, skill), mine))
 }
 
+/// A master's treatise carried that still teaches one at `skill`.
+fn treatise<'a>(c: &Character, content: &'a Content, skill: &str) -> Option<&'a str> {
+    let mine = skill_level(c, skill);
+    c.inventory.keys().filter_map(|k| content.items.get_key_value(k.as_str())).find(|(_, d)| d.teaches > mine && d.skills.iter().any(|s| s == skill)).map(|(k, _)| k.as_str())
+}
+
 /// One starts work at `skill`: they and those already at it here learn as a crew (the first at work
 /// once got nothing of the quarter more the view promised "each of you"), and each from a far better hand.
-fn crew_up(world: &mut World, cid: &str, skill: &str) {
-    let (crew, mentor) = (crewed(world, cid, skill), mentored(world, cid, skill));
+fn crew_up(world: &mut World, content: &Content, cid: &str, skill: &str, log: &mut Log) {
+    let book = treatise(&world.characters[cid], content, skill);
+    let (crew, mentor) = (crewed(world, cid, skill), book.is_some() || mentored(world, cid, skill));
+    if let Some(b) = book {
+        wear(world, content, cid, Some(b), log);
+    }
     let mine = skill_level(&world.characters[cid], skill);
     let others: Vec<String> = present(world, cid).into_iter().filter(|o| !o.asleep).map(|o| o.id.clone()).collect();
     for o in others {
@@ -3508,7 +3518,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             wear(world, content, cid, Some(&skill), log);
             wear(world, content, cid, Some("light"), log);
             start(world, cid, Action::Gather { item: item.clone(), hours, at }, format!("gathering {}", content.item_name(&item)), hours as u64, why, pending);
-            crew_up(world, cid, &skill);
+            crew_up(world, content, cid, &skill, log);
         }
         Action::Craft { recipe, times } => {
             // Grist crafted "dressed_ashlar" 9 times and others "wax_candle", "salt_meat" (sessions 545-555):
@@ -3573,7 +3583,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // What was paid is kept with the work, so a recipe changed meanwhile cannot change it.
             let act = world.characters.get_mut(cid).unwrap().activity.as_mut().unwrap();
             act.spent = need;
-            crew_up(world, cid, &r.skill);
+            crew_up(world, content, cid, &r.skill, log);
         }
         Action::Build { building, owner } => {
             build(world, content, cid, building, owner, why, log)?;
@@ -8531,9 +8541,13 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             let c = &world.characters[cid];
             let crew = crewed(world, cid, "building");
             let speed = skill_mult(c, "building") * tool_mult(c, content, "building") * vigour(content, c) * if crew { CREW } else { 1.0 };
-            let learn = learning(crew, mentored(world, cid, "building"));
+            let book = treatise(c, content, "building");
+            let learn = learning(crew, book.is_some() || mentored(world, cid, "building"));
             practice(world.tick, world.characters.get_mut(cid).unwrap(), "building", hours * learn);
             wear(world, content, cid, Some("building"), log);
+            if let Some(b) = book {
+                wear(world, content, cid, Some(b), log);
+            }
             // Nella, 6,823 coins at home, would not lift a stone on Sherlock's gaol without "a definite
             // wage" (session 480): a construction's purse pays whoever works on it.
             if let Some(s) = world.places.get_mut(&here).unwrap().sites.iter_mut().find(|s| s.id == *site && s.purse > 0) {
