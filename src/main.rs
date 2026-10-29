@@ -8,6 +8,7 @@ mod events;
 mod fog;
 mod health;
 mod lives;
+mod lore;
 mod server;
 mod sim;
 mod site;

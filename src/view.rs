@@ -2249,6 +2249,7 @@ carry your schemes as threads, bind allies with oaths sworn in talk, and keep or
   \"study\": \"optional: one skill whose recipes you want to see in full from tomorrow night, to learn a new line of work (empty to stop)\",
   \"plan\": \"your concrete steps after you wake, in order, under 400 characters; you wake rested, so begin with the first deed, not sleep or rest\",
   \"invent\": \"optional: something the valley lacks that you wish existed (a tool, good, craft, building, beast, rite or way of doing things), in a sentence or two; the makers may add it\",
+  \"look\": [\"optional: up to two things you do not know how to do or come by (a building, a craft, a rule, e.g. room for more guards), looked up in the valley's lore before you answer again; leave out when you know\"],
   \"aside\": \"optional, out of character: anything you, the model playing this role, want to say to the people who run the game, e.g. if something here feels wrong to play; read by them alone, never by anyone in the world\"{secret}{whisper}{votes}{vow}
 }}
 Keep 1-3 goals; long-term goals may last many days. Targets must use ids from the lists above.",

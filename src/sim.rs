@@ -80,6 +80,31 @@ pub fn is_night(tick: u64) -> bool {
 /// Run closures on a pool of up to `n` threads and keep their order. A new
 /// call starts as soon as any worker is free, so one slow model reply does
 /// not hold up a whole batch.
+/// A night's reflection, which may first look up up to two things it does not know how to do
+/// (lore.rs) and then answer again knowing them; the prompt it last answered is returned for the trace.
+fn dream(brain: &dyn Brain, content: &Content, c: &Character, prompt: String) -> (String, anyhow::Result<Value>) {
+    let first = match brain.reflect(c, view::NIGHT_SYSTEM, &prompt) {
+        Ok(v) => v,
+        e => return (prompt, e),
+    };
+    let asked: Vec<String> = first.get("look").and_then(|l| l.as_array()).into_iter().flatten().filter_map(|q| q.as_str()).map(|q| q.trim().chars().take(80).collect::<String>()).filter(|q| !q.is_empty()).take(2).collect();
+    if asked.is_empty() {
+        return (prompt, Ok(first));
+    }
+    let again = format!("{prompt}\n\nYour first answer:\n{first}\n\n{}\nNow give your whole answer again as one JSON object, using what you learnt (in your plan and whisper_step, in the valley's own terms), with no look.", crate::lore::look(content, &asked));
+    match brain.reflect(c, view::NIGHT_SYSTEM, &again) {
+        Ok(mut v) => {
+            if let Some(o) = v.as_object_mut() {
+                o.remove("look");
+                o.insert("looked".into(), json!(asked));
+            }
+            (again, Ok(v))
+        }
+        // The first answer stands if the second fails.
+        Err(_) => (prompt, Ok(first)),
+    }
+}
+
 fn par_map<T: Sync, R: Send>(items: &[T], n: usize, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -133,13 +158,13 @@ impl<'a> Sim<'a> {
         let (out, jobs) = std::sync::mpsc::channel::<(String, Character, String)>();
         let (done, back) = std::sync::mpsc::channel();
         let jobs = std::sync::Mutex::new(jobs);
-        let brain = self.brain;
+        let (brain, content) = (self.brain, self.content);
         std::thread::scope(|s| {
             for _ in 0..self.parallel.max(1) {
                 let (jobs, done) = (&jobs, done.clone());
                 s.spawn(move || {
                     while let Ok((id, c, prompt)) = { let job = jobs.lock().unwrap().recv(); job } {
-                        let reply = brain.reflect(&c, view::NIGHT_SYSTEM, &prompt);
+                        let (prompt, reply) = dream(brain, content, &c, prompt);
                         if done.send((id, prompt, reply)).is_err() {
                             break;
                         }
@@ -1489,7 +1514,8 @@ impl<'a> Sim<'a> {
         let content = self.content;
         let brain = self.brain;
         let prompts: Vec<(String, String)> = ids.iter().map(|id| (id.clone(), view::night_prompt(world, content, &world.characters[id], morning))).collect();
-        let replies = par_map(&prompts, self.parallel, |(id, p)| brain.reflect(&world.characters[id], view::NIGHT_SYSTEM, p));
+        let replies = par_map(&prompts, self.parallel, |(id, p)| dream(brain, content, &world.characters[id], p.clone()));
+        let (prompts, replies): (Vec<(String, String)>, Vec<_>) = ids.iter().cloned().zip(replies).map(|(id, (p, r))| ((id, p), r)).unzip();
         self.check_brain(&replies)?;
         for ((id, prompt), reply) in prompts.into_iter().zip(replies) {
             let ok = reply.is_ok();
