@@ -735,7 +735,6 @@ impl<'a> Sim<'a> {
             }
             c.arrived = arrived;
             c.bought.clear();
-            (c.robbed, c.boats_robbed, c.fled) = (false, false, false);
             // At the port the wagons meet the boats and take on their wares.
             let port = place == d.port;
             c.port_stock = if port { Bag::new() } else { d.port_sells.clone() };

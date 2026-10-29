@@ -125,16 +125,6 @@ pub struct Caravan {
     pub stock: Bag,
     /// What it has bought this visit; its prices fall with it.
     pub bought: Bag,
-    /// Someone tried to rob it this visit; its guards are on their watch.
-    #[serde(default)]
-    pub robbed: bool,
-    /// The same for its boats at the port, on their own watch: one flag for both let a try at the
-    /// boats stop a robbery of the wagons at their own stop (Oct 29 2026).
-    #[serde(default)]
-    pub boats_robbed: bool,
-    /// Robbed, its wagons fled: they trade no more this visit.
-    #[serde(default)]
-    pub fled: bool,
     /// Its purse and wares go on from visit to visit; false before its first visit (and in a
     /// world from before Oct 29 2026, when it came afresh each time).
     #[serde(default)]

@@ -1045,9 +1045,6 @@ pub struct CaravanDef {
     pub depth: f32,
     /// What it brings from beyond the valley: each visit tops its wagons up to this.
     pub sells: Bag,
-    /// Strength of its guards against one who robs it (0: it cannot be robbed).
-    #[serde(default)]
-    pub guards: i32,
     /// While it is in the valley, its boats also put in here, selling `port_sells`
     /// (a player's proposal, session 624: a sea port at Smugglers' Stair).
     #[serde(default)]

@@ -789,7 +789,7 @@ async function mcpTool(env, code, g, name, a) {
     const minions = {};
     for (const m of s.creatures || []) if (m.faction) minions[m.faction] = (minions[m.faction] || 0) + 1;
     return {
-      clock: clockOf(s.tick), tick: s.tick, winter: s.winter, news: s.news, caravan: pick(s.caravan, ["arrived", "stock", "robbed"]),
+      clock: clockOf(s.tick), tick: s.tick, winter: s.winter, news: s.news, caravan: pick(s.caravan, ["arrived", "stock"]),
       peoples: Object.entries(s.factions).map(([id, f]) => ({
         id, name: f.name, sigil: f.sigil, home: f.home, governance: f.governance, renown: f.renown || 0, treasury: f.treasury, members: Object.values(s.characters).filter((c) => c.alive && c.faction === id).length,
         minions: minions[id] || 0, at_war_with: f.hostile, allies: f.allies, truces: f.truces, broken_treaties: f.broken || 0, stance: f.stance, wish: f.wish, course: f.course?.text, aims: (f.aims || []).map((l) => l.text),
