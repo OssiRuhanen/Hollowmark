@@ -167,7 +167,23 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
 
     let mut factions = Map::new();
     for (fid, f) in whole["factions"].as_object().into_iter().flatten() {
-        factions.insert(fid.clone(), if eyes.people.as_deref() == Some(fid) { f.clone() } else { keep(f, PEOPLE) });
+        if eyes.people.as_deref() == Some(fid) {
+            // What its members found out or were told, gathered for its players: newest first, once each.
+            let mut intel: Vec<(&String, &crate::state::Intel)> = eyes.members.iter().filter(|m| world.characters[*m].alive).flat_map(|m| world.characters[m].intel.iter().map(move |i| (m, i))).collect();
+            intel.sort_by_key(|(_, i)| std::cmp::Reverse(i.tick));
+            let mut seen = BTreeSet::new();
+            intel.retain(|(_, i)| seen.insert(i.text.clone()));
+            let mut f = f.clone();
+            f["intel"] = intel.iter().map(|(m, i)| json!({"tick": i.tick, "held_by": m, "about": i.about, "text": i.text, "told_by": i.from})).collect();
+            factions.insert(fid.clone(), f);
+            continue;
+        }
+        let mut f = keep(f, PEOPLE);
+        // A secret alliance shows only to those who know of it.
+        if let Some(a) = f.get_mut("allies").and_then(Value::as_array_mut) {
+            a.retain(|b| b.as_str().is_some_and(|b| world.knows_pact(eyes.people.as_deref(), fid, b)));
+        }
+        factions.insert(fid.clone(), f);
     }
     o.insert("factions".into(), Value::Object(factions));
 
@@ -232,5 +248,26 @@ mod tests {
         let at = |kind: &str| Event { tick: 1, kind: kind.into(), place: Some("ashford".into()), actors: vec!["grist".into()], text: String::new(), data: Value::Null };
         assert!(eyes.shows(&at("crafted")) && !eyes.shows(&at("steal")));
         assert!(!Eyes::of(&w, None).shows(&at("crafted")));
+    }
+
+    // Rule: a secret alliance stays off every other people's page until one of them finds it out.
+    #[test]
+    fn a_secret_alliance_shows_only_to_those_who_know() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = crate::content::Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let (a, b, x) = ("ashford", "vel", "spies");
+        let spy = w.characters.values().find(|c| c.alive && c.faction == a).unwrap().id.clone();
+        let mut f = w.factions[a].clone();
+        f.name = "Spies".into();
+        w.factions.insert(x.into(), f);
+        w.characters.get_mut(&spy).unwrap().faction = x.into();
+        w.ally(a, b, true, true);
+        let allies = |w: &World, of: &str, by: &str| view(w, &serde_json::to_value(w).unwrap(), &Eyes::of(w, Some(by)))["factions"][of]["allies"].clone();
+        assert_eq!(allies(&w, a, b), json!([b]));
+        assert_eq!(allies(&w, a, x), json!([]));
+        w.note(&spy, crate::state::Intel { tick: 1, about: a.into(), text: "sworn".into(), pacts: vec![crate::state::pact_key(a, b)], from: None }, true);
+        assert_eq!(allies(&w, a, x), json!([b]));
+        assert_eq!(view(&w, &serde_json::to_value(&w).unwrap(), &Eyes::of(&w, Some(x)))["factions"][x]["intel"][0]["text"], "sworn");
     }
 }

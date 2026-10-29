@@ -359,6 +359,10 @@ pub struct Faction {
     /// Peoples sworn to it, both ways: an ally is called to its wars.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allies: Vec<String>,
+    /// Allies sworn in secret, both ways: no other people hears of it, and only those who spy
+    /// or pry it out, or are told, know of it (Black Library's player, Oct 29 2026).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub secret: Vec<String>,
     /// Peoples it made peace with, and the tick until which neither may declare war on the other.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub truces: BTreeMap<String, u64>,
@@ -421,12 +425,12 @@ pub enum Motion {
     /// Offer peace: passed, it goes to the other people to answer; `give` coins from the
     /// treasury to them, `ask` coins from theirs.
     Peace { faction: String, #[serde(default)] give: u32, #[serde(default)] ask: u32 },
-    /// Offer an alliance, answered likewise.
-    Ally { faction: String, #[serde(default)] give: u32, #[serde(default)] ask: u32 },
+    /// Offer an alliance, answered likewise; `secret`, sworn so no other people hears of it.
+    Ally { faction: String, #[serde(default)] give: u32, #[serde(default)] ask: u32, #[serde(default, skip_serializing_if = "is_false")] secret: bool },
     /// Break an alliance: one side's word is enough.
     Break { faction: String },
     /// Another people's offer to answer (`give` and `ask` as they offered them).
-    Accept { from: String, ally: bool, give: u32, ask: u32 },
+    Accept { from: String, ally: bool, give: u32, ask: u32, #[serde(default, skip_serializing_if = "is_false")] secret: bool },
     /// An ally's call to its war; refused, the alliance is broken.
     JoinWar { ally: String, against: String },
     /// A law in their own words, for their people and their land; the engine enforces none.
@@ -916,6 +920,31 @@ pub struct Character {
     /// for the mirror, what one's people know of someone (the user, Oct 29 2026).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub sighted: BTreeMap<String, Sighting>,
+    /// What one found out by spying and prying, or was told of it, true when learnt; kept by the
+    /// engine, not the night, which rewrote pried finds away (at most INTEL, oldest first).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub intel: Vec<Intel>,
+}
+
+pub const INTEL: usize = 8;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Intel {
+    pub tick: u64,
+    /// The character or people it is about.
+    pub about: String,
+    pub text: String,
+    /// Secret alliances it lays bare, as `pact_key`s.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pacts: Vec<String>,
+    /// Who told it; None when one found it out oneself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+}
+
+/// Two peoples' secret alliance, named the same from either side.
+pub fn pact_key(a: &str, b: &str) -> String {
+    if a < b { format!("{a}+{b}") } else { format!("{b}+{a}") }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1032,6 +1061,7 @@ impl Character {
             faith: String::new(),
             seen: BTreeMap::new(),
             sighted: BTreeMap::new(),
+            intel: vec![],
         }
     }
 }
@@ -1379,6 +1409,7 @@ impl World {
                         governance_note: f.governance_note.clone(),
                         hostile: f.hostile.clone(),
                         allies: vec![],
+                        secret: vec![],
                         truces: BTreeMap::new(),
                         tax: default_tax(),
                         tithe: 0,
@@ -1985,6 +2016,7 @@ impl World {
                     f.hostile.push(y.to_string());
                 }
                 f.allies.retain(|h| h != y);
+                f.secret.retain(|h| h != y);
                 f.truces.remove(y);
             }
         }
@@ -2000,15 +2032,39 @@ impl World {
         }
     }
 
-    /// Two peoples sworn allies, or (false) the alliance broken.
-    pub fn ally(&mut self, a: &str, b: &str, sworn: bool) {
+    /// Two peoples sworn allies (in secret, or not), or (false) the alliance broken.
+    pub fn ally(&mut self, a: &str, b: &str, sworn: bool, secret: bool) {
         for (x, y) in [(a, b), (b, a)] {
             if let Some(f) = self.factions.get_mut(x) {
                 f.allies.retain(|h| h != y);
+                f.secret.retain(|h| h != y);
                 if sworn {
                     f.allies.push(y.to_string());
                 }
+                if sworn && secret {
+                    f.secret.push(y.to_string());
+                }
             }
+        }
+    }
+
+    /// Does `people` know of the alliance of `a` and `b`: an open one everyone does, a secret one
+    /// its two peoples and whoever of `people` found it out or was told.
+    pub fn knows_pact(&self, people: Option<&str>, a: &str, b: &str) -> bool {
+        if !self.factions.get(a).is_some_and(|f| f.secret.iter().any(|x| x == b)) || people == Some(a) || people == Some(b) {
+            return true;
+        }
+        let key = pact_key(a, b);
+        people.is_some_and(|p| self.characters.values().any(|c| c.alive && c.faction == p && c.intel.iter().any(|i| i.pacts.contains(&key))))
+    }
+
+    /// Keep what one learnt: the same words once, a spy's report on a people in place of the last.
+    pub fn note(&mut self, cid: &str, intel: Intel, replace: bool) {
+        let Some(c) = self.characters.get_mut(cid) else { return };
+        c.intel.retain(|x| x.text != intel.text && !(replace && x.about == intel.about && x.from.is_none()));
+        c.intel.push(intel);
+        if c.intel.len() > INTEL {
+            c.intel.remove(0);
         }
     }
 
@@ -2274,6 +2330,7 @@ impl World {
                     governance_note: if g.governance == "despot" { "The leader alone tears down your people's buildings, makes their laws, aims and creed and decides for them.".into() } else { "Members vote at the council on tearing down, paying out coins, the tax on sales at home, hiring guards, laws, aims, their creed, war and peace.".into() },
                     hostile: g.hostile.clone(),
                     allies: vec![],
+                    secret: vec![],
                     truces: BTreeMap::new(),
                     tax: default_tax(),
                     tithe: 0,
@@ -2403,6 +2460,7 @@ impl World {
         for f in self.factions.values_mut() {
             f.hostile.retain(|h| *h != fid);
             f.allies.retain(|h| *h != fid);
+            f.secret.retain(|h| *h != fid);
             f.truces.remove(&fid);
         }
         for p in self.places.values_mut() {
@@ -2422,6 +2480,10 @@ impl World {
 
 fn is_zero64(n: &u64) -> bool {
     *n == 0
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 fn is_zero(n: &u32) -> bool {

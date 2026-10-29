@@ -1108,7 +1108,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "At work here: {}. Join them at the same skill (a drill too) and you get a quarter more done and all of you learn a quarter more; beside a far better hand you learn twice as much.", list.join(", "));
     }
     // What one believes stood only in the night's view: what is known of those here or this place comes by day.
-    let known: Vec<String> = c.mind.knowledge.iter().filter(|k| { let k = k.to_lowercase(); keys.iter().any(|w| k.contains(w.as_str())) }).take(3).map(|k| clip(k, 140)).collect();
+    let known: Vec<String> = c.mind.knowledge.iter().chain(c.intel.iter().map(|i| &i.text)).filter(|k| { let k = k.to_lowercase(); keys.iter().any(|w| k.contains(w.as_str())) }).take(3).map(|k| clip(k, 140)).collect();
     if !known.is_empty() {
         let _ = writeln!(s, "You believe: {}", known.join(" "));
     }
@@ -2190,13 +2190,17 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     for k in &c.mind.knowledge {
         let _ = writeln!(s, "Known: {k}");
     }
+    if !c.intel.is_empty() {
+        let list: Vec<String> = c.intel.iter().enumerate().map(|(i, x)| format!("#{} (Day {}{}) {}", i + 1, day_of(x.tick), x.from.as_ref().map_or(String::new(), |f| format!(", told by {}", world.char_name(f))), x.text)).collect();
+        let _ = writeln!(s, "Found out or told, true when learnt (keep it, tell it in talk, sell it or use it): {}", list.join(" "));
+    }
     for l in &c.mind.lessons {
         let _ = writeln!(s, "Lesson: {l}");
     }
     s.push_str(&gone_line(world, c));
     let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c, false));
     if let Some(f) = world.factions.get(&c.faction) {
-        let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide: peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is called to your wars, and refusing breaks the alliance.", relations(world, &c.faction), if f.governance == "despot" { "ruler" } else { "council" });
+        let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide: peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is called to your wars, and refusing breaks the alliance; a pact is an alliance sworn in secret, which no other people hears of unless they spy or pry it out or are told, and which comes to light when the ally marches to your war.", relations(world, &c.faction), if f.governance == "despot" { "ruler" } else { "council" });
         s.push_str(&standing(world, content, c));
         if f.governance != "despot" || c.leader {
             s.push_str(&guard_line(world, content, &c.faction));
@@ -2401,7 +2405,16 @@ fn relations(world: &World, fid: &str) -> String {
     let names = |ids: Vec<&String>| if ids.is_empty() { "nobody".to_string() } else { ids.iter().map(|h| world.factions.get(*h).map_or(h.as_str(), |o| &o.name)).collect::<Vec<_>>().join(", ") };
     let truces: Vec<String> = f.truces.iter().filter(|(_, t)| **t > world.tick).map(|(h, t)| format!("{} until Day {}", world.factions.get(h).map_or(h.as_str(), |o| &o.name), day_of(*t))).collect();
     let truce = if truces.is_empty() { String::new() } else { format!(" Truce with {}.", truces.join(", ")) };
-    format!("At war with {}.{truce} Allied with {}.{lands}", names(f.hostile.iter().collect()), names(f.allies.iter().collect()))
+    let secret = if f.secret.is_empty() { String::new() } else { format!(" In secret with {}: no other people knows unless they found it out.", names(f.secret.iter().collect())) };
+    // Who stands with whom elsewhere, as far as one's people knows: open alliances, and secret ones found out.
+    let mut others: Vec<String> = vec![];
+    for (a, o) in world.factions.iter().filter(|(a, _)| *a != fid) {
+        for b in o.allies.iter().filter(|b| a < b && *b != fid && world.knows_pact(Some(fid), a, b)) {
+            others.push(format!("{} with {}{}", o.name, world.factions.get(b).map_or(b.as_str(), |x| &x.name), if o.secret.contains(b) { " (in secret)" } else { "" }));
+        }
+    }
+    let others = if others.is_empty() { String::new() } else { format!(" Alliances you know of: {}.", others.join("; ")) };
+    format!("At war with {}.{truce} Allied with {}.{secret}{others}{lands}", names(f.hostile.iter().collect()), names(f.allies.iter().collect()))
 }
 
 pub const COUNCIL_SYSTEM: &str = "You speak as one member of a council in a living fantasy world, in character, briefly (one to three sentences). Weigh each motion for your people and for yourself, then vote. Write all text in English. Answer with JSON only.";
@@ -2474,6 +2487,6 @@ pub fn heir_prompt(world: &World, d: &Character) -> String {
 }
 
 /// The first `n` characters of a long line, marked as cut.
-fn clip(text: &str, n: usize) -> String {
+pub fn clip(text: &str, n: usize) -> String {
     if text.chars().count() <= n { text.to_string() } else { text.chars().take(n).collect::<String>() + "..." }
 }
