@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg: #16130f;
   --panel: #211c16;
   --panel2: #2a241c;
@@ -156,7 +157,7 @@ select { background: var(--panel); color: var(--ink); border: 1px solid var(--li
 .realm { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; border-top: 3px solid var(--muted); }
 .realm h2 { font-family: var(--serif); font-weight: normal; margin: 0 0 2px; }
 .site { margin: 6px 0; }
-.notice { background: #e9dcbc; color: #2b2116; padding: 8px 10px; border-radius: 4px; margin: 6px 0; font-family: var(--serif); transform: rotate(-.4deg); }
+.notice { background: var(--panel2); color: var(--ink); border-left: 3px solid var(--gold); padding: 8px 10px; border-radius: 4px; margin: 6px 0; font-family: var(--serif); transform: rotate(-.4deg); }
 .agent-cmd, .reports pre { white-space: pre-wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; font: 13px/1.5 ui-monospace, monospace; }
 .muted { color: var(--muted); }
 
@@ -307,3 +308,5 @@ table.diplo tr th:first-child { text-align: left; }
 .levers .course-form, .levers .levy-form { margin: 8px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .levers .course-form textarea { width: 100%; }
 .levers .levy-form input { width: 60px; }
+.levers input:not([type=checkbox]), .levers textarea, .levers button { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; }
+.levers button { cursor: pointer; }
