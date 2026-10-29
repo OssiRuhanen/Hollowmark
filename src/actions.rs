@@ -2194,6 +2194,10 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
             }
             // Veyra crafted "mend_assay_case" and "repair_assay_case", her mend not offered for
             // want of what it takes, and was told only there is no such recipe (session 528).
+            _ if ["upgrade", "strengthen", "improve"].iter().any(|w| rid.contains(w)) => match set_aside(content, c, "upgrade") {
+                Some(why) => format!("no recipe '{rid}': raising a building a level is upgrade, not craft; {why}, or ask, hire or order a builder to raise it"),
+                None => format!("no recipe '{rid}': raising a building a level is upgrade, not craft, offered beside your people's buildings that can rise"),
+            },
             _ if ["mend_", "repair_", "fix_"].iter().any(|p| rid.starts_with(p)) => {
                 let have = usable_bag(world, c);
                 // Mordekai, told only the whole cost, sought ingots in his home and invented recipes (session 580).

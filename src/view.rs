@@ -451,6 +451,12 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         }
         let cost = World::upgrade_cost(def, x.level);
         let missing = bag_missing(usable, &cost);
+        // Velora, a minstrel told to upgrade her physic garden, crafted "upgrade_physic_garden" 24 times
+        // in sessions 800-806: the upgrade is a builder's, and a builder's she must bring to it.
+        if let Some(why) = actions::set_aside(content, c, "upgrade") {
+            let _ = writeln!(out, "  - {}: done, your people's #{} stands here; {why}, or a builder raises it to level {} (costs {}): ask, hire or order one, and bring what it costs.", def.name, x.id, x.level + 1, content.bag_text(&cost));
+            return true;
+        }
         let now = if missing.is_empty() { "; you have everything, UPGRADE IT NOW" } else { "" };
         let _ = writeln!(out, "  - {}: done, your people's #{} stands here; to strengthen it, upgrade it to level {} (costs {}){now}.", def.name, x.id, x.level + 1, content.bag_text(&cost));
         missing_lines(world, content, c, &missing, true, out);
@@ -1657,6 +1663,20 @@ fn repeats(world: &World, c: &Character) -> String {
     s
 }
 
+/// Goods one moved today, with the amounts. The day's account keeps four of one's own lines, so
+/// Beard's store of 41 ore fell out of it and he stored it again 52 times in sessions 800-806, and
+/// 350 of 978 failed choices there were goods stored, taken, given or put away a second time.
+fn moved_today(world: &World, c: &Character) -> String {
+    let day_start = world.tick - crate::state::hour_of(world.tick);
+    let kinds = [("deposit items", "stored"), ("take items from", "took from the store"), ("give items or coins", "gave"), ("put goods or coins", "home or chest")];
+    let moved: Vec<String> = c.thoughts.iter().filter(|t| t.tick >= day_start && t.failed.is_none()).filter_map(|t| {
+        let (_, word) = kinds.iter().find(|(k, _)| t.action.starts_with(k))?;
+        let args = t.action.rfind(" {").map(|i| &t.action[i + 1..])?;
+        Some(format!("{:02}:00 {word} {}", crate::state::hour_of(t.tick), clip(args, 120)))
+    }).collect();
+    if moved.is_empty() { String::new() } else { format!("Goods you moved today (done already): {}\n", moved.join("; ")) }
+}
+
 pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Choice]) -> String {
     // What changes only at night comes first, so calls share a prefix; what
     // changes by the hour follows, and what decides the step comes last.
@@ -1718,6 +1738,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
             let _ = writeln!(s, "{}", clip(line, 120));
         }
     }
+    s.push_str(&moved_today(world, c));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, false));
     // What decides the next step sits right above the options: models weigh
     // the end of a prompt most.
