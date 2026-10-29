@@ -2543,7 +2543,7 @@ fn forged_hand(world: &World, content: &Content, cid: &str, under: &str) -> Resu
         return Ok(None);
     }
     let seal = world.characters[cid].inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.forges)).map(|(k, _)| k.clone());
-    let seal = seal.ok_or("writing in another's name wants a counterfeit seal (cut_false_seal, forgery 5)")?;
+    let seal = seal.ok_or("writing in another's name wants a counterfeit seal (cut_false_seal, forgery 0)")?;
     let name = world.characters.get(under).map(|o| o.name.clone()).unwrap_or_default();
     let o = world.characters.values().find(|o| o.alive && o.id != cid && (o.id == under || o.name == name)).ok_or(format!("nobody living called {under} to write as"))?;
     Ok(Some((seal, o.id.clone())))
