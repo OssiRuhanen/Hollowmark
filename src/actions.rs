@@ -4035,8 +4035,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             start(world, cid, action, "dealing at the black market".into(), 1, why, Bag::new());
         }
-        // "buy" with no seller named and no caravan here: the stall here that has it.
-        Action::Buy { items, from } if from.is_empty() && (!caravan_here(world, content, &here) || c.lich) => {
+        // "buy" with no seller named and no caravan here, or one without it: the stall here that has it.
+        // Many buys of bread, spice or beeswax where the caravan stood went to it, which lacked
+        // them, while a stall there had them: told "the caravan has only ... for sale" (w1, Oct 2026).
+        Action::Buy { items, from } if from.is_empty() && (!caravan_here(world, content, &here) || c.lich
+            || !bag_has(world.caravan.stock_at(content.caravan.boats_at(&here, tick)), &items)
+                && stalls_here(world, &c).iter().any(|(_, st, _)| items.keys().all(|k| st.goods.contains_key(&stall_key(content, &st.goods, k))))) => {
             let Some(from) = stalls_here(world, &c).into_iter().find(|(_, st, _)| items.keys().all(|k| st.goods.contains_key(&stall_key(content, &st.goods, k)))).map(|(o, _, _)| o) else {
                 return caravan_open(world, content, &c, &here);
             };
