@@ -310,6 +310,10 @@ pub struct ItemDef {
     /// Carried, one may go masked as someone else (disguise verb); it is not spent.
     #[serde(default)]
     pub disguises: bool,
+    /// Carried by a thief, one is left in the take's place after an unseen theft, and word goes
+    /// round of the thief by their mask's name, or by the token.
+    #[serde(default)]
+    pub calling: bool,
     /// Put on someone asleep or senseless (fetter verb), they cannot travel this many hours; one is spent.
     #[serde(default)]
     pub binds: u64,

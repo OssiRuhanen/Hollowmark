@@ -366,6 +366,7 @@
   "songbook": {"name": "illuminated songbook", "kind": "tool", "value": 150, "work": 3.5, "skills": ["performing"], "wear": 0.01},
   "mummers_mask": {"name": "mummer's mask", "kind": "tool", "value": 9, "work": 1.6, "skills": ["performing", "stealth"], "wear": 0.1, "disguises": true},
   "masquers_visor": {"name": "gilded masquer's visor", "kind": "tool", "value": 70, "work": 2.7, "skills": ["performing", "stealth"], "wear": 0.03, "disguises": true},
+  "calling_bird": {"name": "sea-silk calling bird", "kind": "material", "value": 10, "weight": 0, "calling": true},
   "javelins": {"arm": "throwing", "ranged": true, "name": "bundle of javelins", "kind": "weapon", "value": 8, "power": 6, "wear": 0.25},
   "throwing_knives": {"arm": "throwing", "ranged": true, "name": "brace of throwing knives", "kind": "weapon", "value": 10, "power": 7, "wear": 0.2},
   "staff_sling": {"arm": "throwing", "ranged": true, "name": "staff sling", "kind": "weapon", "value": 22, "power": 6, "wear": 0.04},

@@ -7573,8 +7573,24 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         None => &world.characters[from].inventory,
     }, content));
     let mine = &world.characters[cid].faction;
-    let card = content.creeds.get(mine).filter(|d| d.calling_card).and_then(|_| world.factions.get(mine)).map(|f| format!("{}{}", if f.name.starts_with("The ") { "" } else { "the " }, f.name));
-    let sign = card.as_ref().map_or(String::new(), |p| format!("; {p}'s mark is left in its place"));
+    // Seraphine thrice meant to fold a sea-silk bird to leave after a theft (session 766): a calling
+    // token carried is left in the take's place, and the valley hears of the thief by their mask's name.
+    let token = world.characters[cid].inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.calling)).cloned();
+    let card = match &token {
+        Some(t) => Some(world.guise(&world.characters[cid]).map_or(format!("the thief of the {}", content.item_name(t)), |g| g.name.clone())),
+        None => content.creeds.get(mine).filter(|d| d.calling_card).and_then(|_| world.factions.get(mine)).map(|f| format!("{}{}", if f.name.starts_with("The ") { "" } else { "the " }, f.name)),
+    };
+    let sign = match &token {
+        Some(t) => format!("; a {} is left in its place", content.item_name(t)),
+        None => card.as_ref().map_or(String::new(), |p| format!("; {p}'s mark is left in its place")),
+    };
+    if let Some(t) = &token {
+        bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, t, 1);
+        match &victim_faction {
+            Some(fid) => bag_add(&mut world.factions.get_mut(fid).unwrap().stockpile, t, 1),
+            None => bag_add(&mut world.characters.get_mut(from).unwrap().inventory, t, 1),
+        }
+    }
     match &victim_faction {
         Some(fid) => {
             let f = world.factions.get_mut(fid).unwrap();
@@ -11415,6 +11431,13 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Steal { from: stranger.clone(), items: Bag::from([(COINS.to_string(), 1)]) }, "", &mut log).unwrap();
         let word = &w.news.last().unwrap().text;
         assert!(word.contains(&w.factions["ashford"].name) && !word.contains(&w.characters["edda"].name), "{word}");
+        // Rule: a calling bird carried is left with the robbed and signs over the people's mark.
+        w.characters.get_mut("edda").unwrap().inventory.insert("calling_bird".into(), 1);
+        w.characters.get_mut("edda").unwrap().stole = 0;
+        begin(&mut w, &c, "edda", Action::Steal { from: stranger.clone(), items: Bag::from([(COINS.to_string(), 1)]) }, "", &mut log).unwrap();
+        let word = &w.news.last().unwrap().text;
+        assert!(word.contains("calling bird") && !word.contains(&w.characters["edda"].name), "{word}");
+        assert_eq!(w.characters[&stranger].inventory.get("calling_bird"), Some(&1));
     }
 
     // Rule: outside the Brotherhood one tries stealing once a week, caught or not, and is
