@@ -603,6 +603,11 @@ pub struct Faith {
 }
 
 /// The believer with the most devotion leads a faith.
+/// A faith's name as compared: case, "the", "'s", underscores and curly quotes aside.
+pub fn faith_key(s: &str) -> String {
+    s.to_lowercase().replace(['_', '-'], " ").replace('’', "'").replace("'s", "").trim().trim_start_matches("the ").trim().to_string()
+}
+
 pub fn faith_elder(world: &World, faith: &str) -> Option<String> {
     let dev = |c: &Character| c.skills.get("devotion").copied().unwrap_or(0.0);
     world.characters.values().filter(|c| c.alive && c.faith == faith).max_by(|a, b| dev(a).total_cmp(&dev(b))).map(|c| c.id.clone())
@@ -1849,6 +1854,18 @@ impl World {
         let mut world: World = serde_json::from_str(&text)?;
         for c in world.characters.values_mut().filter(|c| c.heed.is_none()) {
             c.heed = Some(c.whispers.iter().map(|w| heed_change(&w.how)).sum::<i32>().clamp(HEED.0, HEED.1));
+        }
+        // One faith written three ways ("The Silent One's Quiet", "...One’s Quiet", "the_silent_one's_quiet")
+        // kept 13 believers in three flocks, deaf to each other's sermons (w1, Oct 29): the eldest name keeps them.
+        let mut faiths: Vec<(u64, String)> = world.faiths.iter().map(|(k, f)| (f.since, k.clone())).collect();
+        faiths.sort();
+        for (i, (_, late)) in faiths.iter().enumerate() {
+            if let Some((_, first)) = faiths[..i].iter().find(|(_, k)| faith_key(k) == faith_key(late)) {
+                world.faiths.remove(late);
+                for c in world.characters.values_mut().filter(|c| c.faith == *late) {
+                    c.faith = first.clone();
+                }
+            }
         }
         // A purse wrapped below nothing is empty: Corvin's read 4294966145 (session 743).
         for c in world.characters.values_mut().filter(|c| c.coins > u32::MAX / 2) {

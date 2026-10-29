@@ -190,7 +190,7 @@ fn church(world: &World, content: &Content, place: &str) -> Option<u64> {
 /// A faith already preached whose name is this one's, or holds it or is held in it ("The Quiet",
 /// "The Silent One" and "The Silent One's Quiet" were three faiths of four believers, w1 Oct 26).
 fn same_faith(world: &World, name: &str) -> Option<String> {
-    let key = |s: &str| s.to_lowercase().replace("'s", "").trim_start_matches("the ").trim().to_string();
+    let key = crate::state::faith_key;
     let k = key(name);
     world.faiths.keys().find(|f| key(f) == k).or_else(|| world.faiths.keys().find(|f| { let x = key(f); x.len() >= 4 && k.len() >= 4 && (x.contains(&k) || k.contains(&x)) })).cloned()
 }
@@ -12278,7 +12278,8 @@ mod tests {
     fn a_faith_named_like_one_preached_is_that_one() {
         let (mut w, _) = world();
         w.faiths.insert("The Silent One's Quiet".into(), Faith { teaching: "Cherish silence.".into(), prophet: "edda".into(), since: 0, work: String::new() });
-        for name in ["the quiet", "The Silent One", "Silent One's Quiet"] {
+        // And "the_silent_one's_quiet" and "The Silent One’s Quiet" split it again in three (w1, Oct 29).
+        for name in ["the quiet", "The Silent One", "Silent One's Quiet", "the_silent_one's_quiet", "The Silent One’s Quiet"] {
             assert_eq!(same_faith(&w, name).as_deref(), Some("The Silent One's Quiet"), "{name}");
         }
         assert_eq!(same_faith(&w, "The Old Ways"), None);
