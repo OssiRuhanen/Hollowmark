@@ -2239,6 +2239,23 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
             }
         }
     }
+    // A notary's house seals others' treaties; its own people are told they may sell the seal.
+    for (n, o) in world.factions.iter().filter(|(n, _)| world.notary(n, content) > 0) {
+        let fee = world.notary(n, content);
+        let who = if *n == c.faction { "Your people seal other peoples' treaties, and their councils may name you" } else { &format!("{} seal other peoples' treaties", o.name) };
+        let _ = writeln!(s, "{who}: \"seal\": \"{n}\" in a treaty's clauses; each side pays them {fee} coins at signing, and one who breaks it forfeits {} to them and has it counted twice against their word.", fee * crate::state::NOTARY_FORFEIT);
+    }
+    // A people with an eye on every council (the Black Library) sees what others mean to vote on.
+    if world.watches(&c.faction) {
+        let open: Vec<String> = world.factions.iter().filter(|(k, _)| **k != c.faction).flat_map(|(_, o)| o.proposals.iter().map(move |p| (o, p))).map(|(o, p)| {
+            let ballots: Vec<String> = p.ballots.iter().map(|(v, y)| format!("{} {}", world.char_name(v), if *y { "yes" } else { "no" })).collect();
+            let ballots = if ballots.is_empty() { String::new() } else { format!(" [{}]", ballots.join(", ")) };
+            format!("{}: #{} by {}: {} (\"{}\"){ballots}", o.name, p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why.chars().take(120).collect::<String>())
+        }).collect();
+        if !open.is_empty() {
+            let _ = writeln!(s, "Before other councils (they vote {}; sway their members in talk before then): {}.", actions::next_council(world), open.join("; "));
+        }
+    }
     // The council met 6 times in sessions 400-480: who may be away votes tonight.
     let motions = world.factions.get(&c.faction).filter(|f| f.governance != "despot").map_or(vec![], |f| f.proposals.iter().map(|p| {
         let cast = p.ballots.get(&c.id).map_or(String::new(), |y| format!(" (you voted {})", if *y { "yes" } else { "no" }));

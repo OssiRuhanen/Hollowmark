@@ -102,6 +102,9 @@ pub struct World {
     /// Building kinds that hide their people and store from outsiders (read afresh from content).
     #[serde(skip)]
     pub hiding: BTreeSet<String>,
+    /// Building kinds whose people see other councils' motions (the mirror reads it with no content).
+    #[serde(skip)]
+    pub watching: BTreeSet<String>,
 }
 
 /// Goods left at a place for anyone to buy at the owner's prices.
@@ -509,6 +512,9 @@ pub struct Clauses {
     /// Other promises, in their own words; the engine keeps none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub terms: String,
+    /// The people whose seal it bears, a notary (BuildingDef::notary), or none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub seal: String,
 }
 
 impl Clauses {
@@ -989,6 +995,8 @@ pub struct Character {
 }
 
 pub const INTEL: usize = 8;
+/// What one breaking a sealed treaty forfeits to its notary, in times the sealing fee.
+pub const NOTARY_FORFEIT: u32 = 10;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Intel {
@@ -1556,6 +1564,7 @@ impl World {
             stalls: BTreeMap::new(),
             treaties: vec![],
             hiding: content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect(),
+            watching: content.buildings.iter().filter(|(_, d)| d.councils).map(|(k, _)| k.clone()).collect(),
         }
     }
 
@@ -1568,6 +1577,12 @@ impl World {
     /// (`prompt`, `lab` and the fog listed hidden brothers by name, Oct 29 2026).
     pub fn read_hiding(&mut self, content: &crate::content::Content) {
         self.hiding = content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect();
+        self.watching = content.buildings.iter().filter(|(_, d)| d.councils).map(|(k, _)| k.clone()).collect();
+    }
+
+    /// Does this people see every other council's motions?
+    pub fn watches(&self, fid: &str) -> bool {
+        self.places.values().flat_map(|p| &p.buildings).any(|b| b.faction.as_deref() == Some(fid) && self.watching.contains(&b.kind))
     }
 
     pub fn sync_rules(&mut self, def: &WorldDef, content: &crate::content::Content) {
@@ -2130,17 +2145,35 @@ impl World {
         self.treaty(a, b).is_some_and(|t| t.clauses.trade)
     }
 
-    /// `by` breaks its treaty with `other`: it ends, and `by`'s word bears it.
-    pub fn break_treaty(&mut self, by: &str, other: &str) -> bool {
-        let n = self.treaties.len();
-        self.treaties.retain(|t| !((t.a == by && t.b == other) || (t.a == other && t.b == by)));
-        let broke = self.treaties.len() < n;
-        if broke {
-            if let Some(f) = self.factions.get_mut(by) {
-                f.broken += 1;
-            }
+    /// `by` breaks its treaty with `other`: it ends, and `by`'s word bears it, twice under a seal,
+    /// whose people take the forfeit from `by`'s treasury. The treaty broken, if there was one.
+    pub fn break_treaty(&mut self, by: &str, other: &str, content: &crate::content::Content) -> Option<Treaty> {
+        let i = self.treaties.iter().position(|t| (t.a == by && t.b == other) || (t.a == other && t.b == by))?;
+        let t = self.treaties.remove(i);
+        let forfeit = (self.notary(&t.clauses.seal, content) * NOTARY_FORFEIT).min(self.factions.get(by).map_or(0, |f| f.treasury));
+        if let Some(f) = self.factions.get_mut(by) {
+            f.broken += if t.clauses.seal.is_empty() { 1 } else { 2 };
+            f.treasury -= forfeit;
         }
-        broke
+        if let Some(n) = self.factions.get_mut(&t.clauses.seal) {
+            n.treasury += forfeit;
+        }
+        Some(t)
+    }
+
+    /// What a people's own buildings, standing anywhere, are.
+    pub fn works<'a>(&'a self, fid: &'a str, content: &'a crate::content::Content) -> impl Iterator<Item = &'a crate::content::BuildingDef> + 'a {
+        self.places.values().flat_map(|p| &p.buildings).filter(move |b| b.faction.as_deref() == Some(fid)).filter_map(|b| content.buildings.get(&b.kind))
+    }
+
+    /// Findings each of a people keeps: an archive holds more.
+    pub fn intel_cap(&self, fid: &str, content: &crate::content::Content) -> usize {
+        self.works(fid, content).map(|d| d.archive).max().unwrap_or(0).max(INTEL)
+    }
+
+    /// The fee each side pays a people to seal a treaty; 0, they keep no notary's house.
+    pub fn notary(&self, fid: &str, content: &crate::content::Content) -> u32 {
+        self.works(fid, content).map(|d| d.notary).max().unwrap_or(0)
     }
 
     /// `a` comes to hold `b` so; false for a stance that is none of the four.
@@ -2174,11 +2207,12 @@ impl World {
     }
 
     /// Keep what one learnt: the same words once, a spy's report on a people in place of the last.
-    pub fn note(&mut self, cid: &str, intel: Intel, replace: bool) {
-        let Some(c) = self.characters.get_mut(cid) else { return };
+    pub fn note(&mut self, cid: &str, intel: Intel, replace: bool, content: &crate::content::Content) {
+        let Some(cap) = self.characters.get(cid).map(|c| self.intel_cap(&c.faction, content)) else { return };
+        let c = self.characters.get_mut(cid).unwrap();
         c.intel.retain(|x| x.text != intel.text && !(replace && x.about == intel.about && x.from.is_none()));
         c.intel.push(intel);
-        if c.intel.len() > INTEL {
+        while c.intel.len() > cap {
             c.intel.remove(0);
         }
     }
@@ -2234,7 +2268,8 @@ impl World {
         let treasures: u32 = f.stockpile.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.treasure).map(|d| (0..(*n).min(32)).map(|i| d.value >> i).sum::<u32>())).sum();
         let relics: u32 = self.characters.values().filter(|c| c.alive && c.faction == fid).flat_map(|c| &c.inventory).chain(&f.stockpile)
             .filter_map(|(k, n)| content.items.get(k).map(|d| d.renown * n)).sum();
-        treasures + relics + RENOWN_WEALTH * f.treasury.isqrt()
+        let works: u32 = self.works(fid, content).map(|d| d.renown).sum();
+        treasures + relics + works + RENOWN_WEALTH * f.treasury.isqrt()
     }
 
     /// A people's banner at its home: its renown, and half its allies', stiffen its defenders.

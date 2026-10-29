@@ -315,7 +315,7 @@ impl<'a> Sim<'a> {
             self.log.push(tick, "dawn", None, &[], format!("Dawn of day {}.", day_of(tick)));
             crate::creatures::upkeep(&mut self.world, self.content, &mut self.log);
             actions::armoury(&mut self.world, self.content, &mut self.log);
-            actions::treaty_dawn(&mut self.world, &mut self.log);
+            actions::treaty_dawn(&mut self.world, self.content, &mut self.log);
             self.heirs()?;
             self.newcomers()?;
         }
@@ -1211,7 +1211,7 @@ impl<'a> Sim<'a> {
                 }
                 // What one found out passes on as it was, told by them: a secret sold is a secret shared.
                 if let Some(i) = tell.as_ref().and_then(|t| told_intel(&self.world, who, t)).cloned() {
-                    self.world.note(other, Intel { from: Some(who.clone()), ..i }, false);
+                    self.world.note(other, Intel { from: Some(who.clone()), ..i }, false, self.content);
                 }
                 // The way to a hidden place passes to the one told, and to no one else.
                 if let Some(p) = tell.as_ref().filter(|p| self.world.secret_ways(who).contains(p) && !self.world.knows_way(other, p)) {

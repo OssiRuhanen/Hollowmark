@@ -601,6 +601,21 @@ pub struct BuildingDef {
     /// A market court: each sale from another's stall or pack at its place pays it its fee.
     #[serde(default)]
     pub rent: bool,
+    /// Its people see every other people's open motions, who put them and how the ballots stand.
+    #[serde(default)]
+    pub councils: bool,
+    /// Its people each keep this many findings, not INTEL; and pry and spy anywhere this much likelier.
+    #[serde(default)]
+    pub archive: usize,
+    #[serde(default)]
+    pub insight: f64,
+    /// Standing, it adds this to its people's renown.
+    #[serde(default)]
+    pub renown: u32,
+    /// Its people may seal others' treaties: each side pays this at signing, and one who breaks
+    /// a sealed treaty forfeits ten times it to them and has it counted twice against their word.
+    #[serde(default)]
+    pub notary: u32,
 }
 
 impl BuildingDef {
