@@ -1016,7 +1016,17 @@ fn renown_line(world: &World, content: &Content, c: &Character) -> String {
     let standing = if known.is_empty() { "no people keeps any yet".to_string() } else { known.iter().map(|(r, n)| format!("{n} {r}")).collect::<Vec<_>>().join(", ") };
     let mut kinds: Vec<(&str, u32)> = content.items.iter().filter(|(_, d)| d.treasure).map(|(_, d)| (d.name.as_str(), d.value)).collect();
     kinds.sort_by_key(|k| std::cmp::Reverse(k.1));
-    let relics: Vec<&str> = content.items.values().filter(|d| d.renown > 0).map(|d| d.name.as_str()).collect();
+    // Where each relic is, so a people knows whom to take one from: a lord of the wild keeps
+    // some until a band kills it (the user, Oct 29 2026).
+    let has = |b: &Bag, k: &str| b.get(k).is_some_and(|n| *n > 0);
+    let relics: Vec<String> = content.items.iter().filter(|(_, d)| d.renown > 0).filter_map(|(k, d)| {
+        if let Some(f) = world.factions.iter().find(|(fid, f)| has(&f.stockpile, k) || world.characters.values().any(|c| c.alive && &c.faction == *fid && has(&c.inventory, k))).map(|x| x.1) {
+            return Some(format!("{} {} ({})", d.name, d.renown, f.name));
+        }
+        let m = world.creatures.iter().find(|m| m.faction.is_none() && has(&m.carrying, k))?;
+        let w = content.wild.get(&m.kind)?;
+        Some(format!("{} {} (kept by the {} at {}: a band's work)", d.name, d.renown, w.name, world.place_name(&m.place)))
+    }).collect();
     let relics = if relics.is_empty() { String::new() } else { format!(", and relics carried by one of the people or kept in its store ({})", relics.join(", ")) };
     let mine = world.renown(&c.faction, content);
     // A master is told which treasures are in their hands: in a lab none was made, the recipes
@@ -1833,9 +1843,10 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
             Some(s) => vec![format!("{} as of Day {}", res.join(", "), day_of(s.tick))],
             None => vec![format!("{} (amounts unseen)", res.join(", "))],
         };
+        let relic = actions::untold_relic(world, content, pid).map_or(String::new(), |r| format!(", perhaps {}", content.item_name(&r.item)));
         let finds = match actions::finds_left(world, content, pid) {
-            0 => String::new(),
-            n => format!(" ; {n} hidden finds to explore{}", actions::untold_relic(world, content, pid).map_or(String::new(), |r| format!(", perhaps {}", content.item_name(&r.item)))),
+            0 if relic.is_empty() => String::new(),
+            n => format!(" ; {n} hidden finds to explore{relic}"),
         };
         let _ = writeln!(s, "- {} [{pid}] {}, {}h: {}{finds}", p.name, p.kind, reach[pid], if res.is_empty() { "-".into() } else { res.join(", ") });
     }

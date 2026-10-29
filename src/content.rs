@@ -1169,6 +1169,10 @@ pub struct WildDef {
     /// back there and lies on it until someone kills it. A hoarder goes there only once gorged.
     #[serde(default)]
     pub rests: Option<String>,
+    /// A lord of the wild: it lies at its grave from the first, keeping the relic it seeks, and
+    /// comes once in a world, so a band must kill it for the relic (the user, Oct 29 2026).
+    #[serde(default)]
+    pub keeps: bool,
     /// It eats carrion: a carrion reek within its reach draws it.
     #[serde(default)]
     pub carrion: bool,

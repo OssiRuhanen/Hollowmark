@@ -2427,7 +2427,7 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
                     }).collect();
                     format!("no recipe '{rid}': taming is its own option, tame, offered where a wild beast stands with its bait in your pack; {}", if seen.is_empty() { "none roams the country you know now".into() } else { format!("wild ones stand now: {}", seen.join("; ")) })
                 } else {
-                    let hidden = near(world.places.keys().filter(|p| world.knows_way(&c.id, p) && (finds_left(world, content, p) > 0 || !unknown_roads(world, &c.id, p).0.is_empty())).collect());
+                    let hidden = near(world.places.keys().filter(|p| world.knows_way(&c.id, p) && (finds_left(world, content, p) > 0 || untold_relic(world, content, p).is_some() || !unknown_roads(world, &c.id, p).0.is_empty())).collect());
                     let food: u32 = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|i| i.kind == "food")).map(|(_, n)| *n).sum();
                     format!("no recipe '{rid}': exploring is its own option, explore, offered with {SUPPLIES} food in your pack (you carry {food}) where something is still hidden; {}", if hidden.is_empty() { "the country you know is charted".into() } else { format!("still hidden near you: {hidden}") })
                 }
@@ -2578,7 +2578,9 @@ pub fn finds_left(world: &World, content: &Content, pid: &str) -> u32 {
 /// a place), else a vein its kind can hold or a cache left on the ground.
 fn find(world: &mut World, content: &Content, here: &str, cid: &str, me: &str, lvl: u32) -> String {
     let e = &content.explore;
-    if let Some(r) = untold_relic(world, content, here).filter(|r| r.min_skill <= lvl && rand::thread_rng().gen_bool(0.5)) {
+    // Country searched out still hides its relic: then it is the only find.
+    let sure = finds_left(world, content, here) == 0;
+    if let Some(r) = untold_relic(world, content, here).filter(|r| r.min_skill <= lvl && (sure || rand::thread_rng().gen_bool(0.5))) {
         world.relics_found.insert(r.item.clone());
         let c = world.characters.get_mut(cid).unwrap();
         bag_add(&mut c.inventory, &r.item, 1);
@@ -6915,7 +6917,7 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
     let me = world.char_name(&c.id);
     let (unknown, homes) = unknown_roads(world, cid, &here);
     let left = finds_left(world, content, &here);
-    if unknown.is_empty() && left == 0 && homes.is_empty() {
+    if unknown.is_empty() && left == 0 && homes.is_empty() && untold_relic(world, content, &here).is_none() {
         return Err(format!("the country around {} is charted; nothing more is hidden here", world.place_name(&here)));
     }
     // Supplies for the road: whatever food the explorer carries most of.
@@ -6938,9 +6940,12 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
     let level = explore_level(&c, content);
     wear(world, content, cid, Some("exploring"), log);
     let chance = 0.25 + 0.1 * level as f64;
-    if unknown.is_empty() && left > 0 && rand::thread_rng().gen_bool(chance.min(0.8)) {
-        world.places.get_mut(&here).unwrap().finds = Some(left - 1);
+    let relic = untold_relic(world, content, &here).is_some_and(|r| r.min_skill <= level);
+    if unknown.is_empty() && (left > 0 || relic) && rand::thread_rng().gen_bool(chance.min(0.8)) {
         let text = find(world, content, &here, cid, &me, level);
+        if left > 0 {
+            world.places.get_mut(&here).unwrap().finds = Some(left - 1);
+        }
         log.push(tick, "discovered", Some(&here), &[cid], text);
     } else if !unknown.is_empty() && rand::thread_rng().gen_bool(chance.min(0.8)) {
         let found = &unknown[0];
@@ -10054,7 +10059,7 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
             template: json!({"verb":"explore"}),
             args: "",
         });
-    } else if supplied && finds_left(world, content, &c.place) > 0 {
+    } else if supplied && (finds_left(world, content, &c.place) > 0 || untold_relic(world, content, &c.place).is_some()) {
         out.push(Choice {
             label: format!(
                 "explore the country around {} (4h; takes {SUPPLIES} food for the road; {} finds still hidden here: {}a shorter road, a vein or a lost cache; your exploring {} with your kit finds rarer things the higher it is; a wayfinder's kit, chart or lodestone needle adds to it)",
@@ -11712,7 +11717,8 @@ mod tests {
     }
 
     // Rule: the country around a place holds a few finds and no more: at most
-    // one shorter road and one vein, then exploring there is refused.
+    // one shorter road and one vein, then exploring there is refused, unless the tales place a
+    // relic there not yet found (the user, Oct 29 2026).
     #[test]
     fn exploring_spends_a_place_s_finds() {
         let (mut w, c) = world();
@@ -11730,6 +11736,7 @@ mod tests {
         assert_eq!(finds_left(&w, &c, "downs"), 0);
         assert!(w.roads_from("downs").len() <= roads + 1);
         assert!(w.places["downs"].resources.iter().filter(|r| r.found).count() <= 1);
+        w.relics_found.extend(c.explore.relics.iter().map(|r| r.item.clone()));
         assert!(begin(&mut w, &c, "grist", Action::Explore, "", &mut log).is_err());
     }
 
@@ -12877,6 +12884,20 @@ mod tests {
         assert_eq!(w.factions["ashford"].treasury, treasury + 100 - 3 * SITE_WAGE);
     }
 
+
+    // Rule: a lord of the wild comes once in a world, keeping its relic at its grave; killed, it
+    // does not come again (the user, Oct 29 2026).
+    #[test]
+    fn a_lord_of_the_wild_comes_once() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let lord = |w: &World| w.creatures.iter().filter(|m| m.kind == "crow_king").map(|m| (m.place.clone(), m.carrying.get("crow_banner").copied())).collect::<Vec<_>>();
+        crate::creatures::daily(&mut w, &c, &mut log);
+        assert_eq!(lord(&w), vec![("crowfield".to_string(), Some(1))]);
+        w.creatures.retain(|m| m.kind != "crow_king");
+        crate::creatures::daily(&mut w, &c, &mut log);
+        assert!(lord(&w).is_empty());
+    }
 
     // Rule: relics stay in the valley; three left it in the caravan's wagons (the user, Oct 27 2026).
     #[test]

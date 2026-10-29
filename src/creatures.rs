@@ -593,6 +593,18 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         let text = format!("{over} of {}'s minions crumble or walk off: it can keep only {} ({} for each of its people, more for necromancers, and room for them).", world.factions[&fid].name, world.minion_capacity(&fid, content), crate::state::MINIONS_PER_MEMBER);
         log.push_data(world.tick, "beasts", None, &[], text, serde_json::json!({"news_for": fid}));
     }
+    for (k, d) in content.wild.iter().filter(|(_, d)| d.keeps) {
+        let (Some(item), Some(grave)) = (&d.seeks, &d.rests) else { continue };
+        if world.relics_found.contains(item) || !world.places.contains_key(grave) {
+            continue;
+        }
+        world.relics_found.insert(item.clone());
+        let mut m = Creature::new(world.new_id(), k, None, grave);
+        m.carrying.insert(item.clone(), 1);
+        world.creatures.push(m);
+        let text = format!("Word runs along every road: the {} has come to {}, and keeps {} there.", d.name, world.place_name(grave), content.item_name(item));
+        log.push(world.tick, "world_event", Some(grave), &[], text);
+    }
     let mut rng = rand::thread_rng();
     let homes: Vec<String> = world.factions.values().map(|f| f.home.clone()).collect();
     let wilds: Vec<String> = world.places.iter().filter(|(id, p)| !p.hidden && !homes.contains(id)).map(|(id, _)| id.clone()).collect();

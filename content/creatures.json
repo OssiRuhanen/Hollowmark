@@ -51,5 +51,9 @@
   "corn_wife": { "name": "Corn-Wife", "strength": 36, "aggressive": true, "seeks": "last_sheaf", "rests": "fields", "haunts": [], "loot": { "coins": 40, "wheat": 30, "herbs": 6 } },
   "peat_troll": { "name": "peat troll", "strength": 30, "aggressive": true, "troll": true, "roams": true, "breaches": true, "hoards": true, "haunts": [], "loot": { "coins": 50, "charcoal": 12, "bones": 8, "hide": 4 }, "drops": { "ironstone_maul": 25, "hide_mantle": 20 } },
   "free_captain": { "name": "Free Company captain", "strength": 28, "aggressive": true, "roams": true, "plunders": true, "hoards": true, "haunts": [], "loot": { "coins": 120, "fine_mail": 1, "sword": 2 }, "drops": { "longsword": 25 } },
-  "free_lance": { "name": "Free Company lance", "strength": 22, "aggressive": true, "roams": true, "plunders": true, "haunts": [], "loot": { "coins": 12, "sword": 1, "leather_armor": 1 }, "drops": { "iron_spear": 25, "buckler": 15 } }
+  "free_lance": { "name": "Free Company lance", "strength": 22, "aggressive": true, "roams": true, "plunders": true, "haunts": [], "loot": { "coins": 12, "sword": 1, "leather_armor": 1 }, "drops": { "iron_spear": 25, "buckler": 15 } },
+  "red_warchief": { "name": "Red Hand Warchief", "strength": 140, "aggressive": true, "keeps": true, "seeks": "warchief_axe", "rests": "redhand", "haunts": [], "loot": { "coins": 120, "iron_ingot": 8, "hide": 4 }, "drops": { "brigandine": 40 } },
+  "rime_jarl": { "name": "Rime-Jarl", "species": "undead", "strength": 130, "aggressive": true, "keeps": true, "seeks": "rime_mail", "rests": "rimebarrow", "haunts": [], "loot": { "coins": 80, "grave_gold": 8, "bones": 10 } },
+  "plague_bearer": { "name": "Plague-Bearer", "species": "undead", "strength": 120, "aggressive": true, "keeps": true, "seeks": "plague_beak", "rests": "plaguepit", "haunts": [], "loot": { "coins": 60, "herbs": 10, "bones": 8 } },
+  "crow_king": { "name": "Crow-King", "species": "undead", "strength": 150, "aggressive": true, "keeps": true, "seeks": "crow_banner", "rests": "crowfield", "haunts": [], "loot": { "coins": 100, "grave_gold": 10, "bones": 10 }, "drops": { "pollaxe": 40 } }
 }
