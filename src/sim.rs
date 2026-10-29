@@ -501,6 +501,10 @@ impl<'a> Sim<'a> {
         for id in &gone {
             actions::release(&mut self.world, id);
         }
+        // A people whose last has died, with no spirit waiting to rise, is no more.
+        for fid in self.world.factions.keys().cloned().collect::<Vec<_>>() {
+            self.world.end_if_none_left(&fid);
+        }
         // Winter slows fields, hives and game (the user's choice: mild, never to nothing).
         let winter = crate::state::season(self.world.tick) == 3;
         let (content, slow) = (self.content, self.world.winter.clone());

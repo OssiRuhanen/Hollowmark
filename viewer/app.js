@@ -699,8 +699,8 @@ function charBlock(i) {
 }
 function addChar() {
   const n = $("#join-chars").children.length;
-  if (n < 3) $("#join-chars").insertAdjacentHTML("beforeend", charBlock(n));
-  $("#join-add").hidden = n + 1 >= 3;
+  if (n < 6) $("#join-chars").insertAdjacentHTML("beforeend", charBlock(n));
+  $("#join-add").hidden = n + 1 >= 6;
 }
 addChar();
 $("#join-add").addEventListener("click", addChar);

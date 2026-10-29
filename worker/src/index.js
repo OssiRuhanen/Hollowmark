@@ -14,9 +14,9 @@ const CORS = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
 const LIMITS = { groupName: 60, name: 60, persona: 500, goal: 300 };
-// A code keeps up to six living characters in at most two peoples of its own; a group arrives with 1-3.
+// A code keeps up to six living characters in at most two peoples of its own; a group arrives with 1-6.
 const MAX_CHARS = 6;
-const GROUP_CHARS = 3;
+const GROUP_CHARS = 6;
 const MAX_PEOPLES = 2;
 const EVENT_PAGE = 4000;
 // Events are kept 500 to a row: one row each sent a line cost ~95,000 D1 row writes

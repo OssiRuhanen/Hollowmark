@@ -2142,8 +2142,9 @@ impl World {
         if !self.places.get(&g.home).is_some_and(|p| !p.hidden || self.factions.get(&g.faction).is_some_and(|f| f.home == g.home)) {
             anyhow::bail!("unknown home place '{}'", g.home);
         }
-        if g.characters.is_empty() || g.characters.len() > 3 {
-            anyhow::bail!("a group has 1-3 characters");
+        // A friend founding a people wanted all six at once (Oct 29), not three and three more.
+        if g.characters.is_empty() || g.characters.len() > 6 {
+            anyhow::bail!("a group has 1-6 characters");
         }
         let alive = self.characters.values().filter(|c| c.alive).count();
         let needed = (alive + g.characters.len()).saturating_sub(MAX_CHARACTERS);
@@ -2286,9 +2287,11 @@ impl World {
 
     /// The last one out: the faction ends, its buildings stand unowned and its hoard lies at
     /// its home for whoever comes. House of Vel's 54,695 coins and the Troll-Mother's Ember
-    /// vanished with it when Grist and Lady Severine left (session 627).
+    /// vanished with it when Grist and Lady Severine left (session 627). The dead count only
+    /// while their spirit waits at the altar: the Grey Wardens' eight lay dead with no kin to come
+    /// (kin come only to a people with someone living), and their 7,792 coins stood in a people of none.
     pub fn end_if_none_left(&mut self, fid: &str) {
-        if self.characters.values().any(|o| o.faction == fid) {
+        if self.characters.values().any(|o| o.faction == fid && (o.alive || o.spirit)) {
             return;
         }
         let fid = fid.to_string();
@@ -2298,7 +2301,7 @@ impl World {
                     bag_add(&mut p.ground, &k, v);
                 }
                 bag_add(&mut p.ground, COINS, f.treasury);
-                self.news.push(News { tick: self.tick, place: Some(f.home.clone()), text: format!("The {} are no more; their stores and {} coins lie unguarded at {}.", f.name, f.treasury, p.name) });
+                self.news.push(News { tick: self.tick, place: Some(f.home.clone()), text: format!("{} are no more; their stores and {} coins lie unguarded at {}.", if f.name.starts_with("The ") { f.name.clone() } else { format!("The {}", f.name) }, f.treasury, p.name) });
             }
         }
         for f in self.factions.values_mut() {

@@ -12242,6 +12242,25 @@ mod tests {
         assert_eq!(w.places[&vel_home].ground.get(COINS), Some(&77));
     }
 
+    // Rule: a people of the dead alone ends; one whose spirit waits at the altar keeps it (the Grey
+    // Wardens' eight lay dead with no kin to come, their 7,792 coins in a people of none, Oct 29).
+    #[test]
+    fn a_people_of_the_dead_ends() {
+        let (mut w, _) = world();
+        let vel_home = w.factions["vel"].home.clone();
+        w.factions.get_mut("vel").unwrap().treasury = 77;
+        let dead: Vec<String> = w.characters.values().filter(|o| o.faction == "vel").map(|o| o.id.clone()).collect();
+        for id in &dead {
+            w.characters.get_mut(id).unwrap().alive = false;
+        }
+        w.characters.get_mut(&dead[0]).unwrap().spirit = true;
+        w.end_if_none_left("vel");
+        assert!(w.factions.contains_key("vel"));
+        w.characters.get_mut(&dead[0]).unwrap().spirit = false;
+        w.end_if_none_left("vel");
+        assert!(!w.factions.contains_key("vel") && w.places[&vel_home].ground.get(COINS) == Some(&77));
+    }
+
     // Rule: a plea (nothing, or {"coins": 0}, given) is no offer: 6 of 448 were taken (sessions 338-348).
     #[test]
     fn a_plea_is_no_offer() {
