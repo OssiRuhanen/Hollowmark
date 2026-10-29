@@ -2370,7 +2370,12 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
     let who = if f.governance == "despot" { "your ruler decrees them" } else { "your council votes them in as aim motions" };
     // The players' course, the long way; the people's aims are its next steps.
     if let Some(l) = &f.course {
-        let _ = writeln!(s, "Your people's course, set by the voice that guides your fate (since {}): \"{}\" It is the long way your people go; your aims are its next steps: when one is reached or none serves the course, put forward the next.", clock(l.since), l.text);
+        let _ = writeln!(s, "Your people's course, as the voice that guides your fate would have it (since {}): \"{}\" It is the long way it asks your people to go; your aims are its next steps: when one is reached or none serves the course, put forward the next.", clock(l.since), l.text);
+    }
+    // The voice's stance is a wish its chancellor weighs, not a stance set over the people's heads.
+    let wish: Vec<String> = f.wish.iter().filter(|(o, st)| world.factions.contains_key(*o) && world.stance(&c.faction, o) != st.as_str()).map(|(o, st)| format!("{} as {st}", world.factions[o].name)).collect();
+    if !wish.is_empty() && actions::chancellor(world, c) {
+        let _ = writeln!(s, "The voice that guides your fate would have your people hold {}. How they hold the others is yours to set (stances): heed it or not.", wish.join(", "));
     }
     if f.aims.is_empty() {
         let tonight = if actions::may_aim(world, c) { " Put one forward tonight (people_aim)." } else { "" };
@@ -2464,7 +2469,13 @@ pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: 
     }
     let _ = writeln!(s, "Motions:");
     for p in motions {
-        let _ = writeln!(s, "#{} by {}: {} - \"{}\"", p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why);
+        let trust = c.mind.relations.get(&p.by).filter(|_| p.by != c.id).map_or(String::new(), |r| format!(" (your trust in them {})", r.trust));
+        let _ = writeln!(s, "#{} by {}{trust}: {} - \"{}\"", p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why);
+    }
+    // A vote saw only one's persona and goals, so whoever swayed a member in talk (a bribe, a
+    // promise, a secret) never reached it (the user, Oct 29 2026: politics through the characters).
+    if !c.mind.threads.is_empty() {
+        let _ = writeln!(s, "What you are bound to or scheming: {}", c.mind.threads.iter().map(|t| format!("{} (with {})", t.aim, t.with.iter().map(|w| world.char_name(w)).collect::<Vec<_>>().join(", "))).collect::<Vec<_>>().join(" | "));
     }
     if !heard.is_empty() {
         let _ = writeln!(s, "Said so far:\n{}", heard.join("\n"));

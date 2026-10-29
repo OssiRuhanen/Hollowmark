@@ -281,32 +281,26 @@ impl Site {
                         log.push(tick, "whisper", Some(&f.home.clone()), &[to], format!("A voice from beyond sets {} a course: \"{text}\"", f.name));
                     }
                 }
-                // The voice sets how its people hold another ("vel=rival"), or puts a motion to its council.
+                // The voice wishes how its people hold another ("vel=rival"); its leader weighs it at night.
+                // Levers are directions, not commands: a stance or rate set at once overrode everyone
+                // who swayed the people's own minds (the user, Oct 29 2026).
                 Some("stance") => {
                     let (other, st) = text.split_once('=').unwrap_or(("", ""));
-                    if let Some(fid) = world.characters.get(to).map(|c| c.faction.clone()) {
+                    let st = st.trim().to_lowercase();
+                    if let Some(fid) = world.characters.get(to).map(|c| c.faction.clone()).filter(|_| crate::state::STANCES.contains(&st.as_str())) {
                         let other = crate::actions::find_faction(world, other);
-                        if world.set_stance(&fid, &other, st) {
-                            log.push_data(tick, "council", None, &[to], format!("A voice from beyond: {} hold {} as {} now.", world.factions[&fid].name, world.factions[&other].name, world.stance(&fid, &other)), serde_json::json!({"news_for": fid}));
+                        if let Some(name) = world.factions.get(&other).map(|o| o.name.clone()).filter(|_| other != fid) {
+                            let f = world.factions.get_mut(&fid).unwrap();
+                            f.wish.insert(other, st.clone());
+                            log.push_data(tick, "council", None, &[to], format!("A voice from beyond would have {} hold {name} as {st}.", f.name), serde_json::json!({"news_for": fid}));
                         }
                     }
                 }
-                // The voice sets its people's tax, tithe, duty or toll at once ("toll=5"), as a ruler would.
+                // A rate ("toll=5") goes to the council as a motion in a member's name, as any other.
                 Some("levy") => {
                     let (what, n) = text.split_once('=').unwrap_or(("", ""));
                     let n: u32 = n.trim().parse().unwrap_or(u32::MAX);
-                    let max = if what == "duty" { 80 } else { 50 };
-                    if let Some(f) = world.characters.get(to).and_then(|c| world.factions.get_mut(&c.faction)).filter(|_| n <= max) {
-                        let line = match what {
-                            "tax" => { f.tax = n; format!("the tax on every sale at home to {n} in a hundred") }
-                            "tithe" => { f.tithe = n; format!("the tithe on their sales elsewhere to {n} in a hundred") }
-                            "duty" => { f.duty = Some(n); format!("the duty on sales to the caravan at home to {n} in a hundred") }
-                            "toll" => { f.toll = n; format!("the toll each outsider pays on coming into their home to {n} coins") }
-                            _ => continue,
-                        };
-                        let (fid, name) = (world.characters[to].faction.clone(), f.name.clone());
-                        log.push_data(tick, "council", None, &[to], format!("A voice from beyond sets {name}'s {line}."), serde_json::json!({"news_for": fid}));
-                    }
+                    crate::actions::voice_motion(world, content, to, &serde_json::json!({"motion": what, "coins": n, "why": format!("set the {what} to {n}")}), log);
                 }
                 Some("motion") => {
                     if let Ok(v) = serde_json::from_str::<Value>(&text) {
@@ -467,8 +461,10 @@ pub fn admit(world: &mut World, g: &Value, log: &mut Log) -> anyhow::Result<Vec<
     }
     // A foe that left the valley while the group waited is no reason to turn the group away.
     let hostile: Vec<&str> = g["hostile"].as_array().map(|a| a.iter().filter_map(|h| h.as_str()).filter(|h| world.factions.contains_key(*h)).collect()).unwrap_or_default();
+    // A players' people is ruled by its council: its members vote, so whoever sways them has a say,
+    // and no voice beyond rules through one despot (the user, Oct 29 2026).
     let def: GroupDef = serde_json::from_value(json!({
-        "faction": faction, "name": name, "home": g["home"], "governance": g["governance"],
+        "faction": faction, "name": name, "home": g["home"], "governance": "council",
         "hostile": hostile, "characters": g["characters"], "player": true, "sigil": g["sigil"].as_str().unwrap_or(""),
     }))?;
     arrive(world, &def, log)

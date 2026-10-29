@@ -370,10 +370,14 @@ pub struct Faction {
     /// or pry it out, or are told, know of it (Black Library's player, Oct 29 2026).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub secret: Vec<String>,
-    /// How it holds each other people, by its voice (or, with none, its leader at night): friend,
-    /// rival or enemy; neutral when not named. It changes what its people see, never what they may do.
+    /// How it holds each other people, set by its leader at night: friend, rival or enemy; neutral
+    /// when not named. It changes what its people see, never what they may do.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub stance: BTreeMap<String, String>,
+    /// How its voice beyond would have it hold the others: a wish its leader weighs at night, so a
+    /// player's lever does not override those who sway its people (the user, Oct 29 2026).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub wish: BTreeMap<String, String>,
     /// Treaties it broke: every people sees its word by them (diplomacy went unused after peace
     /// was made in Oct 2026, nothing it agreed to running on or able to be broken).
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -1479,6 +1483,7 @@ impl World {
                         allies: vec![],
                         secret: vec![],
                         stance: BTreeMap::new(),
+                        wish: BTreeMap::new(),
                         broken: 0,
                         truces: BTreeMap::new(),
                         tax: default_tax(),
@@ -2458,6 +2463,7 @@ impl World {
                     allies: vec![],
                     secret: vec![],
                     stance: BTreeMap::new(),
+                    wish: BTreeMap::new(),
                     broken: 0,
                     truces: BTreeMap::new(),
                     tax: default_tax(),

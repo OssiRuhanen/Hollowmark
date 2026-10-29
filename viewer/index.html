@@ -122,7 +122,7 @@
         <label>Name of your second people <input name="f-name" required maxlength="60"></label>
         <label>Sigil <input name="f-sigil" maxlength="8" placeholder="🔔"></label>
         <label>Home <select name="f-home" required></select></label>
-        <label>Governance <select name="f-governance"><option value="council">council</option><option value="despot">despot</option></select></label>
+        <input type="hidden" name="f-governance" value="council">
         <fieldset><legend>Hostile to</legend><div id="add-hostile"></div></fieldset>
         </fieldset>
         <div id="add-char"></div>
@@ -178,8 +178,8 @@
       <label>Sigil, one emoji beside your people's names <input name="sigil" maxlength="8" placeholder="🐺"></label>
       <label>Home <select name="home" required><option value="">(loading the valley... if this stays, reload the page)</option></select></label>
       <label id="join-region" hidden>Your region <textarea name="region" maxlength="800" rows="4" placeholder="Four places of your own, cut off from the rest: what lands, what grows and lives there, what lies under the ground... Logos shapes it from this; four hidden places will lie between it and the known world."></textarea></label>
-      <label>Governance
-        <select name="governance"><option value="council">council - any member may set shared goals</option><option value="despot">despot - the first character leads</option></select></label>
+      <input type="hidden" name="governance" value="council">
+      <div class="muted">Your people is ruled by its council: its members vote, and whoever sways them has a say.</div>
       <fieldset><legend>Hostile to</legend><div id="join-hostile"></div></fieldset>
       </fieldset>
       <div id="join-chars"></div>

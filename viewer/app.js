@@ -600,19 +600,20 @@ function leversOf(fid, f) {
   if (!to) return "";
   const others = Object.keys(state.factions).filter((x) => x !== fid);
   const opt = (v, cur) => ["friend", "neutral", "rival", "enemy"].map((s) => `<option${s === (cur || "neutral") ? " selected" : ""}>${s}</option>`).join("");
-  const stances = others.map((o) => `<label>${sig(o)}${esc(state.factions[o].name)} <select data-stance="${esc(o)}" data-to="${esc(to)}">${opt(o, f.stance?.[o])}</select></label>`).join("");
+  // The select is the voice's wish; what the leader holds shows beside it when it differs.
+  const stances = others.map((o) => { const now = f.stance?.[o] || "neutral", wish = f.wish?.[o] || now; return `<label>${sig(o)}${esc(state.factions[o].name)} <select data-stance="${esc(o)}" data-to="${esc(to)}">${opt(o, wish)}</select>${wish === now ? "" : ` <span class="muted">held: ${now}</span>`}</label>`; }).join("");
   return `<div class="realm levers" style="border-top-color:${factionColor[fid]}"><h2>🎚 ${sig(fid)}${esc(f.name)} · your levers</h2>
     <div class="muted">treasury ${f.treasury ?? "?"} coins${f.proposals?.length ? ` · ${f.proposals.length} motion(s) waiting for the council` : ""}</div>
     <form class="course-form" data-to="${esc(to)}"><b>🧭 Course</b> <span class="muted">the long way your people goes, for seasons; its nights plan by it and its council sets aims that serve it</span>
       <textarea name="text" maxlength="500" rows="2">${esc(f.course?.text || "")}</textarea> <button>Set course</button> <span class="lever-result muted"></span></form>
-    <form class="levy-form" data-to="${esc(to)}"><b>Rates, set at once</b>
+    <form class="levy-form" data-to="${esc(to)}"><b>Rates, put to your council</b>
       <label>tax <input name="tax" type="number" min="0" max="50" value="${f.tax ?? 0}"></label>
       <label>tithe <input name="tithe" type="number" min="0" max="50" value="${f.tithe ?? 0}"></label>
       <label>caravan duty <input name="duty" type="number" min="0" max="80" value="${f.duty ?? f.tax ?? 0}"></label>
       <label>toll <input name="toll" type="number" min="0" max="50" value="${f.toll ?? 0}"></label>
-      <button>Set</button> <span class="lever-result muted"></span>
-      <div class="muted">tax: coins in a hundred of every sale at home to the treasury · tithe: of your people's sales elsewhere · duty: of sales to the caravan at home, in place of the tax · toll: coins each outsider pays on coming into your home</div></form>
-    <div class="muted"><b>Stance</b> changes what your people plan by at night, never what they may do. A <b>motion</b> goes to your council (a ruler decides at once); an offer goes on to the other people's council to answer.</div>
+      <button>Propose</button> <span class="lever-result muted"></span>
+      <div class="muted">each rate changed goes to your council as a motion in a member's name · tax: coins in a hundred of every sale at home to the treasury · tithe: of your people's sales elsewhere · duty: of sales to the caravan at home, in place of the tax · toll: coins each outsider pays on coming into your home</div></form>
+    <div class="muted">You are a voice, not a ruler: your people's own minds decide, and others may sway them. <b>Stance</b> is your wish for how your people hold each other; their leader (or first member) weighs it at night, and what they hold shapes their plans, never what they may do. A <b>motion</b> goes to your council; an offer goes on to the other people's council to answer.</div>
     <div class="stances">${stances}</div>
     <form class="motion-form" data-to="${esc(to)}">
       <select name="motion">${["treaty", "peace", "ally", "pact", "war", "break", "guards"].map((m) => `<option>${m}</option>`).join("")}</select>

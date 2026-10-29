@@ -626,10 +626,10 @@ pub fn may_aim(world: &World, c: &Character) -> bool {
 
 /// An aim the night puts forward goes to the council as one's motion, or stands as a ruler's
 /// decree: no member proposed one by day in a lab of 96 hours (Oct 26 2026).
-/// Who sets how a people holds the others when no voice beyond does: its leader, or with none its
-/// first living member (the night's chancellor).
+/// Who sets how a people holds the others: its leader, or with none its first living member (the
+/// night's chancellor), weighing what its voice beyond wishes.
 pub fn chancellor(world: &World, c: &Character) -> bool {
-    let Some(f) = world.factions.get(&c.faction).filter(|f| f.course.is_none()) else { return false };
+    let Some(f) = world.factions.get(&c.faction) else { return false };
     let mut members = world.characters.values().filter(|o| o.alive && o.faction == c.faction);
     c.alive && (c.leader || !world.characters.values().any(|o| o.alive && o.faction == c.faction && o.leader) && members.next().is_some_and(|o| o.id == c.id)) && !f.home.is_empty()
 }
