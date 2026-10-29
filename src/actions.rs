@@ -2632,7 +2632,12 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         Some((who, id, m)) => format!(" (+{m:.0} on {} {})", if who == c.id { "your".to_string() } else { format!("{}'s", world.char_name(&who)) }, content.item_name(id)),
         None => String::new(),
     };
-    let rest = if c.health < 100.0 { format!("rest: mends 3 health an hour{on}{unfed}{awake}") } else { format!("wait: does no work; only sleep eases tiredness{unfed}{awake}") };
+    // The Quiet's "one silent hour" was kept hour after hour at Bloodbriar, each wait the first in
+    // the model's eyes: Will waited 36 of his last 40 choices, Ted 23 and Jack 15 (session 771).
+    let day_start = world.tick - hour_of(world.tick);
+    let waited: u32 = c.thoughts.iter().filter(|t| t.tick >= day_start && t.failed.is_none() && t.action.starts_with("wait:")).map(|t| t.action.rsplit("\"hours\":").next().and_then(|s| s.trim_end_matches('}').trim().parse().ok()).unwrap_or(1)).sum();
+    let waited = if waited >= 2 { format!("; you have waited {waited}h today already, and nothing came of it") } else { String::new() };
+    let rest = if c.health < 100.0 { format!("rest: mends 3 health an hour{on}{unfed}{awake}") } else { format!("wait: does no work; only sleep eases tiredness{unfed}{awake}{waited}") };
     out.push(Choice { label: rest, template: json!({"verb":"rest","hours":1}), args: "hours 1-4" });
     if sleepy {
         let ((h, got), at) = (sleep_hours(world, content, c), bed(world, content, c).1);
