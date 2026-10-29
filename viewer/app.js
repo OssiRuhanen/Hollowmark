@@ -591,9 +591,11 @@ function relationsLine(f, fid) {
 function clausesText(c) {
   if (!c) return "";
   const lands = (ps) => ps.map((p) => state.places[p]?.name || p).join(", ");
+  const goods = (b) => Object.entries(b || {}).map(([k, v]) => `${v} ${esc(k.replace(/_/g, " "))}`).join(", ");
   const parts = [
     c.daily ? `${c.daily} coins a day paid` : "", c.tribute ? `${c.tribute} coins a day asked` : "", c.trade ? "free trade" : "",
     c.cede?.length ? `gives up ${lands(c.cede)}` : "", c.claim?.length ? `asks ${lands(c.claim)}` : "", c.terms ? `“${esc(c.terms)}”` : "",
+    goods(c.goods) ? `hands over ${goods(c.goods)}` : "", goods(c.wants) ? `asks ${goods(c.wants)}` : "",
     c.days ? `for ${c.days} days` : "",
   ].filter(Boolean);
   return parts.length ? `: ${parts.join(", ")}` : "";
@@ -666,6 +668,8 @@ const MOTION_FIELDS = [
   ["trade", "Free trade", "treaty peace ally", "Neither people's tax, caravan duty or toll falls on the other's people.", "check"],
   ["cede", "Places you give", "treaty peace ally", "Place ids you give up to them, with your common buildings there (never a home). Commas between.", "text"],
   ["claim", "Places you ask", "treaty peace ally", "Place ids you ask of them, with their common buildings there (never a home). Commas between.", "text"],
+  ["goods", "Goods you give", "treaty peace ally", "Goods your people's store hands them at signing: item ids with counts, commas between (bread 40, coronet 1). A treasure carries its renown with it.", "text"],
+  ["wants", "Goods you ask", "treaty peace ally", "Goods you ask of their store at signing, as above (iron_ingot 20).", "text"],
   ["terms", "Promises", "treaty peace ally", "Promises in your own words (not passage through, no raids...). The engine does not enforce them: each people keeps its word or breaks it, and the valley sees.", "text"],
   ["why", "Why", "treaty peace ally pact war break guards", "Your reason, in a sentence: your council reads it before it votes.", "text"],
 ];
@@ -709,7 +713,8 @@ function bindLevers() {
       ev.preventDefault();
       const e = form.elements, on = (k) => !e[k].closest("[data-only]")?.hidden;
       const n = (k) => (on(k) && +e[k].value) || 0, text = (k) => (on(k) ? e[k].value.trim() : ""), list = (k) => text(k).split(",").map((x) => x.trim()).filter(Boolean);
-      const clauses = Object.fromEntries(Object.entries({ daily: n("daily"), tribute: n("tribute"), days: n("days"), trade: on("trade") && e.trade.checked, cede: list("cede"), claim: list("claim"), terms: text("terms") }).filter(([, v]) => v && (!Array.isArray(v) || v.length)));
+      const bag = (k) => Object.fromEntries(list(k).map((x) => x.match(/^(.+?)[\s:x]+(\d+)$/)).filter(Boolean).map(([, i, c]) => [i.trim(), +c]));
+      const clauses = Object.fromEntries(Object.entries({ daily: n("daily"), tribute: n("tribute"), days: n("days"), trade: on("trade") && e.trade.checked, cede: list("cede"), claim: list("claim"), goods: bag("goods"), wants: bag("wants"), terms: text("terms") }).filter(([, v]) => v && (typeof v !== "object" || Object.keys(v).length)));
       const motion = e.motion.value;
       const m = { motion, faction: e.faction.value, coins: motion === "guards" ? n("guards") : n("coins"), ask: n("ask"), why: text("why"), clauses };
       if (await sendMessage({ kind: "motion", to: form.dataset.to, text: JSON.stringify(m) }, form.querySelector(".motion-result"))) { form.reset(); show(); }

@@ -552,6 +552,12 @@ pub struct Clauses {
     /// The people whose seal it bears, a notary (BuildingDef::notary), or none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub seal: String,
+    /// Goods the offerer hands from its store into theirs at signing (a treasure carries its renown
+    /// over), and goods it asks of theirs.
+    #[serde(default, skip_serializing_if = "Bag::is_empty")]
+    pub goods: Bag,
+    #[serde(default, skip_serializing_if = "Bag::is_empty")]
+    pub wants: Bag,
 }
 
 impl Clauses {

@@ -2305,7 +2305,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&gone_line(world, c));
     let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c, false));
     if let Some(f) = world.factions.get(&c.faction) {
-        let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide: peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is called to your wars, and refusing breaks the alliance; a pact is an alliance sworn in secret, which no other people hears of unless they spy or pry it out or are told, and which comes to light when the ally marches to your war. A treaty, offered in peace (and peace or an open alliance may carry the same), binds both to its clauses: coins a day from one treasury to the other (left unpaid, it breaks), no tax, duty or toll on each other's people, land given up or asked with its common buildings (never a home), and promises in your own words that only you keep; it runs its days or until one breaks it, and a treaty broken, or its people made war on, is heard by all and counted against the breaker's word.", relations(world, &c.faction), if f.governance == "despot" { "ruler" } else { "council" });
+        let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide: peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is called to your wars, and refusing breaks the alliance; a pact is an alliance sworn in secret, which no other people hears of unless they spy or pry it out or are told, and which comes to light when the ally marches to your war. A treaty, offered in peace (and peace or an open alliance may carry the same), binds both to its clauses: coins a day from one treasury to the other (left unpaid, it breaks), no tax, duty or toll on each other's people, land given up or asked with its common buildings (never a home), goods handed from one store to the other at signing (a treasure carries its renown), and promises in your own words that only you keep; it runs its days or until one breaks it, and a treaty broken, or its people made war on, is heard by all and counted against the breaker's word.", relations(world, content, &c.faction), if f.governance == "despot" { "ruler" } else { "council" });
         s.push_str(&standing(world, content, c));
         if f.governance != "despot" || c.leader {
             s.push_str(&guard_line(world, content, &c.faction));
@@ -2528,7 +2528,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
 }
 
 /// "At war with the Brotherhood of Thieves; truce with House of Vel until Day 2070; allied with nobody."
-fn relations(world: &World, fid: &str) -> String {
+fn relations(world: &World, content: &Content, fid: &str) -> String {
     let f = &world.factions[fid];
     let lands: Vec<String> = world.places.iter().filter(|(_, p)| p.owner.as_deref() == Some(fid)).map(|(pid, _)| world.place_name(pid)).collect();
     let lands = format!(" Your people's land: {} (a place becomes a people's when it holds 2 of their buildings and more than any other's; then only a treaty changes it).", if lands.is_empty() { "none".to_string() } else { lands.join(", ") });
@@ -2547,7 +2547,7 @@ fn relations(world: &World, fid: &str) -> String {
     let name = |h: &str| world.factions.get(h).map_or(h.to_string(), |o| o.name.clone());
     // Treaties one's people keep, each from its own side.
     let treaties: String = world.treaties.iter().filter(|t| t.a == fid || t.b == fid).map(|t| {
-        let (other, terms) = if t.a == fid { (&t.b, actions::clauses_text(world, &t.clauses, "them", "we")) } else { (&t.a, actions::clauses_text(world, &t.clauses, "us", "they")) };
+        let (other, terms) = if t.a == fid { (&t.b, actions::clauses_text(world, content, &t.clauses, "them", "we")) } else { (&t.a, actions::clauses_text(world, content, &t.clauses, "us", "they")) };
         let until = t.until.map_or(String::new(), |u| format!(" (ends Day {})", day_of(u)));
         format!(" Treaty with {}: {}{until}.", name(other), terms.trim_start_matches("; "))
     }).collect();
@@ -2565,7 +2565,7 @@ pub fn council_prompt(world: &World, content: &Content, c: &Character, motions: 
     let mut s = String::new();
     let _ = writeln!(s, "{}. You are {} [{}]: {}", clock(world.tick), c.name, c.id, c.persona);
     let _ = writeln!(s, "Your goals: {}", c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" | "));
-    let _ = writeln!(s, "{} meets at {}. Treasury: {} coins. {}", { let c = actions::council_of(&f.name); c[..1].to_uppercase() + &c[1..] }, world.place_name(&f.home), f.treasury, relations(world, &c.faction));
+    let _ = writeln!(s, "{} meets at {}. Treasury: {} coins. {}", { let c = actions::council_of(&f.name); c[..1].to_uppercase() + &c[1..] }, world.place_name(&f.home), f.treasury, relations(world, content, &c.faction));
     let _ = writeln!(s, "Stockpile: {}.", content.bag_text(&f.stockpile));
     s.push_str(&guard_line(world, content, &c.faction));
     // Whom to ally with: a famed people's renown lends half its weight to an ally's home.
