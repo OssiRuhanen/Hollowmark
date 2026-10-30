@@ -3253,21 +3253,6 @@ fn cast(world: &mut World, content: &Content, cid: &str, spell: &str, target: &s
     Ok(())
 }
 
-/// Whether `listener` makes out what `speaker` says: a tongue of one's own reaches only one's
-/// people and necromancers.
-pub fn understands(listener: &Character, speaker: &Character) -> bool {
-    speaker.tongue.is_empty() || listener.faction == speaker.faction || skill_level(listener, "necromancy") >= 10
-}
-
-/// Words in a tongue one does not know, as they sound: each word a fixed run of its syllables.
-pub fn garble(line: &str) -> String {
-    const SOUNDS: [&str; 16] = ["kha", "zet", "mor", "nekh", "ush", "tar", "vah", "sek", "ra", "dhul", "akh", "em", "neb", "ka", "thu", "sha"];
-    line.split_whitespace().map(|w| {
-        let h = w.to_lowercase().bytes().fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
-        (0..w.chars().count().div_ceil(3).clamp(1, 3)).map(|i| SOUNDS[((h >> (i * 4)) & 15) as usize]).collect::<String>()
-    }).collect::<Vec<_>>().join(" ")
-}
-
 /// Whether one of one's trades does `verb` (a builder repairs).
 pub fn trade_does(content: &Content, c: &Character, verb: &str) -> bool {
     c.professions.iter().any(|p| content.professions.get(p).is_some_and(|d| d.verbs.iter().any(|v| v == verb)))
@@ -9741,8 +9726,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let aims = aims(c);
     let others = present(world, cid);
     // A sleeper hears no talk and answers no offer (Slimey Jaimie and Adanneon were offered trades asleep).
-    // Nor can one talk with those who do not understand one's tongue (Nagash's of the dead).
-    let talkable: Vec<&str> = others.iter().filter(|o| !o.asleep && can_talk(world, c, o) && understands(o, c)).map(|o| o.id.as_str()).collect();
+    let talkable: Vec<&str> = others.iter().filter(|o| !o.asleep && can_talk(world, c, o)).map(|o| o.id.as_str()).collect();
     if !talkable.is_empty() {
         out.push(Choice {
             label: format!("talk with someone here (deals, oaths; your charisma: performing {}): {}", skill_level(c, "performing"), whom(&talkable, others.len())),
@@ -9819,7 +9803,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     // stores overflowed: a trade paid at once is offered beside one who carries what one's goals
     // lack (what others carry is seen, as a need's sources say; what they lack is their own).
     let mine = goal_short(world, content, c);
-    let deals: Vec<String> = others.iter().filter(|o| !o.asleep && understands(o, c)).filter_map(|o| {
+    let deals: Vec<String> = others.iter().filter(|o| !o.asleep).filter_map(|o| {
         let has: Vec<String> = mine.keys().filter_map(|k| o.inventory.get(k).filter(|n| **n > 0).map(|n| format!("{n} {}", content.item_name(k)))).collect();
         (!has.is_empty()).then(|| format!("{} ({})", o.id, has.join(", ")))
     }).collect();
@@ -11304,21 +11288,6 @@ mod tests {
         assert!(build_blocker(&w, &c, &ted, "necropolis", "storehouse").is_some_and(|e| e.contains("own ground")));
         assert!(build_blocker(&w, &c, &ted, "necropolis", "bone_vault").is_none_or(|e| !e.contains("own ground")));
         assert!(build_blocker(&w, &c, &ted, "ashford", "storehouse").is_none_or(|e| !e.contains("own ground")));
-    }
-
-    // Rule: a tongue of one's own reaches one's people and necromancers; to others it is sounds.
-    #[test]
-    fn the_dead_tongue_is_heard_only_by_kin_and_necromancers() {
-        let (w, _) = world();
-        let mut nagash = w.characters["edda"].clone();
-        nagash.tongue = "the dead".into();
-        let mut other = w.characters["brann"].clone();
-        other.faction = "elsewhere".into();
-        assert!(!understands(&other, &nagash));
-        other.skills.insert("necromancy".into(), 100.0);
-        assert!(understands(&other, &nagash));
-        assert_ne!(garble("I will have your city"), "I will have your city");
-        assert_eq!(garble("I will have your city"), garble("I will have your city"));
     }
 
     // Rule: a lich slain is gone for good, and every minion of its people crumbles with it.

@@ -1570,19 +1570,16 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
     s
 }
 
-/// When the caravan comes, what it sells and what it would pay for what you carry.
-/// What a lich must know of itself: Nagash wandered to the Crossroads, bought a sword and talked
-/// deals the living could not understand, not knowing what he was.
+/// What a lich must know of itself: Nagash wandered to the Crossroads and bought a sword, not
+/// knowing what he was.
 fn lich_line(c: &Character) -> String {
-    let mut s = String::new();
-    if c.lich {
-        s += "You are a lich: slain, nothing raises you again, and every minion of your people crumbles with you; the living will seek to destroy you. At your people's home you neither run nor yield: you fight to the end. Your might is your dead: raise them at your ossuaries and send them out; they gather, mend and raid for you while you build and conquer.\n";
+    if !c.lich {
+        return String::new();
     }
-    if !c.tongue.is_empty() {
-        s += &format!("You speak only the tongue of {}: none but your own people and necromancers understand you, so you can talk with no one else.\n", c.tongue);
-    }
-    s
+    "You are a lich: slain, nothing raises you again, and every minion of your people crumbles with you; the living will seek to destroy you. At your people's home you neither run nor yield: you fight to the end. Your might is your dead: raise them at your ossuaries and send them out; they gather, mend and raid for you while you build and conquer.\n".into()
 }
+
+/// When the caravan comes, what it sells and what it would pay for what you carry.
 
 pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
     if c.lich {
@@ -2108,8 +2105,8 @@ fn tool_step(world: &World, content: &Content, c: &Character, skill: &str) -> Op
         .filter(|(_, i)| i.work > held && i.only.is_empty() && i.skills.iter().any(|s| s == skill))
         .filter_map(|(id, i)| content.recipes.values().filter(|r| r.outputs.contains_key(id) && r.creature.is_none()).min_by_key(|r| r.min_skill).map(|r| (id, i, r)))
         .min_by(|a, b| a.2.min_skill.cmp(&b.2.min_skill).then(b.1.work.total_cmp(&a.1.work)))?;
-    // A maker one can deal with: the living were sent to Nagash, at war with them and speaking only the dead's tongue, for mauls and mortars (Oct 30 2026).
-    let dealable = |o: &Character| o.id == c.id || (!world.is_hostile(&o.faction, &c.faction) && actions::understands(c, o));
+    // A maker one can deal with: the living were sent to Nagash, at war with them, for mauls and mortars (Oct 30 2026).
+    let dealable = |o: &Character| o.id == c.id || (!world.is_hostile(&o.faction, &c.faction));
     let hand = world.characters.values().filter(|o| o.alive && actions::skill_level(o, &r.skill) > 0 && dealable(o)).max_by_key(|o| actions::skill_level(o, &r.skill))
         .map_or("; anyone may learn it".to_string(), |o| format!("; best {} {}", if o.id == c.id { "you".to_string() } else { o.name.clone() }, actions::skill_level(o, &r.skill)));
     Some(format!("{} x{} ({} {}{hand})", content.item_name(id), i.work, r.skill, r.min_skill))

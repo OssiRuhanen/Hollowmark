@@ -834,12 +834,7 @@ impl<'a> Sim<'a> {
         let events = self.log.events[from..].to_vec();
         for e in events {
             let line = format!("{:02}:00 {}", hour_of(tick), e.text);
-            let meant = e.data.get("meant").and_then(|m| m.as_str()).map(|m| format!("{:02}:00 {m}", hour_of(tick)));
             for c in self.world.characters.values_mut().filter(|c| c.alive) {
-                let line = match &meant {
-                    Some(m) if e.data["by"] == c.id.as_str() => m,
-                    _ => &line,
-                };
                 let saw = e.actors.iter().any(|a| a == &c.id)
                     || (e.place.as_deref() == Some(c.place.as_str()) && !actions::travelling(c) && !c.asleep)
                     || e.data.get("news_for").and_then(|f| f.as_str()) == Some(c.faction.as_str());
@@ -1234,13 +1229,7 @@ impl<'a> Sim<'a> {
             let (mut put, mut meet): (Option<(&String, &Vow)>, Option<(&String, &Vow)>) = (None, None);
             for (who, other, line, give, oath, tell) in &lines {
                 let text = format!("{} to {}: \"{line}\"", self.world.char_name(who), self.world.char_name(other));
-                // Words in a tongue the other does not know reach them as sounds; the speaker keeps what they meant.
-                if actions::understands(&self.world.characters[other], &self.world.characters[who]) {
-                    self.log.push(tick, "say", None, &[who, other], text);
-                } else {
-                    let heard = format!("{} to {}, in a tongue they do not know: \"{}\"", self.world.char_name(who), self.world.char_name(other), actions::garble(line));
-                    self.log.push_data(tick, "say", None, &[who, other], heard, json!({"by": who, "meant": text}));
-                }
+                self.log.push(tick, "say", None, &[who, other], text);
                 // In session 32 Jory said "here's a loaf" four times and Sabine starved; a gift in talk now changes hands.
                 // A hand-over that fails (not carried) is told the giver, who saw nothing go wrong before.
                 if let Some(Err(e)) = give.as_ref().map(|g| actions::hand_over(&mut self.world, self.content, who, other, g, &mut self.log)) {
@@ -1785,7 +1774,6 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
                 Some(Vow::Agree) => " [agrees to meet]".into(),
                 None => String::new(),
             };
-            let l = if actions::understands(c, &world.characters[w]) { l.clone() } else { format!("[in a tongue you do not know] {}", actions::garble(l)) };
             format!("{}: {l}{hand}{oath}{told}", world.char_name(w))
         }).collect();
         let prompt = talk_prompt(world, content, c, other, about, &transcript, turn == 0, &rolls[turn % 2]);
