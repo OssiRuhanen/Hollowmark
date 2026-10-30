@@ -52,6 +52,12 @@ enum Cmd {
         day_reasoning: String,
         #[arg(long, default_value_t = 16)]
         parallel: usize,
+        /// A second day model for a share of the characters (by id, the same each session),
+        /// to compare models in one world, e.g. api:claude-haiku-5-5.
+        #[arg(long, default_value = "")]
+        day_model_b: String,
+        #[arg(long, default_value_t = 0.0)]
+        b_share: f32,
         /// Codex service tier, e.g. "priority" (Fast).
         #[arg(long)]
         tier: Option<String>,
@@ -191,9 +197,9 @@ fn main() -> anyhow::Result<()> {
             w.save(&world)?;
             println!("Created {} at {}", w.name, world.display());
         }
-        Cmd::Run { world, ticks, brain, day_model, night_model, day_reasoning, parallel, tier, publish } => {
+        Cmd::Run { world, ticks, brain, day_model, night_model, day_reasoning, day_model_b, b_share, parallel, tier, publish } => {
             let _ = codex::LIMITS.set(world.join("limits.jsonl"));
-            let b = brain::make(&brain, &day_model, &night_model, &day_reasoning, "medium", tier.clone())?;
+            let b = brain::make(&brain, &day_model, &night_model, &day_reasoning, "medium", tier.clone(), Some((&day_model_b, b_share)))?;
             let mut w = state::World::load(&world)?;
             // Check both models before intake, session bookkeeping, or any saved changes.
             b.check_ready()?;
@@ -223,12 +229,18 @@ fn main() -> anyhow::Result<()> {
             let start_tick = s.world.tick;
             health::mark_session(&world, session, start_tick)?;
             eprintln!("Session {session}: {ticks} ticks from {}", state::clock(start_tick));
+            // Who played on the B model this session, for comparing the two afterwards.
+            let on_b: Vec<String> = s.world.characters.values().filter(|c| c.alive && b_share > 0.0 && !day_model_b.is_empty() && brain::on_b(&c.id, b_share)).map(|c| c.id.clone()).collect();
+            if !on_b.is_empty() {
+                eprintln!("{day_model_b} plays {}", on_b.join(", "));
+            }
             s.run(ticks)?;
             let usage = b.usage();
             if !usage.is_null() {
                 eprintln!("tokens: {usage}");
                 let mut f = std::fs::OpenOptions::new().create(true).append(true).open(world.join("usage.jsonl"))?;
-                writeln!(f, "{}", serde_json::json!({"session": session, "ticks": ticks, "tier": tier, "tokens": usage}))?;
+                let b = if on_b.is_empty() { serde_json::Value::Null } else { serde_json::json!({"model": day_model_b, "characters": on_b}) };
+                writeln!(f, "{}", serde_json::json!({"session": session, "ticks": ticks, "tier": tier, "tokens": usage, "b": b}))?;
             }
             let report = health::report(&world, &content, Some(session))?;
             println!("{report}");
@@ -260,7 +272,7 @@ fn main() -> anyhow::Result<()> {
             let c = w.characters.get(&character).ok_or_else(|| anyhow::anyhow!("no character '{character}'"))?;
             let ch = actions::choices(&w, &content, &character);
             let prompt = view::day_prompt(&w, &content, c, &ch);
-            let b = brain::make(&brain, &model, &model, "low", "low", None)?;
+            let b = brain::make(&brain, &model, &model, "low", "low", None, None)?;
             let runs: Vec<_> = std::thread::scope(|s| {
                 let hs: Vec<_> = (0..n).map(|_| s.spawn(|| b.decide(&w, c, &ch, view::DAY_SYSTEM, &prompt))).collect();
                 hs.into_iter().map(|h| h.join().unwrap()).collect()
@@ -356,7 +368,7 @@ fn main() -> anyhow::Result<()> {
             let system = if system == "day" { view::DAY_SYSTEM.to_string() } else { std::fs::read_to_string(&system)? };
             let mut prompt = String::new();
             std::io::Read::read_to_string(&mut std::io::stdin(), &mut prompt)?;
-            let b = brain::make("codex", &model, &model, "low", &reasoning, None)?;
+            let b = brain::make("codex", &model, &model, "low", &reasoning, None, None)?;
             let w = state::World::from_def(&content::load_world_def(&cli.content, &content)?, &content);
             let c = w.characters.values().next().unwrap();
             let v = if reasoning == "low" { b.say(c, &system, &prompt)? } else { b.reflect(c, &system, &prompt)? };

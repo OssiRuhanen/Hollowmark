@@ -106,6 +106,9 @@ pub trait Call: Sync {
 /// for reflection, each over its own transport.
 pub struct Llm {
     pub transport: Box<dyn Call>,
+    /// A second day model for some characters, to compare models in one world: (transport,
+    /// model, share of characters). Its service failing (or its budget spent) falls back to the day model.
+    pub b: Option<(Box<dyn Call>, String, f32)>,
     /// None: the night calls go through the day's transport. Two Codex transports each logged their
     /// part of one rise in the weekly limit, so tokens per % read wrong (Oct 29 2026).
     pub night: Option<Box<dyn Call>>,
@@ -119,6 +122,22 @@ impl Llm {
     fn night(&self) -> &dyn Call {
         self.night.as_deref().unwrap_or(self.transport.as_ref())
     }
+    /// A day call: on the B model for its characters, falling back to the day model when its service fails.
+    fn day(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<String> {
+        if let Some((t, model, _)) = self.b.as_ref().filter(|b| on_b(&c.id, b.2)) {
+            match t.call(model, &self.reasoning_day, &c.id, system, prompt) {
+                Err(e) if service_down(&e) => eprintln!("{model} for {}: {e:#}; {} takes the call", c.id, self.day_model),
+                r => return r,
+            }
+        }
+        self.transport.call(&self.day_model, &self.reasoning_day, &c.id, system, prompt)
+    }
+}
+
+/// Whether a character plays on the B model: a fixed share by its id, the same every session.
+pub fn on_b(id: &str, share: f32) -> bool {
+    let h = id.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
+    ((h % 1000) as f32) < share * 1000.0
 }
 
 impl Brain for Llm {
@@ -138,7 +157,7 @@ impl Brain for Llm {
         Ok(())
     }
     fn decide(&self, _w: &World, c: &Character, choices: &[Choice], system: &str, prompt: &str) -> anyhow::Result<(Decision, String)> {
-        let raw = self.transport.call(&self.day_model, &self.reasoning_day, &c.id, system, prompt)?;
+        let raw = self.day(c, system, prompt)?;
         let d = parse_decision(&raw, choices.len()).map_err(|e| anyhow::anyhow!("{e}; reply was ({} chars): {}", raw.chars().count(), raw.chars().take(2000).collect::<String>()))?;
         Ok((d, raw))
     }
@@ -148,12 +167,14 @@ impl Brain for Llm {
         extract_json(&self.night().call(&self.night_model, &self.reasoning_night, key, system, prompt)?)
     }
     fn say(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
-        extract_json(&self.transport.call(&self.day_model, &self.reasoning_day, &c.id, system, prompt)?)
+        extract_json(&self.day(c, system, prompt)?)
     }
     fn usage(&self) -> Value {
         let mut u = self.transport.usage();
-        if let (Some(day), Some(Value::Object(night))) = (u.as_object_mut(), self.night.as_ref().map(|n| n.usage())) {
-            day.extend(night);
+        for other in [self.night.as_ref().map(|n| n.usage()), self.b.as_ref().map(|b| b.0.usage())].into_iter().flatten() {
+            if let (Some(day), Value::Object(o)) = (u.as_object_mut(), other) {
+                day.extend(o);
+            }
         }
         u
     }
@@ -307,10 +328,128 @@ impl Call for Local {
     }
 }
 
+/// Claude on the Anthropic API as api:<model>, paid from the user's monthly API credits (the user,
+/// Oct 30 2026), not the Claude plan that Logos and the CLI share. The key is read from
+/// ~/.config/hollowmark/anthropic-key only: ANTHROPIC_API_KEY in the loop's environment would bill
+/// Logos and every `claude -p` to the credits too. Spend this calendar month is kept in
+/// ~/.config/hollowmark/api-spend.json; past HOLLOWMARK_API_BUDGET dollars (95) the service is down.
+pub struct Api {
+    key: String,
+    agent: ureq::Agent,
+    usage: Mutex<BTreeMap<String, [u64; 4]>>,
+    spend: Mutex<(String, f64)>,
+    spend_file: std::path::PathBuf,
+    budget: f64,
+}
+
+/// Dollars per million tokens: input and output; a cache read is a tenth of input, a write 1.25 times.
+fn api_price(model: &str) -> (f64, f64) {
+    match model {
+        m if m.contains("haiku") => (0.10, 0.50),
+        m if m.contains("sonnet") => (2.0, 10.0),
+        _ => (4.0, 20.0),
+    }
+}
+
+impl Api {
+    fn new() -> anyhow::Result<Self> {
+        let dir = std::path::Path::new(&std::env::var("HOME")?).join(".config/hollowmark");
+        let file = dir.join("anthropic-key");
+        let key = std::fs::read_to_string(&file).map_err(|_| anyhow::anyhow!("no Anthropic API key: write it to {}", file.display()))?;
+        let spend_file = dir.join("api-spend.json");
+        let v: Value = std::fs::read(&spend_file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+        let spend = (v["month"].as_str().unwrap_or("").to_string(), v["usd"].as_f64().unwrap_or(0.0));
+        let budget = std::env::var("HOLLOWMARK_API_BUDGET").ok().and_then(|b| b.parse().ok()).unwrap_or(95.0);
+        let agent = ureq::AgentBuilder::new().timeout_connect(std::time::Duration::from_secs(10)).timeout(std::time::Duration::from_secs(300)).build();
+        Ok(Api { key: key.trim().into(), agent, usage: Mutex::default(), spend: Mutex::new(spend), spend_file, budget })
+    }
+}
+
+/// "2026-10": the calendar month now, in UTC.
+fn this_month() -> String {
+    let days = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() / 86400) as i64;
+    // Days to civil date (Howard Hinnant's algorithm).
+    let z = days + 719468;
+    let (era, doe) = (z.div_euclid(146097), z.rem_euclid(146097));
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let mp = (doe - (365 * yoe + yoe / 4 - yoe / 100) * 5 + 2) / 153;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    format!("{}-{m:02}", yoe + era * 400 + i64::from(m <= 2))
+}
+
+impl Call for Api {
+    fn call(&self, model: &str, reasoning: &str, _key: &str, system: &str, prompt: &str) -> anyhow::Result<String> {
+        let model = model.trim_start_matches("api:");
+        let month = this_month();
+        {
+            let s = self.spend.lock().unwrap();
+            if s.0 == month && s.1 >= self.budget {
+                return Err(ServiceDown(format!("API budget spent: ${:.2} of ${:.0} this month", s.1, self.budget)).into());
+            }
+        }
+        // The system prompt (the rules, the people's head) is the shared, cached part.
+        let body = json!({
+            "model": model,
+            "max_tokens": 8000,
+            "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+            "messages": [{"role": "user", "content": prompt}],
+            "output_config": {"effort": reasoning},
+        });
+        let mut wait = 5;
+        let v: Value = loop {
+            let req = self.agent.post("https://api.anthropic.com/v1/messages")
+                .set("x-api-key", &self.key)
+                .set("anthropic-version", "2026-10-21");
+            match req.send_json(&body) {
+                Ok(r) => break r.into_json()?,
+                // A bad request is the engine's; no credit or a refused key is the service gone.
+                Err(ureq::Error::Status(400, r)) => {
+                    let why = r.into_string().unwrap_or_default();
+                    if why.contains("credit") { return Err(ServiceDown(format!("Anthropic API: {}", why.chars().take(300).collect::<String>())).into()) }
+                    anyhow::bail!("Anthropic API 400: {}", why.chars().take(300).collect::<String>())
+                }
+                Err(ureq::Error::Status(code, r)) if code < 500 && code != 429 => return Err(ServiceDown(format!("Anthropic API {code}: {}", r.into_string().unwrap_or_default().chars().take(300).collect::<String>())).into()),
+                Err(e) if wait > 80 => return Err(ServiceDown(format!("Anthropic API failed: {e}")).into()),
+                Err(_) => std::thread::sleep(std::time::Duration::from_secs(wait)),
+            }
+            wait *= 2;
+        };
+        let u = &v["usage"];
+        let n = |k: &str| u[k].as_u64().unwrap_or(0);
+        let (fresh, read, write, out) = (n("input_tokens"), n("cache_read_input_tokens"), n("cache_creation_input_tokens"), n("output_tokens"));
+        let (pin, pout) = api_price(model);
+        let usd = (fresh as f64 * pin + read as f64 * pin * 0.1 + write as f64 * pin * 1.25 + out as f64 * pout) / 1e6;
+        {
+            let t = &mut *self.usage.lock().unwrap();
+            let t = t.entry(format!("api:{model}")).or_default();
+            t[0] += fresh + read + write;
+            t[1] += read;
+            t[2] += out;
+        }
+        {
+            let mut s = self.spend.lock().unwrap();
+            if s.0 != month {
+                *s = (month.clone(), 0.0);
+            }
+            s.1 += usd;
+            let _ = std::fs::write(&self.spend_file, json!({"month": s.0, "usd": s.1}).to_string());
+        }
+        if v["stop_reason"] == "refusal" {
+            anyhow::bail!("the model declined to answer");
+        }
+        Ok(v["content"].as_array().map(|b| b.iter().filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).collect::<String>()).unwrap_or_default())
+    }
+    fn usage(&self) -> Value {
+        let usage = self.usage.lock().unwrap();
+        let usd = self.spend.lock().unwrap().1;
+        usage.iter().map(|(m, t)| (m.clone(), json!({"input": t[0], "cached": t[1], "output": t[2], "usd_this_month": (usd * 100.0).round() / 100.0}))).collect()
+    }
+}
+
 /// Build the named brain: codex (direct API), hermes, or scripted. A claude-*
 /// night model goes through the Claude CLI and a local:* model, day or night,
 /// to the local server, an or:* one to OpenRouter, whatever the brain.
-pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_day: &str, reasoning_night: &str, tier: Option<String>) -> anyhow::Result<Box<dyn Brain>> {
+pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_day: &str, reasoning_night: &str, tier: Option<String>, b: Option<(&str, f32)>) -> anyhow::Result<Box<dyn Brain>> {
     let transport = |name: &str| -> anyhow::Result<Box<dyn Call>> {
         Ok(match name {
             "codex" => Box::new(crate::codex::Codex::new(tier.clone())),
@@ -321,9 +460,11 @@ pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_day: &str,
     if name == "scripted" {
         return Ok(Box::new(Scripted));
     }
-    let own = |model: &str| ["claude-", "local:", "or:"].iter().any(|p| model.starts_with(p));
+    let own = |model: &str| ["claude-", "local:", "or:", "api:"].iter().any(|p| model.starts_with(p));
     let pick = |model: &str| -> anyhow::Result<Box<dyn Call>> {
-        if model.starts_with("claude-") {
+        if model.starts_with("api:") {
+            Ok(Box::new(Api::new()?))
+        } else if model.starts_with("claude-") {
             Ok(Box::new(Claude::default()))
         } else if model.starts_with("local:") {
             Ok(Box::new(Local::default()))
@@ -334,7 +475,11 @@ pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_day: &str,
         }
     };
     let night = if own(day_model) || own(night_model) { Some(pick(night_model)?) } else { None };
-    Ok(Box::new(Llm { transport: pick(day_model)?, night, day_model: day_model.into(), night_model: night_model.into(), reasoning_day: reasoning_day.into(), reasoning_night: reasoning_night.into() }))
+    let b = match b.filter(|b| !b.0.is_empty() && b.1 > 0.0) {
+        Some((model, share)) => Some((pick(model)?, model.to_string(), share)),
+        None => None,
+    };
+    Ok(Box::new(Llm { transport: pick(day_model)?, b, night, day_model: day_model.into(), night_model: night_model.into(), reasoning_day: reasoning_day.into(), reasoning_night: reasoning_night.into() }))
 }
 
 /// Offline brain: prefers productive options, never calls a model.
@@ -399,6 +544,7 @@ mod tests {
     fn probe_brain(day: &str, night: &str, reply: Option<&'static str>) -> (Llm, Arc<Mutex<Vec<(String, String, String)>>>) {
         let calls = Arc::new(Mutex::new(Vec::new()));
         let brain = Llm {
+            b: None,
             transport: Box::new(ProbeCall { calls: calls.clone(), transport: "day", reply: Some("Ready, no JSON needed.") }),
             night: Some(Box::new(ProbeCall { calls: calls.clone(), transport: "night", reply })),
             day_model: day.into(), night_model: night.into(), reasoning_day: "low".into(), reasoning_night: "high".into(),
@@ -437,7 +583,7 @@ mod tests {
 
     #[test]
     fn scripted_readiness_needs_no_model_service() {
-        make("scripted", "unavailable", "unavailable", "low", "low", None).unwrap().check_ready().unwrap();
+        make("scripted", "unavailable", "unavailable", "low", "low", None, None).unwrap().check_ready().unwrap();
     }
 
     #[test]

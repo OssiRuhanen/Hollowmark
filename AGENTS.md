@@ -63,7 +63,7 @@ are LLM characters. Treat it like a game engine, not like a bank.
 - `src/fog.rs`      fog of war on the mirror: the valley as each people (or a visitor) knows it
 - `viewer/`         static web viewer (no build step)
 - `worker/`         Cloudflare worker: public mirror and mailbox (invite codes)
-- `scripts/cycle.sh` the play loop: Logos, then a session, forever
+- `scripts/cycle.sh` the play loop: Logos, then a session, forever (extra run flags from `<world>/run-args`, e.g. a B day model for some characters)
 - `scripts/chat.sh` Logos answers players' questions from the site (read only; notes go to Logos's next wake)
 - `scripts/gate.sh` what every change must pass before it goes live
 - `scripts/paint-buildings.sh` paints building kinds for the map (Workers AI via the mirror)

@@ -95,7 +95,11 @@ while [ ! -e "$world/STOP" ]; do
   ls -t "$world/backups"/state-*.json | tail -n +21 | xargs -r rm --
   # Startup checks model access before changing the world. Failed runs keep the
   # last saved tick and are retried automatically, including after quota resets.
-  if ! ./target/release/hollowmark run "$world" --ticks "$ticks" --publish; then
+  # Extra run flags from the world, read each session (e.g. a second day model for some
+  # characters: --day-model-b api:claude-haiku-5-5 --b-share 0.08).
+  extra=$(cat "$world/run-args" 2>/dev/null || true)
+  # shellcheck disable=SC2086
+  if ! ./target/release/hollowmark run "$world" --ticks "$ticks" --publish $extra; then
     echo "[$(date +%H:%M)] session failed; trying again in 15 min"
     sleep 900
     continue
