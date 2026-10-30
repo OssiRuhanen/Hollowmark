@@ -473,6 +473,19 @@ impl<'a> Sim<'a> {
             // beaten down far from home by a Rat King and an orc that took their food and water, died
             // of thirst before they came round (sessions 625, 629). Awake, they may still save themselves.
             let harm = if actions::senseless(c) { 4.0f32.min(c.health - 1.0) } else { 4.0 };
+            // A gather of food pays only at its end: Archeon, starving at 20 health, fished 6h at the
+            // Stair and died the hour his 5 fish came in (session 879). One who would not live to its
+            // end stops with what they have and eats it.
+            let food = match c.activity.as_ref().map(|a| (&a.action, a.ends)) {
+                Some((Action::Gather { item, .. }, ends)) => self.content.items.get(item).is_some_and(|d| d.hunger > 0 || d.thirst > 0) && c.health <= harm * ends.saturating_sub(tick) as f32,
+                _ => false,
+            };
+            if starving && food {
+                actions::complete(&mut self.world, self.content, &id, &mut self.log);
+                auto_consume(self.world.characters.get_mut(&id).unwrap(), self.content);
+            }
+            let c = &self.world.characters[&id];
+            let starving = c.hunger >= 100.0 || c.thirst >= 100.0;
             if starving && harm > 0.0 {
                 actions::hurt(&mut self.world, self.content, &id, harm, "hunger and thirst", &mut self.log);
                 // Hunger wakes a sleeper before it kills: Beard, worn past bearing and starving, dropped
@@ -2765,6 +2778,27 @@ mod tests {
         sleep(&mut sim);
         sim.dreams(first).unwrap();
         assert_eq!(sim.world.characters["edda"].reflected, 30);
+    }
+
+    // Bug: Archeon, starving at 20 health, fished 6h and died the hour his fish came in (session 879).
+    #[test]
+    fn a_starving_gatherer_of_food_stops_to_eat_before_dying() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        let (pid, item) = world.places.iter().flat_map(|(p, pl)| pl.resources.iter().map(move |r| (p, r))).find(|(_, r)| r.building.is_none() && r.def.stock >= 20.0 && content.items[&r.def.item].hunger > 0).map(|(p, r)| (p.clone(), r.def.item.clone())).unwrap();
+        world.tick = 30;
+        let c = world.characters.get_mut("edda").unwrap();
+        (c.place, c.inventory, c.activity, c.asleep, c.tired) = (pid, Bag::new(), None, false, 0.0);
+        let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        actions::begin(&mut sim.world, sim.content, "edda", Action::Gather { item, hours: 6, at: None }, "", &mut sim.log).unwrap();
+        sim.world.tick += 3;
+        let c = sim.world.characters.get_mut("edda").unwrap();
+        (c.hunger, c.health) = (100.0, 10.0);
+        sim.needs();
+        let c = &sim.world.characters["edda"];
+        assert!(c.alive && c.activity.is_none() && c.hunger < 100.0);
     }
 
     // Bug: the Last Dawn, a despotism, had a living member and no leader after its leader died
