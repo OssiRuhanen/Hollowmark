@@ -1168,6 +1168,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     for fid in world.factions.iter().filter(|(fid, f)| f.home == c.place && (**fid == c.faction || !world.hideout(fid, &c.place))).map(|(fid, _)| fid) {
         s.push_str(&store_line(world, content, c, fid));
     }
+    s.push_str(&walls_line(world, content, c));
     let others = actions::present(world, &c.id);
     if others.is_empty() {
         let _ = writeln!(s, "Nobody else is here.");
@@ -1361,6 +1362,28 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
     lacks.extend(content.items.iter().filter(|(k, d)| !f.stockpile.contains_key(*k) && said.contains(&words(&d.name).trim_end().to_string())).map(|(_, d)| d.name.clone()).take(4));
     let lacks = if lacks.is_empty() { String::new() } else { format!(" It holds no {}: gather, make or buy them.", lacks.into_iter().collect::<Vec<_>>().join(", no ")) };
     format!("{} stockpile at {} ({held}/{} items): {}{rest}; treasury {} coins.{lacks}\n", f.name, p.name, world.stock_capacity(fid, content), content.bag_text(&shown), f.treasury)
+}
+
+/// At an enemy home too strong to raid, what its walls weigh and what takes them: Alban and Rufus
+/// beat Vel's guard at the Necropolis with Vel's 1,768 goods behind 121 points of pyramids and
+/// skulls, counted thrice, and no raid was offered nor its reason said; no raid in 20 sessions
+/// (session 873), with 3 scaling ladders in their own store.
+fn walls_line(world: &World, content: &Content, c: &Character) -> String {
+    let Some((fid, atk, def, _, _)) = actions::raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| !actions::raid_winnable(*a, *d)) else { return String::new() };
+    let wall = world.defense_at(&c.place, content);
+    let times = 3 - if actions::ladder(c, content).is_some() { 2 } else { 0 } - if actions::firepot(c, content).is_some() { 1 } else { 0 };
+    if wall == 0 || times == 0 {
+        return String::new();
+    }
+    // Name the kinds one's own people store, else the cheapest of each.
+    let pile = world.factions.get(&c.faction).map(|f| &f.stockpile);
+    let kind = |pick: fn(&crate::content::ItemDef) -> bool| {
+        let all: Vec<(&String, &crate::content::ItemDef)> = content.items.iter().filter(|(_, d)| pick(d)).collect();
+        let held: Vec<String> = all.iter().filter_map(|(k, d)| pile.and_then(|p| p.get(*k)).filter(|n| **n > 0).map(|n| format!("{} ({n} in your people's store)", d.name))).take(2).collect();
+        if held.is_empty() { all.iter().min_by_key(|(_, d)| d.value).map(|(_, d)| d.name.clone()).unwrap_or_default() } else { held.join(" or ") }
+    };
+    format!("A raid on {}'s store fails as things stand: you and your people here {atk} vs their defense {def}, their walls ({wall}) counted {times} times. A {} carried takes two counts off and a {} one; with both, {atk} vs {}. The raid uses them up.\n",
+        world.factions[&fid].name, kind(|d| d.scales), kind(|d| d.burns), def - wall * times)
 }
 
 /// By day a law's first words (`short`), at night in full: five near-alike gaol laws of the Wardens
