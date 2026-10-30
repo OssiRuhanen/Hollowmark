@@ -46,6 +46,8 @@ pub struct Fighter {
     pub say: bool,
     pub turned: bool,
     pub flee: f64,
+    /// Holds to the end: neither runs nor yields (a lich at his people's home, the user's wish).
+    pub stands: bool,
     /// What this one does with fallen foes when their side wins: spare, rob or kill.
     pub mercy: String,
     /// Poisoned blows left on one's weapon, and how strongly the poison bites (×).
@@ -166,6 +168,7 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         say: false,
         turned: false,
         flee: crate::creatures::flee_chance(c, content),
+        stands: false,
         mercy: if ["spare", "rob", "kill", "capture"].contains(&mercy) { mercy.into() } else { "rob".into() },
         venom: c.coated.as_ref().map_or(0, |k| k.hits),
         // Wyrm-gall bit no harder than grave-rot powder (session 793): harm 50 or more doubles it.
@@ -224,6 +227,16 @@ pub fn guards(world: &World, content: &Content, fid: &str, place: &str, side: us
 }
 
 /// A creature as a fighter, from its strength (a skeleton 10, the Barrow King 80).
+/// A lich at his people's home holds it to the end: Nagash got away from the Necropolis's foes
+/// like any wanderer (the user, Oct 30 2026: at home he defends to the last).
+pub fn hold_seats(world: &World, fighters: &mut [Fighter]) {
+    for f in fighters.iter_mut() {
+        if world.characters.get(&f.id).is_some_and(|c| world.holds_seat(c)) {
+            (f.stands, f.flee) = (true, 0.0);
+        }
+    }
+}
+
 pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> Fighter {
     let (name, s, undead, beast, troll) = match content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
         Some(d) => (d.name.clone(), d.strength, d.species == "undead", d.beast, d.troll),
@@ -247,6 +260,7 @@ pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> 
         say: false,
         turned: false,
         flee: 0.0,
+        stands: false,
         mercy: "rob".into(),
         venom: 0,
         venom_power: 1.0,
@@ -324,7 +338,7 @@ impl Fight {
         loop {
             for i in 0..self.fighters.len() {
                 let f = &self.fighters[i];
-                if !f.person || f.turned || f.out != Out::Standing || self.over() {
+                if !f.person || f.turned || f.stands || f.out != Out::Standing || self.over() {
                     continue;
                 }
                 if f.say && f.hp < f.max / 2.0 {
@@ -447,6 +461,9 @@ impl Fight {
     /// yield (refused if a foe still standing means to kill).
     pub fn choose(&mut self, i: usize, answer: &str, rng: &mut impl Rng) {
         let name = self.fighters[i].name.clone();
+        if self.fighters[i].stands {
+            return;
+        }
         match answer {
             "flee" if rng.gen_bool(self.fighters[i].flee.clamp(0.0, 1.0)) => {
                 self.fighters[i].out = Out::Fled;
@@ -808,7 +825,7 @@ mod tests {
     use super::*;
 
     fn fighter(side: usize, hp: f32, hit: i32, ac: i32, dice: (u32, u32), bonus: i32) -> Fighter {
-        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, mercy: "rob".into(), venom: 0, venom_power: 1.0, grave: false, drain: 0.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, troll: false, steeled: false, ranged: false, reach: false, pierce: 0, hews: false, armor: 0, shield: 0, other: None, bola: false }
+        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, stands: false, mercy: "rob".into(), venom: 0, venom_power: 1.0, grave: false, drain: 0.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, troll: false, steeled: false, ranged: false, reach: false, pierce: 0, hews: false, armor: 0, shield: 0, other: None, bola: false }
     }
 
     #[test]
@@ -874,6 +891,17 @@ mod tests {
         let mut f = Fight::new(vec![fighter(0, 100.0, 50, 10, (1, 1), 0), fighter(1, 100.0, 0, 10, (1, 1), 0)]);
         f.bolas(&mut rng);
         assert_eq!(f.fighters[1].flee, 0.5);
+    }
+
+    // Rule: one who stands (a lich at his people's home, the user's wish) neither runs nor yields:
+    // Nagash got away from Ashford's sellswords like anyone (w1, Oct 30 2026).
+    #[test]
+    fn one_who_stands_neither_runs_nor_yields() {
+        let mut rng = rand::rngs::StdRng::seed_from_u64(1);
+        let mut f = Fight::new(vec![fighter(0, 100.0, 0, 10, (1, 1), 0), Fighter { stands: true, flee: 1.0, ..fighter(1, 100.0, 0, 10, (1, 1), 0) }]);
+        f.choose(1, "flee", &mut rng);
+        f.choose(1, "yield", &mut rng);
+        assert_eq!(f.fighters[1].out, Out::Standing);
     }
 
     // Rule: a weaker fighter keeps a real chance (the old single roll gave none past a gap of 20),

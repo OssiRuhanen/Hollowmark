@@ -983,6 +983,7 @@ impl<'a> Sim<'a> {
             }
             let lead = world.characters[&b.leader].clone();
             let settled = !actions::travelling(&lead);
+            let at = if b.rally && !b.at.is_empty() { b.at.clone() } else { lead.place.clone() };
             // Gareth went with Raivo to deliver grindstones, fetch honey and hunt in Greenwood for two
             // days after one rally (lab band): a gathered band marches with its leader for a day.
             let marching = tick < b.march;
@@ -993,15 +994,15 @@ impl<'a> Sim<'a> {
                     world.characters.get_mut(m).unwrap().follows = b.leader.clone();
                 } else if !marching && !b.rally && x.follows == b.leader {
                     world.characters.get_mut(m).unwrap().follows.clear();
-                } else if b.rally && settled && free && !actions::travelling(x) {
+                } else if b.rally && free && !actions::travelling(x) && x.place != at {
                     actions::interrupt(world, self.content, m, &mut self.log);
                     world.characters.get_mut(m).unwrap().activity = None;
-                    if begin(world, self.content, m, Action::Move { to: lead.place.clone() }, "my band's leader calls", &mut self.log).is_ok() {
+                    if begin(world, self.content, m, Action::Move { to: at.clone() }, "my band's leader calls", &mut self.log).is_ok() {
                         world.characters.get_mut(m).unwrap().steady = None;
                     }
                 }
             }
-            if b.rally && settled && b.members.iter().all(|m| world.characters[m].place == lead.place && !actions::travelling(&world.characters[m])) {
+            if b.rally && settled && lead.place == at && b.members.iter().all(|m| world.characters[m].place == at && !actions::travelling(&world.characters[m])) {
                 (world.bands[i].rally, world.bands[i].march, world.bands[i].since) = (false, tick + MARCH_HOURS, tick);
                 let names: Vec<String> = b.members.iter().map(|m| world.char_name(m)).collect();
                 let text = format!("{}'s band against {} has gathered at {}: {}; for {MARCH_HOURS} hours they go where {} goes.", lead.name, world.char_name(&b.target), world.place_name(&lead.place), names.join(", "), lead.name);
@@ -1340,6 +1341,7 @@ impl<'a> Sim<'a> {
             }
         }
         let mut rng = rand::thread_rng();
+        combat::hold_seats(&self.world, &mut fighters);
         let mut fight = combat::Fight::new(fighters);
         cast_in_fight(&mut self.world, content, &mut fight, &casts, &a.place, &mut self.log);
         // Struck from hiding, the one attacked takes a blow before they can fight, run or yield.
@@ -2091,7 +2093,9 @@ fn ask_fight(world: &World, content: &Content, brain: &dyn Brain, a: &Ambush, fi
     let (spell, cast) = if spells.is_empty() { (String::new(), "") } else {
         (format!("\n- cast (optional, as the fight opens, if you fight): {}; name the foe in \"at\" (else the strongest)", spells.join(", ")), ", \"cast\": \"spell id or none\", \"at\": \"a foe's name\"")
     };
-    let s = if id == a.victim {
+    let s = if id == a.victim && world.holds_seat(c) {
+        format!("{head}Others here may still join either side. As it stands your side wins {}. This is your seat: you neither run nor yield here, you fight to the end.\n{STANCE}{spell}\n{}\nReply with only JSON: {{\"answer\": \"fight\", \"stance\": \"bold\"|\"steady\"|\"careful\", \"mercy\": \"spare\"|\"rob\"|\"kill\"{cast}, \"say\": \"a few words: what you do and why\"}}", combat::percent(1.0 - combat::chance(fighters)), MERCY)
+    } else if id == a.victim {
         let people = fighters.iter().any(|f| f.side == 0 && f.person);
         let given = if people { "they decide: spare you, rob you, or kill you (they may refuse your surrender)".to_string() } else { format!("they take up to {} goods (not your gear) and let you go unhurt", crate::creatures::hold_carry(world, &crate::creatures::holders(world, &a.faction, &a.place))) };
         format!(

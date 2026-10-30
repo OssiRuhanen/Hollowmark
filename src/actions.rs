@@ -4742,7 +4742,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             if rally {
                 let Some(b) = mine.and_then(|id| world.bands.iter_mut().find(|b| b.id == id && b.leader == cid)) else { return Err("you lead no band".into()) };
-                b.rally = true;
+                (b.rally, b.at) = (true, here.clone());
                 let all: Vec<String> = std::iter::once(cid.to_string()).chain(b.members.iter().cloned()).collect();
                 let all: Vec<&str> = all.iter().map(String::as_str).collect();
                 log.push(tick, "band", Some(&here), &all, format!("{me} rallies their band to {}: every member comes.", world.place_name(&here)));
@@ -4776,7 +4776,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             let name = o.name.clone();
             let id = world.new_id();
-            world.bands.push(Band { id, leader: cid.to_string(), target: target.clone(), members: vec![], rally: false, since: tick, march: 0 });
+            world.bands.push(Band { id, leader: cid.to_string(), target: target.clone(), members: vec![], rally: false, at: String::new(), since: tick, march: 0 });
             log.push(tick, "band", Some(&here), &[cid, &target], format!("{me} raises a band against {name} (#{id}): anyone at war with them may join."));
         }
         Action::Follow { target } => {

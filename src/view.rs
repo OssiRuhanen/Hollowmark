@@ -1572,7 +1572,7 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
 fn lich_line(c: &Character) -> String {
     let mut s = String::new();
     if c.lich {
-        s += "You are a lich: slain, nothing raises you again, and every minion of your people crumbles with you; the living will seek to destroy you. Your might is your dead: raise them at your ossuaries and send them out; they gather, mend and raid for you while you build and conquer.\n";
+        s += "You are a lich: slain, nothing raises you again, and every minion of your people crumbles with you; the living will seek to destroy you. At your people's home you neither run nor yield: you fight to the end. Your might is your dead: raise them at your ossuaries and send them out; they gather, mend and raid for you while you build and conquer.\n";
     }
     if !c.tongue.is_empty() {
         s += &format!("You speak only the tongue of {}: none but your own people and necromancers understand you, so you can talk with no one else.\n", c.tongue);
@@ -2204,6 +2204,7 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             let p = crate::combat::percent(crate::combat::chance(&fs));
             let with = if here.is_empty() { "none of them with you yet".to_string() } else { format!("with you {}", here.iter().map(|m| m.as_str()).collect::<Vec<_>>().join(", ")) };
             let rest = if coming.is_empty() { String::new() } else { format!("; {}{}", coming.join(", "), if b.rally { " (rallied, coming)" } else { " (rally to call them)" }) };
+            let rest = if b.rally && !b.at.is_empty() && b.at != c.place { format!("{rest}; you rallied them to {}: they gather when you are there too", world.place_name(&b.at)) } else { rest };
             // Raivo spent his gathered day forging, blessing water and sleeping (lab band): say how
             // far the foe is and when the march ends.
             let march = if world.tick < b.march {
@@ -2215,7 +2216,7 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             let _ = writeln!(s, "You lead band #{} against {} [{}], now at {}: {with}{rest}. All of you against them there win {p}. You alone decide.{march}", b.id, foe.name, foe.id, world.place_name(&foe.place));
         }
         Some(b) => {
-            let _ = writeln!(s, "You are in {}'s band #{} against {}: when they rally it you go to them, and gathered you go where they go for a day and stand with them in a fight.", world.char_name(&b.leader), b.id, world.char_name(&b.target));
+            let _ = writeln!(s, "You are in {}'s band #{} against {}: when they rally it you go where they called it, and gathered you go where they go for a day and stand with them in a fight.", world.char_name(&b.leader), b.id, world.char_name(&b.target));
         }
         None if night => {
             let open: Vec<String> = world.bands.iter().filter(|b| b.target != c.id && !world.is_hostile(&world.characters[&b.leader].faction, &c.faction) && world.characters.get(&b.target).is_some_and(|o| world.is_hostile(&o.faction, &c.faction))).map(|b| format!("#{} {}'s against {} ({} strong)", b.id, world.char_name(&b.leader), world.char_name(&b.target), b.members.len() + 1)).collect();

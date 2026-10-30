@@ -637,6 +637,10 @@ pub struct Band {
     pub members: Vec<String>,
     #[serde(default)]
     pub rally: bool,
+    /// Where a rally calls its members: the place the leader called it from, though they leave it
+    /// (Raivo rallied at the Stair and went on alone to the Necropolis, where Aki came to him fallen).
+    #[serde(default)]
+    pub at: String,
     pub since: u64,
     /// Gathered by a rally, its members go with the leader as company until this tick.
     #[serde(default)]
@@ -1843,6 +1847,11 @@ impl World {
     }
 
     /// The band one leads or marches in.
+    /// A lich at his people's home: he neither runs nor yields there.
+    pub fn holds_seat(&self, c: &Character) -> bool {
+        c.lich && self.factions.get(&c.faction).is_some_and(|f| f.home == c.place)
+    }
+
     pub fn band_of(&self, cid: &str) -> Option<&Band> {
         self.bands.iter().find(|b| b.leader == cid || b.members.iter().any(|m| m == cid))
     }
