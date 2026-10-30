@@ -8,7 +8,9 @@ kept as "think" for a student that thinks briefly: answers alone, made with thin
 student that does not think nothing (54-153 against Luna, the same as the untaught model).
 Usage: scripts/ft/teach.py <out.jsonl> [--model deepseek/deepseek-v4-flash] [--n 5000] [--talk 0.3]
   [--from 525] [--idle 0.2] [--parallel 32] [--think]
-Keep --from after the sessions scripts/blind.py judges (513-523). The out file resumes."""
+Keep --from after the sessions scripts/blind.py judges (513-523). The out file resumes. Each row keeps
+its session and, with --think, the teacher's whole reasoning (trace), so a new student can be taught
+anew from it without asking the teacher again."""
 import argparse, glob, json, os, random, re, sys, time, urllib.request
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -22,6 +24,7 @@ a.add_argument("--model", default="deepseek/deepseek-v4-flash")
 a.add_argument("--reasoning", default="medium")
 a.add_argument("--world", default="worlds/w1")
 a.add_argument("--from", dest="lo", type=int, default=525)
+a.add_argument("--to", dest="hi", type=int, default=10**9)
 a.add_argument("--n", type=int, default=5000)
 a.add_argument("--talk", type=float, default=0.3, help="talk turns as a share of --n")
 a.add_argument("--idle", type=float, default=0.2)
@@ -35,7 +38,7 @@ KEY = os.environ.get("OPENROUTER_API_KEY") or open(os.path.expanduser("~/.config
 def chat(messages, reasoning):
     body = {"model": o.model, "messages": messages, "max_tokens": 12000 if reasoning else 400,
             "reasoning": {"effort": reasoning} if reasoning else {"enabled": False},
-            "provider": {"order": ["deepinfra"], "allow_fallbacks": False}}
+            "provider": {"order": ["deepinfra", "digitalocean", "crusoe", "gmicloud"], "allow_fallbacks": False}}
     req = urllib.request.Request("https://openrouter.ai/api/v1/chat/completions", json.dumps(body).encode(),
                                  {"Authorization": f"Bearer {KEY}", "Content-Type": "application/json"})
     for wait in (5, 10, 20, 40, 80, 0):
@@ -56,14 +59,15 @@ systems = {"day": const("src/view.rs", "DAY_SYSTEM"), "talk": const("src/sim.rs"
 
 by, talk = defaultdict(list), []
 for f in sorted(glob.glob(f"{o.world}/decisions-*.jsonl")):
-    if int(re.findall(r"(\d+)\.jsonl", f)[0]) < o.lo:
+    session = int(re.findall(r"(\d+)\.jsonl", f)[0])
+    if not o.lo <= session <= o.hi:
         continue
     for l in open(f):
         r = json.loads(l)
         for t in r.get("turns", []):
-            talk.append({"kind": "talk", "prompt": t["prompt"], "key": f"{r['tick']}:{t['who']}:talk:{len(talk)}", "verb": "say"})
+            talk.append({"kind": "talk", "prompt": t["prompt"], "key": f"{r['tick']}:{t['who']}:talk:{len(talk)}", "verb": "say", "session": session})
         if "prompt" in r and "who" in r and "night" not in r and "fight" not in r and len(r["prompt"]) <= o.max_chars:
-            by[r["who"]].append({"kind": "day", "prompt": r["prompt"], "key": f"{r['tick']}:{r['who']}", "verb": r.get("verb")})
+            by[r["who"]].append({"kind": "day", "prompt": r["prompt"], "key": f"{r['tick']}:{r['who']}", "verb": r.get("verb"), "session": session})
 
 rng = random.Random(11)
 for v in by.values():
@@ -96,33 +100,33 @@ def one(r):
         text, trace = chat([{"role": "system", "content": systems[r["kind"]]}, {"role": "user", "content": r["prompt"]}], o.reasoning)
         d = json.JSONDecoder().raw_decode(text[text.index("{"):])[0]
     except Exception as e:
-        return r, None, None, f"Error: {e}"[:200]
+        return r, None, None, None, f"Error: {e}"[:200]
     if r["kind"] == "day":
         ok = isinstance(d.get("choice"), int) and re.search(rf"^{d['choice']}\. ", r["prompt"], re.M)
     else:
         ok = isinstance(d.get("say"), str) and d["say"].strip()
     if not ok:
-        return r, None, None, "unusable: " + json.dumps(d)[:200]
+        return r, None, None, None, "unusable: " + json.dumps(d)[:200]
     think = None
     if o.think:
         if not trace:
-            return r, None, None, "no reasoning"
+            return r, None, None, None, "no reasoning"
         try:
             think = chat([{"role": "user", "content": BRIEF.format(words=80 if r["kind"] == "day" else 40) + f"\n\n== REASONING ==\n{trace}\n\n== MOVE ==\n{json.dumps(d, ensure_ascii=False)}"}], None)[0].strip()
         except Exception as e:
-            return r, None, None, f"Error: {e}"[:200]
-    return r, d, think, None
+            return r, None, None, None, f"Error: {e}"[:200]
+    return r, d, think, trace, None
 
 
 out, why = open(o.out, "a"), Counter()
 with ThreadPoolExecutor(o.parallel) as ex:
-    for i, (r, d, think, err) in enumerate(ex.map(one, todo), 1):
+    for i, (r, d, think, trace, err) in enumerate(ex.map(one, todo), 1):
         if d is None:
             why[err.split(":")[0]] += 1
             continue
-        row = {"system": systems[r["kind"]], "prompt": r["prompt"], "reply": json.dumps(d, ensure_ascii=False), "key": r["key"]}
+        row = {"system": systems[r["kind"]], "prompt": r["prompt"], "reply": json.dumps(d, ensure_ascii=False), "key": r["key"], "session": r["session"]}
         if think:
-            row["think"] = think
+            row["think"], row["trace"] = think, trace
         out.write(json.dumps(row, ensure_ascii=False) + "\n")
         out.flush()
         if i % 100 == 0:
