@@ -86,6 +86,26 @@ fn moved(text: String, action: &Action, before: &Bag, after: &Bag) -> String {
     format!("{head} {}", Value::Object(args))
 }
 
+/// Mara, Beard, Corvin, Adanneon and Bennet named a deed of 0 of a thing as a stand-in and their
+/// real deed as "then", and lost both 7 times (session 885): the deed named next is done now.
+fn placeholder_then(d: Decision, choices: &[actions::Choice]) -> Decision {
+    fn numbers(v: &Value, out: &mut Vec<f64>) {
+        match v {
+            Value::Number(n) => out.push(n.as_f64().unwrap_or(0.0)),
+            Value::Object(m) => m.values().for_each(|x| numbers(x, out)),
+            Value::Array(a) => a.iter().for_each(|x| numbers(x, out)),
+            _ => {}
+        }
+    }
+    let mut n = Vec::new();
+    numbers(&d.args, &mut n);
+    match d.then.clone() {
+        // Changing sides is never a next deed (session 879).
+        Some((i, args)) if !n.is_empty() && n.iter().all(|x| *x == 0.0) && choices[i].template["verb"] != "defect" => Decision { choice: i, args, then: None, ..d },
+        _ => d,
+    }
+}
+
 pub fn is_night(tick: u64) -> bool {
     let h = hour_of(tick);
     h >= DUSK_HOUR || h < DAWN_HOUR
@@ -1158,6 +1178,7 @@ impl<'a> Sim<'a> {
             let (outcome, action_text, why, raw) = match reply {
                 Err(e) => (Err(format!("{e}")), String::new(), String::new(), String::new()),
                 Ok((d, raw)) => {
+                    let d = placeholder_then(d, &choices);
                     let ch = &choices[d.choice];
                     verb = ch.template["verb"].as_str().unwrap_or("?").to_string();
                     // The night's plan said "deposit 20 wheat" long after it was stored (session 164):
@@ -2726,6 +2747,16 @@ mod tests {
         c.steady = Some(Steady { action: Action::Gather { item, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, health: c.health, met: 0, once: true });
         let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         assert!(sim.keep_steady("edda") && sim.world.characters["edda"].steady.is_none());
+    }
+
+    // Bug (session 885): a deed of 0 as a stand-in before the real one in "then" failed, losing both.
+    #[test]
+    fn a_zero_stand_in_gives_way_to_then() {
+        let choice = |verb: &str| actions::Choice { label: String::new(), template: json!({"verb": verb}), args: "" };
+        let choices = [choice("sell"), choice("offer")];
+        let d = |args: Value| Decision { choice: 0, args, why: String::new(), plan: None, then: Some((1, json!({"to": "nick", "want": {"plank": 1}}))) };
+        assert_eq!(placeholder_then(d(json!({"items": {"wax candle": 0}})), &choices).choice, 1);
+        assert_eq!(placeholder_then(d(json!({"items": {"wax candle": 2}})), &choices).choice, 0);
     }
 
     // Rule (the Crimson Pact's proposal, session 681): a steady gather whose source runs dry
