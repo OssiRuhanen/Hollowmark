@@ -183,8 +183,21 @@ pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
             let goods: Bag = b.iter().filter(|(k, _)| *k != COINS).map(|(k, v)| (k.clone(), *v)).collect();
             f.treasury >= b.get(COINS).copied().unwrap_or(0) && bag_has(&f.stockpile, &goods)
         }));
-        let cost = carried.or(stored).unwrap_or(&options[0]).clone();
-        let payer = if carried.is_some() && actions::char_take(world.characters.get_mut(owner.as_ref().unwrap()).unwrap(), &cost) {
+        // Raivo's tamed bear left unfed at dawn while his home at Ashford held 4 jerky (session 858):
+        // the master's home pays as if carried, as it does for crafts and gifts.
+        let homed = owner.as_ref().filter(|_| carried.is_none()).and_then(|o| actions::home_of(world, content, o)).and_then(|(pid, h)| {
+            order.iter().copied().find(|b| bag_has(&h.stash, b)).map(|b| (pid.to_string(), h.id, b))
+        });
+        let cost = carried.or(homed.as_ref().map(|h| h.2)).or(stored).unwrap_or(&options[0]).clone();
+        let by_master = match &homed {
+            _ if carried.is_some() => actions::char_take(world.characters.get_mut(owner.as_ref().unwrap()).unwrap(), &cost),
+            Some((pid, hid, _)) => {
+                let h = world.places.get_mut(pid).unwrap().buildings.iter_mut().find(|b| b.id == *hid).unwrap();
+                cost.iter().all(|(k, v)| bag_take(&mut h.stash, k, *v))
+            }
+            None => false,
+        };
+        let payer = if by_master {
             // Who feeds a beast they tamed learns its ways: husbandry rose only by taming tries.
             if content.wild.values().filter_map(|d| d.tame.as_ref()).any(|t| t.into == m.kind) {
                 actions::practice(tick, world.characters.get_mut(owner.as_ref().unwrap()).unwrap(), "husbandry", 1.0);

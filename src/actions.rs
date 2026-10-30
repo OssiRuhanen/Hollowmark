@@ -13675,6 +13675,14 @@ mod tests {
         crate::creatures::upkeep(&mut w, &c, &mut log);
         assert!(w.creatures.iter().any(|m| m.id == id) && !w.characters["mordekai"].inventory.contains_key("jerky"));
         assert!(w.characters["mordekai"].skills["husbandry"] > xp);
+        // Bug: Raivo's tamed bear left unfed while his home held 4 jerky (session 858); the home pays.
+        for item in ["raw_meat", "jerky", "salt_meat"] {
+            w.factions.get_mut("vel").unwrap().stockpile.remove(item);
+        }
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 995, kind: "house".into(), owner: Some("mordekai".into()), stash: Bag::from([("jerky".to_string(), 1)]), ..Default::default() });
+        crate::creatures::upkeep(&mut w, &c, &mut log);
+        assert!(w.creatures.iter().any(|m| m.id == id));
+        assert!(!w.places[&home].buildings.iter().any(|b| b.id == 995 && b.stash.contains_key("jerky")));
     }
 
     // Rule: the dead eat grave-balm before bones, so it spares Vel's bones.
