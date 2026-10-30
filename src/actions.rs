@@ -4571,9 +4571,20 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if items.contains_key(COINS) || !bag_has(&stock, &items) {
                 // Ten asked it for bread, ale, charcoal or a sold-out ingot in session 600, told only
                 // its wares: name where else the missing goods are to be had.
-                let ways: String = items.iter().filter(|(k, n)| *k != COINS && stock.get(*k).copied().unwrap_or(0) < **n)
-                    .map(|(k, _)| where_to_get(world, content, &c, k, true)).collect();
-                return Err(format!("the caravan has only {} for sale{ways}", caravan_wares(content, &stock)));
+                let short: Vec<&String> = items.keys().filter(|k| *k != COINS && stock.get(*k).copied().unwrap_or(0) < items[*k]).collect();
+                let ways: String = short.iter().map(|k| where_to_get(world, content, &c, k, true)).collect();
+                if items.contains_key(COINS) {
+                    return Err(format!("the caravan has only {} for sale{ways}", caravan_wares(content, &stock)));
+                }
+                // Raivo asked it four times for iron mail and arrows (session 834), each time told its
+                // 150 wares and never that arrows were the one thing it lacked: name only what is short.
+                let lack: Vec<String> = short.iter().map(|k| match stock.get(*k).copied().unwrap_or(0) {
+                    0 => format!("no {}", content.item_name(k)),
+                    n => format!("only {n} {}", content.item_name(k)),
+                }).collect();
+                let rest: Vec<String> = items.keys().filter(|k| !short.contains(k)).map(|k| format!("{} {}c", content.item_name(k), caravan_asks(content, k))).collect();
+                let rest = if rest.is_empty() { String::new() } else { format!(" (it has {}: buy those alone)", rest.join(", ")) };
+                return Err(format!("the caravan has {}{rest}{ways}", lack.join(", ")));
             }
             let items = content.fit(&c.inventory, &items)?;
             let cost: u32 = items.iter().map(|(k, n)| caravan_asks(content, k) * n).sum();
