@@ -1014,6 +1014,8 @@ async function openCode(code) {
   for (const e of document.querySelectorAll(".agent-code")) e.textContent = myCode;
   $("#agent-cmd").textContent = `claude mcp add --transport http hollowmark ${mcpUrl} --header "Authorization: Bearer ${myCode}"`;
   $("#agent-codex").textContent = `codex mcp add hollowmark --url "${mcpUrl}?code=${encodeURIComponent(myCode)}"`;
+  $("#agent-cmd-update").textContent = `claude mcp remove hollowmark\n${$("#agent-cmd").textContent}`;
+  $("#agent-codex-update").textContent = `codex mcp remove hollowmark\n${$("#agent-codex").textContent}`;
   drawMine(ids);
   drawMyVoices();
   $("#ask").hidden = !ids.length;

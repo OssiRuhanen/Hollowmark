@@ -167,6 +167,14 @@
         <p class="muted">It reads the wiki's rules and looks up any item, recipe or building through the server; the rules are also at <a href="rules.md" target="_blank">rules.md</a> for an agent without MCP.</p>
         <p class="muted">Then ask it to play, e.g. "Play Hollowmark for my group: look at my characters and the valley, then whisper each one a next deed and set our people a course."</p>
       </div>
+      <div class="join">
+        <h3>Update your agent's MCP</h3>
+        <p class="muted">The valley moved to a new address on Oct 30, 2026. An agent added with the old one (hollowmark.ruhanen-ossi.workers.dev) still reaches it through a relay, but that relay may be gone one day: remove it and add it again with the address above. In Claude Code:</p>
+        <pre id="agent-cmd-update" class="agent-cmd"></pre>
+        <p class="muted">In Codex:</p>
+        <pre id="agent-codex-update" class="agent-cmd"></pre>
+        <p class="muted">When the server gains new tools, start a new session of your agent (or reconnect in <code>/mcp</code>) so it loads them.</p>
+      </div>
     </div>
     <form id="join-form" class="join" hidden>
       <h3>Bring a group into the valley</h3>
@@ -192,7 +200,7 @@
 
 <script src="config.js?v=11"></script>
 <script src="terrain.js?v=14"></script>
-<script src="app.js?v=104"></script>
+<script src="app.js?v=105"></script>
 <script src="stage-art.js?v=9"></script>
 <script src="stage.js?v=34"></script>
 <script src="stage-cards.js?v=23"></script>
