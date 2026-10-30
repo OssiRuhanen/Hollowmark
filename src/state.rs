@@ -953,6 +953,9 @@ pub struct Character {
     /// Hours of the vow kept toward the flaw's next weakening.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub kept: u32,
+    /// Whom one wed in talk, kept past death: if one's people ends, the spouse's people inherits it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub spouse: String,
     /// Strong drink taken lately, halved each day: enough of it makes a drunkard.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub tipple: u32,
@@ -1162,6 +1165,7 @@ impl Character {
             eased: false,
             vowed: false,
             kept: 0,
+            spouse: String::new(),
             tipple: 0,
             virtue: String::new(),
             fading: false,
@@ -2741,8 +2745,21 @@ impl World {
             return;
         }
         let fid = fid.to_string();
+        // One of them wed to one of the living of another people: that people inherits all they held
+        // (the Black Library's proposal, Oct 30 2026: marriage unites peoples).
+        let heir = self.characters.values().filter(|o| o.faction == fid).filter_map(|o| self.characters.get(&o.spouse))
+            .find(|s| s.alive && s.faction != fid && self.factions.contains_key(&s.faction)).map(|s| (s.faction.clone(), s.name.clone()));
         if let Some(f) = self.factions.remove(&fid) {
-            if let Some(p) = self.places.get_mut(&f.home) {
+            if let Some((h, spouse)) = &heir {
+                let them = if f.name.starts_with("The ") { f.name.clone() } else { format!("The {}", f.name) };
+                let to = self.factions.get_mut(h).unwrap();
+                for (k, v) in f.stockpile {
+                    bag_add(&mut to.stockpile, &k, v);
+                }
+                to.treasury += f.treasury;
+                let text = format!("{them} are no more; by {spouse}'s marriage the {} inherit their stores, {} coins, lands and buildings.", to.name, f.treasury);
+                self.news.push(News { tick: self.tick, place: Some(f.home.clone()), text });
+            } else if let Some(p) = self.places.get_mut(&f.home) {
                 for (k, v) in f.stockpile {
                     bag_add(&mut p.ground, &k, v);
                 }
@@ -2756,15 +2773,16 @@ impl World {
             f.secret.retain(|h| *h != fid);
             f.truces.remove(&fid);
         }
+        let heir = heir.map(|h| h.0);
         for p in self.places.values_mut() {
             if p.owner.as_ref() == Some(&fid) {
-                p.owner = None;
+                p.owner = heir.clone();
             }
             for b in p.buildings.iter_mut().filter(|b| b.faction.as_deref() == Some(&fid)) {
-                b.faction = None;
+                b.faction = heir.clone();
             }
             for s in p.sites.iter_mut().filter(|s| s.faction.as_deref() == Some(&fid)) {
-                s.faction = None;
+                s.faction = heir.clone();
             }
         }
         // Their minions go, and what they carried stays where they stood (Oct 29 2026: it went with them).

@@ -13227,6 +13227,22 @@ mod tests {
         assert!(!w.factions.contains_key("vel") && w.places[&vel_home].ground.get(COINS) == Some(&77));
     }
 
+    // Rule: a people that dies out with one of them wed to a living stranger goes to the spouse's
+    // people (the Black Library's proposal, Oct 30 2026).
+    #[test]
+    fn a_marriage_inherits_a_people() {
+        let (mut w, _) = world();
+        let treasury = w.factions["ashford"].treasury;
+        w.factions.get_mut("vel").unwrap().treasury = 77;
+        let dead: Vec<String> = w.characters.values().filter(|o| o.faction == "vel").map(|o| o.id.clone()).collect();
+        for id in &dead {
+            w.characters.get_mut(id).unwrap().alive = false;
+        }
+        w.characters.get_mut(&dead[0]).unwrap().spouse = "edda".into();
+        w.end_if_none_left("vel");
+        assert!(!w.factions.contains_key("vel") && w.factions["ashford"].treasury == treasury + 77);
+    }
+
     // Rule: a plea (nothing, or {"coins": 0}, given) is no offer: 6 of 448 were taken (sessions 338-348).
     #[test]
     fn a_plea_is_no_offer() {

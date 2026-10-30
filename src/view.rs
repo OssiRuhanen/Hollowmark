@@ -730,6 +730,10 @@ fn flaw_lines(world: &World, content: &Content, c: &Character) -> String {
 /// `all_skills`: the night sees every skill; the day and talk only one's trades and best few.
 pub fn status_block(world: &World, content: &Content, c: &Character, all_skills: bool) -> String {
     let mut s = flaw_lines(world, content, c);
+    if let Some(w) = world.characters.get(&c.spouse) {
+        let fate = if !w.alive { " (dead)" } else if w.faction != c.faction { " (if your people dies out, theirs inherits all it held, and yours theirs)" } else { "" };
+        let _ = writeln!(s, "You are wed to {}{fate}.", w.name);
+    }
     // Winter is told a week ahead, so food is laid by before fields and hives slow.
     if !world.winter.skills.is_empty() {
         let slow = format!("{} grow at {:.0}% of their pace", world.winter.skills.join(", "), 100.0 * world.winter.growth);
