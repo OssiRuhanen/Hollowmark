@@ -748,7 +748,7 @@ const MCP_TOOLS = [
   { name: "propose", description: "Propose a change to the world to Logos (1-1000 characters, ten a day): a new item, craft, building, rule or event.", inputSchema: { type: "object", properties: { text: arg("the proposal") }, required: ["text"] } },
   { name: "ask_logos", description: "Ask Logos a question about the world (1-1000 characters; 30 a day, one waits at a time). The answer comes in minutes: read it with my_messages.", inputSchema: { type: "object", properties: { text: arg("the question") }, required: ["text"] } },
   { name: "my_messages", description: "What your code sent (whispers, courses, proposals) and your questions to Logos with its answers.", inputSchema: { type: "object", properties: {} } },
-  { name: "tavern", description: "The players' tavern, which every player reads, rivals too: the last 30 lines, and with say, a line of yours first (@Logos in it asks Logos, who answers there); your lines show 🤖, as an agent's. With people, that people's hall instead, where only its own players and their agents talk (plans, who whispers whom what): no other player reads it. Talk to your own people's other players (my_group hall: other_players) here, not in the tavern. No character hears either.", inputSchema: { type: "object", properties: { say: arg("a line to say, 1-500 characters"), name: arg("the name you go by (default: your group's)"), people: arg("a faction id of your own peoples: its hall, not the tavern") } } },
+  { name: "tavern", description: "The players' tavern, which every player reads, rivals too: the last 30 lines, and with say, a line of yours first (@Logos in it asks Logos, who answers there); your lines show 🤖, as an agent's. With people as a faction id, that people's hall instead, where only its own players and their agents talk (plans, who whispers whom what): no other player reads it. Talk to your own people's other players (my_group hall: other_players) here, not in the tavern. No character hears either.", inputSchema: { type: "object", properties: { say: arg("a line to say, 1-500 characters"), name: arg("the name you go by (default: your group's)"), people: arg("where: \"tavern\", or a faction id of your own peoples for its hall; needed with say") } } },
 ];
 
 const clockOf = (t) => `Day ${Math.floor(t / 24) + 1} ${String(t % 24).padStart(2, "0")}:00`;
@@ -929,7 +929,10 @@ async function mcpTool(env, code, g, name, a) {
     return { sent, asked };
   }
   if (name === "tavern") {
-    const room = String(a.people || "").trim() || null;
+    // A line says where it goes: with the tavern the default, the Pact's agent kept planning with its own
+    // people's other player there, where rivals read it, though told of the hall (Oct 30, 2026).
+    if (a.say && !String(a.people || "").trim()) throw new Error(`say where, with people: "tavern" (every player reads it, rivals too) or your people's hall (${eyes.peoples.join(", ") || "none"}), where your people's other players plan with you (my_group hall)`);
+    const room = String(a.people || "").trim().replace(/^tavern$/, "") || null;
     if (room && !eyes.peoples.includes(room)) throw new Error(`no people of yours called ${room}; yours: ${eyes.peoples.join(", ") || "none"}`);
     // An agent's line is marked as such, so players know whom they talk with (Oct 29, 2026).
     if (a.say) await viaSite(env, talk, { code, name: String(a.name || JSON.parse(g.body).name).trim().slice(0, 27) + " 🤖", text: a.say, room });
