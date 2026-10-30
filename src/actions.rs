@@ -3786,7 +3786,15 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if world.places.get(&to).is_some_and(|p| p.hidden) && !world.knows_way(cid, &to) {
                 return Err(format!("the way to {} is hidden and you have not found it; {}", world.place_name(&to), way_guides(world, cid, &to)));
             }
-            let (hours, _) = world.route(&here, &to, &c.id).ok_or("no road leads there")?;
+            // Vaelith went out from the Athenaeum in Seraphine's company, never learnt the hidden
+            // gullies between, and tried six times to go home to "no road" (session 831).
+            let Some((hours, path)) = world.route(&here, &to, &c.id) else {
+                let guides: Vec<&str> = world.characters.values().filter(|o| o.id != c.id && o.alive && world.route(&here, &to, &o.id).is_some()).take(4).map(|o| o.name.as_str()).collect();
+                if guides.is_empty() {
+                    return Err("no road leads there".into());
+                }
+                return Err(format!("the road to {} goes by hidden ways you have not found; {} know it: follow one of them there (you learn the way), or ask them to tell you it", world.place_name(&to), guides.join(", ")));
+            };
             let ridden = mount(world, &c).filter(|_| ride_hours(world, content, &c, hours) < journey(&c, content, hours));
             let hours = ride_hours(world, content, &c, hours);
             wear(world, content, cid, Some("travel"), log);
@@ -3814,6 +3822,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 let label = format!("travelling to {} with {me}", world.place_name(&to));
                 start(world, o, Action::Move { to: to.clone() }, label, hours, "", Bag::new());
                 world.characters.get_mut(o).unwrap().steady = None;
+                // Who walks a hidden road beside its guide knows it after.
+                for p in path.iter().filter(|p| !world.knows_way(o, p)).cloned().collect::<Vec<_>>() {
+                    world.places.get_mut(&p).unwrap().known.push(o.clone());
+                }
             }
             for o in &led {
                 interrupt(world, content, o, log);
@@ -12034,6 +12046,25 @@ mod tests {
         w.places.get_mut("rustwater").unwrap().known.push(guest.into());
         assert!(w.knows_way(guest, "rustwater") && w.route("quarry", "rustwater", guest).is_some());
         assert!(!w.knows_way(kin, "rustwater") && w.route("quarry", "rustwater", kin).is_none());
+    }
+
+    // Bug: Vaelith went out in Seraphine's company by hidden gullies, never learnt them, and was
+    // told "no road leads there" six times going home (session 831): company learns the road.
+    #[test]
+    fn who_walks_a_hidden_road_in_company_knows_it() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.places.get_mut("rustwater").unwrap().hidden = true;
+        w.places.get_mut("rustwater").unwrap().known.push("edda".into());
+        for id in ["edda", "grist"] {
+            let x = w.characters.get_mut(id).unwrap();
+            (x.place, x.asleep, x.activity) = ("quarry".into(), false, None);
+        }
+        let e = begin(&mut w, &c, "grist", Action::Move { to: "rustwater".into() }, "", &mut log).unwrap_err();
+        assert!(e.contains("hidden"), "{e}");
+        w.characters.get_mut("grist").unwrap().follows = "edda".into();
+        begin(&mut w, &c, "edda", Action::Move { to: "rustwater".into() }, "", &mut log).unwrap();
+        assert!(w.knows_way("grist", "rustwater"));
     }
 
     // Rule: the country around a place holds a few finds and no more: at most
