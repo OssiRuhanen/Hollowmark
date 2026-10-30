@@ -120,6 +120,12 @@ pub struct Llm {
     /// The day or night service went down this session (the OpenAI quota spent, the user, Oct 31
     /// 2026): the B model takes every call of the session from then on, with no retries first.
     pub fallen: AtomicBool,
+    /// The day model while the Codex week runs ahead of its pace or is spent (local and free), and
+    /// whether it is out of reach this session.
+    pub pace: Option<(Box<dyn Call>, String)>,
+    pub pace_down: AtomicBool,
+    /// A second night model for a share of the characters (the Claude plan's spare room), falling back to the night model.
+    pub night_b: Option<(Box<dyn Call>, String, f32)>,
 }
 
 impl Llm {
@@ -141,12 +147,32 @@ impl Llm {
         }
         b.call(b_model, reasoning, key, system, prompt)
     }
-    /// A day call: on the B model for its characters, falling back to the day model when its service fails.
+    /// A day call: on the B model for its characters, on the pace model while the week runs ahead,
+    /// each falling back to the day model when its service fails.
     fn day(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<String> {
         if let Some((t, model, _)) = self.b.as_ref().filter(|b| on_b(&c.id, b.2)) {
             match t.call(model, &self.reasoning_day, &c.id, system, prompt) {
                 Err(e) if service_down(&e) && !self.fallen.load(Ordering::Relaxed) => eprintln!("{model} for {}: {e:#}; {} takes the call", c.id, self.day_model),
                 r => return r,
+            }
+        }
+        // The week ahead of its pace: the pace model, or with it down (training) the B model, keeps the rest for the nights.
+        if self.pace.is_some() && (self.fallen.load(Ordering::Relaxed) || crate::codex::week_ahead()) {
+            if let Some((t, model)) = self.pace.as_ref().filter(|_| !self.pace_down.load(Ordering::Relaxed)) {
+                match t.call(model, "medium", &c.id, system, prompt) {
+                    Err(e) if service_down(&e) => {
+                        if !self.pace_down.swap(true, Ordering::Relaxed) {
+                            eprintln!("{model}: {e:#}; out of the session");
+                        }
+                    }
+                    r => return r,
+                }
+            }
+            if let Some((t, model, _)) = self.b.as_ref() {
+                match t.call(model, &self.reasoning_day, &c.id, system, prompt) {
+                    Err(e) if service_down(&e) => {}
+                    r => return r,
+                }
             }
         }
         self.call(self.transport.as_ref(), &self.day_model, &self.reasoning_day, &c.id, system, prompt)
@@ -161,7 +187,7 @@ pub fn on_b(id: &str, share: f32) -> bool {
 
 impl Brain for Llm {
     fn check_ready(&self) -> anyhow::Result<()> {
-        let check = |transport: &dyn Call, model: &str, reasoning: &str| -> anyhow::Result<()> {
+        let ask = |transport: &dyn Call, model: &str, reasoning: &str| -> anyhow::Result<()> {
             let raw = transport.call(model, reasoning, "readiness", "Reply briefly.", "Reply OK.")
                 .with_context(|| format!("model {model} is unavailable"))?;
             if raw.trim().is_empty() {
@@ -170,10 +196,10 @@ impl Brain for Llm {
             Ok(())
         };
         // A down day or night service is no stop while the B model answers: it plays the session.
-        let check = |transport: &dyn Call, model: &str, reasoning: &str| match (check(transport, model, reasoning), &self.b) {
+        let check = |transport: &dyn Call, model: &str, reasoning: &str| match (ask(transport, model, reasoning), &self.b) {
             (Err(e), Some((b, b_model, _))) if service_down(&e) => {
                 let why = format!("{e:#}");
-                check(b.as_ref(), b_model, reasoning).map_err(|b_err| e.context(format!("and {b_model}: {b_err:#}")))?;
+                ask(b.as_ref(), b_model, reasoning).map_err(|b_err| e.context(format!("and {b_model}: {b_err:#}")))?;
                 eprintln!("{why}; {b_model} takes every call this session");
                 self.fallen.store(true, Ordering::Relaxed);
                 Ok(())
@@ -181,6 +207,14 @@ impl Brain for Llm {
             (r, _) => r,
         };
         check(self.transport.as_ref(), &self.day_model, &self.reasoning_day)?;
+        // A pace model off (its server down for training): the session plays without it, no waits.
+        if let Some((t, model)) = &self.pace {
+            let up = !model.starts_with("local:") || std::net::TcpStream::connect_timeout(&"127.0.0.1:8001".parse().unwrap(), std::time::Duration::from_secs(2)).is_ok();
+            if let Err(e) = if up { ask(t.as_ref(), model, "medium") } else { Err(ServiceDown("its server is down".into()).into()) } {
+                eprintln!("{model}: {e:#}; out of the session");
+                self.pace_down.store(true, Ordering::Relaxed);
+            }
+        }
         if self.night_model != self.day_model && !self.fallen.load(Ordering::Relaxed) {
             check(self.night(), &self.night_model, &self.reasoning_night)?;
         }
@@ -194,6 +228,12 @@ impl Brain for Llm {
     fn reflect(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
         // One people's nights share their head (view::HEAD_END), so they share a cache.
         let key = if c.faction.is_empty() { &c.id } else { &c.faction };
+        if let Some((t, model, _)) = self.night_b.as_ref().filter(|b| on_b(&c.id, b.2)) {
+            match t.call(model, &self.reasoning_night, key, system, prompt) {
+                Err(e) if service_down(&e) => eprintln!("{model} for {}: {e:#}; {} takes the night", c.id, self.night_model),
+                r => return extract_json(&r?),
+            }
+        }
         extract_json(&self.call(self.night(), &self.night_model, &self.reasoning_night, key, system, prompt)?)
     }
     fn say(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
@@ -201,7 +241,8 @@ impl Brain for Llm {
     }
     fn usage(&self) -> Value {
         let mut u = self.transport.usage();
-        for other in [self.night.as_ref().map(|n| n.usage()), self.b.as_ref().map(|b| b.0.usage())].into_iter().flatten() {
+        let others = [self.night.as_ref().map(|n| n.usage()), self.b.as_ref().map(|b| b.0.usage()), self.pace.as_ref().map(|p| p.0.usage()), self.night_b.as_ref().map(|b| b.0.usage())];
+        for other in others.into_iter().flatten() {
             if let (Some(day), Value::Object(o)) = (u.as_object_mut(), other) {
                 day.extend(o);
             }
@@ -480,10 +521,36 @@ impl Call for Api {
     }
 }
 
+/// The Claude plan's use now, as Claude Code's /usage reads it (Logos and the Claude CLI share it):
+/// {"five_hour": %, "seven_day": %, "ahead": the week spent faster than it passes}. None when unknown.
+pub fn claude_plan() -> Option<Value> {
+    let creds: Value = serde_json::from_slice(&std::fs::read(std::path::Path::new(&std::env::var("HOME").ok()?).join(".claude/.credentials.json")).ok()?).ok()?;
+    let v: Value = ureq::get("https://api.anthropic.com/api/oauth/usage")
+        .timeout(std::time::Duration::from_secs(10))
+        .set("Authorization", &format!("Bearer {}", creds["claudeAiOauth"]["accessToken"].as_str()?))
+        .set("anthropic-beta", "oauth-2025-04-20")
+        .call().ok()?.into_json().ok()?;
+    let (five, week) = (v["five_hour"]["utilization"].as_f64()?, v["seven_day"]["utilization"].as_f64()?);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    let ahead = unix_of(v["seven_day"]["resets_at"].as_str()?).is_none_or(|at| crate::codex::ahead(week, at, 7 * 86400, now));
+    Some(json!({"five_hour": five, "seven_day": week, "ahead": ahead}))
+}
+
+/// Unix seconds of "2026-11-05T23:59:59.9+00:00" (UTC; Howard Hinnant's days-from-civil).
+fn unix_of(t: &str) -> Option<u64> {
+    let n = |r: std::ops::Range<usize>| t.get(r)?.parse::<i64>().ok();
+    let (y, m, d) = (n(0..4)? - i64::from(n(5..7)? <= 2), n(5..7)?, n(8..10)?);
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+    u64::try_from(days * 86400 + n(11..13)? * 3600 + n(14..16)? * 60 + n(17..19)?).ok()
+}
+
 /// Build the named brain: codex (direct API), hermes, or scripted. A claude-*
 /// night model goes through the Claude CLI and a local:* model, day or night,
 /// to the local server, an or:* one to OpenRouter, whatever the brain.
-pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_day: &str, reasoning_night: &str, tier: Option<String>, b: Option<(&str, f32)>) -> anyhow::Result<Box<dyn Brain>> {
+pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_day: &str, reasoning_night: &str, tier: Option<String>, b: Option<(&str, f32)>, pace: &str, night_b: Option<(&str, f32)>) -> anyhow::Result<Box<dyn Brain>> {
     let transport = |name: &str| -> anyhow::Result<Box<dyn Call>> {
         Ok(match name {
             "codex" => Box::new(crate::codex::Codex::new(tier.clone())),
@@ -513,7 +580,15 @@ pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_day: &str,
         Some((model, share)) => Some((pick(model)?, model.to_string(), share)),
         None => None,
     };
-    Ok(Box::new(Llm { transport: pick(day_model)?, b, night, day_model: day_model.into(), night_model: night_model.into(), reasoning_day: reasoning_day.into(), reasoning_night: reasoning_night.into(), fallen: AtomicBool::new(false) }))
+    let pace = if pace.is_empty() { None } else { Some((pick(pace)?, pace.to_string())) };
+    let night_b = match night_b.filter(|b| !b.0.is_empty() && b.1 > 0.0) {
+        Some((model, share)) => Some((pick(model)?, model.to_string(), share)),
+        None => None,
+    };
+    Ok(Box::new(Llm {
+        transport: pick(day_model)?, b, night, day_model: day_model.into(), night_model: night_model.into(), reasoning_day: reasoning_day.into(),
+        reasoning_night: reasoning_night.into(), fallen: AtomicBool::new(false), pace, pace_down: AtomicBool::new(false), night_b,
+    }))
 }
 
 /// Offline brain: prefers productive options, never calls a model.
@@ -559,6 +634,14 @@ impl Brain for Scripted {
 
 #[cfg(test)]
 mod tests {
+    // Rule: the Claude week's reset is read right, or nights never move to the plan's spare room.
+    #[test]
+    fn plan_reset_times_read_as_unix_seconds() {
+        assert_eq!(unix_of("2026-11-05T23:59:59.932416+00:00"), Some(1793923199));
+        assert_eq!(unix_of("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(month_of(unix_of("2028-02-29T12:00:00Z").unwrap() as i64 / 86400), "2028-02");
+    }
+
     // Bug: the API budget's month came out "2027--243" on Oct 30 2026, so the spend would never reset.
     #[test]
     fn the_api_budget_month_is_the_calendar_month() {
@@ -591,7 +674,7 @@ mod tests {
             transport: Box::new(ProbeCall { calls: calls.clone(), transport: "day", reply: Some("Ready, no JSON needed.") }),
             night: Some(Box::new(ProbeCall { calls: calls.clone(), transport: "night", reply })),
             day_model: day.into(), night_model: night.into(), reasoning_day: "low".into(), reasoning_night: "high".into(),
-            fallen: AtomicBool::new(false),
+            fallen: AtomicBool::new(false), pace: None, pace_down: AtomicBool::new(false), night_b: None,
         };
         (brain, calls)
     }
@@ -640,7 +723,7 @@ mod tests {
 
     #[test]
     fn scripted_readiness_needs_no_model_service() {
-        make("scripted", "unavailable", "unavailable", "low", "low", None, None).unwrap().check_ready().unwrap();
+        make("scripted", "unavailable", "unavailable", "low", "low", None, None, "", None).unwrap().check_ready().unwrap();
     }
 
     #[test]

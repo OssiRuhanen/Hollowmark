@@ -167,6 +167,19 @@ pub struct Codex {
 /// (set by `run`): which of day and night eats the user's week is told nowhere else (Oct 27 2026).
 pub static LIMITS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
+/// The weekly limit as last told: used percent, when it resets (unix seconds) and its window in seconds.
+pub static WEEK: Mutex<Option<(f64, u64, u64)>> = Mutex::new(None);
+
+/// Whether a limit is spent faster than its window passes: more used than the share of the window gone.
+pub fn ahead(used: f64, reset_at: u64, window: u64, now: u64) -> bool {
+    window > 0 && used > 100.0 * (1.0 - reset_at.saturating_sub(now) as f64 / window as f64)
+}
+
+/// The Codex week runs ahead of its pace (the user, Oct 31 2026: keep what is left for the nights).
+pub fn week_ahead() -> bool {
+    WEEK.lock().unwrap().is_some_and(|(u, r, w)| ahead(u, r, w, now()))
+}
+
 impl Codex {
     pub fn new(tier: Option<String>) -> Self {
         Codex { agent: agent(), token: Mutex::new(None), tier, usage: Mutex::default(), step: Mutex::default() }
@@ -229,6 +242,10 @@ impl Codex {
         let resp = match req.send_json(body) {
             Ok(r) => {
                 self.limit(r.header("x-codex-primary-used-percent"));
+                let h = |k: &str| r.header(k).and_then(|v| v.trim().parse::<f64>().ok());
+                if let (Some(u), Some(at), Some(min)) = (h("x-codex-primary-used-percent"), h("x-codex-primary-reset-at"), h("x-codex-primary-window-minutes")) {
+                    *WEEK.lock().unwrap() = Some((u, at as u64, min as u64 * 60));
+                }
                 r
             }
             Err(ureq::Error::Status(code, r)) => {
@@ -325,5 +342,16 @@ impl crate::brain::Call for Codex {
     fn usage(&self) -> Value {
         let usage = self.usage.lock().unwrap();
         usage.iter().map(|(m, t)| (m.clone(), json!({"input": t[0], "cached": t[1], "output": t[2], "reasoning": t[3]}))).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Rule: the days leave Codex only while its week is spent faster than it passes.
+    #[test]
+    fn the_week_is_ahead_when_more_is_used_than_has_passed() {
+        let week = 7 * 86400;
+        assert!(super::ahead(86.0, 1000 + week * 61 / 100, week, 1000));
+        assert!(!super::ahead(30.0, 1000 + week * 61 / 100, week, 1000));
     }
 }
