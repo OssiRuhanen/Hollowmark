@@ -2364,12 +2364,24 @@ impl World {
     /// Each more treasure of a kind counts half the one before and coins count by their square root,
     /// so neither one recipe made over and over nor a hoard alone buys fame (the user, Oct 29 2026).
     pub fn renown(&self, fid: &str, content: &crate::content::Content) -> u32 {
-        let Some(f) = self.factions.get(fid) else { return 0 };
-        let treasures: u32 = f.stockpile.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.treasure).map(|d| (0..(*n).min(32)).map(|i| d.value >> i).sum::<u32>())).sum();
-        let relics: u32 = self.characters.values().filter(|c| c.alive && c.faction == fid).flat_map(|c| &c.inventory).chain(&f.stockpile)
-            .filter_map(|(k, n)| content.items.get(k).map(|d| d.renown * n)).sum();
-        let works: u32 = self.works(fid, content).map(|d| d.renown).sum();
-        treasures + relics + works + RENOWN_WEALTH * f.treasury.isqrt()
+        self.renown_parts(fid, content).iter().map(|x| x.1).sum()
+    }
+
+    /// What a people's renown is made of, each with its worth: treasures by kind, relics, great
+    /// works, and its treasury (the site's Factions tab shows it when renown is clicked).
+    pub fn renown_parts(&self, fid: &str, content: &crate::content::Content) -> Vec<(String, u32)> {
+        let Some(f) = self.factions.get(fid) else { return vec![] };
+        let mut parts: Vec<(String, u32)> = f.stockpile.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.treasure && *n > 0).map(|d| (format!("{n} {}", d.name), (0..(*n).min(32)).map(|i| d.value >> i).sum::<u32>()))).collect();
+        let mut relics = Bag::new();
+        for (k, n) in self.characters.values().filter(|c| c.alive && c.faction == fid).flat_map(|c| &c.inventory).chain(&f.stockpile) {
+            bag_add(&mut relics, k, *n);
+        }
+        parts.extend(relics.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.renown > 0 && *n > 0).map(|d| (format!("{} (relic)", d.name), d.renown * n))));
+        parts.extend(self.works(fid, content).filter(|d| d.renown > 0).map(|d| (d.name.clone(), d.renown)));
+        parts.push(("treasury".into(), RENOWN_WEALTH * f.treasury.isqrt()));
+        parts.retain(|x| x.1 > 0);
+        parts.sort_by_key(|x| std::cmp::Reverse(x.1));
+        parts
     }
 
     /// A people's banner at its home: its renown, and half its allies', stiffen its defenders.

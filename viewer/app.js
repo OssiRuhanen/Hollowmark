@@ -725,12 +725,17 @@ function bindLevers() {
 // A place's building plots: in use, in all, how many free.
 const plotsText = (p) => p?.plots_total ? `plots ${p.plots_used}/${p.plots_total} (${p.plots_used >= p.plots_total ? "full" : `${p.plots_total - p.plots_used} free`})` : "";
 
+// What a people's renown is made of, worth first (the engine's renown_parts).
+const renownParts = (f) => f.renown_from?.length
+  ? `<div>${f.renown_from.map(([what, n]) => `<span class="chip">${esc(what)} <b>${n.toLocaleString("en")}</b></span>`).join("")}</div>`
+  : `<div class="muted">nothing yet</div>`;
+
 function drawRealms() {
   // A refresh must not wipe a motion being written.
   if (document.activeElement?.closest?.("#realms form, #realms select")) return;
   // Renown is public: the worth of each people's treasures and treasury, most famed first.
   const famed = Object.entries(state.factions).sort((a, b) => (b[1].renown || 0) - (a[1].renown || 0));
-  const board = `<div class="realm renown-board"><h2>🏆 Renown</h2><div class="muted">The worth of the treasures in each people's store (each more of a kind counts half the one before) and twice the square root of its treasury. It stiffens their home's defense (an ally's counts half), fetches more from the caravan and lends their words weight.</div><ol class="laws">${famed.map(([fid, f]) => `<li>${sig(fid)}${esc(f.name)} <b>${(f.renown || 0).toLocaleString("en")}</b></li>`).join("")}</ol></div>`;
+  const board = `<div class="realm renown-board"><h2>🏆 Renown</h2><div class="muted">The worth of the treasures in each people's store (each more of a kind counts half the one before), the relics its folk carry or keep, its great works and the square root of its treasury. It stiffens their home's defense (an ally's counts half), fetches more from the caravan and lends their words weight. Click a people to see what theirs is made of.</div><ol class="laws">${famed.map(([fid, f]) => `<li><details class="fold"><summary>${sig(fid)}${esc(f.name)} <b>${(f.renown || 0).toLocaleString("en")}</b></summary>${renownParts(f)}</details></li>`).join("")}</ol></div>`;
   // One's own peoples' levers first; a keeper picks whose eyes to see through here as well.
   const keeper = isKeeper ? `<div class="realm diplo-board"><label>👁 Keeper: see the valley as <select onchange="setViewAs(this.value)"><option value="">the whole valley</option>${Object.entries(state.factions).map(([id, x]) => `<option value="${esc(id)}"${id === viewAs ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label> <span class="muted">${viewAs ? "its players' levers show below; the mailbox takes them only from its own players" : "pick a people to see its levers as its players do"}</span></div>` : "";
   const levers = [...myPeoples.keys()].filter((id) => state.factions[id]).map((id) => leversOf(id, state.factions[id])).join("");
