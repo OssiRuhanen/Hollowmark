@@ -313,6 +313,8 @@ pub const REFUSED_HOURS: u64 = 6;
 const GIVEN_HOURS: u64 = 12;
 /// The trust a letter of amends wins back to, at most: a fair word, not friendship.
 const AMENDS_TRUST: i32 = 2;
+/// The trust a love token wins, at most: fondness, not the sworn trust of 5.
+const TOKEN_TRUST: i32 = 4;
 
 /// When `to` last turned down an offer of `c`'s, if within REFUSED_HOURS.
 fn turned_down(world: &World, c: &Character, to: &str) -> Option<u64> {
@@ -1072,10 +1074,11 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
     if !letters.is_empty() {
         let by = letters.iter().map(|(k, n)| content.items[k].amends * *n as i32).sum();
         let t = world.characters.get_mut(to).unwrap();
-        for (k, n) in &letters {
+        for (k, n) in letters.iter().filter(|(k, _)| !content.items[*k].token) {
             bag_take(&mut t.inventory, k, *n);
         }
-        make_amends(world, from, to, by);
+        let cap = if letters.keys().any(|k| content.items[k].token) { TOKEN_TRUST } else { AMENDS_TRUST };
+        make_amends(world, from, to, by, cap);
     }
     // A gift, not a debt paid: it keeps generosity, and the generous win the one given to.
     if !world.contracts.iter().any(|k| k.status == Deal::Open && k.debtor == from && k.creditor == to) {
@@ -1098,10 +1101,10 @@ fn amends_carried(content: &Content, c: &Character) -> Option<String> {
     c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.amends > 0)).map(|(k, _)| k.clone())
 }
 
-/// A letter of amends read: trust lost comes back, up to a fair word, never past it.
-fn make_amends(world: &mut World, from: &str, to: &str, by: i32) {
+/// A letter of amends read: trust lost comes back, up to a fair word (a love token: fondness), never past it.
+fn make_amends(world: &mut World, from: &str, to: &str, by: i32, cap: i32) {
     let r = world.characters.get_mut(to).unwrap().mind.relations.entry(from.to_string()).or_default();
-    r.trust = r.trust.max((r.trust + by).min(AMENDS_TRUST));
+    r.trust = r.trust.max((r.trust + by).min(cap));
 }
 
 /// The hungry eat what they are handed at once. Rufus Slyshread, hunger 100, was given a
@@ -5044,10 +5047,16 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let forged = forged_hand(world, content, cid, &under)?;
             let from = if stored { &mut world.factions.get_mut(&c.faction).unwrap().stockpile } else { &mut world.characters.get_mut(cid).unwrap().inventory };
             bag_take(from, &bird, 1);
-            let inv = &mut world.characters.get_mut(cid).unwrap().inventory;
-            let bird = content.item_name(&bird);
             // A letter of amends one carries goes tied to the leg with the message, as Aki wished (session 856).
             let letter = amends_carried(content, &c);
+            // A ring goes on, a letter is read and spent.
+            let token = letter.as_ref().filter(|l| content.items[*l].token);
+            if let Some(l) = token {
+                bag_add(&mut world.characters.get_mut(&oid).unwrap().inventory, l, 1);
+            }
+            let cap = if token.is_some() { TOKEN_TRUST } else { AMENDS_TRUST };
+            let inv = &mut world.characters.get_mut(cid).unwrap().inventory;
+            let bird = content.item_name(&bird);
             if let Some(l) = &letter {
                 bag_take(inv, l, 1);
             }
@@ -5060,12 +5069,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 log.push(tick, "letter", None, &[&oid], format!("{vname}'s {bird} finds {oname}, a message tied to its leg{tied}: \"{text}\"{tell}"));
                 log.push(tick, "letter", None, &[cid], format!("{me}'s {bird} finds {oname} with a message{tied} under {vname}'s name and counterfeit seal: \"{text}\""));
                 if let Some(l) = letter.filter(|_| !spotted) {
-                    make_amends(world, &vid, &oid, content.items[&l].amends);
+                    make_amends(world, &vid, &oid, content.items[&l].amends, cap);
                 }
             } else {
                 log.push(tick, "letter", None, &[cid, &oid], format!("{me}'s {bird} finds {oname}, a message tied to its leg{tied}: \"{text}\""));
                 if let Some(l) = letter {
-                    make_amends(world, cid, &oid, content.items[&l].amends);
+                    make_amends(world, cid, &oid, content.items[&l].amends, cap);
                 }
             }
             start(world, cid, Action::Send { to: oid, text, under: String::new() }, "sending a bird".into(), 1, why, Bag::new());
@@ -14267,6 +14276,24 @@ mod tests {
         }
         assert_eq!(w.characters["brann"].mind.relations["edda"].trust, AMENDS_TRUST);
         assert_eq!(w.characters["brann"].inventory.get("amends_letter").copied().unwrap_or(0), 0);
+    }
+
+    // Rule: a ring is a love token: kept by its receiver, it wins trust past a fair word, but only to fondness.
+    #[test]
+    fn a_ring_is_kept_and_wins_trust_to_fondness() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let here = w.characters["edda"].place.clone();
+        w.characters.get_mut("brann").unwrap().place = here;
+        w.characters.get_mut("brann").unwrap().mind.relations.entry("edda".into()).or_default().trust = 2;
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "gold_ring", 1);
+        hand_over(&mut w, &c, "edda", "brann", &Bag::from([("gold_ring".to_string(), 1)]), &mut log).unwrap();
+        assert_eq!(w.characters["brann"].mind.relations["edda"].trust, 3);
+        assert_eq!(w.characters["brann"].inventory.get("gold_ring").copied(), Some(1));
+        w.characters.get_mut("brann").unwrap().mind.relations.get_mut("edda").unwrap().trust = TOKEN_TRUST;
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "gold_ring", 1);
+        hand_over(&mut w, &c, "edda", "brann", &Bag::from([("gold_ring".to_string(), 1)]), &mut log).unwrap();
+        assert_eq!(w.characters["brann"].mind.relations["edda"].trust, TOKEN_TRUST);
     }
 
     // Bug: Bloodbriar had to raise a well beside its spring to build at all; the well stood unused and fell (chat note 4.1).

@@ -183,6 +183,11 @@ pub struct ItemDef {
     /// much of the reader's trust in its sender, up to a fair word (2), never friendship.
     #[serde(default)]
     pub amends: i32,
+    /// A love token (a ring): it goes as a letter of amends does, but is kept, not spent, and wins
+    /// trust up to fondness (4). Ilyra, Seraphine Voss and Mara each sought a marriage by oath and
+    /// Ilyra wanted a courting bird, while no one had twisted a gold ring in 14 days (session 871).
+    #[serde(default)]
+    pub token: bool,
     /// A treasure: kept in a people's store it adds its worth to their renown. Masterworks like the
     /// pearl coronet and the carved rood had no use but the caravan's price, and no master made them.
     #[serde(default)]
