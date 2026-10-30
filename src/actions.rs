@@ -3617,7 +3617,14 @@ fn fit(world: &World, c: &Character, a: Action) -> Action {
     let store = world.factions.get(&c.faction).filter(|f| f.home == c.place).map(|f| f.stockpile.clone());
     match a {
         Action::Deposit { items } => Action::Deposit { items: clamp(&items, &pack).unwrap_or(items) },
-        Action::Give { to, items } => Action::Give { items: clamp(&items, &pack).unwrap_or(items), to },
+        Action::Give { to, items } => {
+            // A gift to someone at home may come from the stockpile too (session 870).
+            let mut have = pack.clone();
+            for (k, v) in store.iter().flatten().filter(|_| world.characters.contains_key(&to) && to != c.id) {
+                bag_add(&mut have, k, *v);
+            }
+            Action::Give { items: clamp(&items, &have).unwrap_or(items), to }
+        }
         Action::Sell { items } => Action::Sell { items: clamp(&items, &c.inventory).unwrap_or(items) },
         Action::Withdraw { items } => match &store {
             Some(s) => Action::Withdraw { items: clamp(&items, s).unwrap_or(items) },
@@ -4119,7 +4126,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // thirty failed gifts in three sessions (163-165).
             let asked = items.clone();
             let own = own_goods(world, &c);
-            let items = if items.iter().all(|(k, n)| k != COINS && own.get(k).copied().unwrap_or(0) >= *n) { items } else { carried_of(&c, items) };
+            // Ilyra stored a grimoire and a blade for Seraphine, then could neither take them out again
+            // (stored within the hours) nor give them, carrying none (session 870): at home a gift to
+            // someone may come from one's people's stockpile, as withdrawing would.
+            let stocked = world.factions.get(&c.faction).filter(|f| f.home == here && tick >= c.barred && world.characters.contains_key(&to) && to != cid).map(|f| f.stockpile.clone()).unwrap_or_default();
+            let items = if items.iter().all(|(k, n)| k != COINS && own.get(k).copied().unwrap_or(0) + stocked.get(k).copied().unwrap_or(0) >= *n) { items } else { carried_of(&c, items) };
             // Coins into a construction's purse pay whoever works on it and brings what it wants.
             // A site named "#901" reads as "creature:901" by now, as a home's does.
             if let Some(id) = to.rsplit(|ch: char| !ch.is_ascii_digit()).next().and_then(|d| d.parse::<u64>().ok()).filter(|id| world.places[&here].sites.iter().any(|s| s.id == *id)) {
@@ -4204,6 +4215,15 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if let Some(t) = given {
                 stored_done(world, content, cid, &asked);
                 return Err(format!("you gave {} {} at {}:00 already, so it is in their hands: giving it again would give it twice; do the next thing, or name another amount if you mean to give more", world.char_name(&to), bag_text_coins(content, &asked), hour_of(t.tick)));
+            }
+            let short: Bag = items.iter().map(|(k, n)| (k.clone(), n.saturating_sub(own.get(k).copied().unwrap_or(0)))).filter(|(k, n)| *n > 0 && stocked.get(k).copied().unwrap_or(0) >= *n).collect();
+            if !short.is_empty() && is_present(world, cid, &to) {
+                let f = world.factions.get_mut(&c.faction).unwrap();
+                for (k, n) in &short {
+                    bag_take(&mut f.stockpile, k, *n);
+                }
+                char_give(world.characters.get_mut(cid).unwrap(), &short);
+                log.push(tick, "withdraw", Some(&here), &[cid], format!("{me} takes {} from the stockpile to give.", content.bag_text(&short)));
             }
             hand_over(world, content, cid, &to, &items, log)?;
             start(world, cid, action, "giving".into(), 1, why, Bag::new());
@@ -14315,6 +14335,7 @@ mod tests {
         let (mut w, c) = world();
         let mut log = Log::default();
         let home = w.factions["ashford"].home.clone();
+        w.factions.get_mut("ashford").unwrap().stockpile.remove("plank");
         w.characters.get_mut("brann").unwrap().place = home.clone();
         let e = w.characters.get_mut("edda").unwrap();
         (e.place, e.inventory, e.chest) = (home, Bag::new(), Bag::from([("plank".to_string(), 5)]));
@@ -14325,6 +14346,21 @@ mod tests {
         w.characters.get_mut("edda").unwrap().activity = None;
         begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("plank".to_string(), 3)]) }, "", &mut log).unwrap();
         assert_eq!((w.characters["brann"].inventory["plank"], w.characters["edda"].chest.get("plank").copied().unwrap_or(0)), (before + 5, 0));
+    }
+
+    // Session 870: Ilyra stored a grimoire for Seraphine, then could neither take it out nor give it.
+    #[test]
+    fn a_gift_at_home_draws_on_the_stockpile() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.factions.get_mut("ashford").unwrap().stockpile.insert("plank".into(), 3);
+        w.characters.get_mut("brann").unwrap().place = home.clone();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.inventory, e.chest) = (home, Bag::from([("plank".to_string(), 1)]), Bag::new());
+        let before = w.characters["brann"].inventory.get("plank").copied().unwrap_or(0);
+        begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("plank".to_string(), 3)]) }, "", &mut log).unwrap();
+        assert_eq!((w.characters["brann"].inventory["plank"], w.factions["ashford"].stockpile.get("plank").copied().unwrap_or(0)), (before + 3, 1));
     }
 
     // Session 705: Will's chest from before his crypt at Bloodbriar could never be opened again.
