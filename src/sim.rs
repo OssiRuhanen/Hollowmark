@@ -73,6 +73,19 @@ fn begin(world: &mut World, content: &Content, cid: &str, action: Action, why: &
     }
 }
 
+/// A put or store's line in the day's account (view::moved_today) with what really moved: Roadman
+/// put 17 star iron in a full house, 5 went in, his day said 17, and he put and took them 5 times more (session 867).
+fn moved(text: String, action: &Action, before: &Bag, after: &Bag) -> String {
+    if !matches!(action, Action::Stash { .. } | Action::Deposit { .. }) {
+        return text;
+    }
+    let less = |a: &Bag, b: &Bag| -> Bag { a.iter().filter(|(k, n)| **n > b.get(*k).copied().unwrap_or(0)).map(|(k, n)| (k.clone(), n - b.get(k).copied().unwrap_or(0))).collect() };
+    let put = if matches!(action, Action::Deposit { .. }) { "items" } else { "put" };
+    let args: serde_json::Map<String, Value> = [(put, less(before, after)), ("take", less(after, before))].into_iter().filter(|(_, b)| !b.is_empty()).map(|(k, b)| (k.to_string(), json!(b))).collect();
+    let head = text.rfind(" {").map_or(text.as_str(), |i| &text[..i]);
+    format!("{head} {}", Value::Object(args))
+}
+
 pub fn is_night(tick: u64) -> bool {
     let h = hour_of(tick);
     h >= DUSK_HOUR || h < DAWN_HOUR
@@ -1053,10 +1066,11 @@ impl<'a> Sim<'a> {
                 }
             }
         }
+        let before = self.world.characters[id].inventory.clone();
         if go && begin(&mut self.world, self.content, id, st.action.clone(), &st.why, &mut self.log).is_ok() {
             let c = self.world.characters.get_mut(id).unwrap();
             c.steady = (!st.once).then(|| st.clone());
-            c.thoughts.push_back(Thought { tick, action: st.label.clone(), why: if st.once { "(next, as planned)" } else { "(keeps at it)" }.into(), failed: None });
+            c.thoughts.push_back(Thought { tick, action: moved(st.label.clone(), &st.action, &before, &c.inventory), why: if st.once { "(next, as planned)" } else { "(keeps at it)" }.into(), failed: None });
             while c.thoughts.len() > 40 {
                 c.thoughts.pop_front();
             }
@@ -1149,6 +1163,7 @@ impl<'a> Sim<'a> {
                                 Action::Talk { to, about } => talks.iter_mut().find(|(a, b, _)| a == to && *b == id).map(|t| t.2 += &format!(" ({name} wanted to talk about: {about})")).is_some(),
                                 _ => false,
                             };
+                            let before = self.world.characters[&id].inventory.clone();
                             let r = if joined { Ok(()) } else { begin(&mut self.world, self.content, &id, action.clone(), &d.why, &mut self.log) };
                             let c = &self.world.characters[&id];
                             let (health, met) = (c.health, goals_met(&self.world, c));
@@ -1173,7 +1188,9 @@ impl<'a> Sim<'a> {
                                     self.world.characters.get_mut(to).unwrap().mind.last_talk.insert(id.clone(), tick);
                                 }
                             }
-                            (r, format!("{label} {}", d.args), d.why.clone(), raw)
+                            let text = format!("{label} {}", d.args);
+                            let text = if r.is_ok() { moved(text, &action, &before, &self.world.characters[&id].inventory) } else { text };
+                            (r, text, d.why.clone(), raw)
                         }
                     }
                 }
@@ -2472,6 +2489,14 @@ mod tests {
         fn say(&self, _: &Character, _: &str, _: &str) -> anyhow::Result<Value> {
             Err(crate::brain::ServiceDown("token quota exhausted".into()).into())
         }
+    }
+
+    #[test]
+    fn the_days_account_tells_what_a_full_home_took_not_what_was_asked() {
+        let put = Bag::from([("star_iron".to_string(), 17)]);
+        let action = Action::Stash { put: put.clone(), take: Bag::new() };
+        let text = moved("put goods or coins {\"put\":{\"star_iron\":17}}".into(), &action, &put, &Bag::from([("star_iron".to_string(), 12)]));
+        assert_eq!(text, "put goods or coins {\"put\":{\"star_iron\":5}}");
     }
 
     #[test]
