@@ -1,10 +1,10 @@
 {
-  "finds": { "wilds": 3, "deepwood": 3, "ruin": 3, "forest": 2, "crater": 2, "barrow": 2, "mine": 2, "coast": 2,
+  "finds": { "wilds": 3, "deepwood": 3, "ruin": 3, "lowwater": 3,"forest": 2, "crater": 2, "barrow": 2, "mine": 2, "coast": 2,
              "quarry": 1, "lake": 1, "fields": 1, "crossroads": 1, "abbey": 1, "warcamp": 1, "necropolis": 1, "strongroom": 1 },
   "shortcut": 0.67,
   "veins": [
     { "item": "star_iron", "stock": 25, "hours_per_unit": 2, "skill": "mining", "source": "a fallen star's shard sunk in the earth, found by exploring; it does not grow back", "kinds": ["crater", "ruin", "mine", "wilds"], "min_skill": 8 },
-    { "item": "grave_gold", "stock": 20, "hours_per_unit": 2, "skill": "digging", "source": "a forgotten grave's gold, found by exploring; it does not grow back", "kinds": ["barrow", "ruin", "necropolis", "abbey"], "min_skill": 6 },
+    { "item": "grave_gold", "stock": 20, "hours_per_unit": 2, "skill": "digging", "source": "a forgotten grave's gold, found by exploring; it does not grow back", "kinds": ["barrow", "ruin", "necropolis", "abbey", "lowwater"], "min_skill": 6 },
     { "item": "iron_ore", "stock": 50, "hours_per_unit": 1.5, "skill": "mining", "source": "a fresh iron seam, found by exploring; it does not grow back", "kinds": ["mine", "quarry", "wilds", "coast"] },
     { "item": "mirewort", "stock": 30, "hours_per_unit": 1, "skill": "herbalism", "source": "a hidden mirewort bed, found by exploring; it does not grow back", "kinds": ["lake", "wilds", "deepwood", "forest", "coast"] }
   ],

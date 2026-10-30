@@ -291,7 +291,16 @@
                  "description": "South of the Thornwold a storm threw the Thorn-Queen's eldest oak across the ravine, and beyond it stands the holt her briar kept: oaks a thousand years old, dead and seasoned on the stump, the timber every great hall and cathedral in the valley waits on. Thorn spiders web the trunks. Only the Thornwold leads there, and it will not grow again once felled.",
                  "resources": [ { "item": "oak_bole", "stock": 24, "max": 24, "regen_per_day": 0, "hours_per_unit": 3, "skill": "woodcutting", "source": "oaks seasoned dead on the stump (never refill)" },
                                 { "item": "heartwood", "stock": 4, "max": 4, "regen_per_day": 0, "hours_per_unit": 8, "skill": "woodcutting", "source": "the hearts of the four eldest oaks (never refill)" },
-                                { "item": "water", "stock": 10, "max": 10, "regen_per_day": 5, "hours_per_unit": 0.25, "skill": "foraging", "source": "a black pool among the roots" } ] }
+                                { "item": "water", "stock": 10, "max": 10, "regen_per_day": 5, "hours_per_unit": 0.25, "skill": "foraging", "source": "a black pool among the roots" } ] },
+    "lowwater": { "name": "The Low-Water Town", "x": 8, "y": 9.5, "kind": "lowwater", "plots": 2, "hidden": true,
+                 "description": "South of the Kings' Barrow the long dry drew the Kings' Mere down to its silt and bared the town it drowned: roofless streets of dressed stone, a weed-hung market cross, pools full of stranded fish, and the drowned still walking its lanes. Whoever searches it first may find what the townsfolk left.",
+                 "resources": [ { "item": "stone", "stock": 120, "max": 120, "regen_per_day": 1, "hours_per_unit": 0.4, "skill": "mining", "source": "the drowned town's dressed stone" },
+                                { "item": "fish", "stock": 30, "max": 30, "regen_per_day": 3, "hours_per_unit": 0.5, "skill": "fishing", "source": "fish stranded in the last pools" },
+                                { "item": "water", "stock": 15, "max": 15, "regen_per_day": 6, "hours_per_unit": 0.25, "skill": "foraging", "source": "the town well, clear again" } ] },
+    "reevesluice": { "name": "The Reeve's Sluice", "x": 11, "y": 8.5, "kind": "lowwater", "plots": 1, "hidden": true,
+                 "description": "At the mere's foot stands the sluice-house that once watered every field in the valley, its gates rusted shut and its reeve drowned at his post with the key to them; below it the reeve's old fields, silted rich, have run to wild wheat.",
+                 "resources": [ { "item": "wheat", "stock": 60, "max": 60, "regen_per_day": 4, "hours_per_unit": 0.5, "skill": "farming", "source": "the reeve's fields run wild in the silt" },
+                                { "item": "water", "stock": 15, "max": 15, "regen_per_day": 6, "hours_per_unit": 0.25, "skill": "foraging", "source": "the sluice's last pool" } ] }
   },
   "routes": [
     ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
@@ -330,7 +339,8 @@
     ["bloodbriar", "splitcrag"], ["wyrmbed", "splitcrag"],
     ["necropolis", "sunderscarp"], ["redhand", "sunderscarp"], ["splitcrag", "thornwold"], ["bloodbriar", "thornwold"],
     ["beeoaks", "starwatch"], ["wolfcairn", "starwatch"], ["smugglers", "rimebarrow"], ["cairnridge", "rimebarrow"],
-    ["thornwold", "elderholt"]
+    ["thornwold", "elderholt"],
+    ["kingsbarrow", "lowwater"], ["lowwater", "reevesluice"], ["barrow", "reevesluice"], ["redhand", "reevesluice"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",
