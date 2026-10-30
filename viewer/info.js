@@ -8,7 +8,9 @@ const iname = (k) => wiki?.items?.[k]?.name || (k.startsWith("broken_") ? "broke
 const bname = (k) => wiki?.buildings?.[k]?.name || k.replace(/_/g, " ");
 const cname = (k) => wiki?.creatures?.[k]?.name || k.replace(/_/g, " ");
 const NAMES = { item: iname, building: bname, creature: cname, person: (k) => state.characters[k]?.name || k, people: (k) => state.factions[k]?.name || k, place: (k) => state.places[k]?.name || k };
-const ref = (kind, id, label) => `<a class="ref" data-info="${kind}:${esc(id)}">${label ?? esc(NAMES[kind](id))}</a>`;
+// A relic wears its 🏆 wherever it is named: the four of Nagash looked like any armour and blade.
+const relicMark = (k) => wiki?.items?.[k]?.renown ? ` <span title="relic: ${wiki.items[k].renown} renown">🏆</span>` : "";
+const ref = (kind, id, label) => `<a class="ref" data-info="${kind}:${esc(id)}">${label ?? esc(NAMES[kind](id))}${kind === "item" ? relicMark(id) : ""}</a>`;
 const pref = (k, label) => ref("person", k, label);
 const fref = (k, label) => ref("people", k, label);
 const plref = (k, label) => ref("place", k, label);
@@ -22,6 +24,7 @@ const ibag = (b) => Object.entries(b || {}).map(([k, n]) => `${n} ${k === "coins
 
 // What the rarer item powers do, in the engine's words (src/content.rs).
 const ITEM_NOTES = {
+  renown: (d) => `🏆 A relic: carried by one of a people or kept in its store, it adds ${d.renown} to their renown.`,
   drawn: "Drawn fresh where it is found: a settlement with a source of it does not store it.",
   herd: (d) => `Livestock: kept in its people's store at home, penned in a ${bref(d.herd.pen)}; ${Object.keys(d.herd.eats || {}).length ? `eats ${Object.entries(d.herd.eats).map(([k, n]) => `${n} ${iname(k)}`).join(", ")} from the store at dawn` : "grazes"}${d.herd.gives ? `, gives ${d.herd.gives} a dawn into its pen` : ""}, and breeds while the pens have room.`,
   rams: "Carried into a raid, batters the strongest wall a level down before the dice; the raid uses one up.",
@@ -107,7 +110,7 @@ function itemInfo(k) {
   const held = holders(k), total = held.reduce((s, [n]) => s + n, 0);
   const stalls = Object.values(state.stalls || {}).filter((s) => s.goods?.[k]).map((s) => `${esc(s.name || "a stall")} at ${esc(state.places[s.place]?.name || "")}: ${s.prices?.[k] ?? "?"} coins`);
   const facts = [d.kind && esc(d.kind), d.arm && `${esc(d.arm)} weapon${d.ranged ? ", shoots or is thrown" : ""}`, d.value != null && `worth ${d.value} coins`, `weight ${d.weight || 1}`].filter(Boolean).join(" · ");
-  return `<h4>${esc(iname(k))}</h4><div class="muted">${facts}</div>
+  return `<h4>${esc(iname(k))}${relicMark(k)}</h4><div class="muted">${facts}</div>
     ${broken ? `<p>Broken: mended at the station that makes a ${iref(broken)}, by the same skill at half the level, in half the hours, for a quarter of what making one takes.</p>` : ""}
     ${itemEffect(d) ? `<p>${itemEffect(d)}</p>` : ""}
     ${notes.length ? `<ul class="plain">${notes.join("")}</ul>` : ""}
