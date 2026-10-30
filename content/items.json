@@ -575,6 +575,7 @@
   "silk_harp": {"name": "sea-silk harp", "kind": "tool", "value": 280, "work": 4.0, "skills": ["performing"], "wear": 0.01},
   "blank_codex": {"weight": 2, "name": "blank parchment codex", "kind": "material", "value": 45},
   "chronicle_copy": {"weight": 2, "name": "fair copy of the Starwatch Chronicle", "kind": "material", "value": 60, "teaches": 15, "skills": ["investigation"], "wear": 0.03},
+  "attested_copy": {"weight": 2, "name": "attested copy of a Treasury roll, marked a copy, its strikings kept", "kind": "tool", "value": 70, "work": 1.5, "teaches": 15, "skills": ["investigation"], "wear": 0.03},
   "illuminated_chronicle": {"weight": 2, "name": "illuminated Starwatch Chronicle", "kind": "material", "value": 240, "treasure": true},
   "shell_gold": {"name": "shell gold", "kind": "material", "value": 8},
   "illuminated_leaf": {"name": "illuminated leaf", "kind": "material", "value": 22},

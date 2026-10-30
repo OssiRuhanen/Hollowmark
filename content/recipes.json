@@ -625,6 +625,8 @@
   "string_silk_harp": {"inputs": {"harp": 1, "silk": 2, "gold_wire": 2}, "outputs": {"silk_harp": 1}, "hours": 4, "skill": "performing", "min_skill": 45},
   "bind_blank_codex": {"inputs": {"parchment": 8, "leather": 1, "glue": 1, "dye": 1}, "outputs": {"blank_codex": 1}, "hours": 4, "skill": "forgery", "min_skill": 5},
   "copy_starwatch_chronicle": {"inputs": {"starwatch_chronicle": 1, "parchment": 6, "dye": 1, "candle": 2}, "outputs": {"starwatch_chronicle": 1, "chronicle_copy": 1}, "hours": 4, "skill": "forgery"},
+  "copy_bond_roll": {"inputs": {"bennet_bond_roll": 1, "blank_codex": 1, "dye": 1, "candle": 1}, "outputs": {"bennet_bond_roll": 1, "attested_copy": 1}, "hours": 3, "skill": "forgery", "min_skill": 5},
+  "copy_wage_roll": {"inputs": {"voss_wage_roll": 1, "blank_codex": 1, "dye": 1, "candle": 1}, "outputs": {"voss_wage_roll": 1, "attested_copy": 1}, "hours": 3, "skill": "forgery", "min_skill": 5},
   "illuminate_chronicle": {"inputs": {"chronicle_copy": 1, "gold_wire": 2, "paint": 2, "candle": 2}, "outputs": {"illuminated_chronicle": 1}, "hours": 5, "skill": "forgery", "min_skill": 15},
   "grind_shell_gold": {"inputs": {"grave_gold": 1, "glue": 1}, "outputs": {"shell_gold": 3}, "hours": 2, "skill": "forgery"},
   "illuminate_leaf": {"inputs": {"parchment": 1, "shell_gold": 1, "dye": 1}, "outputs": {"illuminated_leaf": 1}, "hours": 2, "skill": "forgery"},
