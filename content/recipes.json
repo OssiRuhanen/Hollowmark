@@ -43,6 +43,7 @@
   "forge_mail":    {"inputs": {"iron_ingot": 4}, "outputs": {"mail": 1}, "hours": 6, "skill": "smithing", "station": "forge", "min_skill": 15},
   "string_paternoster": {"inputs": {"bones": 3, "rope": 1}, "outputs": {"paternoster": 1}, "hours": 1, "skill": "devotion"},
   "sing_requiem": {"inputs": {"holy_water": 2, "tapers": 2, "candle": 6}, "outputs": {}, "rite": {"lay": 3}, "hours": 2, "skill": "devotion", "min_skill": 15},
+  "light_paschal_fire": {"inputs": {"paschal_candle": 1, "holy_water": 4, "tapers": 2}, "outputs": {}, "rite": {"lay": 6, "mend": 40}, "hours": 3, "skill": "devotion", "min_skill": 50, "species": ["human"]},
   "carve_rod":     {"inputs": {"plank": 1, "hide": 1}, "outputs": {"fishing_rod": 1}, "hours": 2, "skill": "carpentry"},
   "carve_bow":     {"inputs": {"plank": 2, "hide": 1}, "outputs": {"bow": 1}, "hours": 3, "skill": "carpentry", "min_skill": 5},
   "fletch_arrows": {"inputs": {"plank": 1, "bones": 2, "linen": 1}, "outputs": {"arrows": 2}, "hours": 2, "skill": "carpentry"},
