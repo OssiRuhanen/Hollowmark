@@ -13522,6 +13522,20 @@ mod tests {
         assert!(w.characters["mordekai"].skills["husbandry"] > xp);
     }
 
+    // Rule: the dead eat grave-balm before bones, so it spares Vel's bones.
+    #[test]
+    fn the_dead_eat_grave_balm_before_bones() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        assert!(w.creatures.iter().any(|m| m.faction.as_deref() == Some("vel") && m.kind == "skeleton"));
+        let f = w.factions.get_mut("vel").unwrap();
+        f.stockpile.insert("bones".into(), 50);
+        f.stockpile.insert("grave_balm".into(), 50);
+        crate::creatures::upkeep(&mut w, &c, &mut log);
+        assert_eq!(w.factions["vel"].stockpile["bones"], 50);
+        assert!(w.factions["vel"].stockpile["grave_balm"] < 50);
+    }
+
     // Rule: livestock in the store lays into its pens at dawn and breeds only into room; unfed, one
     // strays and the rest give nothing (sheep tamed in the pack must reach the store to count).
     #[test]

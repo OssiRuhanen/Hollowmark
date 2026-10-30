@@ -572,6 +572,7 @@
   "pack_petard": {"inputs": {"saltpetre": 6, "charcoal": 3, "cask": 1, "hoops": 1}, "outputs": {"petard": 1}, "hours": 3, "skill": "digging", "min_skill": 20},
   "lay_trip_cord": {"inputs": {"tell_bells": 1, "rope": 1, "wood": 1}, "outputs": {"trip_cord": 2}, "hours": 1, "skill": "investigation", "min_skill": 5},
   "bind_chattering_skull": {"inputs": {"bones": 6, "cerecloth": 2, "candle": 1}, "outputs": {"chattering_skull": 1}, "hours": 3, "skill": "necromancy", "min_skill": 15},
+  "steep_grave_balm": {"inputs": {"cerecloth": 3, "salt": 2, "pitch": 2, "herbs": 3}, "outputs": {"grave_balm": 12}, "hours": 6, "skill": "necromancy", "station": "ossuary", "min_skill": 65},
   "steep_hand_of_glory": {"inputs": {"bones": 4, "hide": 2, "salt": 2, "draught": 1, "linen": 1}, "outputs": {"hand_of_glory": 1}, "hours": 4, "skill": "necromancy", "station": "ossuary", "min_skill": 35},
   "light_hand_of_glory": {"inputs": {"hand_of_glory": 1}, "outputs": {}, "rite": {"lull": 6, "unheard": true}, "hours": 1, "skill": "stealing", "min_skill": 10},
   "bind_false_spine": {"inputs": {"leather": 1, "ledger": 1, "parchment": 2, "glue": 1}, "outputs": {"false_spine": 1}, "hours": 3, "skill": "forgery", "min_skill": 5},

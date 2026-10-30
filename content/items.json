@@ -323,6 +323,7 @@
   "shuttle": {"name": "weaver's shuttle", "kind": "tool", "value": 14, "work": 2.0, "skills": ["weaving"], "wear": 0.04},
   "fever_veil": {"name": "smudged fever veil", "kind": "material", "value": 9, "wards_fever": true},
   "cerecloth": {"name": "cerecloth", "kind": "material", "value": 3, "keeps": true},
+  "grave_balm": {"name": "grave-balm", "kind": "material", "value": 4, "keeps": true},
   "rope_ladder": {"name": "knotted rope ladder", "kind": "material", "value": 24, "scales": true},
   "arras": {"weight": 2, "name": "hunting arras", "kind": "material", "value": 110},
   "madder": {"name": "bramble-red dye", "kind": "material", "value": 5},

@@ -152,6 +152,8 @@ A **lich** is another matter: slain, nothing calls it back, neither its people n
 
 Bones are dug from graves and barrows, and many lie dug out; they also come from the catch: a fisher boils the frames of 6 fish at a hearth into 3 bones (boil_fish_frames, fishing 0), and tans the skins of 8 with a train oil into 2 leather (tan_fish_skins, fishing 10).
 
+**Grave-balm** spares the bones: a grand master necromancer (65) steeps 3 cerecloth, 2 sea salt, 2 pine pitch and 3 herbs at an ossuary into 12 (steep_grave_balm, 6h), the living's goods all of them. Raised dead take their keep in it before bones while their master or their people's store holds it (a skeleton or bone knight 1, a wraith or colossus 2, a fifth more for each other of the kind).
+
 The dead work **rites** where they stand: mend bones (level 2; 6 bones) gives their people there 40 health and makes their minions whole; the rite of dread (level 4; 10 bones, 4 candles) makes their minions there fight 50% stronger for a day; the wasting curse (level 8; 8 bones, 1 grave gold) gives every living enemy there a fever.
 
 A bone shrine lets the dead's minions be sent as far from it as from home. Where a people's bone shrine stands and its minions hold the place, the land is the dead's: the living gather there at 60%, the dead at 125%, until someone breaks the guards.

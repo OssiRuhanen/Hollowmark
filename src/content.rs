@@ -745,6 +745,9 @@ pub struct CreatureDef {
     /// Other keep it takes as well: meat that keeps for raw meat, which rots a fifth a day.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub upkeep_or: Vec<Bag>,
+    /// Keep taken before its own while held: grave-balm spares the bones Vel's dead eat.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub upkeep_first: Vec<Bag>,
     /// Raised from the dead: hallowed salt keeps it off.
     #[serde(default)]
     pub undead: bool,
