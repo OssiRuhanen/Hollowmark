@@ -2507,6 +2507,13 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
                     format!("no recipe '{rid}': exploring is its own option, explore, {}", explore_terms(world, content, c).1)
                 }
             }
+            // Father Cain crafted "preach", "preach_incense", "preach_sermon" and Mikey "perform" once their
+            // two a day were spent, some 58 times in sessions 780-828, told only of steal.
+            _ if ["preach", "sermon", "perform", "sing_hymn"].iter().any(|p| rid.starts_with(p)) => {
+                let (verb, done) = if rid.starts_with("perform") || rid.starts_with("sing") { ("perform", done_today(world, c, "perform for")) } else { ("preach", done_today(world, c, "preach")) };
+                let why = if done >= 2 { format!("you did it {done} times today, all it gives a day; the next after midnight, so do other work now") } else { "it needs someone awake here to hear".into() };
+                format!("no recipe '{rid}': {verb} is its own option, offered twice a day where someone awake hears it; {why}")
+            }
             // Beard crafted "drill_smithing" 8 times toward his goal of smithing 35 by drills (session 723).
             _ if rid.starts_with("drill_") || rid.starts_with("practice_") || rid.starts_with("train_") => {
                 let drills: Vec<&str> = content.recipes.iter().filter(|(_, r)| r.drill()).map(|(k, _)| k.as_str()).collect();
