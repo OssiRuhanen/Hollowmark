@@ -10,7 +10,7 @@ const PLACE_ICONS = { village: "🏘️", fields: "🌾", forest: "🌲", quarry
 const placeIcon = (kind) => PLACE_ICONS[kind] || Object.entries(PLACE_ICONS).find(([k]) => kind.includes(k))?.[1] || "◆";
 const EVENT_ICONS = {
   say: "💬", flaw: "⛓", virtue: "✦", spell: "🔮", drink: "🍺", arrive: "👣", depart: "🚶", gathered: "🧺", crafted: "🔨", build_start: "📐", work: "🪚", built: "🏛️",
-  trade: "🤝", offer: "📜", decline: "✋", give: "🎁", notice: "📌", raid: "⚔️", combat: "🗡️", beasts: "🐺", death: "☠️",
+  trade: "🤝", offer: "📜", decline: "✋", give: "🎁", notice: "📌", raid: "⚔️", combat: "🗡️", beasts: "🐺", death: "☠️", wed: "💍",
   raised: "🦴", command: "📯", invent: "💡", idea_built: "✅", failed: "✗", debt_paid: "🪙", debt_broken: "💔", deposit: "📦",
   withdraw: "📤", council: "🏛️", night: "🌙", dawn: "🌅", logos_wake: "⚙️", logos: "⚙️", explore: "🧭", discovered: "🗺️", whisper: "🤫", proposal: "📨", order: "🧾", deliver: "📦", world_event: "⚡", leave: "🧳", arrival: "🎒", caravan: "🐫", market: "🪙", stall: "🏪", fever: "🤒", tend: "🌿", steal: "🫳", perform: "🎭", investigate: "🔎", raze: "🔥", feast: "🍖", defect: "🏳️", rite: "🕯️", poison: "🧪",
 };
@@ -429,8 +429,10 @@ function deedLines(c, n) {
   }).join("");
 }
 
+// Whom they are wed to, when their people know it (a secret marriage only once found out).
+const wedLine = (c) => c.spouse ? `<div class="wed">💍 wed to ${pref(c.spouse, esc(state.characters[c.spouse]?.name || c.spouse))}${c.wed_secret ? " <span class=\"muted\">(in secret)</span>" : ""}</div>` : "";
 // A virtue and a flaw the engine holds them to, how they hold them now, and what they do.
-const flawLine = (c) => (c.virtue_now ? `<div class="virtue">✦ ${esc(c.virtue_now)}${c.virtue_does ? `<span class="does"> – ${esc(c.virtue_does)}</span>` : ""}</div>` : "")
+const flawLine = (c) => wedLine(c) + (c.virtue_now ? `<div class="virtue">✦ ${esc(c.virtue_now)}${c.virtue_does ? `<span class="does"> – ${esc(c.virtue_does)}</span>` : ""}</div>` : "")
   + (c.flaw_now ? `<div class="flaw">⛓ ${esc(c.flaw_now)}${c.flaw_does ? `<span class="does"> – ${esc(c.flaw_does)}</span>` : ""}</div>` : "");
 
 function drawPerson() {

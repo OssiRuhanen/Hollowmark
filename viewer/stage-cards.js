@@ -123,7 +123,7 @@ function personCard(c) {
   const heard = heardBy(c).length;
   if (c.veiled) return `<button class="close" onclick="cardClose()">×</button>
     <div class="who">${face}<div><b style="color:${col}">${sig(c.faction)}${esc(c.name)}</b>${titleOf(c) ? `<span class="muted">, ${esc(titleOf(c))}</span>` : ""}
-      <div class="muted">${state.factions[c.faction] ? fref(c.faction) : ""} · ${veiledWhere(c)}</div></div></div>
+      <div class="muted">${state.factions[c.faction] ? fref(c.faction) : ""} · ${veiledWhere(c)}</div>${wedLine(c)}</div></div>
     <p>${esc(c.persona || "")}</p>${knownBlock(c, "What your people know of them")}${veiledNote}`;
   const ideas = lives?.people?.[c.id]?.ideas?.length || 0;
   const tabs = CARD_TABS.filter(([t]) => (t !== "whispers" || heard) && (t !== "ideas" || ideas));

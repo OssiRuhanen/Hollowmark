@@ -571,6 +571,9 @@ pub struct Clauses {
     pub goods: Bag,
     #[serde(default, skip_serializing_if = "Bag::is_empty")]
     pub wants: Bag,
+    /// The two peoples become one, the smaller folding into the larger (`World::unite`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub union: bool,
 }
 
 impl Clauses {
@@ -963,6 +966,9 @@ pub struct Character {
     /// Whom one wed in talk, kept past death: if one's people ends, the spouse's people inherits it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub spouse: String,
+    /// Wed in secret: only the two peoples, and those who pry it out or are told, know.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wed_secret: bool,
     /// Strong drink taken lately, halved each day: enough of it makes a drunkard.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub tipple: u32,
@@ -1074,12 +1080,17 @@ pub struct Intel {
     /// The character or people it is about.
     pub about: String,
     pub text: String,
-    /// Secret alliances it lays bare, as `pact_key`s.
+    /// Secret alliances it lays bare, as `pact_key`s, and secret marriages, as `wed_key`s.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pacts: Vec<String>,
     /// Who told it; None when one found it out oneself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
+}
+
+/// A secret marriage, as intel names it.
+pub fn wed_key(a: &str, b: &str) -> String {
+    format!("wed:{}", pact_key(a, b))
 }
 
 /// Two peoples' secret alliance, named the same from either side.
@@ -1173,6 +1184,7 @@ impl Character {
             vowed: false,
             kept: 0,
             spouse: String::new(),
+            wed_secret: false,
             tipple: 0,
             virtue: String::new(),
             fading: false,
@@ -2384,6 +2396,72 @@ impl World {
         people.is_some_and(|p| self.characters.values().any(|c| c.alive && c.faction == p && c.intel.iter().any(|i| i.pacts.contains(&key))))
     }
 
+    /// Whether `people` (None: a visitor) knows whom `cid` is wed to.
+    pub fn knows_wed(&self, people: Option<&str>, cid: &str) -> bool {
+        let Some(c) = self.characters.get(cid).filter(|c| !c.spouse.is_empty()) else { return false };
+        let theirs = |id: &str| self.characters.get(id).is_some_and(|c| Some(c.faction.as_str()) == people);
+        if !c.wed_secret || theirs(cid) || theirs(&c.spouse) {
+            return true;
+        }
+        let key = wed_key(cid, &c.spouse);
+        people.is_some_and(|p| self.characters.values().any(|c| c.alive && c.faction == p && c.intel.iter().any(|i| i.pacts.contains(&key))))
+    }
+
+    /// The people `cid` speaks for as regent: one with none of its own alive, one of whom, waiting
+    /// to rise, is wed to them. Player characters do not die for good (the user, Oct 30 2026), so
+    /// a marriage passes a people on while its folk are away, not by inheritance.
+    pub fn regency(&self, cid: &str) -> Option<String> {
+        let c = self.characters.get(cid).filter(|c| c.alive)?;
+        self.characters.values()
+            .filter(|o| !o.alive && o.faction != c.faction && o.spouse == cid)
+            .map(|o| o.faction.clone())
+            .find(|f| self.factions.contains_key(f) && !self.characters.values().any(|x| x.alive && x.faction == *f))
+    }
+
+    /// Two peoples become one: the smaller (by folk alive or waiting to rise; the first named on a
+    /// tie) folds into the larger with its folk, store, treasury, lands, buildings and minions.
+    /// Returns the people that is no more and the one it joined.
+    pub fn unite(&mut self, a: &str, b: &str) -> (String, String) {
+        let folk = |w: &World, f: &str| w.characters.values().filter(|c| c.faction == f && (c.alive || c.spirit)).count();
+        let (from, into) = if folk(self, a) > folk(self, b) { (b.to_string(), a.to_string()) } else { (a.to_string(), b.to_string()) };
+        let Some(f) = self.factions.remove(&from) else { return (from, into) };
+        let to = self.factions.get_mut(&into).unwrap();
+        to.treasury += f.treasury;
+        for (k, v) in f.stockpile.clone() {
+            bag_add(&mut to.stockpile, &k, v);
+        }
+        for c in self.characters.values_mut().filter(|c| c.faction == from) {
+            (c.faction, c.leader) = (into.clone(), false);
+        }
+        for (pid, p) in self.places.iter_mut() {
+            if p.owner.as_ref() == Some(&from) || *pid == f.home {
+                p.owner = Some(into.clone());
+            }
+            // What either occupied of the other is simply theirs now; what the gone one held of others, the joined holds.
+            if p.occupier.as_ref() == Some(&from) {
+                p.occupier = Some(into.clone());
+            }
+            if p.occupier == p.owner {
+                p.occupier = None;
+            }
+            if p.taking.as_ref().is_some_and(|(t, _)| *t == from || p.owner.as_ref() == Some(t)) {
+                p.taking = None;
+            }
+            for b in p.buildings.iter_mut().filter(|b| b.faction.as_deref() == Some(&from)) {
+                b.faction = Some(into.clone());
+            }
+            for s in p.sites.iter_mut().filter(|s| s.faction.as_deref() == Some(&from)) {
+                s.faction = Some(into.clone());
+            }
+        }
+        for m in self.creatures.iter_mut().filter(|m| m.faction.as_deref() == Some(&from)) {
+            m.faction = Some(into.clone());
+        }
+        self.treaties.retain(|t| t.a != from && t.b != from);
+        self.forget_people(&from);
+        (from, into)
+    }
+
     /// Keep what one learnt: the same words once, a spy's report on a people in place of the last.
     pub fn note(&mut self, cid: &str, intel: Intel, replace: bool, content: &crate::content::Content) {
         let Some(cap) = self.characters.get(cid).map(|c| self.intel_cap(&c.faction, content)) else { return };
@@ -2805,6 +2883,18 @@ impl World {
         (c.name, c.place)
     }
 
+    /// Other peoples' ties to one that is no more.
+    fn forget_people(&mut self, fid: &str) {
+        for f in self.factions.values_mut() {
+            f.hostile.retain(|h| h != fid);
+            f.allies.retain(|h| h != fid);
+            f.secret.retain(|h| h != fid);
+            f.truces.remove(fid);
+            f.stance.remove(fid);
+            f.wish.remove(fid);
+        }
+    }
+
     /// The last one out: the faction ends, its buildings stand unowned and its hoard lies at
     /// its home for whoever comes. House of Vel's 54,695 coins and the Troll-Mother's Ember
     /// vanished with it when Grist and Lady Severine left (session 627). The dead count only
@@ -2837,12 +2927,7 @@ impl World {
                 self.news.push(News { tick: self.tick, place: Some(f.home.clone()), text: format!("{} are no more; their stores and {} coins lie unguarded at {}.", if f.name.starts_with("The ") { f.name.clone() } else { format!("The {}", f.name) }, f.treasury, p.name) });
             }
         }
-        for f in self.factions.values_mut() {
-            f.hostile.retain(|h| *h != fid);
-            f.allies.retain(|h| *h != fid);
-            f.secret.retain(|h| *h != fid);
-            f.truces.remove(&fid);
-        }
+        self.forget_people(&fid);
         let heir = heir.map(|h| h.0);
         for p in self.places.values_mut() {
             // A people gone leaves its land to whoever occupied it, and its occupations end.

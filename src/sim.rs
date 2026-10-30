@@ -1489,6 +1489,10 @@ impl<'a> Sim<'a> {
     fn council(&mut self) -> anyhow::Result<()> {
         let fids: Vec<String> = self.world.factions.iter().filter(|(_, f)| f.governance != "despot" && !f.proposals.is_empty() && actions::council_now(&self.world)).map(|(k, _)| k.clone()).collect();
         for fid in fids {
+            // Folded into another people at an earlier meeting this hour.
+            if !self.world.factions.contains_key(&fid) {
+                continue;
+            }
             let (home, props) = (self.world.factions[&fid].home.clone(), self.world.factions[&fid].proposals.clone());
             let members = self.world.characters.values().filter(|c| c.alive && c.faction == fid).count();
             let present: Vec<String> = self.world.characters.values().filter(|c| c.alive && c.faction == fid && c.place == home && !c.asleep && !actions::travelling(c)).map(|c| c.id.clone()).collect();
@@ -1704,7 +1708,8 @@ fn heard_lines(world: &World, said: &[(String, Value)]) -> Vec<String> {
 enum Vow {
     Propose { name: String, terms: String },
     Join(u64),
-    Wed,
+    /// Asks for the other's hand; true: in secret, known only to the two peoples.
+    Wed(bool),
     Swear,
     Meet { place: String, hour: u64, what: String, then: String },
     MeetJoin(u64),
@@ -1724,8 +1729,10 @@ fn vow(v: &Value) -> Option<Vow> {
     if v.get("swear").and_then(|s| s.as_bool()) == Some(true) {
         return Some(Vow::Swear);
     }
-    if v.get("wed").and_then(|s| s.as_bool()) == Some(true) {
-        return Some(Vow::Wed);
+    match v.get("wed") {
+        Some(Value::Bool(true)) => return Some(Vow::Wed(false)),
+        Some(Value::String(x)) if x.trim().eq_ignore_ascii_case("secret") => return Some(Vow::Wed(true)),
+        _ => {}
     }
     if let Some(m) = v.get("meet") {
         if m.as_bool() == Some(true) {
@@ -1806,7 +1813,7 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
             let oath = match o {
                 Some(Vow::Propose { name, terms }) => format!(" [puts forward an oath, \"{name}\": {terms}]"),
                 Some(Vow::Join(id)) => world.oaths.iter().find(|p| p.id == *id).map_or(String::new(), |p| format!(" [asks to bring you into their oath #{id}, \"{}\": {}]", p.name, p.terms)),
-                Some(Vow::Wed) => " [asks you to wed them; swear to it and you are wed]".into(),
+                Some(Vow::Wed(secret)) => format!(" [asks you to wed them{}; swear to it and you are wed]", if *secret { " in secret" } else { "" }),
                 Some(Vow::Swear) => " [swears to it]".into(),
                 Some(Vow::Meet { place, hour, what, then }) => format!(" [asks to meet at {} at {hour:02}:00: {what}{}]", world.place_name(&actions::find_place(world, place)), if then.is_empty() { String::new() } else { format!("; then all set off together for {}", world.place_name(&actions::find_place(world, then))) }),
                 Some(Vow::MeetJoin(id)) => world.meetings.iter().find(|m| m.id == *id).map_or(String::new(), |m| format!(" [asks you to join their meeting #{id} at {}, {}: {}]", world.place_name(&m.place), clock(m.at), m.what)),
@@ -1861,7 +1868,7 @@ fn swear(world: &mut World, log: &mut Log, by: &str, to: &str, what: &Vow) {
     let (tick, names) = (world.tick, format!("{} and {}", world.char_name(to), world.char_name(by)));
     match what {
         // Wed for life, one living spouse at a time; past death the bond carries a people's inheritance.
-        Vow::Wed => {
+        Vow::Wed(secret) => {
             if let Some(w) = [by, to].into_iter().find(|w| world.characters.get(&world.characters[*w].spouse).is_some_and(|s| s.alive)) {
                 let text = format!("{names} would wed, but {} is wed already.", world.char_name(w));
                 log.push(tick, "oath", None, &[to, by], text);
@@ -1869,11 +1876,18 @@ fn swear(world: &mut World, log: &mut Log, by: &str, to: &str, what: &Vow) {
             }
             for (a, b) in [(by, to), (to, by)] {
                 let c = world.characters.get_mut(a).unwrap();
-                c.spouse = b.to_string();
+                (c.spouse, c.wed_secret) = (b.to_string(), *secret);
                 let r = c.mind.relations.entry(b.to_string()).or_default();
                 r.trust = r.trust.max(4);
             }
-            log.push(tick, "oath", None, &[to, by], format!("{names} are wed."));
+            // An open wedding the whole valley hears of; a secret one only the two peoples.
+            if *secret {
+                log.push(tick, "oath", None, &[to, by], format!("{names} are wed in secret."));
+            } else {
+                let place = world.characters[by].place.clone();
+                log.push(tick, "wed", Some(&place), &[to, by], format!("{names} are wed at {}.", world.place_name(&place)));
+                world.news.push(News { tick, place: Some(place), text: format!("{names} are wed.") });
+            }
         }
         Vow::Propose { name, terms } if count(world, by) < OATHS && count(world, to) < OATHS => {
             let id = world.next_id;
@@ -2233,7 +2247,9 @@ fn who_prompt(world: &World, content: &Content, c: &Character, other: &str) -> S
     }
     // What binds the two over days: their marriage, their oaths and one's own threads with them.
     if c.spouse == other {
-        rel += "\nYou are wed to them.";
+        rel += if c.wed_secret { "\nYou are wed to them, in secret." } else { "\nYou are wed to them." };
+    } else if !o.spouse.is_empty() && g.is_none() && world.knows_wed(Some(&c.faction), other) {
+        rel += &format!("\nThey are wed to {}.", world.char_name(&o.spouse));
     }
     for p in world.oaths.iter().filter(|p| g.is_none() && p.members.iter().any(|m| m == &c.id)) {
         if p.members.iter().any(|m| m == other) {
@@ -2318,7 +2334,7 @@ fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, abo
     }
     // Nobody told anyone in three sessions while it was offered only beside the piles (sessions 490-492).
     s += "What lies where, what stalls sell and how much is left to gather is known only by going there or being told. With \"tell\": \"<place>\" you tell them all you saw at a place you have been (ground, stalls, what is left to gather); they learn it. Ask them where something you need is to be had, or sell what you know for a price.\n";
-    s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, or an offer they answer at once), but you can hand over what you carry right now with \"give\": it leaves your pack for theirs (to get something back, they must give it). A single trade or job is a deal, done with give, offers and orders, not an oath. What should bind you for many days (a split of every take, an alliance against someone, a circle with a hidden aim, a feud you share) you may swear as an oath, so both of you keep the same words and see them every night: \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} (or {\"join\": <id>} to bring them into an oath of yours); the other swears to it with \"swear\": true. Only its members know an oath; nothing but their word holds them to it. To ask someone to marry you, say \"wed\": true; they swear to it and you are wed for life: if either's people dies out, the other's inherits all it held. To be somewhere together (to work or drill side by side, trade, raid), set a meeting: \"meet\": {\"place\": \"<place>\", \"hour\": 0-23 (the next time the clock shows it), \"for\": \"what you will do there\"} (or {\"join\": <id>} to bring them into one of yours); add \"then\": \"<place>\" and at its hour those who came set off there together, its maker leading, as in {\"place\": \"The Crossroads\", \"hour\": 8, \"for\": \"march on the hold\", \"then\": \"The East Road Verge\"}; they agree with \"meet\": true. Both then see it until it is kept or missed. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"oath\": {...} (optional), \"swear\": true (optional), \"meet\": {...} or true (optional), \"tell\": \"<place>\" or \"#N\" (optional), \"end\": true|false (true when you are done talking)}";
+    s += "Agree on concrete things (who brings what, where, by when, for what price). Deals are carried out afterwards with real actions (give, or an offer they answer at once), but you can hand over what you carry right now with \"give\": it leaves your pack for theirs (to get something back, they must give it). A single trade or job is a deal, done with give, offers and orders, not an oath. What should bind you for many days (a split of every take, an alliance against someone, a circle with a hidden aim, a feud you share) you may swear as an oath, so both of you keep the same words and see them every night: \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} (or {\"join\": <id>} to bring them into an oath of yours); the other swears to it with \"swear\": true. Only its members know an oath; nothing but their word holds them to it. To ask someone to marry you, say \"wed\": true (or \"secret\": only your two peoples know); they swear to it and you are wed for life: a spouse beside you when you fall keeps your pack, while none of your people lives your spouse speaks for it (even to fold it into theirs), and if either's people dies out, the other's inherits all it held. To be somewhere together (to work or drill side by side, trade, raid), set a meeting: \"meet\": {\"place\": \"<place>\", \"hour\": 0-23 (the next time the clock shows it), \"for\": \"what you will do there\"} (or {\"join\": <id>} to bring them into one of yours); add \"then\": \"<place>\" and at its hour those who came set off there together, its maker leading, as in {\"place\": \"The Crossroads\", \"hour\": 8, \"for\": \"march on the hold\", \"then\": \"The East Road Verge\"}; they agree with \"meet\": true. Both then see it until it is kept or missed. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"oath\": {...} (optional), \"swear\": true (optional), \"meet\": {...} or true (optional), \"tell\": \"<place>\" or \"#N\" (optional), \"end\": true|false (true when you are done talking)}";
     s
 }
 

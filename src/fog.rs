@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Lines everyone sees, a visitor too: the valley's clock and what the whole valley hears of.
-const PUBLIC: &[&str] = &["night", "dawn", "world_event", "logos", "logos_wake", "caravan", "arrival", "leave", "death", "region", "proposal", "idea_built"];
+const PUBLIC: &[&str] = &["night", "dawn", "world_event", "logos", "logos_wake", "caravan", "arrival", "leave", "death", "region", "proposal", "idea_built", "wed"];
 /// Lines only the doers' peoples see, though others stand there: what goes on in a mind, a council,
 /// a whisper, a stash or a shadow.
 const PRIVATE: &[&str] = &[
@@ -145,6 +145,10 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
         let ch = &world.characters[id];
         let seen = ch.alive && eyes.here.contains(&ch.place) && !eyes.veiled.contains(id);
         let mut s = keep(c, STRANGER);
+        if world.knows_wed(eyes.people.as_deref(), id) {
+            s["spouse"] = c["spouse"].clone();
+            s["wed_secret"] = c["wed_secret"].clone();
+        }
         // A mask hides who wears it: in sight the guise stands there, the wearer is nowhere.
         if let Some(g) = world.guise(ch) {
             if seen {
