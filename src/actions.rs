@@ -518,6 +518,10 @@ fn clauses_bar(world: &World, content: &Content, fid: &str, other: &str, c: &Cla
             if place.owner.as_deref() != Some(whose) {
                 return Some(format!("{} is not {}'s land", place.name, people_name(world, whose)));
             }
+            // In war one asks only what one holds: land is won by occupying it (docs/factions.md).
+            if whose == other && world.is_hostile(fid, other) && place.occupier.as_deref() != Some(fid) {
+                return Some(format!("{} is not occupied by {}: at war a people asks only for land it has occupied", place.name, people_name(world, fid)));
+            }
         }
     }
     for (goods, whose) in [(&c.goods, fid), (&c.wants, other)] {
@@ -565,6 +569,7 @@ fn sign_clauses(world: &mut World, content: &Content, a: &str, b: &str, c: &Clau
         for p in lands {
             let place = world.places.get_mut(p).unwrap();
             place.owner = Some(to.to_string());
+            (place.occupier, place.taking) = (None, None);
             for bl in place.buildings.iter_mut().filter(|bl| bl.faction.as_deref() == Some(from) && bl.owner.is_none()) {
                 bl.faction = Some(to.to_string());
             }
@@ -12131,6 +12136,39 @@ mod tests {
         w.places.get_mut(&place).unwrap().buildings.extend([shed("vel"), shed("vel"), shed("vel")]);
         w.claim_lands();
         assert_eq!(w.places[&place].owner.as_deref(), Some("ashford"));
+    }
+
+    // Rule: at war a watch post holds an enemy's land for its people, its masters' coming starts the
+    // count over, a home is never occupied, and peace hands what was occupied back (Oct 31 2026).
+    #[test]
+    fn towers_occupy_enemy_land_till_peace() {
+        let (mut w, _) = world();
+        w.sights.insert("watch_post".into());
+        w.characters.clear();
+        w.creatures.clear();
+        let place = w.places.iter().find(|(pid, _)| !w.factions.values().any(|f| &f.home == *pid)).map(|(k, _)| k.clone()).unwrap();
+        let home = w.factions["vel"].home.clone();
+        let post = |f: &str| Building { id: 0, kind: "watch_post".into(), faction: Some(f.into()), condition: 100.0, ..Default::default() };
+        for p in [&place, &home] {
+            let p = w.places.get_mut(p).unwrap();
+            (p.owner, p.buildings) = (Some("vel".into()), vec![post("ashford")]);
+        }
+        w.war("ashford", "vel");
+        for _ in 1..crate::state::OCCUPY_DAYS {
+            assert!(w.occupy().is_empty());
+        }
+        w.places.get_mut(&place).unwrap().buildings.push(post("vel"));
+        assert!(w.occupy().is_empty() && w.places[&place].taking.is_none());
+        w.places.get_mut(&place).unwrap().buildings.pop();
+        for _ in 1..crate::state::OCCUPY_DAYS {
+            w.occupy();
+        }
+        assert_eq!(w.occupy(), vec![(place.clone(), "ashford".to_string(), false)]);
+        assert_eq!(w.places[&place].occupier.as_deref(), Some("ashford"));
+        assert!(w.places[&home].occupier.is_none() && w.places[&home].taking.is_none());
+        w.peace("ashford", "vel", w.tick + 10);
+        assert!(w.places[&place].occupier.is_none());
+        assert_eq!(w.places[&place].owner.as_deref(), Some("vel"));
     }
 
     // Rule: a war is both sides', and only a peace both accept ends it, with a truce after ("their

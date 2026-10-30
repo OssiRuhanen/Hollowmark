@@ -529,6 +529,11 @@ impl<'a> Sim<'a> {
             let text = format!("{} is now the land of {}: their buildings there outnumber all others.", self.world.place_name(&pid), self.world.factions[&fid].name);
             self.log.push(self.world.tick, "council", Some(&pid), &[], text);
         }
+        for (pid, fid, freed) in self.world.occupy() {
+            let (place, them) = (self.world.place_name(&pid), &self.world.factions[&fid].name);
+            let text = if freed { format!("{them} take {place} back: they held it {} days with no enemy there.", crate::state::OCCUPY_DAYS) } else { format!("{them} occupy {place}: they held it {} days with none of its people there. It is theirs to rule till peace, and theirs to ask for in a treaty.", crate::state::OCCUPY_DAYS) };
+            self.log.push(self.world.tick, "council", Some(&pid), &[], text);
+        }
         // A lone ruler's people never go unruled: the Last Dawn's leader died while Brother Malachias
         // lay dead, and raised, its only member led no one and none could rule its buildings.
         let unruled: Vec<String> = self.world.factions.iter().filter(|(fid, f)| f.governance == "despot" && !self.world.characters.values().any(|o| o.alive && &o.faction == *fid && o.leader)).map(|(fid, _)| fid.clone()).collect();

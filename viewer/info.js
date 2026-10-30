@@ -216,7 +216,7 @@ function placeInfo(k) {
   const stalls = Object.entries(state.stalls || {}).filter(([, s]) => s.place === k).map(([o, s]) => `${esc(s.name || "a stall")} <span class="muted">(${pref(o)})</span>`);
   const roads = (state.routes || []).filter((r) => r.includes(k)).map((r) => plref(r[0] === k ? r[1] : r[0]));
   const notices = (p.notices || []).slice(-3).reverse();
-  return `<h4>${esc(p.name)}</h4><div class="muted">${esc(p.kind)}${home ? ` · home of ${fref(home)}` : ""}${p.owner && p.owner !== home ? ` · land of ${fref(p.owner)}` : p.owner ? "" : " · no people's land"}${p.plots_total ? ` · ${plotsText(p)}` : ""}</div>
+  return `<h4>${esc(p.name)}</h4><div class="muted">${esc(p.kind)}${home ? ` · home of ${fref(home)}` : ""}${p.owner && p.owner !== home ? ` · land of ${fref(p.owner)}` : p.owner ? "" : " · no people's land"}${occText(p)}${p.plots_total ? ` · ${plotsText(p)}` : ""}</div>
     ${p.description ? `<p class="why">${esc(p.description)}</p>` : ""}
     <h5>Here · ${here.length}</h5><div>${here.map((c) => pref(c.id)).join(", ") || "<span class='muted'>nobody</span>"}</div>
     ${Object.keys(sum).length ? `<h5>To gather</h5><div>${Object.entries(sum).map(([i, [n, max]]) => `${iref(i)} <span class="muted">${Math.floor(n)}/${max}</span>`).join(", ")}</div>` : ""}

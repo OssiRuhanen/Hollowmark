@@ -572,12 +572,14 @@ function keepFolds(box) {
 // War, truces and alliances, both ways; offers and calls waiting for an answer.
 function relationsLine(f, fid) {
   const name = (id) => fref(id);
-  const lands = Object.entries(state.places).filter(([, p]) => p.owner === fid).map(([id]) => plref(id));
+  const lands = Object.entries(state.places).filter(([, p]) => p.owner === fid).map(([id, p]) => plref(id) + (p.occupier ? ` (occupied by ${name(p.occupier)})` : ""));
+  const held = Object.entries(state.places).filter(([, p]) => p.occupier === fid).map(([id]) => plref(id));
   const truces = Object.entries(f.truces || {}).filter(([, t]) => t > state.tick).map(([id, t]) => `${name(id)} until ${clock(t)}`);
   const offers = (f.proposals || []).filter((p) => p.motion === "accept" || p.motion === "join_war")
     .map((p) => p.motion === "accept" ? `${p.ally ? "alliance" : p.treaty ? "treaty" : "peace"} offered by ${name(p.from)}${clausesText(p.clauses)}` : `${name(p.ally)}'s call to war on ${name(p.against)}`);
   const parts = [
     `🏳 land: ${lands.join(", ") || "none"}`,
+    held.length ? `🚩 occupies ${held.join(", ")}` : "",
     `⚔ at war with ${f.hostile.map(name).join(", ") || "nobody"}`,
     truces.length ? `🕊 truce with ${truces.join(", ")}` : "",
     f.allies?.length ? `🤝 allied with ${f.allies.map(name).join(", ")}` : "",
@@ -723,6 +725,8 @@ function bindLevers() {
 }
 
 // A place's building plots: in use, in all, how many free.
+// " · occupied by the Crimson Pact · Ashford taking it 3/10": land changing hands in war.
+const occText = (p) => `${p.occupier ? ` · occupied by ${fref(p.occupier)}` : ""}${p.taking ? ` · ${fref(p.taking[0])} taking it ${p.taking[1]}/10` : ""}`;
 const plotsText = (p) => p?.plots_total ? `plots ${p.plots_used}/${p.plots_total} (${p.plots_used >= p.plots_total ? "full" : `${p.plots_total - p.plots_used} free`})` : "";
 
 // What a people's renown is made of, worth first (the engine's renown_parts).

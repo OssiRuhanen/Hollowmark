@@ -208,6 +208,13 @@ pub struct Place {
     /// more than any other; after that it changes hands only by treaty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
+    /// An enemy who took this land in war: it holds it till peace, when only a treaty gives it
+    /// away (docs/factions.md, the user, Oct 31 2026: the real game of lands begins).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occupier: Option<String>,
+    /// Who is taking it (or taking it back), and for how many days they have held it alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taking: Option<(String, u32)>,
     /// Who know the way to a hidden place though they are not its people: each who found it or
     /// was told, alone (one guest must not hand a people's hideout to their whole village).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -527,6 +534,8 @@ fn default_tax() -> u32 {
 }
 /// Days a truce holds after peace: neither side may declare war on the other till then.
 pub const TRUCE_DAYS: u64 = 180;
+/// Days a people at war must hold an enemy's land, with none of its masters' side there, to occupy it.
+pub const OCCUPY_DAYS: u32 = 10;
 
 /// How a people may hold another, and what its night is told each means.
 pub const STANCES: [&str; 4] = ["friend", "neutral", "rival", "enemy"];
@@ -1504,6 +1513,8 @@ fn new_place(p: &crate::content::PlaceDef, owner: Option<String>, content: &crat
         hallowed: 0,
         known: vec![],
         owner: None,
+        occupier: None,
+        taking: None,
         lawless: p.lawless,
     };
     for b in &p.buildings {
@@ -1809,7 +1820,7 @@ impl World {
             id
         };
         let blank = |name: String, x: f32, y: f32, kind: &str, description: String, plots: u32, hidden: bool| Place {
-            name, x, y, kind: kind.into(), description, resources: vec![], buildings: vec![], sites: vec![], notices: vec![], rumors: vec![], ground: Bag::new(), plots, hidden, finds: None, found_road: false, hallowed: 0, known: vec![], owner: None, lawless: false,
+            name, x, y, kind: kind.into(), description, resources: vec![], buildings: vec![], sites: vec![], notices: vec![], rumors: vec![], ground: Bag::new(), plots, hidden, finds: None, found_road: false, hallowed: 0, known: vec![], owner: None, occupier: None, taking: None, lawless: false,
         };
         // The hidden road: four wild places named from a word list.
         const FIRST: [&str; 10] = ["Mist", "Briar", "Raven", "Hollow", "Ash", "Fern", "Wolf", "Cinder", "Thorn", "Grey"];
@@ -1904,6 +1915,10 @@ impl World {
         self.places.get(id).map(|p| p.name.clone()).unwrap_or_else(|| id.to_string())
     }
 
+    pub fn people_name(&self, id: &str) -> String {
+        self.factions.get(id).map_or(id.to_string(), |f| f.name.clone())
+    }
+
     /// The name the valley knows them by now: a masked one's guise, in every telling.
     pub fn char_name(&self, id: &str) -> String {
         // An order may name a people as its maker.
@@ -1967,9 +1982,61 @@ impl World {
         taken
     }
 
-    /// The peoples whose land a place is: its owner, or where their minions hold.
+    /// Each dawn, a people at war takes an enemy's land (not a home) by holding it OCCUPY_DAYS
+    /// with nobody of its masters' side (the occupier's or else the owner's, and their allies)
+    /// there; one of them coming starts it over, and a day with nobody there counts for nothing.
+    /// Their folk, their minions and a standing watch post of theirs hold it: a tower keeps a
+    /// garrison's eye where the folk will not stand ten days. The owner, or an ally, takes it back
+    /// the same way. Returns (place, people, freed) for each place that changed hands.
+    pub fn occupy(&mut self) -> Vec<(String, String, bool)> {
+        let homes: BTreeSet<String> = self.factions.values().map(|f| f.home.clone()).collect();
+        let mut held: BTreeMap<String, BTreeMap<String, u32>> = BTreeMap::new();
+        for c in self.characters.values().filter(|c| c.alive && c.gaoled <= self.tick) {
+            *held.entry(c.place.clone()).or_default().entry(c.faction.clone()).or_default() += 1;
+        }
+        for m in &self.creatures {
+            if let Some(f) = &m.faction {
+                *held.entry(m.place.clone()).or_default().entry(f.clone()).or_default() += 1;
+            }
+        }
+        for (pid, p) in &self.places {
+            for b in p.buildings.iter().filter(|b| b.condition > 0.0 && self.sights.contains(&b.kind)) {
+                if let Some(f) = &b.faction {
+                    *held.entry(pid.clone()).or_default().entry(f.clone()).or_default() += 1;
+                }
+            }
+        }
+        let mut changed = vec![];
+        for (pid, p) in self.places.iter_mut() {
+            let Some(owner) = p.owner.clone().filter(|_| !homes.contains(pid)) else { continue };
+            let master = p.occupier.clone().unwrap_or(owner.clone());
+            let side = |f: &str| f == master || self.factions.get(&master).is_some_and(|m| m.allies.iter().any(|a| a == f));
+            let at_war = |f: &str| self.factions.get(&master).is_some_and(|m| m.hostile.iter().any(|h| h == f)) || self.factions.get(f).is_some_and(|o| o.hostile.contains(&master));
+            let here = held.get(pid.as_str()).cloned().unwrap_or_default();
+            if here.keys().any(|f| side(f)) {
+                p.taking = None;
+                continue;
+            }
+            let Some((f, _)) = here.into_iter().filter(|(f, _)| at_war(f)).max_by_key(|(_, n)| *n) else { continue };
+            let days = match &p.taking {
+                Some((t, d)) if *t == f => d + 1,
+                _ => 1,
+            };
+            p.taking = Some((f.clone(), days));
+            if days >= OCCUPY_DAYS {
+                p.taking = None;
+                let freed = f == owner || self.factions.get(&owner).is_some_and(|o| o.allies.contains(&f));
+                p.occupier = (!freed).then(|| f.clone());
+                changed.push((pid.clone(), f, freed));
+            }
+        }
+        changed
+    }
+
+    /// The peoples whose land a place is: its occupier, else its owner, or where their minions hold.
     pub fn rulers(&self, place: &str) -> Vec<&String> {
-        self.factions.iter().filter(|(fid, _)| self.places[place].owner.as_ref() == Some(*fid) || self.creatures.iter().any(|m| m.faction.as_deref() == Some(fid.as_str()) && m.place == place && matches!(&m.order, Order::Hold { place: p } if p == place))).map(|(fid, _)| fid).collect()
+        let p = &self.places[place];
+        self.factions.iter().filter(|(fid, _)| p.occupier.as_ref().or(p.owner.as_ref()) == Some(*fid) || self.creatures.iter().any(|m| m.faction.as_deref() == Some(fid.as_str()) && m.place == place && matches!(&m.order, Order::Hold { place: p } if p == place))).map(|(fid, _)| fid).collect()
     }
 
     /// A slain player's character's spirit waits at the altar; an undead one at home.
@@ -2210,12 +2277,22 @@ impl World {
         }
     }
 
-    /// Peace between two peoples, with a truce until `until`.
+    /// Peace between two peoples, with a truce until `until`: what each occupied of the other's
+    /// goes back, and only a treaty's clauses give land away.
     pub fn peace(&mut self, a: &str, b: &str, until: u64) {
         for (x, y) in [(a, b), (b, a)] {
             if let Some(f) = self.factions.get_mut(x) {
                 f.hostile.retain(|h| h != y);
                 f.truces.insert(y.to_string(), until);
+            }
+        }
+        for p in self.places.values_mut() {
+            let pair = |f: &str| f == a || f == b;
+            if p.occupier.as_deref().is_some_and(pair) && p.owner.as_deref().is_some_and(pair) {
+                p.occupier = None;
+            }
+            if p.taking.as_ref().is_some_and(|(t, _)| pair(t)) && p.occupier.as_ref().or(p.owner.as_ref()).is_some_and(|m| pair(m)) {
+                p.taking = None;
             }
         }
     }
@@ -2768,8 +2845,15 @@ impl World {
         }
         let heir = heir.map(|h| h.0);
         for p in self.places.values_mut() {
+            // A people gone leaves its land to whoever occupied it, and its occupations end.
             if p.owner.as_ref() == Some(&fid) {
-                p.owner = heir.clone();
+                p.owner = heir.clone().or(p.occupier.take());
+            }
+            if p.occupier.is_some() && (p.occupier.as_ref() == Some(&fid) || p.occupier == p.owner) {
+                p.occupier = heir.clone().filter(|h| p.owner.as_ref() != Some(h));
+            }
+            if p.taking.as_ref().is_some_and(|(t, _)| *t == fid) {
+                p.taking = None;
             }
             for b in p.buildings.iter_mut().filter(|b| b.faction.as_deref() == Some(&fid)) {
                 b.faction = heir.clone();

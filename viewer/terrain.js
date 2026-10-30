@@ -52,7 +52,7 @@ function distance(from, W, H) {
   return d;
 }
 
-// places: [{x, y, kind, fid, col}] in map pixels (fid and col: the people whose land it is); roads: [[a, b, wear]] indexes into places, wear 0 (unused) to 3 (a main road).
+// places: [{x, y, kind, fid, col, occ}] in map pixels (fid and col: the people whose land it is; occ: its occupier's colour); roads: [[a, b, wear]] indexes into places, wear 0 (unused) to 3 (a main road).
 function drawTerrain(canvas, places, roads, seedText) {
   let seed = 7;
   for (const ch of seedText) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
@@ -131,6 +131,8 @@ function drawTerrain(canvas, places, roads, seedText) {
       // A people's land is washed lightly in its colour; its border is drawn sharp below.
       const own = places[owner[i]];
       if (own.col) [r, g, b] = [r + (own.col[0] - r) * 0.13, g + (own.col[1] - g) * 0.13, b + (own.col[2] - b) * 0.13];
+      // Land occupied in war is hatched in its occupier's colour.
+      if (own.occ && (x + y) % 12 < 3) [r, g, b] = [r + (own.occ[0] - r) * 0.5, g + (own.occ[1] - g) * 0.5, b + (own.occ[2] - b) * 0.5];
     }
     const m = mottle * vignette;
     img.data.set([r * m, g * m, b * m, 255], i * 4);

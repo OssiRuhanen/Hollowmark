@@ -273,7 +273,7 @@ function ease(store, targets, dt) {
 function landHi(proj) {
   const ids = known().map(([id]) => id);
   // Each place's land is its owner's: tinted in their colour, a border where two lands meet.
-  const places = known().map(([, p]) => { const [x, y] = proj(p.x, p.y); return { x, y, kind: p.kind, fid: p.owner || null, col: p.owner ? hexRgb(factionColor[p.owner]) : null }; });
+  const places = known().map(([, p]) => { const [x, y] = proj(p.x, p.y); return { x, y, kind: p.kind, fid: p.owner || null, col: p.owner ? hexRgb(factionColor[p.owner]) : null, occ: p.occupier ? hexRgb(factionColor[p.occupier]) : null }; });
   // Trips along each road in the last month (lives), in four steps of wear; before they come, all alike.
   const trips = lives?.roads, most = Math.max(1, ...Object.values(trips || {}));
   const wear = (a, b) => {

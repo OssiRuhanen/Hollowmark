@@ -1408,12 +1408,22 @@ fn short(t: &str, n: usize) -> String {
 
 /// The laws of the peoples whose land this is, for those not of them.
 /// ", the land of the Ashford Folk" (or "your people's land"), for whoever stands there.
+/// ", the land of House of Vel, occupied by your people" or "(the Ashford Folk hold it, day 3 of 10 to take it)".
 fn land_of(world: &World, c: &Character, place: &str) -> String {
-    match &world.places[place].owner {
+    let p = &world.places[place];
+    let name = |f: &str| if f == c.faction { "your people".to_string() } else { world.people_name(f) };
+    let mut s = match &p.owner {
         Some(f) if *f == c.faction => ", your people's land".into(),
         Some(f) => world.factions.get(f).map_or(String::new(), |o| format!(", the land of {}", o.name)),
         None => ", no people's land".into(),
+    };
+    if let Some(o) = &p.occupier {
+        s += &format!(", occupied by {}", name(o));
     }
+    if let Some((t, d)) = &p.taking {
+        s += &format!(" ({} hold it, day {d} of {} to take it)", name(t), crate::state::OCCUPY_DAYS);
+    }
+    s
 }
 
 fn land_laws(world: &World, c: &Character, short: bool) -> String {
@@ -2429,7 +2439,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&gone_line(world, c));
     let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c, false));
     if let Some(f) = world.factions.get(&c.faction) {
-        let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide, and only peoples at war fight: nobody attacks another people's folk or joins a band against them without a war, though stealing needs none; peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is called to your wars, and refusing breaks the alliance; a pact is an alliance sworn in secret, which no other people hears of unless they spy or pry it out or are told, and which comes to light when the ally marches to your war. A treaty, offered in peace (and peace or an open alliance may carry the same), binds both to its clauses: coins a day from one treasury to the other (left unpaid, it breaks), no tax, duty or toll on each other's people, land given up or asked with its common buildings (never a home), goods handed from one store to the other at signing (a treasure carries its renown), and promises in your own words that only you keep; it runs its days or until one breaks it, and a treaty broken, or its people made war on, is heard by all and counted against the breaker's word.", relations(world, content, &c.faction), if f.governance == "despot" { "ruler" } else { "council" });
+        let _ = writeln!(s, "{} War, peace and alliances are your {}'s to decide, and only peoples at war fight: nobody attacks another people's folk or joins a band against them without a war, though stealing needs none; peace and an alliance are offers the other people answers, coins paid or asked with them; peace binds both to a truce of {TRUCE_DAYS} days; an ally is called to your wars, and refusing breaks the alliance; a pact is an alliance sworn in secret, which no other people hears of unless they spy or pry it out or are told, and which comes to light when the ally marches to your war. A treaty, offered in peace (and peace or an open alliance may carry the same), binds both to its clauses: coins a day from one treasury to the other (left unpaid, it breaks), no tax, duty or toll on each other's people, land given up or asked with its common buildings (never a home; at war, only land you occupy), goods handed from one store to the other at signing (a treasure carries its renown), and promises in your own words that only you keep; it runs its days or until one breaks it, and a treaty broken, or its people made war on, is heard by all and counted against the breaker's word.", relations(world, content, &c.faction), if f.governance == "despot" { "ruler" } else { "council" });
         s.push_str(&standing(world, content, c));
         if f.governance != "despot" || c.leader {
             s.push_str(&guard_line(world, content, &c.faction));
@@ -2654,8 +2664,22 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
 /// "At war with the Brotherhood of Thieves; truce with House of Vel until Day 2070; allied with nobody."
 fn relations(world: &World, content: &Content, fid: &str) -> String {
     let f = &world.factions[fid];
-    let lands: Vec<String> = world.places.iter().filter(|(_, p)| p.owner.as_deref() == Some(fid)).map(|(pid, _)| world.place_name(pid)).collect();
-    let lands = format!(" Your people's land: {} (a place becomes a people's when it holds 2 of their buildings and more than any other's; then only a treaty changes it).", if lands.is_empty() { "none".to_string() } else { lands.join(", ") });
+    let them = |f: &str| world.people_name(f);
+    let lands: Vec<String> = world.places.iter().filter(|(_, p)| p.owner.as_deref() == Some(fid))
+        .map(|(pid, p)| format!("{}{}", world.place_name(pid), p.occupier.as_deref().map_or(String::new(), |o| format!(" (occupied by {})", them(o))))).collect();
+    let mut lands = format!(" Your people's land: {} (a place becomes a people's when it holds 2 of their buildings and more than any other's; then only a treaty changes it. At war you occupy an enemy's land, not a home, by holding it {d} days with none of theirs or their allies there: your folk, minions or a standing watch post of yours hold it, and one of theirs coming starts it over, so burn their watch posts there. You rule what you occupy till peace, which gives it back unless the treaty asks it of them).", if lands.is_empty() { "none".to_string() } else { lands.join(", ") }, d = crate::state::OCCUPY_DAYS);
+    let held: Vec<String> = world.places.iter().filter(|(_, p)| p.occupier.as_deref() == Some(fid)).map(|(pid, p)| format!("{} of {}", world.place_name(pid), p.owner.as_deref().map_or(String::new(), them))).collect();
+    if !held.is_empty() {
+        lands += &format!(" You occupy: {}.", held.join(", "));
+    }
+    for (pid, p) in &world.places {
+        let Some((t, d)) = &p.taking else { continue };
+        if t == fid {
+            lands += &format!(" You are taking {}: day {d} of {}.", world.place_name(pid), crate::state::OCCUPY_DAYS);
+        } else if p.occupier.as_ref().or(p.owner.as_ref()).is_some_and(|m| m == fid) {
+            lands += &format!(" {} are taking {} from you: day {d} of {}.", them(t), world.place_name(pid), crate::state::OCCUPY_DAYS);
+        }
+    }
     let names = |ids: Vec<&String>| if ids.is_empty() { "nobody".to_string() } else { ids.iter().map(|h| world.factions.get(*h).map_or(h.as_str(), |o| &o.name)).collect::<Vec<_>>().join(", ") };
     let truces: Vec<String> = f.truces.iter().filter(|(_, t)| **t > world.tick).map(|(h, t)| format!("{} until Day {}", world.factions.get(h).map_or(h.as_str(), |o| &o.name), day_of(*t))).collect();
     let truce = if truces.is_empty() { String::new() } else { format!(" Truce with {}.", truces.join(", ")) };

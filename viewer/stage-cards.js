@@ -278,7 +278,7 @@ function placeCard(pid) {
   const notices = (p.notices || []).slice(-3).reverse();
   return `<button class="close" onclick="cardClose()">×</button>
     <div class="who"><div class="face">${placeIcon(p.kind)}</div><div><b>${esc(p.name)}</b>
-      <div class="muted">${home ? sig(home) + fref(home) + "'s home" : esc(p.kind)}${p.owner && p.owner !== home ? ` · land of ${fref(p.owner)}` : ""}${p.plots_total ? ` · ${plotsText(p)}` : ""}</div></div></div>
+      <div class="muted">${home ? sig(home) + fref(home) + "'s home" : esc(p.kind)}${p.owner && p.owner !== home ? ` · land of ${fref(p.owner)}` : ""}${occText(p)}${p.plots_total ? ` · ${plotsText(p)}` : ""}</div></div></div>
     <div class="why">${esc(p.description)}</div>
     ${pid === state.altar ? altarBlock() : ""}
     ${p.seen === undefined ? "" : `<div class="muted">🌫️ ${p.seen ? `As your people last saw it, ${clock(p.seen)}.` : "None of your people has been here."}</div>`}
