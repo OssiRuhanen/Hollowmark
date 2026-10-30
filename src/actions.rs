@@ -4509,9 +4509,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
             }
             let stalled: String = world.stalls.get(cid).map(|st| prices.keys().filter_map(|k| st.goods.get(k).map(|n| format!("; {} stands on your stall at {} ({}c, {n} left) and sells while you are away: change its price or take it off with the stall options, standing there", content.item_name(k), world.place_name(&st.place), st.prices.get(k).copied().unwrap_or(0)))).collect()).unwrap_or_default();
-            let unheld: Vec<String> = prices.iter().filter(|(k, p)| **p > 0 && !c.inventory.contains_key(*k)).map(|(k, _)| content.item_name(k)).collect();
+            let unheld: Vec<&String> = prices.iter().filter(|(k, p)| **p > 0 && !c.inventory.contains_key(*k)).map(|(k, _)| k).collect();
             if !unheld.is_empty() {
-                return Err(format!("you carry no {}; you carry {}{stalled}", unheld.join(", "), goods_text(content, &c)));
+                let stored = store_holds(world, content, &c, unheld.iter().copied());
+                let unheld: Vec<String> = unheld.iter().map(|k| content.item_name(k)).collect();
+                return Err(format!("you carry no {}; you carry {}{stalled}{stored}", unheld.join(", "), goods_text(content, &c)));
             }
             // Gareth cried the same bread 8 times and Veyra her candles 4 (lab): it stands until changed.
             // Then crying them again was the most failed try of sessions 479-481 (22 times, Alban 6):
@@ -5846,7 +5848,7 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, prices: 
         return Err(format!("your stall is full (it holds weight {STALL_HOLDS}); sell goods or take them back first"));
     }
     if !put_asked.is_empty() && put.is_empty() && !put_asked.keys().any(|k| st.goods.contains_key(k)) {
-        return Err(format!("you do not carry {}{}", content.bag_text(&put_asked), if home.is_some() { " and your home here holds none" } else { "" }));
+        return Err(format!("you do not carry {}{}{}", content.bag_text(&put_asked), if home.is_some() { " and your home here holds none" } else { "" }, store_holds(world, content, &c, put_asked.keys())));
     }
     let from_home: Bag = put.iter().map(|(k, n)| (k.clone(), n.saturating_sub(c.inventory.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
     st.prices.extend(prices);
@@ -6435,6 +6437,14 @@ pub fn home_holds(world: &World, content: &Content, c: &Character, item: &str) -
     let n = h.stash.get(item).filter(|n| **n > 0)?;
     let at = if pid == c.place { "here".to_string() } else { world.distances(&c.place, &c.id).get(pid).map_or("far".into(), |h| format!("{h}h away")) };
     Some(format!("your home #{} at {} ({at}) holds {n} {}: take it out", h.id, world.place_name(pid), content.item_name(item)))
+}
+
+/// "; your people's stockpile here holds 88 plain plank altar: take out what you would sell", if it holds any.
+/// Ted stored 88 altars he made, then cried and stalled them 10 times from an empty pack (session 843).
+fn store_holds<'a>(world: &World, content: &Content, c: &Character, items: impl Iterator<Item = &'a String>) -> String {
+    let Some(f) = world.factions.get(&c.faction).filter(|f| f.home == c.place) else { return String::new() };
+    let held: Bag = items.filter_map(|k| f.stockpile.get(k).filter(|n| **n > 0).map(|n| (k.clone(), *n))).collect();
+    if held.is_empty() { String::new() } else { format!("; your people's stockpile here holds {}: take out what you would sell", content.bag_text(&held)) }
 }
 
 /// "you have 5 coins", with where one's own coins wait: Corvin Slate failed to order 6 coins of charcoal
