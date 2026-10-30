@@ -307,6 +307,19 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         // Beard, told only "your own stall ... 4 on it", took ingots from the stockpile instead (session 580).
         out.push(format!("take it back from your own stall at {} ({at}, {n} on it; crafting does not draw on a stall)", world.place_name(&st.place)));
     }
+    // Seraphine failed scrape_parchment five times for one hide, sent 17h and 22h off, while
+    // the caravan sold hide at 3c at the Necropolis (session 840): name the caravan that has it.
+    let d = &content.caravan;
+    let stock = if world.caravan.kept { &world.caravan.stock } else { &d.sells };
+    let now = d.place_now(world.tick);
+    if !c.lich && stock.get(item).is_some_and(|n| *n > 0) && world.knows_way(&c.id, now) {
+        let at = hours.get(now).map_or(String::new(), |&h| if h == 0 { "here, ".into() } else { format!("{h}h away, ") });
+        let when = match d.stay(world.tick) {
+            Some(h) => format!("until {}", clock(world.tick + d.stays_hours - h)),
+            None => format!("from {}", clock(d.next(world.tick))),
+        };
+        out.push(format!("buy at the caravan at {} ({at}{when}, {}c)", world.place_name(now), actions::caravan_asks(content, item)));
+    }
     let port = &content.caravan.port;
     if content.caravan.black.wares.iter().any(|k| k == item) && !c.lich && world.knows_way(&c.id, port) {
         let at = hours.get(port).map_or(String::new(), |&h| if h == 0 { "here, ".into() } else { format!("{h}h away, ") });
