@@ -3698,7 +3698,10 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
             // A recipe's name means what it makes: Severine ordered "lace_lamellar" (session 176).
             let id = find_item(content, &item);
             let id = if content.items.contains_key(&id) { id } else { content.recipes.get(&norm(&item)).and_then(|r| r.outputs.keys().next().cloned()).unwrap_or(id) };
-            Action::Order { item: id, count, pay, maker: if maker.trim().is_empty() { String::new() } else { find_char(world, &maker) } }
+            Action::Order { item: id, count, pay, maker: if maker.trim().is_empty() { String::new() } else {
+                let f = find_faction(world, &maker);
+                if world.factions.contains_key(&f) && !world.characters.contains_key(&norm(&maker)) { f } else { find_char(world, &maker) }
+            } }
         }
         Action::Recall { who } => Action::Recall { who: find_char(world, &who) },
         Action::Pray { who, coins } => Action::Pray { who: find_char(world, &who), coins },
@@ -4693,7 +4696,13 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if pay > purse {
                 return Err(format!("the pay is held from your purse now, and {}", purse_short(world, content, &c, purse)));
             }
-            if !maker.is_empty() && (maker == cid || !world.characters.get(&maker).is_some_and(|m| m.alive)) {
+            // A maker may be a people: told "Ashford Folk [ashford] keeps 1 in store", Ted and Nick ordered
+            // the Pact's gin-pole from "ashford" four times and were refused (session 864). Any of them fills it.
+            let people = world.factions.contains_key(&maker);
+            if maker == c.faction {
+                return Err("your own people's store is yours to take from: withdraw it at home, or leave maker empty to post it on the board here".into());
+            }
+            if !maker.is_empty() && !people && (maker == cid || !world.characters.get(&maker).is_some_and(|m| m.alive)) {
                 return Err(format!("'{maker}' is nobody living you could order from; leave maker empty to post it on the board here"));
             }
             if let Some(o) = &old {
@@ -4712,12 +4721,13 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             } else {
                 format!("{me} orders {what} from {} (#{id}), {pay} coins held until they come.", world.char_name(&maker))
             };
-            log.push(tick, "order", Some(&here), &[cid, &maker], text);
+            let actors: &[&str] = if people { &[cid] } else { &[cid, &maker] };
+            log.push(tick, "order", Some(&here), actors, text);
             start(world, cid, action, "placing an order".into(), 1, why, Bag::new());
         }
         Action::Deliver { order } => {
             let o = world.orders.iter().find(|o| o.id == order && !o.ready).cloned().ok_or(format!("there is no open order #{order}"))?;
-            if o.by == cid || (!o.maker.is_empty() && o.maker != cid) {
+            if o.by == cid || (!o.maker.is_empty() && o.maker != cid && o.maker != c.faction) {
                 return Err(format!("order #{order} is not yours to fill"));
             }
             let orderer = world.characters.get(&o.by).filter(|b| b.alive).cloned().ok_or("the one who ordered it is gone")?;
@@ -10743,7 +10753,7 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "item, count, pay, maker (optional)",
         });
     }
-    for o in world.orders.iter().filter(|o| !o.ready && o.by != c.id && (o.maker.is_empty() || o.maker == c.id)) {
+    for o in world.orders.iter().filter(|o| !o.ready && o.by != c.id && (o.maker.is_empty() || o.maker == c.id || o.maker == c.faction)) {
         let Some(b) = world.characters.get(&o.by).filter(|b| b.alive) else { continue };
         let here = o.place == c.place || (b.place == c.place && !travelling(b));
         if here && c.inventory.get(&o.item).copied().unwrap_or(0) >= o.count {
@@ -11721,6 +11731,25 @@ mod tests {
         w.characters.get_mut("edda").unwrap().activity = None;
         begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 45, maker: String::new() }, "", &mut log).unwrap();
         assert_eq!((w.orders.len(), w.orders[0].pay, w.characters["edda"].coins), (1, 45, 5));
+    }
+
+    // Bug seen in session 864: told "Ashford Folk [ashford] keeps 1 in store", Ted and Nick ordered
+    // from "ashford" four times and were refused; any of that people fills it.
+    #[test]
+    fn an_order_may_name_a_people() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let other = w.factions.keys().find(|f| **f != w.characters["edda"].faction).unwrap().clone();
+        w.characters.get_mut("brann").unwrap().faction = other.clone();
+        w.characters.get_mut("edda").unwrap().coins = 50;
+        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: other.clone() }, "", &mut log).unwrap();
+        assert_eq!(w.orders[0].maker, other);
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.place, brann.activity) = (w.orders[0].place.clone(), None);
+        brann.inventory.insert("sword".into(), 1);
+        let (id, coins) = (w.orders[0].id, w.characters["brann"].coins);
+        begin(&mut w, &c, "brann", Action::Deliver { order: id }, "", &mut log).unwrap();
+        assert_eq!(w.characters["brann"].coins, coins + 40);
     }
 
     // Bug seen in the first live session: Luna wrote "Old Barrow" for a place id.

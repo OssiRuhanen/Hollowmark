@@ -299,7 +299,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             .max_by_key(|x| x.2);
         if let Some((fid, o, n)) = richest {
             let at = hours.get(&o.home).map_or(String::new(), |&h| format!(" ({h}h away)"));
-            out.push(format!("{} [{fid}] keeps {n} in store at {}{at}: post an order for it, or deal with their people", o.name, world.place_name(&o.home)));
+            out.push(format!("{} [{fid}] keeps {n} in store at {}{at}: order it of them (maker \"{fid}\"), or deal with their people", o.name, world.place_name(&o.home)));
         }
     }
     // 15 prompts needed star iron while 8 lay in the Saltmere wreck all session and
@@ -1425,7 +1425,7 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
                 format!("; {} has not brought it in {}h: post it on the board instead (no maker) for anyone to bring, or ask who has it", world.char_name(&o.maker), world.tick - o.tick)
             } else { String::new() };
             let _ = writeln!(s, "Your order #{}: {what} {from}; {state}{slow}.", o.id);
-        } else if o.maker == c.id && !o.ready {
+        } else if (o.maker == c.id || o.maker == c.faction) && !o.ready {
             // Mikey had 150 plank at home and his people 328 while Alban's order for 50 was told
             // "make it", and stood undelivered as Alban re-posted it 18 times (session 774).
             let mut have = Vec::new();
@@ -1435,6 +1435,9 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
             have.extend(actions::home_holds(world, content, c, &o.item));
             if let Some((f, n)) = world.factions.get(&c.faction).and_then(|f| Some((f, *f.stockpile.get(&o.item).filter(|n| **n > 0)?))) {
                 have.push(format!("{} stockpile at {} has {n}", f.name, world.place_name(&f.home)));
+            }
+            if o.maker == c.faction && have.is_empty() {
+                continue;
             }
             let how = if have.is_empty() { "make it".to_string() } else { format!("no need to make it: {}", have.join("; ")) };
             let at = if o.place == c.place { " (here)".to_string() } else { world.distances(&c.place, &c.id).get(&o.place).map_or(String::new(), |h| format!(" ({h}h away)")) };

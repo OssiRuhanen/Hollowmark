@@ -1896,7 +1896,9 @@ impl World {
 
     /// The name the valley knows them by now: a masked one's guise, in every telling.
     pub fn char_name(&self, id: &str) -> String {
-        self.characters.get(id).map(|c| self.guise(c).map_or(c.name.clone(), |g| g.name.clone())).unwrap_or_else(|| id.to_string())
+        // An order may name a people as its maker.
+        self.characters.get(id).map(|c| self.guise(c).map_or(c.name.clone(), |g| g.name.clone()))
+            .or_else(|| self.factions.get(id).map(|f| f.name.clone())).unwrap_or_else(|| id.to_string())
     }
 
     /// The name behind any mask, where one is named by their real id anyway.
