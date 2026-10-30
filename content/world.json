@@ -286,7 +286,12 @@
     "rimebarrow": { "name": "The Rime Barrow", "x": 11.5, "y": -16, "kind": "barrow", "plots": 1, "hidden": true,
                  "description": "North of the Stair the quake cracked the ice-cliff and opened a barrow the frost had sealed: a sea-king lies in it on his ship, with his gold and his horn, and his crew do not lie still. Whoever searches it first may find the horn.",
                  "resources": [ { "item": "grave_gold", "stock": 25, "max": 25, "regen_per_day": 0, "hours_per_unit": 1.5, "skill": "digging", "source": "the sea-king's ship-gold (never refills)" },
-                                { "item": "bones", "stock": 40, "max": 40, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "digging", "source": "the frozen crew (never refill)" } ] }
+                                { "item": "bones", "stock": 40, "max": 40, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "digging", "source": "the frozen crew (never refill)" } ] },
+    "elderholt": { "name": "The Elder Holt", "x": -0.5, "y": 14.5, "kind": "deepwood", "plots": 1, "hidden": true,
+                 "description": "South of the Thornwold a storm threw the Thorn-Queen's eldest oak across the ravine, and beyond it stands the holt her briar kept: oaks a thousand years old, dead and seasoned on the stump, the timber every great hall and cathedral in the valley waits on. Thorn spiders web the trunks. Only the Thornwold leads there, and it will not grow again once felled.",
+                 "resources": [ { "item": "oak_bole", "stock": 24, "max": 24, "regen_per_day": 0, "hours_per_unit": 3, "skill": "woodcutting", "source": "oaks seasoned dead on the stump (never refill)" },
+                                { "item": "heartwood", "stock": 4, "max": 4, "regen_per_day": 0, "hours_per_unit": 8, "skill": "woodcutting", "source": "the hearts of the four eldest oaks (never refill)" },
+                                { "item": "water", "stock": 10, "max": 10, "regen_per_day": 5, "hours_per_unit": 0.25, "skill": "foraging", "source": "a black pool among the roots" } ] }
   },
   "routes": [
     ["fields", "altar"], ["howe", "altar"], ["ashford", "altar"],
@@ -324,7 +329,8 @@
     ["ashford", "eelgarth"], ["greenwood", "eelgarth"], ["bloodbriar", "eelgarth"],
     ["bloodbriar", "splitcrag"], ["wyrmbed", "splitcrag"],
     ["necropolis", "sunderscarp"], ["redhand", "sunderscarp"], ["splitcrag", "thornwold"], ["bloodbriar", "thornwold"],
-    ["beeoaks", "starwatch"], ["wolfcairn", "starwatch"], ["smugglers", "rimebarrow"], ["cairnridge", "rimebarrow"]
+    ["beeoaks", "starwatch"], ["wolfcairn", "starwatch"], ["smugglers", "rimebarrow"], ["cairnridge", "rimebarrow"],
+    ["thornwold", "elderholt"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",
