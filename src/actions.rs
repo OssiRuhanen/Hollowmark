@@ -2728,9 +2728,9 @@ pub fn explore_terms(world: &World, content: &Content, c: &Character) -> (bool, 
     at.sort();
     at.dedup();
     let hidden = at.iter().take(3).map(|(h, n)| if *h == 0 { format!("{n} (here)") } else { format!("{n} ({h}h)") }).collect::<Vec<_>>().join(", ");
-    let food: u32 = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|i| i.kind == "food")).map(|(_, n)| *n).sum();
+    let food: u32 = road_supplies(content, c).iter().map(|(_, n)| n).sum();
     let offered = food >= SUPPLIES && hidden_at(&c.place);
-    (offered, format!("offered with {SUPPLIES} food in your pack (you carry {food}; raw fish, meat and honeycomb do not count) where something is still hidden; {}", if hidden.is_empty() { "the country you know is charted".into() } else { format!("still hidden near you: {hidden}") }))
+    (offered, format!("offered with {SUPPLIES} food in your pack (you carry {food}) where something is still hidden; {}", if hidden.is_empty() { "the country you know is charted".into() } else { format!("still hidden near you: {hidden}") }))
 }
 
 /// Finds still hidden in the country around a place.
@@ -2952,6 +2952,14 @@ fn pass_false_coins(world: &mut World, cid: &str, seller: Option<&str>, fake: &B
 
 /// Food an exploring trip eats.
 const SUPPLIES: u32 = 3;
+
+/// Food an explorer carries for the road, raw catch included: Roadman George (exploring 26)
+/// walked to the Kings' Barrow, where wake 878 hid the Low-Water Town, with fish in his pack and
+/// was not offered explore, as raw fish did not count; none explored in 20 sessions (881).
+fn road_supplies(content: &Content, c: &Character) -> Vec<(String, u32)> {
+    let food = |k: &str| content.items.get(k).is_some_and(|i| i.kind == "food" || i.kind == "raw_food");
+    c.inventory.iter().filter(|(k, n)| **n > 0 && food(k)).map(|(k, n)| (k.clone(), *n)).collect()
+}
 
 /// The options shown to a character this turn. Only things that can succeed
 /// right now are listed; plan hints (view.rs) cover what is missing.
@@ -7274,10 +7282,10 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
         return Err(format!("the country around {} is charted; nothing more is hidden here", world.place_name(&here)));
     }
     // Supplies for the road: whatever food the explorer carries most of.
-    let mut food: Vec<(String, u32)> = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|i| i.kind == "food")).map(|(k, v)| (k.clone(), *v)).collect();
+    let mut food = road_supplies(content, &c);
     food.sort_by(|a, b| b.1.cmp(&a.1));
     if food.iter().map(|(_, v)| v).sum::<u32>() < SUPPLIES {
-        return Err(format!("exploring takes {SUPPLIES} food for the road (bread, cooked fish...); carry some first"));
+        return Err(format!("exploring takes {SUPPLIES} food for the road (bread, fish, meat...); carry some first"));
     }
     let mut need = SUPPLIES;
     let me_c = world.characters.get_mut(cid).unwrap();
@@ -10552,7 +10560,7 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         });
     }
     // Raivo tried to explore Old Barrow three times with no food for the road (lab).
-    let supplied = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|i| i.kind == "food")).map(|(_, n)| *n).sum::<u32>() >= SUPPLIES;
+    let supplied = road_supplies(content, c).iter().map(|(_, n)| n).sum::<u32>() >= SUPPLIES;
     if supplied && !unknown_roads(world, &c.id, &c.place).0.is_empty() {
         out.push(Choice {
             label: format!("explore the wild beyond {} (4h, {SUPPLIES} food)", place.name),
