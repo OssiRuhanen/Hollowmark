@@ -4242,16 +4242,18 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // in vain once packs had a weight (lab).
             let (poured, items): (Bag, Bag) = items.into_iter().partition(|(k, _)| world.drawn_at_home(&c.faction, k, content));
             if !poured.is_empty() {
-                if !char_has(&c, &poured) {
-                    return Err(format!("you do not carry {}", content.bag_text(&poured)));
-                }
                 // Will the Farmer drew water and poured it out at Bloodbriar 20 times in session 730, and Roadman
                 // George 28 at a time in 731, for a winter reserve the spring already is: once a day, then it fails.
+                // Before the pack check: Jaquki, his 62 water poured out, was told only "you do not carry 2 water"
+                // and poured again 5 times in session 846, his plan kept.
                 let day_start = world.tick - hour_of(world.tick);
                 let named = |a: &str| poured.keys().any(|k| a.contains(&format!("\"{k}\"")) || a.contains(&format!("\"{}\"", content.item_name(k))));
                 if c.thoughts.iter().any(|t| t.tick >= day_start && t.failed.is_none() && (t.action.starts_with("deposit") || t.action.starts_with("give")) && named(&t.action)) {
                     stored_done(world, content, cid, &poured);
                     return Err(format!("you poured out {} here already today: the source here gives it to every craft and thirst at home, so your people need no store of it; keep what you carry for the road and do the next thing", content.bag_text(&poured)));
+                }
+                if !char_has(&c, &poured) {
+                    return Err(format!("you do not carry {}", content.bag_text(&poured)));
                 }
                 let me_c = world.characters.get_mut(cid).unwrap();
                 for (k, v) in &poured {
@@ -13519,9 +13521,12 @@ mod tests {
         e.activity = None;
         e.thoughts.push_back(Thought { tick: w.tick, action: "deposit items into the stockpile {\"items\":{\"water\":8}}".into(), why: String::new(), failed: None });
         e.mind.plan = "Store 8 water for the volunteers.".into();
-        assert!(begin(&mut w, &c, "edda", pour, "", &mut log).is_err_and(|e| e.contains("already today")));
+        assert!(begin(&mut w, &c, "edda", pour.clone(), "", &mut log).is_err_and(|e| e.contains("already today")));
         assert_eq!(w.characters["edda"].inventory["water"], 8);
         assert!(w.characters["edda"].mind.plan.is_empty());
+        // Session 846: with none left in the pack it is still "already today", not "you do not carry".
+        w.characters.get_mut("edda").unwrap().inventory.remove("water");
+        assert!(begin(&mut w, &c, "edda", pour, "", &mut log).is_err_and(|e| e.contains("already today")));
     }
 
     // Rule: a trap in a store is used up on a thief: spotted, the thief takes it; sprung, they are
