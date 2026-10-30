@@ -367,12 +367,16 @@ impl Api {
 
 /// "2026-10": the calendar month now, in UTC.
 fn this_month() -> String {
-    let days = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() / 86400) as i64;
-    // Days to civil date (Howard Hinnant's algorithm).
+    month_of(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() / 86400) as i64)
+}
+
+/// The month of a day counted from 1970-01-01 (Howard Hinnant's civil-from-days).
+fn month_of(days: i64) -> String {
     let z = days + 719468;
     let (era, doe) = (z.div_euclid(146097), z.rem_euclid(146097));
     let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    let mp = (doe - (365 * yoe + yoe / 4 - yoe / 100) * 5 + 2) / 153;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     format!("{}-{m:02}", yoe + era * 400 + i64::from(m <= 2))
 }
@@ -525,6 +529,15 @@ impl Brain for Scripted {
 
 #[cfg(test)]
 mod tests {
+    // Bug: the API budget's month came out "2027--243" on Oct 30 2026, so the spend would never reset.
+    #[test]
+    fn the_api_budget_month_is_the_calendar_month() {
+        assert_eq!(month_of(20756), "2026-10");
+        assert_eq!(month_of(20758), "2026-11");
+        assert_eq!(month_of(21243), "2028-02");
+        assert_eq!(month_of(20819), "2027-01");
+    }
+
     use super::*;
     use std::sync::Arc;
 
