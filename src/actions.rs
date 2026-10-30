@@ -2078,6 +2078,13 @@ pub fn rise(world: &mut World, who: &str, here: &str) {
 }
 
 fn consume(world: &mut World, cid: &str, cost: &Bag) -> bool {
+    consume_from(world, cid, cost, false)
+}
+
+/// With `common_first` a craft at home spends the stockpile before one's home and chest: Bennet
+/// kept twelve seed wheat in his chest and his sowing ate it three times while the stockpile
+/// beside him held wheat (session 849).
+fn consume_from(world: &mut World, cid: &str, cost: &Bag, common_first: bool) -> bool {
     let c = &world.characters[cid];
     if !bag_has(&usable_bag(world, c), cost) {
         return false;
@@ -2092,7 +2099,14 @@ fn consume(world: &mut World, cid: &str, cost: &Bag) -> bool {
         }
         let own = c.inventory.get(k).copied().unwrap_or(0).min(*v);
         bag_take(&mut c.inventory, k, own);
-        let rest = draw_stored(world, cid, k, v - own);
+        let mut rest = v - own;
+        if common_first && at_home {
+            let pile = &mut world.factions.get_mut(&faction).unwrap().stockpile;
+            let m = pile.get(k).copied().unwrap_or(0).min(rest);
+            bag_take(pile, k, m);
+            rest -= m;
+        }
+        let rest = draw_stored(world, cid, k, rest);
         if rest > 0 && at_home {
             bag_take(&mut world.factions.get_mut(&faction).unwrap().stockpile, k, rest);
         }
@@ -3915,7 +3929,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     return Err(format!("only room for {room} more minions; {}", why_no_room(world, content, &c.faction, Some(&c.species))));
                 }
             }
-            if !consume(world, cid, &need) {
+            if !consume_from(world, cid, &need, true) {
                 let missing = bag_missing(&usable_bag(world, &c), &need);
                 return Err(missing_text(world, content, &c, &missing));
             }
