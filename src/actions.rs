@@ -5217,9 +5217,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 .collect();
             let mut got = Bag::new();
             let mut room = content.room(&c.inventory);
+            // A count of 0 means all there is: Garrick, starving, asked {"cooked fish": 0, "wheat": 0},
+            // was told his pack (36 of 100) was full, and died of hunger that day (session 827).
             for (k, v) in &want {
                 let w = if k == COINS { 0 } else { content.items.get(k).map_or(1, |d| d.weight) };
-                let n = ground.get(k).copied().unwrap_or(0).min(*v).min(if w == 0 { u32::MAX } else { room / w });
+                let n = ground.get(k).copied().unwrap_or(0).min(if *v == 0 { u32::MAX } else { *v }).min(if w == 0 { u32::MAX } else { room / w });
                 room -= n * w;
                 bag_take(ground, k, n);
                 bag_add(&mut got, k, n);
