@@ -288,9 +288,14 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         // The Brotherhood's two inns stood for want of 300 plank each while the Pact kept 1,028 and
         // the caravan, paying 2 coins a plank, carried off 30 at most (session 842): a people at
         // peace with plenty is a trade.
+        // What nobody living can make counts from one: the Pact's quarter stood at 186 of 200 work for
+        // a gin-pole none could rig, told only of Vel's three, never of Ashford's one (session 861).
+        let makes: Vec<_> = content.recipes.values().filter(|r| r.outputs.contains_key(item)).collect();
+        let rare = !makes.is_empty() && makes.iter().all(|r| !world.characters.values().any(|o| o.alive && skill_level(o, &r.skill) >= r.min_skill));
+        let least = if rare { 1 } else { 20 };
         let richest = world.factions.iter()
             .filter(|(fid, o)| **fid != c.faction && !f.hostile.contains(*fid) && !o.hostile.contains(&c.faction) && world.knows_way(&c.id, &o.home))
-            .filter_map(|(fid, o)| Some((fid, o, *o.stockpile.get(item).filter(|n| **n >= 20)?)))
+            .filter_map(|(fid, o)| Some((fid, o, *o.stockpile.get(item).filter(|n| **n >= least)?)))
             .max_by_key(|x| x.2);
         if let Some((fid, o, n)) = richest {
             let at = hours.get(&o.home).map_or(String::new(), |&h| format!(" ({h}h away)"));
