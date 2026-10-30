@@ -1065,7 +1065,7 @@ function person(ctx, s, x, y, now, fs) {
     ctx.strokeStyle = `rgba(240,200,90,${0.6 + 0.3 * Math.sin(now / 250)})`; ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.ellipse(x, y, 13 * fs, 4.5 * fs, 0, 0, 7); ctx.stroke();
   }
-  const hd = figure(ctx, x, y, { s: fs, col, dead: c.species === "undead", img: portraits[c.id] && portraitImage(c.id), walk: s.walking ? s.step : null, work: !s.walking && !c.asleep && WORKING.has(verb), sleep: c.asleep, seed: c.id, now });
+  const hd = figure(ctx, x, y, { s: fs, col, dead: c.species === "undead", img: portraits[c.id] && portraitImage(c.id), walk: s.walking ? s.step : null, work: !s.walking && !c.asleep && WORKING.has(verb), sleep: c.asleep, seed: c.id, now, wear: c.wear });
   s.sx = hd.hx; s.sy = hd.hy; s.feet = y;
   if (c.lich && !c.asleep) {
     // A crown of black iron points, and eyes that burn green.

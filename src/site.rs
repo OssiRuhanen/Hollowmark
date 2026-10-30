@@ -419,6 +419,16 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
         if !relics.is_empty() {
             v["characters"][id]["relics"] = json!(relics);
         }
+        // What they are seen wearing and wielding, for the map's figures: armour by its look, a
+        // weapon by its kind and colour, a shield.
+        let worn = |kind: &str| gear.iter().find(|k| content.items[**k].kind == kind).map(|k| &content.items[*k]);
+        let weapon = crate::actions::wielded(c, content).0.map(|k| &content.items[k]);
+        v["characters"][id]["wear"] = json!({
+            "armor": worn("armor").map_or("", |d| d.look.as_str()),
+            "weapon": weapon.map_or("", |d| d.arm.as_str()),
+            "weapon_look": weapon.map_or("", |d| d.look.as_str()),
+            "shield": worn("shield").is_some(),
+        });
         if let Some(vt) = crate::actions::virtue_of(content, c) {
             v["characters"][id]["virtue_now"] = json!(if c.fading { format!("{} (fading)", vt.name) } else { vt.name.clone() });
             v["characters"][id]["virtue_does"] = json!(vt.effect);

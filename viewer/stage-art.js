@@ -889,10 +889,29 @@ function figure(ctx, x, y, o) {
   ctx.fillStyle = rgb(body);
   ctx.beginPath(); ctx.moveTo(x - 4.5 * s, top); ctx.lineTo(x + 4.5 * s, top); ctx.lineTo(x + 6.5 * s, hip); ctx.lineTo(x - 6.5 * s, hip); ctx.closePath(); ctx.fill();
   ctx.fillStyle = rgb(body, 0.6); ctx.fillRect(x - 6 * s, hip - 4 * s, 12 * s, 1.6 * s);
+  // What they wear over it (the engine's wear: an armour's look, "plate #18151b #8a1c1c").
+  const [style, c1, c2] = (o.wear?.armor || "").split(" ");
+  const ac = hexRgb(c1), trim = hexRgb(c2) || (ac && ac.map((v) => v * 0.6));
+  if (ac) {
+    const low = style === "cloth" ? y - 4 * s - bob : hip + 1 * s;
+    ctx.fillStyle = rgb(ac);
+    ctx.beginPath(); ctx.moveTo(x - 4.8 * s, top); ctx.lineTo(x + 4.8 * s, top); ctx.lineTo(x + 7 * s, low); ctx.lineTo(x - 7 * s, low); ctx.closePath(); ctx.fill();
+    if (style === "mail" || style === "scale") {
+      ctx.strokeStyle = rgb(ac, 0.7); ctx.lineWidth = 0.7 * s;
+      for (let r = top + 2.5 * s; r < low; r += 2.2 * s) { ctx.beginPath(); ctx.moveTo(x - 5.5 * s, r); ctx.lineTo(x + 5.5 * s, r); ctx.stroke(); }
+    }
+    if (style === "plate") {
+      ctx.fillStyle = rgb(ac, 1.6, 0.35); ctx.fillRect(x - 1 * s, top + 1 * s, 2 * s, (low - top) * 0.7);
+      ctx.fillStyle = rgb(trim); for (const sd of [-1, 1]) { ctx.beginPath(); ctx.arc(x + sd * 5 * s, top + 1.5 * s, 2.6 * s, 0, 7); ctx.fill(); }
+    }
+    ctx.fillStyle = rgb(trim); ctx.fillRect(x - 6.2 * s, hip - 4 * s, 12.4 * s, 1.6 * s);
+  }
+  // Sleeves of mail, scale or plate go down the arms.
+  const sleeve = ac && style !== "cloth" && style !== "leather" ? ac : body;
   // Arms: swinging, or working a tool.
   const arm = (side, ang) => {
     const ax = x + side * 5 * s, ay = top + 2 * s;
-    ctx.strokeStyle = rgb(body, 0.85); ctx.lineWidth = 2.4 * s;
+    ctx.strokeStyle = rgb(sleeve, 0.85); ctx.lineWidth = 2.4 * s;
     ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax + Math.sin(ang) * 9 * s, ay + Math.cos(ang) * 9 * s); ctx.stroke();
     ctx.fillStyle = rgb(skin); ctx.beginPath(); ctx.arc(ax + Math.sin(ang) * 9 * s, ay + Math.cos(ang) * 9 * s, 1.5 * s, 0, 7); ctx.fill();
   };
@@ -901,7 +920,28 @@ function figure(ctx, x, y, o) {
     arm(-1, -0.4); arm(1, -a);
     const hx = x + 5 * s + Math.sin(-a) * 9 * s, hy = top + 2 * s + Math.cos(-a) * 9 * s;
     ctx.strokeStyle = "#5a3e26"; ctx.lineWidth = 1.6 * s; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.sin(-a + 1.5) * 6 * s, hy + Math.cos(-a + 1.5) * 6 * s); ctx.stroke();
-  } else { arm(-1, -sw * 0.6 + 0.15); arm(1, sw * 0.6 - 0.15); }
+  } else {
+    arm(-1, -sw * 0.6 + 0.15); arm(1, sw * 0.6 - 0.15);
+    // The weapon in the right hand, a shield on the left.
+    const hx = x + 5 * s + Math.sin(sw * 0.6 - 0.15) * 9 * s, hy = top + 2 * s + Math.cos(sw * 0.6 - 0.15) * 9 * s;
+    const wc = rgb(hexRgb(o.wear?.weapon_look) || [200, 204, 210]);
+    ctx.lineCap = "round";
+    switch (o.wear?.weapon) {
+      case "blades": ctx.strokeStyle = wc; ctx.lineWidth = 1.3 * s; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + 2 * s, hy + 9 * s); ctx.stroke(); break;
+      case "axes": ctx.strokeStyle = "#5a3e26"; ctx.lineWidth = 1.2 * s; ctx.beginPath(); ctx.moveTo(hx, hy - 2 * s); ctx.lineTo(hx + 1 * s, hy + 8 * s); ctx.stroke();
+        ctx.fillStyle = wc; ctx.beginPath(); ctx.moveTo(hx + 1 * s, hy + 5 * s); ctx.lineTo(hx + 4.5 * s, hy + 3.5 * s); ctx.lineTo(hx + 4.5 * s, hy + 9 * s); ctx.closePath(); ctx.fill(); break;
+      case "spears": ctx.strokeStyle = "#5a3e26"; ctx.lineWidth = 1.1 * s; ctx.beginPath(); ctx.moveTo(hx, hy + 4 * s); ctx.lineTo(hx, hy - 20 * s); ctx.stroke();
+        ctx.fillStyle = wc; ctx.beginPath(); ctx.moveTo(hx - 1.3 * s, hy - 20 * s); ctx.lineTo(hx, hy - 25 * s); ctx.lineTo(hx + 1.3 * s, hy - 20 * s); ctx.closePath(); ctx.fill(); break;
+      case "archery": { const bx = x - 5 * s + Math.sin(-sw * 0.6 + 0.15) * 9 * s, by = top + 2 * s + Math.cos(-sw * 0.6 + 0.15) * 9 * s;
+        ctx.strokeStyle = o.wear.weapon_look ? wc : "#6b4a2a"; ctx.lineWidth = 1.2 * s; ctx.beginPath(); ctx.arc(bx + 2 * s, by, 7 * s, Math.PI * 0.6, Math.PI * 1.4); ctx.stroke(); break; }
+      case "throwing": ctx.strokeStyle = wc; ctx.lineWidth = 1 * s; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + 1 * s, hy + 4.5 * s); ctx.stroke(); break;
+    }
+    if (o.wear?.shield) {
+      const bx = x - 5 * s + Math.sin(-sw * 0.6 + 0.15) * 7 * s, by = top + 2 * s + Math.cos(-sw * 0.6 + 0.15) * 7 * s;
+      ctx.fillStyle = "#6b4a2a"; ctx.beginPath(); ctx.arc(bx - 1 * s, by, 4 * s, 0, 7); ctx.fill();
+      ctx.strokeStyle = "#c8ccd2"; ctx.lineWidth = 0.8 * s; ctx.stroke();
+    }
+  }
   return head(ctx, x, top - 5.5 * s, 7.5 * s, skin, hair, o);
 }
 

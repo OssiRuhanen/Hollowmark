@@ -196,6 +196,11 @@ pub struct ItemDef {
     /// so whoever takes Nagash's from him takes his fame (the user, Oct 29 2026).
     #[serde(default)]
     pub renown: u32,
+    /// How it shows on its bearer on the site's map: a style (cloth, leather, mail, scale, plate)
+    /// and colours, "plate #18151b #8a1c1c"; a weapon only its colour (the user, Oct 30 2026:
+    /// Raivo should wear Nagash's black armour).
+    #[serde(default)]
+    pub look: String,
     /// Carried, broken underfoot when one runs from a fight: this much more chance to get
     /// away. A getaway spends one.
     #[serde(default)]
