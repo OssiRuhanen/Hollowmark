@@ -1430,7 +1430,7 @@ impl<'a> Sim<'a> {
         let counters: Vec<(Offer, String)> = offers
             .iter()
             .zip(&answers)
-            .filter_map(|(o, (_, line, terms))| terms.clone().map(|(give, want)| (Offer { from: o.to.clone(), to: o.from.clone(), give, want, pay_later_hours: 0 }, line.clone())))
+            .filter_map(|(o, (_, line, terms))| terms.clone().map(|(give, want)| (Offer { from: o.to.clone(), to: o.from.clone(), give, want, pay_later_hours: 0, bird: o.bird }, line.clone())))
             .collect();
         let replies = par_map(&counters, self.parallel, |(k, line)| answer(world, content, brain, k, Some(line))).into_iter().collect::<anyhow::Result<Vec<_>>>()?;
         let tick = self.world.tick;
@@ -1440,16 +1440,18 @@ impl<'a> Sim<'a> {
             if !line.is_empty() {
                 self.log.push(tick, "say", None, &[&o.to, &o.from], format!("{to} to {from}: \"{line}\""));
             }
-            let place = self.world.characters[&o.from].place.clone();
+            // A sealed offer's answer comes back by bird, unheard.
+            let at = self.world.characters[&o.from].place.clone();
+            let place = (!o.bird).then_some(at.as_str());
             let what = if counter { "counter-offer" } else { "offer" };
             if yes {
                 let (content, log) = (self.content, &mut self.log);
                 let settled = actions::home_purse(&mut self.world, &o.from, |w| actions::home_purse(w, &o.to, |w| actions::settle(w, content, &o, log)));
                 if let Err(e) = settled {
-                    self.log.push(tick, "decline", Some(&place), &[&o.to, &o.from], format!("{to} takes {from}'s {what}, but it falls through: {e}."));
+                    self.log.push(tick, "decline", place, &[&o.to, &o.from], format!("{to} takes {from}'s {what}, but it falls through: {e}."));
                 }
             } else if terms.is_none() {
-                self.log.push(tick, "decline", Some(&place), &[&o.to, &o.from], format!("{to} turns down {from}'s {what}."));
+                self.log.push(tick, "decline", place, &[&o.to, &o.from], format!("{to} turns down {from}'s {what}."));
                 let m = &mut self.world.characters.get_mut(&o.from).unwrap().mind;
                 m.turned_down.retain(|_, t| tick < *t + actions::REFUSED_HOURS);
                 m.turned_down.insert(o.to.clone(), tick);
@@ -2900,7 +2902,7 @@ mod tests {
         let world = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
         let error = converse(&world, &content, &Unavailable, "edda", "wren", "a promise").unwrap_err();
         assert!(crate::brain::service_down(&error));
-        let offer = Offer { from: "edda".into(), to: "wren".into(), give: Bag::new(), want: Bag::new(), pay_later_hours: 0 };
+        let offer = Offer { from: "edda".into(), to: "wren".into(), give: Bag::new(), want: Bag::new(), pay_later_hours: 0, bird: false };
         let error = answer(&world, &content, &Unavailable, &offer, None).unwrap_err();
         assert!(crate::brain::service_down(&error));
     }
@@ -3051,7 +3053,7 @@ mod tests {
         (wren.inventory, wren.coins) = (Bag::from([("bread".into(), 2)]), 0);
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.inventory, edda.coins) = (Bag::new(), 9);
-        w.offers.push(Offer { from: "edda".into(), to: "wren".into(), give: Bag::from([("coins".into(), 1)]), want: Bag::from([("bread".into(), 2)]), pay_later_hours: 0 });
+        w.offers.push(Offer { from: "edda".into(), to: "wren".into(), give: Bag::from([("coins".into(), 1)]), want: Bag::from([("bread".into(), 2)]), pay_later_hours: 0, bird: false });
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &Haggler, 1);
         sim.handshakes().unwrap();
         let (e, p) = (&sim.world.characters["edda"], &sim.world.characters["wren"]);

@@ -1414,6 +1414,8 @@ pub struct Offer {
     pub want: Bag,
     /// If > 0, `from` receives `want` now but pays `give` within this many hours (a debt).
     pub pay_later_hours: u32,
+    /// Sent sealed by messenger bird to one away: struck from afar, and only the two hear of it.
+    pub bird: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

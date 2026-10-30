@@ -1016,7 +1016,7 @@ fn is_present(world: &World, cid: &str, other: &str) -> bool {
 pub fn settle(world: &mut World, content: &Content, o: &Offer, log: &mut Log) -> Result<(), String> {
     let (from, to) = (&world.characters[&o.from], &world.characters[&o.to]);
     let (from_name, to_name, here) = (from.name.clone(), to.name.clone(), from.place.clone());
-    if to.place != here || !to.alive || !from.alive {
+    if (to.place != here && !o.bird) || !to.alive || !from.alive {
         return Err(format!("{to_name} is no longer beside {from_name}"));
     }
     if !char_has(to, &o.want) {
@@ -1040,7 +1040,8 @@ pub fn settle(world: &mut World, content: &Content, o: &Offer, log: &mut Log) ->
     // "accepts offer #2142: 4 bread for 2 wheat" left Edda handing Petra the bread again (lab, Day 98).
     let (give, want) = (bag_text_coins(content, &o.give), bag_text_coins(content, &o.want));
     let done = if o.pay_later_hours > 0 { format!("{from_name} gets {want} now and owes {to_name} {give} within {}h", o.pay_later_hours) } else { format!("{to_name} got {give}, {from_name} got {want}") };
-    log.push(tick, "trade", Some(&here), &[&o.from, &o.to], format!("{to_name} and {from_name} shake on it; {done}."));
+    let (place, how) = if o.bird { (None, "seal it by bird") } else { (Some(here.as_str()), "shake on it") };
+    log.push(tick, "trade", place, &[&o.from, &o.to], format!("{to_name} and {from_name} {how}; {done}."));
     Ok(())
 }
 
@@ -4208,8 +4209,13 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return begin(world, content, cid, normalize(world, content, Action::Give { to, items: give }), why, log);
             }
             bag_parse_check(content, &want)?;
-            if !is_present(world, cid, &to) {
-                return Err(not_here(world, cid, &to));
+            // Corvin Thorne wanted sealed offers carried by bird to whoever is named, with no public
+            // notice (session 853): 0 of 16 stall buys crossed peoples, every deal waiting on a meeting.
+            let away = world.characters.get(&to).is_some_and(|o| o.alive && o.id != cid) && !is_present(world, cid, &to);
+            let bird = if away { bird_at_hand(world, content, &c) } else { None };
+            if !is_present(world, cid, &to) && bird.is_none() {
+                let e = not_here(world, cid, &to);
+                return Err(if away { format!("{e}, or send your offer sealed by a messenger bird (a farmer rears pigeons: rear_pigeons at a farm)") } else { e });
             }
             if world.characters[&to].asleep {
                 return Err(format!("{} is asleep", world.char_name(&to)));
@@ -4252,8 +4258,15 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // Hester owed Petra 90 coins "within 1h", one hour of work (lab): a debt runs a day to a week.
             let pay_later_hours = if pay_later_hours == 0 { 0 } else { pay_later_hours.clamp(24, 168) };
             let later = if pay_later_hours > 0 { format!(" (paid within {pay_later_hours}h)") } else { String::new() };
-            log.push(tick, "offer", Some(&here), &[cid, &to], format!("{me} offers {} {} for {}{later}.", world.char_name(&to), bag_text_coins(content, &give), bag_text_coins(content, &want)));
-            world.offers.push(Offer { from: cid.into(), to, give, want, pay_later_hours });
+            let (terms, by) = (format!("{} for {}{later}", bag_text_coins(content, &give), bag_text_coins(content, &want)), world.char_name(&to));
+            if let Some((b, _, stored)) = &bird {
+                let from = if *stored { &mut world.factions.get_mut(&c.faction).unwrap().stockpile } else { &mut world.characters.get_mut(cid).unwrap().inventory };
+                bag_take(from, b, 1);
+                log.push(tick, "offer", None, &[cid, &to], format!("{me}'s {} finds {by} with a sealed offer: {terms}.", content.item_name(b)));
+            } else {
+                log.push(tick, "offer", Some(&here), &[cid, &to], format!("{me} offers {by} {terms}."));
+            }
+            world.offers.push(Offer { from: cid.into(), to, give, want, pay_later_hours, bird: bird.is_some() });
             start(world, cid, action, "making an offer".into(), 1, why, Bag::new());
         }
         Action::Deposit { items } => {
@@ -9926,7 +9939,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if let Some((bird, n, stored)) = bird_at_hand(world, content, c) {
         let have = if stored { format!("your people's stockpile here has {n}") } else { format!("you have {n}") };
         out.push(Choice {
-            label: format!("send a message by {} to anyone in the valley, wherever they are; only they read it ({have}){forge}", content.item_name(&bird)),
+            label: format!("send a message by {} to anyone in the valley, wherever they are; only they read it, and an offer to one away goes sealed by it ({have}){forge}", content.item_name(&bird)),
             template: if seals > 0 { json!({"verb":"send","to":"","text":"","as":""}) } else { json!({"verb":"send","to":"","text":""}) },
             args: "to (a person), text",
         });
@@ -12383,6 +12396,24 @@ mod tests {
         bag_add(&mut w.factions.get_mut("ashford").unwrap().stockpile, "pigeon", 3);
         begin(&mut w, &c, "edda", Action::Send { to: "brann".into(), text: "again".into(), under: String::new() }, "", &mut log).unwrap();
         assert_eq!(w.factions["ashford"].stockpile["pigeon"], 2);
+    }
+
+    // Rule: an offer to one away goes only by bird, unheard, and is settled across the valley.
+    #[test]
+    fn a_sealed_offer_flies_to_one_away_and_is_struck_there() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("brann").unwrap().place = "nowhere_near".into();
+        w.characters.get_mut("brann").unwrap().inventory.insert("flour".into(), 2);
+        w.characters.get_mut("edda").unwrap().coins = 10;
+        let offer = || Action::Offer { to: "brann".into(), give: Bag::from([("coins".into(), 5)]), want: Bag::from([("flour".into(), 2)]), pay_later_hours: 0 };
+        assert!(begin(&mut w, &c, "edda", offer(), "", &mut log).unwrap_err().contains("messenger bird"));
+        w.characters.get_mut("edda").unwrap().inventory.insert("pigeon".into(), 1);
+        begin(&mut w, &c, "edda", offer(), "", &mut log).unwrap();
+        assert!(log.events.last().unwrap().place.is_none() && !w.characters["edda"].inventory.contains_key("pigeon"));
+        let o = w.offers.pop().unwrap();
+        settle(&mut w, &c, &o, &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory["flour"], 2);
     }
 
     // Rule: a mask hides its wearer everywhere one names people here (the list, the options, talk)
