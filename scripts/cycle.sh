@@ -101,6 +101,8 @@ while [ ! -e "$world/STOP" ]; do
   # shellcheck disable=SC2086
   if ! ./target/release/hollowmark run "$world" --ticks "$ticks" --publish $extra; then
     echo "[$(date +%H:%M)] session failed; trying again in 15 min"
+    # Once, not every 15 min: the site shows the world resting until play goes on.
+    [ "$(tail -1 "$world/events.jsonl" | jq -r .kind)" = world_rest ] || note world_rest "The world rests: the minds of its folk are out of reach. It plays on when they return."
     sleep 900
     continue
   fi

@@ -112,7 +112,7 @@ async function events(env, since, see = () => true) {
 // (comma-separated, the keeper's own) see the whole valley (fog:all, fogl:all, lives:all).
 const FOG_KEY = /^(members|fog|lives|(fog|fogl|lives):[a-z0-9_]+)$/;
 // Unmarked lines (before the fog) everyone saw: as fog.rs PUBLIC.
-const PUBLIC_KINDS = new Set(["night", "dawn", "world_event", "logos", "logos_wake", "caravan", "arrival", "leave", "death", "region", "proposal"]);
+const PUBLIC_KINDS = new Set(["night", "dawn", "world_event", "logos", "logos_wake", "world_rest", "caravan", "arrival", "leave", "death", "region", "proposal"]);
 
 const membersOf = async (env) => JSON.parse((await blob(env, "members")) ?? "null") || { session: 0, of: {} };
 

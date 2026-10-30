@@ -12,7 +12,7 @@ const EVENT_ICONS = {
   say: "💬", flaw: "⛓", virtue: "✦", spell: "🔮", drink: "🍺", arrive: "👣", depart: "🚶", gathered: "🧺", crafted: "🔨", build_start: "📐", work: "🪚", built: "🏛️",
   trade: "🤝", offer: "📜", decline: "✋", give: "🎁", notice: "📌", raid: "⚔️", combat: "🗡️", beasts: "🐺", death: "☠️", wed: "💍",
   raised: "🦴", command: "📯", invent: "💡", idea_built: "✅", failed: "✗", debt_paid: "🪙", debt_broken: "💔", deposit: "📦",
-  withdraw: "📤", council: "🏛️", night: "🌙", dawn: "🌅", logos_wake: "⚙️", logos: "⚙️", explore: "🧭", discovered: "🗺️", whisper: "🤫", proposal: "📨", order: "🧾", deliver: "📦", world_event: "⚡", leave: "🧳", arrival: "🎒", caravan: "🐫", market: "🪙", stall: "🏪", fever: "🤒", tend: "🌿", steal: "🫳", perform: "🎭", investigate: "🔎", raze: "🔥", feast: "🍖", defect: "🏳️", rite: "🕯️", poison: "🧪",
+  withdraw: "📤", council: "🏛️", night: "🌙", dawn: "🌅", logos_wake: "⚙️", world_rest: "💤", logos: "⚙️", explore: "🧭", discovered: "🗺️", whisper: "🤫", proposal: "📨", order: "🧾", deliver: "📦", world_event: "⚡", leave: "🧳", arrival: "🎒", caravan: "🐫", market: "🪙", stall: "🏪", fever: "🤒", tend: "🌿", steal: "🫳", perform: "🎭", investigate: "🔎", raze: "🔥", feast: "🍖", defect: "🏳️", rite: "🕯️", poison: "🧪",
 };
 
 // Event kinds that are a person's own deeds, for their "What they did" list.
@@ -163,8 +163,10 @@ async function poll() {
     if (e.from === 0) { events = e.events; eventStart = 0; }
     else events.push(...e.events);
     eventTotal = e.total;
-    // Logos works between sessions; its wake line stays last until it is done.
-    $("#logos-light").hidden = events[events.length - 1]?.kind !== "logos_wake";
+    // Logos works between sessions; its wake line stays last until it is done, a rest line until play goes on.
+    const last = events[events.length - 1]?.kind;
+    $("#logos-light").hidden = last !== "logos_wake";
+    $("#rest-light").hidden = last !== "world_rest";
     Object.keys(state.factions).forEach((f, i) => (factionColor[f] = FACTION_COLORS[i % FACTION_COLORS.length]));
     $("#live").classList.remove("stale");
     render();

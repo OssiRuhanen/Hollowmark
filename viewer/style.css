@@ -33,7 +33,8 @@ nav button.active { color: var(--ink); border-color: var(--line); background: va
 .live { margin-left: auto; color: var(--green); font-size: 12px; }
 .live.stale { color: var(--muted); }
 .logos-light { margin-left: auto; color: #e0523f; font-size: 12px; animation: pulse 1.6s ease-in-out infinite; }
-.logos-light:not([hidden]) + .live { margin-left: 12px; }
+.logos-light.rest { color: #7f8fa6; animation: none; }
+.logos-light:not([hidden]) ~ .live { margin-left: 12px; }
 @keyframes pulse { 50% { opacity: .45; } }
 .feedback-open { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
 .feedback-open:hover { color: var(--ink); }
