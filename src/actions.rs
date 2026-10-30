@@ -1402,18 +1402,25 @@ pub fn mentored(world: &World, cid: &str, skill: &str) -> bool {
     present(world, cid).into_iter().any(|o| !o.asleep && o.activity.as_ref().and_then(work_skill) == Some(skill) && leads(skill_level(o, skill), mine))
 }
 
-/// A master's treatise carried that still teaches one at `skill`.
-fn treatise<'a>(c: &Character, content: &'a Content, skill: &str) -> Option<&'a str> {
+/// A master's treatise that still teaches one at `skill`: carried, else shelved (true) in their
+/// people's store at home beside a bookcase, where it does not wear.
+fn treatise<'a>(world: &World, content: &'a Content, c: &Character, skill: &str) -> Option<(&'a str, bool)> {
     let mine = skill_level(c, skill);
-    c.inventory.keys().filter_map(|k| content.items.get_key_value(k.as_str())).find(|(_, d)| d.teaches > mine && d.skills.iter().any(|s| s == skill)).map(|(k, _)| k.as_str())
+    let book = |bag: &Bag| bag.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get_key_value(k.as_str())).find(|(_, d)| d.teaches > mine && d.skills.iter().any(|s| s == skill)).map(|(k, _)| k.as_str());
+    if let Some(b) = book(&c.inventory) {
+        return Some((b, false));
+    }
+    let store = &world.factions.get(&c.faction).filter(|f| f.home == c.place)?.stockpile;
+    let shelved = store.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.shelves));
+    shelved.then(|| book(store)).flatten().map(|b| (b, true))
 }
 
 /// One starts work at `skill`: they and those already at it here learn as a crew (the first at work
 /// once got nothing of the quarter more the view promised "each of you"), and each from a far better hand.
 fn crew_up(world: &mut World, content: &Content, cid: &str, skill: &str, log: &mut Log) {
-    let book = treatise(&world.characters[cid], content, skill);
+    let book = treatise(world, content, &world.characters[cid], skill);
     let (crew, mentor) = (crew_count(world, cid, skill), book.is_some() || mentored(world, cid, skill));
-    if let Some(b) = book {
+    if let Some((b, false)) = book {
         wear(world, content, cid, Some(b), log);
     }
     let mine = skill_level(&world.characters[cid], skill);
@@ -9161,11 +9168,11 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             let c = &world.characters[cid];
             let crew = crew_count(world, cid, "building");
             let speed = skill_mult(c, "building") * tool_mult(c, content, "building") * vigour(content, c) * if crew > 0 { CREW } else { 1.0 };
-            let book = treatise(c, content, "building");
+            let book = treatise(world, content, c, "building");
             let learn = learning(crew, book.is_some() || mentored(world, cid, "building"));
             practice(world.tick, world.characters.get_mut(cid).unwrap(), "building", hours * learn);
             wear(world, content, cid, Some("building"), log);
-            if let Some(b) = book {
+            if let Some((b, false)) = book {
                 wear(world, content, cid, Some(b), log);
             }
             // Nella, 6,823 coins at home, would not lift a stone on Sherlock's gaol without "a definite
@@ -11016,6 +11023,26 @@ mod tests {
         w.tick = e.ends;
         complete(&mut w, &c, "edda", &mut log);
         assert!((w.characters["edda"].skills["blades"] - (4.0 + 2.0 * CREW * 2.0)).abs() < 0.01);
+    }
+
+    // Rule: a treatise shelved by a bookcase in one's people's store at home teaches as if carried,
+    // and unshelved it does not (15 treatises lay unread in the stores, session 861).
+    #[test]
+    fn a_bookcase_at_home_shelves_the_peoples_treatises() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let f = w.characters["edda"].faction.clone();
+        let home = w.factions[&f].home.clone();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.inventory) = (home, [("wood".to_string(), 2)].into());
+        w.factions.get_mut(&f).unwrap().stockpile.insert("treatise_carpentry".into(), 1);
+        let saw = Action::Craft { recipe: "saw_planks".into(), times: 1 };
+        begin(&mut w, &c, "edda", saw.clone(), "", &mut log).unwrap();
+        assert!(!w.characters["edda"].activity.as_ref().unwrap().mentor);
+        w.characters.get_mut("edda").unwrap().activity = None;
+        w.factions.get_mut(&f).unwrap().stockpile.insert("bookcase".into(), 1);
+        begin(&mut w, &c, "edda", saw, "", &mut log).unwrap();
+        assert!(w.characters["edda"].activity.as_ref().unwrap().mentor);
     }
 
     // Bug: Grist crafted "dressed_ashlar" 9 times and was told it is goods, not a recipe (sessions 545-555).

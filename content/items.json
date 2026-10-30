@@ -86,6 +86,7 @@
   "gall_coffer": {"weight": 2, "name": "gall-primed coffer", "kind": "material", "value": 140, "trap": 45},
   "draught": {"name": "sleeping draught", "kind": "poison", "value": 10, "sleep": 6},
   "ledger": {"name": "ledger board", "kind": "material", "value": 20},
+  "bookcase": {"weight": 8, "name": "timber bookcase", "kind": "material", "value": 50, "shelves": true},
   "account_book": {"name": "leather-bound account book", "kind": "material", "value": 55},
   "salt": {"name": "sea salt", "kind": "material", "value": 3},
   "salt_meat": {"name": "salt meat", "kind": "food", "hunger": 40, "value": 7, "spoils": 0.01},

@@ -103,6 +103,7 @@
   "forge_spring_trap": {"inputs": {"iron_ingot": 1, "hoops": 1}, "outputs": {"spring_trap": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 6},
   "rivet_coffer":  {"inputs": {"plank": 3, "hoops": 3, "charcoal": 1}, "outputs": {"coffer": 1}, "hours": 3, "skill": "smithing", "station": "forge", "min_skill": 10},
   "nail_decoy_box": {"inputs": {"plank": 4, "hoops": 2, "stone": 4}, "outputs": {"decoy_box": 1}, "hours": 2, "skill": "carpentry", "min_skill": 5},
+  "join_bookcase": {"inputs": {"plank": 12, "glue": 2}, "outputs": {"bookcase": 1}, "hours": 4, "skill": "carpentry", "min_skill": 20},
   "make_ledger_board": {"inputs": {"plank": 2, "charcoal": 1, "candle": 2}, "outputs": {"ledger": 1}, "hours": 2, "skill": "carpentry", "min_skill": 5},
   "bind_account_book": {"inputs": {"ledger": 2, "leather": 1, "glue": 1}, "outputs": {"account_book": 1}, "hours": 3, "skill": "leatherwork", "station": "tannery", "min_skill": 10},
   "cure_meat":     {"inputs": {"raw_meat": 2, "salt": 1}, "outputs": {"salt_meat": 2}, "hours": 1, "skill": "cooking"},

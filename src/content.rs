@@ -217,6 +217,10 @@ pub struct ItemDef {
     /// fast, as beside a master, and a job may wear it out (craft wake 796: masters worked alone).
     #[serde(default)]
     pub teaches: u32,
+    /// Kept in a people's store at home, its treatises there teach each of them there as if carried,
+    /// and never wear (Garrick's bookcase, craft wake 862: 15 treatises lay in stores, one carried).
+    #[serde(default)]
+    pub shelves: bool,
     /// Slipped into someone's drink (poison verb), their tongue runs loose this many hours:
     /// prying into them hardly fails and is never caught.
     #[serde(default)]
@@ -1496,6 +1500,8 @@ impl Content {
         if i.treasure && i.blesses {
             // The saints' shrine (devotion 45): a people's fame in its store, or carried, a war band's hallowing.
             format!(" (+{} strength; carried, you and all who fight beside you hit the dead harder and are hit less, as if hallowed; a fight may wear it out; kept in your people's store instead, a treasure: {} renown)", i.power, i.value)
+        } else if i.treasure && i.teaches > 0 {
+            format!(" (a treasure: {} renown in your people's store; carried, or shelved there by a timber bookcase (join_bookcase, carpentry 20), below {} at {} you learn it twice as fast)", i.value, i.teaches, i.skills.join("/"))
         } else if i.treasure {
             format!(" (a treasure: {} renown in your people's store, half for each more of its kind, or a gift that wins trust)", i.value)
         } else if i.incense > 0 {
@@ -1518,6 +1524,8 @@ impl Content {
             format!(" (carried, shows the other peoples' folk and the beasts within {}h of road, and who comes your way)", i.sees)
         } else if i.fills > 0 {
             format!(" (left on the ground where the land's {} food is gathered, draws {} of it beside it each dawn, for whoever lifts it)", i.skills.first().map_or("", |s| s.as_str()), i.fills)
+        } else if i.shelves {
+            " (kept in your people's store at home, the treatises stored there teach each of you there as if carried, and never wear)".to_string()
         } else if i.stores > 0 {
             format!(" (kept in your people's store, keeps {} of its food from rotting)", i.stores)
         } else if i.work > 0.0 {
