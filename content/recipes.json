@@ -426,6 +426,7 @@
   "hold_open_reading": {"inputs": {"candle": 4, "parchment": 2, "bread": 3}, "outputs": {}, "hours": 3, "skill": "investigation", "station": "whispering_gallery", "min_skill": 3, "feast": true, "loosens": 8, "admission": 8},
   "hold_masque": {"inputs": {"doctored_arrack": 6, "mummers_mask": 4, "spice": 2, "honey": 2, "candle": 10}, "outputs": {}, "hours": 4, "skill": "performing", "station": "inn", "min_skill": 50, "feast": true, "drunk": 6, "loosens": 12, "admission": 20},
   "hold_saga_night": {"inputs": {"queens_mead": 3, "bread": 6, "candle": 12, "tabor": 1}, "outputs": {}, "hours": 4, "skill": "performing", "station": "inn", "min_skill": 70, "feast": true, "boons": {"fight": 36, "vigour": 36, "mend": 24}, "admission": 30},
+  "sing_champion_saga": {"inputs": {"queens_mead": 2, "sword": 1, "bread": 6, "candle": 12}, "outputs": {}, "creature": "saga_champion", "hours": 6, "skill": "performing", "station": "inn", "min_skill": 80},
   "cut_javelins": {"inputs": {"wood": 2, "bones": 2}, "outputs": {"javelins": 2}, "hours": 1, "skill": "throwing"},
   "hone_throwing_knives": {"inputs": {"iron_ingot": 1, "whetstone": 2}, "outputs": {"throwing_knives": 3}, "hours": 2, "skill": "throwing", "station": "forge", "min_skill": 5},
   "forge_francisca": {"inputs": {"iron_ingot": 2, "plank": 1}, "outputs": {"francisca": 1}, "hours": 3, "skill": "throwing", "station": "forge", "min_skill": 20},
