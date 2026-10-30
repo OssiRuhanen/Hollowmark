@@ -5865,8 +5865,13 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, prices: 
     // Tobias carried bread home, out, onto the stall and back some 20 times a session (390):
     // a put draws on the pack, then on one's home here.
     let home = home_of(world, content, cid).filter(|(p, _)| *p == here).map(|(_, h)| (h.id, h.stash.clone()));
+    // Aki stored 14 beeswax in Ashford's stockpile, then tried seven times to set it on his stall, barred
+    // from taking it straight back out (session 855): at home a put draws last on one's people's stockpile,
+    // for goods not yet on the stall (keepers restate what is out to change a price).
+    let store = world.factions.get(&c.faction).filter(|f| f.home == here && tick >= c.barred)
+        .map(|f| f.stockpile.iter().filter(|(k, _)| !st.goods.contains_key(*k)).map(|(k, n)| (k.clone(), *n)).collect::<Bag>());
     let mut have = c.inventory.clone();
-    for (k, n) in home.iter().flat_map(|(_, s)| s) {
+    for (k, n) in home.iter().flat_map(|(_, s)| s).chain(store.iter().flatten()) {
         bag_add(&mut have, k, *n);
     }
     let (put_asked, put) = (put.clone(), clamp(&put, &have));
@@ -5908,10 +5913,18 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, prices: 
     if st.name.is_empty() {
         st.name = format!("{me}'s stall");
     }
-    if let Some((hid, _)) = home.filter(|_| !from_home.is_empty()) {
+    let mut from_store = from_home.clone();
+    if let Some((hid, stash)) = home.filter(|_| !from_home.is_empty()) {
         let h = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|b| b.id == hid).unwrap();
         for (k, n) in &from_home {
-            bag_take(&mut h.stash, k, *n);
+            let n = (*n).min(stash.get(k).copied().unwrap_or(0));
+            bag_take(&mut h.stash, k, n);
+            bag_take(&mut from_store, k, n);
+        }
+    }
+    if let Some(f) = world.factions.get_mut(&c.faction).filter(|_| store.is_some()) {
+        for (k, n) in &from_store {
+            bag_take(&mut f.stockpile, k, *n);
         }
     }
     let owner = world.characters.get_mut(cid).unwrap();
@@ -13927,6 +13940,7 @@ mod tests {
     }
 
     // Session 390: Tobias moved bread between home, pack and stall some 20 times; a stall fills from the pack, then the home here.
+    // Session 855: Aki, barred from taking back the beeswax he had just stored, failed seven times to stall it: then the stockpile.
     #[test]
     fn a_stall_fills_from_the_home_here() {
         let (mut w, c) = world();
@@ -13935,12 +13949,18 @@ mod tests {
         let stash = Bag::from([("bread".to_string(), 8)]);
         w.places.get_mut(&home).unwrap().buildings.push(Building { id: 995, kind: "house".into(), owner: Some("edda".into()), stash, ..Default::default() });
         let e = w.characters.get_mut("edda").unwrap();
-        (e.place, e.inventory) = (home, Bag::from([("bread".to_string(), 2)]));
+        (e.place, e.inventory) = (home.clone(), Bag::from([("bread".to_string(), 2)]));
         let put = Action::Stall { put: [("bread".to_string(), 7)].into(), prices: [("bread".to_string(), 2)].into(), take: Bag::new(), name: String::new() };
         begin(&mut w, &c, "edda", put, "", &mut log).unwrap();
         assert_eq!(w.stalls["edda"].goods["bread"], 7);
         assert!(!w.characters["edda"].inventory.contains_key("bread"));
         assert_eq!(home_of(&w, &c, "edda").unwrap().1.stash["bread"], 3);
+        w.factions.get_mut("ashford").unwrap().stockpile.insert("wood".into(), 10);
+        w.characters.get_mut("edda").unwrap().activity = None;
+        let put = Action::Stall { put: [("wood".to_string(), 4)].into(), prices: [("wood".to_string(), 1)].into(), take: Bag::new(), name: String::new() };
+        begin(&mut w, &c, "edda", put, "", &mut log).unwrap();
+        assert_eq!(w.stalls["edda"].goods["wood"], 4);
+        assert_eq!(w.factions["ashford"].stockpile["wood"], 6);
     }
 
     // Rule: at home one pays from the home's coins and what one earns goes into it; the purse

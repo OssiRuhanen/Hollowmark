@@ -44,7 +44,7 @@ What lies on the **ground**, what stalls sell and at what price, and how much is
 
 A people's stockpile at its home holds 60 goods plus 2000 for each storehouse level. Any member may take from it or store in it, though one always keeps 10 coins and 2 food in one's pack; a withdrawal takes what it holds of what was asked, and what one took in the last six hours and still carries is not taken again. Coins are not stored in it: they go into one's own chest (below), except among the Brotherhood of Thieves, who hold all in common. Coins given to one's own people go into its treasury, for the council to spend.
 
-A stall sells one's goods at one's own prices while one is away (it holds weight 300) and keeps the coins in its till.
+A stall sells one's goods at one's own prices while one is away (it holds weight 300) and keeps the coins in its till. What one puts on it comes from the pack, then one's home there, then, at one's people's home, their stockpile.
 
 ## Trade and money
 
