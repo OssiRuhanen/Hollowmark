@@ -285,6 +285,17 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                 out.push(format!("your enemy {} [{fid}] holds {n} at {}: {how}", o.name, world.place_name(&o.home)));
             }
         }
+        // The Brotherhood's two inns stood for want of 300 plank each while the Pact kept 1,028 and
+        // the caravan, paying 2 coins a plank, carried off 30 at most (session 842): a people at
+        // peace with plenty is a trade.
+        let richest = world.factions.iter()
+            .filter(|(fid, o)| **fid != c.faction && !f.hostile.contains(*fid) && !o.hostile.contains(&c.faction) && world.knows_way(&c.id, &o.home))
+            .filter_map(|(fid, o)| Some((fid, o, *o.stockpile.get(item).filter(|n| **n >= 20)?)))
+            .max_by_key(|x| x.2);
+        if let Some((fid, o, n)) = richest {
+            let at = hours.get(&o.home).map_or(String::new(), |&h| format!(" ({h}h away)"));
+            out.push(format!("{} [{fid}] keeps {n} in store at {}{at}: post an order for it, or deal with their people", o.name, world.place_name(&o.home)));
+        }
     }
     // 15 prompts needed star iron while 8 lay in the Saltmere wreck all session and
     // Hester fished beside it: no need ever named the ground (session 128). Only the ground one
@@ -362,7 +373,7 @@ fn source_rank(x: &str) -> u8 {
         _ if here && x.contains("stockpile") => 2,
         _ if x.starts_with("offer ") && !x.contains("use it themselves") => 3,
         _ if x.starts_with("gather at") => 4,
-        _ if x.starts_with("pick up") || x.starts_with("buy at") || x.contains("stockpile at") => 5,
+        _ if x.starts_with("pick up") || x.starts_with("buy at") || x.contains("stockpile at") || x.contains(" in store at ") => 5,
         _ if x.starts_with("offer ") => 7,
         _ if x.starts_with("your enemy") => 9,
         _ => 8,
