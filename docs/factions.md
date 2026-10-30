@@ -67,6 +67,8 @@ pub enum Relation { Peace, War { since: u64 }, Truce { until: u64 } }
 
 ## 3. Miehitys
 
+**Live 31.10.2026 (8611e11).** Poikkeamat alla olevasta: vartiorakennus (watch post, watchtower, lookout) on paikalla oleva varuskunta, joka pitää paikkaa ilman hahmoja ja estää vastapuolen laskurin, eli tornit poltetaan ensin. Päivä, jona paikalla ei ole ketään, ei kasvata eikä nollaa laskuria. Kotia ei voi miehittää ennen vaihetta 4. Miehittäjä hallitsee maata (sen lait pätevät siellä). Sodan aikana rauhantarjous voi vaatia vain miehitettyä maata. Jos kansa loppuu, sen maa menee miehittäjälle.
+
 Vain sodan aikana. Moottori tarkistaa kerran päivässä jokaisen sodassa olevan faktion paikat:
 
 - Paikalla on vain hyökkääjän hahmoja tai minioneita (myös Hold-käskyllä) eikä ketään omistajan puolelta → laskuri `+1`. Omistajan puoleen lasketaan sen sodassa mukana olevat liittolaiset. Jos paikalla on usean hyökkääjän väkeä, miehittäjä on se, jolla on siellä eniten.
