@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Debug, Clone)]
 pub struct Decision {
@@ -116,21 +117,39 @@ pub struct Llm {
     pub night_model: String,
     pub reasoning_day: String,
     pub reasoning_night: String,
+    /// The day or night service went down this session (the OpenAI quota spent, the user, Oct 31
+    /// 2026): the B model takes every call of the session from then on, with no retries first.
+    pub fallen: AtomicBool,
 }
 
 impl Llm {
     fn night(&self) -> &dyn Call {
         self.night.as_deref().unwrap_or(self.transport.as_ref())
     }
+    /// A call on the given transport; when its service is down, the B model takes it and the rest of the session.
+    fn call(&self, t: &dyn Call, model: &str, reasoning: &str, key: &str, system: &str, prompt: &str) -> anyhow::Result<String> {
+        let Some((b, b_model, _)) = self.b.as_ref() else { return t.call(model, reasoning, key, system, prompt) };
+        if !self.fallen.load(Ordering::Relaxed) {
+            match t.call(model, reasoning, key, system, prompt) {
+                Err(e) if service_down(&e) => {
+                    if !self.fallen.swap(true, Ordering::Relaxed) {
+                        eprintln!("{model}: {e:#}; {b_model} takes every call this session");
+                    }
+                }
+                r => return r,
+            }
+        }
+        b.call(b_model, reasoning, key, system, prompt)
+    }
     /// A day call: on the B model for its characters, falling back to the day model when its service fails.
     fn day(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<String> {
         if let Some((t, model, _)) = self.b.as_ref().filter(|b| on_b(&c.id, b.2)) {
             match t.call(model, &self.reasoning_day, &c.id, system, prompt) {
-                Err(e) if service_down(&e) => eprintln!("{model} for {}: {e:#}; {} takes the call", c.id, self.day_model),
+                Err(e) if service_down(&e) && !self.fallen.load(Ordering::Relaxed) => eprintln!("{model} for {}: {e:#}; {} takes the call", c.id, self.day_model),
                 r => return r,
             }
         }
-        self.transport.call(&self.day_model, &self.reasoning_day, &c.id, system, prompt)
+        self.call(self.transport.as_ref(), &self.day_model, &self.reasoning_day, &c.id, system, prompt)
     }
 }
 
@@ -150,8 +169,19 @@ impl Brain for Llm {
             }
             Ok(())
         };
+        // A down day or night service is no stop while the B model answers: it plays the session.
+        let check = |transport: &dyn Call, model: &str, reasoning: &str| match (check(transport, model, reasoning), &self.b) {
+            (Err(e), Some((b, b_model, _))) if service_down(&e) => {
+                let why = format!("{e:#}");
+                check(b.as_ref(), b_model, reasoning).map_err(|b_err| e.context(format!("and {b_model}: {b_err:#}")))?;
+                eprintln!("{why}; {b_model} takes every call this session");
+                self.fallen.store(true, Ordering::Relaxed);
+                Ok(())
+            }
+            (r, _) => r,
+        };
         check(self.transport.as_ref(), &self.day_model, &self.reasoning_day)?;
-        if self.night_model != self.day_model {
+        if self.night_model != self.day_model && !self.fallen.load(Ordering::Relaxed) {
             check(self.night(), &self.night_model, &self.reasoning_night)?;
         }
         Ok(())
@@ -164,7 +194,7 @@ impl Brain for Llm {
     fn reflect(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
         // One people's nights share their head (view::HEAD_END), so they share a cache.
         let key = if c.faction.is_empty() { &c.id } else { &c.faction };
-        extract_json(&self.night().call(&self.night_model, &self.reasoning_night, key, system, prompt)?)
+        extract_json(&self.call(self.night(), &self.night_model, &self.reasoning_night, key, system, prompt)?)
     }
     fn say(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
         extract_json(&self.day(c, system, prompt)?)
@@ -483,7 +513,7 @@ pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_day: &str,
         Some((model, share)) => Some((pick(model)?, model.to_string(), share)),
         None => None,
     };
-    Ok(Box::new(Llm { transport: pick(day_model)?, b, night, day_model: day_model.into(), night_model: night_model.into(), reasoning_day: reasoning_day.into(), reasoning_night: reasoning_night.into() }))
+    Ok(Box::new(Llm { transport: pick(day_model)?, b, night, day_model: day_model.into(), night_model: night_model.into(), reasoning_day: reasoning_day.into(), reasoning_night: reasoning_night.into(), fallen: AtomicBool::new(false) }))
 }
 
 /// Offline brain: prefers productive options, never calls a model.
@@ -561,6 +591,7 @@ mod tests {
             transport: Box::new(ProbeCall { calls: calls.clone(), transport: "day", reply: Some("Ready, no JSON needed.") }),
             night: Some(Box::new(ProbeCall { calls: calls.clone(), transport: "night", reply })),
             day_model: day.into(), night_model: night.into(), reasoning_day: "low".into(), reasoning_night: "high".into(),
+            fallen: AtomicBool::new(false),
         };
         (brain, calls)
     }
@@ -586,6 +617,19 @@ mod tests {
         assert!(service_down(&error));
         assert!(format!("{error:#}").contains("sol"));
         assert!(format!("{error:#}").contains("usage limit reached"));
+    }
+
+    // Rule: when the OpenAI quota is spent, the B model plays the session instead of the loop stalling (Oct 31 2026).
+    #[test]
+    fn a_down_service_hands_the_session_to_the_b_model() {
+        let (mut brain, calls) = probe_brain("luna", "sol", None);
+        brain.b = Some((Box::new(ProbeCall { calls: calls.clone(), transport: "b", reply: Some("{}") }), "haiku".into(), 0.0));
+        brain.check_ready().unwrap();
+        let c = Character::new("a", "A", "", "human", "here", "", "");
+        brain.reflect(&c, "", "").unwrap();
+        brain.reflect(&c, "", "").unwrap();
+        let used: Vec<String> = calls.lock().unwrap().iter().map(|c| c.0.clone()).collect();
+        assert_eq!(used, ["day", "night", "b", "b", "b"]);
     }
 
     #[test]
