@@ -413,6 +413,11 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
     for (id, c) in world.characters.iter().filter(|(_, c)| c.alive) {
         let (gear, odds) = crate::combat::sheet(c, content);
         v["characters"][id]["fighting"] = json!({"gear": gear, "odds": odds});
+        // Who carries a relic is the valley's to know, as the night tells everyone: the map makes them glow.
+        let relics: Vec<&String> = c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.renown > 0)).map(|(k, _)| k).collect();
+        if !relics.is_empty() {
+            v["characters"][id]["relics"] = json!(relics);
+        }
         if let Some(vt) = crate::actions::virtue_of(content, c) {
             v["characters"][id]["virtue_now"] = json!(if c.fading { format!("{} (fading)", vt.name) } else { vt.name.clone() });
             v["characters"][id]["virtue_does"] = json!(vt.effect);

@@ -1041,6 +1041,24 @@ function person(ctx, s, x, y, now, fs) {
     // Its glow lights the dark round it, as a brazier does.
     stage.lights.push({ x, y: y - 16 * fs, r: 30 * fs, col: [130, 255, 180], k: 0.8 + 0.2 * Math.sin(now / 400) });
   }
+  // A relic carried glows gold about its bearer, brighter for each more, with motes rising off it
+  // (Raivo in Nagash's armour, Oct 30 2026).
+  if (c.relics?.length && !c.lich) {
+    const n = Math.min(c.relics.length, 3), pulse = 0.7 + 0.3 * Math.sin(now / 450), r = (15 + 4 * n) * fs, cy = y - 12 * fs;
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    const g = ctx.createRadialGradient(x, cy, 2 * fs, x, cy, r);
+    g.addColorStop(0, `rgba(255,200,80,${0.55 * pulse})`); g.addColorStop(0.6, `rgba(255,170,40,${0.25 * pulse})`); g.addColorStop(1, "rgba(255,150,30,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, cy, r, 0, 7); ctx.fill();
+    for (let i = 0; i < 3 + 2 * n; i++) {
+      const t = ((now / 1600 + i / (3 + 2 * n)) % 1), ang = i * 2.4;
+      ctx.fillStyle = `rgba(255,225,130,${0.9 * (1 - t)})`;
+      ctx.beginPath(); ctx.arc(x + Math.cos(ang) * 8 * fs, y - (4 + 30 * t) * fs, 1.3 * fs, 0, 7); ctx.fill();
+    }
+    ctx.restore();
+    ctx.strokeStyle = `rgba(255,205,90,${0.55 + 0.35 * pulse})`; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.ellipse(x, y, 11 * fs, 3.8 * fs, 0, 0, 7); ctx.stroke();
+    stage.lights.push({ x, y: cy, r: r * 1.2, col: [255, 205, 110], k: 0.7 + 0.2 * Math.sin(now / 450) });
+  }
   // A lich goes in its black armour.
   const col = c.lich ? [34, 32, 42] : hexRgb(factionColor[c.faction]) || [180, 180, 180];
   if (c.id === stage.card?.person || c.id === stage.follow) {
