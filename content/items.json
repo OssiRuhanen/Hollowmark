@@ -318,6 +318,7 @@
   "star_cramp": {"name": "star-iron cramp", "kind": "material", "value": 9},
   "cramped_course": {"weight": 8, "name": "star-cramped course", "kind": "material", "value": 70, "stands_for": {"stone": 24}},
   "vault_arch": {"weight": 10, "name": "vaulted stone arch", "kind": "material", "value": 90, "stands_for": {"plank": 60}},
+  "hammerbeam": {"weight": 10, "name": "hammer-beam truss", "kind": "material", "value": 300, "stands_for": {"plank": 100}},
   "effigy": {"weight": 10, "name": "tomb effigy", "kind": "material", "value": 220},
   "gargoyle": {"weight": 10, "name": "sneering gargoyle", "kind": "material", "value": 110, "alarm": 0.9},
   "feverfew": {"name": "feverfew posset", "kind": "material", "value": 14, "wards_fever": true},
