@@ -2130,7 +2130,10 @@ fn unknown_item(content: &Content, k: &str) -> String {
         let name = format!("{id} {}", d.name).to_lowercase();
         words.iter().any(|w| d.kind == *w || name.split(|ch: char| !ch.is_alphanumeric()).any(|n| n == w))
     }).collect();
-    like.sort_by(|a, b| a.1.spoils.total_cmp(&b.1.spoils).then(b.1.value.cmp(&a.1.value)));
+    // Aki took "sea_silk" three times, told of six silk goods but not the bolt of sea-silk (session 852).
+    let tail = key.trim_end_matches('_').to_string();
+    let close = |id: &String, d: &crate::content::ItemDef| !(words.contains(id) || format!("_{}", d.name.to_lowercase().replace(|ch: char| !ch.is_alphanumeric(), "_")).ends_with(&tail));
+    like.sort_by(|a, b| close(a.0, a.1).cmp(&close(b.0, b.1)).then(a.1.spoils.total_cmp(&b.1.spoils)).then(b.1.value.cmp(&a.1.value)));
     let like: Vec<&str> = like.iter().take(6).map(|(id, _)| id.as_str()).collect();
     if like.is_empty() {
         format!("'{k}' is not a known item: name the goods themselves, e.g. {{\"plank\": 1}}")
@@ -3900,7 +3903,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Craft { recipe, times } => {
             // Grist crafted "dressed_ashlar" 9 times and others "wax_candle", "salt_meat" (sessions 545-555):
             // naming the goods crafts a recipe that makes them, one that can be made here first.
-            let recipe = match content.items.iter().find(|(k, i)| !content.recipes.contains_key(&recipe) && (**k == recipe || i.name.replace(' ', "_") == recipe)) {
+            // Bennet crafted "brew_healing_salve" six times, a deed and the goods' name, and brew_salve
+            // the hour after each (session 852): an id ending in the goods' name names them too.
+            let slug = |i: &crate::content::ItemDef| i.name.to_lowercase().replace(|ch: char| !ch.is_alphanumeric(), "_");
+            let named = |k: &String, i: &crate::content::ItemDef| *k == recipe || i.name.replace(' ', "_") == recipe || recipe.ends_with(&format!("_{}", slug(i))) || slug(i) == recipe;
+            let recipe = match content.items.iter().filter(|(k, i)| !content.recipes.contains_key(&recipe) && named(k, i)).max_by_key(|(_, i)| slug(i).len()) {
                 Some((k, _)) => {
                     let makers: Vec<&String> = content.recipes.iter().filter(|(_, r)| r.outputs.contains_key(k)).map(|(id, _)| id).collect();
                     makers.iter().find(|id| craft_blocker(world, content, &c, id).is_none()).or(makers.first()).map_or(recipe, |id| id.to_string())
@@ -10972,6 +10979,11 @@ mod tests {
         let mut log = Log::default();
         bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "beeswax", 1);
         begin(&mut w, &c, "edda", Action::Craft { recipe: "wax_candle".into(), times: 1 }, "", &mut log).unwrap();
+        assert!(matches!(&w.characters["edda"].activity.as_ref().unwrap().action, Action::Craft { recipe, .. } if recipe == "dip_candles"));
+        // Bennet crafted "brew_healing_salve", a deed and the goods' name, six times (session 852).
+        let (mut w, c) = world();
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "beeswax", 1);
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "pour_wax_candle".into(), times: 1 }, "", &mut log).unwrap();
         assert!(matches!(&w.characters["edda"].activity.as_ref().unwrap().action, Action::Craft { recipe, .. } if recipe == "dip_candles"));
     }
 
