@@ -542,6 +542,13 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
     let taker = win.and_then(|s| fight.fighters.iter().find(|f| f.side == s && f.person && f.out == Out::Standing)).map(|f| (f.id.clone(), f.mercy.clone()));
     // Creatures that win take what plunderers take, and holds rob goods; beasts spare.
     let beasts: Vec<u64> = win.map_or(vec![], |s| fight.fighters.iter().filter(|f| f.side == s && f.out == Out::Standing).filter_map(|f| f.id.strip_prefix("creature:")?.parse().ok()).collect());
+    // A lord of the wild or a lich brought down brings renown to every people that fought it.
+    let mut slain: Vec<(String, u32, usize)> = fight.fighters.iter().filter(|f| f.out == Out::Down).filter_map(|f| {
+        let mid: u64 = f.id.strip_prefix("creature:")?.parse().ok()?;
+        let m = world.creatures.iter().find(|m| m.id == mid && m.faction.is_none())?;
+        Some((content.wild.get(&m.kind)?.name.clone(), content.wild[&m.kind].glory, f.side)).filter(|x| x.1 > 0)
+    }).collect();
+    let liches: Vec<&Fighter> = fight.fighters.iter().filter(|f| world.characters.get(&f.id).is_some_and(|c| c.lich && c.alive)).collect();
     let mut fates = vec![];
     let mut crumbled: Vec<(String, u32)> = vec![];
     let mut news = None;
@@ -701,6 +708,21 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
             c.activity = Some(Activity { action: actions::Action::Rest { hours: SENSELESS as u32 }, label: SENSELESS_LABEL.into(), started: tick, ends: tick + SENSELESS, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, crew_size: 0, mentor: false });
         }
     }
+    slain.extend(liches.into_iter().filter(|f| !world.characters[&f.id].alive).map(|f| (world.characters[&f.id].name.clone(), crate::state::LICH_GLORY, f.side)));
+    for (name, glory, side) in slain {
+        let mut peoples: Vec<String> = fight.fighters.iter().filter(|f| f.side != side && f.person).filter_map(|f| world.characters.get(&f.id)).map(|c| c.faction.clone()).collect();
+        peoples.sort();
+        peoples.dedup();
+        for fid in &peoples {
+            if let Some(f) = world.factions.get_mut(fid) {
+                *f.glory.entry(format!("slew {name}")).or_default() += glory;
+            }
+        }
+        let names: Vec<String> = peoples.iter().filter_map(|fid| world.factions.get(fid)).map(|f| f.name.clone()).collect();
+        if !names.is_empty() {
+            fates.push(format!("the slaying of {name} wins {} {glory} renown", names.join(" and ")));
+        }
+    }
     fates.extend(crumbled.into_iter().map(|(k, n)| if n == 1 { format!("{} crumbles", a(&k)) } else { format!("{n} {k}s crumble") }));
     let end = match win {
         Some(s) => format!("{} win{}", side_text(fight, s), if fight.fighters.iter().filter(|f| f.side == s).count() == 1 { "s" } else { "" }),
@@ -855,6 +877,28 @@ mod tests {
                 assert!(world.characters["edda"].activity.as_ref().is_none_or(|a| a.practice.is_none()));
             }
         }
+    }
+
+    // Rule: a lich slain wins renown for every people with a hand in the fight, and only them
+    // (the user, Oct 30 2026: Nagash's slaying, 200 to each).
+    #[test]
+    fn a_lich_slain_wins_renown_for_every_people_that_fought_it() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let def = crate::content::load_world_def(&dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        world.characters.get_mut("mordekai").unwrap().lich = true;
+        let before = world.renown("vel", &content);
+        let mut log = Log::default();
+        let edda = person(&world.characters["edda"], &content, 0, "steady", "kill");
+        let ysolde = person(&world.characters["ysolde"], &content, 0, "steady", "kill");
+        let mut lich = person(&world.characters["mordekai"], &content, 1, "steady", "kill");
+        lich.out = Out::Down;
+        let fight = Fight::new(vec![edda, ysolde, lich]);
+        settle(&mut world, &content, &fight, "ashford", "", &mut log);
+        assert!(!world.characters["mordekai"].alive);
+        assert_eq!(world.factions["ashford"].glory.values().sum::<u32>(), crate::state::LICH_GLORY);
+        assert_eq!(world.renown("vel", &content), before + crate::state::LICH_GLORY);
     }
 
     // Rule: a blow from hiding lands on a sleeper before anyone acts, and a poisoned blade

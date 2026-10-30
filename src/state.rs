@@ -436,6 +436,9 @@ pub struct Faction {
     #[serde(default, skip_serializing_if = "is_zero")]
     pub toll: u32,
     pub stockpile: Bag,
+    /// Renown won by deeds, kept for good: "slew Nagash" -> 200.
+    #[serde(default)]
+    pub glory: BTreeMap<String, u32>,
     /// Newcomers who have settled in the faction's housing so far.
     #[serde(default)]
     pub newcomers: u32,
@@ -1549,6 +1552,7 @@ impl World {
                         toll: 0,
                         treasury: f.treasury,
                         stockpile: f.stockpile.clone(),
+                        glory: BTreeMap::new(),
                         newcomers: 0,
                         proposals: vec![],
                         laws: vec![],
@@ -2378,6 +2382,7 @@ impl World {
         }
         parts.extend(relics.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.renown > 0 && *n > 0).map(|d| (format!("{} (relic)", d.name), d.renown * n))));
         parts.extend(self.works(fid, content).filter(|d| d.renown > 0).map(|d| (d.name.clone(), d.renown)));
+        parts.extend(f.glory.iter().map(|(k, n)| (k.clone(), *n)));
         parts.push(("treasury".into(), RENOWN_WEALTH * f.treasury.isqrt()));
         parts.retain(|x| x.1 > 0);
         parts.sort_by_key(|x| std::cmp::Reverse(x.1));
@@ -2554,6 +2559,8 @@ pub const RENOWN_BANNER: u32 = 100;
 /// Halved (was 2): the Brotherhood's 125,000 coins, much of it the caravan's, outweighed every
 /// people's treasures (the user, Oct 29 2026).
 pub const RENOWN_WEALTH: u32 = 1;
+/// Renown to each people with a hand in slaying a lich (the user, Oct 30 2026: Nagash, 200).
+pub const LICH_GLORY: u32 = 200;
 pub const RENOWN_TRADE: u32 = 100;
 pub const RENOWN_TRADE_MAX: u32 = 25;
 pub const MINIONS_PER_MEMBER: u32 = 3;
@@ -2613,6 +2620,7 @@ impl World {
                     toll: 0,
                     treasury: 10,
                     stockpile: self.provisions.iter().map(|(k, v)| (k.clone(), v + 1)).collect(),
+                    glory: BTreeMap::new(),
                     newcomers: 0,
                     proposals: vec![],
                     laws: vec![],

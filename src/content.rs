@@ -1239,6 +1239,10 @@ pub struct WildDef {
     /// comes once in a world, so a band must kill it for the relic (the user, Oct 29 2026).
     #[serde(default)]
     pub keeps: bool,
+    /// Renown to every people with a hand in its kill, kept for good (the user, Oct 30 2026: a
+    /// boss slain should bring fame to all who fought it).
+    #[serde(default)]
+    pub glory: u32,
     /// It eats carrion: a carrion reek within its reach draws it.
     #[serde(default)]
     pub carrion: bool,

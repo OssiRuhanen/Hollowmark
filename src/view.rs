@@ -1102,7 +1102,7 @@ fn watch_line(world: &World, c: &Character) -> String {
 /// The peoples' renown, at night: masterworks with no use but the caravan's price were made by no
 /// master (0 of 214 crafts past skill 20, w1 sessions 740-749); kept or given, treasures now count.
 fn renown_line(world: &World, content: &Content, c: &Character) -> String {
-    use crate::state::{RENOWN_BANNER, RENOWN_TRADE_MAX, TREASURE_TRUST};
+    use crate::state::{LICH_GLORY, RENOWN_BANNER, RENOWN_TRADE_MAX, TREASURE_TRUST};
     let mut known: Vec<(u32, &str)> = world.factions.iter().map(|(fid, f)| (world.renown(fid, content), f.name.as_str())).filter(|(r, _)| *r > 0).collect();
     known.sort_by(|a, b| b.cmp(a));
     let standing = if known.is_empty() { "no people keeps any yet".to_string() } else { known.iter().map(|(r, n)| format!("{n} {r}")).collect::<Vec<_>>().join(", ") };
@@ -1128,7 +1128,7 @@ fn renown_line(world: &World, content: &Content, c: &Character) -> String {
         .map(|(rid, r)| format!("{rid} ({} -> {}; {})", content.bag_text(&r.inputs), content.bag_text(&r.outputs), r.station.as_deref().unwrap_or("anywhere")))
         .take(3).collect();
     let yours = if yours.is_empty() { String::new() } else { format!(" Your hands can make: {}.", yours.join("; ")) };
-    format!("Renown, the worth of the treasures in a people's store ({}; each more of a kind counts half the one before){relics} and the square root of its treasury: {standing}. Yours is {mine}. For each {RENOWN_BANNER} its home is defended +1 stronger (an ally's renown counts half: a famed people is an ally worth having), the caravan pays its folk 1% more for their wares (at most {RENOWN_TRADE_MAX}%) and their words win +1 charisma; a treasure given wins the one given it +1 trust for each {TREASURE_TRUST} of its worth.{yours}\n", kinds.iter().map(|k| k.0).collect::<Vec<_>>().join(", "))
+    format!("Renown, the worth of the treasures in a people's store ({}; each more of a kind counts half the one before){relics}, the square root of its treasury, and glory kept for good: a lich slain wins every people in the fight {LICH_GLORY}, a lord of the wild up to 100: {standing}. Yours is {mine}. For each {RENOWN_BANNER} its home is defended +1 stronger (an ally's renown counts half: a famed people is an ally worth having), the caravan pays its folk 1% more for their wares (at most {RENOWN_TRADE_MAX}%) and their words win +1 charisma; a treasure given wins the one given it +1 trust for each {TREASURE_TRUST} of its worth.{yours}\n", kinds.iter().map(|k| k.0).collect::<Vec<_>>().join(", "))
 }
 
 fn place_block(world: &World, content: &Content, c: &Character) -> String {
