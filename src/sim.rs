@@ -1193,7 +1193,10 @@ impl<'a> Sim<'a> {
                                 let mut a = a.clone();
                                 actions::name_building(&self.world, self.content, c, ch, &mut a);
                                 let next = actions::normalize(&self.world, self.content, actions::resolve(ch, &a).ok()?);
-                                (!matches!(next, Action::Talk { .. })).then(|| Steady { action: next, label: format!("{} {a}", ch.label), why: d.why.clone(), since: tick, health, met, once: true })
+                                // Changing sides is one's own choice, never a next deed: Rufus Slyshread's
+                                // "then" meant a bird to Bob and named option 25, forswearing the Brotherhood
+                                // for the Crimson Pact (session 879).
+                                (!matches!(next, Action::Talk { .. } | Action::Defect { .. })).then(|| Steady { action: next, label: format!("{} {a}", ch.label), why: d.why.clone(), since: tick, health, met, once: true })
                             });
                             let steady = then.or(steady);
                             self.world.characters.get_mut(&id).unwrap().steady = steady;
