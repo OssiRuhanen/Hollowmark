@@ -488,6 +488,7 @@
   "temper_longsword": {"inputs": {"steel": 2, "leather": 1, "whetstone": 4}, "outputs": {"longsword": 1}, "hours": 5, "skill": "blades", "station": "forge", "min_skill": 15},
   "forge_estoc": {"inputs": {"steel": 2, "iron_ingot": 1, "leather": 1, "whetstone": 4}, "outputs": {"estoc": 1}, "hours": 5, "skill": "blades", "station": "forge", "min_skill": 25},
   "forge_star_greatsword": {"inputs": {"star_iron": 4, "steel": 2, "leather": 2, "gold_wire": 1, "whetstone": 4}, "outputs": {"star_greatsword": 1}, "hours": 6, "skill": "blades", "station": "forge", "min_skill": 35},
+  "forge_masters_sword": {"inputs": {"star_iron": 3, "steel": 2, "leather": 1, "garnet": 1, "whetstone": 4}, "outputs": {"masters_sword": 1}, "hours": 8, "skill": "blades", "station": "forge", "min_skill": 50},
   "hone_seax": {"inputs": {"iron_ingot": 1, "bones": 2, "whetstone": 1}, "outputs": {"seax": 1}, "hours": 2, "skill": "blades", "station": "forge", "min_skill": 5},
   "forge_spearhead": {"inputs": {"iron_ingot": 1, "plank": 2}, "outputs": {"iron_spear": 1}, "hours": 2, "skill": "spears", "station": "forge", "min_skill": 5},
   "forge_awl_pike": {"inputs": {"steel": 1, "plank": 4, "glue": 1}, "outputs": {"awl_pike": 1}, "hours": 4, "skill": "spears", "station": "forge", "min_skill": 20},
