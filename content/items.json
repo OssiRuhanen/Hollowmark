@@ -560,7 +560,7 @@
   "sweet_water": {"name": "bottle of sweet water", "kind": "tool", "value": 10, "work": 1.4, "skills": ["performing"], "wear": 0.1, "charm": 5},
   "night_musk": {"name": "phial of night-musk", "kind": "tool", "value": 30, "work": 2.0, "skills": ["performing"], "pries": 0.15, "wear": 0.06, "charm": 10},
   "attar": {"name": "ambergris attar", "kind": "tool", "value": 110, "work": 3.0, "skills": ["performing"], "pries": 0.25, "wear": 0.02, "charm": 15},
-  "zefet_nebtar": {"name": "Zefet-nebtar, the Mortis Blade", "kind": "weapon", "arm": "blades", "power": 16, "parry": 3, "two_hands": true, "drains": 0.5, "weight": 2, "renown": 150, "value": 1200, "wear": 0, "only": "nagash"},
+  "zefet_nebtar": {"name": "Zefet-nebtar, the Mortis Blade", "kind": "weapon", "arm": "blades", "power": 16, "parry": 3, "two_hands": true, "drains": 0.5, "weight": 2, "renown": 150, "value": 1200, "wear": 0},
   "morikhane": {"name": "Morikhane, the Black Armour of Nagash", "kind": "armor", "power": 13, "bulk": 2, "weight": 3, "renown": 150, "value": 1000, "wear": 0},
   "alakanash": {"name": "Alakanash, the Staff of Power", "kind": "ward", "power": 12, "weight": 2, "renown": 150, "value": 900, "wear": 0},
   "nine_books": {"name": "the Nine Books of Nagash", "kind": "tool", "work": 3.0, "skills": ["necromancy"], "weight": 3, "renown": 150, "value": 1500, "wear": 0},
