@@ -799,6 +799,12 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     // Session 580: Björn, told "0 coins" here and "you carry 291 coins" by his chest, put away coins he did not carry 5 times.
     let home = match world.home_coins(c) { 0 => String::new(), n => format!(" (+{n} at home here, spent as if carried)") };
     let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins{home}.{coat}", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
+    // The Crimson Pact (session 859): people gave dear goods away for cheap ones, their pack naming no worth.
+    let mut dear: Vec<(u32, &String)> = c.inventory.keys().map(|k| (actions::going_price(world, content, k), k)).filter(|(p, _)| *p >= 30).collect();
+    dear.sort_by(|a, b| b.0.cmp(&a.0));
+    if !dear.is_empty() {
+        let _ = writeln!(s, "Dearest you carry, each at the going price: {}; ask as much for them.", dear.iter().take(4).map(|(p, k)| format!("{} {p}c", content.item_name(k))).collect::<Vec<_>>().join(", "));
+    }
     let (gear, odds) = crate::combat::sheet(c, content);
     let with = if gear.is_empty() { "bare hands".to_string() } else { gear.iter().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ") };
     if all_skills { let _ = writeln!(s, "You fight with {with} (weapons by your best skills): {odds}."); }
