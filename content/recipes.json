@@ -592,6 +592,7 @@
   "ferment_kilju": {"inputs": {"wheat": 2, "water": 5}, "outputs": {"kilju": 6}, "hours": 2, "skill": "brewing", "factions": ["brotherhood_of_thieves"]},
   "doctor_arrack": {"inputs": {"spirit": 2, "spice": 1}, "outputs": {"doctored_arrack": 2}, "hours": 1, "skill": "stealing", "min_skill": 10, "factions": ["brotherhood_of_thieves"]},
   "quilt_silk_coat": {"inputs": {"silk": 4, "beeswax": 2}, "outputs": {"silk_coat": 1}, "hours": 4, "skill": "weaving", "min_skill": 20},
+  "quilt_wyrm_hauberk": {"inputs": {"silk": 8, "wyrm_scale": 4, "beeswax": 2, "glue": 1}, "outputs": {"wyrm_silk_hauberk": 1}, "hours": 8, "skill": "weaving", "station": "loom", "min_skill": 45},
   "weave_silk_tapestry": {"inputs": {"silk": 6, "linen": 2, "dye": 2}, "outputs": {"silk_tapestry": 1}, "hours": 6, "skill": "weaving", "station": "loom", "min_skill": 30},
   "twist_silk_cord": {"inputs": {"silk": 1}, "outputs": {"rope": 3}, "hours": 1, "skill": "weaving"},
   "dry_crypt_caps": {"inputs": {"mushrooms": 3, "flax": 1}, "outputs": {"crypt_caps": 2}, "hours": 1, "skill": "cooking"},

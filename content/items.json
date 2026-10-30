@@ -544,6 +544,7 @@
   "custard_tart": {"name": "honey custard tart", "kind": "food", "hunger": 45, "value": 9, "spoils": 0.04, "boons": {"mend": 8}},
   "doctored_arrack": {"name": "smugglers' doctored arrack", "kind": "poison", "value": 28, "loosens": 10},
   "silk_coat": {"name": "sea-silk coat", "kind": "armor", "value": 125, "power": 7, "tight": true, "wear": 0.02},
+  "wyrm_silk_hauberk": {"name": "wyrm-scaled sea-silk hauberk", "kind": "armor", "value": 330, "power": 10, "tight": true, "wear": 0.015},
   "silk_tapestry": {"weight": 2, "name": "sea-silk tapestry", "kind": "material", "value": 220, "treasure": true},
   "crypt_caps": {"name": "dried crypt-caps", "kind": "food", "hunger": 20, "value": 5, "spoils": 0.005, "boons": {"sated": 8}},
   "pemmican": {"name": "berry pemmican", "kind": "food", "hunger": 50, "value": 12, "spoils": 0.002, "boons": {"vigour": 8}},
