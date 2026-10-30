@@ -806,7 +806,11 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     let coat = c.coated.as_ref().map_or(String::new(), |k| format!(" Your blade is coated with {}: the next {} blows that land carry it.", content.item_name(&k.item), k.hits));
     // Session 580: Björn, told "0 coins" here and "you carry 291 coins" by his chest, put away coins he did not carry 5 times.
     let home = match world.home_coins(c) { 0 => String::new(), n => format!(" (+{n} at home here, spent as if carried)") };
-    let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins{home}.{coat}", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
+    // Raivo, told to wear Morikhane, gave it to Corvin and bought it back for 1000 coins looking for a way
+    // to put it on (session 870): carried gear is worn, and nothing said so.
+    let fight = actions::gear(c, content).iter().map(|(k, _)| content.item_name(k)).collect::<Vec<_>>();
+    let fight = if fight.is_empty() { String::new() } else { format!(" In a fight you use {} (the best carried of each kind is worn; carry it to wear it).", fight.join(", ")) };
+    let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins{home}.{coat}{fight}", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
     // The Crimson Pact (session 859): people gave dear goods away for cheap ones, their pack naming no worth.
     let mut dear: Vec<(u32, &String)> = c.inventory.keys().map(|k| (actions::going_price(world, content, k), k)).filter(|(p, _)| *p >= 30).collect();
     dear.sort_by(|a, b| b.0.cmp(&a.0));
