@@ -1086,6 +1086,11 @@ pub struct CaravanDef {
     pub purse: u32,
     /// Its price for an item halves for each this many of it in its wagons.
     pub depth: f32,
+    /// Materials it buys at their full worth up to this many in its wagons, then halves for each
+    /// this many more: 2 coins a plank, halving every 15, carried 30 off while the Brotherhood
+    /// wanted 600 and the Pact kept 1,028 (the user, Oct 30 2026).
+    #[serde(default)]
+    pub bulk: f32,
     /// What it brings from beyond the valley: each visit tops its wagons up to this.
     pub sells: Bag,
     /// While it is in the valley, its boats also put in here, selling `port_sells`

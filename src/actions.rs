@@ -7738,15 +7738,14 @@ fn caravan_open(world: &World, content: &Content, c: &Character, place: &str) ->
     }
 }
 
-/// What the caravan pays for one more of an item: its value less one (water,
-/// wood and wheat fetch nothing), halving every `depth` of it in its wagons.
-
 /// One of a kind: a relic of the tales, or a thing made for one hand alone. It stays in the valley.
 pub fn unique(content: &Content, item: &str) -> bool {
     content.explore.relics.iter().any(|r| r.item == item) || content.items.get(item).is_some_and(|i| !i.only.is_empty())
 }
 
-/// What the caravan pays `c` for one `item` now.
+/// What the caravan pays for one more of an item now: its value less one (water, wood and wheat
+/// fetch nothing), halving every `depth` of it in its wagons; a material its full worth until
+/// it holds `bulk` of it.
 /// It buys no relic: Saint Aud's Staff, the Deepdelver's Lamp and the Grey Wanderer's Cloak left the
 /// valley in its wagons for 300-odd coins each, and the tales lost them (the user, Oct 27 2026).
 pub fn caravan_pays(world: &World, content: &Content, item: &str) -> u32 {
@@ -7756,6 +7755,9 @@ pub fn caravan_pays(world: &World, content: &Content, item: &str) -> u32 {
     let d = &content.caravan;
     let held = world.caravan.stock.get(item).copied().unwrap_or(0);
     let value = content.items.get(item).map_or(0, |i| i.value);
+    if d.bulk > 0.0 && value > 1 && content.items[item].kind == "material" {
+        return (value as f32 * 0.5f32.powf((held as f32 - d.bulk).max(0.0) / d.bulk)).round() as u32;
+    }
     let v = value.saturating_sub(1) as f32;
     (v * 0.5f32.powf(held as f32 / d.depth)).round() as u32
 }
