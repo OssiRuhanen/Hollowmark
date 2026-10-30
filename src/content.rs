@@ -485,6 +485,9 @@ pub struct RiteDef {
     /// A blight: this share of the wheat and flax standing in the fields here (gathered by farming) rots.
     #[serde(default)]
     pub blight: f32,
+    /// Willing hands of the dead: every building here, whoever's, regains this much condition.
+    #[serde(default)]
+    pub renew: f32,
 }
 
 impl RiteDef {
@@ -516,6 +519,9 @@ impl RiteDef {
         }
         if self.blight > 0.0 {
             parts.push(format!("{:.0}% of the wheat and flax standing in the fields here rots, whoever sowed it", self.blight * 100.0));
+        }
+        if self.renew > 0.0 {
+            parts.push(format!("every building here, whoever's, is mended {:.0} points, unpaid and with no stone, and stands as if worked today", self.renew));
         }
         parts.join("; ")
     }

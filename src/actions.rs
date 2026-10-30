@@ -2559,6 +2559,9 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     if r.rite.as_ref().is_some_and(|x| x.blight > 0.0) && !world.places[&c.place].resources.iter().any(|x| x.def.skill == "farming" && x.def.stock >= 2.0) {
         return Some(format!("no crop stands in the fields here for {rid} to blight: wheat and flax grow at farms, flax fields and open fields"));
     }
+    if r.rite.as_ref().is_some_and(|x| x.renew > 0.0) && !world.places[&c.place].buildings.iter().any(|b| b.condition < 100.0) {
+        return Some(format!("every building here is sound, so {rid} has nothing to mend; work it where buildings stand worn"));
+    }
     if r.creature.is_some() && world.minion_room(&c.faction, content) == 0 {
         return Some(format!("no room for more minions; {}", why_no_room(world, content, &c.faction, Some(&c.species))));
     }
@@ -8700,7 +8703,16 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         }
         told.push(if fled.is_empty() { "no one is there to sting".into() } else { format!("stung, {} run", fled.join(", ")) });
     }
-    let what = if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
+    // Ted the slave, undead and devout, wished the dead could lend their hands to shelter freely
+    // (session 847), while 33 of Ashford's 37 buildings stood at 0% with no builder among its two.
+    if rite.renew > 0.0 {
+        let mut n = 0;
+        for b in world.places.get_mut(&c.place).unwrap().buildings.iter_mut().filter(|b| b.condition < 100.0) {
+            (b.condition, b.used, n) = ((b.condition + rite.renew).min(100.0), tick, n + 1);
+        }
+        told.push(format!("{n} buildings here are mended {:.0} points by willing dead hands, unpaid", rite.renew));
+    }
+    let what = if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
     log.push(tick, "rite", Some(&c.place), &[cid], format!("{} {what} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
 
