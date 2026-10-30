@@ -419,6 +419,8 @@
   "sing_cradle_song": {"inputs": {"candle": 6, "honey": 2, "mead": 1}, "outputs": {}, "rite": {"lull": 8}, "hours": 2, "skill": "performing", "station": "inn", "min_skill": 35},
   "sew_mummers_masks": {"inputs": {"linen": 1, "dye": 1, "candle": 1}, "outputs": {"mummers_mask": 2}, "hours": 1, "skill": "performing"},
   "sing_wake_song": {"inputs": {"candle": 6, "smudge": 1}, "outputs": {}, "rite": {"mend": 15}, "hours": 2, "skill": "performing", "station": "hearth", "min_skill": 15},
+  "pen_amends": {"inputs": {"parchment": 1, "beeswax": 1, "dye": 1}, "outputs": {"amends_letter": 1}, "hours": 1, "skill": "performing", "min_skill": 20},
+  "compose_contrition_lay": {"inputs": {"parchment": 3, "beeswax": 2, "dye": 2, "candle": 2}, "outputs": {"contrition_lay": 1}, "hours": 3, "skill": "performing", "min_skill": 80},
   "string_harp": {"inputs": {"plank": 3, "hoops": 2, "glue": 1}, "outputs": {"harp": 1}, "hours": 4, "skill": "performing", "min_skill": 20},
   "gild_masquers_visor": {"inputs": {"mummers_mask": 2, "grave_gold": 1, "glue": 1, "candle": 2}, "outputs": {"masquers_visor": 1}, "hours": 3, "skill": "performing", "min_skill": 25},
   "illuminate_songbook": {"inputs": {"linen": 2, "dye": 2, "candle": 4, "grave_gold": 1}, "outputs": {"songbook": 1}, "hours": 4, "skill": "performing", "min_skill": 30},

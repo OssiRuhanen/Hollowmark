@@ -311,6 +311,8 @@ fn talk_again(world: &World, c: &Character, o: &Character) -> Option<u64> {
 pub const REFUSED_HOURS: u64 = 6;
 /// Hours within which the same gift to the same person is taken as already made.
 const GIVEN_HOURS: u64 = 12;
+/// The trust a letter of amends wins back to, at most: a fair word, not friendship.
+const AMENDS_TRUST: i32 = 2;
 
 /// When `to` last turned down an offer of `c`'s, if within REFUSED_HOURS.
 fn turned_down(world: &World, c: &Character, to: &str) -> Option<u64> {
@@ -1065,6 +1067,16 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
     if let Some((k, harm)) = items.keys().find_map(|k| content.items.get(k).filter(|d| d.opens > 0.0).map(|d| (k.clone(), d.opens))).filter(|_| !caught) {
         opened(world, content, to, &k, harm, from, log);
     }
+    // Aki spread a false word of Vaelith and wanted to send him a written apology (session 856).
+    let letters: Bag = items.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.amends > 0)).map(|(k, n)| (k.clone(), *n)).collect();
+    if !letters.is_empty() {
+        let by = letters.iter().map(|(k, n)| content.items[k].amends * *n as i32).sum();
+        let t = world.characters.get_mut(to).unwrap();
+        for (k, n) in &letters {
+            bag_take(&mut t.inventory, k, *n);
+        }
+        make_amends(world, from, to, by);
+    }
     // A gift, not a debt paid: it keeps generosity, and the generous win the one given to.
     if !world.contracts.iter().any(|k| k.status == Deal::Open && k.debtor == from && k.creditor == to) {
         // A treasure given wins the one given it, by its worth: the masterworks were made by no one.
@@ -1079,6 +1091,17 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
     }
     settle_debts(world, content, from, to, &items, log);
     Ok(())
+}
+
+/// The first letter of amends one carries, to go by bird with a message.
+fn amends_carried(content: &Content, c: &Character) -> Option<String> {
+    c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.amends > 0)).map(|(k, _)| k.clone())
+}
+
+/// A letter of amends read: trust lost comes back, up to a fair word, never past it.
+fn make_amends(world: &mut World, from: &str, to: &str, by: i32) {
+    let r = world.characters.get_mut(to).unwrap().mind.relations.entry(from.to_string()).or_default();
+    r.trust = r.trust.max((r.trust + by).min(AMENDS_TRUST));
 }
 
 /// The hungry eat what they are handed at once. Rufus Slyshread, hunger 100, was given a
@@ -5001,15 +5024,27 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             bag_take(from, &bird, 1);
             let inv = &mut world.characters.get_mut(cid).unwrap().inventory;
             let bird = content.item_name(&bird);
+            // A letter of amends one carries goes tied to the leg with the message, as Aki wished (session 856).
+            let letter = amends_carried(content, &c);
+            if let Some(l) = &letter {
+                bag_take(inv, l, 1);
+            }
+            let tied = letter.as_ref().map_or(String::new(), |l| format!(" and a {} sealed in wax", content.item_name(l)));
             // No place: only the two of them hear of it.
             if let Some((seal, vid)) = forged {
                 bag_take(inv, &seal, 1);
                 let vname = world.char_name(&vid);
                 let tell = if spotted { " The hand and the seal are not quite theirs: someone forged it." } else { "" };
-                log.push(tick, "letter", None, &[&oid], format!("{vname}'s {bird} finds {oname}, a message tied to its leg: \"{text}\"{tell}"));
-                log.push(tick, "letter", None, &[cid], format!("{me}'s {bird} finds {oname} with a message under {vname}'s name and counterfeit seal: \"{text}\""));
+                log.push(tick, "letter", None, &[&oid], format!("{vname}'s {bird} finds {oname}, a message tied to its leg{tied}: \"{text}\"{tell}"));
+                log.push(tick, "letter", None, &[cid], format!("{me}'s {bird} finds {oname} with a message{tied} under {vname}'s name and counterfeit seal: \"{text}\""));
+                if let Some(l) = letter.filter(|_| !spotted) {
+                    make_amends(world, &vid, &oid, content.items[&l].amends);
+                }
             } else {
-                log.push(tick, "letter", None, &[cid, &oid], format!("{me}'s {bird} finds {oname}, a message tied to its leg: \"{text}\""));
+                log.push(tick, "letter", None, &[cid, &oid], format!("{me}'s {bird} finds {oname}, a message tied to its leg{tied}: \"{text}\""));
+                if let Some(l) = letter {
+                    make_amends(world, cid, &oid, content.items[&l].amends);
+                }
             }
             start(world, cid, Action::Send { to: oid, text, under: String::new() }, "sending a bird".into(), 1, why, Bag::new());
         }
@@ -9951,8 +9986,9 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     if let Some((bird, n, stored)) = bird_at_hand(world, content, c) {
         let have = if stored { format!("your people's stockpile here has {n}") } else { format!("you have {n}") };
+        let tied = amends_carried(content, c).map_or(String::new(), |l| format!("; your {} goes tied with it", content.item_name(&l)));
         out.push(Choice {
-            label: format!("send a message by {} to anyone in the valley, wherever they are; only they read it, and an offer to one away goes sealed by it ({have}){forge}", content.item_name(&bird)),
+            label: format!("send a message by {} to anyone in the valley, wherever they are; only they read it, and an offer to one away goes sealed by it ({have}){forge}{tied}", content.item_name(&bird)),
             template: if seals > 0 { json!({"verb":"send","to":"","text":"","as":""}) } else { json!({"verb":"send","to":"","text":""}) },
             args: "to (a person), text",
         });
@@ -14125,6 +14161,23 @@ mod tests {
         let before = w.characters["brann"].mind.relations.get("edda").map_or(0, |r| r.trust);
         hand_over(&mut w, &c, "edda", "brann", &Bag::from([(k.clone(), 1)]), &mut log).unwrap();
         assert_eq!(w.characters["brann"].mind.relations["edda"].trust, (before + (value / crate::state::TREASURE_TRUST) as i32).min(5));
+    }
+
+    // Rule: a letter of amends is spent on reading, and wins trust back only up to a fair word,
+    // or it would be passed on and on, a charm that buys friendship.
+    #[test]
+    fn a_letter_of_amends_is_spent_and_stops_at_a_fair_word() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let here = w.characters["edda"].place.clone();
+        w.characters.get_mut("brann").unwrap().place = here;
+        w.characters.get_mut("brann").unwrap().mind.relations.entry("edda".into()).or_default().trust = -3;
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "amends_letter", 3);
+        for _ in 0..3 {
+            hand_over(&mut w, &c, "edda", "brann", &Bag::from([("amends_letter".to_string(), 1)]), &mut log).unwrap();
+        }
+        assert_eq!(w.characters["brann"].mind.relations["edda"].trust, AMENDS_TRUST);
+        assert_eq!(w.characters["brann"].inventory.get("amends_letter").copied().unwrap_or(0), 0);
     }
 
     // Bug: Bloodbriar had to raise a well beside its spring to build at all; the well stood unused and fell (chat note 4.1).

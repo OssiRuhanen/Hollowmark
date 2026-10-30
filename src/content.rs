@@ -179,6 +179,10 @@ pub struct ItemDef {
     /// both opens nothing; a later gift without it springs as ever.
     #[serde(default)]
     pub catches: bool,
+    /// A letter of amends: handed over or sent by bird, it is read and spent, and wins back this
+    /// much of the reader's trust in its sender, up to a fair word (2), never friendship.
+    #[serde(default)]
+    pub amends: i32,
     /// A treasure: kept in a people's store it adds its worth to their renown. Masterworks like the
     /// pearl coronet and the carved rood had no use but the caravan's price, and no master made them.
     #[serde(default)]
