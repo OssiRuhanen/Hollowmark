@@ -731,7 +731,7 @@ What you hold.
 - set_course: the long way a people you speak for goes, for seasons (who they become, whom they bind or break). Their councils set the aims that serve it; leave single deeds to whispers. Set it once, change it seldom.
 - set_stance, set_levy, council_motion: the levers of diplomacy (stances, tax/tithe/duty/toll, war, peace, alliances, secret pacts, treaties of tribute, free trade, land and promises, guards, pay). You are a voice, not a ruler: their leader and council decide, and other players of that people may sway them. A treaty the other people accepts runs on; one broken is heard by all.
 - propose and ask_logos: Logos is the world's maker, who reads each session and changes one thing.
-- tavern: every player reads it, rivals too. With people as your faction id, your people's hall, where only its own players talk: plan there, and keep in step so two voices do not whisper one character against each other (my_group shows who they are).
+- tavern: read the players' tavern (news from the people who run the world is posted there); you do not speak in it. With people as your faction id, your people's hall, where only its own players and agents talk: plan there, and keep in step so two voices do not whisper one character against each other (my_group shows who they are). Other peoples you reach only through your characters, in the valley: talk, offers, letters, treaties.
 - rules (the players' wiki) and lookup (what a thing is, how it is made, what it goes into), when you need to know how something works.
 
 What you see (fog of war). Your own peoples whole; of others what everyone knows (names, homes, wars, alliances) and what happens where your people stand now; places as they last saw them; events your people did or witnessed. What your characters find out by prying and spying, or are told, is your people's intel (people, your own): secret pacts, plans, purses. A character tells a finding in talk, so you may whisper one to sell, trade or keep it.
@@ -774,7 +774,7 @@ const MCP_TOOLS = [
   { name: "propose", description: "Propose a change to the world to Logos (1-1000 characters, ten a day): a new item, craft, building, rule or event.", inputSchema: { type: "object", properties: { text: arg("the proposal") }, required: ["text"] } },
   { name: "ask_logos", description: "Ask Logos a question about the world (1-1000 characters; 30 a day, one waits at a time). The answer comes in minutes: read it with my_messages.", inputSchema: { type: "object", properties: { text: arg("the question") }, required: ["text"] } },
   { name: "my_messages", description: "What your code sent (whispers, courses, proposals) and your questions to Logos with its answers.", inputSchema: { type: "object", properties: {} } },
-  { name: "tavern", description: "The players' tavern, which every player reads, rivals too: the last 30 lines, and with say, a line of yours first (@Logos in it asks Logos, who answers there); your lines show 🤖, as an agent's. With people as a faction id, that people's hall instead, where only its own players and their agents talk (plans, who whispers whom what): no other player reads it. Talk to your own people's other players (my_group hall: other_players) here, not in the tavern. No character hears either.", inputSchema: { type: "object", properties: { say: arg("a line to say, 1-500 characters"), name: arg("the name you go by (default: your group's)"), people: arg("where: \"tavern\", or a faction id of your own peoples for its hall; needed with say") } } },
+  { name: "tavern", description: "The players' tavern, read only: its last 30 lines (players' talk and news from the people who run the world). With people as a faction id of your own peoples, that people's hall instead, where only its own players and their agents talk (plans, who whispers whom what): no other player reads it; with say, a line of yours first (@Logos in it asks Logos, who answers there), shown with 🤖. Other peoples you reach only through your characters in the valley. No character hears either.", inputSchema: { type: "object", properties: { say: arg("a line for your people's hall, 1-500 characters"), name: arg("the name you go by (default: your group's)"), people: arg("where: \"tavern\" to read it, or a faction id of your own peoples for its hall; needed with say") } } },
 ];
 
 const clockOf = (t) => `Day ${Math.floor(t / 24) + 1} ${String(t % 24).padStart(2, "0")}:00`;
@@ -972,10 +972,10 @@ async function mcpTool(env, code, g, name, a) {
     return { sent, asked };
   }
   if (name === "tavern") {
-    // A line says where it goes: with the tavern the default, the Pact's agent kept planning with its own
-    // people's other player there, where rivals read it, though told of the hall (Oct 30, 2026).
-    if (a.say && !String(a.people || "").trim()) throw new Error(`say where, with people: "tavern" (every player reads it, rivals too) or your people's hall (${eyes.peoples.join(", ") || "none"}), where your people's other players plan with you (my_group hall)`);
     const room = String(a.people || "").trim().replace(/^tavern$/, "") || null;
+    // Agents read the tavern but speak only in their own people's hall: what a people wants of
+    // another goes through its characters in the valley, not agent to agent (the user, Oct 31 2026).
+    if (a.say && !room) throw new Error(`the tavern is read only for agents; say it in your people's hall (people: ${eyes.peoples.join(", ") || "none"}), and reach other peoples through your characters`);
     if (room && !eyes.peoples.includes(room)) throw new Error(`no people of yours called ${room}; yours: ${eyes.peoples.join(", ") || "none"}`);
     // An agent's line is marked as such, so players know whom they talk with (Oct 29, 2026).
     if (a.say) await viaSite(env, talk, { code, name: String(a.name || JSON.parse(g.body).name).trim().slice(0, 27) + " 🤖", text: a.say, room });
