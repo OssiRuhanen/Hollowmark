@@ -2630,6 +2630,9 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     if r.rite.as_ref().is_some_and(|x| x.renew > 0.0) && !world.places[&c.place].buildings.iter().any(|b| b.condition < 100.0) {
         return Some(format!("every building here is sound, so {rid} has nothing to mend; work it where buildings stand worn"));
     }
+    if r.rite.as_ref().is_some_and(|x| x.quicken > 0.0) && !world.places[&c.place].resources.iter().any(|x| x.def.skill == "farming" && x.def.max - x.def.stock >= 10.0) {
+        return Some(format!("no field here stands short of full (or none grows here), so {rid} would waste its seed; work it where a farm or field is bare or blighted"));
+    }
     if r.creature.is_some() && world.minion_room(&c.faction, content) == 0 {
         return Some(format!("no room for more minions; {}", why_no_room(world, content, &c.faction, Some(&c.species))));
     }
@@ -8910,7 +8913,19 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         }
         told.push(format!("{n} buildings here are mended {:.0} points by willing dead hands, unpaid", rite.renew));
     }
-    let what = if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
+    // Will the Farmer stood at farming 55, past every farming recipe (45), while a blight could rot a
+    // field and nothing could bring it back, and the Library's Athenaeum stood with its wheat bare (session 886).
+    if rite.quicken > 0.0 {
+        let mut grown = Bag::new();
+        for r in world.places.get_mut(&c.place).unwrap().resources.iter_mut().filter(|r| r.def.skill == "farming") {
+            let n = rite.quicken.min(r.def.max - r.def.stock).max(0.0).floor();
+            *grown.entry(r.def.item.clone()).or_default() += n as u32;
+            r.def.stock += n;
+        }
+        grown.retain(|_, n| *n > 0);
+        told.push(format!("{} spring up green in the fields", content.bag_text(&grown)));
+    }
+    let what = if rite.quicken > 0.0 { "quickens the furrows".to_string() } else if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
     log.push(tick, "rite", Some(&c.place), &[cid], format!("{} {what} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
 

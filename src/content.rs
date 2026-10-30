@@ -506,6 +506,9 @@ pub struct RiteDef {
     /// Willing hands of the dead: every building here, whoever's, regains this much condition.
     #[serde(default)]
     pub renew: f32,
+    /// A quickening: every field here (gathered by farming), whoever sowed it, grows this much, up to full.
+    #[serde(default)]
+    pub quicken: f32,
 }
 
 impl RiteDef {
@@ -540,6 +543,9 @@ impl RiteDef {
         }
         if self.renew > 0.0 {
             parts.push(format!("every building here, whoever's, is mended {:.0} points, unpaid and with no stone, and stands as if worked today", self.renew));
+        }
+        if self.quicken > 0.0 {
+            parts.push(format!("every field here, whoever's, bare or blighted, grows {:.0} of its crop at once, up to full: a gift to a hungry people's farms, or a crop to sell", self.quicken));
         }
         parts.join("; ")
     }
