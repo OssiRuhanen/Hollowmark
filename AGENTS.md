@@ -85,5 +85,11 @@ are LLM characters. Treat it like a game engine, not like a bank.
 ## Going live
 
 When `scripts/gate.sh worlds/w1` passes, an agent may put the change live
-itself, without asking: `npx wrangler deploy` in `worker/` (and its D1
-migrations) first, then `git push` to main (pull --rebase first if behind).
+itself, without asking: `git push` to main (pull --rebase first if behind),
+then `git -C ../hollowmark-host checkout --detach origin/main` (wrangler dev
+reloads the mirror). D1 migrations go to the host's local D1 first:
+`npx wrangler d1 execute hollowmark --local --persist-to ~/hollowmark-host/state`
+in `worker/`. The mirror runs on this machine (`scripts/host.sh`, Tailscale
+Funnel at https://gx10-aika.tail998708.ts.net); the old workers.dev address
+is `worker/proxy.js` passing on to it. Never `npx wrangler deploy` the real
+worker: that is the rollback to Cloudflare.

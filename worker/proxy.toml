@@ -5,4 +5,4 @@ main = "proxy.js"
 compatibility_date = "2026-09-01"
 
 [vars]
-HOST_URL = ""
+HOST_URL = "https://gx10-aika.tail998708.ts.net/"
