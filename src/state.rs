@@ -220,6 +220,9 @@ pub struct Place {
     /// Exploring here has already found a shorter road.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub found_road: bool,
+    /// Until this tick no wild dead rise here: a requiem sung over them laid them.
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub hallowed: u64,
     /// Follows the world file's `lawless`: thefts and poisonings here leave no clue.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub lawless: bool,
@@ -1493,6 +1496,7 @@ fn new_place(p: &crate::content::PlaceDef, owner: Option<String>, content: &crat
         hidden: p.hidden,
         finds: None,
         found_road: false,
+        hallowed: 0,
         known: vec![],
         owner: None,
         lawless: p.lawless,
@@ -1799,7 +1803,7 @@ impl World {
             id
         };
         let blank = |name: String, x: f32, y: f32, kind: &str, description: String, plots: u32, hidden: bool| Place {
-            name, x, y, kind: kind.into(), description, resources: vec![], buildings: vec![], sites: vec![], notices: vec![], rumors: vec![], ground: Bag::new(), plots, hidden, finds: None, found_road: false, known: vec![], owner: None, lawless: false,
+            name, x, y, kind: kind.into(), description, resources: vec![], buildings: vec![], sites: vec![], notices: vec![], rumors: vec![], ground: Bag::new(), plots, hidden, finds: None, found_road: false, hallowed: 0, known: vec![], owner: None, lawless: false,
         };
         // The hidden road: four wild places named from a word list.
         const FIRST: [&str; 10] = ["Mist", "Briar", "Raven", "Hollow", "Ash", "Fern", "Wolf", "Cinder", "Thorn", "Grey"];

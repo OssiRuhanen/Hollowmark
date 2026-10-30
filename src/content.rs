@@ -514,7 +514,7 @@ impl RiteDef {
             parts.push(format!("everyone else here awake falls asleep {}h, seeing nothing while purses and stores lie open{}", self.lull, if self.unheard { ", wax in the ears or not" } else { "" }));
         }
         if self.lay > 0 {
-            parts.push(format!("up to {} of other peoples' undead minions here, weakest first, crumble to bones on the ground, to be picked up and reburied beyond any summons", self.lay));
+            parts.push(format!("up to {} of the dead here, weakest first (other peoples' undead minions, and wild dead of strength up to your devotion), crumble to bones on the ground, to be picked up and reburied beyond any summons; where wild dead are laid none rise for 7 days", self.lay));
         }
         if self.lure > 0 {
             parts.push(format!("the nearest two carrion-eating beasts within {}h of road come here: onto the walls if this is a people's home, else to be hunted", self.lure));

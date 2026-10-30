@@ -8654,6 +8654,9 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     Ok(())
 }
 
+/// How long no wild dead rise where a requiem laid them.
+const HALLOWED_HOURS: u64 = 7 * 24;
+
 /// A rite's work on those at the caster's place.
 fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::content::RiteDef, log: &mut Log) {
     let (tick, c) = (world.tick, world.characters[cid].clone());
@@ -8714,17 +8717,30 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         told.push(if names.is_empty() { "no one is awake to hear it".into() } else { format!("{} drift off to sleep for {}h", names.join(", "), rite.lull) });
     }
     // Malachias and Ysolde meant to put bones beyond Mordekai's summons, and only fought his skeletons and lost (session 373).
+    // The wild dead too, none stronger than the singer's devotion nor a lord keeping its relic, and
+    // no more rise here for a week: five travellers fell to them on the roads in session 865.
     if rite.lay > 0 {
-        let mut dead: Vec<(i32, u64)> = world.creatures.iter()
-            .filter(|m| m.place == c.place && m.heading.is_none() && m.faction.as_ref().is_some_and(|f| *f != c.faction))
-            .filter_map(|m| world.creature_kinds.get(&m.kind).filter(|k| k.undead).map(|k| (k.strength, m.id)))
+        let lvl = skill_level(&c, "devotion") as i32;
+        let mut dead: Vec<(i32, u64, u32)> = world.creatures.iter()
+            .filter(|m| m.place == c.place && m.heading.is_none())
+            .filter_map(|m| match &m.faction {
+                Some(f) if *f != c.faction => world.creature_kinds.get(&m.kind).filter(|k| k.undead).map(|k| (k.strength, m.id, 0)),
+                None => content.wild.get(&m.kind).filter(|d| d.species == "undead" && !d.keeps && d.seeks.is_none() && d.strength <= lvl).map(|d| (d.strength, m.id, d.loot.get("bones").copied().unwrap_or(1).max(1))),
+                _ => None,
+            })
             .collect();
         dead.sort();
         dead.truncate(rite.lay as usize);
-        for (_, id) in &dead {
+        for (_, id, bones) in &dead {
+            if *bones > 0 {
+                bag_add(&mut world.places.get_mut(&c.place).unwrap().ground, "bones", *bones);
+            }
             crate::creatures::fall(world, *id);
         }
-        told.push(if dead.is_empty() { "no other people's dead stand here to lay".into() } else { format!("{} of other peoples' dead crumble where they stand, their bones left on the ground for burial", dead.len()) });
+        if dead.iter().any(|d| d.2 > 0) {
+            world.places.get_mut(&c.place).unwrap().hallowed = tick + HALLOWED_HOURS;
+        }
+        told.push(if dead.is_empty() { format!("no dead here are weak enough to lay (other peoples' undead minions, or wild dead of strength up to your devotion {lvl})") } else { format!("{} of the dead crumble where they stand, their bones left on the ground for burial{}", dead.len(), if dead.iter().any(|d| d.2 > 0) { "; no wild dead rise here for 7 days" } else { "" }) });
     }
     // A hunter's bait, or a schemer's: wolves and trolls brought onto a rival's walls.
     if rite.lure > 0 {
@@ -11541,6 +11557,26 @@ mod tests {
         let left: Vec<(&str, &str)> = w.creatures.iter().filter(|m| m.place == "necropolis").map(|m| (m.kind.as_str(), m.faction.as_deref().unwrap())).collect();
         assert_eq!(left, [("colossus", "vel"), ("skeleton", fid.as_str())]);
         assert_eq!(w.places["necropolis"].ground.get("bones"), Some(&7));
+    }
+
+    // Rule: a requiem lays the wild dead no stronger than the singer's devotion, and none rise there for a week (session 865).
+    #[test]
+    fn a_requiem_lays_wild_dead_up_to_devotion() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.activity, e.asleep) = ("necropolis".into(), None, false);
+        e.skills.insert("devotion".into(), 225.0);
+        e.inventory = Bag::from([("holy_water".into(), 2), ("tapers".into(), 2), ("candle".into(), 6)]);
+        w.creatures.retain(|m| m.place != "necropolis");
+        w.creatures.push(Creature::new(9000, "silted_dead", None, "necropolis"));
+        w.creatures.push(Creature::new(9001, "ashen", None, "necropolis"));
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "sing_requiem".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick += 2;
+        complete(&mut w, &c, "edda", &mut log);
+        let left: Vec<&str> = w.creatures.iter().filter(|m| m.place == "necropolis").map(|m| m.kind.as_str()).collect();
+        assert_eq!(left, ["ashen"]);
+        assert!(w.places["necropolis"].hallowed > w.tick);
     }
 
     // Rule: a carrion reek draws carrion-eaters within reach to where it is spread, and no other beasts.

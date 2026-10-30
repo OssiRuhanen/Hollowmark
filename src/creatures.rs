@@ -654,10 +654,12 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         let lair = !fierce && rng.gen_bool(LAIR);
         let raiders = world.creatures.iter().filter(|m| m.faction.is_none() && content.wild.get(&m.kind).is_some_and(|d| d.roams)).count();
         let kind = &world.places[pid].kind;
+        // Dead laid by a requiem stay down a while: five travellers fell to the dead in session 865.
+        let hallowed = world.places[pid].hallowed > world.tick;
         // Game comes from nothing only now and then; a wolf or bear only where there is game to eat.
         let seed = rng.gen_bool(SEED);
         let fed = world.creatures.iter().any(|m| m.faction.is_none() && &m.place == pid && content.wild.get(&m.kind).is_some_and(herd));
-        let kinds: Vec<&String> = content.wild.iter().filter(|(_, d)| d.haunts.contains(kind) && (lair || !d.aggressive) && (!d.roams || raiders + 3 <= RAIDERS) && (!d.game || if d.aggressive { fed } else { seed })).map(|(k, _)| k).collect();
+        let kinds: Vec<&String> = content.wild.iter().filter(|(_, d)| d.haunts.contains(kind) && !(hallowed && d.species == "undead") && (lair || !d.aggressive) && (!d.roams || raiders + 3 <= RAIDERS) && (!d.game || if d.aggressive { fed } else { seed })).map(|(k, _)| k).collect();
         if let Some(k) = kinds.choose(&mut rng) {
             for _ in 0..if content.wild[*k].roams { 3 } else { 1 } {
                 let id = world.new_id();
