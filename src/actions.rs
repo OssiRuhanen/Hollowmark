@@ -4823,12 +4823,14 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 format!("{me} founds a faith, {name}, and preaches it at {}: \"{teaching}\"", world.place_name(&here))
             } else if c.faith != name {
                 format!("{me} takes up the faith of {name} at {}: \"{}\"", world.place_name(&here), world.faiths[&name].teaching)
-            } else if !teaching.trim().is_empty() && crate::state::faith_elder(world, &name).as_deref() == Some(cid) {
-                // Words from the faith's elder set the work all its believers share.
-                let work: String = teaching.trim().chars().take(200).collect();
-                world.faiths.get_mut(&name).unwrap().work = work.clone();
-                format!("{me}, elder of {name}, sets its believers a common work at {}: \"{work}\"", world.place_name(&here))
             } else {
+                // Words from the faith's elder set the work all its believers share, and are a sermon
+                // too: Father Cain, elder, preached 8 times in session 825 and 7 only set the work,
+                // with no offering and no soul won, while his goal was a living from sermons.
+                let elder = !teaching.trim().is_empty() && crate::state::faith_elder(world, &name).as_deref() == Some(cid);
+                if elder {
+                    world.faiths.get_mut(&name).unwrap().work = teaching.trim().chars().take(200).collect();
+                }
                 // A sermon: believers here are heartened and give the preacher an offering, as tips to a player.
                 let flock: Vec<String> = crowd.iter().filter(|o| world.characters[*o].faith == name).cloned().collect();
                 if crowd.is_empty() {
@@ -4872,7 +4874,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 // Another believer's words are a sermon in their own voice; only the elder's set the common work.
                 let words: String = teaching.trim().chars().take(300).collect();
                 let words = if words.is_empty() { world.faiths[&name].teaching.clone() } else { words };
-                format!("{me} preaches {name} at {}: \"{words}\"{heard}{won}", world.place_name(&here))
+                let elder = if elder { " and sets its believers a common work" } else { "" };
+                format!("{me} preaches {name} at {}{elder}: \"{words}\"{heard}{won}", world.place_name(&here))
             };
             let me_c = world.characters.get_mut(cid).unwrap();
             me_c.faith = name.clone();
@@ -12320,8 +12323,10 @@ mod tests {
         assert_eq!(w.characters["brann"].faith, "The Silent One");
         w.characters.get_mut("edda").unwrap().activity = None;
         w.characters.get_mut("brann").unwrap().activity = None;
+        // Bug: the elder's sermon with words only set the common work, with no offering (Father Cain, session 825).
         let before = w.characters["edda"].coins;
-        begin(&mut w, &c, "edda", preach("The Silent One", ""), "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", preach("The Silent One", "Keep the hush."), "", &mut log).unwrap();
+        assert_eq!(w.faiths["The Silent One"].work, "Keep the hush.");
         assert!(w.characters["brann"].boons.contains_key("vigour") && w.characters["edda"].coins == before + 1);
     }
 
