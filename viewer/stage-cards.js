@@ -280,6 +280,7 @@ function placeCard(pid) {
     <div class="who"><div class="face">${placeIcon(p.kind)}</div><div><b>${esc(p.name)}</b>
       <div class="muted">${home ? sig(home) + fref(home) + "'s home" : esc(p.kind)}${p.owner && p.owner !== home ? ` · land of ${fref(p.owner)}` : ""}${p.plots_total ? ` · ${plotsText(p)}` : ""}</div></div></div>
     <div class="why">${esc(p.description)}</div>
+    ${pid === state.altar ? altarBlock() : ""}
     ${p.seen === undefined ? "" : `<div class="muted">🌫️ ${p.seen ? `As your people last saw it, ${clock(p.seen)}.` : "None of your people has been here."}</div>`}
     ${(() => { const l = lately()[pid]; return l ? `<h3>Lately here</h3><ul class="plain">${l.slice(0, 8).map((m) => `<li>${m.icon} <span class="muted">${clock(m.e.tick)}</span> ${esc(m.e.text.length > 220 ? m.e.text.slice(0, 217) + "…" : m.e.text)}</li>`).join("")}</ul>` : ""; })()}
     ${p.buildings.length ? `<h3>Buildings · ${p.buildings.length}</h3><div>${Object.entries(kinds).map(([b, n]) => bref(b) + (n > 1 ? ` ×${n}` : "")).join(", ")}</div>` : ""}
@@ -292,6 +293,13 @@ function placeCard(pid) {
     ${roads.length ? `<h3>Roads to</h3><div>${roads.join(", ")}</div>` : ""}
     ${home && state.factions[home].treasury !== undefined ? `<h3>Stockpile</h3>${goodsTable(state.factions[home].stockpile)}` : ""}
     ${p.seen !== undefined ? "" : `<h3>Here · ${people.length}</h3>`}<div>${people.map((c) => `<span class="chip" style="border-color:${factionColor[c.faction] || "var(--line)"};cursor:pointer" onclick="cardOpen({ person: '${esc(c.id)}' })">${esc(c.name)}</span>`).join("") || "<span class='muted'>nobody</span>"}</div>`;
+}
+
+// The altar's price and the spirits waiting there, each with how much is laid for them.
+function altarBlock() {
+  const price = state.resurrect_cost?.coins || 0, dead = altarSpirits();
+  return `<h3>🕯️ Raise the fallen · ${num(price)} coins</h3><div>A slain player's character waits here until ${num(price)} coins lie on the altar for them; anyone standing here may lay theirs. Nothing else raises them.</div>
+    ${dead.length ? `<ul class="plain">${dead.map((c) => `<li><span class="chip" style="border-color:${factionColor[c.faction] || "var(--line)"};cursor:pointer" onclick="cardOpen({ person: '${esc(c.id)}' })">👻 ${esc(c.name)}</span> ${num(c.offered || 0)} / ${num(price)} <span class="muted">· ${num(price - (c.offered || 0))} still wanted</span></li>`).join("")}</ul>` : `<div class="muted">No spirit waits here now.</div>`}`;
 }
 
 // A kind of building in the place: what it is for, what is made in it, whose it is and who works there now.

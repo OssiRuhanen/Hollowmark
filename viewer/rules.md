@@ -200,7 +200,7 @@ Two people talking may also **wed**: one asks, the other swears to it, and they 
 
 When a person dies, kin arrives a day later to take up what they left.
 
-A player's character has no kin. When one is slain, their spirit waits at **the Hollow Altar**, a ring of standing stones between Ashford Fields and the Howe, for **15 days**, and their people are told how much lies there and until when. Anyone standing there may lay coins on the altar for them, a few or many, of any people; once **2,500 coins** lie there the gods raise them on the spot, hurt but fed, with their skills but without the home and goods they left. Unraised after 15 days, they rise anyway, their people's treasury laying what it can of what is still owed. The risen remember how they died and how long they lay dead. The valley never forgets a player's character: others keep what they felt about them, dead or not.
+A player's character has no kin. When one is slain, their spirit waits at **the Hollow Altar**, a ring of standing stones between Ashford Fields and the Howe, and their people are told how much lies there; the map shows the altar's price and every spirit waiting with what is laid for them. Anyone standing there may lay coins on the altar for them, a few or many, of any people; once **2,500 coins** lie there the gods raise them on the spot, hurt but fed, with their skills but without the home and goods they left. Nothing else raises them: unless the coins are brought, they wait. The risen remember how they died and how long they lay dead. The valley never forgets a player's character: others keep what they felt about them, dead or not.
 
 ## Flaws
 

@@ -332,6 +332,9 @@ function drawValley(ctx, W, H, now, dt, season) {
     for (const [hx, hy] of set.spots) stage.lights.push({ x: hx, y: hy - 3 * set.s, r: 12 * set.s, col: set.dead ? [170, 255, 210] : [255, 196, 110], k: 0.8 });
   }
 
+  const altar = places.find((p) => p.pid === state.altar), spirits = altarSpirits();
+  if (altar && spirits.length) stage.lights.push({ x: altar.x, y: altar.y, r: 40, col: [170, 210, 255], k: 0.75 + 0.25 * Math.sin(now / 600) });
+
   ease(stage.actors, valleyTargets(proj, now), dt);
   // Where travellers are bound: a faint dashed line in their people's colour to the end of the road.
   ctx.setLineDash([4, 5]); ctx.lineWidth = 1.5;
@@ -446,6 +449,7 @@ function drawValley(ctx, W, H, now, dt, season) {
       ctx.fillStyle = "#f0e2be"; lines.forEach((l, i) => ctx.fillText(l, tx + 8, ty + 14 + i * 17));
       ctx.textAlign = "center";
     }
+    if (altar) altarPlaque(ctx, altar, spirits, now);
     // The caravan: its wagons at a stop or on the road, its boats at the cove while it is in the valley.
     stage.caravanBox = null;
     const cw = caravanWhere(stageTick(now)), spot = (pid) => state.places[pid] && toScreen(...proj(state.places[pid].x, state.places[pid].y));
@@ -477,6 +481,38 @@ function drawValley(ctx, W, H, now, dt, season) {
       return s && [s.sx, s.sy];
     }, () => true, 4);
   };
+}
+
+// The altar's sign: what raising one costs, and each spirit waiting with a bar of what lies there.
+// A click opens the altar's card.
+function altarPlaque(ctx, { pid, p, x, y }, spirits, now) {
+  const price = state.resurrect_cost?.coins || 0;
+  if (!price) return;
+  const title = `🕯️ ${p.name}`, sub = `Raises the fallen for ${num(price)} coins`;
+  const rows = spirits.slice(0, 4).map((c) => [`👻 ${c.name}`, `${num(c.offered || 0)} / ${num(price)}`, Math.min(1, (c.offered || 0) / price), c]);
+  ctx.textAlign = "left";
+  ctx.font = "bold 12px Georgia, serif";
+  let w = ctx.measureText(title).width;
+  ctx.font = "11px Georgia, serif";
+  w = Math.max(w, ctx.measureText(sub).width);
+  for (const [n, v] of rows) w = Math.max(w, ctx.measureText(n).width + ctx.measureText(v).width + 14);
+  w += 16;
+  const h = 36 + rows.length * 24 + (spirits.length > rows.length ? 14 : 0), bx = x - w - 30, by = y - h - 34;
+  ctx.strokeStyle = "rgba(170,210,255,.7)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x - 8, y - 8); ctx.lineTo(bx + w - 12, by + h); ctx.stroke();
+  ctx.fillStyle = "rgba(24,22,34,.92)"; ctx.strokeStyle = spirits.length ? `rgba(170,210,255,${0.6 + 0.4 * Math.sin(now / 600)})` : "#7a6a9a"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.roundRect(bx, by, w, h, 7); ctx.fill(); ctx.stroke();
+  ctx.font = "bold 12px Georgia, serif"; ctx.fillStyle = "#f0e2be"; ctx.fillText(title, bx + 8, by + 13);
+  ctx.font = "italic 11px Georgia, serif"; ctx.fillStyle = "#e8c77a"; ctx.fillText(sub, bx + 8, by + 28);
+  rows.forEach(([n, v, f, c], i) => {
+    const ry = by + 38 + i * 24;
+    ctx.font = "11px Georgia, serif"; ctx.fillStyle = "#cfe0ff"; ctx.fillText(n, bx + 8, ry + 6);
+    ctx.fillStyle = "#f0e2be"; ctx.fillText(v, bx + w - 8 - ctx.measureText(v).width, ry + 6);
+    ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.fillRect(bx + 8, ry + 13, w - 16, 5);
+    ctx.fillStyle = factionColor[c.faction] || "#d9a441"; ctx.fillRect(bx + 8, ry + 13, (w - 16) * f, 5);
+  });
+  if (spirits.length > rows.length) { ctx.font = "italic 11px Georgia, serif"; ctx.fillStyle = "#cfe0ff"; ctx.fillText(`and ${spirits.length - rows.length} more`, bx + 8, by + h - 8); }
+  ctx.textAlign = "center";
+  stage.markBoxes.push([bx, by, w, h, pid]);
 }
 
 // ---------- a place ----------

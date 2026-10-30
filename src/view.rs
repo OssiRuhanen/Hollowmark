@@ -1440,7 +1440,7 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
             if world.at_altar(d) {
                 let until = if content.creeds.get(&c.faction).is_some_and(|k| k.raise_own) {
                     format!(" As your people swore, {}'s treasury pays the rest at midnight, if it holds {} coins.", f.name, world.altar_price().saturating_sub(d.offered))
-                } else { world.altar_until(d).map_or(String::new(), |t| format!(" Unless raised sooner, they rise on their own after Day {} ends, their people's treasury paying what it can of the rest.", day_of(t))) };
+                } else { " Nothing else raises them.".to_string() };
                 let _ = writeln!(s, "The spirit of {} waits at {}: the gods raise them there once {} coins lie on the altar ({} given so far); anyone there may lay theirs.{until}", d.name, world.place_name(&world.altar), world.altar_price(), d.offered);
                 continue;
             }

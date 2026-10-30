@@ -538,10 +538,9 @@ impl<'a> Sim<'a> {
         let tick = self.world.tick;
         // A people sworn to raise their own pays at once when its treasury holds the rest.
         let sworn = |d: &crate::state::Character| self.content.creeds.get(&d.faction).is_some_and(|k| k.raise_own) && self.world.factions.get(&d.faction).is_some_and(|f| f.treasury + d.offered >= self.world.altar_price());
-        let passed: Vec<String> = self.world.characters.values().filter(|d| self.world.altar_until(d).is_some_and(|t| tick > t || sworn(d))).map(|d| d.id.clone()).collect();
-        // Unraised after 15 days, a player's character rises anyway: their people's treasury pays what
-        // it can of the rest (the user's wish: a player's character comes back; Jaquki waited with
-        // nothing laid for her, session 474).
+        // Nothing else raises one: coins must be brought to the altar (the user, Oct 30 2026, ending
+        // the 15 days after which one rose anyway).
+        let passed: Vec<String> = self.world.characters.values().filter(|d| self.world.at_altar(d) && sworn(d)).map(|d| d.id.clone()).collect();
         for id in passed {
             let (fid, owed) = (self.world.characters[&id].faction.clone(), self.world.altar_price().saturating_sub(self.world.characters[&id].offered));
             let altar = self.world.altar.clone();
@@ -555,7 +554,7 @@ impl<'a> Sim<'a> {
             };
             actions::rise(&mut self.world, &id, &altar);
             let (name, at) = (self.world.char_name(&id), self.world.place_name(&altar));
-            let text = if paid > 0 { format!("{fname}'s treasury lays {paid} coins on the altar for {name}, and they rise from the stone at {at}.") } else { format!("{name}'s time has come: they rise from the stone at {at}.") };
+            let text = format!("{fname}'s treasury lays {paid} coins on the altar for {name}, and they rise from the stone at {at}.");
             self.log.push(tick, "pray", Some(&altar), &[&id], text);
         }
         // A week after a death the dead leave everyone's list of relations (memories keep them):

@@ -7648,7 +7648,7 @@ pub fn hurt(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str,
             bag_add(ground, COINS, st.till);
         }
         // The undead do not end: the spirit goes home, where their people can call it back.
-        // A player's character's waits at the altar to be raised (sim::daily lets it pass on); others leave kin.
+        // A player's character's waits at the altar until coins raise them; others leave kin.
         let lich = world.characters[cid].lich;
         let undead = !lich && world.spirit_cost.get(&world.characters[cid].species).is_some_and(|b| !b.is_empty());
         let home = world.factions.get(&faction).map(|f| f.home.clone()).filter(|_| undead);
@@ -13139,8 +13139,8 @@ mod tests {
         assert!(w.characters.values().all(|o| o.faction != "vel" || o.leader == (o.id == "mordekai")));
     }
 
-    // Rule: a slain player's character waits at the altar for fifteen days, where anyone's coins add up
-    // until the gods raise them there; others leave kin, not a spirit.
+    // Rule: a slain player's character waits at the altar, where anyone's coins add up until the gods
+    // raise them there (nothing else does); others leave kin, not a spirit.
     #[test]
     fn a_slain_players_character_waits_at_the_altar_and_coins_raise_them() {
         let (mut w, c) = world();
@@ -13150,7 +13150,7 @@ mod tests {
         w.characters.get_mut("brann").unwrap().player = true;
         w.characters.get_mut("brann").unwrap().hunger = 100.0;
         hurt(&mut w, &c, "brann", 1000.0, "a cave troll", &mut log);
-        assert_eq!(w.altar_until(&w.characters["brann"]), Some(w.characters["brann"].died + crate::state::ALTAR_DAYS * 24));
+        assert!(w.at_altar(&w.characters["brann"]));
         let home = w.factions["ashford"].home.clone();
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.place, edda.coins) = (home, 5000);

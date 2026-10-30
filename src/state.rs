@@ -30,8 +30,6 @@ fn retire(v: &mut serde_json::Value, to: &BTreeMap<String, String>) {
     }
 }
 
-/// Days a slain player's character waits at the altar before rising on its own.
-pub const ALTAR_DAYS: u64 = 15;
 
 pub const COINS: &str = "coins";
 
@@ -1977,11 +1975,6 @@ impl World {
     /// A slain player's character's spirit waits at the altar; an undead one at home.
     pub fn at_altar(&self, d: &Character) -> bool {
         d.spirit && self.recall_cost(d).is_empty()
-    }
-
-    /// The last hour a spirit waits at the altar before it rises on its own.
-    pub fn altar_until(&self, d: &Character) -> Option<u64> {
-        self.at_altar(d).then_some(d.died + ALTAR_DAYS * 24)
     }
 
     /// The coins the gods want at the altar to raise one asked back.
