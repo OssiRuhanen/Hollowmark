@@ -6288,9 +6288,11 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     }
     // Jaquki took 1 bread an hour eight times and put the 7 back, Jack the same with cooked fish,
     // Pete his kit five times (session 783): what was taken and is still carried is not taken again.
-    let taken = |k: &String| c.mind.stocked.get(k).filter(|m| !m.1 && tick < m.0 + 6 && c.inventory.get(k).copied().unwrap_or(0) >= m.2);
-    if coins == 0 && items.keys().all(|k| taken(k).is_some()) {
-        let at = items.keys().filter_map(|k| taken(k)).map(|m| m.0).max().unwrap_or(tick);
+    // Asking more than one carries is not taking it twice: Pete took the store's last iron ore, asked 4 more
+    // for a bloom of 5 and was told he "took 4 and carries it still" four times (session 927).
+    let taken = |k: &String, n: u32| c.mind.stocked.get(k).filter(|m| !m.1 && tick < m.0 + 6 && c.inventory.get(k).copied().unwrap_or(0) >= m.2.max(n));
+    if coins == 0 && items.iter().all(|(k, n)| taken(k, *n).is_some()) {
+        let at = items.iter().filter_map(|(k, n)| taken(k, *n)).map(|m| m.0).max().unwrap_or(tick);
         stored_done(world, content, cid, &items);
         return Err(format!("you took {} from the stockpile at {}:00 already and carry it still: taking it again would take it twice; you eat and drink from your pack by yourself, and at home from the stockpile itself, so do the next thing", content.bag_text(&items), hour_of(at)));
     }
@@ -12804,6 +12806,9 @@ mod tests {
         let bread = || Bag::from([("bread".into(), 1)]);
         begin(&mut w, &c, "edda", Action::Withdraw { items: bread() }, "", &mut log).unwrap();
         assert!(begin(&mut w, &c, "edda", Action::Withdraw { items: bread() }, "", &mut log).is_err());
+        // Bug seen in session 927: asking more than one carries is a new take, not the same one twice.
+        w.characters.get_mut("edda").unwrap().inventory.insert("bread".into(), 1);
+        begin(&mut w, &c, "edda", Action::Withdraw { items: Bag::from([("bread".into(), 3)]) }, "", &mut log).unwrap();
         w.characters.get_mut("edda").unwrap().inventory.remove("bread");
         begin(&mut w, &c, "edda", Action::Withdraw { items: bread() }, "", &mut log).unwrap();
     }
