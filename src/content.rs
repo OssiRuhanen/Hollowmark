@@ -39,6 +39,9 @@ pub struct Find {
     pub with: Vec<String>,
     pub min_skill: u32,
     pub chance: f32,
+    /// Only to one carrying this tool (Velora's sea-silk pearl net, session 904).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tool: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -1570,6 +1573,10 @@ impl Content {
             let carry = if i.pries > 0.0 { format!("{carry}; carried, prying into someone succeeds +{:.0}% likelier", i.pries * 100.0) } else { carry };
             let carry = if i.charm > 0 { format!("{carry}; dabbed on as you open a talk, +{} charisma in its persuasion roll", i.charm) } else { carry };
             let carry = if let Some(st) = &i.serves { format!("{carry}; carried, serves as a {st} where none stands") } else { carry };
+            let carry = match self.items.iter().find_map(|(k, d)| d.found.as_ref().filter(|f| f.tool == id).map(|f| (k, f))) {
+                Some((k, f)) => format!("{carry}; carried, gathering {} from skill {} may turn up a {}", f.with.join("/"), f.min_skill, self.item_name(k)),
+                None => carry,
+            };
             format!(" ({} x{}{carry})", i.skills.join("/"), i.work)
         } else if i.power > 0 && !i.with.is_empty() {
             // The oiled hone's label named all 15 weapons it fits, the 23rd option of a smith's prompt

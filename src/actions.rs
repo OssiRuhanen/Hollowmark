@@ -9510,7 +9510,9 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
 /// The rare things `c` is master enough to turn up while gathering `item` by `skill`, with their chance an hour.
 fn finds<'a>(content: &'a Content, c: &Character, item: &str, skill: &str) -> impl Iterator<Item = (&'a String, f32)> {
     let lvl = skill_level(c, skill);
-    content.items.iter().filter_map(move |(k, d)| d.found.as_ref().filter(|f| lvl >= f.min_skill && f.with.iter().any(|w| w == item)).map(|f| (k, f.chance)))
+    content.items.iter().filter_map(move |(k, d)| {
+        d.found.as_ref().filter(|f| lvl >= f.min_skill && f.with.iter().any(|w| w == item) && (f.tool.is_empty() || c.inventory.get(&f.tool).is_some_and(|n| *n > 0))).map(|f| (k, f.chance))
+    })
 }
 
 /// Gathering and crafting here.
