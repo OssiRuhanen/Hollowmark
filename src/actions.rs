@@ -2377,8 +2377,10 @@ pub fn build_blocker(world: &World, content: &Content, c: &Character, at: &str, 
 /// The foundation this character laid at `at` that still waits on materials: one each at a time.
 /// Jaquki's keep, wanting 842 stone, kept the rest of the Pact from laying any at Bloodbriar,
 /// while Beard was told to lay his forge's for free five nights running (session 621).
+/// An upgrade takes no plot and does not count: Alban's watchtower upgrade, wanting 448 plank and
+/// stone, hid the bathhouse foundation from him three nights while Velora beside him was offered it (session 918).
 pub fn own_waiting_site<'a>(world: &'a World, c: &Character, at: &str) -> Option<&'a crate::state::Site> {
-    world.places[at].sites.iter().find(|s| !s.needed.is_empty() && s.faction.as_deref() == Some(&c.faction) && s.started_by == c.id)
+    world.places[at].sites.iter().find(|s| !s.needed.is_empty() && s.upgrade.is_none() && s.faction.as_deref() == Some(&c.faction) && s.started_by == c.id)
 }
 
 /// The Necropolis is the dead's own ground: none of the living's buildings rise or grow there (the
@@ -2565,7 +2567,8 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
             _ if ["gather_", "mine_", "dig_", "fish_", "chop_", "cut_", "hunt_", "forage_"].iter().any(|p| rid.starts_with(p)) => format!("no recipe '{rid}': gathering is its own option, gather, where the goods are found"),
             // Ted crafted "build_wall", "build_palisade", "build_battlement" and "build_spiked_barricade" 6 times
             // at Bloodbriar for "one defense addition", its bone spire site wanting only bones (session 768).
-            _ if ["build_", "raise_", "construct_", "erect_", "fortify"].iter().any(|p| rid.starts_with(p)) || ["wall", "palisade", "barricade", "battlement", "rampart"].iter().any(|w| rid.contains(w)) => {
+            // Alban crafted "lay_foundation" and "bathhouse_foundation" (session 918).
+            _ if ["build_", "raise_", "construct_", "erect_", "fortify", "lay_"].iter().any(|p| rid.starts_with(p)) || ["wall", "palisade", "barricade", "battlement", "rampart", "foundation"].iter().any(|w| rid.contains(w)) => {
                 let p = &world.places[&c.place];
                 // Alban was told "here you can found palisade" four times while their own well site
                 // still waited on stone, and so no foundation was offered him (session 792).
@@ -13885,6 +13888,23 @@ mod tests {
         w.places.get_mut("ashford").unwrap().sites[0].work_done = 999.0;
         complete(&mut w, &c, "edda", &mut log);
         assert_eq!(w.stock_capacity("ashford", &c), room + 2000);
+    }
+
+    // Bug (session 918): Alban's watchtower upgrade, waiting on plank and stone, counted as his one
+    // waiting foundation, so the bathhouse he planned three nights was never offered him.
+    #[test]
+    fn a_waiting_upgrade_does_not_hold_back_a_new_foundation() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.factions.get_mut("ashford").unwrap().stockpile.clear();
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "storehouse".into(), faction: Some("ashford".into()), ..Default::default() });
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.skills.insert("building".into(), 100.0);
+        edda.inventory.clear();
+        begin(&mut w, &c, "edda", Action::Upgrade { building: 998 }, "", &mut log).unwrap();
+        assert!(!w.places["ashford"].sites[0].needed.is_empty());
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", Action::Build { building: "storehouse".into(), owner: String::new() }, "", &mut log).unwrap();
     }
 
     // Bug (session 204): Liora worked oven #8574 four more nights after Petra
