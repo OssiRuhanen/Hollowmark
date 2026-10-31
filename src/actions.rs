@@ -1729,10 +1729,22 @@ fn lamp<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
 /// that charges is named, to be paid. Bedding one carries (a bedroll, a tent) beats a poorer one.
 pub fn bed<'a>(world: &'a World, content: &Content, c: &Character) -> (f32, String, Option<&'a Building>) {
     let (rate, at, inn) = shelter(world, content, c);
-    match bedding(c, content) {
-        Some((id, beds)) if beds > rate => (beds, format!("in your {}", content.item_name(id)), None),
+    let own = bedding(c, content).filter(|b| b.1 > rate);
+    match (own, drum(world, content, c).filter(|d| d.2 > own.map_or(rate, |b| b.1))) {
+        (_, Some((who, id, v))) => (v, format!("to the beat of {} {}", if who == c.id { "your".to_string() } else { format!("{}'s", world.char_name(&who)) }, content.item_name(id)), None),
+        (Some((id, beds)), None) => (beds, format!("in your {}", content.item_name(id)), None),
         _ => (rate, at, inn),
     }
+}
+
+/// The best lulling drum carried by a sleeper or anyone beside them: its bearer, the drum and how
+/// much an hour asleep to its beat rests. Viihdyttäjä Aki dreamt of a drum-and-song rite to rest
+/// in the field, sleeping as long as the music lasts (session 898).
+fn drum<'a>(world: &World, content: &'a Content, c: &Character) -> Option<(String, &'a str, f32)> {
+    std::iter::once(c)
+        .chain(present(world, &c.id))
+        .flat_map(|o| o.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get_key_value(k).filter(|(_, d)| d.lulls > 0.0).map(|(id, d)| (o.id.clone(), id.as_str(), d.lulls))))
+        .max_by(|a, b| a.2.total_cmp(&b.2))
 }
 
 /// The best litter a hurt one may rest on, carried by them or anyone beside them: its bearer, the
@@ -5387,7 +5399,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if let Some(b) = bed(world, content, &c).2.cloned() {
                 pay_fee(world, content, cid, &b, log);
             }
-            wear(world, content, cid, Some("sleep"), log);
+            match drum(world, content, &c).filter(|d| d.2 >= bed(world, content, &c).0) {
+                Some((who, id, _)) => wear(world, content, &who, Some(id), log),
+                None => wear(world, content, cid, Some("sleep"), log),
+            }
             start(world, cid, Action::Sleep { hours }, "asleep".into(), hours as u64, why, Bag::new());
             world.characters.get_mut(cid).unwrap().asleep = true;
         }
@@ -11863,6 +11878,21 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         assert!(w.characters["mordekai"].asleep && !w.characters["grist"].asleep && !w.characters["edda"].asleep);
         assert_eq!(w.characters["grist"].inventory.get("ear_stoppers"), Some(&1));
+    }
+
+    // Rule: a slumber drum rests all asleep beside its bearer, not its bearer alone (session 898).
+    #[test]
+    fn a_slumber_drum_beds_the_whole_company() {
+        let (mut w, c) = world();
+        for id in ["edda", "grist"] {
+            let o = w.characters.get_mut(id).unwrap();
+            (o.place, o.activity, o.inventory) = ("necropolis".into(), None, Bag::new());
+        }
+        assert!(bed(&w, &c, &w.characters["grist"]).0 < 3.0);
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("slumber_drum".into(), 1)]);
+        let (rate, at, _) = bed(&w, &c, &w.characters["grist"]);
+        assert_eq!(rate, 3.0);
+        assert!(at.contains("slumber drum"), "{at}");
     }
 
     // Rule: a hand of glory is a light, not a song: wax in the ears does not keep one awake (session 568).

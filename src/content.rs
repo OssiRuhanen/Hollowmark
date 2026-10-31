@@ -388,6 +388,10 @@ pub struct ItemDef {
     /// and each sleep in it may wear it out.
     #[serde(default)]
     pub beds: f32,
+    /// Carried by a sleeper or anyone beside them, an hour asleep to its beat rests this many hours
+    /// where no better bed is: a band sleeps well in the field. Each sleep by it may wear it.
+    #[serde(default)]
+    pub lulls: f32,
     /// Carried by a hurt one resting or anyone beside them (a litter borne to shelter), each hour of
     /// rest mends this much more health; the best counts, and each rest on it may wear it out.
     #[serde(default)]
@@ -1691,6 +1695,8 @@ impl Content {
             format!(" (carried, taming a wild beast succeeds +{:.0}% likelier; a try may wear it out, {:.0}%)", i.tames * 100.0, i.wear * 100.0)
         } else if i.mends > 0.0 {
             format!(" (carried by the hurt or one beside them, rest mends {:.0} more health an hour; a rest may wear it out, {:.0}%)", i.mends, i.wear * 100.0)
+        } else if i.lulls > 0.0 {
+            format!(" (carried by you or one beside you, all asleep here rest {:.1} an hour (one's home 3, bare ground 1.5); a sleep may wear it out, {:.0}%)", i.lulls, i.wear * 100.0)
         } else if i.ciphers {
             " (carried, your secret aim is kept in cipher: nobody prying into you finds it, unless drink has loosened your tongue; not spent)".into()
         } else if i.seals {

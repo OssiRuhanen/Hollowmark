@@ -492,6 +492,8 @@
   "loden_coat": {"look": "cloth #4f5a3e", "name": "loden greatcoat", "kind": "armor", "value": 95, "power": 8, "wear": 0.015},
   "hide_tent": {"weight": 4, "name": "hide tent", "kind": "material", "value": 36, "beds": 2.5, "wear": 0.03},
   "sleeping_furs": {"weight": 3, "name": "bearskin sleeping furs", "kind": "material", "value": 70, "beds": 3.0, "wear": 0.02},
+  "lulling_tabor": {"name": "lulling tabor", "kind": "material", "value": 30, "lulls": 2.0, "wear": 0.04},
+  "slumber_drum": {"weight": 3, "name": "slumber drum", "kind": "material", "value": 160, "lulls": 3.0, "wear": 0.02},
   "pigeon": {"name": "messenger pigeon", "kind": "material", "value": 6, "sends": true},
   "messenger_bat": {"name": "messenger bat", "kind": "material", "value": 6, "sends": true},
   "carrion_crow": {"name": "bound carrion crow", "kind": "material", "value": 8, "sends": true},
