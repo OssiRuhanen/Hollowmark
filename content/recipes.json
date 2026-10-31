@@ -143,6 +143,7 @@
   "rear_hound": {"inputs": {"raw_meat": 4, "bones": 2}, "outputs": {}, "creature": "hound", "hours": 3, "skill": "hunting", "station": "kennel", "min_skill": 1, "species": ["human"]},
   "swear_oathsworn": {"inputs": {"sword": 1, "candle": 20, "bread": 4}, "outputs": {}, "creature": "oathsworn", "hours": 4, "skill": "blades", "station": "shrine", "min_skill": 2, "species": ["human"]},
   "swear_huscarl": {"inputs": {"war_axe": 1, "shield": 1, "ale": 6}, "outputs": {}, "creature": "huscarl", "hours": 4, "skill": "axes", "station": "shrine", "min_skill": 50, "species": ["human"]},
+  "swear_sword_brother": {"inputs": {"sword": 1, "mail": 1, "bread": 6}, "outputs": {}, "creature": "sword_brother", "hours": 4, "skill": "blades", "station": "training_yard", "min_skill": 60, "species": ["human"]},
   "hire_sellsword":{"inputs": {"coins": 80, "bread": 2}, "outputs": {}, "creature": "sellsword", "hours": 1, "skill": "blades", "station": "inn"},
   "butcher_hen":   {"inputs": {"hen": 1}, "outputs": {"raw_meat": 1}, "hours": 1, "skill": "husbandry"},
   "butcher_pig":   {"inputs": {"pig": 1}, "outputs": {"raw_meat": 6, "hide": 1, "bones": 1}, "hours": 2, "skill": "husbandry"},
