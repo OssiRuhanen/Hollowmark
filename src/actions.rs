@@ -2058,7 +2058,7 @@ fn home_here<'a>(world: &'a World, c: &Character) -> Option<&'a Building> {
 /// frames out of her home and back 13 times between laying an apiary and working it (session 381).
 /// Brother Malachias put 9 flax in his chest at the Tithe Barn and was told "missing 1 flax" twice
 /// dipping candles beside it (session 579).
-fn own_goods(world: &World, c: &Character) -> Bag {
+pub fn own_goods(world: &World, c: &Character) -> Bag {
     let mut bag = c.inventory.clone();
     let chest = Some(&c.chest).filter(|_| world.factions.get(&c.faction).is_some_and(|f| f.home == c.place));
     for (k, v) in home_here(world, c).map(|h| &h.stash).into_iter().chain(chest).flatten().filter(|(k, _)| *k != COINS) {

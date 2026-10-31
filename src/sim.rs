@@ -75,6 +75,13 @@ fn begin(world: &mut World, content: &Content, cid: &str, action: Action, why: &
 
 /// A put or store's line in the day's account (view::moved_today) with what really moved: Roadman
 /// put 17 star iron in a full house, 5 went in, his day said 17, and he put and took them 5 times more (session 867).
+/// What `moved` weighs: a deposit draws on one's home and chest here as on the pack, so Will's
+/// store of 3 parched grain from home read "stored {}" and he stored it 3 times more (session 939).
+fn held(world: &World, id: &str, action: &Action) -> Bag {
+    let c = &world.characters[id];
+    if matches!(action, Action::Deposit { .. }) { actions::own_goods(world, c) } else { c.inventory.clone() }
+}
+
 fn moved(text: String, action: &Action, before: &Bag, after: &Bag) -> String {
     if !matches!(action, Action::Stash { .. } | Action::Deposit { .. }) {
         return text;
@@ -1107,11 +1114,12 @@ impl<'a> Sim<'a> {
                 }
             }
         }
-        let before = self.world.characters[id].inventory.clone();
+        let before = held(&self.world, id, &st.action);
         if go && begin(&mut self.world, self.content, id, st.action.clone(), &st.why, &mut self.log).is_ok() {
+            let action = moved(st.label.clone(), &st.action, &before, &held(&self.world, id, &st.action));
             let c = self.world.characters.get_mut(id).unwrap();
             c.steady = (!st.once).then(|| st.clone());
-            c.thoughts.push_back(Thought { tick, action: moved(st.label.clone(), &st.action, &before, &c.inventory), why: if st.once { "(next, as planned)" } else { "(keeps at it)" }.into(), failed: None });
+            c.thoughts.push_back(Thought { tick, action, why: if st.once { "(next, as planned)" } else { "(keeps at it)" }.into(), failed: None });
             while c.thoughts.len() > 40 {
                 c.thoughts.pop_front();
             }
@@ -1205,7 +1213,7 @@ impl<'a> Sim<'a> {
                                 Action::Talk { to, about } => talks.iter_mut().find(|(a, b, _)| a == to && *b == id).map(|t| t.2 += &format!(" ({name} wanted to talk about: {about})")).is_some(),
                                 _ => false,
                             };
-                            let before = self.world.characters[&id].inventory.clone();
+                            let before = held(&self.world, &id, &action);
                             let r = if joined { Ok(()) } else { begin(&mut self.world, self.content, &id, action.clone(), &d.why, &mut self.log) };
                             let c = &self.world.characters[&id];
                             let (health, met) = (c.health, goals_met(&self.world, c));
@@ -1234,7 +1242,7 @@ impl<'a> Sim<'a> {
                                 }
                             }
                             let text = format!("{label} {}", d.args);
-                            let text = if r.is_ok() { moved(text, &action, &before, &self.world.characters[&id].inventory) } else { text };
+                            let text = if r.is_ok() { moved(text, &action, &before, &held(&self.world, &id, &action)) } else { text };
                             (r, text, d.why.clone(), raw)
                         }
                     }
@@ -3104,6 +3112,25 @@ mod tests {
     }
 
     // Rule: an oath binds only those who swore it: one brought in by a member joins it, one
+    // Bug: Will stored 3 parched grain from his home, his day read "stored {}", and he stored it
+    // 3 times more (session 939): a deposit is told by what left home and chest too.
+    #[test]
+    fn a_deposit_from_home_is_told_with_its_goods() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let mut log = Log::default();
+        let home = w.factions[&w.characters["edda"].faction].home.clone();
+        let e = w.characters.get_mut("edda").unwrap();
+        e.place = home;
+        e.chest.insert("parched_grain".into(), 3);
+        let action = Action::Deposit { items: [("parched_grain".to_string(), 3)].into() };
+        let before = held(&w, "edda", &action);
+        begin(&mut w, &content, "edda", action.clone(), "", &mut log).unwrap();
+        let text = moved("deposit items {}".into(), &action, &before, &held(&w, "edda", &action));
+        assert_eq!(text, r#"deposit items {"items":{"parched_grain":3}}"#);
+    }
+
     // Rule: a meeting agreed in talk holds the hour; those who came trust each other more and
     // whoever did not come less, and is told (Sherlock waited hours for Malachias, Day 2614).
     #[test]
