@@ -395,6 +395,8 @@
   "goat_milk": {"name": "goat's milk", "kind": "drink", "thirst": 30, "value": 2, "spoils": 0.3},
   "milk": {"name": "milk", "kind": "drink", "thirst": 30, "hunger": 5, "value": 2, "spoils": 0.3},
   "egg": {"name": "egg", "kind": "food", "hunger": 8, "value": 1, "spoils": 0.05},
+  "limed_eggs": {"name": "crock of limed eggs", "kind": "food", "hunger": 45, "value": 16, "spoils": 0.003, "boons": {"sated": 6}},
+  "egg_crate": {"name": "straw-packed willow egg crate", "kind": "food", "hunger": 60, "value": 30, "spoils": 0.002, "boons": {"sated": 12}},
   "hen": {"name": "hen", "kind": "livestock", "value": 6, "herd": {"pen": "coop", "eats": {"wheat": 0.25}, "gives": 0.7, "breed": 0.3}},
   "pig": {"name": "pig", "kind": "livestock", "weight": 6, "value": 22, "herd": {"pen": "sty", "eats": {"wheat": 0.5}, "breed": 0.35}},
   "sheep": {"name": "sheep", "kind": "livestock", "weight": 5, "value": 20, "herd": {"pen": "fold", "gives": 0.4, "breed": 0.15}},
