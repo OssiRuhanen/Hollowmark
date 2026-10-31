@@ -226,6 +226,7 @@
   "roast":{"name": "honey-glazed roast", "kind": "food", "hunger": 60, "value": 16, "spoils": 0.1, "boons": {"fight": 16}},
   "brawn":      {"name": "pressed brawn", "kind": "food", "hunger": 30, "value": 5, "spoils": 0.02, "boons": {"sated": 6}},
   "camp_kettle": {"name": "camp kettle and trivet", "kind": "tool", "value": 22, "work": 1.2, "skills": ["cooking"], "wear": 0.04, "serves": "hearth"},
+  "forge_kettle": {"name": "banked forge-kettle", "kind": "tool", "value": 80, "wear": 0.04, "serves": "forge"},
   "pot_still": {"name": "iron pot still and worm", "kind": "tool", "value": 40, "work": 1.2, "skills": ["brewing"], "wear": 0.04, "serves": "still"},
   "pottage": {"name": "trail pottage", "kind": "food", "hunger": 35, "value": 5, "spoils": 0.06},
   "potted_meat": {"name": "wax-sealed potted meat", "kind": "food", "hunger": 45, "value": 18, "spoils": 0.004, "boons": {"sated": 12}},

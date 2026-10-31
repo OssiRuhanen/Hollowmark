@@ -242,6 +242,7 @@
   "glaze_roast":  {"inputs": {"raw_meat": 2, "honey": 2, "herbs": 1}, "outputs": {"roast": 2}, "hours": 2, "skill": "cooking", "station": "hearth", "min_skill": 15},
   "press_brawn":  {"inputs": {"bones": 4, "raw_meat": 1, "salt": 1}, "outputs": {"brawn": 3}, "hours": 2, "skill": "cooking", "station": "hearth", "min_skill": 5},
   "forge_camp_kettle": {"inputs": {"iron_ingot": 1, "hoops": 2}, "outputs": {"camp_kettle": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 5},
+  "bank_forge_kettle": {"inputs": {"steel": 2, "hoops": 2, "clay": 3, "charcoal": 4}, "outputs": {"forge_kettle": 1}, "hours": 5, "skill": "smithing", "station": "forge", "min_skill": 35},
   "forge_pot_still": {"inputs": {"iron_ingot": 3, "hoops": 2, "plank": 1}, "outputs": {"pot_still": 1}, "hours": 3, "skill": "smithing", "station": "forge", "min_skill": 10},
   "boil_pottage": {"inputs": {"raw_meat": 1, "herbs": 1, "water": 2}, "outputs": {"pottage": 3}, "hours": 1, "skill": "cooking", "station": "hearth", "min_skill": 5},
   "boil_fish_pottage": {"inputs": {"fish": 2, "herbs": 1, "water": 2}, "outputs": {"pottage": 3}, "hours": 1, "skill": "cooking", "station": "hearth", "min_skill": 5},

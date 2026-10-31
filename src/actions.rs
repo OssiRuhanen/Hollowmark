@@ -6389,6 +6389,11 @@ fn building_here(world: &World, content: &Content, here: &str, id: u64) -> Resul
 /// Mend one of one's people's buildings here; its keeper pays the wage, as far as their purse or treasury goes.
 /// Mend a broken tool, weapon or armour at the station that makes it, for a quarter of what
 /// making it takes and half the hours.
+/// Whether one carries a kit that serves as this station where none stands (a camp kettle, a forge-kettle).
+fn carries_kit(c: &Character, content: &Content, st: &str) -> bool {
+    c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.serves.as_deref() == Some(st)))
+}
+
 fn mend(world: &mut World, content: &Content, cid: &str, item: &str, why: &str, log: &mut Log) -> Result<(), String> {
     let c = world.characters[cid].clone();
     let broken = format!("broken_{item}");
@@ -6401,6 +6406,7 @@ fn mend(world: &mut World, content: &Content, cid: &str, item: &str, why: &str, 
         return Err(format!("mending a {} needs {} {}", content.item_name(item), r.skill, r.min_skill / 2));
     }
     let station = match &r.station {
+        Some(st) if carries_kit(&c, content, st) => world.station_for(&c, st, content).cloned(),
         Some(st) => Some(world.station_for(&c, st, content).cloned().ok_or_else(|| format!("mending a {} needs a {st} here{}", content.item_name(item), station_where(world, content, &c, st)))?),
         None => None,
     };
@@ -6418,6 +6424,9 @@ fn mend(world: &mut World, content: &Content, cid: &str, item: &str, why: &str, 
         if let Some(b) = world.places.get_mut(&c.place).unwrap().buildings.iter_mut().find(|x| x.id == b.id) {
             b.used = tick;
         }
+    }
+    if let Some(kit) = r.station.as_ref().filter(|_| station.is_none()).and_then(|st| c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.serves.as_ref() == Some(st)))) {
+        wear(world, content, cid, Some(kit.0), log);
     }
     let hours = r.hours.div_ceil(2).max(1);
     let me = world.characters.get_mut(cid).unwrap();
@@ -9731,6 +9740,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         stored += usize::from(!carried);
         let at = r.station.as_ref().map_or(String::new(), |st| match world.station_for(c, st, content) {
             Some(_) => format!(" at the {st} here"),
+            None if carries_kit(c, content, st) => format!(" at your carried {st}"),
             None => format!(" at a {st}{}", station_where(world, content, c, st)),
         });
         out.push(Choice {
@@ -14173,6 +14183,25 @@ mod tests {
         e.skills.insert("smithing".into(), 10000.0);
         begin(&mut w, &c, "edda", Action::Scrap { item: "broken axe".into() }, "", &mut log).unwrap();
         w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", Action::Mend { item: "broken axe".into() }, "", &mut log).unwrap();
+        assert!(w.characters["edda"].inventory.get("axe") == Some(&1));
+    }
+
+    #[test]
+    // Rule: a carried kit serves as its station for mending too, as for crafting: Raivo's banked
+    // forge-kettle (session 895) mends an axe where no forge stands.
+    fn forge_kettle_mends_where_no_forge_stands() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let (_, need) = c.mend("axe", &Bag::new()).unwrap();
+        let place = w.characters["edda"].place.clone();
+        w.places.get_mut(&place).unwrap().buildings.clear();
+        let e = w.characters.get_mut("edda").unwrap();
+        e.inventory = need.clone();
+        e.inventory.insert("broken_axe".into(), 1);
+        e.skills.insert("smithing".into(), 10000.0);
+        assert!(begin(&mut w, &c, "edda", Action::Mend { item: "broken axe".into() }, "", &mut log).is_err());
+        w.characters.get_mut("edda").unwrap().inventory.insert("forge_kettle".into(), 1);
         begin(&mut w, &c, "edda", Action::Mend { item: "broken axe".into() }, "", &mut log).unwrap();
         assert!(w.characters["edda"].inventory.get("axe") == Some(&1));
     }
