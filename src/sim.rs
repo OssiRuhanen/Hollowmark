@@ -349,7 +349,6 @@ impl<'a> Sim<'a> {
             crate::creatures::upkeep(&mut self.world, self.content, &mut self.log);
             actions::armoury(&mut self.world, self.content, &mut self.log);
             actions::treaty_dawn(&mut self.world, self.content, &mut self.log);
-            self.heirs()?;
             self.newcomers()?;
         }
         if hour_of(tick) == actions::COUNCIL_HOUR {
@@ -591,7 +590,8 @@ impl<'a> Sim<'a> {
         for c in self.world.characters.values_mut() {
             c.mind.relations.retain(|who, _| !forgot.contains(&who));
         }
-        // A week with no kin come after them, and what they owned is their people's in common.
+        // A week after a death what they owned is their people's in common: no kin comes after them
+        // (the user, Oct 31 2026: a valley of players' characters, kin only crowded those raised at the altar).
         for id in &gone {
             actions::release(&mut self.world, id);
         }
@@ -683,55 +683,6 @@ impl<'a> Sim<'a> {
         for st in self.world.stalls.values_mut() {
             rot(&mut st.goods, 1.0);
         }
-    }
-
-    /// A day after someone dies, their kin comes to take up what they left: half
-    /// their skills, their last memories, a secret born of the death. In the test
-    /// world Ashford waited 90 days for dead Cerys; four heirs pressed their grudges within a day.
-    fn heirs(&mut self) -> anyhow::Result<()> {
-        let tick = self.world.tick;
-        let due: Vec<Character> = self.world.characters.values()
-            .filter(|d| !d.alive && !d.spirit && !d.player && tick >= d.died + 24 && self.world.factions.contains_key(&d.faction))
-            .filter(|d| !self.world.characters.values().any(|o| o.kin_of == d.id))
-            .cloned().collect();
-        for d in due {
-            let Some(host) = self.world.characters.values().find(|c| c.alive && c.faction == d.faction).cloned() else { continue };
-            let nc = optional_reply(self.brain.reflect(&host, view::NEWCOMER_SYSTEM, &view::heir_prompt(&self.world, &d)))?
-                .and_then(|v| serde_json::from_value::<NewCharacter>(v).ok())
-                .filter(|n| !n.name.trim().is_empty() && !n.persona.trim().is_empty())
-                // Of the dead one's kind, as newcomers are of their host's: a reply without one made a dead lord's kin human (Oct 29 2026).
-                .map(|n| NewCharacter { species: d.species.clone(), ..n })
-                .unwrap_or_else(|| NewCharacter {
-                    name: format!("Young {}", d.name),
-                    persona: format!("Kin of {}, come to take up what they left.", d.name),
-                    seed_goal: d.mind.goals.first().map_or(d.seed_goal.clone(), |g| g.text.clone()),
-                    secret: d.secret.clone(),
-                    species: d.species.clone(),
-                });
-            let f = &self.world.factions[&d.faction];
-            let g = GroupDef { faction: d.faction.clone(), name: f.name.clone(), home: f.home.clone(), governance: f.governance.clone(), hostile: f.hostile.clone(), characters: vec![nc], player: false, sigil: f.sigil.clone() };
-            // A full valley keeps them away until there is room.
-            let Ok((ids, _)) = self.world.add_group(&g) else { break };
-            let home = self.world.place_name(&g.home);
-            let h = self.world.characters.get_mut(&ids[0]).unwrap();
-            h.kin_of = d.id.clone();
-            let heir = h.id.clone();
-            // What the dead owned is the heir's now.
-            for b in self.world.places.values_mut().flat_map(|p| p.buildings.iter_mut()).filter(|b| b.owner.as_deref() == Some(d.id.as_str())) {
-                b.owner = Some(heir.clone());
-            }
-            let chest = std::mem::take(&mut self.world.characters.get_mut(&d.id).unwrap().chest);
-            let h = self.world.characters.get_mut(&ids[0]).unwrap();
-            h.chest = chest;
-            h.skills = d.skills.iter().map(|(k, v)| (k.clone(), v / 2.0)).collect();
-            h.mind.memories.push(Memory { tick, text: format!("My kin {} {}. I came to {home} to take up what they left undone.", d.name, view::death(&d)) });
-            for m in d.mind.memories.iter().rev().take(3).rev() {
-                h.mind.memories.push(Memory { tick, text: format!("{} had noted: {}", d.name, m.text) });
-            }
-            let text = format!("{} arrives at {home}, kin of the late {}: {}", h.name, d.name, h.persona);
-            self.log.push_data(tick, "arrival", Some(&g.home), &[ids[0].as_str()], text, json!({"news_for": d.faction}));
-        }
-        Ok(())
     }
 
     /// Free housing and food in the stockpile draw one newcomer per faction per day,

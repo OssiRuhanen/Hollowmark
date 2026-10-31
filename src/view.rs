@@ -2780,20 +2780,6 @@ pub fn death(d: &Character) -> String {
     if d.died_of.is_empty() { "died".into() } else { format!("died on Day {}, of {}", day_of(d.died), d.died_of) }
 }
 
-pub fn heir_prompt(world: &World, d: &Character) -> String {
-    let f = &world.factions[&d.faction];
-    let goals: Vec<&str> = d.mind.goals.iter().map(|g| g.text.as_str()).collect();
-    let last: Vec<String> = d.mind.memories.iter().rev().take(5).map(|m| format!("- {}", m.text)).collect();
-    let felt: Vec<String> = world.characters.values().filter(|o| o.alive)
-        .filter_map(|o| o.mind.relations.get(&d.id).map(|r| format!("- {} ({}): {} (trust {})", o.name, world.factions.get(&o.faction).map_or("", |f| &f.name), r.feeling, r.trust))).collect();
-    let all: Vec<&str> = world.characters.values().map(|c| c.name.as_str()).collect();
-    let secret = if d.secret.is_empty() { String::new() } else { format!("Their secret aim: {}\n", d.secret) };
-    format!(
-        "{} of {} {}. Their kin now comes to {} to take up what they left.\nWho they were: {}\nTheir goals: {}\n{secret}What they last remembered:\n{}\nHow the living felt about them:\n{}\nNames already used in the valley: {}\n\nInvent ONE kin (child, sibling, spouse or cousin) sharing their family name. Their seed_goal takes up one of the dead's unfinished goals. Their secret grows from the death: someone they blame or suspect, something of the dead's they mean to take back, a seat or rival they mean to claim, or the dead's own secret carried on. Name the person it sets them against.\nReply with JSON: {{\"name\": \"First Last\", \"persona\": \"one or two sentences: who they are, how they are kin, how they behave\", \"seed_goal\": \"...\", \"secret\": \"...\", \"species\": \"{}\"}}",
-        d.name, f.name, death(d), world.place_name(&f.home), d.persona, goals.join("; "), last.join("\n"), felt.join("\n"), all.join(", "), d.species
-    )
-}
-
 /// The first `n` characters of a long line, marked as cut.
 pub fn clip(text: &str, n: usize) -> String {
     if text.chars().count() <= n { text.to_string() } else { text.chars().take(n).collect::<String>() + "..." }

@@ -7839,7 +7839,7 @@ pub fn hurt(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str,
             bag_add(ground, COINS, st.till);
         }
         // The undead do not end: the spirit goes home, where their people can call it back.
-        // A player's character's waits at the altar until coins raise them; others leave kin.
+        // A player's character's waits at the altar until coins raise them; others are gone.
         let lich = world.characters[cid].lich;
         let undead = !lich && world.spirit_cost.get(&world.characters[cid].species).is_some_and(|b| !b.is_empty());
         let home = world.factions.get(&faction).map(|f| f.home.clone()).filter(|_| undead);
@@ -7864,7 +7864,7 @@ pub fn hurt(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str,
         if leader {
             world.pass_leadership(&faction);
         }
-        // A player's character has no kin to come after them; others' buildings wait for their heir (sim::heirs).
+        // A player's character's goods go to their people at once; others' wait a week (sim's dawn).
         if world.characters[cid].player {
             release(world, cid);
         }

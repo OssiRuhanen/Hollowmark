@@ -1021,7 +1021,7 @@ pub struct Character {
     pub died_of: String,
     #[serde(default)]
     pub died: u64,
-    /// The dead character whose heir this one is; the dead get one heir.
+    /// The dead character whose kin this one came as (kin came until Oct 31 2026).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub kin_of: String,
     /// The two trades taken up at night; until the first choice every skill grows in full.
