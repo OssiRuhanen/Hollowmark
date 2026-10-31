@@ -682,11 +682,18 @@ pub struct Meeting {
     /// Where those who came set off together at its hour, the one who put it forward leading.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub then: String,
+    /// A gathering the voice called (hours of company after): who comes waits there, working, and
+    /// when all have come the rest go with its first as company for these hours. Two players' men
+    /// never met: the first there found something of his own to do and left (Oct 31 2026).
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub gather: u64,
 }
 
 /// How many meetings one may have agreed, and the hours one waits at one past its hour.
 pub const MEETINGS: usize = 3;
 pub const MEET_HOURS: u64 = 3;
+/// The hours past its hour the voice's gathering holds those who came, and their company by default.
+pub const GATHER_HOURS: u64 = 12;
 
 /// How many oaths one may be sworn to, and how many may swear one.
 pub const OATHS: usize = 3;
@@ -1045,6 +1052,10 @@ pub struct Character {
     /// with them in their fights, until one sets off alone or parts.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub follows: String,
+    /// Held by the voice's gathering until this tick: waiting at it, or in its company; one does
+    /// not set off alone or part (save for food or water).
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub held: u64,
     /// One's own chest at one's people's home, for those without a home of their own there:
     /// coins put into the people's store went to its treasury, where only a council could spend
     /// them (Ashford held 26,577 coins and its people 120, Oct 25).
@@ -1208,6 +1219,7 @@ impl Character {
             professed: 0,
             fettered: None,
             follows: String::new(),
+            held: 0,
             chest: Bag::new(),
             guise: None,
             faith: String::new(),

@@ -267,6 +267,18 @@ fn is_wait(t: &Thought) -> bool {
     t.failed.is_none() && t.action.starts_with("wait:")
 }
 
+/// Held by the voice's gathering: one does not set off alone, unless hungry or thirsty.
+pub fn held(world: &World, c: &Character) -> bool {
+    c.held > world.tick && c.hunger < 70.0 && c.thirst < 70.0
+}
+
+fn held_why(world: &World, c: &Character) -> String {
+    match c.follows.as_str() {
+        "" => format!("your voice gathers you here and you wait for the others until {}: work here meanwhile (gather, craft, train, trade)", crate::state::clock(c.held)),
+        lead => format!("your voice set you in {}'s company until {}: you set off when they do; work beside them meanwhile", world.char_name(lead), crate::state::clock(c.held)),
+    }
+}
+
 /// Hours one has waited, whole and idle (not resting a wound), since the tick.
 pub fn waited_since(c: &Character, since: u64) -> u32 {
     c.thoughts.iter().filter(|t| t.tick >= since && is_wait(t)).map(wait_hours).sum()
@@ -3006,7 +3018,9 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     crime_choices(world, content, c, &mut out);
     command_choices(world, content, c, &mut out);
     order_choices(world, content, c, &mut out);
-    travel_choices(world, content, c, &mut out);
+    if !held(world, c) {
+        travel_choices(world, content, c, &mut out);
+    }
     let others = present(world, cid);
     let sick: Vec<&Character> = std::iter::once(c).chain(others.iter().copied()).filter(|o| o.fever.is_some()).collect();
     if let (Some(cure), false) = (remedy(c, content), sick.is_empty()) {
@@ -3940,6 +3954,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             if let Some(by) = fettered_by(world, &c) {
                 return Err(format!("you are in fetters {} put on you, until {}: they can strike them off, someone with picks can free you, or bargain for it", world.char_name(by), crate::state::clock(c.fettered.as_ref().unwrap().0)));
+            }
+            if held(world, &c) {
+                return Err(held_why(world, &c));
             }
             // Grist set off 5 times for Bloodbriar, a hidden wood he never found, and heard only "no road" (session 543).
             if world.places.get(&to).is_some_and(|p| p.hidden) && !world.knows_way(cid, &to) {
@@ -4958,6 +4975,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             log.push(tick, "band", Some(&here), &[cid, &target], format!("{me} raises a band against {name} (#{id}): anyone at war with them may join."));
         }
         Action::Follow { target } => {
+            if held(world, &c) && !c.follows.is_empty() {
+                return Err(held_why(world, &c));
+            }
             if target.is_empty() {
                 let was = std::mem::take(&mut world.characters.get_mut(cid).unwrap().follows);
                 if was.is_empty() {
@@ -10037,7 +10057,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 args: "target",
             });
         }
-    } else if world.band_of(&c.id).is_none() {
+    } else if world.band_of(&c.id).is_none() && !held(world, c) {
         out.push(Choice {
             label: format!("part from {}'s company (setting off alone parts you too)", world.char_name(&c.follows)),
             template: json!({"verb":"follow","target":""}),

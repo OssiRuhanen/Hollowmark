@@ -317,6 +317,14 @@ impl Site {
                         crate::actions::voice_motion(world, content, to, &v, log);
                     }
                 }
+                // The voice gathers its own characters: {"with": [ids], "place", "then", "for", "hours"}.
+                Some("gather") => {
+                    if let Ok(v) = serde_json::from_str::<Value>(&text) {
+                        let with: Vec<String> = v["with"].as_array().map_or(vec![], |a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect());
+                        let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
+                        crate::sim::gather(world, to, &with, &s("place"), &s("then"), &s("for"), v["hours"].as_u64().unwrap_or(crate::state::GATHER_HOURS), log);
+                    }
+                }
                 Some("leave") => {
                     if world.characters.get(to).is_some_and(|c| c.player) && !world.leaving.iter().any(|l| l == to) {
                         world.leaving.push(to.to_string());

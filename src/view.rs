@@ -2144,7 +2144,15 @@ pub fn meetings(world: &World, c: &Character) -> String {
             if world.tick + road + 1 >= m.at { format!("; SET OUT NOW: the road takes {road}h") } else { format!("; the road there takes {road}h") }
         };
         let then = if m.then.is_empty() { String::new() } else { format!("; then all who came set off together for {}, {} leading", world.place_name(&m.then), world.true_name(&m.members[0])) };
+        if m.gather > 0 {
+            let how = if c.place == m.place { format!("{how}: wait here and work meanwhile (gather, craft, train, trade); your voice holds you here until {}", clock(m.at + GATHER_HOURS)) } else { "; go there now".into() };
+            let _ = writeln!(s, "Your voice gathers you with {} at {} (#{}): {}{then}{how}.", names.join(", "), world.place_name(&m.place), m.id, m.what);
+            continue;
+        }
         let _ = writeln!(s, "Your meeting #{} with {} at {}, {when}: {}{then}{how}. Kept, trust grows; missed, it falls.", m.id, names.join(", "), world.place_name(&m.place), m.what);
+    }
+    if c.held > world.tick && !c.follows.is_empty() && !world.meetings.iter().any(|m| m.gather > 0 && m.members.contains(&c.id)) {
+        let _ = writeln!(s, "Your voice set you in {}'s company until {}: when they set off you go too; work beside them meanwhile.", world.true_name(&c.follows), clock(c.held));
     }
     s
 }

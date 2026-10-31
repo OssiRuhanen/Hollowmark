@@ -143,6 +143,18 @@
         <button type="submit" value="now">Whisper</button> <button type="submit" value="then">➕ Then</button>
         <div id="whisper-result" class="muted"></div>
       </form>
+      <form id="gather-form" class="join" hidden>
+        <h3>Gather your characters</h3>
+        <p class="muted">A whisper to wait for someone does not hold: they find work of their own and leave. A gathering does. Those you pick go to the place as soon as each is free; whoever comes first waits there, working, until the rest come (at most 12 hours past the time the farthest needs). Then the others go with the one who leads as company for the hours you set: when the leader sets off, they go too. With "then", all set off together for that place once they are met. A new gathering of any of them takes the place of the old.</p>
+        <label>Leads <select name="to" required></select></label>
+        <fieldset><legend>With</legend><div id="gather-with"></div></fieldset>
+        <label>At <select name="place"></select></label>
+        <label>Then together to <select name="then"></select></label>
+        <label>For <input name="for" maxlength="200" placeholder="what for, in a few words (they see it)"></label>
+        <label>Company for <input name="hours" type="number" min="1" max="48" value="12"> hours</label>
+        <button type="submit">Gather</button>
+        <div id="gather-result" class="muted"></div>
+      </form>
       <form id="aim-form" class="join" hidden>
         <h3>Set your people a course</h3>
         <p class="muted">For a people you founded or your group joined: the long way it goes, for seasons, not one deed. Every member plans by it at night, told it comes from the voice that guides their fate, and their council or ruler sets the aims that carry it a step at a time. It stays until you (or another player of that people) send another. Say who they should become and what they want of the valley ("become the valley's smiths and weavers, so every people buys its iron and cloth from Bloodbriar and owes us for it", "bring the Wardens' road under our banner, by trade or by war"); a single deed like "raise the forge to level two" goes to one of them as a whisper. Your people's players see it; other peoples do not.</p>

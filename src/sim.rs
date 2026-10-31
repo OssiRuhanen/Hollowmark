@@ -884,10 +884,18 @@ impl<'a> Sim<'a> {
             for id in &m.members {
                 let Some(c) = world.characters.get(id).filter(|c| c.alive) else { continue };
                 let road = world.route(&c.place, &m.place, id).map_or(0, |r| r.0);
-                let here = tick >= m.at && c.place == m.place;
+                let (here, free) = (c.place == m.place, c.activity.is_none() && !c.asleep && !actions::senseless(c));
+                let here = (tick >= m.at || m.gather > 0) && here;
                 world.characters.get_mut(id).unwrap().stirred |= tick + road + 1 == m.at || tick == m.at;
                 if here && !m.came.contains(id) {
                     world.meetings[i].came.push(id.clone());
+                }
+                // The voice's gathering sends them as soon as they are free, and holds who has come.
+                if m.gather > 0 && here {
+                    world.characters.get_mut(id).unwrap().held = m.at + GATHER_HOURS;
+                } else if m.gather > 0 && free {
+                    world.characters.get_mut(id).unwrap().steady = None;
+                    let _ = begin(world, self.content, id, Action::Move { to: m.place.clone() }, &m.what, &mut self.log);
                 }
             }
         }
@@ -899,22 +907,43 @@ impl<'a> Sim<'a> {
             let ready = |c: &Character| c.alive && c.place == m.place && !c.asleep && !actions::travelling(c) && !actions::senseless(c) && c.gaoled <= tick && actions::fettered_by(world, c).is_none();
             let here: Vec<String> = m.members.iter().filter(|x| world.characters.get(*x).is_some_and(|c| ready(c))).cloned().collect();
             let all = m.members.iter().all(|x| here.contains(x) || world.characters.get(x).is_none_or(|c| !c.alive));
-            if m.then.is_empty() || tick < m.at || here.len() < 2 || !(all || tick + 1 == m.at + MEET_HOURS) {
+            let last = tick + 1 == m.at + if m.gather > 0 { GATHER_HOURS } else { MEET_HOURS };
+            if (m.then.is_empty() && m.gather == 0) || (tick < m.at && m.gather == 0) || here.len() < 2 || !(all || last) {
                 continue;
             }
-            world.meetings[i].then.clear();
             let lead = here[0].clone();
             for x in &here[1..] {
                 if !world.is_hostile(&world.characters[x].faction, &world.characters[&lead].faction) {
-                    world.characters.get_mut(x).unwrap().follows = lead.clone();
+                    let line = format!("Your voice's gathering is met: you go with {} until {}, wherever they go; work beside them meanwhile.", world.char_name(&lead), clock(tick + m.gather));
+                    let c = world.characters.get_mut(x).unwrap();
+                    c.follows = lead.clone();
+                    if m.gather > 0 {
+                        c.held = tick + m.gather;
+                        c.mind.today.push_back(line);
+                    }
                 }
             }
+            if m.gather > 0 {
+                world.characters.get_mut(&lead).unwrap().held = 0;
+                (world.meetings[i].gather, world.meetings[i].at) = (0, m.at.min(tick));
+            }
+            if m.then.is_empty() {
+                continue;
+            }
+            world.meetings[i].then.clear();
             actions::interrupt(world, self.content, &lead, &mut self.log);
             world.characters.get_mut(&lead).unwrap().activity = None;
             let _ = begin(world, self.content, &lead, Action::Move { to: m.then.clone() }, &m.what, &mut self.log);
             world.characters.get_mut(&lead).unwrap().steady = None;
         }
-        let (over, open): (Vec<Meeting>, Vec<Meeting>) = std::mem::take(&mut world.meetings).into_iter().partition(|m| tick >= m.at + MEET_HOURS);
+        // The voice's company runs out: one goes one's own way again.
+        for c in world.characters.values_mut().filter(|c| c.held > 0 && c.held <= tick) {
+            c.held = 0;
+            if !std::mem::take(&mut c.follows).is_empty() {
+                c.mind.today.push_back("The company your voice set you in has run its hours: you go your own way again.".into());
+            }
+        }
+        let (over, open): (Vec<Meeting>, Vec<Meeting>) = std::mem::take(&mut world.meetings).into_iter().partition(|m| tick >= m.at + if m.gather > 0 { GATHER_HOURS } else { MEET_HOURS });
         world.meetings = open;
         for m in over {
             let (came, missed): (Vec<String>, Vec<String>) = m.members.iter().filter(|x| world.characters.get(*x).is_some_and(|c| c.alive)).cloned().partition(|x| m.came.contains(x));
@@ -925,7 +954,7 @@ impl<'a> Sim<'a> {
                 (false, true) => format!("{} meet at {place} as they agreed: {}.", names(world, &came), m.what),
                 (false, false) => format!("{} did not come to meet {} at {place} at {when}.", names(world, &missed), names(world, &came)),
             };
-            if !came.is_empty() {
+            if !came.is_empty() && m.gather == 0 {
                 for a in &came {
                     let (waited, gone) = (names(world, &came.iter().filter(|b| *b != a).cloned().collect::<Vec<_>>()), names(world, &missed));
                     let c = world.characters.get_mut(a).unwrap();
@@ -1903,6 +1932,44 @@ fn swear(world: &mut World, log: &mut Log, by: &str, to: &str, what: &Vow) {
     }
 }
 
+/// The voice gathers its own at a place (by default where the first stands): they go there as
+/// soon as they are free, who has come waits, and when all have come the rest go with the first
+/// as company for some hours, or with `then` set off together there. A new gathering of any of
+/// them takes the place of the old.
+pub fn gather(world: &mut World, by: &str, with: &[String], place: &str, then: &str, what: &str, hours: u64, log: &mut Log) {
+    let tick = world.tick;
+    let mut members = vec![by.to_string()];
+    for x in with {
+        if world.characters.get(x).is_some_and(|c| c.alive) && !members.contains(x) {
+            members.push(x.clone());
+        }
+    }
+    if !world.characters.get(by).is_some_and(|c| c.alive) || members.len() < 2 {
+        return;
+    }
+    let place = if place.is_empty() { world.characters[by].place.clone() } else { actions::find_place(world, place) };
+    let names = members.iter().map(|x| world.char_name(x)).collect::<Vec<_>>().join(", ");
+    let roads: Option<Vec<u64>> = members.iter().map(|x| if world.characters[x].place == place { Some(0) } else { world.route(&world.characters[x].place, &place, x).map(|r| r.0) }).collect();
+    let Some(roads) = roads.filter(|_| world.places.contains_key(&place)) else {
+        log.push(tick, "whisper", None, &members.iter().map(String::as_str).collect::<Vec<_>>(), format!("A voice would gather {names} at {}, but not all of them know a road there.", world.place_name(&place)));
+        return;
+    };
+    world.meetings.retain(|m| m.gather == 0 || !m.members.iter().any(|x| members.contains(x)));
+    for x in &members {
+        let c = world.characters.get_mut(x).unwrap();
+        (c.follows, c.held) = (String::new(), 0);
+    }
+    let then = Some(actions::find_place(world, then)).filter(|p| world.places.contains_key(p) && *p != place).unwrap_or_default();
+    let hours = hours.clamp(1, 48);
+    let at = tick + roads.iter().max().copied().unwrap_or(0);
+    let what = if what.trim().is_empty() { "gathered by your voice".to_string() } else { what.trim().chars().take(200).collect() };
+    let after = if then.is_empty() { format!("the rest go with {} for {hours}h", world.char_name(by)) } else { format!("they set off together for {}, {} leading", world.place_name(&then), world.char_name(by)) };
+    let id = world.next_id;
+    world.next_id += 1;
+    log.push(tick, "meeting", Some(&place), &members.iter().map(String::as_str).collect::<Vec<_>>(), format!("A voice gathers {names} at {} (#{id}, by {}): {what}; when all have come, {after}.", world.place_name(&place), clock(at)));
+    world.meetings.push(Meeting { id, place, at, what, members, came: vec![], then, gather: hours });
+}
+
 /// One agrees to meet as the other put forward: a new meeting of the two at the next time the clock
 /// shows that hour, or a place in the other's own. An unknown place or a full hand is no meeting.
 fn agree(world: &mut World, log: &mut Log, by: &str, to: &str, what: &Vow) {
@@ -1939,7 +2006,7 @@ fn agree(world: &mut World, log: &mut Log, by: &str, to: &str, what: &Vow) {
             let id = world.next_id;
             world.next_id += 1;
             let text = format!("{} and {} agree to meet at {} at {}: {what}{onward}", world.char_name(to), world.char_name(by), world.place_name(&place), clock(at));
-            world.meetings.push(Meeting { id, place, at, what: what.clone(), members: vec![to.to_string(), by.to_string()], came: vec![], then });
+            world.meetings.push(Meeting { id, place, at, what: what.clone(), members: vec![to.to_string(), by.to_string()], came: vec![], then, gather: 0 });
             log.push(tick, "meeting", None, &[to, by], text);
         }
         Vow::MeetJoin(id) => {
@@ -2515,7 +2582,7 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
 /// Jaquki waited 9h a day on one, the Pact's waits rose from ~60 to ~190 a session (sessions
 /// 749-787, Oct 29). Waits summed over days set down Rufus's "brew day after day" (lab).
 fn set_down_idle(c: &mut Character, tick: u64) -> bool {
-    if !c.whisper.as_ref().is_some_and(|w| crate::actions::waiting_since(c, w.tick) >= crate::state::WHISPER_IDLE) {
+    if c.held > tick || !c.whisper.as_ref().is_some_and(|w| crate::actions::waiting_since(c, w.tick) >= crate::state::WHISPER_IDLE) {
         return false;
     }
     c.set_down_whisper(tick, "idle");
@@ -3097,6 +3164,38 @@ mod tests {
         assert!(matches!(go("edda"), Some((Action::Move { to: t }, _)) if t == to));
         assert_eq!(go("edda"), go("wren"));
         assert_eq!(sim.world.characters["wren"].follows, "edda");
+    }
+
+    // Bug: two players' men never met; the first there found something of his own to do and left
+    // (Oct 31 2026). The voice's gathering sends the other, holds who came, and makes them company.
+    #[test]
+    fn a_gathering_holds_the_first_there_and_ends_in_company() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        let far = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some() && w.route(p, &place, "wren").is_some()).unwrap().clone();
+        for (id, at) in [("edda", &place), ("wren", &far)] {
+            let c = w.characters.get_mut(id).unwrap();
+            (c.place, c.asleep, c.activity, c.hunger, c.thirst) = (at.clone(), false, None, 0.0, 0.0);
+        }
+        gather(&mut w, "edda", &["wren".into()], "", "", "", 6, &mut log);
+        let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        sim.meetings();
+        assert!(matches!(&sim.world.characters["wren"].activity.as_ref().unwrap().action, Action::Move { to } if *to == place));
+        let c = sim.world.characters["edda"].clone();
+        assert!(begin(&mut sim.world, &content, "edda", Action::Move { to: far.clone() }, "", &mut sim.log).is_err());
+        assert!(!actions::choices(&sim.world, &content, "edda").iter().any(|o| o.template["verb"] == "move") && c.held > 0);
+        let wren = sim.world.characters.get_mut("wren").unwrap();
+        (wren.place, wren.activity) = (place.clone(), None);
+        sim.world.tick += 1;
+        sim.meetings();
+        let (e, r) = (&sim.world.characters["edda"], &sim.world.characters["wren"]);
+        assert!(e.held == 0 && r.follows == "edda" && r.held == sim.world.tick + 6);
+        assert!(begin(&mut sim.world, &content, "wren", Action::Move { to: far.clone() }, "", &mut sim.log).is_err());
+        assert!(begin(&mut sim.world, &content, "edda", Action::Move { to: far.clone() }, "", &mut sim.log).is_ok());
+        assert!(matches!(&sim.world.characters["wren"].activity.as_ref().unwrap().action, Action::Move { to } if *to == far));
     }
 
     // brought into an oath the bringer is not in does not, and an oath left with one member ends.

@@ -1005,6 +1005,7 @@ async function openCode(code) {
   drawAdd(v, ids);
   // The dead hear no whispers.
   $("#whisper-form select[name=to]").innerHTML = ids.filter((id) => state?.characters[id]?.alive !== false).map((id) => `<option value="${esc(id)}">${esc(state?.characters[id]?.name || id)}</option>`).join("");
+  drawGather(ids.filter((id) => state?.characters[id]?.alive !== false));
   // A people the code founded or its group joined takes a course through one of its characters there (the first living one).
   const peoples = (myPeoples = new Map());
   isKeeper = !!v.keeper;
@@ -1436,6 +1437,31 @@ $("#whisper-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target;
   if (await sendWhisper(f.elements.to.value, f.elements.text.value, ev.submitter?.value === "then", "#whisper-result")) f.elements.text.value = "";
+});
+
+// Two or more living characters of one's own may be gathered; the choices keep what was picked across polls.
+function drawGather(ids) {
+  const f = $("#gather-form"), el = f.elements, keep = { to: el.to.value, place: el.place.value, then: el.then.value };
+  const ticked = new Set([...f.querySelectorAll("#gather-with input:checked")].map((x) => x.value));
+  f.hidden = !state || ids.length < 2;
+  if (f.hidden) return;
+  const name = (id) => esc(state.characters[id]?.name || id);
+  el.to.innerHTML = ids.map((id) => `<option value="${esc(id)}">${name(id)}</option>`).join("");
+  if (ids.includes(keep.to)) el.to.value = keep.to;
+  $("#gather-with").innerHTML = ids.filter((id) => id !== el.to.value).map((id) => `<label><input type="checkbox" value="${esc(id)}"${ticked.has(id) ? " checked" : ""}> ${name(id)}</label>`).join(" ");
+  const places = Object.entries(state.places).sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([k, p]) => `<option value="${esc(k)}">${esc(p.name)}</option>`).join("");
+  el.place.innerHTML = `<option value="">where the leader stands</option>${places}`;
+  el.then.innerHTML = `<option value="">stay (go as company)</option>${places}`;
+  el.place.value = keep.place;
+  el.then.value = keep.then;
+}
+$("#gather-form select[name=to]").addEventListener("change", () => drawGather(myIds.filter((id) => state?.characters[id]?.alive !== false)));
+$("#gather-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const el = ev.target.elements, w = [...ev.target.querySelectorAll("#gather-with input:checked")].map((x) => x.value);
+  if (!w.length) return ($("#gather-result").textContent = "Pick at least one to come with them.");
+  const g = { with: w, place: el.place.value, then: el.then.value, for: el.for.value.trim(), hours: +el.hours.value || 12 };
+  await sendMessage({ kind: "gather", to: el.to.value, text: JSON.stringify(g) }, "#gather-result");
 });
 
 $("#aim-form").addEventListener("submit", async (ev) => {

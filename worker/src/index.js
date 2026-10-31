@@ -458,12 +458,21 @@ async function message(env, req) {
     if (!text || text.length > 1000) return json({ error: "a proposal is 1-1000 characters" }, 400);
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE kind = 'proposal' AND code = ? AND created > ?").bind(code, now() - 86400).first();
     if (n.n >= 10) return json({ error: "ten proposals a day per group" }, 429);
+  } else if (kind === "gather") {
+    // The voice gathers its own at a place: {"with": [ids], "place", "then", "for", "hours"}.
+    const ids = JSON.parse(g.ids || "[]");
+    let v;
+    try { v = JSON.parse(text); } catch { return json({ error: "a gathering is its fields as JSON" }, 400); }
+    if (!ids.includes(body.to) || !Array.isArray(v?.with) || !v.with.length || v.with.length > 5 || !v.with.every((x) => ids.includes(x) && x !== body.to)) return json({ error: "you can gather only your own characters, one leading and 1-5 with them" }, 403);
+    if (text.length > 600) return json({ error: "a gathering is up to 600 characters" }, 400);
+    const recent = await env.DB.prepare("SELECT 1 FROM messages WHERE kind = 'gather' AND target = ? AND created > ?").bind(body.to, now() - 60).first();
+    if (recent) return json({ error: "one gathering a minute per character" }, 429);
   } else if (kind === "leave") {
     // A player sends their own character away for good; the text is the name they typed to be sure.
     if (!JSON.parse(g.ids || "[]").includes(body.to)) return json({ error: "you can send away only your own characters" }, 403);
     if (await env.DB.prepare("SELECT 1 FROM messages WHERE kind = 'leave' AND target = ?").bind(body.to).first()) return json({ error: "already sent away" }, 409);
     if (!text || text.length > 80) return json({ error: "type their name to send them away" }, 400);
-  } else return json({ error: "kind is whisper, hush, drop, course, stance, levy, motion, proposal or leave" }, 400);
+  } else return json({ error: "kind is whisper, hush, drop, gather, course, stance, levy, motion, proposal or leave" }, 400);
   const put = (k, t) => env.DB.prepare("INSERT INTO messages (kind, code, target, text, created) VALUES (?, ?, ?, ?, ?)").bind(k, code, kind === "proposal" ? null : body.to, t, now());
   // A whisper in place of what they carry hushes them first, in one batch once it passed: sent apart,
   // a refused whisper (a minute too soon) left them hushed with nothing (Oct 29 2026).
@@ -728,6 +737,7 @@ const MCP_INFO = `You play Hollowmark for a player: a persistent fantasy valley 
 
 What you hold.
 - whisper: one deed to one of your own characters (1-400 characters). A new one takes the place of what they carry; with then it waits in line behind it (up to four), so a great work goes in steps: "add two beds to the inn", then "hire a guard".
+- gather: bring two or more of your own characters together at a place. They go there as soon as they are free; who comes first waits there, working, until the rest come; then the rest go with the first as company for some hours (or all set off together for then). A whisper cannot do this: one sent to wait finds work of its own and leaves.
 - set_course: the long way a people you speak for goes, for seasons (who they become, whom they bind or break). Their councils set the aims that serve it; leave single deeds to whispers. Set it once, change it seldom.
 - set_stance, set_levy, council_motion: the levers of diplomacy (stances, tax/tithe/duty/toll, war, peace, alliances, secret pacts, treaties of tribute, free trade, land and promises, guards, pay). You are a voice, not a ruler: their leader and council decide, and other players of that people may sway them. A treaty the other people accepts runs on; one broken is heard by all.
 - propose and ask_logos: Logos is the world's maker, who reads each session and changes one thing.
@@ -767,6 +777,7 @@ const MCP_TOOLS = [
   { name: "rules", description: "How the valley works, the players' wiki rules (needs, skills, trades, trade, theft, building, fighting, raids, the dead, exploring, peoples and councils, flaws, players and Logos). Without topic, the list of its sections; with topic, the sections it names, or else those that tell of it; \"all\" for the whole of it (about 60,000 characters). Also at https://ossiruhanen.github.io/Hollowmark/rules.md.", inputSchema: { type: "object", properties: { topic: arg("a section's title, a word in it, or all") } } },
   { name: "lookup", description: "What a thing is in the game's own content: an item (and the recipes that make it or use it, the buildings it goes into), a recipe, a building, a beast, a minion, a spell or a profession, by id or name. A part of a name lists what matches.", inputSchema: { type: "object", properties: { name: arg("an id or name, e.g. iron_ingot, Iron ingot, smithy, wolf") }, required: ["name"] } },
   { name: "whisper", description: "Whisper to one of your own living characters: one deed worth their day, in the world's own words, 1-400 characters: what to do, never rest, waiting, limits, bans or stock checks (those end idle: see the instructions). One a minute per character; it replaces what they carry and any waiting, finished or not, so wait until my_group shows the last one set down. With then, it waits in line behind the one carried instead (up to four waiting, each taken up when the last is set down; my_group shows the line as waiting): steps of a great work.", inputSchema: { type: "object", properties: { to: arg("your character's id"), text: arg("the whisper"), then: { type: "boolean", description: "wait in line behind the whisper they carry (default false: replace it and those waiting)" } }, required: ["to", "text"] } },
+  { name: "gather", description: "Gather your own characters at a place: lead goes there and so do those with them, as soon as each is free; who comes first waits there, working, and cannot leave until the rest come (or 12h past the time the farthest needs); then those with lead go with lead as company for hours (default 12), setting off when lead does, or with then all set off together for that place. A new gathering of any of them takes the place of the old. One a minute per lead.", inputSchema: { type: "object", properties: { lead: arg("your character who leads"), with: { type: "array", items: { type: "string" }, description: "1-5 of your other characters' ids" }, place: arg("place id or name (default: where lead stands)"), then: arg("optional: place to set off for together once all have come"), for: arg("optional: what for, in a few words; they see it"), hours: { type: "number", description: "hours they go with lead after (1-48, default 12)" } }, required: ["lead", "with"] } },
   { name: "set_course", description: "Set the course of a people you speak for (see my_group): 1-500 characters, the long way it goes (\"become the valley's smiths, so every people buys its iron from us and owes us\"), not one deed, and what the people strives for, not a list of what it must not do (a course of bans kept the Crimson Pact at chores while others hunted and schemed). Its members plan by it at night and their council sets aims that serve it. It stands until you or another player of that people sends another; one a minute, but change it seldom.", inputSchema: { type: "object", properties: { people: arg("faction id"), text: arg("the course") }, required: ["people", "text"] } },
   { name: "set_stance", description: "How you would have a people you speak for hold another: friend (seek their trade and treaties, stand by them), neutral, rival (outdo them, spy, drive hard bargains) or enemy (weaken them: raid, steal, war). It is a wish: their leader (or first member) weighs it at night and sets the stance their members plan by; it changes what they see, never what they may do.", inputSchema: { type: "object", properties: { people: arg("your people's faction id"), other: arg("the other people's faction id"), stance: arg("friend, neutral, rival or enemy") }, required: ["people", "other", "stance"] } },
   { name: "set_levy", description: "Put to the council of a people you speak for, as a motion in a member's name, a rate: tax (share in a hundred of every sale at home, to the treasury, 0-50), tithe (of its members' sales elsewhere, 0-50), duty (of sales to the caravan at home, in place of the tax, 0-80) or toll (coins each outsider pays on coming into its home, 0-50).", inputSchema: { type: "object", properties: { people: arg("your people's faction id"), what: arg("tax, tithe, duty or toll"), rate: { type: "number" } }, required: ["people", "what", "rate"] } },
@@ -948,6 +959,10 @@ async function mcpTool(env, code, g, name, a) {
     const when = "it reaches them in the next hour the valley plays", past = c && record(c);
     const sent = !carried ? `sent: ${when}, and they carry it` : a.then ? `sent: ${when}, and waits ${waiting + 1}${["st", "nd", "rd"][waiting] || "th"} in line behind "${carried}"` : `sent: ${when}, in place of "${carried}"${waiting ? ` and the ${waiting} waiting` : ""}`;
     return past ? `${sent}\n${c.name}, ${past}` : sent;
+  }
+  if (name === "gather") {
+    const { lead, ...rest } = a;
+    return viaSite(env, message, { code, kind: "gather", to: lead, text: JSON.stringify(rest) });
   }
   if (name === "set_course") {
     const s = await lean();
