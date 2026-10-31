@@ -1301,17 +1301,7 @@ impl<'a> Sim<'a> {
                 if let Some(p) = tell.as_ref().filter(|p| self.world.secret_ways(who).contains(p) && !self.world.knows_way(other, p)) {
                     self.world.places.get_mut(p).unwrap().known.push(other.clone());
                 }
-                match oath {
-                    Some(Vow::Swear) => if let Some((by, what)) = put.take().filter(|(by, _)| *by != who) {
-                        swear(&mut self.world, &mut self.log, who, by, what);
-                    },
-                    Some(Vow::Agree) => if let Some((by, what)) = meet.take().filter(|(by, _)| *by != who) {
-                        agree(&mut self.world, &mut self.log, who, by, what);
-                    },
-                    Some(o @ (Vow::Meet { .. } | Vow::MeetJoin(_))) => meet = Some((who, o)),
-                    Some(o) => put = Some((who, o)),
-                    None => {}
-                }
+                take_vow(&mut self.world, &mut self.log, &mut put, &mut meet, who, oath.as_ref());
             }
             // What was told shows in the trace: a lab could not see whether anyone told anything.
             let transcript: Vec<String> = lines.iter().map(|(w, _, l, _, _, t)| format!("{}: {l}{}", self.world.char_name(w), t.as_ref().map_or(String::new(), |p| format!(" [tells of {}]", if p.starts_with('#') { p.clone() } else { self.world.place_name(p) })))).collect();
@@ -1735,6 +1725,27 @@ enum Vow {
     Meet { place: String, hour: u64, what: String, then: String },
     MeetJoin(u64),
     Agree,
+}
+
+/// A line's vow in a talk: put one forward, or swear (agree) to what the other put forward.
+fn take_vow<'a>(world: &mut World, log: &mut Log, put: &mut Option<(&'a String, &'a Vow)>, meet: &mut Option<(&'a String, &'a Vow)>, who: &'a String, oath: Option<&'a Vow>) {
+    match oath {
+        Some(Vow::Swear) => if let Some((by, what)) = put.take().filter(|(by, _)| *by != who) {
+            swear(world, log, who, by, what);
+        },
+        Some(Vow::Agree) => if let Some((by, what)) = meet.take().filter(|(by, _)| *by != who) {
+            agree(world, log, who, by, what);
+        },
+        // Ilyra answered Seraphine's "wed" with "wed" and "I take you as my spouse" four
+        // times, each a new asking, and they were never wed (session 907): asked back, it is a yes.
+        Some(Vow::Wed(_)) if put.is_some_and(|(by, w)| by != who && matches!(w, Vow::Wed(_))) => {
+            let (by, what) = put.take().unwrap();
+            swear(world, log, who, by, what);
+        }
+        Some(o @ (Vow::Meet { .. } | Vow::MeetJoin(_))) => *meet = Some((who, o)),
+        Some(o) => *put = Some((who, o)),
+        None => {}
+    }
 }
 
 /// What one tells by number ("#2"): the second thing one found out or was told.
@@ -3196,6 +3207,21 @@ mod tests {
         assert!(begin(&mut sim.world, &content, "wren", Action::Move { to: far.clone() }, "", &mut sim.log).is_err());
         assert!(begin(&mut sim.world, &content, "edda", Action::Move { to: far.clone() }, "", &mut sim.log).is_ok());
         assert!(matches!(&sim.world.characters["wren"].activity.as_ref().unwrap().action, Action::Move { to } if *to == far));
+    }
+
+    // Bug: Ilyra answered Seraphine's "wed" with "wed" four times and they were never wed (session 907).
+    #[test]
+    fn a_wedding_asked_back_is_a_yes() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let mut log = Log::default();
+        let (a, b, ask) = ("edda".to_string(), "wren".to_string(), Vow::Wed(false));
+        let (mut put, mut meet) = (None, None);
+        take_vow(&mut w, &mut log, &mut put, &mut meet, &a, Some(&ask));
+        assert!(w.characters["edda"].spouse.is_empty());
+        take_vow(&mut w, &mut log, &mut put, &mut meet, &b, Some(&ask));
+        assert_eq!((w.characters["edda"].spouse.as_str(), w.characters["wren"].spouse.as_str()), ("wren", "edda"));
     }
 
     // brought into an oath the bringer is not in does not, and an oath left with one member ends.
