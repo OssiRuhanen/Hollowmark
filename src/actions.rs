@@ -144,6 +144,18 @@ pub struct Choice {
     pub args: &'static str,
 }
 
+/// Hours awake before hunger or thirst reach 100 for one who carries nothing for it, if fewer
+/// than `within`, and what they lack ("food or water"); None if they carry it or have no needs.
+pub fn want_in(world: &World, content: &Content, c: &Character, within: f32) -> Option<(f32, String)> {
+    let carries = |f: fn(&crate::content::ItemDef) -> bool| c.inventory.keys().any(|k| content.items.get(k).is_some_and(f));
+    let short: Vec<(&str, f32)> = [("food", (100.0 - c.hunger) / 2.5, carries(|d| d.hunger > 0)), ("water", (100.0 - c.thirst) / 3.0, carries(|d| d.thirst > 0))]
+        .into_iter().filter(|x| !x.2 && x.1 < within).map(|x| (x.0, x.1)).collect();
+    if !world.has_needs(c) || short.is_empty() {
+        return None;
+    }
+    Some((short.iter().map(|x| x.1).fold(f32::MAX, f32::min), short.iter().map(|x| x.0).collect::<Vec<_>>().join(" or ")))
+}
+
 pub fn travelling(c: &Character) -> bool {
     matches!(c.activity.as_ref().map(|a| &a.action), Some(Action::Move { .. }))
 }
@@ -10727,17 +10739,8 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         let list: Vec<String> = near.iter().map(|(_, (h, p))| format!("{} {h}h{}{}", world.place_name(p), fight(p), held(p))).collect();
         let far = if far.is_empty() { String::new() } else { format!(", or {} places farther (name any)", far.len()) };
         // Björn set off 6h to Old Barrow at hunger 69 with no food, was beaten down there and starved (session 241).
-        let carries = |f: fn(&crate::content::ItemDef) -> bool| c.inventory.keys().any(|k| content.items.get(k).is_some_and(f));
-        let mut short = vec![];
-        if c.hunger >= 50.0 && !carries(|d| d.hunger > 0) {
-            short.push(("food", (100.0 - c.hunger) / 2.5));
-        }
-        if c.thirst >= 50.0 && !carries(|d| d.thirst > 0) {
-            short.push(("water", (100.0 - c.thirst) / 3.0));
-        }
-        let warn = if world.has_needs(c) && !short.is_empty() {
-            let hours = short.iter().map(|x| x.1).fold(f32::MAX, f32::min);
-            let what = short.iter().map(|x| x.0).collect::<Vec<_>>().join(" or ");
+        // Vaelith, robbed of their water at hunger 46, saw no warning and set off 22h with neither (session 914).
+        let warn = if let Some((hours, what)) = want_in(world, content, c, 24.0) {
             // Enna Holt, starving with bread 2h off, was told a fall on the road leaves little to
             // live on; she rested four times, slept and died (session 481).
             if hours < 6.0 { format!(" (you carry no {what} and are starving: get {what} here or go to the nearest now; waiting or sleeping without it kills you)") } else { format!(" (WARNING: you carry no {what}; you will be starving in about {hours:.0}h awake, and a fall on the road leaves you little to live on; take some first)") }

@@ -1081,6 +1081,13 @@ impl<'a> Sim<'a> {
         // stirred (someone came or spoke), 5 crossed midnight, 7 were a meal's hunger, a scratch or the
         // goal it was for being met. It waits up to 12 hours, for a fight, real hunger or a wound only.
         let go = go || st.once && tick < st.since + 12 && worth && !(world.has_needs(c) && (c.hunger >= 80.0 || c.thirst >= 80.0)) && c.health >= st.health - 10.0 && c.whisper.as_ref().is_none_or(|w| w.tick < st.since);
+        // Vaelith, robbed of food and water at 19 health, slept and then set off 22h to the Athenaeum as
+        // queued, and died of thirst an hour short (session 914): a road one's want outlasts asks again.
+        let road = match &st.action {
+            Action::Move { to } => world.route(&c.place, to, &c.id).map_or(0, |r| r.0),
+            _ => 0,
+        };
+        let go = go && actions::want_in(world, content, c, road as f32 + 2.0).is_none();
         // The Crimson Pact asked that one gathering iron where only 40 lie go on to the stone their
         // people need (session 681): a dry source turns steady work to the richest other one here
         // that one's people's store holds under 30 of, or one's plan or goals name.
@@ -2793,6 +2800,25 @@ mod tests {
         c.steady = Some(Steady { action: Action::Gather { item, hours: 1, at: None }, label: "gather".into(), why: String::new(), since: 8, health: c.health, met: 0, once: true });
         let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         assert!(sim.keep_steady("edda") && sim.world.characters["edda"].steady.is_none());
+    }
+
+    // Bug (session 914): Vaelith, with no food or water, set off 22h as queued and died of thirst on the road.
+    #[test]
+    fn a_queued_road_longer_than_ones_want_asks_again() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        world.tick = 9;
+        let here = world.characters["edda"].place.clone();
+        let (to, hours) = world.places.keys().filter_map(|p| world.route(&here, p, "edda").map(|r| (p.clone(), r.0))).max_by_key(|x| x.1).unwrap();
+        let c = world.characters.get_mut("edda").unwrap();
+        c.inventory.retain(|k, _| !content.items.get(k).is_some_and(|d| d.hunger > 0 || d.thirst > 0));
+        c.thirst = 100.0 - 3.0 * (hours as f32 - 1.0);
+        assert!(c.thirst < 80.0, "a road too short to test past the thirst-80 check");
+        c.steady = Some(Steady { action: Action::Move { to }, label: "travel".into(), why: String::new(), since: 8, health: c.health, met: 0, once: true });
+        let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        assert!(!sim.keep_steady("edda"));
     }
 
     // Bug (session 885): a deed of 0 as a stand-in before the real one in "then" failed, losing both.
