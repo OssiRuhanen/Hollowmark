@@ -8829,6 +8829,44 @@ fn trap_catch(content: &Content, place: &crate::state::Place, d: &crate::content
     place.resources.iter().position(|r| r.building.is_none() && &r.def.skill == skill && r.def.stock >= 1.0 && content.items.get(&r.def.item).is_some_and(|i| i.kind.contains("food")))
 }
 
+/// Dawn at the vats: a people's building that `cures` works its recipes by itself from the
+/// store at home into it. Nobody in the valley was a tanner: 276 hides lay in one store,
+/// tanbark in two others, and leather stood at 0-6 everywhere (session 943).
+pub fn cure_vats(world: &mut World, content: &Content, log: &mut Log) {
+    let tick = world.tick;
+    for fid in world.factions.keys().cloned().collect::<Vec<_>>() {
+        let home = world.factions[&fid].home.clone();
+        let Some(place) = world.places.get_mut(&home) else { continue };
+        let mut news = vec![];
+        for b in place.buildings.iter_mut().filter(|b| b.faction.as_deref() == Some(&fid)) {
+            let Some(d) = content.buildings.get(&b.kind) else { continue };
+            for (rid, per) in &d.cures {
+                let Some(r) = content.recipes.get(rid) else { continue };
+                let store = &mut world.factions.get_mut(&fid).unwrap().stockpile;
+                let n = r.inputs.iter().map(|(k, need)| store.get(k).copied().unwrap_or(0) / need.max(&1)).fold(per * b.level, u32::min);
+                if n == 0 {
+                    continue;
+                }
+                let (mut took, mut made) = (Bag::new(), Bag::new());
+                for (k, need) in &r.inputs {
+                    bag_take(store, k, need * n);
+                    bag_add(&mut took, k, need * n);
+                }
+                for (k, out) in &r.outputs {
+                    bag_add(store, k, out * n);
+                    bag_add(&mut made, k, out * n);
+                }
+                b.used = tick;
+                news.push(format!("the {} turn {} into {}", d.name, content.bag_text(&took), content.bag_text(&made)));
+            }
+        }
+        if !news.is_empty() {
+            let text = format!("{}'s store at dawn: {}.", world.factions[&fid].name, news.join("; "));
+            log.push_data(tick, "vats", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
+        }
+    }
+}
+
 /// Dawn at the traps: each left on the ground draws its catch from the land beside it. Fishers
 /// sat out whole days at a weir; a trap fishes while they sleep, and anyone may empty it.
 pub fn fill_traps(world: &mut World, content: &Content, log: &mut Log) {
@@ -14433,6 +14471,24 @@ mod tests {
         crate::creatures::upkeep(&mut w, &c, &mut log);
         assert_eq!(w.factions["vel"].stockpile["bones"], 50);
         assert!(w.factions["vel"].stockpile["grave_balm"] < 50);
+    }
+
+    // Rule: bark-tanning vats tan from their people's store at dawn, 3 batches a level, never more
+    // than the store holds (nobody was a tanner while 276 hides lay in one store, session 943).
+    #[test]
+    fn tanning_vats_tan_from_the_store_up_to_their_batches() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 996, kind: "tan_vats".into(), faction: Some("ashford".into()), ..Default::default() });
+        let f = w.factions.get_mut("ashford").unwrap();
+        f.stockpile.insert("hide".into(), 30);
+        f.stockpile.insert("tanbark".into(), 5);
+        f.stockpile.insert("water".into(), 50);
+        f.stockpile.remove("leather");
+        cure_vats(&mut w, &c, &mut log);
+        let f = &w.factions["ashford"];
+        assert_eq!((f.stockpile["hide"], f.stockpile.get("tanbark").copied().unwrap_or(0), f.stockpile["leather"]), (24, 1, 4));
     }
 
     // Rule: livestock in the store lays into its pens at dawn and breeds only into room; unfed, one

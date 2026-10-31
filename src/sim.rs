@@ -551,6 +551,7 @@ impl<'a> Sim<'a> {
         crate::creatures::daily(&mut self.world, self.content, &mut self.log);
         crate::creatures::herds(&mut self.world, self.content, &mut self.log);
         actions::fill_traps(&mut self.world, self.content, &mut self.log);
+        actions::cure_vats(&mut self.world, self.content, &mut self.log);
         for (pid, fid) in self.world.claim_lands() {
             let text = format!("{} is now the land of {}: their buildings there outnumber all others.", self.world.place_name(&pid), self.world.factions[&fid].name);
             self.log.push(self.world.tick, "council", Some(&pid), &[], text);

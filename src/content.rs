@@ -686,6 +686,10 @@ pub struct BuildingDef {
     /// A pen: this many head a level of the livestock penned in it, at its people's home.
     #[serde(default)]
     pub pens: u32,
+    /// Vats: at its people's home it works these recipes by itself each dawn, this many times a
+    /// level, from their store into their store (bark-tanning vats).
+    #[serde(default)]
+    pub cures: Bag,
     /// A performance, ballad or sermon here carries this many times as far (a great hall, a cathedral).
     #[serde(default)]
     pub sway: f32,
