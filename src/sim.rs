@@ -560,10 +560,10 @@ impl<'a> Sim<'a> {
             self.world.pass_leadership(&fid);
         }
         let tick = self.world.tick;
-        // A people sworn to raise their own pays at once when its treasury holds the rest.
-        let sworn = |d: &crate::state::Character| self.content.creeds.get(&d.faction).is_some_and(|k| k.raise_own) && self.world.factions.get(&d.faction).is_some_and(|f| f.treasury + d.offered >= self.world.altar_price());
-        // Nothing else raises one: coins must be brought to the altar (the user, Oct 30 2026, ending
-        // the 15 days after which one rose anyway).
+        // A people's treasury pays the rest a week after the death, when it holds it; one sworn to raise
+        // their own the first midnight (the user, Oct 31 2026: Ashford held 20,541 while Adanneon and Aki
+        // waited, its only living player's character with none). Coins brought to the altar raise at once.
+        let sworn = |d: &crate::state::Character| (self.content.creeds.get(&d.faction).is_some_and(|k| k.raise_own) || tick >= d.died + crate::state::World::ALTAR_WAIT) && self.world.factions.get(&d.faction).is_some_and(|f| f.treasury + d.offered >= self.world.altar_price());
         let passed: Vec<String> = self.world.characters.values().filter(|d| self.world.at_altar(d) && sworn(d)).map(|d| d.id.clone()).collect();
         for id in passed {
             let (fid, owed) = (self.world.characters[&id].faction.clone(), self.world.altar_price().saturating_sub(self.world.characters[&id].offered));

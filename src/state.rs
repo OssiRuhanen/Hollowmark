@@ -2056,6 +2056,10 @@ impl World {
         d.spirit && self.recall_cost(d).is_empty()
     }
 
+    /// Hours a slain player's character waits before their people's treasury pays the altar
+    /// (coins brought there raise them at once; a people sworn to raise its own pays the first midnight).
+    pub const ALTAR_WAIT: u64 = 7 * 24;
+
     /// The coins the gods want at the altar to raise one asked back.
     pub fn altar_price(&self) -> u32 {
         self.resurrect_cost.get(COINS).copied().unwrap_or(0)
