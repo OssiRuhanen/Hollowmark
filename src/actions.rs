@@ -3431,8 +3431,12 @@ fn one_bag(val: &Value) -> Value {
     }
     let mut bag = serde_json::Map::new();
     for o in list.iter().filter_map(Value::as_object) {
-        let one = match (o.get("items").filter(|i| i.is_object() && o.len() == 1), o.get("item").and_then(Value::as_str)) {
-            (Some(inner), _) => one_bag(inner).as_object().cloned().unwrap_or_default(),
+        // With coins beside it too, {"items":{"tanned_leather":2},"coins":30} (session 897: Raivo's offer).
+        let one = match (o.get("items").filter(|i| i.is_object()), o.get("item").and_then(Value::as_str)) {
+            (Some(inner), _) => {
+                let rest: serde_json::Map<String, Value> = o.iter().filter(|(k, _)| *k != "items").map(|(k, v)| (k.clone(), v.clone())).collect();
+                one_bag(&Value::Array(vec![inner.clone(), Value::Object(rest)])).as_object().cloned().unwrap_or_default()
+            }
             (_, Some(item)) => serde_json::Map::from_iter([(item.to_string(), o.get("count").or(o.get("amount")).or(o.get("price")).cloned().unwrap_or(Value::from(1)))]),
             _ => o.clone(),
         };
@@ -3472,6 +3476,8 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                 // (session 894: Garrick's repair; some 40 such failures since session 640).
                 let num = num.or_else(|| val.as_str().filter(|_| matches!(k.as_str(), "building" | "site")).and_then(|s| named_in_label(&choice.label, s)));
                 let val = if matches!(k.as_str(), "items" | "give" | "want" | "prices" | "put" | "take") { one_bag(val) } else { val.clone() };
+                // A flag sent as a word, {"mock": "true"}: 6 ballads failed in sessions 885-897.
+                let val = match val.as_str() { Some("true") => Value::Bool(true), Some("false") => Value::Bool(false), _ => val };
                 // An order id too: "#8420" failed 6 call-offs in sessions 185-186; a minion's order is a word.
                 let numeric = matches!(k.as_str(), "site" | "building" | "hours" | "times" | "count" | "coins" | "pay_later_hours" | "join")
                     || (k == "order" && obj["verb"] != "command");
@@ -14770,6 +14776,12 @@ mod tests {
         // Sessions 880-891: Mikey's bags came wrapped in "items", Beard's as {"item","count"}.
         let Ok(Action::Offer { give, want, .. }) = resolve(&offer, &json!({"to":"jack","give":{"items":{"iron_shod_wheel":1}},"want":[{"item":"iron ingot","count":2}]})) else { panic!() };
         assert_eq!((give["iron_shod_wheel"], want["iron ingot"]), (1, 2));
+        // Session 897: Raivo's wrapped bag had coins beside it, and Jaquki's ballad flag came as a word.
+        let Ok(Action::Offer { give, .. }) = resolve(&offer, &json!({"to":"beard","give":{"items":{"tanned_leather":2},"coins":30},"want":{}})) else { panic!() };
+        assert_eq!((give["tanned_leather"], give[COINS]), (2, 30));
+        let perform = Choice { label: String::new(), template: json!({"verb":"perform","act":"","of":"","mock":false}), args: "" };
+        let Ok(Action::Perform { mock, .. }) = resolve(&perform, &json!({"of":"vex","act":"a song","mock":"true"})) else { panic!() };
+        assert!(mock);
     }
 
     // Bug seen in session 29: Mordekai's {"building": "#1056"} could not be understood.
