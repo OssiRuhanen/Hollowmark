@@ -100,7 +100,7 @@ pub enum Action {
     /// Lay coins on the altar toward raising someone asked back.
     Pray { who: String, coins: u32 },
     /// Forswear one's people and join the people whose home this is.
-    Defect { to: String },
+    Defect { to: String, #[serde(default)] oath: String },
     /// `kind` picks which minions (bone knights to raid, skeletons to gather); empty: any.
     Command { order: String, #[serde(default)] place: String, #[serde(default)] item: String, #[serde(default)] count: u32, #[serde(default, skip_serializing_if = "String::is_empty")] kind: String },
     Rest { #[serde(default = "one")] hours: u32 },
@@ -3058,8 +3058,8 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         if !backers.is_empty() {
             out.push(Choice {
                 label: format!("forswear {} and join {} ({} would take you in): {}", world.factions[&c.faction].name, f.name, backers.join(", "), if world.characters.values().any(|o| o.faction == c.faction && o.id != c.id) { "your people will count you a traitor" } else { "you are the last of them, and they end with it, their store left at their home" }),
-                template: json!({"verb":"defect","to":fid}),
-                args: "",
+                template: json!({"verb":"defect","to":fid,"oath":""}),
+                args: "oath (the words you swear them)",
             });
         }
     }
@@ -3825,7 +3825,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         }
         Action::Recall { who } => Action::Recall { who: find_char(world, &who) },
         Action::Pray { who, coins } => Action::Pray { who: find_char(world, &who), coins },
-        Action::Defect { to } => Action::Defect { to: find_faction(world, &to) },
+        Action::Defect { to, oath } => Action::Defect { to: find_faction(world, &to), oath },
         Action::Command { order, place, item, count, kind } => {
             // "bone knight", "bone knights" and "bone_knight" all name the kind.
             let k = norm(&kind);
@@ -5397,9 +5397,16 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             log.push(tick, "pray", Some(&here), &[cid, &who], text);
             start(world, cid, Action::Pray { who, coins: n }, "praying at the altar".into(), 1, why, Bag::new());
         }
-        Action::Defect { to } => {
-            defect(world, cid, &to, log)?;
-            start(world, cid, Action::Defect { to }, "taking new oaths".into(), 1, why, Bag::new());
+        Action::Defect { to, oath } => {
+            // Sworn in words or not at all: Rufus Slyshread chose option 22 with no args, writing that
+            // forswearing his people "would cost me the Stair's trade, so I'll stay the thief I am", and
+            // joined the Crimson Pact a second time (session 893).
+            if oath.trim().is_empty() {
+                let new = world.factions.get(&to).map_or(to.clone(), |f| f.name.clone());
+                return Err(format!("changing sides is sworn in words: give \"oath\", what you swear to {new}; you stay with {}", world.factions[&c.faction].name));
+            }
+            defect(world, cid, &to, &oath, log)?;
+            start(world, cid, Action::Defect { to, oath }, "taking new oaths".into(), 1, why, Bag::new());
         }
         Action::Rest { hours } => {
             let hours = hours.clamp(1, 4);
@@ -9058,7 +9065,7 @@ fn backers(world: &World, c: &Character, fid: &str) -> Vec<String> {
 /// Sister Ysolde, undead, lived among Ashford's folk while sworn to Vel
 /// (w1, Day 633): one may change sides openly, at the new people's home, if
 /// one of them vouches. The old people learn of it and trust the turncoat less.
-fn defect(world: &mut World, cid: &str, to: &str, log: &mut Log) -> Result<(), String> {
+fn defect(world: &mut World, cid: &str, to: &str, oath: &str, log: &mut Log) -> Result<(), String> {
     let c = world.characters[cid].clone();
     let f = world.factions.get(to).filter(|f| f.home == c.place && to != c.faction).ok_or("you can join a people only at their home, among them")?;
     let new = f.name.clone();
@@ -9086,7 +9093,7 @@ fn defect(world: &mut World, cid: &str, to: &str, log: &mut Log) -> Result<(), S
     for o in world.characters.values_mut().filter(|o| o.faction == old) {
         o.mind.relations.entry(cid.to_string()).or_default().shift(-5);
     }
-    let text = format!("{} forswears {old_name} and is taken in by {new}.", c.name);
+    let text = format!("{} forswears {old_name} and is taken in by {new}, swearing: \"{}\"", c.name, crate::view::clip(oath.trim(), 160));
     let tick = world.tick;
     log.push(tick, "defect", Some(&c.place), &[cid], text.clone());
     world.news.push(News { tick, place: Some(c.place.clone()), text });
@@ -13489,7 +13496,7 @@ mod tests {
         assert_eq!(w.characters["mordekai"].coins, 3000 - (w.altar_price() - 1000));
     }
 
-    // Rule: one changes sides only at the new people's home with one of them vouching; a defecting
+    // Rule: one changes sides only at the new people's home with one of them vouching and in sworn words; a defecting
     // leader leaves the crown behind and the old people trust the turncoat less.
     #[test]
     fn a_defector_needs_a_backer_and_leaves_the_crown() {
@@ -13499,9 +13506,11 @@ mod tests {
         for o in w.characters.values_mut() {
             (o.place, o.asleep, o.activity) = (home.clone(), false, None);
         }
-        assert!(begin(&mut w, &c, "mordekai", Action::Defect { to: "ashford".into() }, "", &mut log).is_err());
+        assert!(begin(&mut w, &c, "mordekai", Action::Defect { to: "ashford".into(), oath: "yours".into() }, "", &mut log).is_err());
         w.characters.get_mut("edda").unwrap().mind.relations.entry("mordekai".into()).or_default().trust = 3;
-        begin(&mut w, &c, "mordekai", Action::Defect { to: "Ashford Folk".into() }, "", &mut log).unwrap();
+        assert!(begin(&mut w, &c, "mordekai", Action::Defect { to: "Ashford Folk".into(), oath: String::new() }, "", &mut log).is_err());
+        assert_eq!(w.characters["mordekai"].faction, "vel", "a bare pick of the option changed sides (Rufus, session 893)");
+        begin(&mut w, &c, "mordekai", Action::Defect { to: "Ashford Folk".into(), oath: "yours".into() }, "", &mut log).unwrap();
         let m = &w.characters["mordekai"];
         assert!(m.faction == "ashford" && !m.leader);
         assert!(w.characters.values().any(|o| o.faction == "vel" && o.leader));
@@ -13522,7 +13531,7 @@ mod tests {
             (o.place, o.asleep, o.activity) = (home.clone(), false, None);
         }
         w.characters.get_mut("edda").unwrap().mind.relations.entry("mordekai".into()).or_default().trust = 3;
-        begin(&mut w, &c, "mordekai", Action::Defect { to: "ashford".into() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "mordekai", Action::Defect { to: "ashford".into(), oath: "yours".into() }, "", &mut log).unwrap();
         assert!(w.characters["mordekai"].faction == "ashford" && !w.factions.contains_key("vel"));
         assert_eq!(w.places[&vel_home].ground.get(COINS), Some(&77));
     }
