@@ -648,6 +648,7 @@
   "cut_quills": {"inputs": {"feathers": 6, "dye": 1}, "outputs": {"quill": 1}, "hours": 1, "skill": "forgery"},
   "brew_berserker_mead": {"inputs": {"honey": 2, "fly_agaric": 3, "water": 2}, "outputs": {"berserker_mead": 3}, "hours": 3, "skill": "brewing", "station": "inn", "min_skill": 10},
   "howl_berserkergang": {"inputs": {"fly_agaric": 6, "berserker_mead": 1}, "outputs": {}, "rite": {"hearten": 2, "hours": 12}, "hours": 1, "skill": "axes", "min_skill": 15},
+  "ring_war_horn": {"inputs": {"metheglin": 4, "honey": 1}, "outputs": {}, "rite": {"hearten": 3, "mend": 10, "hours": 24}, "hours": 1, "skill": "axes", "min_skill": 55},
   "steep_bitters": {"inputs": {"mirewort": 2, "spice": 1, "water": 1}, "outputs": {"bitters": 3}, "hours": 2, "skill": "herbalism", "min_skill": 10},
   "tune_lulling_tabor": {"inputs": {"tabor": 1, "leather": 1, "beeswax": 2}, "outputs": {"lulling_tabor": 1}, "hours": 2, "skill": "performing", "min_skill": 30},
   "stretch_slumber_drum": {"inputs": {"leather": 3, "plank": 3, "hoops": 2, "beeswax": 3, "glue": 1}, "outputs": {"slumber_drum": 1}, "hours": 5, "skill": "performing", "min_skill": 85},

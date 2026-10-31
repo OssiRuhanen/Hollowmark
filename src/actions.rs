@@ -9247,7 +9247,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         }
         told.push(if names.is_empty() { "no one here is held by a flaw".into() } else { format!("{} sit in the Quiet and crave nothing", names.join(", ")) });
     }
-    let what = if rite.quiet > 0 { "keeps the Quiet, a wordless vigil".to_string() } else if rite.quicken > 0.0 { "quickens the furrows".to_string() } else if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
+    let what = if rite.quiet > 0 { "keeps the Quiet, a wordless vigil".to_string() } else if rite.quicken > 0.0 { "quickens the furrows".to_string() } else if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 && rite.mend > 0.0 { "passes the war-horn round".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
     log.push(tick, "rite", Some(&c.place), &[cid], format!("{} {what} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
 
