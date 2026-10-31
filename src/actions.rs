@@ -10770,9 +10770,10 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
     let mut lines: Vec<String> = [secret, m.story.clone()].into_iter().chain(m.knowledge.iter().cloned()).chain(m.memories.iter().rev().take(12).map(|x| x.text.clone())).collect();
     lines.extend(m.relations.iter().map(|(w, r)| format!("of {}: {}", world.char_name(w), r.note)));
     // A secret alliance is held in its people's minds, and a loose tongue or a sharp ear gets it out.
-    let mut sworn: Vec<(String, String)> = world.factions.get(&o.faction).map_or(vec![], |f| f.secret.iter().map(|x| (pact_key(&o.faction, x), format!("{} are secretly sworn allies of {}.", f.name, people_name(world, x)))).collect());
+    let shut = !loose && sealed(world, content, &o.faction, &c);
+    let mut sworn: Vec<(String, String)> = world.factions.get(&o.faction).filter(|_| !shut).map_or(vec![], |f| f.secret.iter().map(|x| (pact_key(&o.faction, x), format!("{} are secretly sworn allies of {}.", f.name, people_name(world, x)))).collect());
     // So is a secret marriage, and it is found out the same way.
-    if o.wed_secret && !o.spouse.is_empty() {
+    if o.wed_secret && !o.spouse.is_empty() && !shut {
         sworn.push((wed_key(whom, &o.spouse), format!("{} is secretly married to {}, wed as spouses.", o.name, world.char_name(&o.spouse))));
     }
     lines.extend(sworn.iter().map(|p| p.1.clone()));
@@ -10812,6 +10813,14 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
     let pacts = sworn.into_iter().filter(|p| found.iter().any(|l| l.contains(&p.1))).map(|p| p.0).collect();
     world.note(cid, Intel { tick: world.tick, about: whom.to_string(), text: format!("{them}'s own mind: \"{}\"", found.join(" ... ")), pacts, from: None }, false, content);
     Ok(format!("{me} pries into {them}'s affairs and learns what they hold: \"{}\"", found.join(" ... ")))
+}
+
+/// A people's secret alliances and weddings are in cipher while a sealed cipher case lies in their
+/// store, unless the one reading carries a cipher wheel: Corvin Thorne of the Library wanted a cipher
+/// case for a spymaster (session 889), while Ashford and the Brotherhood kept a secret pact any pry could find.
+fn sealed(world: &World, content: &Content, fid: &str, reader: &Character) -> bool {
+    let has = |b: &Bag, f: fn(&crate::content::ItemDef) -> bool| b.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(f));
+    world.factions.get(fid).is_some_and(|f| has(&f.stockpile, |d| d.seals)) && !has(&reader.inventory, |d| d.ciphers)
 }
 
 /// How much likelier a people's archive makes their prying and spying.
@@ -10857,7 +10866,8 @@ fn spy(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
     let purses: Vec<String> = purses.iter().take(3).map(|(n, k)| format!("{n}'s home {k}")).collect();
     let aims: Vec<&str> = f.aims.iter().map(|a| a.text.as_str()).collect();
     // Their secret alliances and the offers before their council first: a told report is cut short.
-    let sworn: Vec<&str> = f.secret.iter().map(|x| people_name(world, x)).collect();
+    let shut = sealed(world, content, &fid, &c);
+    let sworn: Vec<&str> = f.secret.iter().filter(|_| !shut).map(|x| people_name(world, x)).collect();
     let offers: Vec<String> = f.proposals.iter().filter(|p| matches!(p.motion, Motion::Accept { .. } | Motion::JoinWar { .. })).map(|p| motion_text(world, content, &p.motion)).collect();
     let text = format!("{}, spied on {}: {}{}{guards} guards and minions, {home} at home; coins in homes: {}; aims: {}; their plans: {}.",
         f.name, clock(world.tick),
@@ -10865,7 +10875,7 @@ fn spy(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
         if offers.is_empty() { String::new() } else { format!("before their council: {}; ", offers.join("; ")) },
         if purses.is_empty() { "none".into() } else { purses.join(", ") },
         if aims.is_empty() { "none".into() } else { short(&aims.join("; "), 160) }, plans.join("; "));
-    let pacts = f.secret.iter().map(|x| pact_key(&fid, x)).collect();
+    let pacts = f.secret.iter().filter(|_| !shut).map(|x| pact_key(&fid, x)).collect();
     world.note(cid, Intel { tick: world.tick, about: fid.clone(), text: text.clone(), pacts, from: None }, true, content);
     Ok(format!("{me} spies unseen on {text}"))
 }

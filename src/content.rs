@@ -248,6 +248,10 @@ pub struct ItemDef {
     /// Carried, one's secret aim is kept in cipher: prying never finds it, unless drink loosens one's tongue.
     #[serde(default)]
     pub ciphers: bool,
+    /// Kept in its people's store, their secret alliances and weddings are in cipher: prying and
+    /// spying find them only with a cipher wheel in hand, or from a loosened tongue.
+    #[serde(default)]
+    pub seals: bool,
     /// Slipped into someone's food (poison verb), it gives them a fever.
     #[serde(default)]
     pub fever: bool,
@@ -1685,6 +1689,8 @@ impl Content {
             format!(" (carried by the hurt or one beside them, rest mends {:.0} more health an hour; a rest may wear it out, {:.0}%)", i.mends, i.wear * 100.0)
         } else if i.ciphers {
             " (carried, your secret aim is kept in cipher: nobody prying into you finds it, unless drink has loosened your tongue; not spent)".into()
+        } else if i.seals {
+            " (kept in your people's store, your secret alliances and weddings are in cipher: prying or spying finds them only with a cipher wheel in hand, or from a drunk tongue; not spent)".into()
         } else if !i.stands_for.is_empty() {
             format!(" (worked into a building, stands for {}, and weighs {})", self.bag_text(&i.stands_for), i.weight)
         } else {
