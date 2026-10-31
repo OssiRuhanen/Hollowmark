@@ -4683,7 +4683,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "trading with the caravan".into(), 1, why, Bag::new());
         }
         Action::Buy { items, from } if from.is_empty() && here == content.caravan.port && !items.is_empty()
-            && items.keys().all(|k| content.caravan.black.wares.contains(k))
+            && items.keys().any(|k| content.caravan.black.wares.contains(k))
             && !(caravan_here(world, content, &here) && bag_has(world.caravan.stock_at(content.caravan.boats_at(&here, tick)), &items)) => {
             // A stall or pack here names its owner in "from": Corvin cried grave gold at 95c, and
             // buys meant for the black market at 28-84c went to him, or failed on his price (session 936).
@@ -4692,6 +4692,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if c.lich {
                 return Err("the smugglers scatter into the dark at the sight of a lich".into());
             }
+            // Velora and Seraphine asked parchment with dye or stone, and the whole buy fell to the absent
+            // caravan: "there is no caravan here" 5 times (session 945). Buy the wares, name the rest.
+            let (items, rest): (Bag, Bag) = items.into_iter().partition(|(k, _)| d.wares.contains(k));
+            let rest = if rest.is_empty() { String::new() } else {
+                format!(" (the smugglers deal no {}{})", rest.keys().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", "), rest.keys().map(|k| where_to_get(world, content, &c, k, true)).collect::<String>())
+            };
             let day = day_of(tick);
             let items: Bag = content.fit(&c.inventory, &items.into_iter().map(|(k, n)| (k, n.min(d.most))).collect())?;
             let cost: u32 = items.iter().map(|(k, n)| d.asks(content, k, day) * n).sum();
@@ -4707,7 +4713,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 let got: Bag = if roll < d.knife + d.short { items.iter().map(|(k, n)| (k.clone(), n / 2)).filter(|x| x.1 > 0).collect() } else { items.clone() };
                 let short = if got == items { String::new() } else if got.is_empty() { ", and finds the bundle stuffed with rags".into() } else { format!(", and finds only {} in the bundle", content.bag_text(&got)) };
                 char_give(world.characters.get_mut(cid).unwrap(), &got);
-                log.push(tick, "market", Some(&here), &[cid], format!("{me} buys {} at the black market for {cost} coins{short}.", content.bag_text(&items)));
+                log.push(tick, "market", Some(&here), &[cid], format!("{me} buys {} at the black market for {cost} coins{short}{rest}.", content.bag_text(&items)));
             }
             start(world, cid, action, "dealing at the black market".into(), 1, why, Bag::new());
         }
@@ -14217,6 +14223,9 @@ mod tests {
         w.tick += 1;
         w.characters.get_mut("edda").unwrap().activity = None;
         assert!(begin(&mut w, &c, "edda", Action::Sell { items: [("beeswax".to_string(), 1)].into() }, "", &mut log).unwrap_err().contains("buy nothing"));
+        // Bug, session 945: a ware asked with goods the smugglers lack fell to the absent caravan.
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", Action::Buy { items: [("beeswax".to_string(), 1), ("bread".to_string(), 1)].into(), from: String::new() }, "", &mut log).unwrap();
     }
 
     // Wild session 72: a pre-filled put rode along on every take-only stall call (44 failures).
