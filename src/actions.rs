@@ -986,8 +986,12 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
 }
 
 /// Goods priced in a pack, sold as from a stall to anyone where its owner stands awake.
-pub fn tray(o: &Character) -> Stall {
-    let goods: Bag = o.wares.keys().filter_map(|k| o.inventory.get(k).filter(|n| **n > 0).map(|n| (k.clone(), *n))).collect();
+/// Roadman George hauled 26 planks 14h for Alban's order #44418 (525 coins), and on arrival Corvin
+/// bought them out of his pack at 6 each (session 912): what an open order of oneself or one's
+/// people wants is not cried.
+pub fn tray(world: &World, o: &Character) -> Stall {
+    let owed = |k: &str| world.orders.iter().filter(|w| !w.ready && w.item == k && w.by != o.id && (w.maker == o.id || w.maker == o.faction)).map(|w| w.count).sum::<u32>();
+    let goods: Bag = o.wares.keys().filter_map(|k| o.inventory.get(k).map(|n| n.saturating_sub(owed(k))).filter(|n| *n > 0).map(|n| (k.clone(), n))).collect();
     Stall { place: o.place.clone(), name: format!("{}'s pack", o.name), goods, prices: o.wares.clone(), till: 0 }
 }
 
@@ -1003,7 +1007,7 @@ fn stall_key(content: &Content, goods: &Bag, k: &str) -> String {
 /// What `c` may buy here: the stalls, then the packs of those here who cry their wares (true), by owner.
 pub fn stalls_here(world: &World, c: &Character) -> Vec<(String, Stall, bool)> {
     let stalls = world.stalls.iter().filter(|(o, st)| **o != c.id && st.place == c.place).map(|(o, st)| (o.clone(), st.clone(), false));
-    let packs = present(world, &c.id).into_iter().filter(|o| !o.asleep && !o.wares.is_empty()).map(|o| (o.id.clone(), tray(o), true));
+    let packs = present(world, &c.id).into_iter().filter(|o| !o.asleep && !o.wares.is_empty()).map(|o| (o.id.clone(), tray(world, o), true));
     stalls.chain(packs).filter(|(_, st, _)| !st.goods.is_empty()).collect()
 }
 
@@ -4750,7 +4754,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // Then Hester, Malachias, Grist and Velora cried uncried wares at 0, 11 times, to keep them
             // from sale (session 522): they are told those are kept already.
             if prices.values().all(|p| *p == 0) && prices.keys().all(|k| !c.wares.contains_key(k)) {
-                return Err(format!("you cry none of those, so none is for sale: nothing you carry is sold unless you cry it, stall it or sell it, so they stay yours with no more doing; crying now: {}{stalled}", stall_wares(content, &tray(&c))));
+                return Err(format!("you cry none of those, so none is for sale: nothing you carry is sold unless you cry it, stall it or sell it, so they stay yours with no more doing; crying now: {}{stalled}", stall_wares(content, &tray(world, &c))));
             }
             let awake: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| world.masked(&c, o).map_or(o.name.clone(), |g| g.name.clone())).collect();
             let unsold = if awake.is_empty() { "nobody awake here to buy: take them where people are, or set them out on a stall".to_string() } else { format!("{} here have not bought at these prices: lower them, or take them where they are wanted", awake.join(", ")) };
@@ -4786,7 +4790,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     me_.mind.cried.insert(k.clone(), tick);
                 }
             }
-            let cried = tray(&world.characters[cid]);
+            let cried = tray(world, &world.characters[cid]);
             log.push(tick, "stall", Some(&here), &[cid], format!("{me} cries their wares: {}.", stall_wares(content, &cried)));
             start(world, cid, action, "crying wares".into(), 1, why, Bag::new());
         }
@@ -10247,7 +10251,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         // "to keep the offer active". Once wares are cried the option is to change them.
         // What one carries is in YOU: repeated here it made this the longest option but one (368
         // characters a prompt, session 531), and wares sold out read "crying now: nothing".
-        let cried = tray(c);
+        let cried = tray(world, c);
         let label = if cried.goods.is_empty() {
             "cry prices on goods you carry: anyone here, now or later, may buy them".to_string()
         } else {
@@ -13753,6 +13757,18 @@ mod tests {
         let a = normalize(&w, &c, Action::Hawk { prices: Bag::from([("flour".into(), 0), ("wood".into(), 2)]) });
         begin(&mut w, &c, "brann", a, "", &mut log).unwrap();
         assert_eq!(w.characters["brann"].wares, Bag::from([("wood".into(), 2)]));
+    }
+
+    // Bug: Corvin bought the 26 planks Roadman George hauled 14h for Alban's order out of his pack (session 912).
+    #[test]
+    fn a_pack_does_not_cry_what_an_order_of_ones_people_wants() {
+        let (mut w, _) = world();
+        let brann = w.characters.get_mut("brann").unwrap();
+        brann.inventory.insert("wood".into(), 5);
+        brann.wares = Bag::from([("wood".into(), 2)]);
+        let (place, faction) = (brann.place.clone(), brann.faction.clone());
+        w.orders.push(WorkOrder { id: 1, by: "someone".into(), maker: faction, place, item: "wood".into(), count: 3, pay: 30, tick: 0, ready: false });
+        assert_eq!(tray(&w, &w.characters["brann"]).goods, Bag::from([("wood".into(), 2)]));
     }
 
     // Bug: Bob, Corvin and Velora cried what stood on their stalls where they stood, and failed
