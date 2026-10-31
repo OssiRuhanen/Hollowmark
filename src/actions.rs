@@ -3421,14 +3421,27 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
             // An option with no args is whole: Liora's {"target":"hare"} replaced "hunt the hare #7928"'s creature twice (session 177).
             let fixed = choice.args.is_empty() && obj.get(k).is_some_and(|t| t.as_str().is_some_and(|s| !s.is_empty()) || t.as_u64().is_some_and(|n| n > 0));
             if k != "verb" && !val.is_null() && !fixed {
-                // Ids and counts sent as "1653", "#1653" (session 29) or "mill #304" (session 45) are numbers.
-                let num = val.as_str().and_then(|s| s.rsplit('#').next()?.trim().parse::<u64>().ok());
+                // Ids and counts sent as "1653", "#1653" (session 29) or "mill #304" (session 45) are numbers,
+                // and a label's "#43106 nick's against ilyra" its number (session 888: Jack's band join failed twice).
+                let num = val.as_str().and_then(|s| s.rsplit('#').next()?.trim().split(|ch: char| !ch.is_ascii_digit()).next()?.parse::<u64>().ok());
+                // Goods sent as a list of bags, [{"coins":30},{"sword":1}], are one bag (session 888: 2 offers failed).
+                let val = match val.as_array() {
+                    Some(list) if matches!(k.as_str(), "items" | "give" | "want" | "prices" | "put" | "take") && list.iter().all(Value::is_object) => {
+                        let mut bag = serde_json::Map::new();
+                        for (item, n) in list.iter().filter_map(Value::as_object).flatten() {
+                            let had = bag.get(item).and_then(Value::as_u64).unwrap_or(0);
+                            bag.insert(item.clone(), n.as_u64().map_or(n.clone(), |n| Value::from(had + n)));
+                        }
+                        Value::Object(bag)
+                    }
+                    _ => val.clone(),
+                };
                 // An order id too: "#8420" failed 6 call-offs in sessions 185-186; a minion's order is a word.
                 let numeric = matches!(k.as_str(), "site" | "building" | "hours" | "times" | "count" | "coins" | "pay_later_hours" | "join")
                     || (k == "order" && obj["verb"] != "command");
                 // A construction named by its bare number, {"to": 22940}, is a word here (session 483: 3 purses unfilled).
                 let word = val.as_u64().filter(|_| k == "to").map(|n| Value::from(format!("#{n}")));
-                obj.insert(k.clone(), num.filter(|_| numeric).map(Value::from).or(word).unwrap_or_else(|| val.clone()));
+                obj.insert(k.clone(), num.filter(|_| numeric).map(Value::from).or(word).unwrap_or(val));
             }
         }
         // Coins sent beside items ({"items":{},"coins":41}) go into the bag, for every verb.
@@ -14668,6 +14681,10 @@ mod tests {
         let withdraw = Choice { label: String::new(), template: json!({"verb":"withdraw","items":{}}), args: "" };
         let Ok(Action::Withdraw { items }) = resolve(&withdraw, &json!({"items":{},"coins":"41"})) else { panic!() };
         assert_eq!(items[COINS], 41);
+        // Session 888: Jaquki's and Seraphine's offers sent goods as a list of bags.
+        let offer = Choice { label: String::new(), template: json!({"verb":"offer","to":"","give":{},"want":{}}), args: "" };
+        let Ok(Action::Offer { give, .. }) = resolve(&offer, &json!({"to":"ilyra","give":[{"coins":30},{"sword":1}],"want":[{"iron hoops":2}]})) else { panic!() };
+        assert_eq!((give[COINS], give["sword"]), (30, 1));
     }
 
     // Bug seen in session 29: Mordekai's {"building": "#1056"} could not be understood.
@@ -14679,6 +14696,10 @@ mod tests {
         // Session 45: the upgrade option lists "mill #304", and models sent that whole label.
         let Ok(Action::Demolish { building }) = resolve(&ch, &json!({"building":"mill #304"})) else { panic!() };
         assert_eq!(building, 304);
+        // Session 888: Jack joined a band with its whole label, "#43106 nick's against ilyra".
+        let ch = Choice { label: String::new(), template: json!({"verb":"band","join":0}), args: "join" };
+        let Ok(Action::Band { join, .. }) = resolve(&ch, &json!({"join":"#43106 nick's against ilyra"})) else { panic!() };
+        assert_eq!(join, 43106);
         // Session 186: Nella and Hester sent "#8420" to call off their orders.
         let ch = Choice { label: String::new(), template: json!({"verb":"unorder","order":0}), args: "order (#id)" };
         let Ok(Action::Unorder { order }) = resolve(&ch, &json!({"order":"#8420"})) else { panic!() };
