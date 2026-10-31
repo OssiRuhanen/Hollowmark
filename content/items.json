@@ -363,6 +363,8 @@
   "dye_snare": {"name": "dye-snare", "kind": "material", "value": 10, "stains": true},
   "amends_letter": {"name": "letter of amends", "kind": "material", "value": 15, "amends": 2},
   "contrition_lay": {"name": "lay of contrition", "kind": "material", "value": 60, "amends": 6},
+  "ballad_sheet": {"name": "ballad sheet", "kind": "material", "value": 12, "ballad": 1},
+  "fair_ballad_roll": {"name": "fair-copied ballad roll", "kind": "material", "value": 60, "ballad": 2},
   "listening_cup": {"name": "waxed listening cup", "kind": "tool", "value": 5, "pries": 0.1, "wear": 0.2},
   "eavesdroppers_horn": {"name": "eavesdropper's horn", "kind": "tool", "value": 30, "pries": 0.2, "wear": 0.05},
   "cipher_wheel": {"name": "cipher wheel", "kind": "tool", "value": 45, "ciphers": true},

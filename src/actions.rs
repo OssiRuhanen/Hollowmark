@@ -200,6 +200,11 @@ fn sway(world: &World, content: &Content, place: &str) -> f64 {
     world.places[place].buildings.iter().filter_map(|b| content.buildings.get(&b.kind)).map(|d| d.sway as f64).fold(1.0, f64::max)
 }
 
+/// The strongest ballad sheet one carries, and how much further it carries a ballad.
+fn broadside(c: &Character, content: &Content) -> Option<(String, u32)> {
+    c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k).filter(|d| d.ballad > 0).map(|d| (k.clone(), d.ballad))).max_by_key(|b| b.1)
+}
+
 /// The chance a sermon in a church wins over one who hears it: the preacher's devotion against
 /// the listener's wits (investigation), and their trust in the preacher.
 fn conversion_odds(preacher: &Character, o: &Character) -> f64 {
@@ -3090,7 +3095,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     if skill_level(c, "performing") >= BALLAD && done_today(world, c, "sing a ballad") == 0 && others.iter().any(|o| !o.asleep) {
         out.push(Choice {
-            label: "sing a ballad of someone (2h)".into(),
+            label: match broadside(c, content) {
+                Some((k, n)) => format!("sing a ballad of someone (2h; spends one {}, carried {}x as far)", content.item_name(&k), n + 1),
+                None => "sing a ballad of someone (2h)".into(),
+            },
             template: json!({"verb":"perform","act":"","of":"","mock":false}),
             args: "of (whom), act (the ballad, in a few words), mock (true to shame them)",
         });
@@ -5679,7 +5687,13 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 log.push(tick, "perform", Some(&here), &[cid], format!("{me} performs at {}: {act}. {took}.", world.place_name(&here)));
             } else {
                 // The valley hears the name: Aki at performing 66 moves it by 4, 8 in a great hall.
-                let by = if liked == 0 { 0 } else { ((1 + lvl / 20) as f64 * sway).round() as i32 };
+                // A ballad sheet carries it further anywhere (Velora Goldsmile's idea, session 892).
+                let sheet = broadside(&c, content);
+                if let Some((k, _)) = &sheet {
+                    bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, k, 1);
+                }
+                let far = sway + sheet.as_ref().map_or(0, |s| s.1) as f64;
+                let by = if liked == 0 { 0 } else { ((1 + lvl / 20) as f64 * far).round() as i32 };
                 let at = world.place_name(&here);
                 let subject = world.characters.get_mut(&of).unwrap();
                 subject.reputation += if mock { -by } else { by };
@@ -5688,7 +5702,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 if subject.place != here {
                     subject.mind.today.push_back(format!("{:02}:00 Word comes that {me} sang a ballad {how} you at {at}: \"{act}\".", hour_of(tick)));
                 }
-                log.push(tick, "perform", Some(&here), &[cid], format!("{me} sings a ballad {how} {whose} at {at}: {act}. {took}{}.", if by > 0 { format!("; {whose}'s name {} by {by}", if mock { "falls" } else { "rises" }) } else { String::new() }));
+                let sheet = sheet.map_or(String::new(), |(k, _)| format!(" from a {}", content.item_name(&k)));
+                log.push(tick, "perform", Some(&here), &[cid], format!("{me} sings a ballad {how} {whose}{sheet} at {at}: {act}. {took}{}.", if by > 0 { format!("; {whose}'s name {} by {by}", if mock { "falls" } else { "rises" }) } else { String::new() }));
             }
             start(world, cid, Action::Perform { act, of, mock }, "performing".into(), 2, why, Bag::new());
         }

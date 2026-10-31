@@ -377,6 +377,10 @@ pub struct ItemDef {
     /// won, and each believer gives a coin more for every 5.
     #[serde(default)]
     pub incense: u32,
+    /// Carried as one sings a ballad of someone: one is spent, and the ballad sways their name
+    /// this much further, beside a great hall's pull.
+    #[serde(default)]
+    pub ballad: u32,
     /// Pressed hot on someone asleep or senseless (brand verb), all take them for a caught thief for a week.
     #[serde(default)]
     pub brands: bool,
