@@ -2466,7 +2466,10 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Chara
         return Some(format!("a {} goes only where the land itself yields {item}, not at {}", b.name, place.name));
     }
     if let Some(r) = b.requires.iter().find(|r| !world.has_required(at, r, content)) {
-        return Some(format!("a {} needs a {} at {} first", b.name, content.buildings[r].name, place.name));
+        // Wenna planned a hen coop at full Ashford four nights, told only it "needs a wheat farm
+        // at Ashford first", while no plot was free for the farm either (session 903).
+        let then = site_blocker(world, content, at, r, c, None).map_or(String::new(), |why| format!(", and that cannot go up yet: {why}"));
+        return Some(format!("a {} needs a {} at {} first{then}", b.name, content.buildings[r].name, place.name));
     }
     if b.plots == 0 && world.free_plots(at, content) < 1 {
         let grow = enlarge(world, content, c, at);
@@ -2497,6 +2500,10 @@ fn station_where(world: &World, content: &Content, c: &Character, st: &str) -> S
         .filter_map(|(pid, p)| Some((*hours.get(pid)?, &p.name))).min();
     if let Some((h, name)) = near {
         return format!("; the nearest stands at {name} ({h}h away)");
+    }
+    // Wenna was told no cart shed stood in the valley while one stood at Bloodbriar, on a road she did not know (session 903).
+    if world.places.values().any(|p| p.buildings.iter().any(|b| is(&b.kind))) {
+        return "; one stands only where you know no road yet: ask its keepers the way, or explore".into();
     }
     if let Some((p, s)) = world.places.values().find_map(|p| Some((p, p.sites.iter().find(|s| is(&s.kind))?))) {
         return format!("; one is going up at {}, still wanting {}: bring it some", p.name, content.bag_text(&s.needed));
