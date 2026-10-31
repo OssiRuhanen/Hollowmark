@@ -2668,7 +2668,20 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
             _ if rid.starts_with("eat_") || rid.starts_with("drink_") => format!("no recipe '{rid}': you eat and drink by yourself from what you carry (raw meat and fish once hunger reaches 85)"),
             // Mikey, Malachias, Will and others crafted "send_bird" and "private_bird" about 30 times in sessions 650-702.
             _ if ["bird", "pigeon", "message", "letter"].iter().any(|w| rid.contains(w)) => format!("no recipe '{rid}': a message goes by send, offered with a messenger pigeon in your pack or in your people's stockpile where you stand (Ashford's holds most); a farmer rears them (rear_pigeons)"),
-            _ => format!("no recipe '{rid}'; craft makes goods by a recipe id from your options, and deeds such as picking a lock or breaking into a store are done by steal"),
+            // Mikey crafted "wooden_shield" and "wood_shield" 3 times, boss_shield making the shield,
+            // and Alban "flatbread" beside griddle_bread (session 942): name the recipes nearest the guess.
+            _ => {
+                let words: Vec<&str> = rid.split(|ch: char| !ch.is_alphanumeric()).filter(|w| w.len() >= 4).collect();
+                let score = |s: &str| -> usize { s.split(|ch: char| !ch.is_alphanumeric()).filter(|w| w.len() >= 4)
+                    .map(|w| words.iter().filter(|x| x.contains(w) || w.contains(**x)).map(|x| x.len().min(w.len())).max().unwrap_or(0)).sum() };
+                let mut near: Vec<(usize, &String)> = content.recipes.iter()
+                    .filter(|(_, r)| (r.species.is_empty() || r.species.contains(&c.species)) && (r.factions.is_empty() || r.factions.contains(&c.faction)))
+                    .map(|(k, r)| (score(k).max(r.outputs.keys().map(|o| score(o).max(score(&content.item_name(o)))).max().unwrap_or(0)), k)).filter(|(s, _)| *s > 0).collect();
+                near.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
+                let near: Vec<String> = near.iter().take(4).map(|(_, k)| format!("{k} makes {}", content.bag_text(&content.recipes[*k].outputs))).collect();
+                format!("no recipe '{rid}'; craft makes goods by a recipe id from your options{}, and deeds such as picking a lock or breaking into a store are done by steal",
+                    if near.is_empty() { String::new() } else { format!(" (nearest your guess: {})", near.join("; ")) })
+            }
         });
     };
     // A camp kettle carried serves as a hearth where none stands open: Brother Malachias failed
@@ -11419,6 +11432,16 @@ mod tests {
         let (w, c) = world();
         let why = craft_blocker(&w, &c, &w.characters["edda"], "drill_smithing").unwrap();
         assert!(why.contains("drill_blades") && why.contains("smithing grows by its own work"), "{why}");
+    }
+
+    // Bug: Mikey crafted "wooden_shield" 3 times, told only there is no such recipe (session 942).
+    #[test]
+    fn a_guessed_recipe_names_the_nearest() {
+        let (w, c) = world();
+        let why = craft_blocker(&w, &c, &w.characters["edda"], "wooden_shield").unwrap();
+        assert!(why.contains("boss_shield makes"), "{why}");
+        let why = craft_blocker(&w, &c, &w.characters["edda"], "flatbread").unwrap();
+        assert!(why.contains("griddle_bread makes"), "{why}");
     }
 
     // Bug: Ted crafted "build_palisade" and three other invented wall recipes 6 times (session 768).
