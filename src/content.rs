@@ -534,6 +534,10 @@ pub struct RiteDef {
     /// A quickening: every field here (gathered by farming), whoever sowed it, grows this much, up to full.
     #[serde(default)]
     pub quicken: f32,
+    /// A wordless vigil: everyone here awake held by a flaw, of any people, craves nothing and is
+    /// sober; one sworn to master it counts this many hours of the vow kept. They trust the keeper.
+    #[serde(default)]
+    pub quiet: u32,
 }
 
 impl RiteDef {
@@ -571,6 +575,9 @@ impl RiteDef {
         }
         if self.quicken > 0.0 {
             parts.push(format!("every field here, whoever's, bare or blighted, grows {:.0} of its crop at once, up to full: a gift to a hungry people's farms, or a crop to sell", self.quicken));
+        }
+        if self.quiet > 0 {
+            parts.push(format!("everyone here awake held by a flaw (greed, drink, fear, guilt), you too, any people, is stilled: no craving and no shaking, the drunk sober, and a vow to master it is kept {}h at once; they trust you more", self.quiet));
         }
         parts.join("; ")
     }

@@ -714,7 +714,7 @@ fn flaw_lines(world: &World, content: &Content, c: &Character) -> String {
     }
     if c.vowed {
         let next = if c.eased { "it is mastered" } else { "it weakens" };
-        let _ = writeln!(s, "You have vowed to master it: {} of 7 days kept; then {next}. Hours beside one sworn to you by an oath count double; giving in breaks the vow.", c.kept / 24);
+        let _ = writeln!(s, "You have vowed to master it: {} of 7 days kept; then {next}. Hours beside one sworn to you by an oath count double, and sitting in a priest's Quiet (keep_the_quiet) counts two days; giving in breaks the vow.", c.kept / 24);
     }
     if c.drunk > 0 {
         let _ = writeln!(s, "You are DRUNK for {} more hours.", c.drunk);

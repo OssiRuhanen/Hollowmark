@@ -2701,6 +2701,9 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     if r.rite.as_ref().is_some_and(|x| x.quicken > 0.0) && !world.places[&c.place].resources.iter().any(|x| x.def.skill == "farming" && x.def.max - x.def.stock >= 10.0) {
         return Some(format!("no field here stands short of full (or none grows here), so {rid} would waste its seed; work it where a farm or field is bare or blighted"));
     }
+    if r.rite.as_ref().is_some_and(|x| x.quiet > 0) && c.flaw.is_empty() && !present(world, &c.id).iter().any(|o| !o.asleep && !o.flaw.is_empty()) {
+        return Some(format!("no one here awake is held by a flaw, so {rid} would still no one; keep it where the greedy, the drunk or the fearful gather"));
+    }
     if r.creature.is_some() && world.minion_room(&c.faction, content) == 0 {
         return Some(format!("no room for more minions; {}", why_no_room(world, content, &c.faction, Some(&c.species))));
     }
@@ -9123,7 +9126,27 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         grown.retain(|_, n| *n > 0);
         told.push(format!("{} spring up green in the fields", content.bag_text(&grown)));
     }
-    let what = if rite.quicken > 0.0 { "quickens the furrows".to_string() } else if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
+    // Father Cain, greedy himself, sought a wordless vigil so the body stops craving what the purse
+    // promises (session 922), while vows to master a flaw went all but unsworn.
+    if rite.quiet > 0 {
+        let mut ids: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| o.id.clone()).collect();
+        ids.push(cid.to_string());
+        ids.retain(|g| !world.characters[g].flaw.is_empty());
+        let mut names = vec![];
+        for g in &ids {
+            let o = world.characters.get_mut(g).unwrap();
+            (o.craving, o.drunk, o.blurt) = (0, 0, false);
+            if o.vowed {
+                o.kept += rite.quiet;
+            }
+            if g != cid {
+                o.mind.relations.entry(cid.to_string()).or_default().shift(2);
+            }
+            names.push(format!("{}{}", o.name, if o.vowed { " (vow kept on)" } else { "" }));
+        }
+        told.push(if names.is_empty() { "no one here is held by a flaw".into() } else { format!("{} sit in the Quiet and crave nothing", names.join(", ")) });
+    }
+    let what = if rite.quiet > 0 { "keeps the Quiet, a wordless vigil".to_string() } else if rite.quicken > 0.0 { "quickens the furrows".to_string() } else if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
     log.push(tick, "rite", Some(&c.place), &[cid], format!("{} {what} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
 
@@ -15668,6 +15691,24 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         assert_eq!(w.characters["brann"].hunger, 0.0);
         assert_eq!(w.characters["brann"].mind.relations["edda"].trust, 2);
+    }
+
+    // Rule: the Quiet stills a flawed guest of any people and keeps their vow on (Father Cain, session 922).
+    #[test]
+    fn the_quiet_stills_a_craving_and_keeps_a_vow() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.place, brann.flaw, brann.craving, brann.vowed, brann.kept) = ("ashford".into(), "greed".into(), 30, true, 10);
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.skills.insert("devotion".into(), 3100.0);
+        edda.inventory = Bag::from([("tapers".to_string(), 2), ("holy_water".to_string(), 2), ("candle".to_string(), 4)]);
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "keep_the_quiet".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
+        complete(&mut w, &c, "edda", &mut log);
+        let brann = &w.characters["brann"];
+        assert_eq!((brann.craving, brann.kept), (0, 58));
+        assert_eq!(brann.mind.relations["edda"].trust, 2);
     }
 
     // Rule: a revel's guests pay the host at the door, as far as their purse goes.
