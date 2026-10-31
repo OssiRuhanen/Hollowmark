@@ -87,6 +87,9 @@ fn salvage(raw: &str) -> Option<Value> {
 
 pub fn parse_decision(raw: &str, n: usize) -> anyhow::Result<Decision> {
     let v = match extract_json(raw) {
+        // Corvin and Rufus wrote {"choice": 31, ..., "then": {"choice": talk_placeholder}}: the whole
+        // reply was no JSON, the last object found was its args, and a sound choice was lost (session 924).
+        Ok(v) if v.get("choice").is_none() => salvage(raw).unwrap_or(v),
         Ok(v) => v,
         Err(e) => salvage(raw).ok_or(e)?,
     };
@@ -741,6 +744,14 @@ mod tests {
         let d = parse_decision(r#"{"choice":5,"args":{"hours":1},"why":"I'll gather wheat here while there is still time, bringing"#, 10).unwrap();
         assert_eq!(d.choice, 4);
         assert_eq!(d.args["hours"], 1);
+    }
+
+    // Bug: a bare placeholder in "then" made the reply no JSON, and Corvin's sound choice 31 was lost (session 924).
+    #[test]
+    fn a_broken_then_keeps_the_choice() {
+        let d = parse_decision(r#"{"choice": 31, "args": {"to": "rufus_", "about": "a fair price"}, "why": "Trust.", "then": {"choice": spread_rumour_placeholder, "args": {}}}"#, 40).unwrap();
+        assert_eq!(d.choice, 30);
+        assert_eq!(d.args["to"], "rufus_");
     }
 
     // Rule: prose after the JSON may contain braces; a reflection must not be lost to them.
