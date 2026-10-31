@@ -9605,6 +9605,12 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
         if listed.contains(&&r.def.item) || keeper.is_some_and(|b| !b.open_to(c) || b.fee_for(c) > c.coins) {
             continue;
         }
+        // Bennet, undead at the Athenaeum, drew its well's water 5 times in session 921 though the well feeds
+        // every craft there; his pack full, parching failed 3 times and the store refused it. At home a drawn
+        // source is offered only to one who thirsts and carries none, to fill for the road.
+        if world.drawn_at_home(&c.faction, &r.def.item, content) && world.factions[&c.faction].home == c.place && (!world.has_needs(c) || c.inventory.get(&r.def.item).is_some_and(|n| *n > 0)) {
+            continue;
+        }
         listed.push(&r.def.item);
         // Velora, starving at the Blackthorn by night, tired and unskilled, got 0 boar meat in 2h, so
         // the meat her food hint named was never offered; she cut wood 5 times and died (session 495).
@@ -14227,6 +14233,11 @@ mod tests {
         // Session 846: with none left in the pack it is still "already today", not "you do not carry".
         w.characters.get_mut("edda").unwrap().inventory.remove("water");
         assert!(begin(&mut w, &c, "edda", pour, "", &mut log).is_err_and(|e| e.contains("already today")));
+        // Bug: Bennet, carrying 48 water, drew the home well 5 times more in session 921: one who carries some is not offered it.
+        let draw = |w: &World| choices(w, &c, "edda").iter().any(|ch| ch.template["verb"] == "gather" && ch.template["item"] == "water");
+        assert!(draw(&w));
+        w.characters.get_mut("edda").unwrap().inventory.insert("water".into(), 5);
+        assert!(!draw(&w));
     }
 
     // Rule: a trap in a store is used up on a thief: spotted, the thief takes it; sprung, they are
