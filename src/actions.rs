@@ -4671,8 +4671,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Buy { items, from } if from.is_empty() && here == content.caravan.port && !items.is_empty()
             && items.keys().all(|k| content.caravan.black.wares.contains(k))
-            && !(caravan_here(world, content, &here) && bag_has(world.caravan.stock_at(content.caravan.boats_at(&here, tick)), &items))
-            && !stalls_here(world, &c).iter().any(|(_, st, _)| items.keys().all(|k| st.goods.contains_key(&stall_key(content, &st.goods, k)))) => {
+            && !(caravan_here(world, content, &here) && bag_has(world.caravan.stock_at(content.caravan.boats_at(&here, tick)), &items)) => {
+            // A stall or pack here names its owner in "from": Corvin cried grave gold at 95c, and
+            // buys meant for the black market at 28-84c went to him, or failed on his price (session 936).
             // The black market: rare goods any hour at wild prices, and the deal may go bad.
             let d = &content.caravan.black;
             if c.lich {
@@ -14142,6 +14143,11 @@ mod tests {
         edda.place = d.port.clone();
         edda.coins = 1000;
         edda.inventory.clear();
+        // Bug, session 936: a pack crying the ware here took the black market's buys at its own price.
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.place, brann.activity, brann.asleep) = (d.port.clone(), None, false);
+        brann.inventory.insert("beeswax".into(), 9);
+        brann.wares = Bag::from([("beeswax".into(), 900)]);
         begin(&mut w, &c, "edda", Action::Buy { items: [("beeswax".to_string(), 9)].into(), from: String::new() }, "", &mut log).unwrap();
         let edda = &w.characters["edda"];
         assert_eq!(edda.coins, 1000 - 5 * d.black.asks(&c, "beeswax", day_of(w.tick)));
