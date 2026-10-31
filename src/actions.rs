@@ -2832,7 +2832,8 @@ pub fn explore_terms(world: &World, content: &Content, c: &Character) -> (bool, 
     let hidden = at.iter().take(3).map(|(h, n)| if *h == 0 { format!("{n} (here)") } else { format!("{n} ({h}h)") }).collect::<Vec<_>>().join(", ");
     let food: u32 = road_supplies(content, c).iter().map(|(_, n)| n).sum();
     let offered = food >= SUPPLIES && hidden_at(&c.place);
-    (offered, format!("offered with {SUPPLIES} food in your pack (you carry {food}) where something is still hidden; {}", if hidden.is_empty() { "the country you know is charted".into() } else { format!("still hidden near you: {hidden}") }))
+    let lantern = if c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.trails)) { "; your lantern shows hidden trails by night" } else { "" };
+    (offered, format!("offered with {SUPPLIES} food in your pack (you carry {food}) where something is still hidden; {}{lantern}", if hidden.is_empty() { "the country you know is charted".into() } else { format!("still hidden near you: {hidden}") }))
 }
 
 /// Finds still hidden in the country around a place.
@@ -7530,20 +7531,23 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
     practice(world.tick, world.characters.get_mut(cid).unwrap(), "exploring", 4.0);
     let level = explore_level(&c, content, &world.places[&here].kind);
     wear(world, content, cid, Some("exploring"), log);
-    let chance = 0.25 + 0.1 * level as f64;
+    // A survey-lantern's light by night shows faint trails: Seraphine Voss wanted explorers not
+    // to stop at nightfall (session 931), and twelve hidden places wait to be found.
+    let lit = crate::sim::is_night(tick) && c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.trails));
+    let chance = (0.25 + 0.1 * level as f64).min(if lit { 0.95 } else { 0.8 });
     let relic = untold_relic(world, content, &here).is_some_and(|r| r.min_skill <= level);
-    if unknown.is_empty() && (left > 0 || relic || dowse) && rand::thread_rng().gen_bool(chance.min(0.8)) {
+    if unknown.is_empty() && (left > 0 || relic || dowse) && rand::thread_rng().gen_bool(chance) {
         let text = find(world, content, &here, cid, &me, level);
         if left > 0 {
             world.places.get_mut(&here).unwrap().finds = Some(left - 1);
         }
         log.push(tick, "discovered", Some(&here), &[cid], text);
-    } else if !unknown.is_empty() && rand::thread_rng().gen_bool(chance.min(0.8)) {
+    } else if !unknown.is_empty() && rand::thread_rng().gen_bool(chance) {
         let found = &unknown[0];
         world.places.get_mut(found).unwrap().known.push(cid.to_string());
         let p = &world.places[found];
         log.push(tick, "discovered", Some(&here), &[cid], format!("{me} finds a way from {} to a place they never knew: {}. {} Only they know the way, unless they tell it.", world.place_name(&here), p.name, p.description));
-    } else if let Some(found) = homes.first().filter(|_| rand::thread_rng().gen_bool(chance.min(0.8) / 4.0)) {
+    } else if let Some(found) = homes.first().filter(|_| rand::thread_rng().gen_bool(if lit { chance } else { chance / 4.0 })) {
         // Told where they stand, so its people learn their hideout is found, and by whom.
         world.places.get_mut(found).unwrap().known.push(cid.to_string());
         let people = world.factions.values().find(|f| &f.home == found).map_or(String::new(), |f| f.name.clone());

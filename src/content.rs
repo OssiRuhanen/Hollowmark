@@ -298,6 +298,10 @@ pub struct ItemDef {
     /// Carried, explore levels it adds where old writing lies: ruins, barrows, crypts, abbeys, strongrooms.
     #[serde(default)]
     pub reads_ruins: u32,
+    /// Carried by one exploring by night, its light shows faint trails: a hidden way at up to 95%,
+    /// a hidden home at the full chance, not a quarter of it.
+    #[serde(default)]
+    pub trails: bool,
     /// Carried, it shows who stands at the places within this many hours' road and who comes this way.
     #[serde(default)]
     pub sees: u32,
