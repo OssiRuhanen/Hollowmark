@@ -371,6 +371,7 @@
   "eavesdroppers_horn": {"name": "eavesdropper's horn", "kind": "tool", "value": 30, "pries": 0.2, "wear": 0.05},
   "cipher_wheel": {"name": "cipher wheel", "kind": "tool", "value": 45, "ciphers": true},
   "cipher_case": {"weight": 3, "name": "sealed cipher case", "kind": "material", "value": 110, "seals": true},
+  "reply_seal_case": {"name": "reply-sealed letter case", "kind": "material", "value": 60, "seals": true},
   "casebook": {"name": "thief-taker's casebook", "kind": "tool", "value": 45, "work": 2.4, "skills": ["investigation"], "wear": 0.04},
   "assay_case": {"name": "poisoner's assay case", "kind": "tool", "value": 70, "work": 2.6, "skills": ["investigation"], "wear": 0.06, "assays": true},
   "tracing_glass": {"name": "thief-taker's tracing glass", "kind": "tool", "value": 160, "work": 3.0, "skills": ["investigation"], "wear": 0.03, "traces": true},

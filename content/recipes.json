@@ -215,6 +215,7 @@
   "scrape_parchment": {"inputs": {"hide": 2, "water": 1}, "outputs": {"parchment": 2}, "hours": 2, "skill": "forgery"},
   "cut_false_seal": {"inputs": {"parchment": 1, "beeswax": 1, "dye": 1}, "outputs": {"false_seal": 2}, "hours": 2, "skill": "forgery", "min_skill": 0},
   "seal_safe_conduct": {"inputs": {"parchment": 2, "dye": 1, "beeswax": 1}, "outputs": {"safe_conduct": 1}, "hours": 2, "skill": "forgery", "min_skill": 5},
+  "seal_letter_case": {"inputs": {"parchment": 2, "beeswax": 2, "leather": 1, "gold_wire": 1}, "outputs": {"reply_seal_case": 1}, "hours": 3, "skill": "forgery", "min_skill": 15},
   "seal_warrant": {"inputs": {"parchment": 3, "dye": 1, "candle": 2}, "outputs": {"warrant": 1}, "hours": 3, "skill": "forgery", "min_skill": 10},
   "draw_bill": {"inputs": {"parchment": 4, "dye": 1, "candle": 4}, "outputs": {"bill_of_exchange": 1}, "hours": 4, "skill": "forgery", "min_skill": 15},
   "engross_charter": {"inputs": {"parchment": 6, "dye": 2, "beeswax": 2, "grave_gold": 1}, "outputs": {"charter": 1}, "hours": 5, "skill": "forgery", "min_skill": 25},
