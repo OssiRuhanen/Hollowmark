@@ -255,6 +255,10 @@ pub struct ItemDef {
     /// spying find them only with a cipher wheel in hand, or from a loosened tongue.
     #[serde(default)]
     pub seals: bool,
+    /// Carried, it names the true hand behind a notice or bird's message under a counterfeit seal:
+    /// Mara Quill wanted a scribe's proof of a parchment's maker (session 919).
+    #[serde(default)]
+    pub attests: bool,
     /// Slipped into someone's food (poison verb), it gives them a fever.
     #[serde(default)]
     pub fever: bool,
@@ -1574,6 +1578,7 @@ impl Content {
         } else if i.work > 0.0 {
             let carry = if i.carry > 0 { format!("; carried, your pack holds weight {} more", i.carry) } else { String::new() };
             let carry = if i.assays { format!("{carry}; carried, investigating can name who slipped poison or a draught into someone's food unseen") } else { carry };
+            let carry = if i.attests { format!("{carry}; carried, a notice where you stand or a bird's message to you under a counterfeit seal shows whose hand truly wrote it, and a forged letter's amends do not take") } else { carry };
             let carry = if i.veils { format!("{carry}; carried, a war swarm does not sting you or drive you off") } else { carry };
             let carry = if i.pries > 0.0 { format!("{carry}; carried, prying into someone succeeds +{:.0}% likelier", i.pries * 100.0) } else { carry };
             let carry = if i.charm > 0 { format!("{carry}; dabbed on as you open a talk, +{} charisma in its persuasion roll", i.charm) } else { carry };

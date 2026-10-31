@@ -5221,7 +5221,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let o = world.characters.values().find(|o| o.alive && o.id != cid && (o.id == to || o.name == name)).ok_or(format!("nobody living called {to} for a bird to find"))?;
             let (oid, oname) = (o.id.clone(), o.name.clone());
             // A sleuth's eye (investigation 10 over the forger's forgery) sees the hand is wrong.
-            let spotted = skill_level(o, "investigation") > skill_level(&c, "forgery") + 10;
+            // A ledger of hands names the forger outright, as Mara Quill wished (session 919).
+            let attests = o.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.attests));
+            let spotted = attests || skill_level(o, "investigation") > skill_level(&c, "forgery") + 10;
             let forged = forged_hand(world, content, cid, &under)?;
             let from = if stored { &mut world.factions.get_mut(&c.faction).unwrap().stockpile } else { &mut world.characters.get_mut(cid).unwrap().inventory };
             bag_take(from, &bird, 1);
@@ -5243,7 +5245,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if let Some((seal, vid)) = forged {
                 bag_take(inv, &seal, 1);
                 let vname = world.char_name(&vid);
-                let tell = if spotted { " The hand and the seal are not quite theirs: someone forged it." } else { "" };
+                let tell = if attests { format!(" Your ledger of hands knows the writing: it is {me}'s, under a counterfeit seal.") } else if spotted { " The hand and the seal are not quite theirs: someone forged it.".into() } else { String::new() };
                 log.push(tick, "letter", None, &[&oid], format!("{vname}'s {bird} finds {oname}, a message tied to its leg{tied}: \"{text}\"{tell}"));
                 log.push(tick, "letter", None, &[cid], format!("{me}'s {bird} finds {oname} with a message{tied} under {vname}'s name and counterfeit seal: \"{text}\""));
                 if let Some(l) = letter.filter(|_| !spotted) {
