@@ -3445,6 +3445,19 @@ fn one_bag(val: &Value) -> Value {
 }
 
 /// Merge model args into a choice template and parse the action.
+/// The one "#id" an option's label lists beside `name`, when only one is.
+fn named_in_label(label: &str, name: &str) -> Option<u64> {
+    let name = name.trim().trim_start_matches('#').trim().to_lowercase().replace('_', " ");
+    if name.is_empty() {
+        return None;
+    }
+    let mut ids = label.split([',', ';', ':', '(', ')']).filter(|seg| seg.to_lowercase().replace('_', " ").contains(&name)).filter_map(|seg| {
+        seg.split_once('#')?.1.split(|ch: char| !ch.is_ascii_digit()).next()?.parse::<u64>().ok()
+    });
+    let id = ids.next()?;
+    ids.all(|other| other == id).then_some(id)
+}
+
 pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
     let mut v = choice.template.clone();
     if let (Some(obj), Some(a)) = (v.as_object_mut(), args.as_object()) {
@@ -3455,6 +3468,9 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                 // Ids and counts sent as "1653", "#1653" (session 29) or "mill #304" (session 45) are numbers,
                 // and a label's "#43106 nick's against ilyra" its number (session 888: Jack's band join failed twice).
                 let num = val.as_str().and_then(|s| s.rsplit('#').next()?.trim().split(|ch: char| !ch.is_ascii_digit()).next()?.parse::<u64>().ok());
+                // A building named by its kind, "watch post" or "bread_oven", is the one the option lists by that name
+                // (session 894: Garrick's repair; some 40 such failures since session 640).
+                let num = num.or_else(|| val.as_str().filter(|_| matches!(k.as_str(), "building" | "site")).and_then(|s| named_in_label(&choice.label, s)));
                 let val = if matches!(k.as_str(), "items" | "give" | "want" | "prices" | "put" | "take") { one_bag(val) } else { val.clone() };
                 // An order id too: "#8420" failed 6 call-offs in sessions 185-186; a minion's order is a word.
                 let numeric = matches!(k.as_str(), "site" | "building" | "hours" | "times" | "count" | "coins" | "pay_later_hours" | "join")
@@ -14740,6 +14756,11 @@ mod tests {
         let ch = Choice { label: String::new(), template: json!({"verb":"band","join":0}), args: "join" };
         let Ok(Action::Band { join, .. }) = resolve(&ch, &json!({"join":"#43106 nick's against ilyra"})) else { panic!() };
         assert_eq!(join, 43106);
+        // Session 894: Garrick named the building to repair by its kind, "watch post".
+        let label = "repair a building here: bread oven #38881 45% (an hour takes 3 stone, 1 wood); watch post #41583 62% (an hour takes 1 plank)".to_string();
+        let ch = Choice { label, template: json!({"verb":"repair","building":0,"hours":1}), args: "building, hours" };
+        let Ok(Action::Repair { building, .. }) = resolve(&ch, &json!({"building":"watch_post"})) else { panic!() };
+        assert_eq!(building, 41583);
         // Session 186: Nella and Hester sent "#8420" to call off their orders.
         let ch = Choice { label: String::new(), template: json!({"verb":"unorder","order":0}), args: "order (#id)" };
         let Ok(Action::Unorder { order }) = resolve(&ch, &json!({"order":"#8420"})) else { panic!() };
