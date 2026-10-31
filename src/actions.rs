@@ -2788,6 +2788,28 @@ pub fn pack_room_for(content: &Content, c: &Character, item: &str) -> u32 {
     }
 }
 
+/// Water a pack keeps when it is poured out: a road's share.
+const KEEP_DRAWN: u32 = 12;
+
+/// Seraphine Voss failed to press honey three times under 52 water no store would take (session
+/// 930); water was the heaviest load in half the full packs since tick 80000. A pack too full for
+/// the next deed pours out water past a road's share where it can be drawn again.
+fn pour_out(world: &mut World, content: &Content, cid: &str, action: &Action, log: &mut Log) {
+    let c = &world.characters[cid];
+    if matches!(action, Action::Gather { item, .. } if content.items.get(item).is_some_and(|d| d.drawn)) || content.room(&c.inventory) >= 10 {
+        return;
+    }
+    let place = &world.places[&c.place];
+    let spill: Vec<(String, u32)> = c.inventory.iter()
+        .filter(|(k, n)| **n > KEEP_DRAWN && content.items.get(*k).is_some_and(|d| d.drawn) && place.resources.iter().any(|r| &r.def.item == *k && r.def.stock >= 1.0))
+        .map(|(k, n)| (k.clone(), n - KEEP_DRAWN)).collect();
+    let here = c.place.clone();
+    for (k, n) in spill {
+        *world.characters.get_mut(cid).unwrap().inventory.get_mut(&k).unwrap() = KEEP_DRAWN;
+        log.push(world.tick, "pour", Some(&here), &[cid], format!("{} pours out {n} {} to lighten their pack, keeping {KEEP_DRAWN}.", world.char_name(cid), content.item_name(&k)));
+    }
+}
+
 /// How much of `item` a gatherer may bring in: what their pack holds, and all of it for one of a
 /// people, whose overflow goes to its store. The Crimson Pact asked for it (session 629).
 pub fn gather_room(world: &World, content: &Content, c: &Character, item: &str) -> u32 {
@@ -3960,6 +3982,7 @@ fn stored_step(text: &mut String) {
 pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, why: &str, log: &mut Log) -> Result<(), String> {
     let action = normalize(world, content, action);
     let tick = world.tick;
+    pour_out(world, content, cid, &action, log);
     let c = world.characters[cid].clone();
     let action = fit(world, &c, action);
     // One's own building is anyone's to raise: 69 times in w1 someone gave up baking, farming or
@@ -15003,6 +15026,21 @@ mod tests {
         // Session 513: "Rowena's tally board" came as "rowenas_tally_board", and the apostrophe kept it apart.
         begin(&mut w, &c, "edda", Action::Pickup { items: Bag::from([(find_item(&c, "Mara's branded"), 1)]) }, "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory.get("mara_frame"), Some(&3));
+    }
+
+    // Seraphine Voss failed three crafts under 52 water no store would take (session 930):
+    // a full pack pours out water past a road's share where it can be drawn again.
+    #[test]
+    fn a_full_pack_pours_out_water_by_a_well() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let well = w.places.iter().find(|(_, p)| p.resources.iter().any(|r| r.def.item == "water" && r.def.stock >= 1.0)).unwrap().0.clone();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.inventory) = (well.clone(), Bag::from([("water".into(), 100)]));
+        w.places.get_mut(&well).unwrap().ground = Bag::from([("bread".into(), 2)]);
+        begin(&mut w, &c, "edda", Action::Pickup { items: Bag::new() }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory.get("water"), Some(&KEEP_DRAWN));
+        assert_eq!(w.characters["edda"].inventory.get("bread"), Some(&2));
     }
 
     // Rule: a trap left on the ground springs on whoever lifts it unspotted, and they take nothing
