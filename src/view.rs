@@ -123,10 +123,13 @@ pub fn seen_text(world: &World, content: &Content, pid: &str, s: &Seen, stock: b
     format!("{} (Day {}): {}", world.place_name(pid), day_of(s.tick), if parts.is_empty() { "nothing to take".into() } else { parts.join("; ") })
 }
 
-/// The places one knows goods lie or are sold, the newest first.
+/// The places one knows goods lie or are sold, a fortune on the ground first, then the newest.
 pub fn seen_lines(world: &World, content: &Content, c: &Character, max: usize) -> Vec<String> {
     let mut seen: Vec<(&String, &Seen)> = c.seen.iter().filter(|(_, s)| !s.ground.is_empty() || !s.stalls.is_empty()).collect();
-    seen.sort_by_key(|(_, s)| std::cmp::Reverse(s.tick));
+    // 20,000 coins and the Kings' Great Seal lay 117 days at the Old Delving, known to all 25
+    // of the living, while each night named only the 8 places seen last, mostly stalls (session 887).
+    let worth = |s: &Seen| s.ground.iter().map(|(k, n)| n * if k == COINS { 1 } else { content.items.get(k).map_or(0, |d| d.value) }).sum::<u32>();
+    seen.sort_by_key(|(_, s)| (worth(s) < 5000, std::cmp::Reverse(s.tick)));
     seen.into_iter().take(max).map(|(pid, s)| seen_text(world, content, pid, s, false)).collect()
 }
 

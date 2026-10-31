@@ -5416,6 +5416,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             char_give(world.characters.get_mut(cid).unwrap(), &got);
             log.push(tick, "gathered", Some(&here), &[cid], format!("{me} picks up {} from the ground.", bag_text_coins(content, &got)));
+            // A fortune carried off is talked of, as its laying was: the night names fortunes first.
+            if got.iter().map(|(k, n)| n * if k == COINS { 1 } else { content.items.get(k).map_or(0, |d| d.value) }).sum::<u32>() >= 5000 {
+                word_goes_round(world, &here);
+            }
             start(world, cid, action, "picking things up".into(), 1, why, Bag::new());
         }
         Action::Drop { items } => {
@@ -7620,16 +7624,7 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
     // What is left to gather goes with it: Mirelake's new bog iron, seen before it was there,
     // read as none to the Pact's smiths, 7h from any other ore (session 746).
     if let Some(p) = &place {
-        let mut stock = Bag::new();
-        for r in world.places[p].resources.iter().filter(|r| r.def.stock >= 1.0) {
-            bag_add(&mut stock, &r.def.item, r.def.stock.floor() as u32);
-        }
-        let (ground, now) = (world.places[p].ground.clone(), world.tick);
-        let heard: Vec<String> = world.characters.values().filter(|c| c.alive && world.knows_way(&c.id, p)).map(|c| c.id.clone()).collect();
-        for cid in heard {
-            let s = world.characters.get_mut(&cid).unwrap().seen.entry(p.clone()).or_default();
-            (s.tick, s.ground, s.stock) = (now, ground.clone(), Some(stock.clone()));
-        }
+        word_goes_round(world, p);
     }
     let tick = world.tick;
     for (k, n) in &ev.beasts {
@@ -7669,6 +7664,20 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
     world.news.push(News { tick, place, text: text.clone() });
     world.news.retain(|n| tick < n.tick + 24);
     Ok(text)
+}
+
+/// All who know the way to a place hear what lies and grows there now.
+fn word_goes_round(world: &mut World, p: &str) {
+    let mut stock = Bag::new();
+    for r in world.places[p].resources.iter().filter(|r| r.def.stock >= 1.0) {
+        bag_add(&mut stock, &r.def.item, r.def.stock.floor() as u32);
+    }
+    let (ground, now) = (world.places[p].ground.clone(), world.tick);
+    let heard: Vec<String> = world.characters.values().filter(|c| c.alive && world.knows_way(&c.id, p)).map(|c| c.id.clone()).collect();
+    for cid in heard {
+        let s = world.characters.get_mut(&cid).unwrap().seen.entry(p.to_string()).or_default();
+        (s.tick, s.ground, s.stock) = (now, ground.clone(), Some(stock.clone()));
+    }
 }
 
 pub fn hurt(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str, log: &mut Log) {
