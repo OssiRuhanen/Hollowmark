@@ -514,6 +514,7 @@
   "bind_atlas": {"inputs": {"parchment": 4, "dye": 1, "leather": 2, "survey_chart": 1}, "outputs": {"valley_atlas": 1}, "hours": 4, "skill": "exploring", "min_skill": 20},
   "draw_valley_mappa": {"inputs": {"parchment": 6, "dye": 2, "gold_wire": 2, "survey_chart": 2}, "outputs": {"valley_mappa": 1}, "hours": 6, "skill": "exploring", "min_skill": 30},
   "write_rutter":{"inputs": {"parchment": 3, "dye": 1, "leather": 1, "candle": 2}, "outputs": {"rutter": 1}, "hours": 3, "skill": "exploring", "min_skill": 10},
+  "set_ruin_lens": {"inputs": {"reading_lens": 1, "gold_wire": 1, "leather": 1, "salt": 1}, "outputs": {"ruin_lens": 1}, "hours": 2, "skill": "exploring", "min_skill": 15},
   "draw_gold_wire": {"inputs": {"grave_gold": 1, "charcoal": 1}, "outputs": {"gold_wire": 3}, "hours": 1, "skill": "goldsmithing", "station": "forge"},
   "cut_the_bar": {"inputs": {"fence_bar": 1}, "outputs": {"grave_gold": 4}, "hours": 1, "skill": "goldsmithing"},
   "twist_gold_ring": {"inputs": {"gold_wire": 2}, "outputs": {"gold_ring": 1}, "hours": 1, "skill": "goldsmithing"},

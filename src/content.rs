@@ -283,6 +283,9 @@ pub struct ItemDef {
     /// Carried by one exploring, it finds a fresh vein in country searched out, once the last is dug out.
     #[serde(default)]
     pub dowses: bool,
+    /// Carried, explore levels it adds where old writing lies: ruins, barrows, crypts, abbeys, strongrooms.
+    #[serde(default)]
+    pub reads_ruins: u32,
     /// Carried, it shows who stands at the places within this many hours' road and who comes this way.
     #[serde(default)]
     pub sees: u32,

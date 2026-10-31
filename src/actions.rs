@@ -1170,8 +1170,13 @@ pub fn tool_mult(c: &Character, content: &Content, skill: &str) -> f32 {
 }
 
 /// An explorer's kit, chart or needle counts as levels of exploring: work 1.3 is +3.
-fn explore_level(c: &Character, content: &Content) -> u32 {
-    skill_level(c, "exploring") + ((tool_mult(c, content, "exploring") - 1.0) * 10.0).round() as u32
+/// A ruin-reader's lens adds its levels where old writing lies (Seraphine's idea, session 901).
+const RUIN_KINDS: [&str; 5] = ["ruin", "barrow", "necropolis", "abbey", "strongroom"];
+
+fn explore_level(c: &Character, content: &Content, kind: &str) -> u32 {
+    let ruin = RUIN_KINDS.contains(&kind);
+    let lens = if ruin { c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(i, _)| content.items.get(i)).map(|d| d.reads_ruins).max().unwrap_or(0) } else { 0 };
+    skill_level(c, "exploring") + ((tool_mult(c, content, "exploring") - 1.0) * 10.0).round() as u32 + lens
 }
 
 /// Boots name "travel" in their skills; iron tools do not shorten a road.
@@ -7405,7 +7410,7 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
         }
     }
     practice(world.tick, world.characters.get_mut(cid).unwrap(), "exploring", 4.0);
-    let level = explore_level(&c, content);
+    let level = explore_level(&c, content, &world.places[&here].kind);
     wear(world, content, cid, Some("exploring"), log);
     let chance = 0.25 + 0.1 * level as f64;
     let relic = untold_relic(world, content, &here).is_some_and(|r| r.min_skill <= level);
@@ -10689,14 +10694,15 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     } else if supplied && (finds_left(world, content, &c.place) > 0 || untold_relic(world, content, &c.place).is_some()) {
         out.push(Choice {
             label: format!(
-                "explore the country around {} (4h; takes {SUPPLIES} food for the road; {} finds still hidden here: {}a shorter road, a vein or a lost cache; your exploring {} with your kit finds rarer things the higher it is; a wayfinder's kit, chart or lodestone needle adds to it)",
+                "explore the country around {} (4h; takes {SUPPLIES} food for the road; {} finds still hidden here: {}a shorter road, a vein or a lost cache; your exploring {} with your kit finds rarer things the higher it is; a wayfinder's kit, chart or lodestone needle adds to it{})",
                 place.name,
                 finds_left(world, content, &c.place),
                 untold_relic(world, content, &c.place).map_or(String::new(), |r| {
-                    let skill = if r.min_skill > explore_level(c, content) { format!(", found only by an explorer of level {}", r.min_skill) } else { String::new() };
+                    let skill = if r.min_skill > explore_level(c, content, &place.kind) { format!(", found only by an explorer of level {}", r.min_skill) } else { String::new() };
                     format!("tales say {}{}{skill}; ", r.tale, content.item_use(&r.item))
                 }),
-                explore_level(c, content)
+                explore_level(c, content, &place.kind),
+                if RUIN_KINDS.contains(&place.kind.as_str()) { ", and here a ruin-reader's lens" } else { "" }
             ),
             template: json!({"verb":"explore"}),
             args: "",
