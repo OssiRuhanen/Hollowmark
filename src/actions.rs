@@ -3210,7 +3210,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
                 None => "sing a ballad of someone (2h)".into(),
             },
             template: json!({"verb":"perform","act":"","of":"","mock":false}),
-            args: "of (whom), act (the ballad, in a few words), mock (true to shame them)",
+            args: "of (whom, or a people), act (the ballad, in a few words), mock (true to shame them)",
         });
     }
     if done_today(world, c, "preach") < 2 && others.iter().any(|o| !o.asleep) {
@@ -3851,7 +3851,10 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
             Action::Build { building: content.buildings.iter().find(|(id, d)| **id == n || norm(&d.name) == n).map_or(n, |(id, _)| id.clone()), owner }
         }
         Action::Talk { to, about } => Action::Talk { to: find_char(world, &to), about },
-        Action::Perform { act, of, mock } if !of.is_empty() => Action::Perform { act, of: find_char(world, &of), mock },
+        Action::Perform { act, of, mock } if !of.is_empty() => {
+            let f = find_faction(world, &of);
+            Action::Perform { act, of: if world.factions.contains_key(&f) { f } else { find_char(world, &of) }, mock }
+        }
         Action::Send { to, text, under } => Action::Send { to: find_char(world, &to), text, under: if under.is_empty() { under } else { find_char(world, &under) } },
         Action::Post { text, under } => Action::Post { text, under: if under.is_empty() { under } else { find_char(world, &under) } },
         Action::Disguise { name, people } => Action::Disguise { name, people: if matches!(people.trim().to_lowercase().as_str(), "" | "none" | "stranger") { String::new() } else { find_faction(world, &people) } },
@@ -5810,15 +5813,18 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // A ballad of oneself is a show like any other: tips and the crowd's liking, but the
             // valley's word of one rises only from another's song. Seraphine sang of herself 3 times
             // in session 711 and failed each time.
-            let of = if of == cid { String::new() } else { of };
-            if !of.is_empty() {
-                if skill_level(&c, "performing") < BALLAD {
-                    return Err(format!("a ballad that sways the valley wants performing {BALLAD}; perform for tips meanwhile"));
-                }
-                if !world.characters.contains_key(&of) {
-                    return Err(format!("nobody called {of} is known; name whom the ballad is of"));
-                }
+            // A ballad of a people sways the crowd toward or against its members; one of no one the
+            // valley knows ("the sailors", 96 failed ballads by session 948) is sung as a show.
+            let people = world.factions.get(&of).map(|f| f.name.clone());
+            let of = if of == cid || (people.is_none() && !world.characters.contains_key(&of)) { String::new() } else { of };
+            if !of.is_empty() && skill_level(&c, "performing") < BALLAD {
+                return Err(format!("a ballad that sways the valley wants performing {BALLAD}; perform for tips meanwhile"));
             }
+            let kin: Vec<String> = match &people {
+                Some(_) => world.characters.values().filter(|o| o.alive && o.faction == of && o.id != cid).map(|o| o.id.clone()).collect(),
+                None if !of.is_empty() => vec![of.clone()],
+                None => vec![],
+            };
             let crowd: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| o.id.clone()).collect();
             let sailors = sailors(world, content, &here);
             if crowd.is_empty() && sailors == 0 {
@@ -5850,8 +5856,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 fan.coins -= tip;
                 tips += tip;
                 fan.mind.relations.entry(cid.to_string()).or_default().shift(1);
-                if !of.is_empty() && *o != of {
-                    fan.mind.relations.entry(of.clone()).or_default().shift(if mock { -1 } else { 1 });
+                for k in kin.iter().filter(|k| *k != o) {
+                    fan.mind.relations.entry(k.clone()).or_default().shift(if mock { -1 } else { 1 });
                 }
             }
             // Sailors ashore tip in coin from overseas, as a fed fan with a full purse would.
@@ -5874,6 +5880,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let took = if liked == 0 { "nobody is moved".to_string() } else { format!("{liked} of {}{tars} enjoy it and tip {tips} coins{cheer}", crowd.len() + sailors as usize) };
             if of.is_empty() {
                 log.push(tick, "perform", Some(&here), &[cid], format!("{me} performs at {}: {act}. {took}.", world.place_name(&here)));
+            } else if let Some(p) = &people {
+                let how = if mock { "mocking" } else { "praising" };
+                let moved = if liked == 0 { String::new() } else { format!("; the crowd thinks {} of {p}", if mock { "less" } else { "better" }) };
+                log.push(tick, "perform", Some(&here), &[cid], format!("{me} sings a ballad {how} {p} at {}: {act}. {took}{moved}.", world.place_name(&here)));
             } else {
                 // The valley hears the name: Aki at performing 66 moves it by 4, 8 in a great hall.
                 // A ballad sheet carries it further anywhere (Velora Goldsmile's idea, session 892).
@@ -14226,6 +14236,26 @@ mod tests {
         // Bug, session 945: a ware asked with goods the smugglers lack fell to the absent caravan.
         w.characters.get_mut("edda").unwrap().activity = None;
         begin(&mut w, &c, "edda", Action::Buy { items: [("beeswax".to_string(), 1), ("bread".to_string(), 1)].into(), from: String::new() }, "", &mut log).unwrap();
+    }
+
+    // Bug, session 948: 96 ballads of "the sailors" or a people ("the_crimson_pact") failed as
+    // nobody known. A people's ballad sways the crowd on its members; an unknown subject is a show.
+    #[test]
+    fn ballad_of_a_people_or_the_sailors_is_sung() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let here = w.characters["edda"].place.clone();
+        let people = w.characters["edda"].faction.clone();
+        let name = w.factions[&people].name.clone();
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.skills.insert("performing".into(), 10000.0);
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.place, brann.activity, brann.asleep) = (here.clone(), None, false);
+        let sing = |of: &str| normalize(&w, &c, Action::Perform { act: "a song".into(), of: of.into(), mock: false });
+        let (sailors, kin) = (sing("the sailors"), sing(&name));
+        begin(&mut w, &c, "edda", sailors, "", &mut log).unwrap();
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", kin, "", &mut log).unwrap();
     }
 
     // Wild session 72: a pre-filled put rode along on every take-only stall call (44 failures).
