@@ -661,6 +661,13 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
     if !offered && (c.mind.plan.to_lowercase().contains("explor") || c.mind.goals.iter().any(|g| g.text.to_lowercase().contains("explor"))) {
         let _ = writeln!(out, "  - exploring: not offered here; it is {terms}");
     }
+    // Repair offers only what can be mended now; one who planned mending is told what an hour takes and where to get it.
+    let worn = actions::worn_here(world, content, c);
+    if worn.first().is_some_and(|w| !w.2) && [c.mind.plan.as_str()].into_iter().chain(c.mind.goals.iter().map(|g| g.text.as_str())).any(|t| { let t = t.to_lowercase(); ["repair", "mend", "mainten"].iter().any(|w| t.contains(w)) }) {
+        let (b, need, _) = &worn[0];
+        let _ = writeln!(out, "  - repairing: nothing worn here can be mended from what you and your store hold; an hour on the {} #{} takes {}:", content.building_name(&b.kind), b.id, content.bag_text(need));
+        missing_lines(world, content, c, &bag_missing(&actions::mend_stores(world, c, b), need), false, &mut out);
+    }
     if let Some((who, fid)) = actions::peace_foe(world, c) {
         let fname = &world.factions[&fid].name;
         let how = match world.factions.get(&c.faction) {

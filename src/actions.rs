@@ -3729,6 +3729,8 @@ fn fit(world: &World, c: &Character, a: Action) -> Action {
             Some(s) => Action::Withdraw { items: clamp(&items, s).unwrap_or(items) },
             None => Action::Withdraw { items },
         },
+        // Vaelith and Bennet "repaired" the stone wall #43431 still being raised, told there was no such building (session 900).
+        Action::Repair { building, hours } if world.places[&c.place].sites.iter().any(|s| s.id == building) => Action::Work { site: building, hours },
         a => a,
     }
 }
@@ -6390,8 +6392,20 @@ pub fn mend_need(content: &Content, b: &Building, mended: f32) -> Bag {
 }
 
 /// Where a mending's materials come from: an owned building's from the pack, a common one's from the pack and the people's store here.
-fn mend_stores(world: &World, c: &Character, b: &Building) -> Bag {
+pub fn mend_stores(world: &World, c: &Character, b: &Building) -> Bag {
     if b.owner.is_some() { own_goods(world, c) } else { usable_bag(world, c) }
+}
+
+/// One's people's buildings here worn below 80%, with what an hour's mending takes and whether it is at hand, those ready first.
+pub fn worn_here<'a>(world: &'a World, content: &Content, c: &Character) -> Vec<(&'a Building, Bag, bool)> {
+    let hour = REPAIR_PER_HOUR * skill_mult(c, "building") * tool_mult(c, content, "building");
+    let mut worn: Vec<(&Building, Bag, bool)> = world.places[&c.place].buildings.iter().filter(|b| b.condition < 80.0 && b.faction.as_deref() == Some(c.faction.as_str())).map(|b| {
+        let need = mend_need(content, b, hour);
+        let ready = covers(content, &mend_stores(world, c, b), &need);
+        (b, need, ready)
+    }).collect();
+    worn.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.condition.total_cmp(&b.0.condition)));
+    worn
 }
 
 /// A building here by id; if it stands elsewhere, say where.
@@ -9711,27 +9725,21 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "building (#id)",
         });
     }
-    // Wear: the most worn of one's people's buildings here, and who pays for the mending.
-    // In sessions 255-258 builders tried 15 repairs and mended once: the list never said what
-    // an hour takes, and nobody carried it. Those mendable with what is at hand come first.
+    // Wear: one's people's buildings here mendable with what is at hand, and who pays for the mending.
+    // Bennet, Garrick and Vaelith chose buildings listed "not at hand: bring it" some 45 times in
+    // sessions 896-900 and never fetched stone: the rest go to the day's goal lines (view).
     let hour = REPAIR_PER_HOUR * skill_mult(c, "building") * tool_mult(c, content, "building");
-    let mut worn: Vec<(&Building, Bag, bool)> = place.buildings.iter().filter(|b| b.condition < 80.0 && b.faction.as_deref() == Some(c.faction.as_str())).map(|b| {
-        let need = mend_need(content, b, hour);
-        let ready = covers(content, &mend_stores(world, c, b), &need);
-        (b, need, ready)
-    }).collect();
-    worn.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.condition.total_cmp(&b.0.condition)));
+    let worn: Vec<(&Building, Bag, bool)> = worn_here(world, content, c).into_iter().filter(|w| w.2).collect();
     if !worn.is_empty() {
         // Alike ones go together: four houses each told their wage and cost made it 669 characters (w1 session 740).
         let mut alike: Vec<(String, Vec<String>)> = Vec::new();
-        for (b, need, ready) in worn.iter().take(5) {
+        for (b, need, _) in worn.iter().take(5) {
             let payer = match &b.owner {
                 Some(o) if o == cid => "yours".to_string(),
                 Some(o) => format!("{} pays {}c/h", world.char_name(o), b.wage),
                 None => format!("the treasury pays {}c/h", b.repair_wage()),
             };
-            let short = if *ready { "" } else { ", not at hand: bring it" };
-            let terms = format!("{payer}; an hour takes {}{short}", content.bag_text(need));
+            let terms = format!("{payer}; an hour takes {}", content.bag_text(need));
             let kind = content.building_name(&b.kind);
             let one = format!("#{} {:.0}%", b.id, b.condition);
             match alike.iter_mut().find(|(t, ids)| *t == terms && ids[0].starts_with(&format!("{kind} #"))) {
