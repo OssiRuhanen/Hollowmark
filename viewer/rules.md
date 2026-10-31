@@ -140,7 +140,7 @@ A raid falls on an enemy settlement, whose walls and watchtowers defend it: thei
 
 ## The dead and necromancy
 
-The undead neither eat, drink nor fall ill, so nothing can be slipped into their food and no fever takes them. A killed one's spirit goes to their people's home, where any of them can call it back (60 bones and 4 grave gold); it rises there at 40 health.
+The undead neither eat, drink nor fall ill, so nothing can be slipped into their food and no fever takes them. A killed one's spirit goes to their people's home, where any of them can call it back (60 bones and 4 grave gold); it rises there at 40 health. Unless called back sooner, it rises at midnight a week after the death on its people's store, once the store holds the bones and gold.
 
 The Necropolis is the dead's own ground: only buildings of the dead alone rise there (ossuary, crypt, charnel pit, bone shrine, and the dead's own bone vault for stores, deathforge, grave trench, bone spire, wall of skulls and the Black Pyramid, each doing what the living's storehouse, forge, ditch, watchtower, stone wall and keep do, the walls and pyramid replacing those). What the living built there stands until pulled down. Elsewhere the undead build as anyone does.
 

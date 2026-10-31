@@ -1468,7 +1468,7 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
             }
             let cost = world.recall_cost(d);
             let purse = if cost.contains_key(COINS) { " (the coins from one purse: give yours to whoever will pay)" } else { "" };
-            let _ = writeln!(s, "The spirit of {} waits at {}: any of you there can call them back for {}{purse}.", d.name, world.place_name(&f.home), bag_text_coins(content, &cost));
+            let _ = writeln!(s, "The spirit of {} waits at {}: any of you there can call them back for {}{purse}; from Day {} they rise at midnight on your people's store, if it holds that.", d.name, world.place_name(&f.home), bag_text_coins(content, &cost), day_of(d.died + crate::state::World::ALTAR_WAIT));
         }
     }
     for o in &world.orders {

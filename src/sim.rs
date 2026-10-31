@@ -581,6 +581,23 @@ impl<'a> Sim<'a> {
             let text = format!("{fname}'s treasury lays {paid} coins on the altar for {name}, and they rise from the stone at {at}.");
             self.log.push(tick, "pray", Some(&altar), &[&id], text);
         }
+        // An undead spirit waiting at home rises there a week after the death on its people's store, when
+        // it holds the cost (the user, Oct 31 2026: Ilyra, Vel's only one, had nobody to call her back).
+        let due: Vec<String> = self.world.characters.values()
+            .filter(|d| d.spirit && !self.world.at_altar(d) && tick >= d.died + crate::state::World::ALTAR_WAIT)
+            .filter(|d| self.world.factions.get(&d.faction).is_some_and(|f| crate::state::bag_has(&f.stockpile, &self.world.recall_cost(d))))
+            .map(|d| d.id.clone()).collect();
+        for id in due {
+            let (cost, fid) = (self.world.recall_cost(&self.world.characters[&id]), self.world.characters[&id].faction.clone());
+            let f = self.world.factions.get_mut(&fid).unwrap();
+            for (k, n) in &cost {
+                crate::state::bag_take(&mut f.stockpile, k, *n);
+            }
+            let (fname, home) = (f.name.clone(), f.home.clone());
+            actions::rise(&mut self.world, &id, &home);
+            let text = format!("{fname}'s store gives up {} and the spirit of {} rises again at {}.", actions::bag_text_coins(self.content, &cost), self.world.char_name(&id), self.world.place_name(&home));
+            self.log.push(tick, "recall", Some(&home), &[&id], text);
+        }
         // A week after a death the dead leave everyone's list of relations (memories keep them):
         // in w1 80 of 498 relations were to the dead, listed as if they lived (session 152).
         // A player's character comes back in time and stays known: the Brotherhood, with nobody
