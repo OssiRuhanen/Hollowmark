@@ -484,10 +484,21 @@ function drawValley(ctx, W, H, now, dt, season) {
 }
 
 // The altar's sign: what raising one costs, and each spirit waiting with a bar of what lies there.
-// A click opens the altar's card.
+// A click opens the altar's card; its "–" folds it to a chip by the altar (the user, Oct 31 2026: it sat
+// in the middle of the map), kept like the panels.
 function altarPlaque(ctx, { pid, p, x, y }, spirits, now) {
   const price = state.resurrect_cost?.coins || 0;
   if (!price) return;
+  if (stage.folded.altar) {
+    const t = `🕯️ ${spirits.length}`;
+    ctx.font = "bold 12px Georgia, serif"; ctx.textAlign = "left";
+    const w = ctx.measureText(t).width + 34, bx = x - w - 18, by = y - 40;
+    ctx.fillStyle = "rgba(24,22,34,.85)"; ctx.beginPath(); ctx.roundRect(bx, by, w, 22, 8); ctx.fill();
+    ctx.fillStyle = "#cfe0ff"; ctx.fillText(t, bx + 8, by + 12);
+    ctx.fillStyle = "#f0e2be"; ctx.font = "bold 14px Georgia, serif"; ctx.textAlign = "center"; ctx.fillText("+", bx + w - 13, by + 11);
+    stage.panelBtns.push([bx, by, w, 22, "altar"]);
+    return;
+  }
   const title = `🕯️ ${p.name}`, sub = `Raises the fallen for ${num(price)} coins`;
   const rows = spirits.slice(0, 4).map((c) => [`👻 ${c.name}`, `${num(c.offered || 0)} / ${num(price)}`, Math.min(1, (c.offered || 0) / price), c]);
   ctx.textAlign = "left";
@@ -511,7 +522,8 @@ function altarPlaque(ctx, { pid, p, x, y }, spirits, now) {
     ctx.fillStyle = factionColor[c.faction] || "#d9a441"; ctx.fillRect(bx + 8, ry + 13, (w - 16) * f, 5);
   });
   if (spirits.length > rows.length) { ctx.font = "italic 11px Georgia, serif"; ctx.fillStyle = "#cfe0ff"; ctx.fillText(`and ${spirits.length - rows.length} more`, bx + 8, by + h - 8); }
-  ctx.textAlign = "center";
+  ctx.textAlign = "center"; ctx.font = "bold 14px Georgia, serif"; ctx.fillStyle = "#f0e2be"; ctx.fillText("–", bx + w - 11, by + 11);
+  stage.panelBtns.push([bx + w - 24, by, 24, 22, "altar"]);
   stage.markBoxes.push([bx, by, w, h, pid]);
 }
 
