@@ -1864,6 +1864,12 @@ pub fn collapse(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
     log.push(world.tick, "collapse", Some(&here), &[cid], format!("{name}, awake past bearing, drops asleep {at} at {}.", world.place_name(&here)));
 }
 
+/// The share of one's catch at `skill` drawn from the land's stock: less with a smoker carried.
+fn drawn_share(content: &Content, c: &Character, skill: &str) -> f32 {
+    let spares = c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k)).filter(|d| d.skills.iter().any(|s| s == skill)).map(|d| d.spares).fold(0.0, f32::max);
+    1.0 - spares.clamp(0.0, 0.9)
+}
+
 /// `land`: pace where the gatherer stands.
 pub fn gather_yield(c: &Character, content: &Content, r: &Resource, hours: u32, land: f32) -> u32 {
     let rate = skill_mult(c, &r.def.skill) * tool_mult(c, content, &r.def.skill) * land / r.def.hours_per_unit;
@@ -4074,7 +4080,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Err(format!("even 6h is too little time to gather any {} at your skill; take up a tool for it or let a better hand gather", content.item_name(&item)));
             };
             let got = got_in(hours);
-            r.def.stock -= got as f32;
+            r.def.stock -= got as f32 * drawn_share(content, &c, &skill);
             r.used = world.tick;
             if let Some(b) = &source {
                 pay_fee(world, content, cid, b, log);
@@ -9363,7 +9369,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
             let share = (act.ends.min(tick) - act.started) as f32 / (act.ends - act.started).max(1) as f32;
             let got = ((planned as f32 * share).round() as u32).min(planned);
             if let Some(r) = world.places.get_mut(&here).and_then(|p| p.resources.iter_mut().find(|r| &r.def.item == item && r.building == *at)) {
-                r.def.stock += (planned - got) as f32;
+                r.def.stock += (planned - got) as f32 * drawn_share(content, &world.characters[cid], &r.def.skill);
             }
             // Who draws water drinks their fill first: Cerys drew water "to drink" at thirst 43 six
             // times in session 213, then poured it out unwanted, her thirst no lower.
@@ -12410,6 +12416,21 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         assert_eq!(w.factions[&faction].stockpile["wood"], before + planned);
         assert!(!w.characters["edda"].inventory.contains_key("wood"));
+    }
+
+    // Rule (Adanneon's smoker, session 925): comb taken under a reed smoker draws only half from the nest.
+    #[test]
+    fn a_smoker_spares_half_the_wild_comb() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let e = w.characters.get_mut("edda").unwrap();
+        e.place = "beeoaks".into();
+        e.inventory.insert("reed_smoker".into(), 1);
+        let stock = |w: &World| w.places["beeoaks"].resources.iter().find(|r| r.def.item == "honeycomb").unwrap().def.stock;
+        let before = stock(&w);
+        begin(&mut w, &c, "edda", Action::Gather { item: "honeycomb".into(), hours: 4, at: None }, "", &mut log).unwrap();
+        let got = w.characters["edda"].activity.as_ref().unwrap().pending["honeycomb"] as f32;
+        assert!(got >= 2.0 && (before - stock(&w) - got * 0.5).abs() < 0.01);
     }
 
     #[test]

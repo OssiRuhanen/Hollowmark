@@ -281,6 +281,11 @@ pub struct ItemDef {
     /// Carried, a war swarm loosed here does not sting one or drive one off.
     #[serde(default)]
     pub veils: bool,
+    /// Carried while gathering at its `skills`, only (1 - this) of what one takes is drawn from
+    /// the land's stock: smoked bees leave the brood and rebuild (Adanneon's smoker, session 925,
+    /// when the wild comb was stripped and nine pressings failed for want of it).
+    #[serde(default)]
+    pub spares: f32,
     /// Carried, it reads the dregs an unseen poisoning leaves, so investigating can name the poisoner.
     #[serde(default)]
     pub assays: bool,
@@ -1587,6 +1592,7 @@ impl Content {
             let carry = if i.assays { format!("{carry}; carried, investigating can name who slipped poison or a draught into someone's food unseen") } else { carry };
             let carry = if i.attests { format!("{carry}; carried, a notice where you stand or a bird's message to you under a counterfeit seal shows whose hand truly wrote it, and a forged letter's amends do not take") } else { carry };
             let carry = if i.veils { format!("{carry}; carried, a war swarm does not sting you or drive you off") } else { carry };
+            let carry = if i.spares > 0.0 { format!("{carry}; carried, of what you gather by it only {:.0}% is drawn from the land, the rest grows back", (1.0 - i.spares) * 100.0) } else { carry };
             let carry = if i.pries > 0.0 { format!("{carry}; carried, prying into someone succeeds +{:.0}% likelier", i.pries * 100.0) } else { carry };
             let carry = if i.charm > 0 { format!("{carry}; dabbed on as you open a talk, +{} charisma in its persuasion roll", i.charm) } else { carry };
             let carry = if let Some(st) = &i.serves { format!("{carry}; carried, serves as a {st} where none stands") } else { carry };
