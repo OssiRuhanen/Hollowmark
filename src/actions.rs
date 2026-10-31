@@ -1809,12 +1809,19 @@ pub fn depth(world: &World, c: &Character, tick: u64) -> f32 {
     if crate::sim::is_night(tick) || !world.has_needs(c) { 1.0 } else { 0.5 }
 }
 
+/// Sleep deepens with the debt past TIRED. A night under a roof gave back 16, what a 16-hour day
+/// costs, so a debt once made (a long road, a collapse on the bare ground) was never repaid: 16 of
+/// 27 stood past 36h awake at half pace, and 24 dropped where they stood (session 906).
+pub fn deep(tired: f32) -> f32 {
+    (tired / TIRED).max(1.0)
+}
+
 /// Hours of sleep that rest one fully here from now, up to 12, and what they give back.
 pub fn sleep_hours(world: &World, content: &Content, c: &Character) -> (u32, f32) {
     let rate = bed(world, content, c).0;
     let (mut h, mut got) = (0, 0.0);
     while h < 12 && got < c.tired {
-        got += rate * depth(world, c, world.tick + h as u64);
+        got += rate * depth(world, c, world.tick + h as u64) * deep(c.tired - got);
         h += 1;
     }
     (h.max(1), got)
@@ -11136,6 +11143,17 @@ mod tests {
         assert_eq!(pack_room_for(&content, &c, "berries"), 0);
         c.hunger = 90.0;
         assert_eq!(pack_room_for(&content, &c, "berries"), 9);
+    }
+
+    // Bug: a night's sleep gave back only what a day costs, so 16 of 27 carried a debt past 36h
+    // awake that no night repaid, and 24 dropped asleep where they stood (session 906).
+    #[test]
+    fn a_long_sleep_repays_a_debt_of_tiredness() {
+        let (mut w, content) = world();
+        w.tick = 22;
+        let mut c = w.characters["edda"].clone();
+        c.tired = 60.0;
+        assert!(sleep_hours(&w, &content, &c).1 > 30.0);
     }
 
     // Rule: one held in a gaol waits, fed, until bail paid to its people frees them, both growing

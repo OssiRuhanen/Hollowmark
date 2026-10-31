@@ -438,7 +438,7 @@ impl<'a> Sim<'a> {
                 Some(_) => 0.5,
                 None => 1.0,
             };
-            let rest = if c.asleep { actions::bed(&self.world, self.content, c).0 * actions::depth(&self.world, c, tick) * restless } else { 0.0 };
+            let rest = if c.asleep { actions::bed(&self.world, self.content, c).0 * actions::depth(&self.world, c, tick) * actions::deep(c.tired) * restless } else { 0.0 };
             let c = self.world.characters.get_mut(&id).unwrap();
             if c.asleep {
                 c.tired = (c.tired - rest).max(0.0);
