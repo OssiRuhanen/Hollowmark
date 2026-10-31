@@ -60,11 +60,21 @@ pub fn service_down(e: &anyhow::Error) -> bool {
     e.downcast_ref::<ServiceDown>().is_some()
 }
 
-/// Pull the first JSON object out of a model reply.
+/// Pull the last whole JSON object out of a model reply: a model that corrects
+/// itself ("Correction: here is my actual choice.") means the later one.
 pub fn extract_json(text: &str) -> anyhow::Result<Value> {
-    let start = text.find('{').ok_or_else(|| anyhow::anyhow!("no JSON object in reply"))?;
-    // Read one value and ignore what follows; prose after it may contain braces.
-    Ok(serde_json::Deserializer::from_str(&text[start..]).into_iter::<Value>().next().ok_or_else(|| anyhow::anyhow!("no JSON object in reply"))??)
+    let (mut pos, mut last) = (0, None);
+    while let Some(i) = text[pos..].find('{').map(|i| pos + i) {
+        let mut it = serde_json::Deserializer::from_str(&text[i..]).into_iter::<Value>();
+        match it.next() {
+            Some(Ok(v @ Value::Object(_))) => (last, pos) = (Some(v), i + it.byte_offset()),
+            // A reply cut off inside an object: the objects within it are not replies.
+            Some(Err(e)) if e.is_eof() => break,
+            // Prose may contain braces.
+            _ => pos = i + 1,
+        }
+    }
+    last.ok_or_else(|| anyhow::anyhow!("no JSON object in reply"))
 }
 
 /// A reply cut off inside "why" still carries a usable choice and args.
@@ -738,5 +748,19 @@ mod tests {
     fn text_after_json_is_ignored() {
         let v = extract_json(r#"Here: {"plan": "fish"} (that's my {plan})"#).unwrap();
         assert_eq!(v["plan"], "fish");
+    }
+
+    // Bug: Adanneon's reply chose 22 (forswear the Brotherhood), said "no, I shouldn't",
+    // then "Correction: here is my actual choice." with choice 1; the first was played
+    // and they defected (session 889).
+    #[test]
+    fn a_corrected_reply_plays_the_correction() {
+        let d = parse_decision(r#"{"choice": 22, "args": {}, "why": "Hm, no."}
+
+Correction: here is my actual choice.
+
+{"choice": 1, "args": {"hours": 2}, "why": "Water.", "then": {"choice": 21, "args": {"to": "The Crossroads"}}}"#, 30).unwrap();
+        assert_eq!(d.choice, 0);
+        assert_eq!(d.args["hours"], 2);
     }
 }
