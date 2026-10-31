@@ -4245,11 +4245,26 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if o.asleep {
                 return Err(format!("{} is asleep", o.name));
             }
-            if mine <= theirs {
-                return Err(format!("your {skill} is {mine} and {}'s {theirs}: you can only teach what you know better", o.name));
-            }
             if done_today(world, &c, "teach") >= 2 {
-                return Err("you have taught twice today; teach again tomorrow".into());
+                return Err("you have taught or taken a lesson twice today; again tomorrow".into());
+            }
+            // Asked of one who knows it better, the lesson goes the other way if they trust the
+            // asker: Seraphine Vex, 70, "taught" Aki, 85, performing five times to take the lessons
+            // she had paid him for, and Aki, trusting her 5, never thought to give them (session 909).
+            if mine < theirs {
+                let trust = o.mind.relations.get(cid).map_or(0, |r| r.trust);
+                if trust < 3 {
+                    return Err(format!("your {skill} is {mine} and {}'s {theirs}: they would teach you only trusting you more (trust {trust} of 3); until then they must choose to teach you", o.name));
+                }
+                let (master, pupil) = (o.name.clone(), world.characters.get_mut(cid).unwrap());
+                practice(tick, pupil, &skill, 2.0 * (theirs - mine) as f32);
+                let text = format!("{master} gives {me} a lesson in {skill} ({me} now {}).", skill_level(pupil, &skill));
+                log.push(tick, "teach", Some(&here), &[to.as_str(), cid], text);
+                start(world, cid, action, format!("taking a lesson from {master}"), 2, why, Bag::new());
+                return Ok(());
+            }
+            if mine == theirs {
+                return Err(format!("your {skill} is {mine}, as {}'s: you can only teach what you know better", o.name));
             }
             let o = world.characters.get_mut(&to).unwrap();
             practice(tick, o, &skill, 2.0 * (mine - theirs) as f32);
@@ -14092,6 +14107,22 @@ mod tests {
         }
         let l = skill_level(&w.characters["aldric"], "necromancy");
         assert!(l > 15 && l < 24, "{l}");
+    }
+
+    // Bug seen in session 909: Seraphine "taught" Aki, who knew performing better and trusted her 5,
+    // five times to take the lessons she had paid for; each failed. A trusting master now gives it.
+    #[test]
+    fn a_lesson_asked_of_a_trusting_master_is_given() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("aldric").unwrap().skills.insert("necromancy".into(), 30.0 * 30.0);
+        w.characters.get_mut("edda").unwrap().skills.insert("necromancy".into(), 10.0 * 10.0);
+        let ask = |w: &mut World, log: &mut Log| begin(w, &c, "edda", Action::Teach { to: "aldric".into(), skill: "necromancy".into() }, "", log);
+        assert!(ask(&mut w, &mut log).is_err());
+        w.characters.get_mut("aldric").unwrap().mind.relations.entry("edda".into()).or_default().trust = 4;
+        ask(&mut w, &mut log).unwrap();
+        assert!(skill_level(&w.characters["edda"], "necromancy") > 10);
+        assert_eq!(skill_level(&w.characters["aldric"], "necromancy"), 30);
     }
 
     // Bug seen in session 132: Mara stored 240 candles, tried again, took them out and stored them again.
