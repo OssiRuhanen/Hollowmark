@@ -3413,6 +3413,29 @@ pub fn name_building(world: &World, content: &Content, c: &Character, choice: &C
     }
 }
 
+/// Goods in the shapes models send them, as one bag: a list of bags, [{"coins":30},{"sword":1}]
+/// (session 888: 2 offers failed), a bag wrapped as {"items":{"beeswax":1}} or one good as
+/// {"item":"wood","count":5} (sessions 880-891: Ilyra's, Mara's, Beard's and Mikey's offers failed).
+fn one_bag(val: &Value) -> Value {
+    let Some(list) = val.as_array().cloned().or_else(|| val.is_object().then(|| vec![val.clone()])) else { return val.clone() };
+    if !list.iter().all(Value::is_object) {
+        return val.clone();
+    }
+    let mut bag = serde_json::Map::new();
+    for o in list.iter().filter_map(Value::as_object) {
+        let one = match (o.get("items").filter(|i| i.is_object() && o.len() == 1), o.get("item").and_then(Value::as_str)) {
+            (Some(inner), _) => one_bag(inner).as_object().cloned().unwrap_or_default(),
+            (_, Some(item)) => serde_json::Map::from_iter([(item.to_string(), o.get("count").or(o.get("amount")).or(o.get("price")).cloned().unwrap_or(Value::from(1)))]),
+            _ => o.clone(),
+        };
+        for (item, n) in one {
+            let had = bag.get(&item).and_then(Value::as_u64).unwrap_or(0);
+            bag.insert(item, n.as_u64().map_or(n.clone(), |n| Value::from(had + n)));
+        }
+    }
+    Value::Object(bag)
+}
+
 /// Merge model args into a choice template and parse the action.
 pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
     let mut v = choice.template.clone();
@@ -3424,18 +3447,7 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                 // Ids and counts sent as "1653", "#1653" (session 29) or "mill #304" (session 45) are numbers,
                 // and a label's "#43106 nick's against ilyra" its number (session 888: Jack's band join failed twice).
                 let num = val.as_str().and_then(|s| s.rsplit('#').next()?.trim().split(|ch: char| !ch.is_ascii_digit()).next()?.parse::<u64>().ok());
-                // Goods sent as a list of bags, [{"coins":30},{"sword":1}], are one bag (session 888: 2 offers failed).
-                let val = match val.as_array() {
-                    Some(list) if matches!(k.as_str(), "items" | "give" | "want" | "prices" | "put" | "take") && list.iter().all(Value::is_object) => {
-                        let mut bag = serde_json::Map::new();
-                        for (item, n) in list.iter().filter_map(Value::as_object).flatten() {
-                            let had = bag.get(item).and_then(Value::as_u64).unwrap_or(0);
-                            bag.insert(item.clone(), n.as_u64().map_or(n.clone(), |n| Value::from(had + n)));
-                        }
-                        Value::Object(bag)
-                    }
-                    _ => val.clone(),
-                };
+                let val = if matches!(k.as_str(), "items" | "give" | "want" | "prices" | "put" | "take") { one_bag(val) } else { val.clone() };
                 // An order id too: "#8420" failed 6 call-offs in sessions 185-186; a minion's order is a word.
                 let numeric = matches!(k.as_str(), "site" | "building" | "hours" | "times" | "count" | "coins" | "pay_later_hours" | "join")
                     || (k == "order" && obj["verb"] != "command");
@@ -14695,6 +14707,9 @@ mod tests {
         let offer = Choice { label: String::new(), template: json!({"verb":"offer","to":"","give":{},"want":{}}), args: "" };
         let Ok(Action::Offer { give, .. }) = resolve(&offer, &json!({"to":"ilyra","give":[{"coins":30},{"sword":1}],"want":[{"iron hoops":2}]})) else { panic!() };
         assert_eq!((give[COINS], give["sword"]), (30, 1));
+        // Sessions 880-891: Mikey's bags came wrapped in "items", Beard's as {"item","count"}.
+        let Ok(Action::Offer { give, want, .. }) = resolve(&offer, &json!({"to":"jack","give":{"items":{"iron_shod_wheel":1}},"want":[{"item":"iron ingot","count":2}]})) else { panic!() };
+        assert_eq!((give["iron_shod_wheel"], want["iron ingot"]), (1, 2));
     }
 
     // Bug seen in session 29: Mordekai's {"building": "#1056"} could not be understood.
