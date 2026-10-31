@@ -370,6 +370,7 @@
   "fair_ballad_roll": {"name": "fair-copied ballad roll", "kind": "material", "value": 60, "ballad": 2},
   "listening_cup": {"name": "waxed listening cup", "kind": "tool", "value": 5, "pries": 0.1, "wear": 0.2},
   "eavesdroppers_horn": {"name": "eavesdropper's horn", "kind": "tool", "value": 30, "pries": 0.2, "wear": 0.05},
+  "whisper_cord": {"name": "waxed whisper-cord", "kind": "tool", "value": 70, "pries": 0.3, "hushed": true, "wear": 0.04},
   "cipher_wheel": {"name": "cipher wheel", "kind": "tool", "value": 45, "ciphers": true},
   "hand_ledger": {"weight": 2, "name": "ledger of hands", "kind": "tool", "value": 120, "work": 2.0, "skills": ["investigation", "forgery"], "wear": 0.03, "attests": true},
   "cipher_case": {"weight": 3, "name": "sealed cipher case", "kind": "material", "value": 110, "seals": true},

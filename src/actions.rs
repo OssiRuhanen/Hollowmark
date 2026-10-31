@@ -11031,7 +11031,8 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
     let them = world.masked(&c, &o).map_or(o.name.clone(), |g| g.name.clone());
     let (me, seen) = (c.name.clone(), world.masked(&o, &c).map_or(c.name.clone(), |g| g.name.clone()));
     if !rand::thread_rng().gen_bool(odds) {
-        if o.alive && o.place == c.place && !o.asleep && !loose {
+        let hushed = c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.hushed));
+        if o.alive && o.place == c.place && !o.asleep && !loose && !hushed {
             log.push(world.tick, "pry", None, &[whom], format!("{} catches {seen} prying into their affairs, asking about \"{}\".", o.name, about.chars().take(80).collect::<String>()));
             return Ok(format!("{me} pries into {them}'s affairs about \"{about}\", and {them} catches them at it."));
         }

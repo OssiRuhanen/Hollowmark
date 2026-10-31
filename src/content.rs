@@ -245,6 +245,10 @@ pub struct ItemDef {
     /// Carried, prying into someone succeeds this much likelier; a pry may wear it out.
     #[serde(default)]
     pub pries: f32,
+    /// Carried, a pry that fails is never caught: one listens from the next room (Corvin Thorne's
+    /// whisper-cord, session 934, a sleuth of stealth 8 caught at every miss).
+    #[serde(default)]
+    pub hushed: bool,
     /// Carried, taming a wild beast succeeds this much likelier; a try may wear it out.
     #[serde(default)]
     pub tames: f32,
@@ -1597,7 +1601,7 @@ impl Content {
             let carry = if i.attests { format!("{carry}; carried, a notice where you stand or a bird's message to you under a counterfeit seal shows whose hand truly wrote it, and a forged letter's amends do not take") } else { carry };
             let carry = if i.veils { format!("{carry}; carried, a war swarm does not sting you or drive you off") } else { carry };
             let carry = if i.spares > 0.0 { format!("{carry}; carried, of what you gather by it only {:.0}% is drawn from the land, the rest grows back", (1.0 - i.spares) * 100.0) } else { carry };
-            let carry = if i.pries > 0.0 { format!("{carry}; carried, prying into someone succeeds +{:.0}% likelier", i.pries * 100.0) } else { carry };
+            let carry = if i.pries > 0.0 { format!("{carry}; carried, prying into someone succeeds +{:.0}% likelier{}", i.pries * 100.0, if i.hushed { ", and a failed pry is never caught" } else { "" }) } else { carry };
             let carry = if i.charm > 0 { format!("{carry}; dabbed on as you open a talk, +{} charisma in its persuasion roll", i.charm) } else { carry };
             let carry = if let Some(st) = &i.serves { format!("{carry}; carried, serves as a {st} where none stands") } else { carry };
             let carry = match self.items.iter().find_map(|(k, d)| d.found.as_ref().filter(|f| f.tool == id).map(|f| (k, f))) {
@@ -1727,7 +1731,7 @@ impl Content {
         } else if i.dice > 0.0 {
             format!(" (throw dice for coins with those here: wins {:.0}% of throws{})", i.dice * 100.0, if i.dice > 0.5 { "; loaded, so a sharp eye may spot it" } else { "" })
         } else if i.pries > 0.0 {
-            format!(" (carried, prying into someone succeeds +{:.0}% likelier; a pry may wear it out, {:.0}%)", i.pries * 100.0, i.wear * 100.0)
+            format!(" (carried, prying into someone succeeds +{:.0}% likelier{}; a pry may wear it out, {:.0}%)", i.pries * 100.0, if i.hushed { " and a failed pry is never caught" } else { "" }, i.wear * 100.0)
         } else if i.tames > 0.0 {
             format!(" (carried, taming a wild beast succeeds +{:.0}% likelier; a try may wear it out, {:.0}%)", i.tames * 100.0, i.wear * 100.0)
         } else if i.mends > 0.0 {
