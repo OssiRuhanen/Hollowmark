@@ -3156,7 +3156,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             _ => other,
         };
         out.push(Choice {
-            label: if c.faith.is_empty() { format!("preach: found a faith with its teaching{other}") } else { format!("preach {} here: all hear its teaching, its believers are heartened and give you an offering (2h){}{other}", c.faith, if church(world, content, &c.place).is_some() { "; in this church it may win over those of other faiths or none (your devotion against their wits)" } else { "" }) },
+            label: if c.faith.is_empty() { format!("preach: found a faith with its teaching{other}") } else { format!("preach {} here: all hear its teaching, its believers are heartened and give you an offering (2h){}{other}", c.faith, if church(world, content, &c.place).is_some() { "; in this church it may win over those of other faiths or none (your devotion against their wits)" } else if c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.wayside)) { "; your reliquary may win over those of other faiths or none, at half a church's odds" } else { "" }) },
             template: json!({"verb":"preach","faith":c.faith,"teaching":""}),
             args: if !c.faith.is_empty() && crate::state::faith_elder(world, &c.faith).as_deref() == Some(c.id.as_str()) { "faith (its name), teaching (as its elder: its believers' common work)" } else if c.faith.is_empty() { "faith (its name), teaching (to found a new one)" } else { "faith (its name), teaching (your sermon's words, or a new faith's)" },
         });
@@ -5110,18 +5110,23 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
                 world.characters.get_mut(cid).unwrap().coins += alms;
                 let heard = if flock.is_empty() { String::new() } else { format!(" {} believers are heartened (tire at half pace for 12h) and give {alms} coins.", flock.len()) };
-                // In a church a sermon wins souls; a faith's own prophet keeps to it.
+                // In a church a sermon wins souls; a faith's own prophet keeps to it. A wayside reliquary
+                // carried wins them anywhere at half the odds: Father Cain wanted a saint's knucklebone
+                // carried light across the mountain roads (session 907).
                 let mut won = vec![];
-                if let Some(b) = church(world, content, &here) {
+                let kirk = church(world, content, &here);
+                let wayside = c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.wayside));
+                if kirk.is_some() || wayside {
+                    let pull = if kirk.is_some() { sway(world, content, &here) } else { 0.5 };
                     let mut rng = rand::thread_rng();
                     let open: Vec<String> = crowd.iter().filter(|o| world.characters[*o].faith != name && !world.faiths.values().any(|f| f.prophet == **o)).cloned().collect();
                     for o in &open {
-                        if rng.gen_bool(((conversion_odds(&c, &world.characters[o]) + smoke as f64 / 100.0) * sway(world, content, &here)).min(0.9)) {
+                        if rng.gen_bool(((conversion_odds(&c, &world.characters[o]) + smoke as f64 / 100.0) * pull).min(0.9)) {
                             world.characters.get_mut(o).unwrap().faith = name.clone();
                             won.push(world.characters[o].name.clone());
                         }
                     }
-                    if let Some(b) = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|x| x.id == b) {
+                    if let Some(b) = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|x| Some(&x.id) == kirk.as_ref()) {
                         b.used = tick;
                     }
                 }
@@ -12965,6 +12970,31 @@ mod tests {
         begin(&mut w, &c, "edda", preach("The Silent One", "Keep the hush."), "", &mut log).unwrap();
         assert_eq!(w.faiths["The Silent One"].work, "Keep the hush.");
         assert!(w.characters["brann"].boons.contains_key("vigour") && w.characters["edda"].coins == before + 1);
+    }
+
+    // Rule: a pilgrim's reliquary carried wins souls away from a church; without it none are won there.
+    #[test]
+    fn a_wayside_reliquary_wins_souls_on_the_road() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        w.characters.get_mut("brann").unwrap().place = place;
+        w.characters.get_mut("edda").unwrap().skills.insert("devotion".into(), 10000.0);
+        w.faiths.insert("The Road".into(), Faith { teaching: "Walk.".into(), prophet: "nobody".into(), since: 0, work: String::new() });
+        w.characters.get_mut("edda").unwrap().faith = "The Road".into();
+        let mut sermon = |w: &mut World| {
+            w.characters.get_mut("edda").unwrap().activity = None;
+            begin(w, &c, "edda", Action::Preach { faith: "The Road".into(), teaching: String::new() }, "", &mut log).unwrap();
+        };
+        for _ in 0..30 {
+            sermon(&mut w);
+        }
+        assert!(w.characters["brann"].faith.is_empty());
+        w.characters.get_mut("edda").unwrap().inventory.insert("pilgrim_reliquary".into(), 1);
+        for _ in 0..60 {
+            sermon(&mut w);
+        }
+        assert_eq!(w.characters["brann"].faith, "The Road");
     }
 
     // Bug: "The Quiet", "The Silent One" and "The Silent One's Quiet" were three faiths of four believers (w1, Oct 26).

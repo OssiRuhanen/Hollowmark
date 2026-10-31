@@ -383,6 +383,9 @@ pub struct ItemDef {
     /// won, and each believer gives a coin more for every 5.
     #[serde(default)]
     pub incense: u32,
+    /// Carried as one preaches away from a church, the sermon may still win over hearers, at half a church's odds.
+    #[serde(default)]
+    pub wayside: bool,
     /// Carried as one sings a ballad of someone: one is spent, and the ballad sways their name
     /// this much further, beside a great hall's pull.
     #[serde(default)]
@@ -1542,6 +1545,8 @@ impl Content {
             format!(" (a treasure: {} renown in your people's store; carried, or shelved there by a timber bookcase (join_bookcase, carpentry 20), below {} at {} you learn it twice as fast)", i.value, i.teaches, i.skills.join("/"))
         } else if i.treasure {
             format!(" (a treasure: {} renown in your people's store, half for each more of its kind, or a gift that wins trust)", i.value)
+        } else if i.wayside {
+            format!(" (x{} at {}; carried, your sermons win souls anywhere people gather, not only in a church, at half a church's odds)", i.work, i.skills.join("/"))
         } else if i.incense > 0 {
             format!(" (burned as you preach: in a church each hearer +{}% likelier won, each believer gives {} coin more; one is spent)", i.incense, i.incense / 5)
         } else if i.burns {

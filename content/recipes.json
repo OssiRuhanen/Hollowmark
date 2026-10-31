@@ -329,6 +329,7 @@
   "ring_sanctus_bell": {"inputs": {"hoops": 2, "holy_water": 2, "candle": 6, "rope": 1}, "outputs": {"sanctus_bell": 1}, "hours": 3, "skill": "devotion", "min_skill": 15, "species": ["human"]},
   "preach_crusade": {"inputs": {"candle": 12, "tapers": 2, "bread": 4}, "outputs": {}, "rite": {"empower": 40, "hours": 24}, "hours": 3, "skill": "devotion", "station": "shrine", "min_skill": 20, "species": ["human"]},
   "enshrine_saint": {"inputs": {"consecrated_earth": 6, "reliquary": 1, "altar_candle": 1, "linen": 2}, "outputs": {"saints_bones": 1}, "hours": 4, "skill": "devotion", "station": "shrine", "min_skill": 30, "species": ["human"]},
+  "fold_pilgrim_reliquary": {"inputs": {"old_relic": 1, "silk": 2, "gold_wire": 2, "holy_water": 2}, "outputs": {"pilgrim_reliquary": 1}, "hours": 5, "skill": "devotion", "station": "shrine", "min_skill": 55, "species": ["human"]},
   "raise_saints_shrine": {"inputs": {"old_relic": 3, "reliquary": 1, "garnet": 2, "gold_wire": 1, "altar_candle": 2, "holy_water": 4}, "outputs": {"saints_shrine": 1}, "hours": 8, "skill": "devotion", "station": "church", "min_skill": 45, "species": ["human"]},
   "carve_ward_charm": {"inputs": {"bones": 4, "candle": 2}, "outputs": {"ward_charm": 1}, "hours": 2, "skill": "carving", "min_skill": 10},
   "carve_scrimshaw": {"inputs": {"bones": 8, "dye": 2, "grave_gold": 1}, "outputs": {"scrimshaw": 1}, "hours": 4, "skill": "carving", "min_skill": 25},
