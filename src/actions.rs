@@ -4549,6 +4549,14 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // Aki and Raivo "stored" honey-cured meat and hams already in, 16 times in session 687,
             // told it failed though done: what pack and home hold none of, and the stockpile holds, is in.
             let own = own_goods(world, &c);
+            // Seraphine Vex stored her pack's 9 calling birds, then tried 5 times to store the ones on her
+            // stall, told storing was done and her plan cleared (session 933): name the stall and its take.
+            let unowned: Vec<&String> = items.keys().filter(|k| *k != COINS && own.get(*k).is_none_or(|n| *n == 0)).collect();
+            let on_stall: Bag = world.stalls.get(cid).filter(|s| s.place == here && unowned.len() == items.len())
+                .map(|s| unowned.iter().filter_map(|k| s.goods.get(*k).filter(|n| **n > 0).map(|n| ((*k).clone(), *n))).collect()).unwrap_or_default();
+            if !on_stall.is_empty() {
+                return Err(format!("you carry none of it; your stall here holds {}: take it back with stall (take) first, then store it", content.bag_text(&on_stall)));
+            }
             let held: Bag = items.keys().filter(|k| *k != COINS && own.get(*k).is_none_or(|n| *n == 0)).filter_map(|k| f.stockpile.get(k).filter(|n| **n > 0).map(|n| (k.clone(), *n))).collect();
             // Told it was done, Rufus, Pete and Mikey stored the same goods again 3-6 times a day (sessions 692-693):
             // a second time it fails, so three such leave the choice until tomorrow.
@@ -14667,6 +14675,18 @@ mod tests {
         w.stalls.insert("edda".into(), Stall { place: home.clone(), name: "Edda's".into(), goods: Bag::from([("stone".to_string(), 23)]), prices: Bag::from([("stone".to_string(), 3)]), till: 0 });
         let e = begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("stone".to_string(), 23)]) }, "", &mut log).unwrap_err();
         assert!(e.contains("stone: take it back from your own stall"), "{e}");
+    }
+
+    // Session 933: Seraphine Vex tried 5 times to store calling birds that stood on her stall, told storing was done.
+    #[test]
+    fn storing_what_stands_on_ones_stall_names_the_stall() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.characters.get_mut("edda").unwrap().place = home.clone();
+        w.stalls.insert("edda".into(), Stall { place: home, name: "Edda's".into(), goods: Bag::from([("stone".to_string(), 23)]), prices: Bag::from([("stone".to_string(), 3)]), till: 0 });
+        let e = begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("stone".to_string(), 6)]) }, "", &mut log).unwrap_err();
+        assert!(e.contains("your stall here holds 23 stone"), "{e}");
     }
 
     // Session 390: Tobias moved bread between home, pack and stall some 20 times; a stall fills from the pack, then the home here.
