@@ -422,7 +422,8 @@ fn stock_room(world: &World, content: &Content, cid: &str, fid: &str, items: &Ba
     if !items.iter().all(|(k, n)| if k == COINS { c.coins >= *n } else { own.get(k).is_some_and(|h| h >= n) }) {
         // Mara stored 240 candles, tried again, took them back out and stored them again;
         // Tilda did the same with 157 and 314 stone (session 132): say the deed is done.
-        let stored = world.factions.get(fid).is_some_and(|f| items.keys().any(|k| k != COINS) && items.iter().all(|(k, n)| k == COINS || f.stockpile.get(k).is_some_and(|h| h >= n)));
+        // Only of one's own store: Pete, told so of Ashford Folk's, sought the stone in his own (session 915).
+        let stored = fid == c.faction && world.factions.get(fid).is_some_and(|f| items.keys().any(|k| k != COINS) && items.iter().all(|(k, n)| k == COINS || f.stockpile.get(k).is_some_and(|h| h >= n)));
         let done = if stored { "; the stockpile already holds them, so storing is done: leave them there and do the next thing" } else { "" };
         return Err(format!("{}{done}", lacking(content, &world.characters[cid], items)));
     }
@@ -4358,7 +4359,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             if world.factions.contains_key(&to) {
                 store(world, content, cid, &to, &items)?;
-                log.push(tick, "give", Some(&here), &[cid], format!("{me} gives {} to {}.", bag_text_coins(content, &items), stockpile_of(&world.factions[&to].name)));
+                let own = world.factions.get(&c.faction).map_or("your people".to_string(), |f| f.name.clone());
+                log.push(tick, "give", Some(&here), &[cid], format!("{me} gives {} to {}, a gift: theirs now, not {own}'s.", bag_text_coins(content, &items), stockpile_of(&world.factions[&to].name)));
                 start(world, cid, action, "giving".into(), 1, why, Bag::new());
                 return Ok(());
             }
@@ -10141,7 +10143,9 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             // and reading their own (sessions 475-480): name the one whose store this is.
             // What one carries stands under YOU; repeated here it made this the second longest
             // option (357 characters a prompt, session 552).
-            label: format!("give items or coins to someone here ({}{})", whom(&givable, others.len()), stockpile_here.map_or(String::new(), |(fid, f)| format!("; or {fid}: into {}{}", stockpile_of(&f.name), if *fid == c.faction { ", coins into its treasury" } else { "" }))),
+            // Handyman Pete of the Pact gave 12 stone "into the common store" at Ashford: it was
+            // Ashford Folk's, and he hunted for it at Bloodbriar after (session 915): a gift says so.
+            label: format!("give items or coins to someone here ({}{})", whom(&givable, others.len()), stockpile_here.map_or(String::new(), |(fid, f)| format!("; or {fid}: into {}{}", stockpile_of(&f.name), if *fid == c.faction { ", coins into its treasury" } else { ", a gift: theirs, not your people's" }))),
             template: json!({"verb":"give","to":"","items":{}}),
             // Away from home, Mordekai gave planks to "house_of_vel" 6 times in 8 (lab, Day 98).
             args: "to, items {\"<item>\": n, \"coins\": n}",
