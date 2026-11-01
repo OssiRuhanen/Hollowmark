@@ -1365,11 +1365,16 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
     // skills pick what is named, and any other can still be taken by name.
     let aims = actions::aims(c);
     let top = actions::top_skills(c);
+    let words = |t: &str| format!(" {} ", t.to_lowercase().replace(|ch: char| !ch.is_alphanumeric(), " "));
+    let said = words(&aims);
+    let named = |k: &str| said.contains(words(&content.item_name(k)).trim_end());
     let wanted = |k: &str| actions::wanted(content, &aims, &top, k) || p.sites.iter().any(|x| x.needed.contains_key(k));
-    let (shown, rest): (Bag, Bag) = f.stockpile.iter().map(|(k, v)| (k.clone(), *v)).partition(|(k, _)| wanted(k));
-    // Of those, the twelve most plentiful: the Brotherhood's store still named 24 kinds a day (Oct 30 2026).
+    let (shown, rest): (Bag, Bag) = f.stockpile.iter().map(|(k, v)| (k.clone(), *v)).partition(|(k, _)| wanted(k) || named(k));
+    // Of those, what one's plan or goals name first, then the twelve most plentiful: the Brotherhood's
+    // store still named 24 kinds a day (Oct 30 2026), and its 15 cooked fish fell off the list
+    // while Seraphine's goal was to fill that larder (session 981).
     let mut most: Vec<(String, u32)> = shown.into_iter().collect();
-    most.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    most.sort_by_key(|(k, n)| (!named(k), std::cmp::Reverse(*n)));
     let rest = rest.len() + most.len().saturating_sub(12);
     let shown: Bag = most.into_iter().take(12).collect();
     let rest = if rest == 0 { String::new() } else { format!(" and {rest} other kinds (take any by name)") };
@@ -1377,9 +1382,10 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
     let mut lacks: BTreeSet<String> = p.sites.iter().filter(|x| x.faction.as_deref() == Some(fid)).flat_map(|x| x.needed.keys()).filter(|k| !f.stockpile.contains_key(*k)).map(|k| content.item_name(k)).collect();
     // And what one's plan or goals name: Aki asked Ashford's empty store for bread three times
     // in ten hours, and 22 of 116 failures in session 591 asked a store for goods it never held.
-    let words = |t: &str| format!(" {} ", t.to_lowercase().replace(|ch: char| !ch.is_alphanumeric(), " "));
-    let said = words(&aims);
-    lacks.extend(content.items.iter().filter(|(k, d)| !f.stockpile.contains_key(*k) && said.contains(&words(&d.name).trim_end().to_string())).map(|(_, d)| d.name.clone()).take(4));
+    // Not "no fish" while it holds the cooked fish one's goals name: she read that as an empty
+    // larder and stored fish she no longer carried six times (session 981).
+    let kept: Vec<String> = f.stockpile.keys().filter(|k| named(k)).map(|k| words(&content.item_name(k))).collect();
+    lacks.extend(content.items.iter().filter(|(k, d)| !f.stockpile.contains_key(*k) && said.contains(words(&d.name).trim_end()) && !kept.iter().any(|h| h.contains(&words(&d.name)))).map(|(_, d)| d.name.clone()).take(4));
     let lacks = if lacks.is_empty() { String::new() } else { format!(" It holds no {}: gather, make or buy them.", lacks.into_iter().collect::<Vec<_>>().join(", no ")) };
     format!("{} stockpile at {} ({held}/{} items): {}{rest}; treasury {} coins.{lacks}\n", f.name, p.name, world.stock_capacity(fid, content), content.bag_text(&shown), f.treasury)
 }
@@ -2809,4 +2815,23 @@ pub fn death(d: &Character) -> String {
 /// The first `n` characters of a long line, marked as cut.
 pub fn clip(text: &str, n: usize) -> String {
     if text.chars().count() <= n { text.to_string() } else { text.chars().take(n).collect::<String>() + "..." }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Bug: the store line said "It holds no fish" beside 15 cooked fish it held but did not name,
+    // and Seraphine stored fish she no longer carried six times to fill an "empty" larder (session 981).
+    #[test]
+    fn a_store_holding_cooked_fish_is_not_said_to_hold_no_fish() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let mut c = w.characters["edda"].clone();
+        c.mind.plan = "put six cooked fish into our larder".into();
+        w.factions.get_mut(&c.faction).unwrap().stockpile = Bag::from([("cooked_fish".to_string(), 15)]);
+        let line = store_line(&w, &content, &c, &c.faction);
+        assert!(line.contains("15 cooked fish") && !line.contains("no fish"), "{line}");
+    }
 }
