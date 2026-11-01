@@ -417,8 +417,10 @@ fn not_here(world: &World, cid: &str, id: &str) -> String {
             None => format!("no one called {id} lives in the valley now"),
         },
         Some(o) if !o.alive => format!("{} is dead", o.name),
-        Some(o) if world.hideout(&o.faction, &o.place) => format!("{} is nowhere to be seen", o.name),
-        Some(o) => match o.activity.as_ref().filter(|a| a.label.starts_with("travelling")) {
+        // Jack and Jaquki were told Voss was "nowhere to be seen" three times while she was on the road
+        // from the Library's hidden home (session 1008): a hideout hides those in it from outsiders only.
+        Some(o) if !travelling(o) && world.characters.get(cid).is_none_or(|c| c.faction != o.faction) && world.hideout(&o.faction, &o.place) => format!("{} is nowhere to be seen", o.name),
+        Some(o) => match o.activity.as_ref().filter(|_| travelling(o)) {
             Some(a) => format!("{} is not here: last seen leaving {}, {}", o.name, world.place_name(&o.place), a.label),
             None if world.places.get(&o.place).is_some_and(|p| p.hidden) && !world.knows_way(cid, &o.place) => {
                 format!("{} is not here: they are at {}, whose way is hidden from you; {}, or leave word for them (post a notice, an order on a board)", o.name, world.place_name(&o.place), way_guides(world, cid, &o.place))
@@ -15648,6 +15650,10 @@ mod tests {
         assert!(fog["characters"][&vels[0]].get("place").is_none());
         let steal = Action::Steal { from: "vel".into(), items: Bag::from([("bones".to_string(), 1)]) };
         assert!(begin(&mut w, &c, "edda", steal, "", &mut log).unwrap_err().contains("hideout"));
+        // One who has set off from it is on the road, not hidden (session 1008: Voss "nowhere to be seen").
+        assert!(not_here(&w, "edda", &vels[0]).contains("nowhere"));
+        w.characters.get_mut(&vels[0]).unwrap().activity = Some(Activity { action: Action::Move { to: "ashford".into() }, label: "travelling to Ashford".into(), started: 0, ends: 5, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, crew_size: 0, mentor: false });
+        assert!(not_here(&w, "edda", &vels[0]).contains("travelling to Ashford"));
     }
 
     // Rule: a carried coffer turns away a thief after coins unless they have
