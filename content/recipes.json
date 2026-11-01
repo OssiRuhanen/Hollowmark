@@ -321,6 +321,8 @@
   "rear_weir_fry": {"inputs": {"fish": 4, "bone_meal": 1}, "outputs": {"fish": 15}, "hours": 3, "skill": "fishing", "station": "weir", "min_skill": 35, "sows": true},
   "render_train_oil": {"inputs": {"fish": 6, "water": 1}, "outputs": {"train_oil": 3}, "hours": 2, "skill": "fishing", "station": "hearth", "min_skill": 10},
   "trim_train_oil_lamp": {"inputs": {"bottle": 1, "train_oil": 3, "flax": 1}, "outputs": {"oil_lamp": 1}, "hours": 1, "skill": "fishing", "min_skill": 15},
+  "render_field_lamp_oil": {"inputs": {"train_oil": 3, "mirewort": 1, "salt": 1}, "outputs": {"field_lamp_oil": 2}, "hours": 3, "skill": "fishing", "station": "hearth", "min_skill": 45},
+  "light_field_lamps": {"inputs": {"field_lamp_oil": 1}, "outputs": {}, "rite": {"ward": 7}, "hours": 1, "skill": "farming"},
   "boil_fish_frames": {"inputs": {"fish": 6, "water": 1}, "outputs": {"bones": 3}, "hours": 2, "skill": "fishing", "station": "hearth"},
   "tan_fish_skins": {"inputs": {"fish": 8, "train_oil": 1}, "outputs": {"leather": 2}, "hours": 3, "skill": "fishing", "min_skill": 10},
   "dub_leather": {"inputs": {"hide": 3, "train_oil": 1}, "outputs": {"leather": 3}, "hours": 2, "skill": "leatherwork", "min_skill": 5},

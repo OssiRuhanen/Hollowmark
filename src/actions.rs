@@ -2745,6 +2745,13 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     if r.rite.as_ref().is_some_and(|x| x.blight > 0.0) && !world.places[&c.place].resources.iter().any(|x| x.def.skill == "farming" && x.def.stock >= 2.0) {
         return Some(format!("no crop stands in the fields here for {rid} to blight: wheat and flax grow at farms, flax fields and open fields"));
     }
+    let lit = world.places[&c.place].lamplit;
+    if r.rite.as_ref().is_some_and(|x| x.blight > 0.0) && lit > world.tick {
+        return Some(format!("field-lamps burn over the fields here until {}, and no blight takes in their smoke; sow it elsewhere or after", crate::state::clock(lit)));
+    }
+    if r.rite.as_ref().is_some_and(|x| x.ward > 0) && !world.places[&c.place].resources.iter().any(|x| x.def.skill == "farming") {
+        return Some(format!("no field grows here for {rid} to guard: light the lamps where wheat or flax stands"));
+    }
     if r.rite.as_ref().is_some_and(|x| x.renew > 0.0) && !world.places[&c.place].buildings.iter().any(|b| b.condition < 100.0) {
         return Some(format!("every building here is sound, so {rid} has nothing to mend; work it where buildings stand worn"));
     }
@@ -9405,6 +9412,12 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         grown.retain(|_, n| *n > 0);
         told.push(format!("{} spring up green in the fields", content.bag_text(&grown)));
     }
+    // Adanneon lost the Pact's Bloodbriar wheat and flax to Brotherhood blights three times, and no field could be kept (session 1009).
+    if rite.ward > 0 {
+        let place = world.places.get_mut(&c.place).unwrap();
+        place.lamplit = place.lamplit.max(tick + rite.ward * 24);
+        told.push(format!("field-lamps smoke over the fields here until {}, and no blight takes in them", crate::state::clock(place.lamplit)));
+    }
     // Father Cain, greedy himself, sought a wordless vigil so the body stops craving what the purse
     // promises (session 922), while vows to master a flaw went all but unsworn.
     if rite.quiet > 0 {
@@ -9461,7 +9474,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         let names: Vec<String> = heard.iter().map(|g| world.char_name(g)).collect();
         told.push(format!("{} learn what lies at {} places as {} last saw it", names.join(", "), seen.len(), c.name));
     }
-    let what = if rite.brief { "reads out a route guide".to_string() } else if rite.watch > 0 { "rings the dusk bell".to_string() } else if rite.survey > 0 { "lights a foxfire ridge map".to_string() } else if rite.solace > 0 { "tolls the hymn-bell".to_string() } else if rite.quiet > 0 { "keeps the Quiet, a wordless vigil".to_string() } else if rite.quicken > 0.0 { "quickens the furrows".to_string() } else if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 && rite.mend > 0.0 { "passes the war-horn round".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
+    let what = if rite.brief { "reads out a route guide".to_string() } else if rite.watch > 0 { "rings the dusk bell".to_string() } else if rite.survey > 0 { "lights a foxfire ridge map".to_string() } else if rite.solace > 0 { "tolls the hymn-bell".to_string() } else if rite.quiet > 0 { "keeps the Quiet, a wordless vigil".to_string() } else if rite.quicken > 0.0 { "quickens the furrows".to_string() } else if rite.ward > 0 { "lights field-lamps against blight".to_string() } else if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 && rite.mend > 0.0 { "passes the war-horn round".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
     log.push(tick, "rite", Some(&c.place), &[cid], format!("{} {what} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
 
@@ -12302,6 +12315,23 @@ mod tests {
         complete(&mut w, &c, "edda", &mut log);
         assert!(w.places["necropolis"].hallowed >= w.tick + 29 * 24);
         assert_eq!(w.characters["edda"].inventory.get("knell_bell"), Some(&1));
+    }
+
+    // Rule: field-lamps lit over a field keep any blight off it for a week (Adanneon's idea, session 1009).
+    #[test]
+    fn field_lamps_keep_a_blight_off() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.activity, e.asleep) = ("fields".into(), None, false);
+        e.skills.insert("poisoning".into(), 400.0);
+        e.inventory = Bag::from([("field_lamp_oil".into(), 1), ("grave_rot".into(), 6), ("water".into(), 2)]);
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "light_field_lamps".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick += 1;
+        complete(&mut w, &c, "edda", &mut log);
+        assert!(w.places["fields"].lamplit >= w.tick + 6 * 24);
+        let err = begin(&mut w, &c, "edda", Action::Craft { recipe: "sow_blight".into(), times: 1 }, "", &mut log).unwrap_err();
+        assert!(err.contains("field-lamps"), "{err}");
     }
 
     // Rule: a carrion reek draws carrion-eaters within reach to where it is spread, and no other beasts.
