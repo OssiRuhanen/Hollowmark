@@ -320,6 +320,26 @@ impl<'a> Sim<'a> {
         Ok(())
     }
 
+    /// A home's flowing source (water at its well) keeps its stockpile topped up, as the store
+    /// refuses drawn water "for the source gives it to every craft": crafts drew only on pack and
+    /// stockpile, so at Bloodbriar (0 water stored, 465 at the spring) Jaquki's weave_linen failed
+    /// "missing 1 water" and her take and pickup of water failed 3 more times (session 966).
+    fn springs(&mut self) {
+        const SPRING: u32 = 40;
+        let w = &mut self.world;
+        for f in w.factions.values_mut() {
+            let Some(home) = w.places.get_mut(&f.home) else { continue };
+            for r in home.resources.iter_mut().filter(|r| self.content.items.get(&r.def.item).is_some_and(|d| d.drawn)) {
+                let held = f.stockpile.get(&r.def.item).copied().unwrap_or(0);
+                let add = SPRING.saturating_sub(held).min(r.def.stock.max(0.0).floor() as u32);
+                if add > 0 {
+                    r.def.stock -= add as f32;
+                    bag_add(&mut f.stockpile, &r.def.item, add);
+                }
+            }
+        }
+    }
+
     pub fn step(&mut self) -> anyhow::Result<()> {
         self.world.tick += 1;
         let tick = self.world.tick;
@@ -347,6 +367,7 @@ impl<'a> Sim<'a> {
         actions::settle_orders(&mut self.world, self.content, &mut self.log);
         self.caravan();
         self.tills();
+        self.springs();
 
         if hour_of(tick) == DUSK_HOUR {
             self.log.push(tick, "night", None, &[], "Night falls over the valley.".into());
