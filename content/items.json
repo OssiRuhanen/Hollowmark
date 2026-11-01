@@ -335,6 +335,7 @@
   "rope_ladder": {"name": "knotted rope ladder", "kind": "material", "value": 24, "scales": true},
   "arras": {"weight": 2, "name": "hunting arras", "kind": "material", "value": 110},
   "madder": {"name": "bramble-red dye", "kind": "material", "value": 5},
+  "bone_press": {"weight": 4, "name": "bone-black press", "kind": "tool", "value": 70, "wear": 0.03, "serves": "bone_press"},
   "dye_vat": {"weight": 3, "name": "dyer's vat", "kind": "tool", "value": 34, "work": 2.6, "skills": ["weaving"], "wear": 0.02},
   "scarlet": {"name": "scarlet broadcloth", "kind": "material", "value": 32},
   "cope": {"name": "scarlet cope", "kind": "ward", "value": 190, "power": 4, "wear": 0.03},

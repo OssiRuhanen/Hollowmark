@@ -123,6 +123,8 @@
   "fit_surgeons_kit": {"inputs": {"iron_ingot": 1, "leather": 1, "needles": 2, "whetstone": 1}, "outputs": {"surgeons_kit": 1}, "hours": 3, "skill": "herbalism", "min_skill": 20, "station": "forge"},
   "quilt_gambeson": {"inputs": {"linen": 4, "beeswax": 1}, "outputs": {"gambeson": 1}, "hours": 3, "skill": "weaving", "station": "loom", "min_skill": 10},
   "boil_bone_black": {"inputs": {"bones": 2, "charcoal": 1, "water": 1}, "outputs": {"dye": 2}, "hours": 1, "skill": "weaving", "station": "hearth"},
+  "cut_bone_press": {"inputs": {"stone": 6, "plank": 2, "hoops": 2, "iron_ingot": 1}, "outputs": {"bone_press": 1}, "hours": 4, "skill": "mining", "min_skill": 30},
+  "press_bone_black": {"inputs": {"bones": 6, "charcoal": 1, "water": 1}, "outputs": {"dye": 8}, "hours": 2, "skill": "forgery", "station": "bone_press", "min_skill": 5},
   "char_bone_black": {"inputs": {"bones": 2, "wood": 2}, "outputs": {"dye": 2}, "hours": 1, "skill": "forgery", "station": "burning_room"},
   "burn_black_grimoire": {"inputs": {"treatise_necromancy": 1}, "outputs": {"dye": 2}, "hours": 4, "skill": "necromancy", "station": "burning_room"},
   "seal_blood_pact": {"inputs": {"ale": 6, "bread": 6, "candle": 2}, "outputs": {}, "hours": 2, "skill": "devotion", "station": "pact_stone", "feast": true, "boons": {"vigour": 16}},
