@@ -1826,7 +1826,11 @@ fn repeats(world: &World, c: &Character) -> String {
     let mut seen: Vec<(String, u32)> = vec![];
     // Failures are counted as the menu counts them when it takes a choice away (by its label, not its
     // args): deposits of 18 and then 10 bread warned once, and the choice was already gone.
-    let mut fails: Vec<(String, u32, Option<String>)> = vec![];
+    let mut fails: Vec<(String, u32, Option<String>, u64)> = vec![];
+    // Pete took 3 plank, failed twice to take them again ("carry it still"), stored them at 08:00, and
+    // at 09:00 still read "carry it still" here; he stored them twice more (session 969). A reason
+    // older than a later store move is stale.
+    let moved = c.thoughts.iter().filter(|t| t.tick >= day_start && t.failed.is_none() && (t.action.starts_with("deposit") || t.action.starts_with("take items"))).map(|t| t.tick).max().unwrap_or(0);
     for t in c.thoughts.iter().filter(|t| t.tick >= day_start) {
         let key = match (actions::craft_key(&t.action), t.action.find(" (")) {
             (Some(k), _) => k,
@@ -1841,14 +1845,14 @@ fn repeats(world: &World, c: &Character) -> String {
         if t.failed.is_some() {
             let head = actions::craft_key(&t.action).unwrap_or_else(|| actions::choice_head(&t.action));
             match fails.iter_mut().find(|x| x.0 == head) {
-                Some(x) => (x.1, x.2) = (x.1 + 1, t.failed.clone()),
-                None => fails.push((head, 1, t.failed.clone())),
+                Some(x) => (x.1, x.2, x.3) = (x.1 + 1, t.failed.clone(), t.tick),
+                None => fails.push((head, 1, t.failed.clone(), t.tick)),
             }
         }
     }
     let mut s = String::new();
-    for (key, failed, why) in &fails {
-        if *failed >= 2 {
+    for (key, failed, why, at) in &fails {
+        if *failed >= 2 && *at >= moved {
             let _ = writeln!(s, "YOU KEEP FAILING: \"{key}\" failed {failed} times today ({}). It will not work this way; do something else. A choice that fails 3 times is gone until tomorrow.", why.as_deref().unwrap_or_default());
         }
     }
