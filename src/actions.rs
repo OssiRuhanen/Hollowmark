@@ -7384,6 +7384,10 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
     let f = world.factions.get(&c.faction).ok_or("you have no faction")?;
     let secret = motion == "pact";
     let motion = if secret { "ally".to_string() } else { motion };
+    // Session 1013: Nick named "Ashford Folk" under to for war, and Jack and Archeon put "break" with no
+    // people at all; each was told the council does not vote on war, four times. A people named under to counts.
+    let diplomacy = matches!(motion.as_str(), "war" | "peace" | "ally" | "treaty" | "break");
+    let faction = if faction.is_empty() && diplomacy { find_faction(world, &to) } else { faction };
     // Edric promised Sherlock for two days to withdraw his motion #28596 and had no way to (session 588).
     if motion == "withdraw" {
         let id = f.proposals.iter().find(|p| p.by == cid).ok_or("you have no motion waiting")?.id;
@@ -7501,7 +7505,11 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
     let site = to.rsplit(|ch: char| !ch.is_ascii_digit()).next().and_then(|d| d.parse::<u64>().ok()).or(Some(building)).and_then(|id| sites.iter().find(|(_, s)| s.id == id));
     let motion = match motion.as_str() {
         "pay" if coins == 0 && !world.characters.contains_key(&to) && !to.contains(|ch: char| ch.is_ascii_digit()) => return Err(no_vote.into()),
-        "war" | "peace" | "ally" | "treaty" | "break" if faction.is_empty() || faction == c.faction => return Err(no_vote.into()),
+        "war" | "peace" | "ally" | "treaty" | "break" if faction == c.faction => return Err(no_vote.into()),
+        "war" | "peace" | "ally" | "treaty" | "break" if faction.is_empty() => {
+            let others: Vec<String> = world.factions.iter().filter(|(id, _)| **id != c.faction).map(|(id, g)| format!("{id} ({})", g.name)).collect();
+            return Err(format!("name the other people (faction): {}", others.join(", ")));
+        }
         "demolish" => {
             world.places[&here].buildings.iter().find(|b| b.id == building && b.faction.as_deref() == Some(&c.faction) && b.owner.is_none()).ok_or(format!("your faction holds no building #{building} here in common"))?;
             Motion::Demolish { building }
@@ -7582,7 +7590,9 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 return Err(format!("'{faction}' is not another faction"));
             }
             if motion == "break" && !f.allies.contains(&faction) && world.treaty(&c.faction, &faction).is_none() {
-                return Err(format!("you have neither alliance nor treaty with {}", world.factions[&faction].name));
+                // The Pact broke its treaty 12-2 to renew war and put "break" again next session: the truce outlives it.
+                let truce = world.truce(&c.faction, &faction).map_or(String::new(), |t| format!("; the truce of your peace still holds until Day {}, and no vote breaks it", day_of(t)));
+                return Err(format!("you have neither alliance nor treaty with {}{truce}", world.factions[&faction].name));
             }
             if let Some(why) = diplomacy_bar(world, &c.faction, &faction, &motion).or_else(|| clauses_bar(world, content, &c.faction, &faction, &clauses)) {
                 return Err(why);
@@ -15292,6 +15302,24 @@ mod tests {
         let guards = Action::Propose { motion: "guards".into(), building: 0, to: String::new(), coins: 2, faction: String::new(), why: "thieves".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0, clauses: Clauses::default() };
         let e = begin(&mut w, &c, "edda", guards, "", &mut log).unwrap_err();
         assert!(e.contains("inn"), "{e}");
+    }
+
+    // Bug: Nick put war on "Ashford Folk" under to, and Jack "break" with no people; each was told the
+    // council does not vote on war (w1, session 1013).
+    #[test]
+    fn a_war_motion_takes_the_people_from_to_or_asks_for_one() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.place, edda.faction) = (home, "ashford".into());
+        let (foe, name) = w.factions.iter().find(|(k, _)| *k != "ashford").map(|(k, f)| (k.clone(), f.name.clone())).unwrap();
+        let motion = |m: &str, to: &str| Action::Propose { motion: m.into(), building: 0, to: to.into(), coins: 0, faction: String::new(), why: "x".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0, clauses: Clauses::default() };
+        let e = begin(&mut w, &c, "edda", motion("break", ""), "", &mut log).unwrap_err();
+        assert!(e.contains("name the other people") && e.contains(&foe), "{e}");
+        // Named under to, the people is found: the motion goes on to their standing (here, a war already on).
+        let e = begin(&mut w, &c, "edda", motion("war", &name), "", &mut log).err().unwrap_or_default();
+        assert!(!e.contains("votes only on"), "{e}");
     }
 
     // Bug: Sherlock, the Wardens' last, passed 49 guard hires that hired nobody, told only that "the treasury
