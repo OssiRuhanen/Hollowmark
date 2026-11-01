@@ -2574,19 +2574,29 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
             // Ted crafted "build_wall", "build_palisade", "build_battlement" and "build_spiked_barricade" 6 times
             // at Bloodbriar for "one defense addition", its bone spire site wanting only bones (session 768).
             // Alban crafted "lay_foundation" and "bathhouse_foundation" (session 918).
-            _ if ["build_", "raise_", "construct_", "erect_", "fortify", "lay_"].iter().any(|p| rid.starts_with(p)) || ["wall", "palisade", "barricade", "battlement", "rampart", "foundation"].iter().any(|w| rid.contains(w)) => {
+            // Jack crafted "build_well", "building_deed" and "work_on_construction" 7 times for the "unfinished
+            // well #45964", one of four wells standing finished at Bloodbriar, never told so (session 957).
+            _ if ["build_", "raise_", "construct_", "erect_", "fortify", "lay_"].iter().any(|p| rid.starts_with(p)) || ["wall", "palisade", "barricade", "battlement", "rampart", "foundation", "building", "construction", "site"].iter().any(|w| rid.contains(w)) => {
                 let p = &world.places[&c.place];
                 // Alban was told "here you can found palisade" four times while their own well site
                 // still waited on stone, and so no foundation was offered him (session 792).
                 let (usable, mine) = (usable_bag(world, c), own_waiting_site(world, c, &c.place));
                 let ok: Vec<&str> = content.buildings.iter().filter(|(id, d)| build_blocker(world, content, c, &c.place, id).is_none() && (mine.is_none() || bag_has(&usable, &d.cost))).map(|(s, _)| s.as_str()).collect();
                 let none = mine.map_or("nothing".into(), |w| format!("nothing more until the {} you laid here has all it wants", content.building_name(&w.kind)));
-                let sites: Vec<String> = p.sites.iter().filter(|s| !s.needed.is_empty()).map(|s| format!("the {} site here wants {}", content.building_name(&s.kind), content.bag_text(&s.needed))).collect();
-                let walls: Vec<String> = p.buildings.iter().filter(|b| content.buildings.get(&b.kind).is_some_and(|d| d.defense > 0)).map(|b| content.building_name(&b.kind)).collect();
-                format!("no recipe '{rid}': buildings and defenses go up by build, not craft; here you can found {}{}{}",
+                let sites: Vec<String> = p.sites.iter().filter(|s| !s.needed.is_empty()).map(|s| format!("the {} site #{} here wants {}", content.building_name(&s.kind), s.id, content.bag_text(&s.needed))).collect();
+                let ready: Vec<String> = p.sites.iter().filter(|s| s.needed.is_empty()).map(|s| format!("{} #{}", content.building_name(&s.kind), s.id)).collect();
+                let named = |k: &str| rid.contains(k) || rid.contains(&content.building_name(k).replace(' ', "_"));
+                let walls: Vec<String> = p.buildings.iter().filter(|b| named(&b.kind) || content.buildings.get(&b.kind).is_some_and(|d| d.defense > 0))
+                    .map(|b| if named(&b.kind) { format!("{} #{}", content.building_name(&b.kind), b.id) } else { content.building_name(&b.kind) }).collect();
+                format!("no recipe '{rid}': buildings and defenses go up by build, not craft; here you can found {}{}{}{}",
                     if ok.is_empty() { none } else { ok.join(", ") },
                     if sites.is_empty() { String::new() } else { format!("; {}: bring it or buy it delivered", sites.join("; ")) },
-                    if walls.is_empty() { String::new() } else { format!("; already standing here: {} (a worn one is mended by repair)", walls.join(", ")) })
+                    match (ready.is_empty(), sites.is_empty()) {
+                        (false, _) => format!("; {} want only hands: work on it", ready.join(", ")),
+                        (true, true) => "; no construction is open here, so there is none to work on".into(),
+                        _ => String::new(),
+                    },
+                    if walls.is_empty() { String::new() } else { format!("; already standing here, finished: {} (a worn one is mended by repair)", walls.join(", ")) })
             }
             // Veyra crafted "mend_assay_case" and "repair_assay_case", her mend not offered for
             // want of what it takes, and was told only there is no such recipe (session 528).
@@ -4594,7 +4604,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 let mut args = c.thoughts.iter().filter(|t| t.tick >= day_start && t.action.starts_with("deposit")).filter_map(|t| t.action.find("{\"items\"").map(|i| &t.action[i..]));
                 args.any(|a| b.keys().any(|k| a.contains(&format!("\"{k}\"")) || a.contains(&format!("\"{}\"", content.item_name(k)))))
             };
-            let done_again = |b: &Bag| format!("you carry none of {} and stored it earlier today: the stockpile holds it, and a craft here draws on it there; storing is done, do the next thing", content.bag_text(b));
+            // Pete read "you carry none of 78 iron ore" as 3 still in his pack and stored them 5 more times (session 957).
+            let done_again = |b: &Bag| format!("you carry none of it and stored it earlier today: the stockpile holds {}, and a craft here draws on it there; storing is done, do the next thing", content.bag_text(b));
             if !items.is_empty() && held.len() == items.len() && again(&held) {
                 stored_done(world, content, cid, &held);
                 return Err(done_again(&held));
