@@ -4651,6 +4651,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if chest.is_some() {
                 items.remove(COINS);
             }
+            // Will the Farmer put seed wheat away at home, then stored wheat he no longer carried: it came
+            // from his home, told only "adds 8 wheat", and he put the reserve away 6 more times in vain (session 990).
+            let from_home: Bag = items.iter().filter(|(k, _)| *k != COINS).map(|(k, n)| (k.clone(), n.saturating_sub(c.inventory.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
+            let from_home = if from_home.is_empty() { String::new() } else { format!(", taking {} of it from their home or chest", content.bag_text(&from_home)) };
             if !items.is_empty() {
                 store(world, content, cid, &c.faction, &items)?;
             }
@@ -4666,7 +4670,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             stock_moved(world, cid, &items, true);
             tally(world, content, cid, &items, true);
-            log.push(tick, "deposit", Some(&here), &[cid], format!("{me} adds {} to the stockpile.", bag_text_coins(content, &items)));
+            log.push(tick, "deposit", Some(&here), &[cid], format!("{me} adds {} to the stockpile{from_home}.", bag_text_coins(content, &items)));
             start(world, cid, action, "storing goods".into(), 1, why, Bag::new());
         }
         Action::Sell { items } => {
@@ -14946,6 +14950,8 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("plank".to_string(), 7)]) }, "", &mut log).unwrap();
         assert_eq!(w.factions["ashford"].stockpile["plank"], before + 7);
         assert!(home_of(&w, &c, "edda").unwrap().1.stash.get("plank").is_none());
+        // Session 990: Will the Farmer's seed wheat left his home so, unsaid, and he stashed it 6 more times.
+        assert!(log.events.iter().any(|e| e.kind == "deposit" && e.text.contains("from their home")), "the deposit says it came from home");
     }
 
     // Session 972: an empty record let Alban "store" the decoy strongbox already in all day.
