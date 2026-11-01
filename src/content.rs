@@ -350,6 +350,10 @@ pub struct ItemDef {
     /// unseen, unless the thief spots it and takes it too.
     #[serde(default)]
     pub ledgers: bool,
+    /// Carried, investigating unravels an unseen theft from one's own pack or people's store
+    /// wherever one stands, not only where it was done (Mara Quill's ledger-lens, session 1006).
+    #[serde(default)]
+    pub audits: bool,
     /// Carried by a thief a stain bursts on, it washes the black off before anyone sees; used up.
     #[serde(default)]
     pub scrubs: bool,
@@ -1665,6 +1669,7 @@ impl Content {
         } else if i.work > 0.0 {
             let carry = if i.carry > 0 { format!("; carried, your pack holds weight {} more", i.carry) } else { String::new() };
             let carry = if i.assays { format!("{carry}; carried, investigating can name who slipped poison or a draught into someone's food unseen") } else { carry };
+            let carry = if i.audits { format!("{carry}; carried, investigating works out an unseen theft from you or your people's store this week wherever you stand, not only where it was done") } else { carry };
             let carry = if i.attests { format!("{carry}; carried, a notice where you stand or a bird's message to you under a counterfeit seal shows whose hand truly wrote it, and a forged letter's amends do not take") } else { carry };
             let carry = if i.veils { format!("{carry}; carried, a war swarm does not sting you or drive you off") } else { carry };
             let carry = if i.spares > 0.0 { format!("{carry}; carried, of what you gather by it only {:.0}% is drawn from the land, the rest grows back", (1.0 - i.spares) * 100.0) } else { carry };

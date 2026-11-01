@@ -3348,7 +3348,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         "perform" => skilled("performing") || skill_level(c, "performing") >= 10 || means(&["perform", "song", "sing", "music", "tale", "audience", "tips"]),
         // In w1's last 20 sessions nobody investigated: the robbed, who alone knew of an unseen
         // theft, never saw the option unless investigation was among their best skills.
-        "investigate" => skilled("investigation") || means(&["investigat", "culprit", "who stole", "thief who"]) || robbed_here(world, c),
+        "investigate" => skilled("investigation") || means(&["investigat", "culprit", "who stole", "thief who"]) || robbed_here(world, c) || audits(c, content),
         // 22 of 27 keep a secret: prying is for a sleuth and for a plan that means to find something out.
         "pry" => skilled("investigation") || means(&["pry", "proof", "evidence", "find out", "learn what", "spy on", "papers", "suspect"]) || present(world, &c.id).iter().any(|o| o.loose_until > world.tick || o.drunk > 0),
         "spy" => skilled("investigation") || skilled("stealth") || means(&["spy", "scout", "their stores", "their treasury", "their guards", "weak", "raid", "heist"]),
@@ -5832,7 +5832,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "seizing a thief".into(), 1, why, Bag::new());
         }
         Action::Investigate => {
-            let Some(i) = world.clues.iter().rposition(|k| traceable(world, assays(&c, content), &c, k)) else {
+            let Some(i) = world.clues.iter().rposition(|k| traceable(world, assays(&c, content), audits(&c, content), &c, k)) else {
                 if world.places[&here].lawless {
                     return Err(format!("no law reaches {}: what is stolen or slipped into a cup here leaves no trail; guard your pack, or settle it yourself", world.place_name(&here)));
                 }
@@ -11195,8 +11195,9 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     // A theft nobody saw left nothing to find: an investigator works out who did it.
     // Session 382: Gareth was drugged asleep four times and nobody could ever say by whom.
     let case = assays(c, content);
-    let open = world.clues.iter().filter(|k| traceable(world, case, c, k)).count();
-    let dregs = if case { 0 } else { world.clues.iter().filter(|k| k.poison && traceable(world, true, c, k)).count() };
+    let far = audits(c, content);
+    let open = world.clues.iter().filter(|k| traceable(world, case, far, c, k)).count();
+    let dregs = if case { 0 } else { world.clues.iter().filter(|k| k.poison && traceable(world, true, false, c, k)).count() };
     out.push(Choice {
         label: format!("pry into the affairs of someone here, their home, or the dead (2h; investigation {}{})", skill_level(c, "investigation"),
             ear(c, content).map_or(String::new(), |e| format!(", your {} +{:.0}%", content.item_name(e.0), e.1 * 100.0))),
@@ -11215,13 +11216,13 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         let unread = if dregs > 0 { format!("; {dregs} poisoning{} here left dregs only a poisoner's assay case (fit_assay_case, investigation 30) reads", if dregs > 1 { "s" } else { "" }) } else { String::new() };
         // Mara, robbed twice, was offered "the 1 unseen theft" 119 times in 20 w1 sessions and never
         // took it: a bare count named nothing of hers. The latest few name what went from whom.
-        let named: Vec<String> = world.clues.iter().rev().filter(|k| traceable(world, case, c, k)).take(2)
+        let named: Vec<String> = world.clues.iter().rev().filter(|k| traceable(world, case, far, c, k)).take(2)
             .map(|k| {
                 let whom = if k.victim == c.name { "you".to_string() } else { k.victim.clone() };
                 if k.poison { format!("slipped {} into {whom}'s food", bag_text_coins(content, &k.items)) } else { format!("took {} from {whom}", bag_text_coins(content, &k.items)) }
             }).collect();
         out.push(Choice {
-            label: format!("investigate who {}{} here this week (2h; your investigation {}{}; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep{unread})", named.join("; "), if open > 2 { format!(" and {} more", open - 2) } else { String::new() }, skill_level(c, "investigation"),
+            label: format!("investigate who {}{}{} this week (2h; your investigation {}{}; a stealthy thief is harder to trace; what you learn is yours to tell, sell or keep{unread})", named.join("; "), if open > 2 { format!(" and {} more", open - 2) } else { String::new() }, if far { "" } else { " here" }, skill_level(c, "investigation"),
                 tool(c, content, "investigation").map_or(", a smith's dark lantern would help".to_string(), |t| format!(", your {} x{}", content.item_name(t.0), t.1))),
             template: json!({"verb":"investigate"}),
             args: "",
@@ -11414,14 +11415,23 @@ fn assays(c: &Character, content: &Content) -> bool {
     c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.assays))
 }
 
-/// An unseen theft from one's own pack or people's stockpile here is still to be traced.
-fn robbed_here(world: &World, c: &Character) -> bool {
-    let store = world.factions.get(&c.faction).map(|f| format!("{} stockpile", f.name));
-    world.clues.iter().any(|k| traceable(world, false, c, k) && (k.victim == c.name || store.as_ref().is_some_and(|s| k.victim.ends_with(s.as_str()))))
+/// Carries a ledger-lens: traces thefts from oneself or one's people from afar.
+fn audits(c: &Character, content: &Content) -> bool {
+    c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.audits))
 }
 
-fn traceable(world: &World, case: bool, c: &Character, k: &Clue) -> bool {
-    (case || !k.poison) && k.place == c.place && world.characters.get(&k.thief).is_some_and(|t| t.faction != c.faction) && !k.solved_by.contains(&c.id) && world.tick < k.tick + CLUE_DAYS * 24
+/// The clue is of a theft from one's own pack or people's stockpile.
+fn robbed(world: &World, c: &Character, k: &Clue) -> bool {
+    !k.poison && (k.victim == c.name || world.factions.get(&c.faction).is_some_and(|f| k.victim.ends_with(&format!("{} stockpile", f.name))))
+}
+
+/// An unseen theft from one's own pack or people's stockpile here is still to be traced.
+fn robbed_here(world: &World, c: &Character) -> bool {
+    world.clues.iter().any(|k| traceable(world, false, false, c, k) && robbed(world, c, k))
+}
+
+fn traceable(world: &World, case: bool, far: bool, c: &Character, k: &Clue) -> bool {
+    (case || !k.poison) && (k.place == c.place || far && robbed(world, c, k)) && world.characters.get(&k.thief).is_some_and(|t| t.faction != c.faction) && !k.solved_by.contains(&c.id) && world.tick < k.tick + CLUE_DAYS * 24
 }
 
 /// What a person may do about orders: order goods, fill one they carry the goods for, call one off.
@@ -13631,6 +13641,11 @@ mod tests {
         w.clues.push(Clue { tick: w.tick, place: place.clone(), thief: "edda".into(), victim: "someone".into(), items: Bag::from([(COINS.to_string(), 5)]), poison: false, solved_by: vec![] });
         assert!(!offered(&w));
         w.clues[0].victim = name;
+        assert!(offered(&w));
+        // Rule: away from the theft only a ledger-lens bearer traces it (Mara's idea, session 1006).
+        w.clues[0].place = "nowhere".into();
+        assert!(!offered(&w));
+        w.characters.get_mut(&victim).unwrap().inventory.insert("ledger_lens".into(), 1);
         assert!(offered(&w));
     }
 
