@@ -318,6 +318,14 @@ fn stored_done(world: &mut World, content: &Content, cid: &str, items: &Bag) {
     }
 }
 
+/// Told twice today that what they would store is in already, storing leaves the menu until
+/// tomorrow: Will stored his eggs and tried 12 more times in a day, Pete his two ingots 13 (109
+/// such failures in sessions 961-972), each told "storing is done, do the next thing".
+fn stored_twice(world: &World, c: &Character) -> bool {
+    let day_start = world.tick - hour_of(world.tick);
+    c.thoughts.iter().filter(|t| t.tick >= day_start && t.failed.as_deref().is_some_and(|f| f.contains("stored it earlier today"))).count() >= 2
+}
+
 /// What failed three times today leaves the menu until tomorrow.
 fn struck(world: &World, c: &Character, key: &str) -> bool {
     let day_start = world.tick - hour_of(world.tick);
@@ -10448,7 +10456,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         });
     }
     let givable: Vec<&str> = others.iter().map(|o| o.id.as_str()).collect();
-    let stockpile_here = world.factions.iter().find(|(_, f)| f.home == c.place);
+    let stockpile_here = world.factions.iter().find(|(fid, f)| f.home == c.place && (**fid != c.faction || !stored_twice(world, c)));
     if !givable.is_empty() {
         out.push(Choice {
             // Most failed gives went to someone elsewhere (27 in sessions 172-174): name who is here.
@@ -10489,7 +10497,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             let pack = content.room(&c.inventory);
             // "your stockpile" read as a private store: in session 111 Liora put her
             // own winter wheat in it seven times "to keep it from Edda".
-            if !c.inventory.is_empty() && room > 0 {
+            if !c.inventory.is_empty() && room > 0 && !stored_twice(world, c) {
                 out.push(Choice {
                     label: format!("deposit items into {the}{} stockpile (you may store any of what you carry; room {room})", f.name),
                     template: json!({"verb":"deposit","items":{}}),
@@ -14612,6 +14620,16 @@ mod tests {
         // Session 729: so must a goal naming the goods (Beard's silver-edged sword, 13 more tries).
         assert!(w.characters["edda"].mind.plan.is_empty());
         assert_eq!(w.characters["edda"].mind.goals.len(), 1);
+        // Sessions 961-972: Will tried 12 more times a day, Pete 13; told twice, storing leaves the menu.
+        let e = w.characters.get_mut("edda").unwrap();
+        e.inventory.insert("wood".into(), 3);
+        let stores = |w: &World| choices(w, &c, "edda").iter().any(|x| x.template["verb"] == "deposit");
+        assert!(stores(&w));
+        for _ in 0..2 {
+            let t = Thought { tick: w.tick, action: "deposit".into(), why: String::new(), failed: Some("you carry none of it and stored it earlier today".into()) };
+            w.characters.get_mut("edda").unwrap().thoughts.push_back(t);
+        }
+        assert!(!stores(&w));
     }
 
     // Bug: Will the Farmer drew water and poured it out at home 20 times in session 730, for a reserve
