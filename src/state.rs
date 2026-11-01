@@ -2890,8 +2890,11 @@ impl World {
             }
             f.treasury += st.till;
         }
+        // Chat note 18.1: the pack and purse went with them, so a carried treasure (Mordekai's
+        // Troll-Mother's Ember, ~Day 2414) left the valley; they stay with their people too.
         if let Some(f) = self.factions.get_mut(&c.faction) {
-            for (k, v) in &c.chest {
+            f.treasury += c.coins;
+            for (k, v) in c.chest.iter().chain(&c.inventory) {
                 if k == COINS { f.treasury += v } else { crate::state::bag_add(&mut f.stockpile, k, *v) }
             }
         }
@@ -3011,12 +3014,16 @@ mod tests {
         let f = world.factions.get_mut("vel").unwrap();
         f.treasury = 500;
         bag_add(&mut f.stockpile, "troll_ember", 1);
+        let carried: u32 = last.iter().map(|id| world.characters[id].coins).sum();
+        bag_add(&mut world.characters.get_mut(&last[0]).unwrap().inventory, "crown_of_vel", 1);
         let before = world.places[&home].ground.get(COINS).copied().unwrap_or(0);
         for id in last {
             world.depart(&id);
         }
         assert!(!world.factions.contains_key("vel"));
-        assert_eq!(world.places[&home].ground[COINS], before + 500);
+        assert_eq!(world.places[&home].ground[COINS], before + 500 + carried);
         assert_eq!(world.places[&home].ground["troll_ember"], 1);
+        // Chat note 18.1: what one carried as they left stays too.
+        assert!(world.places[&home].ground.contains_key("crown_of_vel"));
     }
 }
