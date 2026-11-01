@@ -551,6 +551,10 @@ pub struct RiteDef {
     /// sober; one sworn to master it counts this many hours of the vow kept. They trust the keeper.
     #[serde(default)]
     pub quiet: u32,
+    /// A hymn-bell: everyone else here awake, any people, trusts the ringer this much more, and
+    /// each hearer one more toward every hearer of another people.
+    #[serde(default)]
+    pub solace: i32,
 }
 
 impl RiteDef {
@@ -591,6 +595,9 @@ impl RiteDef {
         }
         if self.quiet > 0 {
             parts.push(format!("everyone here awake held by a flaw (greed, drink, fear, guilt), you too, any people, is stilled: no craving and no shaking, the drunk sober, and a vow to master it is kept {}h at once; they trust you more", self.quiet));
+        }
+        if self.solace > 0 {
+            parts.push(format!("everyone else here awake, any people, hears the Silent One's peace together: they trust you {:+} and each trusts the hearers of other peoples +1, a wake, a parley or a treaty's eve", self.solace));
         }
         parts.join("; ")
     }

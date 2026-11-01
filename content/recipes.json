@@ -323,6 +323,7 @@
   "rebury_the_dead": {"inputs": {"bones": 10, "candle": 1}, "outputs": {"consecrated_earth": 2}, "hours": 2, "skill": "devotion", "species": ["human"]},
   "keep_vigil": {"inputs": {"candle": 4, "bandage": 1}, "outputs": {}, "rite": {"mend": 25}, "hours": 2, "skill": "devotion", "station": "infirmary", "species": ["human"]},
   "keep_the_quiet": {"inputs": {"tapers": 2, "holy_water": 2, "candle": 4}, "outputs": {}, "rite": {"quiet": 48}, "hours": 4, "skill": "devotion", "min_skill": 55},
+  "toll_hymn_bell": {"inputs": {"sanctus_bell": 1, "candle": 6, "holy_water": 1}, "outputs": {}, "rite": {"solace": 2}, "hours": 2, "skill": "devotion", "station": "church", "min_skill": 60},
   "give_alms_supper": {"inputs": {"bread": 6, "water": 6, "candle": 4}, "outputs": {}, "hours": 2, "skill": "devotion", "min_skill": 5, "feast": true, "boons": {"mend": 12}, "species": ["human"]},
   "open_table": {"inputs": {"bread": 3, "water": 6, "candle": 1}, "outputs": {}, "hours": 2, "skill": "devotion", "station": "chapel", "feast": true, "boons": {"sated": 8}},
   "sing_vespers": {"inputs": {"candle": 6, "holy_water": 1}, "outputs": {}, "rite": {"mend": 20}, "hours": 2, "skill": "devotion", "station": "chapel", "min_skill": 5},
