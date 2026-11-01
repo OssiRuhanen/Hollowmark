@@ -573,6 +573,9 @@ pub struct RiteDef {
     /// each hearer one more toward every hearer of another people.
     #[serde(default)]
     pub solace: i32,
+    /// A ridge survey: searched-out country here holds this many finds again for explore.
+    #[serde(default)]
+    pub survey: u32,
 }
 
 impl RiteDef {
@@ -620,6 +623,9 @@ impl RiteDef {
         }
         if self.solace > 0 {
             parts.push(format!("everyone else here awake, any people, hears the Silent One's peace together: they trust you {:+} and each trusts the hearers of other peoples +1, a wake, a parley or a treaty's eve", self.solace));
+        }
+        if self.survey > 0 {
+            parts.push(format!("searched-out country here shows {} trails no one charted: as many finds wait again for explore, a shorter road, a vein for miners or a lost cache, to whoever goes first", self.survey));
         }
         parts.join("; ")
     }

@@ -2733,6 +2733,9 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     if r.rite.as_ref().is_some_and(|x| x.quicken > 0.0) && !world.places[&c.place].resources.iter().any(|x| x.def.skill == "farming" && x.def.max - x.def.stock >= 10.0) {
         return Some(format!("no field here stands short of full (or none grows here), so {rid} would waste its seed; work it where a farm or field is bare or blighted"));
     }
+    if r.rite.as_ref().is_some_and(|x| x.survey > 0) && (finds_left(world, content, &c.place) > 0 || !content.explore.finds.contains_key(&world.places[&c.place].kind)) {
+        return Some(format!("{rid} opens only searched-out wild country (wilds, deepwood, ruin, crag, barrow, mine...) with no find left; explore here first, or go where the country is charted"));
+    }
     if r.rite.as_ref().is_some_and(|x| x.quiet > 0) && c.flaw.is_empty() && !present(world, &c.id).iter().any(|o| !o.asleep && !o.flaw.is_empty()) {
         return Some(format!("no one here awake is held by a flaw, so {rid} would still no one; keep it where the greedy, the drunk or the fearful gather"));
     }
@@ -2862,7 +2865,8 @@ pub fn explore_terms(world: &World, content: &Content, c: &Character) -> (bool, 
     let food: u32 = road_supplies(content, c).iter().map(|(_, n)| n).sum();
     let offered = food >= SUPPLIES && hidden_at(&c.place);
     let lantern = if c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.trails)) { "; your lantern shows hidden trails by night" } else { "" };
-    (offered, format!("offered with {SUPPLIES} food in your pack (you carry {food}) where something is still hidden; {}{lantern}", if hidden.is_empty() { "the country you know is charted".into() } else { format!("still hidden near you: {hidden}") }))
+    let ridge = content.recipes.iter().find(|(_, r)| r.rite.as_ref().is_some_and(|x| x.survey > 0) && skill_level(c, &r.skill) >= r.min_skill).map_or(String::new(), |(id, _)| format!(", but {id} opens searched-out country again"));
+    (offered, format!("offered with {SUPPLIES} food in your pack (you carry {food}) where something is still hidden; {}{lantern}", if hidden.is_empty() { format!("the country you know is charted{ridge}") } else { format!("still hidden near you: {hidden}") }))
 }
 
 /// Finds still hidden in the country around a place.
@@ -9379,7 +9383,13 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         let names: Vec<String> = heard.iter().map(|(g, _)| world.char_name(g)).collect();
         told.push(format!("{} hear the Silent One's peace together and trust the ringer and one another more", names.join(", ")));
     }
-    let what = if rite.solace > 0 { "tolls the hymn-bell".to_string() } else if rite.quiet > 0 { "keeps the Quiet, a wordless vigil".to_string() } else if rite.quicken > 0.0 { "quickens the furrows".to_string() } else if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 && rite.mend > 0.0 { "passes the war-horn round".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
+    // Seraphine Voss wished a foxfire-lit ridge map so explorers stop wasting nights on charted
+    // ground (session 982), when every wild place stood searched out and exploring went unused.
+    if rite.survey > 0 {
+        world.places.get_mut(&c.place).unwrap().finds = Some(rite.survey);
+        told.push(format!("uncharted trails glow under the foxfire: {} finds wait here for explore", rite.survey));
+    }
+    let what = if rite.survey > 0 { "lights a foxfire ridge map".to_string() } else if rite.solace > 0 { "tolls the hymn-bell".to_string() } else if rite.quiet > 0 { "keeps the Quiet, a wordless vigil".to_string() } else if rite.quicken > 0.0 { "quickens the furrows".to_string() } else if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 && rite.mend > 0.0 { "passes the war-horn round".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
     log.push(tick, "rite", Some(&c.place), &[cid], format!("{} {what} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
 
