@@ -54,6 +54,9 @@ pub struct ItemDef {
     pub thirst: i32,
     #[serde(default)]
     pub heal: i32,
+    /// Carried by one spent with waking (living or dead), taken by itself: gives back so many hours awake.
+    #[serde(default)]
+    pub refreshes: i32,
     /// Health a dose takes when slipped into someone's food (poison verb).
     #[serde(default)]
     pub harm: i32,

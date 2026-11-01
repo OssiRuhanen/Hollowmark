@@ -803,7 +803,11 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         } else {
             "past 18h you will work slower"
         };
-        let _ = writeln!(s, "Awake {:.0}h: {how}. Sleep mends it; at 72h you drop asleep wherever you are.", c.tired);
+        // Bennet's deep-root draught (session 997), named only to the tired whom it would help.
+        let draught = content.recipes.iter().filter(|_| c.tired >= actions::TIRED)
+            .find(|(_, r)| r.outputs.keys().any(|k| content.items.get(k).is_some_and(|d| d.refreshes > 0)))
+            .map_or(String::new(), |(id, r)| format!(" (or, past {:.0}h, a {} carried: {id}, {} {})", actions::SPENT, content.item_name(r.outputs.keys().next().unwrap()), r.skill, r.min_skill));
+        let _ = writeln!(s, "Awake {:.0}h: {how}. Sleep mends it{draught}; at 72h you drop asleep wherever you are.", c.tired);
     }
     if let Some(g) = world.guise(c) {
         let _ = writeln!(s, "MASKED: you go as {} [{}] of {} until {}; others see that, not you, and your deeds are told under it. A sharp eye may see through it.", g.name, g.alias, world.factions.get(&g.faction).map_or("no people", |f| f.name.as_str()), clock(g.until));

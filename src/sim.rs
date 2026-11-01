@@ -473,6 +473,17 @@ impl<'a> Sim<'a> {
             } else if c.gaoled <= tick {
                 c.tired += (if has_needs { 1.0 } else { 0.5 }) * if c.boons.contains_key("vigour") { 0.5 } else { 1.0 };
             }
+            // A deep-root draught gives the spent back a night's rest, living or dead: Bennet, undead,
+            // dreamt of rest for the dead without the long hours on bare ground (session 997).
+            if !c.asleep && c.tired >= actions::SPENT {
+                if let Some(k) = best(c, self.content, |d| d.refreshes) {
+                    bag_take(&mut c.inventory, &k, 1);
+                    c.tired = (c.tired - self.content.items[&k].refreshes as f32).max(0.0);
+                    let (place, text) = (c.place.clone(), format!("{} drinks a {} and shakes off their weariness.", c.name, self.content.item_name(&k)));
+                    self.log.push(tick, "drink", Some(&place), &[&id], text);
+                }
+            }
+            let c = self.world.characters.get_mut(&id).unwrap();
             let woken = c.health < 30.0 && (c.hunger >= 100.0 || c.thirst >= 100.0);
             if c.tired >= actions::COLLAPSE && !c.asleep && !actions::travelling(c) && c.gaoled <= tick && !woken {
                 actions::collapse(&mut self.world, self.content, &id, &mut self.log);
