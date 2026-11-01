@@ -576,6 +576,10 @@ pub struct RiteDef {
     /// A ridge survey: searched-out country here holds this many finds again for explore.
     #[serde(default)]
     pub survey: u32,
+    /// A dusk bell (Father Cain's, session 985): for this many hours one's people's store and
+    /// sleepers here keep watch: a thief reaching in is likelier caught, and no lull puts them under.
+    #[serde(default)]
+    pub watch: u64,
 }
 
 impl RiteDef {
@@ -627,9 +631,15 @@ impl RiteDef {
         if self.survey > 0 {
             parts.push(format!("searched-out country here shows {} trails no one charted: as many finds wait again for explore, a shorter road, a vein for miners or a lost cache, to whoever goes first", self.survey));
         }
+        if self.watch > 0 {
+            parts.push(format!("for {}h the watch keeps itself here: a thief reaching into your people's store or a pack of your people here is +{:.0}% likelier caught, sleeping or not, and no lullaby, smoke or hand of glory puts your people here under", self.watch, VIGIL * 100.0));
+        }
         parts.join("; ")
     }
 }
+
+/// How much likelier a dusk bell's vigil makes a thief caught.
+pub const VIGIL: f64 = 0.3;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ResourceDef {

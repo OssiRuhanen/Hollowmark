@@ -8409,6 +8409,11 @@ fn alarm(bag: &Bag, content: &Content) -> Option<(String, f64)> {
     bag.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k).filter(|d| d.alarm > 0.0).map(|d| (k.clone(), d.alarm as f64))).max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
+/// The people whose dusk bell keeps watch here now.
+fn vigil<'a>(world: &'a World, place: &str) -> Option<&'a str> {
+    world.places.get(place).and_then(|p| p.vigil.as_ref()).filter(|v| v.1 > world.tick).map(|v| v.0.as_str())
+}
+
 /// Bells are sprung by every try; a watchdog only now and then falls to a thief
 /// (the Wardens' store was bled unseen every session, 422-427).
 fn spend_alarm(bag: &mut Bag, k: &str, content: &Content) {
@@ -8623,6 +8628,12 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         let kind = world.creatures.iter().find(|m| m.faction.as_deref() == Some(fid) && m.place == here && m.order == crate::state::Order::Guard).map_or("watchtower's watch".to_string(), |m| format!("guarding {}", m.kind.replace('_', " ")));
         (guards > 0 || tower).then(|| (0.15 * guards as f64 + if tower { 0.1 } else { 0.0 }, kind))
     });
+    let owner = victim_faction.as_deref().or_else(|| world.characters.get(from).map(|v| v.faction.as_str()));
+    let sentry = match (sentry, owner.is_some() && vigil(world, &here) == owner) {
+        (Some((w, k)), true) => Some((w + crate::content::VIGIL, k)),
+        (None, true) => Some((crate::content::VIGIL, "dusk bell's vigil".to_string())),
+        (s, false) => s,
+    };
     let watch = sentry.as_ref().map_or(0.0, |x| x.0);
     let risk = if watchers.is_empty() && !victim_awake && ring == 0.0 && watch == 0.0 { 0.0 } else { (0.1 + 0.15 * watchers.len() as f64 + if victim_awake { 0.35 } else { 0.0 } + ring + watch).min(0.9) };
     // A brother awake nearby keeps watch and draws eyes away: a job done together is safer.
@@ -9219,7 +9230,8 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
     // A minstrel's lullaby, the singer's own carouse: a thief's partner sings while the thief works.
     if rite.lull > 0 {
         let (mut heard, mut deaf) = (vec![], vec![]);
-        for o in present(world, cid).iter().filter(|o| !o.asleep && o.gaoled <= world.tick) {
+        let kept = vigil(world, &c.place);
+        for o in present(world, cid).iter().filter(|o| !o.asleep && o.gaoled <= world.tick && kept != Some(o.faction.as_str())) {
             match o.inventory.iter().find(|(k, n)| !rite.unheard && **n > 0 && content.items.get(*k).is_some_and(|d| d.stops_ears)) {
                 Some((k, _)) => deaf.push((o.id.clone(), k.clone())),
                 None => heard.push(o.id.clone()),
@@ -9389,7 +9401,12 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         world.places.get_mut(&c.place).unwrap().finds = Some(rite.survey);
         told.push(format!("uncharted trails glow under the foxfire: {} finds wait here for explore", rite.survey));
     }
-    let what = if rite.survey > 0 { "lights a foxfire ridge map".to_string() } else if rite.solace > 0 { "tolls the hymn-bell".to_string() } else if rite.quiet > 0 { "keeps the Quiet, a wordless vigil".to_string() } else if rite.quicken > 0.0 { "quickens the furrows".to_string() } else if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 && rite.mend > 0.0 { "passes the war-horn round".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
+    // Father Cain wished a dusk bell so that the watch keeps itself while his people sleep (session 985).
+    if rite.watch > 0 {
+        world.places.get_mut(&c.place).unwrap().vigil = Some((c.faction.clone(), tick + rite.watch));
+        told.push(format!("{} keep watch here {}h: thieves likelier caught, no lull puts them under", world.factions.get(&c.faction).map_or("their people", |f| f.name.as_str()), rite.watch));
+    }
+    let what = if rite.watch > 0 { "rings the dusk bell".to_string() } else if rite.survey > 0 { "lights a foxfire ridge map".to_string() } else if rite.solace > 0 { "tolls the hymn-bell".to_string() } else if rite.quiet > 0 { "keeps the Quiet, a wordless vigil".to_string() } else if rite.quicken > 0.0 { "quickens the furrows".to_string() } else if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 && rite.mend > 0.0 { "passes the war-horn round".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
     log.push(tick, "rite", Some(&c.place), &[cid], format!("{} {what} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
 
