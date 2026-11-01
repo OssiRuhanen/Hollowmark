@@ -903,15 +903,21 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
                 None => 99,
             }
         };
+        // Garrick, starving at Old Barrow, was shown "explore the wild country beyond Old Barrow
+        // (here)" first, so "go now" never came, and dug stone till he died with salt meat 2h off
+        // (session 1011): a guess at unknown land goes after every sure way and is not the nearest.
         let mut ways = vec![];
         for (id, d) in content.items.iter().filter(|(_, d)| fits(d)) {
-            ways.extend(sources(world, content, c, id).into_iter().map(|w| (hours(&w), format!("{}: {w}", d.name))));
+            ways.extend(sources(world, content, c, id).into_iter().map(|w| (w.starts_with("explore "), hours(&w), format!("{}: {w}", d.name))));
         }
-        ways.sort_by_key(|w| w.0);
+        ways.sort_by_key(|w| (w.0, w.1));
         let left = ((100.0 - level) / rise + c.health / 4.0).floor() as u64;
-        let nearest = ways.first().map_or(99, |w| w.0);
-        let go = if nearest == 0 { String::new() } else if nearest + 2 >= left { format!("; the nearest is {nearest}h away: go now, or you die on the way or here") } else { format!("; the nearest is {nearest}h away") };
-        let _ = writeln!(s, "{alarm}: at 100 you lose 4 health an hour; you have about {left} hours to live{go}; rest and sleep do not feed you. Ways to get {what}, before anything else:\n  - {}", ways.iter().take(10).map(|w| w.1.clone()).collect::<Vec<_>>().join("\n  - "));
+        let go = match ways.iter().find(|w| !w.0).map(|w| w.1) {
+            None | Some(0) => String::new(),
+            Some(n) if n + 2 >= left => format!("; the nearest is {n}h away: go now, or you die on the way or here"),
+            Some(n) => format!("; the nearest is {n}h away"),
+        };
+        let _ = writeln!(s, "{alarm}: at 100 you lose 4 health an hour; you have about {left} hours to live{go}; rest and sleep do not feed you. Ways to get {what}, before anything else:\n  - {}", ways.iter().take(10).map(|w| w.2.clone()).collect::<Vec<_>>().join("\n  - "));
     }
     let best = masters(world, content, c);
     let mut known: Vec<(&String, &f32)> = c.skills.iter().filter(|(_, x)| level(**x) > 2).collect();
