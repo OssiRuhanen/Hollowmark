@@ -335,6 +335,10 @@ pub struct ItemDef {
     /// (used up), and drops this percent of what it already hoards into the store; none: not a decoy.
     #[serde(default)]
     pub decoy: Option<u32>,
+    /// Kept in a people's stockpile, it counts what each member takes out less what each puts in,
+    /// at the goods' worth, shown to the people at night; taken out, its count is wiped.
+    #[serde(default)]
+    pub tallies: bool,
     /// Carried by a thief a stain bursts on, it washes the black off before anyone sees; used up.
     #[serde(default)]
     pub scrubs: bool,
@@ -1731,6 +1735,8 @@ impl Content {
             // The hive-box's note in items.json was never read: nobody was told what it was for.
             let fever = if i.curses { " and a fever" } else { "" };
             format!(" (kept in a stockpile, home or pack, it springs on a thief who reaches in, or left on the ground on whoever lifts it, and does not spot it: {:.0} harm{fever}, nothing taken, and is spent; one who spots it takes it)", i.trap)
+        } else if i.tallies {
+            " (deposit in your people's stockpile: it counts what each of you takes out less what each puts in, in coins' worth, and all your people see the count at night; taken out, its count is wiped)".into()
         } else if i.stains {
             " (carried or in a stockpile, a thief who takes from it unseen is stained and known as a thief for a week, unless they spot it; one bursts each theft)".into()
         } else if i.wakes > 0.0 {

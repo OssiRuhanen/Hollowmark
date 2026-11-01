@@ -441,6 +441,9 @@ pub struct Faction {
     #[serde(default, skip_serializing_if = "is_zero")]
     pub toll: u32,
     pub stockpile: Bag,
+    /// While a tally-slate lies in the stockpile: each member's worth taken out less put in.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tally: BTreeMap<String, i64>,
     /// Renown won by deeds, kept for good: "slew Nagash" -> 200.
     #[serde(default)]
     pub glory: BTreeMap<String, u32>,
@@ -1589,6 +1592,7 @@ impl World {
                         toll: 0,
                         treasury: f.treasury,
                         stockpile: f.stockpile.clone(),
+                        tally: BTreeMap::new(),
                         glory: BTreeMap::new(),
                         newcomers: 0,
                         proposals: vec![],
@@ -2788,6 +2792,7 @@ impl World {
                     toll: 0,
                     treasury: 10,
                     stockpile: self.provisions.iter().map(|(k, v)| (k.clone(), v + 1)).collect(),
+                    tally: BTreeMap::new(),
                     glory: BTreeMap::new(),
                     newcomers: 0,
                     proposals: vec![],

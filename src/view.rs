@@ -2662,6 +2662,12 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         let food: i32 = f.stockpile.iter().filter_map(|(k, n)| content.items.get(k).map(|d| d.hunger.max(0) * *n as i32)).sum();
         let _ = writeln!(s, "Food in your store: about {} days for your {mouths}.", food / (48 * mouths));
     }
+    if let Some(slate) = f.stockpile.iter().filter(|(_, n)| **n > 0).find_map(|(k, _)| content.items.get(k).filter(|d| d.tallies)) {
+        let mut drawn: Vec<(&String, &i64)> = f.tally.iter().filter(|(_, n)| **n != 0).collect();
+        drawn.sort_by_key(|(_, n)| -**n);
+        let drawn: Vec<String> = drawn.iter().take(6).map(|(id, n)| format!("{} {n}", world.char_name(id))).collect();
+        let _ = writeln!(s, "The {} in your store counts what each took out less what each put in, in coins' worth: {}.", slate.name, if drawn.is_empty() { "nothing yet".into() } else { drawn.join(", ") });
+    }
     let minions = |fid: &str| world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid)).count();
     let others: Vec<String> = world.factions.iter().filter(|(k, _)| **k != c.faction).filter_map(|(k, o)| {
         let n = world.characters.values().filter(|x| x.alive && x.faction == *k).count();

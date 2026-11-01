@@ -4637,6 +4637,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
             }
             stock_moved(world, cid, &items, true);
+            tally(world, content, cid, &items, true);
             log.push(tick, "deposit", Some(&here), &[cid], format!("{me} adds {} to the stockpile.", bag_text_coins(content, &items)));
             start(world, cid, action, "storing goods".into(), 1, why, Bag::new());
         }
@@ -6329,6 +6330,18 @@ fn stock_moved(world: &mut World, cid: &str, items: &Bag, putting: bool) {
     }
 }
 
+/// A tally-slate in the store counts each member's take less what they put in, at the goods' worth:
+/// Corvin Shadeblade's idea, to see who skims the common chest (session 955). Gone, its count is wiped.
+fn tally(world: &mut World, content: &Content, cid: &str, items: &Bag, putting: bool) {
+    let Some(f) = world.factions.get_mut(&world.characters[cid].faction) else { return };
+    if !f.stockpile.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.tallies)) {
+        f.tally.clear();
+        return;
+    }
+    let worth: i64 = items.iter().map(|(k, n)| *n as i64 * if k == COINS { 1 } else { content.items.get(k).map_or(0, |d| d.value as i64) }).sum();
+    *f.tally.entry(cid.to_string()).or_default() += if putting { -worth } else { worth };
+}
+
 /// Take goods (and, under a leader, coins) from one's people's stockpile.
 fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &mut Log) -> Result<(), String> {
     let tick = world.tick;
@@ -6395,6 +6408,7 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     }
     char_give(world.characters.get_mut(cid).unwrap(), &items);
     stock_moved(world, cid, &goods, false);
+    tally(world, content, cid, &items, false);
     let short = if none.is_empty() { String::new() } else { format!(" (it had no more {})", none.join(", ")) };
     log.push(tick, "withdraw", Some(&here), &[cid], format!("{me} takes {} from the stockpile{short}.", bag_text_coins(content, &items)));
     Ok(())
@@ -12936,6 +12950,23 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Deposit { items: bread() }, "", &mut log).unwrap();
         assert_eq!(w.factions["ashford"].stockpile["bread"], 5);
         assert!(begin(&mut w, &c, "edda", Action::Withdraw { items: bread() }, "", &mut log).is_err());
+    }
+
+    // Rule (session 955): a tally-slate in the store counts each member's take at its worth, and
+    // taking the slate out wipes the count.
+    #[test]
+    fn tally_slate_counts_takes_and_is_wiped_when_taken() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.characters.get_mut("edda").unwrap().place = home;
+        let f = w.factions.get_mut("ashford").unwrap();
+        f.stockpile.insert("bread".into(), 5);
+        f.stockpile.insert("tally_slate".into(), 1);
+        begin(&mut w, &c, "edda", Action::Withdraw { items: Bag::from([("bread".into(), 3)]) }, "", &mut log).unwrap();
+        assert_eq!(w.factions["ashford"].tally["edda"], 3 * c.items["bread"].value as i64);
+        begin(&mut w, &c, "edda", Action::Withdraw { items: Bag::from([("tally_slate".into(), 1)]) }, "", &mut log).unwrap();
+        assert!(w.factions["ashford"].tally.is_empty());
     }
 
     // Bug seen in session 783: Jaquki took 1 bread an hour eight times while carrying it.
