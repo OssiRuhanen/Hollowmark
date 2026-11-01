@@ -4612,7 +4612,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             if !items.is_empty() && held.len() == items.len() {
                 log.push(tick, "deposit", Some(&here), &[cid], format!("{me} finds {} already in the stockpile: nothing more to store.", content.bag_text(&held)));
-                start(world, cid, Action::Deposit { items: Bag::new() }, "storing".into(), 1, why, Bag::new());
+                // Recorded with what it named: kept as "{}", Alban "stored" a decoy strongbox already in twice,
+                // never told storing was done, then took it out to store it again (session 972, chat note 96.1).
+                start(world, cid, Action::Deposit { items: held }, "storing".into(), 1, why, Bag::new());
                 return Ok(());
             }
             // What one carries of it is stored; the rest is named, or the deed is already done.
@@ -14874,6 +14876,21 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("plank".to_string(), 7)]) }, "", &mut log).unwrap();
         assert_eq!(w.factions["ashford"].stockpile["plank"], before + 7);
         assert!(home_of(&w, &c, "edda").unwrap().1.stash.get("plank").is_none());
+    }
+
+    // Session 972: an empty record let Alban "store" the decoy strongbox already in all day.
+    #[test]
+    fn storing_what_is_in_already_names_it() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.place = home;
+        edda.inventory.remove("plank");
+        bag_add(&mut w.factions.get_mut("ashford").unwrap().stockpile, "plank", 3);
+        begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("plank".to_string(), 1)]) }, "", &mut log).unwrap();
+        let Some(Action::Deposit { items }) = w.characters["edda"].activity.as_ref().map(|a| &a.action) else { panic!() };
+        assert!(items.contains_key("plank"));
     }
 
     // Session 651: Will and Nick put the same wheat into the stockpile and took it out 27 times.
