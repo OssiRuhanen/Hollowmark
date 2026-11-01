@@ -10295,7 +10295,8 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             };
             out.push(Choice {
                 // Jaquki, purse empty, tried to put away coins already home 8 times in session 357: say what one carries.
-                label: format!("{what} (used here as if carried; you carry {} coins; weight {}{})", world.characters[cid].coins, content.weight(&h.stash), if full { String::new() } else { format!(" of {room}") }),
+                // She and Will still put away 176-1240 coins already home 4 times (session 1014): say what it holds.
+                label: format!("{what} (used here as if carried; you carry {} coins, {} more already in it; weight {}{})", world.characters[cid].coins, h.stash.get("coins").copied().unwrap_or(0), content.weight(&h.stash), if full { String::new() } else { format!(" of {room}") }),
                 template: json!({"verb":"stash","put":{},"take":{}}),
                 args,
             });
