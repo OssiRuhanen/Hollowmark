@@ -599,6 +599,7 @@
   "bitters": {"name": "steadying bitters", "kind": "material", "value": 12, "steadies": true},
   "great_drum": {"weight": 3, "name": "great war drum", "kind": "tool", "value": 75, "work": 3.0, "skills": ["performing"], "wear": 0.02},
   "silk_harp": {"name": "sea-silk harp", "kind": "tool", "value": 280, "work": 4.0, "skills": ["performing"], "wear": 0.01},
+  "dirge_harp": {"name": "grave-strung harp", "kind": "tool", "value": 380, "work": 4.0, "skills": ["performing"], "wear": 0.01},
   "blank_codex": {"weight": 2, "name": "blank parchment codex", "kind": "material", "value": 45},
   "chronicle_copy": {"weight": 2, "name": "fair copy of the Starwatch Chronicle", "kind": "material", "value": 60, "teaches": 15, "skills": ["investigation"], "wear": 0.03},
   "attested_copy": {"weight": 2, "name": "attested copy of a Treasury roll, marked a copy, its strikings kept", "kind": "tool", "value": 70, "work": 1.5, "teaches": 15, "skills": ["investigation"], "wear": 0.03},

@@ -532,6 +532,13 @@ pub struct RiteDef {
     /// A requiem: this many of other peoples' undead minions here crumble to bones, weakest first.
     #[serde(default)]
     pub lay: u32,
+    /// The skill the wild dead laid are weighed against (none: devotion): a minstrel's dirge by
+    /// performing (Corvin Shadeblade's grave-strung harp, session 973).
+    #[serde(default)]
+    pub by: String,
+    /// An item that must be carried to work it, and is not spent.
+    #[serde(default)]
+    pub with: Option<String>,
     /// A carrion reek: the nearest two carrion-eating beasts within this many hours of road come here.
     #[serde(default)]
     pub lure: u64,
@@ -562,6 +569,10 @@ pub struct RiteDef {
 }
 
 impl RiteDef {
+    pub fn lay_skill(&self) -> &str {
+        if self.by.is_empty() { "devotion" } else { &self.by }
+    }
+
     pub fn text(&self) -> String {
         let mut parts = vec![];
         if self.empower > 0 {
@@ -577,7 +588,7 @@ impl RiteDef {
             parts.push(format!("everyone else here awake falls asleep {}h, seeing nothing while purses and stores lie open{}", self.lull, if self.unheard { ", wax in the ears or not" } else { "" }));
         }
         if self.lay > 0 {
-            parts.push(format!("up to {} of the dead here, weakest first (other peoples' undead minions, and wild dead of strength up to your devotion), crumble to bones on the ground, to be picked up and reburied beyond any summons; where wild dead are laid none rise for 7 days", self.lay));
+            parts.push(format!("up to {} of the dead here, weakest first (other peoples' undead minions, and wild dead of strength up to your {}), crumble to bones on the ground, to be picked up and reburied beyond any summons; where wild dead are laid none rise for 7 days", self.lay, self.lay_skill()));
         }
         if self.lure > 0 {
             parts.push(format!("the nearest two carrion-eating beasts within {}h of road come here: onto the walls if this is a people's home, else to be hunted", self.lure));

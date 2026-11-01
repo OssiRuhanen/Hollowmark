@@ -2721,6 +2721,9 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
         let names = |b: &Bag| b.keys().map(|k| content.item_name(k)).collect::<Vec<_>>().join(", ");
         return Some(format!("you made {} from {} by {q} within the last 12 hours, and {rid} would only turn it back at a loss: sell, stall or use it", names(&r.inputs), names(&r.outputs)));
     }
+    if let Some(k) = r.rite.as_ref().and_then(|x| x.with.as_ref()).filter(|k| c.inventory.get(*k).copied().unwrap_or(0) == 0) {
+        return Some(format!("{rid} is played on a {} carried in your pack (not spent)", content.item_name(k)));
+    }
     if r.rite.as_ref().is_some_and(|x| x.blight > 0.0) && !world.places[&c.place].resources.iter().any(|x| x.def.skill == "farming" && x.def.stock >= 2.0) {
         return Some(format!("no crop stands in the fields here for {rid} to blight: wheat and flax grow at farms, flax fields and open fields"));
     }
@@ -9204,7 +9207,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
     // The wild dead too, none stronger than the singer's devotion nor a lord keeping its relic, and
     // no more rise here for a week: five travellers fell to them on the roads in session 865.
     if rite.lay > 0 {
-        let lvl = skill_level(&c, "devotion") as i32;
+        let lvl = skill_level(&c, rite.lay_skill()) as i32;
         let mut dead: Vec<(i32, u64, u32)> = world.creatures.iter()
             .filter(|m| m.place == c.place && m.heading.is_none())
             .filter_map(|m| match &m.faction {
@@ -9224,7 +9227,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         if dead.iter().any(|d| d.2 > 0) {
             world.places.get_mut(&c.place).unwrap().hallowed = tick + HALLOWED_HOURS;
         }
-        told.push(if dead.is_empty() { format!("no dead here are weak enough to lay (other peoples' undead minions, or wild dead of strength up to your devotion {lvl})") } else { format!("{} of the dead crumble where they stand, their bones left on the ground for burial{}", dead.len(), if dead.iter().any(|d| d.2 > 0) { "; no wild dead rise here for 7 days" } else { "" }) });
+        told.push(if dead.is_empty() { format!("no dead here are weak enough to lay (other peoples' undead minions, or wild dead of strength up to your {} {lvl})", rite.lay_skill()) } else { format!("{} of the dead crumble where they stand, their bones left on the ground for burial{}", dead.len(), if dead.iter().any(|d| d.2 > 0) { "; no wild dead rise here for 7 days" } else { "" }) });
     }
     // A hunter's bait, or a schemer's: wolves and trolls brought onto a rival's walls.
     if rite.lure > 0 {
