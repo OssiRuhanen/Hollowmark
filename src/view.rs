@@ -605,6 +605,10 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                         let _ = write!(line, "; every {st} field stands too full to sow: gather it, and sow once one is near bare");
                     } else if at.is_empty() {
                         let _ = write!(line, "; needs a {st} and none exists yet - build one");
+                    } else if at[0].0 == 0 {
+                        // Jack read "nearest training_yard at here, The Eel-Garth (2h)" and walked to the Eel-Garth and
+                        // back ten times in session 975, a yard standing where he was.
+                        let _ = write!(line, "; a {st} stands here");
                     } else {
                         let _ = write!(line, "; nearest {st} at {}", at.iter().take(2).map(|(h, n)| if *h == 0 { "here".to_string() } else { format!("{n} ({h}h)") }).collect::<Vec<_>>().join(", "));
                     }
