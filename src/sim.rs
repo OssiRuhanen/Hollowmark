@@ -104,6 +104,11 @@ fn placeholder_then(d: Decision, choices: &[actions::Choice]) -> Decision {
             _ => {}
         }
     }
+    // Not where the option gives 0 a meaning: sleep "0 until rested" with a next deed was lost for that
+    // deed 118 times of 153 in sessions 995-999 (Vaelith, 54h awake, walked back to the knight's ground).
+    if choices[d.choice].args.contains("0 until") || choices[d.choice].args.contains("0 =") {
+        return d;
+    }
     let mut n = Vec::new();
     numbers(&d.args, &mut n);
     match d.then.clone() {
@@ -2875,6 +2880,9 @@ mod tests {
         let d = |args: Value| Decision { choice: 0, args, why: String::new(), plan: None, then: Some((1, json!({"to": "nick", "want": {"plank": 1}}))) };
         assert_eq!(placeholder_then(d(json!({"items": {"wax candle": 0}})), &choices).choice, 1);
         assert_eq!(placeholder_then(d(json!({"items": {"wax candle": 2}})), &choices).choice, 0);
+        // Bug (sessions 995-999): sleep {"hours": 0} is "until rested", not a stand-in; the sleep was lost.
+        let sleep = [actions::Choice { label: String::new(), template: json!({"verb": "sleep"}), args: "hours 1-12, or 0 until rested" }, choice("offer")];
+        assert_eq!(placeholder_then(d(json!({"hours": 0})), &sleep).choice, 0);
     }
 
     // Rule (the Crimson Pact's proposal, session 681): a steady gather whose source runs dry
