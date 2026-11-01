@@ -3606,6 +3606,12 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                 let val = if matches!(k.as_str(), "items" | "give" | "want" | "prices" | "put" | "take") { one_bag(val) } else { val.clone() };
                 // A flag sent as a word, {"mock": "true"}: 6 ballads failed in sessions 885-897.
                 let val = match val.as_str() { Some("true") => Value::Bool(true), Some("false") => Value::Bool(false), _ => val };
+                // Any other word in a flag: "", "no" is no; a line of jeering ("they tread the wet stones
+                // like drunk gulls") is a yes. 13 ballads failed so in sessions 910-978.
+                let val = match val.as_str().filter(|_| matches!(k.as_str(), "mock" | "rally" | "leave")) {
+                    Some(s) => Value::Bool(!matches!(s.trim().to_lowercase().as_str(), "" | "no" | "none" | "0" | "n/a")),
+                    None => val,
+                };
                 // An order id too: "#8420" failed 6 call-offs in sessions 185-186; a minion's order is a word.
                 let numeric = matches!(k.as_str(), "site" | "building" | "hours" | "times" | "count" | "coins" | "pay_later_hours" | "join")
                     || (k == "order" && obj["verb"] != "command");
@@ -15416,6 +15422,11 @@ mod tests {
         let perform = Choice { label: String::new(), template: json!({"verb":"perform","act":"","of":"","mock":false}), args: "" };
         let Ok(Action::Perform { mock, .. }) = resolve(&perform, &json!({"of":"vex","act":"a song","mock":"true"})) else { panic!() };
         assert!(mock);
+        // Session 978: Aki's mock was the jeer itself, others' "" or "no".
+        let Ok(Action::Perform { mock, .. }) = resolve(&perform, &json!({"of":"vex","act":"a song","mock":"they tread the wet stones like drunk gulls"})) else { panic!() };
+        assert!(mock);
+        let Ok(Action::Perform { mock, .. }) = resolve(&perform, &json!({"of":"vex","act":"a song","mock":"no"})) else { panic!() };
+        assert!(!mock);
     }
 
     // Bug seen in session 29: Mordekai's {"building": "#1056"} could not be understood.
