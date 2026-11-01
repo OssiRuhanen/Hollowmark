@@ -550,6 +550,10 @@ pub struct RiteDef {
     /// performing (Corvin Shadeblade's grave-strung harp, session 973).
     #[serde(default)]
     pub by: String,
+    /// Days no wild dead rise here after, whether or not any were laid (Raivo's knell rung over a
+    /// grave-field, session 998); none: 7 days, and only where wild dead were laid.
+    #[serde(default)]
+    pub season: u64,
     /// An item that must be carried to work it, and is not spent.
     #[serde(default)]
     pub with: Option<String>,
@@ -613,7 +617,7 @@ impl RiteDef {
             parts.push(format!("everyone else here awake falls asleep {}h, seeing nothing while purses and stores lie open{}", self.lull, if self.unheard { ", wax in the ears or not" } else { "" }));
         }
         if self.lay > 0 {
-            parts.push(format!("up to {} of the dead here, weakest first (other peoples' undead minions, and wild dead of strength up to your {}), crumble to bones on the ground, to be picked up and reburied beyond any summons; where wild dead are laid none rise for 7 days", self.lay, self.lay_skill()));
+            parts.push(format!("up to {} of the dead here, weakest first (other peoples' undead minions, and wild dead of strength up to your {}), crumble to bones on the ground, to be picked up and reburied beyond any summons; {}", self.lay, self.lay_skill(), if self.season > 0 { format!("no wild dead rise here for {} days, laid or not", self.season) } else { "where wild dead are laid none rise for 7 days".into() }));
         }
         if self.lure > 0 {
             parts.push(format!("the nearest two carrion-eating beasts within {}h of road come here: onto the walls if this is a people's home, else to be hunted", self.lure));

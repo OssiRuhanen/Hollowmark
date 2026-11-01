@@ -9303,10 +9303,11 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
             }
             crate::creatures::fall(world, *id);
         }
-        if dead.iter().any(|d| d.2 > 0) {
-            world.places.get_mut(&c.place).unwrap().hallowed = tick + HALLOWED_HOURS;
-        }
-        told.push(if dead.is_empty() { format!("no dead here are weak enough to lay (other peoples' undead minions, or wild dead of strength up to your {} {lvl})", rite.lay_skill()) } else { format!("{} of the dead crumble where they stand, their bones left on the ground for burial{}", dead.len(), if dead.iter().any(|d| d.2 > 0) { "; no wild dead rise here for 7 days" } else { "" }) });
+        let hours = if rite.season > 0 { rite.season * 24 } else if dead.iter().any(|d| d.2 > 0) { HALLOWED_HOURS } else { 0 };
+        let place = world.places.get_mut(&c.place).unwrap();
+        place.hallowed = place.hallowed.max(tick + hours);
+        let rest = if hours > 0 { format!("; no wild dead rise here for {} days", hours / 24) } else { String::new() };
+        told.push(if dead.is_empty() { format!("no dead here are weak enough to lay (other peoples' undead minions, or wild dead of strength up to your {} {lvl}){rest}", rite.lay_skill()) } else { format!("{} of the dead crumble where they stand, their bones left on the ground for burial{rest}", dead.len()) });
     }
     // A hunter's bait, or a schemer's: wolves and trolls brought onto a rival's walls.
     if rite.lure > 0 {
@@ -12262,6 +12263,23 @@ mod tests {
         let left: Vec<&str> = w.creatures.iter().filter(|m| m.place == "necropolis").map(|m| m.kind.as_str()).collect();
         assert_eq!(left, ["ashen"]);
         assert!(w.places["necropolis"].hallowed > w.tick);
+    }
+
+    // Rule: a knell tolled keeps the wild dead down its whole season even where none stood to lay (Raivo's idea, session 998).
+    #[test]
+    fn a_knell_hallows_its_season_with_no_dead_laid() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.activity, e.asleep) = ("necropolis".into(), None, false);
+        e.skills.insert("devotion".into(), 400.0);
+        e.inventory = Bag::from([("holy_water".into(), 2), ("candle".into(), 2), ("knell_bell".into(), 1)]);
+        w.creatures.retain(|m| m.place != "necropolis");
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "toll_knell".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick += 2;
+        complete(&mut w, &c, "edda", &mut log);
+        assert!(w.places["necropolis"].hallowed >= w.tick + 29 * 24);
+        assert_eq!(w.characters["edda"].inventory.get("knell_bell"), Some(&1));
     }
 
     // Rule: a carrion reek draws carrion-eaters within reach to where it is spread, and no other beasts.
