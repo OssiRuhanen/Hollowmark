@@ -2198,9 +2198,6 @@ pub fn bonds(world: &World, c: &Character, here: Option<&str>) -> String {
     // The dead drop out of oaths at the next night; a masked one at hand is not known to be there.
     let near = |w: &String| world.characters.get(w).is_some_and(|o| o.alive && here.is_none_or(|pid| o.place == pid && world.masked(c, o).is_none()));
     let days = |t: u64| match world.tick.saturating_sub(t) / 24 { 0 => "today".to_string(), 1 => "a day ago".to_string(), n => format!("{n} days ago") };
-    if let Some(f) = world.regency(&c.id).and_then(|p| world.factions.get(&p)).filter(|_| here.is_none()) {
-        let _ = writeln!(s, "None of {} lives: as your spouse's, you speak for it alone at {} until one rises (offer or answer treaties in its name, a union among them).", f.name, world.place_name(&f.home));
-    }
     for p in world.oaths.iter().filter(|p| p.members.contains(&c.id) && p.members.iter().any(|m| m != &c.id && near(m))) {
         let others: Vec<String> = p.members.iter().filter(|m| **m != c.id && near(m)).map(|m| format!("{} [{m}]", world.true_name(m))).collect();
         let _ = writeln!(s, "Your oath #{} \"{}\" with {} (sworn {}): {}", p.id, p.name, others.join(", "), days(p.since), if here.is_some() { clip(&p.terms, 120) } else { p.terms.clone() });
@@ -2729,7 +2726,7 @@ fn relations(world: &World, content: &Content, fid: &str) -> String {
     let them = |f: &str| world.people_name(f);
     let lands: Vec<String> = world.places.iter().filter(|(_, p)| p.owner.as_deref() == Some(fid))
         .map(|(pid, p)| format!("{}{}", world.place_name(pid), p.occupier.as_deref().map_or(String::new(), |o| format!(" (occupied by {})", them(o))))).collect();
-    let mut lands = format!(" Your people's land: {} (a place becomes a people's when it holds 2 of their buildings and more than any other's; then only a treaty changes it. At war you occupy an enemy's land, not a home, by holding it {d} days with none of theirs or their allies there: your folk, minions or a standing watch post of yours hold it, and one of theirs coming starts it over, so burn their watch posts there. You rule what you occupy till peace, which gives it back unless the treaty asks it of them).", if lands.is_empty() { "none".to_string() } else { lands.join(", ") }, d = crate::state::OCCUPY_DAYS);
+    let mut lands = format!(" Your people's land: {} (a place becomes a people's when it holds 2 of their buildings and more than any other's; then only a treaty changes it. At war you occupy an enemy's land, not a home while one of them lives, by holding it {d} days with none of theirs or their allies there: your folk, minions or a standing watch post of yours hold it, and one of theirs coming starts it over, so burn their watch posts there. You rule what you occupy till peace, which gives it back unless the treaty asks it of them; taking the home of a people none of whose folk lives ends them, and its stores and treasury are yours).", if lands.is_empty() { "none".to_string() } else { lands.join(", ") }, d = crate::state::OCCUPY_DAYS);
     let held: Vec<String> = world.places.iter().filter(|(_, p)| p.occupier.as_deref() == Some(fid)).map(|(pid, p)| format!("{} of {}", world.place_name(pid), p.owner.as_deref().map_or(String::new(), them))).collect();
     if !held.is_empty() {
         lands += &format!(" You occupy: {}.", held.join(", "));

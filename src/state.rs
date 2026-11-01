@@ -2014,14 +2014,15 @@ impl World {
         taken
     }
 
-    /// Each dawn, a people at war takes an enemy's land (not a home) by holding it OCCUPY_DAYS
+    /// Each dawn, a people at war takes an enemy's land (not a home while one of them lives) by holding it OCCUPY_DAYS
     /// with nobody of its masters' side (the occupier's or else the owner's, and their allies)
     /// there; one of them coming starts it over, and a day with nobody there counts for nothing.
     /// Their folk, their minions and a standing watch post of theirs hold it: a tower keeps a
     /// garrison's eye where the folk will not stand ten days. The owner, or an ally, takes it back
     /// the same way. Returns (place, people, freed) for each place that changed hands.
     pub fn occupy(&mut self) -> Vec<(String, String, bool)> {
-        let homes: BTreeSet<String> = self.factions.values().map(|f| f.home.clone()).collect();
+        // A home with none of its folk alive is land like any other: taking it ends them (`conquer`).
+        let homes: BTreeSet<String> = self.factions.iter().filter(|(fid, _)| self.characters.values().any(|c| c.alive && &c.faction == *fid)).map(|(_, f)| f.home.clone()).collect();
         let mut held: BTreeMap<String, BTreeMap<String, u32>> = BTreeMap::new();
         for c in self.characters.values().filter(|c| c.alive && c.gaoled <= self.tick) {
             *held.entry(c.place.clone()).or_default().entry(c.faction.clone()).or_default() += 1;
@@ -2429,17 +2430,6 @@ impl World {
         }
         let key = wed_key(cid, &c.spouse);
         people.is_some_and(|p| self.characters.values().any(|c| c.alive && c.faction == p && c.intel.iter().any(|i| i.pacts.contains(&key))))
-    }
-
-    /// The people `cid` speaks for as regent: one with none of its own alive, one of whom, waiting
-    /// to rise, is wed to them. Player characters do not die for good (the user, Oct 30 2026), so
-    /// a marriage passes a people on while its folk are away, not by inheritance.
-    pub fn regency(&self, cid: &str) -> Option<String> {
-        let c = self.characters.get(cid).filter(|c| c.alive)?;
-        self.characters.values()
-            .filter(|o| !o.alive && o.faction != c.faction && o.spouse == cid)
-            .map(|o| o.faction.clone())
-            .find(|f| self.factions.contains_key(f) && !self.characters.values().any(|x| x.alive && x.faction == *f))
     }
 
     /// Two peoples become one: the smaller (by folk alive or waiting to rise; the first named on a
@@ -2926,41 +2916,72 @@ impl World {
     /// The last one out: the faction ends, its buildings stand unowned and its hoard lies at
     /// its home for whoever comes. House of Vel's 54,695 coins and the Troll-Mother's Ember
     /// vanished with it when Grist and Lady Severine left (session 627). The dead count only
-    /// while their spirit waits at the altar: the Grey Wardens' eight lay dead with no kin to come
+    /// while their spirit waits to rise: the Grey Wardens' eight lay dead with no kin to come
     /// (kin come only to a people with someone living), and their 7,792 coins stood in a people of none.
+    /// One of them wed to one of the living of another people passes it to that people at once, the
+    /// spirits waiting with it (the user, Nov 1 2026: Vel, Ilyra waiting, should be Seraphine's
+    /// Black Library's, and Ilyra rise as theirs; it had waited 300 days with its home, 9,348 coins
+    /// and five lands while no one raised her).
     pub fn end_if_none_left(&mut self, fid: &str) {
-        if self.characters.values().any(|o| o.faction == fid && (o.alive || o.spirit)) {
+        if self.characters.values().any(|o| o.faction == fid && o.alive) {
             return;
         }
-        let fid = fid.to_string();
-        // One of them wed to one of the living of another people: that people inherits all they held
-        // (the Black Library's proposal, Oct 30 2026: marriage unites peoples).
         let heir = self.characters.values().filter(|o| o.faction == fid).filter_map(|o| self.characters.get(&o.spouse))
             .find(|s| s.alive && s.faction != fid && self.factions.contains_key(&s.faction)).map(|s| (s.faction.clone(), s.name.clone()));
+        let Some((h, spouse)) = heir else {
+            if !self.characters.values().any(|o| o.faction == fid && o.spirit) {
+                self.end_people(fid, None, String::new());
+            }
+            return;
+        };
+        let mut waiting = vec![];
+        for o in self.characters.values_mut().filter(|o| o.faction == fid && o.spirit) {
+            (o.faction, o.leader) = (h.clone(), false);
+            waiting.push(o.name.clone());
+        }
+        let also = if waiting.is_empty() { String::new() } else { format!("; {} waits to rise as theirs", waiting.join(" and ")) };
+        self.end_people(fid, Some(h), format!("by {spouse}'s marriage {{to}} inherit their stores, {{coins}} coins, lands and buildings{also}"));
+    }
+
+    /// A people with none of its folk alive whose home an enemy took is no more: the taker has its
+    /// stores, treasury and buildings, its lands go to whoever occupied them, else to the taker,
+    /// and its spirits waiting to rise have nothing to rise to (the user, Nov 1 2026: if the
+    /// Necropolis is taken, it is taken).
+    pub fn conquer(&mut self, fid: &str, by: &str) -> String {
+        for o in self.characters.values_mut().filter(|o| o.faction == fid && o.spirit) {
+            o.spirit = false;
+        }
+        let home = self.factions.get(fid).map(|f| self.place_name(&f.home)).unwrap_or_default();
+        self.end_people(fid, Some(by.to_string()), format!("{{to}} took {home}, and with it their stores, {{coins}} coins and buildings"))
+    }
+
+    /// A people ends: to `to` (with `how`, `{to}` and `{coins}` filled in), or its hoard left at its home.
+    fn end_people(&mut self, fid: &str, to: Option<String>, how: String) -> String {
+        let fid = fid.to_string();
+        let heir = to;
+        let mut text = String::new();
         if let Some(f) = self.factions.remove(&fid) {
-            if let Some((h, spouse)) = &heir {
-                let them = if f.name.starts_with("The ") { f.name.clone() } else { format!("The {}", f.name) };
-                let to = self.factions.get_mut(h).unwrap();
+            let them = if f.name.starts_with("The ") { f.name.clone() } else { format!("The {}", f.name) };
+            if let Some(to) = heir.as_ref().and_then(|h| self.factions.get_mut(h)) {
                 for (k, v) in f.stockpile {
                     bag_add(&mut to.stockpile, &k, v);
                 }
                 to.treasury += f.treasury;
-                let text = format!("{them} are no more; by {spouse}'s marriage the {} inherit their stores, {} coins, lands and buildings.", to.name, f.treasury);
-                self.news.push(News { tick: self.tick, place: Some(f.home.clone()), text });
+                text = format!("{them} are no more; {}.", how.replace("{to}", &if to.name.starts_with("The ") { to.name.clone() } else { format!("the {}", to.name) }).replace("{coins}", &f.treasury.to_string()));
             } else if let Some(p) = self.places.get_mut(&f.home) {
                 for (k, v) in f.stockpile {
                     bag_add(&mut p.ground, &k, v);
                 }
                 bag_add(&mut p.ground, COINS, f.treasury);
-                self.news.push(News { tick: self.tick, place: Some(f.home.clone()), text: format!("{} are no more; their stores and {} coins lie unguarded at {}.", if f.name.starts_with("The ") { f.name.clone() } else { format!("The {}", f.name) }, f.treasury, p.name) });
+                text = format!("{them} are no more; their stores and {} coins lie unguarded at {}.", f.treasury, p.name);
             }
+            self.news.push(News { tick: self.tick, place: Some(f.home.clone()), text: text.clone() });
         }
         self.forget_people(&fid);
-        let heir = heir.map(|h| h.0);
         for p in self.places.values_mut() {
-            // A people gone leaves its land to whoever occupied it, and its occupations end.
+            // A people gone leaves its land to whoever occupied it, else its heir, and its occupations end.
             if p.owner.as_ref() == Some(&fid) {
-                p.owner = heir.clone().or(p.occupier.take());
+                p.owner = p.occupier.take().or(heir.clone());
             }
             if p.occupier.is_some() && (p.occupier.as_ref() == Some(&fid) || p.occupier == p.owner) {
                 p.occupier = heir.clone().filter(|h| p.owner.as_ref() != Some(h));
@@ -2984,6 +3005,7 @@ impl World {
             }
         }
         self.creatures.retain(|m| m.faction.as_deref() != Some(&fid));
+        text
     }
 }
 
