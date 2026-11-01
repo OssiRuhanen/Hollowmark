@@ -204,8 +204,14 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     }
     let usable = actions::usable_bag(world, c);
     // Not by spending what is made from it: Nagash, writing a black grimoire for want of bone-black
-    // dye, was told to get the dye by burning a black grimoire (Oct 30 2026).
-    let made_from = |k: &String| content.recipes.values().any(|q| q.inputs.contains_key(item) && q.outputs.contains_key(k));
+    // dye, was told to get the dye by burning a black grimoire (Oct 30 2026). Only what is made from it
+    // alone: beeswax melts from candle ends but is pressed from comb, and candles from beeswax were
+    // never named, so Vaelith and Father Cain hunted tallow for wax candles (session 984).
+    let made_from = |k: &String| {
+        let mut ways = content.recipes.values().filter(|q| q.outputs.contains_key(k)).peekable();
+        ways.peek().is_some() && ways.all(|q| q.inputs.contains_key(item))
+            && !world.places.values().any(|p| p.resources.iter().any(|x| &x.def.item == k))
+    };
     for (rid, r) in &content.recipes {
         if r.outputs.contains_key(item) && !r.inputs.keys().any(made_from) {
             let st = r.station.as_ref().map(|s| format!(" at a {s}")).unwrap_or_default();
@@ -2833,5 +2839,17 @@ mod tests {
         w.factions.get_mut(&c.faction).unwrap().stockpile = Bag::from([("cooked_fish".to_string(), 15)]);
         let line = store_line(&w, &content, &c, &c.faction);
         assert!(line.contains("15 cooked fish") && !line.contains("no fish"), "{line}");
+    }
+
+    // Bug: beeswax also melts from candle ends, so dipping candles from beeswax was dropped as a loop
+    // and wax candles were told to come only from tallow (session 984).
+    #[test]
+    fn candles_are_named_as_dipped_from_beeswax() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let c = w.characters["edda"].clone();
+        let src = sources(&w, &content, &c, "candle").join(" | ");
+        assert!(src.contains("dip_candles") && !src.contains("melt_candle_ends"), "{src}");
     }
 }
