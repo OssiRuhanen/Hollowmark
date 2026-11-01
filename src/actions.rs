@@ -404,6 +404,14 @@ fn not_here(world: &World, cid: &str, id: &str) -> String {
         // Rufus gave to "brotherhood" twice to pay his people their share (session 231).
         // An empty name matched the first people: Merrit, a Grey Warden, was told of Ashford Folk (session 597).
         None if id.is_empty() => "name whom (to: their id)".into(),
+        // Ted and Mikey talked orders to the Pact's sellsword #49090 five times and were told it did not exist (session 1002).
+        None if let Some(m) = id.strip_prefix("creature:").and_then(|d| d.parse::<u64>().ok()).and_then(|d| world.creatures.iter().find(|m| m.id == d)) => {
+            let kind = world.creature_kinds.get(&m.kind).map_or(m.kind.clone(), |k| k.name.clone());
+            match world.characters.get(cid).filter(|c| commands(world, c, m)) {
+                Some(_) => format!("the {kind} #{} is a minion, not a person: give it orders with command", m.id),
+                None => format!("the {kind} #{} is a minion, not a person: it heeds command from whoever hired or raised it, else from its people's own beside it, a leader or a necromancer", m.id),
+            }
+        }
         None => match world.factions.iter().find(|(k, _)| k.starts_with(id)) {
             Some((_, f)) => format!("{} are a people, not a person: deposit into their store at {}, or give to one of them", f.name, world.place_name(&f.home)),
             None => format!("no one called {id} lives in the valley now"),
@@ -2996,7 +3004,9 @@ fn commands(world: &World, c: &Character, m: &Creature) -> bool {
     }
     match m.owner.as_deref().filter(|o| world.characters.get(*o).is_some_and(|x| x.alive)) {
         Some(o) => o == c.id,
-        None => c.leader || skill_level(c, "necromancy") >= 1,
+        // The Pact's council-hired sellswords were set idle by Corvin, its one necromancer, from
+        // afar before he fell on Jaquki; Ted and Mikey beside them could not put them back (session 1002).
+        None => c.leader || skill_level(c, "necromancy") >= 1 || m.place == c.place,
     }
 }
 
@@ -13222,6 +13232,20 @@ mod tests {
         let dismiss = Action::Command { order: "dismiss".into(), place: String::new(), item: String::new(), count: 0, kind: String::new() };
         begin(&mut w, &c, "edda", dismiss, "", &mut log).unwrap();
         assert!(!w.creatures.iter().any(|m| m.id == id));
+    }
+
+    // Bug: Corvin idled the Pact's council-hired sellswords from afar and no one of the Pact
+    // beside them could set them back on guard (session 1002).
+    #[test]
+    fn a_people_beside_their_unowned_guards_may_command_them() {
+        let (mut w, _) = world();
+        let (place, f) = (w.characters["edda"].place.clone(), w.characters["edda"].faction.clone());
+        let id = w.new_id();
+        w.creatures.push(Creature::new(id, "sellsword", Some(&f), &place));
+        w.characters.get_mut("edda").unwrap().leader = false;
+        assert!(can_command(&w, &w.characters["edda"]));
+        w.creatures.last_mut().unwrap().place = "elsewhere".into();
+        assert!(!can_command(&w, &w.characters["edda"]));
     }
 
     // Rule: a people whose creed forbids it are never offered, nor allowed, to rob each other.
