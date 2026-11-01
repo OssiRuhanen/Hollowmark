@@ -114,6 +114,10 @@ pub struct ItemDef {
     /// A small blade (a dagger, a stiletto): the only kind a backstab is struck with.
     #[serde(default)]
     pub light: bool,
+    /// An instrument light enough for the road: carried by one who performs where the caravan's
+    /// wagons stand, this many of its drovers watch and tip from its purse (Viihdyttäjä Aki's idea, session 976).
+    #[serde(default)]
+    pub drovers: u32,
     /// The skill a weapon is fought with (blades, axes, spears, archery, throwing).
     #[serde(default)]
     pub arm: String,

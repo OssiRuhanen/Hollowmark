@@ -664,6 +664,7 @@
   "stretch_great_drum": {"inputs": {"hide": 6, "hoops": 3, "plank": 4, "glue": 1}, "outputs": {"great_drum": 1}, "hours": 4, "skill": "performing", "min_skill": 35},
   "string_silk_harp": {"inputs": {"harp": 1, "silk": 2, "gold_wire": 2}, "outputs": {"silk_harp": 1}, "hours": 4, "skill": "performing", "min_skill": 45},
   "string_dirge_harp": {"inputs": {"silk_harp": 1, "cerecloth": 4, "bones": 4, "gold_wire": 1}, "outputs": {"dirge_harp": 1}, "hours": 4, "skill": "performing", "min_skill": 48},
+  "string_road_harp": {"inputs": {"silk": 3, "gold_wire": 2, "plank": 1, "beeswax": 2}, "outputs": {"road_harp": 1}, "hours": 4, "skill": "performing", "min_skill": 85},
   "play_grave_dirge": {"inputs": {"cerecloth": 1, "candle": 4}, "outputs": {}, "rite": {"lay": 2, "by": "performing", "with": "dirge_harp"}, "hours": 2, "skill": "performing", "min_skill": 40},
   "bind_blank_codex": {"inputs": {"parchment": 8, "leather": 1, "glue": 1, "dye": 1}, "outputs": {"blank_codex": 1}, "hours": 4, "skill": "forgery", "min_skill": 5},
   "bind_ruin_annal": {"inputs": {"ruin_transcript": 4, "leather": 1, "dye": 2, "glue": 1}, "outputs": {"ruin_annal": 1}, "hours": 4, "skill": "exploring", "min_skill": 25},

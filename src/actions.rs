@@ -3208,8 +3208,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     // Viihdyttäjä Aki, an entertainer, rested 36 hours of 147 with nothing to perform (sessions 170-172).
     let performed = done_today(world, c, "perform for");
     let ashore = sailors(world, content, &c.place);
+    let drove = drovers(world, content, c);
     let tars = if ashore == 0 { String::new() } else { format!(" and the {ashore} sailors ashore") };
-    if performed < 2 && (ashore > 0 || others.iter().any(|o| !o.asleep)) {
+    let tars = if drove == 0 { tars } else { format!("{tars} and {drove} caravan drovers") };
+    if performed < 2 && (ashore + drove > 0 || others.iter().any(|o| !o.asleep)) {
         out.push(Choice {
             label: format!("perform for those here{tars}, for tips and trust; visitors it moves tire at half pace {}h (2h; performing {}{})", cheer_hours(c), skill_level(c, "performing"), match instrument(c, content) {
                 Some((k, w)) => format!("; your {} plays {w}-fold", content.item_name(k)),
@@ -5867,7 +5869,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             };
             let crowd: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep).map(|o| o.id.clone()).collect();
             let sailors = sailors(world, content, &here);
-            if crowd.is_empty() && sailors == 0 {
+            // A road harp carried plays to the caravan's drovers where its wagons stand; they tip
+            // from its purse (Viihdyttäjä Aki's idea, session 976).
+            let drovers = drovers(world, content, &c);
+            if crowd.is_empty() && sailors == 0 && drovers == 0 {
                 return Err("nobody here is awake to watch".into());
             }
             let lvl = skill_level(&c, "performing");
@@ -5908,7 +5913,16 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     tips += ((1 + lvl / 10) as f64 * horn * sway).round() as u32;
                 }
             }
-            liked += tars;
+            let mut drove = 0;
+            for _ in 0..drovers {
+                let tip = (((1 + lvl / 10) as f64 * horn * sway).round() as u32).min(world.caravan.purse);
+                if tip > 0 && rng.gen_bool(odds) {
+                    drove += 1;
+                    world.caravan.purse -= tip;
+                    tips += tip;
+                }
+            }
+            liked += tars + drove;
             let me_c = world.characters.get_mut(cid).unwrap();
             me_c.coins += tips;
             practice(tick, me_c, "performing", 2.0);
@@ -5917,7 +5931,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             let cheer = if cheered == 0 { String::new() } else { format!("; {cheered} visitors leave cheered (tire at half pace for {}h)", cheer_hours(&c)) };
             let tars = if sailors == 0 { String::new() } else { format!(" ({tars} of {sailors} sailors ashore)") };
-            let took = if liked == 0 { "nobody is moved".to_string() } else { format!("{liked} of {}{tars} enjoy it and tip {tips} coins{cheer}", crowd.len() + sailors as usize) };
+            let tars = if drovers == 0 { tars } else { format!("{tars} ({drove} of {drovers} caravan drovers, from its purse)") };
+            let took = if liked == 0 { "nobody is moved".to_string() } else { format!("{liked} of {}{tars} enjoy it and tip {tips} coins{cheer}", crowd.len() + (sailors + drovers) as usize) };
             if of.is_empty() {
                 log.push(tick, "perform", Some(&here), &[cid], format!("{me} performs at {}: {act}. {took}.", world.place_name(&here)));
             } else if let Some(p) = &people {
@@ -8242,6 +8257,15 @@ pub fn caravan_here(world: &World, content: &Content, place: &str) -> bool {
 pub fn sailors(world: &World, content: &Content, place: &str) -> u32 {
     let d = &content.caravan;
     if d.port == place && d.stay(world.tick).is_some() { d.crew } else { 0 }
+}
+
+/// The caravan's drovers who watch one's show: as many as one's road harp draws, where its wagons stand.
+fn drovers(world: &World, content: &Content, c: &Character) -> u32 {
+    let d = &content.caravan;
+    if d.stay(world.tick).is_none() || d.place_at(world.tick) != c.place {
+        return 0;
+    }
+    c.inventory.keys().filter_map(|k| content.items.get(k)).map(|i| i.drovers).max().unwrap_or(0)
 }
 
 fn caravan_open(world: &World, content: &Content, c: &Character, place: &str) -> Result<(), String> {
