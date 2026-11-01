@@ -605,6 +605,8 @@
   "shell_gold": {"name": "shell gold", "kind": "material", "value": 8},
   "illuminated_leaf": {"name": "illuminated leaf", "kind": "material", "value": 22},
   "book_of_hours": {"weight": 2, "name": "gilded book of hours", "kind": "material", "value": 240, "treasure": true},
+  "ruin_transcript": {"name": "ruin transcript, old writing copied by lens", "kind": "material", "value": 20},
+  "ruin_annal": {"weight": 2, "name": "annal of the old ruins", "kind": "material", "value": 180, "teaches": 35, "treasure": true, "skills": ["exploring", "investigation"], "wear": 0.03},
   "treatise_building": {"weight": 2, "name": "builder's treatise", "kind": "material", "value": 150, "teaches": 20, "treasure": true, "skills": ["building"], "wear": 0.03},
   "treatise_smithing": {"weight": 2, "name": "smith's treatise", "kind": "material", "value": 150, "teaches": 20, "treasure": true, "skills": ["smithing"], "wear": 0.03},
   "treatise_carpentry": {"weight": 2, "name": "joiner's treatise", "kind": "material", "value": 150, "teaches": 20, "treasure": true, "skills": ["carpentry"], "wear": 0.03},

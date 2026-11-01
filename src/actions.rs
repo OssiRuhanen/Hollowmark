@@ -7587,6 +7587,15 @@ pub fn unknown_roads(world: &World, who: &str, place: &str) -> (Vec<String>, Vec
 }
 
 /// Search the wild country around here, eating supplies for the road.
+const RUIN_COPY: &str = "ruin_transcript";
+
+/// At a ruin with a ruin-reader's lens and a parchment carried: old writing can be copied.
+fn can_copy_ruin(world: &World, content: &Content, c: &Character) -> bool {
+    RUIN_KINDS.contains(&world.places[&c.place].kind.as_str())
+        && c.inventory.get("parchment").is_some_and(|n| *n > 0)
+        && c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.reads_ruins > 0))
+}
+
 fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result<(), String> {
     let tick = world.tick;
     let c = world.characters[cid].clone();
@@ -7595,7 +7604,9 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
     let (unknown, homes) = unknown_roads(world, cid, &here);
     let left = finds_left(world, content, &here);
     let dowse = dowsable(world, content, &c, &here);
-    if unknown.is_empty() && left == 0 && homes.is_empty() && untold_relic(world, content, &here).is_none() && !dowse {
+    let charted = unknown.is_empty() && left == 0 && homes.is_empty() && untold_relic(world, content, &here).is_none() && !dowse;
+    let copy = charted && can_copy_ruin(world, content, &c);
+    if charted && !copy {
         return Err(format!("the country around {} is charted; nothing more is hidden here", world.place_name(&here)));
     }
     // Supplies for the road: whatever food the explorer carries most of.
@@ -7622,7 +7633,19 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
     let lit = crate::sim::is_night(tick) && c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.trails));
     let chance = (0.25 + 0.1 * level as f64).min(if lit { 0.95 } else { 0.8 });
     let relic = untold_relic(world, content, &here).is_some_and(|r| r.min_skill <= level);
-    if unknown.is_empty() && (left > 0 || relic || dowse) && rand::thread_rng().gen_bool(chance) {
+    if copy {
+        // Seraphine Voss's faithful transcription (session 967): charted ruins still bear old
+        // writing, copied by lens onto parchment, worn passages left marked as uncertain.
+        let text = if rand::thread_rng().gen_bool(chance) {
+            let me_c = world.characters.get_mut(cid).unwrap();
+            bag_take(&mut me_c.inventory, "parchment", 1);
+            *me_c.inventory.entry(RUIN_COPY.into()).or_default() += 1;
+            format!("{me} reads the old writing at {} through a lens and copies it faithfully onto parchment, the worn passages marked uncertain.", world.place_name(&here))
+        } else {
+            format!("{me} pores over the old writing at {} but it is too worn to read today.", world.place_name(&here))
+        };
+        log.push(tick, "explore", Some(&here), &[cid], text);
+    } else if unknown.is_empty() && (left > 0 || relic || dowse) && rand::thread_rng().gen_bool(chance) {
         let text = find(world, content, &here, cid, &me, level);
         if left > 0 {
             world.places.get_mut(&here).unwrap().finds = Some(left - 1);
@@ -10988,6 +11011,12 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
                 explore_level(c, content, &place.kind),
                 if RUIN_KINDS.contains(&place.kind.as_str()) { ", and here a ruin-reader's lens" } else { "" }
             ),
+            template: json!({"verb":"explore"}),
+            args: "",
+        });
+    } else if supplied && can_copy_ruin(world, content, c) {
+        out.push(Choice {
+            label: format!("explore: copy the old writing at {} by your lens (4h, {SUPPLIES} food, 1 parchment; four copies bind into a ruin annal, a treasure)", place.name),
             template: json!({"verb":"explore"}),
             args: "",
         });
