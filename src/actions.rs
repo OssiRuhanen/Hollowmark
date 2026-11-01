@@ -10639,8 +10639,11 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     if !place.ground.is_empty() && (content.room(&c.inventory) > 0 || place.ground.contains_key(COINS)) {
         // Dead characters' belongings lay on the ground for good: nothing could lift them (balance study).
+        // Saint Aud's Bell lay unguarded among 20 kinds of litter for 3 sessions after its Sexton fell
+        // (sessions 1008-1010); Jack and Adanneon stood over it and boiled salt: a relic says so.
+        let relics: String = place.ground.keys().filter_map(|k| content.items.get(k).filter(|d| d.renown > 0)).map(|d| format!("; {} is a relic: {} renown to the people that carries or stores it", d.name, d.renown)).collect();
         out.push(Choice {
-            label: format!("pick up what lies on the ground here (your pack has room for weight {}): {}", content.room(&c.inventory), bag_text_coins(content, &place.ground)),
+            label: format!("pick up what lies on the ground here (your pack has room for weight {}): {}{relics}", content.room(&c.inventory), bag_text_coins(content, &place.ground)),
             template: json!({"verb":"pickup","items":{}}),
             args: "items {\"<item>\": n} (empty: all)",
         });
