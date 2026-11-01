@@ -9924,15 +9924,18 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         }
         // Short of materials, a foundation still costs nothing: they come as people work on it.
         let waiting = own_waiting_site(world, c, &c.place).is_some();
-        let short = content.buildings.iter().any(|(id, b)| !bag_has(&usable, &b.cost) && build_blocker_for(world, content, c, &c.place, id, mine).is_none());
-        if short && !waiting {
+        let short: Vec<&str> = content.buildings.iter().filter(|(id, b)| !bag_has(&usable, &b.cost) && build_blocker_for(world, content, c, &c.place, id, mine).is_none()).map(|(id, _)| id.as_str()).collect();
+        if !short.is_empty() && !waiting {
+            // Ted laid a well, a cart shed and a stone pit at full Bloodbriar six times, the option
+            // saying only "free now" (sessions 915-954): with no plot free, name what may still go up.
+            let full = if world.free_plots(&c.place, content) < 1 { format!("; no plot is free here, only what adds plots: {}", short.join(", ")) } else { String::new() };
             // On the dead's own ground the examples are theirs.
             let ground = world.species_grounds.iter().find(|(_, g)| g.contains(&place.kind)).map_or(String::new(), |(s, _)| {
                 format!("; only the {s}'s own rise here: {}", content.buildings.iter().filter(|(_, b)| b.species == [s.to_string()]).map(|(id, _)| id.as_str()).collect::<Vec<_>>().join(", "))
             });
             out.push(Choice {
                 // Sessions 577-580: Jaquki laid four wells meant for Bloodbriar, at Ashford, Old Barrow and the Red Hand Warcamp.
-                label: format!("lay the foundations of a building here at {}, though its materials are not at hand (free now; the work puts them in as they come; it stands where you lay it, so to build elsewhere go there first{ground})", world.place_name(&c.place)),
+                label: format!("lay the foundations of a building here at {}, though its materials are not at hand (free now; the work puts them in as they come; it stands where you lay it, so to build elsewhere go there first{ground}{full})", world.place_name(&c.place)),
                 template: match mine { Some(me) => json!({"verb":"build","building":"","owner":me}), None => json!({"verb":"build","building":""}) },
                 args: if mine.is_some() { "building (a building id: house, well, oven...), your own" } else { "building (a building id: house, well, oven...), owner (optional: you or another of your people; else in common)" },
             });
