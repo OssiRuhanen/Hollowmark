@@ -343,6 +343,10 @@ pub struct ItemDef {
     /// at the goods' worth, shown to the people at night; taken out, its count is wiped.
     #[serde(default)]
     pub tallies: bool,
+    /// Carried, or kept in a people's stockpile, it names to the robbed whoever takes coins from it
+    /// unseen, unless the thief spots it and takes it too.
+    #[serde(default)]
+    pub ledgers: bool,
     /// Carried by a thief a stain bursts on, it washes the black off before anyone sees; used up.
     #[serde(default)]
     pub scrubs: bool,
@@ -1779,6 +1783,8 @@ impl Content {
             format!(" (kept in a stockpile, home or pack, it springs on a thief who reaches in, or left on the ground on whoever lifts it, and does not spot it: {:.0} harm{fever}, nothing taken, and is spent; one who spots it takes it)", i.trap)
         } else if i.tallies {
             " (deposit in your people's stockpile: it counts what each of you takes out less what each puts in, in coins' worth, and all your people see the count at night; taken out, its count is wiped)".into()
+        } else if i.ledgers {
+            " (carried or in your people's stockpile, whoever takes coins from it unseen is named to you at once, and may be seized for it; a wary thief may spot it and take it too)".into()
         } else if i.stains {
             " (carried or in a stockpile, a thief who takes from it unseen is stained and known as a thief for a week, unless they spot it; one bursts each theft)".into()
         } else if i.wakes > 0.0 {

@@ -8799,10 +8799,43 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     } else {
         log.push(tick, "steal", None, &[cid], format!("{me} quietly takes {} from {victim_name}{disarmed}, unseen.", bag_text_coins(content, items)));
     }
+    // Archeon's honest purse (session 994): an account book in the pack or store names who took
+    // coins unseen to the robbed, who may seize them for it, unless the thief spots it and takes it too.
+    let mut named = vec![];
+    let book = match &victim_faction {
+        Some(fid) => &world.factions[fid].stockpile,
+        None => &world.characters[from].inventory,
+    }
+    .iter()
+    .find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.ledgers))
+    .map(|(k, _)| k.clone());
+    if let Some(k) = book.filter(|_| items.get(COINS).is_some_and(|n| *n > 0) && world.characters[cid].caught != tick) {
+        if rng.gen_bool(wary) {
+            match &victim_faction {
+                Some(fid) => bag_take(&mut world.factions.get_mut(fid).unwrap().stockpile, &k, 1),
+                None => bag_take(&mut world.characters.get_mut(from).unwrap().inventory, &k, 1),
+            };
+            char_give(world.characters.get_mut(cid).unwrap(), &Bag::from([(k.clone(), 1)]));
+            log.push(tick, "steal", None, &[cid], format!("{me} spots the {} that would have named them and takes it too.", content.item_name(&k)));
+        } else {
+            named = match &victim_faction {
+                Some(fid) => world.characters.values().filter(|o| &o.faction == fid && o.alive).map(|o| o.id.clone()).collect(),
+                None => vec![from.to_string()],
+            };
+            let found = format!("{} took {} from {victim_name} (the {} shows it)", world.true_name(cid), bag_text_coins(content, items), content.item_name(&k));
+            for id in &named {
+                let o = world.characters.get_mut(id).unwrap();
+                o.mind.knowledge.push(format!("{found}."));
+                o.mind.relations.entry(cid.to_string()).or_default().shift(-2);
+            }
+            let told: Vec<&str> = named.iter().map(String::as_str).collect();
+            log.push_data(tick, "theft", None, &told, format!("The {} does not add up: {found}.", content.item_name(&k)), json!({"news_for": victim_faction.clone().unwrap_or_default()}));
+        }
+    }
     // Unseen is not untraceable: whoever investigates here within a week may work it out.
     world.clues.retain(|k| tick < k.tick + CLUE_DAYS * 24);
     if !world.places[&here].lawless {
-        world.clues.push(Clue { tick, place: here, thief: cid.to_string(), victim: victim_name, items: items.clone(), poison: false, solved_by: vec![] });
+        world.clues.push(Clue { tick, place: here, thief: cid.to_string(), victim: victim_name, items: items.clone(), poison: false, solved_by: named });
     }
     Ok(())
 }
@@ -15567,6 +15600,28 @@ mod tests {
             begin(&mut w, &c, "edda", steal(5), "", &mut log).unwrap();
         }
         assert_eq!(w.characters[&vid].inventory.get("coffer").copied().unwrap_or(0), 0);
+    }
+
+    // Rule: an account book in a pack names who took coins from it unseen to the robbed, who may seize
+    // them for it (Archeon's honest purse, session 994), unless the thief spots it.
+    #[test]
+    fn an_account_book_names_a_coin_thief() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let vid = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        for o in w.characters.values_mut() {
+            o.asleep = true;
+        }
+        let place = w.characters[&vid].place.clone();
+        let named = (0..40).any(|_| {
+            w.clues.clear();
+            w.characters.get_mut(&vid).unwrap().inventory = Bag::from([(COINS.to_string(), 100), ("account_book".to_string(), 1)]);
+            let e = w.characters.get_mut("edda").unwrap();
+            (e.place, e.asleep, e.stole, e.activity) = (place.clone(), false, 0, None);
+            begin(&mut w, &c, "edda", Action::Steal { from: vid.clone(), items: Bag::from([(COINS.to_string(), 5)]) }, "", &mut log).unwrap();
+            w.clues.last().is_some_and(|k| k.solved_by == [vid.clone()])
+        });
+        assert!(named);
     }
 
     // Bug: "Brann Holt does not carry 7 wheat" failed thefts 20 times (session 189); a thief takes what is there.

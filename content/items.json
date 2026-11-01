@@ -88,7 +88,7 @@
   "draught": {"name": "sleeping draught", "kind": "poison", "value": 10, "sleep": 6},
   "ledger": {"name": "ledger board", "kind": "material", "value": 20},
   "bookcase": {"weight": 8, "name": "timber bookcase", "kind": "material", "value": 50, "shelves": true},
-  "account_book": {"name": "leather-bound account book", "kind": "material", "value": 55},
+  "account_book": {"name": "leather-bound account book", "kind": "material", "value": 55, "ledgers": true},
   "salt": {"name": "sea salt", "kind": "material", "value": 3},
   "salt_meat": {"name": "salt meat", "kind": "food", "hunger": 40, "value": 7, "spoils": 0.01},
   "salt_fish": {"name": "salt fish", "kind": "food", "hunger": 30, "value": 5, "spoils": 0.01},
