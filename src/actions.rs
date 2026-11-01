@@ -4769,6 +4769,14 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             || !bag_has(world.caravan.stock_at(content.caravan.boats_at(&here, tick)), &items)
                 && stalls_here(world, &c).iter().any(|(_, st, _)| items.keys().all(|k| st.goods.contains_key(&stall_key(content, &st.goods, k))))) => {
             let Some(from) = stalls_here(world, &c).into_iter().find(|(_, st, _)| items.keys().all(|k| st.goods.contains_key(&stall_key(content, &st.goods, k)))).map(|(o, _, _)| o) else {
+                // Seraphine and Velora asked the black market for linen, lampblack grease and gold wire,
+                // which it does not deal, and were told only "there is no caravan here" 4 times (session 987).
+                if here == content.caravan.port && !caravan_here(world, content, &here) && !c.lich {
+                    let names: Vec<String> = items.keys().map(|k| content.item_name(k)).collect();
+                    let srcs: String = items.keys().map(|k| where_to_get(world, content, &c, k, true)).collect();
+                    let d = &content.caravan;
+                    return Err(format!("the smugglers deal no {}, and the caravan comes to {} on {}{srcs}", names.join(", "), world.place_name(d.place_now(tick)), clock(d.next(tick))));
+                }
                 return caravan_open(world, content, &c, &here);
             };
             return begin(world, content, cid, Action::Buy { items, from }, why, log);
