@@ -426,6 +426,17 @@ fn missing_lines(world: &World, content: &Content, c: &Character, missing: &Bag,
                 src.insert(at, format!("craft {rid} from {}{st}: {} stands for {m} {}", content.bag_text(&r.inputs), content.item_name(o), content.item_name(item)));
             }
         }
+        // The Brotherhood's wall stood at 76 of 90 for want of 162 plank, 267k coins in its
+        // treasury, told to bind thatch at a farm while the caravan sold 94 thatch at 8c (session
+        // 993): name what stands for it on sale.
+        let d = &content.caravan;
+        let (stock, now) = (if world.caravan.kept { &world.caravan.stock } else { &d.sells }, d.place_now(world.tick));
+        for (o, m) in content.items.iter().filter(|_| build && !c.lich && world.knows_way(&c.id, now)).filter_map(|(o, i)| Some((o, i.stands_for.get(item)?))) {
+            if let Some(k) = stock.get(o).filter(|k| **k > 0) {
+                let when = d.stay(world.tick).map_or(format!("from {}", clock(d.next(world.tick))), |h| format!("until {}", clock(world.tick + d.stays_hours - h)));
+                src.insert(0, format!("buy {} at the caravan at {} ({when}, {k} left, {}c): each stands for {m} {}", content.item_name(o), world.place_name(now), actions::caravan_asks(content, o), content.item_name(item)));
+            }
+        }
         let src = if out.contains(&format!("more {}: ", content.item_name(item))) { "see above".to_string() }
             else if src.is_empty() { "no known source".to_string() } else { src.join("; ") };
         let _ = writeln!(out, "    - need {n} more {}: {src}", content.item_name(item));
