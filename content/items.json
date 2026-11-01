@@ -134,6 +134,7 @@
   "elixir": {"name": "golden elixir", "kind": "medicine", "heal": 90, "value": 30},
   "waybread": {"name": "waybread", "kind": "food", "hunger": 50, "value": 8, "spoils": 0.005},
   "biscuit": {"name": "ship's biscuit", "kind": "food", "hunger": 20, "value": 3, "spoils": 0.002},
+  "muster_hardtack": {"name": "muster hardtack", "kind": "food", "hunger": 35, "value": 7, "spoils": 0.001, "mess": true},
   "harvest_loaf": {"name": "harvest loaf", "kind": "food", "hunger": 40, "value": 8, "spoils": 0.05, "boons": {"work": 8}},
   "raised_pie": {"name": "raised pie", "kind": "food", "hunger": 60, "value": 14, "spoils": 0.02, "boons": {"work": 12}},
   "festival_cake": {"name": "festival cake", "kind": "food", "hunger": 50, "value": 24, "spoils": 0.01, "boons": {"work": 16}},

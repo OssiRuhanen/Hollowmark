@@ -455,6 +455,18 @@ impl<'a> Sim<'a> {
                         std::mem::swap(&mut c.inventory, &mut st.goods);
                     }
                 }
+                // A band eats from the muster hardtack one of them carries, on the road too.
+                let c = &self.world.characters[&id];
+                if c.hunger >= 50.0 && !c.inventory.iter().any(|(k, n)| *n > 0 && self.content.items.get(k).is_some_and(|d| d.hunger > 0 && d.kind != "raw_food")) {
+                    let (place, faction) = (c.place.clone(), c.faction.clone());
+                    let mess = self.world.characters.values().filter(|o| o.alive && o.id != id && o.place == place && o.faction == faction)
+                        .find_map(|o| o.inventory.iter().find(|(k, n)| **n > 0 && self.content.items.get(*k).is_some_and(|d| d.mess)).map(|(k, _)| (o.id.clone(), k.clone())));
+                    if let Some((bearer, k)) = mess {
+                        bag_take(&mut self.world.characters.get_mut(&bearer).unwrap().inventory, &k, 1);
+                        let c = self.world.characters.get_mut(&id).unwrap();
+                        c.hunger = (c.hunger - self.content.items[&k].hunger as f32).max(0.0);
+                    }
+                }
             }
             actions::indulge(&mut self.world, self.content, &id, &mut self.log);
             // A sleep broken off (a fight, a flight) leaves one awake: Enna fled an orc in her sleep
@@ -2979,6 +2991,27 @@ mod tests {
         sim.needs();
         let c = &sim.world.characters["edda"];
         assert!(c.alive && c.activity.is_none() && c.hunger < 100.0);
+    }
+
+    // Rule: one of a people with nothing to eat eats from the muster hardtack another of them carries
+    // beside them, away from home; the Pact would vote no war without provisions (session 1012).
+    #[test]
+    fn a_band_eats_from_the_muster_hardtack_one_carries() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        let faction = world.characters["edda"].faction.clone();
+        let mate = world.characters.values().find(|o| o.id != "edda" && o.faction == faction).unwrap().id.clone();
+        let away = world.places.keys().find(|p| world.factions.values().all(|f| &f.home != *p)).unwrap().clone();
+        for (id, hunger, pack) in [("edda", 80.0, Bag::new()), (mate.as_str(), 0.0, Bag::from([("muster_hardtack".into(), 3)]))] {
+            let c = world.characters.get_mut(id).unwrap();
+            (c.place, c.hunger, c.inventory, c.activity, c.asleep) = (away.clone(), hunger, pack, None, false);
+        }
+        let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        sim.needs();
+        assert!(sim.world.characters["edda"].hunger < 50.0);
+        assert_eq!(sim.world.characters[&mate].inventory.get("muster_hardtack"), Some(&2));
     }
 
     // Bug: the Last Dawn, a despotism, had a living member and no leader after its leader died

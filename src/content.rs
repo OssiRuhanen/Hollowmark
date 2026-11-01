@@ -166,6 +166,10 @@ pub struct ItemDef {
     /// each picking breaks one.
     #[serde(default)]
     pub coffer: bool,
+    /// Carried, it feeds anyone of the bearer's people beside them with nothing of their own
+    /// to eat: provisions for a band. The Pact would not vote a war without them (session 1012).
+    #[serde(default)]
+    pub mess: bool,
     /// Worn, it keeps this many coins from whoever beats and robs its bearer in a fight,
     /// unless they find it (its `wear` is the chance); found, it goes with the rest.
     #[serde(default)]
@@ -1719,6 +1723,8 @@ impl Content {
             format!(" (+{} strength)", i.power)
         } else if i.drunk > 0 {
             format!(" (quenches {} when no other drink is at hand; drunk {}h, tongue loose, then hungover {}h: work x{HANGOVER})", i.thirst, i.drunk, i.drunk + 12)
+        } else if i.mess {
+            format!(" (feeds {}, keeps for weeks; carried, it feeds anyone of your people beside you who has nothing to eat: a band's provisions)", i.hunger)
         } else if !i.boons.is_empty() && i.thirst > 0 {
             format!(" (quenches {}, then {})", i.thirst, boons_text(&i.boons))
         } else if !i.boons.is_empty() {

@@ -176,6 +176,7 @@
   "distil_hartshorn": {"inputs": {"bones": 3, "spirit": 1, "salt": 1}, "outputs": {"hartshorn": 3}, "hours": 2, "skill": "herbalism", "min_skill": 15},
   "compound_theriac":{"inputs": {"herbs": 4, "honey": 2, "mirewort": 1, "salt": 1}, "outputs": {"theriac": 2}, "hours": 3, "skill": "herbalism", "min_skill": 35},
   "bake_waybread": {"inputs": {"flour": 3, "honey": 1}, "outputs": {"waybread": 3}, "hours": 2, "skill": "baking", "station": "oven", "min_skill": 30},
+  "bake_muster_hardtack": {"inputs": {"flour": 6, "salt": 2, "honey": 2, "linen": 1}, "outputs": {"muster_hardtack": 12}, "hours": 4, "skill": "baking", "station": "oven", "min_skill": 50},
   "bake_biscuit": {"inputs": {"flour": 3, "salt": 1}, "outputs": {"biscuit": 6}, "hours": 2, "skill": "baking", "station": "oven", "min_skill": 5},
   "bake_harvest_loaf": {"inputs": {"flour": 4, "salt": 1, "water": 2}, "outputs": {"harvest_loaf": 3}, "hours": 2, "skill": "baking", "station": "oven", "min_skill": 10},
   "raise_pie": {"inputs": {"flour": 3, "raw_meat": 2, "salt": 1}, "outputs": {"raised_pie": 3}, "hours": 3, "skill": "baking", "station": "oven", "min_skill": 15},
