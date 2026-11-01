@@ -580,6 +580,10 @@ pub struct RiteDef {
     /// sleepers here keep watch: a thief reaching in is likelier caught, and no lull puts them under.
     #[serde(default)]
     pub watch: u64,
+    /// A route guide read out (Ted's and Roadman George's idea, session 991): one's people here
+    /// awake learn what the reader last saw of every place: stock left, the ground, the stalls.
+    #[serde(default)]
+    pub brief: bool,
 }
 
 impl RiteDef {
@@ -633,6 +637,9 @@ impl RiteDef {
         }
         if self.watch > 0 {
             parts.push(format!("for {}h the watch keeps itself here: a thief reaching into your people's store or a pack of your people here is +{:.0}% likelier caught, sleeping or not, and no lullaby, smoke or hand of glory puts your people here under", self.watch, VIGIL * 100.0));
+        }
+        if self.brief {
+            parts.push("your people here awake learn all you last saw of every place: how much stone, ore, wood or game is left there, what lies on the ground and what the stalls sell, so none of them hauls to a bare quarry on rumour".to_string());
         }
         parts.join("; ")
     }

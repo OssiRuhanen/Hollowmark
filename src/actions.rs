@@ -2742,6 +2742,9 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     if r.rite.as_ref().is_some_and(|x| x.solace > 0) && !present(world, &c.id).iter().any(|o| !o.asleep && o.faction != c.faction) {
         return Some(format!("no one of another people is here awake to hear {rid}; ring it when guests, envoys or mourners from other peoples gather"));
     }
+    if r.rite.as_ref().is_some_and(|x| x.brief) && !present(world, &c.id).iter().any(|o| !o.asleep && o.faction == c.faction) {
+        return Some(format!("no one of your people is here awake to hear {rid}; read it out at home when they gather"));
+    }
     if r.creature.is_some() && world.minion_room(&c.faction, content) == 0 {
         return Some(format!("no room for more minions; {}", why_no_room(world, content, &c.faction, Some(&c.species))));
     }
@@ -9418,7 +9421,18 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         world.places.get_mut(&c.place).unwrap().vigil = Some((c.faction.clone(), tick + rite.watch));
         told.push(format!("{} keep watch here {}h: thieves likelier caught, no lull puts them under", world.factions.get(&c.faction).map_or("their people", |f| f.name.as_str()), rite.watch));
     }
-    let what = if rite.watch > 0 { "rings the dusk bell".to_string() } else if rite.survey > 0 { "lights a foxfire ridge map".to_string() } else if rite.solace > 0 { "tolls the hymn-bell".to_string() } else if rite.quiet > 0 { "keeps the Quiet, a wordless vigil".to_string() } else if rite.quicken > 0.0 { "quickens the furrows".to_string() } else if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 && rite.mend > 0.0 { "passes the war-horn round".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
+    // Ted wished a quarry route guide marking what lies along the way, and Roadman George a tally of
+    // each haul by its source, "so no load is taken on rumour alone" (session 991).
+    if rite.brief {
+        let heard: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && o.faction == c.faction).map(|o| o.id.clone()).collect();
+        let seen = world.characters[cid].seen.clone();
+        for (g, (p, s)) in heard.iter().flat_map(|g| seen.iter().map(move |x| (g, x))) {
+            world.learn(g, p, s);
+        }
+        let names: Vec<String> = heard.iter().map(|g| world.char_name(g)).collect();
+        told.push(format!("{} learn what lies at {} places as {} last saw it", names.join(", "), seen.len(), c.name));
+    }
+    let what = if rite.brief { "reads out a route guide".to_string() } else if rite.watch > 0 { "rings the dusk bell".to_string() } else if rite.survey > 0 { "lights a foxfire ridge map".to_string() } else if rite.solace > 0 { "tolls the hymn-bell".to_string() } else if rite.quiet > 0 { "keeps the Quiet, a wordless vigil".to_string() } else if rite.quicken > 0.0 { "quickens the furrows".to_string() } else if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 && rite.mend > 0.0 { "passes the war-horn round".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
     log.push(tick, "rite", Some(&c.place), &[cid], format!("{} {what} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
 
