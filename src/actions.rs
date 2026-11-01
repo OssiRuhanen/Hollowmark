@@ -3847,7 +3847,8 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
             // A people named as owner means in common: Father Cain's chapel for "the_crimson_pact" was
             // refused as not one of his people, 15 of 20 such refusals (session 636).
             let people = world.factions.iter().any(|(id, f)| norm(id) == norm(&owner) || norm(&f.name) == norm(&owner));
-            let owner = if owner.is_empty() || norm(&owner) == "common" || people { String::new() } else { find_char(world, &owner) };
+            // Ted laid a well for "in common", refused as not one of his people, 3 times (sessions 949-951).
+            let owner = if owner.is_empty() || matches!(norm(&owner).as_str(), "common" | "in_common") || people { String::new() } else { find_char(world, &owner) };
             Action::Build { building: content.buildings.iter().find(|(id, d)| **id == n || norm(&d.name) == n).map_or(n, |(id, _)| id.clone()), owner }
         }
         Action::Talk { to, about } => Action::Talk { to: find_char(world, &to), about },
@@ -4370,6 +4371,15 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 log.push(tick, "give", Some(&here), &[cid], format!("{me} puts {coins} coins in the purse of the {name} #{id} ({purse} in all): it pays whoever works on it {SITE_WAGE} an hour and the going price for what they bring."));
                 start(world, cid, action, "giving".into(), 1, why, Bag::new());
                 return Ok(());
+            }
+            // Pete gave panels to the well #46566 he had just finished, Will coins to the standing well
+            // #45964, and were told "no one called creature:46566 lives in the valley now" (session 951).
+            if let Some(id) = to.strip_prefix("creature:").and_then(|d| d.parse::<u64>().ok()).filter(|id| !world.creatures.iter().any(|m| m.id == *id)) {
+                let p = &world.places[&here];
+                let what = p.buildings.iter().find(|b| b.id == id).map_or(format!("no construction #{id} is open here (a finished one wants nothing more)"), |b| format!("the {} #{id} stands built, not under construction", content.building_name(&b.kind)));
+                let sites: Vec<String> = p.sites.iter().map(|s| format!("{} #{}", content.building_name(&s.kind), s.id)).collect();
+                let open = if sites.is_empty() { "nothing is under construction here".to_string() } else { format!("under construction here: {}: its purse takes coins, its materials go in by working on it", sites.join(", ")) };
+                return Err(format!("{what}; {open}"));
             }
             // Velora, at Smugglers' Stair with 9 wheat spirit, gave to "brotherhood" three times
             // and was told to deposit there (session 420): a people's name in short is that people.
