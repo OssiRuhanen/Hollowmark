@@ -438,6 +438,9 @@ pub struct ItemDef {
     /// counts, and each night's gathering may wear it out.
     #[serde(default)]
     pub lamp: f32,
+    /// Carried by one performing, their show draws eyes off purses and plates as two shows.
+    #[serde(default)]
+    pub dazzles: bool,
     /// Carried, it serves as this station where none stands open (a camp kettle for a hearth).
     #[serde(default)]
     pub serves: Option<String>,
@@ -1633,6 +1636,7 @@ impl Content {
             let carry = if i.spares > 0.0 { format!("{carry}; carried, of what you gather by it only {:.0}% is drawn from the land, the rest grows back", (1.0 - i.spares) * 100.0) } else { carry };
             let carry = if i.pries > 0.0 { format!("{carry}; carried, prying into someone succeeds +{:.0}% likelier{}", i.pries * 100.0, if i.hushed { ", and a failed pry is never caught" } else { "" }) } else { carry };
             let carry = if i.charm > 0 { format!("{carry}; dabbed on as you open a talk, +{} charisma in its persuasion roll", i.charm) } else { carry };
+            let carry = if i.dazzles { format!("{carry}; carried, while you perform every eye is on your dance: a thief at work where you stand is three times harder to catch, not twice") } else { carry };
             let carry = if let Some(st) = &i.serves { format!("{carry}; carried, serves as a {st} where none stands") } else { carry };
             let carry = match self.items.iter().find_map(|(k, d)| d.found.as_ref().filter(|f| f.tool == id).map(|f| (k, f))) {
                 Some((k, f)) => format!("{carry}; carried, gathering {} from skill {} may turn up a {}", f.with.join("/"), f.min_skill, self.item_name(k)),

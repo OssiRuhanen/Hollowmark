@@ -8457,9 +8457,11 @@ pub fn dice<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
     c.inventory.keys().filter_map(|k| content.items.get_key_value(k)).filter(|(_, d)| d.dice > 0.0).map(|(k, d)| (k.as_str(), d.dice)).max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
-/// How many here are playing to a crowd: eyes on a show are off the purses.
-fn shows(world: &World, cid: &str) -> usize {
-    present(world, cid).iter().filter(|o| o.activity.as_ref().is_some_and(|a| matches!(a.action, Action::Perform { .. }))).count()
+/// How many here are playing to a crowd: eyes on a show are off the purses. A dancer in a
+/// moonlit cloak counts as two (Second-hand Mikey's idea, session 979).
+fn shows(world: &World, content: &Content, cid: &str) -> usize {
+    let dazzles = |o: &Character| o.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.dazzles));
+    present(world, cid).iter().filter(|o| o.activity.as_ref().is_some_and(|a| matches!(a.action, Action::Perform { .. }))).map(|o| if dazzles(o) { 2 } else { 1 }).sum()
 }
 
 /// Stealth, learnt by stealing and slipping doses, divides the chance of
@@ -8622,7 +8624,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     // A brother awake nearby keeps watch and draws eyes away: a job done together is safer.
     let lookouts = present(world, cid).iter().filter(|o| !o.asleep && o.id != from && sworn(content, me_c, &o.faction)).count();
     // A show halves the risk: a thief and a player can work a crowd together.
-    let risk = risk / hood(world, content, cid, log) / (1.0 + 0.5 * lookouts as f64) / (1 + shows(world, cid)) as f64;
+    let risk = risk / hood(world, content, cid, log) / (1.0 + 0.5 * lookouts as f64) / (1 + shows(world, content, cid)) as f64;
     world.characters.get_mut(cid).unwrap().stole = tick;
     let mut rng = rand::thread_rng();
     if rng.gen_bool(risk) {
@@ -9121,7 +9123,7 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     let watchers: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && !sworn(content, &c, &o.faction)).map(|o| o.id.clone()).collect();
     let ring = bells.as_ref().map_or(0.0, |b| b.1);
     let risk = if watchers.is_empty() && ring == 0.0 { 0.0 } else { (0.1 + 0.15 * watchers.len() as f64 + if watchers.contains(&owner) { 0.35 } else { 0.0 } + ring).min(0.9) };
-    let risk = risk / hood(world, content, cid, log) / (1 + shows(world, cid)) as f64;
+    let risk = risk / hood(world, content, cid, log) / (1 + shows(world, content, cid)) as f64;
     let mut rng = rand::thread_rng();
     if rng.gen_bool(risk) {
         // Bells with nobody near: the thief only flees.
