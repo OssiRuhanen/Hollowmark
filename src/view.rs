@@ -1499,7 +1499,7 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
             }
             let how = if have.is_empty() { "make it".to_string() } else { format!("no need to make it: {}", have.join("; ")) };
             let at = if o.place == c.place { " (here)".to_string() } else { world.distances(&c.place, &c.id).get(&o.place).map_or(String::new(), |h| format!(" ({h}h away)")) };
-            let _ = writeln!(s, "ORDER FOR YOU #{}: {} [{}] wants {what} and holds {} coins for it; {how}; deliver it at {}{at} or to them in person.", o.id, world.true_name(&o.by), o.by, o.pay, world.place_name(&o.place));
+            let _ = writeln!(s, "ORDER FOR YOU #{}: {} [{}] wants {what} and holds {} coins for it; {how}; deliver it at {}{at} or to them in person, in parts if you like.", o.id, world.true_name(&o.by), o.by, o.pay, world.place_name(&o.place));
         }
     }
     // Corvin's board order for 46 plank at 414 coins stood at Smugglers' Stair, seen only there,

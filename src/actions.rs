@@ -5017,13 +5017,23 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if !by_hand && o.place != here {
                 return Err(format!("deliver it at {}, where it was ordered, or to {} in person", world.place_name(&o.place), orderer.name));
             }
-            let goods = Bag::from([(o.item.clone(), o.count)]);
-            if !char_take(world.characters.get_mut(cid).unwrap(), &goods) {
-                return Err(format!("order #{order} wants {}; you carry {}", content.bag_text(&goods), c.inventory.get(&o.item).copied().unwrap_or(0)));
+            // Session 960: Garrick, pack full at 30 of Ted's 50 stone, walked 14h each way and never delivered; in person a part may go, paid its share.
+            let have = c.inventory.get(&o.item).copied().unwrap_or(0);
+            let part = if by_hand { have.min(o.count) } else { o.count };
+            let goods = Bag::from([(o.item.clone(), part)]);
+            if part == 0 || !char_take(world.characters.get_mut(cid).unwrap(), &goods) {
+                return Err(format!("order #{order} wants {}; you carry {have}{}", content.bag_text(&goods), if by_hand { "" } else { " (a part goes only to them in person)" }));
             }
-            world.characters.get_mut(cid).unwrap().coins += o.pay;
+            let pay = o.pay * part / o.count;
+            world.characters.get_mut(cid).unwrap().coins += pay;
             let what = content.bag_text(&goods);
-            if by_hand {
+            if part < o.count {
+                char_give(world.characters.get_mut(&o.by).unwrap(), &goods);
+                let x = world.orders.iter_mut().find(|x| x.id == order).unwrap();
+                x.count -= part;
+                x.pay -= pay;
+                log.push(tick, "deliver", Some(&here), &[cid, &o.by], format!("{me} delivers {what} to {} for order #{order} and is paid {pay} coins; {} more are still wanted.", orderer.name, o.count - part));
+            } else if by_hand {
                 char_give(world.characters.get_mut(&o.by).unwrap(), &goods);
                 world.orders.retain(|x| x.id != order);
                 log.push(tick, "deliver", Some(&here), &[cid, &o.by], format!("{me} delivers {what} to {} for order #{order} and is paid {} coins.", orderer.name, o.pay));
@@ -11301,10 +11311,17 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     for o in world.orders.iter().filter(|o| !o.ready && o.by != c.id && (o.maker.is_empty() || o.maker == c.id || o.maker == c.faction)) {
         let Some(b) = world.characters.get(&o.by).filter(|b| b.alive) else { continue };
-        let here = o.place == c.place || (b.place == c.place && !travelling(b));
-        if here && c.inventory.get(&o.item).copied().unwrap_or(0) >= o.count {
+        let by_hand = b.place == c.place && !travelling(b);
+        let have = c.inventory.get(&o.item).copied().unwrap_or(0);
+        if (by_hand || o.place == c.place) && have >= o.count {
             out.push(Choice {
                 label: format!("deliver order #{}: {} {} to {}, and take the {} coins held for it", o.id, o.count, content.item_name(&o.item), b.name, o.pay),
+                template: json!({"verb":"deliver","order":o.id}),
+                args: "",
+            });
+        } else if by_hand && have > 0 {
+            out.push(Choice {
+                label: format!("deliver order #{} in part: your {have} of the {} {} to {}, for {} of the {} coins", o.id, o.count, content.item_name(&o.item), b.name, o.pay * have / o.count, o.pay),
                 template: json!({"verb":"deliver","order":o.id}),
                 args: "",
             });
@@ -12320,6 +12337,23 @@ mod tests {
         w.characters.get_mut("edda").unwrap().place = home;
         settle_orders(&mut w, &c, &mut log);
         assert!(w.orders.is_empty() && w.characters["edda"].inventory["sword"] == 1);
+    }
+
+    // Bug seen in session 960: Garrick's pack held 30 of Ted's 50 stone and he could never deliver;
+    // in person a part goes, paid its share, and the rest stays ordered.
+    #[test]
+    fn an_order_may_be_delivered_in_part_in_person() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("edda").unwrap().coins = 50;
+        begin(&mut w, &c, "edda", Action::Order { item: "stone".into(), count: 10, pay: 50, maker: "brann".into() }, "", &mut log).unwrap();
+        let id = w.orders[0].id;
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.place, brann.activity, brann.coins) = (w.orders[0].place.clone(), None, 0);
+        brann.inventory.insert("stone".into(), 4);
+        begin(&mut w, &c, "brann", Action::Deliver { order: id }, "", &mut log).unwrap();
+        assert_eq!((w.characters["brann"].coins, w.characters["edda"].inventory["stone"]), (20, 4));
+        assert_eq!((w.orders[0].count, w.orders[0].pay), (6, 30));
     }
 
     // Rule: ordering an item again replaces the standing order and its held pay comes back
