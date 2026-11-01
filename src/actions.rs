@@ -5363,7 +5363,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if text.is_empty() {
                 return Err("the message is empty".into());
             }
-            let (bird, _, stored) = bird_at_hand(world, content, &c).ok_or("you carry no messenger bird, nor does your people's stockpile here; a farmer rears them (rear_pigeons at a farm)")?;
+            let (bird, _, stored) = bird_at_hand(world, content, &c).ok_or("you carry no messenger bird, nor does your people's stockpile here; the caravan sells messenger pigeons, and a farmer rears them (rear_pigeons at a farm)")?;
             // Two Rufus Slyshreads, one dead: a name means the living one.
             let name = world.characters.get(&to).map(|o| o.name.clone()).unwrap_or_default();
             let o = world.characters.values().find(|o| o.alive && o.id != cid && (o.id == to || o.name == name)).ok_or(format!("nobody living called {to} for a bird to find"))?;
