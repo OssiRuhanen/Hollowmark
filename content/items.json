@@ -252,6 +252,7 @@
   "royal_jelly": {"name": "royal jelly", "kind": "medicine", "heal": 60, "value": 40, "spoils": 0.02},
   "bee_veil": {"name": "bee veil", "kind": "tool", "value": 12, "work": 1.5, "skills": ["beekeeping"], "wear": 0.04, "veils": true},
   "comb_box": {"name": "boxed comb honey", "kind": "food", "hunger": 35, "value": 9, "spoils": 0.004},
+  "drawn_comb": {"name": "spun drawn comb", "kind": "material", "value": 5},
   "altar_candle": {"name": "great altar candle", "kind": "material", "value": 55},
   "queen_hive": {"name": "queen's hive", "kind": "tool", "value": 90, "work": 3.0, "skills": ["beekeeping"], "wear": 0.02},
   "vigil_lamp": {"name": "beeswax vigil lamp", "kind": "ward", "value": 70, "power": 6, "wear": 0.08},

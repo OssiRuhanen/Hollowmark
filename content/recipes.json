@@ -268,6 +268,8 @@
   "sew_bee_veil": {"inputs": {"linen": 2, "beeswax": 1}, "outputs": {"bee_veil": 1}, "hours": 1, "skill": "beekeeping", "min_skill": 5},
   "hive_fresh_frames": {"inputs": {"hive_frame": 1, "beeswax": 1}, "outputs": {"honeycomb": 4}, "hours": 1, "skill": "beekeeping", "station": "apiary", "min_skill": 10, "sows": true},
   "hive_maras_frames": {"inputs": {"mara_frame": 1, "beeswax": 1}, "outputs": {"honeycomb": 7}, "hours": 1, "skill": "beekeeping", "station": "apiary", "min_skill": 10, "sows": true},
+  "spin_honey": {"inputs": {"honeycomb": 6}, "outputs": {"honey": 5, "drawn_comb": 2}, "hours": 1, "skill": "beekeeping", "min_skill": 90},
+  "hive_drawn_comb": {"inputs": {"drawn_comb": 2}, "outputs": {"honeycomb": 5}, "hours": 1, "skill": "beekeeping", "station": "apiary", "min_skill": 10, "sows": true},
   "rouse_hive_box": {"inputs": {"hive_frame": 1, "honeycomb": 2, "linen": 1}, "outputs": {"hive_box": 1}, "hours": 1, "skill": "beekeeping", "min_skill": 15},
   "box_comb_honey": {"inputs": {"honeycomb": 4, "plank": 1}, "outputs": {"comb_box": 2}, "hours": 1, "skill": "beekeeping", "min_skill": 15},
   "cast_altar_candle": {"inputs": {"candle": 12, "beeswax": 2, "dye": 1}, "outputs": {"altar_candle": 1}, "hours": 3, "skill": "beekeeping", "min_skill": 20},
