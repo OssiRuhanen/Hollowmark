@@ -114,7 +114,7 @@ impl Fighter {
 /// What hallowed salt is worth against the dead: on what their blows must reach, and on each blow struck at them.
 const HALLOW: i32 = 4;
 
-/// A character as a fighter. Weapons deal 2d(2 x power), armor, shields and wards
+/// A character as a fighter. Weapons deal `dice(power)`, armor, shields and wards
 /// add half their power to what a blow must reach; the weapon's skill helps both.
 pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy: &str) -> Fighter {
     let gear = actions::gear(c, content);
@@ -137,10 +137,13 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         let ammo = k.map_or(0, |k| c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(a, _)| content.items.get(a))
             .filter(|a| a.kind == "ammo" && (a.with.is_empty() || a.with.iter().any(|w| w == k))).map(|a| a.power).max().unwrap_or(0));
         // Armor too heavy for one's might: a bow suffers most.
+        // Skill tells with the root of the level, as work does: by level / 3 to hit and / 2 to harm,
+        // w1's fighters at levels 50-77 struck for 37 and fights ended in 2 rounds (Nov 2026).
+        let root = (lvl as f32).sqrt();
         Arm {
-            hit: lvl / 3 + sh + heart - tired - burden * if ranged { 3 } else { 2 },
-            dice: d.map_or((1, 8), |d| (2, 2 * d.power as u32)),
-            bonus: lvl / 2 + ammo + heart,
+            hit: (1.5 * root - 2.0).round() as i32 + sh + heart - tired - burden * if ranged { 3 } else { 2 },
+            dice: d.map_or((1, 8), |d| dice(d.power as u32)),
+            bonus: (2.0 * root - 1.0).round().max(0.0) as i32 + ammo + heart,
             pierce: d.map_or(0, |d| d.pierce),
             hews: d.is_some_and(|d| d.hews),
             ranged,
@@ -153,12 +156,14 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
     // A bolt finds no gap in sea-silk: what of the guard a pierce may go through.
     let worn = gear.iter().filter(|(id, _)| content.items[*id].kind == "armor").max_by_key(|g| g.1);
     let piercable = if worn.is_some_and(|(id, _)| content.items[*id].tight) { 0 } else { armor };
+    // Hardened by heavy work and arms, one takes more blows: health stays 0-100 outside a fight.
+    let tough = toughness(c, content);
     Fighter {
         id: c.id.clone(),
         name: c.name.clone(),
         side,
-        hp: c.health,
-        max: 100.0,
+        hp: c.health * tough,
+        max: 100.0 * tough,
         hit: m.hit,
         ac: 10 + armor + shield + of("ward") / 2 + held.map_or(0, |d| d.parry) + sa + c.guarded.map_or(0, |g| g.1),
         dice: m.dice,
@@ -191,6 +196,19 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         other: other.map(|k| arm(Some(k))),
         bola: c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.tangles)),
     }
+}
+
+/// A weapon's damage dice: 2d(2 x power) up to a sword's 6, then 2d(power + 6). A longsword's 2d24
+/// and a power-16 blade's 2d32 felled a veteran in three blows (Nov 2026).
+pub fn dice(power: u32) -> (u32, u32) {
+    (2, (2 * power).min(power + 6))
+}
+
+/// How many times 100 health one has in a fight: 1 to might 16, then rising with its root
+/// (might 50 1.4, 77 1.6). Blows grew with skill while health stayed 100, and fights between
+/// w1's veterans ended in 2 rounds, before anyone could run or yield (Nov 2026).
+pub fn toughness(c: &Character, content: &Content) -> f32 {
+    1.0 + ((actions::might(c, content) as f32).sqrt() - 4.0).max(0.0) / 8.0
 }
 
 /// What one fights with and how well, steady as they stand now: one's own view and the
@@ -446,7 +464,7 @@ impl Fight {
         // Struck with the small blade drawn for it; the fight goes on with one's best weapon.
         let held = self.fighters[i].dice;
         if blade > 0 {
-            self.fighters[i].dice = (2, 2 * blade);
+            self.fighters[i].dice = dice(blade);
         }
         let a = &self.fighters[i];
         let roll = rng.gen_range(1..=20).max(rng.gen_range(1..=20));
@@ -612,7 +630,8 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
         }
         let Some(c) = world.characters.get_mut(&f.id) else { continue };
         news = news.or(Some(c.faction.clone()));
-        c.health = if f.out == Out::Down { f.hp.max(5.0) } else { f.hp.max(1.0) };
+        let hp = f.hp * 100.0 / f.max;
+        c.health = if f.out == Out::Down { hp.max(5.0) } else { hp.max(1.0) };
         // A fight teaches more than an hour's work: nobody's weapon passed 27 while their trades
         // passed 50, at 1.75h of practice a fight (sessions 484-488).
         if let Some(a) = actions::arm(c, content).filter(|_| fight.round > 0) {
@@ -981,13 +1000,21 @@ mod tests {
             }
             c
         };
-        let people = [mk(7, &[]), mk(10, &["sword"]), mk(14, &["sword", "leather_armor"]), mk(17, &["sword", "mail", "whetstone"]), mk(24, &["kings_blade", "mail", "shield"])];
+        // Levels 50-77 are where w1's fighters stood in Nov 2026.
+        let people = [mk(7, &[]), mk(10, &["sword"]), mk(14, &["sword", "leather_armor"]), mk(17, &["sword", "mail", "whetstone"]), mk(24, &["kings_blade", "mail", "shield"]), mk(50, &["sword", "mail"]), mk(70, &["longsword", "mail", "shield"])];
         for a in &people {
             for b in &people {
                 let p = chance(&[person(a, &content, 0, "steady", ""), person(b, &content, 1, "steady", "")]);
                 print!("{:>5.2}", p);
             }
-            println!("   {} (old strength {})", a.name, actions::strength(a, &content));
+            // How many rounds a fight with one's equal lasts, run to the end.
+            let mut rng = rand::rngs::StdRng::seed_from_u64(1);
+            let rounds: u32 = (0..200).map(|_| {
+                let mut f = Fight::new(vec![person(a, &content, 0, "steady", ""), person(a, &content, 1, "steady", "")]);
+                f.run(&mut rng);
+                f.round
+            }).sum();
+            println!("   {} (old strength {}), {:.1} rounds with an equal", a.name, actions::strength(a, &content), rounds as f32 / 200.0);
         }
         let beast = |kind: &str, n: usize| -> Vec<Fighter> {
             (0..n).map(|i| creature(&w, &content, &Creature::new(i as u64, kind, None, ""), 1)).collect()

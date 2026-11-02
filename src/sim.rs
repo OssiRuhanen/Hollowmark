@@ -2398,10 +2398,10 @@ fn ask_turn(world: &World, brain: &dyn Brain, fight: &combat::Fight, i: usize, o
     let people = fight.fighters.iter().any(|x| x.side != f.side && x.person && x.out == combat::Out::Standing);
     let notes = if fight.notes.is_empty() { String::new() } else { format!(" ({})", fight.notes.join("; ")) };
     let s = format!(
-        "{}. You are {} [{}]: {}\nYour goals: {}\n{opening}{notes}. After {} rounds you are down to {:.0} health of 100.\nStill standing with you: {}. Against you: {}.\nAs it stands your side wins {}.\n- fight: go on to the end.\n- flee: about {:.0}% to get away to a neighbouring place; cut off, you fight on.\n- yield: {}.\nReply with only JSON: {{\"answer\": \"fight\"|\"flee\"|\"yield\", \"say\": \"a few words\"}}",
+        "{}. You are {} [{}]: {}\nYour goals: {}\n{opening}{notes}. After {} rounds you are down to {:.0} health of {:.0}.\nStill standing with you: {}. Against you: {}.\nAs it stands your side wins {}.\n- fight: go on to the end.\n- flee: about {:.0}% to get away to a neighbouring place; cut off, you fight on.\n- yield: {}.\nReply with only JSON: {{\"answer\": \"fight\"|\"flee\"|\"yield\", \"say\": \"a few words\"}}",
         clock(world.tick), c.name, c.id, c.persona,
         c.mind.goals.iter().map(|g| g.text.clone()).collect::<Vec<_>>().join(" | "),
-        fight.round, f.hp, up(f.side), up(1 - f.side), combat::percent(p), f.flee * 100.0,
+        fight.round, f.hp, f.max, up(f.side), up(1 - f.side), combat::percent(p), f.flee * 100.0,
         if people { "they decide: spare, rob or kill you (they may refuse)" } else { "they rob your goods (not gear) and leave you" },
     );
     Ok(optional_reply(brain.say(c, TALK_SYSTEM, &s))?.unwrap_or(json!({})))
