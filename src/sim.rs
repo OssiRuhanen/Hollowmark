@@ -1470,6 +1470,7 @@ impl<'a> Sim<'a> {
             fight.surprise(i, t, a.sneak, a.sure, a.blade, &mut rng);
         }
         if let Some(i) = victim.filter(|i| fight.fighters[*i].out == combat::Out::Standing) {
+            fight.bolas(&mut rng);
             fight.choose(i, &first, &mut rng);
         }
         while let Some(i) = fight.run(&mut rng) {
@@ -2314,7 +2315,7 @@ fn ask_fight(world: &World, content: &Content, brain: &dyn Brain, a: &Ambush, fi
         let given = if people { "they decide: spare you, rob you, or kill you (they may refuse your surrender)".to_string() } else { format!("they take up to {} goods (not your gear) and let you go unhurt", crate::creatures::hold_carry(world, &crate::creatures::holders(world, &a.faction, &a.place))) };
         format!(
             "{head}Others here may still join either side. As it stands your side wins {}.\n- fight: {STANCE}\n- flee: about {:.0}% to get away to a neighbouring place (a heavy load slows you); cut off, you must fight.\n- yield: {given}.{spell}\n{}\nReply with only JSON: {{\"answer\": \"fight\"|\"flee\"|\"yield\", \"stance\": \"bold\"|\"steady\"|\"careful\", \"mercy\": \"spare\"|\"rob\"|\"kill\"{cast}, \"say\": \"a few words: what you do and why\"}}",
-            combat::percent(1.0 - combat::chance(fighters)), crate::creatures::flee_chance(c, content) * 100.0, if people { MERCY } else { "" },
+            combat::percent(1.0 - combat::chance(fighters)), if actions::fettered_by(world, c).is_some() { 0.0 } else { crate::creatures::flee_chance(c, content) * 100.0 }, if people { MERCY } else { "" },
         )
     } else {
         let fight = combat::Fight::new(fighters.to_vec());

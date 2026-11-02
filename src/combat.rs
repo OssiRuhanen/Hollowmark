@@ -229,10 +229,15 @@ pub fn guards(world: &World, content: &Content, fid: &str, place: &str, side: us
 /// A creature as a fighter, from its strength (a skeleton 10, the Barrow King 80).
 /// A lich at his people's home holds it to the end: Nagash got away from the Necropolis's foes
 /// like any wanderer (the user, Oct 30 2026: at home he defends to the last).
+/// One in fetters cannot run: Adanneon, Jaquki's captive, got away from Father Cain's attack and
+/// so walked free (chat note 108.2).
 pub fn hold_seats(world: &World, fighters: &mut [Fighter]) {
     for f in fighters.iter_mut() {
-        if world.characters.get(&f.id).is_some_and(|c| world.holds_seat(c)) {
+        let Some(c) = world.characters.get(&f.id) else { continue };
+        if world.holds_seat(c) {
             (f.stands, f.flee) = (true, 0.0);
+        } else if actions::fettered_by(world, c).is_some() {
+            f.flee = 0.0;
         }
     }
 }
@@ -307,6 +312,8 @@ pub struct Fight {
     pub blows: Vec<serde_json::Value>,
     /// What happened besides blows: runs, yields, refused mercy.
     pub notes: Vec<String>,
+    /// Bolas fly once, before the one attacked chooses to run.
+    thrown: bool,
 }
 
 impl Fight {
@@ -317,7 +324,7 @@ impl Fight {
         for f in fighters.iter_mut().filter(|f| f.person && !f.undead && blessed.contains(&f.side)) {
             f.hallowed = true;
         }
-        Fight { fighters, round: 0, blows: vec![], notes: vec![] }
+        Fight { fighters, round: 0, blows: vec![], notes: vec![], thrown: false }
     }
 
     fn standing(&self, side: usize) -> Vec<usize> {
@@ -400,7 +407,11 @@ impl Fight {
 
     /// Bolas thrown as the fight opens, each at the standing foe likeliest to run: one struck
     /// gets away a third as often (Adanneon, Tobin and Sherlock all ran from fights in session 580).
-    fn bolas(&mut self, rng: &mut impl Rng) {
+    /// Thrown before the opening run too: in round 1 they came after it (chat note 108.1).
+    pub fn bolas(&mut self, rng: &mut impl Rng) {
+        if std::mem::replace(&mut self.thrown, true) {
+            return;
+        }
         for i in 0..self.fighters.len() {
             let (name, side, hit) = (self.fighters[i].name.clone(), self.fighters[i].side, self.fighters[i].hit);
             if !self.fighters[i].bola || self.fighters[i].out != Out::Standing {
