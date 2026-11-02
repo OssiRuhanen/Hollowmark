@@ -230,6 +230,10 @@ pub struct ItemDef {
     /// The `sleep` works only on the dead, lit before them rather than eaten.
     #[serde(default)]
     pub stills: bool,
+    /// A hollow-grip needle carried: a sleeping draught goes in by a prick, not food:
+    /// half as often caught, and no clear head tastes it (Rufus's idea, session 1048).
+    #[serde(default)]
+    pub needle: bool,
     /// Coated on a blade, it bites only the dead, 2d6 a blow, and the living leave it unspent
     /// (Rufus invented "gravebane" six times in session 688, the valley at war with Vel).
     #[serde(default)]
@@ -1738,6 +1742,8 @@ impl Content {
             format!(" ({how}carried, trolls hit you less often and you hit them harder; {cost})")
         } else if i.power > 0 && i.kind == "ward" {
             format!(" (+{} strength on top of weapon, armor and shield; a fight may burn it down)", i.power)
+        } else if i.needle {
+            format!(" (+{} strength, a small blade; carried, a sleeping draught goes in by a prick, not food: half as often seen, and no clear head tastes it)", i.power)
         } else if i.power > 0 && i.light {
             format!(" (+{} strength; a small blade, the one to strike from hiding with)", i.power)
         } else if i.power > 0 && i.tight {

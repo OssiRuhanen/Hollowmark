@@ -429,6 +429,7 @@
   "poison_kit": {"name": "poisoner's mortar and phials", "kind": "tool", "value": 50, "work": 1.8, "skills": ["poisoning"], "wear": 0.04},
   "rot_dagger": {"arm": "blades", "name": "grave-rot dagger", "kind": "weapon", "value": 30, "power": 6, "light": true, "wear": 0.1},
   "black_stiletto": {"pierce": 3, "arm": "blades", "name": "hellebore-black stiletto", "kind": "weapon", "value": 65, "power": 9, "light": true, "wear": 0.07},
+  "needle_stiletto": {"pierce": 2, "arm": "blades", "name": "hollow-grip stiletto", "kind": "weapon", "value": 120, "power": 6, "light": true, "needle": true, "wear": 0.03},
   "ash_pike": {"reach": true, "two_hands": true, "weight": 2, "arm": "spears", "name": "ash pike", "kind": "weapon", "value": 34, "power": 8, "wear": 0.03},
   "tower_shield": {"bulk": 2, "weight": 3, "name": "oak tower shield", "kind": "shield", "value": 55, "power": 7, "wear": 0.02},
   "gingerbread": {"name": "spiced gingerbread", "kind": "food", "hunger": 40, "value": 18, "spoils": 0.002, "boons": {"sated": 10}},

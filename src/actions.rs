@@ -9729,7 +9729,9 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
     let harm = (harm as f64 * skill).round() as i32;
     let victim = world.characters[target].name.clone();
     let watchers: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && o.id != target).map(|o| o.id.clone()).collect();
-    let risk = (0.1 * watchers.len() as f64).min(0.6) / hood(world, content, cid, log) / skill;
+    // A sleeping draught pricked in by a hollow-grip needle passes no food and no tongue.
+    let pricked = sleep > 0 && !stills && world.characters[cid].inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.needle));
+    let risk = (0.1 * watchers.len() as f64).min(0.6) / hood(world, content, cid, log) / skill / if pricked { 2.0 } else { 1.0 };
     let mut rng = rand::thread_rng();
     if !watchers.is_empty() && rng.gen_bool(risk) {
         let catcher = watchers[rng.gen_range(0..watchers.len())].clone();
@@ -9752,7 +9754,7 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
         log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen, but their {} turns it.", content.item_name(&w)));
         return Ok(());
     }
-    if !stills && virtue_of(content, &world.characters[target]).is_some_and(|v| v.clear_head) {
+    if !stills && !pricked && virtue_of(content, &world.characters[target]).is_some_and(|v| v.clear_head) {
         log.push(tick, "poison", Some(&here), &[target], format!("{victim}'s food tastes wrong, and their clear head sets it aside."));
         log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen, but they taste it and set it aside."));
         return Ok(());
@@ -9765,6 +9767,11 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
         if stills {
             log.push(tick, "poison", Some(&here), &[target], format!("A corpse-candle's light falls on {victim}, and they lie down still as in their grave."));
             log.push(tick, "poison", None, &[cid], format!("{me} lights {what} before {victim}, unseen; they will lie still {sleep}h: rob or bind them now."));
+            return Ok(());
+        }
+        if pricked {
+            log.push(tick, "poison", Some(&here), &[target], format!("{victim} feels a gnat's sting, yawns and falls fast asleep."));
+            log.push(tick, "poison", None, &[cid], format!("{me} pricks {victim} with a needle full of {what}, unseen; they will sleep {sleep}h."));
             return Ok(());
         }
         log.push(tick, "poison", Some(&here), &[target], format!("{victim} grows drowsy after eating and falls fast asleep."));
@@ -11104,8 +11111,9 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     if let Some(k) = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.sleep > 0 && !d.stills)).filter(|_| eaters) {
         let d = &content.items[k];
+        let needle = if c.inventory.keys().any(|n| content.items.get(n).is_some_and(|i| i.needle)) { ", pricked in by your needle: half as often seen" } else { "" };
         out.push(Choice {
-            label: format!("drug someone here ({marks}) with {} (they sleep {}h, seeing nothing; then steal from them or their stockpile with fewer eyes awake)", d.name, d.sleep),
+            label: format!("drug someone here ({marks}) with {}{needle} (they sleep {}h, seeing nothing; then steal from them or their stockpile with fewer eyes awake)", d.name, d.sleep),
             template: json!({"verb":"poison","target":"","item":k}),
             args: "target (character id), item",
         });

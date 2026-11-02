@@ -521,6 +521,7 @@
   "sow_blight": {"inputs": {"grave_rot": 6, "water": 2}, "outputs": {}, "rite": {"blight": 0.5}, "hours": 2, "skill": "poisoning", "min_skill": 15},
   "steep_rot_dagger": {"inputs": {"dagger": 1, "grave_rot": 4, "hide": 1}, "outputs": {"rot_dagger": 1}, "hours": 2, "skill": "poisoning", "min_skill": 5},
   "blacken_stiletto": {"inputs": {"stiletto": 1, "hellebore": 2, "candle": 2}, "outputs": {"black_stiletto": 1}, "hours": 3, "skill": "poisoning", "min_skill": 20},
+  "bore_needle_stiletto": {"inputs": {"stiletto": 1, "gold_wire": 2, "glue": 1, "draught": 2}, "outputs": {"needle_stiletto": 1}, "hours": 4, "skill": "poisoning", "min_skill": 40},
   "shape_ash_pike": {"inputs": {"plank": 3, "iron_ingot": 1, "glue": 1}, "outputs": {"ash_pike": 1}, "hours": 3, "skill": "carpentry", "min_skill": 20},
   "join_tower_shield": {"inputs": {"plank": 6, "leather": 2, "hoops": 2, "glue": 1}, "outputs": {"tower_shield": 1}, "hours": 4, "skill": "carpentry", "min_skill": 25},
   "wax_edges": {"inputs": {"candle": 4, "linen": 1}, "outputs": {"edge_wax": 4}, "hours": 1, "skill": "blades"},
