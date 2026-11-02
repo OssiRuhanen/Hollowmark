@@ -819,7 +819,6 @@ fn diplomacy_bar(world: &World, fid: &str, other: &str, what: &str) -> Option<St
     match what {
         "war" if war => Some(format!("you are already at war with {}", o.name)),
         "war" if allied => Some(format!("{} are your allies; break the alliance first", o.name)),
-        "war" => world.truce(fid, other).map(|t| format!("your truce with {} holds until Day {}", o.name, day_of(t))),
         "peace" if !war => Some(format!("you are not at war with {}", o.name)),
         "treaty" if war => Some(format!("you are at war with {}; offer peace, which may carry the same terms", o.name)),
         "ally" if war => Some(format!("you are at war with {}; make peace first", o.name)),
@@ -839,11 +838,23 @@ fn tell_pact(world: &World, a: &str, b: &str, text: String, log: &mut Log) {
     }
 }
 
-/// A war's allies on both sides are called to it: each one's council (or ruler) answers.
+/// War before a truce's day breaks the peace's word before the whole valley, as a sealed treaty
+/// counts: the Pact and the Brotherhood each wanted war under theirs, 13 motions refused with no
+/// way through (sessions 1012-1029).
+fn break_truce(world: &mut World, by: &str, other: &str, log: &mut Log) {
+    let Some(t) = world.truce(by, other) else { return };
+    let f = world.factions.get_mut(by).unwrap();
+    f.broken += 2;
+    let n = f.broken;
+    log.push(world.tick, "council", None, &[], format!("The {} break the truce of their peace with {} before its day (Day {}): a broken word that counts twice; they have broken {n} treaties now.", people_name(world, by), people_name(world, other), day_of(t)));
+}
+
+/// A war's allies on both sides are called to it: each one's council (or ruler) answers; one in
+/// truce with the foe is not called.
 fn call_allies(world: &mut World, a: &str, b: &str, by: &str, log: &mut Log) {
     let tick = world.tick;
     for (side, foe) in [(a, b), (b, a)] {
-        let called: Vec<String> = world.factions[side].allies.iter().filter(|x| *x != foe && diplomacy_bar(world, x, foe, "war").is_none()).cloned().collect();
+        let called: Vec<String> = world.factions[side].allies.iter().filter(|x| *x != foe && world.truce(x, foe).is_none() && diplomacy_bar(world, x, foe, "war").is_none()).cloned().collect();
         for x in called {
             let id = world.new_id();
             let call = Motion::JoinWar { ally: side.to_string(), against: foe.to_string() };
@@ -935,6 +946,7 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                     if let Some(t) = world.break_treaty(fid, faction, content) {
                         tell_broken(world, &t, fid, faction, "declare war and break", log);
                     }
+                    break_truce(world, fid, faction, log);
                     world.war(fid, faction);
                     log.push_data(tick, "council", None, &[], format!("The {name} have declared war on you."), json!({"news_for": faction}));
                     call_allies(world, fid, faction, &p.by, log);
@@ -1000,6 +1012,7 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
             Motion::JoinWar { ally, against } => match diplomacy_bar(world, fid, against, "war") {
                 Some(why) => done += &format!(" But {why}."),
                 None => {
+                    break_truce(world, fid, against, log);
                     world.war(fid, against);
                     // A secret ally who marches comes to light.
                     let out = if world.factions[fid].secret.contains(ally) { world.ally(fid, ally, true, false); " Their secret alliance is out." } else { "" };
@@ -7615,7 +7628,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             }
             if motion == "break" && !f.allies.contains(&faction) && world.treaty(&c.faction, &faction).is_none() {
                 // The Pact broke its treaty 12-2 to renew war and put "break" again next session: the truce outlives it.
-                let truce = world.truce(&c.faction, &faction).map_or(String::new(), |t| format!("; the truce of your peace still holds until Day {}, and no vote breaks it", day_of(t)));
+                let truce = world.truce(&c.faction, &faction).map_or(String::new(), |t| format!("; the truce of your peace holds until Day {}; only a war motion breaks it, before the valley (it counts as two broken treaties)", day_of(t)));
                 return Err(format!("you have neither alliance nor treaty with {}{truce}", world.factions[&faction].name));
             }
             if let Some(why) = diplomacy_bar(world, &c.faction, &faction, &motion).or_else(|| clauses_bar(world, content, &c.faction, &faction, &clauses)) {
@@ -13071,13 +13084,14 @@ mod tests {
         settle_motions(&mut w, &c, &b, &BTreeMap::from([(offer, (9, 0))]), &mut log);
         assert!(!w.is_hostile(&a, &b));
         assert_eq!((w.factions[&a].treasury, w.factions[&b].treasury), (60, theirs + 40));
-        assert!(diplomacy_bar(&w, &b, &a, "war").is_some());
-        w.tick += TRUCE_DAYS * 24 + 1;
-        assert!(diplomacy_bar(&w, &b, &a, "war").is_none());
+        assert!(w.truce(&b, &a).is_some());
         // Ashford's ally is called when Vel makes war on Ashford, and refusing ends the alliance.
+        // Vel's war comes inside the truce: it holds no vote back, but stains Vel's word twice.
         w.ally(&a, &x, true, false);
         let id = motion(&mut w, &b, Motion::War { faction: a.clone() });
         settle_motions(&mut w, &c, &b, &BTreeMap::from([(id, (9, 0))]), &mut log);
+        assert!(w.is_hostile(&a, &b) && w.truce(&b, &a).is_none());
+        assert_eq!((w.factions[&b].broken, w.factions[&a].broken), (2, 0));
         let call = w.factions[&x].proposals.iter().find(|p| matches!(p.motion, Motion::JoinWar { .. })).unwrap().id;
         settle_motions(&mut w, &c, &x, &BTreeMap::from([(call, (0, 9))]), &mut log);
         assert!(!w.factions[&a].allies.contains(&x) && !w.is_hostile(&x, &b));

@@ -696,7 +696,7 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
             Some(f) if f.governance == "despot" => format!("you declare war on them (propose, motion war, {fid})"),
             _ => format!("your council votes war on them (propose a war motion on {fid}; the vote is at the next council)"),
         };
-        let truce = world.truce(&c.faction, &fid).map(|t| format!("; your truce with them holds until Day {}, and till then no war", day_of(t))).unwrap_or_default();
+        let truce = world.truce(&c.faction, &fid).map(|t| format!("; your truce with them holds until Day {}, and war before it breaks your people's word before the valley", day_of(t))).unwrap_or_default();
         let _ = writeln!(out, "  - fighting {who}: your people is at peace with {fname}, so nobody of yours can attack them or join a band against them until {how}{truce}; stealing from them needs no war");
     }
     out
