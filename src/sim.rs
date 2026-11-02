@@ -679,6 +679,7 @@ impl<'a> Sim<'a> {
         let forgot: Vec<&String> = gone.iter().filter(|id| !self.world.characters[*id].player).collect();
         for c in self.world.characters.values_mut() {
             c.mind.relations.retain(|who, _| !forgot.contains(&who));
+            c.grudges.retain(|g| tick < g.tick + crate::state::BLOOD_DAYS * 24);
         }
         // A week after a death what they owned is their people's in common: no kin comes after them
         // (the user, Oct 31 2026: a valley of players' characters, kin only crowded those raised at the altar).
@@ -1726,6 +1727,7 @@ impl<'a> Sim<'a> {
                         apply_reflection(&mut self.world, self.content, &id, &v);
                         self.idea(tick, &id, &v);
                         actions::night_aim(&mut self.world, self.content, &id, &v, &mut self.log);
+                    actions::forgive(&mut self.world, &id, &v, &mut self.log);
                     }
                     self.trace.push(json!({"tick": tick, "night": id, "prompt": prompt, "reply": v}));
                 }
@@ -1767,6 +1769,7 @@ impl<'a> Sim<'a> {
                     apply_reflection(&mut self.world, self.content, &id, &v);
                     self.idea(tick, &id, &v);
                     actions::night_aim(&mut self.world, self.content, &id, &v, &mut self.log);
+                    actions::forgive(&mut self.world, &id, &v, &mut self.log);
                     let c = &self.world.characters[&id];
                     if c.vowed && !vowed {
                         let text = format!("{} vows to master their {}.", c.name, actions::flaw_of(self.content, c).map_or("", |f| f.name.as_str()));
@@ -2567,6 +2570,10 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
             let e = c.mind.relations.entry(who.clone()).or_default();
             if let Some(t) = r.get("trust").and_then(|t| t.as_i64()) {
                 e.trust = t.clamp(-5, 5) as i32;
+            }
+            // Blood held is not written away: forgiving is a deed of its own.
+            if c.grudges.iter().any(|g| g.against == *who && !g.unknown) {
+                e.trust = e.trust.min(actions::BLOOD_TRUST);
             }
             if let Some(f) = r.get("feeling").and_then(|t| t.as_str()) {
                 e.feeling = f.chars().take(40).collect();

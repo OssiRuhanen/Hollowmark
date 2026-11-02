@@ -1114,9 +1114,30 @@ pub struct Character {
     /// engine, not the night, which rewrote pried finds away (at most INTEL, oldest first).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub intel: Vec<Intel>,
+    /// Blood one holds against someone, kept by the engine, as the night rewrote trust: Corvin
+    /// trusted Rufus 5 after Rufus slew him, and Handyman Pete -2 (w1, Nov 2 2026).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grudges: Vec<Grudge>,
 }
 
 pub const INTEL: usize = 8;
+/// What a blood price is, in coins given to one who holds the blood.
+pub const BLOOD_PRICE: u32 = 500;
+/// Days blood is held before it fades unavenged.
+pub const BLOOD_DAYS: u64 = 30;
+
+/// A death one holds against its doer: one's own, a spouse's, one of one's people's or a dear
+/// one's. It ends when the doer dies, pays a blood price or is forgiven, or after BLOOD_DAYS.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Grudge {
+    pub against: String,
+    pub victim: String,
+    pub tick: u64,
+    pub place: String,
+    /// A poisoning whose doer the holder has not worked out.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub unknown: bool,
+}
 /// What one breaking a sealed treaty forfeits to its notary, in times the sealing fee.
 pub const NOTARY_FORFEIT: u32 = 10;
 
@@ -1271,6 +1292,7 @@ impl Character {
             seen: BTreeMap::new(),
             sighted: BTreeMap::new(),
             intel: vec![],
+            grudges: vec![],
         }
     }
 }

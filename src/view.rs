@@ -1267,7 +1267,12 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let thief = if g.is_none() && o.caught > 0 && world.tick < o.caught + actions::THIEF_WEEK { format!(" (caught stealing {})", clock(o.caught)) } else { String::new() };
         let bound = actions::fettered_by(world, o).map_or(String::new(), |by| format!(" (IN FETTERS, {}'s)", world.char_name(by)));
         let price = Some(actions::bounty_on(world, &o.id)).filter(|n| *n > 0 && g.is_none()).map_or(String::new(), |n| format!(" (BOUNTY {n} coins on their head)"));
-        let _ = writeln!(s, "- {name} [{id}]{of}{enemy}: {doing}{sick}{thief}{bound}{price}{rel}{seen}");
+        let owed = match (actions::owes_blood(world, &c.id, &o.id), actions::owes_blood(world, &o.id, &c.id)) {
+            (Some(b), _) if g.is_none() => format!(" (OWES YOU BLOOD for {})", if b.victim == c.id { "your death".to_string() } else { world.char_name(&b.victim) }),
+            (_, Some(b)) if g.is_none() => format!(" (holds your blood-debt for {}: {} coins given to them settles it)", if b.victim == o.id { "their own death".to_string() } else { world.char_name(&b.victim) }, crate::state::BLOOD_PRICE),
+            _ => String::new(),
+        };
+        let _ = writeln!(s, "- {name} [{id}]{of}{enemy}: {doing}{sick}{thief}{bound}{price}{owed}{rel}{seen}");
     }
     // Everyone worked alone: who works at what here, so one may join them and both get more done.
     let mut work: BTreeMap<&str, Vec<String>> = BTreeMap::new();
@@ -2429,6 +2434,40 @@ fn company_line(world: &World, c: &Character) -> String {
     s
 }
 
+/// Blood one holds, and blood one owes, with how each ends.
+fn blood_lines(world: &World, c: &Character) -> String {
+    let mut s = String::new();
+    let fades = |g: &crate::state::Grudge| day_of(g.tick + crate::state::BLOOD_DAYS * 24);
+    let mut held = vec![];
+    for g in &c.grudges {
+        let v = if g.victim == c.id { "you".to_string() } else { world.true_name(&g.victim) };
+        if g.unknown {
+            let trail = world.clues.iter().find(|k| k.poison && k.thief == g.against && k.place == g.place).map_or("the trail is cold".to_string(), |k| format!("an assay case at {} reads the dregs until Day {} (investigate)", world.place_name(&k.place), day_of(k.tick + actions::CLUE_DAYS * 24)));
+            held.push(format!("someone unknown poisoned {v} at {} (Day {}): {trail}", world.place_name(&g.place), day_of(g.tick)));
+        } else {
+            held.push(format!("{} [{}] killed {v} (Day {}, fades Day {})", world.true_name(&g.against), g.against, day_of(g.tick), fades(g)));
+        }
+    }
+    if !held.is_empty() {
+        // Shown as a fact, blood went unanswered: Ilyra, a day after Rufus slew Corvin of her people,
+        // planned a ruin walk three nights of three (gpt-6-luna on w1, Nov 3 2026).
+        let fresh = c.grudges.iter().any(|g| !g.unknown && world.tick < g.tick + 3 * 24);
+        let answer = if fresh { " Fresh blood wants an answer: make tomorrow's plan go after it (seek them out and strike, demand the price face to face, set a bounty, move your council to war) or forgive it tonight." } else { "" };
+        let _ = writeln!(s, "Blood you hold: {}. It ends when they die by any hand (taking it yourself is vengeance, not murder), pay you a blood price of {} coins, or you forgive them (add \"forgive\": [\"<id>\"] to your reply).{answer}", held.join("; "), crate::state::BLOOD_PRICE);
+    }
+    let mut owed: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for o in world.characters.values().filter(|o| o.alive) {
+        for g in o.grudges.iter().filter(|g| g.against == c.id && !g.unknown) {
+            owed.entry(g.victim.as_str()).or_default().push(o.name.clone());
+        }
+    }
+    if !owed.is_empty() {
+        let list: Vec<String> = owed.iter().map(|(v, who)| format!("for {} to {}{}", world.true_name(v), who.iter().take(3).cloned().collect::<Vec<_>>().join(", "), if who.len() > 3 { format!(" and {} more", who.len() - 3) } else { String::new() })).collect();
+        let _ = writeln!(s, "Blood you owe: {}. They may take it from you; {} coins given to any one of them settles a death.", list.join("; "), crate::state::BLOOD_PRICE);
+    }
+    s
+}
+
 /// The form of the night's answer, the same for all, in the head: only fields of one's own stand at the end.
 const NIGHT_REPLY: &str = "Reply each night with only JSON in this form:
 {
@@ -2544,6 +2583,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     if !brief.is_empty() {
         let _ = writeln!(s, "Others you know (trust, feeling): {}", brief.join("; "));
     }
+    s.push_str(&blood_lines(world, c));
     s.push_str(&bonds(world, c, None));
     s.push_str(&meetings(world, c));
     for k in &c.mind.knowledge {
@@ -2844,7 +2884,13 @@ fn relations(world: &World, content: &Content, fid: &str) -> String {
     let word = if word.is_empty() { String::new() } else { format!(" Treaties broken: {}.", word.join(", ")) };
     let stance: Vec<String> = f.stance.iter().map(|(h, s)| format!("{} as {}", name(h), if s == "friend" { "friends (seek their trade and treaties, stand by them)" } else if s == "rival" { "rivals (outdo them, spy on them, drive hard bargains)" } else { "enemies (weaken them: raid, steal, war)" })).collect();
     let stance = if stance.is_empty() { String::new() } else { format!(" Your people hold {}; the rest neutral.", stance.join(", ")) };
-    format!("At war with {}.{truce} Allied with {}.{secret}{others}{treaties}{word}{stance}{lands}", names(f.hostile.iter().collect()), names(f.allies.iter().collect()))
+    // Deaths one's folk hold against another people's: a cause of war, or a blood price asked in a treaty.
+    let owed: Vec<String> = world.factions.keys().filter(|o| *o != fid).filter_map(|o| {
+        let list = actions::blood_between(world, fid, o);
+        (!list.is_empty()).then(|| format!("{} ({})", name(o), actions::blood_text(world, &list, 3)))
+    }).collect();
+    let owed = if owed.is_empty() { String::new() } else { format!(" Blood owed your folk by: {}.", owed.join("; ")) };
+    format!("At war with {}.{truce} Allied with {}.{secret}{others}{treaties}{word}{stance}{owed}{lands}", names(f.hostile.iter().collect()), names(f.allies.iter().collect()))
 }
 
 pub const COUNCIL_SYSTEM: &str = "You speak as one member of a council in a living fantasy world, in character, briefly (one to three sentences). Weigh each motion for your people and for yourself, then vote. Write all text in English. Answer with JSON only.";

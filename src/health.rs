@@ -186,7 +186,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
         let _ = writeln!(s, "- Day {day}: {}", places.iter().map(|(p, b)| format!("{p}: {}", b.join(", "))).collect::<Vec<_>>().join("; "));
     }
     let _ = writeln!(s);
-    for e in events.iter().filter(|e| ["demolish_proposed", "trade", "raid", "death", "debt_paid", "debt_broken", "raised", "invent", "combat", "steal", "poison", "defect"].contains(&e.kind.as_str())) {
+    for e in events.iter().filter(|e| ["demolish_proposed", "trade", "raid", "death", "debt_paid", "debt_broken", "raised", "invent", "combat", "steal", "poison", "defect", "blood", "avenge", "avenged", "forgive"].contains(&e.kind.as_str())) {
         let _ = writeln!(s, "- {} {}", clock(e.tick), e.text);
     }
     let _ = writeln!(s, "\n## Characters\n");

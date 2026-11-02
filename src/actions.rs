@@ -952,7 +952,12 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                     }
                     break_truce(world, fid, faction, log);
                     world.war(fid, faction);
-                    log.push_data(tick, "council", None, &[], format!("The {name} have declared war on you."), json!({"news_for": faction}));
+                    let owed = blood_between(world, fid, faction);
+                    let cause = if owed.is_empty() { String::new() } else { format!(", for the blood of {}", owed.iter().take(3).map(|(_, v)| world.char_name(v)).collect::<Vec<_>>().join(", ")) };
+                    if !cause.is_empty() {
+                        done += &format!(" It is war{cause}.");
+                    }
+                    log.push_data(tick, "council", None, &[], format!("The {name} have declared war on you{cause}."), json!({"news_for": faction}));
                     call_allies(world, fid, faction, &p.by, log);
                 }
             },
@@ -1179,6 +1184,12 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
         live(world, content, from, "give", log);
     }
     settle_debts(world, content, from, to, &items, log);
+    if items.get(COINS).copied().unwrap_or(0) >= BLOOD_PRICE {
+        if let Some(v) = owes_blood(world, to, from).map(|g| g.victim.clone()) {
+            let why = format!("{} pays {} a blood price for {}", world.char_name(from), world.char_name(to), world.char_name(&v));
+            end_blood(world, from, Some(&v), &why, log);
+        }
+    }
     Ok(())
 }
 
@@ -6066,6 +6077,19 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     format!("{} stole {what}", thief.name)
                 };
                 world.characters.get_mut(cid).unwrap().mind.knowledge.push(format!("{found} (I worked it out)."));
+                // A poisoner worked out is known to the investigator's people, and the blood is theirs.
+                if k.poison {
+                    let fid = c.faction.clone();
+                    for o in world.characters.values_mut().filter(|o| o.id == cid || (!fid.is_empty() && o.faction == fid)) {
+                        let mut found = false;
+                        for g in o.grudges.iter_mut().filter(|g| g.unknown && g.against == k.thief) {
+                            (g.unknown, found) = (false, true);
+                        }
+                        if found {
+                            sour(o, &k.thief);
+                        }
+                    }
+                }
                 format!("{me} works it out: {found}.")
             } else {
                 let people = world.factions.get(&thief.faction).map_or("strangers".to_string(), |f| f.name.clone());
@@ -8116,6 +8140,10 @@ fn attack(world: &mut World, content: &Content, cid: &str, target: &str, stance:
         if let Some(t) = world.characters.get_mut(target) {
             t.mind.relations.entry(cid.to_string()).or_default().shift(-3);
         }
+        if let Some(g) = owes_blood(world, cid, target) {
+            let text = format!("{} falls on {} for the blood of {}.", world.char_name(cid), world.char_name(target), world.char_name(&g.victim));
+            log.push(world.tick, "avenge", Some(&here), &[cid, target], text);
+        }
     }
     world.ambushes.push(a);
     Ok(())
@@ -8321,6 +8349,114 @@ fn word_goes_round(world: &mut World, p: &str) {
     }
 }
 
+/// Trust in one who owes you blood stands at most this, whatever the night writes: it shows them
+/// among one's foes for a bounty.
+pub const BLOOD_TRUST: i32 = -3;
+
+/// Holding blood against `by`, trust in them goes no higher than BLOOD_TRUST.
+pub fn sour(o: &mut Character, by: &str) {
+    let r = o.mind.relations.entry(by.to_string()).or_default();
+    r.trust = r.trust.min(BLOOD_TRUST);
+}
+
+/// The death `by` owes `holder` that they know of (the first).
+pub fn owes_blood<'a>(world: &'a World, holder: &str, by: &str) -> Option<&'a crate::state::Grudge> {
+    world.characters.get(holder)?.grudges.iter().find(|g| g.against == by && !g.unknown)
+}
+
+/// A death leaves blood: the slain (who may rise), their spouse, their people and those sworn
+/// with them in an oath hold it against its doer (not trust: 383 of 778 relations in w1 stood at 5). A death touched no one who was not there: Corvin trusted
+/// Rufus 5 after Rufus slew him, and nobody of his avenged him (w1, Nov 2 2026). A poisoner unseen
+/// is unknown to them until worked out.
+pub fn blood(world: &mut World, victim: &str, by: &str, unknown: bool, log: &mut Log) {
+    let (tick, Some(v)) = (world.tick, world.characters.get(victim).cloned()) else { return };
+    if by == victim || !world.characters.contains_key(by) {
+        return;
+    }
+    let holders: Vec<String> = world.characters.values().filter(|o| o.id != by && (o.id == victim || (o.alive
+        && (o.id == v.spouse || (!v.faction.is_empty() && o.faction == v.faction) || world.oaths.iter().any(|p| p.members.contains(&o.id) && p.members.contains(&v.id))))))
+        .map(|o| o.id.clone()).collect();
+    for h in &holders {
+        let o = world.characters.get_mut(h).unwrap();
+        o.grudges.retain(|g| !(g.against == by && g.victim == victim));
+        o.grudges.push(crate::state::Grudge { against: by.into(), victim: victim.into(), tick, place: v.place.clone(), unknown });
+        if !unknown {
+            sour(o, by);
+        }
+    }
+    let mut names: Vec<String> = holders.iter().filter(|h| *h != victim).take(4).map(|h| world.char_name(h)).collect();
+    if holders.len() > 5 {
+        names.push(format!("{} more", holders.len() - 5));
+    }
+    let kin = if names.is_empty() { String::new() } else { format!(" {} hold it with them", names.join(", ")) };
+    let mut told: Vec<&str> = holders.iter().map(|h| h.as_str()).collect();
+    let text = if unknown {
+        format!("Someone poisoned {}: they hold the blood against whoever did it, unknown to them;{kin}.", v.name)
+    } else {
+        told.push(by);
+        format!("{} owes blood for {}:{kin}, until they die, pay a blood price of {BLOOD_PRICE} coins or are forgiven.", world.char_name(by), v.name)
+    };
+    log.push(tick, "blood", None, &told, text.replace(";.", ".").replace(":,", ":"));
+}
+
+/// The blood `by` owed for `victim` (any death, None) ends for all who held it, as they are told.
+pub fn end_blood(world: &mut World, by: &str, victim: Option<&str>, why: &str, log: &mut Log) {
+    let mut told: Vec<String> = vec![];
+    let mut dead: Vec<String> = vec![];
+    for o in world.characters.values_mut() {
+        let n = o.grudges.len();
+        o.grudges.retain(|g| {
+            let ends = g.against == by && victim.is_none_or(|v| v == g.victim);
+            if ends && !dead.contains(&g.victim) {
+                dead.push(g.victim.clone());
+            }
+            !ends
+        });
+        if o.grudges.len() < n {
+            told.push(o.id.clone());
+        }
+    }
+    if told.is_empty() {
+        return;
+    }
+    told.push(by.to_string());
+    let who: Vec<String> = dead.iter().map(|v| world.char_name(v)).collect();
+    let told: Vec<&str> = told.iter().map(|s| s.as_str()).collect();
+    log.push(world.tick, "avenged", None, &told, format!("{why}: the blood {} owed for {} is settled.", world.char_name(by), who.join(" and ")));
+}
+
+/// Deaths one people's living folk hold against another people's, as (doer, slain), each once.
+pub fn blood_between(world: &World, fid: &str, other: &str) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = vec![];
+    for o in world.characters.values().filter(|o| o.alive && o.faction == fid) {
+        for g in o.grudges.iter().filter(|g| !g.unknown && world.characters.get(&g.against).is_some_and(|d| d.faction == other)) {
+            if !out.iter().any(|(a, v)| *a == g.against && *v == g.victim) {
+                out.push((g.against.clone(), g.victim.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// "Rufus for Corvin, Nick for Ted", at most `n`.
+pub fn blood_text(world: &World, list: &[(String, String)], n: usize) -> String {
+    list.iter().take(n).map(|(a, v)| format!("{} for {}", world.char_name(a), world.char_name(v))).collect::<Vec<_>>().join(", ")
+}
+
+/// The night's "forgive": blood one held against these is let go, and they hear of it.
+pub fn forgive(world: &mut World, cid: &str, v: &Value, log: &mut Log) {
+    let ids: Vec<String> = v.get("forgive").and_then(|f| f.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.trim().trim_matches(['[', ']']).to_string())).collect()).unwrap_or_default();
+    for by in ids {
+        let c = world.characters.get_mut(cid).unwrap();
+        let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut c.grudges).into_iter().partition(|g| g.against == by && !g.unknown);
+        c.grudges = kept;
+        if let Some(g) = gone.first() {
+            let text = format!("{} forgives {} the blood of {}.", world.char_name(cid), world.char_name(&by), if g.victim == cid { "their own death".to_string() } else { world.char_name(&g.victim) });
+            log.push(world.tick, "forgive", None, &[cid, &by], text);
+        }
+    }
+}
+
 /// The least a bounty may be.
 pub const BOUNTY_MIN: u32 = 100;
 
@@ -8429,6 +8565,7 @@ pub fn hurt(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str,
             release(world, cid);
         }
         log.push(tick, "death", Some(&place), &[cid], format!("{name} dies, killed by {by}. {heir}.{spirit}"));
+        end_blood(world, cid, None, &format!("{name} is dead by {by}"), log);
     }
 }
 
@@ -9936,6 +10073,9 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
     log.push(tick, "poison", None, &[target], format!("{victim} turns pale and sick after eating: someone here slipped poison into it (-{harm} health), and more may follow while they stay: leave this place, or carry {} to turn the next dose.", wards.join(" or ")));
     log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen."));
     hurt(world, content, target, harm as f32, "poison", log);
+    if !world.characters[target].alive {
+        blood(world, target, cid, true, log);
+    }
     Ok(())
 }
 
@@ -11162,6 +11302,17 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             template: json!({"verb":"attack","target":"","stance":"steady","mercy":"capture"}),
             args: "target, mercy (kill | capture; capture binds them and leads them with you to a gaol)",
         });
+    }
+    // Blood owed by one not of an enemy people: an enemy is in the list above, marked in "here".
+    for o in others.iter().filter(|o| world.masked(c, o).is_none() && !senseless(o) && !world.is_hostile(&o.faction, &c.faction)) {
+        if let Some(g) = owes_blood(world, &c.id, &o.id) {
+            let p = crate::combat::percent(crate::combat::chance(&[crate::combat::person(c, content, 0, "steady", ""), crate::combat::person(o, content, 1, "steady", "")]));
+            out.push(Choice {
+                label: format!("avenge {}: attack {} [{}], who owes you their blood (you would win {p}); no murder, but their kin will hold it against you", if g.victim == c.id { "your death".to_string() } else { world.char_name(&g.victim) }, o.name, o.id),
+                template: json!({"verb":"attack","target":o.id,"stance":"steady","mercy":"kill"}),
+                args: "stance (bold|steady|careful), mercy (spare|rob|kill|capture)",
+            });
+        }
     }
     let band = crate::creatures::band(world, &c.faction, &c.place);
     let people = |ids: &[String]| -> Vec<crate::combat::Fighter> { ids.iter().map(|b| crate::combat::person(&world.characters[b], content, 0, "steady", "")).collect() };
@@ -14466,6 +14617,26 @@ mod tests {
         w.batter_wall("greenwood", &c).unwrap();
         let s = &w.places["greenwood"].sites[0];
         assert_eq!((s.upgrade, s.needed["plank"], s.work_needed), (None, 68, 30.0));
+    }
+
+    // Rule: a death leaves blood with the slain's people that the night cannot write away, and it
+    // ends with a blood price or the doer's death. Corvin trusted Rufus 5 after Rufus slew him (w1, Nov 2 2026).
+    #[test]
+    fn a_death_leaves_blood_until_paid_or_avenged() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        hurt(&mut w, &c, "edda", 1000.0, "Mordekai", &mut log);
+        blood(&mut w, "edda", "mordekai", false, &mut log);
+        assert!(owes_blood(&w, "brann", "mordekai").is_some() && owes_blood(&w, "ysolde", "mordekai").is_none());
+        crate::sim::apply_reflection(&mut w, &c, "brann", &json!({"relations": {"mordekai": {"trust": 5}}}));
+        assert_eq!(w.characters["brann"].mind.relations["mordekai"].trust, BLOOD_TRUST);
+        w.characters.get_mut("mordekai").unwrap().coins = BLOOD_PRICE;
+        w.characters.get_mut("mordekai").unwrap().place = w.characters["brann"].place.clone();
+        hand_over(&mut w, &c, "mordekai", "brann", &Bag::from([(COINS.to_string(), BLOOD_PRICE)]), &mut log).unwrap();
+        assert!(w.characters.values().all(|o| o.grudges.is_empty()));
+        blood(&mut w, "aldric", "mordekai", false, &mut log);
+        hurt(&mut w, &c, "mordekai", 1000.0, "Wren", &mut log);
+        assert!(w.characters.values().all(|o| o.grudges.is_empty()));
     }
 
     // Rule: a killed undead's spirit goes home and their people can call it back there for its price.

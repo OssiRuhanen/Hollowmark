@@ -710,9 +710,16 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
         match (&taker, f.out) {
             (Some((k, mercy)), Out::Down) if lost && mercy == "kill" => {
                 let (killer, victim) = (world.characters[k].clone(), world.characters[&f.id].clone());
+                // Blood owed and taken is vengeance, not murder: its kin hold it against the avenger in turn.
+                let avenged = actions::owes_blood(world, k, &f.id).map(|g| world.char_name(&g.victim));
                 actions::claim_bounty(world, &f.id, k, log);
                 actions::hurt(world, content, &f.id, 1000.0, &killer.name, log);
+                actions::blood(world, &f.id, k, false, log);
                 // Killing an enemy is war; killing anyone else makes a murderer in every witness's eyes.
+                if let Some(v) = avenged {
+                    fates.push(format!("{} kills {}, avenging {v}", killer.name, victim.name));
+                    continue;
+                }
                 if !world.is_hostile(&killer.faction, &victim.faction) {
                     world.characters.get_mut(k).unwrap().reputation -= 20;
                     for w in world.characters.values_mut().filter(|w| w.alive && w.place == place && w.id != *k) {
