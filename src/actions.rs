@@ -6715,8 +6715,13 @@ pub fn mend_stores(world: &World, c: &Character, b: &Building) -> Bag {
 
 /// One's people's buildings here worn below 80%, with what an hour's mending takes and whether it is at hand, those ready first.
 pub fn worn_here<'a>(world: &'a World, content: &Content, c: &Character) -> Vec<(&'a Building, Bag, bool)> {
+    worn_at(world, content, c, &c.place)
+}
+
+/// One's people's buildings at `place` worn below 80%, as `worn_here`.
+pub fn worn_at<'a>(world: &'a World, content: &Content, c: &Character, place: &str) -> Vec<(&'a Building, Bag, bool)> {
     let hour = REPAIR_PER_HOUR * skill_mult(c, "building") * tool_mult(c, content, "building");
-    let mut worn: Vec<(&Building, Bag, bool)> = world.places[&c.place].buildings.iter().filter(|b| b.condition < 80.0 && b.faction.as_deref() == Some(c.faction.as_str())).map(|b| {
+    let mut worn: Vec<(&Building, Bag, bool)> = world.places[place].buildings.iter().filter(|b| b.condition < 80.0 && b.faction.as_deref() == Some(c.faction.as_str())).map(|b| {
         let need = mend_need(content, b, hour);
         let ready = covers(content, &mend_stores(world, c, b), &need);
         (b, need, ready)

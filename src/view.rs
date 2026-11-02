@@ -684,10 +684,24 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
     }
     // Repair offers only what can be mended now; one who planned mending is told what an hour takes and where to get it.
     let worn = actions::worn_here(world, content, c);
-    if worn.first().is_some_and(|w| !w.2) && [c.mind.plan.as_str()].into_iter().chain(c.mind.goals.iter().map(|g| g.text.as_str())).any(|t| { let t = t.to_lowercase(); ["repair", "mend", "mainten"].iter().any(|w| t.contains(w)) }) {
+    let plans: Vec<String> = [c.mind.plan.as_str()].into_iter().chain(c.mind.goals.iter().map(|g| g.text.as_str())).map(|t| t.to_lowercase()).collect();
+    let mending = plans.iter().any(|t| ["repair", "mend", "mainten"].iter().any(|w| t.contains(w)));
+    if mending && worn.first().is_some_and(|w| !w.2) {
         let (b, need, _) = &worn[0];
         let _ = writeln!(out, "  - repairing: nothing worn here can be mended from what you and your store hold; an hour on the {} #{} takes {}:", content.building_name(&b.kind), b.id, content.bag_text(need));
         missing_lines(world, content, c, &bag_missing(&actions::mend_stores(world, c, b), need), false, &mut out);
+    } else if mending && worn.is_empty() {
+        // Handyman Pete walked Bloodbriar-Ashford Fields four times (56h) in session 1032 to mend the Pact's
+        // war shrine, told what an hour takes only once there, never at home where the store was.
+        let dist = world.distances(&c.place, &c.id);
+        // The place the plan names first, else the nearest.
+        let far = dist.iter().filter(|(p, _)| world.places.contains_key(*p) && !actions::worn_at(world, content, c, p).is_empty())
+            .min_by_key(|(p, h)| (!plans.iter().any(|t| t.contains(&world.place_name(p).to_lowercase())), **h, (*p).clone()));
+        if let Some((p, h)) = far {
+            let (b, need, _) = &actions::worn_at(world, content, c, p)[0];
+            let _ = writeln!(out, "  - repairing: the {} #{} at {} ({h}h away) is worn; an hour there takes {}: carry it from here", content.building_name(&b.kind), b.id, world.place_name(p), content.bag_text(need));
+            missing_lines(world, content, c, &bag_missing(&c.inventory, need), false, &mut out);
+        }
     }
     if let Some((who, fid)) = actions::peace_foe(world, c) {
         let fname = &world.factions[&fid].name;
@@ -2873,5 +2887,23 @@ mod tests {
         let c = w.characters["edda"].clone();
         let src = sources(&w, &content, &c, "candle").join(" | ");
         assert!(src.contains("dip_candles") && !src.contains("melt_candle_ends"), "{src}");
+    }
+
+    // Bug: Handyman Pete walked Bloodbriar-Ashford Fields four times to mend a war shrine, told what
+    // an hour takes only there, never at home where he could take it (session 1032).
+    #[test]
+    fn a_mender_away_from_the_worn_building_is_told_what_to_carry() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let mut c = w.characters["edda"].clone();
+        let far = w.places.keys().find(|p| **p != c.place).unwrap().clone();
+        for b in w.places.get_mut(&c.place).unwrap().buildings.iter_mut() {
+            b.condition = 100.0;
+        }
+        w.places.get_mut(&far).unwrap().buildings.push(Building { id: 998, kind: "inn".into(), faction: Some(c.faction.clone()), condition: 0.0, ..Default::default() });
+        c.mind.plan = "go and repair the inn".into();
+        let hints = goal_hints(&w, &content, &c);
+        assert!(hints.contains("#998") && hints.contains("carry it from here"), "{hints}");
     }
 }
