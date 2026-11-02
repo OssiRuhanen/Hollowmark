@@ -2244,8 +2244,14 @@ pub fn bonds(world: &World, c: &Character, here: Option<&str>) -> String {
         let others: Vec<String> = p.members.iter().filter(|m| **m != c.id && near(m)).map(|m| format!("{} [{m}]", world.true_name(m))).collect();
         let _ = writeln!(s, "Your oath #{} \"{}\" with {} (sworn {}): {}", p.id, p.name, others.join(", "), days(p.since), if here.is_some() { clip(&p.terms, 120) } else { p.terms.clone() });
     }
-    for t in c.mind.threads.iter().filter(|t| here.is_none() || t.with.iter().any(near)) {
-        let with: Vec<String> = t.with.iter().filter(|w| near(w)).map(|w| format!("{} [{w}]", world.true_name(w))).collect();
+    // Bob and Roadman George walked between the Eel-Garth and Bloodbriar 15 and 11 times in two
+    // days for a walk they meant to make together, each setting off as the other came (session 1059).
+    let coming = |w: &String| here.and_then(|pid| world.characters.get(w).filter(|o| o.alive)?.activity.as_ref().filter(|a| matches!(&a.action, actions::Action::Move { to } if to == pid)).map(|a| a.ends));
+    for t in c.mind.threads.iter().filter(|t| here.is_none() || t.with.iter().any(|w| near(w) || coming(w).is_some())) {
+        let with: Vec<String> = t.with.iter().filter_map(|w| match coming(w) {
+            Some(at) => Some(format!("{} [{w}] (on the road here, arriving {}: wait for them)", world.true_name(w), clock(at))),
+            None => near(w).then(|| format!("{} [{w}]", world.true_name(w))),
+        }).collect();
         let (aim, next) = if here.is_some() { (clip(&t.aim, 80), clip(&t.next, 120)) } else { (t.aim.clone(), t.next.clone()) };
         let _ = writeln!(s, "Your scheme with {} (begun {}): {}; next: {}", if with.is_empty() { "no one".into() } else { with.join(", ") }, days(t.since), aim.trim_end_matches('.'), next);
     }
