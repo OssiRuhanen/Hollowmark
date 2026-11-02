@@ -99,6 +99,8 @@ pub enum Action {
     Recall { who: String },
     /// Lay coins on the altar toward raising someone asked back.
     Pray { who: String, coins: u32 },
+    /// Set coins from one's purse on someone's head, for whoever kills them in a fight.
+    Bounty { target: String, coins: u32 },
     /// Forswear one's people and join the people whose home this is.
     Defect { to: String, #[serde(default)] oath: String },
     /// `kind` picks which minions (bone knights to raid, skeletons to gather); empty: any.
@@ -3233,6 +3235,15 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             });
         }
     }
+    // A price on a foe's head: shown to one with the coins and someone they deeply distrust.
+    let foes: Vec<&str> = c.mind.relations.iter().filter(|(_, r)| r.trust <= -3).filter_map(|(id, _)| world.characters.get(id)).filter(|o| o.alive && o.id != c.id).map(|o| o.name.as_str()).take(3).collect();
+    if c.coins >= BOUNTY_MIN && !foes.is_empty() {
+        out.push(Choice {
+            label: format!("set a bounty on a foe's head ({}): coins from your purse for whoever kills them in a fight", foes.join(", ")),
+            template: json!({"verb":"bounty","target":"","coins":BOUNTY_MIN}),
+            args: "target, coins",
+        });
+    }
     if let Some((fid, f)) = world.factions.iter().find(|(k, f)| f.home == c.place && **k != c.faction) {
         let backers = backers(world, c, fid);
         if !backers.is_empty() {
@@ -4016,6 +4027,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         }
         Action::Recall { who } => Action::Recall { who: find_char(world, &who) },
         Action::Pray { who, coins } => Action::Pray { who: find_char(world, &who), coins },
+        Action::Bounty { target, coins } => Action::Bounty { target: find_char(world, &target), coins },
         Action::Defect { to, oath } => Action::Defect { to: find_faction(world, &to), oath },
         Action::Command { order, place, item, count, kind } => {
             // "bone knight", "bone knights" and "bone_knight" all name the kind.
@@ -5675,6 +5687,17 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             };
             log.push(tick, "pray", Some(&here), &[cid, &who], text);
             start(world, cid, Action::Pray { who, coins: n }, "praying at the altar".into(), 1, why, Bag::new());
+        }
+        Action::Bounty { target, coins } => {
+            let t = world.characters.get(&target).filter(|t| t.alive && t.id != cid).cloned().ok_or("nobody living by that name to set a price on")?;
+            if coins < BOUNTY_MIN || coins > c.coins {
+                return Err(format!("a bounty takes at least {BOUNTY_MIN} coins from your purse (you have {})", c.coins));
+            }
+            world.characters.get_mut(cid).unwrap().coins -= coins;
+            world.bounties.push(crate::state::Bounty { target: target.clone(), by: cid.to_string(), coins });
+            let total = bounty_on(world, &target);
+            log.push(tick, "bounty", Some(&here), &[cid, &target], format!("{} sets {coins} coins on the head of {}: whoever kills them in a fight takes it ({total} on them now).", c.name, t.name));
+            start(world, cid, Action::Bounty { target, coins }, "crying a bounty".into(), 1, why, Bag::new());
         }
         Action::Defect { to, oath } => {
             // Sworn in words or not at all: Rufus Slyshread chose option 22 with no args, writing that
@@ -8157,6 +8180,30 @@ fn word_goes_round(world: &mut World, p: &str) {
     }
 }
 
+/// The least a bounty may be.
+pub const BOUNTY_MIN: u32 = 100;
+
+/// Coins set on someone's head, all bounties together.
+pub fn bounty_on(world: &World, cid: &str) -> u32 {
+    world.bounties.iter().filter(|b| b.target == cid).map(|b| b.coins).sum()
+}
+
+/// The bounties on one slain in a fight go to their killer (one's own comes back to oneself).
+pub fn claim_bounty(world: &mut World, victim: &str, killer: &str, log: &mut Log) {
+    let total = bounty_on(world, victim);
+    if total == 0 {
+        return;
+    }
+    let setters: Vec<String> = world.bounties.iter().filter(|b| b.target == victim).map(|b| b.by.clone()).collect();
+    world.bounties.retain(|b| b.target != victim);
+    world.characters.get_mut(killer).unwrap().coins += total;
+    let mut told: Vec<&str> = vec![killer, victim];
+    told.extend(setters.iter().map(|s| s.as_str()));
+    let text = format!("{} takes the bounty of {total} coins on the head of {}.", world.char_name(killer), world.char_name(victim));
+    let place = world.characters[killer].place.clone();
+    log.push(world.tick, "bounty", Some(&place), &told, text);
+}
+
 pub fn hurt(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str, log: &mut Log) {
     let tick = world.tick;
     let at = world.place_name(&world.characters[cid].place);
@@ -8226,6 +8273,13 @@ pub fn hurt(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str,
         c.died = tick;
         c.died_of = format!("{by} at {at}");
         world.contracts.retain(|k| k.debtor != cid && k.creditor != cid);
+        // Dead by no one's hand in a fight, the price on their head goes back to whoever set it.
+        for b in world.bounties.iter().filter(|b| b.target == cid) {
+            if let Some(s) = world.characters.get_mut(&b.by) {
+                s.coins += b.coins;
+            }
+        }
+        world.bounties.retain(|b| b.target != cid);
         if leader {
             world.pass_leadership(&faction);
         }
@@ -14202,6 +14256,25 @@ mod tests {
         assert!(m.alive && !m.spirit && m.place == home);
         assert_eq!(w.factions["vel"].stockpile["bones"], 40);
         assert!(w.characters.values().all(|o| o.faction != "vel" || o.leader == (o.id == "mordekai")));
+    }
+
+    // Rule: a bounty goes to whoever kills its target in a fight (claimed before the death, which
+    // would hand it back), and back to its setter when the target dies some other way.
+    #[test]
+    fn a_bounty_pays_the_killer_and_comes_back_on_another_death() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("edda").unwrap().coins = 500;
+        begin(&mut w, &c, "edda", Action::Bounty { target: "brann".into(), coins: 300 }, "", &mut log).unwrap();
+        begin(&mut w, &c, "mordekai", Action::Bounty { target: "aldric".into(), coins: 0 }, "", &mut log).unwrap_err();
+        assert_eq!((w.characters["edda"].coins, bounty_on(&w, "brann")), (200, 300));
+        let before = w.characters["mordekai"].coins;
+        claim_bounty(&mut w, "brann", "mordekai", &mut log);
+        hurt(&mut w, &c, "brann", 1000.0, "Mordekai", &mut log);
+        assert_eq!((w.characters["mordekai"].coins - before, w.characters["edda"].coins), (300, 200));
+        w.bounties.push(crate::state::Bounty { target: "aldric".into(), by: "edda".into(), coins: 100 });
+        hurt(&mut w, &c, "aldric", 1000.0, "a cave troll", &mut log);
+        assert_eq!((w.characters["edda"].coins, w.bounties.len()), (300, 0));
     }
 
     // Rule: a slain player's character waits at the altar, where anyone's coins add up until the gods

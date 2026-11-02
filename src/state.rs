@@ -62,6 +62,9 @@ pub struct World {
     pub contracts: Vec<Contract>,
     #[serde(default)]
     pub orders: Vec<WorkOrder>,
+    /// Prices set on someone's head: whoever kills them in a fight takes them.
+    #[serde(default)]
+    pub bounties: Vec<Bounty>,
     pub species_needs: BTreeMap<String, bool>,
     /// Kinds of place where only one species' buildings rise, by species (read afresh from the world file).
     #[serde(default)]
@@ -1160,6 +1163,15 @@ pub struct Rumor {
     pub text: String,
 }
 
+/// Coins set on someone's head, taken from the setter's purse; the one who kills them in a
+/// fight takes them, and they go back to the setter if the target dies some other way.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Bounty {
+    pub target: String,
+    pub by: String,
+    pub coins: u32,
+}
+
 impl Character {
     /// Someone new to the valley: fed, whole, awake, with nothing yet but their first goal.
     pub fn new(id: &str, name: &str, faction: &str, species: &str, place: &str, persona: &str, seed_goal: &str) -> Character {
@@ -1662,6 +1674,7 @@ impl World {
             ambushes: vec![],
             contracts: vec![],
             orders: vec![],
+            bounties: vec![],
             species_needs: def.species.iter().map(|(k, v)| (k.clone(), v.needs)).collect(),
             species_grounds: def.species.iter().map(|(k, v)| (k.clone(), v.grounds.clone())).collect(),
             spirit_cost: def.species.iter().map(|(k, v)| (k.clone(), v.returns.clone())).collect(),
