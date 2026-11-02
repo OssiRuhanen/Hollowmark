@@ -1235,7 +1235,9 @@ pub fn tool_mult(c: &Character, content: &Content, skill: &str) -> f32 {
 
 /// An explorer's kit, chart or needle counts as levels of exploring: work 1.3 is +3.
 /// A ruin-reader's lens adds its levels where old writing lies (Seraphine's idea, session 901).
-const RUIN_KINDS: [&str; 5] = ["ruin", "barrow", "necropolis", "abbey", "strongroom"];
+/// "ruins" is the Black Library's Ashen Ruins, made a region with that word: its scribes searched
+/// there for old writing session after session and no lens ever read it (session 1063).
+const RUIN_KINDS: [&str; 6] = ["ruin", "ruins", "barrow", "necropolis", "abbey", "strongroom"];
 
 fn explore_level(c: &Character, content: &Content, kind: &str) -> u32 {
     let ruin = RUIN_KINDS.contains(&kind);
@@ -11513,7 +11515,7 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
                 place.name,
                 match c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(i, _)| content.items.get(i)).map(|d| d.copies).max().unwrap_or(0) {
                     0 => "1 parchment".to_string(),
-                    n => format!("{n} parchment at once in your cradle, never too worn"),
+                    n => format!("{n} parchment at once, held flat, never too worn"),
                 }
             ),
             template: json!({"verb":"explore"}),

@@ -698,6 +698,7 @@
   "bind_blank_codex": {"inputs": {"parchment": 8, "leather": 1, "glue": 1, "dye": 1}, "outputs": {"blank_codex": 1}, "hours": 4, "skill": "forgery", "min_skill": 5},
   "bind_ruin_annal": {"inputs": {"ruin_transcript": 4, "leather": 1, "dye": 2, "glue": 1}, "outputs": {"ruin_annal": 1}, "hours": 4, "skill": "exploring", "min_skill": 25},
   "rig_copying_cradle": {"inputs": {"plank": 2, "linen": 2, "reading_lens": 1, "glue": 1}, "outputs": {"copying_cradle": 1}, "hours": 3, "skill": "forgery", "min_skill": 20},
+  "screw_ash_folio_press": {"inputs": {"plank": 2, "hoops": 2, "linen": 3, "glue": 1}, "outputs": {"ash_folio_press": 1}, "hours": 3, "skill": "investigation", "min_skill": 30},
   "copy_ruin_transcript": {"inputs": {"ruin_transcript": 1, "parchment": 2, "dye": 1}, "outputs": {"ruin_transcript": 1, "ruin_fair_copy": 1}, "hours": 2, "skill": "forgery", "min_skill": 20},
   "copy_starwatch_chronicle": {"inputs": {"starwatch_chronicle": 1, "parchment": 6, "dye": 1, "candle": 2}, "outputs": {"starwatch_chronicle": 1, "chronicle_copy": 1}, "hours": 4, "skill": "forgery"},
   "copy_bond_roll": {"inputs": {"bennet_bond_roll": 1, "blank_codex": 1, "dye": 1, "candle": 1}, "outputs": {"bennet_bond_roll": 1, "attested_copy": 1}, "hours": 3, "skill": "forgery", "min_skill": 5},
