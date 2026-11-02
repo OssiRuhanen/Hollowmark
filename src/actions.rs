@@ -2565,6 +2565,14 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Chara
             None => format!("{} already has a {}; use it, or upgrade it for more", place.name, b.name),
         });
     }
+    if let Some(why) = no_need(world, content, c, at, bid, own, None) {
+        return Some(why);
+    }
+    // Thirty wells stood in w1, six at the Athenaeum, most full to the brim (Nov 2 2026): another
+    // goes up only beside ones drawn low.
+    if let Some((x, r)) = b.resource.as_ref().and_then(|_| place.buildings.iter().filter(|x| x.kind == bid && mine(x) && theirs(x)).find_map(|x| Some((x, place.resources.iter().find(|r| r.building == Some(x.id) && r.def.stock * 4.0 >= r.def.max)?)))) {
+        return Some(format!("{}'s {} #{} still holds {} of {} {}: draw from it; another goes up only when those here run low", place.name, b.name, x.id, r.def.stock as u32, r.def.max as u32, content.item_name(&r.def.item)));
+    }
     if let Some(item) = b.needs_land.as_ref().filter(|i| !place.resources.iter().any(|r| r.building.is_none() && &r.def.item == *i)) {
         return Some(format!("a {} goes only where the land itself yields {item}, not at {}", b.name, place.name));
     }
@@ -2589,6 +2597,49 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Chara
         let spare: Vec<String> = place.buildings.iter().filter(|x| idle(world, content, at, x).is_some()).take(3).map(|x| format!("{} #{}", content.building_name(&x.kind), x.id)).collect();
         let next = if spare.is_empty() { next } else { format!("{next}, or pull down an idle one here ({}) to free its plot", spare.join(", ")) };
         return Some(format!("no free building plot at {}; {grow}{next}", place.name));
+    }
+    None
+}
+
+/// Why more room of a kind would serve nobody: storage while the stockpile is under three-quarters
+/// full, beds beyond its people while no newcomers come, minion room beyond what they may keep.
+/// Ashford's two kept 19 storehouses holding 4,402 of 88,060 and the Library 13 houses for 8 (w1,
+/// Nov 2 2026). `up` is the building an upgrade would raise; one's own home grows its stash.
+fn no_need(world: &World, content: &Content, c: &Character, at: &str, bid: &str, own: Option<&str>, up: Option<&Building>) -> Option<String> {
+    let b = &content.buildings[bid];
+    let fid = c.faction.as_str();
+    let f = world.factions.get(fid)?;
+    if b.storage > 0 && home_only(b) {
+        let (held, cap) = (world.stock_held(fid, content), world.stock_capacity(fid, content));
+        if held * 4 < cap * 3 {
+            return Some(format!("your stockpile holds {held} of {cap}: room enough, and more {} stand idle until it is three-quarters full; build what your people lack", b.name));
+        }
+    }
+    let alive = world.characters.values().filter(|o| o.alive).count();
+    if b.housing > 0 && home_only(b) && alive >= crate::state::NEWCOMER_LIMIT && up.is_none_or(|x| x.owner.is_none()) {
+        let houses = || world.places[&f.home].buildings.iter().filter(|x| x.faction.as_deref() == Some(fid) && content.buildings.get(&x.kind).is_some_and(|d| d.housing > 0 && home_only(d)));
+        let empty = houses().find(|x| x.owner.is_none());
+        match own {
+            Some(o) if home_of(world, content, o).is_some() => return Some(format!("{} has a home already; one home each", world.char_name(o))),
+            Some(_) if empty.is_none() && up.is_none() => {}
+            _ => {
+                let beds: u32 = houses().map(|x| content.buildings.get(&x.kind).map_or(0, |d| d.housing) * x.level).sum();
+                let people = world.characters.values().filter(|o| o.alive && o.faction == fid).count() as u32;
+                if beds >= people {
+                    let take = empty.map_or(String::new(), |x| format!("; the empty {} #{} may be taken as one's home", content.building_name(&x.kind), x.id));
+                    return Some(format!("{beds} beds stand for your {people} people and no newcomers come while the valley holds {alive}{take}"));
+                }
+            }
+        }
+    }
+    if let Some(r) = up.and_then(|x| world.places[at].resources.iter().find(|r| r.building == Some(x.id))).filter(|r| r.def.stock * 4.0 >= r.def.max) {
+        return Some(format!("it still holds {} of {} {}: draw from it; a higher level helps only one drawn low", r.def.stock as u32, r.def.max as u32, content.item_name(&r.def.item)));
+    }
+    if b.minion_capacity > 0 && (up.is_some() || world.places[at].buildings.iter().any(|x| x.kind == bid && x.faction.as_deref() == Some(fid))) {
+        let limit = world.minion_limit(fid);
+        if world.minion_capacity(fid, content) >= limit {
+            return Some(format!("your people's buildings already house all the {limit} minions they may keep"));
+        }
     }
     None
 }
@@ -6380,6 +6431,9 @@ fn upgrade(world: &mut World, content: &Content, cid: &str, building: u64, why: 
     }
     if b.level >= MAX_LEVEL {
         return Err(format!("the {} is already at the highest level ({MAX_LEVEL})", def.name));
+    }
+    if let Some(why) = no_need(world, content, &c, &here, &b.kind, b.owner.as_deref(), Some(&b)) {
+        return Err(why);
     }
     let lvl = skill_level(&c, "building");
     if lvl < def.min_skill {
@@ -10421,12 +10475,12 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 // Sessions 577-580: Jaquki laid four wells meant for Bloodbriar, at Ashford, Old Barrow and the Red Hand Warcamp.
                 label: format!("lay the foundations of a building here at {}, though its materials are not at hand (free now; the work puts them in as they come; it stands where you lay it, so to build elsewhere go there first{ground}{full})", world.place_name(&c.place)),
                 template: match mine { Some(me) => json!({"verb":"build","building":"","owner":me}), None => json!({"verb":"build","building":""}) },
-                args: if mine.is_some() { "building (a building id: house, well, oven...), your own" } else { "building (a building id: house, well, oven...), owner (optional: you or another of your people; else in common)" },
+                args: if mine.is_some() { "building (a building id), your own" } else { "building (a building id), owner (optional: you or another of your people; else in common)" },
             });
         }
         // Alike buildings share one entry, "well #121 #125": with the plan gone every one is offered.
         let mut ups: BTreeMap<&str, u32> = BTreeMap::new();
-        for b in place.buildings.iter().filter(|b| b.faction.as_deref() == Some(&c.faction) && b.level < MAX_LEVEL && content.buildings.get(&b.kind).is_some_and(|d| d.levels()) && foreign_ground(world, content, &c.place, &b.kind).is_none()) {
+        for b in place.buildings.iter().filter(|b| b.faction.as_deref() == Some(&c.faction) && b.level < MAX_LEVEL && content.buildings.get(&b.kind).is_some_and(|d| d.levels()) && foreign_ground(world, content, &c.place, &b.kind).is_none() && no_need(world, content, c, &c.place, &b.kind, b.owner.as_deref(), Some(b)).is_none()) {
             *ups.entry(&content.buildings[&b.kind].name).or_default() += 1;
         }
         if !ups.is_empty() {
@@ -14736,6 +14790,27 @@ mod tests {
         assert_eq!(find_item(&c, "12_coins"), COINS);
     }
 
+    /// A storehouse goes up only when the store is three-quarters full: site tests that raise
+    /// one fill it first.
+    fn fill_store(w: &mut World, c: &Content) {
+        let cap = w.stock_capacity("ashford", c);
+        w.factions.get_mut("ashford").unwrap().stockpile.insert("wood".into(), cap + 10_000);
+    }
+
+    // Rule: room goes up only when it is wanted: Ashford's two kept 19 storehouses holding 4,402
+    // of 88,060 (w1, Nov 2 2026).
+    #[test]
+    fn a_storehouse_waits_for_a_full_store() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.factions.get_mut("ashford").unwrap().stockpile.clear();
+        w.characters.get_mut("edda").unwrap().skills.insert("building".into(), 100.0);
+        let err = begin(&mut w, &c, "edda", Action::Build { building: "storehouse".into(), owner: String::new() }, "", &mut log).unwrap_err();
+        assert!(err.contains("room enough"), "{err}");
+        fill_store(&mut w, &c);
+        begin(&mut w, &c, "edda", Action::Build { building: "storehouse".into(), owner: String::new() }, "", &mut log).unwrap();
+    }
+
     // Rule: a foundation costs nothing, working puts in what the worker carries, and the work
     // goes only as far as the materials allow (building must not become carrying goods about).
     #[test]
@@ -14743,6 +14818,7 @@ mod tests {
         let (mut w, c) = world();
         let mut log = Log::default();
         w.factions.get_mut("ashford").unwrap().stockpile.clear();
+        fill_store(&mut w, &c);
         let edda = w.characters.get_mut("edda").unwrap();
         edda.skills.insert("building".into(), 100.0);
         edda.inventory.clear();
@@ -14766,6 +14842,7 @@ mod tests {
     fn work_on_ones_own_building_is_not_offered_the_stores() {
         let (mut w, c) = world();
         let mut log = Log::default();
+        fill_store(&mut w, &c);
         let edda = w.characters.get_mut("edda").unwrap();
         edda.skills.insert("building".into(), 100.0);
         edda.inventory.clear();
@@ -14784,6 +14861,7 @@ mod tests {
     fn upgrades_take_no_plot() {
         let (mut w, c) = world();
         let mut log = Log::default();
+        fill_store(&mut w, &c);
         w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "storehouse".into(), faction: Some("ashford".into()), ..Default::default() });
         let (free, room) = (w.free_plots("ashford", &c), w.stock_capacity("ashford", &c));
         let edda = w.characters.get_mut("edda").unwrap();
@@ -14803,6 +14881,7 @@ mod tests {
         let (mut w, c) = world();
         let mut log = Log::default();
         w.factions.get_mut("ashford").unwrap().stockpile.clear();
+        fill_store(&mut w, &c);
         w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "storehouse".into(), faction: Some("ashford".into()), ..Default::default() });
         let edda = w.characters.get_mut("edda").unwrap();
         edda.skills.insert("building".into(), 100.0);
@@ -14819,6 +14898,7 @@ mod tests {
     fn every_hand_hears_its_site_finished() {
         let (mut w, c) = world();
         let mut log = Log::default();
+        fill_store(&mut w, &c);
         w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "storehouse".into(), faction: Some("ashford".into()), ..Default::default() });
         for who in ["edda", "brann"] {
             w.characters.get_mut(who).unwrap().skills.insert("building".into(), 100.0);
@@ -14854,6 +14934,7 @@ mod tests {
     fn a_site_purse_pays_its_hands() {
         let (mut w, c) = world();
         let mut log = Log::default();
+        fill_store(&mut w, &c);
         w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "storehouse".into(), faction: Some("ashford".into()), ..Default::default() });
         for who in ["edda", "brann"] {
             w.characters.get_mut(who).unwrap().skills.insert("building".into(), 100.0);
