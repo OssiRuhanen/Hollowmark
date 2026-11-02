@@ -548,6 +548,7 @@
   "read_route_guide": {"inputs": {"survey_chart": 1, "parchment": 1}, "outputs": {}, "rite": {"brief": true}, "hours": 2, "skill": "exploring", "min_skill": 25},
   "wax_ridge_map": {"inputs": {"survey_chart": 1, "foxfire_jar": 1, "beeswax": 1}, "outputs": {}, "rite": {"survey": 2}, "hours": 4, "skill": "exploring", "min_skill": 20},
   "trim_survey_lantern": {"inputs": {"foxfire_jar": 1, "survey_chart": 1, "hoops": 1, "beeswax": 1}, "outputs": {"survey_lantern": 1}, "hours": 3, "skill": "exploring", "min_skill": 20},
+  "ring_surveyors_lamp": {"inputs": {"lodestone_needle": 1, "candle": 6, "hoops": 1, "reading_lens": 1}, "outputs": {"surveyors_lamp": 1}, "hours": 3, "skill": "exploring", "min_skill": 25},
   "set_ruin_lens": {"inputs": {"reading_lens": 1, "gold_wire": 1, "leather": 1, "salt": 1}, "outputs": {"ruin_lens": 1}, "hours": 2, "skill": "exploring", "min_skill": 15},
   "draw_gold_wire": {"inputs": {"grave_gold": 1, "charcoal": 1}, "outputs": {"gold_wire": 3}, "hours": 1, "skill": "goldsmithing", "station": "forge"},
   "cut_the_bar": {"inputs": {"fence_bar": 1}, "outputs": {"grave_gold": 4}, "hours": 1, "skill": "goldsmithing"},

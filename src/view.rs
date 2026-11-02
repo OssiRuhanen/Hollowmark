@@ -2422,7 +2422,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     // handed out in a lab went unused for three days, carried bare in the pack list.
     let rite = |k: &str| content.recipes.iter().find(|(_, r)| r.inputs.len() == 1 && r.inputs.contains_key(k)).and_then(|(id, r)| r.rite.as_ref().map(|x| format!(" ({id}: {})", x.text())));
     let gear: Vec<String> = c.inventory.keys().filter_map(|k| content.items.get(k).map(|d| (k, d)))
-        .filter_map(|(k, d)| if d.dowses || d.sees > 0 || d.fills > 0 || d.stores > 0 || d.traces { Some(format!("{}{}", d.name, content.item_use(k))) } else { rite(k).map(|r| format!("{}{r}", d.name)) })
+        .filter_map(|(k, d)| if d.dowses || d.delves > 0 || d.sees > 0 || d.fills > 0 || d.stores > 0 || d.traces { Some(format!("{}{}", d.name, content.item_use(k))) } else { rite(k).map(|r| format!("{}{r}", d.name)) })
         .collect();
     if !gear.is_empty() {
         let _ = writeln!(s, "Your gear: {}.", gear.join("; "));

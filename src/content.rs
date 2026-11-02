@@ -316,6 +316,10 @@ pub struct ItemDef {
     /// Carried, a ruin's old writing is copied onto this many parchments a sitting, never lost to wear.
     #[serde(default)]
     pub copies: u32,
+    /// Carried when exploring a dark ruin searched out, its needle finds galleries below no one
+    /// charted: this many finds wait there again for explore.
+    #[serde(default)]
+    pub delves: u32,
     /// Carried by anyone at a place, or in the store of the people at home there, hives there keep their pace in winter.
     #[serde(default)]
     pub winters: bool,
@@ -1679,6 +1683,8 @@ impl Content {
             format!(" (+{} strength; silver, carried, skeletons and the other dead hit you less often and you hit them harder, spending nothing; a fight may wear it out)", i.power)
         } else if i.blesses {
             format!(" (+{} strength; carried, you and all who fight beside you hit the dead harder and are hit less, as if hallowed, spending nothing; a fight may wear it out)", i.power)
+        } else if i.delves > 0 {
+            format!(" (carried when exploring a ruin, barrow, crypt, abbey or strongroom searched out, finds galleries below no one charted: {} finds there again; reads old writing as a ruin-reader's lens; x{} at {}; exploring burns it down fast)", i.delves, i.work, i.skills.join("/"))
         } else if i.lamp > 0.0 {
             format!(" (carried, you gather by night at x{} pace, not half; a night's gathering may burn it out)", i.lamp)
         } else if i.deft > 0 {

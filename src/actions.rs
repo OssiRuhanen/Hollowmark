@@ -2907,7 +2907,7 @@ pub fn untold_relic<'a>(world: &World, content: &'a Content, pid: &str) -> Optio
 
 /// Whether explore is offered here, and on what terms, with where something is still hidden nearby.
 pub fn explore_terms(world: &World, content: &Content, c: &Character) -> (bool, String) {
-    let hidden_at = |p: &String| finds_left(world, content, p) > 0 || untold_relic(world, content, p).is_some() || !unknown_roads(world, &c.id, p).0.is_empty() || dowsable(world, content, c, p);
+    let hidden_at = |p: &String| finds_left(world, content, p) > 0 || untold_relic(world, content, p).is_some() || !unknown_roads(world, &c.id, p).0.is_empty() || dowsable(world, content, c, p) || delvable(world, content, c, p) > 0;
     let mut at: Vec<(u64, &str)> = world.places.keys().filter(|p| world.knows_way(&c.id, p) && hidden_at(p)).filter_map(|p| Some((world.route(&c.place, p, &c.id)?.0, world.places.get(p)?.name.as_str()))).collect();
     at.sort();
     at.dedup();
@@ -2917,6 +2917,16 @@ pub fn explore_terms(world: &World, content: &Content, c: &Character) -> (bool, 
     let lantern = if c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.trails)) { "; your lantern shows hidden trails by night" } else { "" };
     let ridge = content.recipes.iter().find(|(_, r)| r.rite.as_ref().is_some_and(|x| x.survey > 0) && skill_level(c, &r.skill) >= r.min_skill).map_or(String::new(), |(id, _)| format!(", but {id} opens searched-out country again"));
     (offered, format!("offered with {SUPPLIES} food in your pack (you carry {food}) where something is still hidden; {}{lantern}", if hidden.is_empty() { format!("the country you know is charted{ridge}") } else { format!("still hidden near you: {hidden}") }))
+}
+
+/// A dark ruin searched out where a surveyor's lamp carried finds galleries below: Seraphine Voss
+/// wanted to read old writing and fix bearings in the dark ruins at once (session 1030), when
+/// every relic was found, every ruin charted and exploring chosen 3 times in 20 sessions.
+pub fn delvable(world: &World, content: &Content, c: &Character, pid: &str) -> u32 {
+    if finds_left(world, content, pid) > 0 || !RUIN_KINDS.contains(&world.places[pid].kind.as_str()) {
+        return 0;
+    }
+    c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(i, _)| content.items.get(i)).map(|d| d.delves).max().unwrap_or(0)
 }
 
 /// Finds still hidden in the country around a place.
@@ -7698,7 +7708,8 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
     let (unknown, homes) = unknown_roads(world, cid, &here);
     let left = finds_left(world, content, &here);
     let dowse = dowsable(world, content, &c, &here);
-    let charted = unknown.is_empty() && left == 0 && homes.is_empty() && untold_relic(world, content, &here).is_none() && !dowse;
+    let delve = delvable(world, content, &c, &here);
+    let charted = unknown.is_empty() && left == 0 && homes.is_empty() && untold_relic(world, content, &here).is_none() && !dowse && delve == 0;
     let copy = charted && can_copy_ruin(world, content, &c);
     if charted && !copy {
         return Err(format!("the country around {} is charted; nothing more is hidden here", world.place_name(&here)));
@@ -7727,7 +7738,14 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
     let lit = crate::sim::is_night(tick) && c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.trails));
     let chance = (0.25 + 0.1 * level as f64).min(if lit { 0.95 } else { 0.8 });
     let relic = untold_relic(world, content, &here).is_some_and(|r| r.min_skill <= level);
-    if copy {
+    if delve > 0 && unknown.is_empty() {
+        world.places.get_mut(&here).unwrap().finds = Some(delve);
+        // The candles burn down in the dark whatever finer kit is carried.
+        if let Some(id) = c.inventory.iter().find(|(i, n)| **n > 0 && content.items.get(*i).is_some_and(|d| d.delves == delve)).map(|(i, _)| i.clone()) {
+            wear(world, content, cid, Some(&id), log);
+        }
+        log.push(tick, "discovered", Some(&here), &[cid], format!("{me} rings the candles round the needle in the dark of {} and finds a way down to galleries no one charted: {delve} finds wait there for explore, to whoever goes first.", world.place_name(&here)));
+    } else if copy {
         // Seraphine Voss's faithful transcription (session 967): charted ruins still bear old
         // writing, copied by lens onto parchment, worn passages left marked as uncertain.
         // Seraphine's copying cradle (session 1024) holds the worn original flat: never too worn,
@@ -11199,6 +11217,12 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
                 explore_level(c, content, &place.kind),
                 if RUIN_KINDS.contains(&place.kind.as_str()) { ", and here a ruin-reader's lens" } else { "" }
             ),
+            template: json!({"verb":"explore"}),
+            args: "",
+        });
+    } else if supplied && delvable(world, content, c, &c.place) > 0 {
+        out.push(Choice {
+            label: format!("explore: go down into the dark of {} by your surveyor's lamp (4h, {SUPPLIES} food; opens {} finds no one charted)", place.name, delvable(world, content, c, &c.place)),
             template: json!({"verb":"explore"}),
             args: "",
         });
@@ -16282,6 +16306,28 @@ mod tests {
         find(&mut w, &c, "quarry", "edda", "Edda", 50);
         assert!(w.places["quarry"].resources.iter().any(|r| r.found && r.def.stock >= 1.0) && w.places["quarry"].ground.is_empty());
         assert!(!dowsable(&w, &c, &w.characters["edda"], "quarry"));
+    }
+
+    // Rule: a surveyor's lamp opens finds again in a ruin searched out, and only in a ruin.
+    #[test]
+    fn a_surveyors_lamp_opens_a_searched_out_ruin() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        for r in &c.explore.relics {
+            w.relics_found.insert(r.item.clone());
+        }
+        for p in ["barrow", "quarry"] {
+            w.places.get_mut(p).unwrap().finds = Some(0);
+        }
+        for p in w.places.values_mut() {
+            p.hidden = false;
+        }
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.place, edda.inventory) = ("barrow".into(), Bag::from([("surveyors_lamp".to_string(), 1), ("bread".to_string(), 10)]));
+        assert_eq!(delvable(&w, &c, &w.characters["edda"], "quarry"), 0);
+        assert_eq!(delvable(&w, &c, &w.characters["edda"], "barrow"), 2);
+        explore(&mut w, &c, "edda", &mut log).unwrap();
+        assert_eq!(w.places["barrow"].finds, Some(2));
     }
 
     // Rule: a trap left on the ground fills with the land's food at dawn, not its pearls or gold.
