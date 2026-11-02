@@ -1716,7 +1716,7 @@ fn lich_line(c: &Character) -> String {
 
 /// When the caravan comes, what it sells and what it would pay for what you carry.
 
-pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
+pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) -> String {
     if c.lich {
         return String::new();
     }
@@ -1761,7 +1761,12 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
     // What it carries from its last stops grows: name what is of use to one, and how many others.
     let (aims, top) = (actions::aims(c), actions::top_skills(c));
     let stock = if world.caravan.kept { &world.caravan.stock } else { &d.sells };
-    let (shown, rest): (Vec<&String>, Vec<&String>) = stock.keys().partition(|k| d.sells.contains_key(*k) || actions::wanted(content, &aims, &top, k));
+    // By day, away, only what is of use to one, six at most: all its wares ran to 1.2k characters
+    // in 21 of 28 day prompts (Nov 2 2026); the night names them all.
+    let (mut shown, mut rest): (Vec<&String>, Vec<&String>) = stock.keys().partition(|k| (!day && d.sells.contains_key(*k)) || actions::wanted(content, &aims, &top, k));
+    if day {
+        rest.extend(shown.split_off(shown.len().min(6)));
+    }
     let mut wares: Vec<String> = shown.iter().map(|k| format!("{} {}c", content.item_name(k), actions::caravan_asks(content, k))).collect();
     if !rest.is_empty() {
         wares.push(format!("and {} other wares", rest.len()));
@@ -1772,7 +1777,8 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character) -> String {
         let stock = if stay.is_some() { &world.caravan.port_stock } else { &d.port_sells };
         // Their sailors pay for shows and dice: told to performers and dice-throwers.
         let tars = if d.crew > 0 && (actions::skill_level(c, "performing") >= 10 || actions::dice(c, content).is_some()) { format!(", and {} sailors come ashore for shows and dice", d.crew) } else { String::new() };
-        format!(" Its boats at {} meanwhile sell {}{tars}.", world.place_name(&d.port), actions::caravan_wares(content, stock))
+        let wares = if day { "goods from overseas".to_string() } else { actions::caravan_wares(content, stock) };
+        format!(" Its boats at {} meanwhile sell {wares}{tars}.", world.place_name(&d.port))
     };
     format!("{when}: {sells}{pays}.{boats}\n")
 }
@@ -1968,7 +1974,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     // By day only while it is here or due within a day; plans are made at night.
     let d = &content.caravan;
     if d.stay(world.tick).is_some() || d.next(world.tick) <= world.tick + 24 {
-        s.push_str(&caravan_line(world, content, c));
+        s.push_str(&caravan_line(world, content, c, true));
     }
     if crate::sim::is_night(world.tick) {
         let eyes = if world.has_needs(c) { "you gather at half pace in it, unless you carry a lamp (crafting and building go on)" } else { "your dead eyes see in it" };
@@ -2451,7 +2457,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     }
     let _ = writeln!(s, "You are at {}{}.", world.place_name(&c.place), land_of(world, c, &c.place));
     s.push_str(&land_laws(world, c, false));
-    s.push_str(&caravan_line(world, content, c));
+    s.push_str(&caravan_line(world, content, c, false));
     s.push_str(&heard(world, c, false));
     s.push_str(&talk(world, content, c));
     s.push_str(&rich_purse(world, content, c));

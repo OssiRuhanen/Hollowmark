@@ -1344,6 +1344,20 @@ pub fn clank(c: &Character, content: &Content) -> f64 {
 }
 
 /// A weapon one would not fight with, for one who carries one of its reach in a skill they know better.
+/// An item's use, " (a; b; c)", cut to its first clause " (a)" unless the whole is asked for.
+fn headline(using: String, whole: bool) -> String {
+    let mut depth = 0;
+    for (i, ch) in using.char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            ';' if depth == 1 && !whole => return format!("{})", &using[..i]),
+            _ => {}
+        }
+    }
+    using
+}
+
 fn unwielded(c: &Character, content: &Content, k: &str) -> String {
     let Some(d) = content.items.get(k).filter(|d| d.kind == "weapon") else { return String::new() };
     match weapons(c, content)[d.ranged as usize].map(|m| &content.items[m]) {
@@ -10242,6 +10256,13 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
     let aims = aims(c);
     let mut others = vec![];
     let mut drills = vec![];
+    let mut full = vec![];
+    // What one's goals, the building sites at home or the home store lack: Ted's saw_planks went
+    // unshown beside clay and fireclay while the Stair's palisade wanted 223 plank (Nov 2 2026).
+    let lacks = goal_short(world, content, c);
+    let home = world.factions.get(&c.faction);
+    let site_wants = |k: &str| home.is_some_and(|f| world.places.get(&f.home).is_some_and(|p| p.sites.iter().any(|s| s.needed.contains_key(k))));
+    let short = |k: &str| lacks.contains_key(k) || site_wants(k) || home.is_some_and(|f| f.stockpile.get(k).copied().unwrap_or(0) == 0);
     for (rid, r) in &content.recipes {
         if craft_blocker(world, content, c, rid).is_some() || struck(world, c, &format!("craft {rid}")) {
             continue;
@@ -10282,17 +10303,37 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             None if r.sows => format!("{} standing in the field here to gather", content.bag_text(&r.outputs)),
             None => content.bag_text(&r.outputs),
         };
+        // What an item does was a third of a craft line, 11 of them a prompt (1.6k characters, Nov 2
+        // 2026): its first clause names it, the whole is told for what the plan or goals name.
+        let planned = |k: &str| aims.contains(rid.as_str()) || aims.contains(k) || aims.contains(&content.item_name(k).to_lowercase());
         let at = r.station.as_ref().and_then(|st| world.station_for(c, st, content));
         let hours = (10.0 * r.hours as f32 / at.map_or(1.0, |b| b.power())).round() / 10.0;
         let fee = at.map_or(0, |b| b.fee_for(c));
         let fee = if fee > 0 { format!(", {fee} coins to use the {}", content.building_name(&at.unwrap().kind)) } else { String::new() };
-        out.push(Choice {
+        let named = r.outputs.keys().any(|k| planned(k));
+        let rank = (!(named || meets_need), !r.outputs.keys().any(|k| short(k)), !(r.creature.is_some() || r.feast || r.rite.is_some()), std::cmp::Reverse(r.min_skill));
+        full.push((rank, rid.as_str(), Choice {
             label: format!(
                 "craft {rid}: {} -> {} ({hours}h each{fee}, max {})",
-                content.bag_text(&r.inputs), out_text + &r.outputs.keys().map(|k| content.item_use(k) + &unwielded(c, content, k)).collect::<String>(), max.min(5)
+                content.bag_text(&r.inputs), out_text + &r.outputs.keys().map(|k| headline(content.item_use(k), planned(k)) + &unwielded(c, content, k)).collect::<String>(), max.min(5)
             ),
             template: json!({"verb":"craft","recipe":rid,"times":1}),
             args: "times",
+        }));
+    }
+    // A trade's every recipe in full ran to 28 lines for Ted and 1.6k characters a prompt (Nov 2 2026):
+    // ten in full: what the plan or a need names, then what is lacking, then the hardest work one's hand can do.
+    full.sort_by_key(|x| x.0);
+    let rest = full.split_off(full.len().min(10));
+    let mut rest: Vec<&str> = rest.into_iter().map(|x| x.1).collect();
+    rest.sort();
+    full.sort_by_key(|x| x.1);
+    out.extend(full.into_iter().map(|x| x.2));
+    if !rest.is_empty() {
+        out.push(Choice {
+            label: format!("craft in your trade by its id: {}", rest.join(", ")),
+            template: json!({"verb":"craft","recipe":"","times":1}),
+            args: "recipe, times",
         });
     }
     if !drills.is_empty() {
@@ -11329,12 +11370,14 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
             }
         };
         let hunts: Vec<&String> = dests.iter().map(|(_, p)| p).filter(|p| !beasts(p).is_empty()).take(3).collect();
+        // Eight nearest ran the line to 420 characters (Nov 2 2026): five, and the way home.
+        let home = world.factions.get(&c.faction).map_or(String::new(), |f| f.home.clone());
         // Hester at Ashford saw all 27 places to 12h away every hour. The nearest,
         // those her plan or goals name, or the nearest beasts to fight are listed. What lies on the
         // ground is known by going there (every pile in the valley stood here, 900 characters, after
         // the ruins of session 484); the need lines name the piles one saw.
         let (near, far): (Vec<_>, Vec<_>) = dests.iter().enumerate().partition(|(i, (_, p))| {
-            *i < 8 || hunts.contains(&p) || world.creatures.iter().any(|m| m.place == **p && hoarder(m)) || aims.contains(p.as_str()) || aims.contains(&world.place_name(p).to_lowercase())
+            *i < 5 || **p == home || hunts.contains(&p) || world.creatures.iter().any(|m| m.place == **p && hoarder(m)) || aims.contains(p.as_str()) || aims.contains(&world.place_name(p).to_lowercase())
         });
         let held = |p: &str| crate::creatures::held_against(world, c, p).map_or(String::new(), |(n, f)| format!(" ({n} of {f} hold it against you)"));
         let list: Vec<String> = near.iter().map(|(_, (h, p))| format!("{} {h}h{}{}", world.place_name(p), fight(p), held(p))).collect();
