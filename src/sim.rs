@@ -517,6 +517,14 @@ impl<'a> Sim<'a> {
                 let (place, text) = (c.place.clone(), format!("{}'s fever breaks.", c.name));
                 self.log.push(tick, "fever", Some(&place), &[&id], text);
             }
+            // Fetters ran out unannounced: Jaquki pressed Beard six times to strike off Mikey's, and
+            // Beard promised it thrice, hours after they had fallen away (session 1020).
+            let c = &self.world.characters[&id];
+            if let Some((_, by)) = c.fettered.clone().filter(|(t, by)| *t <= tick || !self.world.characters.get(by).is_some_and(|b| b.alive)) {
+                let (place, text) = (c.place.clone(), format!("The fetters {} put on {} fall away: {} is free to go.", self.world.char_name(&by), c.name, c.name));
+                self.world.characters.get_mut(&id).unwrap().fettered = None;
+                self.log.push(tick, "fetter", Some(&place), &[&id, &by], text);
+            }
             // The fever passes between sleepers: a poisoner's label promised it, and nothing did it.
             let c = &self.world.characters[&id];
             if has_needs && c.asleep && c.fever.is_none()
