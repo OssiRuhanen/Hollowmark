@@ -5615,7 +5615,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // No one awake to see, no one sees: the loop stopped on a sleeper stabbed in an empty room "seen" one time in ten.
             let risk = if watchers == 0 && them.asleep { 0.0 } else { (0.1 + 0.15 * watchers as f64 + if them.asleep { 0.0 } else { 0.35 }).min(0.9) } / hood(world, content, cid, log);
             let unseen = !rand::thread_rng().gen_bool(risk.clamp(0.0, 1.0));
-            let sneak = if unseen { (1 + skill_level(&world.characters[cid], "stealth") / 3, them.asleep, power) } else { (0, false, 0) };
+            let sneak = if unseen { (sneak_dice(skill_level(&world.characters[cid], "stealth")), them.asleep, power) } else { (0, false, 0) };
             attack(world, content, cid, &target, "bold", &mercy, sneak, log)?;
             start(world, cid, action, "fighting".into(), 1, why, Bag::new());
         }
@@ -8035,6 +8035,12 @@ pub fn strength(c: &Character, content: &Content) -> i32 {
 }
 
 /// What a rite or a fighting meal adds to one's blows.
+/// The d6 a blow from hiding adds: at 1 a d6 for every 3 stealth, Rufus (stealth 50) struck for
+/// 17d6 and every stab felled its man; a true strike now does that, now and then (Nov 2026).
+pub fn sneak_dice(stealth: u32) -> u32 {
+    1 + stealth / 10
+}
+
 pub fn heart(c: &Character) -> i32 {
     c.heartened.map_or(0, |h| h.1) + c.boons.contains_key("fight") as i32
 }
@@ -11540,7 +11546,7 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         // Liora drew on Brann twice in a full Ashford and was seen both times (lab): say who would see.
         let eyes = others.iter().filter(|o| !o.asleep && !sworn(content, c, &o.faction)).count();
         out.push(Choice {
-            label: format!("strike unseen at someone here: {} (if no one awake sees you coming, your first blow lands before they can act, +{}d6; on a sleeper it cannot miss; {eyes} awake here could see you, so a quiet place or the night is surer; your stealth {stealth}; seen, it is an open fight)", marks.join(", "), 1 + stealth / 3),
+            label: format!("strike unseen at someone here: {} (if no one awake sees you coming, your first blow lands before they can act, +{}d6; on a sleeper it cannot miss; {eyes} awake here could see you, so a quiet place or the night is surer; your stealth {stealth}; seen, it is an open fight)", marks.join(", "), sneak_dice(stealth)),
             template: json!({"verb":"backstab","target":"","mercy":"rob"}),
             args: "target, mercy (spare|rob|kill|capture)",
         });

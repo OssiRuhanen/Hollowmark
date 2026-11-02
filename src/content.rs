@@ -1172,6 +1172,27 @@ pub struct ProfessionDef {
     /// Only these peoples may take it up; none named, anyone.
     #[serde(default)]
     pub factions: Vec<String>,
+    /// How the weapons of each of its skills strike (a blade sure, an axe wild).
+    #[serde(default)]
+    pub styles: BTreeMap<String, Style>,
+}
+
+/// How a weapon skill strikes: added to the roll to hit, how far below 20 a roll is a telling
+/// blow (it lands and doubles the dice), and how many dice the same harm is dealt in (1 wild, 3 steady).
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct Style {
+    #[serde(default)]
+    pub aim: i32,
+    #[serde(default)]
+    pub crit: u32,
+    #[serde(default)]
+    pub dice: u32,
+}
+
+impl Content {
+    pub fn style(&self, skill: &str) -> Style {
+        self.professions.values().find_map(|p| p.styles.get(skill)).cloned().unwrap_or_default()
+    }
 }
 
 impl ProfessionDef {

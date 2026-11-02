@@ -40,6 +40,8 @@ pub struct Fighter {
     /// Damage dice (count, sides), plus `bonus`.
     pub dice: (u32, u32),
     pub bonus: i32,
+    /// How far below 20 a roll is a telling blow (the weapon skill's style).
+    pub crit: u32,
     pub out: Out,
     /// People run at a quarter of their health; one with a say is asked once, below half.
     pub person: bool,
@@ -91,6 +93,7 @@ pub struct Arm {
     pub hit: i32,
     pub dice: (u32, u32),
     pub bonus: i32,
+    pub crit: u32,
     pub pierce: i32,
     pub hews: bool,
     pub ranged: bool,
@@ -102,7 +105,7 @@ impl Fighter {
     fn blow(&self, opening: bool, reached: bool) -> Arm {
         match &self.other {
             Some(o) if (opening && o.ranged && !self.ranged) || (reached && self.ranged && !o.ranged) => o.clone(),
-            _ => Arm { hit: self.hit, dice: self.dice, bonus: self.bonus, pierce: self.pierce, hews: self.hews, ranged: self.ranged },
+            _ => Arm { hit: self.hit, dice: self.dice, bonus: self.bonus, crit: self.crit, pierce: self.pierce, hews: self.hews, ranged: self.ranged },
         }
     }
 
@@ -140,10 +143,12 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         // Skill tells with the root of the level, as work does: by level / 3 to hit and / 2 to harm,
         // w1's fighters at levels 50-77 struck for 37 and fights ended in 2 rounds (Nov 2026).
         let root = (lvl as f32).sqrt();
+        let style = d.map(|d| content.style(&d.arm)).unwrap_or_default();
         Arm {
-            hit: (1.5 * root - 2.0).round() as i32 + sh + heart - tired - burden * if ranged { 3 } else { 2 },
-            dice: d.map_or((1, 8), |d| dice(d.power as u32)),
-            bonus: (2.0 * root - 1.0).round().max(0.0) as i32 + ammo + heart,
+            hit: (root - 1.0).round() as i32 + style.aim + sh + heart - tired - burden * if ranged { 3 } else { 2 },
+            dice: d.map_or((1, 8), |d| spread(dice(d.power as u32), style.dice)),
+            crit: style.crit,
+            bonus: (1.5 * root - 1.0).round().max(0.0) as i32 + ammo + heart,
             pierce: d.map_or(0, |d| d.pierce),
             hews: d.is_some_and(|d| d.hews),
             ranged,
@@ -168,6 +173,7 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         ac: 10 + armor + shield + of("ward") / 2 + held.map_or(0, |d| d.parry) + sa + c.guarded.map_or(0, |g| g.1),
         dice: m.dice,
         bonus: m.bonus,
+        crit: m.crit,
         out: if c.activity.as_ref().is_some_and(|a| a.label == SENSELESS_LABEL) { Out::Down } else { Out::Standing },
         person: true,
         say: false,
@@ -202,6 +208,21 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
 /// and a power-16 blade's 2d32 felled a veteran in three blows (Nov 2026).
 pub fn dice(power: u32) -> (u32, u32) {
     (2, (2 * power).min(power + 6))
+}
+
+/// How far below 20 a blow from hiding strikes true, by its extra dice (1 + stealth / 10): none
+/// to stealth 29, then one more for every 20 levels, at most 3 (one roll in ten for a novice, one
+/// in four at stealth 50 with the better of two d20).
+pub fn fatal(extra: u32) -> u32 {
+    (extra.saturating_sub(2) / 2).min(3)
+}
+
+/// The same harm on average dealt in `n` dice (0 or 2 as they are): one die swings wild, three hold steady.
+pub fn spread((n0, sides): (u32, u32), n: u32) -> (u32, u32) {
+    match n {
+        0 | 2 => (n0, sides),
+        n => (n, ((n0 * (sides + 1)) as f32 / n as f32 - 1.0).round().max(1.0) as u32),
+    }
 }
 
 /// How many times 100 health one has in a fight: 1 to might 16, then rising with its root
@@ -278,6 +299,7 @@ pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> 
         ac: 10 + (s / 3).min(8),
         dice: (1, 8),
         bonus: (s / 2).min(16),
+        crit: 0,
         out: Out::Standing,
         person: false,
         say: false,
@@ -403,8 +425,9 @@ impl Fight {
                 let bites = if f.hallowed && d.undead || f.baned && d.beast || f.steeled && d.troll { HALLOW } else { 0 };
                 // A bolt goes through armor, an axe through a shield.
                 let guard = d.ac + warded - a.pierce.min(d.armor) - if a.hews { d.shield } else { 0 };
-                let dmg = if roll == 20 || (roll > 1 && roll + a.hit >= guard) {
-                    let n = a.dice.0 * if roll == 20 { 2 } else { 1 };
+                let telling = roll + a.crit as i32 >= 20;
+                let dmg = if telling || (roll > 1 && roll + a.hit >= guard) {
+                    let n = a.dice.0 * if telling { 2 } else { 1 };
                     ((0..n).map(|_| rng.gen_range(1..=a.dice.1) as i32).sum::<i32>() + a.bonus + bites).max(1)
                 } else {
                     0
@@ -460,6 +483,8 @@ impl Fight {
 
     /// A blow struck from hiding before the fight begins: the better of two d20 (sure to land
     /// on a sleeper), the weapon's dice plus `extra` d6. Backstabs were plain attacks before.
+    /// A roll of 20, or down to 17 with more stealth (`fatal`), strikes true and fells them outright
+    /// (the user, Nov 2 2026: a backstab may kill at one blow if it goes very well).
     pub fn surprise(&mut self, i: usize, t: usize, extra: u32, sure: bool, blade: u32, rng: &mut impl Rng) {
         // Struck with the small blade drawn for it; the fight goes on with one's best weapon.
         let held = self.fighters[i].dice;
@@ -469,7 +494,14 @@ impl Fight {
         let a = &self.fighters[i];
         let roll = rng.gen_range(1..=20).max(rng.gen_range(1..=20));
         let lands = sure || roll == 20 || (roll > 1 && roll + a.hit >= self.fighters[t].ac);
-        let dmg = if lands {
+        let strikes_true = lands && roll >= 20 - fatal(extra) as i32;
+        if strikes_true {
+            let (who, whom) = (a.name.clone(), self.fighters[t].name.clone());
+            self.notes.push(format!("{who}'s blow from hiding strikes true and {whom} falls at once"));
+        }
+        let dmg = if strikes_true {
+            self.fighters[t].hp.ceil() as i32
+        } else if lands {
             let n = a.dice.0 * if roll == 20 { 2 } else { 1 };
             let base = (0..n).map(|_| rng.gen_range(1..=a.dice.1) as i32).sum::<i32>() + (0..extra).map(|_| rng.gen_range(1..=6) as i32).sum::<i32>() + a.bonus;
             base.max(1)
@@ -878,7 +910,7 @@ mod tests {
     use super::*;
 
     fn fighter(side: usize, hp: f32, hit: i32, ac: i32, dice: (u32, u32), bonus: i32) -> Fighter {
-        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, stands: false, mercy: "rob".into(), venom: 0, venom_power: 1.0, grave: false, drain: 0.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, troll: false, steeled: false, ranged: false, reach: false, pierce: 0, hews: false, armor: 0, shield: 0, other: None, bola: false }
+        Fighter { id: format!("f{side}{hit}"), name: "x".into(), side, hp, max: 100.0, hit, ac, dice, bonus, crit: 0, out: Out::Standing, person: true, say: false, turned: false, flee: 0.5, stands: false, mercy: "rob".into(), venom: 0, venom_power: 1.0, grave: false, drain: 0.0, undead: false, hallowed: false, blesses: false, beast: false, baned: false, troll: false, steeled: false, ranged: false, reach: false, pierce: 0, hews: false, armor: 0, shield: 0, other: None, bola: false }
     }
 
     #[test]
@@ -953,6 +985,24 @@ mod tests {
         assert_eq!(f.fighters[0].venom, 0);
     }
 
+    // Rule: a blow from hiding now and then strikes true and fells a whole foe at once, more often
+    // with more stealth (the user, Nov 2 2026); a d4 alone never would.
+    #[test]
+    fn a_blow_from_hiding_may_strike_true() {
+        let felled = |extra: u32| {
+            let mut rng = rand::rngs::StdRng::seed_from_u64(9);
+            (0..2000).filter(|_| {
+                let mut f = Fight::new(vec![fighter(0, 100.0, 0, 10, (1, 4), 0), fighter(1, 140.0, 0, 10, (1, 4), 0)]);
+                f.surprise(0, 1, extra, true, 0, &mut rng);
+                f.fighters[1].out == Out::Down
+            }).count() as f32 / 2000.0
+        };
+        // At most 6d6 and a d4: only a true strike fells 140 health.
+        let (novice, master) = (felled(actions::sneak_dice(10)), felled(actions::sneak_dice(50)));
+        assert!((0.07..0.13).contains(&novice), "novice {novice}");
+        assert!(master > 0.2 && master < 0.35, "master {master}");
+    }
+
     // Rule: a bola thrown as the fight opens tangles the foe likeliest to run, who then gets away
     // a third as often; with no bola nobody's chance changes.
     #[test]
@@ -1015,6 +1065,23 @@ mod tests {
                 f.round
             }).sum();
             println!("   {} (old strength {}), {:.1} rounds with an equal", a.name, actions::strength(a, &content), rounds as f32 / 200.0);
+        }
+        // Each weapon skill's style at level 50 against a guard of 15: how often it lands, and its harm's spread.
+        let mut rng = rand::rngs::StdRng::seed_from_u64(2);
+        for k in ["sword", "jawbone_axe", "iron_spear", "backed_bow", "javelins"] {
+            let mut c = mk(50, &[k]);
+            c.skills = [(content.items[k].arm.clone(), 2500.0)].into();
+            let a = person(&c, &content, 0, "steady", "").blow(false, false);
+            let blows: Vec<i32> = (0..10000).map(|_| {
+                let roll = rng.gen_range(1..=20);
+                let telling = roll + a.crit as i32 >= 20;
+                if !telling && (roll == 1 || roll + a.hit < 15) { return 0 }
+                (0..a.dice.0 * if telling { 2 } else { 1 }).map(|_| rng.gen_range(1..=a.dice.1) as i32).sum::<i32>() + a.bonus
+            }).collect();
+            let hits: Vec<f32> = blows.iter().filter(|b| **b > 0).map(|b| *b as f32).collect();
+            let mean = hits.iter().sum::<f32>() / hits.len() as f32;
+            let sd = (hits.iter().map(|h| (h - mean).powi(2)).sum::<f32>() / hits.len() as f32).sqrt();
+            println!("{k:>12} ({}): lands {:.0}%, {}d{}+{}, harm {mean:.0} ± {sd:.0}, best {}", content.items[k].arm, hits.len() as f32 / 100.0, a.dice.0, a.dice.1, a.bonus, hits.iter().cloned().fold(0.0, f32::max));
         }
         let beast = |kind: &str, n: usize| -> Vec<Fighter> {
             (0..n).map(|i| creature(&w, &content, &Creature::new(i as u64, kind, None, ""), 1)).collect()
