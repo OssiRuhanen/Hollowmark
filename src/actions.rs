@@ -3236,7 +3236,8 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         }
     }
     // A price on a foe's head: shown to one with the coins and someone they deeply distrust.
-    let foes: Vec<&str> = c.mind.relations.iter().filter(|(_, r)| r.trust <= -3).filter_map(|(id, _)| world.characters.get(id)).filter(|o| o.alive && o.id != c.id).map(|o| o.name.as_str()).take(3).collect();
+    // Named with ids, as `target` takes one: Rufus is [rufus_], not to be guessed (session 1041).
+    let foes: Vec<String> = c.mind.relations.iter().filter(|(_, r)| r.trust <= -3).filter_map(|(id, _)| world.characters.get(id)).filter(|o| o.alive && o.id != c.id).map(|o| format!("{} [{}]", o.name, o.id)).take(3).collect();
     if c.coins >= BOUNTY_MIN && !foes.is_empty() {
         out.push(Choice {
             label: format!("set a bounty on a foe's head ({}): coins from your purse for whoever kills them in a fight", foes.join(", ")),
