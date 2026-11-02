@@ -201,6 +201,13 @@ pub fn write(dir: &Path, content: &Content) -> anyhow::Result<()> {
                 add(&mut out, a, "deaths", 1);
                 big(&mut out, a, String::new(), true, true, true);
             }
+            // A rising marks a life as its death did: the Pact's agent, reading Jaquki's death "spirit waits at
+            // The Hollow Altar" with no rising after it, sent Jack to raise her and Archeon, both alive (Nov 2 2026).
+            ("pray" | "recall", Some(_)) if e.text.contains(" rise") => {
+                if let Some(who) = e.actors.last().filter(|id| world.characters.contains_key(*id)) {
+                    big(&mut out, who, String::new(), true, true, true);
+                }
+            }
             ("arrival" | "leave" | "defect", Some(a)) => big(&mut out, a, String::new(), true, true, true),
             // Those who left the valley for good are no longer in the state, but the valley remembers them.
             ("death" | "arrival" | "leave" | "defect", None) => out.valley.push(mark()),
