@@ -9906,7 +9906,25 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
         Action::Move { to } => {
             world.characters.get_mut(cid).unwrap().place = to.clone();
             let toll = pay_toll(world, cid, to);
-            log.push(tick, "arrive", Some(to), &[cid], format!("{name} arrives at {}{toll}.", world.place_name(to)));
+            // A road litter carried by the hurt one or one who walked the same road mends them on the way.
+            let hours = act.ends.min(tick) - act.started;
+            let c = &world.characters[cid];
+            let walked = |o: &Character| o.id == cid || (o.alive && (o.place == *to && !travelling(o) || o.activity.as_ref().is_some_and(|a| a.ends == act.ends && matches!(&a.action, Action::Move { to: t } if t == to))));
+            let borne = (c.health < 100.0 && c.fever.is_none() && hours > 0).then(|| {
+                std::iter::once(c).chain(world.characters.values().filter(|o| o.id != cid && walked(o)))
+                    .flat_map(|o| o.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k).filter(|d| d.bears > 0.0).map(|d| (o.id.clone(), k.clone(), d.bears))))
+                    .max_by(|a, b| a.2.total_cmp(&b.2))
+            }).flatten();
+            let mended = borne.as_ref().map_or(String::new(), |(holder, item, by)| {
+                let c = world.characters.get_mut(cid).unwrap();
+                let before = c.health;
+                c.health = (c.health + by * hours as f32).min(100.0);
+                format!(", borne on {}'s {} (health {:.0} to {:.0})", world.char_name(holder), content.item_name(item), before, world.characters[cid].health)
+            });
+            if let Some((holder, item, _)) = borne {
+                wear(world, content, &holder, Some(&item), log);
+            }
+            log.push(tick, "arrive", Some(to), &[cid], format!("{name} arrives at {}{toll}{mended}.", world.place_name(to)));
         }
         Action::Gather { item, at, .. } => {
             // Gathering cut short yields a share; the rest stays in the ground.
@@ -16192,6 +16210,32 @@ mod tests {
         w.characters.get_mut(&v).unwrap().place = to.clone();
         begin(&mut w, &c, &v, Action::Move { to: back }, "", &mut log).unwrap();
         assert!(w.characters[&v].follows.is_empty());
+    }
+
+    // Rule: a road litter carried by a companion on the same road mends the hurt one on arrival (Ted's idea, session 1054).
+    #[test]
+    fn a_road_litter_mends_the_hurt_on_the_way() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.tick = 24 * 5 + 9;
+        let place = w.characters["edda"].place.clone();
+        let fid = w.characters["edda"].faction.clone();
+        let v = w.characters.values().find(|o| o.id != "edda" && !w.is_hostile(&o.faction, &fid)).unwrap().id.clone();
+        for id in ["edda", v.as_str()] {
+            let x = w.characters.get_mut(id).unwrap();
+            (x.place, x.asleep, x.activity, x.fettered, x.health) = (place.clone(), false, None, None, 100.0);
+        }
+        w.characters.get_mut(&v).unwrap().health = 40.0;
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "road_litter", 1);
+        begin(&mut w, &c, &v, Action::Follow { target: "edda".into() }, "", &mut log).unwrap();
+        let to = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some()).unwrap().clone();
+        begin(&mut w, &c, "edda", Action::Move { to }, "", &mut log).unwrap();
+        let a = w.characters[&v].activity.clone().unwrap();
+        w.tick = a.ends;
+        complete(&mut w, &c, "edda", &mut log);
+        complete(&mut w, &c, &v, &mut log);
+        let borne = (40.0 + 4.0 * (a.ends - a.started) as f32).min(100.0);
+        assert!((w.characters[&v].health - borne).abs() < 0.01, "{} vs {borne}", w.characters[&v].health);
     }
 
     // Rule: a branding iron marks only someone asleep or senseless, and the burn wakes a sleeper.

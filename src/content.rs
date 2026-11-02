@@ -467,6 +467,10 @@ pub struct ItemDef {
     /// rest mends this much more health; the best counts, and each rest on it may wear it out.
     #[serde(default)]
     pub mends: f32,
+    /// Carried by a hurt traveller or one who walks the road with them, each hour on the road mends
+    /// this much health, paid on arrival; each journey on it may wear it out (Ted's idea, session 1054).
+    #[serde(default)]
+    pub bears: f32,
     /// Carried by a sleeper, the chance it wakes them as a blade comes: the blow is no longer
     /// sure and they wake to fight, run or yield. Spent each time, or broken at `wear` if it has one.
     #[serde(default)]
@@ -1864,7 +1868,8 @@ impl Content {
         } else if i.tames > 0.0 {
             format!(" (carried, taming a wild beast succeeds +{:.0}% likelier; a try may wear it out, {:.0}%)", i.tames * 100.0, i.wear * 100.0)
         } else if i.mends > 0.0 {
-            format!(" (carried by the hurt or one beside them, rest mends {:.0} more health an hour; a rest may wear it out, {:.0}%)", i.mends, i.wear * 100.0)
+            let road = if i.bears > 0.0 { format!(", and each hour on the road with it mends {:.0}", i.bears) } else { String::new() };
+            format!(" (carried by the hurt or one beside them, rest mends {:.0} more health an hour{road}; a rest or journey may wear it out, {:.0}%)", i.mends, i.wear * 100.0)
         } else if i.lulls > 0.0 {
             format!(" (carried by you or one beside you, all asleep here rest {:.1} an hour (one's home 3, bare ground 1.5); a sleep may wear it out, {:.0}%)", i.lulls, i.wear * 100.0)
         } else if i.ciphers {

@@ -55,6 +55,7 @@
   "cart": {"carry": 200, "name": "handcart", "kind": "tool", "value": 36, "work": 2.5, "skills": ["farming", "foraging", "woodcutting", "mining", "fishing"], "wear": 0.02},
   "hoops": {"name": "iron hoops", "kind": "material", "value": 3},
   "litter": {"name": "casualty litter", "kind": "material", "value": 26, "weight": 3, "mends": 5.0, "wear": 0.04},
+  "road_litter": {"name": "wheeled road litter", "kind": "material", "value": 150, "weight": 4, "mends": 6.0, "bears": 4.0, "wear": 0.05},
   "buckler": {"name": "plank buckler", "kind": "shield", "value": 10, "power": 2, "wear": 0.06},
   "shield": {"bulk": 1, "weight": 2, "name": "iron-bossed shield", "kind": "shield", "value": 28, "power": 4, "wear": 0.03},
   "cask": {"weight": 2, "name": "oak cask", "kind": "tool", "value": 24, "work": 2.0, "skills": ["brewing"], "wear": 0.02, "stores": 10},
