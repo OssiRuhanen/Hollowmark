@@ -280,7 +280,7 @@ mod tests {
         let allies = |w: &World, of: &str, by: &str| view(w, &serde_json::to_value(w).unwrap(), &Eyes::of(w, Some(by)))["factions"][of]["allies"].clone();
         assert_eq!(allies(&w, a, b), json!([b]));
         assert_eq!(allies(&w, a, x), json!([]));
-        w.note(&spy, crate::state::Intel { tick: 1, about: a.into(), text: "sworn".into(), pacts: vec![crate::state::pact_key(a, b)], from: None }, true, &content);
+        w.note(&spy, crate::state::Intel { tick: 1, about: a.into(), text: "sworn".into(), pacts: vec![crate::state::pact_key(a, b)], from: None, guard: None }, true, &content);
         assert_eq!(allies(&w, a, x), json!([b]));
         assert_eq!(view(&w, &serde_json::to_value(&w).unwrap(), &Eyes::of(&w, Some(x)))["factions"][x]["intel"][0]["text"], "sworn");
     }

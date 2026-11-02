@@ -11866,7 +11866,7 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
         world.learn(cid, pid, s);
     }
     let pacts = sworn.into_iter().filter(|p| found.iter().any(|l| l.contains(&p.1))).map(|p| p.0).collect();
-    world.note(cid, Intel { tick: world.tick, about: whom.to_string(), text: format!("{them}'s own mind: \"{}\"", found.join(" ... ")), pacts, from: None }, false, content);
+    world.note(cid, Intel { tick: world.tick, about: whom.to_string(), text: format!("{them}'s own mind: \"{}\"", found.join(" ... ")), pacts, from: None, guard: None }, false, content);
     Ok(format!("{me} pries into {them}'s affairs and learns what they hold: \"{}\"", found.join(" ... ")))
 }
 
@@ -11926,14 +11926,16 @@ fn spy(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
     let shut = sealed(world, content, &fid, &Bag::new(), &c);
     let sworn: Vec<&str> = f.secret.iter().filter(|_| !shut).map(|x| people_name(world, x)).collect();
     let offers: Vec<String> = f.proposals.iter().filter(|p| matches!(p.motion, Motion::Accept { .. } | Motion::JoinWar { .. })).map(|p| motion_text(world, content, &p.motion)).collect();
-    let text = format!("{}, spied on {}: {}{}{guards} guards and minions, {home} at home; coins in homes: {}; aims: {}; their plans: {}.",
+    let guard = crate::state::Guard { minions: guards as u32, walls: world.defense_at(&f.home, content), defense: settlement_defense(world, content, &fid, &f.home) };
+    let text = format!("{}, spied on {}: {}{}{guards} guards and minions, {home} at home; their store's defense about {} (walls {}, counted three times in a raid); coins in homes: {}; aims: {}; their plans: {}.",
         f.name, clock(world.tick),
         if sworn.is_empty() { String::new() } else { format!("secretly sworn allies of {}; ", sworn.join(", ")) },
         if offers.is_empty() { String::new() } else { format!("before their council: {}; ", offers.join("; ")) },
+        guard.defense, guard.walls,
         if purses.is_empty() { "none".into() } else { purses.join(", ") },
         if aims.is_empty() { "none".into() } else { short(&aims.join("; "), 160) }, plans.join("; "));
     let pacts = f.secret.iter().filter(|_| !shut).map(|x| pact_key(&fid, x)).collect();
-    world.note(cid, Intel { tick: world.tick, about: fid.clone(), text: text.clone(), pacts, from: None }, true, content);
+    world.note(cid, Intel { tick: world.tick, about: fid.clone(), text: text.clone(), pacts, from: None, guard: Some(guard) }, true, content);
     Ok(format!("{me} spies unseen on {text}"))
 }
 

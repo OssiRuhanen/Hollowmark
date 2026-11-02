@@ -1153,6 +1153,19 @@ pub struct Intel {
     /// Who told it; None when one found it out oneself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
+    /// A spy's count of a people's home as it stood: what a raid there was up against. The night
+    /// weighs a raid by this, never by the truth it cannot see (the user, Nov 3 2026).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guard: Option<Guard>,
+}
+
+/// A people's home as a spy counted it: guards and minions, its walls' defense, and all it
+/// would stand against a raid (its folk at home, guards, walls three times, its banner).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Guard {
+    pub minions: u32,
+    pub walls: i32,
+    pub defense: i32,
 }
 
 /// A secret marriage, as intel names it.

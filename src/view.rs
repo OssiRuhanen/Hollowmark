@@ -2819,11 +2819,36 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "The {} in your store counts what each took out less what each put in, in coins' worth: {}.", slate.name, if drawn.is_empty() { "nothing yet".into() } else { drawn.join(", ") });
     }
     let minions = |fid: &str| world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid)).count();
+    // Another people's guards are known only as a spy counted them: every night told each people's
+    // true minions, and a raid's odds would have been the truth no one there could see (the user, Nov 3 2026).
+    let spied = |fid: &str| c.intel.iter().filter(|i| i.about == fid).filter_map(|i| Some((i.tick, i.guard.as_ref()?))).max_by_key(|x| x.0);
     let others: Vec<String> = world.factions.iter().filter(|(k, _)| **k != c.faction).filter_map(|(k, o)| {
         let n = world.characters.values().filter(|x| x.alive && x.faction == *k).count();
-        (n > 0).then(|| format!("{} {n} and {} minions{}", o.name, minions(k), if world.is_hostile(k, &c.faction) { " (at war with you)" } else { "" }))
+        let guards = spied(k).map_or(String::new(), |(t, g)| format!(" and {} minions as spied Day {}", g.minions, day_of(t)));
+        (n > 0).then(|| format!("{} {n}{guards}{}", o.name, if world.is_hostile(k, &c.faction) { " (at war with you)" } else { "" }))
     }).collect();
-    let _ = writeln!(s, "Strength: your people {} and {} minions; {}.", members.len(), minions(&c.faction), others.join(", "));
+    let _ = writeln!(s, "Strength: your people {} and {} minions; {} (others' minions only as spied).", members.len(), minions(&c.faction), others.join(", "));
+    // A raid on an enemy's store, weighed by what one knows of it: no raid in 20 sessions of war,
+    // the night shown only head counts and the odds only by day at their gate (Nov 3 2026).
+    let has = |pred: fn(&crate::content::ItemDef) -> bool| f.stockpile.iter().filter(|(k, _)| content.items.get(*k).is_some_and(pred)).map(|(_, n)| *n).sum::<u32>();
+    let (ladders, pots) = (has(|d| d.scales), has(|d| d.burns));
+    for (fid, o) in world.factions.iter().filter(|(k, o)| **k != c.faction && world.is_hostile(k, &c.faction) && world.places.contains_key(&o.home)) {
+        let road = world.route(&c.place, &o.home, &c.id).map_or(String::new(), |r| format!(", {}h away", r.0));
+        let Some((t, g)) = spied(fid) else {
+            let _ = writeln!(s, "A raid on {}'s store at {}{road}: you know nothing of its defense; spy at their home, or buy or be told a spy's report.", o.name, world.place_name(&o.home));
+            continue;
+        };
+        let me = actions::strength(c, content);
+        let mut kin: Vec<(i32, &Character)> = members.iter().filter(|x| x.id != c.id).map(|x| (actions::strength(x, content), *x)).collect();
+        kin.sort_by_key(|k| std::cmp::Reverse(k.0));
+        let kin: Vec<(i32, &Character)> = kin.into_iter().take(3).collect();
+        let all = me + kin.iter().map(|k| k.0).sum::<i32>();
+        let best = g.defense - 3 * g.walls;
+        let gear = format!("{} with a scaling ladder or grappling line carried, {best} with a firepot or torch as well; your store holds {ladders} of the one and {pots} of the other", g.defense - 2 * g.walls);
+        let with = if kin.is_empty() { String::new() } else { format!(", with {} about {all}", kin.iter().map(|k| k.1.name.as_str()).collect::<Vec<_>>().join(", ")) };
+        let odds = if actions::raid_winnable(all, best) { "a raid together could win" } else { "beyond your people as you know them" };
+        let _ = writeln!(s, "A raid on {}'s store at {}{road}: as spied on Day {}, its defense was about {} ({gear}); you alone {me}{with}: {odds}. What they have added since, you cannot see.", o.name, world.place_name(&o.home), day_of(t), g.defense);
+    }
     // Trades no one of one's own keeps are what to buy, hire or win from others.
     let ours: BTreeSet<&String> = members.iter().flat_map(|o| &o.professions).collect();
     let mut theirs: BTreeMap<&String, BTreeSet<&str>> = BTreeMap::new();
