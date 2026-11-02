@@ -2788,6 +2788,16 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
             return Some(format!("nothing grows here that winter slows (fields, hives, herbs, game), so {rid} would warm bare ground"));
         }
     }
+    // Velora made and beat 13 tabors in a day at the Stair (session 1050): each beat only reset the same 12h on the same minions.
+    if let Some(x) = r.rite.as_ref().filter(|x| x.empower > 0) {
+        let mine: Vec<_> = world.creatures.iter().filter(|m| m.place == c.place && m.heading.is_none() && m.faction.as_deref() == Some(&c.faction)).collect();
+        if mine.is_empty() {
+            return Some(format!("no minion of your people stands here for {rid} to embolden; work it where your guards or minions are"));
+        }
+        if let Some(until) = mine.iter().all(|m| m.empower >= x.empower && m.empowered_until >= world.tick + x.hours / 2).then(|| mine.iter().map(|m| m.empowered_until).min().unwrap()) {
+            return Some(format!("your {} minions here already fight {}% stronger until {}; {rid} again adds nothing before then: do other work", mine.len(), x.empower, crate::state::clock(until)));
+        }
+    }
     if r.rite.as_ref().is_some_and(|x| x.renew > 0.0) && !world.places[&c.place].buildings.iter().any(|b| b.condition < 100.0) {
         return Some(format!("every building here is sound, so {rid} has nothing to mend; work it where buildings stand worn"));
     }
@@ -9407,7 +9417,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         for m in world.creatures.iter_mut().filter(|m| m.place == c.place && m.heading.is_none() && m.faction.as_deref() == Some(&c.faction)) {
             (m.empower, m.empowered_until, n) = (rite.empower, tick + rite.hours, n + 1);
         }
-        told.push(format!("{n} of their minions here swell with {power} power"));
+        told.push(format!("{n} of their minions here swell with {power} power, {}% stronger until {}", rite.empower, crate::state::clock(tick + rite.hours)));
     }
     // Viihdyttäjä Aki (performing 60), Velora (45) and Hester (40) had nothing past the cradle-song (35).
     if rite.hearten > 0 {
