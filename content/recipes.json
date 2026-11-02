@@ -446,6 +446,7 @@
   "fit_eavesdroppers_horn":{"inputs": {"hide": 2, "hoops": 1, "candle": 1}, "outputs": {"eavesdroppers_horn": 1}, "hours": 2, "skill": "investigation", "min_skill": 10},
   "cut_cipher_wheel": {"inputs": {"plank": 1, "hoops": 1, "dye": 1, "candle": 2}, "outputs": {"cipher_wheel": 1}, "hours": 3, "skill": "investigation", "min_skill": 20},
   "rule_hand_ledger": {"inputs": {"blank_codex": 1, "cipher_wheel": 1, "dye": 1, "candle": 2}, "outputs": {"hand_ledger": 1}, "hours": 4, "skill": "investigation", "min_skill": 22},
+  "press_tell_seals": {"inputs": {"beeswax": 2, "gold_wire": 1, "dye": 1}, "outputs": {"tell_seal": 3}, "hours": 2, "skill": "investigation", "min_skill": 35},
   "seal_cipher_case": {"inputs": {"cipher_wheel": 1, "plank": 2, "hoops": 2, "dye": 2, "beeswax": 2}, "outputs": {"cipher_case": 1}, "hours": 4, "skill": "investigation", "min_skill": 25},
   "rule_tally_slate": {"inputs": {"leather": 1, "hoops": 2, "gold_wire": 2, "dye": 1}, "outputs": {"tally_slate": 1}, "hours": 4, "skill": "investigation", "min_skill": 35},
   "hang_rattle_chain": {"inputs": {"steel": 1, "hoops": 4, "rope": 2}, "outputs": {"alarm_chain": 1}, "hours": 3, "skill": "investigation", "min_skill": 25},

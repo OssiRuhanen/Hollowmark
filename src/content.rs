@@ -278,6 +278,14 @@ pub struct ItemDef {
     /// Mara Quill wanted a scribe's proof of a parchment's maker (session 919).
     #[serde(default)]
     pub attests: bool,
+    /// Carried, it brings down a bird another people sends from or to where its keeper stands, and
+    /// the keeper reads the message before loosing it on (a falconer, against Mara Quill's seal, session 1051).
+    #[serde(default)]
+    pub hawks: bool,
+    /// Carried when one sends a bird, it seals the message and is spent: one who reads it on the road
+    /// breaks it, and the reader learns so (Mara Quill's courier's seal, session 1051).
+    #[serde(default)]
+    pub tells: bool,
     /// Slipped into someone's food (poison verb), it gives them a fever.
     #[serde(default)]
     pub fever: bool,
@@ -1698,7 +1706,8 @@ impl Content {
         } else if i.dowses {
             format!(" (carried when exploring, finds a fresh vein where the country is searched out and its last vein dug out; x{} at {})", i.work, i.skills.join("/"))
         } else if i.sees > 0 {
-            format!(" (carried, shows the other peoples' folk and the beasts within {}h of road, and who comes your way)", i.sees)
+            let hawk = if i.hawks { "; flown, brings down another people's bird loosed from or landing where you stand, and you read its message before it flies on" } else { "" };
+            format!(" (carried, shows the other peoples' folk and the beasts within {}h of road, and who comes your way{hawk})", i.sees)
         } else if i.fills > 0 {
             format!(" (left on the ground where the land's {} food is gathered, draws {} of it beside it each dawn, for whoever lifts it)", i.skills.first().map_or("", |s| s.as_str()), i.fills)
         } else if i.shelves {
@@ -1862,6 +1871,8 @@ impl Content {
             " (carried, your secret aim is kept in cipher: nobody prying into you finds it, unless drink has loosened your tongue; not spent)".into()
         } else if i.seals {
             " (kept in your people's store, your secret alliances and weddings are in cipher: prying or spying finds them only with a cipher wheel in hand, or from a drunk tongue; not spent)".into()
+        } else if i.tells {
+            " (carried when you send a bird, seals the message and is spent: if a falconer's hawk brings the bird down and its keeper reads it, the one it finds sees the seal broken)".into()
         } else if !i.stands_for.is_empty() {
             format!(" (worked into a building, stands for {}, and weighs {})", self.bag_text(&i.stands_for), i.weight)
         } else {
