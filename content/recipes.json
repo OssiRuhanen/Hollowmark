@@ -160,6 +160,8 @@
   "boil_soap":     {"inputs": {"dripping": 1, "charcoal": 2, "water": 1}, "outputs": {"soap": 3}, "hours": 2, "skill": "cooking", "station": "hearth", "min_skill": 5},
   "render_tallow": {"inputs": {"hide": 3, "raw_meat": 1, "water": 1}, "outputs": {"tallow": 3}, "hours": 2, "skill": "cooking", "station": "hearth"},
   "dip_tallow_candles": {"inputs": {"tallow": 1, "flax": 1}, "outputs": {"candle": 3}, "hours": 1, "skill": "cooking"},
+  "forge_candle_mould": {"inputs": {"iron_ingot": 2, "hoops": 1}, "outputs": {"candle_mould": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 15},
+  "pour_mould_candles": {"inputs": {"candle_mould": 1, "tallow": 6, "beeswax": 1, "flax": 2}, "outputs": {"candle_mould": 1, "candle": 30}, "hours": 3, "skill": "cooking", "station": "hearth", "min_skill": 30},
   "pour_tallow_lamp": {"inputs": {"tallow": 2, "bones": 1, "flax": 1}, "outputs": {"tallow_lamp": 1}, "hours": 1, "skill": "cooking", "min_skill": 5},
   "press_linseed": {"inputs": {"flax": 4}, "outputs": {"linseed_oil": 2}, "hours": 1, "skill": "milling", "station": "mill", "min_skill": 5},
   "oil_hones": {"inputs": {"whetstone": 2, "linseed_oil": 1}, "outputs": {"oiled_hone": 2}, "hours": 1, "skill": "smithing", "min_skill": 5},
