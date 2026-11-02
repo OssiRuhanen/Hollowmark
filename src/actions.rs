@@ -4566,6 +4566,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Ok(());
             }
             if world.factions.contains_key(&to) {
+                // Aki "gave" the Pact's store 5 plank four times, carrying none, to take them from it (session 1056).
+                if items.iter().all(|(k, _)| k != COINS && c.inventory.get(k).is_none_or(|n| *n == 0)) {
+                    let f = &world.factions[&to];
+                    return Err(format!("you carry none of it: a gift puts into {}, never takes out; to get goods from it, offer one of their people a trade or order it of them (maker \"{to}\")", stockpile_of(&f.name)));
+                }
                 store(world, content, cid, &to, &items)?;
                 let own = world.factions.get(&c.faction).map_or("your people".to_string(), |f| f.name.clone());
                 log.push(tick, "give", Some(&here), &[cid], format!("{me} gives {} to {}, a gift: theirs now, not {own}'s.", bag_text_coins(content, &items), stockpile_of(&world.factions[&to].name)));
@@ -6520,12 +6525,15 @@ fn stall(world: &mut World, content: &Content, cid: &str, mut put: Bag, prices: 
 /// 20 planks and could not take out the 100 he meant to haul to his pit, and Nagash stored 30
 /// bones and could not take 57 (session 690). What was taken may go back: Bob, Beard and Ted
 /// failed ten times to return a fish, an ingot and bread they took and no longer meant to use
-/// (session 747); the return then stays, so the loop still ends.
+/// (session 747); the return then stays, so the loop still ends. Only what the store still holds:
+/// Iven was told to leave a stored vaulted arch there, the building had taken it, and he gave it
+/// three times more to the store (session 1056).
 fn stock_back(world: &World, content: &Content, c: &Character, items: &mut Bag) -> Bag {
+    let store = world.factions.get(&c.faction).map(|f| &f.stockpile);
     let back = |k: &String| {
         let food = content.items.get(k).is_some_and(|d| d.hunger > 0 || d.thirst > 0);
         let m = c.mind.stocked.get(k).filter(|m| k != COINS && (!food || m.3) && m.1 && world.tick < m.0 + 6);
-        m.map_or(0, |m| m.2)
+        m.map_or(0, |m| m.2).min(store.and_then(|s| s.get(k)).copied().unwrap_or(0))
     };
     let undone: Bag = items.iter().map(|(k, v)| (k.clone(), back(k).min(*v))).filter(|(_, n)| *n > 0).collect();
     for (k, n) in &undone {
@@ -13486,6 +13494,23 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Deposit { items: bread() }, "", &mut log).unwrap();
         assert_eq!(w.factions["ashford"].stockpile["bread"], 5);
         assert!(begin(&mut w, &c, "edda", Action::Withdraw { items: bread() }, "", &mut log).is_err());
+    }
+
+    // Bug seen in session 1056: Iven was told to leave a stored arch in the store after a
+    // building had used it, and gave it to the store three times more.
+    #[test]
+    fn stored_goods_gone_from_the_store_are_not_said_to_lie_there() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.characters.get_mut("edda").unwrap().place = home;
+        w.characters.get_mut("edda").unwrap().inventory.insert("plank".into(), 2);
+        w.factions.get_mut("ashford").unwrap().stockpile.remove("plank");
+        let plank = || Bag::from([("plank".into(), 2)]);
+        begin(&mut w, &c, "edda", Action::Deposit { items: plank() }, "", &mut log).unwrap();
+        w.factions.get_mut("ashford").unwrap().stockpile.remove("plank");
+        let e = begin(&mut w, &c, "edda", Action::Withdraw { items: plank() }, "", &mut log).unwrap_err();
+        assert!(!e.contains("leave it there"), "{e}");
     }
 
     // Rule (session 955): a tally-slate in the store counts each member's take at its worth, and
