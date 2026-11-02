@@ -9641,6 +9641,10 @@ fn slip_poison(world: &mut World, content: &Content, cid: &str, target: &str, it
     // Orren took three doses in three hours and blamed the honeycomb, crafting on till he died (session 570).
     let mut wards: Vec<&str> = content.items.values().filter(|d| d.wards_poison).map(|d| d.name.as_str()).collect();
     wards.sort();
+    // One dose leaves anyone above half health at 10, so the warning can be heeded: all 19 poison
+    // deaths since tick 82000 were one unseen dose of 96-171 against 100 health (session 1017).
+    let health = world.characters[target].health;
+    let harm = if health > 50.0 { harm.min(health as i32 - 10) } else { harm };
     log.push(tick, "poison", None, &[target], format!("{victim} turns pale and sick after eating: someone here slipped poison into it (-{harm} health), and more may follow while they stay: leave this place, or carry {} to turn the next dose.", wards.join(" or ")));
     log.push(tick, "poison", None, &[cid], format!("{me} slips {what} into {victim}'s food, unseen."));
     hurt(world, content, target, harm as f32, "poison", log);
@@ -13705,6 +13709,28 @@ mod tests {
         assert!(begin(&mut w, &c, &sleuth, Action::Investigate, "", &mut log).is_err());
         w.characters.get_mut(&sleuth).unwrap().inventory.insert("assay_case".into(), 1);
         assert!(begin(&mut w, &c, &sleuth, Action::Investigate, "", &mut log).is_ok());
+    }
+
+    // Bug: 19 w1 poison deaths in a row came from one unseen dose, so "leave this place" was never heeded (session 1017).
+    #[test]
+    fn one_dose_does_not_kill_the_healthy() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        let victim = w.characters.values().find(|o| o.faction != w.characters["edda"].faction && w.has_needs(o)).unwrap().id.clone();
+        for o in w.characters.values_mut().filter(|o| o.id != "edda") {
+            o.asleep = o.place == place;
+        }
+        let v = w.characters.get_mut(&victim).unwrap();
+        (v.place, v.asleep, v.health, v.virtue) = (place, false, 100.0, String::new());
+        v.inventory.clear();
+        let e = w.characters.get_mut("edda").unwrap();
+        e.skills.insert("poisoning".into(), 10000.0);
+        e.inventory.insert("widows_kiss".into(), 2);
+        slip_poison(&mut w, &c, "edda", &victim, "widows_kiss", &mut log).unwrap();
+        assert_eq!(w.characters[&victim].health, 10.0);
+        slip_poison(&mut w, &c, "edda", &victim, "widows_kiss", &mut log).unwrap();
+        assert!(!w.characters[&victim].alive);
     }
 
     // Bug: nobody investigated in 20 w1 sessions; the robbed, no sleuths, were never offered it.
