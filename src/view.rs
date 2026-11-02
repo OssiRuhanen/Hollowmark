@@ -1242,6 +1242,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         s.push_str(&store_line(world, content, c, fid));
     }
     s.push_str(&walls_line(world, content, c));
+    s.push_str(&crate::wyrm::line(world, c, true));
     let others = actions::present(world, &c.id);
     if others.is_empty() {
         let _ = writeln!(s, "Nobody else is here.");
@@ -1966,6 +1967,9 @@ fn moved_today(world: &World, c: &Character) -> String {
 }
 
 pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Choice]) -> String {
+    if crate::wyrm::is(c) {
+        return crate::wyrm::day_prompt(world, content, c, choices);
+    }
     // What changes only at night comes first, so calls share a prefix; what
     // changes by the hour follows, and what decides the step comes last.
     let mut s = String::new();
@@ -2505,6 +2509,9 @@ Keep 1-3 goals; long-term goals may last many days. Targets must use ids from th
 pub const HEAD_END: &str = "\n== YOUR NIGHT ==\n";
 
 pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bool) -> String {
+    if crate::wyrm::is(c) {
+        return crate::wyrm::night_prompt(world, content, c);
+    }
     let mut s = format!("== HOW THE WORLD WORKS ==\n{}\n== YOUR ANSWER ==\n{NIGHT_REPLY}\n{}{HEAD_END}", rules(content), people_creed(world, content, c, false));
     if morning {
         let _ = writeln!(s, "It is early morning ({}), before your day begins. You are {} [{}], thinking over your life and making a plan.", clock(world.tick), c.name, c.id);
@@ -2522,6 +2529,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&secret_line(c));
     s.push_str(&whisper_line(world, c, false));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, true));
+    s.push_str(&crate::wyrm::line(world, c, false));
     // Gear that does more than speed a trade, said once at night: an eel trap, lure and spyglass
     // handed out in a lab went unused for three days, carried bare in the pack list.
     let rite = |k: &str| content.recipes.iter().find(|(_, r)| r.inputs.len() == 1 && r.inputs.contains_key(k)).and_then(|(id, r)| r.rite.as_ref().map(|x| format!(" ({id}: {})", x.text())));

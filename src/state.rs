@@ -113,6 +113,9 @@ pub struct World {
     /// Relics already found: each is found once.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub relics_found: BTreeSet<String>,
+    /// The Old Wyrm's sleep, strikes and hoard (wyrm.rs).
+    #[serde(default)]
+    pub wyrm: crate::wyrm::Wyrm,
     pub creature_kinds: BTreeMap<String, crate::content::CreatureDef>,
     /// Answers for the mailbox about submitted groups (invite code -> verdict),
     /// kept until the mailbox has them: saved with the admission itself, so a
@@ -405,7 +408,7 @@ impl Notice {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Faction {
     pub name: String,
     pub home: String,
@@ -1749,6 +1752,7 @@ impl World {
             region_requests: vec![],
             departed: vec![],
             relics_found: BTreeSet::new(),
+            wyrm: Default::default(),
             oaths: vec![],
             meetings: vec![],
             bands: vec![],
@@ -1843,6 +1847,7 @@ impl World {
         self.altar = def.altar.clone();
         self.creature_kinds = def.creatures.clone();
         self.read_hiding(content);
+        crate::wyrm::come(self, def);
         for (fid, f) in &mut self.factions {
             if let Some(s) = content.sigils.get(fid) {
                 f.sigil = s.clone();

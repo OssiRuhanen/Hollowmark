@@ -136,6 +136,12 @@ pub enum Action {
     /// An owner's (or a lone ruler's) terms for a building; a price of 0 takes it off sale.
     Manage { building: u64, #[serde(default)] rule: Option<String>, #[serde(default)] fee: Option<u32>, #[serde(default)] wage: Option<u32>, #[serde(default)] price: Option<u32> },
     Acquire { building: u64 },
+    /// The Old Wyrm's own (wyrm.rs): on the wing to any place, circling over a people's home to
+    /// fall on its treasury, calling that off, and going home to sleep.
+    Fly { to: String },
+    Circle { people: String },
+    Relent,
+    Slumber,
 }
 
 /// One numbered option shown to the model. `template` is the action JSON; the
@@ -362,7 +368,7 @@ fn turned_down(world: &World, c: &Character, to: &str) -> Option<u64> {
 
 // At most three conversations started per day; in session 2 half of all
 // decisions were talk and plans stalled in coordination.
-fn can_talk(world: &World, c: &Character, o: &Character) -> bool {
+pub fn can_talk(world: &World, c: &Character, o: &Character) -> bool {
     done_today(world, c, "talk with") < 3 && !talked_lately(world, c, o)
 }
 
@@ -370,7 +376,8 @@ fn can_talk(world: &World, c: &Character, o: &Character) -> bool {
 /// speak through empty gives (seen in session 29).
 pub fn talk_note(world: &World, cid: &str) -> Option<String> {
     let c = &world.characters[cid];
-    let others = present(world, cid);
+    // The wyrm too: Corvin, who had talked with it lately, was refused with no reason twice (lab wyrm2).
+    let others = beside(world, cid);
     if others.is_empty() {
         return None;
     }
@@ -1071,6 +1078,19 @@ fn whom(ids: &[&str], here: usize) -> String {
 }
 
 pub fn present<'a>(world: &'a World, cid: &str) -> Vec<&'a Character> {
+    // The Old Wyrm is no one to rob, bind, teach or trade with: it is told of apart (wyrm::line)
+    // and offered only to talk with.
+    // It sees all beneath it, a hideout's folk too: it could not hear the Brotherhood out at their
+    // Stair (lab wyrm, Nov 3 2026).
+    let me = &world.characters[cid];
+    if crate::wyrm::is(me) {
+        return world.characters.values().filter(|c| c.id != cid && c.alive && c.place == me.place && !travelling(c)).collect();
+    }
+    beside(world, cid).into_iter().filter(|c| !crate::wyrm::is(c)).collect()
+}
+
+/// Everyone here, the Old Wyrm too.
+fn beside<'a>(world: &'a World, cid: &str) -> Vec<&'a Character> {
     let me = &world.characters[cid];
     world
         .characters
@@ -1103,7 +1123,7 @@ pub fn in_sight<'a>(world: &'a World, content: &Content, c: &Character) -> Vec<(
 }
 
 fn is_present(world: &World, cid: &str, other: &str) -> bool {
-    present(world, cid).iter().any(|c| c.id == other)
+    beside(world, cid).iter().any(|c| c.id == other)
 }
 
 /// Carry out an agreed offer: `to` gets `give` (or a debt for it), `from`
@@ -3264,6 +3284,9 @@ fn road_supplies(content: &Content, c: &Character) -> Vec<(String, u32)> {
 /// The options shown to a character this turn. Only things that can succeed
 /// right now are listed; plan hints (view.rs) cover what is missing.
 pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
+    if crate::wyrm::is(&world.characters[cid]) {
+        return crate::wyrm::choices(world, content, cid);
+    }
     // At home the home's coins are spent as if carried (see `home_purse`): offer what they buy.
     let c = &Character { coins: world.characters[cid].coins + world.home_coins(&world.characters[cid]), ..world.characters[cid].clone() };
     let mut out = vec![];
@@ -3808,7 +3831,7 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
     serde_json::from_value(v.clone()).map_err(|e| format!("could not understand the arguments: {e}"))
 }
 
-fn start(world: &mut World, cid: &str, action: Action, label: String, hours: u64, why: &str, pending: Bag) {
+pub fn start(world: &mut World, cid: &str, action: Action, label: String, hours: u64, why: &str, pending: Bag) {
     let tick = world.tick;
     let c = world.characters.get_mut(cid).unwrap();
     c.activity = Some(Activity { action, label, started: tick, ends: tick + hours.max(1), why: why.to_string(), pending, spent: Bag::new(), practice: None, crew: false, crew_size: 0, mentor: false });
@@ -4211,10 +4234,14 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
     if let Some(aside) = serde_json::to_value(&action).ok().and_then(|v| set_aside(content, &c, v["verb"].as_str()?)).filter(|_| !own) {
         return Err(aside);
     }
+    if let Some(e) = crate::wyrm::beyond(world, &action) {
+        return Err(e);
+    }
     let here = c.place.clone();
     // Told under the guise while masked: "Brother Anselm steals...".
     let me = world.char_name(cid);
     match action.clone() {
+        Action::Fly { .. } | Action::Circle { .. } | Action::Relent | Action::Slumber => return crate::wyrm::begin(world, content, cid, action, log),
         Action::Move { mut to } => {
             if !world.places.contains_key(&to) {
                 // Merrin set off 9 times for a "care_house" by Ashford's east well while at Ashford (session 216).
@@ -10933,7 +10960,8 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let aims = aims(c);
     let others = present(world, cid);
     // A sleeper hears no talk and answers no offer (Slimey Jaimie and Adanneon were offered trades asleep).
-    let talkable: Vec<&str> = others.iter().filter(|o| !o.asleep && can_talk(world, c, o)).map(|o| o.id.as_str()).collect();
+    let mut talkable: Vec<&str> = others.iter().filter(|o| !o.asleep && can_talk(world, c, o)).map(|o| o.id.as_str()).collect();
+    talkable.extend(beside(world, cid).into_iter().filter(|o| crate::wyrm::is(o) && crate::wyrm::awake(world, o) && can_talk(world, c, o)).map(|o| o.id.as_str()));
     if !talkable.is_empty() {
         out.push(Choice {
             label: format!("talk with someone here (deals, oaths; your charisma: performing {}): {}", skill_level(c, "performing"), whom(&talkable, others.len())),

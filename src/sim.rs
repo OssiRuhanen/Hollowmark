@@ -48,7 +48,7 @@ fn stirs(e: &crate::events::Event, c: &Character) -> bool {
     (mine && others)
         || (mine && matches!(e.kind.as_str(), "combat" | "poison" | "theft" | "death" | "pry"))
         || (others && !mine && e.place.as_deref() == Some(c.place.as_str())
-            && matches!(e.kind.as_str(), "arrive" | "say" | "combat" | "raid" | "steal" | "theft" | "notice" | "death" | "world_event" | "caravan" | "feast"))
+            && matches!(e.kind.as_str(), "arrive" | "say" | "combat" | "raid" | "wyrm" | "steal" | "theft" | "notice" | "death" | "world_event" | "caravan" | "feast"))
 }
 
 /// How many of one's goals' "have" targets one now holds.
@@ -363,6 +363,10 @@ impl<'a> Sim<'a> {
             self.unburden();
         }
         crate::creatures::step(&mut self.world, self.content, &mut self.log);
+        // The Old Wyrm, woken from its long sleep, thinks over the valley before it flies.
+        if let Some(id) = crate::wyrm::step(&mut self.world, self.content, &mut self.log) {
+            self.reflect(&[id], true)?;
+        }
         self.fights()?;
         self.sightings();
         if hour_of(tick) == 0 {

@@ -85,6 +85,9 @@
                                   { "item": "herbs", "stock": 15, "max": 15, "regen_per_day": 4, "hours_per_unit": 1, "skill": "herbalism", "source": "woundwort and thyme in the turf" },
                                   { "item": "stone", "stock": 40, "max": 50, "regen_per_day": 4, "hours_per_unit": 0.75, "skill": "mining", "source": "flint and chalk pits" },
                                   { "item": "star_iron", "stock": 30, "max": 30, "regen_per_day": 1, "hours_per_unit": 1.5, "skill": "mining", "source": "black shards in a fallen star's crater" } ] },
+    "wyrmlair": { "name": "The Old Wyrm's Lair", "x": 13.5, "y": 12.5, "kind": "lair", "plots": 0, "hidden": true,
+                  "description": "Where the Old Wyrm sleeps on the old kings' gold. No road leads there and none living knows the way.",
+                  "resources": [] },
     "deepstair": { "name": "The Deep Stair", "x": 5, "y": -10, "kind": "mine", "plots": 1, "hidden": true,
                    "description": "Below the Delving's emptied floor a dwarf stair winds south under the hills to the sea cliffs at Gullcliff; damp halls of loose stone, salt wind in the dark, and claw marks on the walls.",
                    "resources": [ { "item": "stone", "stock": 30, "max": 40, "regen_per_day": 3, "hours_per_unit": 0.75, "skill": "mining", "source": "fallen dwarf vaults" },
@@ -350,10 +353,14 @@
     "vel":     { "name": "House of Vel", "home": "necropolis", "governance": "despot",
                  "governance_note": "Only the Lord of Vel tears down the House's buildings and decides for it; others obey or scheme.",
                  "hostile": ["ashford"], "treasury": 60,
-                 "stockpile": { "bones": 4, "stone": 2 } }
+                 "stockpile": { "bones": 4, "stone": 2 } },
+    "old_wyrm": { "name": "The Old Wyrm", "home": "wyrmlair", "governance": "despot",
+                 "governance_note": "The Wyrm answers to none.",
+                 "hostile": [], "treasury": 0, "stockpile": {} }
   },
   "species": {
     "human":  { "needs": true },
+    "dragon": { "needs": false },
     "undead": { "grounds": ["necropolis"], "needs": false, "returns": { "bones": 60, "grave_gold": 4 } }
   },
   "resurrection": { "coins": 2500 },
@@ -376,6 +383,10 @@
                   "persona": "The cautious old village elder. Fears the necropolis, plans for the worst, distrusts strangers.",
                   "seed_goal": "Protect Ashford: a palisade around the village and enough food stored for winter.",
                   "skills": { "woodcutting": 1, "carpentry": 1 }, "coins": 20, "inventory": { "bread": 1, "water": 1 } },
+    "vharrun":  { "name": "Vharrun the Old Wyrm", "faction": "old_wyrm", "species": "dragon", "place": "wyrmlair", "leader": true,
+                  "persona": "The great gold-scaled wyrm that broke the old kingdom and carried off its kings' gold. Ancient, vain, patient and greedy; courteous as a prince and a liar with ease; speaks in a slow, grand old tongue. Kills no small folk: living, they dig and trade and fill treasuries for it.",
+                  "seed_goal": "Grow my hoard: fall on every people's treasury in its turn, take tribute where they bow, sow fear and quarrels among them, and keep my lair secret from all.",
+                  "skills": { "performing": 50, "investigation": 60 }, "coins": 0, "inventory": {} },
     "mordekai": { "name": "Lord Mordekai Vel", "faction": "vel", "species": "human", "place": "necropolis",
                   "persona": "A proud, patient necromancer-lord. Cold, calculating, speaks formally. Sees the living as a resource.",
                   "seed_goal": "Build more ossuaries and raise skeletons until the House of Vel rules the valley.",

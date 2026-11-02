@@ -354,6 +354,8 @@ pub struct Fight {
     pub notes: Vec<String>,
     /// Bolas fly once, before the one attacked chooses to run.
     thrown: bool,
+    /// Rounds before it ends unsettled: the Old Wyrm stays only for a rush at the treasury.
+    pub rounds: u32,
 }
 
 impl Fight {
@@ -364,7 +366,7 @@ impl Fight {
         for f in fighters.iter_mut().filter(|f| f.person && !f.undead && blessed.contains(&f.side)) {
             f.hallowed = true;
         }
-        Fight { fighters, round: 0, blows: vec![], notes: vec![], thrown: false }
+        Fight { fighters, round: 0, blows: vec![], notes: vec![], thrown: false, rounds: ROUNDS }
     }
 
     fn standing(&self, side: usize) -> Vec<usize> {
@@ -372,7 +374,7 @@ impl Fight {
     }
 
     pub fn over(&self) -> bool {
-        self.round >= ROUNDS || self.standing(0).is_empty() || self.standing(1).is_empty()
+        self.round >= self.rounds || self.standing(0).is_empty() || self.standing(1).is_empty()
     }
 
     pub fn winner(&self) -> Option<usize> {

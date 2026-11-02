@@ -14,6 +14,7 @@ mod sim;
 mod site;
 mod state;
 mod view;
+mod wyrm;
 
 use clap::{Parser, Subcommand};
 use std::io::Write;
