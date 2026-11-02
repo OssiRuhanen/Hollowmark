@@ -7263,6 +7263,13 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
     let put = carried_of(&c, put);
     // Nella put her coins away, then tried twice more (lab): say they are home already.
     if !char_has(&c, &put) {
+        // Will put his wheat away and put it again 30 times in sessions 1004-1026, each time read the
+        // whole of his home (40 goods) back, his plan unchanged: what he put away lately is done.
+        let lately: Bag = put.keys().filter_map(|k| stored.get(k).filter(|_| c.mind.stashed.get(k).is_some_and(|&(t, p)| p && world.tick < t + 12)).map(|n| (k.clone(), *n))).collect();
+        if !put.is_empty() && lately.len() == put.len() {
+            stored_done(world, content, cid, &lately);
+            return Err(format!("you carry none of it and put it away lately: your {word} holds {}; storing is done, do the next thing", bag_text_coins(content, &lately)));
+        }
         let held = if stored.is_empty() { "nothing".to_string() } else { bag_text_coins(content, &stored) };
         let stored = put.iter().all(|(k, n)| stored.get(k).is_some_and(|s| s >= n));
         // Grist and Mordekai "put" 100 coins thrice to take them out for the caravan (session 534).
@@ -15156,6 +15163,10 @@ mod tests {
         assert!(begin(&mut w, &c, "edda", Action::Acquire { building: 996 }, "", &mut log).unwrap_err().contains("one each"));
         begin(&mut w, &c, "edda", Action::Stash { put: Bag::from([("bread".to_string(), 5)]), take: Bag::new() }, "", &mut log).unwrap();
         assert_eq!(home_of(&w, &c, "edda").unwrap().1.stash["bread"], 5);
+        // Sessions 1004-1026: Will put away his wheat and put it again some 30 times, his plan unchanged.
+        w.characters.get_mut("edda").unwrap().mind.plan = "put the bread away".into();
+        let err = begin(&mut w, &c, "edda", Action::Stash { put: Bag::from([("bread".to_string(), 5)]), take: Bag::new() }, "", &mut log).unwrap_err();
+        assert!(err.contains("storing is done") && w.characters["edda"].mind.plan.is_empty(), "{err}");
         let before = w.factions["ashford"].stockpile.get("bread").copied().unwrap_or(0);
         release(&mut w, "edda");
         assert_eq!(w.factions["ashford"].stockpile["bread"], before + 5);
