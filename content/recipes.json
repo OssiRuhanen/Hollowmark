@@ -56,6 +56,7 @@
   "forge_saw":     {"inputs": {"iron_ingot": 1, "plank": 1}, "outputs": {"saw": 1}, "hours": 2, "skill": "smithing", "min_skill": 5, "station": "forge"},
   "dress_maul":   {"inputs": {"stone": 4, "hide": 1, "plank": 1}, "outputs": {"maul": 1}, "hours": 2, "skill": "building", "min_skill": 5},
   "make_frame":    {"inputs": {"plank": 2}, "outputs": {"hive_frame": 1}, "hours": 1, "skill": "carpentry"},
+  "rig_hive_rack": {"inputs": {"plank": 4, "hive_frame": 4, "smoker": 1, "linen": 2, "beeswax": 2}, "outputs": {"hive_rack": 1}, "hours": 4, "skill": "carpentry", "min_skill": 50},
   "press_honey":   {"inputs": {"honeycomb": 3}, "outputs": {"honey": 2, "beeswax": 1}, "hours": 1, "skill": "beekeeping"},
   "dip_candles":   {"inputs": {"beeswax": 1}, "outputs": {"candle": 3}, "hours": 1, "skill": "beekeeping"},
   "roll_ear_stoppers": {"inputs": {"beeswax": 1, "flax": 1}, "outputs": {"ear_stoppers": 4}, "hours": 1, "skill": "beekeeping"},

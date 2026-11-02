@@ -692,14 +692,19 @@ impl<'a> Sim<'a> {
         // Winter slows fields, hives and game (the user's choice: mild, never to nothing).
         let winter = crate::state::season(self.world.tick) == 3;
         let (content, slow, now) = (self.content, self.world.winter.clone(), self.world.tick);
-        for p in self.world.places.values_mut() {
+        // Ted's wintering hive-rack (session 1027): hives where one is carried or stored keep their pace.
+        let winters = |b: &Bag| b.iter().any(|(id, n)| *n > 0 && content.items.get(id).is_some_and(|d| d.winters));
+        let racked: std::collections::BTreeSet<String> = self.world.characters.values().filter(|c| c.alive && winters(&c.inventory)).map(|c| c.place.clone())
+            .chain(self.world.factions.values().filter(|f| winters(&f.stockpile)).map(|f| f.home.clone())).collect();
+        for (pid, p) in self.world.places.iter_mut() {
             // Buildings wear; a worn farm or well gives half, until a builder repairs it.
             for b in &mut p.buildings {
                 b.condition = (b.condition - actions::WEAR_PER_DAY).max(0.0);
             }
             for r in &mut p.resources {
                 let worn = r.building.is_some_and(|id| p.buildings.iter().any(|b| b.id == id && b.worn()));
-                let cold = winter && p.thawed <= now && slow.skills.contains(&r.def.skill) && !content.items.get(&r.def.item).is_some_and(|d| d.drawn);
+                let racked = r.def.skill == "beekeeping" && racked.contains(pid);
+                let cold = winter && !racked && p.thawed <= now && slow.skills.contains(&r.def.skill) && !content.items.get(&r.def.item).is_some_and(|d| d.drawn);
                 let grow = r.def.regen_per_day * if worn { 0.5 } else { 1.0 } * if cold { slow.growth } else { 1.0 };
                 r.def.stock = r.def.stock.max((r.def.stock + grow).min(r.def.max));
             }

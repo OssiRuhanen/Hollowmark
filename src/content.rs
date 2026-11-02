@@ -316,6 +316,9 @@ pub struct ItemDef {
     /// Carried, a ruin's old writing is copied onto this many parchments a sitting, never lost to wear.
     #[serde(default)]
     pub copies: u32,
+    /// Carried by anyone at a place, or in the store of the people at home there, hives there keep their pace in winter.
+    #[serde(default)]
+    pub winters: bool,
     /// Carried by one exploring by night, its light shows faint trails: a hidden way at up to 95%,
     /// a hidden home at the full chance, not a quarter of it.
     #[serde(default)]

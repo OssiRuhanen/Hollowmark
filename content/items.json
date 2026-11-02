@@ -256,6 +256,7 @@
   "drawn_comb": {"name": "spun drawn comb", "kind": "material", "value": 5},
   "altar_candle": {"name": "great altar candle", "kind": "material", "value": 55},
   "queen_hive": {"name": "queen's hive", "kind": "tool", "value": 90, "work": 3.0, "skills": ["beekeeping"], "wear": 0.02},
+  "hive_rack": {"weight": 3, "name": "wintering hive-rack, frames slung over a smoker's warmth", "kind": "tool", "value": 120, "work": 3.2, "skills": ["beekeeping"], "wear": 0.01, "winters": true},
   "vigil_lamp": {"name": "beeswax vigil lamp", "kind": "ward", "value": 70, "power": 6, "wear": 0.08},
   "paschal_candle": {"weight": 3, "name": "gilded paschal candle", "kind": "material", "value": 160},
   "thatch": {"weight": 2, "name": "thatch bundle", "kind": "material", "value": 5, "stands_for": {"plank": 2}},
