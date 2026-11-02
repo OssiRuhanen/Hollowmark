@@ -162,12 +162,12 @@ function nowTab(c) {
 }
 
 // Goods as a small table, by kind, with what they are worth.
-function goodsTable(b, worn = []) {
+function goodsTable(b) {
   const rows = Object.entries(b || {}).filter(([k, n]) => k !== "coins" && n > 0).map(([k, n]) => [k, n, wiki?.items?.[k]])
     .sort(([ka, , a], [kb, , b]) => (a?.kind || "zz").localeCompare(b?.kind || "zz") || ka.localeCompare(kb));
   if (!rows.length) return "<div class='muted'>nothing</div>";
   const worth = rows.reduce((s, [, n, d]) => s + (d?.value || 0) * n, 0);
-  return `<table class="mini"><tbody>${rows.map(([k, n, d]) => `<tr><td>${iref(k)}</td><td class="n">${n}</td><td class="muted">${esc(d?.kind || "")}${worn.includes(k) ? " · <b>in use</b>" : ""}</td></tr>`).join("")}</tbody></table>
+  return `<table class="mini"><tbody>${rows.map(([k, n, d]) => `<tr><td>${iref(k)}</td><td class="n">${n}</td><td class="muted">${esc(d?.kind || "")}</td></tr>`).join("")}</tbody></table>
     <div class="muted">worth about ${worth} coins</div>`;
 }
 
@@ -178,8 +178,14 @@ function bagTab(c) {
   const orders = (state.orders || []).filter((o) => o.by === c.id || o.maker === c.id);
   const mine = state.creatures.filter((m) => m.owner === c.id);
   const f = c.fighting;
-  const fight = f ? `<h3>Fighting</h3><div>${f.gear.length ? f.gear.map((k) => iref(k)).join(", ") : "bare hands"}</div><div class="muted">${esc(f.odds)}</div>` : "";
-  return `${fight}<h3>Carrying · ${c.coins} coins</h3>${goodsTable(c.inventory, f?.gear)}
+  // What they fight with stands apart from the rest of the pack: one of each, a quiver whole.
+  const used = {}, pack = { ...c.inventory };
+  for (const k of f?.gear || []) {
+    const n = wiki?.items?.[k]?.kind === "ammo" ? pack[k] || 0 : Math.min(1, pack[k] || 0);
+    if (n > 0) { used[k] = n; pack[k] -= n; }
+  }
+  const fight = f ? `<h3>In use</h3>${Object.keys(used).length ? goodsTable(used) : "<div>bare hands</div>"}<div class="muted">${esc(f.odds)}</div>` : "";
+  return `${fight}<h3>Carrying · ${c.coins} coins</h3>${goodsTable(pack)}
     ${homes.map(([p, b]) => `<h3>Home at ${esc(p.name)} · ${b.stash.coins || 0} coins</h3>${goodsTable(b.stash)}`).join("")}
     ${Object.keys(c.chest || {}).length ? `<h3>Chest at ${esc(state.places[state.factions[c.faction]?.home]?.name || "home")} · ${c.chest.coins || 0} coins</h3>${goodsTable(c.chest)}` : ""}
     ${stall ? `<h3>Stall: ${esc(stall.name || "")} <span class="muted">at ${esc(state.places[stall.place]?.name || "")}</span></h3><table class="mini"><tbody>${Object.entries(stall.goods || {}).map(([k, n]) => `<tr><td>${iref(k)}</td><td class="n">${n}</td><td class="muted">${stall.prices?.[k] ?? "?"} each</td></tr>`).join("")}</tbody></table>` : ""}
