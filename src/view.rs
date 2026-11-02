@@ -769,7 +769,11 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     if !world.winter.skills.is_empty() {
         let slow = format!("{} grow at {:.0}% of their pace", world.winter.skills.join(", "), 100.0 * world.winter.growth);
         match crate::state::winter_days(world.tick) {
-            (0, end) => { let _ = writeln!(s, "WINTER until spring in {end} days: sources worked by {slow}; keep food that keeps."); }
+            (0, end) => {
+                let warm = world.places.get(&c.place).map_or(0, |p| p.thawed);
+                let here = if warm > world.tick { format!(" Fire-baskets keep it off here until {}.", crate::state::clock(warm)) } else { String::new() };
+                let _ = writeln!(s, "WINTER until spring in {end} days: sources worked by {slow}; keep food that keeps.{here}");
+            }
             (n, _) if n <= 7 => { let _ = writeln!(s, "Winter comes in {n} days: then sources worked by {slow} until spring; lay by food that keeps."); }
             _ => {}
         }

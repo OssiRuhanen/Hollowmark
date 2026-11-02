@@ -581,6 +581,9 @@ pub struct RiteDef {
     /// Field-lamps (Adanneon's idea, session 1009): for this many days no blight takes in the fields here.
     #[serde(default)]
     pub ward: u64,
+    /// Fire-baskets (session 1015): for this many days winter slows no source here.
+    #[serde(default)]
+    pub thaw: u64,
     /// Willing hands of the dead: every building here, whoever's, regains this much condition.
     #[serde(default)]
     pub renew: f32,
@@ -644,6 +647,9 @@ impl RiteDef {
         }
         if self.ward > 0 {
             parts.push(format!("for {} days no blight takes in the fields here, whoever would sow it: the rot burns off in the lamp-smoke", self.ward));
+        }
+        if self.thaw > 0 {
+            parts.push(format!("for {} days winter slows nothing here, whoever's: fields, hives, herbs and game grow at full pace", self.thaw));
         }
         if self.renew > 0.0 {
             parts.push(format!("every building here, whoever's, is mended {:.0} points, unpaid and with no stone, and stands as if worked today", self.renew));

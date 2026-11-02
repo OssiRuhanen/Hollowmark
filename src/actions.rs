@@ -2752,6 +2752,15 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     if r.rite.as_ref().is_some_and(|x| x.ward > 0) && !world.places[&c.place].resources.iter().any(|x| x.def.skill == "farming") {
         return Some(format!("no field grows here for {rid} to guard: light the lamps where wheat or flax stands"));
     }
+    if r.rite.as_ref().is_some_and(|x| x.thaw > 0) {
+        let (n, _) = crate::state::winter_days(world.tick);
+        if n > 7 {
+            return Some(format!("winter is {n} days off and nothing here is slowed yet: keep {rid} for the cold"));
+        }
+        if !world.places[&c.place].resources.iter().any(|x| world.winter.skills.contains(&x.def.skill)) {
+            return Some(format!("nothing grows here that winter slows (fields, hives, herbs, game), so {rid} would warm bare ground"));
+        }
+    }
     if r.rite.as_ref().is_some_and(|x| x.renew > 0.0) && !world.places[&c.place].buildings.iter().any(|b| b.condition < 100.0) {
         return Some(format!("every building here is sound, so {rid} has nothing to mend; work it where buildings stand worn"));
     }
@@ -9428,6 +9437,13 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         place.lamplit = place.lamplit.max(tick + rite.ward * 24);
         told.push(format!("field-lamps smoke over the fields here until {}, and no blight takes in them", crate::state::clock(place.lamplit)));
     }
+    // Beard stood at smithing 62, past every smithing recipe (45), with the Pact's 193 star iron idle,
+    // while winter halved every field, hive and hunt (session 1015).
+    if rite.thaw > 0 {
+        let place = world.places.get_mut(&c.place).unwrap();
+        place.thawed = place.thawed.max(tick + rite.thaw * 24);
+        told.push(format!("fire-baskets glow in the fields here until {}: winter slows nothing here till then", crate::state::clock(place.thawed)));
+    }
     // Father Cain, greedy himself, sought a wordless vigil so the body stops craving what the purse
     // promises (session 922), while vows to master a flaw went all but unsworn.
     if rite.quiet > 0 {
@@ -9484,7 +9500,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         let names: Vec<String> = heard.iter().map(|g| world.char_name(g)).collect();
         told.push(format!("{} learn what lies at {} places as {} last saw it", names.join(", "), seen.len(), c.name));
     }
-    let what = if rite.brief { "reads out a route guide".to_string() } else if rite.watch > 0 { "rings the dusk bell".to_string() } else if rite.survey > 0 { "lights a foxfire ridge map".to_string() } else if rite.solace > 0 { "tolls the hymn-bell".to_string() } else if rite.quiet > 0 { "keeps the Quiet, a wordless vigil".to_string() } else if rite.quicken > 0.0 { "quickens the furrows".to_string() } else if rite.ward > 0 { "lights field-lamps against blight".to_string() } else if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 && rite.mend > 0.0 { "passes the war-horn round".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
+    let what = if rite.brief { "reads out a route guide".to_string() } else if rite.watch > 0 { "rings the dusk bell".to_string() } else if rite.survey > 0 { "lights a foxfire ridge map".to_string() } else if rite.solace > 0 { "tolls the hymn-bell".to_string() } else if rite.quiet > 0 { "keeps the Quiet, a wordless vigil".to_string() } else if rite.quicken > 0.0 { "quickens the furrows".to_string() } else if rite.ward > 0 { "lights field-lamps against blight".to_string() } else if rite.thaw > 0 { "kindles fire-baskets against the frost".to_string() } else if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 && rite.mend > 0.0 { "passes the war-horn round".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
     log.push(tick, "rite", Some(&c.place), &[cid], format!("{} {what} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
 
@@ -12346,6 +12362,24 @@ mod tests {
         assert!(w.places["fields"].lamplit >= w.tick + 6 * 24);
         let err = begin(&mut w, &c, "edda", Action::Craft { recipe: "sow_blight".into(), times: 1 }, "", &mut log).unwrap_err();
         assert!(err.contains("field-lamps"), "{err}");
+    }
+
+    // Rule: fire-baskets are kept for the cold, and kindled in winter they lift it from the place a week (session 1015).
+    #[test]
+    fn fire_baskets_lift_winter_from_a_place() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.activity, e.asleep) = ("fields".into(), None, false);
+        e.inventory = Bag::from([("fire_baskets".into(), 1), ("charcoal".into(), 8), ("wood".into(), 6), ("water".into(), 2)]);
+        while crate::state::winter_days(w.tick).0 <= 7 { w.tick += 24; }
+        let err = begin(&mut w, &c, "edda", Action::Craft { recipe: "kindle_fire_baskets".into(), times: 1 }, "", &mut log).unwrap_err();
+        assert!(err.contains("for the cold"), "{err}");
+        while crate::state::winter_days(w.tick).0 > 0 { w.tick += 24; }
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "kindle_fire_baskets".into(), times: 1 }, "", &mut log).unwrap();
+        w.tick += 2;
+        complete(&mut w, &c, "edda", &mut log);
+        assert!(w.places["fields"].thawed >= w.tick + 6 * 24);
     }
 
     // Rule: a carrion reek draws carrion-eaters within reach to where it is spread, and no other beasts.
