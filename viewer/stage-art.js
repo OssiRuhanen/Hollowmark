@@ -451,7 +451,7 @@ function box(ctx, x, y, o) {
 function drawBuilding(ctx, l, d, L, season, progress) {
   const st = styleOf(l.kind, d, l.owner), kind = archetype(l.kind, d), { x, y } = l;
   // Only buildings proper are painted; fields, pits, shrines, ovens and the like keep their drawings.
-  const art = l.n && PAINTED.has(kind) && paintedArt(l.kind);
+  const art = l.n && (PAINTED.has(kind) || l.landmark) && paintedArt(l.kind);
   if (art) return drawPainted(ctx, l, d, L, art, st);
   const fire = FIRE.test(l.kind) || !!d.housing;
   const keep = (o, scale = 1) => {
@@ -837,7 +837,7 @@ function cutOut(img) {
 
 // A painting standing on its lot, its foot at the lot's line; lights in its windows and smoke as drawn ones have.
 function drawPainted(ctx, l, d, L, img, st) {
-  const { x, y } = l, wide = /keep|inn/.test(l.kind) ? 84 : 72;
+  const { x, y } = l, wide = l.landmark ? 170 : /keep|inn/.test(l.kind) ? 84 : 72;
   const w = Math.min(wide, (wide * 1.1 * img.width) / img.height), h = (w * img.height) / img.width;
   shadow(ctx, x + w * 0.1, y, w * 0.45, 7);
   // Tinted to its people's look, as drawn ones are coloured: the dead's cold dark stone, a garrison's grey.
@@ -845,6 +845,8 @@ function drawPainted(ctx, l, d, L, img, st) {
   ctx.drawImage(img, x - w / 2, y - h + 6, w, h);
   ctx.filter = "none";
   for (const dx of [-0.18, 0.18]) L.lights.push({ x: x + dx * w, y: y - h * 0.35, r: 30, col: st.light, k: 0.7 });
+  // A landmark's windows burn on every floor.
+  if (l.landmark) for (const [dx, dy] of [[-0.3, 0.2], [0.3, 0.2], [0, 0.55], [-0.12, 0.7], [0.12, 0.7]]) L.lights.push({ x: x + dx * w, y: y - h * dy, r: 36, col: st.light, k: 0.8, flicker: true });
   if (FIRE.test(l.kind) || d.housing) L.smoke.push({ x: x + w * 0.18, y: y - h * 0.9, k: 1, scale: 1 });
   if (l.owner && factionColor[l.owner]) L.flags.push({ x: x + w * 0.3, y: y - h * 0.75, col: factionColor[l.owner] });
 }

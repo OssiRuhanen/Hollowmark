@@ -619,13 +619,18 @@ function layoutOf(pid) {
     return "craft";
   };
   const free = new Set(slots.keys());
-  Object.values(lots).sort((a, b) => !!a.extra - !!b.extra || !!a.home - !!b.home || b.n + b.site - a.n - a.site || (a.kind < b.kind ? -1 : 1))
+  // A landmark (the Black Library, a cathedral) stands first, behind the square to the north, and keeps
+  // the lots around it clear, so it rises over the village instead of hiding among the houses.
+  const landmark = (l) => !l.home && !l.extra && l.n > 0 && !!wiki?.buildings?.[l.kind]?.landmark;
+  Object.values(lots).sort((a, b) => landmark(b) - landmark(a) || !!a.extra - !!b.extra || !!a.home - !!b.home || b.n + b.site - a.n - a.site || (a.kind < b.kind ? -1 : 1))
     .forEach((l) => {
       const [ang, lo, hi] = QUARTERS[quarterOf(l)];
-      const cost = (s) => l.extra ? Math.hypot(s.x - l.extra.x, s.y - l.extra.y) / 100 : turn(s.ang, ang) + 0.7 * Math.max(0, lo - s.ring, s.ring - hi);
+      const cost = (s) => landmark(l) ? Math.hypot(s.x - SQUARE.x, s.y - SQUARE.y + 110) / 100
+        : l.extra ? Math.hypot(s.x - l.extra.x, s.y - l.extra.y) / 100 : turn(s.ang, ang) + 0.7 * Math.max(0, lo - s.ring, s.ring - hi);
       const best = [...free].sort((i, j) => cost(slots[i]) - cost(slots[j]))[0];
       if (best === undefined || (l.extra && l.extra.x === undefined)) return delete lots[Object.keys(lots).find((k) => lots[k] === l)];
       free.delete(best);
+      if (landmark(l)) { l.landmark = true; for (const i of [...free]) if (((slots[i].x - slots[best].x) / 120) ** 2 + ((slots[i].y - slots[best].y + 80) / 170) ** 2 < 1) free.delete(i); }
       Object.assign(l, { x: slots[best].x, y: slots[best].y, owner: Object.entries(l.f).sort((a, b) => b[1] - a[1])[0]?.[0] || "" });
     });
   return { pid, lots, roads, gates, walls, water, dry, clear: offRoad };
