@@ -2565,7 +2565,10 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
             format!("{}: #{} by {}: {} (\"{}\"){ballots}", o.name, p.id, world.char_name(&p.by), actions::motion_text(world, content, &p.motion), p.why.chars().take(120).collect::<String>())
         }).collect();
         if !open.is_empty() {
-            let _ = writeln!(s, "Before other councils (they vote {}; sway their members in talk before then): {}.", actions::next_council(world), open.join("; "));
+            // In 15 days after the Library stood its folk spoke to no other people of a motion they saw
+            // (Nov 2 2026): the line says where the voters are and what turning one is worth.
+            let homes: BTreeSet<String> = world.factions.iter().filter(|(k, o)| **k != c.faction && !o.proposals.is_empty()).map(|(_, o)| format!("{} at {}", o.name, world.place_name(&o.home))).collect();
+            let _ = writeln!(s, "Before other councils (they vote {}): {}. You alone see these: to turn a vote, plan to go to a voter ({}) and persuade, bribe or warn them in talk before then; or sell what you know of a motion to the people it threatens.", actions::next_council(world), open.join("; "), homes.into_iter().collect::<Vec<_>>().join(", "));
         }
     }
     // The council met 6 times in sessions 400-480: who may be away votes tonight.
