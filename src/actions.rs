@@ -2521,8 +2521,18 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Chara
         f => Some(f.and_then(|f| world.factions.get(f)).map_or("nobody's".to_string(), |f| format!("{}'{}", f.name, if f.name.ends_with('s') { "" } else { "s" }))),
     };
     if b.plots > 0 && world.has_building(at, bid, content) {
-        return Some(match place.buildings.iter().find(|x| x.kind == bid).and_then(owner) {
+        let found = place.buildings.iter().find(|x| x.kind == bid);
+        return Some(match found.and_then(owner) {
             Some(o) => format!("{} already has its {}, and it is {o}: only they raise it; yours can go up elsewhere", place.name, b.name),
+            // Garrick laid a drainage ditch at the Athenaeum 3 times and crafted "raise_drainage_ditch"
+            // twice (session 1038), told to raise one already at level 3: name what still adds room.
+            None if found.is_some_and(|x| x.level >= MAX_LEVEL) => {
+                let ups: Vec<String> = place.buildings.iter().filter(|x| x.faction.as_deref() == Some(fid) && x.level < MAX_LEVEL && content.buildings.get(&x.kind).is_some_and(|d| d.plots > 0)).map(|x| content.building_name(&x.kind)).collect();
+                let new: Vec<&str> = content.buildings.iter().filter(|(id, d)| d.plots > 0 && d.species.is_empty() && !world.has_building(at, id, content)).map(|(_, d)| d.name.as_str()).collect();
+                let ups = if ups.is_empty() { String::new() } else { format!("; upgrade (a builder's work) {}", ups.join(", ")) };
+                let new = if new.is_empty() { String::new() } else { format!("; or build {}", new.join(", ")) };
+                format!("{}'s {} is at its highest level ({MAX_LEVEL}) and can give no more room{ups}{new}", place.name, b.name)
+            }
             None => format!("{} already has its {}; raise its level for more room", place.name, b.name),
         });
     }
