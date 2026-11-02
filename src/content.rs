@@ -609,6 +609,10 @@ pub struct RiteDef {
     /// awake learn what the reader last saw of every place: stock left, the ground, the stalls.
     #[serde(default)]
     pub brief: bool,
+    /// Footwork drilled from a fencing manual (Nick's idea, session 1021): one's people here
+    /// awake are this much harder to hit for `hours`.
+    #[serde(default)]
+    pub guard: i32,
 }
 
 impl RiteDef {
@@ -641,6 +645,9 @@ impl RiteDef {
         }
         if self.hearten > 0 {
             parts.push(format!("your people here awake, you too, fight {:+} to hit and on every blow for {}h, in a brawl, a raid or a defence", self.hearten, self.hours));
+        }
+        if self.guard > 0 {
+            parts.push(format!("your people here awake, you too, are {} harder to hit for {}h, in a brawl, a raid or a defence, a spear's long reach or not", self.guard, self.hours));
         }
         if self.blight > 0.0 {
             parts.push(format!("{:.0}% of the wheat and flax standing in the fields here rots, whoever sowed it", self.blight * 100.0));

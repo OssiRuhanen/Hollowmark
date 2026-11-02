@@ -422,6 +422,9 @@ impl<'a> Sim<'a> {
             if c.heartened.is_some_and(|h| h.0 <= tick) {
                 c.heartened = None;
             }
+            if c.guarded.is_some_and(|h| h.0 <= tick) {
+                c.guarded = None;
+            }
             // Outside the needs: the dead never ate, so a feast's mend and vigour lasted them forever (Oct 29 2026).
             c.boons.retain(|_, n| { *n -= 1; *n > 0 });
             if has_needs {

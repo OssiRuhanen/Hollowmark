@@ -160,7 +160,7 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         hp: c.health,
         max: 100.0,
         hit: m.hit,
-        ac: 10 + armor + shield + of("ward") / 2 + held.map_or(0, |d| d.parry) + sa,
+        ac: 10 + armor + shield + of("ward") / 2 + held.map_or(0, |d| d.parry) + sa + c.guarded.map_or(0, |g| g.1),
         dice: m.dice,
         bonus: m.bonus,
         out: if c.activity.as_ref().is_some_and(|a| a.label == SENSELESS_LABEL) { Out::Down } else { Out::Standing },

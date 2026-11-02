@@ -941,6 +941,9 @@ pub struct Character {
     /// A minstrel's battle hymn: until the tick, this much on one's hit and blows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heartened: Option<(u64, i32)>,
+    /// Footwork drilled at a training yard: until the tick, this much harder to hit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guarded: Option<(u64, i32)>,
     /// The player's last whisper; heard for a day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub whisper: Option<Whisper>,
@@ -1189,6 +1192,7 @@ impl Character {
             queued: vec![],
             coated: None,
             heartened: None,
+            guarded: None,
             steady: None,
             gaoled: 0,
             bail: 0,
