@@ -1169,8 +1169,6 @@ fn renown_line(world: &World, content: &Content, c: &Character) -> String {
     let mut known: Vec<(u32, &str)> = world.factions.iter().map(|(fid, f)| (world.renown(fid, content), f.name.as_str())).filter(|(r, _)| *r > 0).collect();
     known.sort_by(|a, b| b.cmp(a));
     let standing = if known.is_empty() { "no people keeps any yet".to_string() } else { known.iter().map(|(r, n)| format!("{n} {r}")).collect::<Vec<_>>().join(", ") };
-    let mut kinds: Vec<(&str, u32)> = content.items.iter().filter(|(_, d)| d.treasure).map(|(_, d)| (d.name.as_str(), d.value)).collect();
-    kinds.sort_by_key(|k| std::cmp::Reverse(k.1));
     // Where each relic is, so a people knows whom to take one from: a lord of the wild keeps
     // some until a band kills it (the user, Oct 29 2026).
     let has = |b: &Bag, k: &str| b.get(k).is_some_and(|n| *n > 0);
@@ -1191,7 +1189,7 @@ fn renown_line(world: &World, content: &Content, c: &Character) -> String {
         .map(|(rid, r)| format!("{rid} ({} -> {}; {})", content.bag_text(&r.inputs), content.bag_text(&r.outputs), r.station.as_deref().unwrap_or("anywhere")))
         .take(3).collect();
     let yours = if yours.is_empty() { String::new() } else { format!(" Your hands can make: {}.", yours.join("; ")) };
-    format!("Renown, the worth of the treasures in a people's store ({}; each more of a kind counts half the one before){relics}, the square root of its treasury, and glory kept for good: a lich slain wins every people in the fight {LICH_GLORY}, a lord of the wild up to 100: {standing}. Yours is {mine}. For each {RENOWN_BANNER} its home is defended +1 stronger (an ally's renown counts half: a famed people is an ally worth having), the caravan pays its folk 1% more for their wares (at most {RENOWN_TRADE_MAX}%) and their words win +1 charisma; a treasure given wins the one given it +1 trust for each {TREASURE_TRUST} of its worth.{yours}\n", kinds.iter().map(|k| k.0).collect::<Vec<_>>().join(", "))
+    format!("Renown, the worth of the treasures in a people's store (a recipe says which it makes; each more of a kind counts half the one before){relics}, the square root of its treasury, and glory kept for good: a lich slain wins every people in the fight {LICH_GLORY}, a lord of the wild up to 100: {standing}. Yours is {mine}. For each {RENOWN_BANNER} its home is defended +1 stronger (an ally's renown counts half: a famed people is an ally worth having), the caravan pays its folk 1% more for their wares (at most {RENOWN_TRADE_MAX}%) and their words win +1 charisma; a treasure given wins the one given it +1 trust for each {TREASURE_TRUST} of its worth.{yours}\n")
 }
 
 fn place_block(world: &World, content: &Content, c: &Character) -> String {
@@ -1799,7 +1797,8 @@ fn faith_line(world: &World, c: &Character, day: bool) -> String {
             // Believers see each other and the work they share, so they act as one.
             let elder = crate::state::faith_elder(world, &c.faith).unwrap_or_default();
             let kin: Vec<String> = world.characters.values().filter(|o| o.alive && o.faith == c.faith && o.id != c.id)
-                .map(|o| format!("{}{} at {}{}", o.name, if o.id == elder { " (elder)" } else { "" }, world.place_name(&o.place), o.mind.goals.first().map(|g| format!(" (aim: {})", g.text.trim_end_matches('.'))).unwrap_or_default())).collect();
+                // Every believer's aim ran to 2.7k characters a night (Nov 2 2026): those beside one.
+                .map(|o| format!("{}{} at {}{}", o.name, if o.id == elder { " (elder)" } else { "" }, world.place_name(&o.place), o.mind.goals.first().filter(|_| o.place == c.place).map(|g| format!(" (aim: {})", g.text.trim_end_matches('.'))).unwrap_or_default())).collect();
             let kin = if kin.is_empty() { String::new() } else { format!("Fellow believers: {}.\n", kin.join("; ")) };
             let work = match (f.work.is_empty(), elder == c.id) {
                 (false, _) => format!("Its common work, set by its elder{}: {}. Advance it together, not each for their own good.\n", if elder == c.id { " (you; preach with words to change it)" } else { "" }, f.work),
@@ -2126,7 +2125,13 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     if !standing.is_empty() {
         let _ = writeln!(s, "Your people already have (to raise again or upgrade): {}", standing.join(", "));
     }
-    for (bid, b) in content.buildings.iter().filter(|(bid, b)| ours(&b.factions) && (goal_build(bid) || builder && !standing.contains(&bid.as_str()))) {
+    // A builder read every building past their hand in full as well (Nov 2 2026): named only.
+    let hand = crate::actions::skill_level(c, "building");
+    let beyond_b: Vec<String> = content.buildings.iter().filter(|(bid, b)| builder && ours(&b.factions) && !goal_build(bid) && !standing.contains(&bid.as_str()) && b.min_skill > hand).map(|(bid, b)| format!("{bid} ({})", b.min_skill)).collect();
+    if !beyond_b.is_empty() {
+        let _ = writeln!(s, "Beyond your building skill yet: {}.", beyond_b.join(", "));
+    }
+    for (bid, b) in content.buildings.iter().filter(|(bid, b)| ours(&b.factions) && (goal_build(bid) || builder && !standing.contains(&bid.as_str()) && b.min_skill <= hand)) {
         let mut req: Vec<String> = b.requires.clone();
         if b.min_skill > 0 {
             req.push(format!("building {}", b.min_skill));
@@ -2144,18 +2149,29 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
     if !spells.is_empty() {
         let _ = writeln!(s, "Spells you know: {}. Cast one at anyone in the valley by day (1h, unseen by them), or name a fight spell as you attack or join a fight. A hallowed thing carried, or devotion against your skill, may turn it.", spells.join("; "));
     }
-    let _ = writeln!(s, "Recipes (inputs -> outputs; station), in full for your best skills ({}) and goals:", best.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(", "));
+    let _ = writeln!(s, "Recipes (inputs -> outputs; station) for your goals and study; your best skills: {}:", best.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(", "));
     let mut other: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     let mut beyond: Vec<String> = vec![];
+    let mut by_name: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (rid, r) in content.recipes.iter().filter(|(_, r)| ours(&r.factions)) {
         if !best.contains(&&r.skill) && !targets.iter().any(|t| t.craft.as_deref() == Some(rid)) && !r.outputs.keys().any(|k| wanted.contains(&k)) {
             other.entry(r.skill.as_str()).or_default().push(rid);
             continue;
         }
         let outp = r.creature.as_ref().map(|k| format!("a {k}")).or(r.feast.then(|| if r.drunk > 0 { format!("a carouse that fills all here{}, binds them and sends them to sleep {}h", if r.admission > 0 { format!(" for {} coins each at the door (twice in a great hall)", r.admission) } else { String::new() }, r.drunk) } else { "a feast that fills all here and wins their trust".into() })).or(r.rite.as_ref().map(|x| x.text())).unwrap_or_else(|| content.bag_text(&r.outputs) + &r.outputs.keys().map(|k| content.item_use(k)).collect::<String>());
-        // Master works far past one's hand are named, not spelled out (a fifth of a builder's recipe lines).
-        if r.min_skill > crate::actions::skill_level(c, &r.skill) + 5 && !targets.iter().any(|t| t.craft.as_deref() == Some(rid)) {
+        // Master works past one's hand are named, not spelled out (a fifth of a builder's recipe lines);
+        // within five levels they still stood in full, a third of the night's recipes (Nov 2 2026).
+        if r.min_skill > crate::actions::skill_level(c, &r.skill) && !targets.iter().any(|t| t.craft.as_deref() == Some(rid)) {
             beyond.push(format!("{rid} ({} {})", r.skill, r.min_skill));
+            continue;
+        }
+        // A trade's recipes by name; in full only for a goal, a wanted good or one's study. The day
+        // shows each one's inputs where it can be made, and a night replayed from one live state
+        // with names only planned as well (12 characters, blind judge 6-6, inputs named as often;
+        // 15% less night, Nov 2 2026).
+        let full = targets.iter().any(|t| t.craft.as_deref() == Some(rid)) || r.outputs.keys().any(|k| wanted.contains(&k)) || r.skill == c.mind.study;
+        if !full {
+            by_name.entry(r.skill.as_str()).or_default().push(rid);
             continue;
         }
         let master = match r.min_skill {
@@ -2164,6 +2180,9 @@ pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
             m => format!(" ; needs {} {m}", r.skill),
         };
         let _ = writeln!(s, "- {rid}: {} -> {} ; {}{master}", content.bag_text(&r.inputs), outp, r.station.as_deref().unwrap_or("anywhere"));
+    }
+    if !by_name.is_empty() {
+        let _ = writeln!(s, "Your trades' work (the day shows each one's inputs where you can make it): {}.", by_name.iter().map(|(k, v)| format!("{k}: {}", v.join(", "))).collect::<Vec<_>>().join("; "));
     }
     if !beyond.is_empty() {
         let _ = writeln!(s, "Master work beyond your hand yet: {}.", beyond.join(", "));
@@ -2531,7 +2550,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         let _ = writeln!(s, "Known: {k}");
     }
     if !c.intel.is_empty() {
-        let list: Vec<String> = c.intel.iter().enumerate().map(|(i, x)| format!("#{} (Day {}{}) {}", i + 1, day_of(x.tick), x.from.as_ref().map_or(String::new(), |f| format!(", told by {}", world.char_name(f))), x.text)).collect();
+        // An archive keeps 24 a head, 6k characters a night (Nov 2 2026): the newest 8 in full.
+        let old = c.intel.len().saturating_sub(crate::state::INTEL);
+        let list: Vec<String> = c.intel.iter().enumerate().map(|(i, x)| format!("#{} (Day {}{}) {}", i + 1, day_of(x.tick), x.from.as_ref().map_or(String::new(), |f| format!(", told by {}", world.char_name(f))), if i < old { clip(&x.text, 90) } else { x.text.clone() })).collect();
         let _ = writeln!(s, "Found out or told, true when learnt (keep it, tell it in talk, sell it or use it): {}", list.join(" "));
     }
     for l in &c.mind.lessons {
@@ -2604,7 +2625,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let reach = world.distances(&c.place, &c.id);
     let people: Vec<String> = world.characters.values().filter(|o| o.alive && o.id != c.id && reach.contains_key(&o.place)).map(|o| format!("{} [{}] ({})", o.name, o.id, world.factions.get(&o.faction).map_or("", |f| &f.name))).collect();
     let _ = writeln!(s, "People of the valley: {}", people.join(", "));
-    let seen = seen_lines(world, content, c, 8);
+    let seen = seen_lines(world, content, c, 5);
     if !seen.is_empty() {
         let _ = writeln!(s, "What you saw lying on the ground, or were told of (others may have taken it since): {}.", seen.join("; "));
     }
