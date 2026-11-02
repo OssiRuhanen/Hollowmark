@@ -4453,6 +4453,14 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 Some(k) if !to.is_empty() => k.clone(),
                 _ => to,
             };
+            // Pete and Jaquki gave eggs and honey "to bloodbriar", others "to stockpile" or "common_store",
+            // six failures in sessions 1010-1023: a people's home, or the store itself, is that people's store.
+            let to = match world.factions.iter().find(|(_, f)| f.home == to) {
+                _ if world.characters.contains_key(&to) || world.factions.contains_key(&to) => to,
+                Some((k, _)) => k.clone(),
+                None if ["stock", "store", "treasury"].iter().any(|w| to.contains(w)) => c.faction.clone(),
+                None => to,
+            };
             // Giving to a settlement (any faction, at its home) fills its stockpile. In session 36
             // gifts to "grey_wardens" away from the Crossroads were told no such people lived.
             if let Some(f) = world.factions.get(&to).filter(|f| f.home != here) {
@@ -12007,6 +12015,22 @@ mod tests {
         assert_eq!(items, Bag::from([("wheat".to_string(), 10)]));
         let Action::Deposit { items } = fit(&w, &c, Action::Deposit { items: Bag::from([("stone".to_string(), 5)]) }) else { panic!() };
         assert_eq!(items, Bag::from([("stone".to_string(), 5)]));
+    }
+
+    // Bug: gifts "to bloodbriar" and "to stockpile" failed as no one by that name (sessions 1010-1023).
+    #[test]
+    fn a_gift_to_ones_home_or_store_is_stored() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions[&w.characters["edda"].faction].home.clone();
+        let fid = w.characters["edda"].faction.clone();
+        for to in [home.clone(), "common_store".to_string()] {
+            let edda = w.characters.get_mut("edda").unwrap();
+            (edda.place, edda.activity, edda.inventory) = (home.clone(), None, Bag::from([("wheat".to_string(), 2)]));
+            let before = w.factions[&fid].stockpile.get("wheat").copied().unwrap_or(0);
+            begin(&mut w, &c, "edda", Action::Give { to, items: Bag::from([("wheat".to_string(), 2)]) }, "", &mut log).unwrap();
+            assert_eq!(w.factions[&fid].stockpile.get("wheat").copied().unwrap_or(0), before + 2);
+        }
     }
 
     // Rule: a use of someone's building pays its owner the fee, and one they keep for themselves is shut to others.
