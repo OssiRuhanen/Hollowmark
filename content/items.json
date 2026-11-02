@@ -349,7 +349,7 @@
   "pitch_torch": {"arm": "throwing", "ranged": true, "name": "pitch torch", "kind": "weapon", "value": 4, "power": 5, "wear": 0.5, "burns": true},
   "shingles": {"name": "tarred shingles", "kind": "material", "value": 8, "stands_for": {"plank": 5}},
   "broadaxe": {"name": "forester's broadaxe", "kind": "tool", "value": 30, "work": 2.5, "skills": ["woodcutting", "carpentry"], "wear": 0.03},
-  "oak_bole": {"weight": 3, "name": "seasoned oak bole", "kind": "material", "value": 75},
+  "oak_bole": {"weight": 3, "name": "seasoned oak bole", "kind": "material", "value": 75, "stands_for": {"plank": 20}},
   "slip_picks": {"name": "bone slip-picks", "kind": "material", "value": 5, "picks": 2},
   "pick_jig": {"name": "pick-filing jig", "kind": "tool", "value": 30, "work": 2.5, "skills": ["stealing"], "wear": 0.03},
   "drugged_spirit": {"name": "drugged spirit", "kind": "poison", "value": 18, "sleep": 8},
