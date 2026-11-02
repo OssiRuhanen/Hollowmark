@@ -304,7 +304,20 @@ a.ref:hover { color: var(--gold); text-decoration-color: var(--gold); }
 table.diplo { border-collapse: collapse; margin: 8px 0; font-size: 13px; }
 table.diplo th, table.diplo td { padding: 3px 8px; text-align: center; border-bottom: 1px solid var(--line, #3333); }
 table.diplo tr th:first-child { text-align: left; }
-.levers .stances { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0; }
+.levers .toward { margin: 10px 0; }
+.toward-row { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(220px, 1.4fr) minmax(220px, 1.4fr) minmax(200px, 2fr); gap: 6px 14px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.toward-row .toward-result { grid-column: 1 / -1; font-size: 12px; }
+.toward-row .toward-result:empty { display: none; }
+.levers .slider { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; }
+.levers .slider input[type=range] { width: 110px; padding: 0; accent-color: var(--gold); }
+.levers .slider small { flex-basis: 100%; }
+.levers .rates { display: flex; flex-wrap: wrap; gap: 8px 20px; width: 100%; margin: 4px 0; }
+.levers .rates .slider small { display: none; }
+.levers .motion-form select[name=motion] { margin: 6px 0; }
+.levers .motion-terms { margin: 4px 0 8px; }
+.levers .motion-terms[hidden] { display: none; }
+.motion-fields .field textarea { width: 100%; box-sizing: border-box; }
+@media (max-width: 760px) { .toward-row { grid-template-columns: 1fr; } }
 .levers .motion-form { display: block; }
 .motion-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .motion-what { margin: 6px 0; font-size: 13px; }
@@ -316,11 +329,10 @@ table.diplo tr th:first-child { text-align: left; }
 .hint { cursor: pointer; color: var(--gold); text-decoration: none; }
 .levers .course-form, .levers .levy-form { margin: 8px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .levers .course-form textarea { width: 100%; }
-.levers .levy-form input { width: 60px; }
 .rate-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; width: 100%; margin-top: 4px; align-items: start; }
 .rate-card { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
 .rate-card summary { cursor: pointer; }
 .rate-card[open] { border-color: var(--gold); }
 .rate-card p { margin: 6px 0 0; }
-.levers input:not([type=checkbox]), .levers textarea, .levers button { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; }
+.levers input:not([type=checkbox]):not([type=range]), .levers textarea, .levers select, .levers button { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; }
 .levers button { cursor: pointer; }

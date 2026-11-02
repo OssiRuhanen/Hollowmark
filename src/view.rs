@@ -2718,6 +2718,16 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
     if !wish.is_empty() && actions::chancellor(world, c) {
         let _ = writeln!(s, "The voice that guides your fate would have your people hold {}. How they hold the others is yours to set (stances): heed it or not.", wish.join(", "));
     }
+    // How the voice would have them deal with each other people, read by every member.
+    let toward: Vec<String> = f.toward.iter().filter_map(|(o, t)| {
+        let name = &world.factions.get(o)?.name;
+        let trade = crate::state::TRADE_WISHES.iter().find(|(k, _)| *k == t.trade).map(|(_, say)| *say);
+        let note = (!t.note.is_empty()).then(|| format!("\"{}\"", t.note));
+        Some(format!("{name}: {}", [trade.map(String::from), note].into_iter().flatten().collect::<Vec<_>>().join("; ")))
+    }).collect();
+    if !toward.is_empty() {
+        let _ = writeln!(s, "The voice that guides your fate, of other peoples: {}. Heed it as you judge.", toward.join(". "));
+    }
     if f.aims.is_empty() {
         let tonight = if actions::may_aim(world, c) { " Put one forward tonight (people_aim)." } else { "" };
         let _ = writeln!(s, "Your people have set no aims: up to {AIMS} ends you work toward together, in defence, war or wealth; {who}.{tonight}");

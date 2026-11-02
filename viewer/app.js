@@ -622,63 +622,182 @@ function diplomacyBoard() {
   return `<div class="realm diplo-board"><h2>⚖ Diplomacy</h2><div class="muted">⚔ war · 🕊 truce · 🤝 alliance · 📜 treaty. A treaty binds two peoples to its clauses (tribute, free trade, land, promises) until it runs its days or one breaks it, and every people hears who broke it.</div>${table}${treaties ? `<h3>Treaties in force</h3><ul class="plain">${treaties}</ul>` : ""}</div>`;
 }
 
-// The levers of a people the code speaks for: how it holds each other people, and a motion to its council.
+// The levers of a people the code speaks for: the same as an agent's (set_course, set_stance,
+// set_levy, council_motion), so a player at the site plays as well as one with an agent (the user,
+// Nov 2 2026). Players found the old panel too many fields; how to hold and trade with each people
+// is now two sliders and a note, and a motion shows only what it takes.
+const STANCE_STEPS = ["enemy", "rival", "neutral", "friend"];
+const TRADE_STEPS = ["shun", "wary", "open", "seek"];
+const STEP_SAY = {
+  enemy: "weaken them: raid, steal, war", rival: "outdo them, spy, hard bargains", neutral: "no word", friend: "seek treaties, stand by them",
+  shun: "trade nothing with them", wary: "only at a good price, nothing that arms them", open: "no word", seek: "seek their trade and markets",
+};
+
 function leversOf(fid, f) {
   const to = myPeoples.get(fid);
   if (!to) return "";
   const others = Object.keys(state.factions).filter((x) => x !== fid);
-  const opt = (v, cur) => ["friend", "neutral", "rival", "enemy"].map((s) => `<option${s === (cur || "neutral") ? " selected" : ""}>${s}</option>`).join("");
-  // The select is the voice's wish; what the leader holds shows beside it when it differs.
-  const stances = others.map((o) => { const now = f.stance?.[o] || "neutral", wish = f.wish?.[o] || now; return `<label>${sig(o)}${esc(state.factions[o].name)} <select data-stance="${esc(o)}" data-to="${esc(to)}">${opt(o, wish)}</select>${wish === now ? "" : ` <span class="muted">held: ${now}</span>`}</label>`; }).join("");
+  // A row for each other people: the stance wished (the leader weighs it), trade and a note (all members read them).
+  const rows = others.map((o) => {
+    const now = f.stance?.[o] || "neutral", wish = f.wish?.[o] || now, t = f.toward?.[o] || {}, trade = t.trade || "open";
+    return `<div class="toward-row" data-other="${esc(o)}">
+      <div class="toward-name">${sig(o)}${esc(state.factions[o].name)}${wish === now ? "" : ` <span class="muted">held: ${now}</span>`}</div>
+      <label class="slider">Stance <input type="range" name="stance" min="0" max="3" step="1" value="${STANCE_STEPS.indexOf(wish)}"> <b>${wish}</b> <small class="muted">${STEP_SAY[wish]}</small></label>
+      <label class="slider">Trade <input type="range" name="trade" min="0" max="3" step="1" value="${TRADE_STEPS.indexOf(trade)}"> <b>${trade}</b> <small class="muted">${STEP_SAY[trade]}</small></label>
+      <input name="note" maxlength="150" placeholder="a word on them, in your own words (all your people read it)" value="${esc(t.note || "")}">
+      <span class="toward-result muted"></span></div>`;
+  }).join("");
+  const rate = (name, label, max, v) => `<label class="slider">${label} <input type="range" name="${name}" min="0" max="${max}" step="1" value="${v}" data-was="${v}"> <b>${v}</b></label>`;
+  const home = state.places[f.home];
+  const buildings = (home?.buildings || []).filter((b) => b.faction === fid && !b.owner).map((b) => `<option value="${b.id}">${esc(wiki?.buildings?.[b.kind]?.name || b.kind)} #${b.id}</option>`).join("");
+  const people = Object.values(state.characters || {}).filter((c) => c.alive).map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
   return `<div class="realm levers" style="border-top-color:${factionColor[fid]}"><h2>🎚 ${sig(fid)}${esc(f.name)} · your levers</h2>
-    <div class="muted">treasury ${f.treasury ?? "?"} coins${f.proposals?.length ? ` · ${f.proposals.length} motion(s) waiting for the council` : ""}</div>
+    <div class="muted">treasury ${f.treasury ?? "?"} coins${f.proposals?.length ? ` · ${f.proposals.length} motion(s) waiting for the council` : ""} · You are a voice, not a ruler: your people's own minds decide, and others may sway them.</div>
     <form class="course-form" data-to="${esc(to)}"><b>🧭 Course</b> <span class="muted">the long way your people goes, for seasons; its nights plan by it and its council sets aims that serve it</span>
       <textarea name="text" maxlength="500" rows="2">${esc(f.course?.text || "")}</textarea> <button>Set course</button> <span class="lever-result muted"></span></form>
-    <form class="levy-form" data-to="${esc(to)}"><b>Rates, put to your council</b>
-      <label>tax <input name="tax" type="number" min="0" max="50" value="${f.tax ?? 0}"></label>
-      <label>tithe <input name="tithe" type="number" min="0" max="50" value="${f.tithe ?? 0}"></label>
-      <label>caravan duty <input name="duty" type="number" min="0" max="80" value="${f.duty ?? f.tax ?? 0}"></label>
-      <label>toll <input name="toll" type="number" min="0" max="50" value="${f.toll ?? 0}"></label>
+    <div class="toward" data-to="${esc(to)}"><b>🤝 Toward each people</b> <span class="muted">stance is a wish your leader weighs at night; trade and the note every member reads at night</span>${rows}</div>
+    <form class="levy-form" data-to="${esc(to)}"><b>💰 Rates</b> <span class="muted">each one moved goes to your council as a motion</span>
+      <div class="rates">${rate("tax", "Tax %", 50, f.tax ?? 0)}${rate("tithe", "Tithe %", 50, f.tithe ?? 0)}${rate("duty", "Caravan duty %", 80, f.duty ?? f.tax ?? 0)}${rate("toll", "Toll (coins)", 50, f.toll ?? 0)}</div>
       <button>Propose</button> <span class="lever-result muted"></span>
-      <div class="muted">each rate changed goes to your council as a motion in a member's name; click a card for what it does</div>
-      <div class="rate-cards">${rateCards(f)}</div></form>
-    <div class="muted">You are a voice, not a ruler: your people's own minds decide, and others may sway them. <b>Stance</b> is your wish for how your people hold each other; their leader (or first member) weighs it at night, and what they hold shapes their plans, never what they may do. A <b>motion</b> goes to your council; an offer goes on to the other people's council to answer.</div>
-    <div class="stances">${stances}</div>
-    <form class="motion-form" data-to="${esc(to)}">
-      <div class="motion-head"><b>Motion</b> <select name="motion">${Object.keys(MOTIONS).map((m) => `<option>${m}</option>`).join("")}</select>
-        <span data-only="treaty peace ally pact war break">with <select name="faction">${others.map((o) => `<option value="${esc(o)}">${esc(state.factions[o].name)}</option>`).join("")}</select></span></div>
+      <details class="fold"><summary class="muted">what the rates do</summary><div class="rate-cards">${rateCards(f)}</div></details></form>
+    <form class="motion-form" data-to="${esc(to)}"><b>📜 Motion to your council</b>
+      <select name="motion">${Object.entries(MOTION_GROUPS).map(([g, ms]) => `<optgroup label="${g}">${ms.map((m) => `<option value="${m}">${MOTIONS[m][0]}</option>`).join("")}</optgroup>`).join("")}</select>
       <div class="motion-what muted"></div>
-      <div class="motion-fields">${MOTION_FIELDS.map(([name, label, only, help, type]) => `<label class="field" data-only="${only}"><span>${label} <a class="hint" tabindex="0" title="what this is">ⓘ</a></span>${type === "check" ? `<input name="${name}" type="checkbox">` : `<input name="${name}"${type === "num" ? ' type="number" min="0"' : ' maxlength="200"'}>`}<small class="muted" hidden>${help}</small></label>`).join("")}</div>
+      <div class="motion-fields">${MOTION_FIELDS.filter(([, , , , , part]) => part !== "terms").map((x) => motionField(x, { others, buildings, people })).join("")}</div>
+      <details class="fold motion-terms" data-only="treaty peace ally"><summary>Terms <span class="muted">(optional: tribute, free trade, land, goods, promises, a seal, union)</span></summary>
+        <div class="motion-fields">${MOTION_FIELDS.filter(([, , , , , part]) => part === "terms").map((x) => motionField(x, { others, buildings, people })).join("")}</div></details>
+      <datalist id="people-${esc(fid)}">${people}</datalist>
       <button>Put to the council</button> <span class="motion-result muted"></span>
     </form></div>`;
 }
 
-// The council motions a voice may put, and what each does (actions::propose, the wiki's diplomacy).
+// The council motions a voice may put, as the engine's propose takes them: [label, what it does].
 const MOTIONS = {
-  treaty: "In peace, bind both peoples to the clauses below for its days or until one breaks it. Their council accepts or refuses; a treaty broken is heard by all and counted against the breaker's word.",
-  peace: "End your war with them: both are held to a truce of 180 days. It may carry the same clauses as a treaty. Their council accepts or refuses.",
-  ally: "An open alliance: each is called to the other's wars, and refusing breaks it; an ally's renown counts half toward your home's defense. It may carry clauses. Their council answers.",
-  pact: "An alliance sworn in secret: no other people hears of it unless they spy or pry it out or are told, and it comes to light when your ally marches to your war. Their council answers.",
-  war: "Declare war on them. It breaks any treaty you have with them, which every people hears and counts against your word.",
-  break: "Break your alliance or treaty with them. A treaty broken is heard by all and counted against your word.",
-  guards: "Hire sellswords to guard your home (needs an inn there): each keeps 5 coins a day from the treasury, a fifth more for each other one.",
+  treaty: ["Offer a treaty", "In peace, bind both peoples to the terms below for its days or until one breaks it. Their council accepts or refuses; a treaty broken is heard by all and counted against the breaker's word."],
+  peace: ["Offer peace", "End your war with them: both are held to a truce of 180 days. It may carry terms. Their council accepts or refuses."],
+  ally: ["Offer an alliance", "An open alliance: each is called to the other's wars, and refusing breaks it; an ally's renown counts half toward your home's defense. It may carry terms. Their council answers."],
+  pact: ["Offer a secret pact", "An alliance sworn in secret: no other people hears of it unless they spy or pry it out or are told, and it comes to light when your ally marches to your war. Their council answers."],
+  war: ["Declare war", "Declare war on them. It breaks any treaty you have with them, which every people hears and counts against your word."],
+  break: ["Break a treaty or alliance", "Break your alliance or treaty with them. A treaty broken is heard by all and counted against your word."],
+  law: ["Write a law", "A law in your people's book (up to six). Begin with #N to rewrite law N. The engine keeps none of them: your people and Logos give them teeth."],
+  repeal: ["Repeal a law", "Strike a law from your people's book, by its number."],
+  aim: ["Set an aim", "An end your people works toward together (up to three). Begin with #N to rewrite aim N."],
+  creed: ["Change the creed", "Your people's creed in its own words, up to 500 characters."],
+  pay: ["Pay from the treasury", "Pay coins from your treasury to someone, or into a construction's purse (#id)."],
+  guards: ["Hire guards", "Hire sellswords to guard your home (needs an inn there): each keeps 5 coins a day from the treasury, a fifth more for each other one."],
+  terms: ["Set a building's terms", "Who may use one of your people's buildings (open to all, or your people only), the fee a use, and the wage an hour for repairs."],
+  sell: ["Sell a building", "Sell one of your people's buildings to someone, for coins they pay into your treasury."],
+  demolish: ["Pull down a building", "Pull down one of your people's buildings at home; part of what it took comes back to the store."],
+  withdraw: ["Withdraw my motion", "Take back the motion waiting in this voice's name, to put another."],
 };
-// [field, label, motions it is for, what it is, kind]
+const MOTION_GROUPS = {
+  "With another people": ["treaty", "peace", "ally", "pact", "war", "break"],
+  "Laws and aims": ["law", "repeal", "aim", "creed"],
+  "Treasury and buildings": ["pay", "guards", "terms", "sell", "demolish", "withdraw"],
+};
+// [field, label, motions it is for, what it is, kind, part ("terms": under the treaty's terms)]
 const MOTION_FIELDS = [
-  ["guards", "Guards to hire", "guards", "How many sellswords stand guard at home in all.", "num"],
-  ["coins", "Coins paid once", "treaty peace ally pact", "Coins your treasury pays them once, when they accept: a sweetener.", "num"],
+  ["faction", "With", "treaty peace ally pact war break", "The other people.", "people"],
+  ["law", "Words", "law aim creed", "In your own words; begin with #N to rewrite number N.", "long"],
+  ["repeal", "Law number", "repeal", "The number of the law to strike.", "num"],
+  ["building", "Building", "terms sell demolish", "One of your people's buildings at home.", "building"],
+  ["to", "To whom", "pay sell", "A person (pick from the list), or #id of a construction to fill its purse.", "person"],
+  ["coins", "Coins", "pay sell", "How many coins: paid out, or the price.", "num"],
+  ["guards", "Guards in all", "guards", "How many sellswords stand guard at home in all, 1-10.", "num"],
+  ["rule", "Who may use it", "terms", "Open to all, or your people only.", "rule"],
+  ["fee", "Fee a use", "terms", "Coins each use pays into your treasury.", "num"],
+  ["wage", "Repair wage an hour", "terms", "Coins an hour paid to who mends it.", "num"],
+  ["give", "Coins paid once", "treaty peace ally pact", "Coins your treasury pays them once, when they accept: a sweetener.", "num"],
   ["ask", "Coins asked once", "treaty peace ally pact", "Coins you ask from their treasury once, when they accept.", "num"],
-  ["daily", "Paid them a day", "treaty peace ally", "Tribute: coins your treasury pays theirs each dawn while it runs. Left unpaid, the treaty breaks.", "num"],
-  ["tribute", "Asked of them a day", "treaty peace ally", "Tribute they pay your treasury each dawn while it runs. If they cannot pay, the treaty breaks.", "num"],
-  ["days", "Days it runs", "treaty peace ally", "How long the clauses hold, up to 360; 0 or empty holds until one breaks it.", "num"],
-  ["trade", "Free trade", "treaty peace ally", "Neither people's tax, caravan duty or toll falls on the other's people.", "check"],
-  ["cede", "Places you give", "treaty peace ally", "Place ids you give up to them, with your common buildings there (never a home). Commas between.", "text"],
-  ["claim", "Places you ask", "treaty peace ally", "Place ids you ask of them, with their common buildings there (never a home). Commas between.", "text"],
-  ["goods", "Goods you give", "treaty peace ally", "Goods your people's store hands them at signing: item ids with counts, commas between (bread 40, coronet 1). A treasure carries its renown with it.", "text"],
-  ["wants", "Goods you ask", "treaty peace ally", "Goods you ask of their store at signing, as above (iron_ingot 20).", "text"],
-  ["terms", "Promises", "treaty peace ally", "Promises in your own words (not passage through, no raids...). The engine does not enforce them: each people keeps its word or breaks it, and the valley sees.", "text"],
-  ["why", "Why", "treaty peace ally pact war break guards", "Your reason, in a sentence: your council reads it before it votes.", "text"],
+  ["daily", "Paid them a day", "treaty peace ally", "Tribute: coins your treasury pays theirs each dawn while it runs. Left unpaid, the treaty breaks.", "num", "terms"],
+  ["tribute", "Asked of them a day", "treaty peace ally", "Tribute they pay your treasury each dawn while it runs. If they cannot pay, the treaty breaks.", "num", "terms"],
+  ["days", "Days it runs", "treaty peace ally", "How long the terms hold, up to 360; 0 or empty holds until one breaks it.", "num", "terms"],
+  ["trade", "Free trade", "treaty peace ally", "Neither people's tax, caravan duty or toll falls on the other's people.", "check", "terms"],
+  ["cede", "Places you give", "treaty peace ally", "Place ids you give up to them, with your common buildings there (never a home). Commas between.", "text", "terms"],
+  ["claim", "Places you ask", "treaty peace ally", "Place ids you ask of them, with their common buildings there (never a home). Commas between.", "text", "terms"],
+  ["goods", "Goods you give", "treaty peace ally", "Goods your people's store hands them at signing: item ids with counts, commas between (bread 40, coronet 1). A treasure carries its renown with it.", "text", "terms"],
+  ["wants", "Goods you ask", "treaty peace ally", "Goods you ask of their store at signing, as above (iron_ingot 20).", "text", "terms"],
+  ["terms_text", "Promises", "treaty peace ally", "Promises in your own words (not passage through, no raids...). The engine does not enforce them: each people keeps its word or breaks it, and the valley sees.", "text", "terms"],
+  ["seal", "Sealed by", "treaty peace ally", "A third people that keeps a notary's house (the Black Library) seals it: each side pays it at signing, and a breaker forfeits more and its word counts twice.", "seal", "terms"],
+  ["union", "Become one people", "treaty", "The two peoples become one, the smaller folding into the larger.", "check", "terms"],
+  ["why", "Why", "treaty peace ally pact war break law repeal aim creed pay guards terms sell demolish", "Your reason, in a sentence: your council reads it before it votes.", "text"],
 ];
+
+function motionField([name, label, only, help, type], { others, buildings, people }) {
+  const input = {
+    check: `<input name="${name}" type="checkbox">`,
+    num: `<input name="${name}" type="number" min="0">`,
+    long: `<textarea name="${name}" maxlength="500" rows="2"></textarea>`,
+    people: `<select name="${name}">${others.map((o) => `<option value="${esc(o)}">${esc(state.factions[o].name)}</option>`).join("")}</select>`,
+    seal: `<select name="${name}"><option value="">none</option>${others.map((o) => `<option value="${esc(o)}">${esc(state.factions[o].name)}</option>`).join("")}</select>`,
+    building: `<select name="${name}">${buildings || "<option value=''>none at home</option>"}</select>`,
+    rule: `<select name="${name}"><option value="open">open to all</option><option value="people">our people only</option></select>`,
+    person: `<input name="${name}" list="" data-people maxlength="80">`,
+    text: `<input name="${name}" maxlength="200">`,
+  }[type];
+  return `<label class="field" data-only="${only}"><span>${label} <a class="hint" tabindex="0" title="${esc(help)}">ⓘ</a></span>${input}<small class="muted" hidden>${help}</small></label>`;
+}
+
+function bindLevers() {
+  for (const form of document.querySelectorAll("#realms .course-form")) form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    sendMessage({ kind: "course", to: form.dataset.to, text: form.elements.text.value.trim() }, form.querySelector(".lever-result"));
+  });
+  // A slider sends when let go; the note when left or Enter is pressed.
+  for (const box of document.querySelectorAll("#realms .toward")) for (const row of box.querySelectorAll(".toward-row")) {
+    const o = row.dataset.other, out = row.querySelector(".toward-result"), q = (n) => row.querySelector(`[name=${n}]`);
+    const say = (input, steps) => { const v = steps[+input.value]; input.nextElementSibling.textContent = v; input.nextElementSibling.nextElementSibling.textContent = STEP_SAY[v]; return v; };
+    q("stance").addEventListener("input", () => say(q("stance"), STANCE_STEPS));
+    q("trade").addEventListener("input", () => say(q("trade"), TRADE_STEPS));
+    q("stance").addEventListener("change", () => sendMessage({ kind: "stance", to: box.dataset.to, text: `${o}=${say(q("stance"), STANCE_STEPS)}` }, out));
+    const toward = () => { const note = q("note").value.trim().replace(/\s+/g, " "); sendMessage({ kind: "toward", to: box.dataset.to, text: `${o}=${TRADE_STEPS[+q("trade").value]}${note ? `: ${note}` : ""}` }, out); q("note").defaultValue = q("note").value; };
+    q("trade").addEventListener("change", toward);
+    q("note").addEventListener("change", () => q("note").value !== q("note").defaultValue && toward());
+    q("note").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); q("note").blur(); } });
+  }
+  // Only the rates moved go, each its own message.
+  for (const form of document.querySelectorAll("#realms .levy-form")) {
+    for (const i of form.querySelectorAll("input[type=range]")) i.addEventListener("input", () => (i.nextElementSibling.textContent = i.value));
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const out = form.querySelector(".lever-result");
+      const changed = [...form.querySelectorAll("input[type=range]")].filter((i) => i.value !== i.dataset.was);
+      if (!changed.length) return (out.textContent = "move a rate first");
+      for (const i of changed) if (!(await sendMessage({ kind: "levy", to: form.dataset.to, text: `${i.name}=${i.value}` }, out))) return;
+    });
+  }
+  for (const form of document.querySelectorAll("#realms .motion-form")) {
+    const list = form.querySelector("datalist");
+    for (const i of form.querySelectorAll("[data-people]")) i.setAttribute("list", list.id);
+    // Only the fields the chosen motion takes show (and are sent), and the motion says what it does.
+    const show = () => {
+      const m = form.elements.motion.value;
+      for (const el of form.querySelectorAll("[data-only]")) el.hidden = !el.dataset.only.split(" ").includes(m);
+      form.querySelector(".motion-what").textContent = MOTIONS[m][1];
+    };
+    form.elements.motion.addEventListener("change", show);
+    show();
+    for (const a of form.querySelectorAll(".hint")) a.addEventListener("click", (ev) => { ev.preventDefault(); const h = a.closest("label").querySelector("small"); h.hidden = !h.hidden; });
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const e = form.elements, motion = e.motion.value, on = (k) => e[k] && !e[k].closest("[data-only]")?.hidden;
+      const n = (k) => (on(k) && +e[k].value) || 0, text = (k) => (on(k) ? e[k].value.trim() : ""), list = (k) => text(k).split(",").map((x) => x.trim()).filter(Boolean);
+      const bag = (k) => Object.fromEntries(list(k).map((x) => x.match(/^(.+?)[\s:x]+(\d+)$/)).filter(Boolean).map(([, i, c]) => [i.trim().replace(/\s+/g, "_"), +c]));
+      const clauses = Object.fromEntries(Object.entries({ daily: n("daily"), tribute: n("tribute"), days: n("days"), trade: on("trade") && e.trade.checked, cede: list("cede"), claim: list("claim"), goods: bag("goods"), wants: bag("wants"), terms: text("terms_text"), seal: text("seal"), union: on("union") && e.union.checked }).filter(([, v]) => v && (typeof v !== "object" || Object.keys(v).length)));
+      const coins = { guards: n("guards"), terms: n("fee"), pay: n("coins"), sell: n("coins") }[motion] ?? n("give");
+      const to = text("to"), building = +text("building") || 0;
+      const m = { motion, why: text("why"), coins, ask: n("ask"), clauses };
+      if (on("faction")) m.faction = e.faction.value;
+      if (to) m.to = to;
+      if (building) m.building = building;
+      if (on("rule")) m.rule = e.rule.value;
+      if (on("wage")) m.wage = n("wage");
+      if (on("law")) m.law = text("law");
+      if (on("repeal")) m.law = String(n("repeal"));
+      if (await sendMessage({ kind: "motion", to: form.dataset.to, text: JSON.stringify(m) }, form.querySelector(".motion-result"))) { form.reset(); show(); }
+    });
+  }
+}
 
 // What each rate does, as the engine levies it (actions::levy and the toll on coming in).
 function rateCards(f) {
@@ -689,43 +808,6 @@ function rateCards(f) {
     ["🚪 Toll", `${f.toll ?? 0} coins`, "Each outsider coming into your home pays this to your treasury, from what they carry, as far as it goes. Set 0-50.", "A toll pays from every visitor but keeps traders, buyers and guests away. A people you hold free trade with pays none."],
   ];
   return cards.map(([name, now, what, weigh]) => `<details class="rate-card"><summary><b>${name}</b> <span class="muted">${now}</span></summary><p>${what}</p><p class="muted">${weigh}</p></details>`).join("");
-}
-
-function bindLevers() {
-  for (const form of document.querySelectorAll("#realms .course-form")) form.addEventListener("submit", (ev) => {
-    ev.preventDefault();
-    sendMessage({ kind: "course", to: form.dataset.to, text: form.elements.text.value.trim() }, form.querySelector(".lever-result"));
-  });
-  // Only the rates changed go, each its own message.
-  for (const form of document.querySelectorAll("#realms .levy-form")) form.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const out = form.querySelector(".lever-result");
-    const changed = [...form.querySelectorAll("input")].filter((i) => i.value !== i.defaultValue);
-    if (!changed.length) return (out.textContent = "nothing changed");
-    for (const i of changed) if (!(await sendMessage({ kind: "levy", to: form.dataset.to, text: `${i.name}=${Math.round(+i.value)}` }, out))) return;
-  });
-  for (const sel of document.querySelectorAll("#realms select[data-stance]")) sel.addEventListener("change", () => sendMessage({ kind: "stance", to: sel.dataset.to, text: `${sel.dataset.stance}=${sel.value}` }, "#realms .motion-result"));
-  for (const form of document.querySelectorAll("#realms .motion-form")) {
-    // Only the fields the chosen motion takes show (and are sent), and the motion says what it does.
-    const show = () => {
-      const m = form.elements.motion.value;
-      for (const el of form.querySelectorAll("[data-only]")) el.hidden = !el.dataset.only.split(" ").includes(m);
-      form.querySelector(".motion-what").textContent = MOTIONS[m];
-    };
-    form.elements.motion.addEventListener("change", show);
-    show();
-    for (const a of form.querySelectorAll(".hint")) a.addEventListener("click", (ev) => { ev.preventDefault(); const h = a.closest("label").querySelector("small"); h.hidden = !h.hidden; });
-    form.addEventListener("submit", async (ev) => {
-      ev.preventDefault();
-      const e = form.elements, on = (k) => !e[k].closest("[data-only]")?.hidden;
-      const n = (k) => (on(k) && +e[k].value) || 0, text = (k) => (on(k) ? e[k].value.trim() : ""), list = (k) => text(k).split(",").map((x) => x.trim()).filter(Boolean);
-      const bag = (k) => Object.fromEntries(list(k).map((x) => x.match(/^(.+?)[\s:x]+(\d+)$/)).filter(Boolean).map(([, i, c]) => [i.trim(), +c]));
-      const clauses = Object.fromEntries(Object.entries({ daily: n("daily"), tribute: n("tribute"), days: n("days"), trade: on("trade") && e.trade.checked, cede: list("cede"), claim: list("claim"), goods: bag("goods"), wants: bag("wants"), terms: text("terms") }).filter(([, v]) => v && (typeof v !== "object" || Object.keys(v).length)));
-      const motion = e.motion.value;
-      const m = { motion, faction: e.faction.value, coins: motion === "guards" ? n("guards") : n("coins"), ask: n("ask"), why: text("why"), clauses };
-      if (await sendMessage({ kind: "motion", to: form.dataset.to, text: JSON.stringify(m) }, form.querySelector(".motion-result"))) { form.reset(); show(); }
-    });
-  }
 }
 
 // A place's building plots: in use, in all, how many free.
@@ -740,7 +822,7 @@ const renownParts = (f) => f.renown_from?.length
 
 function drawRealms() {
   // A refresh must not wipe a motion being written.
-  if (document.activeElement?.closest?.("#realms form, #realms select")) return;
+  if (document.activeElement?.closest?.("#realms form, #realms select, #realms .toward")) return;
   // Renown is public: the worth of each people's treasures and treasury, most famed first.
   const famed = Object.entries(state.factions).sort((a, b) => (b[1].renown || 0) - (a[1].renown || 0));
   const board = `<div class="realm renown-board"><h2>🏆 Renown</h2><div class="muted">The worth of the treasures in each people's store (each more of a kind counts half the one before), the relics its folk carry or keep, its great works, the square root of its treasury, and glory: a lich or a lord of the wild slain wins renown for every people that fought it. It stiffens their home's defense (an ally's counts half), fetches more from the caravan and lends their words weight. Click a people to see what theirs is made of.</div><ol class="laws">${famed.map(([fid, f]) => `<li><details class="fold"><summary>${sig(fid)}${esc(f.name)} <b>${(f.renown || 0).toLocaleString("en")}</b></summary>${renownParts(f)}</details></li>`).join("")}</ol></div>`;

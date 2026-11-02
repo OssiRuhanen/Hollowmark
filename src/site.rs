@@ -306,6 +306,23 @@ impl Site {
                         }
                     }
                 }
+                // How the voice would have its people deal with another ("vel=shun: they poisoned George"):
+                // a word every member reads at night; open with no note takes it back.
+                Some("toward") => {
+                    let (other, rest) = text.split_once('=').unwrap_or(("", ""));
+                    let (trade, note) = rest.split_once(':').unwrap_or((rest, ""));
+                    let (trade, note) = (trade.trim().to_lowercase(), note.trim().chars().take(150).collect::<String>());
+                    if let Some(fid) = world.characters.get(to).map(|c| c.faction.clone()).filter(|_| trade == "open" || crate::state::TRADE_WISHES.iter().any(|(t, _)| *t == trade)) {
+                        let other = crate::actions::find_faction(world, other);
+                        if let Some(name) = world.factions.get(&other).map(|o| o.name.clone()).filter(|_| other != fid) {
+                            let f = world.factions.get_mut(&fid).unwrap();
+                            let t = crate::state::Toward { trade: if trade == "open" { String::new() } else { trade.clone() }, note: note.clone() };
+                            if t == Default::default() { f.toward.remove(&other); } else { f.toward.insert(other, t); }
+                            let said = if note.is_empty() { String::new() } else { format!(": \"{note}\"") };
+                            log.push_data(tick, "council", None, &[to], format!("A voice from beyond would have {} {trade} trade with {name}{said}.", f.name), serde_json::json!({"news_for": fid}));
+                        }
+                    }
+                }
                 // A rate ("toll=5") goes to the council as a motion in a member's name, as any other.
                 Some("levy") => {
                     let (what, n) = text.split_once('=').unwrap_or(("", ""));

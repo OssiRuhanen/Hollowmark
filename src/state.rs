@@ -428,6 +428,11 @@ pub struct Faction {
     /// player's lever does not override those who sway its people (the user, Oct 29 2026).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub wish: BTreeMap<String, String>,
+    /// How its voice beyond would have its people deal with each other: trade (shun, wary, seek;
+    /// open is no word) and a note in the voice's words. Every member reads it at night: the
+    /// Factions tab had too many fields to play by (players, Nov 2 2026).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub toward: BTreeMap<String, Toward>,
     /// Treaties it broke: every people sees its word by them (diplomacy went unused after peace
     /// was made in Oct 2026, nothing it agreed to running on or able to be broken).
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -554,6 +559,18 @@ pub const OCCUPY_DAYS: u32 = 10;
 
 /// How a people may hold another, and what its night is told each means.
 pub const STANCES: [&str; 4] = ["friend", "neutral", "rival", "enemy"];
+
+/// The voice's word on dealing with one other people (Faction::toward).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Toward {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub trade: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+}
+
+/// How the voice would have its people trade with another, as its members read it.
+pub const TRADE_WISHES: [(&str, &str); 3] = [("shun", "trade nothing with them"), ("wary", "trade with them only at a good price, and nothing that arms them"), ("seek", "seek their trade and markets")];
 
 /// What a treaty binds two peoples to beside peace or an alliance, as its offerer put it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1622,6 +1639,7 @@ impl World {
                         secret: vec![],
                         stance: BTreeMap::new(),
                         wish: BTreeMap::new(),
+                        toward: BTreeMap::new(),
                         broken: 0,
                         truces: BTreeMap::new(),
                         tax: default_tax(),
@@ -2813,6 +2831,7 @@ impl World {
                     secret: vec![],
                     stance: BTreeMap::new(),
                     wish: BTreeMap::new(),
+                    toward: BTreeMap::new(),
                     broken: 0,
                     truces: BTreeMap::new(),
                     tax: default_tax(),
@@ -2945,6 +2964,7 @@ impl World {
             f.truces.remove(fid);
             f.stance.remove(fid);
             f.wish.remove(fid);
+            f.toward.remove(fid);
         }
     }
 
