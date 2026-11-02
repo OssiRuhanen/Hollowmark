@@ -523,6 +523,7 @@
   "field_lamp_oil": {"name": "Adanneon's field-lamp oil", "kind": "material", "value": 30},
   "fire_baskets": {"weight": 3, "name": "star-iron fire-baskets", "kind": "material", "value": 45},
   "oiled_hone": {"name": "oiled hone", "kind": "ammo", "value": 8, "power": 4, "wear": 0.2, "with": ["sword", "star_blade", "kings_blade", "longsword", "estoc", "star_greatsword", "masters_sword", "war_axe", "greataxe", "jawbone_axe", "headsman_axe", "stone_hatchet", "hand_axe", "pollaxe"]},
+  "tempering_strop": {"name": "tempering strop", "kind": "ammo", "value": 16, "power": 5, "wear": 0.12, "with": ["sword", "star_blade", "kings_blade", "longsword", "estoc", "star_greatsword", "masters_sword", "war_axe", "greataxe", "jawbone_axe", "headsman_axe", "stone_hatchet", "hand_axe", "pollaxe"]},
   "fire_flask": {"arm": "throwing", "ranged": true, "name": "fire flask", "kind": "weapon", "value": 10, "power": 9, "wear": 0.5, "burns": true},
   "oil_lamp": {"name": "glass oil lamp", "kind": "material", "value": 16, "lamp": 0.95, "wear": 0.06},
   "altarpiece": {"name": "painted altarpiece", "kind": "material", "value": 120},
