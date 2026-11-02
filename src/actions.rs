@@ -4578,7 +4578,17 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     .is_some_and(|v| v["to"].as_str() == Some(to.as_str()) && serde_json::from_value::<Bag>(v["items"].clone()).is_ok_and(|b| norm_bag(content, &b) == asked)));
             if let Some(t) = given {
                 stored_done(world, content, cid, &asked);
-                return Err(format!("you gave {} {} at {}:00 already, so it is in their hands: giving it again would give it twice; do the next thing, or name another amount if you mean to give more", world.char_name(&to), bag_text_coins(content, &asked), hour_of(t.tick)));
+                // Bob gave Father Cain a bandage six more times on a two-day-old whisper that Cain was hurt,
+                // Cain long whole (session 1053): a healing gift's refusal says how the one it was for stands.
+                let hurt = match world.characters.get(&to) {
+                    Some(p) if asked.keys().all(|k| content.items.get(k).is_some_and(|d| d.heal > 0)) => if p.health >= 100.0 {
+                        format!("; {} is whole now (health 100): there is no wound to dress", p.name)
+                    } else {
+                        format!("; {} stands at health {:.0}: to mend them yourself, dress their wounds (tend), which uses the bandage from your own pack", p.name, p.health)
+                    },
+                    _ => String::new(),
+                };
+                return Err(format!("you gave {} {} at {}:00 already, so it is in their hands: giving it again would give it twice{hurt}; do the next thing, or name another amount if you mean to give more", world.char_name(&to), bag_text_coins(content, &asked), hour_of(t.tick)));
             }
             let short: Bag = items.iter().map(|(k, n)| (k.clone(), n.saturating_sub(own.get(k).copied().unwrap_or(0)))).filter(|(k, n)| *n > 0 && stocked.get(k).copied().unwrap_or(0) >= *n).collect();
             if !short.is_empty() && is_present(world, cid, &to) {
