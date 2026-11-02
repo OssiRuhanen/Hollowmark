@@ -419,7 +419,9 @@ fn not_here(world: &World, cid: &str, id: &str) -> String {
         Some(o) if !o.alive => format!("{} is dead", o.name),
         // Jack and Jaquki were told Voss was "nowhere to be seen" three times while she was on the road
         // from the Library's hidden home (session 1008): a hideout hides those in it from outsiders only.
-        Some(o) if !travelling(o) && world.characters.get(cid).is_none_or(|c| c.faction != o.faction) && world.hideout(&o.faction, &o.place) => format!("{} is nowhere to be seen", o.name),
+        Some(o) if !travelling(o) && world.characters.get(cid).is_none_or(|c| c.faction != o.faction) && world.hideout(&o.faction, &o.place) => {
+            format!("{} is nowhere to be seen: {} keep out of outsiders' sight at their hideout; meet them elsewhere, or join them here once one of them trusts you", o.name, world.factions.get(&o.faction).map_or("they", |f| f.name.as_str()))
+        }
         Some(o) => match o.activity.as_ref().filter(|_| travelling(o)) {
             Some(a) => format!("{} is not here: last seen leaving {}, {}", o.name, world.place_name(&o.place), a.label),
             None if world.places.get(&o.place).is_some_and(|p| p.hidden) && !world.knows_way(cid, &o.place) => {
@@ -9575,7 +9577,10 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
 
 /// Who of `fid` here, awake, trusts `c` enough to take them in.
 fn backers(world: &World, c: &Character, fid: &str) -> Vec<String> {
-    present(world, &c.id).iter().filter(|o| o.faction == fid && !o.asleep && o.mind.relations.get(&c.id).is_some_and(|r| r.trust >= 3)).map(|o| o.name.clone()).collect()
+    // Not `present`: a hideout hid its own from the very ones they would take in, so none could ever join
+    // the Brotherhood at Smugglers' Stair; Adanneon and Corvin sought Alban there ten times (session 1035).
+    let trusted = |o: &&Character| o.faction == fid && o.alive && !o.asleep && o.place == c.place && !travelling(o);
+    world.characters.values().filter(trusted).filter(|o| o.mind.relations.get(&c.id).is_some_and(|r| r.trust >= 3)).map(|o| o.name.clone()).collect()
 }
 
 /// Sister Ysolde, undead, lived among Ashford's folk while sworn to Vel
@@ -15886,6 +15891,12 @@ mod tests {
         assert!(not_here(&w, "edda", &vels[0]).contains("nowhere"));
         w.characters.get_mut(&vels[0]).unwrap().activity = Some(Activity { action: Action::Move { to: "ashford".into() }, label: "travelling to Ashford".into(), started: 0, ends: 5, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, crew_size: 0, mentor: false });
         assert!(not_here(&w, "edda", &vels[0]).contains("travelling to Ashford"));
+        // Yet one of them who trusts a visitor takes them in there (session 1035: none could join the Brotherhood).
+        let v = w.characters.get_mut(&vels[1]).unwrap();
+        v.asleep = false;
+        v.mind.relations.entry("edda".into()).or_default().trust = 3;
+        begin(&mut w, &c, "edda", Action::Defect { to: "vel".into(), oath: "yours".into() }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].faction, "vel");
     }
 
     // Rule: a carried coffer turns away a thief after coins unless they have
