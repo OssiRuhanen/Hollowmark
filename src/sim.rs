@@ -1002,6 +1002,13 @@ impl<'a> Sim<'a> {
                 }
             }
             if m.gather > 0 {
+                // Jack's six marched to Smugglers' Stair "to raid together" and he turned for Ashford with
+                // his planks: once met, the gathering's line was gone and its purpose with it (Nov 2 2026).
+                if m.what != GATHERED {
+                    for x in &here {
+                        world.characters.get_mut(x).unwrap().whisper_now(tick, m.what.clone());
+                    }
+                }
                 world.characters.get_mut(&lead).unwrap().held = 0;
                 (world.meetings[i].gather, world.meetings[i].at) = (0, m.at.min(tick));
             }
@@ -2034,6 +2041,9 @@ fn swear(world: &mut World, log: &mut Log, by: &str, to: &str, what: &Vow) {
 /// soon as they are free, who has come waits, and when all have come the rest go with the first
 /// as company for some hours, or with `then` set off together there. A new gathering of any of
 /// them takes the place of the old.
+/// A gathering with no purpose given; it whispers nothing when met.
+const GATHERED: &str = "gathered by your voice";
+
 pub fn gather(world: &mut World, by: &str, with: &[String], place: &str, then: &str, what: &str, hours: u64, log: &mut Log) {
     let tick = world.tick;
     let mut members = vec![by.to_string()];
@@ -2060,7 +2070,7 @@ pub fn gather(world: &mut World, by: &str, with: &[String], place: &str, then: &
     let then = Some(actions::find_place(world, then)).filter(|p| world.places.contains_key(p) && *p != place).unwrap_or_default();
     let hours = hours.clamp(1, 48);
     let at = tick + roads.iter().max().copied().unwrap_or(0);
-    let what = if what.trim().is_empty() { "gathered by your voice".to_string() } else { what.trim().chars().take(200).collect() };
+    let what = if what.trim().is_empty() { GATHERED.to_string() } else { what.trim().chars().take(200).collect() };
     let after = if then.is_empty() { format!("the rest go with {} for {hours}h", world.char_name(by)) } else { format!("they set off together for {}, {} leading", world.place_name(&then), world.char_name(by)) };
     let id = world.next_id;
     world.next_id += 1;
@@ -3340,7 +3350,7 @@ mod tests {
             let c = w.characters.get_mut(id).unwrap();
             (c.place, c.asleep, c.activity, c.hunger, c.thirst) = (at.clone(), false, None, 0.0, 0.0);
         }
-        gather(&mut w, "edda", &["wren".into()], "", "", "", 6, &mut log);
+        gather(&mut w, "edda", &["wren".into()], "", "", "raid the stair", 6, &mut log);
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         sim.meetings();
         assert!(matches!(&sim.world.characters["wren"].activity.as_ref().unwrap().action, Action::Move { to } if *to == place));
@@ -3353,6 +3363,7 @@ mod tests {
         sim.meetings();
         let (e, r) = (&sim.world.characters["edda"], &sim.world.characters["wren"]);
         assert!(e.held == 0 && r.follows == "edda" && r.held == sim.world.tick + 6);
+        assert!([e, r].iter().all(|c| c.whisper.as_ref().is_some_and(|w| w.text == "raid the stair")), "the purpose outlasts the gathering");
         assert!(begin(&mut sim.world, &content, "wren", Action::Move { to: far.clone() }, "", &mut sim.log).is_err());
         assert!(begin(&mut sim.world, &content, "edda", Action::Move { to: far.clone() }, "", &mut sim.log).is_ok());
         assert!(matches!(&sim.world.characters["wren"].activity.as_ref().unwrap().action, Action::Move { to } if *to == far));

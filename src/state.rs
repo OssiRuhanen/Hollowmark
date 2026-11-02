@@ -1320,6 +1320,16 @@ impl Character {
         self.queued.push(w);
     }
 
+    /// A whisper carried at once, the one carried before waiting first in line behind it.
+    pub fn whisper_now(&mut self, tick: u64, text: String) {
+        let carried = self.whisper.is_some();
+        self.hear_whisper(tick, text);
+        if let (true, Some(new)) = (carried, self.queued.pop()) {
+            let old = self.whisper.replace(new).unwrap();
+            self.queued.insert(0, old);
+        }
+    }
+
     /// The player takes one whisper back, carried (the next is taken up) or waiting.
     pub fn drop_whisper(&mut self, tick: u64, text: &str) -> bool {
         if self.whisper.as_ref().is_some_and(|w| w.text == text) {
