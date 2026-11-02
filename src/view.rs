@@ -179,6 +179,18 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             }
         }
     }
+    // Second-hand Mikey tried bark_tan_hides 9 times short of 2 hide, told of the black market 14h
+    // off and of butchering cows, never that deer and hares give hide where they graze (session 1065).
+    let game: Vec<&crate::content::WildDef> = content.wild.values().filter(|d| d.game && !d.aggressive && d.loot.contains_key(item)).collect();
+    let homes: Vec<&String> = world.factions.values().map(|f| &f.home).collect();
+    let ground = world.places.iter().filter(|(pid, p)| !game.is_empty() && !p.hidden && !homes.contains(pid)).filter_map(|(pid, p)| {
+        let kinds: Vec<&str> = game.iter().filter(|d| d.haunts.contains(&p.kind)).map(|d| d.name.as_str()).collect();
+        Some((*hours.get(pid)?, p, kinds)).filter(|x| !x.2.is_empty())
+    }).min_by_key(|x| x.0);
+    if let Some((dist, p, kinds)) = ground {
+        let at = if dist == 0 { "here".to_string() } else { format!("{dist}h away") };
+        gather.push((dist, format!("hunt {} at {} ({at}; they give {})", kinds.join(" or "), p.name, content.item_name(item))));
+    }
     gather.sort();
     pits.sort();
     let mut out: Vec<String> = gather.into_iter().take(3).chain(pits.into_iter().take(2)).map(|x| x.1).collect();
@@ -382,11 +394,11 @@ fn source_rank(x: &str) -> u8 {
     let here = x.contains("(here");
     match () {
         _ if x.starts_with("your order") || x.starts_with("your own") || x.starts_with("your home") || x.starts_with("take it") => 0,
-        _ if here && (x.starts_with("gather at") || x.starts_with("pick up") || x.starts_with("buy at")) => 1,
+        _ if here && (x.starts_with("gather at") || x.starts_with("hunt ") || x.starts_with("pick up") || x.starts_with("buy at")) => 1,
         _ if x.starts_with("craft") => 6,
         _ if here && x.contains("stockpile") => 2,
         _ if x.starts_with("offer ") && !x.contains("use it themselves") => 3,
-        _ if x.starts_with("gather at") => 4,
+        _ if x.starts_with("gather at") || x.starts_with("hunt ") => 4,
         _ if x.starts_with("pick up") || x.starts_with("buy at") || x.contains("stockpile at") || x.contains(" in store at ") => 5,
         _ if x.starts_with("offer ") => 7,
         _ if x.starts_with("your enemy") => 9,
@@ -3012,6 +3024,17 @@ mod tests {
         let c = w.characters["edda"].clone();
         let src = sources(&w, &content, &c, "candle").join(" | ");
         assert!(src.contains("dip_candles") && !src.contains("melt_candle_ends"), "{src}");
+    }
+
+    // Bug: Second-hand Mikey tried bark_tan_hides 9 times short of hide, never told that the
+    // valley's deer and hares give it (session 1065).
+    #[test]
+    fn hide_is_named_as_hunted_game() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let src = sources(&w, &content, &w.characters["edda"], "hide").join(" | ");
+        assert!(src.contains("hunt ") && src.contains("they give hide"), "{src}");
     }
 
     // Bug: Handyman Pete walked Bloodbriar-Ashford Fields four times to mend a war shrine, told what
