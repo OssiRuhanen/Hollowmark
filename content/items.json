@@ -127,6 +127,7 @@
   "ham": {"name": "smoked ham", "kind": "food", "hunger": 45, "value": 9, "spoils": 0.01},
   "fine_tools": {"name": "master's tools", "kind": "tool", "value": 60, "work": 2.0, "wear": 0.005, "skills": ["carpentry", "building", "smithing", "leatherwork", "carving"]},
   "fine_mail": {"look": "mail #b8bdc6", "bulk": 3, "weight": 2, "name": "master-forged mail", "kind": "armor", "value": 90, "power": 10, "wear": 0.015},
+  "ring_stock": {"weight": 2, "name": "coil of riveted ring-stock, hammered in a single heat", "kind": "material", "value": 70},
   "plate_harness": {"look": "plate #a9afb8", "bulk": 3, "weight": 3, "name": "steel plate harness", "kind": "armor", "value": 200, "power": 12, "wear": 0.01},
   "silvered_plate": {"look": "plate #e2e7ee", "bulk": 3, "weight": 3, "name": "silvered plate harness", "kind": "armor", "value": 480, "power": 13, "wear": 0.01, "hallows": true},
   "parade_harness": {"weight": 6, "name": "silver-chased parade harness", "kind": "material", "value": 300, "treasure": true},
