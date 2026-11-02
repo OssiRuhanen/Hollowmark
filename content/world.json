@@ -395,6 +395,7 @@
     "wraith": { "name": "wraith", "undead": true, "strength": 24, "carry": 2, "gather_rate": 0.1, "leash": 5, "upkeep": { "bones": 2 }, "upkeep_first": [{ "grave_balm": 2 }], "remains": { "grave_gold": 1 } },
     "colossus": { "name": "bone colossus", "undead": true, "strength": 45, "carry": 12, "gather_rate": 0.8, "leash": 5, "upkeep": { "bones": 3 }, "upkeep_first": [{ "grave_balm": 2 }], "remains": { "bones": 20 }, "gathers": ["mining", "digging", "woodcutting", "foraging"] },
     "sellsword": { "name": "sellsword", "strength": 12, "carry": 8, "gather_rate": 0.4, "upkeep": { "coins": 5 } },
+    "hired_hand": { "name": "hired hand", "strength": 4, "carry": 10, "gather_rate": 0.9, "upkeep": { "bread": 1 }, "upkeep_or": [{ "coins": 4 }], "remains": { "sickle": 1 }, "gathers": ["farming", "foraging", "woodcutting", "fishing", "digging", "mining", "herbalism"] },
     "hound": { "name": "hound", "strength": 7, "carry": 3, "gather_rate": 0.75, "remains": { "hide": 1 }, "gathers": ["hunting"] },
     "oathsworn": { "name": "oathsworn", "strength": 13, "carry": 6, "gather_rate": 0.5, "upkeep": { "bread": 1 } },
     "huscarl": { "name": "huscarl", "strength": 20, "carry": 6, "gather_rate": 0.4, "upkeep": { "ale": 1 }, "upkeep_or": [{ "mead": 1 }], "remains": { "war_axe": 1, "shield": 1 } },

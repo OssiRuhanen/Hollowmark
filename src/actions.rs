@@ -7146,9 +7146,11 @@ pub fn armoury(world: &mut World, content: &Content, log: &mut Log) {
     }
 }
 
-/// The hire one's people may make from the treasury: a recipe that hires a creature for coins.
+/// The hire one's people may make from the treasury: the dearest creature hired for coins
+/// (a hired hand, hire_hand, sorts before the sellsword and is no guard).
 pub fn guard_hire(content: &Content) -> Option<(&str, &RecipeDef)> {
-    content.recipes.values().filter(|r| r.inputs.contains_key(COINS)).find_map(|r| r.creature.as_deref().map(|k| (k, r)))
+    content.recipes.values().filter_map(|r| r.creature.as_deref().zip(r.inputs.get(COINS)).map(|(k, c)| (k, r, *c)))
+        .max_by_key(|x| x.2).map(|(k, r, _)| (k, r))
 }
 
 /// Why a people cannot hire even one guard now, said exactly: Sherlock, the Wardens' last, passed
@@ -10134,7 +10136,11 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             continue;
         }
         let out_text = match &r.creature {
-            Some(k) => format!("a {k} (strength {}; you command it{}; ordered to guard home, it fights beside your people there and watches your store)", world.creature_kinds.get(k).map_or(3, |d| d.strength), keep_text(world, content, k)),
+            // A hired hand is no guard: told to gather, it fills the store at twice a sellsword's pace.
+            Some(k) => match world.creature_kinds.get(k) {
+                Some(d) if d.strength < 6 => format!("a {} (strength {}; you command it{}; ordered to gather, it fills your store all day)", d.name, d.strength, keep_text(world, content, k)),
+                d => format!("a {k} (strength {}; you command it{}; ordered to guard home, it fights beside your people there and watches your store)", d.map_or(3, |d| d.strength), keep_text(world, content, k)),
+            },
             None if r.feast && r.drunk > 0 => format!("a carouse for the {} others here: they {}eat and drink their fill, trust you and each other more, and sleep it off {}h while you stay sober{}", present(world, &c.id).len(), if r.admission > 0 { format!("pay you {} coins each at the door, ", (r.admission as f64 * sway(world, content, &c.place)).round()) } else { String::new() }, r.drunk, if r.loosens > 0 { format!("; for {}h after, prying into them hardly fails", r.loosens) } else { String::new() }),
             None if r.feast => format!("a feast for the {} others here: they {}eat and drink their fill and trust you more{}", present(world, &c.id).len(), if r.admission > 0 { format!("pay you {} coins each at the door, ", (r.admission as f64 * sway(world, content, &c.place)).round()) } else { String::new() }, if r.boons.is_empty() { String::new() } else { format!(", then: {}", crate::content::boons_text(&r.boons)) }),
             None if r.rite.is_some() => r.rite.as_ref().unwrap().text(),
@@ -15489,6 +15495,13 @@ mod tests {
         // Named under to, the people is found: the motion goes on to their standing (here, a war already on).
         let e = begin(&mut w, &c, "edda", motion("war", &name), "", &mut log).err().unwrap_or_default();
         assert!(!e.contains("votes only on"), "{e}");
+    }
+
+    // Rule: a guards motion hires the dearest coin hire; the hired hand (hire_hand) sorts first by name.
+    #[test]
+    fn a_guards_motion_hires_sellswords_not_hired_hands() {
+        let (_, c) = world();
+        assert_eq!(guard_hire(&c).map(|(k, _)| k), Some("sellsword"));
     }
 
     // Bug: Sherlock, the Wardens' last, passed 49 guard hires that hired nobody, his store without the bread a
