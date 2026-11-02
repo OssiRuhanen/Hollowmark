@@ -11824,11 +11824,25 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
     // belongings, 7 times for nothing (session 564): naming no one means the dead one named in the asking.
     let asked: Vec<String> = about.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).map(str::to_string).collect();
     let dead = || world.characters.values().filter(|o| !o.alive && o.id != cid);
+    // Those one can pry on here: awake or asleep here (not in their own people's hideout) or living here.
+    let place = world.characters[cid].place.clone();
+    let mine = world.characters[cid].faction.clone();
+    let near = |o: &&Character| o.alive && o.id != cid && (o.place == place && !(o.faction != mine && world.hideout(&o.faction, &place))
+        || home_of(world, content, &o.id).is_some_and(|(pid, _)| pid == place));
+    // 30 pries in 30 w1 sessions (Oct 31-Nov 3 2026) failed on a name, a people or a place for whom,
+    // told only the dead: a name word picks one here, a people one of its folk here.
+    let said: Vec<String> = whom.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).filter(|w| w.len() > 2).map(str::to_string).collect();
+    let folk = world.factions.iter().find(|(id, f)| *id == whom || f.name.eq_ignore_ascii_case(whom)).map(|(id, _)| id.clone());
     let whom = match world.characters.get(whom).filter(|o| o.id != cid) {
         Some(o) => o.id.clone(),
-        None => dead().find(|o| o.name.to_lowercase().split_whitespace().any(|w| w.len() > 3 && asked.iter().any(|a| a == w))).map(|o| o.id.clone()).ok_or_else(|| {
+        None => world.characters.values().filter(near).find(|o| o.name.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).any(|w| w.len() > 2 && said.iter().any(|a| a == w)))
+            .or_else(|| world.characters.values().filter(near).find(|o| folk.as_deref() == Some(o.faction.as_str())))
+            .or_else(|| dead().find(|o| o.name.to_lowercase().split_whitespace().any(|w| w.len() > 3 && asked.iter().any(|a| a == w))))
+            .map(|o| o.id.clone()).ok_or_else(|| {
+            let here: Vec<String> = world.characters.values().filter(near).map(|o| format!("{} [{}]", o.name, o.id)).collect();
             let names: Vec<String> = dead().map(|o| format!("{} [{}]", o.name, o.id)).collect();
-            format!("name whose affairs to pry into by id: someone here, one whose home is here, or one of the dead ({})", names.join(", "))
+            format!("name one person by id: here {}; or one of the dead ({}). A people's plans are found by spying, a theft by investigating",
+                if here.is_empty() { "nobody".to_string() } else { here.join(", ") }, names.join(", "))
         })?,
     };
     let whom = whom.as_str();
@@ -13302,6 +13316,22 @@ mod tests {
         let name = w.characters[&dead].name.clone();
         assert!(pry(&mut w, &c, "edda", "the dead", "the gold", &mut log).is_err_and(|e| e.contains(&format!("[{dead}]"))));
         assert!(pry(&mut w, &c, "edda", "the dead", &format!("{name}'s casebook"), &mut log).is_ok());
+    }
+
+    #[test]
+    fn pry_naming_a_people_or_a_first_name_picks_one_here() {
+        // Vaelith pried into "the_black_library" and Mara into "Corvin Shadeblade" for nothing (Nov 2026).
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let other = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        let place = w.characters["edda"].place.clone();
+        let o = w.characters.get_mut(&other).unwrap();
+        o.place = place;
+        let (first, folk) = (o.name.split_whitespace().next().unwrap().to_string(), o.faction.clone());
+        assert!(pry(&mut w, &c, "edda", &format!("{first} Shadeblade"), "the gold", &mut log).is_ok());
+        assert!(folk.is_empty() || pry(&mut w, &c, "edda", &folk, "the gold", &mut log).is_ok());
+        w.characters.get_mut(&other).unwrap().place = "nowhere".into();
+        assert!(pry(&mut w, &c, "edda", "the ruins", "the gold", &mut log).is_err_and(|e| e.contains("spying")));
     }
 
     #[test]
