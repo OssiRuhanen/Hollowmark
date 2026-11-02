@@ -7159,22 +7159,26 @@ fn hire_blocker(world: &World, content: &Content, fid: &str, kind: &str, r: &Rec
     if world.minion_room(fid, content) == 0 {
         return Some(format!("no room for more minions ({} kept): {}", world.minion_count(fid), why_no_room(world, content, fid, None)));
     }
-    let each = r.inputs[COINS];
+    let each = hire_price(world, content, fid, r);
     if f.treasury < each {
-        return Some(format!("the treasury holds {} coins; a {kind} costs {each}", f.treasury));
-    }
-    let short: Vec<String> = r.inputs.iter().filter(|(k, _)| *k != COINS).filter_map(|(k, v)| {
-        let has = f.stockpile.get(k).copied().unwrap_or(0);
-        (has < *v).then(|| format!("{v} {} (it holds {has})", content.item_name(k)))
-    }).collect();
-    if !short.is_empty() {
-        return Some(format!("a {kind} also takes from the stockpile {}: bring it there first", short.join(", ")));
+        return Some(format!("the treasury holds {} coins; a {kind} costs {each} (stores the stockpile lacks bought in at twice their price)", f.treasury));
     }
     let needs = crate::creatures::one_more_needs(world, fid, kind, each);
     if !crate::creatures::keeps_one_more(world, fid, kind, "", each) {
         return Some(format!("hiring one more {kind} would leave less than a month of your hired hands' keep: that needs {needs} coins, and the treasury and their masters hold {}", crate::creatures::keep_purse(world, fid, "")));
     }
     None
+}
+
+/// What one hire costs the treasury: its coins, and the stores the stockpile lacks bought in at twice
+/// their going price, so bringing them is still cheaper. The Brotherhood (384k coins, no baker)
+/// failed 38 guard motions in sessions 1033-1034 for want of 2 bread, sure the bread was some other hire's.
+fn hire_price(world: &World, content: &Content, fid: &str, r: &RecipeDef) -> u32 {
+    let stock = &world.factions[fid].stockpile;
+    r.inputs.iter().map(|(k, v)| match k.as_str() {
+        COINS => *v,
+        _ => v.saturating_sub(stock.get(k).copied().unwrap_or(0)) * 2 * going_price(world, content, k).max(1),
+    }).sum()
 }
 
 /// A people hires guards for its home from its treasury and stores, as many as it can pay and keep.
@@ -7188,10 +7192,12 @@ fn hire_guards(world: &mut World, content: &Content, fid: &str, count: u32) -> S
     let mut hired = 0;
     // One the treasury could not keep a month would only leave at dawn.
     while hired < count && hire_blocker(world, content, fid, kind, r).is_none() {
+        let price = hire_price(world, content, fid, r);
         let f = world.factions.get_mut(fid).unwrap();
-        f.treasury -= r.inputs[COINS];
+        f.treasury -= price;
         for (k, v) in &goods {
-            bag_take(&mut f.stockpile, k, *v);
+            let has = f.stockpile.get(k).copied().unwrap_or(0);
+            bag_take(&mut f.stockpile, k, (*v).min(has));
         }
         let id = world.new_id();
         world.creatures.push(Creature { order: Order::Guard, ..Creature::new(id, kind, Some(fid), &home) });
@@ -15480,10 +15486,11 @@ mod tests {
         assert!(!e.contains("votes only on"), "{e}");
     }
 
-    // Bug: Sherlock, the Wardens' last, passed 49 guard hires that hired nobody, told only that "the treasury
-    // and stores cannot pay ... or there is no room": his store had none of the bread a sellsword asks (w1, Day 2900).
+    // Bug: Sherlock, the Wardens' last, passed 49 guard hires that hired nobody, his store without the bread a
+    // sellsword asks (w1, Day 2900); the Brotherhood, 384k coins, failed 38 guards motions so (sessions 1033-1034).
+    // Rule: what the store lacks the treasury buys in at twice its going price.
     #[test]
-    fn a_guards_motion_says_what_the_store_lacks() {
+    fn a_guards_motion_buys_in_what_the_store_lacks() {
         let (mut w, c) = world();
         let mut log = Log::default();
         let Some((_, r)) = guard_hire(&c) else { return };
@@ -15501,8 +15508,14 @@ mod tests {
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.place, edda.faction) = (home.clone(), "ashford".into());
         let guards = Action::Propose { motion: "guards".into(), building: 0, to: String::new(), coins: 2, faction: String::new(), why: "thieves".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0, clauses: Clauses::default() };
-        let e = begin(&mut w, &c, "edda", guards, "", &mut log).unwrap_err();
-        assert!(e.contains(&c.item_name(item)), "{e}");
+        let price = hire_price(&w, &c, "ashford", r);
+        assert!(price > r.inputs[COINS], "{price}");
+        let e = begin(&mut w, &c, "edda", guards, "", &mut log).err().unwrap_or_default();
+        assert!(!e.contains(&c.item_name(item)), "{e}");
+        let treasury = w.factions["ashford"].treasury;
+        let said = hire_guards(&mut w, &c, "ashford", 1);
+        assert!(said.contains("stand guard"), "{said}");
+        assert_eq!(w.factions["ashford"].treasury, treasury - price);
     }
 
     // Rule: a treasure kept counts to its people's renown, and given, it wins the one given it by its worth
