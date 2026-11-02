@@ -4782,7 +4782,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let short: Bag = items.iter().filter(|(k, n)| c.inventory.get(*k).copied().unwrap_or(0) < **n).map(|(k, n)| (k.clone(), *n)).collect();
             if !short.is_empty() {
                 let home: String = short.keys().filter_map(|k| home_holds(world, content, &c, k)).map(|h| format!("; {h}")).collect();
-                return Err(format!("you do not carry {}{home}", content.bag_text(&short)));
+                return Err(format!("you do not carry {}{home}{}", content.bag_text(&short), stall_holds(world, content, cid, short.keys())));
             }
             let (mut sold, mut got) = (Bag::new(), 0);
             for (k, n) in &items {
@@ -4970,7 +4970,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     return Ok(());
                 }
             }
-            let stalled: String = world.stalls.get(cid).map(|st| prices.keys().filter_map(|k| st.goods.get(k).map(|n| format!("; {} stands on your stall at {} ({}c, {n} left) and sells while you are away: change its price or take it off with the stall options, standing there", content.item_name(k), world.place_name(&st.place), st.prices.get(k).copied().unwrap_or(0)))).collect()).unwrap_or_default();
+            let stalled = stall_holds(world, content, cid, prices.keys());
             let unheld: Vec<&String> = prices.iter().filter(|(k, p)| **p > 0 && !c.inventory.contains_key(*k)).map(|(k, _)| k).collect();
             if !unheld.is_empty() {
                 let stored = store_holds(world, content, &c, unheld.iter().copied());
@@ -7050,6 +7050,13 @@ pub fn home_holds(world: &World, content: &Content, c: &Character, item: &str) -
     let n = h.stash.get(item).filter(|n| **n > 0)?;
     let at = if pid == c.place { "here".to_string() } else { world.distances(&c.place, &c.id).get(pid).map_or("far".into(), |h| format!("{h}h away")) };
     Some(format!("your home #{} at {} ({at}) holds {n} {}: take it out", h.id, world.place_name(pid), content.item_name(item)))
+}
+
+/// "; wheat stands on your stall at Ashford (5c, 10 left) and sells while you are away: ...", for each item on it.
+/// Rufus stalled a silvered harness, then sold it to the caravan from an empty pack, twice (session 1047).
+fn stall_holds<'a>(world: &World, content: &Content, cid: &str, items: impl Iterator<Item = &'a String>) -> String {
+    let Some(st) = world.stalls.get(cid) else { return String::new() };
+    items.filter_map(|k| st.goods.get(k).map(|n| format!("; {} stands on your stall at {} ({}c, {n} left) and sells while you are away: change its price or take it off with the stall options, standing there", content.item_name(k), world.place_name(&st.place), st.prices.get(k).copied().unwrap_or(0)))).collect()
 }
 
 /// "; your people's stockpile here holds 88 plain plank altar: take out what you would sell", if it holds any.
