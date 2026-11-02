@@ -436,6 +436,7 @@
   "sew_nightjar_cowl": {"inputs": {"shadow_cloak": 1, "felt_soles": 1, "dye": 2}, "outputs": {"nightjar_cowl": 1}, "hours": 4, "skill": "stealth", "min_skill": 30},
   "blow_poppy_smoke": {"inputs": {"fume_pot": 1, "charcoal": 1}, "outputs": {}, "rite": {"lull": 5, "unheard": true}, "hours": 1, "skill": "stealth", "min_skill": 35},
   "sew_moth_hood": {"inputs": {"nightjar_cowl": 1, "silk": 2, "lampblack": 2}, "outputs": {"moth_hood": 1}, "hours": 4, "skill": "stealth", "min_skill": 40},
+  "run_ballast_stone": {"inputs": {"coins": 60, "doctored_arrack": 2}, "outputs": {"ashlar": 2}, "hours": 4, "skill": "stealth", "station": "landing", "min_skill": 35},
   "dust_soot": {"inputs": {"candle": 2, "charcoal": 1}, "outputs": {"soot_dust": 2}, "hours": 1, "skill": "investigation"},
   "string_tell_bells": {"inputs": {"hoops": 1, "rope": 1}, "outputs": {"tell_bells": 2}, "hours": 1, "skill": "investigation", "min_skill": 5},
   "bind_casebook": {"inputs": {"ledger": 1, "leather": 1, "dye": 1, "candle": 2}, "outputs": {"casebook": 1}, "hours": 3, "skill": "investigation", "min_skill": 15},
