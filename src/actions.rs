@@ -7710,11 +7710,15 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
     if copy {
         // Seraphine Voss's faithful transcription (session 967): charted ruins still bear old
         // writing, copied by lens onto parchment, worn passages left marked as uncertain.
-        let text = if rand::thread_rng().gen_bool(chance) {
+        // Seraphine's copying cradle (session 1024) holds the worn original flat: never too worn,
+        // and more than one sheet a sitting.
+        let cradle = c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(i, _)| content.items.get(i)).map(|d| d.copies).max().unwrap_or(0);
+        let text = if cradle > 0 || rand::thread_rng().gen_bool(chance) {
+            let sheets = cradle.max(1).min(c.inventory.get("parchment").copied().unwrap_or(0));
             let me_c = world.characters.get_mut(cid).unwrap();
-            bag_take(&mut me_c.inventory, "parchment", 1);
-            *me_c.inventory.entry(RUIN_COPY.into()).or_default() += 1;
-            format!("{me} reads the old writing at {} through a lens and copies it faithfully onto parchment, the worn passages marked uncertain.", world.place_name(&here))
+            bag_take(&mut me_c.inventory, "parchment", sheets);
+            *me_c.inventory.entry(RUIN_COPY.into()).or_default() += sheets;
+            format!("{me} reads the old writing at {} through a lens and copies it faithfully onto {sheets} parchment, the worn passages marked uncertain.", world.place_name(&here))
         } else {
             format!("{me} pores over the old writing at {} but it is too worn to read today.", world.place_name(&here))
         };
@@ -11180,7 +11184,14 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         });
     } else if supplied && can_copy_ruin(world, content, c) {
         out.push(Choice {
-            label: format!("explore: copy the old writing at {} by your lens (4h, {SUPPLIES} food, 1 parchment; four copies bind into a ruin annal, a treasure)", place.name),
+            label: format!(
+                "explore: copy the old writing at {} by your lens (4h, {SUPPLIES} food, {}; four copies bind into a ruin annal, a treasure)",
+                place.name,
+                match c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(i, _)| content.items.get(i)).map(|d| d.copies).max().unwrap_or(0) {
+                    0 => "1 parchment".to_string(),
+                    n => format!("{n} parchment at once in your cradle, never too worn"),
+                }
+            ),
             template: json!({"verb":"explore"}),
             args: "",
         });
