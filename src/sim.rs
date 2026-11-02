@@ -982,6 +982,14 @@ impl<'a> Sim<'a> {
         // when all have come or at its last hour, with whoever is there and awake.
         for i in 0..world.meetings.len() {
             let m = world.meetings[i].clone();
+            // In a lab Jack slept through his gathering's last hour and Jaquki led off with Mikey alone,
+            // the rest left behind (Nov 2 2026): the voice wakes its leader to set off.
+            let lead_sleeps = world.characters.get(&m.members[0]).is_some_and(|c| c.alive && c.place == m.place && c.activity.as_ref().is_some_and(|a| matches!(a.action, Action::Sleep { .. })));
+            let others = m.members[1..].iter().all(|x| world.characters.get(x).is_none_or(|c| !c.alive || c.place == m.place));
+            if m.gather > 0 && !m.then.is_empty() && lead_sleeps && (others || tick + 1 == m.at + GATHER_HOURS) {
+                actions::interrupt(world, self.content, &m.members[0], &mut self.log);
+                world.characters.get_mut(&m.members[0]).unwrap().mind.today.push_back("Your voice wakes you: those it gathered are here to set off.".into());
+            }
             let ready = |c: &Character| c.alive && c.place == m.place && !c.asleep && !actions::travelling(c) && !actions::senseless(c) && c.gaoled <= tick && actions::fettered_by(world, c).is_none();
             let here: Vec<String> = m.members.iter().filter(|x| world.characters.get(*x).is_some_and(|c| ready(c))).cloned().collect();
             let all = m.members.iter().all(|x| here.contains(x) || world.characters.get(x).is_none_or(|c| !c.alive));
@@ -3367,6 +3375,27 @@ mod tests {
         assert!(begin(&mut sim.world, &content, "wren", Action::Move { to: far.clone() }, "", &mut sim.log).is_err());
         assert!(begin(&mut sim.world, &content, "edda", Action::Move { to: far.clone() }, "", &mut sim.log).is_ok());
         assert!(matches!(&sim.world.characters["wren"].activity.as_ref().unwrap().action, Action::Move { to } if *to == far));
+    }
+
+    // Bug: Jack slept through his gathering's last hour and the rest set off without him (lab, Nov 2 2026).
+    #[test]
+    fn a_gathering_wakes_its_sleeping_leader_to_set_off() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        let far = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some()).unwrap().clone();
+        for id in ["edda", "wren"] {
+            let c = w.characters.get_mut(id).unwrap();
+            (c.place, c.asleep, c.activity, c.hunger, c.thirst) = (place.clone(), false, None, 0.0, 0.0);
+        }
+        gather(&mut w, "edda", &["wren".into()], "", &far, "", 6, &mut log);
+        actions::collapse(&mut w, &content, "edda", &mut log);
+        let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        sim.meetings();
+        let e = &sim.world.characters["edda"];
+        assert!(!e.asleep && matches!(&e.activity.as_ref().unwrap().action, Action::Move { to } if *to == far));
     }
 
     // Bug: Ilyra answered Seraphine's "wed" with "wed" four times and they were never wed (session 907).
