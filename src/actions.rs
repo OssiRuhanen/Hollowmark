@@ -4978,6 +4978,17 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             };
             // One may keep a stall here and cry wares from the pack too: the one that has it all.
             let mine: Vec<&(String, Stall, bool)> = here_now.iter().filter(|(o, _, _)| *o == from).collect();
+            // The menu lists stall and pack as one seller: Adanneon asked Velora for a harp off her stall
+            // and a songbook cried from her pack, told 3 times her stall had no songbook (session 1062).
+            // Each part is bought where it is.
+            let has = |st: &Stall, k: &String| st.goods.contains_key(&stall_key(content, &st.goods, k));
+            if !mine.iter().any(|(_, st, _)| items.keys().all(|k| has(st, k))) {
+                let (packed, rest): (Bag, Bag) = items.clone().into_iter().partition(|(k, _)| mine.iter().any(|(_, st, p)| *p && has(st, k)));
+                if !packed.is_empty() && !rest.is_empty() && mine.iter().any(|(_, st, p)| !*p && rest.keys().all(|k| has(st, k))) {
+                    begin(world, content, cid, Action::Buy { items: rest, from: from.clone() }, why, log)?;
+                    return begin(world, content, cid, Action::Buy { items: packed, from }, why, log);
+                }
+            }
             // Session 546: told "trade with Velora (carries 1 honeycomb)", Alban asked her stall for it 6 times,
             // and buyers asked Cerys's pack for bread after she lay down: say why their pack sells nothing.
             let owner = present(world, cid).into_iter().find(|o| o.id == from).map(|o| {
@@ -14760,6 +14771,28 @@ mod tests {
         w.stalls.insert("brann".into(), Stall { place, name: "Brann's".into(), goods: Bag::from([("bread".into(), 5)]), prices: Bag::from([("bread".into(), 9)]), till: 0 });
         begin(&mut w, &c, "brann", Action::Hawk { prices: Bag::from([("bread".into(), 4)]) }, "", &mut log).unwrap();
         assert_eq!(w.stalls["brann"].prices["bread"], 4);
+    }
+
+    // Bug: Adanneon asked Velora for a harp off her stall and a songbook from her pack, both listed
+    // "from velora", and was told 3 times her stall had no songbook (session 1062).
+    #[test]
+    fn one_buy_takes_from_a_sellers_stall_and_pack_both() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.activity, brann.asleep) = (None, false);
+        brann.inventory.insert("flour".into(), 3);
+        brann.wares = Bag::from([("flour".into(), 4)]);
+        let place = brann.place.clone();
+        w.stalls.insert("brann".into(), Stall { place: place.clone(), name: "Brann's".into(), goods: Bag::from([("bread".into(), 5)]), prices: Bag::from([("bread".into(), 9)]), till: 0 });
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.activity, edda.asleep, edda.place, edda.coins) = (None, false, place, 100);
+        edda.inventory.remove("bread");
+        edda.inventory.remove("flour");
+        let buy = Action::Buy { items: Bag::from([("bread".into(), 1), ("flour".into(), 1)]), from: "brann".into() };
+        begin(&mut w, &c, "edda", buy, "", &mut log).unwrap();
+        let edda = &w.characters["edda"];
+        assert_eq!((edda.inventory.get("bread"), edda.inventory.get("flour"), edda.coins), (Some(&1), Some(&1), 87));
     }
 
     // Bug: Severine cried her arms at 1c and took them off at 0 by turns, 16 times (session 582).
