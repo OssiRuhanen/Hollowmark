@@ -1050,6 +1050,9 @@ pub struct Character {
     /// Caught robbing one's own people's store: barred from it until this tick.
     #[serde(default)]
     pub barred: u64,
+    /// The day one's reckoning tool (a harbor abacus) last bettered a caravan sale: once a day.
+    #[serde(default)]
+    pub haggled: u64,
     /// Dead, but their spirit waits to be called back: the undead's at their people's home,
     /// those asked back at the altar.
     #[serde(default)]
@@ -1290,6 +1293,7 @@ impl Character {
             stole: 0,
             caught: 0,
             barred: 0,
+            haggled: 0,
             spirit: false,
             lich: false,
             offered: 0,

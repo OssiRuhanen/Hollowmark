@@ -616,6 +616,7 @@
   "great_drum": {"weight": 3, "name": "great war drum", "kind": "tool", "value": 75, "work": 3.0, "skills": ["performing"], "wear": 0.02},
   "silk_harp": {"name": "sea-silk harp", "kind": "tool", "value": 280, "work": 4.0, "skills": ["performing"], "wear": 0.01},
   "moon_cloak": {"name": "moonlit dancing-cloak", "kind": "tool", "value": 170, "work": 1.5, "skills": ["performing", "stealth"], "wear": 0.02, "dazzles": true},
+  "harbor_abacus": {"name": "harbor abacus", "kind": "tool", "value": 18, "haggle": 5},
   "road_harp": {"name": "drovers' road harp", "kind": "tool", "value": 320, "work": 4.0, "skills": ["performing"], "wear": 0.01, "drovers": 8},
   "dirge_harp": {"name": "grave-strung harp", "kind": "tool", "value": 380, "work": 4.0, "skills": ["performing"], "wear": 0.01},
   "blank_codex": {"weight": 2, "name": "blank parchment codex", "kind": "material", "value": 45},

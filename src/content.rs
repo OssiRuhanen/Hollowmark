@@ -121,6 +121,10 @@ pub struct ItemDef {
     /// wagons stand, this many of its drovers watch and tip from its purse (Viihdyttäjä Aki's idea, session 976).
     #[serde(default)]
     pub drovers: u32,
+    /// A reckoning tool: carried, it sets stall prices beside the caravan's, and once a day betters
+    /// one caravan sale by this share in a hundred (the Brotherhood's Harbor Abacus, session 1097).
+    #[serde(default)]
+    pub haggle: u32,
     /// The skill a weapon is fought with (blades, axes, spears, archery, throwing).
     #[serde(default)]
     pub arm: String,

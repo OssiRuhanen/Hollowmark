@@ -4985,12 +4985,23 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let fame = (got * pct / 100).min(world.caravan.purse);
             world.caravan.purse -= fame;
             got += fame;
+            // A reckoning tool betters one sale a day, never stacking (the Brotherhood's proposal, session 1097).
+            let day = day_of(tick);
+            let reckon = if c.haggled < day { (got * haggle(content, &c) / 100).min(world.caravan.purse) } else { 0 };
+            world.caravan.purse -= reckon;
+            got += reckon;
             let tax = levy(world, &here, cid, got, true);
             let seller = world.characters.get_mut(cid).unwrap();
             char_take(seller, &sold);
             seller.coins += got - tax.0;
+            if reckon > 0 {
+                seller.haggled = day;
+            }
             let rest = if sold == items { "" } else { " (it would take no more)" };
-            let famed = if fame > 0 { format!(" ({fame} of them for their people's renown)") } else { String::new() };
+            let mut famed = if fame > 0 { format!(" ({fame} of them for their people's renown)") } else { String::new() };
+            if reckon > 0 {
+                famed += &format!(" ({reckon} haggled up, reckoned on the abacus)");
+            }
             log.push(tick, "market", Some(&here), &[cid], format!("{me} sells {} to the caravan for {got} coins{famed}{}{rest}.", content.bag_text(&sold), tax.1));
             start(world, cid, action, "trading with the caravan".into(), 1, why, Bag::new());
         }
@@ -8854,6 +8865,11 @@ fn caravan_offers(world: &World, content: &Content, c: &Character) -> String {
         .collect::<Vec<_>>().join(", ")
 }
 
+/// The share in a hundred one's best reckoning tool carried betters a caravan sale by.
+pub fn haggle(content: &Content, c: &Character) -> u32 {
+    c.inventory.keys().filter_map(|k| content.items.get(k)).map(|i| i.haggle).max().unwrap_or(0)
+}
+
 /// What of `keys` the caravan holds too many of to pay for: "; it is glutted with sword (holds 84), ...".
 /// Will and Nick offered it spare swords 9 times in session 1086, told the "going price" was 38c
 /// while it sold 84 of them and paid nothing more for one.
@@ -11147,8 +11163,24 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if caravan_here(world, content, &c.place) && !c.lich {
         let pays = caravan_offers(world, content, c);
         if !pays.is_empty() && world.caravan.purse >= CARAVAN_SPENT && content.caravan.buys_at(&c.place, world.tick) {
+            // The abacus sets what stalls here ask beside what the caravan pays, and its daily edge.
+            let h = haggle(content, c);
+            let reckon = if h == 0 { String::new() } else {
+                let mut asks: BTreeMap<String, u32> = BTreeMap::new();
+                for (_, st, _) in stalls_here(world, c) {
+                    for k in st.goods.keys().filter(|k| c.inventory.contains_key(content.sold_as(k))) {
+                        let p = st.prices[k];
+                        let e = asks.entry(content.sold_as(k).to_string()).or_insert(p);
+                        *e = (*e).min(p);
+                    }
+                }
+                let asks: Vec<String> = asks.iter().take(4).map(|(k, p)| format!("{} {p}c", content.item_name(k))).collect();
+                let asks = if asks.is_empty() { String::new() } else { format!("; stalls here ask {}", asks.join(", ")) };
+                let edge = if c.haggled < day_of(world.tick) { format!("; your abacus haggles today's first sale up {h}%") } else { String::new() };
+                format!("{asks}{edge}")
+            };
             out.push(Choice {
-                label: format!("sell to the caravan for coin (each: {pays}; each one sold lowers its price; its purse holds {} coins{})", world.caravan.purse, caravan_glut(world, content, c.inventory.keys())),
+                label: format!("sell to the caravan for coin (each: {pays}; each one sold lowers its price; its purse holds {} coins{}{reckon})", world.caravan.purse, caravan_glut(world, content, c.inventory.keys())),
                 template: json!({"verb":"sell","items":{}}),
                 args: "items {\"<item>\": n}",
             });
@@ -11200,7 +11232,10 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     // What one cannot pay for is named apart, so it is known where it is sold (sessions 238-242: 70 buys failed on the purse).
     let (can, dear): (Vec<_>, Vec<_>) = best.iter().partition(|(_, (p, _, _))| *p <= c.coins);
-    let mut wares: Vec<String> = can.iter().map(|(k, (p, o, n))| format!("{} {p}c from {o} ({n} left)", content.item_name(k))).collect();
+    // An abacus carried names what the caravan asks for the same, to buy where it is cheaper.
+    let carried = if world.caravan.kept { &world.caravan.stock } else { &content.caravan.sells };
+    let vs = |k: &str| if haggle(content, c) > 0 && carried.get(k).is_some_and(|n| *n > 0) { format!(", caravan {}c", caravan_asks(content, k)) } else { String::new() };
+    let mut wares: Vec<String> = can.iter().map(|(k, (p, o, n))| format!("{} {p}c from {o} ({n} left{})", content.item_name(k), vs(k))).collect();
     if !dear.is_empty() {
         wares.push(format!("beyond your purse: {}", dear.iter().map(|(k, (p, o, _))| format!("{} {p}c from {o}", content.item_name(k))).collect::<Vec<_>>().join(", ")));
     }
