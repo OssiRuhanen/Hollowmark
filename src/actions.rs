@@ -3035,10 +3035,17 @@ pub fn explore_terms(world: &World, content: &Content, c: &Character) -> (bool, 
     at.dedup();
     let hidden = at.iter().take(3).map(|(h, n)| if *h == 0 { format!("{n} (here)") } else { format!("{n} ({h}h)") }).collect::<Vec<_>>().join(", ");
     let food: u32 = road_supplies(content, c).iter().map(|(_, n)| n).sum();
-    let offered = food >= SUPPLIES && hidden_at(&c.place);
+    let offered = food >= SUPPLIES && (hidden_at(&c.place) || can_copy_ruin(world, content, c));
     let lantern = if c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.trails)) { "; your lantern shows hidden trails by night" } else { "" };
     let ridge = content.recipes.iter().find(|(_, r)| r.rite.as_ref().is_some_and(|x| x.survey > 0) && skill_level(c, &r.skill) >= r.min_skill).map_or(String::new(), |(id, _)| format!(", but {id} opens searched-out country again"));
-    (offered, format!("offered with {SUPPLIES} food in your pack (you carry {food}) where something is still hidden; {}{lantern}", if hidden.is_empty() { format!("the country you know is charted{ridge}") } else { format!("still hidden near you: {hidden}") }))
+    // Five of the Black Library planned "two hours exploring the Ashen Ruins" all session 1070,
+    // a ruin searched out, told only "not offered here": its lens copying and lamp delving unnamed.
+    let ruin = if RUIN_KINDS.contains(&world.places[&c.place].kind.as_str()) && !hidden_at(&c.place) {
+        let by = |f: fn(&crate::content::ItemDef) -> bool, what: &str| content.recipes.iter().filter(|(_, r)| r.outputs.keys().any(|o| content.items.get(o).is_some_and(f))).min_by_key(|(_, r)| r.min_skill).map(|(id, r)| format!("{what} ({id}, {} {})", r.skill, r.min_skill));
+        let ways: Vec<String> = [by(|d| d.reads_ruins > 0, "a ruin-reader's lens and parchment carried copy its old writing"), by(|d| d.delves > 0, "a surveyor's lamp carried finds galleries below")].into_iter().flatten().collect();
+        if ways.is_empty() { String::new() } else { format!("; this ruin is searched out, but {}", ways.join(", and ")) }
+    } else { String::new() };
+    (offered, format!("offered with {SUPPLIES} food in your pack (you carry {food}) where something is still hidden; {}{lantern}{ruin}", if hidden.is_empty() { format!("the country you know is charted{ridge}") } else { format!("still hidden near you: {hidden}") }))
 }
 
 /// A dark ruin searched out where a surveyor's lamp carried finds galleries below: Seraphine Voss
