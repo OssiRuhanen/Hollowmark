@@ -2749,14 +2749,23 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
             },
             _ if ["mend_", "repair_", "fix_"].iter().any(|p| rid.starts_with(p)) => {
                 let have = usable_bag(world, c);
+                let whole = find_item(content, rid.split_once('_').map_or("", |s| s.1));
+                // Seraphine Vex, mending her dummy at the Stair, was told the cost of all 70 broken things
+                // in its store, 32,000 characters (session 1092): name the one asked for, else a few.
+                let broken: Vec<&str> = have.keys().filter_map(|k| k.strip_prefix("broken_")).collect();
+                let named: Vec<&str> = broken.iter().copied().filter(|i| *i == whole || rid.contains(*i)).collect();
+                let more = if named.is_empty() { broken.len().saturating_sub(5) } else { 0 };
+                let pick: Vec<&str> = if named.is_empty() { broken.into_iter().take(5).collect() } else { named };
                 // Mordekai, told only the whole cost, sought ingots in his home and invented recipes (session 580).
-                let ways: Vec<String> = have.keys().filter_map(|k| k.strip_prefix("broken_")).filter_map(|i| content.mend(i, &have).map(|(_, need)| {
+                let mut ways: Vec<String> = pick.into_iter().filter_map(|i| content.mend(i, &have).map(|(_, need)| {
                     let short: Vec<String> = need.iter().filter(|(k, n)| have.get(*k).copied().unwrap_or(0) < **n)
                         .map(|(k, n)| format!("{} {}{}", n - have.get(k).copied().unwrap_or(0), content.item_name(k), where_to_get(world, content, c, k, false))).collect();
                     format!("a broken {} takes {}{}", content.item_name(i), content.bag_text(&need), if short.is_empty() { String::new() } else { format!(" (you lack {})", short.join("; ")) })
                 })).collect();
+                if more > 0 && !ways.is_empty() {
+                    ways.push(format!("and {more} more broken things"));
+                }
                 // Aki mended a whole harp six times after making it anew (session 630).
-                let whole = find_item(content, rid.split_once('_').map_or("", |s| s.1));
                 let none = if have.contains_key(&whole) { format!("you hold nothing broken; your {} is whole: use it", content.item_name(&whole)) } else { "you hold nothing broken".into() };
                 format!("no recipe '{rid}': mend is its own option, offered once what it takes is at hand; {}", if ways.is_empty() { none } else { ways.join(", ") })
             }
@@ -12362,6 +12371,16 @@ mod tests {
         assert!(why.contains("boss_shield makes"), "{why}");
         let why = craft_blocker(&w, &c, &w.characters["edda"], "flatbread").unwrap();
         assert!(why.contains("griddle_bread makes"), "{why}");
+    }
+
+    // Bug: Seraphine Vex's "mend_bell_hung_cutpurse_dummy" was told the mend of 70 broken things, 32k chars (session 1092).
+    #[test]
+    fn a_guessed_mend_names_only_the_broken_thing_asked() {
+        let (mut w, c) = world();
+        let e = w.characters.get_mut("edda").unwrap();
+        e.inventory = Bag::from([("broken_cutpurse_dummy".to_string(), 1), ("broken_sword".to_string(), 1), ("broken_pickaxe".to_string(), 1)]);
+        let why = craft_blocker(&w, &c, &w.characters["edda"], "mend_bell_hung_cutpurse_dummy").unwrap();
+        assert!(why.contains("cutpurse's dummy takes") && !why.contains("sword"), "{why}");
     }
 
     // Bug: Ted crafted "build_palisade" and three other invented wall recipes 6 times (session 768).
