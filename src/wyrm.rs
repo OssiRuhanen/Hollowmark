@@ -354,7 +354,10 @@ fn strike(world: &mut World, content: &Content, id: &str, s: &Strike, log: &mut 
             felled.push(o.name.clone());
         }
     }
-    let taken = (f.treasury as f32 * TAKE * (1.0 - share)).round() as u32;
+    let mut taken = (f.treasury as f32 * TAKE * (1.0 - share)).round() as u32;
+    let (gulled, fooled) = gull(world, content, &s.people, taken);
+    let gulled = gulled.min(taken);
+    taken -= gulled;
     world.factions.get_mut(&s.people).unwrap().treasury -= taken;
     world.wyrm.hoard += taken;
     world.wyrm.raided.insert(s.people.clone(), tick);
@@ -363,7 +366,9 @@ fn strike(world: &mut World, content: &Content, id: &str, s: &Strike, log: &mut 
     let felled = if felled.is_empty() { String::new() } else { format!(", and it bowls over {}", felled.join(", ")) };
     let lair = world.factions.get(&world.characters[id].faction).map_or(home.clone(), |f| f.home.clone());
     let way = heading(world, &home, &lair);
-    let end = if taken == 0 {
+    let end = if !fooled.is_empty() {
+        format!("it seizes {fooled} for its hoard, taken for {gulled} coins, carries off {taken} coins besides, and flies off {way}")
+    } else if taken == 0 {
         format!("driven off empty-clawed and bleeding, it flees {way}")
     } else if share > 0.0 {
         format!("it carries off {taken} coins, {:.0}% fewer for their blows, and flies off {way}", share * 100.0)
@@ -376,6 +381,24 @@ fn strike(world: &mut World, content: &Content, id: &str, s: &Strike, log: &mut 
     log.push(tick, "wyrm", Some(&home), &actors, format!("{name} falls on {}'s treasury at {}: {foes}{felled}; {end}.", f.name, world.place_name(&home)));
     let c = world.characters.get_mut(id).unwrap();
     (c.place, c.steady) = (lair, None);
+}
+
+/// Fool's-gold hoards in the store go first, each for its worth of the take, as many as the
+/// take asks: coins they stand for (a used hoard may stand for more than was left) and their names.
+fn gull(world: &mut World, content: &Content, fid: &str, take: u32) -> (u32, String) {
+    let Some(f) = world.factions.get_mut(fid) else { return (0, String::new()) };
+    let (mut gulled, mut used) = (0, Bag::new());
+    let mut held: Vec<(String, u32, u32)> = f.stockpile.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.gulls > 0 && *n > 0).map(|d| (k.clone(), *n, d.gulls))).collect();
+    held.sort_by_key(|h| std::cmp::Reverse(h.2));
+    for (k, n, worth) in held {
+        let want = take.saturating_sub(gulled).div_ceil(worth).min(n);
+        if want > 0 {
+            gulled += want * worth;
+            bag_take(&mut f.stockpile, &k, want);
+            *used.entry(k).or_default() += want;
+        }
+    }
+    (gulled, if used.is_empty() { String::new() } else { content.bag_text(&used) })
 }
 
 /// Shots a round from a people's scorpions at their home.
@@ -424,6 +447,12 @@ pub fn line(world: &World, content: &Content, c: &Character, day: bool) -> Strin
                 let _ = writeln!(s, "Your scorpions on the walls will loose up to {shots} quivers of bolts at it from your store, which holds {held}; wyrm-scale quarrels strike hardest.");
             } else if !day {
                 let _ = writeln!(s, "A wyrm scorpion on your walls would shoot your store's bolts at it.");
+            }
+            let tenth = (f.treasury as f32 * TAKE) as u32;
+            if let Some((k, d)) = content.items.iter().find(|(_, d)| d.gulls > 0).filter(|_| tenth > 1000) {
+                let n = f.stockpile.get(k).copied().unwrap_or(0);
+                let how = content.recipes.iter().find(|(_, r)| r.outputs.contains_key(k)).map_or(String::new(), |(rid, r)| format!(", made by {rid} at {} {}", r.skill, r.min_skill));
+                let _ = writeln!(s, "A {} in your people's store passes with it for {} coins of its take (your store holds {n}{how}).", d.name, d.gulls);
             }
             // Seven cooks stood at 34-40 with no recipe past 30, and the Stair's spice lay idle (session 1072).
             if actions::skill_level(c, "cooking") >= 40 {
@@ -558,6 +587,26 @@ mod tests {
         strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, purse: 0 }, &mut log);
         assert!(w.factions[&fid].treasury > 9_000, "{}", w.factions[&fid].treasury);
         assert!(w.characters.values().all(|c| c.alive));
+    }
+
+    // Rule: fool's-gold hoards in the store stand for their worth of the take, and only as many
+    // are spent as the take asks.
+    #[test]
+    fn fools_gold_is_carried_off_for_the_treasury() {
+        let (mut w, content) = world();
+        let mut log = Log::default();
+        let id = w.characters.values().find(|c| is(c)).unwrap().id.clone();
+        let fid = "ashford".to_string();
+        let home = w.factions[&fid].home.clone();
+        for c in w.characters.values_mut().filter(|c| !is(c) && c.place == home) {
+            c.place = "greenwood".into();
+        }
+        let f = w.factions.get_mut(&fid).unwrap();
+        f.treasury = 40_000;
+        f.stockpile.insert("fools_hoard".into(), 3);
+        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, purse: 0 }, &mut log);
+        assert_eq!((w.factions[&fid].treasury, w.factions[&fid].stockpile.get("fools_hoard").copied()), (40_000, Some(1)));
+        assert_eq!(w.wyrm.hoard, 0);
     }
 
     // Rule: a people's scorpions at home shoot their store's bolts at the swooping wyrm, the

@@ -376,6 +376,11 @@ pub struct ItemDef {
     /// (used up), and drops this percent of what it already hoards into the store; none: not a decoy.
     #[serde(default)]
     pub decoy: Option<u32>,
+    /// Kept in a people's stockpile, the Old Wyrm carries it off for so many coins of its take
+    /// (used up): the Brotherhood lost 21-27,000 coins a strike, its stealth masters (56) past
+    /// every stealth recipe (40), while the Pact's scorpions drove it off (session 1102).
+    #[serde(default)]
+    pub gulls: u32,
     /// Kept in a people's stockpile, it counts what each member takes out less what each puts in,
     /// at the goods' worth, shown to the people at night; taken out, its count is wiped.
     #[serde(default)]
