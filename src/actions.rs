@@ -4839,8 +4839,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let unowned: Vec<&String> = items.keys().filter(|k| *k != COINS && own.get(*k).is_none_or(|n| *n == 0)).collect();
             let on_stall: Bag = world.stalls.get(cid).filter(|s| s.place == here && unowned.len() == items.len())
                 .map(|s| unowned.iter().filter_map(|k| s.goods.get(*k).filter(|n| **n > 0).map(|n| ((*k).clone(), *n))).collect()).unwrap_or_default();
+            // Told so, Beard still tried 12 times to store the iron mail on his stall, and Aki his honey 6
+            // (sessions 1060-1074): storing what stands on one's own stall here takes it off and stores it.
             if !on_stall.is_empty() {
-                return Err(format!("you carry none of it; your stall here holds {}: take it back with stall (take) first, then store it", content.bag_text(&on_stall)));
+                let take: Bag = on_stall.iter().map(|(k, n)| (k.clone(), (*n).min(items[k]))).filter(|(_, n)| *n > 0).collect();
+                stall(world, content, cid, Bag::new(), Bag::new(), take, String::new(), log)?;
+                return begin(world, content, cid, Action::Deposit { items }, why, log);
             }
             let held: Bag = items.keys().filter(|k| *k != COINS && own.get(*k).is_none_or(|n| *n == 0)).filter_map(|k| f.stockpile.get(k).filter(|n| **n > 0).map(|n| (k.clone(), *n))).collect();
             // Told it was done, Rufus, Pete and Mikey stored the same goods again 3-6 times a day (sessions 692-693):
@@ -15934,16 +15938,19 @@ mod tests {
         assert!(e.contains("stone: take it back from your own stall"), "{e}");
     }
 
-    // Session 933: Seraphine Vex tried 5 times to store calling birds that stood on her stall, told storing was done.
+    // Session 933: Seraphine Vex tried 5 times to store calling birds that stood on her stall, told storing was done;
+    // sessions 1060-1074: told to take them back first, Beard tried 12 times: storing takes them off the stall.
     #[test]
-    fn storing_what_stands_on_ones_stall_names_the_stall() {
+    fn storing_what_stands_on_ones_stall_takes_it_off() {
         let (mut w, c) = world();
         let mut log = Log::default();
         let home = w.factions["ashford"].home.clone();
         w.characters.get_mut("edda").unwrap().place = home.clone();
         w.stalls.insert("edda".into(), Stall { place: home, name: "Edda's".into(), goods: Bag::from([("stone".to_string(), 23)]), prices: Bag::from([("stone".to_string(), 3)]), till: 0 });
-        let e = begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("stone".to_string(), 6)]) }, "", &mut log).unwrap_err();
-        assert!(e.contains("your stall here holds 23 stone"), "{e}");
+        let before = w.factions["ashford"].stockpile.get("stone").copied().unwrap_or(0);
+        begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("stone".to_string(), 6)]) }, "", &mut log).unwrap();
+        assert_eq!(w.stalls["edda"].goods["stone"], 17);
+        assert_eq!(w.factions["ashford"].stockpile["stone"], before + 6);
     }
 
     // Session 390: Tobias moved bread between home, pack and stall some 20 times; a stall fills from the pack, then the home here.
