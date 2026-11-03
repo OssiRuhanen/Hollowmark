@@ -2843,7 +2843,18 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     if let Some(st) = r.station.as_ref().filter(|st| world.station_for(c, st, content).is_none() && !serves.iter().any(|(k, _)| c.inventory.get(*k).is_some_and(|n| *n > 0))) {
         // One stands here but its owner keeps it, or asks more than one has.
         let shut: Vec<String> = world.places[&c.place].buildings.iter().filter(|b| content.buildings.get(&b.kind).and_then(|d| d.station.as_deref()) == Some(st.as_str())).map(|b| keeper_terms(world, b)).collect();
-        let kit: String = serves.iter().filter_map(|(k, d)| content.recipes.iter().find(|(_, q)| q.outputs.contains_key(*k)).map(|(q, x)| format!("; a {} carried serves for one ({q}, {} {})", d.name, x.skill, x.min_skill))).collect();
+        let mut kit: String = serves.iter().filter_map(|(k, d)| content.recipes.iter().find(|(_, q)| q.outputs.contains_key(*k)).map(|(q, x)| format!("; a {} carried serves for one ({q}, {} {})", d.name, x.skill, x.min_skill))).collect();
+        // Velora, Rufus and Corvin drilled stealing "with the working dummy I carry" 21 times in sessions
+        // 1075-1077, carrying only broken ones: say a broken one serves for none, and what mending it takes.
+        let have = usable_bag(world, c);
+        for (k, d) in &serves {
+            let n = c.inventory.get(&format!("broken_{k}")).copied().unwrap_or(0);
+            let Some((_, need)) = content.mend(k, &have).filter(|_| n > 0) else { continue };
+            let lack = bag_missing(&have, &need);
+            let ways: String = lack.keys().map(|x| where_to_get(world, content, c, x, false)).collect();
+            let lack = if lack.is_empty() { String::new() } else { format!("; you lack {}{ways}", content.bag_text(&lack)) };
+            kit.push_str(&format!("; your {n} broken {} serve for none until one is mended (mend, takes {}{lack})", d.name, content.bag_text(&need)));
+        }
         return Some(if shut.is_empty() { format!("{rid} needs a {st}, and there is none here{kit}") } else { format!("{rid} needs a {st}; the one here is {}{kit}", shut.join("; ")) });
     }
     // Raivo of Ashford learned necromancy gathering at Ashford's ossuary and raised his own skeletons (lab).
@@ -12428,6 +12439,9 @@ mod tests {
         bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "cutpurse_dummy", 1);
         begin(&mut w, &c, "edda", Action::Craft { recipe: "drill_stealth".into(), times: 1 }, "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory.get("cutpurse_dummy").copied().unwrap_or(0), 0);
+        // Bug: thieves carrying only broken dummies drilled "with the dummy I carry" 21 times (sessions 1075-1077).
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "broken_cutpurse_dummy", 1);
+        assert!(craft_blocker(&w, &c, &w.characters["edda"], "drill_stealth").is_some_and(|e| e.contains("broken bell-hung cutpurse's dummy serve for none")));
     }
 
     // Rule: a casket handed over with its safety catch springs on nobody (Rufus's idea, session 745).
