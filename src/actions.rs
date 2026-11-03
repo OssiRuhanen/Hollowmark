@@ -2808,7 +2808,7 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
                     }).collect();
                     format!("no recipe '{rid}': taming is its own option, tame, offered where a wild beast stands with its bait in your pack; {}", if seen.is_empty() { "none roams the country you know now".into() } else { format!("wild ones stand now: {}", seen.join("; ")) })
                 } else {
-                    format!("no recipe '{rid}': exploring is its own option, explore, {}", explore_terms(world, content, c).1)
+                    format!("no recipe '{rid}': exploring is its own option, explore: {}", explore_terms(world, content, c).1)
                 }
             }
             // Father Cain crafted "preach", "preach_incense", "preach_sermon" and Mikey "perform" once their
@@ -3070,9 +3070,12 @@ pub fn explore_terms(world: &World, content: &Content, c: &Character) -> (bool, 
             format!("{what} ({id}, {} {}: {terms})", r.skill, r.min_skill)
         });
         let ways: Vec<String> = [by(|d| d.reads_ruins > 0, "a ruin-reader's lens and parchment carried copy its old writing"), by(|d| d.delves > 0, "a surveyor's lamp carried finds galleries below")].into_iter().flatten().collect();
-        if ways.is_empty() { String::new() } else { format!("; this ruin is searched out, but {} (copying takes no food)", ways.join(", and ")) }
+        if ways.is_empty() { String::new() } else { format!(", but {} (copying takes no food)", ways.join(", and ")) }
     } else { String::new() };
-    (offered, format!("offered with {SUPPLIES} food in your pack (you carry {food}) where something is still hidden; {}{lantern}{ruin}", if hidden.is_empty() { format!("the country you know is charted{ridge}") } else { format!("still hidden near you: {hidden}") }))
+    // Told food first and "searched out" last, Adanneon fetched bread Stair-Rime Barrow six times and
+    // the Black Library walked Athenaeum-Ashen Ruins for a "two-hour search" all session 1101.
+    let out = if hidden_at(&c.place) { "it is".to_string() } else { format!("{} is searched out: nothing is left to find here, however long one searches{ruin}; elsewhere exploring is", world.places[&c.place].name) };
+    (offered, format!("{out} offered with {SUPPLIES} food in your pack (you carry {food}) where something is still hidden; {}{lantern}", if hidden.is_empty() { format!("the country you know is charted{ridge}") } else { format!("still hidden near you: {hidden}") }))
 }
 
 /// A dark ruin searched out where a surveyor's lamp carried finds galleries below: Seraphine Voss

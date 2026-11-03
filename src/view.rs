@@ -727,8 +727,8 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
     // Archeon walked Bloodbriar-Mirelake eight times in session 816 to "explore Mirelake", carrying 1 food
     // of 3, the explore option never there and nothing saying why (chat note 82.1).
     let (offered, terms) = actions::explore_terms(world, content, c);
-    if !offered && (c.mind.plan.to_lowercase().contains("explor") || c.mind.goals.iter().any(|g| g.text.to_lowercase().contains("explor"))) {
-        let _ = writeln!(out, "  - exploring: not offered here; it is {terms}");
+    if !offered && [c.mind.plan.as_str()].into_iter().chain(c.mind.goals.iter().map(|g| g.text.as_str())).any(|t| { let t = t.to_lowercase(); t.contains("explor") || t.contains("search") }) {
+        let _ = writeln!(out, "  - exploring: not offered here; {terms}");
     }
     // Repair offers only what can be mended now; one who planned mending is told what an hour takes and where to get it.
     let worn = actions::worn_here(world, content, c);
