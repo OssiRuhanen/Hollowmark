@@ -4264,6 +4264,15 @@ fn stored_step(text: &mut String) {
 /// Validate and begin an action. Instant effects happen now; timed outputs
 /// are delivered by `complete`. Talk is run by the simulation (it needs minds).
 pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, why: &str, log: &mut Log) -> Result<(), String> {
+    // "self", "me", "myself" name the doer: the fever option says "yourself", and Iven, fevered
+    // when the Plague-Bearer's wind fell on the Athenaeum, tended "self" and was told no one by
+    // that name lives (session 1110); 5 such tends and 11 gifts to "self" failed so in w1.
+    let me = |s: &str| matches!(s.trim().to_lowercase().as_str(), "self" | "me" | "myself" | "yourself" | "you");
+    let action = match action {
+        Action::Tend { who, wake } if me(&who) => Action::Tend { who: cid.to_string(), wake },
+        Action::Give { to, items } if me(&to) => Action::Give { to: cid.to_string(), items },
+        other => other,
+    };
     let action = normalize(world, content, action);
     let tick = world.tick;
     pour_out(world, content, cid, &action, log);
@@ -5828,8 +5837,6 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             start(world, cid, action, "giving orders".into(), 1, why, Bag::new());
         }
         Action::Tend { who, wake } => {
-            // The option names the tender "yourself" (Ivo in the test world was told no one by that name lives here).
-            let who = if who.eq_ignore_ascii_case("yourself") { cid.to_string() } else { who };
             if who != cid && !is_present(world, cid, &who) {
                 return Err(not_here(world, cid, &who));
             }
@@ -17144,7 +17151,8 @@ mod tests {
     }
 
     // Rule: tending spends a healing item and a sure hand breaks the fever.
-    // Bug (test world): the option says "yourself", and Ivo was told no one by that name lives in the valley.
+    // Bug (test world, w1 session 1110): the option says "yourself", and Ivo, then Iven sending
+    // "self", were told no one by that name lives in the valley.
     #[test]
     fn tend_breaks_fever() {
         let (mut w, c) = world();
@@ -17153,7 +17161,7 @@ mod tests {
         edda.fever = Some(99);
         edda.skills.insert("herbalism".into(), 1e6);
         edda.inventory = Bag::from([("salve".to_string(), 1)]);
-        let a = normalize(&w, &c, Action::Tend { who: "yourself".into(), wake: false });
+        let a = normalize(&w, &c, Action::Tend { who: "self".into(), wake: false });
         begin(&mut w, &c, "edda", a, "", &mut log).unwrap();
         assert_eq!((w.characters["edda"].fever, w.characters["edda"].inventory.get("salve")), (None, None));
     }
