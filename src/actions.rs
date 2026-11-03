@@ -3035,7 +3035,7 @@ pub fn explore_terms(world: &World, content: &Content, c: &Character) -> (bool, 
     at.dedup();
     let hidden = at.iter().take(3).map(|(h, n)| if *h == 0 { format!("{n} (here)") } else { format!("{n} ({h}h)") }).collect::<Vec<_>>().join(", ");
     let food: u32 = road_supplies(content, c).iter().map(|(_, n)| n).sum();
-    let offered = food >= SUPPLIES && (hidden_at(&c.place) || can_copy_ruin(world, content, c));
+    let offered = food >= SUPPLIES && hidden_at(&c.place) || can_copy_ruin(world, content, c);
     let lantern = if c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.trails)) { "; your lantern shows hidden trails by night" } else { "" };
     let ridge = content.recipes.iter().find(|(_, r)| r.rite.as_ref().is_some_and(|x| x.survey > 0) && skill_level(c, &r.skill) >= r.min_skill).map_or(String::new(), |(id, _)| format!(", but {id} opens searched-out country again"));
     // Five of the Black Library planned "two hours exploring the Ashen Ruins" all session 1070,
@@ -3043,7 +3043,7 @@ pub fn explore_terms(world: &World, content: &Content, c: &Character) -> (bool, 
     let ruin = if RUIN_KINDS.contains(&world.places[&c.place].kind.as_str()) && !hidden_at(&c.place) {
         let by = |f: fn(&crate::content::ItemDef) -> bool, what: &str| content.recipes.iter().filter(|(_, r)| r.outputs.keys().any(|o| content.items.get(o).is_some_and(f))).min_by_key(|(_, r)| r.min_skill).map(|(id, r)| format!("{what} ({id}, {} {})", r.skill, r.min_skill));
         let ways: Vec<String> = [by(|d| d.reads_ruins > 0, "a ruin-reader's lens and parchment carried copy its old writing"), by(|d| d.delves > 0, "a surveyor's lamp carried finds galleries below")].into_iter().flatten().collect();
-        if ways.is_empty() { String::new() } else { format!("; this ruin is searched out, but {}", ways.join(", and ")) }
+        if ways.is_empty() { String::new() } else { format!("; this ruin is searched out, but {} (copying takes no food)", ways.join(", and ")) }
     } else { String::new() };
     (offered, format!("offered with {SUPPLIES} food in your pack (you carry {food}) where something is still hidden; {}{lantern}{ruin}", if hidden.is_empty() { format!("the country you know is charted{ridge}") } else { format!("still hidden near you: {hidden}") }))
 }
@@ -7951,14 +7951,20 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
     let dowse = dowsable(world, content, &c, &here);
     let delve = delvable(world, content, &c, &here);
     let charted = unknown.is_empty() && left == 0 && homes.is_empty() && untold_relic(world, content, &here).is_none() && !dowse && delve == 0;
-    let copy = charted && can_copy_ruin(world, content, &c);
+    // Supplies for the road: whatever food the explorer carries most of. Copying a ruin's writing
+    // is no road and takes none: Ilyra and Iven walked the Ashen Ruins to the Athenaeum and back
+    // for fish to copy there, and Ilyra copied twice with 14 parchment and a lens (session 1071).
+    let mut food = road_supplies(content, &c);
+    let fed = food.iter().map(|(_, v)| v).sum::<u32>() >= SUPPLIES;
+    let copy = (charted || !fed) && can_copy_ruin(world, content, &c);
     if charted && !copy {
         return Err(format!("the country around {} is charted; nothing more is hidden here", world.place_name(&here)));
     }
-    // Supplies for the road: whatever food the explorer carries most of.
-    let mut food = road_supplies(content, &c);
+    if copy {
+        food.clear();
+    }
     food.sort_by(|a, b| b.1.cmp(&a.1));
-    if food.iter().map(|(_, v)| v).sum::<u32>() < SUPPLIES {
+    if !copy && !fed {
         return Err(format!("exploring takes {SUPPLIES} food for the road (bread, fish, meat...); carry some first"));
     }
     let mut need = SUPPLIES;
@@ -7979,7 +7985,7 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
     let lit = crate::sim::is_night(tick) && c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.trails));
     let chance = (0.25 + 0.1 * level as f64).min(if lit { 0.95 } else { 0.8 });
     let relic = untold_relic(world, content, &here).is_some_and(|r| r.min_skill <= level);
-    if delve > 0 && unknown.is_empty() {
+    if delve > 0 && unknown.is_empty() && !copy {
         world.places.get_mut(&here).unwrap().finds = Some(delve);
         // The candles burn down in the dark whatever finer kit is carried.
         if let Some(id) = c.inventory.iter().find(|(i, n)| **n > 0 && content.items.get(*i).is_some_and(|d| d.delves == delve)).map(|(i, _)| i.clone()) {
@@ -11694,10 +11700,10 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
             template: json!({"verb":"explore"}),
             args: "",
         });
-    } else if supplied && can_copy_ruin(world, content, c) {
+    } else if can_copy_ruin(world, content, c) {
         out.push(Choice {
             label: format!(
-                "explore: copy the old writing at {} by your lens (4h, {SUPPLIES} food, {}; four copies bind into a ruin annal, a treasure)",
+                "explore: copy the old writing at {} by your lens (4h, no food, {}; four copies bind into a ruin annal, a treasure)",
                 place.name,
                 match c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(i, _)| content.items.get(i)).map(|d| d.copies).max().unwrap_or(0) {
                     0 => "1 parchment".to_string(),
