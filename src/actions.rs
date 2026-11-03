@@ -145,6 +145,7 @@ pub enum Action {
     /// Read the wardens' carving of a seal where one stands, and work the rite that breaks one (wyrm.rs).
     ReadSeal,
     Rite { #[serde(default)] items: Bag, #[serde(default)] words: String },
+    Tribute { #[serde(default)] coins: u32, #[serde(default)] items: Bag },
 }
 
 /// One numbered option shown to the model. `template` is the action JSON; the
@@ -3338,6 +3339,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     command_choices(world, content, c, &mut out);
     order_choices(world, content, c, &mut out);
     crate::wyrm::seal_choices(world, c, &mut out);
+    crate::wyrm::tribute_choices(world, content, c, &mut out);
     if !held(world, c) {
         travel_choices(world, content, c, &mut out);
     }
@@ -4299,6 +4301,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         Action::Rite { ref items, ref words } => {
             crate::wyrm::rite(world, content, cid, items, words, log)?;
             start(world, cid, action, "working the wardens' rite".into(), 1, why, Bag::new());
+        }
+        Action::Tribute { coins, ref items } => {
+            crate::wyrm::pay(world, content, cid, coins, items, log)?;
+            start(world, cid, action, "paying the Old Wyrm's tribute".into(), 1, why, Bag::new());
         }
         Action::Move { mut to } => {
             if !world.places.contains_key(&to) {
