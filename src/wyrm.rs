@@ -391,10 +391,12 @@ pub fn begin(world: &mut World, _content: &Content, cid: &str, action: Action, l
                 return Err("you circle over another already".into());
             }
             let home = world.factions[&fid].home.clone();
+            // On the wing, not in a blink: it rose from the Stair and was over Bloodbriar the same hour (Nov 3 2026).
             if home != here {
                 log.push(tick, "wyrm", Some(&here), &[cid], format!("{} takes wing from {}, flying {}.", c.name, world.place_name(&here), heading(world, &here, &home)));
+                let label = format!("on the wing to circle over {}", world.place_name(&home));
+                actions::start(world, cid, Action::Move { to: home.clone() }, label, FLIGHT, "", Bag::new());
             }
-            world.characters.get_mut(cid).unwrap().place = home.clone();
             world.wyrm.strike = Some(Strike { people: fid.clone(), at: tick + WARNING, purse: c.coins });
             let text = format!("A great shadow circles over {}: {} has smelt {}'s treasury and will fall on it at {}. All who stand there then may strike at it; the more harm, the less it carries off.", world.place_name(&home), c.name, world.factions[&fid].name, clock(tick + WARNING));
             log.push(tick, "wyrm", Some(&home), &[cid], text);
@@ -476,23 +478,22 @@ fn strike(world: &mut World, content: &Content, id: &str, s: &Strike, log: &mut 
     let names: Vec<String> = ids.iter().map(|d| world.char_name(d)).chain((kept > 0).then(|| format!("{kept} guards"))).chain((fired > 0).then(|| format!("scorpions loosing {fired} quivers"))).collect();
     let foes = if names.is_empty() { "none stand against it".to_string() } else { format!("{} strike at it ({harm:.0} harm)", names.join(", ")) };
     let felled = if felled.is_empty() { String::new() } else { format!(", and it bowls over {}", felled.join(", ")) };
-    let lair = world.factions.get(&world.characters[id].faction).map_or(home.clone(), |f| f.home.clone());
-    let way = heading(world, &home, &lair);
     let end = if !fooled.is_empty() {
-        format!("it seizes {fooled} for its hoard, taken for {gulled} coins, carries off {taken} coins besides, and flies off {way}")
+        format!("it seizes {fooled} for its hoard, taken for {gulled} coins, carries off {taken} coins besides, and rises again")
     } else if taken == 0 {
-        format!("driven off empty-clawed and bleeding, it flees {way}")
+        "driven off empty-clawed and bleeding, it flees into the sky".to_string()
     } else if share > 0.0 {
-        format!("it carries off {taken} coins, {:.0}% fewer for their blows, and flies off {way}", share * 100.0)
+        format!("it carries off {taken} coins, {:.0}% fewer for their blows, and rises again", share * 100.0)
     } else {
-        format!("it carries off {taken} coins and flies off {way}")
+        format!("it carries off {taken} coins and rises again")
     };
     let name = world.characters[id].name.clone();
     let mut actors: Vec<&str> = vec![id];
     actors.extend(ids.iter().map(String::as_str));
     log.push(tick, "wyrm", Some(&home), &actors, format!("{name} falls on {}'s treasury at {}: {foes}{felled}; {end}.", f.name, world.place_name(&home)));
+    // It stays over the home it struck and flies on from there: it was set down in its lair at once (Nov 3 2026).
     let c = world.characters.get_mut(id).unwrap();
-    (c.place, c.steady) = (lair, None);
+    (c.activity, c.steady) = (None, None);
 }
 
 /// Fool's-gold hoards in the store go first, each for its worth of the take, as many as the
@@ -584,7 +585,7 @@ fn view(world: &World, c: &Character) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "You are {} [{}]. {}", c.name, c.id, c.persona);
     let _ = writeln!(s, "Your ambition: {}", c.seed_goal);
-    let _ = writeln!(s, "\n== HOW YOU HUNT ==\nYou sleep long on your hoard in a lair one hidden way leads to, from the Kings' Barrow, behind the wardens' sealed door; one who carries all seven pieces of their chart may pass it and lift your gold while you sleep, and may wake you. You wake for a few days at a time. To fall on a people's treasury you circle over their home: all see you, and at the same hour next day you swoop. All who stand there then strike at you, their guards too: you burst through, take a tenth of the treasury, less for every blow (enough harm drives you off with nothing), and fly off. You kill no one, and nothing of theirs can slay you on the wing. Each people's turn comes round: you may fall on those you have left alone longest, never the one you last fell on. While you circle, any may come to bargain: half your tenth or more given you in tribute may buy their peace (relent); a promise is only words. You fly to any place in {FLIGHT} hours. Coins you carry go to your hoard when you go home to sleep.");
+    let _ = writeln!(s, "\n== HOW YOU HUNT ==\nYou sleep long on your hoard in a lair one hidden way leads to, from the Kings' Barrow, behind the wardens' sealed door; one who carries all seven pieces of their chart may pass it and lift your gold while you sleep, and may wake you. You wake for a few days at a time. To fall on a people's treasury you circle over their home: all see you, and at the same hour next day you swoop. All who stand there then strike at you, their guards too: you burst through, take a tenth of the treasury, less for every blow (enough harm drives you off with nothing), and rise again. You kill no one, and nothing of theirs can slay you on the wing. Each people's turn comes round: you may fall on those you have left alone longest, never the one you last fell on. While you circle, any may come to bargain: half your tenth or more given you in tribute may buy their peace (relent); a promise is only words. You fly to any place in {FLIGHT} hours. Coins you carry go to your hoard when you go home to sleep.");
     let _ = writeln!(s, "\n== NOW ==\nIt is {}. You are at {}.", clock(world.tick), world.place_name(&c.place));
     if world.wyrm.awake_until > 0 {
         let _ = writeln!(s, "You are awake until {}, then you fly home to sleep.", clock(world.wyrm.awake_until));

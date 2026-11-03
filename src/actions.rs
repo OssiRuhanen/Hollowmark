@@ -10319,6 +10319,10 @@ pub fn finish_practice(tick: u64, c: &mut Character) {
 /// The toll an outsider pays, from their purse as far as it goes, on coming into a people's home
 /// that set one, and how their arrival says so (chat note 61.1).
 fn pay_toll(world: &mut World, cid: &str, to: &str) -> String {
+    // The wyrm on the wing pays no gate: a toll came off what it was paid in tribute.
+    if crate::wyrm::is(&world.characters[cid]) {
+        return String::new();
+    }
     let mine = world.characters[cid].faction.clone();
     let free: Vec<String> = world.factions.keys().filter(|h| world.free_trade(&mine, h)).cloned().collect();
     let c = world.characters.get_mut(cid).unwrap();
