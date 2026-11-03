@@ -229,6 +229,7 @@
   "forge_writ": {"inputs": {"linen": 1, "dye": 1, "candle": 1}, "outputs": {"forged_writ": 1}, "hours": 2, "skill": "forgery", "station": "den", "factions": ["brotherhood_of_thieves"]},
   "scrape_parchment": {"inputs": {"hide": 2, "water": 1}, "outputs": {"parchment": 2}, "hours": 2, "skill": "forgery"},
   "couch_rag_paper": {"inputs": {"linen": 2, "water": 2}, "outputs": {"parchment": 3}, "hours": 2, "skill": "forgery", "min_skill": 10},
+  "seethe_flax_paper": {"inputs": {"flax": 6, "quicklime": 1, "water": 3}, "outputs": {"parchment": 4}, "hours": 3, "skill": "forgery", "station": "hearth", "min_skill": 15},
   "cut_false_seal": {"inputs": {"parchment": 1, "beeswax": 1, "dye": 1}, "outputs": {"false_seal": 2}, "hours": 2, "skill": "forgery", "min_skill": 0},
   "seal_safe_conduct": {"inputs": {"parchment": 2, "dye": 1, "beeswax": 1}, "outputs": {"safe_conduct": 1}, "hours": 2, "skill": "forgery", "min_skill": 5},
   "seal_letter_case": {"inputs": {"parchment": 2, "beeswax": 2, "leather": 1, "gold_wire": 1}, "outputs": {"reply_seal_case": 1}, "hours": 3, "skill": "forgery", "min_skill": 15},
