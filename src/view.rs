@@ -161,6 +161,11 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         if *pid == c.place && left >= 1.0 {
             let full = if actions::gather_room(world, content, c, item) == 0 { "; your pack is full: store or sell first" } else { "" };
             gather.push((dist, format!("gather at {} (here, {left} left{}{full})", p.name, enemy_hold(world, c, pid))));
+        } else if *pid == c.place && grows && p.resources.iter().filter(open).any(|r| r.def.item == item && (r.building.is_some() || r.def.regen_per_day > 0.0)) {
+            // Jack, the Pact's hens' nests at Bloodbriar gathered bare, was sent to explore four wild
+            // countries for eggs 30 times and stored the same eggs again and again (sessions 1097-1098).
+            let when = if p.resources.iter().any(|r| r.def.item == item && r.building.is_some()) { "at dawn" } else { "day by day" };
+            gather.push((dist, format!("gather at {} (here, none left now: {} refills {when})", p.name, p.resources.iter().find(|r| r.def.item == item).map_or("it", |r| r.def.source.as_str()))));
         } else if *pid != c.place && grows {
             match known_left(world, c, pid, item) {
                 Some((0, _)) => {}
@@ -195,7 +200,9 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     pits.sort();
     let mut out: Vec<String> = gather.into_iter().take(3).chain(pits.into_iter().take(2)).map(|x| x.1).collect();
     // Grey Quarry sat empty while nobody explored past Rustwater Gully for 1400 ticks; the cliffs of stone lie beyond.
-    if !out.iter().any(|s| s.starts_with("gather at")) && world.places.values().any(|p| p.resources.iter().any(|r| r.def.item == item)) {
+    // Only land one does not know may hold it, and not in a pen: eggs lie only in coops, and the
+    // Raft-Jam's burst-cask hoops never refill, yet both sent people to explore (session 1097, 66 prompts).
+    if !out.iter().any(|s| s.starts_with("gather at")) && world.places.iter().any(|(pid, p)| !world.knows_way(&c.id, pid) && p.resources.iter().any(|r| r.def.item == item && r.building.is_none())) {
         for (pid, p) in world.places.iter().filter(|(pid, _)| world.knows_way(&c.id, pid) && !actions::unknown_roads(world, &c.id, pid).0.is_empty()) {
             let Some(&dist) = hours.get(pid) else { continue };
             let here = if dist == 0 { "here".to_string() } else { format!("{dist}h away") };
@@ -3067,6 +3074,21 @@ mod tests {
         let w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
         let src = sources(&w, &content, &w.characters["edda"], "hide").join(" | ");
         assert!(src.contains("hunt ") && src.contains("they give hide"), "{src}");
+    }
+
+    // Bug: Jack was sent to explore four wild countries for eggs, which lie only in coops (session 1097).
+    #[test]
+    fn eggs_are_not_sought_in_the_wild() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        assert!(w.places.values().any(|p| p.hidden), "the test needs unknown land");
+        let p = w.places.values_mut().find(|p| !p.resources.is_empty()).unwrap();
+        let mut r = p.resources[0].clone();
+        (r.def.item, r.def.stock, r.building) = ("egg".into(), 0.0, Some(1));
+        p.resources.push(r);
+        let src = sources(&w, &content, &w.characters["edda"], "egg").join(" | ");
+        assert!(!src.contains("explore the wild"), "{src}");
     }
 
     // Bug: Handyman Pete walked Bloodbriar-Ashford Fields four times to mend a war shrine, told what
