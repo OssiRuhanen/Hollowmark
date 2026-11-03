@@ -4,6 +4,8 @@
 const BASE = window.HOLLOWMARK_API || "";
 const API = { state: `${BASE}api/state`, lean: `${BASE}api/lean`, events: `${BASE}api/log`, reports: `${BASE}api/reports`, lives: `${BASE}api/lives`, groups: `${BASE}api/groups` };
 const FACTION_COLORS = ["#d9a441", "#9b7fd6", "#5b9bd5", "#7fae5b", "#c9573f", "#d27fb0"];
+// A people that came later has its own colour, so those before it keep theirs (the Wyrm, Nov 3 2026).
+const FIXED_COLORS = { old_wyrm: "#8f3a3a" };
 const PLACE_ICONS = { village: "🏘️", fields: "🌾", forest: "🌲", quarry: "⛏️", lake: "🌊", crossroads: "✦", barrow: "⚱️", necropolis: "💀", coast: "⚓", wilds: "🌫️", abbey: "⛪", crater: "☄️", altar: "🕯️", deepwood: "🌳", mine: "⚒️", ruin: "🏚️", warcamp: "⛺",
   grove: "🌳", weir: "🐟", strongroom: "🔐", strand: "🐚", reef: "🪸", pasture: "🐑", mint: "🪙", grave: "✝️", ford: "💧", burn: "🔥", bog: "🐸", battlefield: "⚔️", archive: "📜", pipe: "💎", cave: "🕳️", marsh: "🐸", hill: "⛰️", tower: "🗼", shrine: "🕯️", camp: "⛺", port: "⚓" };
 // A kind Logos coins later takes the sign of a kind its name holds (queensbarrow: a barrow), else a plain mark.
@@ -167,7 +169,8 @@ async function poll() {
     const last = events[events.length - 1]?.kind;
     $("#logos-light").hidden = last !== "logos_wake";
     $("#rest-light").hidden = last !== "world_rest";
-    Object.keys(state.factions).forEach((f, i) => (factionColor[f] = FACTION_COLORS[i % FACTION_COLORS.length]));
+    Object.keys(state.factions).filter((f) => !FIXED_COLORS[f]).forEach((f, i) => (factionColor[f] = FACTION_COLORS[i % FACTION_COLORS.length]));
+    Object.assign(factionColor, FIXED_COLORS);
     $("#live").classList.remove("stale");
     render();
   } catch (err) {
