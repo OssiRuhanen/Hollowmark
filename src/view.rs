@@ -1268,7 +1268,8 @@ fn renown_line(world: &World, content: &Content, c: &Character) -> String {
         }
         let m = world.creatures.iter().find(|m| m.faction.is_none() && has(&m.carrying, k))?;
         let w = content.wild.get(&m.kind)?;
-        Some(format!("{} {} (kept by the {} at {}: a band's work)", d.name, d.renown, w.name, world.place_name(&m.place)))
+        let breath = if w.sickens > 0.0 { ", whose breath brings fever over a people's home until it falls" } else { "" };
+        Some(format!("{} {} (kept by the {} at {}{breath}: a band's work)", d.name, d.renown, w.name, world.place_name(&m.place)))
     }).collect();
     let relics = if relics.is_empty() { String::new() } else { format!(", and relics a people's folk carry, stall or stash or its store keeps ({})", relics.join(", ")) };
     let mine = world.renown(&c.faction, content);

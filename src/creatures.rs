@@ -649,6 +649,21 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
             log.push(world.tick, "world_event", Some(&at), &told, text);
         }
     }
+    // A lord whose breath sickens sends a fever over a people's home now and then until a band
+    // kills it: the peoples kept a truce, nothing called them together, and herbalism, tending and
+    // the fever wards went unused for 20 sessions (w1, session 1109).
+    let sickeners: Vec<(String, f64, String)> = world.creatures.iter().filter(|m| m.faction.is_none())
+        .filter_map(|m| content.wild.get(&m.kind).filter(|d| d.sickens > 0.0).map(|d| (d.name.clone(), d.sickens, m.place.clone()))).collect();
+    for (name, chance, lair) in sickeners {
+        let peopled = |fid: &str, home: &str| world.characters.values().any(|c| c.alive && c.faction == fid && c.place == home && world.has_needs(c));
+        let homes: Vec<(String, String)> = world.factions.iter().filter(|(fid, f)| peopled(fid, &f.home)).map(|(fid, f)| (fid.clone(), f.home.clone())).collect();
+        let Some((fid, home)) = homes.choose(&mut rng).cloned().filter(|_| rng.gen_bool(chance.min(1.0))) else { continue };
+        let here: Vec<String> = world.characters.values().filter(|c| c.alive && c.faction == fid && c.place == home && world.has_needs(c) && c.fever.is_none()).map(|c| c.id.clone()).collect();
+        let sick: Vec<String> = here.into_iter().filter(|id| actions::fall_ill(world, content, id, log)).collect();
+        let taken = if sick.is_empty() { "the fever finds no one unwarded".to_string() } else { format!("a fever takes {}", sick.iter().map(|id| world.char_name(id)).collect::<Vec<_>>().join(", ")) };
+        let text = format!("A sick yellow wind blows out of {} over {}: {taken}. The {name} breathes it, and will again until a band slays it; tending with a healing item breaks a fever, a fever ward or veil carried keeps it off.", world.place_name(&lair), world.place_name(&home));
+        log.push_data(world.tick, "fever", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
+    }
     let homes: Vec<String> = world.factions.values().map(|f| f.home.clone()).collect();
     let wilds: Vec<String> = world.places.iter().filter(|(id, p)| !p.hidden && !homes.contains(id)).map(|(id, _)| id.clone()).collect();
     // The wilds as a small ecosystem: herds breed where two of a kind graze, wolves and bears

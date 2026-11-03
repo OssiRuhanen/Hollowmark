@@ -1469,6 +1469,10 @@ pub struct WildDef {
     /// head and bounty out of the valley.
     #[serde(default)]
     pub bounty: bool,
+    /// Chance a dawn that its breath carries a fever over one people's home, all of that people
+    /// there falling ill unless a ward holds it off, for as long as it lives.
+    #[serde(default)]
+    pub sickens: f64,
     /// It eats carrion: a carrion reek within its reach draws it.
     #[serde(default)]
     pub carrion: bool,
