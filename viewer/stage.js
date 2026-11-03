@@ -218,7 +218,8 @@ function valleyTargets(proj, now) {
       const [tx, ty] = proj(state.places[a.action.to].x, state.places[a.action.to].y);
       const f = progress(a, tick);
       out[c.id] = { x: x + (tx - x) * f, y: y + (ty - y) * f, ox: (hashOf(c.id) - 0.5) * 16, oy: (hashOf(c.id + "y") - 0.5) * 16, c };
-    } else (at[c.place] ||= []).push(c);
+    } else if (c.species === "dragon") out[c.id] = wyrmSpot(c, proj, ring, now);
+    else (at[c.place] ||= []).push(c);
   }
   for (const [pid, cs] of Object.entries(at)) {
     const [x, y] = proj(state.places[pid].x, state.places[pid].y);
@@ -265,7 +266,7 @@ function ease(store, targets, dt) {
     s.ox += ((t.ox || 0) - s.ox) * k; s.oy += ((t.oy || 0) - s.oy) * k;
     s.walking = Math.hypot(s.x + s.ox - px, s.y + s.oy - py) / Math.max(dt, 0.001) > 2 || t.walking || t.c?.activity?.action?.verb === "move";
     if (s.walking) s.step += dt * 9;
-    s.c = t.c; s.m = t.m; s.inside = t.inside;
+    s.c = t.c; s.m = t.m; s.inside = t.inside; s.circling = t.circling;
   }
 }
 
@@ -390,7 +391,7 @@ function drawValley(ctx, W, H, now, dt, season) {
   people.sort((a, b) => a.c.player - b.c.player || a.sy - b.sy);
   // Seen from afar, a crowd at a place is one pill with a few faces and how many; a click steps in.
   const crowds = {};
-  if (cam.s < 1.6) for (const s of people) if (s.c.activity?.action?.verb !== "move" && s.c.id !== stage.follow && s.c.id !== stage.card?.person) (crowds[s.c.place] ||= []).push(s);
+  if (cam.s < 1.6) for (const s of people) if (s.c.activity?.action?.verb !== "move" && s.c.species !== "dragon" && s.c.id !== stage.follow && s.c.id !== stage.card?.person) (crowds[s.c.place] ||= []).push(s);
   stage.crowdBoxes = [];
   for (const [pid, cs] of Object.entries(crowds)) {
     if (cs.length < 5) continue;
@@ -403,7 +404,7 @@ function drawValley(ctx, W, H, now, dt, season) {
     ctx.fillStyle = "#f0e2be"; ctx.font = "bold 12px Georgia, serif"; ctx.fillText(`👤${cs.length}`, x + w - 20, y + 13.5);
     stage.crowdBoxes.push([x, y, w, 26, pid]);
   }
-  for (const s of people) if (s.hidden) s.hidden = false; else if (near) person(ctx, s, s.sx, s.sy + 14, now, 1.1); else { s.feet = undefined; token(ctx, s, now, 12); }
+  for (const s of people) if (s.hidden) s.hidden = false; else if (s.c.species === "dragon") wyrm(ctx, s, s.sx, s.sy + 14, now, near ? 2.2 : 1.5); else if (near) person(ctx, s, s.sx, s.sy + 14, now, 1.1); else { s.feet = undefined; token(ctx, s, now, 12); }
   return () => {
     const boxes = [];
     stage.placeNames = [];
@@ -422,7 +423,7 @@ function drawValley(ctx, W, H, now, dt, season) {
       boxes.push(box);
       stage.placeNames.push([pid, ...box]);
     }
-    for (const s of [...people].reverse()) nameTag(ctx, s, near ? s.feet + 9 : s.sy + 21, boxes);
+    for (const s of [...people].reverse()) nameTag(ctx, s, near || s.c.species === "dragon" ? s.feet + 9 : s.sy + 21, boxes);
     // The latest deeds: a pin by each place with up to three signs and how many; hovered, what happened.
     // Beside a crowd's pill when there is one, else above and right of the place.
     stage.markBoxes = [];
@@ -1084,6 +1085,7 @@ function talkPanel(ctx, W, H, pid) {
 // A person as a figure standing at (x, y), working, walking or asleep; s.sx/s.sy become their head, for clicks and bubbles.
 function person(ctx, s, x, y, now, fs) {
   const c = s.c, verb = c.activity?.action?.verb;
+  if (c.species === "dragon") return wyrm(ctx, s, x, y, now, 2.3 * fs);
   // A lich stands twice as tall, wreathed in a cold green glow, crowned.
   if (c.lich) {
     fs *= 2;
@@ -1342,6 +1344,105 @@ function token(ctx, s, now, r) {
   const verb = c.asleep ? "rest" : s.walking ? null : c.activity?.action?.verb;
   const icon = verb && VERB_ICONS[verb];
   if (icon) { ctx.font = `${Math.round(r * 0.9)}px serif`; ctx.fillText(icon, x + r * 0.9, y - r * 0.9 + Math.sin(now / 180 + s.step) * 2); }
+}
+
+// Where the Old Wyrm is on the valley map: over the home it will fall on, wheeling round it
+// while it circles, else a little above the place it stands, too big for the ring of folk.
+function wyrmSpot(c, proj, ring, now) {
+  const [x, y] = proj(state.places[c.place].x, state.places[c.place].y), st = state.wyrm?.strike;
+  if (st && state.factions[st.people]?.home === c.place) {
+    const a = now / 2600;
+    return { x, y, ox: Math.cos(a) * ring * 1.3, oy: Math.sin(a) * ring * 0.7 - ring * 0.4, c, circling: a };
+  }
+  return { x, y, ox: ring * 0.9, oy: -ring * 0.5, c };
+}
+
+// The Old Wyrm, drawn large: gold scales, a crest of horns, wings that beat on the wing and fold
+// at rest; asleep it lies curled with its tail round it. (x, y) is where its feet (or shadow) are.
+function wyrm(ctx, s, x, y, now, k) {
+  const c = s.c, verb = c.activity?.action?.verb, flying = verb === "move" || s.circling !== undefined, asleep = c.asleep || (verb === "rest" && !flying);
+  const face = s.circling !== undefined ? (Math.sin(s.circling) > 0 ? -1 : 1) : verb === "move" && state.places[c.activity.action.to] && state.places[c.activity.action.to].x < state.places[c.place].x ? -1 : (s.face || 1);
+  s.face = face;
+  const u = k, lift = flying ? (30 + 4 * Math.sin(now / 260)) * u : 0;
+  // Its shadow on the ground, smaller and fainter the higher it flies.
+  ctx.fillStyle = `rgba(0,0,0,${flying ? 0.18 : 0.3})`;
+  ctx.beginPath(); ctx.ellipse(x, y, (flying ? 26 : 30) * u, (flying ? 6 : 7) * u, 0, 0, 7); ctx.fill();
+  ctx.save(); ctx.translate(x, y - lift); ctx.scale(face * u, u);
+  const gold = "#c99a2e", dark = "#6e4a14", belly = "#e8cf7a", web = "#8a3324", line = "#3a2408";
+  ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.lineWidth = 1.2 / u; ctx.strokeStyle = line;
+  // A bat's wing at the shoulder: arm to the wrist, three fingers, a scalloped web between; it
+  // beats by squashing up and down about the shoulder, and folds small at rest.
+  const wing = (sx, sy, col, ph) => {
+    ctx.save(); ctx.translate(sx, sy);
+    if (flying) ctx.scale(1, 0.2 + 0.8 * Math.sin(now / 140 + ph)); else ctx.scale(0.55, 0.55);
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-6, -24); ctx.lineTo(-40, -32);
+    ctx.quadraticCurveTo(-32, -22, -33, -13); ctx.quadraticCurveTo(-27, -9, -25, -1); ctx.quadraticCurveTo(-16, -4, -10, 3); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-6, -24); ctx.lineTo(-33, -13); ctx.moveTo(-6, -24); ctx.lineTo(-25, -1); ctx.stroke();
+    ctx.fillStyle = dark; ctx.beginPath(); ctx.moveTo(-6, -24); ctx.lineTo(-3, -29); ctx.lineTo(-4, -23); ctx.fill();
+    ctx.restore();
+  };
+  if (asleep) {
+    // Curled on its hoard: a heap of coin glinting under it, the tail wrapped round to its snout,
+    // wings folded over its back, eyes shut.
+    ctx.fillStyle = "#b8862a"; ctx.beginPath(); ctx.ellipse(0, 3, 48, 13, 0, Math.PI, 0); ctx.ellipse(0, 3, 48, 4, 0, 0, Math.PI); ctx.fill();
+    for (let i = 0; i < 22; i++) {
+      const gx = -45 + i * 4.3, gy = 3 - 11 * Math.sin((i / 21) * Math.PI) * (0.6 + 0.4 * ((i * 7) % 3) / 2), tw = 0.5 + 0.5 * Math.sin(now / 500 + i * 1.7);
+      ctx.fillStyle = tw > 0.9 ? "#fff3c0" : "#e8c050"; ctx.beginPath(); ctx.ellipse(gx, gy, 2.2, 1.1, 0, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = gold;
+    ctx.beginPath(); ctx.moveTo(-16, -6); ctx.quadraticCurveTo(-34, -2, -24, 4); ctx.quadraticCurveTo(0, 9, 26, 3); ctx.quadraticCurveTo(10, 5, -2, 3); ctx.quadraticCurveTo(-20, 1, -14, -3); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(-2, -9, 19, 10, 0, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = dark; for (let i = 0; i < 6; i++) { const sx = -16 + i * 5; ctx.beginPath(); ctx.moveTo(sx, -17 + Math.abs(i - 2.5)); ctx.lineTo(sx + 2, -22 + Math.abs(i - 2.5)); ctx.lineTo(sx + 4, -17 + Math.abs(i - 2.5)); ctx.fill(); }
+    ctx.fillStyle = web; ctx.beginPath(); ctx.moveTo(10, -14); ctx.quadraticCurveTo(-2, -26, -20, -13); ctx.quadraticCurveTo(-12, -16, -8, -11); ctx.quadraticCurveTo(0, -15, 10, -14); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = gold; ctx.beginPath(); ctx.moveTo(12, -12); ctx.quadraticCurveTo(22, -10, 24, -5); ctx.lineTo(34, -4); ctx.lineTo(34, 0); ctx.lineTo(20, 1); ctx.quadraticCurveTo(13, -2, 10, -5); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = dark; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(19, -8); ctx.quadraticCurveTo(14, -12, 10, -13); ctx.stroke();
+    ctx.strokeStyle = line; ctx.lineWidth = 1.2 / u; ctx.beginPath(); ctx.moveTo(23, -3.5); ctx.lineTo(27, -3.5); ctx.stroke();
+    const breath = 0.5 + 0.5 * Math.sin(now / 900);
+    ctx.fillStyle = `rgba(255,210,120,${0.25 + 0.2 * breath})`; ctx.beginPath(); ctx.arc(37 + 3 * breath, -2, 2 + breath, 0, 7); ctx.fill();
+  } else {
+    wing(-2, -20, "#5e2016", 0.6);
+    // Tail: thick at the haunch, a barbed tip that sways.
+    const sway = flying ? 4 * Math.sin(now / 300) : 7, tx = -44, ty = -8 + sway;
+    ctx.fillStyle = gold; ctx.beginPath(); ctx.moveTo(-12, -19); ctx.quadraticCurveTo(-30, -26, tx, ty); ctx.quadraticCurveTo(-28, -14, -12, -8); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = dark; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - 7, ty - 5); ctx.lineTo(tx - 3, ty); ctx.lineTo(tx - 6, ty + 4); ctx.closePath(); ctx.fill();
+    // Legs: tucked in flight, planted on the ground, thick-thighed and clawed.
+    const leg = (lx, back) => {
+      ctx.fillStyle = back ? dark : gold;
+      if (flying) { if (back) { ctx.beginPath(); ctx.moveTo(lx, -10); ctx.lineTo(lx - 9, -5); ctx.lineTo(lx - 11, -7); ctx.lineTo(lx - 4, -13); ctx.closePath(); ctx.fill(); ctx.stroke(); } return; }
+      ctx.beginPath(); ctx.moveTo(lx - 5, -13); ctx.quadraticCurveTo(lx + 6, -12, lx + 3, -5); ctx.lineTo(lx + 2, -1); ctx.lineTo(lx + 6, 0.5); ctx.lineTo(lx - 3, 0.5); ctx.lineTo(lx - 2, -6); ctx.closePath(); ctx.fill(); ctx.stroke();
+    };
+    leg(-7, true); leg(11, true);
+    // Body, belly plates, a ridge of spines.
+    ctx.fillStyle = gold; ctx.beginPath(); ctx.ellipse(0, -15, 18, 9, -0.06, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = belly; ctx.beginPath(); ctx.ellipse(2, -11, 13, 3.5, -0.06, 0, Math.PI); ctx.fill();
+    ctx.strokeStyle = "rgba(110,74,20,.6)"; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(-6 + i * 5, -10.5); ctx.lineTo(-6 + i * 5, -8); ctx.stroke(); }
+    ctx.strokeStyle = line;
+    ctx.fillStyle = dark; for (let i = 0; i < 6; i++) { const sx = -14 + i * 5; ctx.beginPath(); ctx.moveTo(sx, -22.5 - Math.sin(i / 2) * 0.8); ctx.lineTo(sx + 2, -27.5); ctx.lineTo(sx + 4, -23); ctx.fill(); }
+    leg(-10, false); leg(8, false);
+    // Neck and head raised: a long jaw, swept horns, a frill, an eye of embers.
+    ctx.fillStyle = gold; ctx.beginPath(); ctx.moveTo(10, -21); ctx.quadraticCurveTo(14, -40, 26, -42); ctx.lineTo(28, -35); ctx.quadraticCurveTo(21, -33, 19, -10); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = dark; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(12 + i * 3.5, -27 - i * 5); ctx.lineTo(8 + i * 4, -31 - i * 5); ctx.lineTo(13 + i * 4, -30 - i * 5); ctx.fill(); }
+    ctx.fillStyle = gold; ctx.beginPath(); ctx.moveTo(22, -44); ctx.quadraticCurveTo(29, -46, 39, -40); ctx.lineTo(40, -37.5); ctx.lineTo(32, -36); ctx.lineTo(38, -34); ctx.lineTo(36, -32.5); ctx.lineTo(26, -33); ctx.quadraticCurveTo(21, -37, 22, -44); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#fff6dc"; ctx.beginPath(); ctx.moveTo(33, -36.2); ctx.lineTo(34, -34.6); ctx.lineTo(35, -36); ctx.fill();
+    ctx.strokeStyle = dark; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(24, -44); ctx.quadraticCurveTo(18, -49, 13, -50); ctx.moveTo(26.5, -45); ctx.quadraticCurveTo(22, -52, 18, -55); ctx.stroke();
+    const glow = 0.7 + 0.3 * Math.sin(now / 350);
+    ctx.fillStyle = `rgb(255,${120 + 70 * glow},40)`; ctx.beginPath(); ctx.ellipse(29.5, -40.5, 1.8, 1.1, -0.3, 0, 7); ctx.fill();
+    ctx.strokeStyle = line; ctx.lineWidth = 1.2 / u;
+    wing(4, -21, web, 0);
+    // Over a home it will fall on, smoke curls from its jaws.
+    if (s.circling !== undefined) for (let i = 0; i < 4; i++) {
+      const t = (now / 1400 + i / 4) % 1;
+      ctx.fillStyle = `rgba(90,80,70,${0.45 * (1 - t)})`; ctx.beginPath(); ctx.arc(41 + 10 * t, -38 - 8 * t, 1.5 + 3 * t, 0, 7); ctx.fill();
+    }
+  }
+  ctx.restore();
+  // Head for clicks and bubbles, feet for the name below.
+  s.sx = x + face * (asleep ? 24 : 30) * u; s.sy = y - lift - (asleep ? 4 : 40) * u; s.feet = y;
+  if (c.id === stage.card?.person || c.id === stage.follow) {
+    ctx.strokeStyle = `rgba(240,200,90,${0.6 + 0.3 * Math.sin(now / 250)})`; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(x, y, 34 * u, 8 * u, 0, 0, 7); ctx.stroke();
+  }
+  if (!asleep) stage.lights.push({ x: s.sx, y: s.sy, r: 5 * u, col: [255, 160, 60], k: 0.5 });
 }
 
 // A name under a person, on their people's colour; skipped where it would cover another.
