@@ -234,9 +234,14 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     // A craft with an input none can reach goes last: Father Cain, short of beeswax for candles, was told
     // to melt 4 wax candles he lacked, while press_honey from the 14 comb in his people's apiary was cut (session 1084).
     let mut stuck = vec![];
+    // Ted, Nick and Jack asked the caravan at Bloodbriar for iron ingots 9 times while it sold 95 iron
+    // mail and 13 broken swords the Pact's forge there melts into ingots; crafts went unnamed (session 1104).
+    let wares = if world.caravan.kept { &world.caravan.stock } else { &content.caravan.sells };
+    let wares = Some(wares).filter(|_| !c.lich && content.caravan.place_now(world.tick) == c.place && content.caravan.stay(world.tick).is_some());
     for (rid, r) in &content.recipes {
         if r.outputs.contains_key(item) && !r.inputs.keys().any(made_from) {
             let st = r.station.as_ref().map(|s| format!(" at a {s}")).unwrap_or_default();
+            let mut bought = 0;
             // Brann planned Ashford's keep four nights told "craft smelt_iron", while his own
             // people carried 62 iron ore and 20 charcoal unsmelted; 3 ingots were made (session 108).
             // Hester, best woodcutter in the valley, was told only "Enna Holt carries 1 wood" for a
@@ -262,6 +267,11 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             let named: Vec<String> = r.inputs.keys().filter(|k| held.iter().any(|h| h.ends_with(&content.item_name(k)))).cloned().collect();
             // second_hand, carrying 5 bones, was sent 2h for bones (session 580): only what is short.
             for (k, n) in r.inputs.iter().filter(|(k, n)| !named.contains(k) && usable.get(*k).copied().unwrap_or(0) < **n) {
+                if let Some(m) = wares.and_then(|w| w.get(k)).filter(|m| **m >= *n) {
+                    held.push(format!("the caravan here sells {m} {} at {}c", content.item_name(k), actions::caravan_asks(content, k)));
+                    bought += 1;
+                    continue;
+                }
                 // Mordekai's palisade wanted 44 plank, told wood was "most at Tidewood (13h away)"
                 // while his people's stockpile at the Necropolis, 3h off, held 126 (session 270).
                 let f = world.factions.get(&c.faction).filter(|f| f.home != c.place);
@@ -299,7 +309,13 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                     }
                 }
             }
-            let reach = held.len() >= r.inputs.iter().filter(|(k, n)| usable.get(*k).copied().unwrap_or(0) < **n).count();
+            let short = r.inputs.iter().filter(|(k, n)| usable.get(*k).copied().unwrap_or(0) < **n).count();
+            let reach = held.len() >= short;
+            // Made here of what one has and the caravan here sells, it ranks with the ways here.
+            let handy = bought == short && r.station.as_ref().is_none_or(|s| world.station_for(c, s, content).is_some());
+            if handy {
+                held.push("all at hand here".into());
+            }
             let held = if held.is_empty() { String::new() } else { format!(" ({})", held.join(", ")) };
             // Past one's own hand: name who can make it, so it is ordered rather than given up.
             if skill_level(c, &r.skill) < r.min_skill {
@@ -423,6 +439,7 @@ fn source_rank(x: &str) -> u8 {
     match () {
         _ if x.starts_with("your order") || x.starts_with("your own") || x.starts_with("your home") || x.starts_with("take it") => 0,
         _ if here && (x.starts_with("gather at") || x.starts_with("hunt ") || x.starts_with("pick up") || x.starts_with("buy at")) => 1,
+        _ if x.starts_with("craft") && x.ends_with("all at hand here)") => 1,
         _ if x.starts_with("craft") => 6,
         _ if here && x.contains("stockpile") => 2,
         _ if x.starts_with("offer ") && !x.contains("use it themselves") => 3,
