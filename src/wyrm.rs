@@ -424,6 +424,10 @@ pub fn line(world: &World, content: &Content, c: &Character, day: bool) -> Strin
             } else if !day {
                 let _ = writeln!(s, "A wyrm scorpion on your walls would shoot your store's bolts at it.");
             }
+            // Seven cooks stood at 34-40 with no recipe past 30, and the Stair's spice lay idle (session 1072).
+            if actions::skill_level(c, "cooking") >= 40 {
+                let _ = writeln!(s, "You may lay a war-supper (lay_war_supper) at a hearth at home on the eve: all at table fight surer and tire slower for a day.");
+            }
         } else if c.place == f.home {
             let _ = writeln!(s, "THE OLD WYRM circles over {}: at {} it falls on {}'s treasury here; any who stand here then may strike at it.", world.place_name(&f.home), clock(st.at), f.name);
         }
