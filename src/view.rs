@@ -477,9 +477,14 @@ fn missing_lines(world: &World, content: &Content, c: &Character, missing: &Bag,
                 src.insert(0, format!("buy {} at the caravan at {} ({when}, {k} left, {}c): each stands for {m} {}", content.item_name(o), world.place_name(now), actions::caravan_asks(content, o), content.item_name(item)));
             }
         }
-        let src = if out.contains(&format!("more {}: ", content.item_name(item))) { "see above".to_string() }
+        let src = if [": ", " ("].iter().any(|e| out.contains(&format!("more {}{e}", content.item_name(item)))) { "see above".to_string() }
             else if src.is_empty() { "no known source".to_string() } else { src.join("; ") };
-        let _ = writeln!(out, "    - need {n} more {}: {src}", content.item_name(item));
+        // Ilyra took a wax candle "the Library has in stock" from a store with none, and 38% of
+        // takes failed so in sessions 1090-1099 (21 for wax candle, 21 for stone): at home, say it.
+        let store = world.factions.get(&c.faction).filter(|f| f.home == c.place)
+            .map(|f| match f.stockpile.get(item).copied().unwrap_or(0) { 0 => " (your people's store holds none)".to_string(), k => format!(" (counting the {k} in your people's store)") })
+            .unwrap_or_default();
+        let _ = writeln!(out, "    - need {n} more {}{store}: {src}", content.item_name(item));
     }
 }
 
@@ -2077,7 +2082,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         // A plan made at bedtime begins "sleep fully, then...": read again on waking, it kept the rested
         // waiting for rest, 489 of 671 waits at full health in w1 sessions 740-746, most at 0-4h awake.
         let woke = if world.has_needs(c) && c.tired < 4.0 && c.health >= 100.0 { " (you have slept and are fresh: any sleep or rest it begins with is done; start on what follows)" } else { "" };
-        let _ = writeln!(s, "Your plan for today{woke}: {}", clip(&c.mind.plan, 400));
+        let _ = writeln!(s, "Your plan for today{woke}: {}{}", clip(&c.mind.plan, 400), plan_hour(world, &c.mind.plan));
     }
     s.push_str(&band_line(world, content, c, false));
     s.push_str(&company_line(world, c));
@@ -2276,6 +2281,20 @@ pub fn rules(content: &Content) -> String {
     s
 }
 
+/// A night plan sets its meetings by the hour ("At 10:00, explore the eastern arc with Ilyra"),
+/// and the day waited for it: waits for someone or an agreed hour rose from 77 to 361 in ten
+/// sessions (1090-1099), the Library resting up to a day and a half before a search.
+fn plan_hour(world: &World, plan: &str) -> String {
+    let b = plan.as_bytes();
+    let Some(h) = (0..b.len().saturating_sub(4)).find_map(|i| {
+        let d = |j: usize| b[j].is_ascii_digit();
+        (d(i) && d(i + 1) && b[i + 2] == b':' && d(i + 3) && (i == 0 || !d(i - 1))).then(|| plan[i..i + 2].parse::<u64>().ok()).flatten()
+    }) else { return String::new() };
+    let now = hour_of(world.tick);
+    let off = (h + 24 - now) % 24;
+    if (2..=12).contains(&off) { format!(" (it is {now:02}:00, {off}h before {h:02}:00: work meanwhile at what else wants doing, and be at the meeting place by then)") } else { String::new() }
+}
+
 /// One's meetings: when to set out for them, and who of the others is there.
 pub fn meetings(world: &World, c: &Character) -> String {
     let mut s = String::new();
@@ -2326,7 +2345,7 @@ pub fn bonds(world: &World, c: &Character, here: Option<&str>) -> String {
     let coming = |w: &String| here.and_then(|pid| world.characters.get(w).filter(|o| o.alive)?.activity.as_ref().filter(|a| matches!(&a.action, actions::Action::Move { to } if to == pid)).map(|a| a.ends));
     for t in c.mind.threads.iter().filter(|t| here.is_none() || t.with.iter().any(|w| near(w) || coming(w).is_some())) {
         let with: Vec<String> = t.with.iter().filter_map(|w| match coming(w) {
-            Some(at) => Some(format!("{} [{w}] (on the road here, arriving {}: wait for them)", world.true_name(w), clock(at))),
+            Some(at) => Some(format!("{} [{w}] (on the road here, arriving {}: {})", world.true_name(w), clock(at), if at <= world.tick + 1 { "wait for them" } else { "work here meanwhile" })),
             None => near(w).then(|| format!("{} [{w}]", world.true_name(w))),
         }).collect();
         let (aim, next) = if here.is_some() { (clip(&t.aim, 80), clip(&t.next, 120)) } else { (t.aim.clone(), t.next.clone()) };
