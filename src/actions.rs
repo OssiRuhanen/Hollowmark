@@ -4326,6 +4326,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if world.places.get(&to).is_some_and(|p| p.hidden) && !world.knows_way(cid, &to) {
                 return Err(format!("the way to {} is hidden and you have not found it; {}", world.place_name(&to), way_guides(world, cid, &to)));
             }
+            if crate::wyrm::sealed(world, cid, &to) {
+                return Err(crate::wyrm::DOOR.into());
+            }
             // Vaelith went out from the Athenaeum in Seraphine's company, never learnt the hidden
             // gullies between, and tried six times to go home to "no road" (session 831).
             let Some((hours, path)) = world.route(&here, &to, &c.id) else {
@@ -8093,6 +8096,11 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
         world.places.get_mut(found).unwrap().known.push(cid.to_string());
         let people = world.factions.values().find(|f| &f.home == found).map_or(String::new(), |f| f.name.clone());
         let p = &world.places[found];
+        if crate::wyrm::sealed(world, cid, found) {
+            let text = format!("{me} follows a faint path from {} to the door of {}: {}. Only they know the way, unless they tell it.", world.place_name(&here), p.name, crate::wyrm::DOOR);
+            log.push(tick, "discovered", Some(&here), &[cid], text);
+            return Ok(());
+        }
         log.push(tick, "discovered", Some(found), &[cid], format!("{me} follows a faint path from {} and comes out at {}, the hidden home of {people}: {} Only they know the way, unless they tell it.", world.place_name(&here), p.name, p.description));
     } else {
         log.push(tick, "explore", Some(&here), &[cid], format!("{me} searches the wild country beyond {} and finds only old tracks.", world.place_name(&here)));

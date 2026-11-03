@@ -584,7 +584,7 @@ fn view(world: &World, c: &Character) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "You are {} [{}]. {}", c.name, c.id, c.persona);
     let _ = writeln!(s, "Your ambition: {}", c.seed_goal);
-    let _ = writeln!(s, "\n== HOW YOU HUNT ==\nYou sleep long on your hoard in a lair one hidden way leads to, from the Kings' Barrow; a thief who finds it may lift your gold while you sleep, and may wake you. You wake for a few days at a time. To fall on a people's treasury you circle over their home: all see you, and at the same hour next day you swoop. All who stand there then strike at you, their guards too: you burst through, take a tenth of the treasury, less for every blow (enough harm drives you off with nothing), and fly off. You kill no one, and nothing of theirs can slay you on the wing. Each people's turn comes round: you may fall on those you have left alone longest, never the one you last fell on. While you circle, any may come to bargain: half your tenth or more given you in tribute may buy their peace (relent); a promise is only words. You fly to any place in {FLIGHT} hours. Coins you carry go to your hoard when you go home to sleep.");
+    let _ = writeln!(s, "\n== HOW YOU HUNT ==\nYou sleep long on your hoard in a lair one hidden way leads to, from the Kings' Barrow, behind the wardens' sealed door; one who carries all seven pieces of their chart may pass it and lift your gold while you sleep, and may wake you. You wake for a few days at a time. To fall on a people's treasury you circle over their home: all see you, and at the same hour next day you swoop. All who stand there then strike at you, their guards too: you burst through, take a tenth of the treasury, less for every blow (enough harm drives you off with nothing), and fly off. You kill no one, and nothing of theirs can slay you on the wing. Each people's turn comes round: you may fall on those you have left alone longest, never the one you last fell on. While you circle, any may come to bargain: half your tenth or more given you in tribute may buy their peace (relent); a promise is only words. You fly to any place in {FLIGHT} hours. Coins you carry go to your hoard when you go home to sleep.");
     let _ = writeln!(s, "\n== NOW ==\nIt is {}. You are at {}.", clock(world.tick), world.place_name(&c.place));
     if world.wyrm.awake_until > 0 {
         let _ = writeln!(s, "You are awake until {}, then you fly home to sleep.", clock(world.wyrm.awake_until));
@@ -685,6 +685,22 @@ fn ord(n: u8) -> &'static str {
 
 pub fn chart_item(n: u8) -> String {
     format!("wyrm_chart_{n}")
+}
+
+/// What one finds at the lair's door without the whole chart.
+pub const DOOR: &str = "the wardens' sealed door bars the way into the Old Wyrm's lair: it opens only to one who carries all seven pieces of the Wardens' Chart, won by breaking the seals";
+
+/// The lair's door: its way may be found, but only the wyrm's own and one who carries all seven
+/// pieces of the chart pass it (the user's rule: the lair is won by the seals, not by exploring).
+pub fn sealed(world: &World, who: &str, place: &str) -> bool {
+    if world.places.get(place).map_or(true, |p| p.kind != "lair") {
+        return false;
+    }
+    let people = world.characters.get(who).map_or(who, |c| c.faction.as_str());
+    if world.factions.get(people).is_some_and(|f| f.home == place) {
+        return false;
+    }
+    world.characters.get(who).map_or(true, |c| (1..=7).any(|n| c.inventory.get(&chart_item(n)).copied().unwrap_or(0) == 0))
 }
 
 fn seal_key(n: u8) -> String {
@@ -1093,6 +1109,24 @@ mod tests {
     // Rule: a seal breaks only by its whole rite (place, things, hour, skill); a wrong rite spends
     // what was laid, warms the stones only at the right place, and bars its worker 3 days; the
     // breaker gets the chart piece and learns where the next riddle is carved.
+    #[test]
+    fn the_lair_door_holds_without_the_whole_chart() {
+        let (mut w, _) = world();
+        let lair = w.places.iter().find(|(_, p)| p.kind == "lair").map(|(id, _)| id.clone()).unwrap();
+        let from = w.roads_from(&lair)[0].clone();
+        let c = w.characters.get_mut("edda").unwrap();
+        c.place = from.clone();
+        w.places.get_mut(&lair).unwrap().known.push("edda".into());
+        assert!(w.route(&from, &lair, "edda").is_none(), "the way found, the door holds");
+        for n in 1..=6 {
+            w.characters.get_mut("edda").unwrap().inventory.insert(chart_item(n), 1);
+        }
+        assert!(w.route(&from, &lair, "edda").is_none(), "six pieces");
+        w.characters.get_mut("edda").unwrap().inventory.insert(chart_item(7), 1);
+        assert!(w.route(&from, &lair, "edda").is_some(), "all seven");
+    }
+
+    // Rule: a seal opens only to its whole rite; what is laid is spent; a wrong rite bars.
     #[test]
     fn a_seal_breaks_only_by_its_whole_rite() {
         let (mut w, content) = world();

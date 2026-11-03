@@ -270,6 +270,11 @@ päättelyn kulkua voi lukea jälkikäteen.
    vastauksia (logos/PROMPT.md, CHAT.md). Mitataan, ratkeavatko ne
    (tapahtumat `seal_read`, `seal_rite`, `seal_broken`, `wyrm.rites`).
 3. **Loput sinetit,** pesän avaaminen ja heikkous.
+
+   Logoksen piilotie (92827a0) Kings' Barrow'sta pesään saa löytyä explorella, mutta
+   tien päässä on vartijoiden sinetöity ovi: sen läpäisee vain lohikäärmeen oma kansa
+   ja se, jolla on kaikki seitsemän kartan palaa pakissa (`wyrm::sealed`, `neighbors`
+   ja travel). Käyttäjän päätös 3.11.2026.
 4. **Jos lohikäärme kaatuu:** muna tai poikanen, josta uusi kierros alkaa.
 
 ## Avoimet kysymykset

@@ -2213,7 +2213,7 @@ impl World {
 
     /// Roads `who` knows: a hidden place is not a neighbour until found or told.
     pub fn neighbors(&self, place: &str, who: &str) -> Vec<String> {
-        self.roads_from(place).into_iter().filter(|p| self.knows_way(who, p)).collect()
+        self.roads_from(place).into_iter().filter(|p| self.knows_way(who, p) && !crate::wyrm::sealed(self, who, p)).collect()
     }
 
     pub fn roads_from(&self, place: &str) -> Vec<String> {

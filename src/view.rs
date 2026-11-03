@@ -1214,7 +1214,8 @@ fn rich_purse(world: &World, content: &Content, c: &Character) -> String {
 fn wyrm_hoard(world: &World, c: &Character) -> String {
     let thief = actions::top_skills(c).iter().any(|s| *s == "stealing" || *s == "stealth");
     let Some((fid, f)) = world.factions.iter().find(|(fid, _)| crate::wyrm::of_people(world, fid).is_some()).filter(|_| thief && world.wyrm.sleeps_until > 0) else { return String::new() };
-    let way = if world.knows_way(&c.id, &f.home) { format!("you know the way [{}]", f.home) } else { "a hidden way runs to it from the Kings' Barrow [kingsbarrow], found by exploring there (a survey lantern by night shows it at once)".into() };
+    let door = if crate::wyrm::sealed(world, &c.id, &f.home) { format!(", but {}", crate::wyrm::DOOR) } else { String::new() };
+    let way = if world.knows_way(&c.id, &f.home) { format!("you know the way [{}]{door}", f.home) } else { format!("a hidden way runs to it from the Kings' Barrow [kingsbarrow], found by exploring there (a survey lantern by night shows it at once){door}") };
     format!("The Old Wyrm sleeps on {} coins in its lair until {}; {way}. Stolen from there, a lift carries off ten times a purse ({fid}), and may wake it: a poppy-fume pot lit keeps it under.\n", f.treasury, clock(world.wyrm.sleeps_until))
 }
 
