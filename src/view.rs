@@ -483,6 +483,15 @@ fn missing_lines(world: &World, content: &Content, c: &Character, missing: &Bag,
                 src.insert(at, format!("craft {rid} from {}{st}: {} stands for {m} {}", content.bag_text(&r.inputs), content.item_name(o), content.item_name(item)));
             }
         }
+        // The Brotherhood's wall wanted 2,760 stone, its purse 336k, and none of them could hew
+        // what stands for most: name that and its best maker (session 1108).
+        let stands = |r: &crate::content::RecipeDef| r.outputs.keys().filter_map(|o| Some((o.clone(), *content.items.get(o)?.stands_for.get(item)?))).max_by_key(|x| x.1);
+        let own = content.recipes.values().filter(|r| skill_level(c, &r.skill) >= r.min_skill).filter_map(|r| stands(r)).map(|x| x.1).max().unwrap_or(0);
+        if let Some((r, (o, m))) = content.recipes.values().filter(|r| build && skill_level(c, &r.skill) < r.min_skill).filter_map(|r| Some((r, stands(r)?))).filter(|x| x.1.1 > own).max_by_key(|x| x.1.1) {
+            if let Some(w) = world.characters.values().filter(|w| w.alive && skill_level(w, &r.skill) >= r.min_skill && r.factions.iter().all(|f| *f == w.faction)).max_by_key(|w| skill_level(w, &r.skill)) {
+                src.push(format!("order {} of {} [{}] ({} {}): each stands for {m} {}", content.item_name(&o), w.name, w.id, r.skill, skill_level(w, &r.skill), content.item_name(item)));
+            }
+        }
         // The Brotherhood's wall stood at 76 of 90 for want of 162 plank, 267k coins in its
         // treasury, told to bind thatch at a farm while the caravan sold 94 thatch at 8c (session
         // 993): name what stands for it on sale.
