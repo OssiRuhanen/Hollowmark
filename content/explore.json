@@ -32,6 +32,8 @@
     { "item": "bog_censer", "kinds": ["bog"], "tale": "a bog-saint swung a censer against the marsh fevers, and went down with it into the moss", "min_skill": 6 },
     { "item": "shepherd_crook", "kinds": ["pasture"], "tale": "the Shepherd-King, whose crook any beast would follow, laid it in a fold on the high grazing", "min_skill": 4 },
     { "item": "goldwasher_pan", "kinds": ["ford"], "tale": "the first gold-washer's pan, that never let a grain slip, was lost in the shallows of the ford", "min_skill": 6 },
-    { "item": "fen_shell", "kinds": ["marsh"], "tale": "the Fen-Witch heard every whisper in the valley through a shell she kept under the reeds", "min_skill": 8 }
+    { "item": "fen_shell", "kinds": ["marsh"], "tale": "the Fen-Witch heard every whisper in the valley through a shell she kept under the reeds", "min_skill": 8 },
+    { "item": "warden_eye", "kinds": ["barrow"], "tale": "the old kings set a warden's eye of polished jet in one of their barrows to watch every road of the valley, and the quake of Day 4327 cracked its niche open", "min_skill": 14 },
+    { "item": "last_codex", "kinds": ["ruin", "ruins"], "tale": "the last librarian of the fallen towers walled up the book that taught every searcher their craft, and the quake of Day 4327 brought the wall down", "min_skill": 14 }
   ]
 }
