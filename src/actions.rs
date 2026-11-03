@@ -8270,6 +8270,11 @@ pub struct WorldEvent {
     /// explore to choose (1088-1091).
     #[serde(default)]
     pub finds: u32,
+    /// Hired swords at the place (minions kept for coin) who take a recruiter's purse and leave
+    /// the valley, newest first, what they carried dropped: the Brotherhood's thirteen at the
+    /// Stair kept every raid off its 359,000 coins for 21 sessions (1080-1100).
+    #[serde(default)]
+    pub desert: u32,
 }
 
 #[derive(Deserialize)]
@@ -8308,7 +8313,7 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
             return Err(format!("unknown item {k}"));
         }
     }
-    if ev.harm > 0.0 || ev.fever || ev.finds > 0 {
+    if ev.harm > 0.0 || ev.fever || ev.finds > 0 || ev.desert > 0 {
         needs_place()?;
     }
     if !ev.beasts.is_empty() {
@@ -8411,6 +8416,25 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
             *held = (*held as i64 + v).max(0) as u32;
         }
         f.stockpile.retain(|_, v| *v > 0);
+    }
+    if ev.desert > 0 {
+        let p = place.as_ref().unwrap();
+        let mut hired: Vec<(u64, String)> = world.creatures.iter().filter(|m| &m.place == p && m.faction.is_some() && world.creature_kinds.get(&m.kind).is_some_and(|d| d.upkeep.contains_key(COINS))).map(|m| (m.id, m.faction.clone().unwrap())).collect();
+        hired.sort_by_key(|h| std::cmp::Reverse(h.0));
+        hired.truncate(ev.desert as usize);
+        let mut gone = Bag::new();
+        for (id, fid) in &hired {
+            let i = world.creatures.iter().position(|m| m.id == *id).unwrap();
+            let m = world.creatures.remove(i);
+            for (k, v) in &m.carrying {
+                bag_add(&mut world.places.get_mut(p).unwrap().ground, k, *v);
+            }
+            bag_add(&mut gone, &format!("{}(s) of {}", world.creature_kinds[&m.kind].name, world.factions[fid].name), 1);
+        }
+        if !gone.is_empty() {
+            let left: Vec<String> = gone.iter().map(|(k, n)| format!("{n} {k}")).collect();
+            text += &format!(" Gone with the recruiter: {}.", left.join(", "));
+        }
     }
     if ev.fever {
         let p = place.as_ref().unwrap();
