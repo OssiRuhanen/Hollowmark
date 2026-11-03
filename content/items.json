@@ -42,7 +42,7 @@
   "honey": {"name": "honey", "kind": "food", "hunger": 20, "value": 4, "spoils": 0.01},
   "beeswax": {"name": "beeswax", "kind": "material", "value": 3},
   "candle": {"name": "wax candle", "kind": "material", "value": 3},
-  "mead": {"name": "mead", "kind": "drink", "thirst": 30, "value": 6, "spoils": 0.01},
+  "mead": {"name": "mead", "kind": "drink", "thirst": 30, "value": 6, "spoils": 0.01, "boons": {"mend": 6}},
   "honey_cake": {"name": "honey cake", "kind": "food", "hunger": 45, "value": 7, "spoils": 0.03},
   "suet_pudding": {"name": "boiled suet pudding", "kind": "food", "hunger": 55, "value": 12, "spoils": 0.004, "boons": {"sated": 8}},
   "leather": {"name": "tanned leather", "kind": "material", "value": 5},

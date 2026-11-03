@@ -62,7 +62,7 @@
   "roll_ear_stoppers": {"inputs": {"beeswax": 1, "flax": 1}, "outputs": {"ear_stoppers": 4}, "hours": 1, "skill": "beekeeping"},
   "melt_candle_ends": {"inputs": {"candle": 4}, "outputs": {"beeswax": 1}, "hours": 1, "skill": "beekeeping"},
   "hang_lantern":  {"inputs": {"candle": 8, "plank": 1}, "outputs": {"lantern": 1}, "hours": 1, "skill": "carpentry", "min_skill": 5},
-  "brew_mead":     {"inputs": {"honey": 2, "water": 2}, "outputs": {"mead": 3}, "hours": 3, "skill": "brewing", "station": "inn"},
+  "brew_mead":     {"inputs": {"honey": 2, "water": 2}, "outputs": {"mead": 3}, "hours": 3, "skill": "beekeeping", "station": "inn", "min_skill": 10},
   "bake_honey_cake": {"inputs": {"flour": 2, "honey": 1}, "outputs": {"honey_cake": 2}, "hours": 2, "skill": "baking", "station": "oven"},
   "tan_leather":   {"inputs": {"hide": 2, "wood": 1, "water": 2}, "outputs": {"leather": 2}, "hours": 3, "skill": "leatherwork", "station": "tannery"},
   "boil_glue":     {"inputs": {"bones": 2, "water": 1}, "outputs": {"glue": 1}, "hours": 1, "skill": "leatherwork", "station": "hearth"},
