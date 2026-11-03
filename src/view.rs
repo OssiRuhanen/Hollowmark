@@ -275,6 +275,21 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                         None => format!("{h}h away; amount unseen"),
                     };
                     held.push(format!("nearest {} at {} ({left})", content.item_name(k), p.name));
+                } else {
+                    // Father Cain walked to the Split Crag and twice to the Eel-Garth for the consecrated grave earth
+                    // bless_holy_water takes, told nothing of it: none grows anywhere; it is made by reburial,
+                    // and Ashford kept 191 (session 1095). Name how it is made and who keeps it.
+                    let name = content.item_name(k);
+                    let ok = |q: &crate::content::RecipeDef| !q.inputs.contains_key(item) && (q.species.is_empty() || q.species.contains(&c.species)) && skill_level(c, &q.skill) >= q.min_skill;
+                    if let Some((q, r2)) = content.recipes.iter().find(|(_, q)| q.outputs.contains_key(k) && ok(q)) {
+                        held.push(format!("{name} by {q} from {}", content.bag_text(&r2.inputs)));
+                    }
+                    let foe = |fid: &String, o: &Faction| o.hostile.contains(&c.faction) || world.factions.get(&c.faction).is_some_and(|f| f.hostile.contains(fid));
+                    if let Some((o, m)) = world.factions.iter().filter(|(fid, o)| **fid != c.faction && !foe(fid, o) && world.knows_way(&c.id, &o.home))
+                        .filter_map(|(_, o)| Some((o, *o.stockpile.get(k).filter(|m| **m >= *n)?))).max_by_key(|x| x.1) {
+                        let at = hours.get(&o.home).map_or(String::new(), |&h| if h == 0 { " (here)".into() } else { format!(" ({h}h away)") });
+                        held.push(format!("{} keeps {m} {name} at {}{at}", o.name, world.place_name(&o.home)));
+                    }
                 }
             }
             let reach = held.len() >= r.inputs.iter().filter(|(k, n)| usable.get(*k).copied().unwrap_or(0) < **n).count();
