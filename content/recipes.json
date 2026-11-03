@@ -419,6 +419,7 @@
   "rive_shingles": {"inputs": {"wood": 5, "pitch": 1}, "outputs": {"shingles": 2}, "hours": 2, "skill": "woodcutting", "min_skill": 15},
   "haft_broadaxe": {"inputs": {"iron_ingot": 2, "plank": 1, "pitch": 1}, "outputs": {"broadaxe": 1}, "hours": 3, "skill": "woodcutting", "station": "forge", "min_skill": 20},
   "season_oak": {"inputs": {"wood": 30, "pitch": 2}, "outputs": {"oak_bole": 1}, "hours": 6, "skill": "woodcutting", "min_skill": 25},
+  "hew_heart_baulks": {"inputs": {"wood": 18, "pitch": 1}, "outputs": {"oak_bole": 2}, "hours": 4, "skill": "woodcutting", "min_skill": 45},
   "file_slip_picks": {"inputs": {"bones": 3, "linen": 1}, "outputs": {"slip_picks": 2}, "hours": 1, "skill": "stealing"},
   "make_pick_jig": {"inputs": {"plank": 1, "iron_ingot": 1, "whetstone": 1}, "outputs": {"pick_jig": 1}, "hours": 2, "skill": "stealing", "min_skill": 10},
   "load_dice": {"inputs": {"bone_dice": 2, "iron_ingot": 1}, "outputs": {"loaded_dice": 2}, "hours": 1, "skill": "stealing", "min_skill": 5},
