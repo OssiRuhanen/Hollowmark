@@ -68,6 +68,7 @@
   "war_axe": {"hews": true, "arm": "axes", "weight": 2, "name": "bearded war axe", "kind": "weapon", "value": 45, "power": 9, "work": 2.5, "skills": ["woodcutting"], "wear": 0.03},
   "ladder": {"weight": 2, "name": "scaling ladder", "kind": "material", "value": 20, "scales": true},
   "battering_ram": {"weight": 8, "name": "hide-roofed battering ram", "kind": "material", "value": 150, "rams": true},
+  "siege_tower": {"weight": 10, "name": "wheeled siege tower", "kind": "material", "value": 420, "screens": true},
   "picks": {"name": "lockpicks", "kind": "material", "value": 14, "picks": 5},
   "padlock": {"name": "iron padlock", "kind": "material", "value": 18, "locks": true},
   "warded_lock": {"name": "warded lock", "kind": "material", "value": 55, "locks": true, "tumblers": 35},

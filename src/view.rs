@@ -1491,8 +1491,13 @@ fn walls_line(world: &World, content: &Content, c: &Character) -> String {
     let Some((fid, atk, def, _, _)) = actions::raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| !actions::raid_winnable(*a, *d)) else { return String::new() };
     let wall = world.defense_at(&c.place, content);
     let times = 3 - if actions::ladder(c, content).is_some() { 2 } else { 0 } - if actions::firepot(c, content).is_some() { 1 } else { 0 };
+    let guards: i32 = world.creatures.iter().filter(|m| m.place == c.place && m.faction.as_deref() == Some(fid.as_str())).map(|m| world.minion_strength(m)).sum();
+    let tower = match content.items.values().find(|d| d.screens) {
+        Some(d) if guards > 1 && actions::tower(c, content).is_none() => format!(" A {} rolled up counts their guards ({guards}) half; used up.", d.name),
+        _ => String::new(),
+    };
     if wall == 0 || times == 0 {
-        return String::new();
+        return if tower.is_empty() { String::new() } else { format!("A raid on {}'s store fails as things stand: you and your people here {atk} vs their defense {def}.{tower}\n", world.factions[&fid].name) };
     }
     // Name the kinds one's own people store, else the cheapest of each.
     let pile = world.factions.get(&c.faction).map(|f| &f.stockpile);
@@ -1501,7 +1506,7 @@ fn walls_line(world: &World, content: &Content, c: &Character) -> String {
         let held: Vec<String> = all.iter().filter_map(|(k, d)| pile.and_then(|p| p.get(*k)).filter(|n| **n > 0).map(|n| format!("{} ({n} in your people's store)", d.name))).take(2).collect();
         if held.is_empty() { all.iter().min_by_key(|(_, d)| d.value).map(|(_, d)| d.name.clone()).unwrap_or_default() } else { held.join(" or ") }
     };
-    format!("A raid on {}'s store fails as things stand: you and your people here {atk} vs their defense {def}, their walls ({wall}) counted {times} times. A {} carried takes two counts off and a {} one; with both, {atk} vs {}. The raid uses them up.\n",
+    format!("A raid on {}'s store fails as things stand: you and your people here {atk} vs their defense {def}, their walls ({wall}) counted {times} times. A {} carried takes two counts off and a {} one; with both, {atk} vs {}. The raid uses them up.{tower}\n",
         world.factions[&fid].name, kind(|d| d.scales), kind(|d| d.burns), def - wall * times)
 }
 
@@ -2896,7 +2901,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         let kin: Vec<(i32, &Character)> = kin.into_iter().take(3).collect();
         let all = me + kin.iter().map(|k| k.0).sum::<i32>();
         let best = g.defense - 3 * g.walls;
-        let gear = format!("{} with a scaling ladder or grappling line carried, {best} with a firepot or torch as well; your store holds {ladders} of the one and {pots} of the other", g.defense - 2 * g.walls);
+        let gear = format!("{} with a scaling ladder or grappling line carried, {best} with a firepot or torch as well; your store holds {ladders} of the one and {pots} of the other{}", g.defense - 2 * g.walls, if g.minions > 1 { "; a siege tower rolled up counts its guards half" } else { "" });
         let with = if kin.is_empty() { String::new() } else { format!(", with {} about {all}", kin.iter().map(|k| k.1.name.as_str()).collect::<Vec<_>>().join(", ")) };
         let odds = if actions::raid_winnable(all, best) { "a raid together could win" } else { "beyond your people as you know them" };
         let _ = writeln!(s, "A raid on {}'s store at {}{road}: as spied on Day {}, its defense was about {} ({gear}); you alone {me}{with}: {odds}. What they have added since, you cannot see.", o.name, world.place_name(&o.home), day_of(t), g.defense);

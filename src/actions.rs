@@ -8691,6 +8691,8 @@ pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) 
     let atk = strength(me, content) + crate::creatures::band_strength(world, content, &crew(world, me, here)) + mine.iter().map(|m| world.minion_strength(m)).sum::<i32>();
     let defenders = crate::creatures::band(world, &fid, here);
     let guards: i32 = world.creatures.iter().filter(|m| m.place == here && m.faction.as_deref() == Some(&fid)).map(|m| world.minion_strength(m)).sum();
+    // The Pact sought the Brotherhood's 354,000 coins behind nine sellswords (w1, session 1099): a siege tower halves them.
+    let guards = if tower(me, content).is_some() { guards / 2 } else { guards };
     let walls = 3 - if ladder(me, content).is_some() { 2 } else { 0 } - if firepot(me, content).is_some() { 1 } else { 0 };
     let rammed = ram(me, content).and(world.strongest_wall(here, content)).map_or(0, |(_, d)| d);
     let def = defenders.iter().map(|d| strength(&world.characters[d], content)).sum::<i32>() + guards + (world.defense_at(here, content) - rammed) * walls + world.banner(&fid, here, content);
@@ -8719,6 +8721,11 @@ pub fn ladder(c: &Character, content: &Content) -> Option<String> {
 /// A battering ram (or the like) the raider carries.
 pub fn ram(c: &Character, content: &Content) -> Option<String> {
     c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.rams)).map(|(k, _)| k.clone())
+}
+
+/// A siege tower (or the like) the raider carries.
+pub fn tower(c: &Character, content: &Content) -> Option<String> {
+    c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.screens)).map(|(k, _)| k.clone())
 }
 
 /// A wax firepot (or the like) the raider carries.
@@ -8750,6 +8757,10 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
     if let Some(f) = firepot(&me, content) {
         bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &f, 1);
         log.push(tick, "notice", Some(&here), &[cid], format!("{} hurls a {} over the walls of {}, and the gate burns.", me.name, content.item_name(&f), world.place_name(&here)));
+    }
+    if let Some(t) = tower(&me, content) {
+        bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &t, 1);
+        log.push(tick, "notice", Some(&here), &[cid], format!("{} rolls a {} up to the walls of {}; behind its hides the raiders cross under the guards' blows, and it is left burning there.", me.name, content.item_name(&t), world.place_name(&here)));
     }
     if let Some(r) = ram(&me, content) {
         bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &r, 1);

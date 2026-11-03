@@ -182,6 +182,7 @@
   "chase_parade_harness": {"inputs": {"plate_harness": 1, "star_iron": 4, "silver_medal": 6, "linseed_oil": 2}, "outputs": {"parade_harness": 1}, "hours": 8, "skill": "smithing", "station": "forge", "min_skill": 40},
   "carve_longbow": {"inputs": {"plank": 3, "rope": 1, "glue": 1}, "outputs": {"longbow": 1}, "hours": 3, "skill": "carpentry", "min_skill": 30},
   "hew_battering_ram": {"inputs": {"oak_bole": 1, "hoops": 4, "hide": 6, "rope": 2}, "outputs": {"battering_ram": 1}, "hours": 6, "skill": "carpentry", "station": "cart_shed", "min_skill": 35},
+  "raise_siege_tower": {"inputs": {"oak_bole": 2, "plank": 30, "hoops": 6, "hide": 12, "rope": 4}, "outputs": {"siege_tower": 1}, "hours": 10, "skill": "carpentry", "station": "cart_shed", "min_skill": 65},
   "brew_elixir": {"inputs": {"mirewort": 2, "honey": 1, "spirit": 1}, "outputs": {"elixir": 1}, "hours": 2, "skill": "herbalism", "min_skill": 30},
   "distil_hartshorn": {"inputs": {"bones": 3, "spirit": 1, "salt": 1}, "outputs": {"hartshorn": 3}, "hours": 2, "skill": "herbalism", "min_skill": 15},
   "compound_theriac":{"inputs": {"herbs": 4, "honey": 2, "mirewort": 1, "salt": 1}, "outputs": {"theriac": 2}, "hours": 3, "skill": "herbalism", "min_skill": 35},

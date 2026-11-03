@@ -98,6 +98,10 @@ pub struct ItemDef {
     /// dice (a level-1 wall falls), win or lose. The raid uses one up.
     #[serde(default)]
     pub rams: bool,
+    /// Rolled up in a raid, it shelters the raiders from the settlement's hired and raised
+    /// guards: they count half. The raid uses one up.
+    #[serde(default)]
+    pub screens: bool,
     /// Hurled over the walls in a raid, it sets the gate burning: they count
     /// one time fewer (with a ladder, not at all). The raid uses one up.
     #[serde(default)]
@@ -1817,6 +1821,8 @@ impl Content {
             format!(" (goes bad, {:.0}% a day)", i.spoils * 100.0)
         } else if i.rams {
             " (a raid with it batters their strongest wall a level down first, win or lose; a level-1 wall falls; used up)".into()
+        } else if i.screens {
+            " (a raid with it counts their guards half; used up)".into()
         } else if i.smoke > 0.0 {
             format!(" (carried, +{:.0}% to get away when you run from a fight, cut off far less; a getaway spends one)", i.smoke * 100.0)
         } else if i.tangles {
