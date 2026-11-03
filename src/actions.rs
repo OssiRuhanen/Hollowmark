@@ -8241,6 +8241,11 @@ pub struct WorldEvent {
     /// Goods left lying at the place for whoever gets there first: a wreck, a cache.
     #[serde(default)]
     pub ground: Bag,
+    /// Finds newly hidden in the country around the place, for explore: seven of the Library met
+    /// at the searched-out Ashen Ruins to "explore the eastern arc" for sessions and had no
+    /// explore to choose (1088-1091).
+    #[serde(default)]
+    pub finds: u32,
 }
 
 #[derive(Deserialize)]
@@ -8279,7 +8284,7 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
             return Err(format!("unknown item {k}"));
         }
     }
-    if ev.harm > 0.0 || ev.fever {
+    if ev.harm > 0.0 || ev.fever || ev.finds > 0 {
         needs_place()?;
     }
     if !ev.beasts.is_empty() {
@@ -8350,6 +8355,12 @@ pub fn world_event(world: &mut World, content: &Content, ev: &WorldEvent, log: &
         for (k, v) in &ev.ground {
             bag_add(&mut world.places.get_mut(p).unwrap().ground, k, *v);
         }
+    }
+    if ev.finds > 0 {
+        let p = place.as_ref().unwrap();
+        let n = finds_left(world, content, p) + ev.finds;
+        world.places.get_mut(p).unwrap().finds = Some(n);
+        text += &format!(" {n} finds wait hidden around {} for whoever explores.", world.place_name(p));
     }
     // The word goes wherever the way is known: 40 ashlar lay three sessions at the Kings'
     // Barrow, known to the one monk who heard it, while two peoples starved for stone (701).
