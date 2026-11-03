@@ -348,7 +348,8 @@ fn strike(world: &mut World, content: &Content, id: &str, s: &Strike, log: &mut 
     for fi in fight.fighters.iter().filter(|x| x.side == 0 && x.person) {
         let Some(tough) = world.characters.get(&fi.id).map(|o| combat::toughness(o, content)) else { continue };
         let o = world.characters.get_mut(&fi.id).unwrap();
-        o.health = (fi.hp / tough).clamp(5.0, o.health);
+        // Never raises health, and lays no one below 5 who stood above it: one already at 4.5 crashed the clamp (session 1099).
+        o.health = o.health.min((fi.hp / tough).max(5.0));
         if fi.out == Out::Down {
             felled.push(o.name.clone());
         }
