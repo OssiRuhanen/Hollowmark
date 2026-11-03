@@ -224,6 +224,9 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         ways.peek().is_some() && ways.all(|q| q.inputs.contains_key(item))
             && !world.places.values().any(|p| p.resources.iter().any(|x| &x.def.item == k))
     };
+    // A craft with an input none can reach goes last: Father Cain, short of beeswax for candles, was told
+    // to melt 4 wax candles he lacked, while press_honey from the 14 comb in his people's apiary was cut (session 1084).
+    let mut stuck = vec![];
     for (rid, r) in &content.recipes {
         if r.outputs.contains_key(item) && !r.inputs.keys().any(made_from) {
             let st = r.station.as_ref().map(|s| format!(" at a {s}")).unwrap_or_default();
@@ -274,15 +277,18 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                     held.push(format!("nearest {} at {} ({left})", content.item_name(k), p.name));
                 }
             }
+            let reach = held.len() >= r.inputs.iter().filter(|(k, n)| usable.get(*k).copied().unwrap_or(0) < **n).count();
             let held = if held.is_empty() { String::new() } else { format!(" ({})", held.join(", ")) };
             // Past one's own hand: name who can make it, so it is ordered rather than given up.
             if skill_level(c, &r.skill) < r.min_skill {
                 out.push(format!("{rid} needs {} {} (yours {}): {}", r.skill, r.min_skill, skill_level(c, &r.skill), makers(world, content, c, rid)));
                 continue;
             }
-            out.push(format!("craft {rid} from {}{st}{held}", content.bag_text(&r.inputs)));
+            let line = format!("craft {rid} from {}{st}{held}", content.bag_text(&r.inputs));
+            if reach { out.push(line) } else { stuck.push(line) }
         }
     }
+    out.extend(stuck);
     if let Some(f) = world.factions.get(&c.faction) {
         if let Some(n) = f.stockpile.get(item) {
             let at = hours.get(&f.home).map_or(String::new(), |&h| if h == 0 { " (here)".into() } else { format!(" ({h}h away)") });
