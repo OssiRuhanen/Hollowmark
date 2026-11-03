@@ -1707,6 +1707,20 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
             let _ = writeln!(s, "WANTED AT {}{at}: #{} {} wants {} {} for {} coins on the board; you hold {} (pack and home){pool}: bring them there and deliver.", world.place_name(&o.place), o.id, world.char_name(&o.by), o.count, content.item_name(&o.item), o.pay, held(&o.item));
         }
     }
+    // A fat purse on a construction elsewhere, for what one holds: the Brotherhood's watchtower
+    // paid nobody for the 58 plank the Pact kept 107 of (session 1119).
+    let mine = |k: &str| held(k) + store.filter(|_| content.recipes.values().any(|r| r.outputs.contains_key(k) && top.contains(&&r.skill))).and_then(|b| b.get(k)).copied().unwrap_or(0);
+    let held = mine;
+    let fat =world.places.iter().filter(|(p, _)| **p != c.place).flat_map(|(p, pl)| pl.sites.iter().map(move |x| (p, x)))
+        .filter(|(_, x)| x.faction.as_deref() != Some(c.faction.as_str()) && x.owner.as_deref() != Some(c.id.as_str()))
+        .flat_map(|(p, x)| x.needed.keys().map(move |k| (p, x, k)))
+        .map(|(p, x, k)| (p, x, k, actions::site_pays(world, content, x, k)))
+        .filter(|(_, _, k, pay)| *pay > 2 * actions::going_price(world, content, k) && held(k) > 0)
+        .max_by_key(|(_, x, k, pay)| pay * held(k).min(x.needed[*k]));
+    if let Some((p, x, k, pay)) = fat {
+        let at = world.distances(&c.place, &c.id).get(p).map_or(String::new(), |h| format!(" ({h}h away)"));
+        let _ = writeln!(s, "WANTED AT {}{at}: the {} #{} wants {} {}, and its purse pays {pay}c each to whoever works on it with them in their pack; you and your trade's stores hold {}.",world.place_name(p), content.building_name(&x.kind), x.id, x.needed[k], content.item_name(k), held(k));
+    }
     for k in world.contracts.iter().filter(|k| k.status == Deal::Open) {
         if k.debtor == c.id {
             let _ = writeln!(s, "You OWE {} {} by {} (give it to them to repay).", world.true_name(&k.creditor), bag_text_coins(content, &k.owed), clock(k.due));
@@ -2795,7 +2809,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         let f = world.factions.get(&c.faction).filter(|f| f.treasury >= 100 && f.governance != "despot");
         let dry = world.places.values().flat_map(|p| &p.sites).find(|x| x.faction.as_deref() == Some(&c.faction) && !x.needed.is_empty() && x.purse == 0);
         if let (Some(f), Some(x)) = (f, dry) {
-            let _ = writeln!(s, "Your treasury holds {} coins for what you share: a pay motion to #{} at your council puts coins in its purse, and the purse pays whoever works on it {} an hour and the going price for what they bring, so whoever fetches its {} earns by it.", f.treasury, x.id, actions::SITE_WAGE, content.bag_text(&x.needed));
+            let _ = writeln!(s, "Your treasury holds {} coins for what you share: a pay motion to #{} at your council puts coins in its purse, and the purse pays whoever works on it {} an hour and, the fatter it is, the more for what they bring, so whoever fetches its {} earns by it.", f.treasury, x.id, actions::SITE_WAGE, content.bag_text(&x.needed));
         }
     }
     let reach = world.distances(&c.place, &c.id);

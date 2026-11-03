@@ -2106,8 +2106,8 @@ fn bring(world: &mut World, content: &Content, cid: &str, here: &str, site: u64)
     let Some(s) = world.places[here].sites.iter().find(|s| s.id == site) else { return Bag::new() };
     let usable = if own_site(content, s) { own_goods(world, &world.characters[cid]) } else { usable_bag(world, &world.characters[cid]) };
     let (got, covered) = cover(content, &usable, &s.needed);
-    // The purse pays the going price for what comes out of one's own pack, not the common store.
-    let worth: u32 = got.iter().map(|(k, v)| (*v).min(world.characters[cid].inventory.get(k).copied().unwrap_or(0)) * going_price(world, content, k)).sum();
+    // The purse pays for what comes out of one's own pack, not the common store.
+    let worth: u32 = got.iter().map(|(k, v)| (*v).min(world.characters[cid].inventory.get(k).copied().unwrap_or(0)) * site_pays(world, content, s, k)).sum();
     consume(world, cid, &got);
     let s = world.places.get_mut(here).unwrap().sites.iter_mut().find(|s| s.id == site).unwrap();
     for (k, v) in &covered {
@@ -2122,10 +2122,21 @@ fn bring(world: &mut World, content: &Content, cid: &str, here: &str, site: u64)
 /// What a construction's purse pays an hour of work on it.
 pub const SITE_WAGE: u32 = 5;
 
-/// "; its purse of 900 coins pays you 5 an hour and the going price for what you bring from your pack".
-pub fn purse_text(s: &crate::state::Site) -> String {
+/// What a construction's purse pays for one of a material it still wants, brought from one's pack:
+/// the going price, or while the purse is fat and little is left to bring, half the purse shared
+/// over what is left, at most 20 times its worth. The Brotherhood's watchtower stood 58 plank short
+/// with 16,237 coins in its purse that paid 3 a plank, and nobody brought any (session 1119).
+pub fn site_pays(world: &World, content: &Content, s: &crate::state::Site, item: &str) -> u32 {
+    let left: u32 = s.needed.values().sum();
+    let cap = 20 * content.items.get(item).map_or(1, |d| d.value.max(1));
+    going_price(world, content, item).max((s.purse / (2 * left.max(1))).min(cap))
+}
+
+/// "; its purse of 900 coins pays you 5 an hour and, for what you bring from your pack, plank 12c".
+pub fn purse_text(world: &World, content: &Content, s: &Site) -> String {
     if s.purse == 0 { return String::new() }
-    format!("; its purse of {} coins pays you {SITE_WAGE} an hour and the going price for what you bring from your pack", s.purse)
+    let each: Vec<String> = s.needed.keys().take(3).map(|k| format!("{} {}c", content.item_name(k), site_pays(world, content, s, k))).collect();
+    format!("; its purse of {} coins pays you {SITE_WAGE} an hour and, for what you bring from your pack, {}", s.purse, each.join(", "))
 }
 
 /// Whose a construction is when not one's own: Merrit worked stone and wood and put 871 coins
@@ -4669,7 +4680,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 let s = world.places.get_mut(&here).unwrap().sites.iter_mut().find(|s| s.id == id).unwrap();
                 s.purse += coins;
                 let (name, purse) = (content.building_name(&s.kind), s.purse);
-                log.push(tick, "give", Some(&here), &[cid], format!("{me} puts {coins} coins in the purse of the {name} #{id} ({purse} in all): it pays whoever works on it {SITE_WAGE} an hour and the going price for what they bring."));
+                log.push(tick, "give", Some(&here), &[cid], format!("{me} puts {coins} coins in the purse of the {name} #{id} ({purse} in all): it pays whoever works on it {SITE_WAGE} an hour and, the fatter it is, the more for what they bring."));
                 start(world, cid, action, "giving".into(), 1, why, Bag::new());
                 return Ok(());
             }
@@ -11116,7 +11127,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             } else {
                 String::new()
             };
-            let paid = purse_text(s);
+            let paid = purse_text(world, content, s);
             out.push(Choice {
                 label: format!("work on the {name} construction #{} ({:.0}/{:.0} work done{}; it still wants {}{brings}{paid})", s.id, s.work_done, s.work_needed, site_whose(world, c, s), content.bag_text(&s.needed)),
                 template: json!({"verb":"work","site":s.id,"hours":3}),
@@ -11127,7 +11138,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         out.push(Choice {
             label: format!(
                 "work on the {} construction ({:.0}/{:.0} work done{}{})",
-                content.building_name(&s.kind), s.work_done, s.work_needed, site_whose(world, c, s), purse_text(s)
+                content.building_name(&s.kind), s.work_done, s.work_needed, site_whose(world, c, s), purse_text(world, content, s)
             ),
             template: json!({"verb":"work","site":s.id,"hours":3}),
             args: "hours 1-6",
@@ -11143,7 +11154,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if c.coins >= 100 && !place.sites.is_empty() {
         let sites: Vec<String> = place.sites.iter().map(|s| format!("{} #{}{}{}", content.building_name(&s.kind), s.id, site_whose(world, c, s), if s.purse > 0 { format!(" (purse {})", s.purse) } else { String::new() })).collect();
         out.push(Choice {
-            label: format!("put coins in a construction's purse ({}): it pays whoever works on it {SITE_WAGE} an hour and the going price for what they bring, the rest to whose it will be", sites.join(", ")),
+            label: format!("put coins in a construction's purse ({}): it pays whoever works on it {SITE_WAGE} an hour and, the fatter it is, the more for what they bring, the rest to whose it will be", sites.join(", ")),
             template: json!({"verb":"give","to":format!("#{}", place.sites[0].id),"items":{"coins":0}}),
             args: "to (#site id), items {\"coins\": n}",
         });
