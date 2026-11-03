@@ -653,6 +653,7 @@
   "join_false_chest": {"inputs": {"oak_bole": 1, "plank": 8, "hoops": 2, "glue": 2}, "outputs": {"false_chest": 1}, "hours": 6, "skill": "carpentry", "station": "sawpit", "min_skill": 20},
   "carve_wood_dice": {"inputs": {"wood": 1}, "outputs": {"wood_dice": 2}, "hours": 1, "skill": "carving"},
   "carve_trug": {"inputs": {"wood": 2, "hide": 1}, "outputs": {"trug": 1}, "hours": 2, "skill": "carving"},
+  "weave_turncoat_livery": {"inputs": {"linen": 6, "silk": 2, "dye": 2, "false_seal": 1}, "outputs": {"turncoat_livery": 1}, "hours": 6, "skill": "weaving", "station": "loom", "min_skill": 60},
   "weave_gleaners_creel": {"inputs": {"trug": 1, "linen": 2, "rope": 1, "beeswax": 2}, "outputs": {"gleaners_creel": 1}, "hours": 4, "skill": "weaving", "min_skill": 55},
   "carve_yew_wand": {"inputs": {"plank": 1, "bones": 2, "cerecloth": 1}, "outputs": {"yew_wand": 1}, "hours": 2, "skill": "carving", "min_skill": 10},
   "carve_marionettes": {"inputs": {"plank": 2, "linen": 1, "rope": 1, "glue": 1}, "outputs": {"marionettes": 1}, "hours": 3, "skill": "carving", "min_skill": 15},

@@ -11789,7 +11789,8 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
             args: "",
         }),
         (None, Some(k)) => out.push(Choice {
-            label: format!("put on your {} and go as someone else for {GUISE_HOURS}h: others see the name and people you choose, not yours, and what you do is told under it (a sharp eye may see through it)", content.item_name(k)),
+            label: format!("put on your {} and go as someone else for {GUISE_HOURS}h: others see the name and people you choose, not yours, and what you do is told under it (a sharp eye may see through it){}", content.item_name(k),
+                if c.inventory.keys().any(|k| content.items.get(k).is_some_and(|d| d.livery)) { "; in your livery, guards and holds of that people and its friends let you be" } else { "" }),
             template: json!({"verb":"disguise","name":"","people":""}),
             args: "name (who you pass as: any name, even a real one), people (a faction id, or none for a stranger)",
         }),
@@ -14169,6 +14170,18 @@ mod tests {
         let a = normalize(&w, &c, Action::Disguise { name: "a stranger".into(), people: "none".into() });
         begin(&mut w, &c, "brann", a, "", &mut log).unwrap();
         assert_eq!(w.characters["brann"].guise.as_ref().unwrap().faction, "");
+    }
+
+    // Rule: guards and holds let pass one going as their people only in a turncoat's livery, not a bare mask.
+    #[test]
+    fn a_livery_not_a_mask_passes_a_peoples_holds() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.characters.get_mut("brann").unwrap().inventory.insert("mummers_mask".into(), 1);
+        begin(&mut w, &c, "brann", Action::Disguise { name: "Brother Anselm".into(), people: "vel".into() }, "", &mut log).unwrap();
+        assert!(!crate::creatures::in_livery(&w, &c, &w.characters["brann"], "vel"));
+        w.characters.get_mut("brann").unwrap().inventory.insert("turncoat_livery".into(), 1);
+        assert!(crate::creatures::in_livery(&w, &c, &w.characters["brann"], "vel"));
     }
 
     // Rule: a faith is founded with its teaching, taken up by name, and a sermon heartens its believers for an offering.

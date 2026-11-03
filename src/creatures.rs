@@ -330,7 +330,7 @@ pub fn holders_strength(world: &World, ids: &[u64]) -> i32 {
 /// in rounds like any fight.
 fn hold_fight(world: &mut World, content: &Content, faction: &str, place: &str, log: &mut Log) {
     let ids = holders(world, faction, place);
-    let side = against(world, faction, place);
+    let side: Vec<String> = against(world, faction, place).into_iter().filter(|id| !in_livery(world, content, &world.characters[id], faction)).collect();
     // A toll, not a death trap: once a day a person, and never one in fever (holds beat Oswin
     // ten times in ten hours and Jaquki three in six, and a fever finished each, w1 sessions 113, 118).
     // Chosen before the odds, which play 200 fights: most hours there is nobody left to toll.
@@ -361,6 +361,13 @@ fn hold_fight(world: &mut World, content: &Content, faction: &str, place: &str, 
         return;
     }
     world.ambushes.push(Ambush { faction: faction.into(), place: place.into(), victim, ..Default::default() });
+}
+
+/// Masked as one of a people not hostile to `holder`, a livery carried: minions read colours,
+/// not faces. Archeon, the valley's best weaver, sought a disguise that worked (session 1093).
+pub fn in_livery(world: &World, content: &Content, c: &Character, holder: &str) -> bool {
+    world.guise(c).is_some_and(|g| !g.faction.is_empty() && !world.is_hostile(&g.faction, holder))
+        && c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.livery))
 }
 
 /// Everyone at `place` who stands against `enemy`: the living stand together against the dead.
