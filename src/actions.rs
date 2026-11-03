@@ -1291,6 +1291,11 @@ fn boots<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
         .max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
+/// What a mount carried in the pack does, for a tame label: " that carries you 2.5x as fast as you walk".
+pub fn ride_text(i: &crate::content::ItemDef) -> String {
+    if i.work > 1.0 && i.skills.iter().any(|s| s == "travel") { format!(" that carries you {}x as fast as you walk", i.work) } else { String::new() }
+}
+
 /// A journey's hours, cut by the boots one wears.
 pub fn journey(c: &Character, content: &Content, hours: u64) -> u64 {
     boots(c, content).map_or(hours, |(_, w)| ((hours as f32 / w).round() as u64).max(1))
@@ -9721,7 +9726,8 @@ fn tame(world: &mut World, content: &Content, cid: &str, target: &str, log: &mut
     let m = world.creatures.iter().find(|m| m.id == id && m.place == c.place && m.faction.is_none() && m.heading.is_none()).cloned().ok_or("there is no such wild beast here")?;
     let w = content.wild.get(&m.kind).ok_or("there is no such wild beast here")?.clone();
     let t = w.tame.clone().ok_or(format!("a {} cannot be tamed", w.name))?;
-    let stock = content.items.get(&t.into).filter(|d| d.herd.is_some());
+    // Livestock for the pens, or a beast of burden in the pack: a wild horse tamed is a riding horse.
+    let stock = content.items.get(&t.into);
     if stock.is_none() && world.minion_room(&c.faction, content) == 0 {
         return Err(format!("your people have no room for a tamed beast; {}", why_no_room(world, content, &c.faction, Some(&c.species))));
     }
@@ -9735,7 +9741,8 @@ fn tame(world: &mut World, content: &Content, cid: &str, target: &str, log: &mut
         world.creatures.retain(|x| x.id != id);
         if let Some(d) = stock {
             char_give(world.characters.get_mut(cid).unwrap(), &Bag::from([(t.into.clone(), 1)]));
-            log.push(tick, "tame", Some(&c.place), &[cid], format!("{} wins the {} #{id} over with {}: they lead it on a rope now, a {} for {}'s pens.", c.name, w.name, content.bag_text(&bait), d.name, world.factions.get(&c.faction).map_or(String::new(), |f| f.name.clone())));
+            let whose = if d.herd.is_some() { format!("for {}'s pens", world.factions.get(&c.faction).map_or(String::new(), |f| f.name.clone())) } else { "of their own".to_string() };
+            log.push(tick, "tame", Some(&c.place), &[cid], format!("{} wins the {} #{id} over with {}: they lead it on a rope now, a {} {whose}.", c.name, w.name, content.bag_text(&bait), d.name));
             return Ok(());
         }
         world.creatures.push(Creature { owner: Some(cid.to_string()), health: m.health, ..Creature::new(id, &t.into, Some(&c.faction), &c.place) });
@@ -11562,10 +11569,11 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let more = if n > 1 { format!(" ({n} here)") } else { String::new() };
         if let Some(d) = content.wild.get(&m.kind).filter(|_| m.faction.is_none()) {
             // A beast with the bait in one's pack and room for it at home may be won over instead.
-            let stock = |t: &crate::content::TameDef| content.items.get(&t.into).filter(|i| i.herd.is_some()).map(|i| i.name.clone());
+            let stock = |t: &crate::content::TameDef| content.items.get(&t.into);
             if let Some(t) = d.tame.as_ref().filter(|t| bait_of(c, t).is_some() && (stock(t).is_some() || world.minion_room(&c.faction, content) > 0)) {
                 let does = match stock(t) {
-                    Some(name) => format!("a {name} you lead home to your people's pens"),
+                    Some(i) if i.herd.is_some() => format!("a {} you lead home to your people's pens", i.name),
+                    Some(i) => format!("a {} in your pack{}", i.name, ride_text(i)),
                     None => world.creature_kinds.get(&t.into).map_or(String::new(), |k| format!("it fights, guards and holds for you{}, carries nothing, and eats {} a dawn", k.gathers.as_ref().filter(|g| !g.is_empty()).map_or(String::new(), |g| format!(" and gathers by {}", g.join(", "))), content.bag_text(&k.upkeep))),
                 };
                 out.push(Choice {

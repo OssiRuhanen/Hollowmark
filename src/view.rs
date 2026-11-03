@@ -1422,7 +1422,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     // The tame option shows only with the bait in one's pack, so nobody carried it: wolves and
     // boars met nobody with raw meat or wheat, and tame was chosen 0 times in 20 sessions.
     let tameable: std::collections::BTreeSet<String> = world.creatures.iter().filter(|m| m.place == c.place && m.faction.is_none() && m.busy_until <= world.tick)
-        .filter_map(|m| content.wild.get(&m.kind)).filter_map(|d| d.tame.as_ref().filter(|t| actions::bait_of(c, t).is_none() && (content.items.get(&t.into).is_some_and(|i| i.herd.is_some()) || world.minion_room(&c.faction, content) > 0)).map(|t| format!("{} with {} as bait (husbandry {})", crate::combat::a(&d.name), t.bait_text(content), t.skill))).collect();
+        .filter_map(|m| content.wild.get(&m.kind)).filter_map(|d| d.tame.as_ref().filter(|t| actions::bait_of(c, t).is_none() && (content.items.contains_key(&t.into) || world.minion_room(&c.faction, content) > 0)).map(|t| format!("{} with {} as bait (husbandry {})", crate::combat::a(&d.name), t.bait_text(content), t.skill))).collect();
     if !tameable.is_empty() {
         let _ = writeln!(s, "Could be tamed, with the bait in hand: {}.", tameable.into_iter().collect::<Vec<_>>().join("; "));
     }
@@ -1505,7 +1505,7 @@ fn herd_line(world: &World, content: &Content, c: &Character) -> String {
             .filter_map(|(id, p)| Some((world.route(&c.place, id, &c.id)?.0, p.name.as_str()))).collect();
         at.sort();
         let at: Vec<&str> = at.into_iter().take(3).map(|(_, n)| n).collect();
-        let into = content.items.get(&t.into).map(|i| format!("a {} for your pens", i.name)).or_else(|| world.creature_kinds.get(&t.into).map(|k| format!("a {} that fights for you{}", k.name, if k.rides > 1.0 { format!(" and, with a {} in your pack, carries you {}x as fast as you walk", content.item_name(&k.saddle), k.rides) } else { String::new() })))?;
+        let into = content.items.get(&t.into).map(|i| if i.herd.is_some() { format!("a {} for your pens", i.name) } else { format!("a {} in your pack{}", i.name, actions::ride_text(i)) }).or_else(|| world.creature_kinds.get(&t.into).map(|k| format!("a {} that fights for you{}", k.name, if k.rides > 1.0 { format!(" and, with a {} in your pack, carries you {}x as fast as you walk", content.item_name(&k.saddle), k.rides) } else { String::new() })))?;
         (!at.is_empty()).then(|| format!("{} ({}; {} as bait, about {:.0}% for you; becomes {into})", d.name, at.join(", "), t.bait_text(content), 100.0 * actions::tame_odds(c, content, t.skill)))
     }).collect();
     if !beasts.is_empty() {
