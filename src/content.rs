@@ -656,6 +656,10 @@ pub struct RiteDef {
     /// awake learn what the reader last saw of every place: stock left, the ground, the stalls.
     #[serde(default)]
     pub brief: bool,
+    /// A plague procession: every fever here breaks, and for this many days a sickening lord's
+    /// breath passes over this place.
+    #[serde(default)]
+    pub cleanse: u64,
     /// Footwork drilled from a fencing manual (Nick's idea, session 1021): one's people here
     /// awake are this much harder to hit for `hours`.
     #[serde(default)]
@@ -722,6 +726,9 @@ impl RiteDef {
         }
         if self.watch > 0 {
             parts.push(format!("for {}h the watch keeps itself here: a thief reaching into your people's store or a pack of your people here is +{:.0}% likelier caught, sleeping or not, and no lullaby, smoke or hand of glory puts your people here under", self.watch, VIGIL * 100.0));
+        }
+        if self.cleanse > 0 {
+            parts.push(format!("every fever here, anyone's, breaks, and for {} days a sickening lord's breath passes over this place: carry it through a people's home, yours or one you are paid by", self.cleanse));
         }
         if self.brief {
             parts.push("your people here awake learn all you last saw of every place: how much stone, ore, wood or game is left there, what lies on the ground and what the stalls sell, so none of them hauls to a bare quarry on rumour".to_string());

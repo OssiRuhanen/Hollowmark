@@ -658,10 +658,15 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         let peopled = |fid: &str, home: &str| world.characters.values().any(|c| c.alive && c.faction == fid && c.place == home && world.has_needs(c));
         let homes: Vec<(String, String)> = world.factions.iter().filter(|(fid, f)| peopled(fid, &f.home)).map(|(fid, f)| (fid.clone(), f.home.clone())).collect();
         let Some((fid, home)) = homes.choose(&mut rng).cloned().filter(|_| rng.gen_bool(chance.min(1.0))) else { continue };
+        if world.places[&home].cleansed > world.tick {
+            let text = format!("A sick yellow wind blows out of {} toward {}, but the censer-smoke hanging there turns it aside.", world.place_name(&lair), world.place_name(&home));
+            log.push_data(world.tick, "fever", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
+            continue;
+        }
         let here: Vec<String> = world.characters.values().filter(|c| c.alive && c.faction == fid && c.place == home && world.has_needs(c) && c.fever.is_none()).map(|c| c.id.clone()).collect();
         let sick: Vec<String> = here.into_iter().filter(|id| actions::fall_ill(world, content, id, log)).collect();
         let taken = if sick.is_empty() { "the fever finds no one unwarded".to_string() } else { format!("a fever takes {}", sick.iter().map(|id| world.char_name(id)).collect::<Vec<_>>().join(", ")) };
-        let text = format!("A sick yellow wind blows out of {} over {}: {taken}. The {name} breathes it, and will again until a band slays it; tending with a healing item breaks a fever, a fever ward or veil carried keeps it off.", world.place_name(&lair), world.place_name(&home));
+        let text = format!("A sick yellow wind blows out of {} over {}: {taken}. The {name} breathes it, and will again until a band slays it; tending with a healing item breaks a fever, a fever ward or veil carried keeps it off, a priest's plague censer (carry_plague_censer, devotion 70: temple incense, holy water, herbs, tapers) turns it from a home for 10 days.", world.place_name(&lair), world.place_name(&home));
         log.push_data(world.tick, "fever", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
     }
     let homes: Vec<String> = world.factions.values().map(|f| f.home.clone()).collect();
