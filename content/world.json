@@ -412,6 +412,7 @@
     "huscarl": { "name": "huscarl", "strength": 20, "carry": 6, "gather_rate": 0.4, "upkeep": { "ale": 1 }, "upkeep_or": [{ "mead": 1 }], "remains": { "war_axe": 1, "shield": 1 } },
     "saga_champion": { "name": "saga-sworn champion", "strength": 22, "carry": 6, "gather_rate": 0.3, "upkeep": { "mead": 1 }, "remains": { "sword": 1 } },
     "sword_brother": { "name": "sword-brother", "strength": 22, "carry": 6, "gather_rate": 0.4, "upkeep": { "bread": 2 }, "upkeep_or": [{ "waybread": 1 }], "remains": { "sword": 1, "mail": 1 } },
+    "sword_captain": { "name": "sword-captain", "strength": 30, "carry": 6, "gather_rate": 0.3, "upkeep": { "bread": 2, "edge_wax": 1 }, "upkeep_or": [{ "waybread": 1, "edge_wax": 1 }], "remains": { "masters_sword": 1, "fine_mail": 1 } },
     "tamed_wolf": { "name": "tamed wolf", "strength": 8, "carry": 2, "gather_rate": 0.5, "upkeep": { "raw_meat": 1 }, "upkeep_or": [{ "jerky": 1 }, { "salt_meat": 1 }], "remains": { "hide": 2 }, "gathers": ["hunting"] },
     "tamed_boar": { "name": "tamed boar", "strength": 9, "carry": 0, "gather_rate": 0, "upkeep": { "wheat": 2 }, "remains": { "raw_meat": 5, "hide": 2 }, "gathers": [] },
     "tamed_bear": { "name": "tamed bear", "strength": 14, "carry": 0, "gather_rate": 0, "upkeep": { "raw_meat": 2 }, "upkeep_or": [{ "jerky": 1 }, { "salt_meat": 1 }], "remains": { "raw_meat": 6, "hide": 3 }, "gathers": [], "rides": 2.0, "saddle": "saddle" },
