@@ -3051,8 +3051,15 @@ pub fn explore_terms(world: &World, content: &Content, c: &Character) -> (bool, 
     let ridge = content.recipes.iter().find(|(_, r)| r.rite.as_ref().is_some_and(|x| x.survey > 0) && skill_level(c, &r.skill) >= r.min_skill).map_or(String::new(), |(id, _)| format!(", but {id} opens searched-out country again"));
     // Five of the Black Library planned "two hours exploring the Ashen Ruins" all session 1070,
     // a ruin searched out, told only "not offered here": its lens copying and lamp delving unnamed.
+    // Still told only the lamp's recipe id, Seraphine Voss (exploring 25, carrying its needle and
+    // lens) and four companions waited 40 times at the Ashen Ruins in session 1080: what it lacks.
     let ruin = if RUIN_KINDS.contains(&world.places[&c.place].kind.as_str()) && !hidden_at(&c.place) {
-        let by = |f: fn(&crate::content::ItemDef) -> bool, what: &str| content.recipes.iter().filter(|(_, r)| r.outputs.keys().any(|o| content.items.get(o).is_some_and(f))).min_by_key(|(_, r)| r.min_skill).map(|(id, r)| format!("{what} ({id}, {} {})", r.skill, r.min_skill));
+        let by = |f: fn(&crate::content::ItemDef) -> bool, what: &str| content.recipes.iter().filter(|(_, r)| r.outputs.keys().any(|o| content.items.get(o).is_some_and(f))).min_by_key(|(_, r)| r.min_skill).map(|(id, r)| {
+            let held = c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(f));
+            let lack: Vec<String> = r.inputs.iter().filter_map(|(i, n)| { let h = c.inventory.get(i).copied().unwrap_or(0); (h < *n).then(|| format!("{} {}", n - h, content.item_name(i))) }).collect();
+            let terms = if held { "you carry one".to_string() } else if lack.is_empty() { "you carry all it takes".to_string() } else { format!("you lack {}", lack.join(", ")) };
+            format!("{what} ({id}, {} {}: {terms})", r.skill, r.min_skill)
+        });
         let ways: Vec<String> = [by(|d| d.reads_ruins > 0, "a ruin-reader's lens and parchment carried copy its old writing"), by(|d| d.delves > 0, "a surveyor's lamp carried finds galleries below")].into_iter().flatten().collect();
         if ways.is_empty() { String::new() } else { format!("; this ruin is searched out, but {} (copying takes no food)", ways.join(", and ")) }
     } else { String::new() };
