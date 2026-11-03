@@ -140,7 +140,21 @@ fn known_left(world: &World, c: &Character, pid: &str, item: &str) -> Option<(u3
     if pid == c.place {
         return Some((world.places[pid].resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock.floor() as u32).sum(), world.tick));
     }
-    c.seen.get(pid).and_then(|s| Some((s.stock.as_ref()?.get(item).copied().unwrap_or(0), s.tick)))
+    // Wild land refills, and everyone knows it does: Alban, 1507 stone short for the Stair wall,
+    // was sent 5h to "The Deep Stair (1 left on Day 3853)", 40 there now, while Gullcliff Mine 2h
+    // off, seen bare on Day 4046, held 90 and went unnamed (session 1113). Guess at half pace;
+    // the tick then is now, which the labels read as "about N by now".
+    let s = c.seen.get(pid)?;
+    let n = s.stock.as_ref()?.get(item).copied().unwrap_or(0) as f32;
+    let days = (world.tick - s.tick.min(world.tick)) as f32 / 24.0;
+    let wild = world.places.get(pid).into_iter().flat_map(|p| &p.resources).filter(|r| r.def.item == item && r.building.is_none());
+    let (max, regen) = wild.fold((0.0, 0.0), |(m, g), r| (m + r.def.max, g + r.def.regen_per_day));
+    let guess = (n + regen * days / 2.0).min(max.max(n)).floor();
+    Some(if guess > n { (guess as u32, world.tick) } else { (n as u32, s.tick) })
+}
+
+fn left_text(world: &World, n: u32, t: u64) -> String {
+    if t == world.tick { format!("about {n} by now") } else { format!("{n} left on Day {}", day_of(t)) }
 }
 
 /// Where can an item be obtained? Used for "missing X" hints.
@@ -169,7 +183,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         } else if *pid != c.place && grows {
             match known_left(world, c, pid, item) {
                 Some((0, _)) => {}
-                Some((n, t)) => gather.push((dist, format!("gather at {} ({dist}h away; {n} left on Day {}{})", p.name, day_of(t), enemy_hold(world, c, pid)))),
+                Some((n, t)) => gather.push((dist, format!("gather at {} ({dist}h away; {}{})", p.name, left_text(world, n, t), enemy_hold(world, c, pid)))),
                 None => gather.push((dist, format!("gather at {} ({dist}h away; amount unseen{})", p.name, enemy_hold(world, c, pid)))),
             }
         }
@@ -288,7 +302,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
                 if let Some((h, _, p, known)) = best {
                     let left = match known {
                         Some((n, _)) if h == 0 => format!("here, {n} left"),
-                        Some((n, t)) => format!("{h}h away; {n} left on Day {}", day_of(t)),
+                        Some((n, t)) => format!("{h}h away; {}", left_text(world, n, t)),
                         None => format!("{h}h away; amount unseen"),
                     };
                     held.push(format!("nearest {} at {} ({left})", content.item_name(k), p.name));
