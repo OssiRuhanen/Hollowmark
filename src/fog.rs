@@ -189,6 +189,12 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
             continue;
         }
         let mut f = keep(f, PEOPLE);
+        // The wyrm's hoard is the valley's talk, its stockpile and coins seen by all (the user, Nov 3 2026).
+        if crate::wyrm::of_people(world, fid).is_some() {
+            for k in ["treasury", "stockpile"] {
+                f[k] = whole["factions"][fid][k].clone();
+            }
+        }
         // One with an eye on every council (a Black Library) sees its motions and ballots.
         if eyes.people.as_deref().is_some_and(|p| world.watches(p)) {
             f["proposals"] = whole["factions"][fid]["proposals"].clone();

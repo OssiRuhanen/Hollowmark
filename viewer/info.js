@@ -200,7 +200,7 @@ function peopleInfo(k) {
     ${f.laws?.length ? `<h5>Laws</h5><ol class="laws">${f.laws.map((l) => `<li>${esc(l.text)}</li>`).join("")}</ol>` : ""}
     <h5>Members · ${members.length}</h5><div>${members.map((c) => pref(c.id) + (c.leader ? " 👑" : "")).join(", ") || "<span class='muted'>nobody left</span>"}</div>
     ${minions ? `<h5>Minions · ${minions}</h5><div>${Object.entries(kinds).map(([m, n]) => `${n} ${cref(m)}`).join(", ")}</div>` : ""}
-    ${stock.length ? `<h5>Stockpile · ${stock.reduce((s, [, n]) => s + n, 0).toLocaleString("en")}</h5><div>${stock.slice(0, 12).map(([i, n]) => `${n.toLocaleString("en")} ${iref(i)}`).join(", ")}${stock.length > 12 ? `, and ${stock.length - 12} more kinds` : ""}</div>` : ""}`;
+    ${stock.length || f.treasury ? `<h5>Stockpile · ${stock.reduce((s, [, n]) => s + n, 0).toLocaleString("en")}${f.treasury ? ` · ${f.treasury.toLocaleString("en")} coins` : ""}</h5><div>${stock.slice(0, 12).map(([i, n]) => `${n.toLocaleString("en")} ${iref(i)}`).join(", ")}${stock.length > 12 ? `, and ${stock.length - 12} more kinds` : ""}</div>` : ""}`;
 }
 
 function placeInfo(k) {
