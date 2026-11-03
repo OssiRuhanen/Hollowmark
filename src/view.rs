@@ -1242,7 +1242,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         s.push_str(&store_line(world, content, c, fid));
     }
     s.push_str(&walls_line(world, content, c));
-    s.push_str(&crate::wyrm::line(world, c, true));
+    s.push_str(&crate::wyrm::line(world, content, c, true));
     let others = actions::present(world, &c.id);
     if others.is_empty() {
         let _ = writeln!(s, "Nobody else is here.");
@@ -2529,7 +2529,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&secret_line(c));
     s.push_str(&whisper_line(world, c, false));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, true));
-    s.push_str(&crate::wyrm::line(world, c, false));
+    s.push_str(&crate::wyrm::line(world, content, c, false));
     // Gear that does more than speed a trade, said once at night: an eel trap, lure and spyglass
     // handed out in a lab went unused for three days, carried bare in the pack list.
     let rite = |k: &str| content.recipes.iter().find(|(_, r)| r.inputs.len() == 1 && r.inputs.contains_key(k)).and_then(|(id, r)| r.rite.as_ref().map(|x| format!(" ({id}: {})", x.text())));

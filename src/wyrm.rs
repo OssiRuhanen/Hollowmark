@@ -35,6 +35,10 @@ const OFFERED: usize = 3;
 /// Hours on the wing to any place, and the longest it waits awake before it is asked again.
 const FLIGHT: u64 = 2;
 const WAIT: u64 = 3;
+/// A scorpion's shot hits this often, for its quiver's power times SHOT: plain bolts some 25 a
+/// shot, wyrm-scale quarrels some 67, so a level-3 scorpion fed quarrels nearly drives it off alone.
+const HIT: f64 = 0.7;
+const SHOT: f32 = 12.0;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Wyrm {
@@ -336,7 +340,8 @@ fn strike(world: &mut World, content: &Content, id: &str, s: &Strike, log: &mut 
     let mut rng = rand::thread_rng();
     while fight.run(&mut rng).is_some() {}
     let wyrm = fight.fighters.last().unwrap();
-    let harm = (DREAD - wyrm.hp.max(0.0)).max(0.0);
+    let (fired, shot) = volleys(world, content, &s.people, &home, &mut rng);
+    let harm = (DREAD - wyrm.hp.max(0.0)).max(0.0) + shot;
     let share = (harm / DREAD).min(1.0);
     // It kills no one: the felled lie hurt.
     let mut felled = vec![];
@@ -352,7 +357,7 @@ fn strike(world: &mut World, content: &Content, id: &str, s: &Strike, log: &mut 
     world.factions.get_mut(&s.people).unwrap().treasury -= taken;
     world.wyrm.hoard += taken;
     world.wyrm.raided.insert(s.people.clone(), tick);
-    let names: Vec<String> = ids.iter().map(|d| world.char_name(d)).chain((kept > 0).then(|| format!("{kept} guards"))).collect();
+    let names: Vec<String> = ids.iter().map(|d| world.char_name(d)).chain((kept > 0).then(|| format!("{kept} guards"))).chain((fired > 0).then(|| format!("scorpions loosing {fired} quivers"))).collect();
     let foes = if names.is_empty() { "none stand against it".to_string() } else { format!("{} strike at it ({harm:.0} harm)", names.join(", ")) };
     let felled = if felled.is_empty() { String::new() } else { format!(", and it bowls over {}", felled.join(", ")) };
     let lair = world.factions.get(&world.characters[id].faction).map_or(home.clone(), |f| f.home.clone());
@@ -372,8 +377,37 @@ fn strike(world: &mut World, content: &Content, id: &str, s: &Strike, log: &mut 
     (c.place, c.steady) = (lair, None);
 }
 
+/// Shots a round from a people's scorpions at their home.
+fn scorpions(world: &World, content: &Content, fid: &str, home: &str) -> u32 {
+    world.places.get(home).map_or(0, |p| p.buildings.iter().filter(|b| b.faction.as_deref() == Some(fid)).map(|b| content.buildings.get(&b.kind).map_or(0, |d| d.skyward) * b.level).sum())
+}
+
+/// Bolts of the store a scorpion may shoot (crossbow quivers), strongest first.
+fn quivers(world: &World, content: &Content, fid: &str) -> Vec<(String, u32, i32)> {
+    let mut q: Vec<(String, u32, i32)> = world.factions.get(fid).map_or(vec![], |f| f.stockpile.iter().filter(|(_, n)| **n > 0)
+        .filter_map(|(k, n)| content.items.get(k).filter(|i| i.kind == "ammo" && i.with.iter().any(|w| w == "crossbow")).map(|i| (k.clone(), *n, i.power))).collect());
+    q.sort_by_key(|x| -x.2);
+    q
+}
+
+/// The scorpions on a people's walls shoot at the swooping wyrm each round, a quiver from their
+/// store a shot: built so that the bolts the smiths forge and the scales the lair sheds answer the
+/// wyrm, which took 21,494 coins from the Stair and 2,879 from Bloodbriar in its first waking
+/// (session 1069), its 61 and 32 quivers of bolts lying in their stores. Quivers fired, harm dealt.
+fn volleys(world: &mut World, content: &Content, fid: &str, home: &str, rng: &mut impl Rng) -> (u32, f32) {
+    let shots = scorpions(world, content, fid, home) * ROUNDS;
+    let (mut fired, mut harm) = (0, 0.0);
+    for (k, n, power) in quivers(world, content, fid) {
+        let take = n.min(shots - fired);
+        fired += take;
+        harm += (0..take).filter(|_| rng.gen_bool(HIT)).count() as f32 * power as f32 * SHOT;
+        bag_take(&mut world.factions.get_mut(fid).unwrap().stockpile, &k, take);
+    }
+    (fired, harm)
+}
+
 /// What others are told of the wyrm: their home circled, or the beast beside them.
-pub fn line(world: &World, c: &Character, _day: bool) -> String {
+pub fn line(world: &World, content: &Content, c: &Character, day: bool) -> String {
     if is(c) {
         return String::new();
     }
@@ -383,6 +417,13 @@ pub fn line(world: &World, c: &Character, _day: bool) -> String {
         let f = &world.factions[&st.people];
         if c.faction == st.people {
             let _ = writeln!(s, "THE OLD WYRM circles over your home {}: at {} {} [{}] falls on your people's treasury ({} coins) and carries off a tenth, less for every blow struck at it by those there then, your guards too; enough harm drives it off with nothing, and it kills no one. Be there armed, bring friends, or bargain with it in talk.", world.place_name(&f.home), clock(st.at), w.name, w.id, f.treasury);
+            let shots = scorpions(world, content, &st.people, &f.home) * ROUNDS;
+            let held: u32 = quivers(world, content, &st.people).iter().map(|q| q.1).sum();
+            if shots > 0 {
+                let _ = writeln!(s, "Your scorpions on the walls will loose up to {shots} quivers of bolts at it from your store, which holds {held}; wyrm-scale quarrels strike hardest.");
+            } else if !day {
+                let _ = writeln!(s, "A wyrm scorpion on your walls would shoot your store's bolts at it.");
+            }
         } else if c.place == f.home {
             let _ = writeln!(s, "THE OLD WYRM circles over {}: at {} it falls on {}'s treasury here; any who stand here then may strike at it.", world.place_name(&f.home), clock(st.at), f.name);
         }
@@ -512,6 +553,31 @@ mod tests {
         strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, purse: 0 }, &mut log);
         assert!(w.factions[&fid].treasury > 9_000, "{}", w.factions[&fid].treasury);
         assert!(w.characters.values().all(|c| c.alive));
+    }
+
+    // Rule: a people's scorpions at home shoot their store's bolts at the swooping wyrm, the
+    // strongest quivers first, and the harm keeps coins from it.
+    #[test]
+    fn scorpions_shoot_the_stores_bolts_and_save_coins() {
+        let (mut w, content) = world();
+        let mut log = Log::default();
+        let id = w.characters.values().find(|c| is(c)).unwrap().id.clone();
+        let fid = "ashford".to_string();
+        let home = w.factions[&fid].home.clone();
+        for c in w.characters.values_mut().filter(|c| !is(c) && c.place == home) {
+            c.place = "greenwood".into();
+        }
+        let b: Building = serde_json::from_value(json!({"id": 9_999_999, "kind": "scorpion", "faction": fid, "level": 3})).unwrap();
+        w.places.get_mut(&home).unwrap().buildings.push(b);
+        let f = w.factions.get_mut(&fid).unwrap();
+        f.treasury = 10_000;
+        f.stockpile.insert("bolts".into(), 20);
+        f.stockpile.insert("wyrm_quarrels".into(), 5);
+        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, purse: 0 }, &mut log);
+        let f = &w.factions[&fid];
+        assert_eq!(f.stockpile.get("wyrm_quarrels"), None);
+        assert_eq!(f.stockpile.get("bolts"), Some(&13));
+        assert!(f.treasury > 9_000, "{}", f.treasury);
     }
 
     // Rule: the wyrm is someone to talk with, never to attack, rob or bind.

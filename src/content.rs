@@ -827,6 +827,10 @@ pub struct BuildingDef {
     /// a sealed treaty forfeits ten times it to them and has it counted twice against their word.
     #[serde(default)]
     pub notary: u32,
+    /// At its people's home, quivers of crossbow bolts from their store it shoots a round, a level,
+    /// at the Old Wyrm when it swoops (wyrm::volleys).
+    #[serde(default)]
+    pub skyward: u32,
 }
 
 impl BuildingDef {
