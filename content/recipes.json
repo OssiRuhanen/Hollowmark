@@ -391,6 +391,8 @@
   "quicken_furrows": {"inputs": {"harvest_crown": 1, "bone_meal": 4, "wheat": 20, "holy_water": 2}, "outputs": {}, "rite": {"quicken": 60}, "hours": 4, "skill": "farming", "min_skill": 55},
   "marl_winter_fields": {"inputs": {"bone_meal": 6, "quicklime": 4, "saltpetre": 2, "water": 4}, "outputs": {}, "rite": {"quicken": 30}, "hours": 6, "skill": "farming", "min_skill": 60},
   "turn_nitre_heap": {"inputs": {"wheat": 20, "bone_meal": 1, "wood": 4, "water": 4}, "outputs": {"saltpetre": 4}, "hours": 6, "skill": "farming", "station": "farm", "min_skill": 65},
+  "plait_corn_mother": {"inputs": {"harvest_crown": 1, "wheat": 40, "gold_wire": 2, "linen": 2, "holy_water": 2}, "outputs": {"corn_mother": 1}, "hours": 8, "skill": "farming", "station": "farm", "min_skill": 75},
+  "walk_the_bounds": {"inputs": {"wheat": 8, "ale": 2}, "outputs": {}, "rite": {"quicken": 20, "ward": 30, "with": "corn_mother"}, "hours": 3, "skill": "farming", "min_skill": 70},
   "grind_bark_flour": {"inputs": {"wood": 3}, "outputs": {"bark_flour": 2}, "hours": 2, "skill": "milling", "min_skill": 5},
   "bake_bark_bread": {"inputs": {"bark_flour": 2, "flour": 1, "water": 1}, "outputs": {"bark_bread": 4}, "hours": 2, "skill": "baking", "station": "oven", "min_skill": 5},
   "hew_quern": {"inputs": {"stone": 8, "plank": 1}, "outputs": {"hand_quern": 1}, "hours": 3, "skill": "milling", "min_skill": 10},

@@ -315,6 +315,7 @@
   "bone_meal": {"name": "sack of bone meal", "kind": "material", "value": 6},
   "seed_drill": {"name": "seed drill", "kind": "tool", "value": 45, "work": 3.2, "skills": ["farming"], "wear": 0.02},
   "harvest_crown": {"name": "harvest crown", "kind": "material", "value": 60, "treasure": true},
+  "corn_mother": {"weight": 2, "name": "Corn Mother", "kind": "material", "value": 300, "treasure": true},
   "bark_flour": {"name": "bark flour", "kind": "material", "value": 1, "spoils": 0.01},
   "bark_bread": {"name": "bark bread", "kind": "food", "hunger": 25, "value": 3, "spoils": 0.03},
   "hand_quern": {"weight": 4, "name": "hand quern", "kind": "tool", "value": 14, "work": 1.8, "skills": ["milling"], "wear": 0.02},
