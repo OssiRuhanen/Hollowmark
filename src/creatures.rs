@@ -45,6 +45,8 @@ const AMBUSH: f64 = 0.08;
 /// quarry, lake, crossroads and barrow always held one and killing it bought
 /// a single night's peace (balance study, docs/research/balance.md).
 const LAIR: f64 = 0.3;
+/// Chance a dawn that a bounty hunter comes after the most wanted head.
+const HUNTER_COMES: f64 = 0.15;
 /// Chance a day that two or more of a herd at a place gain one more.
 const BREED: f64 = 0.25;
 /// Chance a day that a predator with prey beside it kills one.
@@ -631,6 +633,22 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         log.push(world.tick, "world_event", Some(grave), &[], text);
     }
     let mut rng = rand::thread_rng();
+    // A price past HUNTED draws a hunter from outside, one at a time, on one dawn in seven: 5,800 coins
+    // of the Pact's 48 bounties lay on Rufus Slyshread's head and nobody went after him (w1, session 1103).
+    let kind = content.wild.iter().find(|(_, d)| d.bounty).map(|(k, _)| k.clone());
+    if let (Some(k), Some(mark)) = (kind.filter(|k| !world.creatures.iter().any(|m| &m.kind == k)), most_wanted(world)) {
+        if rng.gen_bool(HUNTER_COMES) {
+            let near = world.characters[&mark].place.clone();
+            let at = world.roads_from(&near).choose(&mut rng).cloned().unwrap_or(near);
+            let id = world.new_id();
+            world.creatures.push(Creature::new(id, &k, None, &at));
+            let setters: Vec<String> = world.bounties.iter().filter(|b| b.target == mark).map(|b| b.by.clone()).collect();
+            let mut told: Vec<&str> = setters.iter().map(|s| s.as_str()).collect();
+            told.push(&mark);
+            let text = format!("A bounty hunter rides into the valley at {} after the {} coins on {}'s head. Away from their people's home it will fall on them; beaten, they lose their head and it leaves with the bounty.", world.place_name(&at), actions::bounty_on(world, &mark), world.char_name(&mark));
+            log.push(world.tick, "world_event", Some(&at), &told, text);
+        }
+    }
     let homes: Vec<String> = world.factions.values().map(|f| f.home.clone()).collect();
     let wilds: Vec<String> = world.places.iter().filter(|(id, p)| !p.hidden && !homes.contains(id)).map(|(id, _)| id.clone()).collect();
     // The wilds as a small ecosystem: herds breed where two of a kind graze, wolves and bears
@@ -771,8 +789,19 @@ fn wander(world: &mut World, content: &Content, id: u64, rng: &mut impl Rng) {
 
 /// Who carries what a seeking creature hunts, while it does not hold it itself.
 pub fn quarry(world: &World, content: &Content, m: &Creature) -> Option<String> {
+    if content.wild.get(&m.kind)?.bounty {
+        return most_wanted(world);
+    }
     let item = content.wild.get(&m.kind)?.seeks.as_ref().filter(|i| !m.carrying.contains_key(*i))?;
     world.characters.values().find(|c| c.alive && c.inventory.contains_key(item)).map(|c| c.id.clone())
+}
+
+/// The price on a head that draws a bounty hunter into the valley.
+pub const HUNTED: u32 = 2000;
+
+/// The living one with the highest price on their head, at least HUNTED.
+pub fn most_wanted(world: &World) -> Option<String> {
+    world.characters.values().filter(|c| c.alive && !crate::wyrm::is(c)).map(|c| (actions::bounty_on(world, &c.id), c.id.clone())).filter(|(n, _)| *n >= HUNTED).max().map(|(_, id)| id)
 }
 
 /// Coins at which a hoarder with a den stops raiding and goes to sleep on its hoard there:
@@ -791,18 +820,26 @@ fn hunt(world: &mut World, content: &Content, id: u64, rng: &mut impl Rng, log: 
     let m = world.creatures.iter().find(|m| m.id == id).unwrap().clone();
     // Its prize back, or nobody to follow, it goes home to its grave rather than
     // camp in the village it followed someone into and fall on it every hour.
+    let hunter = content.wild.get(&m.kind).is_some_and(|d| d.bounty);
     let Some(who) = quarry(world, content, &m) else {
+        if hunter {
+            world.creatures.retain(|x| x.id != id);
+            log.push(world.tick, "world_event", Some(&m.place), &[], "With no price left worth the ride, the bounty hunter leaves the valley.".into());
+            return true;
+        }
         let grave = content.wild.get(&m.kind).filter(|d| d.seeks.is_some() || gorged(content, &m)).and_then(|d| d.rests.clone()).filter(|g| *g != m.place);
         return grave.is_some_and(|g| walk(world, &m, &g));
     };
     let there = world.characters[&who].place.clone();
+    // A bounty hunter waits out its mark at their people's home, and strikes when they step out.
+    let sheltered = hunter && world.factions.get(&world.characters[&who].faction).is_some_and(|f| f.home == there);
     if there == m.place {
-        if !actions::travelling(&world.characters[&who]) && rng.gen_bool(0.25) {
+        if !sheltered && !actions::travelling(&world.characters[&who]) && rng.gen_bool(0.25) {
             fight_wild(world, content, id, &who, true, log);
         }
         return true;
     }
-    walk(world, &m, &there)
+    walk(world, &m, &there) || hunter
 }
 
 /// A seeker takes the next road toward a place, a little slower than a walker.

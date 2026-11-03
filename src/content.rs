@@ -1460,6 +1460,11 @@ pub struct WildDef {
     /// boss slain should bring fame to all who fought it).
     #[serde(default)]
     pub glory: u32,
+    /// A hunter from outside after the highest price on a head (creatures::most_wanted): it
+    /// follows the mark, strikes only away from their people's home, and beating them takes
+    /// head and bounty out of the valley.
+    #[serde(default)]
+    pub bounty: bool,
     /// It eats carrion: a carrion reek within its reach draws it.
     #[serde(default)]
     pub carrion: bool,

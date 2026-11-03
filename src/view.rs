@@ -930,6 +930,10 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         let at = m.heading.as_deref().unwrap_or(&m.place);
         let near = if at == c.place { "here".to_string() } else { format!("at {}, {}h away", world.place_name(at), world.route(&c.place, at, &c.id).map_or(0, |r| r.0)) };
         let grave = d.rests.as_ref().map_or(String::new(), |g| format!(" to lie on it at {}", world.place_name(g)));
+        if d.bounty {
+            let _ = writeln!(s, "HUNTED: a bounty hunter (strength {}) is after the {} coins on your head: it is {near}. Away from your people's home it falls on you; beaten, you lose your head. Kill it with others, or keep home.", d.strength, actions::bounty_on(world, &c.id));
+            continue;
+        }
         let _ = writeln!(s, "The {} (strength {}) hunts whoever carries {item}: it is {near}. If it beats you it takes {item} back{grave}; kill it for what it carries, or give, sell or store {item}.", d.name, d.strength, item = content.item_name(d.seeks.as_deref().unwrap_or("")));
     }
     // Packs got a weight in session 150: people were told days ahead to take their hoards home.
@@ -1355,7 +1359,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let _ = writeln!(s, "Creatures here: {}.", minions.join(", "));
     }
     // Sherlock stayed at the Barge and a drowned one felled him nine times in two days (w1, session 174).
-    let fierce: std::collections::BTreeSet<String> = world.creatures.iter().filter(|m| m.place == c.place && m.faction.is_none() && m.busy_until <= world.tick).filter_map(|m| content.wild.get(&m.kind)).filter(|d| d.aggressive && d.species != c.species).map(|d| crate::combat::a(&d.name)).collect();
+    let fierce: std::collections::BTreeSet<String> = world.creatures.iter().filter(|m| m.place == c.place && m.faction.is_none() && m.busy_until <= world.tick).filter_map(|m| content.wild.get(&m.kind)).filter(|d| d.aggressive && !d.bounty && d.species != c.species).map(|d| crate::combat::a(&d.name)).collect();
     if !fierce.is_empty() {
         let names: Vec<String> = fierce.into_iter().collect();
         let _ = writeln!(s, "DANGER: {} here falls on someone about twice a day, however wounded; hunt it with others, or go.", names.join(" and "));

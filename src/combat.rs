@@ -748,6 +748,10 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
                 for b in wild {
                     plunder(world, content, b, &f.id, log);
                 }
+                if !world.characters[&f.id].alive {
+                    fates.push(format!("{} is slain", f.name));
+                    continue;
+                }
                 fates.push(format!("{} {}{took}", f.name, if f.out == Out::Down { "falls" } else { "yields" }));
             }
             (_, Out::Down) => fates.push(format!("{} falls", f.name)),
@@ -901,6 +905,18 @@ fn plunder(world: &mut World, content: &Content, mid: u64, victim: &str, log: &m
     let Some(m) = world.creatures.iter().find(|m| m.id == mid).cloned() else { return };
     let Some(def) = content.wild.get(&m.kind).filter(|_| m.faction.is_none()) else { return };
     let me = world.char_name(victim);
+    if def.bounty && crate::creatures::quarry(world, content, &m).as_deref() == Some(victim) {
+        let total = actions::bounty_on(world, victim);
+        let mut told: Vec<String> = world.bounties.iter().filter(|b| b.target == victim).map(|b| b.by.clone()).collect();
+        told.push(victim.to_string());
+        // Taken before the death, so the price is not paid back to those who set it.
+        world.bounties.retain(|b| b.target != victim);
+        actions::hurt(world, content, victim, 1000.0, &a(&def.name), log);
+        world.creatures.retain(|x| x.id != mid);
+        let told: Vec<&str> = told.iter().map(|s| s.as_str()).collect();
+        log.push(world.tick, "bounty", Some(&m.place), &told, format!("The {} takes {me}'s head and leaves the valley with the {total} coins on it.", def.name));
+        return;
+    }
     let took = if def.plunders { (world.characters[victim].coins / 4).min(100) } else { 0 };
     if took > 0 {
         world.characters.get_mut(victim).unwrap().coins -= took;
@@ -971,6 +987,28 @@ mod tests {
         assert!(!world.characters["mordekai"].alive);
         assert_eq!(world.factions["ashford"].glory.values().sum::<u32>(), crate::state::LICH_GLORY);
         assert_eq!(world.renown("vel", &content), before + crate::state::LICH_GLORY);
+    }
+
+    // Rule: a bounty hunter that beats its mark takes the head and the price out of the valley;
+    // the death must not hand the bounty back to those who set it.
+    #[test]
+    fn a_bounty_hunter_takes_the_head_and_the_price() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let def = crate::content::load_world_def(&dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        world.bounties.push(crate::state::Bounty { target: "edda".into(), by: "ysolde".into(), coins: crate::creatures::HUNTED });
+        let purse = world.characters["ysolde"].coins;
+        let place = world.characters["edda"].place.clone();
+        world.creatures.push(Creature::new(777, "bounty_hunter", None, &place));
+        let mut log = Log::default();
+        let mut edda = person(&world.characters["edda"], &content, 0, "steady", "rob");
+        edda.out = Out::Down;
+        let hunter = creature(&world, &content, &world.creatures.last().unwrap().clone(), 1);
+        settle(&mut world, &content, &Fight::new(vec![edda, hunter]), &place, "", &mut log);
+        assert!(!world.characters["edda"].alive);
+        assert_eq!((world.characters["ysolde"].coins, world.bounties.len()), (purse, 0));
+        assert!(!world.creatures.iter().any(|m| m.id == 777));
     }
 
     // Rule: a blow from hiding lands on a sleeper before anyone acts, and a poisoned blade
