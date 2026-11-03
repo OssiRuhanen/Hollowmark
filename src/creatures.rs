@@ -652,9 +652,9 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
     // A lord whose breath sickens sends a fever over a people's home now and then until a band
     // kills it: the peoples kept a truce, nothing called them together, and herbalism, tending and
     // the fever wards went unused for 20 sessions (w1, session 1109).
-    let sickeners: Vec<(String, f64, String)> = world.creatures.iter().filter(|m| m.faction.is_none())
-        .filter_map(|m| content.wild.get(&m.kind).filter(|d| d.sickens > 0.0).map(|d| (d.name.clone(), d.sickens, m.place.clone()))).collect();
-    for (name, chance, lair) in sickeners {
+    let sickeners: Vec<(u64, String, f64, String, u32)> = world.creatures.iter().filter(|m| m.faction.is_none())
+        .filter_map(|m| content.wild.get(&m.kind).filter(|d| d.sickens > 0.0).map(|d| (m.id, d.name.clone(), d.sickens, m.place.clone(), d.tithe))).collect();
+    for (mid, name, chance, lair, tithe) in sickeners {
         let peopled = |fid: &str, home: &str| world.characters.values().any(|c| c.alive && c.faction == fid && c.place == home && world.has_needs(c));
         let homes: Vec<(String, String)> = world.factions.iter().filter(|(fid, f)| peopled(fid, &f.home)).map(|(fid, f)| (fid.clone(), f.home.clone())).collect();
         let Some((fid, home)) = homes.choose(&mut rng).cloned().filter(|_| rng.gen_bool(chance.min(1.0))) else { continue };
@@ -666,7 +666,14 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         let here: Vec<String> = world.characters.values().filter(|c| c.alive && c.faction == fid && c.place == home && world.has_needs(c) && c.fever.is_none()).map(|c| c.id.clone()).collect();
         let sick: Vec<String> = here.into_iter().filter(|id| actions::fall_ill(world, content, id, log)).collect();
         let taken = if sick.is_empty() { "the fever finds no one unwarded".to_string() } else { format!("a fever takes {}", sick.iter().map(|id| world.char_name(id)).collect::<Vec<_>>().join(", ")) };
-        let text = format!("A sick yellow wind blows out of {} over {}: {taken}. The {name} breathes it, and will again until a band slays it; tending with a healing item breaks a fever, a fever ward or veil carried keeps it off, a priest's plague censer (carry_plague_censer, devotion 70: temple incense, holy water, herbs, tapers) turns it from a home for 10 days.", world.place_name(&lair), world.place_name(&home));
+        // The fever's tithe: coins blow from the treasury to the lair, the killer's to take. The
+        // Plague-Bearer went unhunted four sessions while the Pact sat on 110k and every goal was a
+        // private purse, the Beak's renown no draw (w1, session 1112).
+        let f = world.factions.get_mut(&fid).unwrap();
+        let toll: u32 = (0..sick.len()).map(|_| { let t = tithe.min(f.treasury / 20); f.treasury -= t; t }).sum();
+        let hoard = world.creatures.iter_mut().find(|m| m.id == mid).map(|m| { bag_add(&mut m.carrying, COINS, toll); m.carrying.get(COINS).copied().unwrap_or(0) }).unwrap_or(0);
+        let toll = if toll > 0 { format!(" {toll} coins blow out of their treasury with it, down into the pit, where {hoard} now lie for whoever kills it.") } else { String::new() };
+        let text = format!("A sick yellow wind blows out of {} over {}: {taken}.{toll} The {name} breathes it, and will again until a band slays it; tending with a healing item breaks a fever, a fever ward or veil carried keeps it off, a priest's plague censer (carry_plague_censer, devotion 70: temple incense, holy water, herbs, tapers) turns it from a home for 10 days.", world.place_name(&lair), world.place_name(&home));
         log.push_data(world.tick, "fever", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
     }
     let homes: Vec<String> = world.factions.values().map(|f| f.home.clone()).collect();

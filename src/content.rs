@@ -1480,6 +1480,10 @@ pub struct WildDef {
     /// there falling ill unless a ward holds it off, for as long as it lives.
     #[serde(default)]
     pub sickens: f64,
+    /// Coins its fever takes from the people's treasury for each one it lays low (at most a
+    /// twentieth of it each), carried to its lair for whoever kills it.
+    #[serde(default)]
+    pub tithe: u32,
     /// It eats carrion: a carrion reek within its reach draws it.
     #[serde(default)]
     pub carrion: bool,
