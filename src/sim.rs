@@ -188,6 +188,7 @@ impl<'a> Sim<'a> {
         if self.world.tick >= self.world.pack_from {
             self.unburden();
         }
+        crate::wyrm::scribe(&mut self.world, self.content, self.brain, &mut self.log);
         // Everyone used to sleep from nightfall to dawn with nothing set to wake them: they sleep
         // on until dawn, their night's reflection made.
         let tick = self.world.tick;

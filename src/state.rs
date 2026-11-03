@@ -2582,8 +2582,10 @@ impl World {
         let c = self.characters.get_mut(cid).unwrap();
         c.intel.retain(|x| x.text != intel.text && !(replace && x.about == intel.about && x.from.is_none()));
         c.intel.push(intel);
+        // A seal's riddle is not pushed out by newer findings: it is the quest's thread.
         while c.intel.len() > cap {
-            c.intel.remove(0);
+            let Some(i) = c.intel.iter().position(|x| !x.about.starts_with("seal")) else { break };
+            c.intel.remove(i);
         }
     }
 

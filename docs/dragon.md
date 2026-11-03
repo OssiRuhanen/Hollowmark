@@ -252,8 +252,23 @@ päättelyn kulkua voi lukea jälkikäteen.
    aseissa iskun hetkellä.
    Alkuperäinen kuvaus: lohikäärme-hahmo, uni/herääminen, ryöstö ja puhe. Ei vielä
    sinettejä. Katsotaan, millainen hahmo siitä tulee ja mitä kansat tekevät.
-2. **Kolme ensimmäistä sinettiä** Logosin arvoituksilla ja vihjetikkailla, sekä
-   kartan palat. Mitataan, ratkeavatko ne.
+2. **Kolme ensimmäistä sinettiä (rakennettu 3.11.2026, `src/wyrm.rs`):** sinetit
+   syntyvät yksi kerrallaan (`wyrm.seals`), ensimmäinen session alussa Kings'
+   Strongroomiin. Vastaus arvotaan: paikka (ei koti eikä piilopaikka), 1–2
+   tehtävää tai kerättävää tavaraa (arvo ≤ 20/60/200), sinetistä 2 alkaen neljän
+   tunnin ikkuna ja taito 30/50. Arvoituksen kirjoittaa yömalli Logosin äänellä
+   (`scribe` session alussa). Jos malli ei vastaa, yritetään seuraavassa sessiossa.
+   Lähteellä `read_seal` (2 h) antaa arvoituksen löydöksenä (`intel` about
+   `seal:N`), jota uudemmat eivät työnnä pois ja jonka voi kertoa. `rite`
+   (items, words, 1 h) näkyy vain arvoituksen tietävälle. Laitettu kuluu aina, väärä
+   estää 3 päivää, ja oikealla paikalla "kivet ovat lämpimät". Oikea riitti
+   antaa kartan palan `wyrm_chart_N` (renown 60, suuntima ja etäisyys pesään
+   vastauspaikasta) ja löydöksen seuraavan lähteen paikasta, puolittaa
+   lohikäärmeen jäljellä olevan unen ja kertoo sille jokaisesta riitistä.
+   Vihjetikkaat: luettu mutta ratkaisematon 100 päivää → selvempi luenta (3 kertaa),
+   lukematon 60 päivää → huhu lähteestä. Logos ja chat-Logos eivät saa paljastaa
+   vastauksia (logos/PROMPT.md, CHAT.md). Mitataan, ratkeavatko ne
+   (tapahtumat `seal_read`, `seal_rite`, `seal_broken`, `wyrm.rites`).
 3. **Loput sinetit,** pesän avaaminen ja heikkous.
 4. **Jos lohikäärme kaatuu:** muna tai poikanen, josta uusi kierros alkaa.
 

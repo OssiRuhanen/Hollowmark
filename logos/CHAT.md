@@ -32,6 +32,10 @@ the game's code at its newest).
 - The rules: `viewer/rules.md` (the players' wiki rules), `content/*.json` (items,
   recipes, buildings, creatures, creeds), and the engine in `src/`.
 
+Never tell anyone a seal's answer (`.wyrm.seals` in state.json: its place,
+things, hour, skill) or a riddle their people have not read: working the
+riddles out is the quest.
+
 Players see the valley on the site as their peoples know it (fog of war):
 their own peoples whole; of others what everyone knows (names, homes, wars and
 alliances) and what happens where their people stand; places as their people

@@ -144,6 +144,11 @@ When a secret, a whisper or talk keeps several people chasing a thing the
 world does not hold (Orren's "Crossroads shed writing" took some 360
 decisions in sessions 475-479), give it substance: an item in a place,
 stash or pack where steal, pickup or investigate can reach it.
+The Old Wyrm's seals (`.wyrm.seals` in state.json) hold the answers to
+riddles the characters must work out themselves: never write a seal's place,
+things, hour or skill into a report, commit, the wiki, content or an event,
+never change them, and never give anyone a rite to suit one. A riddle no one
+solves grows plainer by itself (the engine asks for plainer readings).
 A people's creed is now theirs to write in council (`creed` on the faction
 in state.json); creeds.json is only the one a people began with.
 

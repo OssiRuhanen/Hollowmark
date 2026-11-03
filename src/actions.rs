@@ -142,6 +142,9 @@ pub enum Action {
     Circle { people: String },
     Relent,
     Slumber,
+    /// Read the wardens' carving of a seal where one stands, and work the rite that breaks one (wyrm.rs).
+    ReadSeal,
+    Rite { #[serde(default)] items: Bag, #[serde(default)] words: String },
 }
 
 /// One numbered option shown to the model. `template` is the action JSON; the
@@ -2193,7 +2196,7 @@ pub fn char_has(c: &Character, bag: &Bag) -> bool {
 
 /// Take a bag from someone who gives it away, or say what they do carry: Aldric
 /// deposited 102 wood that was already in eleven times (wild session 88).
-fn hand_out(world: &mut World, content: &Content, cid: &str, items: &Bag) -> Result<(), String> {
+pub fn hand_out(world: &mut World, content: &Content, cid: &str, items: &Bag) -> Result<(), String> {
     // Grist bid the Vel stockpile take the 19 bones in his home beside it 13 times (session 492), and
     // Archeon bade Ted take 68 plank from the chest beside him twice, told he carried none (session 738):
     // the home or chest one stands at gives, as it pays for crafts.
@@ -3334,6 +3337,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     crime_choices(world, content, c, &mut out);
     command_choices(world, content, c, &mut out);
     order_choices(world, content, c, &mut out);
+    crate::wyrm::seal_choices(world, c, &mut out);
     if !held(world, c) {
         travel_choices(world, content, c, &mut out);
     }
@@ -4279,6 +4283,14 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
     let me = world.char_name(cid);
     match action.clone() {
         Action::Fly { .. } | Action::Circle { .. } | Action::Relent | Action::Slumber => return crate::wyrm::begin(world, content, cid, action, log),
+        Action::ReadSeal => {
+            crate::wyrm::read_seal(world, content, cid, log)?;
+            start(world, cid, action, "reading the wardens' carving".into(), 2, why, Bag::new());
+        }
+        Action::Rite { ref items, ref words } => {
+            crate::wyrm::rite(world, content, cid, items, words, log)?;
+            start(world, cid, action, "working the wardens' rite".into(), 1, why, Bag::new());
+        }
         Action::Move { mut to } => {
             if !world.places.contains_key(&to) {
                 // Merrin set off 9 times for a "care_house" by Ashford's east well while at Ashford (session 216).
