@@ -2642,17 +2642,26 @@ impl World {
     pub fn renown_parts(&self, fid: &str, content: &crate::content::Content) -> Vec<(String, u32)> {
         let Some(f) = self.factions.get(fid) else { return vec![] };
         let mut parts: Vec<(String, u32)> = f.stockpile.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.treasure && *n > 0).map(|d| (format!("{n} {}", d.name), (0..(*n).min(32)).map(|i| d.value >> i).sum::<u32>()))).collect();
-        let mut relics = Bag::new();
-        for (k, n) in self.characters.values().filter(|c| c.alive && c.faction == fid).flat_map(|c| &c.inventory).chain(&f.stockpile) {
-            bag_add(&mut relics, k, *n);
-        }
-        parts.extend(relics.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.renown > 0 && *n > 0).map(|d| (format!("{} (relic)", d.name), d.renown * n))));
+        parts.extend(self.holdings(fid).iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.renown > 0 && *n > 0).map(|d| (format!("{} (relic)", d.name), d.renown * n))));
         parts.extend(self.works(fid, content).filter(|d| d.renown > 0).map(|d| (d.name.clone(), d.renown)));
         parts.extend(f.glory.iter().map(|(k, n)| (k.clone(), *n)));
         parts.push(("treasury".into(), RENOWN_WEALTH * f.treasury.isqrt()));
         parts.retain(|x| x.1 > 0);
         parts.sort_by_key(|x| std::cmp::Reverse(x.1));
         parts
+    }
+
+    /// All a people holds: its store, its folk's packs and stalls, and the stashes of its
+    /// buildings. A relic on a stall or in a home's stash counted for no one (chat note 121.2).
+    pub fn holdings(&self, fid: &str) -> Bag {
+        let mut bag = self.factions.get(fid).map(|f| f.stockpile.clone()).unwrap_or_default();
+        let folk = self.characters.iter().filter(|(_, c)| c.alive && c.faction == fid);
+        let packs = folk.flat_map(|(id, c)| c.inventory.iter().chain(self.stalls.get(id).into_iter().flat_map(|s| &s.goods)));
+        let stashes = self.places.values().flat_map(|p| &p.buildings).filter(|b| b.faction.as_deref() == Some(fid)).flat_map(|b| &b.stash);
+        for (k, n) in packs.chain(stashes) {
+            bag_add(&mut bag, k, *n);
+        }
+        bag
     }
 
     /// A people's banner at its home: its renown, and half its allies', stiffen its defenders.

@@ -1249,15 +1249,19 @@ fn renown_line(world: &World, content: &Content, c: &Character) -> String {
     // Where each relic is, so a people knows whom to take one from: a lord of the wild keeps
     // some until a band kills it (the user, Oct 29 2026).
     let has = |b: &Bag, k: &str| b.get(k).is_some_and(|n| *n > 0);
+    let held: Vec<(&str, Bag)> = world.factions.iter().map(|(fid, f)| (f.name.as_str(), world.holdings(fid))).collect();
     let relics: Vec<String> = content.items.iter().filter(|(_, d)| d.renown > 0).filter_map(|(k, d)| {
-        if let Some(f) = world.factions.iter().find(|(fid, f)| has(&f.stockpile, k) || world.characters.values().any(|c| c.alive && &c.faction == *fid && has(&c.inventory, k))).map(|x| x.1) {
-            return Some(format!("{} {} ({})", d.name, d.renown, f.name));
+        if let Some((f, _)) = held.iter().find(|(_, b)| has(b, k)) {
+            return Some(format!("{} {} ({f})", d.name, d.renown));
+        }
+        if has(&world.caravan.stock, k) {
+            return Some(format!("{} {} (the caravan sells it)", d.name, d.renown));
         }
         let m = world.creatures.iter().find(|m| m.faction.is_none() && has(&m.carrying, k))?;
         let w = content.wild.get(&m.kind)?;
         Some(format!("{} {} (kept by the {} at {}: a band's work)", d.name, d.renown, w.name, world.place_name(&m.place)))
     }).collect();
-    let relics = if relics.is_empty() { String::new() } else { format!(", and relics carried by one of the people or kept in its store ({})", relics.join(", ")) };
+    let relics = if relics.is_empty() { String::new() } else { format!(", and relics a people's folk carry, stall or stash or its store keeps ({})", relics.join(", ")) };
     let mine = world.renown(&c.faction, content);
     // A master is told which treasures are in their hands: in a lab none was made, the recipes
     // in no one's catalog and their inputs (dye, grave gold, a cask) in no one's pack.

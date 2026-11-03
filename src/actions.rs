@@ -8872,9 +8872,10 @@ fn caravan_open(world: &World, content: &Content, c: &Character, place: &str) ->
     }
 }
 
-/// One of a kind: a relic of the tales, or a thing made for one hand alone. It stays in the valley.
+/// One of a kind: a relic of the tales or a lord's (any item of renown), or a thing made for one
+/// hand alone. It stays in the valley: lords' relics passed as renown-less (chat note 121.1).
 pub fn unique(content: &Content, item: &str) -> bool {
-    content.explore.relics.iter().any(|r| r.item == item) || content.items.get(item).is_some_and(|i| !i.only.is_empty())
+    content.explore.relics.iter().any(|r| r.item == item) || content.items.get(item).is_some_and(|i| !i.only.is_empty() || i.renown > 0)
 }
 
 /// What the caravan pays for one more of an item now: its value less one (water, wood and wheat
