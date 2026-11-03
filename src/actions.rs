@@ -4968,7 +4968,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 rich.sort_by_key(|o| std::cmp::Reverse(o.coins));
                 let rich: Vec<_> = rich.iter().take(3).map(|o| o.name.as_str()).collect();
                 let rich = if rich.is_empty() { "; or".into() } else { format!("; {} here carry coins: offer them a trade, or", rich.join(", ")) };
-                return Err(format!("the caravan will not pay for that (its purse holds {} coins); it would buy {buys}{rich} put it on a stall of your own", world.caravan.purse));
+                let glut = caravan_glut(world, content, items.keys());
+                return Err(format!("the caravan will not pay for that (its purse holds {} coins{glut}); it would buy {buys}{rich} put it on a stall of your own", world.caravan.purse));
             }
             // Wares from a famed people fetch more: the caravan pays a share more for its renown.
             let pct = (world.renown(&c.faction, content) / crate::state::RENOWN_TRADE).min(crate::state::RENOWN_TRADE_MAX);
@@ -8833,6 +8834,18 @@ fn caravan_offers(world: &World, content: &Content, c: &Character) -> String {
         .collect::<Vec<_>>().join(", ")
 }
 
+/// What of `keys` the caravan holds too many of to pay for: "; it is glutted with sword (holds 84), ...".
+/// Will and Nick offered it spare swords 9 times in session 1086, told the "going price" was 38c
+/// while it sold 84 of them and paid nothing more for one.
+fn caravan_glut<'a>(world: &World, content: &Content, keys: impl Iterator<Item = &'a String>) -> String {
+    let full: Vec<String> = keys
+        .filter(|k| !unique(content, k) && content.items.get(*k).is_some_and(|d| d.value >= 5) && caravan_pays(world, content, k) == 0)
+        .take(3)
+        .filter_map(|k| world.caravan.stock.get(k).filter(|n| **n > 0).map(|n| format!("{} (holds {n})", content.item_name(k))))
+        .collect();
+    if full.is_empty() { String::new() } else { format!("; it pays nothing for more {}: sell those to folk or from a stall", full.join(", ")) }
+}
+
 /// What it asks: half again an item's value, from everyone alike.
 pub fn caravan_asks(content: &Content, item: &str) -> u32 {
     (content.items[item].value * 3).div_ceil(2)
@@ -11115,7 +11128,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let pays = caravan_offers(world, content, c);
         if !pays.is_empty() && world.caravan.purse >= CARAVAN_SPENT && content.caravan.buys_at(&c.place, world.tick) {
             out.push(Choice {
-                label: format!("sell to the caravan for coin (each: {pays}; each one sold lowers its price; its purse holds {} coins)", world.caravan.purse),
+                label: format!("sell to the caravan for coin (each: {pays}; each one sold lowers its price; its purse holds {} coins{})", world.caravan.purse, caravan_glut(world, content, c.inventory.keys())),
                 template: json!({"verb":"sell","items":{}}),
                 args: "items {\"<item>\": n}",
             });
