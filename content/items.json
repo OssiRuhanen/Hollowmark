@@ -73,6 +73,8 @@
   "padlock": {"name": "iron padlock", "kind": "material", "value": 18, "locks": true},
   "warded_lock": {"name": "warded lock", "kind": "material", "value": 55, "locks": true, "tumblers": 35},
   "tumbler_lock": {"name": "master's tumbler lock", "kind": "material", "value": 140, "locks": true, "tumblers": 50},
+  "star_lock": {"name": "star-iron lock", "kind": "material", "value": 320, "locks": true, "tumblers": 65},
+  "star_picks": {"name": "star-iron picks", "kind": "material", "value": 90, "picks": 14},
   "fetters": {"name": "iron fetters", "kind": "material", "value": 16, "weight": 2, "binds": 24},
   "brand_iron": {"name": "branding iron", "kind": "material", "value": 18, "weight": 2, "brands": true, "wear": 0.1},
   "hive_box": {"name": "hive-box of angry bees", "kind": "material", "weight": 2, "value": 18, "trap": 22},
