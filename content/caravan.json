@@ -10,7 +10,7 @@
              "fine_mail": 1, "fine_tools": 2, "queen_hive": 1, "seed_drill": 1, "longbow": 2, "lute": 1, "elixir": 3,
              "hen": 6, "pig": 2, "sheep": 2, "cow": 1, "pigeon": 8 },
   "port": "smugglers",
-  "crew": 6,
+  "crew": 6, "shore_pay": 40,
   "port_sells": { "spice": 4, "silk": 3, "garnet": 2, "theriac": 2, "spyglass": 1, "lodestone_needle": 1,
                   "black_stiletto": 1, "arbalest": 1 },
   "black": { "wares": ["star_iron", "wyrm_scale", "pearl", "ambergris", "rough_garnet", "galena", "grave_gold", "spice", "silk",

@@ -6250,12 +6250,14 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     fan.mind.relations.entry(k.clone()).or_default().shift(if mock { -1 } else { 1 });
                 }
             }
-            // Sailors ashore tip in coin from overseas, as a fed fan with a full purse would.
+            // Sailors ashore tip from their shore pay, as a fed fan would, until it is spent.
             let mut tars = 0;
             for _ in 0..sailors {
-                if rng.gen_bool(odds) {
+                let tip = (((1 + lvl / 10) as f64 * horn * sway).round() as u32).min(world.caravan.ashore);
+                if tip > 0 && rng.gen_bool(odds) {
                     tars += 1;
-                    tips += ((1 + lvl / 10) as f64 * horn * sway).round() as u32;
+                    world.caravan.ashore -= tip;
+                    tips += tip;
                 }
             }
             let mut drove = 0;
@@ -6318,10 +6320,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             let mut rng = rand::thread_rng();
             let (mut won, mut lines, mut spotted, mut lost) = (0i64, vec![], None, vec![]);
-            // Sailors ashore stake up to 20 from overseas pay; their eye is a novice's (investigation 5).
+            // Sailors ashore stake up to 20 of their shore pay; their eye is a novice's (investigation 5).
             let (mut tars, mut tar_won) = (0, 0i64);
             for _ in 0..sailors {
-                let bet = stake.min(20).min(world.characters[cid].coins);
+                let bet = stake.min(20).min(world.characters[cid].coins).min(world.caravan.ashore);
                 if bet == 0 {
                     break;
                 }
@@ -6331,6 +6333,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 let win = rng.gen_bool(p as f64);
                 let me_c = world.characters.get_mut(cid).unwrap();
                 if win { me_c.coins += bet } else { me_c.coins -= bet }
+                if win { world.caravan.ashore -= bet } else { world.caravan.ashore += bet }
                 tars += 1;
                 tar_won += if win { bet as i64 } else { -(bet as i64) };
             }
@@ -6374,8 +6377,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                         let bet = (*bet).min(t.coins);
                         t.coins -= bet;
                         paid += bet;
-                        if let Some(o) = world.characters.get_mut(o) {
-                            o.coins += bet;
+                        match world.characters.get_mut(o) {
+                            Some(o) => o.coins += bet,
+                            None => world.caravan.ashore += bet,
                         }
                     }
                     let t = world.characters.get_mut(cid).unwrap();
@@ -8800,10 +8804,11 @@ pub fn caravan_here(world: &World, content: &Content, place: &str) -> bool {
     d.stay(world.tick).is_some() && (d.boats_at(place, world.tick) || d.place_at(world.tick) == place)
 }
 
-/// The sailors ashore at this place: the boats' crew at the port, while they are in.
+/// The sailors ashore at this place: the boats' crew at the port, while they are in and have
+/// shore pay left to spend.
 pub fn sailors(world: &World, content: &Content, place: &str) -> u32 {
     let d = &content.caravan;
-    if d.port == place && d.stay(world.tick).is_some() { d.crew } else { 0 }
+    if d.port == place && d.stay(world.tick).is_some() && world.caravan.ashore > 0 { d.crew } else { 0 }
 }
 
 /// The caravan's drovers who watch one's show: as many as one's road harp draws, where its wagons stand.
@@ -15453,6 +15458,29 @@ mod tests {
         // Bug, session 945: a ware asked with goods the smugglers lack fell to the absent caravan.
         w.characters.get_mut("edda").unwrap().activity = None;
         begin(&mut w, &c, "edda", Action::Buy { items: [("beeswax".to_string(), 1), ("bread".to_string(), 1)].into(), from: String::new() }, "", &mut log).unwrap();
+    }
+
+    // Bug, Nov 3 2026: sailors tipped in coin from nowhere, 785,000 to the Stair's performers.
+    // Their tips come from their shore pay, and spent, they are no crowd.
+    #[test]
+    fn sailors_tip_only_their_shore_pay() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let d = c.caravan.clone();
+        while d.stay(w.tick).is_none() {
+            w.tick += 1;
+        }
+        for o in w.characters.values_mut() {
+            o.place = "nowhere".into();
+        }
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.place, edda.coins, edda.hunger) = (d.port.clone(), 0, 0.0);
+        edda.skills.insert("performing".into(), 10000.0);
+        w.caravan.ashore = 10;
+        begin(&mut w, &c, "edda", Action::Perform { act: "a song".into(), of: String::new(), mock: false }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].coins + w.caravan.ashore, 10);
+        w.caravan.ashore = 0;
+        assert_eq!(sailors(&w, &c, &d.port), 0);
     }
 
     // Bug, session 948: 96 ballads of "the sailors" or a people ("the_crimson_pact") failed as

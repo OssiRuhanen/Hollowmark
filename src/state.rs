@@ -176,6 +176,9 @@ pub struct Caravan {
     /// What its boats at the port still have for sale.
     #[serde(default)]
     pub port_stock: Bag,
+    /// What the sailors ashore have left of their shore pay this visit.
+    #[serde(default)]
+    pub ashore: u32,
 }
 
 impl Caravan {

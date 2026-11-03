@@ -1329,6 +1329,10 @@ pub struct CaravanDef {
     /// with coin from overseas (chat note 61.1: shows at the Stair drew 1-4, mostly brothers).
     #[serde(default)]
     pub crew: u32,
+    /// The coins each sailor brings ashore a visit to spend on shows and dice; once spent they pay
+    /// no more: tips from overseas with no bound made the Brotherhood 785,000 coins (the user, Nov 3 2026).
+    #[serde(default)]
+    pub shore_pay: u32,
     /// A black market at the port, open at all hours: rare goods at wild prices, a risky deal
     /// (the Brotherhood's proposal, session 631).
     #[serde(default)]

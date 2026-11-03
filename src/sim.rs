@@ -854,6 +854,7 @@ impl<'a> Sim<'a> {
             // At the port the wagons meet the boats and take on their wares.
             let port = place == d.port;
             c.port_stock = if port { Bag::new() } else { d.port_sells.clone() };
+            c.ashore = d.crew * d.shore_pay;
             for (k, n) in d.sells.iter().chain(d.port_sells.iter().filter(|_| port)) {
                 let have = c.stock.entry(k.clone()).or_default();
                 *have = (*have).max(*n);

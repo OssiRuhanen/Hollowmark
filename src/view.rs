@@ -1776,7 +1776,7 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
         if d.boats_at(&c.place, world.tick) {
             let buys = if d.port_buys { format!("buying from its purse ({}c) and selling", world.caravan.purse) } else { "wary of thieves: they buy nothing here, only sell".into() };
             let ashore = actions::sailors(world, content, &c.place);
-            let ashore = if ashore == 0 { String::new() } else { format!(" {ashore} sailors are ashore, to pay for a show or throw dice.") };
+            let ashore = if ashore == 0 { String::new() } else { format!(" {ashore} sailors are ashore with {} coins left of their shore pay, for a show or dice.", world.caravan.ashore) };
             return format!("The caravan's night-boats are in the cove until {}, {buys} goods from overseas: trade with them below.{ashore}\n", clock(world.tick + d.stays_hours - h));
         }
         if world.caravan.purse < actions::CARAVAN_SPENT {
@@ -1823,7 +1823,8 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
     let boats = if d.port.is_empty() || c.place == d.port || now == d.port || !world.knows_way(&c.id, &d.port) { String::new() } else {
         let stock = if stay.is_some() { &world.caravan.port_stock } else { &d.port_sells };
         // Their sailors pay for shows and dice: told to performers and dice-throwers.
-        let tars = if d.crew > 0 && (actions::skill_level(c, "performing") >= 10 || actions::dice(c, content).is_some()) { format!(", and {} sailors come ashore for shows and dice", d.crew) } else { String::new() };
+        let pay = if stay.is_some() { world.caravan.ashore } else { d.crew * d.shore_pay };
+        let tars = if pay > 0 && (actions::skill_level(c, "performing") >= 10 || actions::dice(c, content).is_some()) { format!(", and {} sailors come ashore with {pay} coins to spend on shows and dice", d.crew) } else { String::new() };
         let wares = if day { "goods from overseas".to_string() } else { actions::caravan_wares(content, stock) };
         format!(" Its boats at {} meanwhile sell {wares}{tars}.", world.place_name(&d.port))
     };
