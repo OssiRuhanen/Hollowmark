@@ -116,7 +116,7 @@
   "lantern": {"name": "watch lantern", "kind": "ward", "value": 28, "power": 3, "wear": 0.25},
   "whetstone": {"name": "whetstone", "kind": "ammo", "value": 5, "power": 2, "wear": 0.25, "with": ["sword", "war_axe", "star_blade", "longsword", "hand_axe", "pollaxe", "estoc", "star_greatsword", "masters_sword"]},
   "quicklime": {"name": "quicklime", "kind": "material", "value": 4},
-  "lime_mortar": {"name": "tub of lime mortar", "kind": "tool", "value": 8, "work": 2.5, "skills": ["building"], "wear": 0.15},
+  "lime_mortar": {"name": "tub of lime mortar", "kind": "material", "value": 8},
   "lime_pot": {"arm": "throwing", "ranged": true, "name": "lime pot", "kind": "weapon", "value": 7, "power": 8, "wear": 0.5},
   "rope": {"name": "flax rope", "kind": "material", "value": 4, "binds": 8},
   "net": {"name": "fishing net", "kind": "tool", "value": 14, "work": 2.5, "skills": ["fishing"], "wear": 0.05},
