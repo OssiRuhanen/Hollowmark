@@ -8712,7 +8712,8 @@ fn crew(world: &World, me: &Character, here: &str) -> Vec<String> {
 /// Both sides of a raid on the enemy settlement at `here`, before the dice (1-20 each):
 /// the enemy faction, my attack, its defense, my minions there, its defenders.
 pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) -> Option<(String, i32, i32, Vec<u64>, Vec<String>)> {
-    let fid = world.factions.iter().find(|(fid, f)| f.home == here && world.is_hostile(fid, &me.faction)).map(|(k, _)| k.clone())?;
+    // The wyrm's hoard is a thief's prize, not a war's: no raid reaches it.
+    let fid = world.factions.iter().find(|(fid, f)| f.home == here && world.is_hostile(fid, &me.faction) && crate::wyrm::of_people(world, fid).is_none()).map(|(k, _)| k.clone())?;
     let mine = at_hand(world, &me.faction, here);
     // The Brotherhood asked to plan a heist (session 279): no thief alone could ever beat a store's defense.
     let atk = strength(me, content) + crate::creatures::band_strength(world, content, &crew(world, me, here)) + mine.iter().map(|m| world.minion_strength(m)).sum::<i32>();
@@ -9137,6 +9138,9 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     // Picks open a stockpile's many handfuls; on a coffer they only open it.
     let n = picks.as_ref().filter(|_| victim_faction.is_some()).map_or(1, |p| p.1);
     let (most, purse) = haul(&world.characters[cid], content,n);
+    // The Old Wyrm's hoard lies heaped in its lair: a thief who finds the way fills both hands.
+    let lair = victim_faction.as_deref().and_then(|f| crate::wyrm::of_people(world, f));
+    let purse = if lair.is_some() { purse * crate::wyrm::HEAP } else { purse };
     if count + coins == 0 || count > most || coins > purse {
         return Err(format!("you can slip away with up to {most} items or {purse} coins"));
     }
@@ -9236,7 +9240,8 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     // A brother awake nearby keeps watch and draws eyes away: a job done together is safer.
     let lookouts = present(world, cid).iter().filter(|o| !o.asleep && o.id != from && sworn(content, me_c, &o.faction)).count();
     // A show halves the risk: a thief and a player can work a crowd together.
-    let risk = risk / hood(world, content, cid, log) / (1.0 + 0.5 * lookouts as f64) / (1 + shows(world, content, cid)) as f64;
+    let sly = hood(world, content, cid, log);
+    let risk = risk / sly / (1.0 + 0.5 * lookouts as f64) / (1 + shows(world, content, cid)) as f64;
     world.characters.get_mut(cid).unwrap().stole = tick;
     let mut rng = rand::thread_rng();
     if rng.gen_bool(risk) {
@@ -9300,6 +9305,9 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
                 world.characters.get_mut(id).unwrap().mind.relations.entry(cid.to_string()).or_default().shift(-2);
             }
         }
+        return Ok(());
+    }
+    if lair.as_deref().is_some_and(|w| crate::wyrm::stirs(world, content, cid, w, sly, log)) {
         return Ok(());
     }
     let items = &still_held(items, &exposed(match &victim_faction {
@@ -11584,6 +11592,11 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         }).map(|(_, f)| stockpile_of(&f.name)).collect();
         let picked = if watched.is_empty() { picked } else { format!("{picked}; {} is watched by guards or a tower, awake or not", watched.join(" and ")) };
         let picked = if padlocked.is_empty() { picked } else { format!("{picked}; padlocked, only lockpicks open them: {}", padlocked.join(", ")) };
+        let hoard = world.factions.iter().find(|(fid, f)| f.home == c.place && crate::wyrm::of_people(world, fid).is_some()).map(|(fid, f)| (fid, f.treasury));
+        let picked = match hoard {
+            Some((fid, t)) => format!("{picked}; from {fid}, the wyrm's hoard ({t} coins), up to {} coins a lift, and a lift may wake it", haul(c, content, 1).1 * crate::wyrm::HEAP),
+            None => picked,
+        };
         // Thieves named the absent (18 times) and stockpiles elsewhere (11) in sessions 163-165.
         out.push(Choice {
             // How often and how one is caught is the night's to tell (253 characters a prompt, 0.3% picked, w1 sessions 740-746).
@@ -11805,7 +11818,9 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
     }
     // Raivo tried to explore Old Barrow three times with no food for the road (lab).
     let supplied = road_supplies(content, c).iter().map(|(_, n)| n).sum::<u32>() >= SUPPLIES;
-    if supplied && !unknown_roads(world, &c.id, &c.place).0.is_empty() {
+    // A hidden home beyond counts too: the way to the Old Wyrm's lair is found from the Kings' Barrow.
+    let (roads, homes) = unknown_roads(world, &c.id, &c.place);
+    if supplied && (!roads.is_empty() || !homes.is_empty()) {
         out.push(Choice {
             label: format!("explore the wild beyond {} (4h, {SUPPLIES} food)", place.name),
             template: json!({"verb":"explore"}),
@@ -14428,6 +14443,36 @@ mod tests {
         }
         assert_eq!(w.factions[&fid].stockpile.get("tell_bells").copied().unwrap_or(0), 0);
         assert!(w.factions[&fid].treasury > 1000 - 60, "some tries rang and took nothing");
+    }
+
+    // Rule: the Old Wyrm's hoard gives a thief ten purses a lift; asleep, a lift may wake it, and the
+    // woken wyrm takes nothing from the thief but marks their people.
+    #[test]
+    fn the_wyrms_hoard_gives_ten_purses_and_may_wake_it() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let id = w.characters.values().find(|o| crate::wyrm::is(o)).unwrap().id.clone();
+        let fid = w.characters[&id].faction.clone();
+        let lair = w.factions[&fid].home.clone();
+        w.factions.get_mut(&fid).unwrap().treasury = 50_000;
+        for o in w.characters.values_mut() {
+            o.asleep = o.id != "edda";
+        }
+        let purse = haul(&w.characters["edda"], &c, 1).1;
+        w.characters.get_mut("edda").unwrap().place = lair.clone();
+        w.characters.get_mut(&id).unwrap().place = lair;
+        begin(&mut w, &c, "edda", Action::Steal { from: fid.clone(), items: Bag::from([(COINS.to_string(), purse * 10)]) }, "", &mut log).unwrap();
+        assert_eq!(w.factions[&fid].treasury, 50_000 - purse * 10);
+        w.wyrm.sleeps_until = w.tick + 500;
+        for _ in 0..40 {
+            w.characters.get_mut("edda").unwrap().stole = 0;
+            begin(&mut w, &c, "edda", Action::Steal { from: fid.clone(), items: Bag::from([(COINS.to_string(), purse)]) }, "", &mut log).unwrap();
+            if w.wyrm.sleeps_until == w.tick {
+                break;
+            }
+        }
+        assert_eq!(w.wyrm.sleeps_until, w.tick, "a clumsy thief wakes it");
+        assert_eq!(w.wyrm.wronged.as_deref(), Some(w.characters["edda"].faction.as_str()));
     }
 
     // Rule: a theft nobody saw leaves a clue at the place, and investigating there can name the thief.

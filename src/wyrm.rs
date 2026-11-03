@@ -53,9 +53,60 @@ pub struct Wyrm {
     /// Awake until this tick, then home to sleep (0 before it first wakes).
     #[serde(default)]
     pub awake_until: u64,
-    /// Coins carried off and heaped in the lair.
+    /// Coins once heaped apart; now its people's treasury in the lair is the hoard, where a thief may reach.
     #[serde(default)]
     pub hoard: u32,
+    /// The people of the last thief caught at its hoard: offered first when it next circles.
+    #[serde(default)]
+    pub wronged: Option<String>,
+}
+
+/// A thief at the hoard carries off this many times a purse's coins: gold lies heaped.
+pub const HEAP: u32 = 10;
+/// The chance a lift wakes it, divided by the thief's stealth, the night and their cloak.
+const WAKE: f64 = 0.6;
+
+/// The wyrm whose hoard is the store of `fid`, if any.
+pub fn of_people(world: &World, fid: &str) -> Option<String> {
+    world.characters.values().find(|c| is(c) && c.alive && c.faction == fid).map(|c| c.id.clone())
+}
+
+fn heap(world: &mut World, id: &str, coins: u32) {
+    let fid = world.characters[id].faction.clone();
+    if let Some(f) = world.factions.get_mut(&fid) {
+        f.treasury += coins;
+    }
+}
+
+/// A lift from the sleeping wyrm's hoard (`sly` from the thief's stealth): it may wake. Woken, it
+/// scorches the thief, who drops the take and flees, learns who they are, and their people's turn comes first.
+pub fn stirs(world: &mut World, content: &Content, cid: &str, id: &str, sly: f64, log: &mut Log) -> bool {
+    if world.wyrm.sleeps_until == 0 || world.characters[id].place != world.characters[cid].place {
+        return false;
+    }
+    let pot = world.characters[cid].inventory.iter().filter(|(_, n)| **n > 0).find_map(|(k, _)| content.items.get(k).filter(|d| d.drowses > 0.0).map(|d| (k.clone(), d.drowses)));
+    let mut odds = (WAKE / sly).min(0.9);
+    if let Some((k, d)) = pot {
+        bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &k, 1);
+        odds *= 1.0 - d as f64;
+    }
+    if !rand::thread_rng().gen_bool(odds) {
+        return false;
+    }
+    let tick = world.tick;
+    let (thief, fid, place) = (world.true_name(cid), world.characters[cid].faction.clone(), world.characters[cid].place.clone());
+    let folk = people(world, &fid);
+    world.wyrm.sleeps_until = tick;
+    world.wyrm.wronged = Some(fid).filter(|f| world.factions.contains_key(f));
+    let w = world.characters.get_mut(id).unwrap();
+    w.activity = None;
+    w.mind.knowledge.push(format!("{thief} of {folk} crept into my lair and reached for my hoard (Day {}).", day_of(tick)));
+    // It kills no one: scorched, never below 5, never healed.
+    let t = world.characters.get_mut(cid).unwrap();
+    t.health = (t.health - 20.0).max(t.health.min(5.0));
+    let text = format!("A roar shakes the hills: the Old Wyrm wakes in its lair with a thief's hand in its gold. {thief} of {folk} flees scorched and empty-handed, and the wyrm has their scent.");
+    log.push(tick, "world_event", Some(&place), &[cid, id], text);
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -107,6 +158,8 @@ pub fn come(world: &mut World, def: &WorldDef) {
 pub fn step(world: &mut World, content: &Content, log: &mut Log) -> Option<String> {
     let id = world.characters.values().find(|c| is(c) && c.alive)?.id.clone();
     let tick = world.tick;
+    let old = std::mem::take(&mut world.wyrm.hoard);
+    heap(world, &id, old);
     let c = world.characters.get_mut(&id).unwrap();
     (c.tired, c.health, c.asleep) = (0.0, 100.0, false);
     // Awake, it waits at most a few hours at a time: waiting 23h over the Brotherhood's Stair, it
@@ -141,8 +194,9 @@ fn slumber(world: &mut World, id: &str, log: &mut Log) {
     let c = &world.characters[id];
     let (from, home) = (c.place.clone(), world.factions.get(&c.faction).map_or(c.place.clone(), |f| f.home.clone()));
     let text = if from == home { format!("{} coils on its hoard to sleep.", c.name) } else { format!("{} rises over {} and flies off {}, home to sleep on its hoard.", c.name, world.place_name(&from), heading(world, &from, &home)) };
+    let coins = std::mem::take(&mut world.characters.get_mut(id).unwrap().coins);
+    heap(world, id, coins);
     let c = world.characters.get_mut(id).unwrap();
-    world.wyrm.hoard += std::mem::take(&mut c.coins);
     c.place = home;
     c.mind.today.clear();
     c.steady = None;
@@ -171,7 +225,8 @@ fn targets(world: &World, c: &Character) -> Vec<String> {
         .filter(|(fid, f)| **fid != c.faction && f.treasury >= MIN_TREASURY && last.as_ref() != Some(*fid) && world.characters.values().any(|o| o.alive && o.faction == **fid))
         .map(|(fid, _)| (fid.clone(), world.wyrm.raided.get(fid).copied().unwrap_or(0)))
         .collect();
-    t.sort_by_key(|x| x.1);
+    // A thief's people come first: the wyrm has their scent.
+    t.sort_by_key(|x| (world.wyrm.wronged.as_ref() != Some(&x.0), x.1));
     t.into_iter().take(OFFERED).map(|x| x.0).collect()
 }
 
@@ -359,8 +414,11 @@ fn strike(world: &mut World, content: &Content, id: &str, s: &Strike, log: &mut 
     let gulled = gulled.min(taken);
     taken -= gulled;
     world.factions.get_mut(&s.people).unwrap().treasury -= taken;
-    world.wyrm.hoard += taken;
+    heap(world, id, taken);
     world.wyrm.raided.insert(s.people.clone(), tick);
+    if world.wyrm.wronged.as_ref() == Some(&s.people) {
+        world.wyrm.wronged = None;
+    }
     let names: Vec<String> = ids.iter().map(|d| world.char_name(d)).chain((kept > 0).then(|| format!("{kept} guards"))).chain((fired > 0).then(|| format!("scorpions loosing {fired} quivers"))).collect();
     let foes = if names.is_empty() { "none stand against it".to_string() } else { format!("{} strike at it ({harm:.0} harm)", names.join(", ")) };
     let felled = if felled.is_empty() { String::new() } else { format!(", and it bowls over {}", felled.join(", ")) };
@@ -472,12 +530,12 @@ fn view(world: &World, c: &Character) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "You are {} [{}]. {}", c.name, c.id, c.persona);
     let _ = writeln!(s, "Your ambition: {}", c.seed_goal);
-    let _ = writeln!(s, "\n== HOW YOU HUNT ==\nYou sleep long on your hoard in a lair no road leads to, and wake for a few days at a time. To fall on a people's treasury you circle over their home: all see you, and at the same hour next day you swoop. All who stand there then strike at you, their guards too: you burst through, take a tenth of the treasury, less for every blow (enough harm drives you off with nothing), and fly off. You kill no one, and nothing of theirs can slay you on the wing. Each people's turn comes round: you may fall on those you have left alone longest, never the one you last fell on. While you circle, any may come to bargain: half your tenth or more given you in tribute may buy their peace (relent); a promise is only words. You fly to any place in {FLIGHT} hours. Coins you carry go to your hoard when you go home to sleep.");
+    let _ = writeln!(s, "\n== HOW YOU HUNT ==\nYou sleep long on your hoard in a lair one hidden way leads to, from the Kings' Barrow; a thief who finds it may lift your gold while you sleep, and may wake you. You wake for a few days at a time. To fall on a people's treasury you circle over their home: all see you, and at the same hour next day you swoop. All who stand there then strike at you, their guards too: you burst through, take a tenth of the treasury, less for every blow (enough harm drives you off with nothing), and fly off. You kill no one, and nothing of theirs can slay you on the wing. Each people's turn comes round: you may fall on those you have left alone longest, never the one you last fell on. While you circle, any may come to bargain: half your tenth or more given you in tribute may buy their peace (relent); a promise is only words. You fly to any place in {FLIGHT} hours. Coins you carry go to your hoard when you go home to sleep.");
     let _ = writeln!(s, "\n== NOW ==\nIt is {}. You are at {}.", clock(world.tick), world.place_name(&c.place));
     if world.wyrm.awake_until > 0 {
         let _ = writeln!(s, "You are awake until {}, then you fly home to sleep.", clock(world.wyrm.awake_until));
     }
-    let _ = writeln!(s, "Your hoard: {} coins heaped in your lair; you carry {}.", world.wyrm.hoard, c.coins);
+    let _ = writeln!(s, "Your hoard: {} coins heaped in your lair; you carry {}.", world.factions.get(&c.faction).map_or(0, |f| f.treasury), c.coins);
     if let Some(st) = &world.wyrm.strike {
         let (paid, tenth) = tribute(world, c, st);
         let _ = writeln!(s, "You circle over {}'s home: you fall on their treasury at {}, its tenth {tenth} coins less what blows cost you. Tribute in your claws since you began to circle: {paid} coins; at {} or more given you may spare them, and a promise of more is not gold.", people(world, &st.people), clock(st.at), tenth / 2);
@@ -577,7 +635,7 @@ mod tests {
         }
         strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, purse: 0 }, &mut log);
         assert_eq!(w.factions[&fid].treasury, 9_000);
-        assert_eq!(w.wyrm.hoard, 1_000);
+        assert_eq!(w.factions[&w.characters[&id].faction].treasury, 1_000);
         // Now with fighters at home: some harm, less taken, all alive.
         w.factions.get_mut(&fid).unwrap().treasury = 10_000;
         for c in w.characters.values_mut().filter(|c| !is(c) && c.faction == fid) {
@@ -606,7 +664,7 @@ mod tests {
         f.stockpile.insert("fools_hoard".into(), 3);
         strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, purse: 0 }, &mut log);
         assert_eq!((w.factions[&fid].treasury, w.factions[&fid].stockpile.get("fools_hoard").copied()), (40_000, Some(1)));
-        assert_eq!(w.wyrm.hoard, 0);
+        assert_eq!(w.factions[&w.characters[&id].faction].treasury, 0);
     }
 
     // Rule: a people's scorpions at home shoot their store's bolts at the swooping wyrm, the

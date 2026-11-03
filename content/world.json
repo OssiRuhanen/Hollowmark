@@ -86,7 +86,7 @@
                                   { "item": "stone", "stock": 40, "max": 50, "regen_per_day": 4, "hours_per_unit": 0.75, "skill": "mining", "source": "flint and chalk pits" },
                                   { "item": "star_iron", "stock": 30, "max": 30, "regen_per_day": 1, "hours_per_unit": 1.5, "skill": "mining", "source": "black shards in a fallen star's crater" } ] },
     "wyrmlair": { "name": "The Old Wyrm's Lair", "x": 13.5, "y": 12.5, "kind": "lair", "plots": 0, "hidden": true,
-                  "description": "Where the Old Wyrm sleeps on the old kings' gold. No road leads there and none living knows the way.",
+                  "description": "Where the Old Wyrm sleeps on the old kings' gold. A hidden way runs down to it from the Kings' Barrow, found by exploring there (a survey lantern by night shows it).",
                   "resources": [] },
     "deepstair": { "name": "The Deep Stair", "x": 5, "y": -10, "kind": "mine", "plots": 1, "hidden": true,
                    "description": "Below the Delving's emptied floor a dwarf stair winds south under the hills to the sea cliffs at Gullcliff; damp halls of loose stone, salt wind in the dark, and claw marks on the walls.",
@@ -343,7 +343,8 @@
     ["necropolis", "sunderscarp"], ["redhand", "sunderscarp"], ["splitcrag", "thornwold"], ["bloodbriar", "thornwold"],
     ["beeoaks", "starwatch"], ["wolfcairn", "starwatch"], ["smugglers", "rimebarrow"], ["cairnridge", "rimebarrow"],
     ["thornwold", "elderholt"],
-    ["kingsbarrow", "lowwater"], ["lowwater", "reevesluice"], ["barrow", "reevesluice"], ["redhand", "reevesluice"]
+    ["kingsbarrow", "lowwater"], ["lowwater", "reevesluice"], ["barrow", "reevesluice"], ["redhand", "reevesluice"],
+    ["kingsbarrow", "wyrmlair"]
   ],
   "factions": {
     "ashford": { "name": "Ashford Folk", "home": "ashford", "governance": "council",

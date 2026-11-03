@@ -480,6 +480,10 @@ pub struct ItemDef {
     /// where no better bed is: a band sleeps well in the field. Each sleep by it may wear it.
     #[serde(default)]
     pub lulls: f32,
+    /// Lit by a thief reaching into the sleeping Old Wyrm's hoard, its fumes keep it under: the
+    /// chance it wakes falls by this share, and each lift spends one.
+    #[serde(default)]
+    pub drowses: f32,
     /// Carried by a hurt one resting or anyone beside them (a litter borne to shelter), each hour of
     /// rest mends this much more health; the best counts, and each rest on it may wear it out.
     #[serde(default)]
@@ -1834,7 +1838,8 @@ impl Content {
         } else if i.screens {
             " (a raid with it counts their guards half; used up)".into()
         } else if i.smoke > 0.0 {
-            format!(" (carried, +{:.0}% to get away when you run from a fight, cut off far less; a getaway spends one)", i.smoke * 100.0)
+            let drowse = if i.drowses > 0.0 { format!("; lit over the sleeping Old Wyrm as you lift from its hoard, {:.0}% less chance it wakes, one a lift", i.drowses * 100.0) } else { String::new() };
+            format!(" (carried, +{:.0}% to get away when you run from a fight, cut off far less; a getaway spends one{drowse})", i.smoke * 100.0)
         } else if i.tangles {
             " (carried, thrown as a fight with people opens at the foe likeliest to run: struck, they get away a third as often, smoke or not; a throw spends one)".into()
         } else if i.scales {

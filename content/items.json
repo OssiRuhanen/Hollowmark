@@ -363,7 +363,7 @@
   "fence_bar": {"name": "unmarked gold bar", "kind": "material", "value": 90},
   "lampblack": {"name": "lampblack grease", "kind": "tool", "value": 4, "work": 1.5, "skills": ["stealth"], "wear": 0.4},
   "smoke_pot": {"name": "smoke pot", "kind": "material", "value": 8, "smoke": 0.25},
-  "fume_pot": {"name": "poppy-fume pot", "kind": "material", "value": 22, "smoke": 0.45},
+  "fume_pot": {"name": "poppy-fume pot", "kind": "material", "value": 22, "smoke": 0.45, "drowses": 0.6},
   "pepper_dust": {"name": "twist of pepper-dust", "kind": "material", "value": 5, "smoke": 0.2},
   "picklock_roll": {"name": "picklock's roll", "kind": "material", "value": 60, "picks": 9},
   "hand_of_glory": {"name": "hand of glory", "kind": "material", "value": 90, "picks": 11},
