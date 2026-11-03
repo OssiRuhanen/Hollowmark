@@ -676,6 +676,34 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         let text = format!("A sick yellow wind blows out of {} over {}: {taken}.{toll} The {name} breathes it, and will again until a band slays it; tending with a healing item breaks a fever, a fever ward or veil carried keeps it off, a priest's plague censer (carry_plague_censer, devotion 70: temple incense, holy water, herbs, tapers) turns it from a home for 10 days.", world.place_name(&lair), world.place_name(&home));
         log.push_data(world.tick, "fever", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
     }
+    // A lord whose dead drag a people's best thing down to its lair, its killer's to take: the
+    // Plague-Bearer's tithe drew the first hunt of a lord in a long while, and the Drowned Reeve
+    // was the last one left, unhunted (w1, session 1115). A decoy is taken first; laid dead keep off.
+    let draggers: Vec<(u64, String, f64, String)> = world.creatures.iter().filter(|m| m.faction.is_none())
+        .filter_map(|m| content.wild.get(&m.kind).filter(|d| d.drags > 0.0).map(|d| (m.id, d.name.clone(), d.drags, m.place.clone()))).collect();
+    for (mid, name, chance, lair) in draggers {
+        let homes: Vec<(String, String)> = world.factions.iter().filter(|(fid, f)| world.characters.values().any(|c| c.alive && &c.faction == *fid && c.place == f.home && world.has_needs(c))).map(|(fid, f)| (fid.clone(), f.home.clone())).collect();
+        let Some((fid, home)) = homes.choose(&mut rng).cloned().filter(|_| rng.gen_bool(chance.min(1.0))) else { continue };
+        let (lair_name, home_name) = (world.place_name(&lair), world.place_name(&home));
+        if world.places[&home].hallowed > world.tick {
+            let text = format!("Black water wells up in the wells of {home_name}, but the dead laid there will not let the {name}'s drowned climb out.");
+            log.push_data(world.tick, "world_event", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
+            continue;
+        }
+        let store = &world.factions[&fid].stockpile;
+        let decoy = store.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.decoy.is_some())).map(|(k, _)| k.clone()).next();
+        let best = store.iter().filter(|(k, n)| **n > 0 && content.items.contains_key(*k)).max_by_key(|(k, _)| content.items[*k].value).map(|(k, _)| k.clone());
+        let Some(k) = decoy.clone().or(best) else { continue };
+        bag_take(&mut world.factions.get_mut(&fid).unwrap().stockpile, &k, 1);
+        let what = content.item_name(&k);
+        let text = if decoy.is_some() {
+            format!("Black water wells up in the wells of {home_name} at dawn and the {name}'s drowned climb out, but they drag only a {what} down to {lair_name}.")
+        } else {
+            if let Some(m) = world.creatures.iter_mut().find(|m| m.id == mid) { bag_add(&mut m.carrying, &k, 1) }
+            format!("Black water wells up in the wells of {home_name} at dawn: the {name}'s drowned climb out of it and drag the {what} from the store down to {lair_name}, where it lies with all it has taken for whoever slays the {name}. They will come again until a band slays it; a decoy strongbox in the store draws their grab, and dead laid at a home (a knell tolled, toll_knell, or a requiem that lays some) keep them off.")
+        };
+        log.push_data(world.tick, "world_event", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
+    }
     let homes: Vec<String> = world.factions.values().map(|f| f.home.clone()).collect();
     let wilds: Vec<String> = world.places.iter().filter(|(id, p)| !p.hidden && !homes.contains(id)).map(|(id, _)| id.clone()).collect();
     // The wilds as a small ecosystem: herds breed where two of a kind graze, wolves and bears

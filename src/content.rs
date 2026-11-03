@@ -1484,6 +1484,10 @@ pub struct WildDef {
     /// twentieth of it each), carried to its lair for whoever kills it.
     #[serde(default)]
     pub tithe: u32,
+    /// Chance a dawn that its dead climb out of one people's wells and drag the costliest thing in
+    /// their store down to its lair, for whoever kills it, unless the dead are laid there.
+    #[serde(default)]
+    pub drags: f64,
     /// It eats carrion: a carrion reek within its reach draws it.
     #[serde(default)]
     pub carrion: bool,
