@@ -1322,7 +1322,9 @@ impl<'a> Sim<'a> {
                                 // Changing sides is one's own choice, never a next deed: Rufus Slyshread's
                                 // "then" meant a bird to Bob and named option 25, forswearing the Brotherhood
                                 // for the Crimson Pact (session 879).
-                                (!matches!(next, Action::Talk { .. } | Action::Defect { .. })).then(|| Steady { action: next, label: format!("{} {a}", ch.label), why: d.why.clone(), since: tick, health, met, once: true })
+                                // Nor is the wardens' rite: Archeon named it as the next deed on setting off, and it was
+                                // worked on arrival at 15:00 and at 09:00, outside the seal's 04-08, spending the offering twice (Nov 2026).
+                                (!matches!(next, Action::Talk { .. } | Action::Defect { .. } | Action::Rite { .. })).then(|| Steady { action: next, label: format!("{} {a}", ch.label), why: d.why.clone(), since: tick, health, met, once: true })
                             });
                             let steady = then.or(steady);
                             self.world.characters.get_mut(&id).unwrap().steady = steady;
