@@ -157,6 +157,7 @@
   "hire_sellsword":{"inputs": {"coins": 80, "bread": 2}, "outputs": {}, "creature": "sellsword", "hours": 1, "skill": "blades", "station": "inn"},
   "hire_hand":     {"inputs": {"coins": 40, "bread": 2, "sickle": 1}, "outputs": {}, "creature": "hired_hand", "hours": 1, "skill": "farming", "station": "farm"},
   "hire_quarryman": {"inputs": {"coins": 60, "pickaxe": 1}, "outputs": {}, "creature": "quarryman", "hours": 1, "skill": "building", "min_skill": 20},
+  "swear_free_lance": {"inputs": {"lance_bond": 1, "coins": 50}, "outputs": {}, "creature": "sworn_lance", "hours": 1, "skill": "blades", "station": "inn"},
   "butcher_hen":   {"inputs": {"hen": 1}, "outputs": {"raw_meat": 1}, "hours": 1, "skill": "husbandry"},
   "butcher_pig":   {"inputs": {"pig": 1}, "outputs": {"raw_meat": 6, "hide": 1, "bones": 1}, "hours": 2, "skill": "husbandry"},
   "butcher_sheep": {"inputs": {"sheep": 1}, "outputs": {"raw_meat": 3, "hide": 1, "bones": 1}, "hours": 2, "skill": "husbandry"},
