@@ -751,6 +751,9 @@ pub struct ResourceDef {
     pub skill: String,
     #[serde(default)]
     pub source: String,
+    /// The land's own: only the people whose land the place is, and their allies, gather it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

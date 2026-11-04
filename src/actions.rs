@@ -3161,7 +3161,7 @@ fn find(world: &mut World, content: &Content, here: &str, cid: &str, me: &str, l
     // Searched out, only a dowsing rod finds more, and only a vein.
     let caches: Vec<&crate::content::CacheDef> = e.caches.iter().filter(|c| c.min_skill <= lvl && !sure).collect();
     if let Some(v) = veins.choose(&mut rng).filter(|_| caches.is_empty() || rng.gen_bool(0.5)) {
-        let def = crate::content::ResourceDef { item: v.item.clone(), stock: v.stock, max: v.stock, regen_per_day: 0.0, hours_per_unit: v.hours_per_unit, skill: v.skill.clone(), source: v.source.clone() };
+        let def = crate::content::ResourceDef { item: v.item.clone(), stock: v.stock, max: v.stock, regen_per_day: 0.0, hours_per_unit: v.hours_per_unit, skill: v.skill.clone(), source: v.source.clone(), held: false };
         world.places.get_mut(here).unwrap().resources.push(Resource { def, building: None, found: true, used: 0, sown: 0 });
         return format!("{me} finds {} {} in the country around {}: anyone may dig it out, and it does not grow back.", v.stock, content.item_name(&v.item), world.place_name(here));
     }
@@ -4405,7 +4405,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let land = pace(world, content, &c);
             let place = &world.places[&here];
             // The source the option named; the richest other one if it is gone; not one its keeper keeps from you.
-            let keeps = |r: &Resource| r.building.and_then(|id| place.buildings.iter().find(|b| b.id == id)).filter(|b| !b.open_to(&c) || b.fee_for(&c) > c.coins).map(|b| keeper_terms(world, b));
+            let keeps = |r: &Resource| r.building.and_then(|id| place.buildings.iter().find(|b| b.id == id)).filter(|b| !b.open_to(&c) || b.fee_for(&c) > c.coins).map(|b| keeper_terms(world, b)).or_else(|| held_from(world, &c, &here, r));
             let mine = |r: &Resource| r.def.item == item && r.def.stock >= 1.0 && keeps(r).is_none();
             let Some(i) = place.resources.iter().position(|r| mine(r) && r.building == at)
                 .or_else(|| place.resources.iter().enumerate().filter(|(_, r)| mine(r)).max_by(|a, b| a.1.def.stock.total_cmp(&b.1.def.stock)).map(|(i, _)| i))
@@ -6922,6 +6922,9 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
             }
             if p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock).sum::<f32>() < 1.0 {
                 return Err(format!("{} has no {item} left to gather; an enemy stockpile may hold some", p.name));
+            }
+            if let Some(why) = p.resources.iter().filter(|r| r.def.item == item).map(|r| held_from(world, &c, &place, r)).collect::<Option<Vec<_>>>().and_then(|v| v.into_iter().next()) {
+                return Err(format!("the {item} at {} is {why}", p.name));
             }
             // A hound does not quarry stone: each kind gathers only what it has the wits for.
             let skills: BTreeSet<&str> = p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.skill.as_str()).collect();
@@ -10727,6 +10730,17 @@ fn finds<'a>(content: &'a Content, c: &Character, item: &str, skill: &str) -> im
     })
 }
 
+/// Why `c` may not gather a source the land holds (the King's Saw-Mill's race): only the people
+/// whose land the place is, and their allies, work it; anyone while no people holds the land.
+fn held_from(world: &World, c: &Character, place: &str, r: &Resource) -> Option<String> {
+    let rulers = if r.def.held { world.rulers(place) } else { vec![] };
+    if rulers.is_empty() || rulers.iter().any(|f| **f == c.faction || world.factions[*f].allies.contains(&c.faction)) {
+        return None;
+    }
+    let names: Vec<&str> = rulers.iter().map(|f| world.factions[*f].name.as_str()).collect();
+    Some(format!("held by {}, whose land this is: only they and their allies work it; at war, hold the place 10 days to take it, or buy from them", names.join(" and ")))
+}
+
 /// Gathering and crafting here.
 fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
     let place = &world.places[&c.place];
@@ -10737,7 +10751,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
     fullest.sort_by(|a, b| b.def.stock.total_cmp(&a.def.stock));
     for r in fullest {
         let keeper = r.building.and_then(|id| place.buildings.iter().find(|b| b.id == id));
-        if listed.contains(&&r.def.item) || keeper.is_some_and(|b| !b.open_to(c) || b.fee_for(c) > c.coins) {
+        if listed.contains(&&r.def.item) || keeper.is_some_and(|b| !b.open_to(c) || b.fee_for(c) > c.coins) || held_from(world, c, &c.place, r).is_some() {
             continue;
         }
         // Bennet, undead at the Athenaeum, drew its well's water 5 times in session 921 though the well feeds
@@ -13776,6 +13790,22 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Gather { item: "wood".into(), hours: 1, at: None }, "", &mut log).unwrap();
         let act = w.characters["edda"].activity.as_ref().unwrap();
         assert!(act.pending["wood"] >= 1 && act.ends > w.tick + 1);
+    }
+
+    // Rule (the King's Saw-Mill, Logos wake 1127): a held source is worked only by the people whose land it is.
+    #[test]
+    fn a_held_source_is_the_lands_own() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let other = w.factions.keys().find(|f| **f != w.characters["edda"].faction).unwrap().clone();
+        w.characters.get_mut("edda").unwrap().place = "greenwood".into();
+        let g = w.places.get_mut("greenwood").unwrap();
+        g.resources.iter_mut().for_each(|r| r.def.held = true);
+        g.owner = Some(other);
+        let wood = Action::Gather { item: "wood".into(), hours: 6, at: None };
+        assert!(begin(&mut w, &c, "edda", wood.clone(), "", &mut log).unwrap_err().contains("whose land"));
+        w.places.get_mut("greenwood").unwrap().owner = Some(w.characters["edda"].faction.clone());
+        begin(&mut w, &c, "edda", wood, "", &mut log).unwrap();
     }
 
     // Rule (the Crimson Pact's proposal, session 629): a full pack does not stop gathering;
