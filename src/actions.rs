@@ -2935,7 +2935,7 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
         }
     }
     // Velora made and beat 13 tabors in a day at the Stair (session 1050): each beat only reset the same 12h on the same minions.
-    if let Some(x) = r.rite.as_ref().filter(|x| x.empower > 0) {
+    if let Some(x) = r.rite.as_ref().filter(|x| x.empower > 0 && !r.feast) {
         let mine: Vec<_> = world.creatures.iter().filter(|m| m.place == c.place && m.heading.is_none() && m.faction.as_deref() == Some(&c.faction)).collect();
         if mine.is_empty() {
             return Some(format!("no minion of your people stands here for {rid} to embolden; work it where your guards or minions are"));
@@ -10568,10 +10568,16 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 }
                 let how = if spent.contains_key(COINS) { "hires" } else { "raises" };
                 log.push(tick, "raised", Some(&here), &[cid], format!("{name} {how} {done} {kind}(s); they take orders from {name}."));
-            } else if let Some(rite) = content.recipes.get(recipe).and_then(|r| r.rite.as_ref()).filter(|_| done > 0) {
+            } else if let Some(rite) = content.recipes.get(recipe).filter(|r| !r.feast).and_then(|r| r.rite.as_ref()).filter(|_| done > 0) {
                 rite_done(world, content, cid, rite, log);
 
             } else if content.recipes.get(recipe).is_some_and(|r| r.feast) {
+                // A saga night rouses the host's people and minions as well as the guests: Aki
+                // (performing 91, beekeeping 93) beat some 60 novice tabors for war drums in
+                // sessions 1135-1141 and never poured his queen's mead at one (session 1141).
+                if let Some(rite) = content.recipes[recipe].rite.as_ref().filter(|_| done > 0) {
+                    rite_done(world, content, cid, rite, log);
+                }
                 if done > 0 {
                     let guests: Vec<String> = present(world, cid).iter().map(|o| o.id.clone()).collect();
                     for g in &guests {
@@ -10877,7 +10883,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
                 d => format!("a {k} (strength {}; you command it{}; ordered to guard home, it fights beside your people there and watches your store)", d.map_or(3, |d| d.strength), keep_text(world, content, k)),
             },
             None if r.feast && r.drunk > 0 => format!("a carouse for the {} others here: they {}eat and drink their fill, trust you and each other more, and sleep it off {}h while you stay sober{}", present(world, &c.id).len(), if r.admission > 0 { format!("pay you {} coins each at the door, ", (r.admission as f64 * sway(world, content, &c.place)).round()) } else { String::new() }, r.drunk, if r.loosens > 0 { format!("; for {}h after, prying into them hardly fails", r.loosens) } else { String::new() }),
-            None if r.feast => format!("a feast for the {} others here: they {}eat and drink their fill and trust you more{}", present(world, &c.id).len(), if r.admission > 0 { format!("pay you {} coins each at the door, ", (r.admission as f64 * sway(world, content, &c.place)).round()) } else { String::new() }, if r.boons.is_empty() { String::new() } else { format!(", then: {}", crate::content::boons_text(&r.boons)) }),
+            None if r.feast => format!("a feast for the {} others here: they {}eat and drink their fill and trust you more{}", present(world, &c.id).len(), if r.admission > 0 { format!("pay you {} coins each at the door, ", (r.admission as f64 * sway(world, content, &c.place)).round()) } else { String::new() }, if r.boons.is_empty() { String::new() } else { format!(", then: {}", crate::content::boons_text(&r.boons)) }) + &r.rite.as_ref().map_or(String::new(), |x| format!("; and {}", x.text())),
             None if r.rite.is_some() => r.rite.as_ref().unwrap().text(),
             None if r.sows => format!("{} standing in the field here to gather", content.bag_text(&r.outputs)),
             None => content.bag_text(&r.outputs),
