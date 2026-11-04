@@ -471,6 +471,7 @@
   "press_tell_seals": {"inputs": {"beeswax": 2, "gold_wire": 1, "dye": 1}, "outputs": {"tell_seal": 3}, "hours": 2, "skill": "investigation", "min_skill": 35},
   "seal_cipher_case": {"inputs": {"cipher_wheel": 1, "plank": 2, "hoops": 2, "dye": 2, "beeswax": 2}, "outputs": {"cipher_case": 1}, "hours": 4, "skill": "investigation", "min_skill": 25},
   "rule_tally_slate": {"inputs": {"leather": 1, "hoops": 2, "gold_wire": 2, "dye": 1}, "outputs": {"tally_slate": 1}, "hours": 4, "skill": "investigation", "min_skill": 35},
+  "raise_hue_and_cry":   {"inputs": {"tell_seal": 2, "candle": 4, "parchment": 1}, "outputs": {}, "rite": {"cry": true, "watch": 24, "with": "tracing_glass"}, "hours": 2, "skill": "investigation", "min_skill": 45},
   "hang_rattle_chain": {"inputs": {"steel": 1, "hoops": 4, "rope": 2}, "outputs": {"alarm_chain": 1}, "hours": 3, "skill": "investigation", "min_skill": 25},
   "stretch_tabor": {"inputs": {"hide": 1, "wood": 1}, "outputs": {"tabor": 1}, "hours": 1, "skill": "performing"},
   "beat_war_drums": {"inputs": {"tabor": 1}, "outputs": {}, "rite": {"empower": 25, "hours": 12}, "hours": 2, "skill": "performing", "min_skill": 5},

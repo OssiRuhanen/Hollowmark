@@ -671,6 +671,10 @@ pub struct RiteDef {
     /// awake are this much harder to hit for `hours`.
     #[serde(default)]
     pub guard: i32,
+    /// A hue and cry (craft wake 1150): every theft here this week by another people is named to
+    /// one's people here awake, each of whom may seize the thief.
+    #[serde(default)]
+    pub cry: bool,
 }
 
 impl RiteDef {
@@ -733,6 +737,9 @@ impl RiteDef {
         }
         if self.watch > 0 {
             parts.push(format!("for {}h the watch keeps itself here: a thief reaching into your people's store or a pack of your people here is +{:.0}% likelier caught, sleeping or not, and no lullaby, smoke or hand of glory puts your people here under", self.watch, VIGIL * 100.0));
+        }
+        if self.cry {
+            parts.push("every theft done here this week by another people is named, thief and take, to you and your people here awake, and any of you may seize the thief where a gaol stands".to_string());
         }
         if self.cleanse > 0 {
             parts.push(format!("every fever here, anyone's, breaks, and for {} days a sickening lord's breath passes over this place: carry it through a people's home, yours or one you are paid by", self.cleanse));

@@ -9419,7 +9419,7 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     let owner = victim_faction.as_deref().or_else(|| world.characters.get(from).map(|v| v.faction.as_str()));
     let sentry = match (sentry, owner.is_some() && vigil(world, &here) == owner) {
         (Some((w, k)), true) => Some((w + crate::content::VIGIL, k)),
-        (None, true) => Some((crate::content::VIGIL, "dusk bell's vigil".to_string())),
+        (None, true) => Some((crate::content::VIGIL, "kept vigil".to_string())),
         (s, false) => s,
     };
     let watch = sentry.as_ref().map_or(0.0, |x| x.0);
@@ -10256,6 +10256,27 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         world.places.get_mut(&c.place).unwrap().vigil = Some((c.faction.clone(), tick + rite.watch));
         told.push(format!("{} keep watch here {}h: thieves likelier caught, no lull puts them under", world.factions.get(&c.faction).map_or("their people", |f| f.name.as_str()), rite.watch));
     }
+    // A thief-taker's hue and cry (craft wake 1150): Corvin Thorne stood at investigation 45, past
+    // its highest recipe (35), while thieves lifted purses at the Stair unnamed and investigate went
+    // all but unused. Every theft here this week by another people is named to the crier's people
+    // here awake, each of whom may then seize the thief where a gaol stands.
+    if rite.cry {
+        let heard: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && o.faction == c.faction).map(|o| o.id.clone()).chain([cid.to_string()]).collect();
+        let mut named = vec![];
+        for k in world.clues.iter_mut().filter(|k| !k.poison && k.place == c.place && tick < k.tick + CLUE_DAYS * 24) {
+            let Some(t) = world.characters.get(&k.thief).filter(|t| t.faction != c.faction) else { continue };
+            let found = format!("{} stole the {} taken from {} at {}", t.name, bag_text_coins(content, &k.items), k.victim, clock(k.tick));
+            for g in &heard {
+                if k.solved_by.contains(g) {
+                    continue;
+                }
+                k.solved_by.push(g.clone());
+                world.characters.get_mut(g).unwrap().mind.knowledge.push(format!("{found} (the hue and cry named them)."));
+            }
+            named.push(found);
+        }
+        told.push(if named.is_empty() { "no theft here this week is left to name".into() } else { format!("the cry names them: {}", named.join("; ")) });
+    }
     // Ted wished a quarry route guide marking what lies along the way, and Roadman George a tally of
     // each haul by its source, "so no load is taken on rumour alone" (session 991).
     if rite.brief {
@@ -10279,7 +10300,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         let names: Vec<String> = sick.iter().map(|g| world.char_name(g)).collect();
         told.push(format!("{}; censer-smoke hangs here until {}, and the plague wind passes over", if names.is_empty() { "no one here burns with fever".into() } else { format!("the fevers of {} break", names.join(", ")) }, crate::state::clock(tick + rite.cleanse * 24)));
     }
-    let what = if rite.cleanse > 0 { "carries the plague censer".to_string() } else if rite.brief { "reads out a route guide".to_string() } else if rite.watch > 0 { "rings the dusk bell".to_string() } else if rite.survey > 0 { "lights a foxfire ridge map".to_string() } else if rite.solace > 0 { "tolls the hymn-bell".to_string() } else if rite.quiet > 0 { "keeps the Quiet, a wordless vigil".to_string() } else if rite.quicken > 0.0 { "quickens the furrows".to_string() } else if rite.ward > 0 { "lights field-lamps against blight".to_string() } else if rite.thaw > 0 { "kindles fire-baskets against the frost".to_string() } else if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 && rite.mend > 0.0 { "passes the war-horn round".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.guard > 0 { "drills the footwork of the guard".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
+    let what = if rite.cleanse > 0 { "carries the plague censer".to_string() } else if rite.brief { "reads out a route guide".to_string() } else if rite.cry { "raises the hue and cry".to_string() } else if rite.watch > 0 { "rings the dusk bell".to_string() } else if rite.survey > 0 { "lights a foxfire ridge map".to_string() } else if rite.solace > 0 { "tolls the hymn-bell".to_string() } else if rite.quiet > 0 { "keeps the Quiet, a wordless vigil".to_string() } else if rite.quicken > 0.0 { "quickens the furrows".to_string() } else if rite.ward > 0 { "lights field-lamps against blight".to_string() } else if rite.thaw > 0 { "kindles fire-baskets against the frost".to_string() } else if rite.renew > 0.0 { "lends the hands of the dead".to_string() } else if rite.hearten > 0 && rite.mend > 0.0 { "passes the war-horn round".to_string() } else if rite.hearten > 0 { "sings a battle hymn".to_string() } else if rite.guard > 0 { "drills the footwork of the guard".to_string() } else if rite.blight > 0.0 { "sows a blight".to_string() } else if rite.sting > 0.0 { "looses a war swarm".to_string() } else if rite.lure > 0 { "spreads a carrion reek".to_string() } else if rite.unheard { "kindles a sleeping light".to_string() } else if rite.lull > 0 && !rite.curse { "sings a lullaby".to_string() } else { format!("works a rite {of}") };
     log.push(tick, "rite", Some(&c.place), &[cid], format!("{} {what} at {}: {}.", c.name, world.place_name(&c.place), told.join("; ")));
 }
 
