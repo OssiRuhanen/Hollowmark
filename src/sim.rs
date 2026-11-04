@@ -368,6 +368,11 @@ impl<'a> Sim<'a> {
         if let Some(id) = crate::wyrm::step(&mut self.world, self.content, &mut self.log) {
             self.reflect(&[id], true)?;
         }
+        // A seal born of a rite mid-session is carved the hour after, retried each 6h: it waited
+        // for the next session's scribe, and Roadman stood at its place unable to read it (chat note 131.1).
+        if self.world.wyrm.seals.iter().any(|s| s.opened.is_none() && s.riddle.is_empty() && tick.saturating_sub(s.born) % 6 == 1) {
+            crate::wyrm::scribe(&mut self.world, self.content, self.brain, &mut self.log);
+        }
         self.fights()?;
         self.sightings();
         if hour_of(tick) == 0 {
