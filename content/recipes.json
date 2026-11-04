@@ -637,6 +637,8 @@
   "drill_archery": {"inputs": {"arrows": 1}, "outputs": {}, "hours": 2, "skill": "archery", "station": "training_yard"},
   "drill_throwing": {"inputs": {"stone": 2}, "outputs": {}, "hours": 2, "skill": "throwing", "station": "training_yard"},
   "rig_cutpurse_dummy": {"inputs": {"plank": 2, "linen": 1, "rope": 1, "tell_bells": 1}, "outputs": {"cutpurse_dummy": 1}, "hours": 3, "skill": "stealing", "min_skill": 5},
+  "rig_silk_dummy": {"inputs": {"plank": 2, "silk": 1, "rope": 1, "tell_bells": 1}, "outputs": {"cutpurse_dummy": 1}, "hours": 3, "skill": "stealing", "min_skill": 5},
+  "swathe_silk_mark": {"inputs": {"cutpurse_dummy": 1, "silk": 3, "tell_bells": 2, "pearl": 1}, "outputs": {"silk_mark": 1}, "hours": 4, "skill": "stealing", "min_skill": 50},
   "drill_stealing": {"inputs": {}, "outputs": {}, "hours": 2, "skill": "stealing", "station": "dummy"},
   "drill_stealth": {"inputs": {}, "outputs": {}, "hours": 2, "skill": "stealth", "station": "dummy"},
   "strike_silver_medals": {"inputs": {"silver_bar": 1, "holy_water": 2}, "outputs": {"silver_medal": 6}, "hours": 3, "skill": "smithing", "station": "forge", "min_skill": 5},

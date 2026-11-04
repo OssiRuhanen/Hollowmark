@@ -386,6 +386,7 @@
   "soot_dust": {"name": "soot dusting powder", "kind": "tool", "value": 4, "work": 1.5, "skills": ["investigation"], "wear": 0.35},
   "tell_bells": {"name": "string of tell-bells", "kind": "material", "value": 8, "alarm": 0.4},
   "cutpurse_dummy": {"weight": 3, "name": "bell-hung cutpurse's dummy", "kind": "tool", "value": 30, "work": 1.2, "skills": ["stealing"], "wear": 0.05, "serves": "dummy"},
+  "silk_mark": {"weight": 3, "name": "silk-swathed master's mark", "kind": "tool", "value": 160, "work": 1.2, "skills": ["stealing"], "wear": 0.01, "serves": "dummy"},
   "dye_snare": {"name": "dye-snare", "kind": "material", "value": 10, "stains": true},
   "amends_letter": {"name": "letter of amends", "kind": "material", "value": 15, "amends": 2},
   "contrition_lay": {"name": "lay of contrition", "kind": "material", "value": 60, "amends": 6},
