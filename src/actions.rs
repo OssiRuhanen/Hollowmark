@@ -2883,14 +2883,8 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
         let mut kit: String = serves.iter().filter_map(|(k, d)| content.recipes.iter().find(|(_, q)| q.outputs.contains_key(*k)).map(|(q, x)| format!("; a {} carried, or whole in your people's store at home, serves for one ({q}, {} {})", d.name, x.skill, x.min_skill))).collect();
         // Velora, Rufus and Corvin drilled stealing "with the working dummy I carry" 21 times in sessions
         // 1075-1077, carrying only broken ones: say a broken one serves for none, and what mending it takes.
-        let have = usable_bag(world, c);
-        for (k, d) in &serves {
-            let n = c.inventory.get(&format!("broken_{k}")).copied().unwrap_or(0);
-            let Some((_, need)) = content.mend(k, &have).filter(|_| n > 0) else { continue };
-            let lack = bag_missing(&have, &need);
-            let ways: String = lack.keys().map(|x| where_to_get(world, content, c, x, false)).collect();
-            let lack = if lack.is_empty() { String::new() } else { format!("; you lack {}{ways}", content.bag_text(&lack)) };
-            kit.push_str(&format!("; your {n} broken {} serve for none until one is mended (mend, takes {}{lack})", d.name, content.bag_text(&need)));
+        for (k, _) in &serves {
+            kit.push_str(&broken_note(world, content, c, k));
         }
         return Some(if shut.is_empty() { format!("{rid} needs a {st}, and there is none here{kit}") } else { format!("{rid} needs a {st}; the one here is {}{kit}", shut.join("; ")) });
     }
@@ -6877,6 +6871,7 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
         let c = &world.characters[cid];
         let mut e = format!("the stockpile holds no {}: it must be gathered, made or bought first", none.join(", no "));
         for k in items.keys().filter(|k| *k != COINS) {
+            e += &broken_note(world, content, c, k);
             e += &where_to_get(world, content, c, k, false);
         }
         return Err(e);
@@ -7116,6 +7111,19 @@ fn building_here(world: &World, content: &Content, here: &str, id: u64) -> Resul
 /// Whether one carries a kit that serves as this station where none stands (a camp kettle, a forge-kettle).
 fn carries_kit(c: &Character, content: &Content, st: &str) -> bool {
     c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.serves.as_deref() == Some(st)))
+}
+
+/// Broken ones of `item` one carries or keeps in the store here, and what mending one takes.
+/// Velora, Seraphine and Alban asked the Brotherhood's store for a whole cutpurse's dummy 8 times
+/// in session 1146, told only to make, buy or steal one, while 4 broken ones lay in it.
+fn broken_note(world: &World, content: &Content, c: &Character, item: &str) -> String {
+    let have = usable_bag(world, c);
+    let n = have.get(&format!("broken_{item}")).copied().unwrap_or(0);
+    let Some((_, need)) = content.mend(item, &have).filter(|_| n > 0) else { return String::new() };
+    let lack = bag_missing(&have, &need);
+    let ways: String = lack.keys().map(|x| where_to_get(world, content, c, x, false)).collect();
+    let lack = if lack.is_empty() { String::new() } else { format!("; you lack {}{ways}", content.bag_text(&lack)) };
+    format!("; {n} broken {} serve for none until one is mended (carried or in your store here; mend, takes {}{lack})", content.item_name(item), content.bag_text(&need))
 }
 
 /// A whole kit for this station in one's people's store where one stands, when one carries none:
