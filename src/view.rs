@@ -1592,6 +1592,8 @@ fn law_list(laws: &[Law], day: bool) -> String {
 }
 
 const LAW_DAY: usize = 70;
+/// How long a treasure gone from the store is shown to those at home.
+const TAKEN_DAYS: u64 = 10;
 
 /// The first words of `t`, up to `n` characters, cut at a word.
 fn short(t: &str, n: usize) -> String {
@@ -1768,6 +1770,15 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
         }
         if day && !f.aims.is_empty() {
             let _ = writeln!(s, "Your people's aims: {}", law_list(&f.aims, true));
+        }
+        // At home one sees what is gone from the store: a treasure taken out that the people no longer hold.
+        if f.home == c.place {
+            let held = world.holdings(&c.faction);
+            for t in f.taken.iter().filter(|t| world.tick < t.tick + TAKEN_DAYS * 24 && held.get(&t.item).copied().unwrap_or(0) == 0) {
+                let who = if t.by.is_empty() { "no one saw who took it".to_string() } else { format!("{} saw {} take it", world.char_name(&t.seen_by), world.char_name(&t.by)) };
+                let now = world.factions.iter().find(|(fid, _)| **fid != c.faction && world.holdings(fid).get(&t.item).is_some_and(|n| *n > 0)).map_or(String::new(), |(_, o)| format!("; {} holds it now", o.name));
+                let _ = writeln!(s, "Gone from your store: {}, taken out {} ({who}){now}.", content.item_name(&t.item), clock(t.tick));
+            }
         }
         if f.governance != "despot" {
             // The propose option names the meeting; say it here only when a motion waits.

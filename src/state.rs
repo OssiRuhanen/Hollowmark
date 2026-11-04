@@ -498,6 +498,20 @@ pub struct Faction {
     /// Its sign beside its people's names (an emoji), from content/sigils.json or its founders.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub sigil: String,
+    /// Treasures taken out of the store, newest last: who took one, if another of the people saw it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub taken: Vec<Taken>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Taken {
+    pub item: String,
+    pub tick: u64,
+    /// Who took it out, and who saw it; empty when nobody did.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub by: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub seen_by: String,
 }
 
 /// What a council votes on; everything else needs nobody's leave.
@@ -1716,6 +1730,7 @@ impl World {
                         course: None,
                         creed: String::new(),
                         sigil: String::new(),
+                        taken: vec![],
                     },
                 )
             })
@@ -2922,6 +2937,7 @@ impl World {
                     course: None,
                     creed: String::new(),
                     sigil: g.sigil.chars().take(4).collect(),
+                    taken: vec![],
                 },
             );
         }

@@ -6888,6 +6888,18 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     char_give(world.characters.get_mut(cid).unwrap(), &items);
     stock_moved(world, cid, &goods, false);
     tally(world, content, cid, &items, false);
+    // A treasure leaving the store is marked there, with the taker's name if another of the people saw it:
+    // Bennet carried three of the Brotherhood's relics to the Library and nobody could know (Nov 4 2026).
+    let witness = world.characters.values().find(|o| o.id != cid && o.alive && !o.asleep && o.faction == c.faction && o.place == here && !travelling(o)).map(|o| o.id.clone());
+    let f = world.factions.get_mut(&c.faction).unwrap();
+    for k in goods.keys().filter(|k| content.items.get(*k).is_some_and(|d| d.renown > 0)) {
+        f.taken.retain(|t| &t.item != k);
+        let (by, seen_by) = witness.as_ref().map_or((String::new(), String::new()), |w| (cid.to_string(), w.clone()));
+        f.taken.push(crate::state::Taken { item: k.clone(), tick, by, seen_by });
+    }
+    if f.taken.len() > 8 {
+        f.taken.remove(0);
+    }
     let short = if none.is_empty() { String::new() } else { format!(" (it had no more {})", none.join(", ")) };
     log.push(tick, "withdraw", Some(&here), &[cid], format!("{me} takes {} from the stockpile{short}.", bag_text_coins(content, &items)));
     Ok(())
@@ -14204,6 +14216,28 @@ mod tests {
         assert_eq!(w.characters["edda"].inventory["bread"], had + 3);
         let none = Action::Withdraw { items: Bag::from([("salve".into(), 2)]) };
         assert!(begin(&mut w, &c, "edda", none, "", &mut log).is_err());
+    }
+
+    // Bug (Nov 4 2026): Bennet carried three of the Brotherhood's relics out of its store to the Library
+    // and none of them could ever know; a treasure gone is told at home, the taker named if one saw.
+    #[test]
+    fn a_treasure_gone_from_the_store_is_told_at_home() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        let other = w.characters.values().find(|o| o.alive && o.faction == "ashford" && o.id != "edda").unwrap().id.clone();
+        for id in ["edda", other.as_str()] {
+            let ch = w.characters.get_mut(id).unwrap();
+            (ch.place, ch.asleep, ch.activity) = (home.clone(), false, None);
+        }
+        w.factions.get_mut("ashford").unwrap().stockpile.insert("mere_pearl".into(), 1);
+        begin(&mut w, &c, "edda", Action::Withdraw { items: Bag::from([("mere_pearl".into(), 1)]) }, "", &mut log).unwrap();
+        let seen = |w: &World| crate::view::day_prompt(w, &c, &w.characters[&other], &[]);
+        assert!(!seen(&w).contains("Gone from your store"), "still the people's while one of them carries it");
+        w.characters.get_mut("edda").unwrap().inventory.remove("mere_pearl");
+        w.factions.get_mut("vel").unwrap().stockpile.insert("mere_pearl".into(), 1);
+        let line = seen(&w);
+        assert!(line.contains("Gone from your store: the Mere-Witch's Pearl") && line.contains("take it") && line.contains("holds it now"), "{line}");
     }
 
     // Bug seen in session 747: Bob, Beard and Ted could not put back what they took (ten
