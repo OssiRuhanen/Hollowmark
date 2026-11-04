@@ -5210,6 +5210,20 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                     return Ok(());
                 }
             }
+            // Beard put his coffers in his chest, cried them from an empty pack twice and was barred 4 times
+            // from taking them back out (session 1122): the chest and home here are used as if carried, so
+            // a cry takes up what lies in them, as much as the pack holds.
+            let own = own_goods(world, &c);
+            let drawn: Bag = prices.iter().filter(|(k, p)| **p > 0 && !c.inventory.contains_key(*k))
+                .map(|(k, _)| (k.clone(), own.get(k).copied().unwrap_or(0).min(pack_room_for(content, &c, k)))).filter(|(_, n)| *n > 0).collect();
+            if !drawn.is_empty() {
+                for (k, n) in &drawn {
+                    draw_stored(world, cid, k, *n);
+                }
+                char_give(world.characters.get_mut(cid).unwrap(), &drawn);
+                log.push(tick, "stash", Some(&here), &[cid], format!("{me} takes out {} to cry.", content.bag_text(&drawn)));
+                return begin(world, content, cid, Action::Hawk { prices }, why, log);
+            }
             let stalled = stall_holds(world, content, cid, prices.keys());
             let unheld: Vec<&String> = prices.iter().filter(|(k, p)| **p > 0 && !c.inventory.contains_key(*k)).map(|(k, _)| k).collect();
             if !unheld.is_empty() {
@@ -15286,6 +15300,20 @@ mod tests {
         begin(&mut w, &c, "edda", Action::Buy { items: Bag::from([("flour".into(), 5)]), from: "brann".into() }, "", &mut log).unwrap();
         assert_eq!((w.characters["edda"].inventory["flour"], w.characters["edda"].coins, w.characters["brann"].coins), (3, 8, 12));
         assert!(!w.characters["brann"].inventory.contains_key("flour"));
+    }
+
+    // Bug: Beard cried the coffers in his chest from an empty pack, told he carried none (session 1122).
+    #[test]
+    fn a_cry_takes_up_wares_from_ones_chest_here() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions[&w.characters["brann"].faction].home.clone();
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.place, brann.activity, brann.asleep) = (home, None, false);
+        brann.inventory.remove("flour");
+        brann.chest.insert("flour".into(), 3);
+        begin(&mut w, &c, "brann", Action::Hawk { prices: Bag::from([("flour".into(), 4)]) }, "", &mut log).unwrap();
+        assert_eq!((w.characters["brann"].inventory.get("flour"), w.characters["brann"].chest.get("flour")), (Some(&3), None));
     }
 
     // Rule: counterfeit crowns pay before real coins and reach the seller as pieces, never as coins
