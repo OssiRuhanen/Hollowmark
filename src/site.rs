@@ -284,6 +284,15 @@ impl Site {
                         log.push(tick, "whisper", Some(&c.place), &[to], format!("The voice that guides {} falls silent: they set its whispers down.", c.name));
                     }
                 }
+                // A character's path: the voice's long way for one of its own (empty sets it down).
+                Some("path") => {
+                    if let Some(c) = world.characters.get_mut(to) {
+                        c.set_path(tick, text.clone(), "replaced");
+                        if !text.is_empty() {
+                            log.push(tick, "whisper", Some(&c.place.clone()), &[to], format!("A voice from beyond sets {} a path: \"{text}\"", c.name));
+                        }
+                    }
+                }
                 // The mailbox lets only a people's own players set its course, through one of their characters there.
                 Some("course") => {
                     if let Some(f) = world.characters.get(to).and_then(|c| world.factions.get_mut(&c.faction)) {

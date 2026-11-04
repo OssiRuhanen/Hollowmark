@@ -271,6 +271,8 @@ const hearing = (c) => c.alive && c.whisper;
 // A person's whispers, newest first; each keeps what came of it (older ones only what thoughts still hold).
 const heardBy = (c) => [...(c.queued || []).slice().reverse(), c.whisper, ...(c.whispers || []).slice().reverse()].filter(Boolean);
 const inLine = (c, w) => (c?.queued || []).includes(w);
+// Paths set down, newest first: walked, let go (and why) or replaced.
+const pathsOf = (c) => (c.paths || []).slice().reverse().map((p) => `<div class="whisper-block"><div>🧭 <b>“${esc(p.text)}”</b> <span class="muted">${clock(p.tick)}</span> <span class="chip">${p.how === "done" ? "walked" : esc(p.how)} ${clock(p.done)}</span></div>${p.answer ? `<div>💬 “${esc(p.answer)}”</div>` : ""}</div>`).join("");
 // What failed lately while the whisper is carried: the step it lacks is often the next whisper.
 const failedOf = (w) => (w.did || []).filter((t) => t.failed).slice(-1).map((t) => `<div class="fail">⚠ ${clock(t.tick)} ${esc(shortDeed(t.action))}: ${esc(t.failed)}</div>`).join("");
 const shortDeed = (a) => { const t = a.split(/ [({]/)[0]; return t.length > 60 ? t.slice(0, 57) + "…" : t; };

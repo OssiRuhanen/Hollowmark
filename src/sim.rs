@@ -2700,6 +2700,16 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
         }
         _ => None,
     };
+    // A path is set down when walked or let go, with what came of it (why, if let go).
+    if let Some(d) = v.get("path_done").and_then(|d| d.as_str()).filter(|_| c.path.is_some()) {
+        let (head, word) = d.split_once(':').unwrap_or((d, ""));
+        let head = head.trim().to_lowercase();
+        let word: String = word.trim().chars().take(300).collect();
+        if let Some(how) = ["done", "let go"].into_iter().find(|h| head.replace(['_', '-'], " ").starts_with(h)).filter(|h| *h == "done" || !word.is_empty()) {
+            c.path.as_mut().unwrap().answer = word;
+            c.set_path(tick, String::new(), how);
+        }
+    }
     // Saying no wants a reason, given that night: Archeon let two whispers go in a line (Oct 26).
     let how = how.filter(|h| *h != "let go" || word.is_some());
     if let Some(how) = how.filter(|_| c.whisper.is_some()) {
@@ -2801,6 +2811,22 @@ mod tests {
         assert!(!set_down_idle(c, 13) && c.whisper.is_some());
         c.thoughts.push_back(wait(14));
         assert!(set_down_idle(c, 14) && c.whisper.is_none() && c.whispers.last().is_some_and(|w| w.how == "idle" && w.done == 14));
+    }
+
+    // Rule (Nov 4 2026, the user): a path does not hang on for ever; the night sets it down when walked,
+    // or lets it go only with a reason.
+    #[test]
+    fn a_path_is_set_down_when_walked_and_let_go_only_with_a_reason() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        world.characters.get_mut("edda").unwrap().set_path(5, "Become Ashford's master baker.".into(), "replaced");
+        apply_reflection(&mut world, &content, "edda", &json!({"path_done": "let go"}));
+        assert!(world.characters["edda"].path.is_some());
+        apply_reflection(&mut world, &content, "edda", &json!({"path_done": "done: the best bread in the valley is mine"}));
+        let c = &world.characters["edda"];
+        assert!(c.path.is_none() && c.paths.last().is_some_and(|p| p.how == "done" && p.answer.starts_with("the best bread")));
     }
 
     #[test]

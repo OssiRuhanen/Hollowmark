@@ -1006,6 +1006,12 @@ pub struct Character {
     /// (empty: their own). The new people's players see no whispers on their card; the old see them still.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub voice_of: String,
+    /// The voice's long way for them (a path), held until their night says it is walked or let go,
+    /// and the last ones set down, newest last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<Whisper>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paths: Vec<Whisper>,
     /// A private aim nobody else is told; it can set the character against
     /// friends. Shown only in their own prompts.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -1286,6 +1292,8 @@ impl Character {
             whisper: None,
             queued: vec![],
             voice_of: String::new(),
+            path: None,
+            paths: vec![],
             coated: None,
             heartened: None,
             guarded: None,
@@ -1374,6 +1382,20 @@ impl Whisper {
 
 impl Character {
     /// Set the carried whisper down as `how`, and take up the next one waiting, heard from now.
+    /// The path set down: walked ("done"), let go, or replaced by the voice; empty text only sets it down.
+    pub fn set_path(&mut self, tick: u64, text: String, how: &str) {
+        if let Some(mut p) = self.path.take() {
+            (p.done, p.how) = (tick, how.to_string());
+            self.paths.push(p);
+            if self.paths.len() > 3 {
+                self.paths.remove(0);
+            }
+        }
+        if !text.is_empty() {
+            self.path = Some(Whisper::new(tick, text));
+        }
+    }
+
     pub fn set_down_whisper(&mut self, tick: u64, how: &str) {
         let Some(mut w) = self.whisper.take() else { return };
         (w.done, w.how) = (tick, how.to_string());

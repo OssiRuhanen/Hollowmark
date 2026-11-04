@@ -105,7 +105,8 @@ function cardLink(id, btn) {
 async function cardWhisper(ev, id) {
   ev.preventDefault();
   const ta = ev.target.querySelector("textarea");
-  const sent = await sendWhisper(id, ta.value, ev.submitter?.value === "then", "#card-whisper-out");
+  const how = ev.submitter?.value;
+  const sent = how === "path" ? await sendMessage({ kind: "path", to: id, text: ta.value }, "#card-whisper-out") : await sendWhisper(id, ta.value, how === "then", "#card-whisper-out");
   stage.cardNote = $("#card-whisper-out")?.textContent || "";
   if (sent) ta.value = "";
 }
@@ -127,7 +128,7 @@ function personCard(c) {
     <p>${esc(c.persona || "")}</p>${knownBlock(c, "What your people know of them")}${veiledNote}`;
   const ideas = lives?.people?.[c.id]?.ideas?.length || 0;
   const tabs = CARD_TABS.filter(([t]) => (t !== "whispers" || heard) && (t !== "ideas" || ideas));
-  const page = { now: nowTab, bag: bagTab, skills: skillsTab, people: (c) => `<ul class="plain">${relationLines(c) || "<li class='muted'>none yet</li>"}</ul>${knownBlock(c, "What others think of them")}`, mind: mindTab, deeds: deedsTab, whispers: (c) => heedLine(c) + whispersOf(c), ideas: (c) => `<h3>💡 Ideas made real · ${ideas}</h3>${ideasOf(c)}`, life: lifeTab }[tabs.some(([t]) => t === stage.cardTab) ? stage.cardTab : "now"];
+  const page = { now: nowTab, bag: bagTab, skills: skillsTab, people: (c) => `<ul class="plain">${relationLines(c) || "<li class='muted'>none yet</li>"}</ul>${knownBlock(c, "What others think of them")}`, mind: mindTab, deeds: deedsTab, whispers: (c) => heedLine(c) + whispersOf(c) + pathsOf(c), ideas: (c) => `<h3>💡 Ideas made real · ${ideas}</h3>${ideasOf(c)}`, life: lifeTab }[tabs.some(([t]) => t === stage.cardTab) ? stage.cardTab : "now"];
   return `<button class="close" onclick="cardClose()">×</button>
     <div class="who">${face}<div><b style="color:${col}">${sig(c.faction)}${esc(c.name)}</b>${titleOf(c) ? `<span class="muted">, ${esc(titleOf(c))}</span>` : ""}
       <div class="muted">${state.factions[c.faction] ? fref(c.faction) : ""} · ${where}</div>${flawLine(c)}</div></div>
@@ -148,11 +149,14 @@ function nowTab(c) {
   const w = c.whisper;
   const { x, line } = lineOf(c, "#card-whisper-out");
   const carried = w && !w.done ? `<div class="whisper-now">🤫 <b>Whispered to them</b> <span class="muted">${clock(w.tick)}${heedText(c)}</span>${x(-1)}<div class="why">“${esc(w.text)}”</div>${w.answer ? `<div>💬 “${esc(w.answer)}”</div>` : ""}${w.step ? `<div class="muted">Next step: ${esc(w.step)}</div>` : ""}${failedOf(w)}${line}</div>` : "";
-  // Whisper takes the place of what they carry; Then adds a step in line after it.
-  const whisperForm = BASE && c.alive && myIds.includes(c.id) ? `<form class="card-whisper" onsubmit="cardWhisper(event, '${esc(c.id)}')"><textarea maxlength="400" rows="2" placeholder="Whisper to ${esc(c.name.split(" ")[0])} (a concrete deed works best)" required></textarea><button value="now">🤫 Whisper</button> <button value="then" title="after the one they carry, up to four in line">➕ Then</button> <span id="card-whisper-out" class="muted">${esc(stage.cardNote || "")}</span></form>` : "";
+  // Their path, the voice's long way for them, held until their night says it is walked or let go.
+  const mine = BASE && myIds.includes(c.id), p = c.path;
+  const path = p ? `<div class="whisper-now">🧭 <b>Their path</b> <span class="muted">since ${clock(p.tick)}</span>${mine ? ` <button class="x" title="set it down" onclick="sendMessage({ kind: 'path', to: '${esc(c.id)}', text: '' }, '#card-whisper-out')">✕</button>` : ""}<div class="why">“${esc(p.text)}”</div></div>` : "";
+  // Whisper takes the place of what they carry; Then adds a step in line after it; Path sets their long way.
+  const whisperForm = BASE && c.alive && myIds.includes(c.id) ? `<form class="card-whisper" onsubmit="cardWhisper(event, '${esc(c.id)}')"><textarea maxlength="400" rows="2" placeholder="Whisper to ${esc(c.name.split(" ")[0])} (a concrete deed works best)" required></textarea><button value="now">🤫 Whisper</button> <button value="then" title="after the one they carry, up to four in line">➕ Then</button> <button value="path" title="their long way (become, win, rise to...), held until their night says it is walked or let go">🧭 Path</button> <span id="card-whisper-out" class="muted">${esc(stage.cardNote || "")}</span></form>` : "";
   if (!c.alive) return `<h3>Dead</h3><div>☠️ ${deathOf(c)}</div>
     ${memory ? `<h3>Their last night's memory</h3><div class="why">${esc(memory.text)}</div>` : ""}`;
-  return `${carried}${whisperForm}${needBars(c)}
+  return `${path}${carried}${whisperForm}${needBars(c)}
     <h3>Now</h3><div>${esc(c.asleep ? "asleep" : a?.label || "idle")}</div>${a?.why ? `<div class="why">“${esc(a.why)}”</div>` : ""}
     ${c.mind?.plan ? `<h3>Plan</h3><div>${esc(c.mind.plan)}</div>` : ""}
     ${c.mind?.goals?.length ? `<h3>Wants</h3><div>${esc(c.mind.goals[0].text)}</div>` : ""}

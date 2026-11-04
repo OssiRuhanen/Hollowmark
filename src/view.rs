@@ -2673,6 +2673,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     }
     let _ = writeln!(s, "Who you are: {}", c.persona);
     let _ = writeln!(s, "Your original ambition: {}", c.seed_goal);
+    if let Some(p) = &c.path {
+        let _ = writeln!(s, "Your path, as the voice that guides your fate would have it (since {}): \"{}\" It is the long way you are to go; your goals are its steps: when one is reached, take up the next.", clock(p.tick), p.text);
+    }
     s.push_str(&faith_line(world, content, c, false));
     // A master's name tells whom to ask for their work, so skills can be traded.
     let best: Vec<String> = masters(world, content, c).into_iter().map(|(k, (o, l))| format!("{k} {} {l}", if o.id == c.id { "you" } else { &o.id })).collect();
@@ -2913,6 +2916,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         Some(_) => ",\n  \"whisper\": \"one or two sentences, first person: how you stand now on the whisper you carry, what you did about it or mean to; if you will not do all it asks, what you will do instead (replaces your last word)\",\n  \"whisper_step\": \"the next concrete deed toward it that you can do tomorrow (what, where, with whom); break a great work into such steps\",\n  \"whisper_done\": \"only to set the whisper down and carry it no more: done (what it asked is done), mine (you made it your own: it lives on in your goals and story, as an ambition or a way of being), or let go (only if it cannot be done, or doing it would betray who you are: your whisper word tonight must give the reason); else leave this out\"",
         None => "",
     };
+    let path = if c.path.is_none() { "" } else {
+        ",\n  \"path_done\": \"only when your path is at its end: done: what you achieved; or let go: why it can no longer be walked (its end gone, or it would betray who you are); else leave this out\""
+    };
     let votes = format!("{}{}", if motions.is_empty() { "" } else { ",\n  \"votes\": {\"<motion id>\": \"yes or no\"}" }, if !actions::may_aim(world, c) { "" } else if world.rules(c) {
         ",\n  \"people_aim\": \"your people have no aims: one end, in a sentence, you will have them work toward together (defence, war or wealth); it stands as your decree\""
     } else {
@@ -2926,7 +2932,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         ",\n  \"vow\": \"optional, true to vow to master your flaw: a week kept without giving in weakens it, a second week ends it; giving in breaks the vow\""
     };
     // The form of the answer is in the head (night_head); only these fields are one's own.
-    let extra = [secret, whisper, &votes, stances, vow].concat();
+    let extra = [secret, whisper, path, &votes, stances, vow].concat();
     let fields = if extra.is_empty() { " Reply with only JSON in the form told at the top.".to_string() } else { format!(" Reply with only JSON in the form told at the top, with these fields as well:\n{{{}\n}}", extra.trim_start_matches(',')) };
     let _ = writeln!(
         s,

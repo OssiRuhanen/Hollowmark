@@ -444,6 +444,12 @@ async function message(env, req) {
     // sent in their place does first), or takes one back (drop: by its words, carried or waiting).
     if (!JSON.parse(g.ids || "[]").includes(body.to)) return json({ error: "only your own characters' whispers" }, 403);
     if (kind === "drop" && (!text || text.length > 400)) return json({ error: "name the whisper to take back by its words" }, 400);
+  } else if (kind === "path") {
+    // A character's long way, held until their night sets it down; empty sets it down now.
+    if (text.length > 300) return json({ error: "a path is up to 300 characters" }, 400);
+    if (!JSON.parse(g.ids || "[]").includes(body.to)) return json({ error: "you can set a path only for your own characters" }, 403);
+    const recent = await env.DB.prepare("SELECT 1 FROM messages WHERE kind = 'path' AND target = ? AND created > ?").bind(body.to, now() - 60).first();
+    if (recent) return json({ error: "one path a minute per character" }, 429);
   } else if (kind === "course") {
     if (!text || text.length > 500) return json({ error: "a course is 1-500 characters" }, 400);
     if (!(await founders(env, code, g)).includes(body.to)) return json({ error: "you can set a course only for a people you founded or your group joined" }, 403);
@@ -485,7 +491,7 @@ async function message(env, req) {
     if (!JSON.parse(g.ids || "[]").includes(body.to)) return json({ error: "you can send away only your own characters" }, 403);
     if (await env.DB.prepare("SELECT 1 FROM messages WHERE kind = 'leave' AND target = ?").bind(body.to).first()) return json({ error: "already sent away" }, 409);
     if (!text || text.length > 80) return json({ error: "type their name to send them away" }, 400);
-  } else return json({ error: "kind is whisper, hush, drop, gather, course, stance, toward, levy, motion, proposal or leave" }, 400);
+  } else return json({ error: "kind is whisper, hush, drop, path, gather, course, stance, toward, levy, motion, proposal or leave" }, 400);
   const put = (k, t) => env.DB.prepare("INSERT INTO messages (kind, code, target, text, created) VALUES (?, ?, ?, ?, ?)").bind(k, code, kind === "proposal" ? null : body.to, t, now());
   // A whisper in place of what they carry hushes them first, in one batch once it passed: sent apart,
   // a refused whisper (a minute too soon) left them hushed with nothing (Oct 29 2026).
@@ -751,6 +757,7 @@ const MCP_INFO = `You play Hollowmark for a player: a persistent fantasy valley 
 What you hold.
 - whisper: one deed to one of your own characters (1-400 characters). A new one takes the place of what they carry; with then it waits in line behind it (up to four), so a great work goes in steps: "add two beds to the inn", then "hire a guard".
 - gather: bring two or more of your own characters together at a place. They go there as soon as they are free; who comes first waits there, working, until the rest come; then the rest go with the first as company for some hours (or all set off together for then). A whisper cannot do this: one sent to wait finds work of its own and leaves.
+- set_path: the long way one of your characters goes, for many days (who they are to become, what to win); their nights plan by it until they say it is walked or let go. Whispers are its single deeds.
 - set_course: the long way a people you speak for goes, for seasons (who they become, whom they bind or break). Their councils set the aims that serve it; leave single deeds to whispers. Set it once, change it seldom.
 - set_stance, set_levy, council_motion: the levers of diplomacy (stances and how to trade with each people, with a note all members read, war, peace, alliances, secret pacts, treaties of tribute, free trade, land and promises, guards, pay). You are a voice, not a ruler: their leader and council decide, and other players of that people may sway them. A treaty the other people accepts runs on; one broken is heard by all.
 - propose and ask_logos: Logos is the world's maker, who reads each session and changes one thing.
@@ -791,6 +798,7 @@ const MCP_TOOLS = [
   { name: "lookup", description: "What a thing is in the game's own content: an item (and the recipes that make it or use it, the buildings it goes into), a recipe, a building, a beast, a minion, a spell or a profession, by id or name. A part of a name lists what matches.", inputSchema: { type: "object", properties: { name: arg("an id or name, e.g. iron_ingot, Iron ingot, smithy, wolf") }, required: ["name"] } },
   { name: "whisper", description: "Whisper to one of your own living characters: one deed worth their day, in the world's own words, 1-400 characters: what to do, never rest, waiting, limits, bans or stock checks (those end idle: see the instructions). One a minute per character; it replaces what they carry and any waiting, finished or not, so wait until my_group shows the last one set down. With then, it waits in line behind the one carried instead (up to four waiting, each taken up when the last is set down; my_group shows the line as waiting): steps of a great work.", inputSchema: { type: "object", properties: { to: arg("your character's id"), text: arg("the whisper"), then: { type: "boolean", description: "wait in line behind the whisper they carry (default false: replace it and those waiting)" } }, required: ["to", "text"] } },
   { name: "gather", description: "Gather your own characters at a place: lead goes there and so do those with them, as soon as each is free; who comes first waits there, working, and cannot leave until the rest come (or 12h past the time the farthest needs); then those with lead go with lead as company for hours (default 12), setting off when lead does, or with then all set off together for that place. Once all have come, for becomes the whisper each carries (what to do there). A new gathering of any of them takes the place of the old. One a minute per lead.", inputSchema: { type: "object", properties: { lead: arg("your character who leads"), with: { type: "array", items: { type: "string" }, description: "1-5 of your other characters' ids" }, place: arg("place id or name (default: where lead stands)"), then: arg("optional: place to set off for together once all have come"), for: arg("optional: what for, in a few words; once met it becomes the whisper each carries, so name the deed (raid the stockpile, wed)"), hours: { type: "number", description: "hours they go with lead after (1-48, default 12)" } }, required: ["lead", "with"] } },
+  { name: "set_path", description: "Set one of your own characters a path: their long way, for many days, 1-300 characters (\"become the valley's master smith\", \"win Jaquki's hand\", \"rise to lead the Pact\"): who they are to become or what to win, not one deed (that is a whisper) and not what to avoid. Their nights plan by it and set goals that serve it; it stands until their night says it is walked or let go (with why), or you set another; empty text sets it down. One a minute per character; change it seldom.", inputSchema: { type: "object", properties: { to: arg("your character's id"), text: arg("the path, or empty to set it down") }, required: ["to", "text"] } },
   { name: "set_course", description: "Set the course of a people you speak for (see my_group): 1-500 characters, the long way it goes (\"become the valley's smiths, so every people buys its iron from us and owes us\"), not one deed, and what the people strives for, not a list of what it must not do (a course of bans kept the Crimson Pact at chores while others hunted and schemed). Its members plan by it at night and their council sets aims that serve it. It stands until you or another player of that people sends another; one a minute, but change it seldom.", inputSchema: { type: "object", properties: { people: arg("faction id"), text: arg("the course") }, required: ["people", "text"] } },
   { name: "set_stance", description: "How you would have a people you speak for hold another: friend (seek their trade and treaties, stand by them), neutral, rival (outdo them, spy, drive hard bargains) or enemy (weaken them: raid, steal, war). It is a wish: their leader (or first member) weighs it at night and sets the stance their members plan by; it changes what they see, never what they may do. With trade and note, how its members should deal with them, which every member reads at night (the Factions tab's sliders do the same).", inputSchema: { type: "object", properties: { people: arg("your people's faction id"), other: arg("the other people's faction id"), stance: arg("friend, neutral, rival or enemy"), trade: arg("shun (trade nothing with them), wary (only at a good price, nothing that arms them), open (no word) or seek (seek their trade)"), note: arg("a word on them in your own words, up to 150 characters, every member reads at night (\"\" takes it back)") }, required: ["people", "other"] } },
   { name: "set_levy", description: "Put to the council of a people you speak for, as a motion in a member's name, a rate: tax (share in a hundred of every sale at home, to the treasury, 0-50), tithe (of its members' sales elsewhere, 0-50), duty (of sales to the caravan at home, in place of the tax, 0-80) or toll (coins each outsider pays on coming into its home, 0-50).", inputSchema: { type: "object", properties: { people: arg("your people's faction id"), what: arg("tax, tithe, duty or toll"), rate: { type: "number" } }, required: ["people", "what", "rate"] } },
@@ -866,7 +874,7 @@ async function mcpTool(env, code, g, name, a) {
       const f = s.characters[id]?.faction;
       if (f && s.factions[f] && !voice[f]) voice[f] = { name: s.factions[f].name, course: s.factions[f].course, aims: s.factions[f].aims };
     }
-    const mine = ids.map((id) => s.characters[id]).filter(Boolean).map((c) => ({ ...brief(c), health: c.health, coins: c.coins, whisper: c.whisper && { ...pick(c.whisper, ["text", "tick", "answer", "step"]), failed: (c.whisper.did || []).filter((t) => t.failed).slice(-2).map((t) => `${clockOf(t.tick)} ${t.action}: ${t.failed}`) }, waiting: (c.queued || []).map((w) => w.text), last_set_down: (c.whispers || []).slice(-1).map((w) => pick(w, ["text", "tick", "done", "how", "answer"]))[0], record: record(c), trust_in_voice: c.heed }));
+    const mine = ids.map((id) => s.characters[id]).filter(Boolean).map((c) => ({ ...brief(c), health: c.health, coins: c.coins, whisper: c.whisper && { ...pick(c.whisper, ["text", "tick", "answer", "step"]), failed: (c.whisper.did || []).filter((t) => t.failed).slice(-2).map((t) => `${clockOf(t.tick)} ${t.action}: ${t.failed}`) }, waiting: (c.queued || []).map((w) => w.text), last_set_down: (c.whispers || []).slice(-1).map((w) => pick(w, ["text", "tick", "done", "how", "answer"]))[0], path: c.path?.text, last_path: (c.paths || []).slice(-1).map((p) => pick(p, ["text", "how", "answer"]))[0], record: record(c), trust_in_voice: c.heed }));
     // Each of one's peoples' halls: the other groups in that people and what was said last, so two agents of a
     // people keep in step there. The Pact's agent, not knowing Timo's group was its own, planned in the tavern (Oct 30).
     const hall = {}, groups = (await env.DB.prepare("SELECT code, ids, body FROM groups WHERE status = 'accepted'").all()).results;
@@ -888,7 +896,7 @@ async function mcpTool(env, code, g, name, a) {
     if (!c) throw new Error("no such character known to your peoples");
     const m = c.mind || {};
     return {
-      ...pick(c, ["id", "name", "species", "faction", "place", "alive", "died_of", "player", "persona", "seed_goal", "secret", "flaw", "flaw_does", "health", "hunger", "thirst", "tired", "coins", "purse", "inventory", "skills", "professions", "reputation", "activity", "leader", "gaoled", "heed", "whisper", "intel"]),
+      ...pick(c, ["id", "name", "species", "faction", "place", "alive", "died_of", "player", "persona", "seed_goal", "secret", "flaw", "flaw_does", "health", "hunger", "thirst", "tired", "coins", "purse", "inventory", "skills", "professions", "reputation", "activity", "leader", "gaoled", "heed", "whisper", "path", "paths", "intel"]),
       whispers: (c.whispers || []).slice(-2),
       mind: { ...pick(m, ["plan", "today", "goals", "story", "threads", "relations"]), memories: (m.memories || []).slice(-6) },
       thoughts: (c.thoughts || []).slice(-5).map((t) => ({ tick: t.tick, action: t.action, why: t.why })),
@@ -976,6 +984,12 @@ async function mcpTool(env, code, g, name, a) {
   if (name === "gather") {
     const { lead, ...rest } = a;
     return viaSite(env, message, { code, kind: "gather", to: lead, text: JSON.stringify(rest) });
+  }
+  if (name === "set_path") {
+    const c = (await lean())?.characters?.[a.to];
+    if (c?.alive === false) throw new Error("the dead walk no path");
+    await viaSite(env, message, { code, kind: "path", to: a.to, text: a.text || "" });
+    return a.text ? `set: ${c?.name || a.to} will plan by it from their next night` : "set down";
   }
   if (name === "set_course") {
     const s = await lean();

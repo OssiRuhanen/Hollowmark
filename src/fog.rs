@@ -16,7 +16,7 @@ const PRIVATE: &[&str] = &[
     "meeting", "oath", "band", "secret", "flaw", "virtue", "letter", "disguise", "say", "theft", "debt_paid", "debt_broken", "manage", "discovered",
 ];
 /// A character's whispers: only the people whose players send them read them.
-const WHISPERS: &[&str] = &["whisper", "queued", "whispers", "heed"];
+const WHISPERS: &[&str] = &["whisper", "queued", "whispers", "heed", "path", "paths"];
 /// What anyone may know of a stranger out of sight, and more when one of the people stands by them.
 const STRANGER: &[&str] = &["id", "name", "faction", "species", "alive", "died", "died_of", "player", "leader", "persona", "professions", "spirit", "offered", "relics", "wear"];
 const IN_SIGHT: &[&str] = &["place", "activity", "asleep", "health", "gaoled"];
