@@ -988,6 +988,10 @@ pub struct Character {
     /// None until counted from the whispers they remember (state from before Oct 27).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heed: Option<i32>,
+    /// The people whose players whisper them, once a player character has gone over to another
+    /// (empty: their own). The new people's players see no whispers on their card; the old see them still.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub voice_of: String,
     /// A private aim nobody else is told; it can set the character against
     /// friends. Shown only in their own prompts.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -1267,6 +1271,7 @@ impl Character {
             thoughts: VecDeque::new(),
             whisper: None,
             queued: vec![],
+            voice_of: String::new(),
             coated: None,
             heartened: None,
             guarded: None,

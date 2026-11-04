@@ -15,6 +15,8 @@ const PRIVATE: &[&str] = &[
     "whisper", "stash", "steal", "pry", "investigate", "spell", "invent", "failed", "council", "command", "minion_idle", "upkeep", "armoury", "poison",
     "meeting", "oath", "band", "secret", "flaw", "virtue", "letter", "disguise", "say", "theft", "debt_paid", "debt_broken", "manage", "discovered",
 ];
+/// A character's whispers: only the people whose players send them read them.
+const WHISPERS: &[&str] = &["whisper", "queued", "whispers", "heed"];
 /// What anyone may know of a stranger out of sight, and more when one of the people stands by them.
 const STRANGER: &[&str] = &["id", "name", "faction", "species", "alive", "died", "died_of", "player", "leader", "persona", "professions", "spirit", "offered", "relics", "wear"];
 const IN_SIGHT: &[&str] = &["place", "activity", "asleep", "health", "gaoled"];
@@ -138,11 +140,18 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
 
     let mut chars = Map::new();
     for (id, c) in whole["characters"].as_object().into_iter().flatten() {
+        let ch = &world.characters[id];
+        let voice = !ch.voice_of.is_empty() && eyes.people.as_deref() == Some(ch.voice_of.as_str());
         if ours(id) {
-            chars.insert(id.clone(), c.clone());
+            let mut c = c.clone();
+            if !ch.voice_of.is_empty() && !voice {
+                for k in WHISPERS {
+                    c.as_object_mut().map(|o| o.remove(*k));
+                }
+            }
+            chars.insert(id.clone(), c);
             continue;
         }
-        let ch = &world.characters[id];
         let seen = ch.alive && eyes.here.contains(&ch.place) && !eyes.veiled.contains(id);
         let mut s = keep(c, STRANGER);
         if world.knows_wed(eyes.people.as_deref(), id) {
@@ -170,6 +179,14 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
             // What they are at shows, not why.
             s["activity"] = keep(&c["activity"], &["label", "action", "started", "ends"]);
             s["fighting"] = json!({"gear": c["fighting"]["gear"]});
+        }
+        // The people whose players whisper a turncoat still read how the whispers went.
+        if voice {
+            for k in WHISPERS {
+                if let Some(x) = c.get(*k) {
+                    s[*k] = x.clone();
+                }
+            }
         }
         chars.insert(id.clone(), s);
     }
@@ -271,6 +288,20 @@ mod tests {
     }
 
     // Rule: a secret alliance stays off every other people's page until one of them finds it out.
+    // Bug (Nov 4 2026): Bennet went over to the Brotherhood and its players read the Library's whispers on his card.
+    #[test]
+    fn a_turncoats_whispers_stay_with_the_people_whose_players_send_them() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = crate::content::Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let c = w.characters.get_mut("grist").unwrap();
+        (c.faction, c.voice_of) = ("vel".into(), "ashford".into());
+        c.whisper = Some(crate::state::Whisper::new(0, "rob them for us".into()));
+        let card = |by: &str| view(&w, &serde_json::to_value(&w).unwrap(), &Eyes::of(&w, Some(by)))["characters"]["grist"].clone();
+        assert!(card("vel").get("whisper").is_none() && card("vel").get("mind").is_some());
+        assert_eq!(card("ashford")["whisper"]["text"], "rob them for us");
+    }
+
     #[test]
     fn a_secret_alliance_shows_only_to_those_who_know() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");

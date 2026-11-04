@@ -151,7 +151,12 @@ function merge(views) {
         v[k] = [...(v[k] || []), ...x.filter((e) => !have.has(JSON.stringify(e)))];
       } else if (x && typeof x === "object") {
         v[k] ||= {};
-        for (const [id, e] of Object.entries(x)) if (!v[k][id] || Object.keys(e || {}).length > Object.keys(v[k][id] || {}).length) v[k][id] = e;
+        // The fuller telling, with what only the other knows (a turncoat's whispers, kept by the people they left).
+        for (const [id, e] of Object.entries(x)) {
+          const had = v[k][id];
+          if (!had || typeof had !== "object" || typeof e !== "object" || !e) { if (!had || Object.keys(e || {}).length > Object.keys(had || {}).length) v[k][id] = e; }
+          else v[k][id] = Object.keys(e).length > Object.keys(had).length ? { ...had, ...e } : { ...e, ...had };
+        }
       }
     }
   return v;

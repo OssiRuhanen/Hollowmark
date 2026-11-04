@@ -10300,6 +10300,12 @@ fn defect(world: &mut World, cid: &str, to: &str, oath: &str, log: &mut Log) -> 
     release(world, cid);
     let r = world.characters.get_mut(cid).unwrap();
     (r.faction, r.leader) = (to.to_string(), false);
+    // Their players' whispers still come from the people they left (Bennet's for the Library, read by the Brotherhood's players, Nov 4 2026).
+    if r.player && r.voice_of.is_empty() {
+        r.voice_of = old.clone();
+    } else if r.voice_of == to {
+        r.voice_of.clear();
+    }
     if c.leader {
         world.pass_leadership(&old);
     }
