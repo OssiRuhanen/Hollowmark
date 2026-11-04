@@ -1321,7 +1321,9 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
     for site in &p.sites {
         let what = site.upgrade.map_or(String::new(), |b| format!(" (upgrade of #{b})"));
         let wants = if site.needed.is_empty() { String::new() } else { format!("; still wants {}: whoever works on it puts in what they carry, or the stockpile's at home", content.bag_text(&site.needed)) };
-        let _ = writeln!(s, "Under construction: {}{what} #{} ({:.0}/{:.0} work{}{wants}).", site.kind, site.id, site.work_done, site.work_needed, actions::site_whose(world, c, site));
+        // The purse showed only on the work option, gone while materials lacked: the Stair's quarter
+        // held 11,109 coins paying ~5 a plank or stone brought, unseen by its penniless builders (session 1131).
+        let _ = writeln!(s, "Under construction: {}{what} #{} ({:.0}/{:.0} work{}{wants}{}).", site.kind, site.id, site.work_done, site.work_needed, actions::site_whose(world, c, site), actions::purse_text(world, content, site));
     }
     // Grist walked to Old Barrow and back three times with planks for stone pit #20111, which stands at Grey Quarry (session 426).
     let hours = world.distances(&c.place, &c.id);
