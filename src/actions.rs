@@ -2715,7 +2715,12 @@ fn station_where(world: &World, content: &Content, c: &Character, st: &str) -> S
     let near = world.places.iter().filter(|(_, p)| p.buildings.iter().any(|b| is(&b.kind)))
         .filter_map(|(pid, p)| Some((*hours.get(pid)?, &p.name))).min();
     if let Some((h, name)) = near {
-        return format!("; the nearest stands at {name} ({h}h away)");
+        // The Brotherhood tried forge_hoops some 43 times at Smugglers' Stair (sessions 1162-1164),
+        // builders and iron at hand, told only of a forge-kettle that itself needs a forge: at home, say one may be raised.
+        let at_home = world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
+        let raise = content.buildings.iter().find(|(k, d)| is(k) && d.species.is_empty() && d.requires.iter().all(|r| world.places[&c.place].buildings.iter().any(|b| &b.kind == r)))
+            .filter(|_| at_home).map_or(String::new(), |(_, d)| format!(", or raise a {} here at home ({}; its foundations cost nothing, anyone may bring the rest)", d.name, content.bag_text(&d.cost)));
+        return format!("; the nearest stands at {name} ({h}h away){raise}");
     }
     // Wenna was told no cart shed stood in the valley while one stood at Bloodbriar, on a road she did not know (session 903).
     if world.places.values().any(|p| p.buildings.iter().any(|b| is(&b.kind))) {
@@ -4485,7 +4490,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 None => recipe,
             };
             if let Some(why) = craft_blocker(world, content, &c, &recipe) {
-                let st = content.recipes.get(&recipe).and_then(|r| r.station.as_deref()).filter(|_| why.ends_with("there is none here"));
+                let st = content.recipes.get(&recipe).and_then(|r| r.station.as_deref()).filter(|_| why.contains("there is none here"));
                 return Err(why + &st.map(|st| station_where(world, content, &c, st)).unwrap_or_default());
             }
             let r = content.recipes[&recipe].clone();
