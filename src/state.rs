@@ -1590,6 +1590,9 @@ pub struct WorkOrder {
     pub tick: u64,
     #[serde(default)]
     pub ready: bool,
+    /// Sent by a people's runner from their home: it reaches the order's place at this tick.
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub due: u64,
 }
 
 pub fn hour_of(tick: u64) -> u64 {

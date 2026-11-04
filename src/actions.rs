@@ -5373,7 +5373,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             let id = world.new_id();
             world.characters.get_mut(cid).unwrap().coins -= pay;
-            world.orders.push(WorkOrder { id, by: cid.into(), maker: maker.clone(), place: here.clone(), item: item.clone(), count, pay, tick, ready: false });
+            world.orders.push(WorkOrder { id, by: cid.into(), maker: maker.clone(), place: here.clone(), item: item.clone(), count, pay, tick, ready: false, due: 0 });
             let what = format!("{count} {}", content.item_name(&item));
             let text = if maker.is_empty() {
                 format!("{me} posts order #{id} on the board at {}: {what} wanted, {pay} coins held for whoever brings them.", world.place_name(&here))
@@ -5391,7 +5391,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             let orderer = world.characters.get(&o.by).filter(|b| b.alive).cloned().ok_or("the one who ordered it is gone")?;
             let by_hand = orderer.place == here && !travelling(&orderer);
-            if !by_hand && o.place != here {
+            // Vaelith ordered 2 plank of the Pact from the Athenaeum, 14h off; Bob and Jaquki tried 4 times
+            // to hand them to her absent self at Bloodbriar, and Pete posted them "ready for local
+            // collection" (session 1125): an order of a people is sent from its home by runner.
+            let sent = !by_hand && o.place != here && o.maker == c.faction && world.factions.get(&c.faction).is_some_and(|f| f.home == here);
+            if !by_hand && o.place != here && !sent {
                 return Err(format!("deliver it at {}, where it was ordered, or to {} in person", world.place_name(&o.place), orderer.name));
             }
             // Session 960: Garrick, pack full at 30 of Ted's 50 stone, walked 14h each way and never delivered; in person a part may go, paid its share.
@@ -5414,6 +5418,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 char_give(world.characters.get_mut(&o.by).unwrap(), &goods);
                 world.orders.retain(|x| x.id != order);
                 log.push(tick, "deliver", Some(&here), &[cid, &o.by], format!("{me} delivers {what} to {} for order #{order} and is paid {} coins.", orderer.name, o.pay));
+            } else if sent {
+                let due = tick + world.route(&here, &o.place, cid).map_or(24, |r| r.0);
+                let x = world.orders.iter_mut().find(|x| x.id == order).unwrap();
+                (x.ready, x.due) = (true, due);
+                log.push(tick, "deliver", Some(&here), &[cid, &o.by], format!("{me} sends {what} by runner from {} to {} for {} (order #{order}), there by {}, and is paid {} coins.", world.place_name(&here), world.place_name(&o.place), orderer.name, clock(due), o.pay));
             } else {
                 world.orders.iter_mut().find(|x| x.id == order).unwrap().ready = true;
                 log.push(tick, "deliver", Some(&here), &[cid, &o.by], format!("{me} leaves {what} at {} for {} (order #{order}) and is paid {} coins.", world.place_name(&here), orderer.name, o.pay));
@@ -12353,9 +12362,11 @@ fn order_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         let Some(b) = world.characters.get(&o.by).filter(|b| b.alive) else { continue };
         let by_hand = b.place == c.place && !travelling(b);
         let have = c.inventory.get(&o.item).copied().unwrap_or(0);
-        if (by_hand || o.place == c.place) && have >= o.count {
+        let sent = !by_hand && o.place != c.place && o.maker == c.faction && world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
+        if (by_hand || o.place == c.place || sent) && have >= o.count {
+            let runner = if sent { format!(" (a runner takes it to {})", world.place_name(&o.place)) } else { String::new() };
             out.push(Choice {
-                label: format!("deliver order #{}: {} {} to {}, and take the {} coins held for it", o.id, o.count, content.item_name(&o.item), b.name, o.pay),
+                label: format!("deliver order #{}: {} {} to {}{runner}, and take the {} coins held for it", o.id, o.count, content.item_name(&o.item), b.name, o.pay),
                 template: json!({"verb":"deliver","order":o.id}),
                 args: "",
             });
@@ -12387,7 +12398,7 @@ pub fn settle_orders(world: &mut World, content: &Content, log: &mut Log) {
             done.push((o.id, None));
             continue;
         };
-        if o.ready && b.place == o.place && !travelling(b) {
+        if o.ready && tick >= o.due && b.place == o.place && !travelling(b) {
             done.push((o.id, Some(true)));
         } else if !o.ready && tick >= o.tick + 7 * 24 {
             done.push((o.id, Some(false)));
@@ -13507,6 +13518,32 @@ mod tests {
         let (id, coins) = (w.orders[0].id, w.characters["brann"].coins);
         begin(&mut w, &c, "brann", Action::Deliver { order: id }, "", &mut log).unwrap();
         assert_eq!(w.characters["brann"].coins, coins + 40);
+    }
+
+    // Bug seen in session 1125: Vaelith ordered 2 plank of the Pact from 14h off, and the Pact at
+    // Bloodbriar tried 4 times to hand them to her absent self: a people sends it from home by runner.
+    #[test]
+    fn a_people_sends_an_order_from_home_by_runner() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let other = w.factions.keys().find(|f| **f != w.characters["edda"].faction).unwrap().clone();
+        let home = w.factions[&other].home.clone();
+        w.characters.get_mut("brann").unwrap().faction = other.clone();
+        w.characters.get_mut("edda").unwrap().coins = 50;
+        begin(&mut w, &c, "edda", Action::Order { item: "sword".into(), count: 1, pay: 40, maker: other }, "", &mut log).unwrap();
+        assert_ne!(w.orders[0].place, home);
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.place, brann.activity) = (home, None);
+        brann.inventory.insert("sword".into(), 1);
+        let id = w.orders[0].id;
+        begin(&mut w, &c, "brann", Action::Deliver { order: id }, "", &mut log).unwrap();
+        assert!(w.orders[0].ready && w.orders[0].due > w.tick);
+        w.characters.get_mut("edda").unwrap().activity = None;
+        settle_orders(&mut w, &c, &mut log);
+        assert_eq!(w.orders.len(), 1);
+        w.tick = w.orders[0].due;
+        settle_orders(&mut w, &c, &mut log);
+        assert!(w.orders.is_empty() && w.characters["edda"].inventory["sword"] == 1);
     }
 
     // Bug seen in the first live session: Luna wrote "Old Barrow" for a place id.
@@ -15361,7 +15398,7 @@ mod tests {
         brann.inventory.insert("wood".into(), 5);
         brann.wares = Bag::from([("wood".into(), 2)]);
         let (place, faction) = (brann.place.clone(), brann.faction.clone());
-        w.orders.push(WorkOrder { id: 1, by: "someone".into(), maker: faction, place, item: "wood".into(), count: 3, pay: 30, tick: 0, ready: false });
+        w.orders.push(WorkOrder { id: 1, by: "someone".into(), maker: faction, place, item: "wood".into(), count: 3, pay: 30, tick: 0, ready: false, due: 0 });
         assert_eq!(tray(&w, &w.characters["brann"]).goods, Bag::from([("wood".into(), 2)]));
     }
 

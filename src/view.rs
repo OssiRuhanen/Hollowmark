@@ -227,7 +227,8 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     for o in world.orders.iter().filter(|o| o.by == c.id && o.item == item) {
         // A board order is a wish, not a delivery: Aki crafted 4 times against 2 linen "on its way"
         // that nobody had taken, and 28 of 48 board orders went unfilled (sessions 545-549).
-        let state = if o.ready { format!("READY: go to {} to collect", world.place_name(&o.place)) }
+        let state = if o.ready && world.tick < o.due { format!("on its way by runner to {}: do other work", world.place_name(&o.place)) }
+            else if o.ready { format!("READY: go to {} to collect", world.place_name(&o.place)) }
             else if o.maker.is_empty() { format!("on the board at {}, taken by nobody: ask a maker in talk or name one in the order, or get it another way", world.place_name(&o.place)) }
             else { format!("on its way from {}: do other work", world.char_name(&o.maker)) };
         out.insert(0, format!("your order #{} for {} is {state}", o.id, o.count));
@@ -1656,7 +1657,8 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
         let what = format!("{} {}", o.count, content.item_name(&o.item));
         if o.by == c.id {
             let from = if o.maker.is_empty() { format!("on the board at {}", world.place_name(&o.place)) } else { format!("from {}", world.char_name(&o.maker)) };
-            let state = if o.ready { format!("READY: it waits for you at {}", world.place_name(&o.place)) } else { format!("{} coins held", o.pay) };
+            let state = if o.ready && world.tick < o.due { format!("a runner brings it to {} by {}", world.place_name(&o.place), crate::state::clock(o.due)) }
+                else if o.ready { format!("READY: it waits for you at {}", world.place_name(&o.place)) } else { format!("{} coins held", o.pay) };
             // Björn ordered hide of Brenna, a beekeeper with none, four times over two days (session 577).
             let slow = if !o.ready && !o.maker.is_empty() && world.tick >= o.tick + 12 {
                 format!("; {} has not brought it in {}h: post it on the board instead (no maker) for anyone to bring, or ask who has it", world.char_name(&o.maker), world.tick - o.tick)
@@ -1678,7 +1680,8 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
             }
             let how = if have.is_empty() { "make it".to_string() } else { format!("no need to make it: {}", have.join("; ")) };
             let at = if o.place == c.place { " (here)".to_string() } else { world.distances(&c.place, &c.id).get(&o.place).map_or(String::new(), |h| format!(" ({h}h away)")) };
-            let _ = writeln!(s, "ORDER FOR YOU #{}: {} [{}] wants {what} and holds {} coins for it; {how}; deliver it at {}{at} or to them in person, in parts if you like.", o.id, world.true_name(&o.by), o.by, o.pay, world.place_name(&o.place));
+            let runner = world.factions.get(&o.maker).filter(|f| f.home != o.place).map_or(String::new(), |f| format!(", or from {} by runner", world.place_name(&f.home)));
+            let _ = writeln!(s, "ORDER FOR YOU #{}: {} [{}] wants {what} and holds {} coins for it; {how}; deliver it at {}{at}{runner} or to them in person, in parts if you like.", o.id, world.true_name(&o.by), o.by, o.pay, world.place_name(&o.place));
         }
     }
     // Corvin's board order for 46 plank at 414 coins stood at Smugglers' Stair, seen only there,
