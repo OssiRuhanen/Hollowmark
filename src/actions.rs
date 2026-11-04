@@ -16245,6 +16245,25 @@ mod tests {
     }
 
     #[test]
+    // Bug: Beard, the best smith, beside his people's forge, was told 6 times to buy iron mail he
+    // could not pay for, never to forge it (session 1143): one's own trade's craft here is named first.
+    fn a_smith_at_a_forge_is_told_to_forge_what_the_store_lacks() {
+        let (mut w, c) = world();
+        let home = w.factions["ashford"].home.clone();
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 996, kind: "forge".into(), faction: Some("ashford".into()), level: 1, ..Default::default() });
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.faction, e.profession_skills) = (home, "ashford".into(), vec!["smithing".into()]);
+        e.skills.insert("smithing".into(), 10000.0);
+        let place = e.place.clone();
+        let other = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
+        let o = w.characters.get_mut(&other).unwrap();
+        (o.place, o.asleep) = (place, false);
+        o.inventory.insert("mail".into(), 1);
+        let e = where_to_get(&w, &c, &w.characters["edda"], "mail", false);
+        assert!(e.starts_with("; iron mail: craft forge_mail"), "{e}");
+    }
+
+    #[test]
     // Bug: mending a grave-rot dagger asked a whole iron dagger (Rufus, session 514); the gear an
     // item is made from is mended in turn.
     fn mending_spends_no_whole_gear() {

@@ -332,6 +332,10 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
             let handy = bought == short && r.station.as_ref().is_none_or(|s| world.station_for(c, s, content).is_some());
             if handy {
                 held.push("all at hand here".into());
+            } else if actions::top_skills(c).contains(&&r.skill) && r.station.as_ref().is_some_and(|s| world.station_for(c, s, content).is_some()) {
+                // Beard, the valley's best smith beside his people's forge, was sent 6 times to buy or
+                // take iron mail with 17 coins, told of stalls and the caravan, never of forge_mail (session 1143).
+                held.push(format!("your trade, the {} is here", r.station.as_deref().unwrap_or_default()));
             }
             let held = if held.is_empty() { String::new() } else { format!(" ({})", held.join(", ")) };
             // Past one's own hand: name who can make it, so it is ordered rather than given up.
@@ -456,7 +460,7 @@ fn source_rank(x: &str) -> u8 {
     match () {
         _ if x.starts_with("your order") || x.starts_with("your own") || x.starts_with("your home") || x.starts_with("take it") => 0,
         _ if here && (x.starts_with("gather at") || x.starts_with("hunt ") || x.starts_with("pick up") || x.starts_with("buy at")) => 1,
-        _ if x.starts_with("craft") && x.ends_with("all at hand here)") => 1,
+        _ if x.starts_with("craft") && (x.ends_with("all at hand here)") || x.contains("your trade, the ")) => 1,
         _ if x.starts_with("craft") => 6,
         _ if here && x.contains("stockpile") => 2,
         _ if x.starts_with("offer ") && !x.contains("use it themselves") => 3,
