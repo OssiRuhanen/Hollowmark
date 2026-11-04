@@ -386,7 +386,10 @@ pub fn pay(world: &mut World, content: &Content, cid: &str, coins: u32, items: &
     if c.place != home {
         return Err(format!("tribute is paid at your home {}, where it circles", world.place_name(&home)));
     }
-    let items = actions::norm_bag(content, items);
+    // Coins beside the template's `items` are moved into the bag for every verb, so no tribute in
+    // coin was ever paid: the Brotherhood failed 29 times in sessions 1127-1128, "coins is no living beast".
+    let mut items = actions::norm_bag(content, items);
+    let coins = coins + items.remove(COINS).unwrap_or(0);
     let mut fed = 0;
     let mut top = 0;
     for (k, n) in &items {
@@ -1227,7 +1230,8 @@ mod tests {
         assert_eq!(tribute(&w, &w.characters[&id], w.wyrm.strike.as_ref().unwrap()).0, worth);
         assert!(pay(&mut w, &content, "edda", 600, &Bag::new(), &mut log).is_err(), "more than half its tenth");
         let need = 500 - worth;
-        pay(&mut w, &content, "edda", need, &Bag::new(), &mut log).unwrap();
+        // The option's {"coins": n, "items": {}} reaches pay with the coins in the bag (sessions 1127-1128).
+        pay(&mut w, &content, "edda", 0, &Bag::from([("coins".to_string(), need)]), &mut log).unwrap();
         assert_eq!((w.factions[&fid].treasury, w.characters[&id].coins), (10_000 - need, need));
     }
 
