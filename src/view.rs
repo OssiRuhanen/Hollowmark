@@ -940,7 +940,7 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
         let _ = writeln!(s, "KNOWN AS A THIEF until {}: everyone who meets you sees you were caught stealing{barred}.", clock(c.caught + actions::THIEF_WEEK));
     }
     if let Some(t) = c.fever {
-        let _ = writeln!(s, "FEVER until {}: -{} health an hour down to 10, rest does not heal; it passes to those who sleep beside you. Anyone with a healing item can tend it (more {} is surer).", clock(t), content.fever.harm, content.fever.skill);
+        let _ = writeln!(s, "FEVER until {}: -{} health an hour down to 10, rest does not heal; it passes to those who sleep beside you. Anyone with a healing item can tend it (more {} or a stronger remedy, as royal jelly or an elixir, is surer).", clock(t), content.fever.harm, content.fever.skill);
         if !c.inventory.iter().any(|(k, _)| content.items.get(k).is_some_and(|d| d.heal > 0)) {
             let near = help_near(world, content, c, |d| d.heal > 0);
             let _ = writeln!(s, "You carry no healing item.{}", if near.is_empty() { String::new() } else { format!(" Healing: {}.", near.join("; ")) });

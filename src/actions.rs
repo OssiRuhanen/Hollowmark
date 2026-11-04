@@ -1463,9 +1463,17 @@ pub fn wear(world: &mut World, content: &Content, cid: &str, skill: Option<&str>
 
 /// A skilled healer nearly always breaks a fever; anyone else, about a third of the time.
 /// Sickbeds (an infirmary where the tender stands) add a third again.
-fn cure_odds(world: &World, c: &Character, content: &Content) -> f32 {
+/// A stronger remedy breaks a fever surer, half its heal in points: in session 1138 the Yellow Jack's
+/// fever bled treasuries while Aki (beekeeping 93) sold honey at 1c and no royal jelly was drawn.
+fn cure_odds(world: &World, c: &Character, content: &Content, cure: &str) -> f32 {
     let beds = if world.station_level(&c.place, "infirmary", content) > 0 { 0.3 } else { 0.0 };
-    (0.3 + beds + 0.04 * skill_level(c, &content.fever.skill) as f32).min(1.0)
+    let strength = content.items[cure].heal as f32 / 200.0;
+    (0.3 + beds + strength + 0.04 * skill_level(c, &content.fever.skill) as f32).min(1.0)
+}
+
+/// The strongest healing item one carries, spent on a fever.
+fn fever_remedy(c: &Character, content: &Content) -> Option<String> {
+    c.inventory.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.heal > 0)).max_by_key(|(k, _)| content.items[*k].heal).map(|(k, _)| k.clone())
 }
 
 /// The least of the healing items one carries.
@@ -3365,10 +3373,10 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     let others = present(world, cid);
     let sick: Vec<&Character> = std::iter::once(c).chain(others.iter().copied()).filter(|o| o.fever.is_some()).collect();
-    if let (Some(cure), false) = (remedy(c, content), sick.is_empty()) {
+    if let (Some(cure), false) = (fever_remedy(c, content), sick.is_empty()) {
         let names: Vec<String> = sick.iter().map(|o| if o.id == c.id { "yourself".to_string() } else { o.name.clone() }).collect();
         out.push(Choice {
-            label: format!("tend a fever: {} (uses a {}; breaks {:.0}% of the time)", names.join(", "), content.item_name(&cure), cure_odds(world, c, content) * 100.0),
+            label: format!("tend a fever: {} (uses a {}; breaks {:.0}% of the time)", names.join(", "), content.item_name(&cure), cure_odds(world, c, content, &cure) * 100.0),
             template: json!({"verb":"tend","who":""}),
             args: "who",
         });
@@ -5926,13 +5934,13 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if world.characters.get(&who).is_none_or(|p| p.fever.is_none()) {
                 return Err(format!("{} has no fever", world.char_name(&who)));
             }
-            let cure = remedy(&c, content).ok_or("tending a fever takes a healing item from your pack")?;
+            let cure = fever_remedy(&c, content).ok_or("tending a fever takes a healing item from your pack")?;
             let me_c = world.characters.get_mut(cid).unwrap();
             bag_take(&mut me_c.inventory, &cure, 1);
             practice(world.tick, me_c, &content.fever.skill, 1.0);
             let them = if who == cid { "their own".to_string() } else { format!("{}'s", world.char_name(&who)) };
             let what = content.item_name(&cure);
-            let text = if rand::random::<f32>() < cure_odds(world, &c, content) {
+            let text = if rand::random::<f32>() < cure_odds(world, &c, content, &cure) {
                 world.characters.get_mut(&who).unwrap().fever = None;
                 format!("{me} tends {them} fever with a {what}, and it breaks.")
             } else {
