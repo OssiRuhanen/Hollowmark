@@ -726,7 +726,7 @@ impl RiteDef {
             parts.push(format!("everyone here awake held by a flaw (greed, drink, fear, guilt), you too, any people, is stilled: no craving and no shaking, the drunk sober, and a vow to master it is kept {}h at once; they trust you more", self.quiet));
         }
         if self.solace > 0 {
-            parts.push(format!("everyone else here awake, any people, hears the Silent One's peace together: they trust you {:+} and each trusts the hearers of other peoples +1, a wake, a parley or a treaty's eve", self.solace));
+            parts.push(format!("everyone else here awake, any people, shares the peace together: they trust you {:+} and each trusts the hearers of other peoples +1, a wake, a parley or a treaty's eve", self.solace));
         }
         if self.survey > 0 {
             parts.push(format!("searched-out country here shows {} trails no one charted: as many finds wait again for explore, a shorter road, a vein for miners or a lost cache, to whoever goes first", self.survey));

@@ -2957,7 +2957,7 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
         return Some(format!("no one here awake is held by a flaw, so {rid} would still no one; keep it where the greedy, the drunk or the fearful gather"));
     }
     if r.rite.as_ref().is_some_and(|x| x.solace > 0) && !present(world, &c.id).iter().any(|o| !o.asleep && o.faction != c.faction) {
-        return Some(format!("no one of another people is here awake to hear {rid}; ring it when guests, envoys or mourners from other peoples gather"));
+        return Some(format!("no one of another people is here awake to share {rid}; hold it when guests, envoys or mourners from other peoples gather"));
     }
     if r.rite.as_ref().is_some_and(|x| x.brief) && !present(world, &c.id).iter().any(|o| !o.asleep && o.faction == c.faction) {
         return Some(format!("no one of your people is here awake to hear {rid}; read it out at home when they gather"));
@@ -10222,7 +10222,8 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
             }
         }
         let names: Vec<String> = heard.iter().map(|(g, _)| world.char_name(g)).collect();
-        told.push(format!("{} hear the Silent One's peace together and trust the ringer and one another more", names.join(", ")));
+        // Also a master baker's truce cake broken at an inn (session 1144).
+        told.push(format!("{} share the peace together and trust the host and one another more", names.join(", ")));
     }
     // Seraphine Voss wished a foxfire-lit ridge map so explorers stop wasting nights on charted
     // ground (session 982), when every wild place stood searched out and exploring went unused.
