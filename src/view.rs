@@ -1284,7 +1284,7 @@ fn renown_line(world: &World, content: &Content, c: &Character) -> String {
         let m = world.creatures.iter().find(|m| m.faction.is_none() && has(&m.carrying, k))?;
         let w = content.wild.get(&m.kind)?;
         let tithe = m.carrying.get(COINS).filter(|n| **n > 0).map_or(String::new(), |n| format!(" and takes coins from its treasury, {n} lying in the pit for its killer"));
-        let breath = if w.sickens > 0.0 { format!(", whose breath brings fever over a people's home{tithe} until it falls") } else if w.drags > 0.0 { format!(", whose drowned drag the best thing in a people's store down to it until it falls, {} lying there for its killer", content.bag_text(&m.carrying)) } else { String::new() };
+        let breath = if w.sickens > 0.0 { format!(", whose breath brings fever over a people's home{tithe} until it falls") } else if w.drags > 0.0 { format!(", whose drowned drag the best thing in a people's store down to it until it falls, {} lying there for its killer or a thief who lifts it unseen", content.bag_text(&m.carrying)) } else { String::new() };
         Some(format!("{} {} (kept by the {} at {}{breath}: a band's work)", d.name, d.renown, w.name, world.place_name(&m.place)))
     }).collect();
     let relics = if relics.is_empty() { String::new() } else { format!(", and relics a people's folk carry, stall or stash or its store keeps ({})", relics.join(", ")) };

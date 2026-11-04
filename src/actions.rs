@@ -4179,7 +4179,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Raid { want } => Action::Raid { want: norm_bag(content, &want).into_iter().filter(|(_, v)| *v > 0).collect() },
         Action::Steal { from, items } => {
             let f = find_faction(world, &from);
-            let from = if world.factions.contains_key(&f) { f } else { find_char(world, &from) };
+            let from = if world.factions.contains_key(&f) { f } else if keeper(content, &norm(&from)) { norm(&from) } else { find_char(world, &from) };
             Action::Steal { from, items: norm_bag(content, &items) }
         }
         Action::Poison { target, item } => Action::Poison { target: find_char(world, &target), item: find_item(content, &item) },
@@ -5801,6 +5801,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             match home {
                 Some(home) => burgle(world, content, cid, home, &items, log)?,
+                None if keeper(content, &from) => lift_keep(world, content, cid, &from, &items, log)?,
                 None => pilfer(world, content, cid, &from, &items, log)?,
             }
             // Onlookers see only this. One caught and held keeps the gaol's rest (Oct 29 2026: it was overwritten).
@@ -9142,6 +9143,60 @@ fn hood(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> f64 {
     s * w as f64
 }
 
+/// A lord of the wild that keeps what it takes in its lair, so a thief may reach into it.
+fn keeper(content: &Content, kind: &str) -> bool {
+    content.wild.get(kind).is_some_and(|d| d.keeps)
+}
+/// How likely a lord wakes to a thief in its keep, before stealth, night, cloak and lookouts.
+const KEEP_WATCH: f64 = 0.6;
+/// How hard a woken lord falls on the thief (never below WILD_FLOOR).
+const KEEP_BITE: f32 = 40.0;
+
+/// A thief lifts from a lord's keep what its dead dragged there, unseen or not at all: the
+/// Drowned Reeve held the Black Library's phylactery, a songbook and the Shepherd-King's Crook
+/// while every band talked and none set out, and the Brotherhood's thieves (stealth 44-57) had
+/// no lock worth picking (w1, sessions 1116-1121). Seen, the lord falls on them.
+fn lift_keep(world: &mut World, content: &Content, cid: &str, kind: &str, items: &Bag, log: &mut Log) -> Result<(), String> {
+    let tick = world.tick;
+    let (me, here, mine) = { let c = &world.characters[cid]; (c.name.clone(), c.place.clone(), c.faction.clone()) };
+    let name = content.wild[kind].name.clone();
+    let mi = world.creatures.iter().position(|m| m.faction.is_none() && m.kind == kind && m.place == here).ok_or_else(|| format!("no {name} keeps its hoard here"))?;
+    let held: Bag = world.creatures[mi].carrying.iter().filter(|(k, n)| **n > 0 && content.items.contains_key(*k)).map(|(k, n)| (k.clone(), *n)).collect();
+    // What was reached for, else the dearest there, up to what one theft carries.
+    let wanted: Bag = items.iter().filter_map(|(k, v)| Some((k.clone(), (*v).min(*held.get(k)?)))).filter(|(_, v)| *v > 0).collect();
+    let mut order: Vec<(String, u32)> = if wanted.is_empty() { held } else { wanted }.into_iter().collect();
+    order.sort_by_key(|(k, _)| std::cmp::Reverse(content.items[k].value));
+    let (mut room, mut take) = (haul(&world.characters[cid], content, 1).0, Bag::new());
+    for (k, n) in order {
+        let n = n.min(room);
+        if n == 0 { break; }
+        room -= n;
+        take.insert(k, n);
+    }
+    if take.is_empty() {
+        return Err(format!("the {name}'s keep holds nothing a thief can lift"));
+    }
+    practice(tick, world.characters.get_mut(cid).unwrap(), "stealing", 2.0);
+    world.characters.get_mut(cid).unwrap().stole = tick;
+    let lookouts = present(world, cid).iter().filter(|o| !o.asleep && o.faction == mine).count();
+    let risk = (KEEP_WATCH / hood(world, content, cid, log) / (1.0 + 0.5 * lookouts as f64)).min(0.9);
+    let at = world.place_name(&here);
+    if rand::thread_rng().gen_bool(risk) {
+        let dmg = (world.characters[cid].health - crate::creatures::WILD_FLOOR).clamp(0.0, KEEP_BITE);
+        if dmg > 0.0 {
+            hurt(world, content, cid, dmg, &name, log);
+        }
+        log.push(tick, "steal", Some(&here), &[cid], format!("{me} reaches into the {name}'s keep at {at}, but it wakes and falls on them; they get away empty-handed and torn (health -{dmg:.0})."));
+        return Ok(());
+    }
+    for (k, n) in &take {
+        bag_take(&mut world.creatures[mi].carrying, k, *n);
+    }
+    char_give(world.characters.get_mut(cid).unwrap(), &take);
+    log.push(tick, "steal", Some(&here), &[cid], format!("{me} slips into the {name}'s keep at {at} and lifts {} unseen, and it keeps on sleeping.", content.bag_text(&take)));
+    Ok(())
+}
+
 /// Unseen, the thief keeps the goods and the victim only learns they are
 /// gone; seen, everyone here learns who tried.
 fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &Bag, log: &mut Log) -> Result<(), String> {
@@ -11635,6 +11690,11 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         .filter(|(_, o)| o.id != c.id && !sworn(content, c, &o.faction) && (o.faction == c.faction || !world.hideout(&o.faction, &c.place)))
         .map(|(id, o)| (id, format!("{}'s home", o.name))).collect();
     let mut from = from;
+    // A lord's keep here: what its dead dragged off, lifted unseen or not at all.
+    from.extend(world.creatures.iter().filter(|m| m.faction.is_none() && m.place == c.place && keeper(content, &m.kind)).filter_map(|m| {
+        let held: Bag = m.carrying.iter().filter(|(k, n)| **n > 0 && content.items.contains_key(*k)).map(|(k, n)| (k.clone(), *n)).collect();
+        (!held.is_empty()).then(|| format!("{} (its keep: {}; seen, it falls on you)", m.kind, content.bag_text(&held)))
+    }));
     match picks(c, content) {
         Some(_) => from.extend(homes.iter().map(|(id, n)| format!("#{id} ({n})"))),
         // Every home's owner named made the steal option the longest one (400 characters, session 531).
@@ -11841,7 +11901,7 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
                 let risky = |d: &crate::content::WildDef| crate::creatures::odds(mine, d.strength) == "risky";
                 if let Some(d) = content.wild.get(&m.kind).filter(|d| d.aggressive && (d.hoards || d.drags > 0.0 || !risky(d))) {
                     let band = if risky(d) { ", too strong for one, for a band" } else { "" };
-                    let hoard = if d.drags > 0.0 { format!(" keeping {} dragged from the homes{band}", content.bag_text(&m.carrying)) } else { m.carrying.get(COINS).filter(|_| d.hoards).map_or(String::new(), |n| format!(" hoarding {n} coins{band}")) };
+                    let hoard = if d.drags > 0.0 { format!(" keeping {} dragged from the homes{band} (or a thief's to lift unseen)", content.bag_text(&m.carrying)) } else { m.carrying.get(COINS).filter(|_| d.hoards).map_or(String::new(), |n| format!(" hoarding {n} coins{band}")) };
                     *b.entry((d.species == c.species, format!("{}{hoard}", d.name))).or_default() += 1;
                 }
             }
@@ -16766,6 +16826,28 @@ mod tests {
         }
         assert_eq!(w.characters["edda"].inventory.get("bones"), Some(&20));
         assert_eq!(w.factions["vel"].stockpile.get("padlock").copied().unwrap_or(0), 0);
+    }
+
+    // Rule: a lord's keep is stolen from by its kind's id, and a woken lord never kills the thief
+    // (the Reeve's dragged relics lay out of reach of all but a band, sessions 1116-1121).
+    #[test]
+    fn a_thief_lifts_from_a_lords_keep() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        let mut m = Creature::new(w.new_id(), "drowned_reeve", None, &place);
+        m.carrying = Bag::from([("bones".to_string(), 1)]);
+        w.creatures.push(m);
+        let mut out = Vec::new();
+        crime_choices(&w, &c, &w.characters["edda"], &mut out);
+        assert!(out.iter().any(|o| o.label.contains("drowned_reeve (its keep:")));
+        while w.creatures.iter().any(|m| m.kind == "drowned_reeve" && !m.carrying.is_empty()) {
+            let e = w.characters.get_mut("edda").unwrap();
+            (e.stole, e.activity, e.health) = (0, None, 100.0);
+            begin(&mut w, &c, "edda", Action::Steal { from: "Drowned_Reeve".into(), items: Bag::new() }, "", &mut log).unwrap();
+            assert!(w.characters["edda"].alive);
+        }
+        assert_eq!(w.characters["edda"].inventory.get("bones"), Some(&1));
     }
 
     // Rule: a store's strongest lock is the one picked, and tumblers hold where a padlock gives:
