@@ -664,8 +664,21 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
             continue;
         }
         let here: Vec<String> = world.characters.values().filter(|c| c.alive && c.faction == fid && c.place == home && world.has_needs(c) && c.fever.is_none()).map(|c| c.id.clone()).collect();
-        let sick: Vec<String> = here.into_iter().filter(|id| actions::fall_ill(world, content, id, log)).collect();
+        // A ward in the store at home holds for one at home who carries none, and is spent: the
+        // Brotherhood kept 43 thieves' vinegar and 23 fever veils in its store, carried none, and five
+        // took the fever with 7,500 coins (w1, session 1165).
+        let ward = |d: Option<&crate::content::ItemDef>| d.is_some_and(|d| d.wards_fever);
+        let (mut sick, mut stored) = (Vec::new(), 0);
+        for id in here {
+            let carries = world.characters[&id].inventory.iter().any(|(k, n)| *n > 0 && ward(content.items.get(k)));
+            let store = &mut world.factions.get_mut(&fid).unwrap().stockpile;
+            match store.iter().find(|(k, n)| **n > 0 && ward(content.items.get(*k))).map(|(k, _)| k.clone()) {
+                Some(w) if !carries => { bag_take(store, &w, 1); stored += 1; }
+                _ => if actions::fall_ill(world, content, &id, log) { sick.push(id) },
+            }
+        }
         let taken = if sick.is_empty() { "the fever finds no one unwarded".to_string() } else { format!("a fever takes {}", sick.iter().map(|id| world.char_name(id)).collect::<Vec<_>>().join(", ")) };
+        let taken = if stored > 0 { format!("{taken}; {stored} kept off by wards from the store") } else { taken };
         // The fever's tithe: coins blow from the treasury to the lair, the killer's to take. The
         // Plague-Bearer went unhunted four sessions while the Pact sat on 110k and every goal was a
         // private purse, the Beak's renown no draw (w1, session 1112).
@@ -673,7 +686,7 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         let toll: u32 = (0..sick.len()).map(|_| { let t = tithe.min(f.treasury / 20); f.treasury -= t; t }).sum();
         let hoard = world.creatures.iter_mut().find(|m| m.id == mid).map(|m| { bag_add(&mut m.carrying, COINS, toll); m.carrying.get(COINS).copied().unwrap_or(0) }).unwrap_or(0);
         let toll = if toll > 0 { format!(" {toll} coins blow out of their treasury with it, down into the pit, where {hoard} now lie for whoever kills it.") } else { String::new() };
-        let text = format!("A sick yellow wind blows out of {} over {}: {taken}.{toll} The {name} breathes it, and will again until a band slays it; tending with a healing item breaks a fever, a fever ward or veil carried keeps it off, a priest's plague censer (carry_plague_censer, devotion 70: temple incense, holy water, herbs, tapers) turns it from a home for 10 days.", world.place_name(&lair), world.place_name(&home));
+        let text = format!("A sick yellow wind blows out of {} over {}: {taken}.{toll} The {name} breathes it, and will again until a band slays it; tending with a healing item breaks a fever, a fever ward or veil carried, or one each in the store at home, keeps it off, a priest's plague censer (carry_plague_censer, devotion 70: temple incense, holy water, herbs, tapers) turns it from a home for 10 days.", world.place_name(&lair), world.place_name(&home));
         log.push_data(world.tick, "fever", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
     }
     // A lord whose dead drag a people's best thing down to its lair, its killer's to take: the
