@@ -11154,9 +11154,12 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     for item in have.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| k.strip_prefix("broken_")) {
         let Some((r, need)) = content.mend(item, &have) else { continue };
         let carried = c.inventory.contains_key(&format!("broken_{item}"));
+        // A stored kit that serves as a station (a dummy, a kettle) is mended by whoever drills or works at it:
+        // Bob of the Pact tried 8 ways to mend a dummy in session 1158 while 6 broken ones lay in his store.
+        let kit = content.items.get(item).is_some_and(|d| d.serves.is_some());
         // Offered with what it takes at hand: in a lab on a local model 13 of 126 failed
         // tries were mends without the hide, linen or dagger it takes.
-        if !bag_has(&have, &need) || skill_level(c, &r.skill) < r.min_skill / 2 || !(carried || top.contains(&&r.skill) && stored < 2) {
+        if !bag_has(&have, &need) || skill_level(c, &r.skill) < r.min_skill / 2 || !(carried || (top.contains(&&r.skill) || kit) && stored < 2) {
             continue;
         }
         stored += usize::from(!carried);
