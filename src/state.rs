@@ -2688,7 +2688,8 @@ impl World {
     pub fn holdings(&self, fid: &str) -> Bag {
         let mut bag = self.factions.get(fid).map(|f| f.stockpile.clone()).unwrap_or_default();
         let folk = self.characters.iter().filter(|(_, c)| c.alive && c.faction == fid);
-        let packs = folk.flat_map(|(id, c)| c.inventory.iter().chain(self.stalls.get(id).into_iter().flat_map(|s| &s.goods)));
+        // A private chest counts too: Bob's plague-beak and Father Cain's bell sat in theirs, out of renown and the relic line (chat note 128.1).
+        let packs = folk.flat_map(|(id, c)| c.inventory.iter().chain(&c.chest).chain(self.stalls.get(id).into_iter().flat_map(|s| &s.goods)));
         let stashes = self.places.values().flat_map(|p| &p.buildings).filter(|b| b.faction.as_deref() == Some(fid)).flat_map(|b| &b.stash);
         for (k, n) in packs.chain(stashes) {
             bag_add(&mut bag, k, *n);
