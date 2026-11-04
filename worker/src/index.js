@@ -72,17 +72,9 @@ async function world(env, req, key) {
   if (req.headers.get("If-None-Match") === tag) return new Response(null, { status: 304, headers: h });
   return new Response(await blob(env, key), { headers: h });
 }
-// TEMPORARY (Nov 4 2026): session 1149's engine still sends the seals' answers in every view; take them out
-// here until it ends, then remove this (44a870b keeps them out of the engine's views).
-const unsealed = (key, value) => {
-  if (!/^fogl?(:|$)/.test(key) || typeof value !== "string" || !value.includes('"seals"')) return value;
-  const v = JSON.parse(value);
-  if (v.wyrm) delete v.wyrm.seals, delete v.wyrm.rites;
-  return JSON.stringify(v);
-};
 const putBlob = (env, key, value) =>
   env.DB.prepare("INSERT INTO blobs (key, value, updated) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated = excluded.updated")
-    .bind(key, unsealed(key, value), now())
+    .bind(key, value, now())
     .run();
 
 // Lines held from the start; a gap (pages written after a deploy by an engine that kept
@@ -591,7 +583,7 @@ async function admin(env, req, path, ctx) {
     if (!Array.isArray(head) || head.some(([k]) => !FOG_KEY.test(k))) return json({ error: "not views of the fog" }, 400);
     let at = nl + 1;
     const t = now(), put = env.DB.prepare("INSERT INTO blobs (key, value, updated) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated = excluded.updated");
-    const writes = head.map(([k, n]) => put.bind(k, unsealed(k, dec.decode(buf.subarray(at, (at += n)))), t));
+    const writes = head.map(([k, n]) => put.bind(k, dec.decode(buf.subarray(at, (at += n))), t));
     if (head.some(([k]) => k === "members")) writes.push(env.DB.prepare("DELETE FROM blobs WHERE key IN ('state', 'lean')"));
     await env.DB.batch(writes);
     return json({ ok: true });
