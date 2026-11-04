@@ -269,13 +269,20 @@ päättelyn kulkua voi lukea jälkikäteen.
    lukematon 60 päivää → huhu lähteestä. Logos ja chat-Logos eivät saa paljastaa
    vastauksia (logos/PROMPT.md, CHAT.md). Mitataan, ratkeavatko ne
    (tapahtumat `seal_read`, `seal_rite`, `seal_broken`, `wyrm.rites`).
-3. **Loput sinetit,** pesän avaaminen ja heikkous.
+3. **Sinetit 4–5 (4.11.2026):** `SEALS_NOW = 5`. Sinetit 1–3 murtuivat päivään
+   4519 mennessä (2. ja 3. noin kolmessa viikossa). 4 ja 5 tehdään tämän hetken
+   maailmasta: tavarat vain sellaisia, jotka joku elävä osaa tehdä (resepti ja
+   taito) tai joita kasvaa jossain, arvo ≤ 300/400, taito 60/70, jota vähintään
+   kahdella elävällä on (w1:ssä 70+ kuudessa taidossa, 90+ kahdessa). Jos sinetti
+   murtui ennen kuin seuraava oli olemassa, `scribe` synnyttää seuraavan session
+   alussa ja murtaja saa tiedon sen lähteestä.
+4. **Loput sinetit (6–7),** pesän avaaminen ja heikkous.
 
    Logoksen piilotie (92827a0) Kings' Barrow'sta pesään saa löytyä explorella, mutta
    tien päässä on vartijoiden sinetöity ovi: sen läpäisee vain lohikäärmeen oma kansa
    ja se, jolla on kaikki seitsemän kartan palaa pakissa (`wyrm::sealed`, `neighbors`
    ja travel). Käyttäjän päätös 3.11.2026.
-4. **Jos lohikäärme kaatuu:** muna tai poikanen, josta uusi kierros alkaa.
+5. **Jos lohikäärme kaatuu:** muna tai poikanen, josta uusi kierros alkaa.
 
 ## Avoimet kysymykset
 
