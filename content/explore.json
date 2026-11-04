@@ -31,6 +31,7 @@
     { "item": "whalers_lance", "kinds": ["strand"], "tale": "the first whaler's lance lies where the great whale came ashore, sunk in its bones", "min_skill": 6 },
     { "item": "bog_censer", "kinds": ["bog"], "tale": "a bog-saint swung a censer against the marsh fevers, and went down with it into the moss", "min_skill": 6 },
     { "item": "shepherd_crook", "kinds": ["pasture"], "tale": "the Shepherd-King, whose crook any beast would follow, laid it in a fold on the high grazing", "min_skill": 4 },
+    { "item": "shipwright_adze", "kinds": ["wreck"], "tale": "the far-port shipwright who built the timber ship sailed with his adze, which shaped her keel true in a day, and it went down in her broken stern", "min_skill": 6 },
     { "item": "goldwasher_pan", "kinds": ["ford"], "tale": "the first gold-washer's pan, that never let a grain slip, was lost in the shallows of the ford", "min_skill": 6 },
     { "item": "fen_shell", "kinds": ["marsh"], "tale": "the Fen-Witch heard every whisper in the valley through a shell she kept under the reeds", "min_skill": 8 },
     { "item": "warden_eye", "kinds": ["barrow"], "tale": "the old kings set a warden's eye of polished jet in one of their barrows to watch every road of the valley, and the quake of Day 4327 cracked its niche open", "min_skill": 14 },
