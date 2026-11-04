@@ -336,6 +336,7 @@
   "stretch_coracle": {"inputs": {"hide": 4, "wood": 3, "glue": 1, "beeswax": 2}, "outputs": {"coracle": 1}, "hours": 3, "skill": "leatherwork", "min_skill": 5},
   "build_keelboat": {"inputs": {"plank": 16, "hoops": 4, "rope": 2, "linen": 4, "tallow": 4}, "outputs": {"keelboat": 1}, "hours": 8, "skill": "carpentry", "min_skill": 20},
   "knot_pearl_net": {"inputs": {"silk": 2, "rope": 3, "iron_ingot": 1, "beeswax": 1}, "outputs": {"pearl_net": 1}, "hours": 4, "skill": "fishing", "min_skill": 30},
+  "bait_longline": {"inputs": {"silk": 3, "fishhooks": 6, "rope": 2}, "outputs": {"longline": 1}, "hours": 4, "skill": "fishing", "min_skill": 50},
   "shuck_pearls":{"inputs": {"fish": 8}, "outputs": {"pearl": 1}, "hours": 3, "skill": "fishing", "min_skill": 25},
   "brine_roe": {"inputs": {"fish": 10, "salt": 3, "cask": 1}, "outputs": {"roe_cask": 1}, "hours": 4, "skill": "fishing", "station": "weir", "min_skill": 30},
   "rear_weir_fry": {"inputs": {"fish": 4, "bone_meal": 1}, "outputs": {"fish": 15}, "hours": 3, "skill": "fishing", "station": "weir", "min_skill": 35, "sows": true},
