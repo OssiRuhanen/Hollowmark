@@ -257,6 +257,10 @@ pub struct ItemDef {
     /// and never wear (Garrick's bookcase, craft wake 862: 15 treatises lay in stores, one carried).
     #[serde(default)]
     pub shelves: bool,
+    /// Carried by a believer, they lead their faith whatever their devotion: their sermon sets the
+    /// common work (the Tongueless Bell, world wake 1139, when one faith held all four peoples).
+    #[serde(default)]
+    pub voice: bool,
     /// Slipped into someone's drink (poison verb), their tongue runs loose this many hours:
     /// prying into them hardly fails and is never caught.
     #[serde(default)]
@@ -1769,6 +1773,8 @@ impl Content {
             format!(" (a treasure: {} renown in your people's store; carried, or shelved there by a timber bookcase (join_bookcase, carpentry 20), below {} at {} you learn it twice as fast)", i.value, i.teaches, i.skills.join("/"))
         } else if i.treasure {
             format!(" (a treasure: {} renown in your people's store, half for each more of its kind, or a gift that wins trust)", i.value)
+        } else if i.voice {
+            format!(" (x{} at {}; carried, you lead the faith you keep before any elder: your sermon's words set the common work every believer reads)", i.work, i.skills.join("/"))
         } else if i.wayside {
             format!(" (x{} at {}; carried, your sermons win souls anywhere people gather, not only in a church, at half a church's odds)", i.work, i.skills.join("/"))
         } else if i.incense > 0 {

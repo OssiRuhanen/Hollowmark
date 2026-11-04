@@ -3513,7 +3513,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         out.push(Choice {
             label: if c.faith.is_empty() { format!("preach: found a faith with its teaching{other}") } else { format!("preach {} here: all hear its teaching, its believers are heartened and give you an offering (2h){}{other}", c.faith, if church(world, content, &c.place).is_some() { "; in this church it may win over those of other faiths or none (your devotion against their wits)" } else if c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.wayside)) { "; your reliquary may win over those of other faiths or none, at half a church's odds" } else { "" }) },
             template: json!({"verb":"preach","faith":c.faith,"teaching":""}),
-            args: if !c.faith.is_empty() && crate::state::faith_elder(world, &c.faith).as_deref() == Some(c.id.as_str()) { "faith (its name), teaching (as its elder: its believers' common work)" } else if c.faith.is_empty() { "faith (its name), teaching (to found a new one)" } else { "faith (its name), teaching (your sermon's words, or a new faith's)" },
+            args: if !c.faith.is_empty() && crate::state::faith_elder(world, content, &c.faith).as_deref() == Some(c.id.as_str()) { "faith (its name), teaching (as its elder: its believers' common work)" } else if c.faith.is_empty() { "faith (its name), teaching (to found a new one)" } else { "faith (its name), teaching (your sermon's words, or a new faith's)" },
         });
     }
     // Sanctuary is offered to one in danger: enemies or their minions here, or caught at a theft this week.
@@ -5621,7 +5621,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 // Words from the faith's elder set the work all its believers share, and are a sermon
                 // too: Father Cain, elder, preached 8 times in session 825 and 7 only set the work,
                 // with no offering and no soul won, while his goal was a living from sermons.
-                let elder = !teaching.trim().is_empty() && crate::state::faith_elder(world, &name).as_deref() == Some(cid);
+                let elder = !teaching.trim().is_empty() && crate::state::faith_elder(world, content, &name).as_deref() == Some(cid);
                 if elder {
                     world.faiths.get_mut(&name).unwrap().work = teaching.trim().chars().take(200).collect();
                 }

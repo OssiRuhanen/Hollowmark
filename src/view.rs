@@ -1924,18 +1924,18 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
 /// Their people's creed: the Brotherhood of Thieves robbed each other and their
 /// own store until it was said (w1, session 169).
 pub fn creed_line(world: &World, content: &Content, c: &Character, day: bool) -> String {
-    faith_line(world, c, day) + &people_creed(world, content, c, day)
+    faith_line(world, content, c, day) + &people_creed(world, content, c, day)
 }
 
 /// The faith one holds, or, at night, the faiths preached in the valley one might take up.
-fn faith_line(world: &World, c: &Character, day: bool) -> String {
+fn faith_line(world: &World, content: &Content, c: &Character, day: bool) -> String {
     let flock = |f: &str| world.characters.values().filter(|o| o.alive && o.faith == f).count();
     match world.faiths.get(&c.faith) {
         Some(f) if day && !f.work.is_empty() => format!("Your faith: {}; its common work: {}\n", c.faith, f.work),
         Some(_) if day => format!("Your faith: {}.\n", c.faith),
         Some(f) => {
             // Believers see each other and the work they share, so they act as one.
-            let elder = crate::state::faith_elder(world, &c.faith).unwrap_or_default();
+            let elder = crate::state::faith_elder(world, content, &c.faith).unwrap_or_default();
             let kin: Vec<String> = world.characters.values().filter(|o| o.alive && o.faith == c.faith && o.id != c.id)
                 // Every believer's aim ran to 2.7k characters a night (Nov 2 2026): those beside one.
                 .map(|o| format!("{}{} at {}{}", o.name, if o.id == elder { " (elder)" } else { "" }, world.place_name(&o.place), o.mind.goals.first().filter(|_| o.place == c.place).map(|g| format!(" (aim: {})", g.text.trim_end_matches('.'))).unwrap_or_default())).collect();
@@ -2656,7 +2656,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     }
     let _ = writeln!(s, "Who you are: {}", c.persona);
     let _ = writeln!(s, "Your original ambition: {}", c.seed_goal);
-    s.push_str(&faith_line(world, c, false));
+    s.push_str(&faith_line(world, content, c, false));
     // A master's name tells whom to ask for their work, so skills can be traded.
     let best: Vec<String> = masters(world, content, c).into_iter().map(|(k, (o, l))| format!("{k} {} {l}", if o.id == c.id { "you" } else { &o.id })).collect();
     if !best.is_empty() {

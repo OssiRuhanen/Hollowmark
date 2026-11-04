@@ -674,6 +674,7 @@
   "fen_shell": {"name": "the Fen-Witch's Listening Shell", "kind": "tool", "value": 300, "pries": 0.4, "ciphers": true, "work": 3.0, "skills": ["investigation"], "wear": 0, "renown": 100},
   "warden_eye": {"name": "the Barrow-Warden's Eye", "kind": "tool", "value": 300, "sees": 7, "work": 3.0, "skills": ["exploring", "hunting"], "wear": 0, "renown": 100},
   "last_codex": {"weight": 2, "name": "the Last Librarian's Codex", "kind": "tool", "value": 300, "teaches": 45, "shelves": true, "work": 3.0, "skills": ["exploring", "investigation"], "wear": 0, "renown": 100},
+  "tongueless_bell": {"weight": 1, "name": "the Tongueless Bell", "kind": "tool", "value": 300, "voice": true, "work": 3.0, "skills": ["devotion", "performing"], "wear": 0, "renown": 100},
   "fast_ink": {"name": "fast bone-black ink", "kind": "material", "value": 30},
   "unfading_songbook": {"name": "unfading songbook", "kind": "tool", "value": 320, "work": 3.8, "skills": ["performing"], "wear": 0, "treasure": true}
 }

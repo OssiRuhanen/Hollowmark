@@ -665,9 +665,11 @@ pub fn faith_key(s: &str) -> String {
     s.to_lowercase().replace(['_', '-'], " ").replace('’', "'").replace("'s", "").trim().trim_start_matches("the ").trim().to_string()
 }
 
-pub fn faith_elder(world: &World, faith: &str) -> Option<String> {
+/// A believer carrying a voice relic (the Tongueless Bell) leads it before any devotion.
+pub fn faith_elder(world: &World, content: &crate::content::Content, faith: &str) -> Option<String> {
     let dev = |c: &Character| c.skills.get("devotion").copied().unwrap_or(0.0);
-    world.characters.values().filter(|c| c.alive && c.faith == faith).max_by(|a, b| dev(a).total_cmp(&dev(b))).map(|c| c.id.clone())
+    let voice = |c: &Character| c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.voice));
+    world.characters.values().filter(|c| c.alive && c.faith == faith).max_by(|a, b| voice(a).cmp(&voice(b)).then(dev(a).total_cmp(&dev(b)))).map(|c| c.id.clone())
 }
 
 /// An oath sworn in talk: terms its members keep, or break, as they will. The engine
