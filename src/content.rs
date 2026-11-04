@@ -675,6 +675,10 @@ pub struct RiteDef {
     /// one's people here awake, each of whom may seize the thief.
     #[serde(default)]
     pub cry: bool,
+    /// A new quarry face (craft wake 1153): where stone is quarried, a face of so much more stone
+    /// opens to any miner, spent once hewn. Keeps and walls stood unbuilt for want of 1,000 stone.
+    #[serde(default)]
+    pub seam: f32,
 }
 
 impl RiteDef {
@@ -737,6 +741,9 @@ impl RiteDef {
         }
         if self.watch > 0 {
             parts.push(format!("for {}h the watch keeps itself here: a thief reaching into your people's store or a pack of your people here is +{:.0}% likelier caught, sleeping or not, and no lullaby, smoke or hand of glory puts your people here under", self.watch, VIGIL * 100.0));
+        }
+        if self.seam > 0.0 {
+            parts.push(format!("where stone is quarried, a fresh face of {:.0} stone opens beside the old, for any miner of any people to hew until it is spent", self.seam));
         }
         if self.cry {
             parts.push("every theft done here this week by another people is named, thief and take, to you and your people here awake, and any of you may seize the thief where a gaol stands".to_string());

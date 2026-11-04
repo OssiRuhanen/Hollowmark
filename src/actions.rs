@@ -2947,6 +2947,15 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     if r.rite.as_ref().is_some_and(|x| x.survey > 0) && (finds_left(world, content, &c.place) > 0 || !content.explore.finds.contains_key(&world.places[&c.place].kind)) {
         return Some(format!("{rid} opens only searched-out wild country (wilds, deepwood, ruin, crag, barrow, mine...) with no find left; explore here first, or go where the country is charted"));
     }
+    if r.rite.as_ref().is_some_and(|x| x.seam > 0.0) {
+        let res = &world.places[&c.place].resources;
+        if !res.iter().any(|x| x.def.item == "stone" && x.def.skill == "mining" && x.building.is_none()) {
+            return Some(format!("no stone is quarried here, so {rid} has no rock to open; work it at a quarry, crag or other place where miners hew stone"));
+        }
+        if let Some(x) = res.iter().find(|x| x.found && x.def.item == "stone" && x.def.stock >= 1.0) {
+            return Some(format!("a face opened here still holds {:.0} stone: hew it out (gather stone here) before {rid} opens another", x.def.stock));
+        }
+    }
     if r.rite.as_ref().is_some_and(|x| x.quiet > 0) && c.flaw.is_empty() && !present(world, &c.id).iter().any(|o| !o.asleep && !o.flaw.is_empty()) {
         return Some(format!("no one here awake is held by a flaw, so {rid} would still no one; keep it where the greedy, the drunk or the fearful gather"));
     }
@@ -10250,6 +10259,20 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
     if rite.survey > 0 {
         world.places.get_mut(&c.place).unwrap().finds = Some(rite.survey);
         told.push(format!("uncharted trails glow under the foxfire: {} finds wait here for explore", rite.survey));
+    }
+    // Ted stood at building 58, past every building recipe (55), while keeps and walls waited
+    // night after night on 800-1,000 stone and the peoples' stores held 14-32 (session 1153).
+    if rite.seam > 0.0 {
+        let res = &mut world.places.get_mut(&c.place).unwrap().resources;
+        let source = format!("a fresh face opened by {}", c.name);
+        match res.iter_mut().find(|x| x.found && x.def.item == "stone") {
+            Some(x) => (x.def.stock, x.def.max, x.def.source) = (rite.seam, rite.seam, source),
+            None => {
+                let def = crate::content::ResourceDef { item: "stone".into(), stock: rite.seam, max: rite.seam, regen_per_day: 0.0, hours_per_unit: 0.4, skill: "mining".into(), source, held: false };
+                res.push(Resource { def, building: None, found: true, used: 0, sown: 0 });
+            }
+        }
+        told.push(format!("a fresh face of {:.0} stone stands open here for any miner to hew", rite.seam));
     }
     // Father Cain wished a dusk bell so that the watch keeps itself while his people sleep (session 985).
     if rite.watch > 0 {
