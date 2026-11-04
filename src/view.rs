@@ -129,7 +129,9 @@ pub fn seen_lines(world: &World, content: &Content, c: &Character, max: usize) -
     // 20,000 coins and the Kings' Great Seal lay 117 days at the Old Delving, known to all 25
     // of the living, while each night named only the 8 places seen last, mostly stalls (session 887).
     let worth = |s: &Seen| s.ground.iter().map(|(k, n)| n * if k == COINS { 1 } else { content.items.get(k).map_or(0, |d| d.value) }).sum::<u32>();
-    seen.sort_by_key(|(_, s)| (worth(s) < 5000, std::cmp::Reverse(s.tick)));
+    // 2500 coins lay at the Foundered Barge 3 sessions, known to all 29 but named last behind four
+    // towns' stalls, while four sought a 1500-coin purse by shows (worth 3574, session 1145).
+    seen.sort_by_key(|(_, s)| (worth(s) < 1000, std::cmp::Reverse(s.tick)));
     seen.into_iter().take(max).map(|(pid, s)| seen_text(world, content, pid, s, false)).collect()
 }
 
