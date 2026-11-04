@@ -152,7 +152,9 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
             chars.insert(id.clone(), c);
             continue;
         }
-        let seen = ch.alive && eyes.here.contains(&ch.place) && !eyes.veiled.contains(id);
+        // The wyrm awake and abroad is seen by the whole valley (the user, Nov 4 2026).
+        let abroad = crate::wyrm::awake(world, ch) && world.places.get(&ch.place).is_some_and(|p| !p.hidden);
+        let seen = ch.alive && (abroad || eyes.here.contains(&ch.place) && !eyes.veiled.contains(id));
         let mut s = keep(c, STRANGER);
         if world.knows_wed(eyes.people.as_deref(), id) {
             s["spouse"] = c["spouse"].clone();

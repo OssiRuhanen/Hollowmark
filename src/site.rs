@@ -424,6 +424,12 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
         o.remove("region_requests");
         o.remove("verdicts");
     }
+    // The seals' answers and the rites tried on them are the quest: every people's and visitor's view
+    // carried them (place, things, hour, skill) until Nov 4 2026.
+    if let Some(w) = v["wyrm"].as_object_mut() {
+        w.remove("seals");
+        w.remove("rites");
+    }
     for (pid, p) in &world.places {
         let free = world.free_plots(pid, content);
         let walls: i32 = p.buildings.iter().map(|b| content.buildings.get(&b.kind).map_or(0, |d| d.plots) as i32 * b.level as i32).sum();
@@ -576,6 +582,20 @@ mod tests {
             {"name": "Two", "persona": "p", "seed_goal": "g"},
             {"name": "Three", "persona": "p", "seed_goal": "g"}
         ]})
+    }
+
+    // Bug (Nov 4 2026): every people's and visitor's view carried the seals' answers (place, things, hour, skill).
+    #[test]
+    fn the_seals_answers_never_reach_the_site() {
+        let content = crate::content::Content::load(Path::new("content")).unwrap();
+        let mut world = World::from_def(&crate::content::load_world_def(Path::new("content"), &content).unwrap(), &content);
+        world.wyrm.seals.push(crate::wyrm::Seal { n: 1, place: "mirelake".into(), ..Default::default() });
+        let dir = std::env::temp_dir().join(format!("hollowmark-seals-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        world.save(&dir).unwrap();
+        let v = public_value(&dir, &content).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(v["wyrm"].get("seals").is_none());
     }
 
     // Bug: Nagash joined House of Vel after it had left the valley, and "no faction vel" would have turned him away.
