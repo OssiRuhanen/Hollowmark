@@ -207,7 +207,7 @@
   "charter": {"name": "sealed charter", "kind": "material", "value": 120, "treasure": true},
   "lance_bond": {"name": "lance's bond", "kind": "material", "value": 60},
   "warrant": {"name": "forged bailiff's warrant", "kind": "material", "value": 30, "excuses": true},
-  "bill_of_exchange": {"name": "forged bill of exchange", "kind": "material", "value": 60},
+  "bill_of_exchange": {"name": "forged bill of exchange", "kind": "material", "value": 12, "weight": 0, "false_coin": true, "face": 50},
   "fever_ward": {"name": "fever ward", "kind": "material", "value": 18, "wards_fever": true},
   "theriac": {"name": "theriac", "kind": "material", "value": 30, "wards_poison": true},
   "hartshorn": {"name": "hartshorn salts", "kind": "material", "value": 12, "wards_poison": true, "rouses": true},

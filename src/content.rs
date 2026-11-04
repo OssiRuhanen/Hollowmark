@@ -444,6 +444,9 @@ pub struct ItemDef {
     /// before real coins; the seller gets the pieces, and a sharp eye rings them false.
     #[serde(default)]
     pub false_coin: bool,
+    /// The coins a false piece passes for (0: one); a forged bill of exchange, 50 (craft wake 1135).
+    #[serde(default)]
+    pub face: u32,
     /// Carried, one may go masked as someone else (disguise verb); it is not spent.
     #[serde(default)]
     pub disguises: bool,
@@ -1882,6 +1885,8 @@ impl Content {
             " (carried, the next minions holding a place who would fall on you read its seal and let you pass; used up)".into()
         } else if i.forges {
             " (carried, a notice you post or a message you send by bird can go under someone else's name and seal, as: them; a sleuth may see the hand is wrong; used up)".into()
+        } else if i.false_coin && i.face > 1 {
+            format!(" (carried, pays as {} coins when you buy at a stall, a pack or the caravan, if the cost leaves room for it; a seller whose investigation beats your forgery by 10, or the caravan's assayer under forgery 10, sees it false and will not sell)", i.face)
         } else if i.false_coin {
             " (carried, pays as a coin when you buy at a stall, a pack or the caravan, before your real coins; a seller whose investigation beats your forgery by 10, or the caravan's assayer under forgery 10, rings it false and will not sell)".into()
         } else if i.brands {

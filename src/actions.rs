@@ -3286,24 +3286,28 @@ fn forged_hand(world: &World, content: &Content, cid: &str, under: &str) -> Resu
     Ok(Some((seal, o.id.clone())))
 }
 
-/// The false coin a buyer's pack pays of a cost before real coins (the Brotherhood's proposal, session 608).
-fn false_coins(content: &Content, c: &Character, cost: u32) -> Bag {
+/// The false coin a buyer's pack pays of a cost before real coins (the Brotherhood's proposal, session 608),
+/// the biggest faces first and none past the cost, and the coins it passes for.
+fn false_coins(content: &Content, c: &Character, cost: u32) -> (Bag, u32) {
     let mut left = cost;
     let mut fake = Bag::new();
-    for (k, n) in c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.false_coin)) {
-        let m = (*n).min(left);
+    let mut kinds: Vec<(&String, u32, u32)> = c.inventory.iter()
+        .filter_map(|(k, n)| content.items.get(k).filter(|d| d.false_coin).map(|d| (k, *n, d.face.max(1)))).collect();
+    kinds.sort_by_key(|(_, _, f)| std::cmp::Reverse(*f));
+    for (k, n, f) in kinds {
+        let m = n.min(left / f);
         if m > 0 {
             fake.insert(k.clone(), m);
-            left -= m;
+            left -= m * f;
         }
     }
-    fake
+    (fake, cost - left)
 }
 
 /// A seller awake here whose investigation beats the payer's forgery by 10 rings false coin and
 /// will not sell; the caravan's assayer sees as investigation 20. Spending it hands the pieces over.
-fn pass_false_coins(world: &mut World, cid: &str, seller: Option<&str>, fake: &Bag, log: &mut Log) -> Result<u32, String> {
-    let n: u32 = fake.values().sum();
+fn pass_false_coins(world: &mut World, cid: &str, seller: Option<&str>, (fake, n): &(Bag, u32), log: &mut Log) -> Result<u32, String> {
+    let n = *n;
     if n == 0 {
         return Ok(0);
     }
@@ -5157,8 +5161,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let items = content.fit(&c.inventory, &items)?;
             let cost: u32 = items.iter().map(|(k, n)| st.prices[k] * n).sum();
             let fake = false_coins(content, &c, cost);
-            let faked: u32 = fake.values().sum();
-            if c.coins + faked < cost {
+            if c.coins + fake.1 < cost {
                 return Err(format!("that costs {cost} coins and {}", purse_short(world, content, &c, c.coins)));
             }
             let name = st.name.clone();
@@ -5307,7 +5310,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let items = content.fit(&c.inventory, &items)?;
             let cost: u32 = items.iter().map(|(k, n)| caravan_asks(content, k) * n).sum();
             let fake = false_coins(content, &c, cost);
-            if c.coins + fake.values().sum::<u32>() < cost {
+            if c.coins + fake.1 < cost {
                 return Err(format!("that costs {cost} coins and {}", purse_short(world, content, &c, c.coins)));
             }
             let faked = pass_false_coins(world, cid, None, &fake, log)?;
