@@ -156,6 +156,7 @@
   "swear_sword_captain": {"inputs": {"masters_sword": 1, "fine_mail": 1, "tempering_strop": 2, "bread": 10}, "outputs": {}, "creature": "sword_captain", "hours": 6, "skill": "blades", "station": "training_yard", "min_skill": 80, "species": ["human"]},
   "hire_sellsword":{"inputs": {"coins": 80, "bread": 2}, "outputs": {}, "creature": "sellsword", "hours": 1, "skill": "blades", "station": "inn"},
   "hire_hand":     {"inputs": {"coins": 40, "bread": 2, "sickle": 1}, "outputs": {}, "creature": "hired_hand", "hours": 1, "skill": "farming", "station": "farm"},
+  "hire_quarryman": {"inputs": {"coins": 60, "pickaxe": 1}, "outputs": {}, "creature": "quarryman", "hours": 1, "skill": "building", "min_skill": 20},
   "butcher_hen":   {"inputs": {"hen": 1}, "outputs": {"raw_meat": 1}, "hours": 1, "skill": "husbandry"},
   "butcher_pig":   {"inputs": {"pig": 1}, "outputs": {"raw_meat": 6, "hide": 1, "bones": 1}, "hours": 2, "skill": "husbandry"},
   "butcher_sheep": {"inputs": {"sheep": 1}, "outputs": {"raw_meat": 3, "hide": 1, "bones": 1}, "hours": 2, "skill": "husbandry"},
