@@ -137,7 +137,9 @@ pub fn seen_lines(world: &World, content: &Content, c: &Character, max: usize) -
 /// they stand, else as they last saw it; None if they never looked. What grows where is common
 /// knowledge, how much of it is left is not.
 fn known_left(world: &World, c: &Character, pid: &str, item: &str) -> Option<(u32, u64)> {
-    if pid == c.place {
+    // So do one's people's minions where they stand: the Brotherhood's leaders were told "about 48 by now"
+    // of the Saw-Mill their own 4 minions held bare, and sent them back there (session 1134).
+    if pid == c.place || world.creatures.iter().any(|m| m.place == pid && m.faction.as_deref() == Some(c.faction.as_str())) {
         return Some((world.places[pid].resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock.floor() as u32).sum(), world.tick));
     }
     // Wild land refills, and everyone knows it does: Alban, 1507 stone short for the Stair wall,

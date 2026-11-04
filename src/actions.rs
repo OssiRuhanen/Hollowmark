@@ -6921,7 +6921,15 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 return Err(format!("your people's stockpile already holds {held} {item} (minions stop gathering at {}, or when it is full), so they would quit within the hour; {lacks}; or hold a road or raid", crate::creatures::STOCK_ENOUGH));
             }
             if p.resources.iter().filter(|r| r.def.item == item).map(|r| r.def.stock).sum::<f32>() < 1.0 {
-                return Err(format!("{} has no {item} left to gather; an enemy stockpile may hold some", p.name));
+                // The Brotherhood's 7 minions sat at the spent Saw-Mill (6 plank a day) and three leaders
+                // ordered them there again, never told plank is sawn from wood, 100 lying at the Blackthorn (session 1134).
+                let grows = |k: &String| world.places.values().any(|q| q.resources.iter().any(|r| &r.def.item == k && r.def.regen_per_day > 0.0));
+                let made = content.recipes.iter().filter(|(_, r)| r.outputs.contains_key(&item) && r.station.is_none() && r.inputs.len() == 1 && r.inputs.keys().all(grows)).min_by_key(|(_, r)| r.min_skill);
+                let then = made.map_or(String::new(), |(rid, r)| {
+                    let k = r.inputs.keys().next().unwrap();
+                    format!("; {} is made by {rid} from {}: send them for {} and craft it{}", content.item_name(&item), content.bag_text(&r.inputs), content.item_name(k), where_to_get(world, content, &c, k, false))
+                });
+                return Err(format!("{} has no {item} left to gather{then}; an enemy stockpile may hold some", p.name));
             }
             if let Some(why) = p.resources.iter().filter(|r| r.def.item == item).map(|r| held_from(world, &c, &place, r)).collect::<Option<Vec<_>>>().and_then(|v| v.into_iter().next()) {
                 return Err(format!("the {item} at {} is {why}", p.name));
@@ -8176,7 +8184,10 @@ pub fn order_text(world: &World, content: &Content, o: &Order) -> String {
     match o {
         Order::Idle => "idle".into(),
         Order::Guard => "guard home".into(),
-        Order::Gather { place, item } => format!("gather {} at {}", content.item_name(item), world.place_name(place)),
+        Order::Gather { place, item } => {
+            let spent = world.places.get(place).is_some_and(|p| p.resources.iter().filter(|r| &r.def.item == item).all(|r| r.def.stock < 1.0));
+            format!("gather {} at {}{}", content.item_name(item), world.place_name(place), if spent { " (spent: they wait on its regrowth)" } else { "" })
+        }
         Order::Raid { place } => format!("raid {}", world.place_name(place)),
         Order::Hold { place } => format!("hold {}", world.place_name(place)),
         Order::Mend => "mend worn buildings at home".into(),
