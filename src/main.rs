@@ -109,6 +109,20 @@ enum Cmd {
         #[arg(long, default_value = "low")]
         reasoning: String,
     },
+    /// The day model's fast evaluation (scripts/ft/eval.py). With --prompts, <world>/state.json (a
+    /// backup) plays on through --trace (its session's decisions-N.jsonl) and is frozen at each of
+    /// --hours where decisions are asked: <world>/h<N>/state.json and <world>/prompts.jsonl.
+    /// Otherwise JSON lines {"who", "reply"} on stdin are judged on <world> (a frozen h<N> dir) as
+    /// play would act on each, (verb, wait, failed) on stdout.
+    Judge {
+        world: PathBuf,
+        #[arg(long)]
+        prompts: bool,
+        #[arg(long)]
+        trace: Option<PathBuf>,
+        #[arg(long, value_delimiter = ',', default_value = "0")]
+        hours: Vec<u64>,
+    },
     /// Sign in to the Codex API once (device code) so hollowmark has its own token.
     Login,
     /// Count every character's, people's and the valley's life from the archive into reports/lives.json
@@ -391,6 +405,46 @@ fn main() -> anyhow::Result<()> {
             let v = if reasoning == "low" { b.say(c, &system, &prompt)? } else { b.reflect(c, &system, &prompt)? };
             println!("{v}");
             eprintln!("usage {}", b.usage());
+        }
+        Cmd::Judge { world, prompts, trace, hours } => {
+            let mut w = state::World::load(&world)?;
+            w.read_hiding(&content);
+            if prompts {
+                // A backup is saved mid-hour, everyone busy, and every w1 session starts at the same
+                // hour: the backup plays on through its session's recorded replies and is frozen at
+                // each of `hours` (hours after it) where the day's decisions are asked.
+                let b: Box<dyn brain::Brain> = match &trace {
+                    Some(t) => Box::new(brain::Replay::new(t)?),
+                    None => brain::make("scripted", "", "", "low", "low", None, None, "", None)?,
+                };
+                let tmp = world.join("tmp");
+                std::fs::create_dir_all(&tmp)?;
+                let mut s = sim::Sim::new(w, &content, &tmp, b.as_ref(), 8);
+                let mut out = std::fs::File::create(world.join("prompts.jsonl"))?;
+                for h in 0..=hours.iter().copied().max().unwrap_or(0) {
+                    let first = s.until_decisions()?;
+                    let ids = s.askers();
+                    if hours.contains(&h) {
+                        let at = format!("h{h}");
+                        for id in &ids {
+                            let ch = actions::choices(&s.world, &content, id);
+                            writeln!(out, "{}", serde_json::json!({"at": at, "who": id, "prompt": view::day_prompt(&s.world, &content, &s.world.characters[id], &ch)}))?;
+                        }
+                        std::fs::create_dir_all(world.join(&at))?;
+                        s.world.save(&world.join(&at))?;
+                        println!("{at}: {} asked at tick {}", ids.len(), s.world.tick);
+                    }
+                    s.finish_hour(first, ids)?;
+                }
+                std::fs::remove_dir_all(&tmp)?;
+            } else {
+                for line in std::io::stdin().lines() {
+                    let r: serde_json::Value = serde_json::from_str(&line?)?;
+                    let who = r["who"].as_str().unwrap_or_default();
+                    let (verb, wait, failed) = sim::judge(&w, &content, who, r["reply"].as_str().unwrap_or_default());
+                    println!("{}", serde_json::json!({"who": who, "verb": verb, "wait": wait, "failed": failed}));
+                }
+            }
         }
         Cmd::Login => codex::login()?,
         Cmd::Lives { world } => lives::write(&world, &content)?,

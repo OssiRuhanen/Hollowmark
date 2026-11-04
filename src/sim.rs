@@ -118,6 +118,27 @@ fn placeholder_then(d: Decision, choices: &[actions::Choice]) -> Decision {
     }
 }
 
+/// For the day model's fast evaluation (scripts/ft/eval.py): what the engine makes of a reply as the tick loop would act on it, on a copy of the world:
+/// (verb, a wait at full health, refusal). A reply that does not parse is a refusal too.
+pub fn judge(world: &World, content: &Content, id: &str, raw: &str) -> (String, bool, Option<String>) {
+    let choices = actions::choices(world, content, id);
+    let d = match crate::brain::parse_decision(raw, choices.len()) {
+        Ok(d) => placeholder_then(d, &choices),
+        Err(e) => return ("?".into(), false, Some(format!("{e}"))),
+    };
+    let ch = &choices[d.choice];
+    let verb = ch.template["verb"].as_str().unwrap_or("?").to_string();
+    let wait = ch.label.starts_with("wait:");
+    let mut world = world.clone();
+    let mut args = d.args.clone();
+    actions::name_building(&world, content, &world.characters[id], ch, &mut args);
+    let r = actions::resolve(ch, &args).and_then(|a| {
+        let a = actions::normalize(&world, content, a);
+        begin(&mut world, content, id, a, &d.why, &mut Log::default())
+    });
+    (verb, wait, r.err())
+}
+
 pub fn is_night(tick: u64) -> bool {
     let h = hour_of(tick);
     h >= DUSK_HOUR || h < DAWN_HOUR
@@ -347,6 +368,27 @@ impl<'a> Sim<'a> {
     }
 
     pub fn step(&mut self) -> anyhow::Result<()> {
+        let first_event = self.until_decisions()?;
+        let idle = self.askers();
+        self.finish_hour(first_event, idle)
+    }
+
+    /// The hour from its decisions on, by those `askers` named.
+    pub fn finish_hour(&mut self, first_event: usize, idle: Vec<String>) -> anyhow::Result<()> {
+        self.decide_all(idle)?;
+        self.handshakes()?;
+        self.fights()?;
+        let first_event = self.dreams(first_event)?;
+        self.witness(first_event);
+        self.log.flush(&self.dir)?;
+        self.flush_trace()?;
+        self.world.save(&self.dir)?;
+        Ok(())
+    }
+
+    /// The hour up to the day's decisions (scripts/ft/eval.py freezes a world here); the events
+    /// after this point are the decisions' own.
+    pub fn until_decisions(&mut self) -> anyhow::Result<usize> {
         self.world.tick += 1;
         let tick = self.world.tick;
         let first_event = self.log.events.len();
@@ -406,15 +448,7 @@ impl<'a> Sim<'a> {
         // Those woken before their dream came back wait for it; the dreams that came are taken in.
         let woke: Vec<String> = self.dreaming.keys().filter(|id| self.world.characters.get(*id).is_none_or(|c| !c.asleep)).cloned().collect();
         self.wake(&woke)?;
-        self.decide_all()?;
-        self.handshakes()?;
-        self.fights()?;
-        let first_event = self.dreams(first_event)?;
-        self.witness(first_event);
-        self.log.flush(&self.dir)?;
-        self.flush_trace()?;
-        self.world.save(&self.dir)?;
-        Ok(())
+        Ok(first_event)
     }
 
     fn needs(&mut self) {
@@ -1228,7 +1262,8 @@ impl<'a> Sim<'a> {
         false
     }
 
-    fn decide_all(&mut self) -> anyhow::Result<()> {
+    /// Who is asked this hour: the free, once steady work that goes on without asking has gone on.
+    pub fn askers(&mut self) -> Vec<String> {
         let mut idle: Vec<String> = self
             .world
             .characters
@@ -1238,6 +1273,10 @@ impl<'a> Sim<'a> {
             .collect();
         idle.retain(|id| !self.keep_steady(id));
         idle.shuffle(&mut rand::thread_rng());
+        idle
+    }
+
+    fn decide_all(&mut self, idle: Vec<String>) -> anyhow::Result<()> {
         let mut retry = vec![];
         self.decide_batch(&idle, &mut retry)?;
         if !retry.is_empty() {

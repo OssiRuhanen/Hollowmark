@@ -645,6 +645,56 @@ impl Brain for Scripted {
     }
 }
 
+/// Plays a session's recorded replies back (decisions-N.jsonl: days by hour and character, talk
+/// turns and nights in order), the scripted brain where the world went another way. The day
+/// model's evaluation lets a backup play on like this to freeze it at other hours than dawn.
+pub struct Replay {
+    day: Mutex<BTreeMap<(u64, String), std::collections::VecDeque<String>>>,
+    talk: Mutex<BTreeMap<String, std::collections::VecDeque<Value>>>,
+    night: Mutex<BTreeMap<String, std::collections::VecDeque<Value>>>,
+}
+
+impl Replay {
+    pub fn new(trace: &std::path::Path) -> anyhow::Result<Self> {
+        let (mut day, mut talk, mut night) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        for line in std::fs::read_to_string(trace)?.lines() {
+            let r: Value = serde_json::from_str(line)?;
+            if let Some(who) = r["night"].as_str() {
+                night.entry(who.to_string()).or_insert_with(std::collections::VecDeque::new).push_back(r["reply"].clone());
+            } else if let Some(turns) = r["turns"].as_array() {
+                for t in turns {
+                    talk.entry(t["who"].as_str().unwrap_or_default().to_string()).or_insert_with(std::collections::VecDeque::new).push_back(t["reply"].clone());
+                }
+            } else if let (Some(who), Some(reply)) = (r["who"].as_str(), r["reply"].as_str()) {
+                day.entry((r["tick"].as_u64().unwrap_or(0), who.to_string())).or_insert_with(std::collections::VecDeque::new).push_back(reply.to_string());
+            }
+        }
+        Ok(Replay { day: Mutex::new(day), talk: Mutex::new(talk), night: Mutex::new(night) })
+    }
+}
+
+impl Brain for Replay {
+    fn decide(&self, w: &World, c: &Character, choices: &[Choice], s: &str, p: &str) -> anyhow::Result<(Decision, String)> {
+        let raw = self.day.lock().unwrap().get_mut(&(w.tick, c.id.clone())).and_then(|q| q.pop_front());
+        match raw.and_then(|raw| parse_decision(&raw, choices.len()).ok().map(|d| (d, raw))) {
+            Some(r) => Ok(r),
+            None => Scripted.decide(w, c, choices, s, p),
+        }
+    }
+    fn reflect(&self, c: &Character, s: &str, p: &str) -> anyhow::Result<Value> {
+        match self.night.lock().unwrap().get_mut(&c.id).and_then(|q| q.pop_front()) {
+            Some(v) => Ok(v),
+            None => Scripted.reflect(c, s, p),
+        }
+    }
+    fn say(&self, c: &Character, s: &str, p: &str) -> anyhow::Result<Value> {
+        match self.talk.lock().unwrap().get_mut(&c.id).and_then(|q| q.pop_front()) {
+            Some(v) => Ok(v),
+            None => Scripted.say(c, s, p),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     // Rule: the Claude week's reset is read right, or nights never move to the plan's spare room.
