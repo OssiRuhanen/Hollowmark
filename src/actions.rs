@@ -144,7 +144,8 @@ pub enum Action {
     Slumber,
     /// Read the wardens' carving of a seal where one stands, and work the rite that breaks one (wyrm.rs).
     ReadSeal,
-    Rite { #[serde(default)] items: Bag, #[serde(default)] words: String },
+    /// `hour`: the hour the worker reads in the riddle, if any; outside it the rite is refused unspent.
+    Rite { #[serde(default)] items: Bag, #[serde(default)] words: String, #[serde(default, skip_serializing_if = "Option::is_none")] hour: Option<u64> },
     Tribute { #[serde(default)] coins: u32, #[serde(default)] items: Bag },
 }
 
@@ -4329,8 +4330,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             crate::wyrm::read_seal(world, content, cid, log)?;
             start(world, cid, action, "reading the wardens' carving".into(), 2, why, Bag::new());
         }
-        Action::Rite { ref items, ref words } => {
-            crate::wyrm::rite(world, content, cid, items, words, log)?;
+        Action::Rite { ref items, ref words, hour } => {
+            crate::wyrm::rite(world, content, cid, items, words, hour, log)?;
             start(world, cid, action, "working the wardens' rite".into(), 1, why, Bag::new());
         }
         Action::Tribute { coins, ref items } => {

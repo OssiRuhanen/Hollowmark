@@ -873,9 +873,9 @@ pub fn seal_choices(world: &World, c: &Character, out: &mut Vec<Choice>) {
     let known = world.wyrm.seals.iter().any(|s| s.opened.is_none() && knows(c, s.n));
     if known && world.tick >= barred_until(world, &c.id) {
         out.push(Choice {
-            label: format!("work the wardens' rite for a seal whose riddle you know, here and now: lay its things from your pack and speak (1h; what you lay is spent; a wrong rite bars you {RITE_BAR} days)"),
-            template: json!({"verb": "rite", "items": {}, "words": ""}),
-            args: "items, words",
+            label: format!("work the wardens' rite for a seal whose riddle you know, here and now ({:02}:00): lay its things from your pack and speak (1h; what you lay is spent; a wrong rite bars you {RITE_BAR} days; name the hour you read in it, 0-23, and outside it nothing is spent)", hour_of(world.tick)),
+            template: json!({"verb": "rite", "items": {}, "words": "", "hour": null}),
+            args: "items, words, hour",
         });
     }
 }
@@ -898,7 +898,7 @@ pub fn read_seal(world: &mut World, content: &Content, cid: &str, log: &mut Log)
 /// The wardens' rite: what is laid is spent. Laid at the seal's place, in its hour, by one of its
 /// skill, with its things among them, it breaks the seal and gives its chart piece; at the right
 /// place but wrong otherwise, the stones are warm and nothing more.
-pub fn rite(world: &mut World, content: &Content, cid: &str, items: &Bag, words: &str, log: &mut Log) -> Result<(), String> {
+pub fn rite(world: &mut World, content: &Content, cid: &str, items: &Bag, words: &str, read: Option<u64>, log: &mut Log) -> Result<(), String> {
     let tick = world.tick;
     let c = world.characters[cid].clone();
     let known: Vec<u8> = world.wyrm.seals.iter().filter(|s| s.opened.is_none() && knows(&c, s.n)).map(|s| s.n).collect();
@@ -913,9 +913,15 @@ pub fn rite(world: &mut World, content: &Content, cid: &str, items: &Bag, words:
     if items.is_empty() || items.contains_key(COINS) {
         return Err("name the things to lay from your pack: items {\"<item>\": n}".into());
     }
+    let hour = hour_of(tick);
+    // The Pact's proposal (session 1161): Archeon, George and Bob knew a riddle's hour and laid
+    // whole offerings just outside it. An hour the worker reads is kept before anything is spent.
+    if let Some(h) = read.map(|h| h % 24).filter(|h| (hour + 24 - h) % 24 >= 4) {
+        let next = tick - hour + h + if h < hour { 24 } else { 0 };
+        return Err(format!("it is {hour:02}:00, not within the hour you read ({h:02}:00 to {:02}:00); nothing is laid or spent, and the hour comes next at {}", (h + 4) % 24, clock(next)));
+    }
     actions::hand_out(world, content, cid, &items)?;
     let here = c.place.clone();
-    let hour = hour_of(tick);
     let fits = |s: &Seal| s.place == here
         && s.items.iter().all(|(k, n)| items.get(k).copied().unwrap_or(0) >= *n)
         && s.hour.is_none_or(|h| (hour + 24 - h) % 24 < 4)
@@ -1063,7 +1069,7 @@ fn seals_line(world: &World, c: &Character) -> String {
     }
     let _ = writeln!(s, "\n== THE OLD WYRM'S SEALS ({broken} of 7 broken) ==");
     if !known.is_empty() {
-        let _ = writeln!(s, "A seal breaks by the wardens' rite: its things laid (rite, items) at its place, in its hour if it names one, by one of its skill if it names one. What is laid is spent; a wrong rite bars you {RITE_BAR} days; at the right place the stones are warm.");
+        let _ = writeln!(s, "A seal breaks by the wardens' rite: its things laid (rite, items) at its place, in its hour if it names one, by one of its skill if it names one. What is laid is spent; a wrong rite bars you {RITE_BAR} days; at the right place the stones are warm. Name the hour you read (rite, hour) and a rite tried outside it is refused, nothing spent.");
     }
     for x in &known {
         let _ = writeln!(s, "{}", carving(world, x));
@@ -1262,22 +1268,25 @@ mod tests {
         let c = w.characters.get_mut("edda").unwrap();
         c.place = source;
         c.inventory.insert("bread".into(), 10);
-        assert!(rite(&mut w, &content, "edda", &Bag::from([("bread".to_string(), 2)]), "", &mut log).is_err(), "unread");
+        assert!(rite(&mut w, &content, "edda", &Bag::from([("bread".to_string(), 2)]), "", None, &mut log).is_err(), "unread");
         read_seal(&mut w, &content, "edda", &mut log).unwrap();
         // Right things and hour, wrong place: spent, cold, barred.
         w.tick = 24 * 10 + 9;
-        rite(&mut w, &content, "edda", &Bag::from([("bread".to_string(), 2)]), "", &mut log).unwrap();
+        rite(&mut w, &content, "edda", &Bag::from([("bread".to_string(), 2)]), "", None, &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory["bread"], 8);
         assert!(!w.wyrm.rites[0].warm && w.wyrm.seals[0].opened.is_none());
         w.characters.get_mut("edda").unwrap().place = place.clone();
-        assert!(rite(&mut w, &content, "edda", &Bag::from([("bread".to_string(), 2)]), "", &mut log).is_err(), "barred");
+        assert!(rite(&mut w, &content, "edda", &Bag::from([("bread".to_string(), 2)]), "", None, &mut log).is_err(), "barred");
         // Right place, wrong hour: warm, still held.
         w.tick += 3 * 24 + 6;
-        rite(&mut w, &content, "edda", &Bag::from([("bread".to_string(), 2)]), "", &mut log).unwrap();
+        // The hour one read is kept before anything is spent (the Pact's proposal, session 1161).
+        assert!(rite(&mut w, &content, "edda", &Bag::from([("bread".to_string(), 2)]), "", Some(8), &mut log).is_err(), "outside the hour read");
+        assert_eq!(w.characters["edda"].inventory["bread"], 8);
+        rite(&mut w, &content, "edda", &Bag::from([("bread".to_string(), 2)]), "", None, &mut log).unwrap();
         assert!(w.wyrm.rites[1].warm && w.wyrm.seals[0].opened.is_none());
         // The whole rite breaks it.
         w.tick = 24 * 20 + 11;
-        rite(&mut w, &content, "edda", &Bag::from([("bread".to_string(), 2)]), "words", &mut log).unwrap();
+        rite(&mut w, &content, "edda", &Bag::from([("bread".to_string(), 2)]), "words", Some(8), &mut log).unwrap();
         assert!(w.wyrm.seals[0].opened.is_some());
         assert_eq!(w.characters["edda"].inventory.get("wyrm_chart_1"), Some(&1));
         assert!(!knows(&w.characters["edda"], 1));
