@@ -395,7 +395,12 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     // saw, or was told of, is named, as it was then.
     for (pid, seen) in &c.seen {
         let (Some(n), Some(&dist)) = (seen.ground.get(item).filter(|n| **n > 0), hours.get(pid)) else { continue };
-        let at = if dist == 0 { format!("here, {n} lying") } else { format!("{dist}h away; {n} lay there on Day {}", day_of(seen.tick)) };
+        // The sinkhole's 500 stone lay 3-4h from Bloodbriar and Ashford all session 1155, known to all,
+        // and no one fetched it: ranked under every far field, it fell out of the keeps' four ways.
+        // A pile seen in the last ten days is "lying" and ranks before far fields.
+        let at = if dist == 0 { format!("here, {n} lying") }
+            else if world.tick < seen.tick + 240 { format!("{dist}h away; {n} lying there on Day {}", day_of(seen.tick)) }
+            else { format!("{dist}h away; {n} lay there on Day {}", day_of(seen.tick)) };
         out.push(format!("pick up from the ground at {} ({at})", world.place_name(pid)));
     }
     // Stalls too are known as one last saw them.
@@ -466,6 +471,7 @@ fn source_rank(x: &str) -> u8 {
         _ if x.starts_with("craft") => 6,
         _ if here && x.contains("stockpile") => 2,
         _ if x.starts_with("offer ") && !x.contains("use it themselves") => 3,
+        _ if x.starts_with("pick up") && x.contains(" lying there") => 3,
         _ if x.starts_with("gather at") || x.starts_with("hunt ") => 4,
         _ if x.starts_with("pick up") || x.starts_with("buy at") || x.contains("stockpile at") || x.contains(" in store at ") => 5,
         _ if x.starts_with("offer ") => 7,
