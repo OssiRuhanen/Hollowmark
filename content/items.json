@@ -662,6 +662,7 @@
   "rime_mail": {"look": "mail #bfe3f0", "name": "the Rime-Jarl's Mail", "kind": "armor", "value": 400, "power": 13, "bulk": 1, "tight": true, "weight": 1, "wear": 0, "renown": 150},
   "plague_beak": {"name": "the Plague-Bearer's Beak", "kind": "tool", "value": 400, "work": 3.5, "skills": ["herbalism", "poisoning"], "wear": 0, "renown": 150},
   "crow_banner": {"name": "the Crow-King's Banner", "kind": "ward", "value": 400, "power": 10, "blesses": true, "weight": 2, "wear": 0, "renown": 150},
+  "skald_harp": {"name": "the Crow-Skald's Harp", "kind": "tool", "value": 400, "work": 4.5, "skills": ["performing"], "charm": 15, "wear": 0, "renown": 150, "look": "#2b2b3a"},
   "reeve_key": {"name": "the Drowned Reeve's Sluice-Key", "kind": "tool", "value": 400, "work": 3.5, "skills": ["farming", "fishing"], "wear": 0, "renown": 150},
   "giantslayer_bow": {"look": "#c9a24a", "name": "the Giant-Slayer's Bow", "kind": "weapon", "arm": "archery", "ranged": true, "two_hands": true, "value": 300, "power": 13, "pierce": 4, "work": 3.5, "skills": ["hunting"], "wear": 0, "renown": 100},
   "whalers_lance": {"look": "#d9e6ea", "name": "the First Whaler's Lance", "kind": "weapon", "arm": "spears", "reach": true, "value": 300, "power": 12, "work": 3.5, "skills": ["fishing"], "weight": 2, "wear": 0, "renown": 100},
