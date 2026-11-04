@@ -4394,8 +4394,17 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // off (session 682): a company sets off with the one it goes with, the same road and pace.
             let company: Vec<String> = world.characters.values().filter(|o| o.follows == cid && o.alive && o.place == here && !o.asleep && !travelling(o) && !senseless(o) && o.gaoled <= tick && fettered_by(world, o).is_none()).map(|o| o.id.clone()).collect();
             let with = if company.is_empty() { String::new() } else { format!(", {} with them", company.iter().map(|o| world.char_name(o)).collect::<Vec<_>>().join(", ")) };
+            // Nick wanted a litter to bear a senseless fighter home with his gear (session 1162): one
+            // who sets off carrying litters bears as many senseless friends lying here along.
+            let litters: u32 = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.mends > 0.0)).map(|(_, n)| *n).sum();
+            let borne: Vec<String> = world.characters.values().filter(|o| o.id != cid && o.alive && o.place == here && senseless(o) && !world.is_hostile(&o.faction, &c.faction) && fettered_by(world, o).is_none() && o.gaoled <= tick).take(litters as usize).map(|o| o.id.clone()).collect();
+            let bearing = if borne.is_empty() { String::new() } else { format!(", bearing {} on a litter", borne.iter().map(|o| world.char_name(o)).collect::<Vec<_>>().join(", ")) };
             let packed = road_food(world, content, cid);
-            log.push(tick, "depart", Some(&here), &[cid], format!("{me} sets off for {} ({hours}h){riding}{with}{along}{packed}.", world.place_name(&to)));
+            log.push(tick, "depart", Some(&here), &[cid], format!("{me} sets off for {} ({hours}h){riding}{with}{bearing}{along}{packed}.", world.place_name(&to)));
+            for o in &borne {
+                let label = format!("borne on {me}'s litter to {}", world.place_name(&to));
+                start(world, o, Action::Move { to: to.clone() }, label, hours, "", Bag::new());
+            }
             world.characters.get_mut(cid).unwrap().follows.clear();
             start(world, cid, Action::Move { to: to.clone() }, format!("travelling to {}", world.place_name(&to)), hours, why, Bag::new());
             for o in &company {
@@ -17304,6 +17313,28 @@ mod tests {
         complete(&mut w, &c, &v, &mut log);
         let borne = (40.0 + 4.0 * (a.ends - a.started) as f32).min(100.0);
         assert!((w.characters[&v].health - borne).abs() < 0.01, "{} vs {borne}", w.characters[&v].health);
+    }
+
+    // Rule: one setting off with a litter bears a senseless friend along (Nick's idea, session 1162).
+    #[test]
+    fn a_litter_bears_a_senseless_friend_along() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.tick = 24 * 5 + 9;
+        let place = w.characters["edda"].place.clone();
+        let fid = w.characters["edda"].faction.clone();
+        let v = w.characters.values().find(|o| o.id != "edda" && !w.is_hostile(&o.faction, &fid)).unwrap().id.clone();
+        for id in ["edda", v.as_str()] {
+            let x = w.characters.get_mut(id).unwrap();
+            (x.place, x.asleep, x.activity, x.fettered) = (place.clone(), false, None, None);
+        }
+        start(&mut w, &v, Action::Rest { hours: 4 }, crate::combat::SENSELESS_LABEL.into(), 4, "", Bag::new());
+        bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "litter", 1);
+        let to = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some()).unwrap().clone();
+        begin(&mut w, &c, "edda", Action::Move { to: to.clone() }, "", &mut log).unwrap();
+        w.tick = w.characters[&v].activity.as_ref().unwrap().ends;
+        complete(&mut w, &c, &v, &mut log);
+        assert_eq!(w.characters[&v].place, to);
     }
 
     // Rule: a branding iron marks only someone asleep or senseless, and the burn wakes a sleeper.

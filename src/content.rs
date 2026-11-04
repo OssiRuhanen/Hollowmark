@@ -1974,7 +1974,7 @@ impl Content {
             format!(" (carried, taming a wild beast succeeds +{:.0}% likelier; a try may wear it out, {:.0}%)", i.tames * 100.0, i.wear * 100.0)
         } else if i.mends > 0.0 {
             let road = if i.bears > 0.0 { format!(", and each hour on the road with it mends {:.0}", i.bears) } else { String::new() };
-            format!(" (carried by the hurt or one beside them, rest mends {:.0} more health an hour{road}; a rest or journey may wear it out, {:.0}%)", i.mends, i.wear * 100.0)
+            format!(" (carried by the hurt or one beside them, rest mends {:.0} more health an hour{road}; who travels with it bears a friend lying senseless there along; a rest or journey may wear it out, {:.0}%)", i.mends, i.wear * 100.0)
         } else if i.lulls > 0.0 {
             format!(" (carried by you or one beside you, all asleep here rest {:.1} an hour (one's home 3, bare ground 1.5); a sleep may wear it out, {:.0}%)", i.lulls, i.wear * 100.0)
         } else if i.ciphers {
