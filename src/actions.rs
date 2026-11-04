@@ -2869,10 +2869,10 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     // A camp kettle carried serves as a hearth where none stands open: Brother Malachias failed
     // griddle_bread three times at St. Aud's for want of one (session 640).
     let serves: Vec<_> = content.items.iter().filter(|(_, d)| d.serves.is_some() && d.serves == r.station).collect();
-    if let Some(st) = r.station.as_ref().filter(|st| world.station_for(c, st, content).is_none() && !serves.iter().any(|(k, _)| c.inventory.get(*k).is_some_and(|n| *n > 0))) {
+    if let Some(st) = r.station.as_ref().filter(|st| world.station_for(c, st, content).is_none() && !carries_kit(c, content, st) && store_kit(world, content, c, st).is_none()) {
         // One stands here but its owner keeps it, or asks more than one has.
         let shut: Vec<String> = world.places[&c.place].buildings.iter().filter(|b| content.buildings.get(&b.kind).and_then(|d| d.station.as_deref()) == Some(st.as_str())).map(|b| keeper_terms(world, b)).collect();
-        let mut kit: String = serves.iter().filter_map(|(k, d)| content.recipes.iter().find(|(_, q)| q.outputs.contains_key(*k)).map(|(q, x)| format!("; a {} carried serves for one ({q}, {} {})", d.name, x.skill, x.min_skill))).collect();
+        let mut kit: String = serves.iter().filter_map(|(k, d)| content.recipes.iter().find(|(_, q)| q.outputs.contains_key(*k)).map(|(q, x)| format!("; a {} carried, or whole in your people's store at home, serves for one ({q}, {} {})", d.name, x.skill, x.min_skill))).collect();
         // Velora, Rufus and Corvin drilled stealing "with the working dummy I carry" 21 times in sessions
         // 1075-1077, carrying only broken ones: say a broken one serves for none, and what mending it takes.
         let have = usable_bag(world, c);
@@ -4507,10 +4507,16 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             let hours = ((r.hours * times) as f32 / speed).ceil() as u64;
             wear(world, content, cid, Some(&r.skill), log);
-            // A kit carried in a station's stead wears with its use (a cutpurse's dummy drilled on).
-            let kit = r.station.as_ref().filter(|_| station.is_none()).and_then(|st| c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.serves.as_ref() == Some(st))));
-            if let Some((k, _)) = kit {
-                wear(world, content, cid, Some(k), log);
+            // A kit carried in a station's stead wears with its use (a cutpurse's dummy drilled on);
+            // one lying in one's people's store here is taken up first.
+            if let Some(k) = r.station.as_ref().filter(|_| station.is_none()).and_then(|st| store_kit(world, content, &c, st)) {
+                bag_take(&mut world.factions.get_mut(&c.faction).unwrap().stockpile, &k, 1);
+                bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, &k, 1);
+            }
+            let me = &world.characters[cid];
+            let kit = r.station.as_ref().filter(|_| station.is_none()).and_then(|st| me.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.serves.as_ref() == Some(st)))).map(|(k, _)| k.clone());
+            if let Some(k) = kit {
+                wear(world, content, cid, Some(&k), log);
             }
             start(world, cid, Action::Craft { recipe: recipe.clone(), times }, format!("crafting {recipe} x{times}"), hours, why, pending);
             // What was paid is kept with the work, so a recipe changed meanwhile cannot change it.
@@ -7102,6 +7108,14 @@ fn building_here(world: &World, content: &Content, here: &str, id: u64) -> Resul
 /// Whether one carries a kit that serves as this station where none stands (a camp kettle, a forge-kettle).
 fn carries_kit(c: &Character, content: &Content, st: &str) -> bool {
     c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.serves.as_deref() == Some(st)))
+}
+
+/// A whole kit for this station in one's people's store where one stands, when one carries none:
+/// the Brotherhood's 4 dummies lay in their store at the Stair while Corvin failed drill_stealing
+/// there 3 times, told only a carried one serves (session 1137).
+fn store_kit(world: &World, content: &Content, c: &Character, st: &str) -> Option<String> {
+    let f = world.factions.get(&c.faction).filter(|f| f.home == c.place && !carries_kit(c, content, st))?;
+    f.stockpile.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.serves.as_deref() == Some(st))).map(|(k, _)| k.clone())
 }
 
 fn mend(world: &mut World, content: &Content, cid: &str, item: &str, why: &str, log: &mut Log) -> Result<(), String> {
