@@ -121,8 +121,10 @@ const membersOf = async (env) => JSON.parse((await blob(env, "members")) ?? "nul
 async function eyesOf(env, code, g, as) {
   g ??= code ? await env.DB.prepare("SELECT ids FROM groups WHERE code = ? AND status = 'accepted'").bind(code).first() : null;
   const m = await membersOf(env);
-  const peoples = g ? [...new Set(JSON.parse(g.ids || "[]").filter((id) => m.of[id]?.alive).map((id) => m.of[id].faction).filter(Boolean))].sort() : [];
-  const ids = Object.keys(m.of).filter((id) => peoples.includes(m.of[id].faction));
+  // A character gone over to another people keeps the code in the people that whispers them (voice): the
+  // Library's code read the Brotherhood's store, minds and hall through Bennet (Nov 4 2026).
+  const peoples = g ? [...new Set(JSON.parse(g.ids || "[]").filter((id) => m.of[id]?.alive).map((id) => m.of[id].voice || m.of[id].faction).filter(Boolean))].sort() : [];
+  const ids = Object.keys(m.of).filter((id) => peoples.includes(m.of[id].faction) || peoples.includes(m.of[id].voice));
   const all = isKeeper(env, g, code);
   if (all && as && /^[a-z0-9_]+$/.test(as)) return { peoples: [as], ids: Object.keys(m.of).filter((id) => m.of[id].faction === as), of: m.of, known: true, all: false };
   return { peoples, ids, of: m.of, known: !!g, all };
@@ -151,12 +153,7 @@ function merge(views) {
         v[k] = [...(v[k] || []), ...x.filter((e) => !have.has(JSON.stringify(e)))];
       } else if (x && typeof x === "object") {
         v[k] ||= {};
-        // The fuller telling, with what only the other knows (a turncoat's whispers, kept by the people they left).
-        for (const [id, e] of Object.entries(x)) {
-          const had = v[k][id];
-          if (!had || typeof had !== "object" || typeof e !== "object" || !e) { if (!had || Object.keys(e || {}).length > Object.keys(had || {}).length) v[k][id] = e; }
-          else v[k][id] = Object.keys(e).length > Object.keys(had).length ? { ...had, ...e } : { ...e, ...had };
-        }
+        for (const [id, e] of Object.entries(x)) if (!v[k][id] || Object.keys(e || {}).length > Object.keys(v[k][id] || {}).length) v[k][id] = e;
       }
     }
   return v;

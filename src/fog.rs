@@ -38,7 +38,8 @@ pub struct Eyes {
 impl Eyes {
     /// None: a visitor, who knows the open places and nothing more.
     pub fn of(world: &World, people: Option<&str>) -> Eyes {
-        let members: BTreeSet<String> = world.characters.values().filter(|c| Some(c.faction.as_str()) == people).map(|c| c.id.clone()).collect();
+        // A turncoat their players still whisper is the old people's eye: what they see and know, not the new people whole.
+        let members: BTreeSet<String> = world.characters.values().filter(|c| Some(c.faction.as_str()) == people || (!c.voice_of.is_empty() && Some(c.voice_of.as_str()) == people)).map(|c| c.id.clone()).collect();
         let mut here: BTreeSet<String> = world.characters.values().filter(|c| members.contains(&c.id) && c.alive && !crate::actions::travelling(c)).map(|c| c.place.clone()).collect();
         here.extend(world.creatures.iter().filter(|m| m.faction.is_some() && m.faction.as_deref() == people).map(|m| m.place.clone()));
         here.extend(people.map(|f| world.watched(f)).unwrap_or_default());
@@ -141,10 +142,9 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
     let mut chars = Map::new();
     for (id, c) in whole["characters"].as_object().into_iter().flatten() {
         let ch = &world.characters[id];
-        let voice = !ch.voice_of.is_empty() && eyes.people.as_deref() == Some(ch.voice_of.as_str());
         if ours(id) {
             let mut c = c.clone();
-            if !ch.voice_of.is_empty() && !voice {
+            if !ch.voice_of.is_empty() && eyes.people.as_deref() != Some(ch.voice_of.as_str()) {
                 for k in WHISPERS {
                     c.as_object_mut().map(|o| o.remove(*k));
                 }
@@ -179,14 +179,6 @@ pub fn view(world: &World, whole: &Value, eyes: &Eyes) -> Value {
             // What they are at shows, not why.
             s["activity"] = keep(&c["activity"], &["label", "action", "started", "ends"]);
             s["fighting"] = json!({"gear": c["fighting"]["gear"]});
-        }
-        // The people whose players whisper a turncoat still read how the whispers went.
-        if voice {
-            for k in WHISPERS {
-                if let Some(x) = c.get(*k) {
-                    s[*k] = x.clone();
-                }
-            }
         }
         chars.insert(id.clone(), s);
     }
@@ -290,7 +282,7 @@ mod tests {
     // Rule: a secret alliance stays off every other people's page until one of them finds it out.
     // Bug (Nov 4 2026): Bennet went over to the Brotherhood and its players read the Library's whispers on his card.
     #[test]
-    fn a_turncoats_whispers_stay_with_the_people_whose_players_send_them() {
+    fn a_turncoat_is_the_old_peoples_eye_and_their_whispers_stay_with_it() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
         let content = crate::content::Content::load(&dir).unwrap();
         let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
@@ -300,6 +292,9 @@ mod tests {
         let card = |by: &str| view(&w, &serde_json::to_value(&w).unwrap(), &Eyes::of(&w, Some(by)))["characters"]["grist"].clone();
         assert!(card("vel").get("whisper").is_none() && card("vel").get("mind").is_some());
         assert_eq!(card("ashford")["whisper"]["text"], "rob them for us");
+        // ...and the old people see through them, not the new people whole (the Library read the Brotherhood's store).
+        let v = view(&w, &serde_json::to_value(&w).unwrap(), &Eyes::of(&w, Some("ashford")));
+        assert!(v["factions"]["vel"].get("treasury").is_none());
     }
 
     #[test]

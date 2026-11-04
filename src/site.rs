@@ -93,7 +93,7 @@ impl Site {
         // Each people's view, whole and lean, a visitor's, and the whole valley under "all" for the
         // keeper's codes (the worker's GOD_CODES).
         let state = public_value(dir, content)?;
-        let members: Map<String, Value> = world.characters.iter().map(|(id, c)| (id.clone(), json!({"faction": c.faction, "alive": c.alive}))).collect();
+        let members: Map<String, Value> = world.characters.iter().map(|(id, c)| (id.clone(), json!({"faction": c.faction, "alive": c.alive, "voice": (!c.voice_of.is_empty()).then_some(&c.voice_of)}))).collect();
         let mut views = vec![
             ("members".to_string(), serde_json::to_vec(&json!({"session": world.session, "of": members}))?),
             ("fog".to_string(), serde_json::to_vec(&fog::view(&world, &state, &Eyes::of(&world, None)))?),
