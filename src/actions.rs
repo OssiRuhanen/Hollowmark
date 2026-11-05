@@ -3137,7 +3137,15 @@ pub fn explore_terms(world: &World, content: &Content, c: &Character) -> (bool, 
     } else { String::new() };
     // Told food first and "searched out" last, Adanneon fetched bread Stair-Rime Barrow six times and
     // the Black Library walked Athenaeum-Ashen Ruins for a "two-hour search" all session 1101.
-    let out = if hidden_at(&c.place) { "it is".to_string() } else { format!("{} is searched out: nothing is left to find here, however long one searches{ruin}; elsewhere exploring is", world.places[&c.place].name) };
+    let mut out = if hidden_at(&c.place) { "it is".to_string() } else { format!("{} is searched out: nothing is left to find here, however long one searches{ruin}; elsewhere exploring is", world.places[&c.place].name) };
+    // Told only of where he stood, Bennet walked Stair-Rime Barrow 15 times in session 1206 for a
+    // goal to "explore the Rime Barrow", learning it was searched out only on arrival each time.
+    let aims = c.mind.goals.iter().map(|g| g.text.as_str()).chain([c.mind.plan.as_str()]).collect::<Vec<_>>().join(" ").to_lowercase();
+    let mut named: Vec<&str> = world.places.iter().filter(|(p, pl)| **p != c.place && world.knows_way(&c.id, p) && aims.contains(pl.name.to_lowercase().trim_start_matches("the ")) && !hidden_at(p)).map(|(_, pl)| pl.name.as_str()).collect();
+    named.sort();
+    if !named.is_empty() {
+        out = format!("searched out, so going there to search finds nothing: {}; {out}", named.join(", "));
+    }
     let terms = if world.has_needs(c) { format!("with {SUPPLIES} food in your pack (you carry {food})") } else { "with no food, the dead needing none,".into() };
     (offered, format!("{out} offered {terms} where something is still hidden; {}{lantern}", if hidden.is_empty() { format!("the country you know is charted{ridge}") } else { format!("still hidden near you: {hidden}") }))
 }
