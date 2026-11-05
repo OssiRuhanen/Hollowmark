@@ -3588,17 +3588,17 @@ mod tests {
         auto_consume(c, &content);
         assert_eq!((c.inventory.get("porridge"), &c.boons), (None, &content.items["porridge"].boons));
         // The same for a brewer's drink before water.
-        (c.thirst, c.boons, c.inventory) = (60.0, Bag::new(), Bag::from([("water".into(), 2), ("stout".into(), 1)]));
+        (c.thirst, c.boons, c.inventory) = (60.0, Bag::new(), Bag::from([("water".into(), 2), ("wassail".into(), 1)]));
         auto_consume(c, &content);
-        assert_eq!((c.inventory.get("stout"), &c.boons), (None, &content.items["stout"].boons));
+        assert_eq!((c.inventory.get("wassail"), &c.boons), (None, &content.items["wassail"].boons));
         // Kinds stack, the same kind does not: one already working faster eats the dish of another kind first.
-        (c.hunger, c.boons, c.inventory) = (60.0, Bag::from([("work".into(), 5)]), Bag::from([("manchet".into(), 1), ("roast".into(), 1)]));
+        (c.hunger, c.boons, c.inventory) = (60.0, Bag::from([("work".into(), 5)]), Bag::from([("festival_cake".into(), 1), ("roast".into(), 1)]));
         auto_consume(c, &content);
-        assert_eq!((c.inventory.get("roast"), c.inventory.get("manchet")), (None, Some(&1)));
+        assert_eq!((c.inventory.get("roast"), c.inventory.get("festival_cake")), (None, Some(&1)));
         // Bug: the hungry drank their stout (hearty, but no food) and stayed hungry beside bread.
-        (c.hunger, c.thirst, c.inventory) = (60.0, 0.0, Bag::from([("bread".into(), 1), ("stout".into(), 1)]));
+        (c.hunger, c.thirst, c.inventory) = (60.0, 0.0, Bag::from([("bread".into(), 1), ("wassail".into(), 1)]));
         auto_consume(c, &content);
-        assert_eq!((c.inventory.get("bread"), c.inventory.get("stout")), (None, Some(&1)));
+        assert_eq!((c.inventory.get("bread"), c.inventory.get("wassail")), (None, Some(&1)));
     }
 
     // Bug: an event's windfall above a resource's max was cut back to the cap on load and at
