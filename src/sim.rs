@@ -2392,9 +2392,29 @@ fn ask_fight(world: &World, content: &Content, brain: &dyn Brain, a: &Ambush, fi
         )
     } else {
         let fight = combat::Fight::new(fighters.to_vec());
+        // Jack (Pact) joined Adanneon against "4 hired hands", his own people's guards, told only
+        // their kind (chat note 153.1): each side names whose it is.
+        let whose = |side: usize| -> String {
+            let mut of: Vec<String> = vec![];
+            for f in fighters.iter().filter(|f| f.side == side) {
+                let fid = match f.id.strip_prefix("creature:") {
+                    Some(m) => world.creatures.iter().find(|x| x.id.to_string() == m).and_then(|x| x.faction.clone()),
+                    None => world.characters.get(&f.id).map(|o| o.faction.clone()),
+                };
+                let name = match fid {
+                    Some(fid) if fid == c.faction => "your own people".to_string(),
+                    Some(fid) => world.factions.get(&fid).map_or(String::new(), |x| x.name.clone()),
+                    None => "wild".to_string(),
+                };
+                if !name.is_empty() && !of.contains(&name) {
+                    of.push(name);
+                }
+            }
+            if of.is_empty() { String::new() } else { format!(" ({})", of.join(", ")) }
+        };
         format!(
-            "{head}On one side (A): {}. On the other (B): {}. You may join either side, or stay out of it. Without you A wins {}; with you A wins {}; with you B wins {}.\n{STANCE}\n{MERCY}{spell}\nReply with only JSON: {{\"join\": \"A\"|\"B\"|\"none\", \"stance\": \"bold\"|\"steady\"|\"careful\", \"mercy\": \"spare\"|\"rob\"|\"kill\"{cast}, \"say\": \"a few words: what you do and why\"}}",
-            combat::side_text(&fight, 0), combat::side_text(&fight, 1),
+            "{head}On one side (A): {}{}. On the other (B): {}{}. You may join either side, or stay out of it. Without you A wins {}; with you A wins {}; with you B wins {}.\n{STANCE}\n{MERCY}{spell}\nReply with only JSON: {{\"join\": \"A\"|\"B\"|\"none\", \"stance\": \"bold\"|\"steady\"|\"careful\", \"mercy\": \"spare\"|\"rob\"|\"kill\"{cast}, \"say\": \"a few words: what you do and why\"}}",
+            combat::side_text(&fight, 0), whose(0), combat::side_text(&fight, 1), whose(1),
             combat::percent(combat::chance(fighters)), combat::percent(combat::chance(&with(0))), combat::percent(1.0 - combat::chance(&with(1))),
         )
     };
