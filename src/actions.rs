@@ -11892,14 +11892,20 @@ fn bird_at_hand(world: &World, content: &Content, c: &Character) -> Option<(Stri
     world.factions.get(&c.faction).filter(|f| f.home == c.place).and_then(|f| bird(&f.stockpile)).map(|(k, n)| (k, n, true))
 }
 
-/// Enemies one's goals or plan name, or the strongest of an enemy people they name ("smash Vel's dead").
+/// Enemies one's goals, plan or people's aims name, or the strongest of an enemy people they name
+/// ("smash Vel's dead"). A people is named by its id or the longest word of its name: the Pact's aim
+/// waited on "a willing, supplied raid band" against the Brotherhood, and Bob's goal on "a Brotherhood
+/// opening", but "brotherhood_of_thieves" never matched a word, so no one was offered a band (0 bands
+/// in 20 sessions, session 1211).
 pub fn named_foes<'a>(world: &'a World, content: &Content, c: &Character) -> Vec<&'a Character> {
-    let text = format!("{} {}", c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" "), c.mind.plan).to_lowercase();
+    let aims = world.factions.get(&c.faction).map_or(String::new(), |f| f.aims.iter().map(|a| a.text.as_str()).collect::<Vec<_>>().join(" "));
+    let text = format!("{} {} {aims}", c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" "), c.mind.plan).to_lowercase();
     let said: BTreeSet<&str> = text.split(|ch: char| !ch.is_alphanumeric()).collect();
     let named = |o: &Character| o.name.split_whitespace().map(str::to_lowercase).filter(|w| w.len() >= 4 && !["lord", "lady", "brother", "sister"].contains(&w.as_str())).chain([o.id.trim_end_matches('_').to_string()]).any(|w| said.contains(w.as_str()));
     let foes = world.characters.values().filter(|o| o.alive && o.id != c.id && world.is_hostile(&o.faction, &c.faction));
     let mut picked: Vec<&Character> = foes.clone().filter(|o| named(o)).collect();
-    for fid in world.factions.keys().filter(|f| world.is_hostile(f, &c.faction) && said.contains(f.as_str())) {
+    let people_named = |fid: &str| said.contains(fid) || world.factions[fid].name.split_whitespace().map(str::to_lowercase).max_by_key(|w| w.len()).is_some_and(|w| said.contains(w.as_str()));
+    for fid in world.factions.keys().filter(|f| world.is_hostile(f, &c.faction) && people_named(f)) {
         if let Some(o) = foes.clone().filter(|o| o.faction == *fid).max_by_key(|o| strength(o, content)) {
             if !picked.iter().any(|p| p.id == o.id) {
                 picked.push(o);
@@ -11931,7 +11937,7 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             }
             let foes: Vec<&str> = named_foes(world, content, c).into_iter().filter(|o| !world.bands.iter().any(|b| b.target == o.id)).map(|o| o.id.as_str()).collect();
             if !foes.is_empty() {
-                out.push(Choice { label: format!("raise a band against an enemy and lead it: anyone at war with them may join, and you alone decide when it gathers and where it goes: {}", foes.join(", ")), template: json!({"verb":"band","target":""}), args: "target" });
+                out.push(Choice { label: format!("raise and lead a band against an enemy: {}", foes.join(", ")), template: json!({"verb":"band","target":""}), args: "target" });
             }
         }
     }
