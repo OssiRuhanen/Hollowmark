@@ -24,12 +24,32 @@ a.add_argument("--url", default="http://127.0.0.1:8001/v1/chat/completions")
 o = a.parse_args()
 SYSTEM = json.loads('"' + re.search(r'const DAY_SYSTEM: &str = "(.*?)";\n', open(f"{ROOT}/src/view.rs").read(), re.S).group(1) + '"')
 
+
+def rendered(rows):
+    """{dir: [who]} -> {(dir, who): prompt} rendered now by the engine that judges: prompts.jsonl was
+    written by the engine of its day, and a later engine may number the menu otherwise (Nov 5 2026:
+    19 of 36 menus had moved after a week of Logos's changes, and refusals read 16% instead of 10%)."""
+    out = {}
+    for d, whos in rows.items():
+        inp = "".join(json.dumps({"who": w}) + "\n" for w in whos)
+        res = subprocess.run([f"{ROOT}/target/release/hollowmark", "judge", d, "--render"], input=inp, capture_output=True, text=True, check=True).stdout
+        for l in res.splitlines():
+            r = json.loads(l)
+            out[(d, r["who"])] = r["prompt"]
+    return out
+
 asks = []
 for f in sorted(glob.glob(f"{RES}/heldout/s*/prompts.jsonl")):
     for line in open(f):
         r = json.loads(line)
         for k in range(o.samples):
             asks.append({"key": f"{os.path.basename(os.path.dirname(f))}/{r['at']}/{r['who']}/{k}", "dir": f"{os.path.dirname(f)}/{r['at']}", "who": r["who"], "prompt": r["prompt"]})
+whos = defaultdict(set)
+for x in asks:
+    whos[x["dir"]].add(x["who"])
+fresh = rendered({d: sorted(w) for d, w in whos.items()})
+for x in asks:
+    x["prompt"] = fresh[(x["dir"], x["who"])]
 os.makedirs(f"{RES}/evals", exist_ok=True)
 out_path = f"{RES}/evals/{o.model}{'-' + o.tag if o.tag else ''}.jsonl"
 done = {}

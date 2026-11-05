@@ -58,8 +58,12 @@ run() {  # one experiment spec
   local spec=$1 name from pairs dir
   name=$(jq -r .name "$spec"); from=$(jq -r '.from // "champion"' "$spec")
   [ "$from" = champion ] && from=$(cat "$res/champion")
-  [[ $name =~ ^[a-z0-9-]{1,40}$ ]] && [ ! -e "worlds/lab/ft/$name" ] && [ -e "worlds/lab/ft/$from/final" ] || { log "$name: bad spec (name taken or unsafe, or no parent $from)"; return; }
-  dir=$res/runs/$name; mkdir -p "$dir"; cp "$spec" "$dir/spec.json"
+  dir=$res/runs/$name
+  # A run cut short after training (the loop stopped) resumes at its eval.
+  local resume=0; [ -e "worlds/lab/ft/$name/final" ] && [ -e "$dir/pairs.jsonl" ] && [ ! -e "$dir/verdict.json" ] && cmp -s "$spec" "$dir/spec.json" && resume=1
+  [[ $name =~ ^[a-z0-9-]{1,40}$ ]] && { [ $resume = 1 ] || [ ! -e "worlds/lab/ft/$name" ]; } && [ -e "worlds/lab/ft/$from/final" ] || { log "$name: bad spec (name taken or unsafe, or no parent $from)"; return; }
+  mkdir -p "$dir"; cp "$spec" "$dir/spec.json"
+  if [ $resume = 1 ]; then log "$name: resumes at its eval"; pairs=$(wc -l < "$dir/pairs.jsonl"); else
   log "$name: from $from — $(jq -r '.why // ""' "$spec" | cut -c1-200)"
   serve "$from"
   timeout 5h python3 scripts/ft/mine.py "$from" "$dir/pairs.jsonl" $(jq -r '.data // {} |
@@ -72,6 +76,7 @@ run() {  # one experiment spec
   log "$name: $pairs pairs ($(tail -1 "$dir/mine.log" | cut -c1-200)); training"
   scripts/ft/dpo.sh "$dir/pairs.jsonl" "$from" "$name" $(jq -r '.train // {} | [ "--lr", (.lr // 2e-5), "--alpha", (.alpha // 1.0), "--beta", (.beta // 0.1), "--accum", (.accum // 8) ] | map(tostring) | join(" ")' "$spec") \
     > "$dir/train.log" 2>&1 || { log "$name: training failed (tail $dir/train.log)"; return; }
+  fi
   local champ; champ=$(cat "$res/champion")
   serve "$champ" "$name"
   evaluate "$champ"; evaluate "$name"

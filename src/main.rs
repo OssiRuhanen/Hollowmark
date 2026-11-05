@@ -111,13 +111,18 @@ enum Cmd {
     },
     /// The day model's fast evaluation (scripts/ft/eval.py). With --prompts, <world>/state.json (a
     /// backup) plays on through --trace (its session's decisions-N.jsonl) and is frozen at each of
-    /// --hours where decisions are asked: <world>/h<N>/state.json and <world>/prompts.jsonl.
+    /// --hours where decisions are asked: <world>/h<N>/state.json and <world>/prompts.jsonl (who
+    /// and when; render the prompts again with --render, as the engine that judges builds them).
     /// Otherwise JSON lines {"who", "reply"} on stdin are judged on <world> (a frozen h<N> dir) as
     /// play would act on each, (verb, wait, failed) on stdout.
     Judge {
         world: PathBuf,
         #[arg(long)]
         prompts: bool,
+        /// JSON lines {"who"} on stdin -> {"who", "prompt"}: the day prompt as this engine renders it
+        /// on a frozen world (a prompt rendered by an older engine may number its menu otherwise).
+        #[arg(long)]
+        render: bool,
         #[arg(long)]
         trace: Option<PathBuf>,
         #[arg(long, value_delimiter = ',', default_value = "0")]
@@ -406,7 +411,7 @@ fn main() -> anyhow::Result<()> {
             println!("{v}");
             eprintln!("usage {}", b.usage());
         }
-        Cmd::Judge { world, prompts, trace, hours } => {
+        Cmd::Judge { world, prompts, render, trace, hours } => {
             let mut w = state::World::load(&world)?;
             w.read_hiding(&content);
             if prompts {
@@ -437,6 +442,13 @@ fn main() -> anyhow::Result<()> {
                     s.finish_hour(first, ids)?;
                 }
                 std::fs::remove_dir_all(&tmp)?;
+            } else if render {
+                for line in std::io::stdin().lines() {
+                    let r: serde_json::Value = serde_json::from_str(&line?)?;
+                    let who = r["who"].as_str().unwrap_or_default();
+                    let c = w.characters.get(who).ok_or_else(|| anyhow::anyhow!("no character '{who}'"))?;
+                    println!("{}", serde_json::json!({"who": who, "prompt": view::day_prompt(&w, &content, c, &actions::choices(&w, &content, who))}));
+                }
             } else {
                 for line in std::io::stdin().lines() {
                     let r: serde_json::Value = serde_json::from_str(&line?)?;

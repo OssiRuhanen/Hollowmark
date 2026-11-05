@@ -28,6 +28,20 @@ o = a.parse_args()
 SYSTEM = json.loads('"' + re.search(r'const DAY_SYSTEM: &str = "(.*?)";\n', open(f"{ROOT}/src/view.rs").read(), re.S).group(1) + '"')
 KEY = open(os.path.expanduser("~/.config/hollowmark/openrouter-key")).read().strip()
 TALK = re.compile(r"^You talked (lately|with)")
+
+
+def rendered(rows):
+    """{dir: [who]} -> {(dir, who): prompt} rendered now by the engine that judges: prompts.jsonl was
+    written by the engine of its day, and a later engine may number the menu otherwise (Nov 5 2026:
+    19 of 36 menus had moved after a week of Logos's changes, and refusals read 16% instead of 10%)."""
+    out = {}
+    for d, whos in rows.items():
+        inp = "".join(json.dumps({"who": w}) + "\n" for w in whos)
+        res = subprocess.run([f"{ROOT}/target/release/hollowmark", "judge", d, "--render"], input=inp, capture_output=True, text=True, check=True).stdout
+        for l in res.splitlines():
+            r = json.loads(l)
+            out[(d, r["who"])] = r["prompt"]
+    return out
 HINT = "\n\n== NOTE ==\nThe move {move} was already tried in exactly this situation and the world refused it: \"{why}\". Choose the move you would make knowing that (another move, or the same verb with args that will work)."
 WAIT = "\n\n== NOTE ==\nYou are about to wait ({move}), which does no work. Look again at your plan, goals, needs and options and choose the move that does the most good this hour. Wait only if nothing useful can be done here meanwhile."
 BRIEF = """Below is a player's long private reasoning before a move in a game, and the move it reached. Rewrite the reasoning as the player's own brief inner thought, at most 80 words, first person, keeping only what decides the move: the facts from their view it rests on (needs, goods, people, places, the plan) and why this move over the others. No new facts. Never mention an earlier attempt, a refusal, a note or a failure: the player simply sees from their view what will work. Reply with the thought only."""
@@ -74,6 +88,12 @@ def good(j):
 sessions = sorted(glob.glob(f"{RES}/pool/s*/prompts.jsonl"), key=lambda f: int(re.search(r"/s(\d+)/", f).group(1)))[-o.sessions:]
 asks = [dict(json.loads(l), dir=f"{os.path.dirname(f)}/{json.loads(l)['at']}", key=f"{os.path.basename(os.path.dirname(f))}/{json.loads(l)['at']}/{json.loads(l)['who']}")
         for f in sessions for l in open(f)]
+whos = defaultdict(set)
+for x in asks:
+    whos[x["dir"]].add(x["who"])
+fresh = rendered({d: sorted(w) for d, w in whos.items()})
+for x in asks:
+    x["prompt"] = fresh[(x["dir"], x["who"])]
 random.Random(o.seed).shuffle(asks)
 print(f"{len(asks)} pool prompts from {[os.path.basename(os.path.dirname(f)) for f in sessions]}", file=sys.stderr, flush=True)
 
