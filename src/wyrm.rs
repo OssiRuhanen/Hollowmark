@@ -170,12 +170,11 @@ pub struct Rite {
 pub struct Strike {
     pub people: String,
     pub at: u64,
-    /// The coins it carried when it began to circle: what it holds above them is tribute.
-    #[serde(default)]
-    pub purse: u32,
-    /// Worth of the tribute paid from the treasury's pens in living beasts, devoured.
-    #[serde(default)]
-    pub fed: u32,
+    /// Worth of the tribute paid it, in coin and in living beasts devoured. Counted as paid, not from its
+    /// purse: it gave the Pact's 584 back to Mikey (session 1188), the count fell to its own 257, and
+    /// Beard paid 298 more for a peace already bought (chat 138.1).
+    #[serde(default, alias = "fed")]
+    pub paid: u32,
 }
 
 /// A living beast paid in tribute counts so many times its worth: it hungers for flesh more than gold.
@@ -297,21 +296,20 @@ fn targets(world: &World, c: &Character) -> Vec<String> {
     t.into_iter().take(OFFERED).map(|x| x.0).collect()
 }
 
-/// Coins the circling wyrm hands away come off the purse it began with, not off the tribute paid it:
-/// it gave Archeon 3210 while circling the Brotherhood, who were told "paid 11024" for 14158 (chat 138.1).
-pub fn spent(world: &mut World, from: &str, items: &Bag) {
+/// Coins given the circling wyrm, by gift or deal, count as tribute; what it gives away takes none back.
+pub fn received(world: &mut World, to: &str, items: &Bag) {
     let coins = items.get(crate::state::COINS).copied().unwrap_or(0);
-    if coins > 0 && world.characters.get(from).is_some_and(is) {
+    if coins > 0 && world.characters.get(to).is_some_and(is) {
         if let Some(s) = world.wyrm.strike.as_mut() {
-            s.purse = s.purse.saturating_sub(coins);
+            s.paid += coins;
         }
     }
 }
 
-/// Coins paid it since it began to circle, and the tenth of the treasury it came for.
-fn tribute(world: &World, c: &Character, s: &Strike) -> (u32, u32) {
+/// Tribute paid it since it began to circle, and the tenth of the treasury it came for.
+fn tribute(world: &World, s: &Strike) -> (u32, u32) {
     let tenth = world.factions.get(&s.people).map_or(0, |f| (f.treasury as f32 * TAKE).round() as u32);
-    (c.coins.saturating_sub(s.purse) + s.fed, tenth)
+    (s.paid, tenth)
 }
 
 fn people(world: &World, fid: &str) -> String {
@@ -341,7 +339,7 @@ pub fn choices(world: &World, _content: &Content, cid: &str) -> Vec<Choice> {
             });
             // Its peace is bought with gold in its claws, half its tenth or more: it spared Bloodbriar for
             // 1,000 coins of 30,943 promised and the Stair for 26, shown what it held (lab wyrm2, Nov 3 2026).
-            let (paid, tenth) = tribute(world, c, s);
+            let (paid, tenth) = tribute(world, s);
             if paid >= tenth / 2 {
                 out.push(Choice { label: format!("relent: spare {name} this time; their turn is spent (they paid you {paid} coins since you began to circle, of your tenth of {tenth})"), template: json!({"verb": "relent"}), args: "" });
             }
@@ -375,8 +373,8 @@ pub fn choices(world: &World, _content: &Content, cid: &str) -> Vec<Choice> {
 /// Paying the circling wyrm's tribute, for one of the circled people at home, while half its tenth is unpaid.
 pub fn tribute_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
     let Some(st) = world.wyrm.strike.as_ref().filter(|st| st.people == c.faction) else { return };
-    let (Some(f), Some(w)) = (world.factions.get(&c.faction), world.characters.values().find(|o| is(o) && o.alive)) else { return };
-    let (paid, tenth) = tribute(world, w, st);
+    let (Some(f), Some(_)) = (world.factions.get(&c.faction), world.characters.values().find(|o| is(o) && o.alive)) else { return };
+    let (paid, tenth) = tribute(world, st);
     let need = (tenth / 2).saturating_sub(paid);
     if c.place != f.home || actions::travelling(c) || need == 0 {
         return;
@@ -418,7 +416,7 @@ pub fn pay(world: &mut World, content: &Content, cid: &str, coins: u32, items: &
     if coins > treasury {
         return Err(format!("the treasury holds {treasury} coins"));
     }
-    let (paid, tenth) = tribute(world, &world.characters[&id], &st);
+    let (paid, tenth) = tribute(world, &st);
     let need = (tenth / 2).saturating_sub(paid);
     if coins + fed == 0 {
         return Err(format!("name coins from the treasury or living beasts from your people's store: {need} coins' worth more is half its tenth"));
@@ -433,11 +431,11 @@ pub fn pay(world: &mut World, content: &Content, cid: &str, coins: u32, items: &
     }
     world.characters.get_mut(&id).unwrap().coins += coins;
     if let Some(s) = world.wyrm.strike.as_mut() {
-        s.fed += fed;
+        s.paid += coins + fed;
     }
     let beasts = if items.is_empty() { String::new() } else { format!("{}, which it devours", content.bag_text(&items)) };
     let what = [(coins > 0).then(|| format!("{coins} coins from the treasury")), (!beasts.is_empty()).then_some(beasts)].into_iter().flatten().collect::<Vec<_>>().join(" and ");
-    let (paid, tenth) = tribute(world, &world.characters[&id], world.wyrm.strike.as_ref().unwrap());
+    let (paid, tenth) = tribute(world, world.wyrm.strike.as_ref().unwrap());
     let text = format!("{} pays the Old Wyrm tribute for {}: {what}. It has been paid {paid} of the {} coins' worth that may buy their peace.", world.char_name(cid), people(world, &c.faction), tenth / 2);
     log.push(world.tick, "wyrm", Some(&home), &[cid, &id], text);
     Ok(())
@@ -492,7 +490,7 @@ pub fn begin(world: &mut World, _content: &Content, cid: &str, action: Action, l
                 let label = format!("on the wing to circle over {}", world.place_name(&home));
                 actions::start(world, cid, Action::Move { to: home.clone() }, label, FLIGHT, "", Bag::new());
             }
-            world.wyrm.strike = Some(Strike { people: fid.clone(), at: tick + WARNING, purse: c.coins, fed: 0 });
+            world.wyrm.strike = Some(Strike { people: fid.clone(), at: tick + WARNING, paid: 0 });
             let text = format!("A great shadow circles over {}: {} has smelt {}'s treasury and will fall on it at {}. All who stand there then may strike at it; the more harm, the less it carries off.", world.place_name(&home), c.name, world.factions[&fid].name, clock(tick + WARNING));
             log.push(tick, "wyrm", Some(&home), &[cid], text);
             for o in world.characters.values_mut().filter(|o| o.alive && o.faction == fid) {
@@ -501,7 +499,7 @@ pub fn begin(world: &mut World, _content: &Content, cid: &str, action: Action, l
         }
         Action::Relent => {
             let Some(s) = world.wyrm.strike.clone() else { return Err("you circle over no one".into()) };
-            let (paid, tenth) = tribute(world, &c, &s);
+            let (paid, tenth) = tribute(world, &s);
             if paid < tenth / 2 {
                 return Err(format!("{paid} coins paid is less than half your tenth ({}): a promise is not gold, so you fall on them at {}", tenth / 2, clock(s.at)));
             }
@@ -650,7 +648,7 @@ pub fn line(world: &World, content: &Content, c: &Character, day: bool) -> Strin
         if c.faction == st.people {
             let _ = writeln!(s, "THE OLD WYRM circles over your home {}: at {} {} [{}] falls on your people's treasury ({} coins) and carries off a tenth, less for every blow struck at it by those there then, your guards too; enough harm drives it off with nothing, and it kills no one. Be there armed, bring friends, or bargain with it in talk.", world.place_name(&f.home), clock(st.at), w.name, w.id, f.treasury);
             // No one could pay: the treasury opens only at the weekly council, and no purse held half a tenth (Nov 3 2026).
-            let (paid, tenth) = tribute(world, w, st);
+            let (paid, tenth) = tribute(world, st);
             let _ = writeln!(s, "Tribute of half its tenth ({} coins' worth; paid so far {paid}) may buy your peace if it keeps faith: any of you at home may pay it from the treasury, or in living beasts from your people's pens, each counted {FLESH} times its worth.", tenth / 2);
             let shots = scorpions(world, content, &st.people, &f.home) * ROUNDS;
             let held: u32 = quivers(world, content, &st.people).iter().map(|q| q.1).sum();
@@ -693,7 +691,7 @@ fn view(world: &World, c: &Character) -> String {
         let _ = writeln!(s, "The old wardens' seven seals hide the way to your lair, and you know not how they were made: {} broken. You feel each rite worked on them (LATELY); who holds the chart pieces of broken ones may find you.", world.wyrm.seals.iter().filter(|x| x.opened.is_some()).count());
     }
     if let Some(st) = &world.wyrm.strike {
-        let (paid, tenth) = tribute(world, c, st);
+        let (paid, tenth) = tribute(world, st);
         let _ = writeln!(s, "You circle over {}'s home: you fall on their treasury at {}, its tenth {tenth} coins less what blows cost you. Tribute paid you since you began to circle: {paid} coins' worth; at {} or more given you may spare them, and a promise of more is not gold.", people(world, &st.people), clock(st.at), tenth / 2);
     }
     if !c.mind.goals.is_empty() {
@@ -1128,7 +1126,7 @@ mod tests {
         for c in w.characters.values_mut().filter(|c| !is(c) && c.place == home) {
             c.place = "greenwood".into();
         }
-        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, purse: 0, fed: 0 }, &mut log);
+        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, paid: 0 }, &mut log);
         assert_eq!(w.factions[&fid].treasury, 9_000);
         assert_eq!(w.factions[&w.characters[&id].faction].treasury, 1_000);
         // Now with fighters at home: some harm, less taken, all alive.
@@ -1137,7 +1135,7 @@ mod tests {
             c.place = home.clone();
             c.skills.insert("blades".into(), 2500.0);
         }
-        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, purse: 0, fed: 0 }, &mut log);
+        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, paid: 0 }, &mut log);
         assert!(w.factions[&fid].treasury > 9_000, "{}", w.factions[&fid].treasury);
         assert!(w.characters.values().all(|c| c.alive));
     }
@@ -1157,7 +1155,7 @@ mod tests {
         let f = w.factions.get_mut(&fid).unwrap();
         f.treasury = 40_000;
         f.stockpile.insert("fools_hoard".into(), 3);
-        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, purse: 0, fed: 0 }, &mut log);
+        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, paid: 0 }, &mut log);
         assert_eq!((w.factions[&fid].treasury, w.factions[&fid].stockpile.get("fools_hoard").copied()), (40_000, Some(1)));
         assert_eq!(w.factions[&w.characters[&id].faction].treasury, 0);
     }
@@ -1180,7 +1178,7 @@ mod tests {
         f.treasury = 10_000;
         f.stockpile.insert("bolts".into(), 20);
         f.stockpile.insert("wyrm_quarrels".into(), 5);
-        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, purse: 0, fed: 0 }, &mut log);
+        strike(&mut w, &content, &id, &Strike { people: fid.clone(), at: 0, paid: 0 }, &mut log);
         let f = &w.factions[&fid];
         assert_eq!(f.stockpile.get("wyrm_quarrels"), None);
         assert_eq!(f.stockpile.get("bolts"), Some(&13));
@@ -1209,10 +1207,10 @@ mod tests {
         let mut log = Log::default();
         let id = w.characters.values().find(|c| is(c)).unwrap().id.clone();
         w.factions.get_mut("ashford").unwrap().treasury = 10_000;
-        w.wyrm.strike = Some(Strike { people: "ashford".into(), at: w.tick + 5, purse: 0, fed: 0 });
-        w.characters.get_mut(&id).unwrap().coins = 100;
+        w.wyrm.strike = Some(Strike { people: "ashford".into(), at: w.tick + 5, paid: 0 });
+        w.wyrm.strike.as_mut().unwrap().paid = 100;
         assert!(begin(&mut w, &content, &id, Action::Relent, &mut log).is_err());
-        w.characters.get_mut(&id).unwrap().coins = 500;
+        w.wyrm.strike.as_mut().unwrap().paid = 500;
         begin(&mut w, &content, &id, Action::Relent, &mut log).unwrap();
         assert!(w.wyrm.strike.is_none());
     }
@@ -1263,22 +1261,21 @@ mod tests {
         w.characters.get_mut("edda").unwrap().place = home.clone();
         let f = w.factions.get_mut(&fid).unwrap();
         (f.treasury, f.stockpile) = (10_000, Bag::from([("cow".to_string(), 3)]));
-        w.wyrm.strike = Some(Strike { people: fid.clone(), at: w.tick + 20, purse: 0, fed: 0 });
+        w.wyrm.strike = Some(Strike { people: fid.clone(), at: w.tick + 20, paid: 0 });
         let cows = Bag::from([("cow".to_string(), 3)]);
         pay(&mut w, &content, "edda", 0, &cows, &mut log).unwrap();
         let worth = 3 * content.items["cow"].value * FLESH;
-        assert_eq!(tribute(&w, &w.characters[&id], w.wyrm.strike.as_ref().unwrap()).0, worth);
+        assert_eq!(tribute(&w, w.wyrm.strike.as_ref().unwrap()).0, worth);
         assert!(pay(&mut w, &content, "edda", 600, &Bag::new(), &mut log).is_err(), "more than half its tenth");
         let need = 500 - worth;
         // The option's {"coins": n, "items": {}} reaches pay with the coins in the bag (sessions 1127-1128).
         pay(&mut w, &content, "edda", 0, &Bag::from([("coins".to_string(), need)]), &mut log).unwrap();
         assert_eq!((w.factions[&fid].treasury, w.characters[&id].coins), (10_000 - need, need));
-        // Bug (chat 138.1): coins it gave away came off what the circled had paid it.
+        // Bug (chat 138.1, session 1188): coins it gave away, the tribute itself back to the payers, came off what they had paid it.
         w.characters.get_mut(&id).unwrap().coins += 1000;
-        w.wyrm.strike.as_mut().unwrap().purse += 1000;
         w.characters.get_mut("edda").unwrap().place = w.characters[&id].place.clone();
-        crate::actions::hand_over(&mut w, &content, &id, "edda", &Bag::from([("coins".to_string(), 1000)]), &mut log).unwrap();
-        assert_eq!(tribute(&w, &w.characters[&id], w.wyrm.strike.as_ref().unwrap()).0, 500);
+        crate::actions::hand_over(&mut w, &content, &id, "edda", &Bag::from([("coins".to_string(), 1000 + need)]), &mut log).unwrap();
+        assert_eq!(tribute(&w, w.wyrm.strike.as_ref().unwrap()).0, 500);
     }
 
     // Rule: a seal opens only to its whole rite; what is laid is spent; a wrong rite bars.
