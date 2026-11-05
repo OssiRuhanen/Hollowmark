@@ -131,6 +131,9 @@ pub struct Seal {
     /// A skill and level the one working it must have.
     #[serde(default)]
     pub skill: Option<(String, u32)>,
+    /// Others who must stand awake beside the one working it; asked in place of an hour.
+    #[serde(default)]
+    pub witnesses: u8,
     /// The riddle, written by Logos's hand (the night model) at the session's start, and plainer readings after.
     #[serde(default)]
     pub riddle: String,
@@ -766,10 +769,12 @@ pub fn night_prompt(world: &World, _content: &Content, c: &Character) -> String 
 
 const ORD: [&str; 7] = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh"];
 /// Seals that come into the world now; the rest, the lair's opening and the wyrm's weakness wait.
-pub const SEALS_NOW: u8 = 5;
-/// Seal by seal: the dearest thing laid, and the skill asked of the worker (none for the first).
-/// Seals 4-5 ask a level at least two living characters hold (w1 Nov 4 2026: 70+ in six skills, 90+ in two).
-const DEAR: [(u32, u32); 5] = [(20, 0), (60, 30), (200, 50), (300, 60), (400, 70)];
+pub const SEALS_NOW: u8 = 6;
+/// Seal by seal: the dearest thing laid, the skill asked of the worker (none for the first), and
+/// the others who must stand witness in place of an hour (none: an hour is asked). Seals 4-6 ask a
+/// level at least two living characters hold (w1 Nov 5 2026: 75+ in three skills, 90+ in two).
+/// The sixth asks two witnesses instead of an hour, to try whether others are brought along (the user, Nov 5 2026).
+const DEAR: [(u32, u32, u8); 6] = [(20, 0, 0), (60, 30, 0), (200, 50, 0), (300, 60, 0), (400, 70, 0), (500, 75, 2)];
 /// Days a wrong rite bars its worker, days a read riddle waits before it reads plainer (three
 /// times at most), and days an unread carving waits before old folk speak of where it lies.
 const RITE_BAR: u64 = 3;
@@ -842,7 +847,7 @@ fn birth(world: &mut World, content: &Content, n: u8) {
     let rest: Vec<&String> = open.iter().filter(|p| **p != source).collect();
     let place = rest[rng.gen_range(0..rest.len())].clone();
     // Things someone living can make, or gather here, dearer seal by seal.
-    let (cap, level) = DEAR[(n as usize - 1).min(DEAR.len() - 1)];
+    let (cap, level, witnesses) = DEAR[(n as usize - 1).min(DEAR.len() - 1)];
     let living: Vec<&Character> = world.characters.values().filter(|c| c.alive && !is(c)).collect();
     let made = content.recipes.values().filter(|r| r.creature.is_none() && r.species.is_empty() && r.factions.is_empty() && living.iter().any(|c| actions::skill_level(c, &r.skill) >= r.min_skill)).flat_map(|r| r.outputs.keys());
     let grown = world.places.values().flat_map(|p| p.resources.iter().map(|r| &r.def.item));
@@ -857,13 +862,13 @@ fn birth(world: &mut World, content: &Content, n: u8) {
     let mut skills: Vec<&String> = content.recipes.values().map(|r| &r.skill).filter(|k| !k.is_empty() && living.iter().filter(|c| actions::skill_level(c, k) >= level).count() >= 2).collect();
     skills.sort();
     skills.dedup();
-    let (hour, skill) = if level == 0 || skills.is_empty() { (None, None) } else { (Some(4 * rng.gen_range(0..6)), Some((skills[rng.gen_range(0..skills.len())].clone(), level))) };
+    let (hour, skill) = if level == 0 || skills.is_empty() { (None, None) } else { ((witnesses == 0).then(|| 4 * rng.gen_range(0..6)), Some((skills[rng.gen_range(0..skills.len())].clone(), level))) };
     let lair = world.characters.values().find(|c| is(c)).and_then(|c| world.factions.get(&c.faction)).map_or("wyrmlair".to_string(), |f| f.home.clone());
     let chart = match (world.places.get(&place), world.places.get(&lair)) {
         (Some(a), Some(b)) => format!("drawn from {}: the lair lies {} of it, some {:.0} leagues off", a.name, heading(world, &place, &lair), (b.x - a.x).hypot(b.y - a.y)),
         _ => String::new(),
     };
-    world.wyrm.seals.push(Seal { n, source, place, items, hour, skill, born: world.tick, chart, ..Default::default() });
+    world.wyrm.seals.push(Seal { n, source, place, items, hour, skill, witnesses, born: world.tick, chart, ..Default::default() });
 }
 
 /// What the carving tells, as one who read it keeps it.
@@ -884,7 +889,7 @@ pub fn seal_choices(world: &World, c: &Character, out: &mut Vec<Choice>) {
     let known = world.wyrm.seals.iter().any(|s| s.opened.is_none() && knows(c, s.n));
     if known && world.tick >= barred_until(world, &c.id) {
         out.push(Choice {
-            label: format!("work the wardens' rite for a seal whose riddle you know, here and now ({:02}:00): lay its things from your pack and speak (1h; what you lay is spent; a wrong rite bars you {RITE_BAR} days; name the hour you read in it, 0-23, and outside it nothing is spent)", hour_of(world.tick)),
+            label: format!("work the wardens' rite for a seal whose riddle you know, here and now ({:02}:00, {} others awake beside you): lay its things from your pack and speak (1h; what you lay is spent; a wrong rite bars you {RITE_BAR} days; name the hour you read in it, 0-23, and outside it nothing is spent)", hour_of(world.tick), actions::present(world, &c.id).iter().filter(|o| !o.asleep).count()),
             template: json!({"verb": "rite", "items": {}, "words": "", "hour": null}),
             args: "items, words, hour",
         });
@@ -925,6 +930,7 @@ pub fn rite(world: &mut World, content: &Content, cid: &str, items: &Bag, words:
         return Err("name the things to lay from your pack: items {\"<item>\": n}".into());
     }
     let hour = hour_of(tick);
+    let witnesses = actions::present(world, cid).iter().filter(|o| !o.asleep).count();
     // The Pact's proposal (session 1161): Archeon, George and Bob knew a riddle's hour and laid
     // whole offerings just outside it. An hour the worker reads is kept before anything is spent.
     if let Some(h) = read.map(|h| h % 24).filter(|h| (hour + 24 - h) % 24 >= 4) {
@@ -936,7 +942,8 @@ pub fn rite(world: &mut World, content: &Content, cid: &str, items: &Bag, words:
     let fits = |s: &Seal| s.place == here
         && s.items.iter().all(|(k, n)| items.get(k).copied().unwrap_or(0) >= *n)
         && s.hour.is_none_or(|h| (hour + 24 - h) % 24 < 4)
-        && s.skill.as_ref().is_none_or(|(k, l)| actions::skill_level(&c, k) >= *l);
+        && s.skill.as_ref().is_none_or(|(k, l)| actions::skill_level(&c, k) >= *l)
+        && witnesses >= s.witnesses as usize;
     let hit = world.wyrm.seals.iter().position(|s| known.contains(&s.n) && fits(s));
     let warm = world.wyrm.seals.iter().find(|s| known.contains(&s.n) && s.place == here).map(|s| s.n);
     let n = hit.map(|i| world.wyrm.seals[i].n).or(warm).unwrap_or(known[0]);
@@ -984,7 +991,7 @@ fn next_seal(world: &mut World, content: &Content, n: u8, cid: &str) {
     }
 }
 
-const SCRIBE: &str = "You are Logos, who keeps the world of Hollowmark, a valley played by AI characters. You write the riddles the old kings' wardens carved on the seals that hide the Old Wyrm's lair. The old kingdom fell not to war but to a dragon that carried off the kings' gold; its last wardens followed it to its lair, bound it in sleep and hid the way behind seven seals. Each seal breaks by a rite: certain things laid at a certain place, sometimes in an hour of the day, sometimes by one of a skill. Your riddle is all the characters get: it must be solvable by careful reasoning about the valley (they know its places by their names and descriptions, and its goods), yet name nothing outright. Write in the voice of an old carving: 2 to 5 short lines, no rhyme needed. Every part of the rite must be in it. Reply with only JSON: {\"text\": \"<the carving>\"}";
+const SCRIBE: &str = "You are Logos, who keeps the world of Hollowmark, a valley played by AI characters. You write the riddles the old kings' wardens carved on the seals that hide the Old Wyrm's lair. The old kingdom fell not to war but to a dragon that carried off the kings' gold; its last wardens followed it to its lair, bound it in sleep and hid the way behind seven seals. Each seal breaks by a rite: certain things laid at a certain place, sometimes in an hour of the day, sometimes by one of a skill, sometimes before witnesses. Your riddle is all the characters get: it must be solvable by careful reasoning about the valley (they know its places by their names and descriptions, and its goods), yet name nothing outright. Write in the voice of an old carving: 2 to 5 short lines, no rhyme needed. Every part of the rite must be in it. Reply with only JSON: {\"text\": \"<the carving>\"}";
 
 /// Logos's riddle for a seal, or a plainer reading of it (level 1-3): None when the model gave none.
 fn write(world: &World, content: &Content, brain: &dyn crate::brain::Brain, w: &Character, s: &Seal) -> Option<String> {
@@ -996,6 +1003,9 @@ fn write(world: &World, content: &Content, brain: &dyn crate::brain::Brain, w: &
     }
     if let Some((k, l)) = &s.skill {
         let _ = write!(a, "\n- worked by one of {k} {l} or more");
+    }
+    if s.witnesses > 0 {
+        let _ = write!(a, "\n- worked with {} others standing awake beside the worker, of any people", s.witnesses);
     }
     let level = s.hints.len();
     let ask = if level == 0 {
@@ -1080,7 +1090,7 @@ fn seals_line(world: &World, c: &Character) -> String {
     }
     let _ = writeln!(s, "\n== THE OLD WYRM'S SEALS ({broken} of 7 broken) ==");
     if !known.is_empty() {
-        let _ = writeln!(s, "A seal breaks by the wardens' rite: its things laid (rite, items) at its place, in its hour if it names one, by one of its skill if it names one. What is laid is spent; a wrong rite bars you {RITE_BAR} days; at the right place the stones are warm. Name the hour you read (rite, hour) and a rite tried outside it is refused, nothing spent.");
+        let _ = writeln!(s, "A seal breaks by the wardens' rite: its things laid (rite, items) at its place, in its hour if it names one, by one of its skill if it names one, with others standing awake beside if it names them. What is laid is spent; a wrong rite bars you {RITE_BAR} days; at the right place the stones are warm. Name the hour you read (rite, hour) and a rite tried outside it is refused, nothing spent.");
     }
     for x in &known {
         let _ = writeln!(s, "{}", carving(world, x));

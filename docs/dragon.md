@@ -276,13 +276,21 @@ päättelyn kulkua voi lukea jälkikäteen.
    kahdella elävällä on (w1:ssä 70+ kuudessa taidossa, 90+ kahdessa). Jos sinetti
    murtui ennen kuin seuraava oli olemassa, `scribe` synnyttää seuraavan session
    alussa ja murtaja saa tiedon sen lähteestä.
-4. **Loput sinetit (6–7),** pesän avaaminen ja heikkous.
+4. **Sinetti 6 (5.11.2026):** `SEALS_NOW = 6`, arvo ≤ 500, taito 75 (≥2 elävällä).
+   Tunnin sijaan kaksi todistajaa (`witnesses`): kaksi muuta hereillä riitin tekijän
+   vieressä, mistä kansasta tahansa. Käyttäjä: testataan, saadaanko muita mukaan.
+   Aikaikkunat ovat hyvä yhteistyön testi, mutta hahmot eivät osu aikatauluihin;
+   se korjataan erikseen.
+   Sinetti 5 murtui tickillä 111076. Kaikki viisi palaa ovat Crimson Pactin taloissa
+   Bloodbriarissa. Käyttäjä päätti, että sinetti 7 ja pesän finaali (heikkous,
+   sopimus) suunnitellaan myöhemmin, kun kuudes on auki.
+5. **Sinetti 7,** pesän avaaminen ja heikkous.
 
    Logoksen piilotie (92827a0) Kings' Barrow'sta pesään saa löytyä explorella, mutta
    tien päässä on vartijoiden sinetöity ovi: sen läpäisee vain lohikäärmeen oma kansa
    ja se, jolla on kaikki seitsemän kartan palaa pakissa (`wyrm::sealed`, `neighbors`
    ja travel). Käyttäjän päätös 3.11.2026.
-5. **Jos lohikäärme kaatuu:** muna tai poikanen, josta uusi kierros alkaa.
+6. **Jos lohikäärme kaatuu:** muna tai poikanen, josta uusi kierros alkaa.
 
 ## Avoimet kysymykset
 
