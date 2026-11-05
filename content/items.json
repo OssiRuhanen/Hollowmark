@@ -238,6 +238,7 @@
   "ashlar": {"weight": 8, "name": "dressed ashlar", "kind": "material", "value": 30, "stands_for": {"stone": 12}},
   "rubble_core": {"weight": 8, "name": "bone-and-lime rubble core", "kind": "material", "value": 36, "stands_for": {"stone": 16}},
   "great_quoin": {"weight": 12, "name": "great quoin block", "kind": "material", "value": 100, "stands_for": {"stone": 40}},
+  "cyclopean_course": {"weight": 16, "name": "cyclopean course", "kind": "material", "value": 220, "stands_for": {"stone": 80}},
   "porridge": {"name": "honeyed porridge", "kind": "food", "hunger": 35, "value": 6, "spoils": 0.1, "boons": {"mend": 6}},
   "pack_frame": {"carry": 50, "name": "porter's pack frame", "kind": "tool", "value": 20, "work": 1.3, "skills": ["mining", "woodcutting", "foraging", "farming"], "wear": 0.03},
   "sledge": {"weight": 3, "carry": 120, "name": "stone sledge", "kind": "tool", "value": 40, "work": 1.5, "skills": ["mining", "digging", "building"], "wear": 0.02},
