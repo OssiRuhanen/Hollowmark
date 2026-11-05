@@ -11575,7 +11575,13 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                     // The boats' few overseas wares are why one comes to the cove: name them all.
                     let (shown, rest): (Bag, Bag) = stock.iter().map(|(k, n)| (k.clone(), *n)).partition(|(k, _)| port || wanted(content, &aims, &top, k));
                     let rest = if rest.is_empty() { String::new() } else { format!(" and {} other wares (name any)", rest.len()) };
-                    format!("buy from the caravan (you have {} coins){stall}: {}{rest}", c.coins, caravan_wares(content, &shown))
+                    // Named apart as at stalls: Nick asked thrice for a 90c cut garnet with 49-58 coins,
+                    // and 17 caravan buys failed on the purse in session 1182.
+                    let (can, dear): (Bag, Bag) = shown.into_iter().partition(|(k, _)| caravan_asks(content, k) <= c.coins);
+                    let dear = if dear.is_empty() { String::new() } else {
+                        format!("; beyond your purse: {}", dear.keys().map(|k| format!("{} {}c", content.item_name(k), caravan_asks(content, k))).collect::<Vec<_>>().join(", "))
+                    };
+                    format!("buy from the caravan (you have {} coins){stall}: {}{dear}{rest}", c.coins, caravan_wares(content, &can))
                 },
                 template: json!({"verb":"buy","items":{}}),
                 args: "items {\"<item>\": n}",
