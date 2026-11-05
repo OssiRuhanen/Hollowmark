@@ -103,6 +103,7 @@
   "forge_padlock": {"inputs": {"hoops": 2, "charcoal": 1}, "outputs": {"padlock": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 10},
   "forge_warded_lock": {"inputs": {"steel": 1, "hoops": 2, "charcoal": 1}, "outputs": {"warded_lock": 1}, "hours": 3, "skill": "smithing", "station": "forge", "min_skill": 20},
   "set_tumbler_lock": {"inputs": {"steel": 2, "hoops": 2, "gold_wire": 1, "charcoal": 1}, "outputs": {"tumbler_lock": 1}, "hours": 4, "skill": "smithing", "station": "forge", "min_skill": 30},
+  "forge_star_plough": {"inputs": {"star_iron": 3, "steel": 2, "oak_bole": 1, "hoops": 2, "charcoal": 2}, "outputs": {"star_plough": 1}, "hours": 6, "skill": "smithing", "station": "forge", "min_skill": 75},
   "forge_star_lock": {"inputs": {"star_iron": 3, "steel": 2, "hoops": 2, "gold_wire": 2, "charcoal": 2}, "outputs": {"star_lock": 1}, "hours": 5, "skill": "smithing", "station": "forge", "min_skill": 70},
   "file_star_picks": {"inputs": {"star_iron": 1, "steel": 1, "leather": 1}, "outputs": {"star_picks": 1}, "hours": 3, "skill": "stealing", "min_skill": 55},
   "forge_fetters": {"inputs": {"iron_ingot": 1, "hoops": 2}, "outputs": {"fetters": 1}, "hours": 2, "skill": "smithing", "station": "forge", "min_skill": 10},
