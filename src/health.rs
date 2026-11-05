@@ -161,7 +161,13 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
             *carried.entry((who.to_string(), t)).or_default() += 1;
         }
     }
-    let built_by = |who: &str, what: &str| events.iter().any(|e| e.kind == "built" && e.actors.iter().any(|a| a == who) && e.data["building"].as_str() == Some(what));
+    // Work done on one counts: the Brotherhood raised watch post after watch post for land, each
+    // a new goal, and was listed as never finishing (Nov 5 2026 review).
+    let built_by = |who: &str, what: &str| events.iter().any(|e| e.actors.iter().any(|a| a == who) && match e.kind.as_str() {
+        "built" => e.data["building"].as_str() == Some(what),
+        "work" | "build_start" => e.text.contains(&format!(" {what} (")) || e.text.contains(&format!(" a {} ", content.buildings[what].name)),
+        _ => false,
+    });
     let stuck_goals: Vec<String> = carried.iter().filter(|((who, t), n)| **n >= 2 && !built_by(who, t)).map(|((who, t), n)| format!("{} {t} ({n} nights)", world.char_name(who))).collect();
     if !stuck_goals.is_empty() {
         let _ = writeln!(s, "- Buildings planned night after night, never finished: {}", stuck_goals.join("; "));

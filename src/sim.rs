@@ -685,13 +685,13 @@ impl<'a> Sim<'a> {
         for id in passed {
             let (fid, owed) = (self.world.characters[&id].faction.clone(), self.world.altar_price().saturating_sub(self.world.characters[&id].offered));
             let altar = self.world.altar.clone();
+            // Each pays in turn from what is left: 3,000 coins once raised two at 2,500 (Nov 5 2026 review).
             let (paid, fname) = match self.world.factions.get_mut(&fid) {
-                Some(f) => {
-                    let paid = owed.min(f.treasury);
-                    f.treasury -= paid;
-                    (paid, f.name.clone())
+                Some(f) if f.treasury >= owed => {
+                    f.treasury -= owed;
+                    (owed, f.name.clone())
                 }
-                None => (0, String::new()),
+                _ => continue,
             };
             actions::rise(&mut self.world, &id, &altar);
             let (name, at) = (self.world.char_name(&id), self.world.place_name(&altar));
@@ -707,6 +707,10 @@ impl<'a> Sim<'a> {
         for id in due {
             let (cost, fid) = (self.world.recall_cost(&self.world.characters[&id]), self.world.characters[&id].faction.clone());
             let f = self.world.factions.get_mut(&fid).unwrap();
+            // Checked again here: the store may have paid for another spirit this same dawn.
+            if !crate::state::bag_has(&f.stockpile, &cost) {
+                continue;
+            }
             for (k, n) in &cost {
                 crate::state::bag_take(&mut f.stockpile, k, *n);
             }

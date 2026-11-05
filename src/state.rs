@@ -3034,6 +3034,14 @@ impl World {
             p.notices.retain(|n| n.by != id);
         }
         self.contracts.retain(|k| k.debtor != id && k.creditor != id);
+        // A price on one who leaves goes back to whoever set it, as at a death not by a fight's hand.
+        for b in std::mem::take(&mut self.bounties) {
+            match self.characters.get_mut(&b.by).filter(|_| b.target == id) {
+                Some(s) => s.coins += b.coins,
+                None if b.target == id => {}
+                None => self.bounties.push(b),
+            }
+        }
         // Bands lose them too: `prompt` and `lab` indexed a departed leader, member or target (Oct 29 2026).
         self.bands.retain(|b| b.target != id);
         for b in self.bands.iter_mut() {

@@ -207,7 +207,11 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
     let game: Vec<&crate::content::WildDef> = content.wild.values().filter(|d| d.game && !d.aggressive && d.loot.contains_key(item)).collect();
     let homes: Vec<&String> = world.factions.values().map(|f| &f.home).collect();
     let ground = world.places.iter().filter(|(pid, p)| !game.is_empty() && !p.hidden && !homes.contains(pid)).filter_map(|(pid, p)| {
-        let kinds: Vec<&str> = game.iter().filter(|d| d.haunts.contains(&p.kind)).map(|d| d.name.as_str()).collect();
+        // Where one stands, only game that is there now: Alban Morina, starving at the Blackthorn, was
+        // told to hunt boar "here" with only a thorn spider about, and died (w1, Day 4704).
+        let kinds: Vec<&str> = game.iter().filter(|d| d.haunts.contains(&p.kind))
+            .filter(|d| *pid != c.place || world.creatures.iter().any(|m| m.place == c.place && m.faction.is_none() && content.wild.get(&m.kind).is_some_and(|w| w.name == d.name)))
+            .map(|d| d.name.as_str()).collect();
         Some((*hours.get(pid)?, p, kinds)).filter(|x| !x.2.is_empty())
     }).min_by_key(|x| x.0);
     if let Some((dist, p, kinds)) = ground {
@@ -1292,7 +1296,10 @@ fn renown_line(world: &World, content: &Content, c: &Character) -> String {
     // some until a band kills it (the user, Oct 29 2026).
     let has = |b: &Bag, k: &str| b.get(k).is_some_and(|n| *n > 0);
     let held: Vec<(&str, Bag)> = world.factions.iter().map(|(fid, f)| (f.name.as_str(), world.holdings(fid))).collect();
-    let relics: Vec<String> = content.items.iter().filter(|(_, d)| d.renown > 0).filter_map(|(k, d)| {
+    // A lord keeping many is told of once: the Drowned Reeve's drag of 18 goods was written out
+    // with each of its 8 relics, some 6k characters of every night (Nov 5 2026 review).
+    let mut kept: Vec<(u64, Vec<String>)> = vec![];
+    let mut relics: Vec<String> = content.items.iter().filter(|(_, d)| d.renown > 0).filter_map(|(k, d)| {
         if let Some((f, _)) = held.iter().find(|(_, b)| has(b, k)) {
             return Some(format!("{} {} ({f})", d.name, d.renown));
         }
@@ -1300,11 +1307,20 @@ fn renown_line(world: &World, content: &Content, c: &Character) -> String {
             return Some(format!("{} {} (the caravan sells it)", d.name, d.renown));
         }
         let m = world.creatures.iter().find(|m| m.faction.is_none() && has(&m.carrying, k))?;
-        let w = content.wild.get(&m.kind)?;
+        content.wild.get(&m.kind)?;
+        match kept.iter_mut().find(|(id, _)| *id == m.id) {
+            Some((_, v)) => v.push(format!("{} {}", d.name, d.renown)),
+            None => kept.push((m.id, vec![format!("{} {}", d.name, d.renown)])),
+        }
+        None
+    }).collect();
+    for (id, names) in kept {
+        let m = world.creatures.iter().find(|m| m.id == id).unwrap();
+        let w = &content.wild[&m.kind];
         let tithe = m.carrying.get(COINS).filter(|n| **n > 0).map_or(String::new(), |n| format!(" and takes coins from its treasury, {n} lying in the pit for its killer"));
         let breath = if w.sickens > 0.0 { format!(", whose breath brings fever over a people's home{tithe} until it falls") } else if w.drags > 0.0 { format!(", whose drowned drag the best thing in a people's store down to it until it falls, {} lying there for its killer or a thief who lifts it unseen", content.bag_text(&m.carrying)) } else if w.covets > 0.0 { format!(", who carries coins off the fattest treasury's home until she falls, {} in her nest for her killer or a thief who lifts them unseen", m.carrying.get(COINS).copied().unwrap_or(0)) } else { String::new() };
-        Some(format!("{} {} (kept by the {} at {}{breath}: a band's work)", d.name, d.renown, w.name, world.place_name(&m.place)))
-    }).collect();
+        relics.push(format!("{} (kept by the {} at {}{breath}: a band's work)", names.join(", "), w.name, world.place_name(&m.place)));
+    }
     let relics = if relics.is_empty() { String::new() } else { format!(", and relics a people's folk carry, stall or stash or its store keeps ({})", relics.join(", ")) };
     let mine = world.renown(&c.faction, content);
     // A master is told which treasures are in their hands: in a lab none was made, the recipes
@@ -2729,6 +2745,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let _ = writeln!(s, "\n== YOUR MIND SO FAR ==");
     let _ = writeln!(s, "Goals: {}", c.mind.goals.iter().map(|g| g.text.clone()).collect::<Vec<_>>().join(" | "));
     let _ = writeln!(s, "Plan you had: {}", if c.mind.plan.is_empty() { "(none)" } else { &c.mind.plan });
+    s.push_str(&searched_line(world, content, c));
     s.push_str(&foe_odds(world, content, c));
     s.push_str(&band_line(world, content, c, true));
     s.push_str(&company_line(world, c));
@@ -3246,4 +3263,30 @@ mod tests {
         let hints = goal_hints(&w, &content, &c);
         assert!(hints.contains("#998") && hints.contains("carry it from here"), "{hints}");
     }
+}
+
+/// Places one's goals or plan would search that hold nothing more: only the day told it, so each
+/// night planned "search the Rime Barrow" again and each day walked there and back (564 of 773
+/// empty bounces in sessions 1183-1202 were the Black Library's, Bennet alone 149).
+fn searched_line(world: &World, content: &Content, c: &Character) -> String {
+    let mind = c.mind.goals.iter().map(|g| g.text.as_str()).chain([c.mind.plan.as_str()]).collect::<Vec<_>>().join(" ").to_lowercase();
+    if !["explor", "search", "chart"].iter().any(|w| mind.contains(w)) {
+        return String::new();
+    }
+    let known = || world.places.iter().filter(|(pid, p)| !p.hidden && world.knows_way(&c.id, pid));
+    // Named as the folk name it: "Ashen" for the Ashen Ruins.
+    let named = |n: &str| {
+        let n = n.to_lowercase();
+        let n = n.strip_prefix("the ").unwrap_or(&n).to_string();
+        mind.contains(&n) || n.split(' ').next().filter(|w| w.len() >= 5).is_some_and(|w| mind.contains(w))
+    };
+    let out: Vec<&str> = known().filter(|(pid, p)| named(&p.name) && !actions::hidden_at(world, content, c, pid)).map(|(_, p)| p.name.as_str()).collect();
+    if out.is_empty() {
+        return String::new();
+    }
+    let mut left: Vec<(u64, &str)> = known().filter(|(pid, _)| actions::hidden_at(world, content, c, pid)).filter_map(|(pid, p)| Some((world.route(&c.place, pid, &c.id)?.0, p.name.as_str()))).collect();
+    left.sort();
+    let ridge = content.recipes.iter().find(|(_, r)| r.rite.as_ref().is_some_and(|x| x.survey > 0) && actions::skill_level(c, &r.skill) >= r.min_skill).map_or(String::new(), |(id, _)| format!("; {id} opens searched-out country again"));
+    let still = if left.is_empty() { format!("nothing you know of is still hidden{ridge}") } else { format!("still hidden: {}", left.iter().take(3).map(|(h, n)| format!("{n} ({h}h)")).collect::<Vec<_>>().join(", ")) };
+    format!("Searched out, nothing left to find however long one searches: {}. A goal or plan to explore there cannot be done: aim it elsewhere ({still}) or let it go.\n", out.join(", "))
 }

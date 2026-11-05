@@ -3090,9 +3090,14 @@ pub fn untold_relic<'a>(world: &World, content: &'a Content, pid: &str) -> Optio
     content.explore.relics.iter().find(|r| r.kinds.contains(kind) && !world.relics_found.contains(&r.item))
 }
 
+/// Whether exploring at a place may still find something for this one.
+pub fn hidden_at(world: &World, content: &Content, c: &Character, p: &str) -> bool {
+    finds_left(world, content, p) > 0 || untold_relic(world, content, p).is_some() || !unknown_roads(world, &c.id, p).0.is_empty() || dowsable(world, content, c, p) || delvable(world, content, c, p) > 0
+}
+
 /// Whether explore is offered here, and on what terms, with where something is still hidden nearby.
 pub fn explore_terms(world: &World, content: &Content, c: &Character) -> (bool, String) {
-    let hidden_at = |p: &String| finds_left(world, content, p) > 0 || untold_relic(world, content, p).is_some() || !unknown_roads(world, &c.id, p).0.is_empty() || dowsable(world, content, c, p) || delvable(world, content, c, p) > 0;
+    let hidden_at = |p: &String| hidden_at(world, content, c, p);
     let mut at: Vec<(u64, &str)> = world.places.keys().filter(|p| world.knows_way(&c.id, p) && hidden_at(p)).filter_map(|p| Some((world.route(&c.place, p, &c.id)?.0, world.places.get(p)?.name.as_str()))).collect();
     at.sort();
     at.dedup();
@@ -6071,6 +6076,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
         }
         Action::Bounty { target, coins } => {
             let t = world.characters.get(&target).filter(|t| t.alive && t.id != cid).cloned().ok_or("nobody living by that name to set a price on")?;
+            // A price on one's own folk only drew the hunter home to be slain for renown, again and
+            // again (Nov 5 2026 review).
+            if t.faction == c.faction {
+                return Err(format!("{} is of your own people; a bounty is set on outsiders", t.name));
+            }
             if coins < BOUNTY_MIN || coins > c.coins {
                 return Err(format!("a bounty takes at least {BOUNTY_MIN} coins from your purse (you have {})", c.coins));
             }
@@ -10730,7 +10740,18 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 drunk = ((c.thirst / d.thirst as f32).ceil() as u32).min(got);
                 c.thirst = (c.thirst - (drunk * d.thirst as u32) as f32).max(0.0);
             }
-            let got = got - drunk;
+            // So too the hungry eat from their catch before what the pack cannot hold goes home:
+            // Alban Morina, packed full of plank, sent the meat he hunted at the Blackthorn to the
+            // Stair's store six hours away and starved there (w1, Day 4704).
+            let mut eaten = 0;
+            if let Some(d) = content.items.get(item).filter(|d| d.hunger > 0 && world.has_needs(&world.characters[cid])) {
+                let c = world.characters.get_mut(cid).unwrap();
+                if c.hunger >= if d.kind == "raw_food" { 85.0 } else { 50.0 } {
+                    eaten = (((c.hunger - 49.0) / d.hunger as f32).ceil() as u32).min(got - drunk);
+                    c.hunger = (c.hunger - (eaten * d.hunger as u32) as f32).max(0.0);
+                }
+            }
+            let got = got - drunk - eaten;
             // What the pack cannot hold goes to the gatherer's people's store.
             let kept = got.min(pack_room_for(content, &world.characters[cid], item));
             let faction = world.characters[cid].faction.clone();
@@ -10752,7 +10773,12 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 bag_add(&mut c.inventory, k, 1);
             }
             let found = if found.is_empty() { String::new() } else { format!(", and turns up {}", found.iter().map(|k| format!("a {}", content.item_name(k))).collect::<Vec<_>>().join(" and ")) };
-            let drank = if drunk > 0 { " drinks their fill and" } else { "" };
+            let drank = match (drunk > 0, eaten > 0) {
+                (true, true) => " drinks and eats their fill and",
+                (true, false) => " drinks their fill and",
+                (false, true) => " eats their fill and",
+                _ => "",
+            };
             let beside = if act.crew { " beside others at the same work" } else { "" };
             log.push(tick, "gathered", Some(&here), &[cid], format!("{name}{drank} gathers {got} {}{beside}{sent}{found}.", content.item_name(item)));
         }
@@ -15466,6 +15492,10 @@ mod tests {
         let (mut w, c) = world();
         let mut log = Log::default();
         w.characters.get_mut("edda").unwrap().coins = 500;
+        // Not on one's own folk: it only drew the hunter home to be slain for renown (Nov 5 2026).
+        assert_eq!(w.characters["edda"].faction, w.characters["brann"].faction);
+        begin(&mut w, &c, "edda", Action::Bounty { target: "brann".into(), coins: 300 }, "", &mut log).unwrap_err();
+        w.characters.get_mut("brann").unwrap().faction = "vel".into();
         begin(&mut w, &c, "edda", Action::Bounty { target: "brann".into(), coins: 300 }, "", &mut log).unwrap();
         begin(&mut w, &c, "mordekai", Action::Bounty { target: "aldric".into(), coins: 0 }, "", &mut log).unwrap_err();
         assert_eq!((w.characters["edda"].coins, bounty_on(&w, "brann")), (200, 300));
