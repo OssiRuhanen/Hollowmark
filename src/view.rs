@@ -3033,10 +3033,18 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
     // the night shown only head counts and the odds only by day at their gate (Nov 3 2026).
     let has = |pred: fn(&crate::content::ItemDef) -> bool| f.stockpile.iter().filter(|(k, _)| content.items.get(*k).is_some_and(pred)).map(|(_, n)| *n).sum::<u32>();
     let (ladders, pots) = (has(|d| d.scales), has(|d| d.burns));
+    // The Pact's aim held every raid until "a fresh firsthand report", its last spy report was 220
+    // days old and no one spied in 20 sessions (w1, session 1205): a watch post at an enemy home or
+    // a road from it sees its defense every night, and the night says where one would stand.
+    let watched = world.watched(&c.faction);
     for (fid, o) in world.factions.iter().filter(|(k, o)| **k != c.faction && world.is_hostile(k, &c.faction) && world.places.contains_key(&o.home)) {
         let road = world.route(&c.place, &o.home, &c.id).map_or(String::new(), |r| format!(", {}h away", r.0));
-        let Some((t, g)) = spied(fid) else {
-            let _ = writeln!(s, "A raid on {}'s store at {}{road}: you know nothing of its defense; spy at their home, or buy or be told a spy's report.", o.name, world.place_name(&o.home));
+        let mut near: Vec<(u32, String)> = world.roads_from(&o.home).into_iter().filter(|p| world.places.contains_key(p) && world.free_plots(p, content) > 0).map(|p| (world.route(&c.place, &p, &c.id).map_or(999, |r| r.0 as u32), world.place_name(&p))).collect();
+        near.sort();
+        let post = if near.is_empty() { String::new() } else { format!(" A watch post of yours a road from it ({}) would show its defense every night.", near.iter().take(3).map(|n| n.1.as_str()).collect::<Vec<_>>().join(", ")) };
+        let seen = watched.contains(&o.home).then(|| crate::state::Guard { minions: world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid.as_str())).count() as u32, walls: world.defense_at(&o.home, content), defense: actions::settlement_defense(world, content, fid, &o.home) });
+        let Some((t, g)) = seen.clone().map(|g| (world.tick, g)).or_else(|| spied(fid).map(|(t, g)| (t, g.clone()))) else {
+            let _ = writeln!(s, "A raid on {}'s store at {}{road}: you know nothing of its defense; spy at their home, or buy or be told a spy's report.{post}", o.name, world.place_name(&o.home));
             continue;
         };
         let me = actions::strength(c, content);
@@ -3048,7 +3056,11 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         let gear = format!("{} with a scaling ladder or grappling line carried, {best} with a firepot or torch as well; your store holds {ladders} of the one and {pots} of the other{}", g.defense - 2 * g.walls, if g.minions > 1 { "; a siege tower rolled up counts its guards half" } else { "" });
         let with = if kin.is_empty() { String::new() } else { format!(", with {} about {all}", kin.iter().map(|k| k.1.name.as_str()).collect::<Vec<_>>().join(", ")) };
         let odds = if actions::raid_winnable(all, best) { "a raid together could win" } else { "beyond your people as you know them" };
-        let _ = writeln!(s, "A raid on {}'s store at {}{road}: as spied on Day {}, its defense was about {} ({gear}); you alone {me}{with}: {odds}. What they have added since, you cannot see.", o.name, world.place_name(&o.home), day_of(t), g.defense);
+        if seen.is_some() {
+            let _ = writeln!(s, "A raid on {}'s store at {}{road}: your watch post sees it tonight, firsthand: its defense is about {} with {} of them at home ({gear}); you alone {me}{with}: {odds}.", o.name, world.place_name(&o.home), g.defense, world.characters.values().filter(|x| x.alive && x.faction == *fid && x.place == o.home && !actions::travelling(x)).count());
+            continue;
+        }
+        let _ = writeln!(s, "A raid on {}'s store at {}{road}: as spied on Day {}, its defense was about {} ({gear}); you alone {me}{with}: {odds}. What they have added since, you cannot see.{post}", o.name, world.place_name(&o.home), day_of(t), g.defense);
     }
     // Trades no one of one's own keeps are what to buy, hire or win from others.
     let ours: BTreeSet<&String> = members.iter().flat_map(|o| &o.professions).collect();
