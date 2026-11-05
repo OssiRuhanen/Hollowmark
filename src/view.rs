@@ -720,6 +720,9 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                         let _ = write!(line, "; a {st} stands only where you know no road yet: ask its keepers the way, or explore");
                     } else if at.is_empty() && !stands.is_empty() {
                         let _ = write!(line, "; every {st} field stands too full to sow: gather it, and sow once one is near bare");
+                    } else if let Some(w) = actions::kit_at_hand(world, content, c, st).filter(|_| at.is_empty()) {
+                        // Adanneon read "needs a whole dummy" beside Seraphine's, and asked a bare store for one (session 1173).
+                        let _ = write!(line, "; {w}: do it now");
                     } else if let Some(d) = content.items.values().find(|d| at.is_empty() && d.serves.as_ref() == Some(st)) {
                         // Told "build one", thieves sought a dummy building; a carried dummy serves, a broken one not.
                         let _ = write!(line, "; needs a whole {} carried by you or one of your people beside you, or in your people's store at home (a broken one serves for none)", d.name);

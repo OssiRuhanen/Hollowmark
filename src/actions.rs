@@ -6900,6 +6900,9 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
         let c = &world.characters[cid];
         let mut e = format!("the stockpile holds no {}: it must be gathered, made or bought first", none.join(", no "));
         for k in items.keys().filter(|k| *k != COINS) {
+            if let Some(st) = content.items.get(k).and_then(|d| d.serves.as_deref()) && let Some(w) = kit_at_hand(world, content, c, st) {
+                return Err(format!("{e}; but {w}: work that needs a {st} goes now, with no need to take one"));
+            }
             e += &broken_note(world, content, c, k);
             e += &where_to_get(world, content, c, k, false);
         }
@@ -7177,6 +7180,20 @@ fn mate_kit(world: &World, content: &Content, c: &Character, st: &str) -> Option
     world.characters.iter().filter(|(id, m)| **id != c.id && m.faction == c.faction && m.place == c.place && m.health > 0.0).find_map(|(id, m)| {
         m.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.serves.as_deref() == Some(st))).map(|(k, _)| (id.clone(), k.clone()))
     })
+}
+
+/// Who holds a whole kit for this station that serves one here, if any: Seraphine stood at the Stair
+/// with a whole dummy while Velora, Rufus, Corvin and Adanneon beside her asked the bare store for
+/// one 7 times in session 1173, told only how to make one.
+pub fn kit_at_hand(world: &World, content: &Content, c: &Character, st: &str) -> Option<String> {
+    let kit = |m: &Character| m.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.serves.as_deref() == Some(st))).map(|(k, _)| content.item_name(k));
+    if let Some(k) = kit(c) {
+        return Some(format!("you carry a whole {k}"));
+    }
+    if let Some((id, k)) = mate_kit(world, content, c, st) {
+        return Some(format!("{} carries a whole {} here, and it serves you beside them", world.characters[&id].name, content.item_name(&k)));
+    }
+    store_kit(world, content, c, st).map(|k| format!("your people's store here holds a whole {}", content.item_name(&k)))
 }
 
 fn store_kit(world: &World, content: &Content, c: &Character, st: &str) -> Option<String> {
@@ -12906,6 +12923,10 @@ mod tests {
         m.place = e.place.clone();
         bag_add(&mut m.inventory, "cutpurse_dummy", 1);
         assert!(craft_blocker(&w, &c, &w.characters["edda"], "drill_stealth").is_none());
+        // Bug: beside Seraphine's whole dummy, four thieves asked their bare store for one 7 times (session 1173).
+        let take = Action::Withdraw { items: Bag::from([("cutpurse_dummy".to_string(), 1)]) };
+        let name = w.characters[&mate].name.clone();
+        assert!(begin(&mut w, &c, "edda", take, "", &mut log).is_err_and(|e| e.contains(&format!("{name} carries a whole"))));
         begin(&mut w, &c, "edda", Action::Craft { recipe: "drill_stealth".into(), times: 1 }, "", &mut log).unwrap();
         assert_eq!(w.characters[&mate].inventory.get("cutpurse_dummy").copied().unwrap_or(0), 0);
     }
