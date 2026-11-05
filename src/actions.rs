@@ -2114,9 +2114,12 @@ fn own_site(content: &Content, s: &Site) -> bool {
     s.owner.is_some() && !content.buildings[&s.kind].common()
 }
 
-fn bring(world: &mut World, content: &Content, cid: &str, here: &str, site: u64) -> Bag {
+fn bring(world: &mut World, content: &Content, cid: &str, here: &str, site: u64, only: Option<&Bag>) -> Bag {
     let Some(s) = world.places[here].sites.iter().find(|s| s.id == site) else { return Bag::new() };
-    let usable = if own_site(content, s) { own_goods(world, &world.characters[cid]) } else { usable_bag(world, &world.characters[cid]) };
+    let mut usable = if own_site(content, s) { own_goods(world, &world.characters[cid]) } else { usable_bag(world, &world.characters[cid]) };
+    if let Some(only) = only {
+        usable = usable.into_iter().filter_map(|(k, v)| only.get(&k).map(|n| (k, v.min(*n)))).collect();
+    }
     let (got, covered) = cover(content, &usable, &s.needed);
     // The purse pays for what comes out of one's own pack, not the common store.
     let worth: u32 = got.iter().map(|(k, v)| (*v).min(world.characters[cid].inventory.get(k).copied().unwrap_or(0)) * site_pays(world, content, s, k)).sum();
@@ -4604,7 +4607,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let s = world.places[&here].sites.iter().find(|s| s.id == site).ok_or("there is no such construction here")?;
             let name = content.building_name(&s.kind);
             if !s.needed.is_empty() {
-                let got = bring(world, content, cid, &here, site);
+                let got = bring(world, content, cid, &here, site, None);
                 let s = world.places[&here].sites.iter().find(|s| s.id == site).unwrap();
                 if !got.is_empty() {
                     let rest = if s.needed.is_empty() { String::new() } else { format!("; it still wants {}", content.bag_text(&s.needed)) };
@@ -4745,11 +4748,28 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let stocked = world.factions.get(&c.faction).filter(|f| f.home == here && tick >= c.barred && world.characters.contains_key(&to) && to != cid).map(|f| f.stockpile.clone()).unwrap_or_default();
             let items = if items.iter().all(|(k, n)| k != COINS && own.get(k).copied().unwrap_or(0) + stocked.get(k).copied().unwrap_or(0) >= *n) { items } else { carried_of(&c, items) };
             // Coins into a construction's purse pay whoever works on it and brings what it wants.
-            // A site named "#901" reads as "creature:901" by now, as a home's does.
-            if let Some(id) = to.rsplit(|ch: char| !ch.is_ascii_digit()).next().and_then(|d| d.parse::<u64>().ok()).filter(|id| world.places[&here].sites.iter().any(|s| s.id == *id)) {
+            // A site named "#901" reads as "creature:901" by now, as a home's does. Mikey put coins
+            // "to quarter" and George bones "to wall_of_skulls" and were told no one by that name
+            // lives (session 1200): a construction here may be named by its kind.
+            let site_named = (!world.characters.contains_key(&to)).then(|| world.places[&here].sites.iter().find(|s| s.kind == to || content.building_name(&s.kind).eq_ignore_ascii_case(&to)).map(|s| s.id)).flatten();
+            if let Some(id) = site_named.or_else(|| to.rsplit(|ch: char| !ch.is_ascii_digit()).next().and_then(|d| d.parse::<u64>().ok()).filter(|id| world.places[&here].sites.iter().any(|s| s.id == *id))) {
                 let coins = items.get(COINS).copied().unwrap_or(0);
-                if coins == 0 || items.len() > 1 {
-                    return Err("a construction's purse takes coins only, items {\"coins\": n}; its materials go in by working on it".into());
+                // George and Jaquki gave bones to the Pact's wall of skulls, 236 bones short, and were
+                // refused (session 1200): materials given go in, as working on it would bring them.
+                if coins == 0 {
+                    let got = bring(world, content, cid, &here, id, Some(&items));
+                    let s = world.places[&here].sites.iter().find(|s| s.id == id).unwrap();
+                    let name = content.building_name(&s.kind);
+                    if got.is_empty() {
+                        return Err(format!("the {name} #{id} wants {}, and you have none of what you named at hand", content.bag_text(&s.needed)));
+                    }
+                    let rest = if s.needed.is_empty() { "; it wants no more materials, only work".to_string() } else { format!("; it still wants {}", content.bag_text(&s.needed)) };
+                    log.push(tick, "supply", Some(&here), &[cid], format!("{me} puts {} into the {name} #{id}{rest}.", content.bag_text(&got)));
+                    start(world, cid, action, "giving".into(), 1, why, Bag::new());
+                    return Ok(());
+                }
+                if items.len() > 1 {
+                    return Err("give coins and materials to a construction one at a time".into());
                 }
                 // A purse given with no coins in hand wrapped them to four billion (review of Oct 23).
                 if coins > c.coins {
@@ -15958,6 +15978,22 @@ mod tests {
         w.tick = w.characters["brann"].activity.as_ref().unwrap().ends;
         complete(&mut w, &c, "brann", &mut log);
         assert_eq!(w.factions["ashford"].treasury, treasury + 100 - 3 * SITE_WAGE);
+    }
+
+    #[test]
+    fn materials_given_to_a_construction_named_by_kind_go_in() {
+        // Session 1200: bones given "to wall_of_skulls" or "#58768" were refused.
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        fill_store(&mut w, &c);
+        w.places.get_mut("ashford").unwrap().buildings.push(Building { id: 998, kind: "storehouse".into(), faction: Some("ashford".into()), ..Default::default() });
+        w.characters.get_mut("edda").unwrap().skills.insert("building".into(), 100.0);
+        begin(&mut w, &c, "edda", Action::Upgrade { building: 998 }, "", &mut log).unwrap();
+        w.places.get_mut("ashford").unwrap().sites[0].needed = Bag::from([("stone".to_string(), 10)]);
+        w.characters.get_mut("brann").unwrap().inventory.insert("stone".into(), 4);
+        begin(&mut w, &c, "brann", Action::Give { to: "storehouse".into(), items: Bag::from([("stone".to_string(), 4)]) }, "", &mut log).unwrap();
+        assert_eq!(w.places["ashford"].sites[0].needed.get("stone"), Some(&6));
+        assert_eq!(w.characters["brann"].inventory.get("stone").copied().unwrap_or(0), 0);
     }
 
 
