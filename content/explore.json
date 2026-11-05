@@ -1,5 +1,5 @@
 {
-  "finds": { "wilds": 3, "deepwood": 3, "ruin": 3, "lowwater": 3, "crag": 3, "forest": 2, "crater": 2, "barrow": 2, "mine": 2, "coast": 2,
+  "finds": { "wilds": 3, "deepwood": 3, "ruin": 3, "ruins": 3, "lowwater": 3, "crag": 3, "forest": 2, "crater": 2, "barrow": 2, "mine": 2, "coast": 2,
              "quarry": 1, "lake": 1, "fields": 1, "crossroads": 1, "abbey": 1, "warcamp": 1, "necropolis": 1, "strongroom": 1 },
   "shortcut": 0.67,
   "veins": [
