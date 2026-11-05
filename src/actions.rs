@@ -4064,9 +4064,12 @@ pub fn find_item(content: &Content, s: &str) -> String {
         .or_else(|| {
             let words = |s: &str| s.split('_').filter(|w| !w.is_empty()).map(|w| w.trim_end_matches('s').to_string()).collect::<Vec<_>>();
             let want = words(&n);
-            let mut hits = content.items.iter().filter(|(_, d)| want.len() > 1 && want.iter().all(|w| words(&clean(&d.name)).contains(w)));
-            match (hits.next(), hits.next()) {
-                (Some((k, _)), None) => Some(k.clone()),
+            let hits: Vec<_> = content.items.iter().filter(|(_, d)| want.len() > 1 && want.iter().all(|w| words(&clean(&d.name)).contains(w))).collect();
+            // "bell_hung_cutpurse_dummy" fit the dummy and its broken twin alike and failed 6 times
+            // (sessions 1162-1167): a name of just those words wins over one with more.
+            let exact: Vec<_> = hits.iter().filter(|(_, d)| words(&clean(&d.name)).len() == want.len()).collect();
+            match (hits.as_slice(), exact.as_slice()) {
+                ([(k, _)], _) | (_, [(k, _)]) => Some((*k).clone()),
                 _ => None,
             }
         })
@@ -13189,6 +13192,14 @@ mod tests {
         let e = unknown_item(&c, "keeping_food");
         assert!(e.contains("pemmican"), "{e}");
         assert!(unknown_item(&c, "horn").contains("horn"));
+    }
+
+    // Bug (sessions 1162-1167): "bell_hung_cutpurse_dummy" fit the dummy and its broken twin and was unknown.
+    #[test]
+    fn a_name_without_its_marks_finds_the_whole_item_over_its_broken_twin() {
+        let (_, c) = world();
+        assert_eq!(find_item(&c, "bell_hung_cutpurse_dummy"), "cutpurse_dummy");
+        assert_eq!(find_item(&c, "broken bell hung cutpurse dummy"), "broken_cutpurse_dummy");
     }
 
     #[test]
