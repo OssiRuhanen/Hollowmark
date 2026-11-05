@@ -65,6 +65,12 @@ pub struct Wyrm {
     /// Rites worked on the seals, the newest last: what each tried, and what it felt.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rites: Vec<Rite>,
+    /// The weapon whose blows alone wound it, written in the wardens' last carving in its lair.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bane: Option<String>,
+    /// Harm dealt to it in its lair, mending day by day; at LIFE it falls.
+    #[serde(default)]
+    pub wounds: f32,
 }
 
 /// A thief at the hoard carries off this many times a purse's coins: gold lies heaped.
@@ -134,6 +140,9 @@ pub struct Seal {
     /// Others who must stand awake beside the one working it; asked in place of an hour.
     #[serde(default)]
     pub witnesses: u8,
+    /// Peoples whose hands must be at the rite, the worker's and those awake beside (the seventh: two).
+    #[serde(default)]
+    pub peoples: u8,
     /// The riddle, written by Logos's hand (the night model) at the session's start, and plainer readings after.
     #[serde(default)]
     pub riddle: String,
@@ -226,6 +235,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) -> Option<Strin
     let tick = world.tick;
     let old = std::mem::take(&mut world.wyrm.hoard);
     heap(world, &id, old);
+    world.wyrm.wounds = (world.wyrm.wounds - MENDS).max(0.0);
     let c = world.characters.get_mut(&id).unwrap();
     (c.tired, c.health, c.asleep) = (0.0, 100.0, false);
     // Awake, it waits at most a few hours at a time: waiting 23h over the Brotherhood's Stair, it
@@ -689,6 +699,8 @@ fn view(world: &World, c: &Character) -> String {
     let _ = writeln!(s, "Your hoard: {} coins heaped in your lair; you carry {}.", world.factions.get(&c.faction).map_or(0, |f| f.treasury), c.coins);
     if !world.wyrm.seals.is_empty() {
         let _ = writeln!(s, "The old wardens' seven seals hide the way to your lair, and you know not how they were made: {} broken. You feel each rite worked on them (LATELY); who holds the chart pieces of broken ones may find you.", world.wyrm.seals.iter().filter(|x| x.opened.is_some()).count());
+        // In its lair alone it can be slain, by the weapon the wardens wrote there.
+        let _ = writeln!(s, "Deep in your lair the wardens carved, you dimly recall, what alone wounds you: there, and only there, a band bearing it may bring you down, though you fight to kill there. Wounds borne: {:.0} of {LIFE:.0}, mending {:.0} a day.", world.wyrm.wounds, MENDS * 24.0);
     }
     if let Some(st) = &world.wyrm.strike {
         let (paid, tenth) = tribute(world, st);
@@ -767,12 +779,14 @@ pub fn night_prompt(world: &World, _content: &Content, c: &Character) -> String 
 
 const ORD: [&str; 7] = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh"];
 /// Seals that come into the world now; the rest, the lair's opening and the wyrm's weakness wait.
-pub const SEALS_NOW: u8 = 6;
+pub const SEALS_NOW: u8 = 7;
 /// Seal by seal: the dearest thing laid, the skill asked of the worker (none for the first), and
 /// the others who must stand witness in place of an hour (none: an hour is asked). Seals 4-6 ask a
 /// level at least two living characters hold (w1 Nov 5 2026: 75+ in three skills, 90+ in two).
 /// The sixth asks two witnesses instead of an hour, to try whether others are brought along (the user, Nov 5 2026).
-const DEAR: [(u32, u32, u8); 6] = [(20, 0, 0), (60, 30, 0), (200, 50, 0), (300, 60, 0), (400, 70, 0), (500, 75, 2)];
+/// The seventh asks two peoples' hands: one of another people awake beside the worker, when the
+/// chart pieces lie with different peoples (the user, Nov 6 2026).
+const DEAR: [(u32, u32, u8); 7] = [(20, 0, 0), (60, 30, 0), (200, 50, 0), (300, 60, 0), (400, 70, 0), (500, 75, 2), (600, 75, 1)];
 /// Days a wrong rite bars its worker, days a read riddle waits before it reads plainer (three
 /// times at most), and days an unread carving waits before old folk speak of where it lies.
 const RITE_BAR: u64 = 3;
@@ -802,7 +816,181 @@ pub fn sealed(world: &World, who: &str, place: &str) -> bool {
     if world.factions.get(people).is_some_and(|f| f.home == place) {
         return false;
     }
-    world.characters.get(who).map_or(true, |c| (1..=7).any(|n| c.inventory.get(&chart_item(n)).copied().unwrap_or(0) == 0))
+    !whole_chart(world, who)
+}
+
+/// One carrying all seven chart pieces: the whole chart shows the way to the lair and opens its door.
+pub fn whole_chart(world: &World, who: &str) -> bool {
+    world.characters.get(who).is_some_and(|c| (1..=7).all(|n| c.inventory.get(&chart_item(n)).copied().unwrap_or(0) > 0))
+}
+
+// ---- The lair: the wardens' last carving and the wyrm's fall (phase 3, docs/dragon.md) ----
+
+/// Harm it takes to fall, and what of it mends in an hour (100 a day).
+pub const LIFE: f32 = 3000.0;
+const MENDS: f32 = 100.0 / 24.0;
+/// Renown its slaying wins every people of the band, kept for good, and its egg's.
+pub const SLAYER_GLORY: u32 = 300;
+pub const EGG: &str = "wyrm_egg";
+const BANE_KEY: &str = "wyrm:bane";
+
+fn lair_of(world: &World) -> Option<String> {
+    world.characters.values().find(|c| is(c)).and_then(|c| world.factions.get(&c.faction)).map(|f| f.home.clone())
+}
+
+/// One stands in the lair as one who came in by the chart (not the wyrm's own).
+fn in_lair(world: &World, c: &Character) -> bool {
+    !is(c) && lair_of(world).is_some_and(|l| l == c.place)
+}
+
+pub fn knows_bane(c: &Character) -> bool {
+    c.intel.iter().any(|i| i.about == BANE_KEY)
+}
+
+/// The weapon written in the last carving: drawn once, from blades someone living can make, so the
+/// band must win one from a smith of the valley.
+fn bane(world: &mut World, content: &Content) -> Option<String> {
+    if world.wyrm.bane.is_none() {
+        let living: Vec<&Character> = world.characters.values().filter(|c| c.alive && !is(c)).collect();
+        let mut arms: Vec<String> = content.recipes.values().filter(|r| r.creature.is_none() && r.species.is_empty() && r.factions.is_empty() && living.iter().any(|c| actions::skill_level(c, &r.skill) >= r.min_skill))
+            .flat_map(|r| r.outputs.keys()).filter(|k| content.items.get(*k).is_some_and(|d| !d.arm.is_empty() && d.power >= 6 && d.value >= 40 && !d.treasure && d.renown == 0)).cloned().collect();
+        // A valley none of whose hands can forge such a blade yet is told of one all the same.
+        if arms.is_empty() {
+            arms = content.items.iter().filter(|(_, d)| !d.arm.is_empty() && d.power >= 6 && d.value >= 40 && !d.treasure && d.renown == 0).map(|(k, _)| k.clone()).collect();
+        }
+        arms.sort();
+        arms.dedup();
+        if arms.is_empty() {
+            return None;
+        }
+        world.wyrm.bane = Some(arms[rand::thread_rng().gen_range(0..arms.len())].clone());
+    }
+    world.wyrm.bane.clone()
+}
+
+pub fn read_bane(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result<(), String> {
+    let c = world.characters[cid].clone();
+    if !in_lair(world, &c) || knows_bane(&c) {
+        return Err("no carving of the wardens you have not read is here".into());
+    }
+    let b = bane(world, content).ok_or("the carving is worn past reading")?;
+    let text = format!("The wardens' last carving, deep in the Old Wyrm's lair: \"We could not kill it, so we bound it. Its scales part only to {} [{b}]: blows of anything else glance off. Let a band that bears it fall on the wyrm here, in its lair, and it may be brought down; it fights to kill here, as it does not abroad, and mends {MENDS:.0} harm an hour of the {LIFE:.0} it takes to fall.\"", content.item_name(&b));
+    let tick = world.tick;
+    world.note(cid, Intel { tick, about: BANE_KEY.to_string(), text, pacts: vec![], from: None, guard: None }, true, content);
+    let here = c.place.clone();
+    log.push(tick, "seal_read", Some(&here), &[cid], format!("{} reads the wardens' last carving deep in the Old Wyrm's lair.", c.name));
+    if let Some(w) = world.characters.values_mut().find(|o| is(o) && o.alive) {
+        w.mind.today.push_back(format!("{}: {} stood in your lair and read the wardens' last carving: what wounds you is known now", clock(tick), c.name));
+    }
+    Ok(())
+}
+
+/// The band's fall on the wyrm in its lair: all awake there who bear the bane strike for a few
+/// rounds; it fights to kill. Its harm stays and mends slowly; at LIFE it is slain.
+pub fn assail(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result<(), String> {
+    let c = world.characters[cid].clone();
+    let Some(id) = world.characters.values().find(|o| is(o) && o.alive).map(|o| o.id.clone()) else { return Err("the Old Wyrm is no more".into()) };
+    if !in_lair(world, &c) || world.characters[&id].place != c.place {
+        return Err("the Old Wyrm is not here: it may be fought only in its lair, when it is home".into());
+    }
+    let Some(b) = world.wyrm.bane.clone().filter(|_| knows_bane(&c)) else { return Err("you know no way to wound it: read the wardens' last carving here".into()) };
+    let bears = |o: &Character| o.inventory.get(&b).copied().unwrap_or(0) > 0;
+    if !bears(&c) {
+        return Err(format!("only {} wounds it, and you carry none", content.item_name(&b)));
+    }
+    let tick = world.tick;
+    let here = c.place.clone();
+    let band: Vec<String> = world.characters.values().filter(|o| o.alive && !is(o) && o.place == here && !o.asleep && !actions::travelling(o) && bears(o)).map(|o| o.id.clone()).collect();
+    let glance: Vec<String> = world.characters.values().filter(|o| o.alive && !is(o) && o.place == here && !o.asleep && !actions::travelling(o) && !bears(o)).map(|o| o.name.clone()).collect();
+    for d in &band {
+        actions::interrupt(world, content, d, log);
+    }
+    // Woken in its hoard, it fights.
+    if world.wyrm.sleeps_until > tick {
+        world.wyrm.sleeps_until = tick;
+    }
+    let mut fighters: Vec<combat::Fighter> = band.iter().map(|d| combat::person(&world.characters[d], content, 0, "bold", "kill")).collect();
+    let mut beast = combat::person(&world.characters[&id], content, 1, "bold", "kill");
+    let left = (LIFE - world.wyrm.wounds).max(1.0);
+    (beast.hp, beast.max, beast.hit, beast.ac, beast.dice, beast.bonus) = (left, LIFE, 9, 17, (3, 10), 6);
+    (beast.stands, beast.flee, beast.beast) = (true, 0.0, true);
+    fighters.push(beast);
+    let mut fight = Fight::new(fighters);
+    fight.rounds = ROUNDS;
+    let mut rng = rand::thread_rng();
+    while fight.run(&mut rng).is_some() {}
+    let harm = (left - fight.fighters.last().unwrap().hp.max(0.0)).max(0.0);
+    world.wyrm.wounds += harm;
+    let name = world.characters[&id].name.clone();
+    let mut fallen = vec![];
+    for fi in fight.fighters.iter().filter(|x| x.side == 0 && x.person) {
+        let Some(tough) = world.characters.get(&fi.id).map(|o| combat::toughness(o, content)) else { continue };
+        if fi.out == Out::Down {
+            fallen.push(world.char_name(&fi.id));
+            actions::hurt(world, content, &fi.id, 1000.0, &name, log);
+        } else if let Some(o) = world.characters.get_mut(&fi.id) {
+            o.health = o.health.min((fi.hp / tough).max(5.0));
+        }
+    }
+    let names: Vec<String> = band.iter().map(|d| world.char_name(d)).collect();
+    let glanced = if glance.is_empty() { String::new() } else { format!(" ({}'s blows glance off its scales)", glance.join(", ")) };
+    let fell = if fallen.is_empty() { String::new() } else { format!("; it kills {}", fallen.join(", ")) };
+    let mut actors: Vec<&str> = vec![&id];
+    actors.extend(band.iter().map(String::as_str));
+    let line = format!("{}: {} fell on you in your lair with {}: {harm:.0} harm, {:.0} of {LIFE:.0} borne{}", clock(tick), names.join(", "), content.item_name(&b), world.wyrm.wounds.min(LIFE), if world.wyrm.wounds >= LIFE { "; you fall" } else { "" });
+    world.characters.get_mut(&id).unwrap().mind.today.push_back(line);
+    if world.wyrm.wounds < LIFE {
+        log.push(tick, "wyrm", Some(&here), &actors, format!("In the Old Wyrm's lair {} fall on {name} with {}{glanced}: {harm:.0} harm, {:.0} of the {LIFE:.0} it takes to fall{fell}.", names.join(", "), content.item_name(&b), world.wyrm.wounds));
+        return Ok(());
+    }
+    log.push(tick, "wyrm", Some(&here), &actors, format!("In the Old Wyrm's lair {} fall on {name} with {}{glanced}{fell}.", names.join(", "), content.item_name(&b)));
+    let standing: Vec<String> = fight.fighters.iter().filter(|x| x.side == 0 && x.person && x.out == Out::Standing).map(|x| x.id.clone()).collect();
+    slain(world, content, &id, if standing.is_empty() { &band } else { &standing }, log);
+    Ok(())
+}
+
+/// The wyrm falls: its hoard to the peoples of those who stood at the end, shared alike, renown
+/// to each for good, and its egg to the first of them, from which another may come one day.
+fn slain(world: &mut World, content: &Content, id: &str, band: &[String], log: &mut Log) {
+    let tick = world.tick;
+    let here = world.characters[id].place.clone();
+    let name = world.characters[id].name.clone();
+    let mut peoples: Vec<String> = band.iter().filter_map(|d| world.characters.get(d)).map(|o| o.faction.clone()).collect();
+    peoples.sort();
+    peoples.dedup();
+    let own = world.characters[id].faction.clone();
+    let hoard = world.factions.get_mut(&own).map_or(0, |f| std::mem::take(&mut f.treasury));
+    let share = hoard / peoples.len().max(1) as u32;
+    for (i, fid) in peoples.iter().enumerate() {
+        if let Some(f) = world.factions.get_mut(fid) {
+            f.treasury += share + if i == 0 { hoard - share * peoples.len().max(1) as u32 } else { 0 };
+            *f.glory.entry(format!("slew {name}")).or_default() += SLAYER_GLORY;
+        }
+    }
+    if let Some(first) = band.iter().find(|d| world.characters.get(*d).is_some_and(|o| o.alive)) {
+        bag_add(&mut world.characters.get_mut(first).unwrap().inventory, EGG, 1);
+    }
+    let who: Vec<String> = band.iter().map(|d| world.char_name(d)).collect();
+    let folk: Vec<String> = peoples.iter().map(|f| people(world, f)).collect();
+    actions::hurt(world, content, id, 1.0e6, &who.join(" and "), log);
+    let text = format!("The Old Wyrm is slain! In its lair {} bring {name} down at last, as the kings' wardens could not. Its hoard of {hoard} coins goes to {}, {share} each, and {SLAYER_GLORY} renown for good; among the bones and gold lies {}, warm.", who.join(", "), folk.join(" and "), content.item_name(EGG));
+    log.push(tick, "world_event", Some(&here), &[], text);
+}
+
+/// The lair's options for one who came in by the whole chart.
+pub fn lair_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
+    if !in_lair(world, c) {
+        return;
+    }
+    if !knows_bane(c) {
+        out.push(Choice { label: "read the wardens' last carving here: what can wound the Old Wyrm (2h)".into(), template: json!({"verb": "read_seal"}), args: "" });
+        return;
+    }
+    let home = world.characters.values().any(|o| is(o) && o.alive && o.place == c.place);
+    if let Some(b) = world.wyrm.bane.as_ref().filter(|_| home) {
+        let with = actions::present(world, &c.id).iter().filter(|o| !o.asleep && o.inventory.get(b).copied().unwrap_or(0) > 0).count();
+        out.push(Choice { label: format!("fall on the Old Wyrm here with all who bear {} awake beside you ({with} besides you; it has borne {:.0} of {LIFE:.0}; it fights to kill)", content.item_name(b), world.wyrm.wounds), template: json!({"verb": "assail"}), args: "" });
+    }
 }
 
 fn seal_key(n: u8) -> String {
@@ -866,7 +1054,8 @@ fn birth(world: &mut World, content: &Content, n: u8) {
         (Some(a), Some(b)) => format!("drawn from {}: the lair lies {} of it, some {:.0} leagues off", a.name, heading(world, &place, &lair), (b.x - a.x).hypot(b.y - a.y)),
         _ => String::new(),
     };
-    world.wyrm.seals.push(Seal { n, source, place, items, hour, skill, witnesses, born: world.tick, chart, ..Default::default() });
+    let peoples = if n == 7 { 2 } else { 0 };
+    world.wyrm.seals.push(Seal { n, source, place, items, hour, skill, witnesses, peoples, born: world.tick, chart, ..Default::default() });
 }
 
 /// What the carving tells, as one who read it keeps it.
@@ -928,7 +1117,12 @@ pub fn rite(world: &mut World, content: &Content, cid: &str, items: &Bag, words:
         return Err("name the things to lay from your pack: items {\"<item>\": n}".into());
     }
     let hour = hour_of(tick);
-    let witnesses = actions::present(world, cid).iter().filter(|o| !o.asleep).count();
+    let awake: Vec<&Character> = actions::present(world, cid).into_iter().filter(|o| !o.asleep).collect();
+    let witnesses = awake.len();
+    let mut hands: Vec<&str> = awake.iter().map(|o| o.faction.as_str()).chain([c.faction.as_str()]).collect();
+    hands.sort();
+    hands.dedup();
+    let hands = hands.len();
     // The Pact's proposal (session 1161): Archeon, George and Bob knew a riddle's hour and laid
     // whole offerings just outside it. An hour the worker reads is kept before anything is spent.
     if let Some(h) = read.map(|h| h % 24).filter(|h| (hour + 24 - h) % 24 >= 4) {
@@ -941,7 +1135,8 @@ pub fn rite(world: &mut World, content: &Content, cid: &str, items: &Bag, words:
         && s.items.iter().all(|(k, n)| items.get(k).copied().unwrap_or(0) >= *n)
         && s.hour.is_none_or(|h| (hour + 24 - h) % 24 < 4)
         && s.skill.as_ref().is_none_or(|(k, l)| actions::skill_level(&c, k) >= *l)
-        && witnesses >= s.witnesses as usize;
+        && witnesses >= s.witnesses as usize
+        && hands >= s.peoples as usize;
     let hit = world.wyrm.seals.iter().position(|s| known.contains(&s.n) && fits(s));
     let warm = world.wyrm.seals.iter().find(|s| known.contains(&s.n) && s.place == here).map(|s| s.n);
     let n = hit.map(|i| world.wyrm.seals[i].n).or(warm).unwrap_or(known[0]);
@@ -1003,7 +1198,7 @@ fn write(world: &World, content: &Content, brain: &dyn crate::brain::Brain, w: &
         let _ = write!(a, "\n- worked by one of {k} {l} or more");
     }
     if s.witnesses > 0 {
-        let _ = write!(a, "\n- worked with {} others standing awake beside the worker, of any people", s.witnesses);
+        let _ = write!(a, "\n- worked with {} other{} standing awake beside the worker{}", s.witnesses, if s.witnesses == 1 { "" } else { "s" }, if s.peoples > 1 { ", who must be of another people than the worker: two peoples' hands" } else { ", of any people" });
     }
     let level = s.hints.len();
     let ask = if level == 0 {
@@ -1080,7 +1275,7 @@ fn seals_line(world: &World, c: &Character) -> String {
             .or_else(|| world.factions.get(&c.faction).filter(|f| f.stockpile.get(&item).is_some_and(|n| *n > 0)).map(|_| "your people's store".to_string()))?;
         Some((x, holder))
     }).collect();
-    if known.is_empty() && held.is_empty() {
+    if known.is_empty() && held.is_empty() && !knows_bane(c) {
         if let Some(x) = seals.iter().find(|x| x.opened.is_none() && x.read.is_none() && !x.riddle.is_empty() && (x.n == 1 || x.rumoured)) {
             let _ = writeln!(s, "The Old Wyrm's lair lies behind seven seals of the old kings' wardens ({broken} broken): the riddle of the {} is carved at {}, and none has read it yet.", ord(x.n), world.place_name(&x.source));
         }
@@ -1088,7 +1283,7 @@ fn seals_line(world: &World, c: &Character) -> String {
     }
     let _ = writeln!(s, "\n== THE OLD WYRM'S SEALS ({broken} of 7 broken) ==");
     if !known.is_empty() {
-        let _ = writeln!(s, "A seal breaks by the wardens' rite: its things laid (rite, items) at its place, in its hour if it names one, by one of its skill if it names one, with others standing awake beside if it names them. What is laid is spent; a wrong rite bars you {RITE_BAR} days; at the right place the stones are warm. Name the hour you read (rite, hour) and a rite tried outside it is refused, nothing spent.");
+        let _ = writeln!(s, "A seal breaks by the wardens' rite: its things laid (rite, items) at its place, in its hour if it names one, by one of its skill if it names one, with others standing awake beside if it names them (of another people, if it asks two peoples' hands). What is laid is spent; a wrong rite bars you {RITE_BAR} days; at the right place the stones are warm. Name the hour you read (rite, hour) and a rite tried outside it is refused, nothing spent.");
     }
     for x in &known {
         let _ = writeln!(s, "{}", carving(world, x));
@@ -1098,6 +1293,13 @@ fn seals_line(world: &World, c: &Character) -> String {
     }
     for (x, holder) in held {
         let _ = writeln!(s, "The {} chart piece ({holder}): {}", ord(x.n), x.chart);
+    }
+    if let Some(lair) = lair_of(world).filter(|_| whole_chart(world, &c.id)) {
+        let _ = writeln!(s, "You carry the whole Wardens' Chart: the way into the Old Wyrm's lair, {} [{lair}], is open to you, and its door to you alone.", world.place_name(&lair));
+    }
+    if let Some(i) = c.intel.iter().find(|i| i.about == BANE_KEY) {
+        let alive = world.characters.values().any(|o| is(o) && o.alive);
+        let _ = writeln!(s, "{}{}", i.text, if alive { format!(" It has borne {:.0} of {LIFE:.0} now.", world.wyrm.wounds) } else { String::new() });
     }
     s
 }
@@ -1316,6 +1518,80 @@ mod tests {
         assert!(!knows(&w.characters["edda"], 1));
         assert!(w.characters["edda"].intel.iter().any(|i| i.about == "sealway:2"));
         assert_eq!(w.wyrm.seals.len(), 2);
+    }
+
+    // Rule: the seventh seal breaks only with one of another people awake beside its worker; the
+    // whole chart shows the lair, its last carving names the bane, and a band bearing it may slay the
+    // wyrm there for its hoard, renown and egg (the user, Nov 6 2026).
+    #[test]
+    fn the_seventh_seal_wants_two_peoples_and_the_wyrm_falls_in_its_lair() {
+        let (mut w, content) = world();
+        let mut log = Log::default();
+        for n in 1..=7 {
+            birth(&mut w, &content, n);
+        }
+        let mut s = w.wyrm.seals.pop().unwrap();
+        assert_eq!((s.n, s.peoples), (7, 2));
+        (s.riddle, s.items, s.hour, s.skill, s.witnesses) = ("riddle".into(), Bag::from([("bread".to_string(), 1)]), None, None, 1);
+        let (source, place) = (s.source.clone(), s.place.clone());
+        w.wyrm.seals = vec![s];
+        let mine = w.characters["edda"].faction.clone();
+        let kin = w.characters.values().find(|o| o.id != "edda" && o.faction == mine && !is(o)).unwrap().id.clone();
+        let other = w.characters.values().find(|o| o.faction != mine && !is(o) && o.alive).unwrap().id.clone();
+        let c = w.characters.get_mut("edda").unwrap();
+        (c.place, c.asleep) = (source, false);
+        c.inventory.insert("bread".into(), 5);
+        read_seal(&mut w, &content, "edda", &mut log).unwrap();
+        for o in w.characters.values_mut().filter(|o| o.place == place) {
+            o.place = "greenwood".into();
+        }
+        for id in ["edda", &kin] {
+            let o = w.characters.get_mut(id).unwrap();
+            (o.place, o.asleep, o.activity) = (place.clone(), false, None);
+        }
+        w.tick = 24 * 10;
+        rite(&mut w, &content, "edda", &Bag::from([("bread".to_string(), 1)]), "", None, &mut log).unwrap();
+        assert!(w.wyrm.seals[0].opened.is_none(), "one people's hands");
+        w.characters.get_mut(&kin).unwrap().place = "greenwood".into();
+        let o = w.characters.get_mut(&other).unwrap();
+        (o.place, o.asleep, o.activity) = (place.clone(), false, None);
+        w.tick += 4 * 24;
+        rite(&mut w, &content, "edda", &Bag::from([("bread".to_string(), 1)]), "", None, &mut log).unwrap();
+        assert!(w.wyrm.seals[0].opened.is_some());
+        // The whole chart: the way, the door, the carving.
+        let id = w.characters.values().find(|c| is(c)).unwrap().id.clone();
+        let lair = lair_of(&w).unwrap();
+        assert!(!w.knows_way("edda", &lair));
+        for n in 1..=7 {
+            w.characters.get_mut("edda").unwrap().inventory.insert(chart_item(n), 1);
+        }
+        assert!(w.knows_way("edda", &lair) && !sealed(&w, "edda", &lair));
+        w.characters.get_mut("edda").unwrap().place = lair.clone();
+        w.characters.get_mut(&id).unwrap().place = lair.clone();
+        assert!(assail(&mut w, &content, "edda", &mut log).is_err(), "no bane known");
+        read_bane(&mut w, &content, "edda", &mut log).unwrap();
+        let b = w.wyrm.bane.clone().unwrap();
+        let hoard = 50_000;
+        let wf = w.characters[&id].faction.clone();
+        w.factions.get_mut(&wf).unwrap().treasury = hoard;
+        let before = w.factions[&mine].treasury;
+        let band: Vec<String> = w.characters.values().filter(|o| o.faction == mine && !is(o)).map(|o| o.id.clone()).collect();
+        for _ in 0..200 {
+            for d in &band {
+                let o = w.characters.get_mut(d).unwrap();
+                (o.place, o.asleep, o.activity, o.health, o.alive) = (lair.clone(), false, None, 100.0, true);
+                o.inventory.insert(b.clone(), 1);
+                o.skills.insert("blades".into(), 6400.0);
+            }
+            if !w.characters[&id].alive {
+                break;
+            }
+            assail(&mut w, &content, "edda", &mut log).unwrap();
+        }
+        assert!(!w.characters[&id].alive);
+        assert_eq!(w.factions[&mine].treasury, before + hoard);
+        assert!(w.factions[&mine].glory.values().any(|g| *g == SLAYER_GLORY));
+        assert!(band.iter().any(|d| w.characters[d].inventory.get(EGG).is_some()));
     }
 
     // Rule: a seal's riddle among one's findings is not pushed out by newer ones.

@@ -149,6 +149,8 @@ pub enum Action {
     /// `hour`: the hour the worker reads in the riddle, if any; outside it the rite is refused unspent.
     Rite { #[serde(default)] items: Bag, #[serde(default)] words: String, #[serde(default, skip_serializing_if = "Option::is_none")] hour: Option<u64> },
     Tribute { #[serde(default)] coins: u32, #[serde(default)] items: Bag },
+    /// Fall on the Old Wyrm in its lair with all who bear what wounds it (wyrm.rs).
+    Assail,
 }
 
 /// One numbered option shown to the model. `template` is the action JSON; the
@@ -3443,6 +3445,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     command_choices(world, content, c, &mut out);
     order_choices(world, content, c, &mut out);
     crate::wyrm::seal_choices(world, c, &mut out);
+    crate::wyrm::lair_choices(world, content, c, &mut out);
     crate::wyrm::tribute_choices(world, content, c, &mut out);
     if !held(world, c) {
         travel_choices(world, content, c, &mut out);
@@ -4404,6 +4407,14 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
     let me = world.char_name(cid);
     match action.clone() {
         Action::Fly { .. } | Action::Circle { .. } | Action::Relent | Action::Slumber => return crate::wyrm::begin(world, content, cid, action, log),
+        Action::ReadSeal if crate::wyrm::whole_chart(world, cid) && world.places.get(&here).is_some_and(|p| p.kind == "lair") => {
+            crate::wyrm::read_bane(world, content, cid, log)?;
+            start(world, cid, action, "reading the wardens' last carving".into(), 2, why, Bag::new());
+        }
+        Action::Assail => {
+            crate::wyrm::assail(world, content, cid, log)?;
+            start(world, cid, action, "fighting the Old Wyrm".into(), 1, why, Bag::new());
+        }
         Action::ReadSeal => {
             crate::wyrm::read_seal(world, content, cid, log)?;
             start(world, cid, action, "reading the wardens' carving".into(), 2, why, Bag::new());

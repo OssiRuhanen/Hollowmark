@@ -284,7 +284,19 @@ päättelyn kulkua voi lukea jälkikäteen.
    Sinetti 5 murtui tickillä 111076. Kaikki viisi palaa ovat Crimson Pactin taloissa
    Bloodbriarissa. Käyttäjä päätti, että sinetti 7 ja pesän finaali (heikkous,
    sopimus) suunnitellaan myöhemmin, kun kuudes on auki.
-5. **Sinetti 7,** pesän avaaminen ja heikkous.
+5. **Sinetti 7, pesä ja kaato (6.11.2026):** `SEALS_NOW = 7`. Seitsemäs sinetti: arvo ≤ 600,
+   taito 75 ja kahden kansan kädet (`peoples: 2`): vähintään yksi toisen kansan hahmo hereillä
+   tekijän vieressä. Käyttäjä valitsi, koska palat ovat eri kansoilla (Pact 4–5, Veljeskunta
+   varasti kolmannen, kuudes menee luultavasti Ashfordille).
+   Kaikki seitsemän palaa kantava tietää tien pesään (`knows_way`) ja pääsee ovesta. Pesässä
+   on vartijoiden viimeinen kaiverrus (`read_seal` pesässä, 2 h), joka kertoo heikkouden
+   (`wyrm.bane`): yhden aseen, jonka joku elävä seppä osaa tehdä. Heikkouden tietävä voi
+   hyökätä (`assail`) lohikäärmeen kimppuun, kun se on pesässä. Mukana ovat kaikki paikalla
+   hereillä olevat, jotka kantavat asetta; muiden iskut kimpoavat. Hyökkäys kestää 4
+   kierrosta, ja pesässä lohikäärme tappaa kaatamansa. Haavat (`wyrm.wounds`) säilyvät ja
+   paranevat 100 päivässä, ja 3000:ssa se kaatuu. Saalis: aarre jaetaan tasan lopussa
+   pystyssä olleiden kansoille, kukin saa 300 pysyvää renownia, ja ensimmäinen saa munan
+   (`wyrm_egg`, renown 200).
 
    Logoksen piilotie (92827a0) Kings' Barrow'sta pesään saa löytyä explorella, mutta
    tien päässä on vartijoiden sinetöity ovi: sen läpäisee vain lohikäärmeen oma kansa

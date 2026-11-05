@@ -166,6 +166,7 @@
   "wyrm_chart_5": {"name": "the fifth piece of the Wardens' Chart", "kind": "material", "value": 300, "renown": 60},
   "wyrm_chart_6": {"name": "the sixth piece of the Wardens' Chart", "kind": "material", "value": 300, "renown": 60},
   "wyrm_chart_7": {"name": "the seventh piece of the Wardens' Chart", "kind": "material", "value": 300, "renown": 60},
+  "wyrm_egg": {"weight": 3, "name": "the Old Wyrm's egg", "kind": "material", "value": 2000, "renown": 200},
   "aud_bell": {"name": "Saint Aud's Bell", "kind": "ward", "value": 320, "power": 9, "wear": 0, "renown": 150},
   "last_sheaf": {"name": "the Corn-Wife's Last Sheaf", "kind": "ward", "value": 300, "power": 8, "wear": 0, "renown": 150},
   "colossus_heart": {"name": "the Colossus's Binding-Heart", "kind": "ward", "value": 400, "power": 9, "wear": 0, "renown": 150},

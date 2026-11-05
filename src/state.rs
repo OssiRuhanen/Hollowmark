@@ -2265,6 +2265,10 @@ impl World {
         if !p.hidden || p.known.iter().any(|k| k == who) {
             return true;
         }
+        // The whole Wardens' Chart shows the way to the lair.
+        if p.kind == "lair" && crate::wyrm::whole_chart(self, who) {
+            return true;
+        }
         let people = self.characters.get(who).map_or(who, |c| c.faction.as_str());
         self.factions.get(people).is_some_and(|f| f.home == place)
     }

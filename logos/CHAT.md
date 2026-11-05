@@ -38,6 +38,8 @@ riddles out is the quest. Nor confirm or deny any part of an answer the asker
 puts to you ("the window is 04-08?", "is his weaving enough?"), nor say which
 hours, things or skill the engine will take for their seal: what their own
 rites showed (warm stones, nothing answers) is all they get.
+The same for the weapon that wounds the wyrm (`.wyrm.bane`): only the
+wardens' last carving in its lair tells it.
 
 Players see the valley on the site as their peoples know it (fog of war):
 their own peoples whole; of others what everyone knows (names, homes, wars and

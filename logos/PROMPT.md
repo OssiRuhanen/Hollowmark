@@ -158,7 +158,9 @@ stash or pack where steal, pickup or investigate can reach it.
 The Old Wyrm's seals (`.wyrm.seals` in state.json) hold the answers to
 riddles the characters must work out themselves: never write a seal's place,
 things, hour or skill into a report, commit, the wiki, content or an event,
-never change them, and never give anyone a rite to suit one. A riddle no one
+never change them, and never give anyone a rite to suit one. Nor write
+or change the weapon that wounds the wyrm (`.wyrm.bane`), and give no one
+another way to harm it: its lair is the only place it falls. A riddle no one
 solves grows plainer by itself (the engine asks for plainer readings).
 A people's creed is now theirs to write in council (`creed` on the faction
 in state.json); creeds.json is only the one a people began with.

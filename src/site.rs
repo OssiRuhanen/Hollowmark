@@ -438,6 +438,7 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
     if let Some(w) = v["wyrm"].as_object_mut() {
         w.remove("seals");
         w.remove("rites");
+        w.remove("bane");
     }
     for (pid, p) in &world.places {
         let free = world.free_plots(pid, content);
@@ -599,12 +600,13 @@ mod tests {
         let content = crate::content::Content::load(Path::new("content")).unwrap();
         let mut world = World::from_def(&crate::content::load_world_def(Path::new("content"), &content).unwrap(), &content);
         world.wyrm.seals.push(crate::wyrm::Seal { n: 1, place: "mirelake".into(), ..Default::default() });
+        world.wyrm.bane = Some("sword".into());
         let dir = std::env::temp_dir().join(format!("hollowmark-seals-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         world.save(&dir).unwrap();
         let v = public_value(&dir, &content).unwrap();
         std::fs::remove_dir_all(&dir).ok();
-        assert!(v["wyrm"].get("seals").is_none());
+        assert!(v["wyrm"].get("seals").is_none() && v["wyrm"].get("bane").is_none());
     }
 
     // Bug: Nagash joined House of Vel after it had left the valley, and "no faction vel" would have turned him away.
