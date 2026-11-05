@@ -256,6 +256,10 @@
                  "resources": [ { "item": "fence_bar", "stock": 14, "max": 14, "regen_per_day": 0, "hours_per_unit": 3, "skill": "stealing", "source": "the kings' last bullion on the strongroom shelves (never refills)" },
                                 { "item": "charter", "stock": 4, "max": 4, "regen_per_day": 0, "hours_per_unit": 5, "skill": "stealing", "source": "charters sealed in the treasurers' chests (never refill)" },
                                 { "item": "parchment", "stock": 30, "max": 30, "regen_per_day": 0, "hours_per_unit": 0.5, "skill": "forgery", "source": "blank royal rolls stacked by the door (never refill)" } ] },
+    "oakmoss": { "name": "The Black Oak Moss", "x": -5, "y": 8, "kind": "bog", "plots": 2,
+                 "description": "North of Greenwood, where the river once ran, the old wood's oaks fell into the moss an age ago and the peat kept them black and hard as iron. Each thaw the mire heaves one more up: whoever drags it out has seasoned oak for halls, rams and towers, the one oak in the valley that comes again. It is the land's own: once a people stands a watch post here (or two buildings), it alone and its allies drag the oaks, until an enemy at war holds the moss ten days. Bog sleepers lie in the peat with the oaks.",
+                 "resources": [ { "item": "oak_bole", "stock": 8, "max": 8, "regen_per_day": 1, "hours_per_unit": 3, "skill": "woodcutting", "held": true, "source": "black bog oaks dragged from the peat (the land's own, 1 a day)" },
+                                { "item": "water", "stock": 20, "max": 20, "regen_per_day": 15, "hours_per_unit": 0.25, "skill": "foraging", "source": "brown moss pools" } ] },
     "smouldermoss": { "name": "The Smoulder-Moss", "x": 5.8, "y": 3.8, "kind": "bog", "plots": 1,
                  "description": "A peat moss south of the Crossroads and east of Mirelake where summer lightning set the peat alight, and the fire still creeps under it: where it burns out the moss is left as black peat-char a smith can fire a forge with, and as the bog sinks it bares the folk it swallowed long ago, torcs still at their throats. Some of the bared sleepers get up. It gives a little more every day: whoever holds the moss holds fuel, bones and a trickle of gold. No people holds it yet.",
                  "resources": [ { "item": "charcoal", "stock": 40, "max": 60, "regen_per_day": 6, "hours_per_unit": 1, "skill": "digging", "source": "peat-char cut where the fire has burned out (6 a day)" },
@@ -354,6 +358,7 @@
     ["necropolis", "sunderscarp"], ["redhand", "sunderscarp"], ["splitcrag", "thornwold"], ["bloodbriar", "thornwold"],
     ["beeoaks", "starwatch"], ["wolfcairn", "starwatch"], ["smugglers", "rimebarrow"], ["cairnridge", "rimebarrow"],
     ["thornwold", "elderholt"],
+    ["greenwood", "oakmoss"], ["wolfcairn", "oakmoss"], ["eelgarth", "oakmoss"],
     ["kingsbarrow", "lowwater"], ["lowwater", "reevesluice"], ["barrow", "reevesluice"], ["redhand", "reevesluice"],
     ["kingsbarrow", "wyrmlair"]
   ],
