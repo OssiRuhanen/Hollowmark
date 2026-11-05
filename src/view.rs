@@ -2206,6 +2206,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         let woke = if world.has_needs(c) && c.tired < 4.0 && c.health >= 100.0 { " (you have slept and are fresh: any sleep or rest it begins with is done; start on what follows)" } else { "" };
         let _ = writeln!(s, "Your plan for today{woke}: {}{}", clip(&c.mind.plan, 400), plan_hour(world, &c.mind.plan));
     }
+    s.push_str(&named_away(world, c));
     s.push_str(&band_line(world, content, c, false));
     s.push_str(&company_line(world, c));
     s.push_str(&meetings(world, c));
@@ -2415,6 +2416,31 @@ fn plan_hour(world: &World, plan: &str) -> String {
     let now = hour_of(world.tick);
     let off = (h + 24 - now) % 24;
     if (2..=12).contains(&off) { format!(" (it is {now:02}:00, {off}h before {h:02}:00: work meanwhile at what else wants doing, and be at the meeting place by then)") } else { String::new() }
+}
+
+/// Where one's own folk (and spouse) named in one's plan, goals or schemes are, when not here.
+/// Ilyra walked between the Athenaeum and Wolf Gully 12 times in session 1209 to "join Seraphine",
+/// her wife, who had left for the Kings' Barrow: the day never said where Seraphine was.
+fn named_away(world: &World, c: &Character) -> String {
+    let mut text = c.mind.plan.clone();
+    for g in &c.mind.goals {
+        text = text + " " + &g.text;
+    }
+    for t in &c.mind.threads {
+        text = text + " " + &t.next;
+    }
+    let words: std::collections::HashSet<&str> = text.split(|ch: char| !ch.is_alphanumeric()).filter(|w| w.len() >= 3).collect();
+    let mut away: Vec<String> = world.characters.values()
+        .filter(|o| o.alive && o.id != c.id && (o.faction == c.faction || o.id == c.spouse))
+        .filter(|o| o.name.split_whitespace().next().is_some_and(|w| words.contains(w)))
+        .filter_map(|o| match o.activity.as_ref().filter(|_| actions::travelling(o)).map(|a| &a.action) {
+            Some(actions::Action::Move { to }) => Some(format!("{} is on the road from {} to {}", o.name, world.place_name(&o.place), world.place_name(to))),
+            _ if o.place != c.place => Some(format!("{} is at {}", o.name, world.place_name(&o.place))),
+            _ => None,
+        }).collect();
+    away.sort();
+    away.truncate(3);
+    if away.is_empty() { String::new() } else { format!("Not here, of those your plan names: {}.\n", away.join("; ")) }
 }
 
 /// One's meetings: where, who of the others has come, and the company one keeps.
