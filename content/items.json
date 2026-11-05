@@ -83,6 +83,7 @@
   "decoy_box": {"weight": 4, "name": "decoy strongbox", "kind": "material", "value": 16, "decoy": 0},
   "rot_box": {"weight": 4, "name": "rot-rigged strongbox", "kind": "material", "value": 45, "decoy": 50},
   "deadfall_box": {"weight": 6, "name": "deadfall strongbox", "kind": "material", "value": 130, "decoy": 75},
+  "swarm_box": {"weight": 5, "name": "swarm-rigged strongbox", "kind": "material", "value": 140, "decoy": 70},
   "fools_hoard": {"weight": 6, "name": "fool's-gold hoard", "kind": "material", "value": 200, "gulls": 2500},
   "tally_slate": {"name": "thief's tally-slate", "kind": "material", "weight": 1, "value": 90, "tallies": true},
   "curse_box": {"weight": 4, "name": "grave-cursed coffer", "kind": "material", "value": 60, "trap": 25, "curses": true},

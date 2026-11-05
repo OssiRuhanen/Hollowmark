@@ -541,6 +541,7 @@
   "boil_widows_kiss": {"inputs": {"wyrm_gall": 1, "hellebore": 1, "pitch": 3}, "outputs": {"widows_kiss": 2}, "hours": 3, "skill": "poisoning", "min_skill": 30},
   "fit_poison_kit": {"inputs": {"mortar": 1, "bottle": 2, "beeswax": 1}, "outputs": {"poison_kit": 1}, "hours": 2, "skill": "poisoning", "min_skill": 10},
   "hang_deadfall_box": {"inputs": {"decoy_box": 1, "oak_bole": 1, "rope": 2, "pitch": 2}, "outputs": {"deadfall_box": 1}, "hours": 3, "skill": "woodcutting", "min_skill": 50},
+  "rig_swarm_box": {"inputs": {"decoy_box": 1, "hive_box": 2, "honey": 4, "beeswax": 4}, "outputs": {"swarm_box": 1}, "hours": 3, "skill": "beekeeping", "min_skill": 95},
   "rig_rot_box": {"inputs": {"decoy_box": 1, "grave_rot": 8, "hive_box": 1}, "outputs": {"rot_box": 1}, "hours": 2, "skill": "poisoning", "min_skill": 15},
   "curse_rot_box": {"inputs": {"rot_box": 1, "grave_rot": 6, "candle": 1}, "outputs": {"curse_box": 1}, "hours": 2, "skill": "poisoning", "min_skill": 20},
   "link_tally_slate": {"inputs": {"leather": 1, "hoops": 2, "gold_wire": 2, "beeswax": 1}, "outputs": {"tally_slate": 1}, "hours": 3, "skill": "stealing", "min_skill": 50},
