@@ -10242,6 +10242,17 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         let rest = if hours > 0 { format!("; no wild dead rise here for {} days", hours / 24) } else { String::new() };
         told.push(if dead.is_empty() { format!("no dead here are weak enough to lay (other peoples' undead minions, or wild dead of strength up to your {} {lvl}){rest}", rite.lay_skill()) } else { format!("{} of the dead crumble where they stand, their bones left on the ground for burial{rest}", dead.len()) });
     }
+    // A poisoner's bait laid in a lord's lair: the band that comes within the hours meets it sick.
+    if rite.bane > 0 {
+        let mut names = vec![];
+        for m in world.creatures.iter_mut().filter(|m| m.faction.is_none() && m.place == c.place && m.heading.is_none()) {
+            m.sickened_until = tick + rite.bane;
+            names.push(content.wild.get(&m.kind).map_or(m.kind.clone(), |d| d.name.clone()));
+        }
+        names.sort();
+        names.dedup();
+        told.push(if names.is_empty() { "no wild beast is here to take the bait".into() } else { format!("{} take the bait and sicken until {}", names.join(", "), clock(tick + rite.bane)) });
+    }
     // A hunter's bait, or a schemer's: wolves and trolls brought onto a rival's walls.
     if rite.lure > 0 {
         let mut near: Vec<(u64, u64)> = world.creatures.iter()
@@ -12181,7 +12192,8 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
                 if let Some(d) = content.wild.get(&m.kind).filter(|d| d.aggressive && (d.hoards || d.drags > 0.0 || !risky(d))) {
                     let band = if risky(d) { ", too strong for one, for a band" } else { "" };
                     let hoard = if d.drags > 0.0 { format!(" keeping {} dragged from the homes{band} (or a thief's to lift unseen)", content.bag_text(&m.carrying)) } else { m.carrying.get(COINS).filter(|_| d.hoards).map_or(String::new(), |n| format!(" hoarding {n} coins{band}{}", if d.keeps { ", or a thief's to lift," } else { "" })) };
-                    *b.entry((d.species == c.species, format!("{}{hoard}", d.name))).or_default() += 1;
+                    let sick = if m.sickened_until > world.tick { format!(" (sick with bane until {})", clock(m.sickened_until)) } else { String::new() };
+                    *b.entry((d.species == c.species, format!("{}{sick}{hoard}", d.name))).or_default() += 1;
                 }
             }
             b

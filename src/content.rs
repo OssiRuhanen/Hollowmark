@@ -679,6 +679,11 @@ pub struct RiteDef {
     /// opens to any miner, spent once hewn. Keeps and walls stood unbuilt for want of 1,000 stone.
     #[serde(default)]
     pub seam: f32,
+    /// A lord's bane (craft wake 1201): every wild creature here eats the bait and is sick this many
+    /// hours, at half its health and half its blows' weight. Three lords kept their relics through
+    /// 20 sessions without one band, while 1,166 nightshade lay in the peoples' stores.
+    #[serde(default)]
+    pub bane: u64,
 }
 
 impl RiteDef {
@@ -702,6 +707,9 @@ impl RiteDef {
         }
         if self.lay > 0 {
             parts.push(format!("up to {} of the dead here, weakest first (other peoples' undead minions, and wild dead of strength up to your {}), crumble to bones on the ground, to be picked up and reburied beyond any summons; {}", self.lay, self.lay_skill(), if self.season > 0 { format!("no wild dead rise here for {} days, laid or not", self.season) } else { "where wild dead are laid none rise for 7 days".into() }));
+        }
+        if self.bane > 0 {
+            parts.push(format!("every wild beast and lord here takes the bait and is sick {}h, fighting at half its health and half the weight of its blows: the hour for a band to fall on it", self.bane));
         }
         if self.lure > 0 {
             parts.push(format!("the nearest two carrion-eating beasts within {}h of road come here: onto the walls if this is a people's home, else to be hunted", self.lure));

@@ -288,17 +288,19 @@ pub fn creature(world: &World, content: &Content, m: &Creature, side: usize) -> 
     };
     // Hares, goblins and wolves are easy pickings for anyone, to learn on; a bear is an even
     // fight for a beginner and a troll for a swordsman, a giant needs a veteran or a band.
-    let hp = 5.0 + 1.5 * s as f32;
+    // A lord's bane eaten: half its health and half the weight of its blows.
+    let sick = if m.sickened_until > world.tick { 2 } else { 1 };
+    let hp = (5.0 + 1.5 * s as f32) / sick as f32;
     Fighter {
         id: format!("creature:{}", m.id),
-        name,
+        name: if sick > 1 { format!("{name}, sick with bane") } else { name },
         side,
         hp,
         max: hp,
         hit: (s / 2).min(10),
         ac: 10 + (s / 3).min(8),
         dice: (1, 8),
-        bonus: (s / 2).min(16),
+        bonus: (s / 2).min(16) / sick,
         crit: 0,
         out: Out::Standing,
         person: false,
@@ -965,6 +967,22 @@ mod tests {
                 assert!(world.characters["edda"].activity.as_ref().is_none_or(|a| a.practice.is_none()));
             }
         }
+    }
+
+    // Rule: a lord's bane laid at its lair halves the lord's health and blows until it wears off (craft wake 1201).
+    #[test]
+    fn a_lord_sick_with_bane_fights_at_half_until_it_wears_off() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let def = crate::content::load_world_def(&dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        let mut m = Creature::new(1, "magpie_queen", None, "greenwood");
+        let well = creature(&world, &content, &m, 1);
+        m.sickened_until = world.tick + 48;
+        let sick = creature(&world, &content, &m, 1);
+        assert!(sick.hp * 2.0 == well.hp && sick.bonus * 2 == well.bonus);
+        world.tick += 48;
+        assert_eq!(creature(&world, &content, &m, 1).hp, well.hp);
     }
 
     // Rule: a lich slain wins renown for every people with a hand in the fight, and only them

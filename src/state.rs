@@ -1558,12 +1558,15 @@ pub struct Creature {
     pub empower: u32,
     #[serde(default, skip_serializing_if = "is_zero64")]
     pub empowered_until: u64,
+    /// A lord's bane eaten: until then a wild one fights at half its health and half its blows' weight.
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub sickened_until: u64,
 }
 
 impl Creature {
     /// A new one, idle and unhurt as creatures start.
     pub fn new(id: u64, kind: &str, faction: Option<&str>, place: &str) -> Creature {
-        Creature { id, kind: kind.into(), faction: faction.map(str::to_string), place: place.into(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None, empower: 0, empowered_until: 0 }
+        Creature { id, kind: kind.into(), faction: faction.map(str::to_string), place: place.into(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None, empower: 0, empowered_until: 0, sickened_until: 0 }
     }
 }
 
