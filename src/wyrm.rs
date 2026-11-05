@@ -294,6 +294,17 @@ fn targets(world: &World, c: &Character) -> Vec<String> {
     t.into_iter().take(OFFERED).map(|x| x.0).collect()
 }
 
+/// Coins the circling wyrm hands away come off the purse it began with, not off the tribute paid it:
+/// it gave Archeon 3210 while circling the Brotherhood, who were told "paid 11024" for 14158 (chat 138.1).
+pub fn spent(world: &mut World, from: &str, items: &Bag) {
+    let coins = items.get(crate::state::COINS).copied().unwrap_or(0);
+    if coins > 0 && world.characters.get(from).is_some_and(is) {
+        if let Some(s) = world.wyrm.strike.as_mut() {
+            s.purse = s.purse.saturating_sub(coins);
+        }
+    }
+}
+
 /// Coins paid it since it began to circle, and the tenth of the treasury it came for.
 fn tribute(world: &World, c: &Character, s: &Strike) -> (u32, u32) {
     let tenth = world.factions.get(&s.people).map_or(0, |f| (f.treasury as f32 * TAKE).round() as u32);
@@ -1252,6 +1263,12 @@ mod tests {
         // The option's {"coins": n, "items": {}} reaches pay with the coins in the bag (sessions 1127-1128).
         pay(&mut w, &content, "edda", 0, &Bag::from([("coins".to_string(), need)]), &mut log).unwrap();
         assert_eq!((w.factions[&fid].treasury, w.characters[&id].coins), (10_000 - need, need));
+        // Bug (chat 138.1): coins it gave away came off what the circled had paid it.
+        w.characters.get_mut(&id).unwrap().coins += 1000;
+        w.wyrm.strike.as_mut().unwrap().purse += 1000;
+        w.characters.get_mut("edda").unwrap().place = w.characters[&id].place.clone();
+        crate::actions::hand_over(&mut w, &content, &id, "edda", &Bag::from([("coins".to_string(), 1000)]), &mut log).unwrap();
+        assert_eq!(tribute(&w, &w.characters[&id], w.wyrm.strike.as_ref().unwrap()).0, 500);
     }
 
     // Rule: a seal opens only to its whole rite; what is laid is spent; a wrong rite bars.

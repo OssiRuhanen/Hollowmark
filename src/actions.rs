@@ -1148,12 +1148,14 @@ pub fn settle(world: &mut World, content: &Content, o: &Offer, log: &mut Log) ->
     let tick = world.tick;
     if o.pay_later_hours == 0 {
         char_take(world.characters.get_mut(&o.from).unwrap(), &o.give);
+        crate::wyrm::spent(world, &o.from, &o.give);
         char_give(world.characters.get_mut(&o.to).unwrap(), &o.give);
     } else {
         let id = world.new_id();
         world.contracts.push(Contract { id, debtor: o.from.clone(), creditor: o.to.clone(), owed: o.give.clone(), due: tick + o.pay_later_hours as u64, status: Deal::Open });
     }
     char_take(world.characters.get_mut(&o.to).unwrap(), &o.want);
+    crate::wyrm::spent(world, &o.to, &o.want);
     char_give(world.characters.get_mut(&o.from).unwrap(), &o.want);
     eat_now(world, content, &o.from);
     eat_now(world, content, &o.to);
@@ -1174,6 +1176,7 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
         return Err(not_here(world, from, to));
     }
     hand_out(world, content, from, &items)?;
+    crate::wyrm::spent(world, from, &items);
     char_give(world.characters.get_mut(to).unwrap(), &items);
     eat_now(world, content, to);
     let text = format!("{} gives {} to {}.", world.char_name(from), bag_text_coins(content, &items), world.char_name(to));
