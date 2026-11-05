@@ -2883,7 +2883,7 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     // A camp kettle carried serves as a hearth where none stands open: Brother Malachias failed
     // griddle_bread three times at St. Aud's for want of one (session 640).
     let serves: Vec<_> = content.items.iter().filter(|(_, d)| d.serves.is_some() && d.serves == r.station).collect();
-    if let Some(st) = r.station.as_ref().filter(|st| world.station_for(c, st, content).is_none() && !carries_kit(c, content, st) && store_kit(world, content, c, st).is_none()) {
+    if let Some(st) = r.station.as_ref().filter(|st| world.station_for(c, st, content).is_none() && !carries_kit(c, content, st) && store_kit(world, content, c, st).is_none() && mate_kit(world, content, c, st).is_none()) {
         // One stands here but its owner keeps it, or asks more than one has.
         let shut: Vec<String> = world.places[&c.place].buildings.iter().filter(|b| content.buildings.get(&b.kind).and_then(|d| d.station.as_deref()) == Some(st.as_str())).map(|b| keeper_terms(world, b)).collect();
         let mut kit: String = serves.iter().filter_map(|(k, d)| content.recipes.iter().find(|(_, q)| q.outputs.contains_key(*k)).map(|(q, x)| format!("; a {} carried, or whole in your people's store at home, serves for one ({q}, {} {})", d.name, x.skill, x.min_skill))).collect();
@@ -4546,6 +4546,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let kit = r.station.as_ref().filter(|_| station.is_none()).and_then(|st| me.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.serves.as_ref() == Some(st)))).map(|(k, _)| k.clone());
             if let Some(k) = kit {
                 wear(world, content, cid, Some(&k), log);
+            } else if let Some((m, k)) = r.station.as_ref().filter(|_| station.is_none()).and_then(|st| mate_kit(world, content, &c, st)) {
+                wear(world, content, &m, Some(&k), log);
             }
             start(world, cid, Action::Craft { recipe: recipe.clone(), times }, format!("crafting {recipe} x{times}"), hours, why, pending);
             // What was paid is kept with the work, so a recipe changed meanwhile cannot change it.
@@ -7168,6 +7170,15 @@ fn broken_note(world: &World, content: &Content, c: &Character, item: &str) -> S
 /// A whole kit for this station in one's people's store where one stands, when one carries none:
 /// the Brotherhood's 4 dummies lay in their store at the Stair while Corvin failed drill_stealing
 /// there 3 times, told only a carried one serves (session 1137).
+/// One of one's people standing here with a whole kit for this station, and the kit: it serves
+/// all who drill beside it and wears on its carrier. The Brotherhood handed one dummy hand to hand
+/// to drill "beside Rufus", and failed drill_stealing or a bare store 24 times (session 1170).
+fn mate_kit(world: &World, content: &Content, c: &Character, st: &str) -> Option<(String, String)> {
+    world.characters.iter().filter(|(id, m)| **id != c.id && m.faction == c.faction && m.place == c.place && m.health > 0.0).find_map(|(id, m)| {
+        m.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.serves.as_deref() == Some(st))).map(|(k, _)| (id.clone(), k.clone()))
+    })
+}
+
 fn store_kit(world: &World, content: &Content, c: &Character, st: &str) -> Option<String> {
     let f = world.factions.get(&c.faction).filter(|f| f.home == c.place && !carries_kit(c, content, st))?;
     f.stockpile.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.serves.as_deref() == Some(st))).map(|(k, _)| k.clone())
@@ -12888,6 +12899,15 @@ mod tests {
         // Bug: thieves carrying only broken dummies drilled "with the dummy I carry" 21 times (sessions 1075-1077).
         bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "broken_cutpurse_dummy", 1);
         assert!(craft_blocker(&w, &c, &w.characters["edda"], "drill_stealth").is_some_and(|e| e.contains("broken bell-hung cutpurse's dummy serve for none")));
+        // Bug: the Brotherhood passed one dummy hand to hand to drill beside its carrier, 24 fails (session 1170).
+        let e = w.characters["edda"].clone();
+        let mate = w.characters.values().find(|m| m.id != e.id && m.faction == e.faction).unwrap().id.clone();
+        let m = w.characters.get_mut(&mate).unwrap();
+        m.place = e.place.clone();
+        bag_add(&mut m.inventory, "cutpurse_dummy", 1);
+        assert!(craft_blocker(&w, &c, &w.characters["edda"], "drill_stealth").is_none());
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "drill_stealth".into(), times: 1 }, "", &mut log).unwrap();
+        assert_eq!(w.characters[&mate].inventory.get("cutpurse_dummy").copied().unwrap_or(0), 0);
     }
 
     // Rule: a casket handed over with its safety catch springs on nobody (Rufus's idea, session 745).
