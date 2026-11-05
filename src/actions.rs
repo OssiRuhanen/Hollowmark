@@ -4049,11 +4049,11 @@ pub fn find_item(content: &Content, s: &str) -> String {
         return COINS.into();
     }
     let forms = [n.clone(), n.strip_suffix('s').unwrap_or(&n).to_string(), format!("{n}s")];
+    // The name as written wins over it without its "s": "star-iron picks" meant the star-iron
+    // pick (a weapon), and Corvin's 4 sales of his picks failed so (session 1177).
     forms
         .iter()
-        .find(|f| content.items.contains_key(*f))
-        .cloned()
-        .or_else(|| content.items.iter().find(|(_, d)| forms.contains(&clean(&d.name))).map(|(k, _)| k.clone()))
+        .find_map(|f| content.items.contains_key(f).then(|| f.clone()).or_else(|| content.items.iter().find(|(_, d)| clean(&d.name) == *f).map(|(k, _)| k.clone())))
         // Session 33: "healing_sal_ve" failed 11 times; a stray break is not a new item.
         .or_else(|| {
             let bare = |s: &str| s.replace('_', "");
@@ -13241,6 +13241,14 @@ mod tests {
         let (_, c) = world();
         assert_eq!(find_item(&c, "bell_hung_cutpurse_dummy"), "cutpurse_dummy");
         assert_eq!(find_item(&c, "broken bell hung cutpurse dummy"), "broken_cutpurse_dummy");
+    }
+
+    // Bug (session 1177): "star-iron picks" found the star-iron pick, a weapon, so selling the picks failed.
+    #[test]
+    fn a_plural_name_is_its_own_item_before_its_singular() {
+        let (_, c) = world();
+        assert_eq!(find_item(&c, "star-iron picks"), "star_picks");
+        assert_eq!(find_item(&c, "star-iron pick"), "star_pick");
     }
 
     #[test]
