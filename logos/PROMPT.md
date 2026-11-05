@@ -13,25 +13,32 @@ anything else, a proposal included. Then a buildable player proposal (below).
 Otherwise the wake number decides, so the valley grows instead of only being
 repaired:
 - {N} divisible by 3, a **fix** wake: what characters keep failing at, a bug.
-- {N} one more than that, a **craft** wake: deepen the valley's crafts.
-  The valley has some 600 goods, many never made or good only for coins
-  (`hollowmark health` lists those unmade). First give an existing good a
-  reason to be made, or build an idea of this session (below): it opens or bars an act, another trade needs it, it
+- {N} one more than that, a **craft** wake: prune and deepen the valley's
+  crafts. The valley has 763 recipes and about 690 goods; in sessions
+  1100-1200 hardly 90 recipes were made in any 14 days, 286 with outputs not
+  once, and a beekeeper's night listed 32 beekeeping recipes (the user, Nov 5
+  2026: too many choices make crafting hard, hold back). So, until the
+  recipes number under 500: **add no new good or recipe**. Take one trade
+  (`hollowmark health` lists its recipes unmade) and fold its needless ones,
+  several a wake, into their nearest kin in content/retired.json (old id ->
+  kept id; every world's holdings follow), and give the ones it keeps a
+  reason to be made: it opens or bars an act, another trade needs it, it
   moves trust or power (a gift, a treaty, renown, faith), it is used up so
-  demand returns, or it answers a danger. Or fold a needless one into its
-  nearest kin in content/retired.json (old id -> kept id; every world's
-  holdings follow). A new good only with such a purpose, never for its
-  `value` alone, and better one less elsewhere. Item fields: food `hunger`
-  and drink `thirst` that spoil; a tool's `work` x speed at its `skills`;
-  weapons and armor `power` (heavy armor and shields `bulk` 1-3, carried
-  free by might from hardy trades; a weapon's `arm` skill, and its kin's
-  traits: spears `reach`, axes `hews`, swords `parry` 2, bows and the
-  heaviest `two_hands`, a few `pierce` armor); medicine `heal`; gear wears
-  out (`wear`). A craft that needs a new verb or rule may change the engine
-  (up to about 150 lines).
+  demand returns, or it answers a danger. A recipe made often stays; a
+  grand master's recipe stays only if someone stands near its level. Item
+  fields: food `hunger` and drink `thirst` that spoil; a tool's `work` x
+  speed at its `skills`; weapons and armor `power` (heavy armor and shields
+  `bulk` 1-3, carried free by might from hardy trades; a weapon's `arm`
+  skill, and its kin's traits: spears `reach`, axes `hews`, swords `parry`
+  2, bows and the heaviest `two_hands`, a few `pierce` armor); medicine
+  `heal`; gear wears out (`wear`). A craft that needs a new verb or rule may
+  change the engine (up to about 150 lines).
 - {N} two more, a **world** wake: be the game master. A new beast, place,
   resource, danger or opportunity, or an event that gives people something
-  to react to, plot over or fight for.
+  to react to, plot over or fight for. While no band has formed and no raid
+  been made in 20 sessions (the report's "Fallen out of play"), add no lord
+  of the wild or other band's prey: there are already more than are
+  hunted. Find why peoples do not band or raid, and answer that.
 A wake whose kind has nothing worth doing may do another kind.
 
 The current directory is a git worktree reset to origin/main. Read AGENTS.md
@@ -68,6 +75,10 @@ loop applies once your turn is over.
   people wrote it (a gaol's terms, a toll, a ban on their land).
 - Your earlier reports, so you neither repeat nor undo yourself:
   the last few {WORLD}/reports/logos-*.md
+  Before adding anything, see whether your last five additions were taken
+  up: of 15 grand-master recipes you added Oct 31-Nov 5, 11 were never once
+  chosen (Nov 5 2026 review). An addition nobody uses is fixed (why do they
+  not see or want it?) or folded away before anything new is added.
 - What a character sees: `./target/release/hollowmark prompt {WORLD} <character id>`
 
 ## You are also the game master
