@@ -721,6 +721,36 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         };
         log.push_data(world.tick, "world_event", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
     }
+    // A lord who covets coin flies over the fattest treasury's home and carries a share to its
+    // nest: the Brotherhood sat on 157,478 coins through 21 sessions without a raid, and no
+    // people had a reason to go after it or anyone else (w1, session 1199).
+    let coveters: Vec<(u64, String, f64, String)> = world.creatures.iter().filter(|m| m.faction.is_none())
+        .filter_map(|m| content.wild.get(&m.kind).filter(|d| d.covets > 0.0).map(|d| (m.id, d.name.clone(), d.covets, m.place.clone()))).collect();
+    for (mid, name, chance, lair) in coveters {
+        let peopled = |fid: &str, home: &str| world.characters.values().any(|c| c.alive && c.faction == fid && c.place == home && world.has_needs(c));
+        let richest = world.factions.iter().filter(|(fid, f)| crate::wyrm::of_people(world, fid).is_none() && peopled(fid, &f.home)).max_by_key(|(_, f)| f.treasury).map(|(fid, f)| (fid.clone(), f.home.clone()));
+        let Some((fid, home)) = richest.filter(|_| rng.gen_bool(chance.min(1.0))) else { continue };
+        let (lair_name, home_name) = (world.place_name(&lair), world.place_name(&home));
+        let f = world.factions.get_mut(&fid).unwrap();
+        // A decoy strongbox in the store draws the grab, and a rigged one makes her drop part of her hoard.
+        let decoy = f.stockpile.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k).and_then(|d| d.decoy).map(|p| (k.clone(), p))).max_by_key(|d| d.1);
+        let m = world.creatures.iter_mut().find(|m| m.id == mid).unwrap();
+        let text = if let Some((k, pct)) = decoy {
+            bag_take(&mut f.stockpile, &k, 1);
+            let spilt = m.carrying.get(COINS).copied().unwrap_or(0) * pct / 100;
+            bag_take(&mut m.carrying, COINS, spilt);
+            f.treasury += spilt;
+            let drop = if spilt > 0 { format!("; it bursts open in her claws and {spilt} coins of her hoard rain down into the treasury") } else { String::new() };
+            format!("The {name} swoops out of {lair_name} over {home_name} at dawn, but carries off only a {}{drop}.", content.item_name(&k))
+        } else {
+            let n = (f.treasury / 40).min(COVET_MAX);
+            if n < 50 { continue }
+            f.treasury -= n;
+            bag_add(&mut m.carrying, COINS, n);
+            format!("The {name} swoops out of {lair_name} over {home_name} at dawn, the fattest treasury in the valley, and carries {n} coins back to her nest, where {} now lie for whoever slays her or a thief who lifts them unseen. She will come again until a band slays her; a decoy strongbox in the store draws her grab, and a rigged one makes her drop part of her hoard.", m.carrying.get(COINS).copied().unwrap_or(0))
+        };
+        log.push_data(world.tick, "world_event", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
+    }
     let homes: Vec<String> = world.factions.values().map(|f| f.home.clone()).collect();
     let wilds: Vec<String> = world.places.iter().filter(|(id, p)| !p.hidden && !homes.contains(id)).map(|(id, _)| id.clone()).collect();
     // The wilds as a small ecosystem: herds breed where two of a kind graze, wolves and bears
@@ -879,6 +909,9 @@ pub fn most_wanted(world: &World) -> Option<String> {
 /// Coins at which a hoarder with a den stops raiding and goes to sleep on its hoard there:
 /// the hoard wyrm took 100 a raid until it carried 1950, and nobody went after it on the road (w1, session 623).
 const GORGED: u32 = 1500;
+
+/// The most coins a coveting lord carries off a dawn.
+const COVET_MAX: u32 = 3000;
 
 /// A hoarder with a den, sleeping on its hoard there or on the way.
 pub fn gorged(content: &Content, m: &Creature) -> bool {

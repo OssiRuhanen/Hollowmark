@@ -1512,6 +1512,10 @@ pub struct WildDef {
     /// their store down to its lair, for whoever kills it, unless the dead are laid there.
     #[serde(default)]
     pub drags: f64,
+    /// Chance a dawn that it flies over the home of the people with the fattest treasury and
+    /// carries a fortieth of it (at most COVET_MAX) to its lair, for whoever kills it or lifts it.
+    #[serde(default)]
+    pub covets: f64,
     /// It eats carrion: a carrion reek within its reach draws it.
     #[serde(default)]
     pub carrion: bool,
