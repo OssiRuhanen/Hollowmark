@@ -95,5 +95,12 @@
   "keelboat": "pearl_net",
   "weave_egg_crate": "rind_cheese",
   "build_sledge": "build_barrow",
-  "build_keelboat": "knot_pearl_net"
+  "build_keelboat": "knot_pearl_net",
+  "attar": "night_musk",
+  "feverfew": "fever_ward",
+  "pepper_dust": "smoke_pot",
+  "compound_attar": "blend_night_musk",
+  "brew_feverfew": "distil_fever_ward",
+  "grind_pepper_dust": "mix_smoke_pots",
+  "set_mirewort_roots": "brew_tonic"
 }
