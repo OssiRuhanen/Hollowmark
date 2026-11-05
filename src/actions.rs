@@ -3306,6 +3306,25 @@ fn forged_hand(world: &World, content: &Content, cid: &str, under: &str) -> Resu
     Ok(Some((seal, o.id.clone())))
 }
 
+/// As much of `items` as `purse` pays for, the dearest cut first; None when it pays for none.
+/// "That costs N coins and you have M" was the most failed buy of sessions 1125-1191 (482 times:
+/// Bob asked 31c of the caravan with 27, Handyman Pete 30c of stalls with 6): one buys what one can.
+fn within_purse(items: &Bag, price: impl Fn(&str) -> u32, purse: u32) -> Option<Bag> {
+    let mut items = items.clone();
+    loop {
+        let cost: u32 = items.iter().map(|(k, n)| price(k) * n).sum();
+        if cost <= purse {
+            return Some(items).filter(|b| b.values().any(|n| *n > 0));
+        }
+        let k = items.keys().max_by_key(|k| price(k)).cloned()?;
+        let rest = cost - price(&k) * items[&k];
+        match purse.checked_sub(rest).map(|left| left / price(&k).max(1)).filter(|n| *n > 0) {
+            Some(n) => { items.insert(k, n); }
+            None => { items.remove(&k); }
+        }
+    }
+}
+
 /// The false coin a buyer's pack pays of a cost before real coins (the Brotherhood's proposal, session 608),
 /// the biggest faces first and none past the cost, and the coins it passes for.
 fn false_coins(content: &Content, c: &Character, cost: u32) -> (Bag, u32) {
@@ -5201,11 +5220,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // One buys what is left: Jaquki asked 14 of Tobias's 5 bread and got none (session 180).
             let items: Bag = items.iter().map(|(k, n)| (k.clone(), (*n).min(st.goods[k]))).collect();
             let items = content.fit(&c.inventory, &items)?;
+            let asked: u32 = items.iter().map(|(k, n)| st.prices[k] * n).sum();
+            let items = within_purse(&items, |k| st.prices[k], c.coins + false_coins(content, &c, u32::MAX).1)
+                .ok_or_else(|| format!("that costs {asked} coins and {}", purse_short(world, content, &c, c.coins)))?;
             let cost: u32 = items.iter().map(|(k, n)| st.prices[k] * n).sum();
+            let short = if cost < asked { format!(", all their purse covers of the {asked} asked") } else { String::new() };
             let fake = false_coins(content, &c, cost);
-            if c.coins + fake.1 < cost {
-                return Err(format!("that costs {cost} coins and {}", purse_short(world, content, &c, c.coins)));
-            }
             let name = st.name.clone();
             let faked = pass_false_coins(world, cid, Some(&from), &fake, log)?;
             let mut tax = levy(world, &here, &from, cost - faked, false);
@@ -5229,7 +5249,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // ingots back to Grist as fast as he bought them, three times (session 580).
             buyer.wares.retain(|k, _| !items.contains_key(k));
             let shown: Bag = items.iter().map(|(k, n)| (content.sold_as(k).to_string(), *n)).collect();
-            log.push_data(tick, "market", Some(&here), &[cid, &from], format!("{me} buys {} at {name} for {cost} coins{}.", content.bag_text(&shown), tax.1), json!({"coins": cost, "tax": tax.0}));
+            log.push_data(tick, "market", Some(&here), &[cid, &from], format!("{me} buys {} at {name} for {cost} coins{short}{}.", content.bag_text(&shown), tax.1), json!({"coins": cost, "tax": tax.0}));
             start(world, cid, action, "buying at a stall".into(), 1, why, Bag::new());
         }
         Action::Hawk { prices } => {
@@ -5350,11 +5370,12 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 return Err(format!("the caravan has {}{rest}{ways}", lack.join(", ")));
             }
             let items = content.fit(&c.inventory, &items)?;
+            let asked: u32 = items.iter().map(|(k, n)| caravan_asks(content, k) * n).sum();
+            let items = within_purse(&items, |k| caravan_asks(content, k), c.coins + false_coins(content, &c, u32::MAX).1)
+                .ok_or_else(|| format!("that costs {asked} coins and {}", purse_short(world, content, &c, c.coins)))?;
             let cost: u32 = items.iter().map(|(k, n)| caravan_asks(content, k) * n).sum();
+            let short = if cost < asked { format!(", all their purse covers of the {asked} asked") } else { String::new() };
             let fake = false_coins(content, &c, cost);
-            if c.coins + fake.1 < cost {
-                return Err(format!("that costs {cost} coins and {}", purse_short(world, content, &c, c.coins)));
-            }
             let faked = pass_false_coins(world, cid, None, &fake, log)?;
             for (k, n) in &items {
                 bag_take(world.caravan.stock_at_mut(port), k, *n);
@@ -5363,7 +5384,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let buyer = world.characters.get_mut(cid).unwrap();
             buyer.coins -= cost - faked;
             char_give(buyer, &items);
-            log.push(tick, "market", Some(&here), &[cid], format!("{me} buys {} from the caravan for {cost} coins.", content.bag_text(&items)));
+            log.push(tick, "market", Some(&here), &[cid], format!("{me} buys {} from the caravan for {cost} coins{short}.", content.bag_text(&items)));
             start(world, cid, action, "trading with the caravan".into(), 1, why, Bag::new());
         }
         Action::Withdraw { items } => {
@@ -15710,6 +15731,17 @@ mod tests {
         w.tick += 6;
         begin(&mut w, &c, "brann", off(), "", &mut log).unwrap();
         assert!(w.characters["brann"].wares.is_empty());
+    }
+
+    // Bug: a buy past one's purse failed whole, 482 times in sessions 1125-1191: it buys what the purse pays.
+    #[test]
+    fn a_buy_past_the_purse_buys_what_it_pays_for() {
+        let price = |k: &str| if k == "bread" { 9 } else { 5 };
+        let ask = Bag::from([("bread".into(), 3), ("wax".into(), 2)]);
+        assert_eq!(within_purse(&ask, price, 27), Some(Bag::from([("bread".into(), 1), ("wax".into(), 2)])));
+        assert_eq!(within_purse(&ask, price, 6), Some(Bag::from([("wax".into(), 1)])));
+        assert_eq!(within_purse(&ask, price, 4), None);
+        assert_eq!(within_purse(&ask, price, 37), Some(ask.clone()));
     }
 
     // Rule: a 0 beside real amounts is dropped, not a failure; alone it is still named (session 372).
