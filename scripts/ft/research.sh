@@ -38,8 +38,26 @@ serve() {  # serve these adapters (names under worlds/lab/ft) unless already ser
   local need=0; for m in "$@"; do serving | grep -qx "$m" || need=1; done
   [ $need = 0 ] || scripts/ft/serve.sh $(for m in "$@"; do echo "$m=$m/final"; done) >> "$res/loop.log" 2>&1
 }
-rollout() { [ -e "$res/rollouts/$1-$tag/per-start.json" ] || python3 scripts/ft/rollout.py "$1" --tag "$tag" >> "$res/loop.log" 2>&1; }
+rollout() { [ -e "$res/rollouts/$1-$tag/per-start.json" ] && [ "$(jq length "$res/rollouts/$1-$tag/per-start.json")" -ge 17 ] || python3 scripts/ft/rollout.py "$1" --tag "$tag" >> "$res/loop.log" 2>&1; }
 evaluate() { [ -e "$res/evals/$1-$tag.jsonl" ] && [ "$(wc -l < "$res/evals/$1-$tag.jsonl")" -ge 2967 ] || python3 scripts/ft/eval.py "$1" --samples 3 --tag "$tag" >> "$res/loop.log" 2>&1; }
+
+# vLLM froze on Nov 5 at 11:48 (40 requests running, no token for 9 hours, the API still up, so
+# Docker never restarted it): r01's rollouts timed out and r02 mined nothing. A server with
+# requests running and no new generated token for 3 minutes is restarted; one stopped (training)
+# or up for under 10 minutes is left alone.
+watchdog() {
+  local last="" same=0
+  while sleep 60; do
+    [ "$(docker inspect -f '{{.State.Running}}' hollowmark-day 2>/dev/null)" = true ] || { same=0; continue; }
+    local up; up=$(( $(date +%s) - $(date -d "$(docker inspect -f '{{.State.StartedAt}}' hollowmark-day)" +%s) ))
+    [ "$up" -gt 600 ] || { same=0; continue; }
+    local m; m=$(curl -s -m 20 127.0.0.1:8001/metrics)
+    local run tok; run=$(awk '/^vllm:num_requests_running/ {s+=$2} END {print s+0}' <<< "$m"); tok=$(awk '/^vllm:generation_tokens_total/ {s+=$2} END {print s+0}' <<< "$m")
+    if [ "${run%.*}" -gt 0 ] && [ "$tok" = "$last" ]; then same=$((same + 1)); else same=0; fi
+    last=$tok
+    if [ $same -ge 3 ]; then log "watchdog: vLLM stuck ($run running, no token for 3 min); restarting it"; docker restart hollowmark-day > /dev/null; same=0; fi
+  done
+}
 
 research() {
   # The researcher works in research/ inside Logos's sandbox (no keys, no network); it may read the
@@ -86,8 +104,15 @@ run() {  # one experiment spec
     "$(jq -c .bad <<< "$v")" "$(jq -c '[.gain, .ci95]' <<< "$v")" "$(jq -c '{talk, trade}' <<< "$v")" "$(jq -r 'if .wins then "WINS" else "no" end' <<< "$v")" >> "$res/results.tsv"
   if jq -e .wins <<< "$v" > /dev/null; then
     # Single asks carry Luna's history; a winner must also hold up playing the worlds itself.
-    rollout "$champ"; rollout "$name"
-    local r; r=$(python3 scripts/ft/verdict.py --rollout "$champ-$tag" "$name-$tag"); echo "$r" > "$dir/rollout.json"
+    # rollout.py resumes the worlds it finished; a verdict on too few of them is no verdict.
+    local r
+    for _ in 1 2 3; do
+      rollout "$champ"; rollout "$name"
+      r=$(python3 scripts/ft/verdict.py --rollout "$champ-$tag" "$name-$tag"); [ "$(jq .starts <<< "$r")" -ge 17 ] && break
+      log "$name: rollouts finished only $(jq .starts <<< "$r") worlds; again"
+      rm -f "$res/rollouts/$champ-$tag/per-start.json" "$res/rollouts/$name-$tag/per-start.json"
+    done
+    echo "$r" > "$dir/rollout.json"
     if jq -e .passes <<< "$r" > /dev/null; then echo "$name" > "$res/champion"; log "$name: WINS over $champ ($v; rollouts $r); new champion"
     else log "$name: won single asks but not in play (rollouts $r)"; sed -i '$ s/WINS$/no: worse in rollouts/' "$res/results.tsv"; fi
   else log "$name: does not beat $champ ($v)"; fi
@@ -95,6 +120,7 @@ run() {  # one experiment spec
 
 [ -e "$res/results.tsv" ] || printf 'date\tname\tfrom\tpairs\tchampion\tbad [champ, chal]\tgain [ci95]\ttalk/trade [champ, chal]\tverdict\n' > "$res/results.tsv"
 log "loop starts at $tag, champion $(cat "$res/champion")"
+watchdog & trap 'kill $! 2>/dev/null' EXIT
 while [ ! -e "$res/STOP" ]; do
   freeze_pool
   next=$(ls "$res"/queue/*.json 2>/dev/null | sort -V | head -1)

@@ -37,7 +37,7 @@ def play(state):
     n = int(s[1:])
     with open(f"{d}/sessions.jsonl", "w") as f:  # this session's number, so its trace is decisions-<n>.jsonl
         f.write(json.dumps({"session": n - 1, "start_tick": 0}) + "\n")
-    for _ in range(3):
+    for _ in range(5):  # a frozen server is restarted by research.sh's watchdog within ~15 min
         r = subprocess.run([f"{ROOT}/target/release/hollowmark", "run", d, "--ticks", str(o.ticks), "--day-model", f"local:{o.model}",
                             "--day-reasoning", "medium", "--night-model", o.night, "--parallel", str(o.parallel)],
                            capture_output=True, text=True, cwd=ROOT)
@@ -45,7 +45,7 @@ def play(state):
             open(f"{d}/done", "w").close()
             return d
         open(f"{d}/run.err", "a").write(r.stderr[-3000:])
-        time.sleep(60)
+        time.sleep(300)
     return None
 
 

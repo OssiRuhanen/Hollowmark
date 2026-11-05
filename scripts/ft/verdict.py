@@ -20,7 +20,7 @@ if sys.argv[1] == "--rollout":
     rnd = random.Random(0)
     boot = sorted(gain([rnd.choice(ks) for _ in ks]) for _ in range(2000))
     v = {"champion": sys.argv[2], "challenger": sys.argv[3], "starts": len(ks), "gain": round(gain(ks), 2), "ci95": [round(boot[50], 2), round(boot[1950], 2)]}
-    v["passes"] = v["ci95"][1] > -1
+    v["passes"] = len(ks) >= 17 and v["ci95"][1] > -1  # r01 was once refused on 1 world of 19 (vLLM had frozen)
     print(json.dumps(v))
     sys.exit(0 if v["passes"] else 1)
 RES += "/evals"
