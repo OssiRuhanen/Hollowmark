@@ -3095,7 +3095,7 @@ pub fn explore_terms(world: &World, content: &Content, c: &Character) -> (bool, 
     at.dedup();
     let hidden = at.iter().take(3).map(|(h, n)| if *h == 0 { format!("{n} (here)") } else { format!("{n} ({h}h)") }).collect::<Vec<_>>().join(", ");
     let food: u32 = road_supplies(content, c).iter().map(|(_, n)| n).sum();
-    let offered = food >= SUPPLIES && hidden_at(&c.place) || can_copy_ruin(world, content, c);
+    let offered = road_fed(world, content, c) && hidden_at(&c.place) || can_copy_ruin(world, content, c);
     let lantern = if c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.trails)) { "; your lantern shows hidden trails by night" } else { "" };
     let ridge = content.recipes.iter().find(|(_, r)| r.rite.as_ref().is_some_and(|x| x.survey > 0) && skill_level(c, &r.skill) >= r.min_skill).map_or(String::new(), |(id, _)| format!(", but {id} opens searched-out country again"));
     // Five of the Black Library planned "two hours exploring the Ashen Ruins" all session 1070,
@@ -3115,7 +3115,8 @@ pub fn explore_terms(world: &World, content: &Content, c: &Character) -> (bool, 
     // Told food first and "searched out" last, Adanneon fetched bread Stair-Rime Barrow six times and
     // the Black Library walked Athenaeum-Ashen Ruins for a "two-hour search" all session 1101.
     let out = if hidden_at(&c.place) { "it is".to_string() } else { format!("{} is searched out: nothing is left to find here, however long one searches{ruin}; elsewhere exploring is", world.places[&c.place].name) };
-    (offered, format!("{out} offered with {SUPPLIES} food in your pack (you carry {food}) where something is still hidden; {}{lantern}", if hidden.is_empty() { format!("the country you know is charted{ridge}") } else { format!("still hidden near you: {hidden}") }))
+    let terms = if world.has_needs(c) { format!("with {SUPPLIES} food in your pack (you carry {food})") } else { "with no food, the dead needing none,".into() };
+    (offered, format!("{out} offered {terms} where something is still hidden; {}{lantern}", if hidden.is_empty() { format!("the country you know is charted{ridge}") } else { format!("still hidden near you: {hidden}") }))
 }
 
 /// A dark ruin searched out where a surveyor's lamp carried finds galleries below: Seraphine Voss
@@ -3379,6 +3380,19 @@ const SUPPLIES: u32 = 3;
 fn road_supplies(content: &Content, c: &Character) -> Vec<(String, u32)> {
     let food = |k: &str| content.items.get(k).is_some_and(|i| i.kind == "food" || i.kind == "raw_food");
     c.inventory.iter().filter(|(k, n)| **n > 0 && food(k)).map(|(k, n)| (k.clone(), *n)).collect()
+}
+
+/// Whether one may set out exploring: 3 food for the road, or none for the dead, who never eat.
+/// Ilyra (undead, exploring 22 of the 25 her goal wanted) stood at the Ashen Ruins with a find
+/// still hidden and was told "not offered (you carry 0)"; Bennet asked the Stair's stores for
+/// "food" he could not eat and walked the Rime Barrow road 8 times (session 1194).
+fn road_fed(world: &World, content: &Content, c: &Character) -> bool {
+    !world.has_needs(c) || road_supplies(content, c).iter().map(|(_, n)| n).sum::<u32>() >= SUPPLIES
+}
+
+/// What exploring costs one: "3 food", or nothing for the dead.
+fn road_cost(world: &World, c: &Character) -> String {
+    if world.has_needs(c) { format!("{SUPPLIES} food") } else { "no food: the dead need none".into() }
 }
 
 /// The options shown to a character this turn. Only things that can succeed
@@ -8210,12 +8224,12 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
     // is no road and takes none: Ilyra and Iven walked the Ashen Ruins to the Athenaeum and back
     // for fish to copy there, and Ilyra copied twice with 14 parchment and a lens (session 1071).
     let mut food = road_supplies(content, &c);
-    let fed = food.iter().map(|(_, v)| v).sum::<u32>() >= SUPPLIES;
+    let fed = road_fed(world, content, &c);
     let copy = (charted || !fed) && can_copy_ruin(world, content, &c);
     if charted && !copy {
         return Err(format!("the country around {} is charted; nothing more is hidden here", world.place_name(&here)));
     }
-    if copy {
+    if copy || !world.has_needs(&c) {
         food.clear();
     }
     food.sort_by(|a, b| b.1.cmp(&a.1));
@@ -12191,19 +12205,20 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         });
     }
     // Raivo tried to explore Old Barrow three times with no food for the road (lab).
-    let supplied = road_supplies(content, c).iter().map(|(_, n)| n).sum::<u32>() >= SUPPLIES;
+    let supplied = road_fed(world, content, c);
+    let cost = road_cost(world, c);
     // A hidden home beyond counts too: the way to the Old Wyrm's lair is found from the Kings' Barrow.
     let (roads, homes) = unknown_roads(world, &c.id, &c.place);
     if supplied && (!roads.is_empty() || !homes.is_empty()) {
         out.push(Choice {
-            label: format!("explore the wild beyond {} (4h, {SUPPLIES} food)", place.name),
+            label: format!("explore the wild beyond {} (4h, {cost})", place.name),
             template: json!({"verb":"explore"}),
             args: "",
         });
     } else if supplied && (finds_left(world, content, &c.place) > 0 || untold_relic(world, content, &c.place).is_some()) {
         out.push(Choice {
             label: format!(
-                "explore the country around {} (4h; takes {SUPPLIES} food for the road; {} finds still hidden here: {}a shorter road, a vein or a lost cache; your exploring {} with your kit finds rarer things the higher it is; a wayfinder's kit, chart or lodestone needle adds to it{})",
+                "explore the country around {} (4h; takes {cost}; {} finds still hidden here: {}a shorter road, a vein or a lost cache; your exploring {} with your kit finds rarer things the higher it is; a wayfinder's kit, chart or lodestone needle adds to it{})",
                 place.name,
                 finds_left(world, content, &c.place),
                 untold_relic(world, content, &c.place).map_or(String::new(), |r| {
@@ -12218,7 +12233,7 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         });
     } else if supplied && delvable(world, content, c, &c.place) > 0 {
         out.push(Choice {
-            label: format!("explore: go down into the dark of {} by your surveyor's lamp (4h, {SUPPLIES} food; opens {} finds no one charted)", place.name, delvable(world, content, c, &c.place)),
+            label: format!("explore: go down into the dark of {} by your surveyor's lamp (4h, {cost}; opens {} finds no one charted)", place.name, delvable(world, content, c, &c.place)),
             template: json!({"verb":"explore"}),
             args: "",
         });
