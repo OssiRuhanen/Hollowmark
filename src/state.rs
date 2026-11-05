@@ -725,7 +725,11 @@ pub const BAND_DAYS: u64 = 10;
 /// How many hours a gathered band marches with its leader.
 pub const MARCH_HOURS: u64 = 24;
 
-/// Kept when all come within its three hours; whoever does not come breaks it.
+/// A meeting at a place: its members set out as soon as they are free, who comes first waits there
+/// working, and when all have come the rest go with its first as company (or set off together to
+/// `then`). Agreed in talk, it is kept or broken, and trust follows. It had a clock hour: of 48 met in
+/// sessions 1195-1204 most were the same daily search, partners rested up to 13h for the hour, and a
+/// "meet now" between two already together made no meeting at all (25 of 72 agreed).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Meeting {
     pub id: u64,
@@ -744,12 +748,14 @@ pub struct Meeting {
     /// never met: the first there found something of his own to do and left (Oct 31 2026).
     #[serde(default, skip_serializing_if = "is_zero64")]
     pub gather: u64,
+    /// Agreed in talk (not called by the voice): kept or broken moves trust, and it whispers nothing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agreed: bool,
 }
 
-/// How many meetings one may have agreed, and the hours one waits at one past its hour.
-pub const MEETINGS: usize = 3;
-pub const MEET_HOURS: u64 = 3;
-/// The hours past its hour the voice's gathering holds those who came, and their company by default.
+/// The hours of company after a meeting agreed in talk.
+pub const COMPANY_HOURS: u64 = 4;
+/// The hours past its hour a meeting holds those who came, and the voice's company by default.
 pub const GATHER_HOURS: u64 = 12;
 
 /// How many oaths one may be sworn to, and how many may swear one.
@@ -2071,6 +2077,10 @@ impl World {
     pub fn load(dir: &Path) -> anyhow::Result<World> {
         let text = std::fs::read_to_string(dir.join("state.json"))?;
         let mut world: World = serde_json::from_str(&text)?;
+        // Meetings held an hour once; one still waiting is a meeting agreed in talk like any other.
+        for m in world.meetings.iter_mut().filter(|m| m.gather == 0) {
+            (m.gather, m.agreed) = (COMPANY_HOURS, true);
+        }
         for c in world.characters.values_mut().filter(|c| c.heed.is_none()) {
             c.heed = Some(c.whispers.iter().map(|w| heed_change(&w.how)).sum::<i32>().clamp(HEED.0, HEED.1));
         }

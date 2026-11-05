@@ -294,15 +294,15 @@ fn is_wait(t: &Thought) -> bool {
     t.failed.is_none() && t.action.starts_with("wait:")
 }
 
-/// Held by the voice's gathering: one does not set off alone, unless hungry or thirsty.
+/// Held by a meeting or its company: one does not set off alone, unless hungry or thirsty.
 pub fn held(world: &World, c: &Character) -> bool {
     c.held > world.tick && c.hunger < 70.0 && c.thirst < 70.0
 }
 
 fn held_why(world: &World, c: &Character) -> String {
     match c.follows.as_str() {
-        "" => format!("your voice gathers you here and you wait for the others until {}: work here meanwhile (gather, craft, train, trade)", crate::state::clock(c.held)),
-        lead => format!("your voice set you in {}'s company until {}: you set off when they do; work beside them meanwhile", world.char_name(lead), crate::state::clock(c.held)),
+        "" => format!("you wait here for those you are to meet until {}: work here meanwhile (gather, craft, train, trade)", crate::state::clock(c.held)),
+        lead => format!("you are in {}'s company until {}: you set off when they do; work beside them meanwhile", world.char_name(lead), crate::state::clock(c.held)),
     }
 }
 
