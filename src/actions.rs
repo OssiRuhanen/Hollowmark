@@ -727,7 +727,7 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
         Motion::Tax { rate } => format!("set the tax on every sale at home to {rate} coins in a hundred, for the treasury"),
         Motion::Tithe { rate } => format!("tithe {rate} coins in a hundred of every sale our people make away from home (packs and stalls elsewhere), for the treasury"),
         Motion::Duty { rate } => format!("set the duty on every sale to the caravan at home to {rate} coins in a hundred, for the treasury"),
-        Motion::Toll { coins } => format!("set the toll each outsider pays the treasury on coming into our home to {coins} coins"),
+        Motion::Toll { coins } => format!("set the toll each outsider pays the treasury on coming into our home or past our watch posts to {coins} coins"),
         Motion::Guards { count } => match guard_hire(content) {
             Some((kind, r)) => format!("hire {count} {kind}(s) from the treasury to guard home ({} each, and their keep each dawn)", bag_text_coins(content, &r.inputs)),
             None => format!("hire {count} guards"),
@@ -10660,16 +10660,20 @@ pub fn finish_practice(tick: u64, c: &mut Character) {
 }
 
 /// The toll an outsider pays, from their purse as far as it goes, on coming into a people's home
-/// that set one, and how their arrival says so (chat note 61.1).
-fn pay_toll(world: &mut World, cid: &str, to: &str) -> String {
+/// that set one, or land it holds (owns, or occupies) with a watch post of its own standing there,
+/// and how their arrival says so (chat note 61.1). The Brotherhood raised 21 watch posts to "put
+/// tolls" on the roads, and they took nothing anywhere but the Stair (session 1202).
+fn pay_toll(world: &mut World, content: &Content, cid: &str, to: &str) -> String {
     // The wyrm on the wing pays no gate: a toll came off what it was paid in tribute.
     if crate::wyrm::is(&world.characters[cid]) {
         return String::new();
     }
     let mine = world.characters[cid].faction.clone();
     let free: Vec<String> = world.factions.keys().filter(|h| world.free_trade(&mine, h)).cloned().collect();
+    let p = &world.places[to];
+    let gate = p.occupier.as_ref().or(p.owner.as_ref()).filter(|h| p.buildings.iter().any(|b| b.faction.as_ref() == Some(*h) && content.buildings.get(&b.kind).is_some_and(|d| d.sight))).cloned();
     let c = world.characters.get_mut(cid).unwrap();
-    let Some(f) = world.factions.iter_mut().find(|(id, f)| f.home == to && f.toll > 0 && **id != c.faction && !free.contains(id)).map(|(_, f)| f) else {
+    let Some(f) = world.factions.iter_mut().find(|(id, f)| (f.home == to || gate.as_ref() == Some(*id)) && f.toll > 0 && **id != c.faction && !free.contains(id)).map(|(_, f)| f) else {
         return String::new();
     };
     let paid = f.toll.min(c.coins);
@@ -10689,7 +10693,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
     match &act.action {
         Action::Move { to } => {
             world.characters.get_mut(cid).unwrap().place = to.clone();
-            let toll = pay_toll(world, cid, to);
+            let toll = pay_toll(world, content, cid, to);
             // A road litter carried by the hurt one or one who walked the same road mends them on the way.
             let hours = act.ends.min(tick) - act.started;
             let c = &world.characters[cid];
@@ -11417,7 +11421,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if let Some(f) = world.factions.get(&c.faction).filter(|f| f.governance == "despot" && c.leader || world.rules(c)) {
         if f.governance == "despot" && f.home == c.place {
             out.push(Choice {
-                label: format!("declare war, offer peace, a treaty or an alliance, open or secret (their council answers), break an alliance or treaty, {}or set the tax on sales here (now {} in a hundred) , the tithe on your people's sales elsewhere (now {}) or the toll each outsider pays on coming here (now {}): you decide alone (treasury {} coins)", if hire(f) { "hire guards for home from the treasury, " } else { "" }, f.tax, f.tithe, f.toll, f.treasury),
+                label: format!("declare war, offer peace, a treaty or an alliance, open or secret (their council answers), break an alliance or treaty, {}or set the tax on sales here (now {} in a hundred) , the tithe on your people's sales elsewhere (now {}) or the toll each outsider pays on coming here or past your watch posts (now {}): you decide alone (treasury {} coins)", if hire(f) { "hire guards for home from the treasury, " } else { "" }, f.tax, f.tithe, f.toll, f.treasury),
                 template: json!({"verb":"propose","motion":"","faction":"","why":""}),
                 args: "motion (war|peace|ally|pact|treaty|break|guards|tax|tithe|toll), faction, why; peace, ally, pact (an alliance no other people hears of): coins (paid them from the treasury), ask (coins asked of theirs); treaty, peace, ally: clauses {daily (coins a day paid them), tribute (a day asked of them), days, trade (true), cede, claim (place ids given, asked), goods, wants ({\"<item>\": n} from our store, asked of theirs), terms (promises, words), seal (a notary people), union (true: the two become one people, the smaller folding into the larger)}; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); toll: coins (0-50)",
             });
@@ -16866,7 +16870,7 @@ mod tests {
     // Brotherhood's admission law, chat note 61.1).
     #[test]
     fn a_toll_is_paid_by_outsiders_only() {
-        let (mut w, _) = world();
+        let (mut w, content) = world();
         let home = w.factions["ashford"].home.clone();
         let f = w.factions.get_mut("ashford").unwrap();
         (f.toll, f.treasury) = (5, 0);
@@ -16874,9 +16878,18 @@ mod tests {
         for (id, fid, coins) in [("aldric", "ashford", 20), ("edda", other.as_str(), 3)] {
             let ch = w.characters.get_mut(id).unwrap();
             (ch.faction, ch.coins) = (fid.into(), coins);
-            pay_toll(&mut w, id, &home);
+            pay_toll(&mut w, &content, id, &home);
         }
         assert_eq!((w.characters["aldric"].coins, w.characters["edda"].coins, w.factions["ashford"].treasury), (20, 0, 3));
+        // Rule: held land takes the toll only where the people's own watch post stands (session 1202).
+        let land = w.places.keys().find(|p| **p != home).unwrap().clone();
+        w.places.get_mut(&land).unwrap().owner = Some("ashford".into());
+        w.characters.get_mut("edda").unwrap().coins = 10;
+        pay_toll(&mut w, &content, "edda", &land);
+        assert_eq!(w.characters["edda"].coins, 10);
+        w.places.get_mut(&land).unwrap().buildings.push(Building { kind: "watch_post".into(), faction: Some("ashford".into()), ..Default::default() });
+        pay_toll(&mut w, &content, "edda", &land);
+        assert_eq!(w.characters["edda"].coins, 5);
     }
 
     // Bug: the Brotherhood passed a guards motion 5-0 with no inn at the Stair and hired nobody (chat note 16.1).
