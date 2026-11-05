@@ -149,6 +149,7 @@
   "skin_catch":    {"inputs": {"raw_meat": 4}, "outputs": {"raw_meat": 3, "hide": 1}, "hours": 1, "skill": "hunting"},
   "lay_feast": {"inputs": {"flour": 12, "honey": 6, "candle": 10, "water": 6}, "outputs": {}, "hours": 3, "skill": "cooking", "station": "inn", "feast": true, "boons": {"fight": 12}},
   "lay_war_supper": {"inputs": {"raw_meat": 6, "bread": 6, "spice": 1, "candle": 4}, "outputs": {}, "hours": 3, "skill": "cooking", "station": "hearth", "min_skill": 40, "feast": true, "boons": {"fight": 24, "vigour": 24, "sated": 12}},
+  "ladle_fever_broth": {"inputs": {"bones": 8, "herbs": 4, "honey": 2, "water": 6}, "outputs": {}, "hours": 3, "skill": "cooking", "station": "hearth", "min_skill": 45, "feast": true, "boons": {"mend": 24, "sated": 12}, "rite": {"cleanse": 3}},
   "throw_carouse": {"inputs": {"ale": 10, "bread": 4}, "outputs": {}, "hours": 2, "skill": "cooking", "feast": true, "drunk": 4},
   "rear_hound": {"inputs": {"raw_meat": 4, "bones": 2}, "outputs": {}, "creature": "hound", "hours": 3, "skill": "hunting", "station": "kennel", "min_skill": 1, "species": ["human"]},
   "swear_oathsworn": {"inputs": {"sword": 1, "candle": 20, "bread": 4}, "outputs": {}, "creature": "oathsworn", "hours": 4, "skill": "blades", "station": "shrine", "min_skill": 2, "species": ["human"]},

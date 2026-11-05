@@ -659,7 +659,7 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         let homes: Vec<(String, String)> = world.factions.iter().filter(|(fid, f)| peopled(fid, &f.home)).map(|(fid, f)| (fid.clone(), f.home.clone())).collect();
         let Some((fid, home)) = homes.choose(&mut rng).cloned().filter(|_| rng.gen_bool(chance.min(1.0))) else { continue };
         if world.places[&home].cleansed > world.tick {
-            let text = format!("A sick yellow wind blows out of {} toward {}, but the censer-smoke hanging there turns it aside.", world.place_name(&lair), world.place_name(&home));
+            let text = format!("A sick yellow wind blows out of {} toward {}, but the place was cleansed and it turns aside.", world.place_name(&lair), world.place_name(&home));
             log.push_data(world.tick, "fever", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
             continue;
         }
@@ -686,7 +686,7 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         let toll: u32 = (0..sick.len()).map(|_| { let t = tithe.min(f.treasury / 20); f.treasury -= t; t }).sum();
         let hoard = world.creatures.iter_mut().find(|m| m.id == mid).map(|m| { bag_add(&mut m.carrying, COINS, toll); m.carrying.get(COINS).copied().unwrap_or(0) }).unwrap_or(0);
         let toll = if toll > 0 { format!(" {toll} coins blow out of their treasury with it, down into the pit, where {hoard} now lie for whoever kills it.") } else { String::new() };
-        let text = format!("A sick yellow wind blows out of {} over {}: {taken}.{toll} The {name} breathes it, and will again until a band slays it; tending with a healing item breaks a fever, a fever ward or veil carried, or one each in the store at home, keeps it off, a priest's plague censer (carry_plague_censer, devotion 70: temple incense, holy water, herbs, tapers) turns it from a home for 10 days.", world.place_name(&lair), world.place_name(&home));
+        let text = format!("A sick yellow wind blows out of {} over {}: {taken}.{toll} The {name} breathes it, and will again until a band slays it; tending with a healing item breaks a fever, a fever ward or veil carried, or one each in the store at home, keeps it off, a priest's plague censer (carry_plague_censer, devotion 70: temple incense, holy water, herbs, tapers) turns it from a home for 10 days, a cook's fever broth (ladle_fever_broth, cooking 45: bones, herbs, honey at a hearth) breaks every fever there and turns it 3 days.", world.place_name(&lair), world.place_name(&home));
         log.push_data(world.tick, "fever", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
     }
     // A lord whose dead drag a people's best thing down to its lair, its killer's to take: the
