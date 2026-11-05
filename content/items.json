@@ -676,6 +676,7 @@
   "warden_eye": {"name": "the Barrow-Warden's Eye", "kind": "tool", "value": 300, "sees": 7, "work": 3.0, "skills": ["exploring", "hunting"], "wear": 0, "renown": 100},
   "last_codex": {"weight": 2, "name": "the Last Librarian's Codex", "kind": "tool", "value": 300, "teaches": 45, "shelves": true, "work": 3.0, "skills": ["exploring", "investigation"], "wear": 0, "renown": 100},
   "moneyers_die": {"weight": 1, "name": "the Moneyers' Die", "kind": "tool", "value": 300, "haggle": 25, "work": 3.5, "skills": ["goldsmithing", "forgery"], "wear": 0, "renown": 100},
+  "envoy_ring": {"weight": 1, "name": "the Lost Envoy's Seal-Ring", "kind": "tool", "value": 300, "charm": 12, "work": 3.0, "skills": ["performing", "forgery"], "wear": 0, "renown": 100},
   "tongueless_bell": {"weight": 1, "name": "the Tongueless Bell", "kind": "tool", "value": 300, "voice": true, "work": 3.0, "skills": ["devotion", "performing"], "wear": 0, "renown": 100},
   "fast_ink": {"name": "fast bone-black ink", "kind": "material", "value": 30},
   "unfading_songbook": {"name": "unfading songbook", "kind": "tool", "value": 320, "work": 3.8, "skills": ["performing"], "wear": 0, "treasure": true}
