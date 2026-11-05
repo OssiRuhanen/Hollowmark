@@ -89,5 +89,11 @@
   "carve_marionettes": "string_lute",
   "mix_greasepaint": "sew_mummers_masks",
   "distil_belle_drops": "blend_night_musk",
-  "hinge_decoy_box": "nail_decoy_box"
+  "hinge_decoy_box": "nail_decoy_box",
+  "egg_crate": "cheese_wheel",
+  "sledge": "barrow",
+  "keelboat": "pearl_net",
+  "weave_egg_crate": "rind_cheese",
+  "build_sledge": "build_barrow",
+  "build_keelboat": "knot_pearl_net"
 }
