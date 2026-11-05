@@ -508,7 +508,11 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
         };
         bag_add(&mut world.creatures.iter_mut().find(|c| c.id == x.id).unwrap().carrying, &k, n);
         // The robbed are told what would have drawn the grab, as a robbed store is told of locks.
-        let lure = content.items.values().filter(|d| d.decoy == Some(0)).map(|d| format!("; a {} in the store would have drawn his grab", d.name)).next().unwrap_or_default();
+        // And of the rigged ones that make him drop his hoard: Ashford lost 100 coins to the warlord 3 times
+        // in session 1186 while he sat at its gate on 309 of its coins.
+        let rigged: Vec<String> = content.items.values().filter(|d| d.decoy.is_some_and(|p| p > 0)).map(|d| d.name.clone()).collect();
+        let rigged = if rigged.is_empty() { String::new() } else { format!(", and a rigged one ({}) made him drop his hoard", rigged.join(", ")) };
+        let lure = content.items.values().filter(|d| d.decoy == Some(0)).map(|d| format!("; a {} in the store would have drawn his grab{rigged}", d.name)).next().unwrap_or_default();
         battered += &format!("The {name} gets over the walls and carries off {}{from}{lure}. ", actions::bag_text_coins(content, &[(k, n)].into()));
     }
     let defenders = band(world, fid, place);
