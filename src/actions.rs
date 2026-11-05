@@ -4069,8 +4069,10 @@ pub fn find_item(content: &Content, s: &str) -> String {
             let want = words(&n);
             let hits: Vec<_> = content.items.iter().filter(|(_, d)| want.len() > 1 && want.iter().all(|w| words(&clean(&d.name)).contains(w))).collect();
             // "bell_hung_cutpurse_dummy" fit the dummy and its broken twin alike and failed 6 times
-            // (sessions 1162-1167): a name of just those words wins over one with more.
-            let exact: Vec<_> = hits.iter().filter(|(_, d)| words(&clean(&d.name)).len() == want.len()).collect();
+            // (sessions 1162-1167): a name of just those words wins over one with more. A name's head
+            // before its comma is name enough: Ted's "wintering hive-rack" fit the rack and its broken
+            // twin and failed 5 times (session 1185).
+            let exact: Vec<_> = hits.iter().filter(|(_, d)| words(&clean(d.name.split(',').next().unwrap_or(""))).len() == want.len()).collect();
             match (hits.as_slice(), exact.as_slice()) {
                 ([(k, _)], _) | (_, [(k, _)]) => Some((*k).clone()),
                 _ => None,
@@ -13250,6 +13252,8 @@ mod tests {
         let (_, c) = world();
         assert_eq!(find_item(&c, "bell_hung_cutpurse_dummy"), "cutpurse_dummy");
         assert_eq!(find_item(&c, "broken bell hung cutpurse dummy"), "broken_cutpurse_dummy");
+        // Session 1185: a name's head before its comma, "wintering hive-rack", failed 5 times.
+        assert_eq!(find_item(&c, "wintering_hive_rack"), "hive_rack");
     }
 
     // Bug (session 1177): "star-iron picks" found the star-iron pick, a weapon, so selling the picks failed.
