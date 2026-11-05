@@ -1623,7 +1623,7 @@ impl<'a> Sim<'a> {
         let counters: Vec<(Offer, String)> = offers
             .iter()
             .zip(&answers)
-            .filter_map(|(o, (_, line, terms))| terms.clone().map(|(give, want)| (Offer { from: o.to.clone(), to: o.from.clone(), give, want, pay_later_hours: 0, bird: o.bird }, line.clone())))
+            .filter_map(|(o, (_, line, terms))| terms.clone().map(|(give, want)| (Offer { from: o.to.clone(), to: o.from.clone(), give, want, pay_later_hours: 0, bird: o.bird, loan: false }, line.clone())))
             .collect();
         let replies = par_map(&counters, self.parallel, |(k, line)| answer(world, content, brain, k, Some(line))).into_iter().collect::<anyhow::Result<Vec<_>>>()?;
         let tick = self.world.tick;
@@ -2284,6 +2284,7 @@ fn answer(world: &World, content: &Content, brain: &dyn Brain, o: &Offer, said: 
     );
     let mut s = who_prompt(world, content, c, &o.from);
     s += &match said {
+        None if o.loan => format!("{from} offers you a loan: you get {} now and owe them {} within {}h (a debt: give it to them to repay; broken, your name and their trust fall).\nTake it or leave it. Reply with only JSON: {{\"answer\": \"yes\"|\"no\", \"say\": \"a few words to them\"}}", actions::bag_text_coins(content, &o.give), actions::bag_text_coins(content, &o.want), o.pay_later_hours),
         Some(line) => format!("You offered {from} a trade. They turned it down and said: \"{line}\"\nThey ask instead: you get {get}, you give {give}.\nTake it or leave it. Reply with only JSON: {{\"answer\": \"yes\"|\"no\", \"say\": \"a few words to them\"}}"),
         None => {
             let debt = if o.pay_later_hours > 0 { format!(" (you hand yours over now; they pay within {}h - a debt they may or may not honour)", o.pay_later_hours) } else { String::new() };
@@ -2294,7 +2295,7 @@ fn answer(world: &World, content: &Content, brain: &dyn Brain, o: &Offer, said: 
     let verdict = v.get("answer").and_then(|a| a.as_str()).unwrap_or("no").to_lowercase();
     let line = v.get("say").and_then(|x| x.as_str()).unwrap_or("").chars().take(300).collect();
     let bag = |k: &str| v.get(k).and_then(|g| serde_json::from_value::<Bag>(g.clone()).ok()).map(|b| actions::norm_bag(content, &b)).unwrap_or_default();
-    let terms = (verdict == "counter" && said.is_none()).then(|| (bag("give"), bag("want"))).filter(|(g, w)| !g.is_empty() || !w.is_empty());
+    let terms = (verdict == "counter" && said.is_none() && !o.loan).then(|| (bag("give"), bag("want"))).filter(|(g, w)| !g.is_empty() || !w.is_empty());
     Ok((verdict == "yes", line, terms))
 }
 
@@ -3329,7 +3330,7 @@ mod tests {
         let world = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
         let error = converse(&world, &content, &Unavailable, "edda", "wren", "a promise").unwrap_err();
         assert!(crate::brain::service_down(&error));
-        let offer = Offer { from: "edda".into(), to: "wren".into(), give: Bag::new(), want: Bag::new(), pay_later_hours: 0, bird: false };
+        let offer = Offer { from: "edda".into(), to: "wren".into(), give: Bag::new(), want: Bag::new(), pay_later_hours: 0, bird: false, loan: false };
         let error = answer(&world, &content, &Unavailable, &offer, None).unwrap_err();
         assert!(crate::brain::service_down(&error));
     }
@@ -3568,7 +3569,7 @@ mod tests {
         (wren.inventory, wren.coins) = (Bag::from([("bread".into(), 2)]), 0);
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.inventory, edda.coins) = (Bag::new(), 9);
-        w.offers.push(Offer { from: "edda".into(), to: "wren".into(), give: Bag::from([("coins".into(), 1)]), want: Bag::from([("bread".into(), 2)]), pay_later_hours: 0, bird: false });
+        w.offers.push(Offer { from: "edda".into(), to: "wren".into(), give: Bag::from([("coins".into(), 1)]), want: Bag::from([("bread".into(), 2)]), pay_later_hours: 0, bird: false, loan: false });
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &Haggler, 1);
         sim.handshakes().unwrap();
         let (e, p) = (&sim.world.characters["edda"], &sim.world.characters["wren"]);

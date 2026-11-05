@@ -1601,6 +1601,8 @@ pub struct Offer {
     pub pay_later_hours: u32,
     /// Sent sealed by messenger bird to one away: struck from afar, and only the two hear of it.
     pub bird: bool,
+    /// A loan: `from` hands `give` now and `to` owes `want` within `pay_later_hours`.
+    pub loan: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

@@ -39,6 +39,8 @@ pub enum Action {
     Teach { to: String, skill: String },
     Give { to: String, items: Bag },
     Offer { to: String, give: Bag, want: Bag, #[serde(default)] pay_later_hours: u32 },
+    /// Coins handed now to someone here, `back` owed within `hours`.
+    Lend { to: String, coins: u32, back: u32, #[serde(default)] hours: u32 },
     Deposit { items: Bag },
     Withdraw { items: Bag },
     /// Trade with the caravan while it is here.
@@ -1138,6 +1140,19 @@ pub fn settle(world: &mut World, content: &Content, o: &Offer, log: &mut Log) ->
     let (from_name, to_name, here) = (from.name.clone(), to.name.clone(), from.place.clone());
     if (to.place != here && !o.bird) || !to.alive || !from.alive {
         return Err(format!("{to_name} is no longer beside {from_name}"));
+    }
+    if o.loan {
+        if !char_has(from, &o.give) {
+            return Err(format!("{from_name} no longer carries {}", bag_text_coins(content, &o.give)));
+        }
+        char_take(world.characters.get_mut(&o.from).unwrap(), &o.give);
+        crate::wyrm::received(world, &o.to, &o.give);
+        char_give(world.characters.get_mut(&o.to).unwrap(), &o.give);
+        let (tick, id) = (world.tick, world.new_id());
+        world.contracts.push(Contract { id, debtor: o.to.clone(), creditor: o.from.clone(), owed: o.want.clone(), due: tick + o.pay_later_hours as u64, status: Deal::Open });
+        let (give, want) = (bag_text_coins(content, &o.give), bag_text_coins(content, &o.want));
+        log.push(tick, "trade", Some(&here), &[&o.from, &o.to], format!("{from_name} lends {to_name} {give}; {to_name} owes {from_name} {want} within {}h.", o.pay_later_hours));
+        return Ok(());
     }
     if !char_has(to, &o.want) {
         return Err(format!("{to_name} doesn't have {}", bag_text_coins(content, &o.want)));
@@ -3937,7 +3952,7 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                     None => val,
                 };
                 // An order id too: "#8420" failed 6 call-offs in sessions 185-186; a minion's order is a word.
-                let numeric = matches!(k.as_str(), "site" | "building" | "hours" | "times" | "count" | "coins" | "pay_later_hours" | "join")
+                let numeric = matches!(k.as_str(), "site" | "building" | "hours" | "times" | "count" | "coins" | "back" | "pay_later_hours" | "join")
                     || (k == "order" && obj["verb"] != "command");
                 // A construction named by its bare number, {"to": 22940}, is a word here (session 483: 3 purses unfilled).
                 let word = val.as_u64().filter(|_| k == "to").map(|n| Value::from(format!("#{n}")));
@@ -4221,6 +4236,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         }
         // Petra and Ansel, out of coin, offered {"coins": 0} for a flour 4 times: giving nothing is a plea (session 210).
         Action::Offer { to, give, want, pay_later_hours } => Action::Offer { to: find_char(world, &to), give: norm_bag(content, &give).into_iter().filter(|(_, n)| *n > 0).collect(), want: norm_bag(content, &want), pay_later_hours },
+        Action::Lend { to, coins, back, hours } => Action::Lend { to: find_char(world, &to), coins, back, hours },
         Action::Deposit { items } => Action::Deposit { items: norm_bag(content, &items) },
         Action::Withdraw { items } => Action::Withdraw { items: norm_bag(content, &items) },
         Action::Sell { items } => Action::Sell { items: norm_bag(content, &items) },
@@ -4975,8 +4991,31 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             } else {
                 log.push(tick, "offer", Some(&here), &[cid, &to], format!("{me} offers {by} {terms}."));
             }
-            world.offers.push(Offer { from: cid.into(), to, give, want, pay_later_hours, bird: bird.is_some() });
+            world.offers.push(Offer { from: cid.into(), to, give, want, pay_later_hours, bird: bird.is_some(), loan: false });
             start(world, cid, action, "making an offer".into(), 1, why, Bag::new());
+        }
+        // The Brotherhood asked to set up a bank lending at 22% (proposal, session 1203): a lender
+        // could not offer coins now for more later, only a borrower ask on credit.
+        Action::Lend { to, coins, back, hours } => {
+            if coins == 0 || coins > c.coins {
+                return Err(format!("lend only coins you carry (you have {})", c.coins));
+            }
+            if back < coins {
+                return Err(format!("back is all they owe you, at least the {coins} lent: at a fifth more, {}", coins + coins / 5));
+            }
+            if !is_present(world, cid, &to) {
+                return Err(not_here(world, cid, &to));
+            }
+            if world.characters[&to].asleep {
+                return Err(format!("{} is asleep", world.char_name(&to)));
+            }
+            if let Some(t) = turned_down(world, &c, &to) {
+                return Err(format!("{} turned down your offer {}h ago and will hear no other from you for {}h", world.char_name(&to), world.tick - t, t + REFUSED_HOURS - world.tick));
+            }
+            let hours = if hours == 0 { 72 } else { hours.clamp(24, 336) };
+            log.push(tick, "offer", Some(&here), &[cid, &to], format!("{me} offers {} a loan of {coins} coins, {back} to be paid back within {hours}h.", world.char_name(&to)));
+            world.offers.push(Offer { from: cid.into(), to, give: Bag::from([(COINS.into(), coins)]), want: Bag::from([(COINS.into(), back)]), pay_later_hours: hours, bird: false, loan: true });
+            start(world, cid, action, "offering a loan".into(), 1, why, Bag::new());
         }
         Action::Deposit { items } => {
             bag_parse_check(content, &items)?;
@@ -11623,6 +11662,14 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "to, give, want (each {\"<item>\": n, \"coins\": n})",
         });
     }
+    let borrowers: Vec<&str> = others.iter().filter(|o| !o.asleep && (o.coins + world.home_coins(o)) * 10 < c.coins).map(|o| o.id.as_str()).collect();
+    if c.coins >= 100 && !borrowers.is_empty() {
+        out.push(Choice {
+            label: format!("lend coins to someone here, owed back with interest: {}", whom(&borrowers, others.len())),
+            template: json!({"verb":"lend","to":"","coins":0,"back":0}),
+            args: "to, coins, back (all they owe), hours 24-336",
+        });
+    }
     if let Some(f) = world.factions.get(&c.faction) {
         if f.home == c.place {
             let the = if f.name.starts_with("The ") { "" } else { "the " };
@@ -15647,6 +15694,26 @@ mod tests {
         assert!(!w.factions.contains_key("vel") && w.factions["ashford"].treasury == treasury + 77);
         assert_eq!(w.places[&home].owner.as_deref(), Some("ashford"));
         assert!(!w.characters[&dead[0]].spirit);
+    }
+
+    // Rule: a loan taken hands the lender's coins over now and makes the borrower the debtor
+    // (the Brotherhood's bank proposal, session 1203); swapped sides would make the lender owe.
+    #[test]
+    fn a_loan_makes_the_borrower_owe() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        let brann = w.characters.get_mut("brann").unwrap();
+        (brann.place, brann.activity, brann.asleep, brann.coins) = (place, None, false, 0);
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.activity, edda.coins) = (None, 200);
+        let lend = normalize(&w, &c, Action::Lend { to: "brann".into(), coins: 100, back: 122, hours: 0 });
+        begin(&mut w, &c, "edda", lend, "", &mut log).unwrap();
+        let o = w.offers.pop().unwrap();
+        settle(&mut w, &c, &o, &mut log).unwrap();
+        assert_eq!((w.characters["edda"].coins, w.characters["brann"].coins), (100, 100));
+        let k = w.contracts.last().unwrap();
+        assert_eq!((k.debtor.as_str(), k.creditor.as_str(), k.owed[COINS], k.due), ("brann", "edda", 122, w.tick + 72));
     }
 
     // Rule: a plea (nothing, or {"coins": 0}, given) is no offer: 6 of 448 were taken (sessions 338-348).
