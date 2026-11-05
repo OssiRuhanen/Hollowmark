@@ -27,6 +27,10 @@ before w1 can switch to it.
   trade shares (failing less by doing less is not better).
 - Noise: the same model differs from itself on ~19% of single asks; with 3 samples the interval is
   about +-1.6 points. Do not read meaning into gains inside the interval.
+- A winner must then hold up in play: `rollout.py` lets it play the 19 held-out worlds itself for 8
+  hours each (its own plans and earlier failures in view, which single asks on Luna's history lack),
+  and `verdict.py --rollout` refuses it if it is clearly worse there. Rollout rows:
+  `{RES}/rollouts/<model>-{TAG}/s<N>/decisions-*.jsonl`.
 - Rows of every eval: `{RES}/evals/<model>-{TAG}.jsonl` (key, who, verb, wait, failed, tokens,
   reply). Use them to see *what* a model gets wrong (group the `failed` texts) and aim the next
   experiment there.
@@ -57,7 +61,7 @@ One experiment = one JSON file in `{RES}/queue/`, named `<3-digit order>-<name>.
 Training is DPO with LoRA from the parent adapter (the parent is also the reference), loss = DPO +
 alpha x NLL on chosen. `scripts/ft/mine.py`, `scripts/ft/dpo.py` and `scripts/ft/dpo_data.py` show
 exactly what each knob does; read them when in doubt. An experiment costs ~3-4 hours (mining 1-2 h,
-training ~1 h, eval ~1 h) and a few dollars of teacher calls when `chosen` uses the teacher.
+training ~1 h, eval ~1 h; +2 h of rollouts for a winner) and a few dollars of teacher calls when `chosen` uses the teacher.
 
 If you believe a change the knobs cannot express would help (another method, a new data filter, a
 prompt change, a different base), write it under "Ideas for the human" in your notes with your
@@ -71,8 +75,16 @@ evidence. The human reads them.
   pairs removed) beat ft1031b in three paired labs: ~20% fewer refusals, more trade between peoples.
   dpo2 with talk-timing pairs failed less but talked much less (bad trade-off).
 - dpo4 (dpo3 + 258 pairs incl. 78 wait pairs): waits -27% in labs, otherwise even with dpo3.
-- Eval of Nov 4 (1 sample): dpo3 bad 13.6 / 12.7, dpo4 12.3. Most refusals: buying without coins,
-  talking too soon, taking goods a store does not hold, wrong argument types, unknown item names.
+- BUT the fast measures of Nov 4-5 contradict those labs: single asks at 3 samples bad 12.0
+  (ft1031b), 12.8 (dpo3), 12.1 (dpo4), all within noise; rollouts ft1031b 14.2 / 14.1, dpo3 15.2 /
+  12.8 (two runs each), even. The labs' gains were most likely noise (one start each, 96 ticks).
+  So: no DPO round so far has shown a real gain. Waits: dpo3/dpo4 rest more (idle 12.6-13.7 vs 8.4).
+- Luna (the cloud model w1 uses), judged the same way: single asks at dawn 11.0% refused (n 146, as
+  the local models); its live play in the same first 8 hours of the held-out sessions: refused 9.5%,
+  wait 1.6%, talk 12.9%, trade 30.9%. Local rollouts: refused 10-12.7%, wait 2.5-3.4%, trade 24-27%.
+  The gap is small and lies in play over hours more than in single choices, and in trade.
+- Most refusals: buying without coins, talking too soon, taking goods a store does not hold, wrong
+  argument types, unknown item names.
 
 ## Rules
 

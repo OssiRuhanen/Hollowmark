@@ -15,7 +15,8 @@ root=$(cd "$(dirname "$0")/../.." && pwd); cd "$root"
 res=$root/worlds/lab/ft/research; w1=$root/worlds/w1
 mkdir -p "$res"/{queue,done,runs,pool,evals}
 [ -e "$res/champion" ] || { echo "no $res/champion (an adapter under worlds/lab/ft)" >&2; exit 1; }
-tag=e$(git rev-parse --short=7 HEAD)
+# Evals are keyed by the engine that judged them (src/ and content/), not by the scripts' commit.
+tag=e$(git rev-parse HEAD:src HEAD:content | sha1sum | cut -c1-7)
 log() { echo "[$(date +%F' '%H:%M)] $*" | tee -a "$res/loop.log"; }
 export PATH=$HOME/.cargo/bin:$PATH
 cargo build --release -q || exit 1
@@ -37,6 +38,7 @@ serve() {  # serve these adapters (names under worlds/lab/ft) unless already ser
   local need=0; for m in "$@"; do serving | grep -qx "$m" || need=1; done
   [ $need = 0 ] || scripts/ft/serve.sh $(for m in "$@"; do echo "$m=$m/final"; done) >> "$res/loop.log" 2>&1
 }
+rollout() { [ -e "$res/rollouts/$1-$tag/per-start.json" ] || python3 scripts/ft/rollout.py "$1" --tag "$tag" >> "$res/loop.log" 2>&1; }
 evaluate() { [ -e "$res/evals/$1-$tag.jsonl" ] && [ "$(wc -l < "$res/evals/$1-$tag.jsonl")" -ge 2967 ] || python3 scripts/ft/eval.py "$1" --samples 3 --tag "$tag" >> "$res/loop.log" 2>&1; }
 
 research() {
@@ -77,7 +79,13 @@ run() {  # one experiment spec
   echo "$v" > "$dir/verdict.json"
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%F' '%H:%M)" "$name" "$from" "$pairs" "$champ" \
     "$(jq -c .bad <<< "$v")" "$(jq -c '[.gain, .ci95]' <<< "$v")" "$(jq -c '{talk, trade}' <<< "$v")" "$(jq -r 'if .wins then "WINS" else "no" end' <<< "$v")" >> "$res/results.tsv"
-  if jq -e .wins <<< "$v" > /dev/null; then echo "$name" > "$res/champion"; log "$name: WINS over $champ ($v); new champion"; else log "$name: does not beat $champ ($v)"; fi
+  if jq -e .wins <<< "$v" > /dev/null; then
+    # Single asks carry Luna's history; a winner must also hold up playing the worlds itself.
+    rollout "$champ"; rollout "$name"
+    local r; r=$(python3 scripts/ft/verdict.py --rollout "$champ-$tag" "$name-$tag"); echo "$r" > "$dir/rollout.json"
+    if jq -e .passes <<< "$r" > /dev/null; then echo "$name" > "$res/champion"; log "$name: WINS over $champ ($v; rollouts $r); new champion"
+    else log "$name: won single asks but not in play (rollouts $r)"; sed -i '$ s/WINS$/no: worse in rollouts/' "$res/results.tsv"; fi
+  else log "$name: does not beat $champ ($v)"; fi
 }
 
 [ -e "$res/results.tsv" ] || printf 'date\tname\tfrom\tpairs\tchampion\tbad [champ, chal]\tgain [ci95]\ttalk/trade [champ, chal]\tverdict\n' > "$res/results.tsv"
