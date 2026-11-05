@@ -679,5 +679,5 @@
   "envoy_ring": {"weight": 1, "name": "the Lost Envoy's Seal-Ring", "kind": "tool", "value": 300, "charm": 12, "work": 3.0, "skills": ["performing", "forgery"], "wear": 0, "renown": 100},
   "tongueless_bell": {"weight": 1, "name": "the Tongueless Bell", "kind": "tool", "value": 300, "voice": true, "work": 3.0, "skills": ["devotion", "performing"], "wear": 0, "renown": 100},
   "fast_ink": {"name": "fast bone-black ink", "kind": "material", "value": 30},
-  "unfading_songbook": {"name": "unfading songbook", "kind": "tool", "value": 320, "work": 3.8, "skills": ["performing"], "wear": 0, "treasure": true}
+  "unfading_songbook": {"name": "unfading songbook", "kind": "tool", "value": 320, "work": 3.8, "skills": ["performing"], "wear": 0, "treasure": true, "teaches": 80}
 }
