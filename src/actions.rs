@@ -9314,6 +9314,10 @@ fn keeper(content: &Content, kind: &str) -> bool {
 const KEEP_WATCH: f64 = 0.6;
 /// How hard a woken lord falls on the thief (never below WILD_FLOOR).
 const KEEP_BITE: f32 = 40.0;
+/// Purses of coins a thief lifts from a keep at once: the Red Hand warlord carried 909 of
+/// Ashford's coins off in 100s while no band went after him, and a pickpocket's purse (about
+/// 17) was no reason to try (w1, session 1193).
+const KEEP_SACK: u32 = 10;
 
 /// A thief lifts from a lord's keep what its dead dragged there, unseen or not at all: the
 /// Drowned Reeve held the Black Library's phylactery, a songbook and the Shepherd-King's Crook
@@ -9329,12 +9333,17 @@ fn lift_keep(world: &mut World, content: &Content, cid: &str, kind: &str, items:
     let wanted: Bag = items.iter().filter_map(|(k, v)| Some((k.clone(), (*v).min(*held.get(k)?)))).filter(|(_, v)| *v > 0).collect();
     let mut order: Vec<(String, u32)> = if wanted.is_empty() { held } else { wanted }.into_iter().collect();
     order.sort_by_key(|(k, _)| std::cmp::Reverse(content.items[k].value));
-    let (mut room, mut take) = (haul(&world.characters[cid], content, 1).0, Bag::new());
+    let ((mut room, purse), mut take) = (haul(&world.characters[cid], content, 1), Bag::new());
     for (k, n) in order {
         let n = n.min(room);
         if n == 0 { break; }
         room -= n;
         take.insert(k, n);
+    }
+    // Coins come out by the sackful, KEEP_SACK purses at once.
+    let coins = world.creatures[mi].carrying.get(COINS).copied().unwrap_or(0).min(purse * KEEP_SACK);
+    if coins > 0 {
+        take.insert(COINS.into(), coins);
     }
     if take.is_empty() {
         return Err(format!("the {name}'s keep holds nothing a thief can lift"));
@@ -9355,7 +9364,12 @@ fn lift_keep(world: &mut World, content: &Content, cid: &str, kind: &str, items:
     for (k, n) in &take {
         bag_take(&mut world.creatures[mi].carrying, k, *n);
     }
-    char_give(world.characters.get_mut(cid).unwrap(), &take);
+    let thief = world.characters.get_mut(cid).unwrap();
+    thief.coins += take.remove(COINS).unwrap_or(0);
+    char_give(thief, &take);
+    if coins > 0 {
+        take.insert(COINS.into(), coins);
+    }
     log.push(tick, "steal", Some(&here), &[cid], format!("{me} slips into the {name}'s keep at {at} and lifts {} unseen, and it keeps on sleeping.", content.bag_text(&take)));
     Ok(())
 }
@@ -11923,7 +11937,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let mut from = from;
     // A lord's keep here: what its dead dragged off, lifted unseen or not at all.
     from.extend(world.creatures.iter().filter(|m| m.faction.is_none() && m.place == c.place && keeper(content, &m.kind)).filter_map(|m| {
-        let held: Bag = m.carrying.iter().filter(|(k, n)| **n > 0 && content.items.contains_key(*k)).map(|(k, n)| (k.clone(), *n)).collect();
+        let held: Bag = m.carrying.iter().filter(|(k, n)| **n > 0 && (content.items.contains_key(*k) || *k == COINS)).map(|(k, n)| (k.clone(), *n)).collect();
         (!held.is_empty()).then(|| format!("{} (its keep: {}; seen, it falls on you)", m.kind, content.bag_text(&held)))
     }));
     match picks(c, content) {
@@ -12132,7 +12146,7 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
                 let risky = |d: &crate::content::WildDef| crate::creatures::odds(mine, d.strength) == "risky";
                 if let Some(d) = content.wild.get(&m.kind).filter(|d| d.aggressive && (d.hoards || d.drags > 0.0 || !risky(d))) {
                     let band = if risky(d) { ", too strong for one, for a band" } else { "" };
-                    let hoard = if d.drags > 0.0 { format!(" keeping {} dragged from the homes{band} (or a thief's to lift unseen)", content.bag_text(&m.carrying)) } else { m.carrying.get(COINS).filter(|_| d.hoards).map_or(String::new(), |n| format!(" hoarding {n} coins{band}")) };
+                    let hoard = if d.drags > 0.0 { format!(" keeping {} dragged from the homes{band} (or a thief's to lift unseen)", content.bag_text(&m.carrying)) } else { m.carrying.get(COINS).filter(|_| d.hoards).map_or(String::new(), |n| format!(" hoarding {n} coins{band}{}", if d.keeps { ", or a thief's to lift," } else { "" })) };
                     *b.entry((d.species == c.species, format!("{}{hoard}", d.name))).or_default() += 1;
                 }
             }
