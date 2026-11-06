@@ -153,5 +153,14 @@
   "dye_vat": "shuttle",
   "rivet_dye_vat": "cut_shuttle",
   "rope_ladder": "grapnel",
-  "knot_rope_ladder": "tie_grapnel"
+  "knot_rope_ladder": "tie_grapnel",
+  "harbour_punch": "berserker_mead",
+  "mix_harbour_punch": "brew_berserker_mead",
+  "truth_cordial": "loose_ale",
+  "blend_truth_cordial": "brew_loose_ale",
+  "reserve_cask": "cask_ale",
+  "lay_down_reserve": "fill_cask",
+  "broach_reserve": "tap_cask",
+  "cut_spirit_wassail": "mull_wassail",
+  "distill_ale": "distill_mash"
 }
