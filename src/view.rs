@@ -986,7 +986,11 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     let fight = if fight.is_empty() { String::new() } else { format!(" In a fight you use {} (the best carried of each kind is worn; carry it to wear it).", fight.join(", ")) };
     let _ = writeln!(s, "Carrying (weight {} of {}): {}; {} coins{home}.{coat}{fight}", content.weight(&c.inventory), content.pack(&c.inventory), content.bag_text(&c.inventory), c.coins);
     // The Crimson Pact (session 859): people gave dear goods away for cheap ones, their pack naming no worth.
-    let mut dear: Vec<(u32, &String)> = c.inventory.keys().map(|k| (actions::going_price(world, content, k), k)).filter(|(p, _)| *p >= 30).collect();
+    // Sessions 1221-1230: Mikey, Jaquki, Jack and Pete, shown their one sword and harp here, cried them
+    // at 0 sixteen times and wrote "keep my working sword out of trade" into goals: one worn or working piece is not stock.
+    let worn = actions::gear(c, content).into_iter().map(|(k, _)| k).collect::<Vec<_>>();
+    let kept = |k: &String| c.inventory[k] == 1 && (worn.contains(&k.as_str()) || content.items.get(k).is_some_and(|d| d.kind == "tool"));
+    let mut dear: Vec<(u32, &String)> = c.inventory.keys().filter(|k| !kept(k)).map(|k| (actions::going_price(world, content, k), k)).filter(|(p, _)| *p >= 30).collect();
     dear.sort_by(|a, b| b.0.cmp(&a.0));
     if !dear.is_empty() {
         let _ = writeln!(s, "Dearest you carry, each at the going price: {}; ask as much for them.", dear.iter().take(4).map(|(p, k)| format!("{} {p}c", content.item_name(k))).collect::<Vec<_>>().join(", "));
