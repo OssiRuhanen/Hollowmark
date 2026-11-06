@@ -2741,7 +2741,9 @@ fn station_where(world: &World, content: &Content, c: &Character, st: &str) -> S
         // The Brotherhood tried forge_hoops some 43 times at Smugglers' Stair (sessions 1162-1164),
         // builders and iron at hand, told only of a forge-kettle that itself needs a forge: at home, say one may be raised.
         let at_home = world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
-        let raise = content.buildings.iter().find(|(k, d)| is(k) && d.species.is_empty() && d.requires.iter().all(|r| world.places[&c.place].buildings.iter().any(|b| &b.kind == r)))
+        // Raivo, a builder at 40 by Ashford's hearth, failed bake_bread twice told only of Bloodbriar's
+        // oven 5h off (session 1224): an oven is a human building, and any species list hid the hint.
+        let raise = content.buildings.iter().find(|(k, d)| is(k) && (d.species.is_empty() || d.species.contains(&c.species)) && (d.factions.is_empty() || d.factions.contains(&c.faction)) && d.requires.iter().all(|r| world.places[&c.place].buildings.iter().any(|b| &b.kind == r)))
             .filter(|_| at_home).map_or(String::new(), |(_, d)| format!(", or raise a {} here at home ({}; its foundations cost nothing, anyone may bring the rest)", d.name, content.bag_text(&d.cost)));
         return format!("; the nearest stands at {name} ({h}h away){raise}");
     }
