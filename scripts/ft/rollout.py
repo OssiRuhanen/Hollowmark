@@ -61,7 +61,7 @@ for d in filter(None, dirs):
         line = re.search(rf"^{m.group(1)}\. (.*)$", r["prompt"], re.M) if m else None
         r["wait"] = bool(line and line.group(1).startswith("wait:"))
     rows += rs
-    per.append({"start": os.path.basename(d), "n": len(rs), "bad": sum(bool(r.get("failed")) or r["wait"] for r in rs)})
+    per.append({"start": os.path.basename(d), "n": len(rs), "failed": sum(bool(r.get("failed")) for r in rs), "bad": sum(bool(r.get("failed")) or r["wait"] for r in rs)})
 n = len(rows)
 pc = lambda k: round(100 * k / max(1, n), 2)
 m = {"model": name, "starts": len(per), "decisions": n, "failed": pc(sum(bool(r.get("failed")) for r in rows)),

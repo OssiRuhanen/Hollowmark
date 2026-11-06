@@ -39,7 +39,7 @@ serve() {  # serve these adapters (names under worlds/lab/ft) unless already ser
   local need=0; for m in "$@"; do serving | grep -qx "$m" || need=1; done
   [ $need = 0 ] || scripts/ft/serve.sh $(for m in "$@"; do echo "$m=$m/final"; done) >> "$res/loop.log" 2>&1
 }
-rollout() { [ -e "$res/rollouts/$1-$tag/per-start.json" ] && [ "$(jq length "$res/rollouts/$1-$tag/per-start.json")" -ge 17 ] || python3 scripts/ft/rollout.py "$1" --tag "$tag" >> "$res/loop.log" 2>&1; }
+rollout() { [ -e "$res/rollouts/$1-$tag/per-start.json" ] && [ "$(jq '[.[] | select(.failed)] | length' "$res/rollouts/$1-$tag/per-start.json")" -ge 17 ] || python3 scripts/ft/rollout.py "$1" --tag "$tag" >> "$res/loop.log" 2>&1; }
 evaluate() { [ -e "$res/evals/$1-$tag.jsonl" ] && [ "$(wc -l < "$res/evals/$1-$tag.jsonl")" -ge 2967 ] || python3 scripts/ft/eval.py "$1" --samples 3 --tag "$tag" >> "$res/loop.log" 2>&1; }
 
 # vLLM froze on Nov 5 at 11:48 (40 requests running, no token for 9 hours, the API still up, so
@@ -98,12 +98,12 @@ run() {  # one experiment spec
     > "$dir/train.log" 2>&1 || { log "$name: training failed (tail $dir/train.log)"; return; }
   fi
   local champ; champ=$(cat "$res/champion")
-  # The anchor (ft1031b, the base before the loop) holds exchange and making where they were.
+  # The anchor (ft1031b, the base before the loop): a challenger's verb mix stays near its.
   serve "$champ" "$name" "$anchor"; evaluate "$anchor"; evaluate "$champ"; evaluate "$name"
   local v; v=$(python3 scripts/ft/verdict.py "$champ-$tag" "$name-$tag" --anchor "$anchor-$tag")
   echo "$v" > "$dir/verdict.json"
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%F' '%H:%M)" "$name" "$from" "$pairs" "$champ" \
-    "$(jq -c .bad <<< "$v")" "$(jq -c '[.gain, .ci95]' <<< "$v")" "$(jq -c '{talk, exchange, make, gather}' <<< "$v")" "$(jq -r 'if .wins then "WINS" else "no" end' <<< "$v")" >> "$res/results.tsv"
+    "$(jq -c .bad <<< "$v")" "$(jq -c '[.gain, .ci95]' <<< "$v")" "$(jq -c '{mix_from_anchor, talk, exchange, gather, wait}' <<< "$v")" "$(jq -r 'if .wins then "WINS" else "no" end' <<< "$v")" >> "$res/results.tsv"
   if jq -e .wins <<< "$v" > /dev/null; then
     # Single asks carry Luna's history; a winner must also hold up playing the worlds itself.
     # rollout.py resumes the worlds it finished; a verdict on too few of them is no verdict.
@@ -120,7 +120,7 @@ run() {  # one experiment spec
   else log "$name: does not beat $champ ($v)"; fi
 }
 
-[ -e "$res/results.tsv" ] || printf 'date\tname\tfrom\tpairs\tchampion\tbad [champ, chal]\tgain [ci95]\tshares [champ, chal, anchor]\tverdict\n' > "$res/results.tsv"
+[ -e "$res/results.tsv" ] || printf 'date\tname\tfrom\tpairs\tchampion\trefused [champ, chal]\tgain [ci95]\tbehaviour [champ, chal, anchor]\tverdict\n' > "$res/results.tsv"
 log "loop starts at $tag, champion $(cat "$res/champion")"
 watchdog & trap 'kill $! 2>/dev/null' EXIT
 while [ ! -e "$res/STOP" ]; do

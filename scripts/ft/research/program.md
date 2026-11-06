@@ -10,9 +10,10 @@ empty. Read, think, queue 1-3 experiments, update your notes, and stop. A runner
 The day model (Qwen3.6-35B-A3B + a LoRA adapter, served by vLLM on this machine) chooses each
 character's next move from a numbered menu in a long prompt (~10-15k characters), thinking briefly
 first. The world's rules engine refuses moves that cannot work (goods not there, talked too lately,
-bad arguments, not enough coins...). A good day model makes moves the world accepts and that do
-something: building, crafting, trading, cooperating, scheming. A character that only waits is a
-bug. Sleep is normal play; a "wait" at full health is wasted.
+bad arguments, not enough coins...). Your one target is **fewer refused moves**. What a character
+should choose to do is NOT known and not yours to steer: no verb is better than another, and a wait
+can be the right move (for a partner, a meeting, goods on the way). Training must leave the
+characters' behaviour (their mix of verbs) as it was, and only make them better at doing it.
 
 The day model must get as good as the cloud model w1 uses now (gpt Luna: ~5.6% refused in play)
 before w1 can switch to it.
@@ -21,13 +22,14 @@ before w1 can switch to it.
 
 - `eval.py` asks a model all 989 held-out prompts (frozen w1 worlds from sessions 1136-1154, at six
   hours of the day) 3 times each, as play asks them, and the engine judges every reply on the world
-  it was asked in. **bad = refused or a wait at full health.**
+  it was asked in. **bad = refused.**
 - `verdict.py` compares a challenger with the champion on the same asks: it wins when the bootstrap
-  95% interval of the bad-rate gain lies above 0 and it keeps at least 90% of the champion's talk,
-  and at least 90% of both the champion's and the anchor's (ft1031b, the base before this loop)
-  **exchange** share (buy, sell, offer, order, stall, hawk, give, deposit) and **make** share
-  (craft, build, work, repair, mend, upgrade). Failing less by doing less is not better, and a drift
-  may not creep in round by round: since Nov 6 the anchor holds the line.
+  95% interval of the refusal gain lies above 0 **and its behaviour has not moved**: the total
+  variation distance of its verb mix from the anchor's (ft1031b, the base before this loop) is at
+  most 10 points. Sampling noise alone is ~5 at 3 samples (7-9 between two single samples), so 10
+  is about twice the noise. r01 is 7.6 from the anchor; r04 15.3, r05-r07 23-35 (they drifted to
+  gathering). The shares of talk, exchange, make, gather and wait are reported for your reading
+  only; they are not judged.
 - Noise: the same model differs from itself on ~19% of single asks; with 3 samples the interval is
   about +-1.6 points. Do not read meaning into gains inside the interval.
 - A winner must then hold up in play: `rollout.py` lets it play the 19 held-out worlds itself for 8
@@ -52,11 +54,12 @@ One experiment = one JSON file in `{RES}/queue/`, named `<3-digit order>-<name>.
     "samples": 4,                     // student samples per prompt (bad and good ones come from these)
     "chosen": "both",                 // self = student's own accepted sample; teacher = DeepSeek V4 Flash,
                                       // told why the move failed, checked by the engine; both = self first
-    "waits": true,                    // count waits at full health as bad
+    "waits": false,                   // true would also train away from waits at full health; waits are
+                                      // not errors any more (Nov 6), so leave this false
     "no_talk": true,                  // leave out talk-timing refusals (they once taught a model to talk less)
     "max_pairs": 400,                 // 0 (or sessions 0) mines nothing: train on extra_pairs only
-    "same_verb": "prefer",            // chosen own sample: "prefer" / "only" one with the rejected one's verb
-                                      // (a buy done right over a gather); false = the first accepted one
+    "same_verb": "only",              // chosen own sample with the rejected one's verb: "only" (pairs teach doing
+                                      // the same thing right, so the verb mix cannot drift), "prefer", or false
     "extra_pairs": []                 // pair files under worlds/lab/ft/ to add (e.g. research/runs/<name>/pairs.jsonl)
   },
   "train": { "lr": 2e-5, "alpha": 1.0, "beta": 0.1, "accum": 8 }
@@ -93,8 +96,9 @@ evidence. The human reads them.
   drift to safe moves: in play exchange 16.8 -> 13.5 -> 12.3% (Luna 23.1), gather 11.4 -> 16.7 (Luna
   5.6), craft 15.4 -> 13.4 (Luna 20.5); buy/sell/offer held (~8-9). r05-r07 drifted far (gather
   24-33% of replies). Cause (your finding): self-chosen pairs paired a refused trade with a gather.
-  r04 is the champion, but under today's guards it would not have won over r01 (exchange 15.8 ->
-  12.6). The task now: fewer refusals AND exchange/make back to the anchor's level.
+  Since Nov 6 (the user): only refusals are judged, behaviour must stay near the anchor; r04 fails
+  that (15.3), so the champion is r01 again (rollouts refused 8.1% vs ft1031b 11.7, gain +3.6, CI
+  +1.8..+5.6). The task now: fewer refusals than r01 with the verb mix kept, e.g. same-verb pairs.
 - Most refusals: buying without coins, talking too soon, taking goods a store does not hold, wrong
   argument types, unknown item names.
 
