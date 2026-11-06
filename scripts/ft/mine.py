@@ -6,7 +6,10 @@ full health with --waits) is rejected; chosen is the student's own sample the en
 self), else the teacher's (DeepSeek V4 Flash told why it failed, its brief thought), which the engine
 must take too. dpo_data.py took labs' failures and never checked the teacher's reply.
 Usage: mine.py <student> <out.jsonl> [--sessions 6] [--samples 4] [--chosen self|teacher|both]
-  [--waits] [--no-talk] [--max-pairs 400] [--parallel 24]"""
+  [--waits] [--no-talk] [--max-pairs 400] [--same-verb no|prefer|only] [--parallel 24]
+Self-chosen pairs paired a refused trade with whatever the student did instead, mostly a gather:
+r05-r07 learned to gather (gather 15 -> 24-33% of replies, exchange 12.6 -> 7%, Nov 6 2026), so
+--same-verb. --sessions 0 or --max-pairs 0 mines nothing (for runs on extra pairs only)."""
 import argparse, glob, json, os, random, re, subprocess, sys, time, urllib.request
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -22,6 +25,8 @@ a.add_argument("--chosen", default="both", choices=["self", "teacher", "both"])
 a.add_argument("--waits", action="store_true")
 a.add_argument("--no-talk", action="store_true")
 a.add_argument("--max-pairs", type=int, default=400)
+a.add_argument("--same-verb", default="no", choices=["no", "prefer", "only"],
+               help="chosen own sample: prefer (or only take) one with the rejected one's verb, a trade done right over a gather")
 a.add_argument("--parallel", type=int, default=24)
 a.add_argument("--seed", type=int, default=0)
 o = a.parse_args()
@@ -85,6 +90,9 @@ def good(j):
     return not j["failed"] and not j["wait"]
 
 
+if o.sessions <= 0 or o.max_pairs <= 0:
+    print("done 0 pairs (mining off)", file=sys.stderr)
+    sys.exit(0)
 sessions = sorted(glob.glob(f"{RES}/pool/s*/prompts.jsonl"), key=lambda f: int(re.search(r"/s(\d+)/", f).group(1)))[-o.sessions:]
 asks = [dict(json.loads(l), dir=f"{os.path.dirname(f)}/{json.loads(l)['at']}", key=f"{os.path.basename(os.path.dirname(f))}/{json.loads(l)['at']}/{json.loads(l)['who']}")
         for f in sessions for l in open(f)]
@@ -129,7 +137,13 @@ with open(o.out, "a") as out, ThreadPoolExecutor(o.parallel) as ex:
         if not bads:
             return x, None, "no bad sample", s
         t_bad, r_bad, j_bad = bads[0]
-        own = [(t, r) for (t, r), j in s if good(j) and t]
+        own = [(t, r, j["verb"]) for (t, r), j in s if good(j) and t]
+        same = [x for x in own if x[2] == j_bad["verb"]]
+        if o.same_verb == "only":
+            own = same
+        elif o.same_verb == "prefer":
+            own = same + [x for x in own if x[2] != j_bad["verb"]]
+        own = [(t, r) for t, r, _ in own]
         if own and o.chosen in ("self", "both"):
             chosen, err = own[0], None
         elif o.chosen in ("teacher", "both"):

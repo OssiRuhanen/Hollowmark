@@ -17,6 +17,7 @@ mkdir -p "$res"/{queue,done,runs,pool,evals}
 [ -e "$res/champion" ] || { echo "no $res/champion (an adapter under worlds/lab/ft)" >&2; exit 1; }
 # Evals are keyed by the engine that judged them (src/ and content/), not by the scripts' commit.
 tag=e$(git rev-parse HEAD:src HEAD:content | sha1sum | cut -c1-7)
+anchor=ft1031b
 log() { echo "[$(date +%F' '%H:%M)] $*" | tee -a "$res/loop.log"; }
 export PATH=$HOME/.cargo/bin:$PATH
 cargo build --release -q || exit 1
@@ -86,7 +87,8 @@ run() {  # one experiment spec
   serve "$from"
   timeout 5h python3 scripts/ft/mine.py "$from" "$dir/pairs.jsonl" $(jq -r '.data // {} |
       [ "--sessions", (.sessions // 6), "--samples", (.samples // 4), "--chosen", (.chosen // "both"), "--max-pairs", (.max_pairs // 400) ]
-      + (if .waits then ["--waits"] else [] end) + (if .no_talk then ["--no-talk"] else [] end) | map(tostring) | join(" ")' "$spec") \
+      + (if .waits then ["--waits"] else [] end) + (if .no_talk then ["--no-talk"] else [] end)
+      + (if .same_verb then ["--same-verb", (if .same_verb == true then "prefer" else .same_verb end)] else [] end) | map(tostring) | join(" ")' "$spec") \
     2> "$dir/mine.log"
   for extra in $(jq -r '.data.extra_pairs // [] | .[]' "$spec"); do [[ $extra =~ ^[A-Za-z0-9._/-]+$ ]] && cat "worlds/lab/ft/$extra" >> "$dir/pairs.jsonl"; done
   pairs=$(wc -l < "$dir/pairs.jsonl" 2>/dev/null || echo 0)
@@ -96,12 +98,12 @@ run() {  # one experiment spec
     > "$dir/train.log" 2>&1 || { log "$name: training failed (tail $dir/train.log)"; return; }
   fi
   local champ; champ=$(cat "$res/champion")
-  serve "$champ" "$name"
-  evaluate "$champ"; evaluate "$name"
-  local v; v=$(python3 scripts/ft/verdict.py "$champ-$tag" "$name-$tag")
+  # The anchor (ft1031b, the base before the loop) holds exchange and making where they were.
+  serve "$champ" "$name" "$anchor"; evaluate "$anchor"; evaluate "$champ"; evaluate "$name"
+  local v; v=$(python3 scripts/ft/verdict.py "$champ-$tag" "$name-$tag" --anchor "$anchor-$tag")
   echo "$v" > "$dir/verdict.json"
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%F' '%H:%M)" "$name" "$from" "$pairs" "$champ" \
-    "$(jq -c .bad <<< "$v")" "$(jq -c '[.gain, .ci95]' <<< "$v")" "$(jq -c '{talk, trade}' <<< "$v")" "$(jq -r 'if .wins then "WINS" else "no" end' <<< "$v")" >> "$res/results.tsv"
+    "$(jq -c .bad <<< "$v")" "$(jq -c '[.gain, .ci95]' <<< "$v")" "$(jq -c '{talk, exchange, make, gather}' <<< "$v")" "$(jq -r 'if .wins then "WINS" else "no" end' <<< "$v")" >> "$res/results.tsv"
   if jq -e .wins <<< "$v" > /dev/null; then
     # Single asks carry Luna's history; a winner must also hold up playing the worlds itself.
     # rollout.py resumes the worlds it finished; a verdict on too few of them is no verdict.
@@ -118,7 +120,7 @@ run() {  # one experiment spec
   else log "$name: does not beat $champ ($v)"; fi
 }
 
-[ -e "$res/results.tsv" ] || printf 'date\tname\tfrom\tpairs\tchampion\tbad [champ, chal]\tgain [ci95]\ttalk/trade [champ, chal]\tverdict\n' > "$res/results.tsv"
+[ -e "$res/results.tsv" ] || printf 'date\tname\tfrom\tpairs\tchampion\tbad [champ, chal]\tgain [ci95]\tshares [champ, chal, anchor]\tverdict\n' > "$res/results.tsv"
 log "loop starts at $tag, champion $(cat "$res/champion")"
 watchdog & trap 'kill $! 2>/dev/null' EXIT
 while [ ! -e "$res/STOP" ]; do

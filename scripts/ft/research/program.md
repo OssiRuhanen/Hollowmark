@@ -23,8 +23,11 @@ before w1 can switch to it.
   hours of the day) 3 times each, as play asks them, and the engine judges every reply on the world
   it was asked in. **bad = refused or a wait at full health.**
 - `verdict.py` compares a challenger with the champion on the same asks: it wins when the bootstrap
-  95% interval of the bad-rate gain lies above 0 and it keeps at least 90% of the champion's talk and
-  trade shares (failing less by doing less is not better).
+  95% interval of the bad-rate gain lies above 0 and it keeps at least 90% of the champion's talk,
+  and at least 90% of both the champion's and the anchor's (ft1031b, the base before this loop)
+  **exchange** share (buy, sell, offer, order, stall, hawk, give, deposit) and **make** share
+  (craft, build, work, repair, mend, upgrade). Failing less by doing less is not better, and a drift
+  may not creep in round by round: since Nov 6 the anchor holds the line.
 - Noise: the same model differs from itself on ~19% of single asks; with 3 samples the interval is
   about +-1.6 points. Do not read meaning into gains inside the interval.
 - A winner must then hold up in play: `rollout.py` lets it play the 19 held-out worlds itself for 8
@@ -51,7 +54,9 @@ One experiment = one JSON file in `{RES}/queue/`, named `<3-digit order>-<name>.
                                       // told why the move failed, checked by the engine; both = self first
     "waits": true,                    // count waits at full health as bad
     "no_talk": true,                  // leave out talk-timing refusals (they once taught a model to talk less)
-    "max_pairs": 400,
+    "max_pairs": 400,                 // 0 (or sessions 0) mines nothing: train on extra_pairs only
+    "same_verb": "prefer",            // chosen own sample: "prefer" / "only" one with the rejected one's verb
+                                      // (a buy done right over a gather); false = the first accepted one
     "extra_pairs": []                 // pair files under worlds/lab/ft/ to add (e.g. research/runs/<name>/pairs.jsonl)
   },
   "train": { "lr": 2e-5, "alpha": 1.0, "beta": 0.1, "accum": 8 }
@@ -83,6 +88,13 @@ evidence. The human reads them.
   the local models); its live play in the same first 8 hours of the held-out sessions: refused 9.5%,
   wait 1.6%, talk 12.9%, trade 30.9%. Local rollouts: refused 10-12.7%, wait 2.5-3.4%, trade 24-27%.
   The gap is small and lies in play over hours more than in single choices, and in trade.
+- The loop's own rounds (Nov 5-6, see results.tsv and notes.md): r01 (own pairs) and r04 (round 2,
+  lr 5e-5) cut refusals a lot (rollouts: refused 11.7 -> 8.1 -> 5.8%, Luna 9.5) but part of it was a
+  drift to safe moves: in play exchange 16.8 -> 13.5 -> 12.3% (Luna 23.1), gather 11.4 -> 16.7 (Luna
+  5.6), craft 15.4 -> 13.4 (Luna 20.5); buy/sell/offer held (~8-9). r05-r07 drifted far (gather
+  24-33% of replies). Cause (your finding): self-chosen pairs paired a refused trade with a gather.
+  r04 is the champion, but under today's guards it would not have won over r01 (exchange 15.8 ->
+  12.6). The task now: fewer refusals AND exchange/make back to the anchor's level.
 - Most refusals: buying without coins, talking too soon, taking goods a store does not hold, wrong
   argument types, unknown item names.
 
