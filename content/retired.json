@@ -162,5 +162,11 @@
   "lay_down_reserve": "fill_cask",
   "broach_reserve": "tap_cask",
   "cut_spirit_wassail": "mull_wassail",
-  "distill_ale": "distill_mash"
+  "distill_ale": "distill_mash",
+  "swarm_pot": "firepot",
+  "pack_swarm_pot": "fill_firepot",
+  "jelly_comb": "royal_jelly",
+  "cut_jelly_comb": "draw_royal_jelly",
+  "altar_candle": "tapers",
+  "cast_altar_candle": "bless_tapers"
 }
