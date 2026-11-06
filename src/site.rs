@@ -447,6 +447,24 @@ fn public_value(dir: &Path, content: &crate::content::Content) -> anyhow::Result
         v["places"][pid]["plots_used"] = json!(total - free);
         v["places"][pid]["plots_total"] = json!(total);
     }
+    // What its course and paths ask beside what its members did, the last five sessions, for the
+    // people's own voice only (fog keeps it from others): the Pact's agent whispered "no band until
+    // a verified target" for 20 sessions of war and never saw that 0 bands came of its course (Nov 6 2026).
+    let mut deeds: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
+    for n in world.session.saturating_sub(4)..=world.session {
+        let Ok(r) = std::fs::read(dir.join(format!("reports/session-{n}.json"))) else { continue };
+        let r: Value = serde_json::from_slice(&r).unwrap_or_default();
+        for (fid, asks) in r["course_deeds"].as_object().into_iter().flatten() {
+            for (deed, k) in asks.as_object().into_iter().flatten() {
+                *deeds.entry(fid.clone()).or_default().entry(deed.clone()).or_default() += k.as_u64().unwrap_or(0);
+            }
+        }
+    }
+    for (fid, d) in deeds {
+        if world.factions.contains_key(&fid) {
+            v["factions"][&fid]["course_deeds"] = json!(format!("what its course and paths ask, done by its members in the last 5 sessions: {}", d.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ")));
+        }
+    }
     // Renown is the valley's to know, whoever looks: the worth of the treasures in each store.
     for fid in world.factions.keys() {
         v["factions"][fid]["renown"] = json!(world.renown(fid, content));
@@ -607,6 +625,25 @@ mod tests {
         let v = public_value(&dir, &content).unwrap();
         std::fs::remove_dir_all(&dir).ok();
         assert!(v["wyrm"].get("seals").is_none() && v["wyrm"].get("bane").is_none());
+    }
+
+    // What a people's course came to is its own voice's to read: the fog keeps it from other peoples.
+    #[test]
+    fn course_deeds_reach_only_their_own_people() {
+        let content = crate::content::Content::load(Path::new("content")).unwrap();
+        let world = World::from_def(&crate::content::load_world_def(Path::new("content"), &content).unwrap(), &content);
+        let dir = std::env::temp_dir().join(format!("hollowmark-deeds-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("reports")).unwrap();
+        world.save(&dir).unwrap();
+        std::fs::write(dir.join(format!("reports/session-{}.json", world.session)), json!({"course_deeds": {"ashford": {"raid": 0, "build": 3}}}).to_string()).unwrap();
+        let v = public_value(&dir, &content).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(v["factions"]["ashford"]["course_deeds"].as_str().unwrap().contains("build 3, raid 0"));
+        let other = world.factions.keys().find(|f| *f != "ashford").unwrap();
+        let theirs = fog::view(&world, &v, &Eyes::of(&world, Some(other)));
+        assert!(theirs["factions"]["ashford"].get("course_deeds").is_none());
+        let own = fog::view(&world, &v, &Eyes::of(&world, Some("ashford")));
+        assert!(own["factions"]["ashford"].get("course_deeds").is_some());
     }
 
     // Bug: Nagash joined House of Vel after it had left the valley, and "no faction vel" would have turned him away.
