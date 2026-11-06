@@ -3142,6 +3142,18 @@ fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
     free.sort();
     let free: Vec<String> = free.iter().take(6).map(|(h, pid)| format!("{} {h}h", world.place_name(pid))).collect();
     let free = if free.is_empty() { String::new() } else { format!(" Land no people holds, nearest your home: {}.", free.join(", ")) };
+    // 20 sessions of war with no raid, band or burning: the Brotherhood's dens, hideouts and some
+    // 35 watch posts stood unguarded across the valley, a hideout 2h from the Pact's gate, and the
+    // Pact waited on a spy report from the Stair; the night named none of them (session 1220).
+    let mut prey: Vec<(u64, String)> = world.distances(&f.home, who).into_iter().filter_map(|(pid, h)| {
+        let kinds: BTreeSet<String> = world.places.get(&pid)?.buildings.iter()
+            .filter(|b| b.faction.as_deref().is_some_and(|o| world.is_hostile(o, fid) && world.factions.get(o).is_some_and(|of| of.home != pid) && crate::creatures::holders(world, o, &pid).is_empty()))
+            .map(|b| content.building_name(&b.kind)).collect();
+        (!kinds.is_empty()).then(|| (h, format!("{} at {} {h}h", kinds.into_iter().collect::<Vec<_>>().join(", "), world.place_name(&pid))))
+    }).collect();
+    prey.sort();
+    let prey = if prey.is_empty() { String::new() } else { format!(" Enemy buildings no guard holds, nearest your home: {} (burn one while none of theirs stands by, 4h: it counts no more for their land and you carry off half of it).", prey.into_iter().take(4).map(|p| p.1).collect::<Vec<_>>().join("; ")) };
+    let free = free + &prey;
     let mut lands = format!("{free} Your people's land: {} (a place becomes a people's when it holds 2 of their buildings and more than any other's; then only a treaty changes it. At war you occupy an enemy's land, not a home while one of them lives, by holding it {d} days with none of theirs or their allies there: your folk, minions or a standing watch post of yours hold it, and one of theirs coming starts it over, so burn their watch posts there. You rule what you occupy till peace, which gives it back unless the treaty asks it of them; taking the home of a people none of whose folk lives ends them, and its stores and treasury are yours).", if lands.is_empty() { "none".to_string() } else { lands.join(", ") }, d = crate::state::OCCUPY_DAYS);
     let held: Vec<String> = world.places.iter().filter(|(_, p)| p.occupier.as_deref() == Some(fid)).map(|(pid, p)| format!("{} of {}", world.place_name(pid), p.owner.as_deref().map_or(String::new(), them))).collect();
     if !held.is_empty() {
