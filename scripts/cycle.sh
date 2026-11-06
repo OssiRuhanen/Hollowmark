@@ -25,10 +25,71 @@ note() {
   jq -nc --argjson t "$(jq .tick "$world/state.json")" --arg k "$1" --arg x "$2" '{tick: $t, kind: $k, text: $x}' >> "$world/events.jsonl"
   ./target/release/hollowmark site push "$world" > /dev/null 2>&1 || echo "mirror push failed"
 }
+tools="Read Edit Write Glob Grep Bash(cargo:*) Bash(git status:*) Bash(git diff:*) Bash(git log:*) Bash(git show:*) Bash(git add:*) Bash(git commit:*) Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(ls:*) Bash(wc:*) Bash(./target/release/hollowmark prompt:*) Bash(./target/release/hollowmark event:*) Bash(./target/release/hollowmark region:*) Bash(scripts/gate.sh:*)"
+# What Logos may not touch: the loop, its prompts and sandbox, the mirror; nor what cargo runs
+# outside the sandbox at build time (a crate, a build script).
+leashed() { git diff --name-only "$1" HEAD | grep -qE '^(scripts|logos|worker|\.github)/|^Cargo\.(toml|lock)$|(^|/)build\.rs$'; }
+
+# The world stopped (Nov 6, 2026: a content fold left a good no content knows, every session
+# panicked, and the loop stood 5 hours until someone looked): Logos wakes to mend it, once for
+# each failure on each commit. It mends the code and, on a copy, the state; the loop pushes the
+# code and puts the copy in place (backed up) only when the gate passes on both.
+repair() {
+  local failure=$1 sig before ts=$(date +%Y%m%d-%H%M) rep
+  sig="$(git rev-parse HEAD) $({ grep -m1 'panicked at' "$failure" || grep -m1 -E '^error|FAILED|failed' "$failure"; })"
+  [ "$sig" = "$(cat "$tree.repaired" 2>/dev/null)" ] && return 1
+  echo "$sig" > "$tree.repaired"
+  rep=$world/reports/repair-$ts.md
+  echo "[$(date +%H:%M)] Logos mends the world"
+  note logos_wake "Logos wakes: the world has stopped, and it looks for why."
+  before=$(git rev-parse HEAD)
+  rm -rf "$out"; mkdir -p "$out"
+  cp "$world/state.json" "$out/"; tail -c 20000 "$failure" > "$out/failure.txt"
+  mkdir "$out/try"; cp "$world/state.json" "$out/try/"; touch "$out/try/events.jsonl"
+  leash > "$out.settings.json"
+  sed "s|{WORLD}|$world|g; s|{OUT}|$out|g" logos/REPAIR.md |
+    claude -p --model claude-opus-5-5 --add-dir "$world" --add-dir "$out" \
+      --settings "$out.settings.json" --permission-mode dontAsk --disallowedTools "WebFetch WebSearch" \
+      --allowedTools "$tools Bash(./target/release/hollowmark run $out/try:*)" > "$world/repair-$ts.log" 2>&1
+  if [ -s "$out/report.md" ]; then cp "$out/report.md" "$rep"; else printf '# Logos mending\n\nNo report written.\n' > "$rep"; fi
+  git reset -q --hard HEAD && git clean -qfd
+  if leashed "$before"; then
+    printf '\n**Not applied:** the change touched what Logos may not.\n' >> "$rep"
+    git reset -q --hard "$before"
+  fi
+  rm -rf "$out/try"
+  if ! scripts/gate.sh "$out"; then
+    printf '\n**Not applied:** the gate still fails.\n' >> "$rep"; note logos "Logos could not mend the world; it rests until someone does."; return 1
+  fi
+  if [ "$(git rev-parse HEAD)" != "$before" ] && ! { git pull -q --rebase origin main && scripts/gate.sh "$out" && git push -q origin HEAD:main; }; then
+    printf '\n**Not applied:** the change could not be pushed.\n' >> "$rep"; return 1
+  fi
+  if ! cmp -s "$out/state.json" "$world/state.json"; then
+    cp "$world/state.json" "$world/backups/state-before-repair-$ts.json"
+    cp "$out/state.json" "$world/state.json"
+    printf '\n**State mended;** the old one is backups/state-before-repair-%s.json.\n' "$ts" >> "$rep"
+  fi
+  printf '\n**Live:** %s\n' "$(git log --oneline -1)" >> "$rep"
+  note logos "Logos mended the world: $(git log -1 --format=%s)"
+}
+
+# The gate on origin/main, else one mending and the gate again.
+sound() {
+  local log=$tree.gate.out
+  scripts/gate.sh "$world" > "$log" 2>&1 && { cat "$log"; return 0; }
+  cat "$log"
+  repair "$log" && fresh && scripts/gate.sh "$world"
+}
+# Unsound: the world rests and the loop looks again later (a fix pushed by hand is picked up).
+rest() {
+  echo "[$(date +%H:%M)] origin/main fails the gate; resting 30 min"
+  [ "$(tail -1 "$world/events.jsonl" | jq -r .kind)" = world_rest ] || note world_rest "The world rests while Logos mends it."
+  sleep 1800
+}
 
 while [ ! -e "$world/STOP" ]; do
   fresh || { echo "cannot reset to origin/main; stopping"; exit 1; }
-  scripts/gate.sh "$world" || { echo "origin/main fails the gate; stopping"; exit 1; }
+  sound || { rest; continue; }
 
   n=$(tail -1 "$world/sessions.jsonl" | jq .session)
   start=$(tail -1 "$world/sessions.jsonl" | jq .start_tick)
@@ -46,15 +107,13 @@ while [ ! -e "$world/STOP" ]; do
     sed "s|{WORLD}|$world|g; s|{OUT}|$out|g; s|{N}|$n|g; s|{START}|$start|g" logos/PROMPT.md |
       claude -p --model claude-opus-5-5 --add-dir "$world" --add-dir "$out" \
         --settings "$out.settings.json" --permission-mode dontAsk --disallowedTools "WebFetch WebSearch" \
-        --allowedTools "Read Edit Write Glob Grep Bash(cargo:*) Bash(git status:*) Bash(git diff:*) Bash(git log:*) Bash(git show:*) Bash(git add:*) Bash(git commit:*) Bash(jq:*) Bash(grep:*) Bash(head:*) Bash(tail:*) Bash(cat:*) Bash(ls:*) Bash(wc:*) Bash(./target/release/hollowmark prompt:*) Bash(./target/release/hollowmark event:*) Bash(./target/release/hollowmark region:*) Bash(scripts/gate.sh:*)" \
+        --allowedTools "$tools" \
         > "$world/logos-$n.log" 2>&1
     if [ -s "$out/report.md" ]; then cp "$out/report.md" "$report"; else printf '# Logos after session %s\n\nNo report written.\n' "$n" > "$report"; fi
     # Only what Logos committed counts; anything it left uncommitted is dropped before the gate runs.
     git reset -q --hard HEAD && git clean -qfd
     done_note="Logos looked at session $n and left the world as it was."
-    # Logos may not touch its own leash: the loop, its prompt and sandbox, the mirror; nor what cargo runs
-    # outside the sandbox at build time (a crate, a build script).
-    if git diff --name-only "$before" HEAD | grep -qE '^(scripts|logos|worker|\.github)/|^Cargo\.(toml|lock)$|(^|/)build\.rs$'; then
+    if leashed "$before"; then
       printf '\n**Not applied:** the change touched scripts/, logos/, worker/, .github/, Cargo.toml, Cargo.lock or a build.rs.\n' >> "$report"
       git reset -q --hard "$before"
     fi
@@ -71,7 +130,7 @@ while [ ! -e "$world/STOP" ]; do
       fi
     fi
     fresh || { echo "cannot reset to origin/main; stopping"; exit 1; }
-    scripts/gate.sh "$world" || { echo "origin/main fails the gate; stopping"; exit 1; }
+    sound || { rest; continue; }
     # The event and regions Logos handed back, applied with the code now live.
     if [ -s "$out/event.json" ]; then
       if r=$(./target/release/hollowmark event "$world" "$(cat "$out/event.json")" 2>&1); then printf '\n**Event set off:** %s\n' "$r" >> "$report"
@@ -99,7 +158,11 @@ while [ ! -e "$world/STOP" ]; do
   # characters: --day-model-b api:claude-haiku-5-5 --b-share 0.08).
   extra=$(cat "$world/run-args" 2>/dev/null || true)
   # shellcheck disable=SC2086
-  if ! ./target/release/hollowmark run "$world" --ticks "$ticks" --publish $extra; then
+  ./target/release/hollowmark run "$world" --ticks "$ticks" --publish $extra 2> >(tee "$tree.run.err" >&2)
+  rc=$?
+  if [ $rc -ne 0 ]; then
+    # A panic (101, or an abort past 128) is a bug: Logos mends it; else the models are out of reach.
+    if [ $rc -eq 101 ] || [ $rc -gt 128 ]; then repair "$tree.run.err" && continue; fi
     echo "[$(date +%H:%M)] session failed; trying again in 15 min"
     # Once, not every 15 min: the site shows the world resting until play goes on.
     [ "$(tail -1 "$world/events.jsonl" | jq -r .kind)" = world_rest ] || note world_rest "The world rests: the minds of its folk are out of reach. It plays on when they return."
