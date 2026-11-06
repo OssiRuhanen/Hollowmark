@@ -12137,10 +12137,12 @@ fn fight_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
 /// Stealing, poisoning and raiding here.
 fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<Choice>) {
     let others = present(world, &c.id);
-    let stockpile_here = world.factions.values().any(|f| f.home == c.place);
     // A people whose creed forbids it never rob each other or their own store (the Brotherhood of Thieves).
     let locked = |f: &Faction| picks(c, content).is_none() && lock(&f.stockpile, content).is_some();
     let stores: Vec<(&String, &Faction)> = world.factions.iter().filter(|(fid, f)| f.home == c.place && !sworn(content, c, fid) && !world.hideout(fid, &c.place)).collect();
+    // Only a store a thief can find is offered: Roadman, told his picks would lift 162 items from
+    // "the stockpile" at the Stair, tried the Brotherhood's hideout for the stolen chart piece (session 1239).
+    let stockpile_here = !stores.is_empty();
     // A padlocked store is not a target without lockpicks: listed as one, Slimey,
     // Alban and Adanneon tried the Wardens' padlock 12 times (session 252).
     let from: Vec<String> = others.iter().filter(|o| !sworn(content, c, &o.faction)).map(|o| if picks(c, content).is_none() && coffer(o, content).is_some() { format!("{} (coins in a coffer: lockpicks only)", o.id) } else { o.id.clone() })
@@ -12179,7 +12181,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             Some(_) => format!("{picked}; your picks open a padlock {:.0}% of the time", 100.0 * pick_odds(c, content, 0)),
             None => picked,
         };
-        let watched: Vec<String> = world.factions.iter().filter(|(fid, f)| f.home == c.place && **fid != c.faction).filter(|(fid, _)| {
+        let watched: Vec<String> = stores.iter().copied().filter(|(fid, _)| **fid != c.faction).filter(|(fid, _)| {
             world.creatures.iter().any(|m| m.faction.as_deref() == Some(fid.as_str()) && m.place == c.place && (m.order == crate::state::Order::Guard || m.order == crate::state::Order::Hold { place: c.place.clone() }))
                 || world.places[&c.place].buildings.iter().any(|b| b.faction.as_deref() == Some(fid.as_str()) && (b.kind == "watchtower" || b.kind == "lookout"))
         }).map(|(_, f)| stockpile_of(&f.name)).collect();

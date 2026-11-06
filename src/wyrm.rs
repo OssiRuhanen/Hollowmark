@@ -839,8 +839,10 @@ fn chart_lies(world: &World, item: &str) -> Option<String> {
             return Some(format!("in {who}'s home #{} at {}", b.id, world.place_name(pid)));
         }
     }
-    let f = world.factions.values().find(|f| has(&f.stockpile))?;
-    Some(format!("in the store of {} at {}", f.name, world.place_name(&f.home)))
+    let (fid, f) = world.factions.iter().find(|(_, f)| has(&f.stockpile))?;
+    // A hideout's store no thief finds: the Pact's Roadman went at the Stair's with picks (session 1239).
+    let hid = if world.hideout(fid, &f.home) { ", hidden in their hideout: no thief finds it, only a raid reaches it" } else { "" };
+    Some(format!("in the store of {} at {}{hid}", f.name, world.place_name(&f.home)))
 }
 
 /// One carrying all seven chart pieces: the whole chart shows the way to the lair and opens its door.
