@@ -8,19 +8,29 @@ use std::path::Path;
 /// Every retired good (and its broken form) anywhere in the state becomes the kind kept in its
 /// place, as a key or a value (a held weapon, an order's ware). Where both stand in one map the
 /// larger number is kept: it may be a count, but also a price or the tick a ware was last cried.
-fn retire(v: &mut serde_json::Value, to: &BTreeMap<String, String>) {
-    let new = |s: &str| to.get(s).cloned().or_else(|| s.strip_prefix("broken_").and_then(|b| to.get(b)).map(|n| format!("broken_{n}")));
+/// A broken good whose kept kind never lies broken is gone, as that kind is when it breaks: the
+/// swarm pot folded into the wax firepot (made two at a time) left "broken_firepot" in the stores,
+/// an item no content knows, and every session after panicked (Nov 6, 2026).
+fn retire(v: &mut serde_json::Value, to: &BTreeMap<String, String>, known: &dyn Fn(&str) -> bool) {
+    let new = |s: &str| to.get(s).cloned().or_else(|| s.strip_prefix("broken_").and_then(|b| to.get(b)).map(|n| {
+        let b = format!("broken_{n}");
+        if known(&b) { b } else { n.clone() }
+    }));
+    let gone = |s: &str| s.strip_prefix("broken_").is_some_and(|b| to.get(b).is_some_and(|n| !known(&format!("broken_{n}"))));
     match v {
         serde_json::Value::Object(m) => {
             for (k, mut x) in std::mem::take(m) {
-                retire(&mut x, to);
+                retire(&mut x, to, known);
+                if gone(&k) {
+                    continue;
+                }
                 let k = new(&k).unwrap_or(k);
                 if !matches!((m.get(&k), &x), (Some(a), b) if a.as_f64() >= b.as_f64() && b.is_number()) {
                     m.insert(k, x);
                 }
             }
         }
-        serde_json::Value::Array(a) => a.iter_mut().for_each(|x| retire(x, to)),
+        serde_json::Value::Array(a) => a.iter_mut().for_each(|x| retire(x, to, known)),
         serde_json::Value::String(s) => {
             if let Some(n) = new(s) {
                 *s = n;
@@ -1868,7 +1878,7 @@ impl World {
     pub fn sync_rules(&mut self, def: &WorldDef, content: &crate::content::Content) {
         if self.retired != content.retired.len() {
             let mut v = serde_json::to_value(&*self).expect("world serialises");
-            retire(&mut v, &content.retired);
+            retire(&mut v, &content.retired, &|i| content.items.contains_key(i));
             *self = serde_json::from_value(v).expect("retired goods keep the world's shape");
             self.retired = content.retired.len();
         }
@@ -3241,6 +3251,16 @@ fn is_plain(p: &Clauses) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Bug: the swarm pot folded into the wax firepot, which never lies broken; "broken_firepot" in the
+    // stores panicked every session (Nov 6, 2026).
+    #[test]
+    fn a_broken_good_folded_into_one_that_never_breaks_is_gone() {
+        let to = BTreeMap::from([("swarm_pot".to_string(), "firepot".to_string()), ("old_sword".to_string(), "sword".to_string())]);
+        let mut v = serde_json::json!({"store": {"broken_swarm_pot": 3, "swarm_pot": 1, "broken_old_sword": 2}});
+        retire(&mut v, &to, &|i| i == "broken_sword");
+        assert_eq!(v, serde_json::json!({"store": {"firepot": 1, "broken_sword": 2}}));
+    }
 
     // Bug: House of Vel's 54,695 coins and the Troll-Mother's Ember vanished when its last two left (session 627).
     #[test]
