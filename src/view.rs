@@ -3088,6 +3088,11 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         let post = if near.is_empty() { String::new() } else { format!(" A watch post of yours a road from it ({}) would show its defense every night.", near.iter().take(3).map(|n| n.1.as_str()).collect::<Vec<_>>().join(", ")) };
         let seen = watched.contains(&o.home).then(|| crate::state::Guard { minions: world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid.as_str())).count() as u32, walls: world.defense_at(&o.home, content), defense: actions::settlement_defense(world, content, fid, &o.home) });
         let by = spied(fid).filter(|x| x.2.id != c.id).map_or(String::new(), |x| format!(" ({} brought it home)", x.2.name));
+        // 20 sessions of war passed with no raid while the Pact weighed only the Stair's defense, never
+        // the Brotherhood's 353,000 coins behind it (w1, session 1226): the night names the prize.
+        let n = 1 + members.len().saturating_sub(1).min(3) as u32;
+        let prize = if o.treasury < 1000 { String::new() } else { format!(" The valley says its treasury holds about {} coins: a won raid carries off a twentieth of it for each raider, about {} for {}.", (o.treasury + 500) / 1000 * 1000, o.treasury / 20 * n, if n > 1 { format!("{n} of you") } else { "you".into() }) };
+        let post = format!("{prize}{post}");
         let Some((t, g)) = seen.clone().map(|g| (world.tick, g)).or_else(|| spied(fid).map(|(t, g, _)| (t, g.clone()))) else {
             let _ = writeln!(s, "A raid on {}'s store at {}{road}: you know nothing of its defense; spy at their home, or buy or be told a spy's report.{post}", o.name, world.place_name(&o.home));
             continue;
@@ -3102,7 +3107,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         let with = if kin.is_empty() { String::new() } else { format!(", with {} about {all}", kin.iter().map(|k| k.1.name.as_str()).collect::<Vec<_>>().join(", ")) };
         let odds = if actions::raid_winnable(all, best) { "a raid together could win" } else { "beyond your people as you know them" };
         if seen.is_some() {
-            let _ = writeln!(s, "A raid on {}'s store at {}{road}: your watch post sees it tonight, firsthand: its defense is about {} with {} of them at home ({gear}); you alone {me}{with}: {odds}.", o.name, world.place_name(&o.home), g.defense, world.characters.values().filter(|x| x.alive && x.faction == *fid && x.place == o.home && !actions::travelling(x)).count());
+            let _ = writeln!(s, "A raid on {}'s store at {}{road}: your watch post sees it tonight, firsthand: its defense is about {} with {} of them at home ({gear}); you alone {me}{with}: {odds}.{prize}", o.name, world.place_name(&o.home), g.defense, world.characters.values().filter(|x| x.alive && x.faction == *fid && x.place == o.home && !actions::travelling(x)).count());
             continue;
         }
         let _ = writeln!(s, "A raid on {}'s store at {}{road}: as spied on Day {}{by}, its defense was about {} ({gear}); you alone {me}{with}: {odds}. What they have added since, you cannot see.{post}", o.name, world.place_name(&o.home), day_of(t), g.defense);
