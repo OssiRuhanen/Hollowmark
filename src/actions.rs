@@ -3177,7 +3177,15 @@ pub fn finds_left(world: &World, content: &Content, pid: &str) -> u32 {
 pub fn reopen_ground(world: &mut World, content: &Content, log: &mut Log) {
     use rand::seq::SliceRandom;
     let spent: Vec<String> = world.places.iter().filter(|(p, q)| !q.hidden && content.explore.finds.contains_key(&q.kind) && finds_left(world, content, p) == 0).map(|(p, _)| p.clone()).collect();
-    let Some(p) = spent.choose(&mut rand::thread_rng()).cloned() else { return };
+    // Ground someone means to search opens first: 36 dawns (sessions 1225-1236) opened 36 places
+    // at random and never Wolf Gully, while four of the Library walked there and back some 25 times
+    // for an outing their goals and plans named.
+    let named = |p: &String| {
+        let n = world.place_name(p).to_lowercase();
+        world.characters.values().any(|c| c.alive && (c.mind.plan.to_lowercase().contains(&n) || c.mind.goals.iter().any(|g| g.text.to_lowercase().contains(&n))))
+    };
+    let wanted: Vec<String> = spent.iter().filter(|p| named(p)).cloned().collect();
+    let Some(p) = (if wanted.is_empty() { &spent } else { &wanted }).choose(&mut rand::thread_rng()).cloned() else { return };
     world.places.get_mut(&p).unwrap().finds = Some(1);
     log.push(world.tick, "reopened", Some(&p), &[], format!("A slip of earth, a fallen tree or a flood opens new ground around {}: something is hidden there again for whoever explores.", world.place_name(&p)));
 }
