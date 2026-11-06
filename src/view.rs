@@ -3133,9 +3133,11 @@ fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
         .map(|(pid, p)| format!("{}{}", world.place_name(pid), p.occupier.as_deref().map_or(String::new(), |o| format!(" (occupied by {})", them(o))))).collect();
     // Five Brotherhood builders planned watch posts "on genuinely unowned ground" for 4 nights and
     // explored for it while the Crowfield, the Split Crag and others lay unclaimed (session 1217):
-    // the night named only their own land, so they must be told which is nobody's.
+    // the night named only their own land, so they must be told which is nobody's. Only ground with
+    // a plot free: Rufus planned a post at the full Bee-Oaks 4 nights, then laid an 80-plank den
+    // there to make room (session 1218), while the Crowfield and the Kings' Barrow stood empty.
     let mut free: Vec<(u64, String)> = world.distances(&f.home, who).into_iter()
-        .filter(|(pid, _)| world.places.get(pid).is_some_and(|p| p.owner.is_none()) && !world.factions.values().any(|o| &o.home == pid))
+        .filter(|(pid, _)| world.places.get(pid).is_some_and(|p| p.owner.is_none()) && !world.factions.values().any(|o| &o.home == pid) && world.free_plots(pid, content) > 0)
         .map(|(pid, h)| (h, pid)).collect();
     free.sort();
     let free: Vec<String> = free.iter().take(6).map(|(h, pid)| format!("{} {h}h", world.place_name(pid))).collect();
