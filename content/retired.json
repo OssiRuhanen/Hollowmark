@@ -168,5 +168,12 @@
   "jelly_comb": "royal_jelly",
   "cut_jelly_comb": "draw_royal_jelly",
   "altar_candle": "tapers",
-  "cast_altar_candle": "bless_tapers"
+  "cast_altar_candle": "bless_tapers",
+  "tongs": "fine_tools",
+  "forge_tongs": "forge_fine_tools",
+  "candle_mould": "camp_kettle",
+  "forge_candle_mould": "forge_camp_kettle",
+  "pour_mould_candles": "dip_tallow_candles",
+  "miners_lamp": "tallow_lamp",
+  "forge_miners_lamp": "pour_tallow_lamp"
 }
