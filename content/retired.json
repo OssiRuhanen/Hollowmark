@@ -112,5 +112,13 @@
   "reweld_scrap_greataxe": "fold_steel",
   "melt_tools": "melt_swords",
   "melt_mail": "melt_swords",
-  "melt_daggers": "melt_swords"
+  "melt_daggers": "melt_swords",
+  "slumber_wax": "corpse_candle",
+  "roll_slumber_wax": "pour_corpse_candle",
+  "gall_reservoir": "wyrm_gall",
+  "seal_gall_reservoir": "render_wyrm_gall",
+  "gall_coffer": "curse_box",
+  "prime_gall_coffer": "curse_rot_box",
+  "hellebore": "nightshade",
+  "steep_hellebore": "steep_belladonna"
 }
