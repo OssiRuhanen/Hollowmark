@@ -583,7 +583,6 @@
   "fly_agaric": {"name": "fly agaric", "kind": "food", "hunger": 4, "value": 3, "spoils": 0.04, "boons": {"fight": 3}},
   "berserker_mead": {"name": "berserker's mead", "kind": "drink", "thirst": 25, "value": 16, "spoils": 0.01, "boons": {"fight": 12, "vigour": 6}},
   "bitters": {"name": "steadying bitters", "kind": "material", "value": 12, "steadies": true},
-  "great_drum": {"weight": 3, "name": "great war drum", "kind": "tool", "value": 75, "work": 3.0, "skills": ["performing"], "wear": 0.02},
   "silk_harp": {"name": "sea-silk harp", "kind": "tool", "value": 280, "work": 4.0, "skills": ["performing"], "wear": 0.01},
   "moon_cloak": {"name": "moonlit dancing-cloak", "kind": "tool", "value": 170, "work": 1.5, "skills": ["performing", "stealth"], "wear": 0.02, "dazzles": true},
   "harbor_abacus": {"name": "harbor abacus", "kind": "tool", "value": 18, "haggle": 5},

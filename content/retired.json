@@ -130,5 +130,9 @@
   "cuirass": "riveted_coat",
   "wax_cuirass": "rivet_leather_coat",
   "dub_leather": "tan_leather",
-  "grease_road_boots": "cobble_boots"
+  "grease_road_boots": "cobble_boots",
+  "great_drum": "harp",
+  "stretch_great_drum": "string_harp",
+  "sing_cradle_song": "sing_lullaby",
+  "hold_wassail": "hold_revel"
 }
