@@ -11728,7 +11728,8 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     // stores overflowed: a trade paid at once is offered beside one who carries what one's goals
     // lack (what others carry is seen, as a need's sources say; what they lack is their own).
     let mine = goal_short(world, content, c);
-    let deals: Vec<String> = others.iter().filter(|o| !o.asleep).filter_map(|o| {
+    // Seraphine Voss offered to Corvin Thorne four times while he would hear none from her (session 1245): who turned one down stays off it till they will.
+    let deals: Vec<String> = others.iter().filter(|o| !o.asleep && turned_down(world, c, &o.id).is_none()).filter_map(|o| {
         let has: Vec<String> = mine.keys().filter_map(|k| o.inventory.get(k).filter(|n| **n > 0).map(|n| format!("{n} {}", content.item_name(k)))).collect();
         (!has.is_empty()).then(|| format!("{} ({})", o.id, has.join(", ")))
     }).collect();
