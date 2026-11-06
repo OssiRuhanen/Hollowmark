@@ -11906,9 +11906,13 @@ pub fn named_foes<'a>(world: &'a World, content: &Content, c: &Character) -> Vec
 /// Enemies named (as `named_foes`) and the enemy peoples named.
 fn named_foes_and_peoples<'a>(world: &'a World, content: &Content, c: &Character) -> (Vec<&'a Character>, Vec<&'a String>) {
     let aims = world.factions.get(&c.faction).map_or(String::new(), |f| f.aims.iter().map(|a| a.text.as_str()).collect::<Vec<_>>().join(" "));
-    let text = format!("{} {} {aims}", c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" "), c.mind.plan).to_lowercase();
+    let raw = format!("{} {} {aims}", c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" "), c.mind.plan);
+    let text = raw.to_lowercase();
     let said: BTreeSet<&str> = text.split(|ch: char| !ch.is_alphanumeric()).collect();
-    let named = |o: &Character| o.name.split_whitespace().map(str::to_lowercase).filter(|w| w.len() >= 4 && !["lord", "lady", "brother", "sister"].contains(&w.as_str())).chain([o.id.trim_end_matches('_').to_string()]).any(|w| said.contains(w.as_str()));
+    // A person is named by a capitalised word or their exact id: the Brotherhood's aim "Alban will
+    // establish..." offered all seven of them a band against Will the Farmer (session 1215).
+    let proper: BTreeSet<String> = raw.split(|ch: char| !ch.is_alphanumeric() && ch != '_').filter(|w| w.contains('_') || w.starts_with(char::is_uppercase)).map(str::to_lowercase).collect();
+    let named = |o: &Character| o.name.split_whitespace().map(str::to_lowercase).filter(|w| w.len() >= 4 && !["lord", "lady", "brother", "sister"].contains(&w.as_str())).chain([o.id.trim_end_matches('_').to_string(), o.id.clone()]).any(|w| proper.contains(&w));
     let foes = world.characters.values().filter(|o| o.alive && o.id != c.id && world.is_hostile(&o.faction, &c.faction));
     let mut picked: Vec<&Character> = foes.clone().filter(|o| named(o)).collect();
     let people_named = |fid: &str| said.contains(fid) || world.factions[fid].name.split_whitespace().map(str::to_lowercase).max_by_key(|w| w.len()).is_some_and(|w| said.contains(w.as_str()));
@@ -15460,6 +15464,22 @@ mod tests {
         assert_eq!(w.characters["edda"].coins, 100_000);
         assert!(!w.factions["ashford"].stockpile.contains_key("rot_box"));
         assert!(w.factions["ashford"].treasury >= treasury + 100);
+    }
+
+    // Bug: the Brotherhood's aim "Alban will establish..." named Will the Farmer, and all seven
+    // were offered a band against him (session 1215): a plain lowercase word names no one.
+    #[test]
+    fn a_common_word_names_no_foe() {
+        let (mut w, c) = world();
+        let fid = w.characters["edda"].faction.clone();
+        let foe = w.characters.values().find(|o| o.faction != fid && o.name.split_whitespace().next().is_some_and(|n| n.len() >= 4)).unwrap();
+        let (of, first) = (foe.faction.clone(), foe.name.split_whitespace().next().unwrap().to_string());
+        w.factions.get_mut(&fid).unwrap().hostile.push(of);
+        let say = |w: &mut World, s: String| w.characters.get_mut("edda").unwrap().mind.plan = s;
+        say(&mut w, format!("we {} go home", first.to_lowercase()));
+        assert!(named_foes(&w, &c, &w.characters["edda"]).is_empty());
+        say(&mut w, format!("we go after {first}"));
+        assert_eq!(named_foes(&w, &c, &w.characters["edda"]).len(), 1);
     }
 
     // Bug: each raider at a settlement raided for itself and only the first moved on, so two
