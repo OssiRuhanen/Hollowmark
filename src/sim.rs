@@ -336,7 +336,13 @@ impl<'a> Sim<'a> {
 
     /// Check the whole batch before applying any replies: service failures must
     /// stop the tick, rather than leave some characters acting without a model.
+    /// The service is down only when no call of the batch came back: one call for Iven that
+    /// timed out past its 90 s ended session 1216 after 82 ticks while the others answered,
+    /// the 10th session so stopped (sessions 1214, 1216). The lost turn is retried as any failure.
     fn check_brain<T>(&self, replies: &[anyhow::Result<T>]) -> anyhow::Result<()> {
+        if replies.iter().any(|r| r.is_ok()) {
+            return Ok(());
+        }
         for reply in replies {
             if let Err(e) = reply {
                 if crate::brain::service_down(e) {
@@ -1288,7 +1294,13 @@ impl<'a> Sim<'a> {
         self.decide_batch(&idle, &mut retry)?;
         if !retry.is_empty() {
             let mut again = vec![];
-            self.decide_batch(&retry, &mut again)?;
+            // The first batch answered: a retry of only lost calls that is lost again is no outage.
+            if let Err(e) = self.decide_batch(&retry, &mut again) {
+                if !crate::brain::service_down(&e) {
+                    return Err(e);
+                }
+                again = retry;
+            }
             for id in again {
                 // Two failures in a row: the character pauses for an hour.
                 let tick = self.world.tick;
@@ -2866,6 +2878,39 @@ mod tests {
         sim.run(1).unwrap();
         assert_eq!(World::load(&dir).unwrap().tick, 9);
         assert!(sim.world.characters.values().any(|c| c.activity.as_ref().is_some_and(|a| a.label == "hesitating")));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // Bug: one call timing out (Iven's, session 1216) ended the session while every other call answered.
+    #[test]
+    fn one_lost_call_does_not_stop_the_session() {
+        struct OneDown(std::sync::Mutex<Option<String>>);
+        impl Brain for OneDown {
+            fn decide(&self, w: &World, c: &Character, ch: &[actions::Choice], s: &str, p: &str) -> anyhow::Result<(Decision, String)> {
+                if self.0.lock().unwrap().get_or_insert_with(|| c.id.clone()) == &c.id { return Err(crate::brain::ServiceDown("codex failed: stream: timed out reading response".into()).into()) }
+                crate::brain::Scripted.decide(w, c, ch, s, p)
+            }
+            fn reflect(&self, c: &Character, s: &str, p: &str) -> anyhow::Result<Value> { crate::brain::Scripted.reflect(c, s, p) }
+            fn say(&self, c: &Character, s: &str, p: &str) -> anyhow::Result<Value> { crate::brain::Scripted.say(c, s, p) }
+        }
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        world.tick = 8;
+        for c in world.characters.values_mut() {
+            c.mind.plan = "Work on my plans.".into();
+            c.asleep = false;
+        }
+        let dir = std::env::temp_dir().join(format!("hollowmark-onedown-{}-{}", std::process::id(), rand::random::<u64>()));
+        std::fs::create_dir(&dir).unwrap();
+        world.save(&dir).unwrap();
+        let brain = OneDown(Default::default());
+        let mut sim = Sim::new(world, &content, &dir, &brain, 2);
+        sim.run(1).unwrap();
+        assert_eq!(World::load(&dir).unwrap().tick, 9);
+        let lost = brain.0.lock().unwrap().clone().unwrap();
+        assert!(sim.world.characters[&lost].activity.as_ref().is_some_and(|a| a.label == "hesitating"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
