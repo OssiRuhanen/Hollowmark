@@ -2473,7 +2473,7 @@ pub fn ruins(world: &World, content: &Content) -> Vec<(String, u64)> {
 pub fn razable<'a>(world: &'a World, c: &Character) -> Vec<&'a Building> {
     world.places[&c.place].buildings.iter().filter(|b| {
         let Some(fid) = b.faction.as_deref() else { return false };
-        world.is_hostile(fid, &c.faction)
+        b.condition > 0.0 && world.is_hostile(fid, &c.faction)
             && world.factions.get(fid).is_some_and(|f| f.home != c.place)
             && !present(world, &c.id).iter().any(|o| o.faction == fid && !o.asleep)
             && crate::creatures::holders(world, fid, &c.place).is_empty()

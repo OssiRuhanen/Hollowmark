@@ -3145,9 +3145,11 @@ fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
     // 20 sessions of war with no raid, band or burning: the Brotherhood's dens, hideouts and some
     // 35 watch posts stood unguarded across the valley, a hideout 2h from the Pact's gate, and the
     // Pact waited on a spy report from the Stair; the night named none of them (session 1220).
+    // Not a ruin: hideouts never fall, and the Pact spent session 1223 "reconnoitring" the one
+    // at Mirelake, worn to nothing, while new Brotherhood posts went up 2h beyond it.
     let mut prey: Vec<(u64, String)> = world.distances(&f.home, who).into_iter().filter_map(|(pid, h)| {
         let kinds: BTreeSet<String> = world.places.get(&pid)?.buildings.iter()
-            .filter(|b| b.faction.as_deref().is_some_and(|o| world.is_hostile(o, fid) && world.factions.get(o).is_some_and(|of| of.home != pid) && crate::creatures::holders(world, o, &pid).is_empty()))
+            .filter(|b| b.condition > 0.0 && b.faction.as_deref().is_some_and(|o| world.is_hostile(o, fid) && world.factions.get(o).is_some_and(|of| of.home != pid) && crate::creatures::holders(world, o, &pid).is_empty()))
             .map(|b| content.building_name(&b.kind)).collect();
         (!kinds.is_empty()).then(|| (h, format!("{} at {} {h}h", kinds.into_iter().collect::<Vec<_>>().join(", "), world.place_name(&pid))))
     }).collect();
