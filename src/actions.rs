@@ -7940,6 +7940,16 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
         };
         return Err(format!("you do not carry {}; your {word} already holds {held}{done}", bag_text_coins(content, &put)));
     }
+    // Will, his home full, said take for wheat he carried 6 times in session 1233 ("I'll put it straight
+    // into my household"): each take brought his stored seed out and the put after it failed.
+    let left = room.saturating_sub(content.weight(&stored));
+    let mine: Bag = take.keys().filter(|k| *k != COINS && content.items.get(*k).map_or(1, |d| d.weight) > left).filter_map(|k| c.inventory.get(k).map(|n| (k.clone(), *n))).collect();
+    if put.is_empty() && !mine.is_empty() && mine.len() == take.len() {
+        let mut most: Vec<_> = stored.iter().filter(|(k, _)| *k != COINS).collect();
+        most.sort_by_key(|(k, n)| std::cmp::Reverse(content.items.get(*k).map_or(1, |d| d.weight) * **n));
+        let most: Bag = most.into_iter().take(3).map(|(k, n)| (k.clone(), *n)).collect();
+        return Err(format!("you carry {} already, and your {word} is full (weight {} of {room}): no more goes in, and take would only bring out what it holds; keep it in your pack, or make room by selling or using what fills it ({})", bag_text_coins(content, &mine), content.weight(&stored), bag_text_coins(content, &most)));
+    }
     let asked = take.clone();
     let take: Bag = take.iter().map(|(k, v)| (k.clone(), (*v).min(stored.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
     // Session 378: Elspeth carried 30 hive frames out and back in 14 times, Enna 444 coins:
@@ -16853,6 +16863,21 @@ mod tests {
         assert!(home_of(&w, &c, "edda").unwrap().1.stash.get("plank").is_none());
         // Session 990: Will the Farmer's seed wheat left his home so, unsaid, and he stashed it 6 more times.
         assert!(log.events.iter().any(|e| e.kind == "deposit" && e.text.contains("from their home")), "the deposit says it came from home");
+    }
+
+    // Bug (session 1233): Will, his home full, said take for the wheat he carried, meaning put; it
+    // brought his stored seed out and his put after it failed.
+    #[test]
+    fn take_of_carried_goods_from_a_full_home_is_refused() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 995, kind: "house".into(), level: 1, faction: Some("ashford".into()), owner: Some("edda".into()), stash: Bag::from([("stone".to_string(), 999), ("plank".to_string(), 4)]), ..Default::default() });
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.place = home;
+        bag_add(&mut edda.inventory, "plank", 2);
+        let err = begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("plank".to_string(), 2)]) }, "", &mut log).unwrap_err();
+        assert!(err.contains("is full") && err.contains("stone"), "{err}");
     }
 
     // Session 972: an empty record let Alban "store" the decoy strongbox already in all day.
