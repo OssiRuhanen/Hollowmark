@@ -3701,9 +3701,13 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         // Bob stood at Mirelake beside the Brotherhood's unguarded hideout, his scheme saying "burn",
         // his goal "sabotage", Nick's plan "attack the Brotherhood hideout", and none was offered it:
         // 20 sessions of war passed with no burning (session 1221). Schemes and whispers count too.
+        // And an enemy's building on one's own people's land: the day told the Pact "burn what holds
+        // it" of the Brotherhood's watch post at the Crossroads, and Pact folk passed it some 60 times
+        // in sessions 1210-1235 with no burn offered, their plans being of home and harvest.
         "raze" => {
             let war = format!("{will} {}", c.mind.threads.iter().map(|t| format!("{} {}", t.aim, t.next)).collect::<String>()).to_lowercase();
             ["burn", "raze", "arson", "torch", "sabotage", "hideout", "raid", "strike", "attack"].iter().any(|w| war.contains(w))
+                || world.places[&c.place].owner.as_ref() == Some(&c.faction)
         }
         "preach" => !c.faith.is_empty() || skilled("devotion") || c.professions.iter().any(|p| p == "priest") || means(&["faith", "believ", "preach", "worship", "sermon", "prophet", "convert"]) || world.faiths.keys().any(|f| aims.contains(&f.to_lowercase())),
         "manage" => means(&["fee", "terms", "rent", "wage", "price"]),
@@ -12513,7 +12517,8 @@ fn covert_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         let list: std::collections::BTreeSet<String> = burnable.iter().map(|b| format!("{} ({})", content.building_name(&b.kind), world.factions.get(b.faction.as_deref().unwrap_or("")).map_or("", |f| f.name.as_str()))).collect();
         let list: Vec<String> = list.into_iter().collect();
         out.push(Choice {
-            label: format!("burn down an enemy building here, none of its people or guards standing by: {} (4h; you carry off what you can of it; its owners will hear)", list.join(", ")),
+            label: format!("burn down an enemy building here, none of its people or guards standing by: {} (4h; you carry off what you can of it; its owners will hear){}", list.join(", "),
+                if world.places[&c.place].owner.as_ref() == Some(&c.faction) { "; this is your people's land" } else { "" }),
             template: json!({"verb":"raze","building":""}),
             args: "building (its kind)",
         });
