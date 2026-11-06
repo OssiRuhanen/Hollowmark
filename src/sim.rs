@@ -1142,7 +1142,7 @@ impl<'a> Sim<'a> {
                 let next = b.members.iter().max_by_key(|m| actions::strength(&world.characters[*m], self.content)).cloned();
                 match next {
                     Some(n) => {
-                        let text = format!("{} leads the band against {} now.", world.char_name(&n), world.char_name(&b.target));
+                        let text = format!("{} leads the band against {} now.", world.char_name(&n), world.foe_name(&b.target));
                         let b = &mut world.bands[i];
                         b.members.retain(|m| *m != n);
                         b.leader = n.clone();
@@ -1154,8 +1154,9 @@ impl<'a> Sim<'a> {
                 }
                 continue;
             }
-            if !alive(world, &b.target) || tick >= b.since + BAND_DAYS * 24 {
-                let why = if alive(world, &b.target) { format!("its {BAND_DAYS} days are over") } else { format!("{} is dead", world.char_name(&b.target)) };
+            let stands = world.foe_people(&b.target).is_some();
+            if !stands || tick >= b.since + BAND_DAYS * 24 {
+                let why = if stands { format!("its {BAND_DAYS} days are over") } else { format!("{} is dead", world.char_name(&b.target)) };
                 for m in &b.members {
                     let x = world.characters.get_mut(m).unwrap();
                     if x.follows == b.leader {
@@ -1163,7 +1164,7 @@ impl<'a> Sim<'a> {
                     }
                 }
                 let all: Vec<&str> = std::iter::once(b.leader.as_str()).chain(b.members.iter().map(String::as_str)).collect();
-                let text = format!("{}'s band against {} breaks up: {why}.", world.char_name(&b.leader), world.char_name(&b.target));
+                let text = format!("{}'s band against {} breaks up: {why}.", world.char_name(&b.leader), world.foe_name(&b.target));
                 self.log.push(tick, "band", None, &all, text);
                 world.bands.remove(i);
                 continue;
@@ -1192,7 +1193,7 @@ impl<'a> Sim<'a> {
             if b.rally && settled && lead.place == at && b.members.iter().all(|m| world.characters[m].place == at && !actions::travelling(&world.characters[m])) {
                 (world.bands[i].rally, world.bands[i].march, world.bands[i].since) = (false, tick + MARCH_HOURS, tick);
                 let names: Vec<String> = b.members.iter().map(|m| world.char_name(m)).collect();
-                let text = format!("{}'s band against {} has gathered at {}: {}; for {MARCH_HOURS} hours they go where {} goes.", lead.name, world.char_name(&b.target), world.place_name(&lead.place), names.join(", "), lead.name);
+                let text = format!("{}'s band against {} has gathered at {}: {}; for {MARCH_HOURS} hours they go where {} goes.", lead.name, world.foe_name(&b.target), world.place_name(&lead.place), names.join(", "), lead.name);
                 let c = world.characters.get_mut(&b.leader).unwrap();
                 c.stirred = true;
                 c.mind.today.push_back(text.clone());
@@ -3474,6 +3475,28 @@ mod tests {
         assert_eq!(sim.world.characters[&mate].follows, "edda");
         begin(&mut sim.world, &content, "edda", Action::Move { to: far.clone() }, "", &mut log).unwrap();
         assert!(matches!(&sim.world.characters[&mate].activity.as_ref().unwrap().action, Action::Move { to } if *to == far));
+    }
+
+    // Rule: a band may be raised against an enemy people's store, and its leader's view and the
+    // band's day hold up without a person to hunt (the Pact's aim to raid the Brotherhood's coins, session 1214).
+    #[test]
+    fn a_band_against_a_peoples_store_stands() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let mut log = Log::default();
+        let fid = w.characters["edda"].faction.clone();
+        let of = w.factions.keys().find(|f| **f != fid && crate::wyrm::of_people(&w, f).is_none()).unwrap().clone();
+        w.factions.get_mut(&fid).unwrap().hostile.push(of.clone());
+        let c = w.characters.get_mut("edda").unwrap();
+        (c.asleep, c.activity, c.alive) = (false, None, true);
+        begin(&mut w, &content, "edda", Action::Band { target: of.clone(), join: 0, rally: false, leave: false }, "", &mut log).unwrap();
+        assert_eq!(w.bands.last().unwrap().target, of);
+        assert!(crate::view::day_prompt(&w, &content, &w.characters["edda"], &[]).contains("You lead band"));
+        let n = w.bands.len();
+        let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        sim.bands();
+        assert!(sim.world.bands.len() == n && sim.world.bands.iter().any(|b| b.target == of));
     }
 
     // Rule: a meeting with an onward place sets off when met, its maker leading and the rest as

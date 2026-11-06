@@ -699,7 +699,7 @@ pub struct Oath {
 
 /// A meeting agreed in talk. Sherlock waited hours at the Crossroads yard for a drill Malachias had
 /// agreed to in talk, and Malachias, his own plan elsewhere, never came (Day 2614): nothing held the hour.
-/// A band raised against one enemy: anyone at war with them may join, from any people. Its
+/// A band raised against one enemy or an enemy people's store: anyone at war with them may join, from any people. Its
 /// leader alone decides: a rally calls every member to them, and with them a member is their company.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Band {
@@ -2067,6 +2067,25 @@ impl World {
 
     pub fn band_of(&self, cid: &str) -> Option<&Band> {
         self.bands.iter().find(|b| b.leader == cid || b.members.iter().any(|m| m == cid))
+    }
+
+    /// A band's foe is one enemy or an enemy people's store (its id): the Pact's aim was to "raid
+    /// Brotherhood treasury coins" with a band, and a band could only hunt one man (0 bands, sessions 1194-1213).
+    pub fn foe_name(&self, target: &str) -> String {
+        self.factions.get(target).map_or_else(|| self.char_name(target), |f| format!("{}'s store", f.name))
+    }
+
+    /// The people a band's foe stands for, while it stands (a living enemy, or a people with a home).
+    pub fn foe_people<'a>(&'a self, target: &'a str) -> Option<&'a str> {
+        if self.factions.contains_key(target) {
+            return Some(target);
+        }
+        self.characters.get(target).filter(|o| o.alive).map(|o| o.faction.as_str())
+    }
+
+    /// Where a band's foe is: the enemy where they stand, a people's store at its home.
+    pub fn foe_place(&self, target: &str) -> String {
+        self.factions.get(target).map_or_else(|| self.characters[target].place.clone(), |f| f.home.clone())
     }
 
     pub fn new_id(&mut self) -> u64 {
