@@ -120,5 +120,9 @@
   "gall_coffer": "curse_box",
   "prime_gall_coffer": "curse_rot_box",
   "hellebore": "nightshade",
-  "steep_hellebore": "steep_belladonna"
+  "steep_hellebore": "steep_belladonna",
+  "swarm_box": "deadfall_box",
+  "rig_swarm_box": "rouse_hive_box",
+  "amber_skep": "honey_cask",
+  "seal_amber_skep": "seal_honey_cask"
 }
