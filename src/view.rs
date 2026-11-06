@@ -3167,7 +3167,20 @@ fn relations(world: &World, content: &Content, fid: &str, who: &str) -> String {
         .map(|(pid, h)| (h, pid)).collect();
     free.sort();
     let free: Vec<String> = free.iter().take(6).map(|(h, pid)| format!("{} {h}h", world.place_name(pid))).collect();
-    let free = if free.is_empty() { String::new() } else { format!(" Land no people holds, nearest your home: {}.", free.join(", ")) };
+    // With the valley all claimed (the Brotherhood held 49 places, 4 lay unowned and none open to
+    // it), six brothers spent session 1240 carrying watch-post loads to "genuinely unowned ground"
+    // their path still asked for, and never laid one: say there is none, and where land is won now.
+    let free = if !free.is_empty() {
+        format!(" Land no people holds, nearest your home: {}.", free.join(", "))
+    } else {
+        let mut theirs: Vec<(u64, String)> = world.distances(&f.home, who).into_iter().filter_map(|(pid, h)| {
+            let o = world.places.get(&pid)?.owner.as_deref()?;
+            (world.is_hostile(o, fid) && world.factions.get(o).is_some_and(|of| of.home != pid)).then(|| (h, format!("{} of {} {h}h", world.place_name(&pid), them(o))))
+        }).collect();
+        theirs.sort();
+        let near = if theirs.is_empty() { String::new() } else { format!(" (enemy land nearest your home: {})", theirs.into_iter().take(4).map(|t| t.1).collect::<Vec<_>>().join(", ")) };
+        format!(" No land you know of is free of a people: the valley is claimed, and more is won only by occupying an enemy's at war{near}, by treaty or by union.")
+    };
     // 20 sessions of war with no raid, band or burning: the Brotherhood's dens, hideouts and some
     // 35 watch posts stood unguarded across the valley, a hideout 2h from the Pact's gate, and the
     // Pact waited on a spy report from the Stair; the night named none of them (session 1220).
