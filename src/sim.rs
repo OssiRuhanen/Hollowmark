@@ -938,6 +938,25 @@ impl<'a> Sim<'a> {
         for (by, of, place) in seen {
             self.world.characters.get_mut(&by).unwrap().sighted.insert(of, Sighting { tick, place });
         }
+        // The Pact held every raid for "a fresh firsthand report" and walked scouting outings to the
+        // Brotherhood's borders that brought none home (w1, session 1244): one at war who stands awake
+        // at an enemy's home or a road from it counts its defense, once in 12 hours.
+        let w = &self.world;
+        let scouts: Vec<(String, String)> = w.characters.values().filter(|c| c.alive && !c.asleep && !actions::travelling(c))
+            .flat_map(|c| w.factions.iter().filter(move |(k, f)| w.is_hostile(k, &c.faction) && crate::wyrm::of_people(w, k).is_none() && w.places.contains_key(&f.home) && (f.home == c.place || w.roads_from(&f.home).contains(&c.place)))
+                .filter(move |(k, _)| !c.intel.iter().any(|i| i.about == **k && i.guard.is_some() && i.tick + 12 > tick)).map(move |(k, _)| (c.id.clone(), k.clone())))
+            .collect();
+        for (cid, fid) in scouts {
+            let w = &self.world;
+            let f = &w.factions[&fid];
+            let guard = crate::state::Guard { minions: w.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid.as_str())).count() as u32, walls: w.defense_at(&f.home, self.content), defense: actions::settlement_defense(w, self.content, &fid, &f.home) };
+            let at_home = w.characters.values().filter(|x| x.alive && x.faction == fid && x.place == f.home && !actions::travelling(x)).count();
+            let text = format!("{}, scouted from {} on {}: its store at {} would stand about {} against a raid (walls {}, counted three times), {at_home} of them at home.", f.name, w.place_name(&w.characters[&cid].place), clock(tick), w.place_name(&f.home), guard.defense, guard.walls);
+            let c = self.world.characters.get_mut(&cid).unwrap();
+            c.intel.retain(|i| !(i.about == fid && i.from.is_none() && i.text.contains(" scouted from ")));
+            c.mind.today.push_back(format!("You count it yourself: {text}"));
+            self.world.note(&cid, crate::state::Intel { tick, about: fid, text, pacts: vec![], from: None, guard: Some(guard) }, false, self.content);
+        }
     }
 
     /// An owner standing at their stall takes up what buyers paid, and is told

@@ -3106,7 +3106,10 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         let road = world.route(&c.place, &o.home, &c.id).map_or(String::new(), |r| format!(", {}h away", r.0));
         let mut near: Vec<(u32, String)> = world.roads_from(&o.home).into_iter().filter(|p| world.places.contains_key(p) && world.free_plots(p, content) > 0).map(|p| (world.route(&c.place, &p, &c.id).map_or(999, |r| r.0 as u32), world.place_name(&p))).collect();
         near.sort();
-        let post = if near.is_empty() { String::new() } else { format!(" A watch post of yours a road from it ({}) would show its defense every night.", near.iter().take(3).map(|n| n.1.as_str()).collect::<Vec<_>>().join(", ")) };
+        let mut by: Vec<(u32, String)> = world.roads_from(&o.home).into_iter().filter(|p| world.places.contains_key(p)).map(|p| (world.route(&c.place, &p, &c.id).map_or(999, |r| r.0 as u32), world.place_name(&p))).collect();
+        by.sort();
+        let scout = if by.is_empty() { String::new() } else { format!(" Stand awake a road from it ({}) and you count its defense yourself: a fresh report, your people's once you are home.", by.iter().take(3).map(|n| n.1.as_str()).collect::<Vec<_>>().join(", ")) };
+        let post = if near.is_empty() { scout } else { format!("{scout} A watch post of yours there ({}) would show it every night.", near.iter().take(3).map(|n| n.1.as_str()).collect::<Vec<_>>().join(", ")) };
         let seen = watched.contains(&o.home).then(|| crate::state::Guard { minions: world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid.as_str())).count() as u32, walls: world.defense_at(&o.home, content), defense: actions::settlement_defense(world, content, fid, &o.home) });
         let by = spied(fid).filter(|x| x.2.id != c.id).map_or(String::new(), |x| format!(" ({} brought it home)", x.2.name));
         // 20 sessions of war passed with no raid while the Pact weighed only the Stair's defense, never
