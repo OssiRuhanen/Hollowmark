@@ -102,6 +102,84 @@ fn courses(world: &World, decisions: &[Value]) -> (String, Value) {
     (s, Value::Object(out))
 }
 
+// What makes the valley worth watching (a read of w1's history, Nov 6 2026): betrayal of one's own
+// (Rufus poisoning his guild's leader, Corvin's false oath to the Pact), schemes of several steps
+// (pry or mask, then strike), deceit, deals and bands across peoples, politics, and what has not
+// happened lately. Counted from events alone, so a lab and the live world compare alike.
+const PREP: &[&str] = &["pry", "disguise", "poison", "rumor", "spell", "investigate", "persuade", "letter", "meeting", "secret"];
+const STRIKE: &[&str] = &["steal", "raid", "raze", "fetter", "capture", "arrest", "band", "combat"];
+const DECEIT: &[&str] = &["rumor", "disguise", "spell", "pry"];
+const POLITICS: &[&str] = &["council", "oath", "defect", "wed", "blood", "avenge", "avenged", "forgive", "band", "proposal", "debt_broken"];
+const COOP: &[&str] = &["trade", "market", "offer", "meeting", "company", "oath", "persuade", "letter", "teach", "wed"];
+// Too common to be news: a pair of peoples trading or meeting is no surprise.
+const ROUTINE: &[&str] = &["say", "crafted", "gathered", "arrive", "depart", "failed", "talk", "deposit", "perform", "market", "withdraw", "stall", "give", "upkeep", "stash", "order", "work", "supply", "whisper", "notice", "decline", "repair", "caravan", "minion_move", "night", "dawn", "mend", "virtue", "armoury", "pour", "minion_idle", "drink", "tend", "logos_wake", "logos", "herd", "collapse", "fever", "broke", "command", "deliver", "preach", "teach", "rite", "offer", "trade"];
+
+fn interest(dir: &Path, world: &World, session: u64, events: &[Event]) -> (String, Value) {
+    let people = |id: &str| world.characters.get(id).map(|c| c.faction.as_str());
+    let peoples = |e: &Event| -> Vec<&str> { e.actors.iter().filter_map(|a| people(a)).collect() };
+    let across = |e: &Event| { let f = peoples(e); f.len() >= 2 && f.iter().any(|x| *x != f[0]) };
+    let count = |kinds: &[&str]| events.iter().filter(|e| kinds.contains(&e.kind.as_str())).count();
+    let coop_across = events.iter().filter(|e| COOP.contains(&e.kind.as_str()) && across(e)).count();
+    // Kin against kin: one people's folk on both sides of a fight, or a theft among one people.
+    let mut betrayals = vec![];
+    for e in events {
+        let sides: Vec<(u64, &str)> = e.data["fighters"].as_array().into_iter().flatten()
+            .filter_map(|f| Some((f["side"].as_u64()?, people(f["id"].as_str()?)?))).collect();
+        let kin_fight = sides.iter().any(|(s, f)| sides.iter().any(|(t, g)| s != t && f == g));
+        let kin_theft = e.kind == "steal" && e.actors.len() >= 2 && !across(e);
+        if (e.kind == "combat" && kin_fight) || kin_theft || e.kind == "defect" {
+            betrayals.push(format!("{} {}", clock(e.tick), e.text.chars().take(160).collect::<String>()));
+        }
+    }
+    // A scheme: one who pried, masked, poisoned, spread word, wrote or met, and struck within two days.
+    let mut schemes = vec![];
+    for e in events.iter().filter(|e| STRIKE.contains(&e.kind.as_str())) {
+        let Some(who) = e.actors.first() else { continue };
+        if e.kind == "combat" && !e.data["fighters"].as_array().into_iter().flatten().any(|f| f["side"] == 1 && people(f["id"].as_str().unwrap_or("")).is_some()) {
+            continue; // a beast or a guard, not a person
+        }
+        let prep: Vec<&str> = events.iter().filter(|p| p.tick < e.tick && p.tick + 48 >= e.tick && p.actors.first() == Some(who) && PREP.contains(&p.kind.as_str())).map(|p| p.kind.as_str()).collect();
+        if !prep.is_empty() {
+            let mut prep = prep;
+            prep.sort();
+            prep.dedup();
+            schemes.push(format!("{}: {} -> {}", world.char_name(who), prep.join(", "), e.kind));
+        }
+    }
+    schemes.sort();
+    schemes.dedup();
+    // What happened between which peoples, against the last 20 sessions' reports.
+    let sig = |e: &Event| { let mut f = peoples(e); f.sort(); f.dedup(); format!("{} {}", e.kind, f.join("+")) };
+    let now: std::collections::BTreeSet<String> = events.iter().filter(|e| !ROUTINE.contains(&e.kind.as_str()) && !e.actors.is_empty()).map(sig).collect();
+    let mut seen = std::collections::BTreeSet::new();
+    let mut back = 0;
+    for k in 1..=20 {
+        let Some(n) = session.checked_sub(k) else { break };
+        let Ok(b) = std::fs::read(dir.join(format!("reports/session-{n}.json"))) else { continue };
+        back += 1;
+        let v: Value = serde_json::from_slice(&b).unwrap_or_default();
+        seen.extend(v["interest"]["signatures"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)));
+    }
+    let new: Vec<&String> = if back == 0 { vec![] } else { now.iter().filter(|x| !seen.contains(*x)).collect() };
+    let v = json!({
+        "betrayals": betrayals.len(), "schemes": schemes.len(), "deceit": count(DECEIT), "politics": count(POLITICS),
+        "coop_across": coop_across, "new": new.len(), "signatures": now,
+    });
+    let mut s = String::new();
+    let _ = writeln!(s, "- Betrayals of one's own {}, schemes (prepare, then strike within 2 days) {}, deceit {}, politics {}, deals and meetings across peoples {}, new between peoples (not in the {back} sessions before) {}.",
+        betrayals.len(), schemes.len(), count(DECEIT), count(POLITICS), coop_across, new.len());
+    for b in betrayals.iter().take(5) {
+        let _ = writeln!(s, "- Betrayal: {b}");
+    }
+    if !schemes.is_empty() {
+        let _ = writeln!(s, "- Schemes: {}", schemes.iter().take(8).cloned().collect::<Vec<_>>().join("; "));
+    }
+    if !new.is_empty() {
+        let _ = writeln!(s, "- New: {}", new.iter().take(12).map(|x| x.as_str()).collect::<Vec<_>>().join(", "));
+    }
+    (s, v)
+}
+
 fn count_lines(dir: &Path, exts: &[&str]) -> usize {
     let mut n = 0;
     if let Ok(rd) = std::fs::read_dir(dir) {
@@ -241,6 +319,8 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     for e in events.iter().filter(|e| ["demolish_proposed", "trade", "raid", "death", "debt_paid", "debt_broken", "raised", "invent", "combat", "steal", "poison", "defect", "blood", "avenge", "avenged", "forgive", "wyrm"].contains(&e.kind.as_str())) {
         let _ = writeln!(s, "- {} {}", clock(e.tick), e.text);
     }
+    let (interest_text, interest) = interest(dir, &world, session, &events);
+    let _ = writeln!(s, "\n## Interest\n\n{interest_text}");
     let (course_text, course_deeds) = courses(&world, &decisions);
     if !course_text.is_empty() {
         let _ = writeln!(s, "\n## Courses and deeds (successful day choices by its living members)\n\n{course_text}");
@@ -305,7 +385,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
 
     let summary = json!({
         "session": session, "decisions": total, "failed": failed, "productive": productive, "world_changing": world_changing,
-        "by_verb": by_verb, "events": by_kind, "stuck_goals": stuck_goals.len(), "bounces": bounces, "course_deeds": course_deeds, "rust_lines": src, "viewer_lines": viewer,
+        "by_verb": by_verb, "events": by_kind, "stuck_goals": stuck_goals.len(), "bounces": bounces, "course_deeds": course_deeds, "interest": interest, "rust_lines": src, "viewer_lines": viewer,
     });
     std::fs::create_dir_all(dir.join("reports"))?;
     std::fs::write(dir.join(format!("reports/session-{session}.md")), &s)?;
