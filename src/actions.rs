@@ -9072,6 +9072,13 @@ pub fn raid_winnable(atk: i32, def: i32) -> bool {
     atk + 20 > def + 1
 }
 
+/// In how many of 100 raids the attack wins, both sides rolling 1-20.
+/// The Pact's best four stood 746 against the Stair's counted 520, a win on any roll, and the night
+/// said only "could win": Jack held off "while the numbers swing too wildly" (w1, session 1247).
+pub fn raid_chance(atk: i32, def: i32) -> u32 {
+    (1..=20).flat_map(|a| (1..=20).map(move |d| (a, d))).filter(|(a, d)| atk + a > def + d).count() as u32 / 4
+}
+
 /// A people's minions at `place` and not on their way elsewhere: they join a raid or a robbery.
 fn at_hand<'a>(world: &'a World, faction: &str, place: &str) -> Vec<&'a Creature> {
     world.creatures.iter().filter(|m| m.place == place && m.busy_until <= world.tick && m.faction.as_deref() == Some(faction)).collect()
@@ -12307,7 +12314,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             over += &format!(" (your {} batters their strongest wall a level down, win or lose, and splits)", content.item_name(&r));
         }
         out.push(Choice {
-            label: format!("raid this settlement's stockpile with your people here: your side {atk} vs their defense {def}{over}, each +1-20; higher wins 8 goods, a twentieth of their treasury a raider and one of their people's secrets, lower costs each raider 15 health; then no theft for a while"),
+            label: format!("raid this settlement's stockpile with your people here: your side {atk} vs their defense {def}{over}: you win {} times in 100, taking 8 goods, a twentieth of their treasury a raider and one of their people's secrets; a loss costs each raider 15 health; then no theft for a while", raid_chance(atk, def)),
             template: json!({"verb":"raid","want":{}}),
             args: "want {\"<item>\": n} (optional)",
         });

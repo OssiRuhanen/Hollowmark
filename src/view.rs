@@ -3129,7 +3129,13 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         let best = g.defense - 3 * g.walls;
         let gear = format!("{} with a scaling ladder or grappling line carried, {best} with a firepot or torch as well; your store holds {ladders} of the one and {pots} of the other{}", g.defense - 2 * g.walls, if g.minions > 1 { "; a siege tower rolled up counts its guards half" } else { "" });
         let with = if kin.is_empty() { String::new() } else { format!(", with {} about {all}", kin.iter().map(|k| k.1.name.as_str()).collect::<Vec<_>>().join(", ")) };
-        let odds = if actions::raid_winnable(all, best) { "a raid together could win" } else { "beyond your people as you know them" };
+        let odds = |d: i32| actions::raid_chance(all, d);
+        let who = if kin.is_empty() { "you alone".to_string() } else { format!("the {} of you", kin.len() + 1) };
+        let odds = match (odds(g.defense), odds(best)) {
+            (_, 0) => "beyond your people as you know them".to_string(),
+            (100, _) => format!("{who} win it on any roll of the dice, with no ladder or firepot{}", if odds(g.defense * 5 / 4) == 100 { ", and would were it a quarter stronger since" } else { "" }),
+            (p, pg) => format!("{who} win {p} times in 100 ({pg} with ladder and firepot)"),
+        };
         if seen.is_some() {
             let _ = writeln!(s, "A raid on {}'s store at {}{road}: your watch post sees it tonight, firsthand: its defense is about {} with {} of them at home ({gear}); you alone {me}{with}: {odds}.{prize}", o.name, world.place_name(&o.home), g.defense, world.characters.values().filter(|x| x.alive && x.faction == *fid && x.place == o.home && !actions::travelling(x)).count());
             continue;
