@@ -124,5 +124,11 @@
   "swarm_box": "deadfall_box",
   "rig_swarm_box": "rouse_hive_box",
   "amber_skep": "honey_cask",
-  "seal_amber_skep": "seal_honey_cask"
+  "seal_amber_skep": "seal_honey_cask",
+  "hide_tent": "sleeping_furs",
+  "stitch_hide_tent": "sew_sleeping_furs",
+  "cuirass": "riveted_coat",
+  "wax_cuirass": "rivet_leather_coat",
+  "dub_leather": "tan_leather",
+  "grease_road_boots": "cobble_boots"
 }
