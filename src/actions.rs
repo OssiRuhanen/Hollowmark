@@ -3170,6 +3170,18 @@ pub fn finds_left(world: &World, content: &Content, pid: &str) -> u32 {
     p.finds.unwrap_or_else(|| content.explore.finds.get(&p.kind).copied().unwrap_or(0))
 }
 
+/// Searched-out country opens again, slowly: each dawn one charted place of a kind that hides
+/// finds gets one back. By session 1227 all 74 places lay charted, and Ilyra walked to
+/// searched-out Wolf Gully eight times for a promised search, posting "if anyone knows an
+/// unexplored nearby site".
+pub fn reopen_ground(world: &mut World, content: &Content, log: &mut Log) {
+    use rand::seq::SliceRandom;
+    let spent: Vec<String> = world.places.iter().filter(|(p, q)| !q.hidden && content.explore.finds.contains_key(&q.kind) && finds_left(world, content, p) == 0).map(|(p, _)| p.clone()).collect();
+    let Some(p) = spent.choose(&mut rand::thread_rng()).cloned() else { return };
+    world.places.get_mut(&p).unwrap().finds = Some(1);
+    log.push(world.tick, "reopened", Some(&p), &[], format!("A slip of earth, a fallen tree or a flood opens new ground around {}: something is hidden there again for whoever explores.", world.place_name(&p)));
+}
+
 /// Country searched out where a dowsing rod carried still finds a vein: its kind holds one and
 /// the last found there is dug out. Miners stood idle at spent seams with no find left to make.
 pub fn dowsable(world: &World, content: &Content, c: &Character, pid: &str) -> bool {

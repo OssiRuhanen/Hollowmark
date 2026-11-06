@@ -440,6 +440,7 @@ impl<'a> Sim<'a> {
             crate::creatures::upkeep(&mut self.world, self.content, &mut self.log);
             actions::armoury(&mut self.world, self.content, &mut self.log);
             actions::treaty_dawn(&mut self.world, self.content, &mut self.log);
+            actions::reopen_ground(&mut self.world, self.content, &mut self.log);
             self.newcomers()?;
         }
         if hour_of(tick) == actions::COUNCIL_HOUR {
