@@ -751,8 +751,12 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 }
                 // Session 35: 108 of 158 crafts were flour and bread while Ashford's
                 // stockpile sat on 408 loaves; the hint kept sending bakers for wheat.
+                // Bob, his goal "make the missing tell-bells" for one mend, strung 316 times in sessions 1210-1212
+                // and carried 63, this line naming the recipe still: what one holds counts, and is said.
+                let own = actions::own_goods(world, c);
+                let held = |k: &String| own.get(k).copied().unwrap_or(0);
                 let glut = world.factions.get(&c.faction).and_then(|f| {
-                    r.outputs.keys().find_map(|k| f.stockpile.get(k).filter(|n| **n >= 50).map(|n| (k, *n, &f.name)))
+                    r.outputs.keys().map(|k| (k, f.stockpile.get(k).copied().unwrap_or(0) + held(k))).find(|(_, n)| *n >= 50).map(|(k, n)| (k, n, &f.name))
                 });
                 if let Some((item, n, fname)) = glut {
                     // Session 124: 4168 candles sat in Ashford's store and Mara kept dipping more.
@@ -771,8 +775,11 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                         Some((id, u)) => format!(", or make {id} ({} -> {}) instead", content.bag_text(&u.inputs), content.bag_text(&u.outputs)),
                         None => String::new(),
                     };
-                    let _ = writeln!(out, "{line}; {fname} stockpile already holds {n} {} - more is waste: sell the surplus on your stall, to the caravan or to other folk{uses}, or turn to other work", content.item_name(item));
+                    let _ = writeln!(out, "{line}; you and {fname} stockpile already hold {n} {} - more is waste: sell the surplus on your stall, to the caravan or to other folk{uses}, or turn to other work", content.item_name(item));
                     continue;
+                }
+                if let Some((k, n)) = r.outputs.iter().find(|(k, o)| held(k) >= **o).map(|(k, _)| (k, held(k))) {
+                    let _ = write!(line, "; you hold {n} {} already: if that is what the goal wanted, it is done", content.item_name(k));
                 }
                 let _ = writeln!(out, "{line}");
                 missing_lines(world, content, c, &bag_missing(&usable, &r.inputs), false, &mut out);
