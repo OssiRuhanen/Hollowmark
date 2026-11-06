@@ -139,5 +139,10 @@
   "psalter": "paternoster",
   "bind_psalter": "string_paternoster",
   "saints_bones": "saints_shrine",
-  "enshrine_saint": "raise_saints_shrine"
+  "enshrine_saint": "raise_saints_shrine",
+  "forged_writ": "warrant",
+  "forge_writ": "seal_warrant",
+  "illuminated_chronicle": "book_of_hours",
+  "illuminate_chronicle": "bind_book_of_hours",
+  "wash_annal_palimpsest": "wash_charter_palimpsest"
 }
