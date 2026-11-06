@@ -3681,6 +3681,9 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     // keep the stage (eyes off purses), and teaching stays, which a lab without it lost (13 to 0).
     let aims = aims(c);
     let means = |words: &[&str]| words.iter().any(|w| aims.contains(w));
+    // The hard deeds open also to what the voice asks (path, course, whispers); the rest stays the plan's.
+    let will = will(world, c);
+    let wills = |words: &[&str]| words.iter().any(|w| will.contains(w));
     let skilled = |k: &str| top_skills(c).iter().any(|s| *s == k);
     let council_day = day_of(world.tick) % COUNCIL_EVERY == 0;
     let mender = trade_does(content, c, "repair");
@@ -3691,7 +3694,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         "investigate" => skilled("investigation") || means(&["investigat", "culprit", "who stole", "thief who"]) || robbed_here(world, c) || audits(c, content),
         // 22 of 27 keep a secret: prying is for a sleuth and for a plan that means to find something out.
         "pry" => skilled("investigation") || means(&["pry", "proof", "evidence", "find out", "learn what", "spy on", "papers", "suspect"]) || present(world, &c.id).iter().any(|o| o.loose_until > world.tick || o.drunk > 0),
-        "spy" => skilled("investigation") || skilled("stealth") || means(&["spy", "scout", "their stores", "their treasury", "their guards", "weak", "raid", "heist"]),
+        "spy" => skilled("investigation") || skilled("stealth") || wills(&["spy", "scout", "their stores", "their treasury", "their guards", "weak", "raid", "heist"]),
         // An offer or a call waiting for a ruler's word is always shown.
         "propose" => ch.template["motion"] == "accept" || council_day || peace_foe(world, c).is_some() || means(&["council", "motion", "withdraw", "vote", "law", "decree", "statute", "forbid", "outlaw", "creed", "declare war", "war on", "war against", "peace", "allian", "allies", "treaty", "truce"]),
         "demolish" => means(&["tear down", "pull down", "demolish", "salvage", "abandon"]) || ch.template["building"] != 0 && means(&["relinquish", "give up", "household", "move my home", "move home", "new home"]),
@@ -3699,7 +3702,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         // his goal "sabotage", Nick's plan "attack the Brotherhood hideout", and none was offered it:
         // 20 sessions of war passed with no burning (session 1221). Schemes and whispers count too.
         "raze" => {
-            let war = format!("{aims} {} {}", c.mind.threads.iter().map(|t| format!("{} {}", t.aim, t.next)).collect::<String>(), c.whispers.iter().filter(|w| w.done == 0).map(|w| w.text.as_str()).collect::<String>()).to_lowercase();
+            let war = format!("{will} {}", c.mind.threads.iter().map(|t| format!("{} {}", t.aim, t.next)).collect::<String>()).to_lowercase();
             ["burn", "raze", "arson", "torch", "sabotage", "hideout", "raid", "strike", "attack"].iter().any(|w| war.contains(w))
         }
         "preach" => !c.faith.is_empty() || skilled("devotion") || c.professions.iter().any(|p| p == "priest") || means(&["faith", "believ", "preach", "worship", "sermon", "prophet", "convert"]) || world.faiths.keys().any(|f| aims.contains(&f.to_lowercase())),
@@ -3836,6 +3839,17 @@ pub fn top_skills(c: &Character) -> Vec<&String> {
 /// One's plan and goals in lower case, to find what they name.
 pub fn aims(c: &Character) -> String {
     format!("{} {}", c.mind.plan, c.mind.goals.iter().map(|g| format!("{} {}", g.text, json!(g.targets))).collect::<String>()).to_lowercase()
+}
+
+/// The plan and goals, and beside them what the voice asks: one's path, one's people's course and
+/// the whispers still heard. The Pact's course asked group raids on the Brotherhood for 20 sessions,
+/// the Brotherhood's to take everything of value, and none of it opened a day's option, as only the
+/// plan and goals did: 0 bands and 0 raids (sessions 1207-1228).
+pub fn will(world: &World, c: &Character) -> String {
+    let course = world.factions.get(&c.faction).and_then(|f| f.course.as_ref()).map_or("", |l| l.text.as_str());
+    let path = c.path.as_ref().map_or("", |p| p.text.as_str());
+    let heard: Vec<&str> = c.whispers.iter().filter(|w| w.done == 0).map(|w| w.text.as_str()).collect();
+    format!("{} {path} {course} {}", aims(c), heard.join(". ")).to_lowercase()
 }
 
 /// Whom the plan, goals or a whisper mean to fight though their people is at peace with one's own:
@@ -11925,8 +11939,10 @@ pub fn named_foes<'a>(world: &'a World, content: &Content, c: &Character) -> Vec
 
 /// Enemies named (as `named_foes`) and the enemy peoples named.
 fn named_foes_and_peoples<'a>(world: &'a World, content: &Content, c: &Character) -> (Vec<&'a Character>, Vec<&'a String>) {
-    let aims = world.factions.get(&c.faction).map_or(String::new(), |f| f.aims.iter().map(|a| a.text.as_str()).collect::<Vec<_>>().join(" "));
-    let raw = format!("{} {} {aims}", c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" "), c.mind.plan);
+    let f = world.factions.get(&c.faction);
+    let aims = f.map_or(String::new(), |f| f.aims.iter().map(|a| a.text.as_str()).chain(f.course.as_ref().map(|l| l.text.as_str())).collect::<Vec<_>>().join(" "));
+    let heard: Vec<&str> = c.whispers.iter().filter(|w| w.done == 0).map(|w| w.text.as_str()).chain(c.path.as_ref().map(|p| p.text.as_str())).collect();
+    let raw = format!("{} {} {aims} {}", c.mind.goals.iter().map(|g| g.text.as_str()).collect::<Vec<_>>().join(" "), c.mind.plan, heard.join(". "));
     let text = raw.to_lowercase();
     let said: BTreeSet<&str> = text.split(|ch: char| !ch.is_alphanumeric()).collect();
     // A person is named by a capitalised word or their exact id: the Brotherhood's aim "Alban will

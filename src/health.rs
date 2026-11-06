@@ -56,6 +56,52 @@ fn uptake(dir: &Path, world: &World, content: &Content, session: u64, verbs: &BT
     )
 }
 
+/// What each people's course and its members' paths ask, beside the deeds of that kind its members
+/// did this session: the Pact's course asked raids for 20 sessions and saw none, the Brotherhood's
+/// to take everything of value and saw 20 thefts to 784 performances (sessions 1207-1228).
+const DEEDS: &[(&str, &[&str], &[&str])] = &[
+    ("raid", &["raid", "heist", "plunder", "sack "], &["raid", "band"]),
+    ("steal", &["steal", "theft", "thiev", "rob ", "take everything"], &["steal", "backstab"]),
+    ("burn", &["burn", "raze", "arson", "sabotage"], &["raze"]),
+    ("spy", &["spy", "scout", "secret", "intel"], &["spy", "pry"]),
+    ("fight", &["attack", "kill", "fight", "slay", "war ", "fighter", "soldier"], &["attack", "backstab", "assail"]),
+    ("seal", &["seal", "lair", "wyrm", "riddle", "chart"], &["rite", "read_seal", "assail"]),
+    ("build", &["build", "claim", "fortif", "wall"], &["build", "work", "supply", "upgrade"]),
+    ("trade", &["trade", "wealth", "sell", "market", "profit"], &["sell", "buy", "stall", "hawk", "offer", "lend"]),
+    ("relic", &["relic", "renown", "treasure"], &["explore"]),
+    ("faith", &["faith", "preach", "convert", "church"], &["preach"]),
+    ("lie", &[" lie", "liar", "deceiv", "rumour", "mask", "forge"], &["rumor", "disguise"]),
+];
+
+fn courses(world: &World, decisions: &[Value]) -> (String, Value) {
+    let mut s = String::new();
+    let mut out = serde_json::Map::new();
+    for (fid, f) in &world.factions {
+        let members: Vec<&Character> = world.characters.values().filter(|c| c.alive && c.faction == *fid).collect();
+        let paths: Vec<&str> = members.iter().filter_map(|c| c.path.as_ref().map(|p| p.text.as_str())).collect();
+        let Some(course) = f.course.as_ref().map(|l| l.text.as_str()).or(paths.first().copied()) else { continue };
+        let asked = format!("{course} {}", paths.join(" ")).to_lowercase();
+        let mut did: BTreeMap<&str, u32> = BTreeMap::new();
+        let mut all = 0;
+        for d in decisions.iter().filter(|d| d["failed"].is_null() && members.iter().any(|c| d["who"] == c.id.as_str())) {
+            all += 1;
+            let verb = if d["verb"] == "then" { d["kept"]["verb"].as_str() } else { d["verb"].as_str() }.unwrap_or("");
+            for (deed, _, verbs) in DEEDS {
+                if verbs.contains(&verb) {
+                    *did.entry(deed).or_default() += 1;
+                }
+            }
+        }
+        let asks: Vec<&str> = DEEDS.iter().filter(|(_, words, _)| words.iter().any(|w| asked.contains(w))).map(|(d, _, _)| *d).collect();
+        let line = |ds: &[&str]| ds.iter().map(|d| format!("{d} {}", did.get(d).copied().unwrap_or(0))).collect::<Vec<_>>().join(", ");
+        let rest: Vec<&str> = DEEDS.iter().map(|(d, _, _)| *d).filter(|d| !asks.contains(d) && did.get(d).copied().unwrap_or(0) > 0).collect();
+        let short: String = course.chars().take(90).collect();
+        let _ = writeln!(s, "- **{}** ({} paths, {all} choices) \"{short}…\": asks {}; did otherwise {}", f.name, paths.len(), if asks.is_empty() { "-".into() } else { line(&asks) }, if rest.is_empty() { "-".into() } else { line(&rest) });
+        out.insert(fid.clone(), json!(asks.iter().map(|d| (d.to_string(), did.get(d).copied().unwrap_or(0))).collect::<BTreeMap<_, _>>()));
+    }
+    (s, Value::Object(out))
+}
+
 fn count_lines(dir: &Path, exts: &[&str]) -> usize {
     let mut n = 0;
     if let Ok(rd) = std::fs::read_dir(dir) {
@@ -195,6 +241,10 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     for e in events.iter().filter(|e| ["demolish_proposed", "trade", "raid", "death", "debt_paid", "debt_broken", "raised", "invent", "combat", "steal", "poison", "defect", "blood", "avenge", "avenged", "forgive", "wyrm"].contains(&e.kind.as_str())) {
         let _ = writeln!(s, "- {} {}", clock(e.tick), e.text);
     }
+    let (course_text, course_deeds) = courses(&world, &decisions);
+    if !course_text.is_empty() {
+        let _ = writeln!(s, "\n## Courses and deeds (successful day choices by its living members)\n\n{course_text}");
+    }
     let _ = writeln!(s, "\n## Characters\n");
     // The long dead (16 of 46 in session 480) only hid the living.
     for c in world.characters.values().filter(|c| c.alive || c.died > start) {
@@ -255,7 +305,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
 
     let summary = json!({
         "session": session, "decisions": total, "failed": failed, "productive": productive, "world_changing": world_changing,
-        "by_verb": by_verb, "events": by_kind, "stuck_goals": stuck_goals.len(), "bounces": bounces, "rust_lines": src, "viewer_lines": viewer,
+        "by_verb": by_verb, "events": by_kind, "stuck_goals": stuck_goals.len(), "bounces": bounces, "course_deeds": course_deeds, "rust_lines": src, "viewer_lines": viewer,
     });
     std::fs::create_dir_all(dir.join("reports"))?;
     std::fs::write(dir.join(format!("reports/session-{session}.md")), &s)?;
