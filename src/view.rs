@@ -1807,6 +1807,23 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
         if day && !f.aims.is_empty() {
             let _ = writeln!(s, "Your people's aims: {}", law_list(&f.aims, true));
         }
+        // 20 sessions with no band or raid while the Brotherhood held the Pact's Crossroads and was 4
+        // days into taking its Sunk Meadow (session 1232): the day never said so, the night only deep
+        // in its land rules. Land being lost is what a people must react to now, so the day says it.
+        if day {
+            for (pid, p) in world.places.iter().filter(|(_, p)| p.owner.as_ref() == Some(&c.faction)) {
+                let (by, what) = match (&p.occupier, &p.taking) {
+                    (None, Some((t, d))) if *t != c.faction => (t, format!("are taking {} from you, day {d} of {}", world.place_name(pid), crate::state::OCCUPY_DAYS)),
+                    (Some(o), _) => (o, format!("occupy {}, your land", world.place_name(pid))),
+                    _ => continue,
+                };
+                let posts: BTreeSet<String> = p.buildings.iter().filter(|b| b.condition > 0.0 && b.faction.as_ref() == Some(by) && world.sights.contains(&b.kind)).map(|b| content.building_name(&b.kind)).collect();
+                let burn = if posts.is_empty() { "" } else { "burn what holds it, " };
+                let posts = if posts.is_empty() { String::new() } else { format!(" (their {} there holds it)", posts.into_iter().collect::<Vec<_>>().join(", ")) };
+                let undo = if p.occupier.is_some() { format!("{burn}stand there {} days to take it back", crate::state::OCCUPY_DAYS) } else { format!("{burn}one of yours or a minion standing there stops it") };
+                let _ = writeln!(s, "{} {what}{posts}: {undo}.", world.people_name(by));
+            }
+        }
         // At home one sees what is gone from the store: a treasure taken out that the people no longer hold.
         if f.home == c.place {
             let held = world.holdings(&c.faction);
