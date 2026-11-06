@@ -134,5 +134,10 @@
   "great_drum": "harp",
   "stretch_great_drum": "string_harp",
   "sing_cradle_song": "sing_lullaby",
-  "hold_wassail": "hold_revel"
+  "hold_wassail": "hold_revel",
+  "keep_vigil": "sing_vespers",
+  "psalter": "paternoster",
+  "bind_psalter": "string_paternoster",
+  "saints_bones": "saints_shrine",
+  "enshrine_saint": "raise_saints_shrine"
 }
