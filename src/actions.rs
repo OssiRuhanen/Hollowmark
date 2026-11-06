@@ -3681,7 +3681,13 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         // An offer or a call waiting for a ruler's word is always shown.
         "propose" => ch.template["motion"] == "accept" || council_day || peace_foe(world, c).is_some() || means(&["council", "motion", "withdraw", "vote", "law", "decree", "statute", "forbid", "outlaw", "creed", "declare war", "war on", "war against", "peace", "allian", "allies", "treaty", "truce"]),
         "demolish" => means(&["tear down", "pull down", "demolish", "salvage", "abandon"]) || ch.template["building"] != 0 && means(&["relinquish", "give up", "household", "move my home", "move home", "new home"]),
-        "raze" => means(&["burn", "raze", "arson", "torch"]),
+        // Bob stood at Mirelake beside the Brotherhood's unguarded hideout, his scheme saying "burn",
+        // his goal "sabotage", Nick's plan "attack the Brotherhood hideout", and none was offered it:
+        // 20 sessions of war passed with no burning (session 1221). Schemes and whispers count too.
+        "raze" => {
+            let war = format!("{aims} {} {}", c.mind.threads.iter().map(|t| format!("{} {}", t.aim, t.next)).collect::<String>(), c.whispers.iter().filter(|w| w.done == 0).map(|w| w.text.as_str()).collect::<String>()).to_lowercase();
+            ["burn", "raze", "arson", "torch", "sabotage", "hideout", "raid", "strike", "attack"].iter().any(|w| war.contains(w))
+        }
         "preach" => !c.faith.is_empty() || skilled("devotion") || c.professions.iter().any(|p| p == "priest") || means(&["faith", "believ", "preach", "worship", "sermon", "prophet", "convert"]) || world.faiths.keys().any(|f| aims.contains(&f.to_lowercase())),
         "manage" => means(&["fee", "terms", "rent", "wage", "price"]),
         // A builder sees what of their people's here is worn to half: nobody mended unasked.
