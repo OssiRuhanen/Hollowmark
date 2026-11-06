@@ -144,5 +144,14 @@
   "forge_writ": "seal_warrant",
   "illuminated_chronicle": "book_of_hours",
   "illuminate_chronicle": "bind_book_of_hours",
-  "wash_annal_palimpsest": "wash_charter_palimpsest"
+  "wash_annal_palimpsest": "wash_charter_palimpsest",
+  "steep_iron_gall": "boil_bone_black",
+  "madder": "dye",
+  "steep_madder": "boil_bone_black",
+  "scarlet": "arras",
+  "full_scarlet": "weave_arras",
+  "dye_vat": "shuttle",
+  "rivet_dye_vat": "cut_shuttle",
+  "rope_ladder": "grapnel",
+  "knot_rope_ladder": "tie_grapnel"
 }
