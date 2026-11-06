@@ -819,6 +819,30 @@ pub fn sealed(world: &World, who: &str, place: &str) -> bool {
     !whole_chart(world, who)
 }
 
+/// Where a chart piece lies, as its kin feel it.
+fn chart_lies(world: &World, item: &str) -> Option<String> {
+    let has = |b: &Bag| b.get(item).is_some_and(|n| *n > 0);
+    let folk = |fid: &str| world.factions.get(fid).map_or_else(|| fid.to_string(), |f| f.name.clone());
+    if let Some(c) = world.characters.values().find(|c| c.alive && (has(&c.inventory) || has(&c.chest))) {
+        let how = if has(&c.inventory) { "carried by" } else { "in the chest of" };
+        return Some(format!("{how} {} of {}", c.name, folk(&c.faction)));
+    }
+    if let Some((id, s)) = world.stalls.iter().find(|(_, s)| has(&s.goods)) {
+        return Some(format!("on {}'s stall at {}", world.characters.get(id).map_or(id.as_str(), |c| &c.name), world.place_name(&s.place)));
+    }
+    for (pid, p) in &world.places {
+        if has(&p.ground) {
+            return Some(format!("on the ground at {}", world.place_name(pid)));
+        }
+        if let Some(b) = p.buildings.iter().find(|b| has(&b.stash)) {
+            let who = b.owner.as_ref().and_then(|o| world.characters.get(o)).map_or_else(|| folk(b.faction.as_deref().unwrap_or("")), |c| c.name.clone());
+            return Some(format!("in {who}'s home #{} at {}", b.id, world.place_name(pid)));
+        }
+    }
+    let f = world.factions.values().find(|f| has(&f.stockpile))?;
+    Some(format!("in the store of {} at {}", f.name, world.place_name(&f.home)))
+}
+
 /// One carrying all seven chart pieces: the whole chart shows the way to the lair and opens its door.
 pub fn whole_chart(world: &World, who: &str) -> bool {
     world.characters.get(who).is_some_and(|c| (1..=7).all(|n| c.inventory.get(&chart_item(n)).copied().unwrap_or(0) > 0))
@@ -1269,12 +1293,16 @@ fn seals_line(world: &World, c: &Character) -> String {
     let mut s = String::new();
     let broken = seals.iter().filter(|x| x.opened.is_some()).count();
     let known: Vec<&Seal> = seals.iter().filter(|x| x.opened.is_none() && knows(c, x.n)).collect();
-    let held: Vec<(&Seal, String)> = seals.iter().filter_map(|x| {
-        let item = chart_item(x.n);
-        let holder = world.characters.values().find(|o| o.alive && o.faction == c.faction && o.inventory.get(&item).is_some_and(|n| *n > 0)).map(|o| o.name.clone())
-            .or_else(|| world.factions.get(&c.faction).filter(|f| f.stockpile.get(&item).is_some_and(|n| *n > 0)).map(|_| "your people's store".to_string()))?;
-        Some((x, holder))
-    }).collect();
+    // Pieces in a member's home or chest count too: the Pact kept four of its five in Archeon's and
+    // Jaquki's houses, and its night named only the sixth (session 1238).
+    let ours = world.holdings(&c.faction);
+    let held: Vec<(&Seal, String)> = seals.iter().filter(|x| ours.get(&chart_item(x.n)).is_some_and(|n| *n > 0)).map(|x| (x, chart_lies(world, &chart_item(x.n)).unwrap_or_else(|| "your people".into()))).collect();
+    // The pieces feel their kin: who holds one knows where the others lie. The Brotherhood stole the
+    // third from Roadman, and the Pact, five pieces in hand, would not march without a firsthand
+    // report of where it lay (no band or raid in 20 sessions, session 1238).
+    let kin: Vec<String> = if held.is_empty() { Vec::new() } else {
+        seals.iter().filter(|x| !held.iter().any(|(h, _)| h.n == x.n)).filter_map(|x| chart_lies(world, &chart_item(x.n)).map(|w| format!("the {} {w}", ord(x.n)))).collect()
+    };
     if known.is_empty() && held.is_empty() && !knows_bane(c) {
         if let Some(x) = seals.iter().find(|x| x.opened.is_none() && x.read.is_none() && !x.riddle.is_empty() && (x.n == 1 || x.rumoured)) {
             let _ = writeln!(s, "The Old Wyrm's lair lies behind seven seals of the old kings' wardens ({broken} broken): the riddle of the {} is carved at {}, and none has read it yet.", ord(x.n), world.place_name(&x.source));
@@ -1293,6 +1321,9 @@ fn seals_line(world: &World, c: &Character) -> String {
     }
     for (x, holder) in held {
         let _ = writeln!(s, "The {} chart piece ({holder}): {}", ord(x.n), x.chart);
+    }
+    if !kin.is_empty() {
+        let _ = writeln!(s, "Your pieces feel their kin, and you know where they lie now: {}. Only one carrying all seven passes the lair's door; a piece is had by trade, gift, theft or raid (name it in what you take).", kin.join("; "));
     }
     if let Some(lair) = lair_of(world).filter(|_| whole_chart(world, &c.id)) {
         let _ = writeln!(s, "You carry the whole Wardens' Chart: the way into the Old Wyrm's lair, {} [{lair}], is open to you, and its door to you alone.", world.place_name(&lair));
