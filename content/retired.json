@@ -125,11 +125,11 @@
   "rig_swarm_box": "rouse_hive_box",
   "amber_skep": "honey_cask",
   "seal_amber_skep": "seal_honey_cask",
-  "hide_tent": "sleeping_furs",
-  "stitch_hide_tent": "sew_sleeping_furs",
+  "hide_tent": "bedroll",
+  "stitch_hide_tent": "roll_bedroll",
   "cuirass": "riveted_coat",
   "wax_cuirass": "rivet_leather_coat",
-  "dub_leather": "tan_leather",
+  "dub_leather": "bark_tan_hides",
   "grease_road_boots": "cobble_boots",
   "great_drum": "harp",
   "stretch_great_drum": "string_harp",
@@ -200,5 +200,11 @@
   "file_skeleton_keys": "file_star_picks",
   "rig_silk_dummy": "rig_cutpurse_dummy",
   "felt_fleece_soles": "felt_soles",
-  "link_tally_slate": "rule_tally_slate"
+  "link_tally_slate": "rule_tally_slate",
+  "tan_leather": "bark_tan_hides",
+  "boil_hide_glue": "boil_glue",
+  "money_belt": "smugglers_girdle",
+  "sew_money_belt": "quilt_smugglers_girdle",
+  "sleeping_furs": "bedroll",
+  "sew_sleeping_furs": "roll_bedroll"
 }

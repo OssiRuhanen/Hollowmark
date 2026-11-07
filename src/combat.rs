@@ -1251,12 +1251,12 @@ mod tests {
         let mut kept = [0, 0];
         for seed in 0..40 {
             let v = world.characters.get_mut(&ids[0]).unwrap();
-            (v.coins, v.inventory) = (100, Bag::from([("money_belt".to_string(), 1)]));
+            (v.coins, v.inventory) = (300, Bag::from([("smugglers_girdle".to_string(), 1)]));
             world.characters.get_mut(&ids[1]).unwrap().inventory.clear();
             rob(&mut world, &content, &ids[0], &ids[1], &mut rand::rngs::StdRng::seed_from_u64(seed));
             let v = &world.characters[&ids[0]];
-            assert_eq!(v.inventory.contains_key("money_belt"), v.coins == 60);
-            kept[(v.coins == 60) as usize] += 1;
+            assert_eq!(v.inventory.contains_key("smugglers_girdle"), v.coins == 250);
+            kept[(v.coins == 250) as usize] += 1;
         }
         assert!(kept[0] > 0 && kept[1] > kept[0], "{kept:?}");
     }
