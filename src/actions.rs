@@ -12398,7 +12398,9 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     }
     // Severine raided Ashford seven times at ~25 against ~120 though the odds
     // were on the option (lab, Day 241): a raid no roll can win is not offered.
-    if let Some((_, atk, def, _, _)) = raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| raid_winnable(*a, *d) && world.tick >= steal_again(content, c)) {
+    if let Some((fid, atk, def, _, _)) = raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| raid_winnable(*a, *d) && world.tick >= steal_again(content, c)) {
+        let treasures: Vec<String> = world.factions[&fid].stockpile.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.renown > 0)).map(|(k, _)| k.clone()).collect();
+        let treasures = if treasures.is_empty() { String::new() } else { format!(" (their treasures: {}; name them in want and they go first)", treasures.join(", ")) };
         // Mordekai raided Ashford seven times at ~25 against ~210 and died of it
         // (w1, tick 3308): the odds and the wound must be on the option.
         let mut over = ladder(c, content).into_iter().chain(firepot(c, content)).map(|l| format!(" (your {} takes you past their walls and is used up)", content.item_name(&l))).collect::<String>();
@@ -12406,7 +12408,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             over += &format!(" (your {} batters their strongest wall a level down, win or lose, and splits)", content.item_name(&r));
         }
         out.push(Choice {
-            label: format!("raid this settlement's stockpile with your people here: your side {atk} vs their defense {def}{over}: you win {} times in 100, taking 8 goods a raider, a twentieth of their treasury into each raider's own purse, and one of their people's secrets; a loss costs each raider 15 health; then no theft for a while", raid_chance(atk, def)),
+            label: format!("raid this settlement's stockpile with your people here: your side {atk} vs their defense {def}{over}: you win {} times in 100, taking 8 goods a raider{treasures}, a twentieth of their treasury into each raider's own purse, and one of their people's secrets; a loss costs each raider 15 health; then no theft for a while", raid_chance(atk, def)),
             template: json!({"verb":"raid","want":{}}),
             args: "want {\"<item>\": n} (optional)",
         });

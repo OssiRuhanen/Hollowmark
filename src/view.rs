@@ -3122,6 +3122,10 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         // the Brotherhood's 353,000 coins behind it (w1, session 1226): the night names the prize.
         let n = 1 + members.len().saturating_sub(1).min(3) as u32;
         let prize = if o.treasury < 1000 { String::new() } else { format!(" The valley says its treasury holds about {} coins: a won raid puts a twentieth of it into each raider's own purse, about {} coins each, {} for {}.", (o.treasury + 500) / 1000 * 1000, o.treasury / 20, o.treasury / 20 * n, if n > 1 { format!("{n} of you") } else { "you".into() }) };
+        // The Pact schemed 1500 days to "recover the stolen Wardens' charts", its thief traced to the
+        // Stair, and its night named only coins there: six chart pieces lay in that store (w1, session 1259).
+        let treasures: Vec<String> = o.stockpile.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.renown > 0)).map(|(k, _)| content.item_name(k)).collect();
+        let prize = if treasures.is_empty() { prize } else { format!("{prize} Its treasures, known by its renown, lie in that store: {}; a won raid carries off first what it names in want.", treasures.join(", ")) };
         let post = format!("{prize}{post}");
         let Some((t, g)) = seen.clone().map(|g| (world.tick, g)).or_else(|| spied(fid).map(|(t, g, _)| (t, g.clone()))) else {
             let _ = writeln!(s, "A raid on {}'s store at {}{road}: you know nothing of its defense; spy at their home, or buy or be told a spy's report.{post}", o.name, world.place_name(&o.home));
