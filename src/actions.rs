@@ -2911,7 +2911,7 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
     if let Some(st) = r.station.as_ref().filter(|st| world.station_for(c, st, content).is_none() && !carries_kit(c, content, st) && store_kit(world, content, c, st).is_none() && mate_kit(world, content, c, st).is_none()) {
         // One stands here but its owner keeps it, or asks more than one has.
         let shut: Vec<String> = world.places[&c.place].buildings.iter().filter(|b| content.buildings.get(&b.kind).and_then(|d| d.station.as_deref()) == Some(st.as_str())).map(|b| keeper_terms(world, b)).collect();
-        let mut kit: String = serves.iter().filter_map(|(k, d)| content.recipes.iter().find(|(_, q)| q.outputs.contains_key(*k)).map(|(q, x)| format!("; a {} carried, or whole in your people's store at home, serves for one ({q}, {} {})", d.name, x.skill, x.min_skill))).collect();
+        let mut kit: String = serves.iter().filter_map(|(k, d)| content.recipes.iter().find(|(_, q)| q.outputs.contains_key(*k)).map(|(q, x)| format!("; a {} carried, or whole in your home, chest or people's store here, serves for one ({q}, {} {})", d.name, x.skill, x.min_skill))).collect();
         // Velora, Rufus and Corvin drilled stealing "with the working dummy I carry" 21 times in sessions
         // 1075-1077, carrying only broken ones: say a broken one serves for none, and what mending it takes.
         for (k, _) in &serves {
@@ -4664,9 +4664,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let hours = ((r.hours * times) as f32 / speed).ceil() as u64;
             wear(world, content, cid, Some(&r.skill), log);
             // A kit carried in a station's stead wears with its use (a cutpurse's dummy drilled on);
-            // one lying in one's people's store here is taken up first.
+            // one lying in one's home, chest or people's store here is taken up first.
             if let Some(k) = r.station.as_ref().filter(|_| station.is_none()).and_then(|st| store_kit(world, content, &c, st)) {
-                bag_take(&mut world.factions.get_mut(&c.faction).unwrap().stockpile, &k, 1);
+                if draw_stored(world, cid, &k, 1) > 0 {
+                    bag_take(&mut world.factions.get_mut(&c.faction).unwrap().stockpile, &k, 1);
+                }
                 bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, &k, 1);
             }
             let me = &world.characters[cid];
@@ -7391,12 +7393,19 @@ pub fn kit_at_hand(world: &World, content: &Content, c: &Character, st: &str) ->
     if let Some((id, k)) = mate_kit(world, content, c, st) {
         return Some(format!("{} carries a whole {} here, and it serves you beside them", world.characters[&id].name, content.item_name(&k)));
     }
-    store_kit(world, content, c, st).map(|k| format!("your people's store here holds a whole {}", content.item_name(&k)))
+    store_kit(world, content, c, st).map(|k| format!("your home, chest or people's store here holds a whole {}", content.item_name(&k)))
 }
 
+/// A whole kit for this station lying in one's home or chest here (used as if carried), else in
+/// one's people's store here. Bob drilled stealing on "the whole dummy in my chest" at Bloodbriar
+/// and was told there was none, 3 times in session 1254: only the pack and the store were looked in.
 fn store_kit(world: &World, content: &Content, c: &Character, st: &str) -> Option<String> {
-    let f = world.factions.get(&c.faction).filter(|f| f.home == c.place && !carries_kit(c, content, st))?;
-    f.stockpile.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.serves.as_deref() == Some(st))).map(|(k, _)| k.clone())
+    if carries_kit(c, content, st) {
+        return None;
+    }
+    let serves = |(k, n): (&String, &u32)| (*n > 0 && content.items.get(k).is_some_and(|d| d.serves.as_deref() == Some(st))).then(|| k.clone());
+    let f = world.factions.get(&c.faction).filter(|f| f.home == c.place);
+    own_goods(world, c).iter().find_map(serves).or_else(|| f?.stockpile.iter().find_map(serves))
 }
 
 fn mend(world: &mut World, content: &Content, cid: &str, item: &str, why: &str, log: &mut Log) -> Result<(), String> {
@@ -13238,6 +13247,20 @@ mod tests {
         assert!(begin(&mut w, &c, "edda", take, "", &mut log).is_err_and(|e| e.contains(&format!("{name} carries a whole"))));
         begin(&mut w, &c, "edda", Action::Craft { recipe: "drill_stealth".into(), times: 1 }, "", &mut log).unwrap();
         assert_eq!(w.characters[&mate].inventory.get("cutpurse_dummy").copied().unwrap_or(0), 0);
+    }
+
+    // Bug: Bob drilled stealing on the whole dummy in his chest at Bloodbriar, told 3 times there was none (session 1254).
+    #[test]
+    fn a_dummy_in_ones_chest_serves_drills() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions[&w.characters["edda"].faction].home.clone();
+        let e = w.characters.get_mut("edda").unwrap();
+        e.place = home;
+        bag_add(&mut e.chest, "cutpurse_dummy", 1);
+        assert!(craft_blocker(&w, &c, &w.characters["edda"], "drill_stealth").is_none());
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "drill_stealth".into(), times: 1 }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].chest.get("cutpurse_dummy").copied().unwrap_or(0), 0);
     }
 
     // Rule: a casket handed over with its safety catch springs on nobody (Rufus's idea, session 745).

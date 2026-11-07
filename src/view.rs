@@ -735,7 +735,7 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                         let _ = write!(line, "; {w}: do it now");
                     } else if let Some(d) = content.items.values().find(|d| at.is_empty() && d.serves.as_ref() == Some(st)) {
                         // Told "build one", thieves sought a dummy building; a carried dummy serves, a broken one not.
-                        let _ = write!(line, "; needs a whole {} carried by you or one of your people beside you, or in your people's store at home (a broken one serves for none)", d.name);
+                        let _ = write!(line, "; needs a whole {} carried by you or one of your people beside you, or in your home, chest or people's store there (a broken one serves for none)", d.name);
                     } else if at.is_empty() {
                         let _ = write!(line, "; needs a {st} and none exists yet - build one");
                     } else if at[0].0 == 0 {
