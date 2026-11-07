@@ -175,5 +175,12 @@
   "forge_candle_mould": "forge_camp_kettle",
   "pour_mould_candles": "dip_tallow_candles",
   "miners_lamp": "tallow_lamp",
-  "forge_miners_lamp": "pour_tallow_lamp"
+  "forge_miners_lamp": "pour_tallow_lamp",
+  "comb_box": "honey",
+  "box_comb_honey": "press_honey",
+  "honey_meat": "salt_meat",
+  "honey_cure_meat": "cure_meat",
+  "propolis_salve": "salve",
+  "work_propolis_salve": "brew_salve",
+  "melt_drawn_comb": "hive_drawn_comb"
 }
