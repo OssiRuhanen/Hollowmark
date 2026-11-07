@@ -8,7 +8,7 @@
   "winged_spear": "halberd",
   "staff_sling": "sling",
   "war_darts": "javelins",
-  "horn_bow": "backed_bow",
+  "horn_bow": "longbow",
   "flight_arrows": "arrows",
   "fritters": "honey_cake",
   "stew": "pottage",
@@ -189,5 +189,8 @@
   "ratter": "boarhound",
   "train_ratter": "train_boarhound",
   "watchdog": "mastiff",
-  "chain_watchdog": "keep_mastiff"
+  "chain_watchdog": "keep_mastiff",
+  "backed_bow": "longbow",
+  "back_bow": "carve_longbow",
+  "fletch_arrows": "fletch_wax_arrows"
 }

@@ -1133,7 +1133,7 @@ mod tests {
         }
         // Each weapon skill's style at level 50 against a guard of 15: how often it lands, and its harm's spread.
         let mut rng = rand::rngs::StdRng::seed_from_u64(2);
-        for k in ["sword", "jawbone_axe", "iron_spear", "backed_bow", "javelins"] {
+        for k in ["sword", "jawbone_axe", "iron_spear", "longbow", "javelins"] {
             let mut c = mk(50, &[k]);
             c.skills = [(content.items[k].arm.clone(), 2500.0)].into();
             let a = person(&c, &content, 0, "steady", "").blow(false, false);
