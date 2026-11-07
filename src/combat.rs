@@ -625,6 +625,16 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
                 continue;
             }
             if m.faction.is_none() {
+                // A slain bounty hunter's guild takes a quarter of the price on its mark as blood-price, so
+                // a head that keeps killing them stops drawing them: 5,800 on Rufus sent some 40 hunters in
+                // 8,000 ticks to die at the Stair, 800 renown to the Brotherhood (w1, session 1262).
+                if content.wild.get(&m.kind).is_some_and(|d| d.bounty) {
+                    if let Some(mark) = crate::creatures::most_wanted(world) {
+                        let before = actions::bounty_on(world, &mark);
+                        world.bounties.iter_mut().filter(|b| b.target == mark).for_each(|b| b.coins -= b.coins / 4);
+                        fates.push(format!("its guild takes {} of the price on {}'s head for its blood", before - actions::bounty_on(world, &mark), world.char_name(&mark)));
+                    }
+                }
                 world.creatures.retain(|x| x.id != mid);
                 let mut loot = crate::creatures::drops(content, &m);
                 for (k, v) in crate::creatures::roll_drops(content, &m.kind, &mut rng) {
@@ -1027,6 +1037,25 @@ mod tests {
         assert!(!world.characters["edda"].alive);
         assert_eq!((world.characters["ysolde"].coins, world.bounties.len()), (purse, 0));
         assert!(!world.creatures.iter().any(|m| m.id == 777));
+    }
+
+    // Bug: a head that kept killing bounty hunters drew one after another forever (Rufus, ~40, w1 session 1262);
+    // a slain hunter now costs the price a quarter.
+    #[test]
+    fn a_slain_bounty_hunter_costs_the_price_a_quarter() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let def = crate::content::load_world_def(&dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        world.bounties.push(crate::state::Bounty { target: "edda".into(), by: "ysolde".into(), coins: 4000 });
+        let place = world.characters["edda"].place.clone();
+        world.creatures.push(Creature::new(777, "bounty_hunter", None, &place));
+        let mut log = Log::default();
+        let edda = person(&world.characters["edda"], &content, 0, "steady", "rob");
+        let mut hunter = creature(&world, &content, &world.creatures.last().unwrap().clone(), 1);
+        hunter.out = Out::Down;
+        settle(&mut world, &content, &Fight::new(vec![edda, hunter]), &place, "", &mut log);
+        assert_eq!(actions::bounty_on(&world, "edda"), 3000);
     }
 
     // Rule: a blow from hiding lands on a sleeper before anyone acts, and a poisoned blade
