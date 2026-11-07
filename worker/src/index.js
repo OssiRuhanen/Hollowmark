@@ -1108,7 +1108,9 @@ export default {
         if (path === "/api/now") {
           const keys = fogKeys(eyes, "fogl");
           const state = keys.length === 1 ? (await blob(env, keys[0])) ?? "null" : JSON.stringify(await view(env, eyes, "fogl"));
-          return raw(`{"state":${state},"log":${await events(env, Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0), seeLine(eyes))}}`, 5);
+          // When the world last pushed, so the site can say it has stopped (Nov 7: it stood 15 hours unseen).
+          const at = (await env.DB.prepare("SELECT updated FROM blobs WHERE key = ?").bind(keys[0]).first())?.updated ?? 0;
+          return raw(`{"state":${state},"at":${at},"log":${await events(env, Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0), seeLine(eyes))}}`, 5);
         }
         // /api/log: content blockers drop paths like /api/events as analytics.
         return raw(await events(env, Math.max(0, parseInt(url.searchParams.get("since") || "0", 10) || 0), seeLine(eyes)), 5);

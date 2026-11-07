@@ -128,11 +128,13 @@ async function wholeNow() {
 // The lean state and the new log lines in one request (the worker counts each), once the log's
 // start is known; a worker from before /api/now answers 404 and the two are asked apart.
 let nowServed = true;
+let pushedAt = 0;
 async function fetchNow() {
   if (!BASE || !leanServed || !nowServed || eventStart < 0 || wantWhole()) return null;
   const r = await fetch(coded(`${BASE}api/now?since=${eventTotal}`), { cache: "no-store" });
   if (r.status === 404) nowServed = false;
   const v = r.ok ? await r.json() : null;
+  if (v?.at) pushedAt = v.at;
   return v?.state ? { s: fogFill(v.state), e: v.log } : null;
 }
 async function poll() {
@@ -169,6 +171,13 @@ async function poll() {
     const last = events[events.length - 1]?.kind;
     $("#logos-light").hidden = last !== "logos_wake";
     $("#rest-light").hidden = last !== "world_rest";
+    // No push for an hour (a session pushes every tick, Logos within the hour): the loop has stopped.
+    const stopped = pushedAt && Date.now() / 1000 - pushedAt > 3600;
+    $("#stop-light").hidden = !stopped;
+    if (stopped) {
+      $("#logos-light").hidden = $("#rest-light").hidden = true;
+      $("#stop-light").textContent = `⏸ World stopped since ${new Date(pushedAt * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}`;
+    }
     Object.keys(state.factions).filter((f) => !FIXED_COLORS[f]).forEach((f, i) => (factionColor[f] = FACTION_COLORS[i % FACTION_COLORS.length]));
     Object.assign(factionColor, FIXED_COLORS);
     $("#live").classList.remove("stale");
