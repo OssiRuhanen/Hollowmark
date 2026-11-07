@@ -2690,7 +2690,7 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Chara
 /// full, beds beyond its people while no newcomers come, minion room beyond what they may keep.
 /// Ashford's two kept 19 storehouses holding 4,402 of 88,060 and the Library 13 houses for 8 (w1,
 /// Nov 2 2026). `up` is the building an upgrade would raise; one's own home grows its stash.
-fn no_need(world: &World, content: &Content, c: &Character, at: &str, bid: &str, own: Option<&str>, up: Option<&Building>) -> Option<String> {
+pub fn no_need(world: &World, content: &Content, c: &Character, at: &str, bid: &str, own: Option<&str>, up: Option<&Building>) -> Option<String> {
     let b = &content.buildings[bid];
     let fid = c.faction.as_str();
     let f = world.factions.get(fid)?;

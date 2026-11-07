@@ -609,6 +609,12 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
             let _ = writeln!(out, "  - {}: done, your people's #{} stands here and does the same at every level; this goal is met, turn to the next.", def.name, x.id);
             return true;
         }
+        // Garrick and Bennet were told "UPGRADE IT NOW" of a full well and failed 10 times
+        // on "it still holds 40 of 40 water" (session 1251): the hint asks what the upgrade asks.
+        if let Some(why) = actions::no_need(world, content, c, &c.place, b, x.owner.as_deref(), Some(x)) {
+            let _ = writeln!(out, "  - {}: done, your people's #{} stands here; {why}. This goal is met, turn to the next.", def.name, x.id);
+            return true;
+        }
         let cost = World::upgrade_cost(def, x.level);
         let missing = bag_missing(usable, &cost);
         // Velora, a minstrel told to upgrade her physic garden, crafted "upgrade_physic_garden" 24 times
