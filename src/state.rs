@@ -534,6 +534,8 @@ pub enum Motion {
     /// A common building goes to one of its people for coins into the treasury.
     Sell { building: u64, to: String, coins: u32 },
     Pay { to: String, coins: u32 },
+    /// Coins from the treasury on an outsider's head, for whoever kills them in a fight.
+    Bounty { target: String, coins: u32 },
     War { faction: String },
     /// Offer peace: passed, it goes to the other people to answer; `give` coins from the
     /// treasury to them, `ask` coins from theirs.
@@ -3083,7 +3085,7 @@ impl World {
         for b in std::mem::take(&mut self.bounties) {
             match self.characters.get_mut(&b.by).filter(|_| b.target == id) {
                 Some(s) => s.coins += b.coins,
-                None if b.target == id => {}
+                None if b.target == id => if let Some(f) = self.factions.get_mut(&b.by) { f.treasury += b.coins },
                 None => self.bounties.push(b),
             }
         }

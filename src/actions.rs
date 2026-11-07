@@ -712,6 +712,7 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
             let kind = world.places.values().flat_map(|p| &p.buildings).find(|b| b.id == *building).map_or("building".to_string(), |b| content.building_name(&b.kind));
             format!("sell the {kind} #{building} to {} for {coins} coins", world.char_name(to))
         }
+        Motion::Bounty { target, coins } => format!("set {coins} coins from the treasury on the head of {}", world.char_name(target)),
         Motion::War { faction } => format!("declare war on {}", world.factions.get(faction).map_or(faction.as_str(), |f| &f.name)),
         Motion::Peace { faction, give, ask, clauses } => format!("offer peace to {}{}{}", people_name(world, faction), terms_text(*give, *ask, "them"), clauses_text(world, content, clauses, "them", "we")),
         Motion::Ally { faction, give, ask, secret, clauses } => format!("offer {} to {}{}{}", if *secret { "a secret alliance" } else { "an alliance" }, people_name(world, faction), terms_text(*give, *ask, "them"), clauses_text(world, content, clauses, "them", "we")),
@@ -945,6 +946,15 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
                     _ => done += " But it cannot be paid now.",
                 }
             }
+            // Set by the people (`by` is its id): it comes back to the treasury if they die otherwise.
+            Motion::Bounty { target, coins } => match world.characters.get(target).filter(|t| t.alive) {
+                Some(t) if world.factions[fid].treasury >= *coins => {
+                    world.factions.get_mut(fid).unwrap().treasury -= coins;
+                    world.bounties.push(crate::state::Bounty { target: target.clone(), by: fid.to_string(), coins: *coins });
+                    done += &format!(" {} coins lie on {}'s head now.", bounty_on(world, target), t.name);
+                }
+                _ => done += " But it cannot be paid now.",
+            },
             Motion::Terms { building, rule, fee, wage } => match world.places.values_mut().flat_map(|p| p.buildings.iter_mut()).find(|b| b.id == *building && b.owner.is_none()) {
                 Some(b) => (b.rule, b.fee, b.wage) = (rule.clone(), *fee, *wage),
                 None => done += " But it is no longer theirs in common.",
@@ -8221,7 +8231,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
     }
     // Session 135: Cerys put a 400-wheat reserve to a vote as "pay" seven times and
     // Brann a leader choice as "peace" with his own faction; no motion does either.
-    let no_vote = "the council votes only on tearing down, paying out coins, the terms or sale of a common building, laws, aims, war and peace; it cannot set goods aside or choose a leader, so no vote is needed: do it yourself or agree it in talk, then get back to work";
+    let no_vote = "the council votes only on tearing down, paying out coins or bounties, the terms or sale of a common building, laws, aims, war and peace; it cannot set goods aside or choose a leader, so no vote is needed: do it yourself or agree it in talk, then get back to work";
     let common = |b: u64| world.places.values().flat_map(|p| &p.buildings).find(|x| x.id == b && x.owner.is_none() && x.faction.as_deref() == Some(c.faction.as_str())).cloned();
     // Session 567: Jaquki and Archeon put "shared use" of Archeon's own house to the council four
     // times; it was never the council's, and Jaquki already slept under it as one of its people.
@@ -8318,6 +8328,18 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 let purses = if purses.is_empty() { String::new() } else { format!(", or into the purse of a construction of your people (to: its #id: {})", purses.join(", ")) };
                 return Err(format!("{}; the treasury pays one of the living (to: their id){purses}", not_here(world, cid, &to)));
             }
+        }
+        // No band marched the 14h to the Stair in 20 sessions while the Brotherhood sat on 113,000
+        // coins and the Pact on 13,700: a treasury may hire the war done (w1, session 1256).
+        "bounty" => {
+            match world.characters.get(&to) {
+                Some(t) if t.alive && t.faction != c.faction && !crate::wyrm::is(t) => {}
+                _ => return Err(format!("{}; a bounty is set on a living outsider (to: their id)", not_here(world, cid, &to))),
+            }
+            if coins < BOUNTY_MIN || coins > f.treasury {
+                return Err(format!("a bounty takes {BOUNTY_MIN}-{} coins from the treasury (a price of {} draws a bounty hunter)", f.treasury, crate::creatures::HUNTED));
+            }
+            Motion::Bounty { target: to, coins }
         }
         "war" | "peace" | "ally" | "treaty" | "break" => {
             if !world.factions.contains_key(&faction) || faction == c.faction {
@@ -9083,6 +9105,8 @@ pub fn hurt(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str,
         for b in world.bounties.iter().filter(|b| b.target == cid) {
             if let Some(s) = world.characters.get_mut(&b.by) {
                 s.coins += b.coins;
+            } else if let Some(f) = world.factions.get_mut(&b.by) {
+                f.treasury += b.coins;
             }
         }
         world.bounties.retain(|b| b.target != cid);
@@ -11595,7 +11619,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 // for one pick in a hundred (w1 sessions 740-746).
                 label: format!("propose a council motion ({when}; treasury {} coins, tax {}{}, tithe {}, toll {}, laws {} of {LAWS}, aims {} of {AIMS}{})", f.treasury, f.tax, duty_text(content, f), f.tithe, f.toll, f.laws.len(), f.aims.len(), if hire(f) { "; guards may be hired" } else { "" }),
                 template: json!({"verb":"propose","motion":"","why":""}),
-                args: "motion (demolish|pay|guards|tax|tithe|duty|toll|terms|sell|law|repeal|aim|creed|war|peace|ally|pact|treaty|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); duty: coins (0-80); toll: coins (each outsider pays on coming here, 0-50); terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words; begin with #N to rewrite law N); repeal: law (its number); aim: law (its words; begin with #N to rewrite aim N); creed: law (the creed's words, up to 500 characters); peace, ally, pact (an alliance no other people hears of): faction, coins (paid them from the treasury), ask (coins asked of theirs); treaty, peace, ally: clauses {daily (coins a day paid them), tribute (a day asked of them), days, trade (true), cede, claim (place ids given, asked), goods, wants ({\"<item>\": n} from our store, asked of theirs), terms (promises, words), seal (a notary people), union (true: the two become one people, the smaller folding into the larger)}",
+                args: "motion (demolish|pay|bounty|guards|tax|tithe|duty|toll|terms|sell|law|repeal|aim|creed|war|peace|ally|pact|treaty|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); duty: coins (0-80); toll: coins (each outsider pays on coming here, 0-50); terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words; begin with #N to rewrite law N); repeal: law (its number); aim: law (its words; begin with #N to rewrite aim N); creed: law (the creed's words, up to 500 characters); peace, ally, pact (an alliance no other people hears of): faction, coins (paid them from the treasury), ask (coins asked of theirs); treaty, peace, ally: clauses {daily (coins a day paid them), tribute (a day asked of them), days, trade (true), cede, claim (place ids given, asked), goods, wants ({\"<item>\": n} from our store, asked of theirs), terms (promises, words), seal (a notary people), union (true: the two become one people, the smaller folding into the larger)}",
             });
         }
     }
@@ -15764,6 +15788,12 @@ mod tests {
         w.bounties.push(crate::state::Bounty { target: "aldric".into(), by: "edda".into(), coins: 100 });
         hurt(&mut w, &c, "aldric", 1000.0, "a cave troll", &mut log);
         assert_eq!((w.characters["edda"].coins, w.bounties.len()), (300, 0));
+        // A council's bounty is set by the people: it goes back to the treasury, not into a purse.
+        let fid = w.characters["edda"].faction.clone();
+        let treasury = w.factions[&fid].treasury;
+        w.bounties.push(crate::state::Bounty { target: "mordekai".into(), by: fid.clone(), coins: 2000 });
+        hurt(&mut w, &c, "mordekai", 1000.0, "a cave troll", &mut log);
+        assert_eq!((w.factions[&fid].treasury - treasury, w.characters["edda"].coins), (2000, 300));
     }
 
     // Rule: a slain player's character waits at the altar, where anyone's coins add up until the gods
