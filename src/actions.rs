@@ -2811,6 +2811,18 @@ fn station_where(world: &World, content: &Content, c: &Character, st: &str) -> S
 /// Why a recipe cannot be made here by this character, if it cannot. The
 /// options and `begin` both ask this, so an offered craft does not fail.
 pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str) -> Option<String> {
+    blocker(world, content, c, rid, true)
+}
+
+/// Whether one can make a recipe here now, without the notes on broken kits: a broken kit's note
+/// names where to get what mending takes, which names who can make it and what one could practise
+/// instead, which asked this of every recipe of that skill again, round and round until the stack
+/// overflowed and the world stopped (session 1266).
+pub fn can_craft(world: &World, content: &Content, c: &Character, rid: &str) -> bool {
+    blocker(world, content, c, rid, false).is_none()
+}
+
+fn blocker(world: &World, content: &Content, c: &Character, rid: &str, notes: bool) -> Option<String> {
     // Elspeth tried to craft "pick_lock" 11 times and Adanneon "cliff_hideout" twice (sessions 470-473).
     let Some(r) = content.recipes.get(rid) else {
         let building = content.buildings.iter().find(|(k, d)| *k == rid || d.name.replace(' ', "_") == rid);
@@ -2962,7 +2974,7 @@ pub fn craft_blocker(world: &World, content: &Content, c: &Character, rid: &str)
         let mut kit: String = serves.iter().filter_map(|(k, d)| content.recipes.iter().find(|(_, q)| q.outputs.contains_key(*k)).map(|(q, x)| format!("; a {} carried, or whole in your home, chest or people's store here, serves for one ({q}, {} {})", d.name, x.skill, x.min_skill))).collect();
         // Velora, Rufus and Corvin drilled stealing "with the working dummy I carry" 21 times in sessions
         // 1075-1077, carrying only broken ones: say a broken one serves for none, and what mending it takes.
-        for (k, _) in &serves {
+        for (k, _) in serves.iter().filter(|_| notes) {
             kit.push_str(&broken_note(world, content, c, k));
         }
         return Some(if shut.is_empty() { format!("{rid} needs a {st}, and there is none here{kit}") } else { format!("{rid} needs a {st}; the one here is {}{kit}", shut.join("; ")) });
@@ -13333,6 +13345,18 @@ mod tests {
         assert!(begin(&mut w, &c, "edda", take, "", &mut log).is_err_and(|e| e.contains(&format!("{name} carries a whole"))));
         begin(&mut w, &c, "edda", Action::Craft { recipe: "drill_stealth".into(), times: 1 }, "", &mut log).unwrap();
         assert_eq!(w.characters[&mate].inventory.get("cutpurse_dummy").copied().unwrap_or(0), 0);
+    }
+
+    // Bug: a broken kit's note named where to get what mending it takes, that named who makes it and
+    // what to practise, that asked again of each recipe needing the kit, until the stack overflowed (session 1266).
+    #[test]
+    fn a_broken_kit_note_does_not_ask_itself_round() {
+        let (mut w, mut c) = world();
+        c.recipes.get_mut("string_tell_bells").unwrap().station = Some("dummy".into());
+        let e = w.characters.get_mut("edda").unwrap();
+        e.skills.remove("investigation");
+        bag_add(&mut e.inventory, "broken_cutpurse_dummy", 1);
+        assert!(craft_blocker(&w, &c, &w.characters["edda"], "drill_stealth").is_some_and(|e| e.contains("serve for none")));
     }
 
     // Bug: Bob drilled stealing on the whole dummy in his chest at Bloodbriar, told 3 times there was none (session 1254).

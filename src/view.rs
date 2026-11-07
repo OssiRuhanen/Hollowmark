@@ -85,7 +85,7 @@ fn makers(world: &World, content: &Content, c: &Character, rid: &str) -> String 
     // practise glazing by melt_glass with no quicklime or stone, tried it hour after hour (session 473).
     let have = crate::actions::usable_bag(world, c);
     let mut learn: Vec<(bool, String)> = content.recipes.iter()
-        .filter(|(k, x)| x.skill == r.skill && crate::actions::craft_blocker(world, content, c, k).is_none())
+        .filter(|(k, x)| x.skill == r.skill && crate::actions::can_craft(world, content, c, k))
         .map(|(k, x)| match x.inputs.iter().all(|(i, n)| have.get(i).copied().unwrap_or(0) >= *n) {
             true => (false, k.clone()),
             false => (true, format!("{k} (takes {})", content.bag_text(&x.inputs))),
