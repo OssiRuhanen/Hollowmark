@@ -7138,9 +7138,29 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
         "gather" => {
             let p = world.places.get(&place).ok_or(format!("'{place}' is not a place"))?;
             if !p.resources.iter().any(|r| r.def.item == item) {
-                let lacks = minion_wants(world, content, &c);
-                let lacks = if lacks.is_empty() { String::new() } else { format!("; your people's stockpile lacks {}", lacks.join(", ")) };
-                return Err(format!("there is no {item} at {}{lacks}", p.name));
+                // Raivo sent his quarrymen for wood to Ashford and Ashford Fields 5 times in session 1248,
+                // told where stone, clay and ore lay but never where wood grows, nor that his store held 85.
+                let hours = world.distances(&here, &c.id);
+                let mut at: Vec<(u64, String)> = world.places.iter()
+                    .filter(|(_, q)| q.resources.iter().any(|r| r.def.item == item && r.def.stock >= 1.0))
+                    .filter_map(|(pid, q)| hours.get(pid).copied().or((*pid == here).then_some(0)).filter(|_| beyond_leash(world, content, &c, pid).is_ok()).map(|h| (h, format!("{} [{pid}] {h}h", q.name))))
+                    .collect();
+                at.sort();
+                let held = world.factions.get(&c.faction).and_then(|f| f.stockpile.get(&item)).copied().unwrap_or(0);
+                let name = content.item_name(&item);
+                let mut s = format!("there is no {name} at {}", p.name);
+                if !at.is_empty() {
+                    s += &format!("; {name} grows at {}", at.into_iter().take(3).map(|(_, t)| t).collect::<Vec<_>>().join(", "));
+                }
+                if held >= crate::creatures::STOCK_ENOUGH {
+                    s += &format!("; your people's stockpile holds {held} {name} already: draw on it");
+                } else {
+                    let lacks = minion_wants(world, content, &c);
+                    if !lacks.is_empty() {
+                        s += &format!("; your people's stockpile lacks {}", lacks.join(", "));
+                    }
+                }
+                return Err(s);
             }
             // Mordekai sent his knights for bones four times while the stockpile held 105; each time they
             // stopped within the hour and he never learned why (session 315).
