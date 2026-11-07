@@ -3586,7 +3586,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let tars = if drove == 0 { tars } else { format!("{tars} and {drove} caravan drovers") };
     if performed < 2 && (ashore + drove > 0 || others.iter().any(|o| !o.asleep)) {
         out.push(Choice {
-            label: format!("perform for those here{tars}, for tips and trust; visitors it moves tire at half pace {}h (2h; performing {}{})", cheer_hours(c), skill_level(c, "performing"), match instrument(c, content) {
+            label: format!("perform for those here{tars}, for trust and other peoples' tips; visitors it moves tire at half pace {}h (2h; performing {}{})", cheer_hours(c), skill_level(c, "performing"), match instrument(c, content) {
                 Some((k, w)) => format!("; your {} plays {w}-fold", content.item_name(k)),
                 None => String::new(),
             }),
@@ -6528,7 +6528,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 }
                 // A hungry fan tips nothing and no one more than a tenth of their purse: Viihdyttäjä Aki's
                 // shows took Brother Malachias's last 16 coins while he bought bread (session 260).
-                let spare = if fan.hunger >= 50.0 { 0 } else { fan.coins / 10 };
+                // One's own people tip nothing: the Pact played some 80 shows to each other at Bloodbriar
+                // in session 1250, its goals "grow my reserve through tips", while no raid was made in 20.
+                let spare = if fan.hunger >= 50.0 || fan.faction == c.faction { 0 } else { fan.coins / 10 };
                 let tip = spare.min(((1 + lvl / 10) as f64 * horn * sway).round() as u32);
                 fan.coins -= tip;
                 tips += tip;
