@@ -182,5 +182,8 @@
   "honey_cure_meat": "cure_meat",
   "propolis_salve": "salve",
   "work_propolis_salve": "brew_salve",
-  "melt_drawn_comb": "hive_drawn_comb"
+  "melt_drawn_comb": "hive_drawn_comb",
+  "potted_meat": "ration",
+  "pot_meat": "pack_rations",
+  "boil_pottage": "boil_fish_pottage"
 }

@@ -236,7 +236,6 @@
   "forge_kettle": {"name": "banked forge-kettle", "kind": "tool", "value": 80, "wear": 0.04, "serves": "forge"},
   "pot_still": {"name": "iron pot still and worm", "kind": "tool", "value": 40, "work": 1.2, "skills": ["brewing"], "wear": 0.04, "serves": "still"},
   "pottage": {"name": "trail pottage", "kind": "food", "hunger": 35, "value": 5, "spoils": 0.06},
-  "potted_meat": {"name": "wax-sealed potted meat", "kind": "food", "hunger": 45, "value": 18, "spoils": 0.004, "boons": {"sated": 12}},
   "ration":     {"name": "campaign ration", "kind": "food", "hunger": 60, "value": 26, "spoils": 0.002, "boons": {"sated": 16}},
   "boars_head": {"name": "honeyed boar's head", "kind": "food", "hunger": 80, "value": 60, "spoils": 0.05, "boons": {"fight": 30}},
   "malt": {"name": "malted wheat", "kind": "material", "value": 3, "spoils": 0.03},
