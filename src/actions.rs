@@ -463,7 +463,7 @@ fn stock_room(world: &World, content: &Content, cid: &str, fid: &str, items: &Ba
         // Only of one's own store: Pete, told so of Ashford Folk's, sought the stone in his own (session 915).
         let stored = fid == c.faction && world.factions.get(fid).is_some_and(|f| items.keys().any(|k| k != COINS) && items.iter().all(|(k, n)| k == COINS || f.stockpile.get(k).is_some_and(|h| h >= n)));
         let done = if stored { "; the stockpile already holds them, so storing is done: leave them there and do the next thing" } else { "" };
-        return Err(format!("{}{done}", lacking(content, &world.characters[cid], items, world.tick)));
+        return Err(format!("{}{done}", lacking(world, content, &world.characters[cid], items)));
     }
     if let Some(k) = items.keys().find(|k| world.drawn_at_home(fid, k, content)) {
         return Err(format!("{} is drawn fresh here whenever it is needed; it need not be stored", content.item_name(k)));
@@ -2274,7 +2274,7 @@ pub fn hand_out(world: &mut World, content: &Content, cid: &str, items: &Bag) ->
     // Hester tried four times to hand Cerys six wheat she had put into the Ashford stockpile
     // beside her, told only "you carry 0 wheat" (session 402): say where it lies.
     let c = &world.characters[cid];
-    let mut e = lacking(content, c, items, world.tick);
+    let mut e = lacking(world, content, c, items);
     if e.contains(LEFT_PACK) {
         return Err(left_pack(world, content, cid, items, e));
     }
@@ -2284,15 +2284,26 @@ pub fn hand_out(world: &mut World, content: &Content, cid: &str, items: &Bag) ->
     Err(e)
 }
 
-fn lacking(content: &Content, c: &Character, items: &Bag, tick: u64) -> String {
+fn lacking(world: &World, content: &Content, c: &Character, items: &Bag) -> String {
     let have: Bag = items.keys().map(|k| (k.clone(), if k == COINS { c.coins } else { c.inventory.get(k).copied().unwrap_or(0) })).collect();
-    format!("you don't have {}; you carry {}{}", bag_text_coins(content, items), bag_text_coins(content, &have), gone_from_pack(content, c, items, tick))
+    format!("you don't have {}; you carry {}{}", bag_text_coins(content, items), bag_text_coins(content, &have), gone_from_pack(world, content, c, items))
 }
 
 /// Pete gave Jaquki his bone broth, then tried 9 times in 7 hours to store, stash or give it on a plan
 /// to "share the broth and egg", told only that he carried none (session 1257): say where it went.
-fn gone_from_pack(content: &Content, c: &Character, items: &Bag, tick: u64) -> String {
+fn gone_from_pack(world: &World, content: &Content, c: &Character, items: &Bag) -> String {
+    let tick = world.tick;
     let gone: Vec<&String> = items.keys().filter(|k| *k != COINS && c.inventory.get(*k).is_none_or(|n| *n == 0)).collect();
+    // Jack stored his cutpurse's dummy, Archeon took it out to drill, and Jack tried 19 more times over
+    // two days to store or give it, past the deeds he still remembered (session 1260): gear a mate now
+    // carries is theirs to store.
+    let mate = || gone.iter().filter(|k| content.items.get(**k).is_some_and(|d| d.wear > 0.0)).find_map(|k| {
+        let mut mates: Vec<&Character> = world.characters.values().filter(|m| m.id != c.id && m.faction == c.faction && m.alive && m.inventory.get(*k).is_some_and(|n| *n > 0)).collect();
+        mates.sort_by_key(|m| m.place != c.place);
+        let m = mates.first()?;
+        let here = if m.place == c.place { " here" } else { "" };
+        Some(format!("; {} of your people carries the {}{here} now: {LEFT_PACK} and is theirs to store, so that part of your plan is done: drop it, or ask them for it", m.name, content.item_name(k)))
+    });
     let deed = c.thoughts.iter().rev().filter(|t| t.tick + 24 >= tick && t.failed.is_none()).find_map(|t| {
         let args = &t.action[t.action.find(" {\"")?..];
         let what: Vec<String> = gone.iter().filter(|k| args.contains(&format!("\"{k}\"")) || args.contains(&format!("\"{}\"", content.item_name(k)))).map(|k| content.item_name(k)).collect();
@@ -2300,7 +2311,7 @@ fn gone_from_pack(content: &Content, c: &Character, items: &Bag, tick: u64) -> S
             .iter().find(|(p, _)| t.action.starts_with(p))?.1;
         (!what.is_empty()).then(|| format!("; at {}:00 you {done} the {}: {LEFT_PACK}, so that part of your plan is done: drop it and do the next thing", hour_of(t.tick), what.join(", ")))
     });
-    deed.unwrap_or_default()
+    deed.or_else(mate).unwrap_or_default()
 }
 
 const LEFT_PACK: &str = "it has left your pack";
@@ -8016,7 +8027,7 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
         let done = match world.factions.get(&c.faction) {
             Some(f) if stored && f.home == c.place => format!(", so they are put away already, for your own deeds alone: your people's crafts and minions' keep do not reach them; to move them into {}' stockpile, take {json} here, then store them there", f.name),
             _ if stored => format!(", so they are put away already: leave them there, or to carry them away say take {json} (not put)"),
-            _ => gone_from_pack(content, &c, &put, world.tick),
+            _ => gone_from_pack(world, content, &c, &put),
         };
         let e = format!("you do not carry {}; your {word} already holds {held}{done}", bag_text_coins(content, &put));
         return Err(left_pack(world, content, cid, &put, e));
@@ -16686,6 +16697,28 @@ mod tests {
         e.mind.plan = "Share the eggs with the household.".into();
         let r = begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("egg".into(), 2)]) }, "", &mut log);
         assert!(r.is_err_and(|e| e.contains("you gave away the egg")), "{:?}", w.characters["edda"].thoughts.back());
+        assert!(w.characters["edda"].mind.plan.is_empty());
+    }
+
+    // Bug: Jack stored his cutpurse's dummy, Archeon took it out, and Jack tried 19 times in two days
+    // to store or give it, past the deeds he remembered (session 1260): name the mate, drop the plan.
+    #[test]
+    fn gear_a_mate_carries_is_named_and_the_plan_dropped() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.factions.get_mut("ashford").unwrap().stockpile.remove("cutpurse_dummy");
+        let mate = w.characters.iter().find(|(id, m)| *id != "edda" && m.faction == "ashford").map(|(id, _)| id.clone()).unwrap();
+        bag_add(&mut w.characters.get_mut(&mate).unwrap().inventory, "cutpurse_dummy", 1);
+        let e = w.characters.get_mut("edda").unwrap();
+        e.place = home;
+        e.activity = None;
+        e.inventory.remove("cutpurse_dummy");
+        e.thoughts.clear();
+        e.mind.plan = "Put the dummy in the store.".into();
+        let r = begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("cutpurse_dummy".into(), 1)]) }, "", &mut log);
+        let name = w.characters[&mate].name.clone();
+        assert!(r.is_err_and(|e| e.contains(&format!("{name} of your people carries"))));
         assert!(w.characters["edda"].mind.plan.is_empty());
     }
 
