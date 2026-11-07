@@ -12706,9 +12706,13 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
     // told only the dead: a name word picks one here, a people one of its folk here.
     let said: Vec<String> = whom.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).filter(|w| w.len() > 2).map(str::to_string).collect();
     let folk = world.factions.iter().find(|(id, f)| *id == whom || f.name.eq_ignore_ascii_case(whom)).map(|(id, _)| id.clone());
-    let whom = match world.characters.get(whom).filter(|o| o.id != cid) {
+    let by_word = || world.characters.values().filter(near).find(|o| o.name.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).any(|w| w.len() > 2 && said.iter().any(|a| a == w)));
+    let exact = world.characters.get(whom).filter(|o| o.id != cid);
+    // Session 1263: Corvin Thorne pried "seraphine" three times meaning Seraphine Voss, whose home is
+    // here, and the id took Seraphine Vex far off: a far id gives way to a namesake one can pry on here.
+    let whom = match exact.filter(|o| !o.alive || near(o)).or_else(by_word).or(exact) {
         Some(o) => o.id.clone(),
-        None => world.characters.values().filter(near).find(|o| o.name.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).any(|w| w.len() > 2 && said.iter().any(|a| a == w)))
+        None => by_word()
             .or_else(|| world.characters.values().filter(near).find(|o| folk.as_deref() == Some(o.faction.as_str())))
             .or_else(|| dead().find(|o| o.name.to_lowercase().split_whitespace().any(|w| w.len() > 3 && asked.iter().any(|a| a == w))))
             .map(|o| o.id.clone()).ok_or_else(|| {
@@ -12725,7 +12729,9 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
     // One at their people's hideout is not found there, nor their home (Oct 29 2026: pried by id).
     let hidden = o.faction != c.faction && world.hideout(&o.faction, &c.place);
     if o.alive && (hidden || o.place != c.place && !home_here) {
-        return Err(format!("{} is not here and has no home here; pry where they are or live, or into the affairs of the dead anywhere", o.name));
+        let here: Vec<String> = world.characters.values().filter(near).map(|o| format!("{} [{}]", o.name, o.id)).collect();
+        return Err(format!("{} is not here and has no home here; pry where they are or live, or into the affairs of the dead anywhere; here you may pry on {}", o.name,
+            if here.is_empty() { "nobody".to_string() } else { here.join(", ") }));
     }
     let words: Vec<String> = about.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).filter(|w| w.len() > 2 && !STOPWORDS.contains(w)).map(str::to_string).collect();
     if words.is_empty() {
@@ -14291,6 +14297,22 @@ mod tests {
         assert!(folk.is_empty() || pry(&mut w, &c, "edda", &folk, "the gold", &mut log).is_ok());
         w.characters.get_mut(&other).unwrap().place = "nowhere".into();
         assert!(pry(&mut w, &c, "edda", "the ruins", "the gold", &mut log).is_err_and(|e| e.contains("spying")));
+    }
+
+    #[test]
+    fn pry_by_a_far_ones_id_means_a_namesake_here() {
+        // Corvin Thorne pried "seraphine" (Seraphine Vex, far) meaning Seraphine Voss at home here, 3 times (session 1263).
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let other = w.characters.keys().find(|k| *k != "edda" && *k != "brann").unwrap().clone();
+        let place = w.characters["edda"].place.clone();
+        w.characters.get_mut("brann").unwrap().place = "nowhere".into();
+        let o = w.characters.get_mut(&other).unwrap();
+        o.place = place;
+        o.name = "Brann Voss".into();
+        assert!(pry(&mut w, &c, "edda", "brann", "the gold", &mut log).is_ok());
+        w.characters.get_mut(&other).unwrap().place = "nowhere".into();
+        assert!(pry(&mut w, &c, "edda", "brann", "the gold", &mut log).is_err_and(|e| e.contains("is not here")));
     }
 
     #[test]
