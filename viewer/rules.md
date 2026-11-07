@@ -160,7 +160,7 @@ A **lich** is another matter: slain, nothing calls it back, neither its people n
 
 **Necromancy** raises stronger servants as it grows, at an ossuary: a skeleton (level 1; 3 bones; strength 10), a bone knight (level 3; 6 bones, 2 iron ingots; 18), a wraith (level 6; 4 bones, 2 grave gold, 6 candles; 24) and a bone colossus (level 10; 40 bones, 30 stone, 4 grave gold; 45). Keeping the dead one raised teaches too: each dawn a raised servant's keep is paid, its master learns half an hour's necromancy. A dead novice begins at an ossuary with **unhallow_grave_earth** (necromancy 0; 2 consecrated grave earth, 1 water; 2h): the living's hallowed grave earth, which their priests make by reburying the dead, is turned back into 5 bones, and the first level comes with it.
 
-Bones are dug from graves and barrows, and many lie dug out; they also come from the catch: a fisher boils the frames of 6 fish at a hearth into 3 bones (boil_fish_frames, fishing 0), and tans the skins of 8 with a train oil into 2 leather (tan_fish_skins, fishing 10).
+Bones are dug from graves and barrows, and many lie dug out in the stores; hunters and butchers bring more. A fisher's catch no longer goes to bones, glue, leather or lamps (folded into bone glue, stockfish, limed hides and the glazier's oil lamp); lake pearls come up only in the pearl net.
 
 **Grave-balm** spares the bones: a grand master necromancer (65) steeps 3 cerecloth, 2 sea salt, 2 pine pitch and 3 herbs at an ossuary into 12 (steep_grave_balm, 6h), the living's goods all of them. Raised dead take their keep in it before bones while their master or their people's store holds it (a skeleton or bone knight 1, a wraith or colossus 2, a fifth more for each other of the kind).
 

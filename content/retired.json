@@ -206,5 +206,10 @@
   "money_belt": "smugglers_girdle",
   "sew_money_belt": "quilt_smugglers_girdle",
   "sleeping_furs": "bedroll",
-  "sew_sleeping_furs": "roll_bedroll"
+  "sew_sleeping_furs": "roll_bedroll",
+  "boil_isinglass": "boil_glue",
+  "boil_fish_frames": "hang_stockfish",
+  "tan_fish_skins": "lime_hides",
+  "trim_train_oil_lamp": "trim_oil_lamp",
+  "shuck_pearls": "knot_pearl_net"
 }
