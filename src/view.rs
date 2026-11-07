@@ -1244,7 +1244,7 @@ fn rich_purse(world: &World, content: &Content, c: &Character) -> String {
     if let Some((_, o)) = purse.filter(|_| taker(c)) {
         let (_, atk, def, _, _) = actions::raid_sides(world, content, c, &o.home).unwrap();
         let at = hours.get(&o.home).map_or(String::new(), |h| format!(" ({h}h away)"));
-        return format!("Richest enemy purse: {} keeps {} coins at {}{at} [{}]; a won raid there in person carries off a twentieth of it for each raider (you {atk}, all your people as one heist {}, vs their defense {def}).", o.name, o.treasury, world.place_name(&o.home), o.home, atk + heist_help(world, content, c, &o.home)) + "\n";
+        return format!("Richest enemy purse: {} keeps {} coins at {}{at} [{}]; a won raid there in person puts a twentieth of it into each raider's own purse (you {atk}, all your people as one heist {}, vs their defense {def}).", o.name, o.treasury, world.place_name(&o.home), o.home, atk + heist_help(world, content, c, &o.home)) + "\n";
     }
     String::new()
 }
@@ -3121,7 +3121,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         // 20 sessions of war passed with no raid while the Pact weighed only the Stair's defense, never
         // the Brotherhood's 353,000 coins behind it (w1, session 1226): the night names the prize.
         let n = 1 + members.len().saturating_sub(1).min(3) as u32;
-        let prize = if o.treasury < 1000 { String::new() } else { format!(" The valley says its treasury holds about {} coins: a won raid carries off a twentieth of it for each raider, about {} for {}.", (o.treasury + 500) / 1000 * 1000, o.treasury / 20 * n, if n > 1 { format!("{n} of you") } else { "you".into() }) };
+        let prize = if o.treasury < 1000 { String::new() } else { format!(" The valley says its treasury holds about {} coins: a won raid puts a twentieth of it into each raider's own purse, about {} coins each, {} for {}.", (o.treasury + 500) / 1000 * 1000, o.treasury / 20, o.treasury / 20 * n, if n > 1 { format!("{n} of you") } else { "you".into() }) };
         let post = format!("{prize}{post}");
         let Some((t, g)) = seen.clone().map(|g| (world.tick, g)).or_else(|| spied(fid).map(|(t, g, _)| (t, g.clone()))) else {
             let _ = writeln!(s, "A raid on {}'s store at {}{road}: you know nothing of its defense; spy at their home, or buy or be told a spy's report.{post}", o.name, world.place_name(&o.home));

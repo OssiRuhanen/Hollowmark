@@ -9200,23 +9200,32 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
     }
     if atk > def {
         let carry = 8 * raiders.len() as u32 + my_minions.len() as u32 * 6;
-        let mut stolen = steal(world, &fid, want, carry);
-        // A twentieth of their treasury for each raider: the rich are worth the plotting.
+        let stolen = steal(world, &fid, want, carry);
+        // A twentieth of their treasury for each raider, into each raider's own purse: the leader
+        // took it all, and the Pact, its members saving private purses, would join no band without
+        // "agreed equal shares" (no raid in 20 sessions, w1 session 1253).
         let f = world.factions.get_mut(&fid).unwrap();
-        let coins = (f.treasury / 20 * raiders.len() as u32).min(f.treasury);
-        f.treasury -= coins;
-        bag_add(&mut stolen, COINS, coins);
+        let share = (f.treasury / 20).min(f.treasury / raiders.len() as u32);
+        f.treasury -= share * raiders.len() as u32;
         char_give(world.characters.get_mut(cid).unwrap(), &stolen);
+        for r in &raiders {
+            world.characters.get_mut(r).unwrap().coins += share;
+        }
         for d in &defenders {
             hurt(world, content, d, 6.0, &me.name, log);
         }
         let with = if raiders.len() > 1 { format!(" with {} of their people", raiders.len() - 1) } else { String::new() };
+        let each = if raiders.len() > 1 { format!(", and each raider pockets {share} coins of their treasury") } else { String::new() };
+        let mut all = stolen;
+        if share > 0 {
+            bag_add(&mut all, COINS, share * raiders.len() as u32);
+        }
         log.push_data(
             tick,
             "raid",
             Some(&here),
             &[cid],
-            format!("{}{with} raids {} and carries off {}!", me.name, fname, if stolen.is_empty() { "nothing of value".into() } else { bag_text_coins(content, &stolen) }),
+            format!("{}{with} raids {} and carries off {}{each}!", me.name, fname, if all.is_empty() { "nothing of value".into() } else { bag_text_coins(content, &all) }),
             json!({"success": true, "attack": atk, "defense": def}),
         );
         // The Brotherhood asked to plunder the dead for their secrets (session 423):
@@ -12336,7 +12345,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             over += &format!(" (your {} batters their strongest wall a level down, win or lose, and splits)", content.item_name(&r));
         }
         out.push(Choice {
-            label: format!("raid this settlement's stockpile with your people here: your side {atk} vs their defense {def}{over}: you win {} times in 100, taking 8 goods, a twentieth of their treasury a raider and one of their people's secrets; a loss costs each raider 15 health; then no theft for a while", raid_chance(atk, def)),
+            label: format!("raid this settlement's stockpile with your people here: your side {atk} vs their defense {def}{over}: you win {} times in 100, taking 8 goods a raider, a twentieth of their treasury into each raider's own purse, and one of their people's secrets; a loss costs each raider 15 health; then no theft for a while", raid_chance(atk, def)),
             template: json!({"verb":"raid","want":{}}),
             args: "want {\"<item>\": n} (optional)",
         });
@@ -15508,6 +15517,39 @@ mod tests {
         }
         let e = log.events.iter().find(|e| e.kind == "secret").expect("no raid was won");
         assert!(e.place.is_none() && e.actors == ["grist"] && e.text.contains("wheat under the mill"));
+    }
+
+    // Rule: a won raid's treasury share goes into every raider's own purse, not the leader's alone
+    // (the Pact joined no band while the leader took all, session 1253).
+    #[test]
+    fn each_raider_pockets_a_share() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let fid = w.factions.iter().find(|(_, f)| f.home == "ashford").map(|(k, _)| k.clone()).unwrap();
+        for m in w.characters.values_mut().filter(|m| m.faction == fid) {
+            m.place = "fields".into();
+        }
+        w.creatures.clear();
+        let mine = w.characters["grist"].faction.clone();
+        let other = w.characters.keys().find(|k| *k != "grist").unwrap().clone();
+        for id in ["grist", other.as_str()] {
+            let m = w.characters.get_mut(id).unwrap();
+            (m.place, m.faction, m.coins, m.asleep) = ("ashford".into(), mine.clone(), 0, false);
+        }
+        for _ in 0..200 {
+            w.factions.get_mut(&fid).unwrap().treasury = 2000;
+            for id in ["grist", other.as_str()] {
+                let m = w.characters.get_mut(id).unwrap();
+                (m.stole, m.health, m.coins) = (0, 100.0, 0);
+            }
+            w.tick += 1000;
+            let _ = raid(&mut w, &c, "grist", &Bag::new(), &mut log);
+            if w.factions[&fid].treasury < 2000 {
+                break;
+            }
+        }
+        assert_eq!(w.factions[&fid].treasury, 1800, "no raid was won");
+        assert_eq!((w.characters["grist"].coins, w.characters[&other].coins), (100, 100));
     }
 
     // Rule: wild beasts wound but never kill, so people can always flee.
