@@ -192,5 +192,13 @@
   "chain_watchdog": "keep_mastiff",
   "backed_bow": "longbow",
   "back_bow": "carve_longbow",
-  "fletch_arrows": "fletch_wax_arrows"
+  "fletch_arrows": "fletch_wax_arrows",
+  "wax_keys": "picklock_roll",
+  "cast_wax_keys": "bind_picklock_roll",
+  "skeleton_keys": "star_picks",
+  "cut_skeleton_keys": "file_star_picks",
+  "file_skeleton_keys": "file_star_picks",
+  "rig_silk_dummy": "rig_cutpurse_dummy",
+  "felt_fleece_soles": "felt_soles",
+  "link_tally_slate": "rule_tally_slate"
 }
