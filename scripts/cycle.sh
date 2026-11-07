@@ -15,6 +15,8 @@ cd "$tree"
 
 # A rebase left half-done by a conflict would block every later pull.
 fresh() { git rebase --abort 2>/dev/null; git fetch -q origin && git reset -q --hard origin/main && git clean -qfd; }
+# A network blip (github.com not resolving, Nov 7: the world stood 15 hours) waits, it does not stop the loop.
+reset_main() { until fresh; do echo "[$(date +%H:%M)] cannot reset to origin/main; trying again in 5 min"; sleep 300; done; }
 # Logos reads the world and writes only to $out; the loop applies what it hands back.
 out=$tree.out
 leash() {
@@ -88,7 +90,7 @@ rest() {
 }
 
 while [ ! -e "$world/STOP" ]; do
-  fresh || { echo "cannot reset to origin/main; stopping"; exit 1; }
+  reset_main
   sound || { rest; continue; }
 
   n=$(tail -1 "$world/sessions.jsonl" | jq .session)
@@ -129,7 +131,7 @@ while [ ! -e "$world/STOP" ]; do
         printf '\n**Not applied:** the change failed the gate or could not be pushed.\n' >> "$report"
       fi
     fi
-    fresh || { echo "cannot reset to origin/main; stopping"; exit 1; }
+    reset_main
     sound || { rest; continue; }
     # The event and regions Logos handed back, applied with the code now live.
     if [ -s "$out/event.json" ]; then
