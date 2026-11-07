@@ -463,7 +463,7 @@ fn stock_room(world: &World, content: &Content, cid: &str, fid: &str, items: &Ba
         // Only of one's own store: Pete, told so of Ashford Folk's, sought the stone in his own (session 915).
         let stored = fid == c.faction && world.factions.get(fid).is_some_and(|f| items.keys().any(|k| k != COINS) && items.iter().all(|(k, n)| k == COINS || f.stockpile.get(k).is_some_and(|h| h >= n)));
         let done = if stored { "; the stockpile already holds them, so storing is done: leave them there and do the next thing" } else { "" };
-        return Err(format!("{}{done}", lacking(content, &world.characters[cid], items)));
+        return Err(format!("{}{done}", lacking(content, &world.characters[cid], items, world.tick)));
     }
     if let Some(k) = items.keys().find(|k| world.drawn_at_home(fid, k, content)) {
         return Err(format!("{} is drawn fresh here whenever it is needed; it need not be stored", content.item_name(k)));
@@ -2274,16 +2274,43 @@ pub fn hand_out(world: &mut World, content: &Content, cid: &str, items: &Bag) ->
     // Hester tried four times to hand Cerys six wheat she had put into the Ashford stockpile
     // beside her, told only "you carry 0 wheat" (session 402): say where it lies.
     let c = &world.characters[cid];
-    let mut e = lacking(content, c, items);
+    let mut e = lacking(content, c, items, world.tick);
+    if e.contains(LEFT_PACK) {
+        return Err(left_pack(world, content, cid, items, e));
+    }
     for k in items.keys().filter(|k| *k != COINS && c.inventory.get(*k).copied().unwrap_or(0) < items[*k]) {
         e += &where_to_get(world, content, c, k, true);
     }
     Err(e)
 }
 
-fn lacking(content: &Content, c: &Character, items: &Bag) -> String {
+fn lacking(content: &Content, c: &Character, items: &Bag, tick: u64) -> String {
     let have: Bag = items.keys().map(|k| (k.clone(), if k == COINS { c.coins } else { c.inventory.get(k).copied().unwrap_or(0) })).collect();
-    format!("you don't have {}; you carry {}", bag_text_coins(content, items), bag_text_coins(content, &have))
+    format!("you don't have {}; you carry {}{}", bag_text_coins(content, items), bag_text_coins(content, &have), gone_from_pack(content, c, items, tick))
+}
+
+/// Pete gave Jaquki his bone broth, then tried 9 times in 7 hours to store, stash or give it on a plan
+/// to "share the broth and egg", told only that he carried none (session 1257): say where it went.
+fn gone_from_pack(content: &Content, c: &Character, items: &Bag, tick: u64) -> String {
+    let gone: Vec<&String> = items.keys().filter(|k| *k != COINS && c.inventory.get(*k).is_none_or(|n| *n == 0)).collect();
+    let deed = c.thoughts.iter().rev().filter(|t| t.tick + 24 >= tick && t.failed.is_none()).find_map(|t| {
+        let args = &t.action[t.action.find(" {\"")?..];
+        let what: Vec<String> = gone.iter().filter(|k| args.contains(&format!("\"{k}\"")) || args.contains(&format!("\"{}\"", content.item_name(k)))).map(|k| content.item_name(k)).collect();
+        let done = [("give", "gave away"), ("deposit", "stored"), ("put goods", "put away"), ("sell", "sold"), ("keep your one stall", "put on your stall")]
+            .iter().find(|(p, _)| t.action.starts_with(p))?.1;
+        (!what.is_empty()).then(|| format!("; at {}:00 you {done} the {}: {LEFT_PACK}, so that part of your plan is done: drop it and do the next thing", hour_of(t.tick), what.join(", ")))
+    });
+    deed.unwrap_or_default()
+}
+
+const LEFT_PACK: &str = "it has left your pack";
+
+/// A plan still naming goods that left the pack is cleared with the refusal, as one storing what is in already.
+fn left_pack(world: &mut World, content: &Content, cid: &str, items: &Bag, e: String) -> String {
+    if e.contains(LEFT_PACK) {
+        stored_done(world, content, cid, items);
+    }
+    e
 }
 
 pub fn char_take(c: &mut Character, bag: &Bag) -> bool {
@@ -4407,7 +4434,7 @@ fn road_food(world: &mut World, content: &Content, cid: &str) -> String {
 
 /// Put goods into a faction's stockpile, coins into its treasury, if it has room for them.
 fn store(world: &mut World, content: &Content, cid: &str, fid: &str, items: &Bag) -> Result<(), String> {
-    stock_room(world, content, cid, fid, items)?;
+    stock_room(world, content, cid, fid, items).map_err(|e| left_pack(world, content, cid, items, e))?;
     hand_out(world, content, cid, items)?;
     let f = world.factions.get_mut(fid).unwrap();
     for (k, v) in items {
@@ -7989,9 +8016,10 @@ fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, l
         let done = match world.factions.get(&c.faction) {
             Some(f) if stored && f.home == c.place => format!(", so they are put away already, for your own deeds alone: your people's crafts and minions' keep do not reach them; to move them into {}' stockpile, take {json} here, then store them there", f.name),
             _ if stored => format!(", so they are put away already: leave them there, or to carry them away say take {json} (not put)"),
-            _ => String::new(),
+            _ => gone_from_pack(content, &c, &put, world.tick),
         };
-        return Err(format!("you do not carry {}; your {word} already holds {held}{done}", bag_text_coins(content, &put)));
+        let e = format!("you do not carry {}; your {word} already holds {held}{done}", bag_text_coins(content, &put));
+        return Err(left_pack(world, content, cid, &put, e));
     }
     // Will, his home full, said take for wheat he carried 6 times in session 1233 ("I'll put it straight
     // into my household"): each take brought his stored seed out and the put after it failed.
@@ -16638,6 +16666,25 @@ mod tests {
             w.characters.get_mut("edda").unwrap().thoughts.push_back(t);
         }
         assert!(!stores(&w));
+    }
+
+    // Bug: Pete gave Jaquki his bone broth, then tried 9 times in 7 hours to store, stash or give it
+    // on a plan to share it, told only he carried none (session 1257): say where it went, drop the plan.
+    #[test]
+    fn goods_given_away_are_named_and_the_plan_dropped() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        w.factions.get_mut("ashford").unwrap().stockpile.remove("egg");
+        let e = w.characters.get_mut("edda").unwrap();
+        e.place = home;
+        e.activity = None;
+        e.inventory.remove("egg");
+        e.thoughts.push_back(Thought { tick: w.tick, action: "give items or coins to someone here {\"to\":\"x\",\"items\":{\"egg\":2}}".into(), why: String::new(), failed: None });
+        e.mind.plan = "Share the eggs with the household.".into();
+        let r = begin(&mut w, &c, "edda", Action::Deposit { items: Bag::from([("egg".into(), 2)]) }, "", &mut log);
+        assert!(r.is_err_and(|e| e.contains("you gave away the egg")), "{:?}", w.characters["edda"].thoughts.back());
+        assert!(w.characters["edda"].mind.plan.is_empty());
     }
 
     // Bug: Will the Farmer drew water and poured it out at home 20 times in session 730, for a reserve
