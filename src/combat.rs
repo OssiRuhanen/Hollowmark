@@ -1205,8 +1205,8 @@ mod tests {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
         let content = Content::load(&dir).unwrap();
         let mut c = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content).characters.into_values().next().unwrap();
-        c.inventory = Bag::from([("ratsbane".to_string(), 2), ("ratter".to_string(), 1)]);
-        assert_eq!(baned(&c, &content, false).as_deref(), Some("ratter"));
+        c.inventory = Bag::from([("ratsbane".to_string(), 2), ("boarhound".to_string(), 1)]);
+        assert_eq!(baned(&c, &content, false).as_deref(), Some("boarhound"));
         // Cold iron turns trolls the same way (a cave troll beat Rufus twice in session 583).
         c.inventory.extend([("troll_nails".to_string(), 4), ("troll_shoe".to_string(), 1)]);
         assert_eq!(baned(&c, &content, true).as_deref(), Some("troll_shoe"));

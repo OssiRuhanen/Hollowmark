@@ -185,5 +185,9 @@
   "melt_drawn_comb": "hive_drawn_comb",
   "potted_meat": "ration",
   "pot_meat": "pack_rations",
-  "boil_pottage": "boil_fish_pottage"
+  "boil_pottage": "boil_fish_pottage",
+  "ratter": "boarhound",
+  "train_ratter": "train_boarhound",
+  "watchdog": "mastiff",
+  "chain_watchdog": "keep_mastiff"
 }
