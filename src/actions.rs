@@ -12111,7 +12111,22 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
         }
         Some(b) => out.push(Choice { label: format!("leave {}'s band", world.char_name(&b.leader)), template: json!({"verb":"band","leave":true}), args: "" }),
         None => {
-            let open: Vec<String> = world.bands.iter().filter(|b| b.target != c.id && !world.is_hostile(&world.characters[&b.leader].faction, &c.faction) && world.foe_people(&b.target).is_some_and(|f| world.is_hostile(f, &c.faction))).map(|b| format!("#{} {}'s against {} ({} strong)", b.id, b.leader, b.target, b.members.len() + 1)).collect();
+            // Bob's band of two stood at the Stair at 52 in 100 for all seven chart pieces and a twentieth
+            // of 114,746 coins each, while Nick, Jack and Jaquki at home saw only "(2 strong)" and none
+            // joined (session 1265; no raid in 20 sessions): the join names the odds with them and the prize.
+            let open: Vec<String> = world.bands.iter().filter(|b| b.target != c.id && !world.is_hostile(&world.characters[&b.leader].faction, &c.faction) && world.foe_people(&b.target).is_some_and(|f| world.is_hostile(f, &c.faction))).map(|b| {
+                let side = strength(c, content) + crate::creatures::band_strength(world, content, &[&[b.leader.clone()][..], &b.members].concat());
+                let stake = match world.factions.get(&b.target) {
+                    Some(f) => {
+                        let def = settlement_defense(world, content, &b.target, &f.home);
+                        let treasures: Vec<&str> = f.stockpile.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.renown > 0)).map(|(k, _)| k.as_str()).collect();
+                        let treasures = if treasures.is_empty() { String::new() } else { format!("; their treasures {}", treasures.join(", ")) };
+                        format!("with you {side} vs their store's defense about {def}: win {} in 100, a twentieth of their {} coins to each raider{treasures}", raid_chance(side, def), f.treasury)
+                    }
+                    None => format!("with you {side} vs their {}", strength(&world.characters[&b.target], content)),
+                };
+                format!("#{} {}'s against {} ({} strong; {stake})", b.id, b.leader, b.target, b.members.len() + 1)
+            }).collect();
             if !open.is_empty() {
                 // What a band does is the night's to tell (107 characters a prompt, 0.2% picked, w1 sessions 740-746).
                 out.push(Choice { label: format!("join a band, wherever its leader is: {}", open.join(", ")), template: json!({"verb":"band","join":0}), args: "join (its #)" });
