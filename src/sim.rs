@@ -1985,6 +1985,15 @@ impl Vow {
     fn meet_only(&self) -> bool {
         matches!(self, Vow::Deal { give, get, meet: Some(_), oath: None, .. } if give.is_empty() && get.is_empty())
     }
+
+    /// The same goods the other way round: what one gives is what the other asked, and back.
+    fn mirrors(&self, content: &Content, other: &Vow) -> bool {
+        let n = |b: &Bag| actions::norm_bag(content, b).into_iter().filter(|(_, n)| *n > 0).collect::<Bag>();
+        match (self, other) {
+            (Vow::Deal { give, get, .. }, Vow::Deal { give: g2, get: r2, .. }) => (!give.is_empty() || !get.is_empty()) && n(give) == n(r2) && n(get) == n(g2),
+            _ => false,
+        }
+    }
 }
 
 /// A line's vow in a talk: put one forward, or take what the other put forward.
@@ -2008,6 +2017,12 @@ fn take_vow<'a>(world: &mut World, content: &Content, log: &mut Log, put: &mut O
         Some(o) if o.meet_only() && put.is_some_and(|(by, w)| by != who && w.meet_only()) => {
             let (by, _) = put.take().unwrap();
             strike(world, content, log, who, by, o);
+        }
+        // Will put four loaves for 24 coins to Bob, Bob put the same back from his side, and so on
+        // twice: no deal (session 1302, 3 of 17 goods deals). The same goods put back is a yes.
+        Some(o) if put.is_some_and(|(by, w)| by != who && o.mirrors(content, w)) => {
+            let (by, what) = put.take().unwrap();
+            strike(world, content, log, who, by, what);
         }
         Some(o) => *put = Some((who, o)),
         None => {}
@@ -2145,7 +2160,12 @@ fn converse(world: &World, content: &Content, brain: &dyn Brain, a: &str, b: &st
             };
             format!("{}: {l}{hand}{oath}{told}", world.char_name(w))
         }).collect();
-        let prompt = talk_prompt(world, content, c, other, about, &transcript, turn == 0, &rolls[turn % 2]);
+        // Of 17 goods deals put forward in session 1302, the other took one: most answered "Aye,
+        // deal struck" in words alone, which binds nothing. The open deal is put before them.
+        let open = lines.iter().rev().find_map(|(w, _, _, _, o, _)| Some((w, o.as_ref()?)))
+            .filter(|(w, o)| *w != who && matches!(o, Vow::Deal { .. }))
+            .map(|(w, o)| format!("{}'s deal stands open: {}. Words alone bind nothing: take it with \"deal\": true, or put back your own.", world.char_name(w), deal_text(world, content, w, who, o)));
+        let prompt = talk_prompt(world, content, c, other, about, &transcript, turn == 0, &rolls[turn % 2], open);
         let (line, end, give, oath, tell) = match brain.say(c, TALK_SYSTEM, &prompt) {
             Ok(v) => {
                 turns.push(json!({"who": who, "prompt": prompt, "reply": v}));
@@ -2728,7 +2748,7 @@ fn who_prompt(world: &World, content: &Content, c: &Character, other: &str) -> S
     )
 }
 
-fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, about: &str, transcript: &[String], opening: bool, roll: &str) -> String {
+fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, about: &str, transcript: &[String], opening: bool, roll: &str, open: Option<String>) -> String {
     let mut s = who_prompt(world, content, c, other);
     s += &format!("{roll}\n");
     if opening {
@@ -2757,6 +2777,9 @@ fn talk_prompt(world: &World, content: &Content, c: &Character, other: &str, abo
     // Nobody told anyone in three sessions while it was offered only beside the piles (sessions 490-492).
     s += "What lies where, what stalls sell and how much is left to gather is known only by going there or being told. With \"tell\": \"<place>\" you tell them all you saw at a place you have been (ground, stalls, what is left to gather); they learn it. Ask them where something you need is to be had, or sell what you know for a price.\n";
     s += "Agree on concrete things (who brings what, where, by when, for what price) and strike them as a deal, which the valley holds you both to: \"deal\": {\"i_give\": {\"<item>\": n, \"coins\": n}, \"you_give\": {...}, \"within\": hours (24 if not said)}; they take it with \"deal\": true, or put back their own. Add a part only when you mean it: \"meet\": {\"place\": \"<place>\" or \"here\", \"for\": \"what you will do\", \"then\": \"<place>\" (optional)} to do something together, not to trade; \"oath\": {\"name\": \"a short name\", \"terms\": \"what each will do, and for how long\"} only for what binds you over many days, never for a single trade. Goods and coins promised in a deal are owed as debts, shown to both every day and paid by giving them; one unpaid by its hour is broken before all, and costs the breaker trust and name. A meeting has each set out as soon as free; who comes first waits working, and once met the other goes with its maker for 4 hours, or with \"then\" all set off there together. An oath binds you for many days (a split of every take, an alliance against someone, a circle with a hidden aim): its words stand before you both every night, only its members know it, and nothing but your word holds you to it. {\"join\": <id>} brings them into an oath or meeting of yours, and \"deal\": true with nothing put forward is to go together from here, now. What you carry you may hand over at once with \"give\" (to get something back, they must give it). To ask someone to marry you, say \"wed\": true (or \"secret\": only your two peoples know); asked back, you are wed for life: a spouse beside you when you fall keeps your pack, and once none of either's people lives, the other's inherits all it held, its fallen to rise as theirs. End the conversation once things are settled. Reply with only JSON: {\"say\": \"your words\", \"give\": {\"item\": count} (optional; coins too), \"deal\": {...} or true (optional), \"tell\": \"<place>\" or \"#N\" (optional), \"end\": true|false (true when you are done talking)}";
+    if let Some(o) = open {
+        s += &format!("\n{o}");
+    }
     s
 }
 
@@ -3856,8 +3879,10 @@ mod tests {
         let mut put = None;
         take_vow(&mut w, &content, &mut log, &mut put, &a, &b, "", Some(&ask));
         assert!(w.contracts.is_empty(), "nothing until taken");
-        take_vow(&mut w, &content, &mut log, &mut put, &b, &a, "", Some(&Vow::Accept));
-        let owes = |w: &World, d: &str| w.contracts.iter().find(|k| k.debtor == d && k.status == Deal::Open).map(|k| k.owed.clone());
+        // Bug: Will and Bob put the same loaves-for-coins back to each other and never struck it (session 1302).
+        let back = vow(&json!({"deal": {"i_give": {"wood": 6}, "you_give": {"coins": 90}}})).unwrap();
+        take_vow(&mut w, &content, &mut log, &mut put, &b, &a, "", Some(&back));
+        let owes =|w: &World, d: &str| w.contracts.iter().find(|k| k.debtor == d && k.status == Deal::Open).map(|k| k.owed.clone());
         assert_eq!(owes(&w, "edda").and_then(|o| o.get(COINS).copied()), Some(90));
         assert_eq!(owes(&w, "wren").and_then(|o| o.get("wood").copied()), Some(6));
         actions::hand_over(&mut w, &content, "edda", "wren", &[(COINS.to_string(), 90)].into(), &mut log).unwrap();
