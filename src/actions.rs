@@ -9484,6 +9484,16 @@ pub fn haul(c: &Character, content: &Content, n: u32) -> (u32, u32) {
     ((PILFER_ITEMS + PILFER_ITEMS * lvl / 10) * n, (PILFER_COINS + PILFER_COINS * lvl / 10) * n)
 }
 
+/// From a heavy purse a deft hand lifts a share: a 3000th of it for each level of stealing.
+/// Roadman George walked the valley with 140,715 coins in his pack while the Brotherhood's
+/// thieves (stealing 52-59), told at night he carried a heavy purse, lifted 27 of it at a time (session 1286).
+const PURSE_SHARE: u64 = 3000;
+
+/// The coins one theft may lift from a pack holding `coins`: a purse, or a share of a heavy one.
+pub fn purse_cut(c: &Character, content: &Content, coins: u32) -> u32 {
+    haul(c, content, 1).1.max((coins as u64 * hand(c, content) as u64 / PURSE_SHARE) as u32)
+}
+
 /// The deftest thief's gloves worn, and the levels of stealing they add.
 fn gloves<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, u32)> {
     c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get_key_value(k.as_str())).filter(|(_, d)| d.deft > 0).map(|(k, d)| (k.as_str(), d.deft)).max_by_key(|g| g.1)
@@ -9723,6 +9733,10 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
     // The Old Wyrm's hoard lies heaped in its lair: a thief who finds the way fills both hands.
     let lair = victim_faction.as_deref().and_then(|f| crate::wyrm::of_people(world, f));
     let purse = if lair.is_some() { purse * crate::wyrm::HEAP } else { purse };
+    let purse = match world.characters.get(from).filter(|_| victim_faction.is_none()) {
+        Some(v) => purse.max(purse_cut(&world.characters[cid], content, v.coins)),
+        None => purse,
+    };
     if count + coins == 0 || count > most || coins > purse {
         return Err(format!("you can slip away with up to {most} items or {purse} coins"));
     }
@@ -10356,6 +10370,8 @@ fn burgle(world: &mut World, content: &Content, cid: &str, home: u64, reach: &Ba
     let coins = items.get(COINS).copied().unwrap_or(0);
     let count: u32 = items.iter().filter(|(k, _)| *k != COINS).map(|(_, v)| v).sum();
     let (most, purse) = haul(&c, content, n);
+    // Roadman George kept 140,782 coins in his house at Bloodbriar (session 1286): a hoard, not a purse.
+    let purse = purse.max(purse_cut(&c, content, open.get(COINS).copied().unwrap_or(0)));
     if count > most || coins > purse {
         return Err(format!("you can slip away with up to {most} items or {purse} coins"));
     }
@@ -12345,7 +12361,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     let stockpile_here = !stores.is_empty();
     // A padlocked store is not a target without lockpicks: listed as one, Slimey,
     // Alban and Adanneon tried the Wardens' padlock 12 times (session 252).
-    let from: Vec<String> = others.iter().filter(|o| !sworn(content, c, &o.faction)).map(|o| if picks(c, content).is_none() && coffer(o, content).is_some() { format!("{} (coins in a coffer: lockpicks only)", o.id) } else { o.id.clone() })
+    let from: Vec<String> = others.iter().filter(|o| !sworn(content, c, &o.faction)).map(|o| if picks(c, content).is_none() && coffer(o, content).is_some() { format!("{} (coins in a coffer: lockpicks only)", o.id) } else if purse_cut(c, content, o.coins) > haul(c, content, 1).1 { format!("{} (a heavy purse: up to {} coins)", o.id, purse_cut(c, content, o.coins)) } else { o.id.clone() })
         .chain(stores.iter().filter(|(_, f)| !locked(f)).map(|(fid, _)| fid.to_string()))
         .collect();
     let mut padlocked: Vec<String> = stores.iter().filter(|(_, f)| locked(f)).map(|(_, f)| stockpile_of(&f.name)).collect();
@@ -15062,6 +15078,24 @@ mod tests {
         assert!(can_command(&w, &w.characters["edda"]));
         w.creatures.last_mut().unwrap().place = "elsewhere".into();
         assert!(!can_command(&w, &w.characters["edda"]));
+    }
+
+    // Rule: a heavy purse gives a deft hand a share of it, not a pickpocket's 27 coins of 140,715
+    // (Roadman George, session 1286), and the steal option names it.
+    #[test]
+    fn a_heavy_purse_gives_a_deft_hand_a_share_of_it() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        w.characters.get_mut("edda").unwrap().skills.insert("stealing".into(), 900.0);
+        let mark = w.characters.keys().find(|k| *k != "edda" && !crate::wyrm::is(&w.characters[*k])).unwrap().clone();
+        let v = w.characters.get_mut(&mark).unwrap();
+        (v.place, v.faction, v.coins, v.asleep) = (place, "vel".into(), 300_000, true);
+        let cut = purse_cut(&w.characters["edda"], &c, 300_000);
+        assert!(cut > 10 * haul(&w.characters["edda"], &c, 1).1, "{cut}");
+        let steal = choices(&w, &c, "edda").into_iter().find(|ch| ch.template["verb"] == "steal").unwrap();
+        assert!(steal.label.contains(&format!("{mark} (a heavy purse: up to {cut} coins)")), "{}", steal.label);
+        begin(&mut w, &c, "edda", Action::Steal { from: mark, items: Bag::from([(COINS.to_string(), cut)]) }, "", &mut log).unwrap();
     }
 
     // Rule: a people whose creed forbids it are never offered, nor allowed, to rob each other.

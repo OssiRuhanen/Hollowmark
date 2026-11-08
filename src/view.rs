@@ -1220,9 +1220,19 @@ fn talk(world: &World, content: &Content, c: &Character) -> String {
     let mut rich: Vec<&&Character> = others.iter().filter(|o| o.coins >= 300 && !actions::sworn(content, c, &o.faction)).collect();
     rich.sort_by_key(|o| std::cmp::Reverse(o.coins));
     let mut talk: Vec<String> = rich.iter().take(if taker(c) { 3 } else { 0 }).map(|o| {
-        let purse = if o.coins >= 1000 { "a heavy purse" } else { "a fat purse" };
+        let cut = actions::purse_cut(c, content, o.coins);
+        let purse = if cut > actions::haul(c, content, 1).1 { format!("a heavy purse (your hands lift up to {cut} of it a theft, if no coffer locks it)") } else if o.coins >= 1000 { "a heavy purse".into() } else { "a fat purse".into() };
         format!("{} [{}] carries {purse}, lately at {}", o.name, o.id, world.place_name(&o.place))
     }).collect();
+    // The richest hoards kept at home, behind a lock: Roadman George's house at Bloodbriar held
+    // 140,782 coins while thieves heard only of purses in packs (session 1286).
+    let mut hoards: Vec<(u32, String)> = world.places.iter().flat_map(|(pid, p)| p.buildings.iter().map(move |b| (pid, b)))
+        .filter_map(|(pid, b)| Some((b.stash.get(COINS).copied().filter(|n| *n >= 5000)?, pid, b, world.characters.get(b.owner.as_deref()?)?)))
+        .filter(|(_, pid, _, o)| o.id != c.id && !actions::sworn(content, c, &o.faction) && !world.hideout(&o.faction, pid))
+        .map(|(n, pid, b, o)| (n, format!("{} keeps about {} coins in their {} #{} at {} (locked: with lockpicks your hands lift up to {} of it a break-in)", o.name, (n + 500) / 1000 * 1000, content.building_name(&b.kind), b.id, world.place_name(pid), actions::purse_cut(c, content, n))))
+        .collect();
+    hoards.sort_by_key(|h| std::cmp::Reverse(h.0));
+    talk.extend(hoards.into_iter().take(if taker(c) { 2 } else { 0 }).map(|h| h.1));
     let mut names: Vec<&&Character> = others.iter().filter(|o| o.reputation <= -8 || o.reputation >= 5).collect();
     names.sort_by_key(|o| std::cmp::Reverse(o.reputation.abs()));
     talk.extend(names.iter().take(3).map(|o| format!("{} {}", o.name, if o.reputation < 0 { "has a bad name (broken deals, theft, plunder)" } else { "is spoken well of" })));
