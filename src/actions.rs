@@ -3750,7 +3750,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     // Inventing repeats itself when the wanted action does not exist (seen
     // with drainage work): once a day is enough for the makers to hear it.
-    let invented_today = done_today(world, c, "try to invent") > 0;
+    let invented_today = done_today(world, c, "invent something") > 0;
     covert_choices(world, content, c, &mut out);
     // Viihdyttäjä Aki, an entertainer, rested 36 hours of 147 with nothing to perform (sessions 170-172).
     let performed = done_today(world, c, "perform for");
@@ -3786,7 +3786,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
             _ => other,
         };
         out.push(Choice {
-            label: if c.faith.is_empty() { format!("preach: found a faith with its teaching{other}") } else { format!("preach {} here: all hear its teaching, its believers are heartened and give you an offering (2h){}{other}", c.faith, if church(world, content, &c.place).is_some() { "; in this church it may win over those of other faiths or none (your devotion against their wits)" } else if c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.wayside)) { "; your reliquary may win over those of other faiths or none, at half a church's odds" } else { "" }) },
+            label: if c.faith.is_empty() { format!("preach: found a faith with its teaching{other}") } else { format!("preach {} here (2h; believers give offerings{}){other}", c.faith, if church(world, content, &c.place).is_some() { "; this church may win others over" } else if c.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.wayside)) { "; your reliquary may win others over" } else { "" }) },
             template: json!({"verb":"preach","faith":c.faith,"teaching":""}),
             args: if !c.faith.is_empty() && crate::state::faith_elder(world, content, &c.faith).as_deref() == Some(c.id.as_str()) { "faith (its name), teaching (as its elder: its believers' common work)" } else if c.faith.is_empty() { "faith (its name), teaching (to found a new one)" } else { "faith (its name), teaching (your sermon's words, or a new faith's)" },
         });
@@ -3822,7 +3822,7 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     }
     if !invented_today {
     out.push(Choice {
-        label: "try to invent a tool, good, building, beast or rite the world lacks, worth striving for in your trade (not a message, order or plan; the makers may add it)".into(),
+        label: "invent something the valley lacks, a tool, good, building or rite (the makers may add it)".into(),
         template: json!({"verb":"invent","text":""}),
         args: "text",
     });
@@ -3901,6 +3901,8 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
                 || world.places[&c.place].owner.as_ref() == Some(&c.faction)
         }
         "preach" => !c.faith.is_empty() || skilled("devotion") || c.professions.iter().any(|p| p == "priest") || means(&["faith", "believ", "preach", "worship", "sermon", "prophet", "convert"]) || world.faiths.keys().any(|f| aims.contains(&f.to_lowercase())),
+        // Shown to all with a foe and the coins, it was set 0 times in 1,118 days (sessions 1295-1296).
+        "bounty" => !c.grudges.is_empty() || means(&["bounty", "kill", "revenge", "vengeance", "avenge", "his head", "her head", "dead"]),
         "manage" => means(&["fee", "terms", "rent", "wage", "price"]),
         // A builder sees what of their people's here is worn to half: nobody mended unasked.
         "repair" => means(&["repair", "mend"]) || mender && world.places[&c.place].buildings.iter().any(|b| b.worn() && b.faction.as_deref() == Some(c.faction.as_str())),
@@ -12093,7 +12095,9 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 // for one pick in a hundred (w1 sessions 740-746).
                 label: format!("propose a council motion ({when}; treasury {} coins, tax {}{}, tithe {}, toll {}, laws {} of {LAWS}, aims {} of {AIMS}{})", f.treasury, f.tax, duty_text(content, f), f.tithe, f.toll, f.laws.len(), f.aims.len(), if !hire(f) { "" } else if world.station_level(&f.home, "barracks", content) > 0 { "; guards may be hired, troops mustered" } else { "; guards may be hired" }),
                 template: json!({"verb":"propose","motion":"","why":""}),
-                args: "motion (demolish|pay|bounty|guards|tax|tithe|duty|toll|terms|sell|law|repeal|aim|creed|war|peace|ally|pact|treaty|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); duty: coins (0-80); toll: coins (each outsider pays on coming here, 0-50); terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell (a common building to one of us): building, to, coins; law: law (its words; begin with #N to rewrite law N); repeal: law (its number); aim: law (its words; begin with #N to rewrite aim N); creed: law (the creed's words, up to 500 characters); peace, ally, pact (an alliance no other people hears of): faction, coins (paid them from the treasury), ask (coins asked of theirs); treaty, peace, ally: clauses {daily (coins a day paid them), tribute (a day asked of them), days, trade (true), cede, claim (place ids given, asked), goods, wants ({\"<item>\": n} from our store, asked of theirs), terms (promises, words), seal (a notary people), union (true: the two become one people, the smaller folding into the larger)}",
+                // Each motion's own fields were spelt out here, 1,300 characters for 2 picks in 1,620 days
+                // (w1 sessions 1295-1296); a missing field's failure names it.
+                args: "motion (demolish|pay|bounty|guards|tax|tithe|duty|toll|terms|sell|law|repeal|aim|creed|war|peace|ally|pact|treaty|break), why, and what it takes: building (#id), to (whom), coins, faction (another people), rule, law (the words of a law, aim or creed; #N first rewrites number N), clauses (of a treaty, peace or alliance)",
             });
         }
     }
