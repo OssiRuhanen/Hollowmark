@@ -10,7 +10,7 @@
   "war_darts": "javelins",
   "horn_bow": "longbow",
   "flight_arrows": "arrows",
-  "fritters": "honey_cake",
+  "fritters": "custard_tart",
   "stew": "pottage",
   "supper": "pottage",
   "kippers": "stockfish",
@@ -18,7 +18,7 @@
   "pickled_eggs": "egg",
   "egg_pie": "meat_pie",
   "squab_pie": "meat_pie",
-  "bramble_jelly": "honey_cake",
+  "bramble_jelly": "custard_tart",
   "motley": "lute",
   "silk_finery": "harp",
   "stockpot": "camp_kettle",
@@ -216,5 +216,11 @@
   "fever_veil": "fever_ward",
   "sew_fever_veil": "distil_fever_ward",
   "yarn": "fleece",
-  "card_wool": "weave_wool_blanket"
+  "card_wool": "weave_wool_blanket",
+  "harvest_loaf": "festival_cake",
+  "bake_harvest_loaf": "bake_festival_cake",
+  "honey_cake": "custard_tart",
+  "bake_honey_cake": "bake_custard_tart",
+  "acorn_meal": "acorns",
+  "leach_acorns": "bake_acorn_cakes"
 }
