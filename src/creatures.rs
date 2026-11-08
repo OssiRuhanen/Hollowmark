@@ -307,7 +307,7 @@ pub fn holders(world: &World, faction: &str, place: &str) -> Vec<u64> {
         .creatures
         .iter()
         .filter(|m| m.place == place && m.heading.is_none() && m.busy_until <= tick && m.faction.as_deref() == Some(faction))
-        .filter(|m| m.order == Order::Hold { place: place.to_string() } || (home && m.order == Order::Guard))
+        .filter(|m| m.order == Order::Hold { place: place.to_string() } || m.order == Order::Patrol || (home && m.order == Order::Guard))
         .map(|m| m.id)
         .collect()
 }
@@ -621,7 +621,7 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
         for (_, id) in ids.into_iter().take(over as usize) {
             fall(world, id);
         }
-        let text = format!("{over} of {}'s minions crumble or walk off: it can keep only {} ({} for each of its people, more for necromancers, and room for them).", world.factions[&fid].name, world.minion_capacity(&fid, content), crate::state::MINIONS_PER_MEMBER);
+        let text = format!("{over} of {}'s minions crumble or walk off: its buildings lodge only {}.", world.factions[&fid].name, world.minion_capacity(&fid, content));
         log.push_data(world.tick, "beasts", None, &[], text, serde_json::json!({"news_for": fid}));
     }
     for (k, d) in content.wild.iter().filter(|(_, d)| d.keeps) {
@@ -1007,7 +1007,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
         let home = m.faction.as_ref().and_then(|f| world.factions.get(f)).map(|f| f.home.clone());
         let loaded: u32 = m.carrying.values().sum();
         // Anyone carrying goods brings them home first.
-        if loaded > 0 && (loaded >= carry || matches!(m.order, Order::Raid { .. } | Order::Idle | Order::Guard | Order::Hold { .. } | Order::Mend)) {
+        if loaded > 0 && (loaded >= carry || matches!(m.order, Order::Raid { .. } | Order::Idle | Order::Guard | Order::Hold { .. } | Order::Mend | Order::Patrol)) {
             if let Some(home) = &home {
                 if &m.place == home {
                     let f = world.factions.get_mut(m.faction.as_ref().unwrap()).unwrap();
@@ -1135,6 +1135,51 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                         if !clash(world, content, f, &place, log) && rng.gen_bool(HOLD_AMBUSH) {
                             hold_fight(world, content, f, &place, log);
                         }
+                    }
+                    continue;
+                }
+            }
+            // Burn what of the enemy's stands unguarded here, else fall on its weaker folk here, else go
+            // for the nearest such within 12h (and their leash), else home.
+            Order::Patrol => {
+                let Some(f) = m.faction.clone() else { m.order = Order::Idle; world.creatures[idx] = m; continue };
+                let here = m.place.clone();
+                let name = kind.as_ref().map_or(m.kind.clone(), |k| k.name.clone());
+                // Set alight, it burns down once the fire has taken (4h), if its people have not come:
+                // six men-at-arms burnt 30 of the Brotherhood's buildings in 48 scripted hours, each at once.
+                let lit = m.burning.take().filter(|bid| actions::burnable(world, &f, &here).is_some() && world.places[&here].buildings.iter().any(|b| b.id == *bid));
+                if let Some(bid) = lit {
+                    let b = world.places[&here].buildings.iter().find(|b| b.id == bid).cloned().unwrap();
+                    let owner = b.faction.clone().unwrap();
+                    actions::tear_down(world, content, &here, bid, true);
+                    actions::scorch(world, content, &here, &owner);
+                    let text = format!("A {name} of {} burns down {}' {} at {}!", world.factions[&f].name, world.factions[&owner].name, content.building_name(&b.kind), world.place_name(&here));
+                    log.push_data(tick, "raze", Some(&here), &[], text, serde_json::json!({"news_for": owner}));
+                } else if let Some(bid) = actions::burnable(world, &f, &here) {
+                    let b = world.places[&here].buildings.iter().find(|b| b.id == bid).cloned().unwrap();
+                    let owner = b.faction.clone().unwrap();
+                    // Those of a patrol together tend one fire, told once.
+                    if !world.creatures.iter().any(|x| x.id != m.id && x.faction == m.faction && x.place == here && x.burning == Some(bid)) {
+                        let text = format!("A {name} of {} sets fire to {}' {} at {}: it burns down in 4 hours unless they come.", world.factions[&f].name, world.factions[&owner].name, content.building_name(&b.kind), world.place_name(&here));
+                        log.push_data(tick, "raze", Some(&here), &[], text, serde_json::json!({"news_for": owner}));
+                    }
+                    (m.burning, m.busy_until) = (Some(bid), tick + 4);
+                } else if against(world, &f, &here).is_empty() || fought.contains(&here) {
+                    let home_from = home.as_ref().map(|h| world.distances(h, guide(&m))).unwrap_or_default();
+                    let leash = kind.as_ref().map_or(0, |k| k.leash);
+                    let goal = world.distances(&here, guide(&m)).into_iter()
+                        .filter(|(p, h)| *p != here && *h <= 12 && (leash == 0 || home_from.get(p).is_some_and(|d| *d <= leash)) && actions::burnable(world, &f, p).is_some())
+                        .min_by_key(|(_, h)| *h).map(|(p, _)| p);
+                    match (goal, &home) {
+                        (Some(p), _) => travel(world, &mut m, &p),
+                        (None, Some(h)) if &here != h => travel(world, &mut m, h),
+                        _ => {}
+                    }
+                } else {
+                    fought.push(here.clone());
+                    world.creatures[idx] = m.clone();
+                    if !clash(world, content, &f, &here, log) {
+                        hold_fight(world, content, &f, &here, log);
                     }
                     continue;
                 }

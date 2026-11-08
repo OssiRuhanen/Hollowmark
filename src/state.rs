@@ -1580,6 +1580,9 @@ pub enum Order {
     Hold { place: String },
     /// Mend their people's worn buildings at home with what the stockpile holds.
     Mend,
+    /// At war, burn the enemy's unguarded buildings near by and fall on its weaker folk there
+    /// (the user, Nov 8 2026: troops should fight while their people work).
+    Patrol,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1597,6 +1600,10 @@ pub struct Creature {
     /// Who raised or hired it: they command it even without leading the faction.
     #[serde(default)]
     pub owner: Option<String>,
+    /// The enemy building a patrol set alight: it burns down when the fire has taken (4h), if
+    /// none of its people have come to put it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub burning: Option<u64>,
     /// A rite of dread makes it this many percent stronger until `empowered_until`.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub empower: u32,
@@ -1610,7 +1617,7 @@ pub struct Creature {
 impl Creature {
     /// A new one, idle and unhurt as creatures start.
     pub fn new(id: u64, kind: &str, faction: Option<&str>, place: &str) -> Creature {
-        Creature { id, kind: kind.into(), faction: faction.map(str::to_string), place: place.into(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None, empower: 0, empowered_until: 0, sickened_until: 0 }
+        Creature { id, kind: kind.into(), faction: faction.map(str::to_string), place: place.into(), order: Order::Idle, carrying: Bag::new(), health: 30.0, busy_until: 0, heading: None, owner: None, burning: None, empower: 0, empowered_until: 0, sickened_until: 0 }
     }
 }
 
@@ -2440,23 +2447,16 @@ impl World {
             .unwrap_or(0)
     }
 
-    /// What a faction's buildings house, at most MINIONS_PER_MEMBER for each of its living people (more for necromancers):
-    /// Vel's 24 ossuaries held 109 skeletons for four people (w1, session 118).
+    /// What a faction's buildings house: their room for minions, a level at a time. Each living one
+    /// once kept at most 3 too (more for necromancers), so a people of six could not stand against one
+    /// of twelve however rich (the user, Nov 8 2026: an economy should build the army).
     pub fn minion_capacity(&self, faction: &str, content: &crate::content::Content) -> u32 {
-        let housed: u32 = self.places
+        self.places
             .values()
             .flat_map(|p| p.buildings.iter())
             .filter(|b| b.faction.as_deref() == Some(faction))
             .map(|b| content.buildings.get(&b.kind).map_or(0, |d| d.minion_capacity) * b.level)
-            .sum();
-        housed.min(self.minion_limit(faction))
-    }
-
-    /// Minions a faction's living people can keep however much they build.
-    pub fn minion_limit(&self, faction: &str) -> u32 {
-        // A necromancer holds more of the dead in thrall: one more for every four levels.
-        // A lich held one for every two levels until Nagash alone kept 28 (the user, Oct 26 2026).
-        self.characters.values().filter(|c| c.alive && c.faction == faction).map(|c| MINIONS_PER_MEMBER + level(c.skills.get("necromancy").copied().unwrap_or(0.0)) / 4).sum()
+            .sum()
     }
 
     /// What a minion of a kind takes each dawn: its kind's keep, a fifth more for each other one
@@ -2970,7 +2970,6 @@ pub const RENOWN_WEALTH: u32 = 1;
 pub const LICH_GLORY: u32 = 200;
 pub const RENOWN_TRADE: u32 = 100;
 pub const RENOWN_TRADE_MAX: u32 = 25;
-pub const MINIONS_PER_MEMBER: u32 = 3;
 
 impl World {
     /// Add a group as a new faction (or into an existing one with the same id).

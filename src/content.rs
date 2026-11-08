@@ -545,6 +545,9 @@ pub struct RecipeDef {
     pub skill: String,
     #[serde(default)]
     pub station: Option<String>,
+    /// The level its station must stand at: better buildings, better troops (the user, Nov 8 2026).
+    #[serde(default)]
+    pub station_level: u32,
     #[serde(default)]
     pub min_skill: u32,
     #[serde(default)]

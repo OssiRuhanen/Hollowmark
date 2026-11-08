@@ -652,10 +652,6 @@ fn build_hint(world: &World, content: &Content, c: &Character, b: &String, usabl
         return true;
     }
     if !built.is_empty() && def.stacks() {
-        if def.housing == 0 && def.storage == 0 && world.minion_capacity(&c.faction, content) == world.minion_limit(&c.faction) {
-            let _ = writeln!(out, "  - {}: done, your people have {} ({}); another houses no more minions, your people keep all they can.", def.name, built.len(), built.join(", "));
-            return true;
-        }
         let _ = writeln!(out, "  - (your people already have {} {}: {})", built.len(), def.name, built.join(", "));
     }
     let mut home = fhome;
@@ -1911,8 +1907,7 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
             let list: Vec<String> = mine.iter().map(|(k, n)| format!("{n} {k}")).collect();
             // Severine raised four ossuaries in a session and still kept nine skeletons (w1, session 144).
             let cap = world.minion_capacity(&c.faction, content);
-            let full = if !day && cap == world.minion_limit(&c.faction) { format!(", the most your people can keep: {} for each living one and 1 more for every {} levels of a necromancer's skill; more buildings that house them add none", crate::state::MINIONS_PER_MEMBER, if c.lich { "2 (you are a lich)" } else { "4" }) } else { String::new() };
-            let _ = writeln!(s, "Your faction's minions ({}/{cap} capacity{full}): {}", world.minion_count(&c.faction), list.join("; "));
+            let _ = writeln!(s, "Your faction's minions ({}/{cap} capacity): {}", world.minion_count(&c.faction), list.join("; "));
             // Nagash granted Ted "peaceful passage" to work on his Pyramid, and his guards beat
             // and robbed Ted six hours after he came (session 681): words do not hold them back.
             let guarding = world.creatures.iter().any(|m| m.faction.as_deref() == Some(&c.faction) && matches!(m.order, Order::Guard | Order::Hold { .. }));

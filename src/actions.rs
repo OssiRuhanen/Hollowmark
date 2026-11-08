@@ -2572,6 +2572,32 @@ pub fn razable<'a>(world: &'a World, c: &Character) -> Vec<&'a Building> {
     }).collect()
 }
 
+/// Burnt on its holder's land, the land is scorched: half of what grows there (not water) is spoilt
+/// and nothing grows back for a week (players, Nov 8 2026: war should eat resources).
+pub fn scorch(world: &mut World, content: &Content, place: &str, fid: &str) {
+    let tick = world.tick;
+    let p = world.places.get_mut(place).unwrap();
+    if p.occupier.as_ref().or(p.owner.as_ref()).map(String::as_str) != Some(fid) {
+        return;
+    }
+    if p.scorched <= tick {
+        for r in p.resources.iter_mut().filter(|r| !content.items.get(&r.def.item).is_some_and(|d| d.drawn)) {
+            r.def.stock = (r.def.stock / 2.0).floor();
+        }
+    }
+    p.scorched = tick + SCORCH_DAYS * 24;
+}
+
+/// An enemy building of `fid`'s here it may burn: away from its people's home, none of them awake
+/// by it and no minions of theirs holding the place.
+pub fn burnable(world: &World, fid: &str, place: &str) -> Option<u64> {
+    world.places[place].buildings.iter().find(|b| {
+        b.condition > 0.0 && b.faction.as_deref().is_some_and(|f| world.is_hostile(f, fid) && world.factions.get(f).is_some_and(|x| x.home != place)
+            && !world.characters.values().any(|o| o.alive && !o.asleep && o.faction == f && o.place == place)
+            && crate::creatures::holders(world, f, place).is_empty())
+    }).map(|b| b.id)
+}
+
 /// Odds a patrol needs to fall on an enemy by itself.
 pub const PATROL_ODDS: f32 = 0.6;
 /// Days a land stays scorched once its holder's building there is burnt.
@@ -2621,13 +2647,9 @@ pub fn own_kind<'a>(content: &'a Content, species: &String, bid: &str) -> Option
         .map(|(id, _)| id.as_str())
 }
 
-/// What bounds a people's minions: what each member may keep, or the buildings that
-/// house them, those `c`'s kind and people can raise named.
+/// What bounds a people's minions: the buildings that house them, those `c`'s kind and people can raise named.
 pub fn why_no_room(world: &World, content: &Content, fid: &str, species: Option<&str>) -> String {
     let cap = world.minion_capacity(fid, content);
-    if cap == world.minion_limit(fid) {
-        return format!("your people keep all they may, {MINIONS_PER_MEMBER} for each living one and 1 more for every 4 levels of a necromancer's skill");
-    }
     let ours = |d: &crate::content::BuildingDef| species.is_none_or(|s| d.species.is_empty() || d.species.iter().any(|x| x == s)) && (d.factions.is_empty() || d.factions.iter().any(|x| x == fid));
     let houses: Vec<String> = content.buildings.values().filter(|d| d.minion_capacity > 0 && ours(d)).map(|d| format!("a {} houses {} a level", d.name, d.minion_capacity)).collect();
     format!("your people's buildings lodge {cap}, all taken; build or upgrade one for more: {}", houses.join(", "))
@@ -2845,12 +2867,6 @@ pub fn no_need(world: &World, content: &Content, c: &Character, at: &str, bid: &
     if let Some(r) = up.and_then(|x| world.places[at].resources.iter().find(|r| r.building == Some(x.id))).filter(|r| r.def.stock * 4.0 >= r.def.max) {
         return Some(format!("it still holds {} of {} {}: draw from it; a higher level helps only one drawn low", r.def.stock as u32, r.def.max as u32, content.item_name(&r.def.item)));
     }
-    if b.minion_capacity > 0 && (up.is_some() || world.places[at].buildings.iter().any(|x| x.kind == bid && x.faction.as_deref() == Some(fid))) {
-        let limit = world.minion_limit(fid);
-        if world.minion_capacity(fid, content) >= limit {
-            return Some(format!("your people's buildings already house all the {limit} minions they may keep"));
-        }
-    }
     None
 }
 
@@ -3063,6 +3079,9 @@ fn blocker(world: &World, content: &Content, c: &Character, rid: &str, notes: bo
             kit.push_str(&broken_note(world, content, c, k));
         }
         return Some(if shut.is_empty() { format!("{rid} needs a {st}, and there is none here{kit}") } else { format!("{rid} needs a {st}; the one here is {}{kit}", shut.join("; ")) });
+    }
+    if let Some(st) = r.station.as_ref().filter(|st| r.station_level > 1 && world.station_for(c, st, content).map_or(0, |b| b.level) < r.station_level) {
+        return Some(format!("{rid} needs a {st} of level {} (upgrade the one here)", r.station_level));
     }
     // Raivo of Ashford learned necromancy gathering at Ashford's ossuary and raised his own skeletons (lab).
     if !r.species.is_empty() && !r.species.contains(&c.species) {
@@ -6509,17 +6528,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             for o in world.characters.values_mut().filter(|o| o.faction == fid) {
                 o.mind.relations.entry(cid.to_string()).or_default().shift(-2);
             }
-            // Burnt on its holder's land, the land is scorched: half of what grows there is spoilt
-            // and nothing grows back for a week (players, Nov 8 2026: war should eat resources).
-            let p = world.places.get_mut(&here).unwrap();
-            if p.occupier.as_ref().or(p.owner.as_ref()) == Some(&fid) {
-                if p.scorched <= tick {
-                    for r in p.resources.iter_mut().filter(|r| !content.items.get(&r.def.item).is_some_and(|d| d.drawn)) {
-                        r.def.stock = (r.def.stock / 2.0).floor();
-                    }
-                }
-                p.scorched = tick + SCORCH_DAYS * 24;
-            }
+            scorch(world, content, &here, &fid);
             let owners = world.factions[&fid].name.clone();
             log.push_data(tick, "raze", Some(&here), &[cid], format!("{me} burns down {owners}' {} at {}{}!", def.name, world.place_name(&here), if took.is_empty() { String::new() } else { format!(" and carries off {}", content.bag_text(&took)) }), json!({"news_for": fid}));
             start(world, cid, action, "burning a building".into(), 4, why, Bag::new());
@@ -7389,6 +7398,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
         "idle" => Order::Idle,
         // Nagash spent a session mending ossuaries and carrying stone himself while 28 minions stood guard.
         "mend" => Order::Mend,
+        "patrol" => Order::Patrol,
         "raid" => {
             let target = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone());
             match target {
@@ -7396,7 +7406,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 _ => return Err(format!("'{place}' is not an enemy settlement")),
             }
         }
-        _ => return Err("order must be gather, guard, mend, raid, idle or dismiss".into()),
+        _ => return Err("order must be gather, guard, mend, patrol, raid, idle or dismiss".into()),
     };
     if let Some(to) = order_place(&new) {
         beyond_leash(world, content, &c, to)?;
@@ -8673,7 +8683,7 @@ fn explore(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Re
 fn order_place(o: &Order) -> Option<&String> {
     match o {
         Order::Gather { place, .. } | Order::Raid { place } | Order::Hold { place } => Some(place),
-        Order::Idle | Order::Guard | Order::Mend => None,
+        Order::Idle | Order::Guard | Order::Mend | Order::Patrol => None,
     }
 }
 
@@ -8696,6 +8706,7 @@ pub fn order_text(world: &World, content: &Content, o: &Order) -> String {
         Order::Raid { place } => format!("raid {}", world.place_name(place)),
         Order::Hold { place } => format!("hold {}", world.place_name(place)),
         Order::Mend => "mend worn buildings at home".into(),
+        Order::Patrol => "patrol: burn the enemy's unguarded buildings near by, fall on its weaker folk".into(),
     }
 }
 
@@ -11610,10 +11621,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             if bag_has(&usable, &cost) && build_blocker_for(world, content, c, &c.place, bid, mine).is_none() && spare_yield(world, content, &c.place, bid).is_empty() {
                 // Session 2 built a second oven right after the first was finished.
                 let existing = place.buildings.iter().filter(|x| &x.kind == bid).count();
-                let mut note = if existing > 0 { format!(" - NOTE: {existing} already stand here") } else { String::new() };
-                if b.minion_capacity > 0 && world.minion_capacity(&c.faction, content) == world.minion_limit(&c.faction) {
-                    note += " - NOTE: houses no more minions, your people keep all they can";
-                }
+                let note = if existing > 0 { format!(" - NOTE: {existing} already stand here") } else { String::new() };
                 out.push(match mine {
                     Some(me) => Choice {
                         label: format!("build your own {} here ({}; {} work hours){note}", b.name, content.bag_text(&cost), b.work),
@@ -12668,7 +12676,7 @@ fn command_choices(world: &World, content: &Content, c: &Character, out: &mut Ve
         };
         out.push(Choice {
             // Mordekai re-sent standing orders "so as not to waste the hour" (10-15 failures a session).
-            label: format!("command your minions (now: {}; orders stand): {gather}guard (place), mend (your people's worn buildings at home, from the stockpile), raid (enemy home), idle, dismiss", now.join("; ")),
+            label: format!("command your minions (now: {}; orders stand): {gather}guard (place), mend (your people's worn buildings at home, from the stockpile), patrol (at war: burn the enemy's unguarded buildings within 12h, fall on its weaker folk), raid (enemy home), idle, dismiss", now.join("; ")),
             template: json!({"verb":"command","order":"","place":"","item":"","count":0}),
             args: if world.creatures.iter().filter(|m| commands(world, c, m)).map(|m| &m.kind).collect::<BTreeSet<_>>().len() > 1 { "order, place, item, count (0 = all), kind" } else { "order, place, item, count (0 = all)" },
         });
@@ -13965,12 +13973,10 @@ mod tests {
     fn necromancers_bind_knights_and_command_them_by_kind() {
         let (mut w, c) = world();
         let mut log = Log::default();
-        let before = w.minion_limit("vel");
         let m = w.characters.get_mut("mordekai").unwrap();
         (m.species, m.place, m.activity) = ("undead".into(), "necropolis".into(), None);
         m.skills.insert("necromancy".into(), 16.0);
         m.inventory = Bag::from([("bones".into(), 6), ("iron_ingot".into(), 2)]);
-        assert_eq!(w.minion_limit("vel"), before + 1);
         begin(&mut w, &c, "mordekai", Action::Craft { recipe: "bind_bone_knight".into(), times: 1 }, "", &mut log).unwrap();
         w.tick += 4;
         complete(&mut w, &c, "mordekai", &mut log);
@@ -15744,6 +15750,36 @@ mod tests {
         w.creatures.retain(|m| m.id != guard);
         begin(&mut w, &c, "edda", Action::Raze { building: "crypt".into() }, "", &mut log).unwrap();
         assert!(!w.places[&place].buildings.iter().any(|b| b.id == id));
+    }
+
+    // Rule (the user, Nov 8 2026): troops on patrol set an enemy building alight and it burns down only
+    // after 4 hours with none of its people come; better troops want a barracks raised higher.
+    #[test]
+    fn troops_on_patrol_burn_after_the_fire_takes_and_barracks_levels_gate_troops() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.factions.get_mut("vel").unwrap().hostile = vec!["ashford".into()];
+        w.factions.get_mut("ashford").unwrap().hostile = vec!["vel".into()];
+        for o in w.characters.values_mut().filter(|o| o.faction == "vel") {
+            o.place = "necropolis".into();
+        }
+        let here = w.characters["edda"].place.clone();
+        let id = w.new_id();
+        w.places.get_mut(&here).unwrap().buildings.push(Building { id, kind: "crypt".into(), faction: Some("vel".into()), condition: 100.0, ..Default::default() });
+        let mid = w.new_id();
+        w.creatures.push(Creature { order: Order::Patrol, health: 100.0, ..Creature::new(mid, "militia", Some("ashford"), &here) });
+        crate::creatures::step(&mut w, &c, &mut log);
+        assert!(w.places[&here].buildings.iter().any(|b| b.id == id));
+        w.tick += 4;
+        crate::creatures::step(&mut w, &c, &mut log);
+        assert!(!w.places[&here].buildings.iter().any(|b| b.id == id));
+        let bid = w.new_id();
+        w.places.get_mut(&here).unwrap().buildings.push(Building { id: bid, kind: "barracks".into(), faction: Some("ashford".into()), condition: 100.0, level: 1, ..Default::default() });
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.skills.insert("blades".into(), 400.0);
+        assert!(craft_blocker(&w, &c, &w.characters["edda"], "arm_man_at_arms").is_some_and(|e| e.contains("level 3")));
+        w.places.get_mut(&here).unwrap().buildings.iter_mut().find(|b| b.id == bid).unwrap().level = 3;
+        assert!(!craft_blocker(&w, &c, &w.characters["edda"], "arm_man_at_arms").is_some_and(|e| e.contains("level 3")));
     }
 
     // Rule (players, Nov 8 2026): a patrol finds the nearest unguarded enemy building to burn, and
