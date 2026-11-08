@@ -115,8 +115,8 @@
   "melt_daggers": "melt_swords",
   "slumber_wax": "corpse_candle",
   "roll_slumber_wax": "pour_corpse_candle",
-  "gall_reservoir": "wyrm_gall",
-  "seal_gall_reservoir": "render_wyrm_gall",
+  "gall_reservoir": "nightshade",
+  "seal_gall_reservoir": "steep_belladonna",
   "gall_coffer": "curse_box",
   "prime_gall_coffer": "curse_rot_box",
   "hellebore": "nightshade",
@@ -286,5 +286,9 @@
   "pin_built_beam": "season_oak",
   "spin_honey": "press_honey",
   "queen_hive": "reed_smoker",
-  "rear_queen_hive": "weave_reed_smoker"
+  "rear_queen_hive": "weave_reed_smoker",
+  "wyrm_gall": "nightshade",
+  "render_wyrm_gall": "steep_belladonna",
+  "gall_casket": "lid_casket",
+  "fit_gall_casket": "rig_lid_casket"
 }
