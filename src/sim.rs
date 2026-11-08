@@ -1101,7 +1101,11 @@ impl<'a> Sim<'a> {
             }
             actions::interrupt(world, self.content, &lead, &mut self.log);
             world.characters.get_mut(&lead).unwrap().activity = None;
-            let _ = begin(world, self.content, &lead, Action::Move { to: m.then.clone(), carry: Bag::new() }, &m.what, &mut self.log);
+            // A gathering sent on to the wyrm's lair without the whole chart at hand went nowhere unheard.
+            if let Err(e) = begin(world, self.content, &lead, Action::Move { to: m.then.clone(), carry: Bag::new() }, &m.what, &mut self.log) {
+                let text = format!("{} cannot lead the gathering on to {}: {e}", world.char_name(&lead), world.place_name(&m.then));
+                self.log.push(tick, "meeting", Some(&m.place), &here.iter().map(String::as_str).collect::<Vec<_>>(), text);
+            }
             world.characters.get_mut(&lead).unwrap().steady = None;
         }
         // The company runs out: one goes one's own way again.

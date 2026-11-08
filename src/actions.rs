@@ -4854,6 +4854,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if held(world, &c) {
                 return Err(held_why(world, &c));
             }
+            if world.places.get(&to).is_some_and(|p| p.kind == "lair") {
+                crate::wyrm::take_up_chart(world, cid);
+            }
             // Grist set off 5 times for Bloodbriar, a hidden wood he never found, and heard only "no road" (session 543).
             if world.places.get(&to).is_some_and(|p| p.hidden) && !world.knows_way(cid, &to) {
                 return Err(format!("the way to {} is hidden and you have not found it; {}", world.place_name(&to), way_guides(world, cid, &to)));

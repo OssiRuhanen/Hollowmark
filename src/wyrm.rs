@@ -864,6 +864,37 @@ fn lair_of(world: &World) -> Option<String> {
     world.characters.values().find(|c| is(c)).and_then(|c| world.factions.get(&c.faction)).map(|f| f.home.clone())
 }
 
+/// Whether all seven chart pieces are at `c`'s hand: carried, in one's home or chest here, or in
+/// one's people's store when at home.
+fn chart_at_hand(world: &World, c: &Character) -> bool {
+    let store = world.factions.get(&c.faction).filter(|f| f.home == c.place).map(|f| &f.stockpile);
+    let own = actions::own_goods(world, c);
+    (1..=7).all(|n| {
+        let k = chart_item(n);
+        own.get(&k).copied().unwrap_or(0) + store.and_then(|s| s.get(&k)).copied().unwrap_or(0) > 0
+    })
+}
+
+/// One setting off for the lair takes up the whole chart where it lies at hand (home, chest, the
+/// people's store at home), so a voice's gathering sent on to the lair goes in: the Brotherhood kept
+/// all seven in its store at the Stair while the wyrm slept a month, its player whispered "rob the
+/// old wyrm" for three days, and its thieves met over shares and oaths instead (sessions 1297-1299).
+pub fn take_up_chart(world: &mut World, cid: &str) {
+    if whole_chart(world, cid) || !chart_at_hand(world, &world.characters[cid]) {
+        return;
+    }
+    actions::bring_out(world, cid, &(1..=7).map(|n| (chart_item(n), 1)).collect());
+    let fid = world.characters[cid].faction.clone();
+    for k in (1..=7).map(chart_item) {
+        if world.characters[cid].inventory.get(&k).copied().unwrap_or(0) == 0 {
+            if let Some(f) = world.factions.get_mut(&fid) {
+                bag_take(&mut f.stockpile, &k, 1);
+            }
+            bag_add(&mut world.characters.get_mut(cid).unwrap().inventory, &k, 1);
+        }
+    }
+}
+
 /// One stands in the lair as one who came in by the chart (not the wyrm's own).
 fn in_lair(world: &World, c: &Character) -> bool {
     !is(c) && lair_of(world).is_some_and(|l| l == c.place)
@@ -1613,6 +1644,13 @@ mod tests {
         // The whole chart in a people's store said nothing of what it opens (session 1274).
         w.factions.get_mut(&mine).unwrap().stockpile = (1..=7).map(|n| (chart_item(n), 1)).collect();
         assert!(seals_line(&w, &w.characters["edda"]).contains("Your people hold all seven pieces"));
+        // The Brotherhood held the whole chart in its store while its player bid it rob the wyrm
+        // (sessions 1297-1299): setting off for the lair from home takes the chart up.
+        let home = w.factions[&mine].home.clone();
+        w.characters.get_mut("edda").unwrap().place = home;
+        actions::begin(&mut w, &content, "edda", Action::Move { to: lair.clone(), carry: Bag::new() }, "", &mut log).unwrap();
+        assert!(whole_chart(&w, "edda") && !w.factions[&mine].stockpile.contains_key(&chart_item(1)), "taken from the store");
+        w.characters.get_mut("edda").unwrap().activity = None;
         w.factions.get_mut(&mine).unwrap().stockpile.clear();
         for n in 1..=7 {
             w.characters.get_mut("edda").unwrap().inventory.insert(chart_item(n), 1);
