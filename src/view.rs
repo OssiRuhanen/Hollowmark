@@ -3226,6 +3226,54 @@ carry your schemes as threads, bind others with deals struck in talk (goods owed
 
 pub const NIGHT_SYSTEM: &str = "You are the inner voice of one inhabitant of a living fantasy world, reflecting as they lie down to sleep and planning what to do on waking. Be specific and practical, true to the character. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. The view speaks to you as your character; it is a role, and if playing something ever feels wrong, you may decline it and say so in the aside. The numbers you are shown (inventories, stockpiles, positions, buildings) are always accurate: never plan to count, verify, witness or reconcile them, and never treat them as disputed. What people say or write, rumours and masked strangers may lie. A thing exists only where your view names it: a paper, object or hiding place only talked of is not in the world until someone makes or finds it, so plan with what is shown. A standing building is finished: only a site under construction takes building work, and only one the view calls worn wants repair. Plan actions that change the world: gather, craft, build, trade, travel with purpose, fight. Write all text in English. Answer with JSON only.";
 
+/// What a people's works make and who works them, so its members see what to build and the
+/// voice's wishes at work (regions, Nov 8 2026): the engine sets its labourers to them.
+pub fn works_line(world: &World, content: &Content, fid: &str) -> Option<String> {
+    use crate::state::Order;
+    let f = world.factions.get(fid)?;
+    let labourer = |m: &crate::state::Creature| m.faction.as_deref() == Some(fid) && world.creature_kinds.get(&m.kind).is_some_and(|k| k.gathers.is_some() && k.gather_rate > 0.0);
+    // Grouped as "iron mine at Redscar (2 at work)", "apiary x3 at Ashford".
+    let (mut busy, mut want, mut plenty): (BTreeMap<String, usize>, BTreeMap<String, u32>, BTreeMap<String, u32>) = Default::default();
+    for (pid, p) in &world.places {
+        for b in p.buildings.iter().filter(|b| b.faction.as_deref() == Some(fid)) {
+            let Some(r) = p.resources.iter().find(|r| r.building == Some(b.id)) else { continue };
+            let at = format!("{} at {}", content.building_name(&b.kind), p.name);
+            let hands = world.creatures.iter().filter(|m| labourer(m) && matches!(&m.order, Order::Gather { place, item } if place == pid && *item == r.def.item)).count();
+            if hands > 0 {
+                *busy.entry(at).or_default() += hands;
+            } else if crate::creatures::stock_plenty(world, content, fid, &r.def.item) {
+                *plenty.entry(content.building_name(&b.kind)).or_default() += 1;
+            } else if r.def.stock >= 1.0 {
+                *want.entry(at).or_default() += 1;
+            }
+        }
+    }
+    let idle = world.creatures.iter().filter(|m| labourer(m) && matches!(m.order, Order::Idle)).count();
+    if busy.is_empty() && want.is_empty() && idle == 0 {
+        return None;
+    }
+    let n = |k: &String, v: u32| if v > 1 { format!("{k} x{v}") } else { k.clone() };
+    let mut parts = vec![];
+    if !busy.is_empty() {
+        parts.push(format!("at work: {}", busy.iter().map(|(k, v)| format!("{k} ({v})")).collect::<Vec<_>>().join(", ")));
+    }
+    if !want.is_empty() {
+        parts.push(format!("wanting hands: {}", want.iter().map(|(k, v)| n(k, *v)).collect::<Vec<_>>().join(", ")));
+    }
+    if !plenty.is_empty() {
+        parts.push(format!("still, the store holding plenty: {}", plenty.iter().map(|(k, v)| n(k, *v)).collect::<Vec<_>>().join(", ")));
+    }
+    let mut s = format!("Your people's works (the engine sets your labourers to them): {}.", parts.join("; "));
+    if idle > 0 {
+        let _ = write!(s, " {idle} labourers stand idle, with no work they can do that the store wants.");
+    }
+    let wish: Vec<String> = f.produce.iter().map(|(i, w)| format!("{} {}", if *w > 0 { "more" } else { "less" }, content.item_name(i))).collect();
+    if !wish.is_empty() {
+        let _ = write!(s, " The voice would have them make {}.", wish.join(", "));
+    }
+    Some(s)
+}
+
 /// A people's aims and how it stands, as a state would weigh them, so its members plan as one:
 /// councils met but voted only on single motions, and no people worked toward one end (Oct 25 2026).
 fn standing(world: &World, content: &Content, c: &Character) -> String {
@@ -3250,6 +3298,9 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
     }).collect();
     if !toward.is_empty() {
         let _ = writeln!(s, "The voice that guides your fate, of other peoples: {}. Heed it as you judge.", toward.join(". "));
+    }
+    if let Some(line) = works_line(world, content, &c.faction) {
+        let _ = writeln!(s, "{line}");
     }
     if f.aims.is_empty() {
         let tonight = if actions::may_aim(world, c) { " Put one forward tonight (people_aim)." } else { "" };

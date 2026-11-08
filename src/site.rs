@@ -371,6 +371,18 @@ impl Site {
                         }
                     }
                 }
+                // What the voice would have its people's works make more or less of ("iron_ore=more",
+                // "wood=less", "wheat=normal"): the engine sets its labourers to work by it.
+                Some("produce") => {
+                    let (item, how) = text.split_once('=').unwrap_or(("", ""));
+                    let (item, how) = (item.trim().to_lowercase().replace(' ', "_"), how.trim().to_lowercase());
+                    let want = match how.as_str() { "more" => Some(1), "less" => Some(-1), "normal" => Some(0), _ => None };
+                    if let (Some(fid), Some(want)) = (world.characters.get(to).map(|c| c.faction.clone()).filter(|_| content.items.contains_key(&item)), want) {
+                        let f = world.factions.get_mut(&fid).unwrap();
+                        if want == 0 { f.produce.remove(&item); } else { f.produce.insert(item.clone(), want); }
+                        log.push_data(tick, "council", None, &[to], format!("A voice from beyond would have {}'s works make {how} {}.", f.name, content.item_name(&item)), serde_json::json!({"news_for": fid}));
+                    }
+                }
                 // A rate ("toll=5") goes to the council as a motion in a member's name, as any other.
                 Some("levy") => {
                     let (what, n) = text.split_once('=').unwrap_or(("", ""));

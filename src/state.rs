@@ -461,6 +461,10 @@ pub struct Faction {
     /// Factions tab had too many fields to play by (players, Nov 2 2026).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub toward: BTreeMap<String, Toward>,
+    /// What the voice would have its works make more (1) or less (-1) of, by item: the engine
+    /// sets its labourers to work by it (regions, Nov 8 2026).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub produce: BTreeMap<String, i8>,
     /// Treaties it broke: every people sees its word by them (diplomacy went unused after peace
     /// was made in Oct 2026, nothing it agreed to running on or able to be broken).
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -1816,6 +1820,7 @@ impl World {
                         stance: BTreeMap::new(),
                         wish: BTreeMap::new(),
                         toward: BTreeMap::new(),
+                    produce: BTreeMap::new(),
                         broken: 0,
                         truces: BTreeMap::new(),
                         besieged: false,
@@ -3070,6 +3075,7 @@ impl World {
                     stance: BTreeMap::new(),
                     wish: BTreeMap::new(),
                     toward: BTreeMap::new(),
+                    produce: BTreeMap::new(),
                     broken: 0,
                     truces: BTreeMap::new(),
                     besieged: false,

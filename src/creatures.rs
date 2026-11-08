@@ -35,21 +35,23 @@ fn find_work(world: &World, content: &Content, m: &Creature, kind: Option<&crate
     let f = m.faction.as_deref()?;
     let k = kind.filter(|k| k.gathers.is_some() && k.gather_rate > 0.0)?;
     let far = world.distances(&m.place, guide(m));
-    let mut best: Option<(u64, String, String)> = None;
+    let mut best: Option<(i8, u64, String, String)> = None;
     for (pid, p) in &world.places {
         let Some(h) = far.get(pid).copied().or((pid == &m.place).then_some(0)) else { continue };
         for r in &p.resources {
             let Some(b) = r.building.and_then(|id| p.buildings.iter().find(|b| b.id == id)) else { continue };
-            if b.faction.as_deref() != Some(f) || r.def.stock < 1.0 || !k.can_gather(&r.def.skill) || stock_plenty(world, content, f, &r.def.item) {
+            let want = world.factions[f].produce.get(&r.def.item).copied().unwrap_or(0);
+            if b.faction.as_deref() != Some(f) || r.def.stock < 1.0 || !k.can_gather(&r.def.skill) || want < 0 || (want == 0 && stock_plenty(world, content, f, &r.def.item)) || world.stock_held(f, content) >= world.stock_capacity(f, content) {
                 continue;
             }
             let hands = world.creatures.iter().filter(|o| o.id != m.id && o.faction.as_deref() == Some(f) && matches!(&o.order, Order::Gather { place, item } if place == pid && item == &r.def.item)).count();
-            if hands < JOBS * b.level.max(1) as usize && best.as_ref().is_none_or(|(bh, ..)| h < *bh) {
-                best = Some((h, pid.clone(), r.def.item.clone()));
+            // What the voice wants more of first, then the nearest.
+            if hands < JOBS * b.level.max(1) as usize && best.as_ref().is_none_or(|(bw, bh, ..)| (-want, h) < (*bw, *bh)) {
+                best = Some((-want, h, pid.clone(), r.def.item.clone()));
             }
         }
     }
-    best.map(|(_, p, i)| (p, i))
+    best.map(|(_, _, p, i)| (p, i))
 }
 
 /// Whose knowledge of hidden ways a creature goes by: its master's, else its people's; a beast knows none.
@@ -1079,7 +1081,9 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
             }
             Order::Gather { place, item } => {
                 // Minions stop when the stockpile already holds plenty; the leader re-tasks them.
-                if m.faction.as_deref().is_some_and(|f| stock_plenty(world, content, f, &item)) {
+                // One the voice wants more of goes on past plenty, till the store is full.
+                let more = |f: &str| world.factions[f].produce.get(&item).is_some_and(|w| *w > 0) && world.stock_held(f, content) < world.stock_capacity(f, content);
+                if m.faction.as_deref().is_some_and(|f| stock_plenty(world, content, f, &item) && !more(f)) {
                     m.order = Order::Idle;
                     log.push(tick, "minion_idle", Some(&m.place), &[], format!("A {} of {} stops gathering {item}: the stockpile holds plenty.", m.kind, m.faction.as_deref().and_then(|f| world.factions.get(f)).map_or(String::new(), |f| f.name.clone())));
                 } else if m.place != place {

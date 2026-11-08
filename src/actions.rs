@@ -14233,9 +14233,40 @@ mod tests {
         // At the mine they dig the mine's face, not the seam by hand.
         let m = w.creatures.iter_mut().find(|m| m.id == 9101).unwrap();
         (m.place, m.heading, m.busy_until) = ("quarry".into(), None, 0);
+        for _ in 0..10 {
+            w.tick += 1;
+            crate::creatures::step(&mut w, &c, &mut log);
+        }
+        assert!(w.places["quarry"].resources.iter().find(|r| r.building == Some(995)).unwrap().def.stock < 30.0);
+    }
+
+    // Rule (regions, Nov 8 2026): the voice's "more" sends labourers to work past a store's plenty,
+    // "less" keeps them off it.
+    #[test]
+    fn the_voice_steers_what_labourers_make() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let f = w.characters["edda"].faction.clone();
+        let home = w.factions[&f].home.clone();
+        let mut def = c.buildings["iron_mine"].resource.clone().unwrap();
+        def.stock = 30.0;
+        let q = w.places.get_mut("quarry").unwrap();
+        q.buildings.push(Building { id: 995, kind: "iron_mine".into(), faction: Some(f.clone()), level: 1, ..Default::default() });
+        q.resources.push(Resource { def, building: Some(995), found: false, used: 0, sown: 0 });
+        w.factions.get_mut(&f).unwrap().stockpile.insert("iron_ore".into(), crate::creatures::STOCK_ENOUGH);
+        w.creatures.push(Creature::new(9101, "quarryman", Some(&f), &home));
+        crate::creatures::step(&mut w, &c, &mut log);
+        assert!(matches!(w.creatures.iter().find(|m| m.id == 9101).unwrap().order, Order::Idle));
+        w.factions.get_mut(&f).unwrap().produce.insert("iron_ore".into(), 1);
         w.tick += 1;
         crate::creatures::step(&mut w, &c, &mut log);
-        assert!(w.places["quarry"].resources.iter().find(|r| r.building == Some(995)).unwrap().def.stock < 30.0);
+        assert!(matches!(&w.creatures.iter().find(|m| m.id == 9101).unwrap().order, Order::Gather { item, .. } if item == "iron_ore"));
+        w.factions.get_mut(&f).unwrap().stockpile.insert("iron_ore".into(), 0);
+        w.factions.get_mut(&f).unwrap().produce.insert("iron_ore".into(), -1);
+        w.creatures.push(Creature::new(9102, "quarryman", Some(&f), &home));
+        w.tick += 1;
+        crate::creatures::step(&mut w, &c, &mut log);
+        assert!(matches!(w.creatures.iter().find(|m| m.id == 9102).unwrap().order, Order::Idle));
     }
 
     // Rule: a planted thought reaches the target as their own, burns the reagents, and a hallowed thing turns it.
