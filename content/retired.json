@@ -231,5 +231,11 @@
   "stamp_ore": "smelt_iron",
   "smelt_stamped_ore": "smelt_iron",
   "drawn_comb": "honeycomb",
-  "hive_drawn_comb": "hive_fresh_frames"
+  "hive_drawn_comb": "hive_fresh_frames",
+  "bennet_bond_roll": "chronicle_copy",
+  "voss_wage_roll": "chronicle_copy",
+  "attested_copy": "chronicle_copy",
+  "copy_bond_roll": "copy_starwatch_chronicle",
+  "copy_wage_roll": "copy_starwatch_chronicle",
+  "couch_rag_paper": "seethe_flax_paper"
 }
