@@ -2759,14 +2759,24 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             // own odds, as last spied by one of it, and what a won raid pays each.
             let band: Vec<&Character> = std::iter::once(c).chain(b.members.iter().map(|m| &world.characters[m])).collect();
             let all: i32 = band.iter().map(|x| actions::strength(x, content)).sum();
-            let spied = band.iter().flat_map(|x| &x.intel).filter(|i| i.about == b.target).filter_map(|i| Some((i.tick, i.guard.as_ref()?))).max_by_key(|x| x.0);
-            // The Pact's four stood 760 against the Stair's 871, 703 with a ladder and a firepot of the 17
-            // and 76 in their store, and were told only "0 times in 100": no raid in 20 sessions (session 1301).
+            // Bob led a band of one against the Stair by an old report of his own (Day 5106, 910: "0 times
+            // in 100") while his people at home held Nick's fresher one (694) by which Jack, Jaquki and Pete
+            // with him won on any roll; Mikey disbanded his of two, "we can't beat the Stair" (session 1307):
+            // the freshest report of the band or of one's people at home, and who of them would turn it.
+            let ours = world.factions.get(&c.faction).map(|f| f.home.clone()).unwrap_or_default();
+            let kin: Vec<&Character> = world.characters.values().filter(|x| x.alive && x.faction == c.faction && x.id != c.id && !b.members.contains(&x.id)).collect();
+            let spied = band.iter().copied().chain(kin.iter().copied().filter(|x| x.place == ours && !actions::travelling(x))).flat_map(|x| &x.intel).filter(|i| i.about == b.target).filter_map(|i| Some((i.tick, i.guard.as_ref()?))).max_by_key(|x| x.0);
             let odds = spied.map_or(" Its defense none of you has spied.".to_string(), |(t, g)| {
                 let carried = if actions::ladder(c, content).is_some() { 2 } else { 0 } + if actions::firepot(c, content).is_some() { 1 } else { 0 };
                 let (now, geared) = (actions::raid_chance(all, g.defense - carried * g.walls), actions::raid_chance(all, g.defense - 3 * g.walls));
                 let gear = if geared > now { format!(" ({geared} with a ladder and a firepot in your own pack: only the leader's count)") } else { String::new() };
-                format!(" As spied Day {} (defense {}), the {} of you ({all}) win it {now} times in 100{gear}.", day_of(t), g.defense, band.len())
+                let mut more: Vec<(i32, &Character)> = kin.iter().map(|x| (actions::strength(x, content), *x)).collect();
+                more.sort_by_key(|k| std::cmp::Reverse(k.0));
+                let more: Vec<(i32, &Character)> = more.into_iter().take(4usize.saturating_sub(band.len())).collect();
+                let with = all + more.iter().map(|k| k.0).sum::<i32>();
+                let fuller = actions::raid_chance(with, g.defense - carried * g.walls);
+                let ask = if more.is_empty() || fuller <= now { String::new() } else { format!("; joined by {} of your people, about {with}: {fuller} times in 100 (ask them in talk)", more.iter().map(|k| k.1.id.as_str()).collect::<Vec<_>>().join(", ")) };
+                format!(" As spied Day {} (defense {}), the {} of you ({all}) win it {now} times in 100{gear}{ask}.", day_of(t), g.defense, band.len())
             });
             let prize = world.factions[&b.target].treasury / 20;
             let prize = if prize < 50 { String::new() } else { format!(" A won raid puts about {prize} coins in each raider's purse.") };
