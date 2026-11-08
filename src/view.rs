@@ -2756,8 +2756,15 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             // own odds, as last spied by one of it, and what a won raid pays each.
             let band: Vec<&Character> = std::iter::once(c).chain(b.members.iter().map(|m| &world.characters[m])).collect();
             let all: i32 = band.iter().map(|x| actions::strength(x, content)).sum();
-            let spied = band.iter().flat_map(|x| &x.intel).filter(|i| i.about == b.target).filter_map(|i| Some((i.tick, i.guard.as_ref()?.defense))).max_by_key(|x| x.0);
-            let odds = spied.map_or(" Its defense none of you has spied.".to_string(), |(t, d)| format!(" As spied Day {} (defense {d}), the {} of you ({all}) win it {} times in 100.", day_of(t), band.len(), actions::raid_chance(all, d)));
+            let spied = band.iter().flat_map(|x| &x.intel).filter(|i| i.about == b.target).filter_map(|i| Some((i.tick, i.guard.as_ref()?))).max_by_key(|x| x.0);
+            // The Pact's four stood 760 against the Stair's 871, 703 with a ladder and a firepot of the 17
+            // and 76 in their store, and were told only "0 times in 100": no raid in 20 sessions (session 1301).
+            let odds = spied.map_or(" Its defense none of you has spied.".to_string(), |(t, g)| {
+                let carried = if actions::ladder(c, content).is_some() { 2 } else { 0 } + if actions::firepot(c, content).is_some() { 1 } else { 0 };
+                let (now, geared) = (actions::raid_chance(all, g.defense - carried * g.walls), actions::raid_chance(all, g.defense - 3 * g.walls));
+                let gear = if geared > now { format!(" ({geared} with a ladder and a firepot in your own pack: only the leader's count)") } else { String::new() };
+                format!(" As spied Day {} (defense {}), the {} of you ({all}) win it {now} times in 100{gear}.", day_of(t), g.defense, band.len())
+            });
             let prize = world.factions[&b.target].treasury / 20;
             let prize = if prize < 50 { String::new() } else { format!(" A won raid puts about {prize} coins in each raider's purse.") };
             let _ = writeln!(s, "You lead band #{} against {} at {}{road}: with you {}; {} members in all, {state}.{odds}{prize} Raid it with them beside you: your people there raid as one. You alone decide.", b.id, world.foe_name(&b.target), world.place_name(&home), if with.is_empty() { "none yet".to_string() } else { with.join(", ") }, b.members.len());
@@ -3303,6 +3310,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         let odds = match (odds(g.defense), odds(best)) {
             (_, 0) => "beyond your people as you know them".to_string(),
             (100, _) => format!("{who} win it on any roll of the dice, with no ladder or firepot{}", if odds(g.defense * 5 / 4) == 100 { ", and would were it a quarter stronger since" } else { "" }),
+            (p, pg) if pg >= 50 && p < 50 => format!("{who} win {pg} times in 100 if the one who leads carries a ladder and a firepot (only the leader's count; without them {p})"),
             (p, pg) => format!("{who} win {p} times in 100 ({pg} with ladder and firepot)"),
         };
         if seen.is_some() {
