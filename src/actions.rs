@@ -4506,7 +4506,8 @@ fn fit(world: &World, c: &Character, a: Action) -> Action {
         Action::Give { to, items } => {
             // A gift to someone at home may come from the stockpile too (session 870).
             let mut have = pack.clone();
-            for (k, v) in store.iter().flatten().filter(|_| world.characters.contains_key(&to) && to != c.id) {
+            let stall = world.stalls.get(&c.id).filter(|st| st.place == c.place).map(|st| &st.goods);
+            for (k, v) in store.iter().flatten().chain(stall.into_iter().flatten()).filter(|_| world.characters.contains_key(&to) && to != c.id) {
                 bag_add(&mut have, k, *v);
             }
             Action::Give { items: clamp(&items, &have).unwrap_or(items), to }
@@ -5295,7 +5296,11 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             // (stored within the hours) nor give them, carrying none (session 870): at home a gift to
             // someone may come from one's people's stockpile, as withdrawing would.
             let stocked = world.factions.get(&c.faction).filter(|f| f.home == here && tick >= c.barred && world.characters.contains_key(&to) && to != cid).map(|f| f.stockpile.clone()).unwrap_or_default();
-            let items = if items.iter().all(|(k, n)| k != COINS && own.get(k).copied().unwrap_or(0) + stocked.get(k).copied().unwrap_or(0) >= *n) { items } else { carried_of(&c, items) };
+            // Aki owed Raivo 36 wax candles and gave the 9 she carried, 35 on her own stall beside her,
+            // and the debt broke for 27 (session 1314): a gift to someone here may come off one's stall here.
+            let stall = world.stalls.get(cid).filter(|st| st.place == here && world.characters.contains_key(&to) && to != cid).map(|st| st.goods.clone()).unwrap_or_default();
+            let held = |k: &str| own.get(k).copied().unwrap_or(0) + stall.get(k).copied().unwrap_or(0);
+            let items = if items.iter().all(|(k, n)| k != COINS && held(k) + stocked.get(k).copied().unwrap_or(0) >= *n) { items } else { carried_of(&c, items) };
             // Coins into a construction's purse pay whoever works on it and brings what it wants.
             // A site named "#901" reads as "creature:901" by now, as a home's does. Mikey put coins
             // "to quarter" and George bones "to wall_of_skulls" and were told no one by that name
@@ -5431,7 +5436,16 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 };
                 return Err(format!("you gave {} {} at {}:00 already, so it is in their hands: giving it again would give it twice{hurt}; do the next thing, or name another amount if you mean to give more", world.char_name(&to), bag_text_coins(content, &asked), hour_of(t.tick)));
             }
-            let short: Bag = items.iter().map(|(k, n)| (k.clone(), n.saturating_sub(own.get(k).copied().unwrap_or(0)))).filter(|(k, n)| *n > 0 && stocked.get(k).copied().unwrap_or(0) >= *n).collect();
+            let off: Bag = items.iter().map(|(k, n)| (k.clone(), n.saturating_sub(own.get(k).copied().unwrap_or(0)).min(stall.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
+            if !off.is_empty() && is_present(world, cid, &to) {
+                let st = world.stalls.get_mut(cid).unwrap();
+                for (k, n) in &off {
+                    bag_take(&mut st.goods, k, *n);
+                }
+                char_give(world.characters.get_mut(cid).unwrap(), &off);
+                log.push(tick, "stall", Some(&here), &[cid], format!("{me} takes {} off their stall to give.", content.bag_text(&off)));
+            }
+            let short: Bag = items.iter().map(|(k, n)| (k.clone(), n.saturating_sub(held(k)))).filter(|(k, n)| *n > 0 && stocked.get(k).copied().unwrap_or(0) >= *n).collect();
             if !short.is_empty() && is_present(world, cid, &to) {
                 let f = world.factions.get_mut(&c.faction).unwrap();
                 for (k, n) in &short {
@@ -18368,6 +18382,20 @@ mod tests {
         w.characters.get_mut("edda").unwrap().activity = None;
         begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("plank".to_string(), 3)]) }, "", &mut log).unwrap();
         assert_eq!((w.characters["brann"].inventory["plank"], w.characters["edda"].chest.get("plank").copied().unwrap_or(0)), (before + 5, 0));
+    }
+
+    // Session 1314: Aki owed Raivo 36 wax candles, gave the 9 she carried, 35 on her stall beside her; the debt broke.
+    #[test]
+    fn a_gift_draws_on_ones_stall_here() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        w.characters.get_mut("brann").unwrap().place = place.clone();
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("plank".to_string(), 1)]);
+        w.stalls.insert("edda".into(), Stall { place, name: "Edda's".into(), goods: Bag::from([("plank".into(), 5)]), prices: Bag::from([("plank".into(), 3)]), till: 0 });
+        let before = w.characters["brann"].inventory.get("plank").copied().unwrap_or(0);
+        begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("plank".to_string(), 4)]) }, "", &mut log).unwrap();
+        assert_eq!((w.characters["brann"].inventory["plank"], w.stalls["edda"].goods["plank"]), (before + 4, 2));
     }
 
     // Session 870: Ilyra stored a grimoire for Seraphine, then could neither take it out nor give it.
