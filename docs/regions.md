@@ -65,6 +65,8 @@ Brotherhood omistaa lähes kaikki harvinaiset ja kaikki kaivokset Redscaria luku
 - **b)** Maa pysyy, mutta palkat ja ylläpito tekevät 49 paikan pitämisestä viidelle mahdotonta. Tuotantoa ei synny ilman työntekijöitä, joten maa on arvotonta, kunnes joku miehittää sen.
 - **c)** Maa pysyy, ja sota ratkaisee.
 
+**Päätetty a (käyttäjä 8.11.).** Vaiheen 2 siirtymässä kansan maaksi jää koti ja ne paikat, joissa kansalla on etuvartio (claims) tai tuotantorakennus. Muut vapautuvat. Huom: w1:ssä on jo `held`-resursseja (esim. Oakmossin tukit), joita saa kerätä vain maan omistaja ja sen liittolaiset. Se on saman ajatuksen esiaste.
+
 ## Vaihe 1: tuotantorakennus ja työntekijät
 
 **Content.** Rakennus saa kentän `works`:

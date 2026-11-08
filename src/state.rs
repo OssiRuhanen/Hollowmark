@@ -2043,6 +2043,9 @@ impl World {
             if let Some(p) = def.places.get(pid) {
                 place.description = p.description.clone();
                 place.lawless = p.lawless;
+                // And one it has since taken away goes: star iron left the Downs when rare goods
+                // were kept to two places each (the user, Nov 8 2026). Finds and buildings' yields stay.
+                place.resources.retain(|r| r.building.is_some() || r.found || p.resources.iter().any(|d| d.item == r.def.item));
                 let new: Vec<ResourceDef> = p.resources.iter().filter(|d| !place.resources.iter().any(|r| r.building.is_none() && r.def.item == d.item)).cloned().collect();
                 for mut d in new {
                     d.stock = d.max;
