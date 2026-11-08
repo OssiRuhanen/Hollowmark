@@ -221,3 +221,41 @@ scripts/lab.sh regions2 48            # sama labi jatkuu
 - Seurattavaa:
   - `grep minion_work $L/events.jsonl`: työläiset menevät töihin.
   - Laskeeko joku kaivoksen perustukset, ja mitä yörivi sanoo ennen ja jälkeen.
+
+## Tila 8.11. myöhään: vaiheet 0–4 tehty (haara regions, ei pushattu)
+
+- **Vaihe 2 (57525bc).**
+  - Etuvartio (watch post, watchtower, lookout) ottaa vapaan paikan, kun tie yhdistää sen kansan maahan tai kotiin. Kahden rakennuksen sääntö on poistettu.
+  - Esiintymän tuotantorakennus vain omalle maalle. Yörivi kertoo, missä etuvartio tarvitaan ensin.
+  - Maa palautettiin kerran (päätös a): w1:n kopiossa Brotherhood 49 → 1, vapaana 64/74.
+- **Vaiheet 3–4 (af4a169), `src/economy.rs`.**
+  - Markkina jokaisessa kodissa: oma varasto ja kukkaro. Kukkarot ja varastot ovat puolet vanhan karavaanin kukkarosta ja varastosta, jaettuna. Karavaanin reitti on tyhjä, joten vaunut eivät enää kierrä, mutta veneet tulevat yhä Smugglers' Stairiin.
+  - Hinta laskee varaston kasvaessa, myyntihinta on 1,5× ostohinta, ja kaupunkilaiset kuluttavat 5 % joka aamu. Rahaa ei synny.
+  - Hahmon verbi `market` (sell, buy) yhdellä kutsulla.
+  - Kärry syntyy, kun tilt_wagon on kotivarastossa (enintään 3). Moottori ajaa kärryt:
+    - hakee etätöiden varastot kotiin; työläinen jättää kuorman työn varastoon, kun kansalla on kärry
+    - myy ylijäämän (yli 300) markkinalle, joka maksaa siitä eniten, ei alle puolen arvon
+    - ostaa sitä, mitä kotona olevat työmaat kaipaavat
+  - Vivut postilaatikosta: `trade` (iron_ore=buy 40 / wood=sell 100 / wood=off; kun yksikin sääntö on asetettu, oletussäännöt eivät enää päde), `route` (1=mirelake,smugglers; tyhjä palauttaa moottorin oman reitin), `wagon` (1=capacity|speed|guards; maksetaan kotivarastosta: handcart, horse, sword + leather armor).
+  - Sodassa oleva vihollinen ryöstää kärryn, jos sillä on paikalla Hold- tai Patrol-minioneita tai patrol-hahmoja ja se on vahvempi.
+  - Yörivi kärryistä.
+- **Testit ja ajot:**
+  - Testit markkinalle, kärryille ja ryöstölle, yhteensä 393. `scripts/gate.sh worlds/w1` menee läpi.
+  - Skriptattu 96 h w1:n kopiolla: tick enintään 0,3 s. Kärryt jakautuivat neljälle markkinalle, ja Brotherhood osti lankkuja quarteriinsa.
+- **Ei tehty:**
+  - palkat hahmoille
+  - council-motiot produce- ja trade-säädöille (NPC-kansat käyttävät oletuksia)
+  - sivuston ja MCP:n napit
+  - warscore, relations ja vakoilu (grand-strategy.md)
+  - rebase mainiin (haara on mainista 8.11. illalla)
+
+### Huomisen testiin lisää
+
+```sh
+H=./target/release/hollowmark; L=../hollowmark/worlds/lab/regions2
+$H mail $L beard trade "iron_ingot=buy 40"       # Pactin kärryt ostavat rautaharkkoja
+$H mail $L beard route "1=bloodbriar,ashford"     # kärry 1 kiertää nämä
+$H mail $L beard wagon "1=guards"                 # vaatii miekan ja nahkapanssarin kotivarastossa
+jq '.factions.the_crimson_pact.stockpile.tilt_wagon=1' $L/state.json > /tmp/s && mv /tmp/s $L/state.json   # lahjoita kärry, jos haluat nopeasti
+grep -E '"(wagon|wagon_robbed|market_open|minion_work)"' $L/events.jsonl | tail
+```
