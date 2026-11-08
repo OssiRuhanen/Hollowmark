@@ -12133,7 +12133,25 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
                         let def = settlement_defense(world, content, &b.target, &f.home);
                         let treasures: Vec<&str> = f.stockpile.iter().filter(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.renown > 0)).map(|(k, _)| k.as_str()).collect();
                         let treasures = if treasures.is_empty() { String::new() } else { format!("; their treasures {}", treasures.join(", ")) };
-                        format!("with you {side} vs their store's defense about {def}: win {} in 100, a twentieth of their {} coins to each raider{treasures}", raid_chance(side, def), f.treasury)
+                        // Each of Nick, Jack and Jaquki read "with you 385 vs 423: win 0 in 100" alone and none
+                        // joined, though two of them together carried it (session 1268): name who else it takes.
+                        let mut more = String::new();
+                        if raid_chance(side, def) < 75 {
+                            let mut kin: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.faction == c.faction && o.id != c.id && o.id != b.leader && !b.members.contains(&o.id)).collect();
+                            kin.sort_by_key(|o| -strength(o, content));
+                            let (mut sum, mut names) = (side, vec![]);
+                            for o in kin {
+                                if raid_chance(sum, def) >= 75 {
+                                    break;
+                                }
+                                sum += strength(o, content);
+                                names.push(o.id.as_str());
+                            }
+                            if !names.is_empty() {
+                                more = format!("; with {} also: {sum}, win {}", names.join(", "), raid_chance(sum, def));
+                            }
+                        }
+                        format!("with you {side} vs their store's defense about {def}: win {} in 100{more}, a twentieth of their {} coins to each raider{treasures}", raid_chance(side, def), f.treasury)
                     }
                     None => format!("with you {side} vs their {}", strength(&world.characters[&b.target], content)),
                 };
