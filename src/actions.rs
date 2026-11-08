@@ -2873,8 +2873,12 @@ fn blocker(world: &World, content: &Content, c: &Character, rid: &str, notes: bo
                 // in its store, 32,000 characters (session 1092): name the one asked for, else a few.
                 let broken: Vec<&str> = have.keys().filter_map(|k| k.strip_prefix("broken_")).collect();
                 let named: Vec<&str> = broken.iter().copied().filter(|i| *i == whole || rid.contains(*i)).collect();
-                let more = if named.is_empty() { broken.len().saturating_sub(5) } else { 0 };
-                let pick: Vec<&str> = if named.is_empty() { broken.into_iter().take(5).collect() } else { named };
+                // Beard mended his master's tools, then crafted mend_master_tools six times more,
+                // told each time the cost of five other broken things (session 1284): a known
+                // item with nothing broken of it gets its own answer.
+                let asked = !whole.is_empty() && content.items.contains_key(&whole);
+                let more = if named.is_empty() && !asked { broken.len().saturating_sub(5) } else { 0 };
+                let pick: Vec<&str> = if !named.is_empty() { named } else if asked { vec![] } else { broken.into_iter().take(5).collect() };
                 // Mordekai, told only the whole cost, sought ingots in his home and invented recipes (session 580).
                 let mut ways: Vec<String> = pick.into_iter().filter_map(|i| content.mend(i, &have).map(|(_, need)| {
                     let short: Vec<String> = need.iter().filter(|(k, n)| have.get(*k).copied().unwrap_or(0) < **n)
@@ -2885,7 +2889,11 @@ fn blocker(world: &World, content: &Content, c: &Character, rid: &str, notes: bo
                     ways.push(format!("and {more} more broken things"));
                 }
                 // Aki mended a whole harp six times after making it anew (session 630).
-                let none = if have.contains_key(&whole) { format!("you hold nothing broken; your {} is whole: use it", content.item_name(&whole)) } else { "you hold nothing broken".into() };
+                let none = match (asked, have.contains_key(&whole)) {
+                    (true, true) => format!("you hold no broken {0}; your {0} is whole: use it", content.item_name(&whole)),
+                    (true, false) => format!("you hold no broken {}", content.item_name(&whole)),
+                    _ => "you hold nothing broken".into(),
+                };
                 format!("no recipe '{rid}': mend is its own option, offered once what it takes is at hand; {}", if ways.is_empty() { none } else { ways.join(", ") })
             }
             // Cerys crafted "read_corvin_poison_tally" thrice to read it (session 580).
