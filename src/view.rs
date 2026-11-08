@@ -2369,7 +2369,7 @@ pub fn with_variant(v: Option<&crate::content::VariantDef>, system: &str, prompt
     let (mut out, mut skip, mut added) = (String::new(), false, v.add.is_empty());
     for line in prompt.lines() {
         if let Some(h) = line.strip_prefix("== ").and_then(|h| h.strip_suffix(" ==")) {
-            skip = !KEEP.contains(&h) && v.drop.iter().any(|d| d == h);
+            skip = !KEEP.contains(&h) && v.drop.iter().any(|d| h.starts_with(d.as_str()));
             if h == KEEP[0] && !added {
                 let _ = writeln!(out, "{}", v.add);
                 added = true;

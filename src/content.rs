@@ -1120,7 +1120,7 @@ pub struct VariantDef {
     /// What it tries, and why.
     #[serde(default)]
     pub note: String,
-    /// Sections left out, by heading ("YOU REMEMBER" for "== YOU REMEMBER ==").
+    /// Sections left out, by how their heading begins ("YOU REMEMBER" for "== YOU REMEMBER ==").
     #[serde(default)]
     pub drop: Vec<String>,
     /// Lines left out, by how they begin.

@@ -148,12 +148,19 @@ fn variants(dir: &Path, content: &Content, session: u64, now: &Value) -> String 
             }
         }
         let _ = writeln!(s, "\n## {} prompt variants (last 20 sessions; folk dealt anew each day{})\n", if night { "Night" } else { "Day" }, if night { "; judged by the day decisions their nights planned" } else { "" });
+        // Its own prompt's mean length, the day's or the night's: smaller plays better.
+        let size = |m: &BTreeMap<String, u64>| {
+            let (c, n) = if night { ("night_chars", "nights") } else { ("chars", "n") };
+            m.get(c).copied().unwrap_or(0) / m.get(n).copied().unwrap_or(0).max(1)
+        };
+        let plain = sum.get("plain").map_or(0, size).max(1);
         for (arm, note) in [("plain", "the plain prompt")].into_iter().chain(on.iter().map(|v| (v.id.as_str(), v.note.as_str()))) {
             let m = sum.remove(arm).unwrap_or_default();
             let get = |k: &str| m.get(k).copied().unwrap_or(0);
             let pct = |k: &str| 100.0 * get(k) as f32 / get("n").max(1) as f32;
-            let nights = if night { format!("{} nights of {} chars, ", get("nights"), get("night_chars") / get("nights").max(1)) } else { String::new() };
-            let _ = writeln!(s, "- {arm}: {nights}{} decisions, failed {:.1}%, idle {:.1}%, deeds {:.1}%, with others {:.1}%, day prompt {} chars. {note}", get("n"), pct("failed"), pct("idle"), pct("deeds"), pct("others"), get("chars") / get("n").max(1));
+            let nights = if night { format!("{} nights, ", get("nights")) } else { String::new() };
+            let vs = if arm == "plain" { String::new() } else { format!(" ({:+.0}% vs plain)", 100.0 * (size(&m) as f32 / plain as f32 - 1.0)) };
+            let _ = writeln!(s, "- {arm}: {nights}{} decisions, failed {:.1}%, idle {:.1}%, deeds {:.1}%, with others {:.1}%, {} prompt {} chars{vs}. {note}", get("n"), pct("failed"), pct("idle"), pct("deeds"), pct("others"), if night { "night" } else { "day" }, size(&m));
         }
     }
     s

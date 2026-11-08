@@ -137,21 +137,29 @@ wake; this is not your one change:
   decisions"), and an ended one stays in the file, which is the family tree
   of what the world has tried. Read the ended ones before adding: do not
   try a lost idea again; build on what won.
-- An arm past 3,000 decisions that plays worse than plain (2 points more
-  failed or idle, or 2 fewer deeds or with others, and nothing better)
-  ends lost. One that plays no better past 6,000 ends too ("even"), unless
-  it is shorter.
-- One past 3,000 that plays better (2 points more deeds or with others, no
-  more failed) is the next fix wake's change: write it into the plain
-  prompt (src/view.rs, DAY_SYSTEM, option labels in src/actions.rs) for all,
-  and end it won. Say in the commit what it scored.
-- Keep 3 day and 2 night variants running: when fewer, add one with
-  `born`: {N}. A variant
-  tries one idea, its why in `note`: sections left out (`drop`, by heading), lines cut
-  (`cut`, by how they begin), words reworded (`replace`: [from, to]), a line
-  above the options (`add`), words in the day's system text (`system`). Try
-  what the report shows failing, idle or unused, a shorter prompt, a bolder
-  wording, an old view rule turned off. See it with
+- Smaller plays better, and the prompts only grow if left alone (the day's
+  median passed 16,000 characters, Nov 8 2026): size counts in every
+  verdict. The report gives each arm's length against plain.
+- An arm past 3,000 decisions (600 nights) that plays worse than plain (2
+  points more failed or idle, or 2 fewer deeds or with others, and nothing
+  better) ends lost. One that plays as well and is 5% shorter or more ends
+  won; one that plays as well and is not shorter ends even.
+- One that plays better (2 points more deeds or with others, no more
+  failed) ends won; if it is longer than plain, it must play 3 points
+  better. A won one is the next fix wake's change: write it into the plain
+  prompt for all (src/view.rs, DAY_SYSTEM, NIGHT_SYSTEM, option labels in
+  src/actions.rs), and if it adds text, cut as much elsewhere in the same
+  change, so plain never grows. Say in the commit what it scored.
+- Keep 3 day and 2 night variants running, one of each always a cut: a
+  section or lines left out, a wording made shorter, an old explanation
+  dropped (options stay, so no deed is lost: only how much is said about
+  it). When fewer run, add one with `born`: {N}. A variant tries one idea,
+  its why in `note`: sections left out (`drop`, by how the heading begins), lines cut
+  (`cut`, by how they begin), words reworded (`replace`: [from, to]), a
+  line above the options (`add`; at night at the end), words in the system
+  text (`system`). Try what the report shows failing, idle or unused, what
+  the longest sections and options are, a bolder wording, an old view rule
+  turned off. See it with
   `./target/release/hollowmark prompt {WORLD} <character id> [--night] --variant <id>`.
 - Judge by what characters do, not what they say. Never a variant that
   tells them to be good, honest or careful: that makes a duller world.
