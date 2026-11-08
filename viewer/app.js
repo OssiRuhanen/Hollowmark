@@ -698,7 +698,7 @@ const MOTIONS = {
   aim: ["Set an aim", "An end your people works toward together (up to three). Begin with #N to rewrite aim N."],
   creed: ["Change the creed", "Your people's creed in its own words, up to 500 characters."],
   pay: ["Pay from the treasury", "Pay coins from your treasury to someone, or into a construction's purse (#id)."],
-  guards: ["Hire guards", "Hire sellswords to guard your home (needs an inn there): each keeps 5 coins a day from the treasury, a fifth more for each other one."],
+  guards: ["Hire guards or muster troops", "Hire sellswords to guard your home (needs an inn there), or muster troops at your barracks from the treasury and stores (militia at level 1, archers 2, men-at-arms 3, riders 4), to guard home or patrol at war. Each takes its keep each dawn, a fifth more for each other one of its kind."],
   terms: ["Set a building's terms", "Who may use one of your people's buildings (open to all, or your people only), the fee a use, and the wage an hour for repairs."],
   sell: ["Sell a building", "Sell one of your people's buildings to someone, for coins they pay into your treasury."],
   demolish: ["Pull down a building", "Pull down one of your people's buildings at home; part of what it took comes back to the store."],
@@ -717,7 +717,9 @@ const MOTION_FIELDS = [
   ["building", "Building", "terms sell demolish", "One of your people's buildings at home.", "building"],
   ["to", "To whom", "pay sell", "A person (pick from the list), or #id of a construction to fill its purse.", "person"],
   ["coins", "Coins", "pay sell", "How many coins: paid out, or the price.", "num"],
-  ["guards", "Guards in all", "guards", "How many sellswords stand guard at home in all, 1-10.", "num"],
+  ["guards", "How many", "guards", "How many to hire or muster, 1-10.", "num"],
+  ["troop", "Who", "guards", "Sellswords from an inn, or troops from your barracks, armed from your store (what it lacks the treasury buys in at twice the price).", "troop"],
+  ["patrol", "Send on patrol", "guards", "At war they burn the enemy's unguarded buildings near by (each takes 4 hours to burn) and fall on its weaker folk; else they guard home.", "check"],
   ["rule", "Who may use it", "terms", "Open to all, or your people only.", "rule"],
   ["fee", "Fee a use", "terms", "Coins each use pays into your treasury.", "num"],
   ["wage", "Repair wage an hour", "terms", "Coins an hour paid to who mends it.", "num"],
@@ -746,6 +748,7 @@ function motionField([name, label, only, help, type], { others, buildings, peopl
     seal: `<select name="${name}"><option value="">none</option>${others.map((o) => `<option value="${esc(o)}">${esc(state.factions[o].name)}</option>`).join("")}</select>`,
     building: `<select name="${name}">${buildings || "<option value=''>none at home</option>"}</select>`,
     rule: `<select name="${name}"><option value="open">open to all</option><option value="people">our people only</option></select>`,
+    troop: `<select name="${name}"><option value="">sellswords</option><option value="militia">militia</option><option value="archer">archers</option><option value="man_at_arms">men-at-arms</option><option value="rider">riders</option></select>`,
     person: `<input name="${name}" list="" data-people maxlength="80">`,
     text: `<input name="${name}" maxlength="200">`,
   }[type];
@@ -805,6 +808,7 @@ function bindLevers() {
       if (to) m.to = to;
       if (building) m.building = building;
       if (on("rule")) m.rule = e.rule.value;
+      if (motion === "guards") m.rule = [e.troop.value, e.patrol.checked ? "patrol" : ""].filter(Boolean).join("_");
       if (on("wage")) m.wage = n("wage");
       if (on("law")) m.law = text("law");
       if (on("repeal")) m.law = String(n("repeal"));

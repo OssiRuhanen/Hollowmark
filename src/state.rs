@@ -578,7 +578,15 @@ pub enum Motion {
     /// The coins each outsider pays on coming into their home.
     Toll { coins: u32 },
     /// Hire this many to guard home, paid and kept from the treasury and stores.
-    Guards { count: u32 },
+    /// Hire sellswords for home, or muster troops of a kind at the barracks (from the treasury and
+    /// stores), to guard home or patrol.
+    Guards {
+        count: u32,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        kind: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        patrol: bool,
+    },
 }
 
 /// What each of `n` minions of a kind takes a day: its base, and a fifth more for each other one
@@ -1904,6 +1912,15 @@ impl World {
     pub fn watched(&self, fid: &str) -> BTreeSet<String> {
         let posts = self.places.iter().filter(|(_, p)| p.buildings.iter().any(|b| b.faction.as_deref() == Some(fid) && self.sights.contains(&b.kind)));
         posts.flat_map(|(pid, _)| std::iter::once(pid.clone()).chain(self.roads_from(pid))).collect()
+    }
+
+    /// What a people sees: its watch posts' places and roads, and where its troops stand away from
+    /// home (the user, Nov 8 2026: troops should share what they see).
+    pub fn sees(&self, fid: &str) -> BTreeSet<String> {
+        let mut seen = self.watched(fid);
+        let home = self.factions.get(fid).map(|f| f.home.as_str());
+        seen.extend(self.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid) && m.heading.is_none() && Some(m.place.as_str()) != home).map(|m| m.place.clone()));
+        seen
     }
 
     /// Does this people see every other council's motions?

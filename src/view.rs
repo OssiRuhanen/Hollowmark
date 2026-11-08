@@ -1310,7 +1310,7 @@ fn famed_hoard(world: &World, content: &Content, c: &Character) -> String {
 fn watch_line(world: &World, c: &Character) -> String {
     let mut seen: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     let people = |f: &str| world.factions.get(f).map_or(f.to_string(), |p| p.name.clone());
-    for pid in world.watched(&c.faction) {
+    for pid in world.sees(&c.faction) {
         let Some(pid) = world.places.get_key_value(&pid).map(|(k, _)| k.as_str()) else { continue };
         for o in world.characters.values().filter(|o| o.alive && o.place == pid && o.faction != c.faction && !actions::travelling(o) && !world.hideout(&o.faction, pid)) {
             seen.entry(pid).or_default().push(format!("{} ({})", o.name, people(&o.faction)));
@@ -1327,7 +1327,7 @@ fn watch_line(world: &World, c: &Character) -> String {
         return String::new();
     }
     let list: Vec<String> = seen.iter().map(|(pid, v)| format!("{}: {}", world.place_name(pid), v.join(", "))).collect();
-    format!("Your people's watch posts see: {}.\n", list.join("; "))
+    format!("Your people's watch posts and troops see: {}.\n", list.join("; "))
 }
 
 /// The peoples' renown, at night: masterworks with no use but the caravan's price were made by no
@@ -2107,7 +2107,7 @@ fn whisper_line(world: &World, content: &Content, c: &Character, day: bool) -> S
 }
 
 /// On patrol at war, and by night the people's lands the enemy scorched.
-fn patrol_line(world: &World, c: &Character, day: bool) -> String {
+fn patrol_line(world: &World, content: &Content, c: &Character, day: bool) -> String {
     if world.factions.get(&c.faction).is_none_or(|f| f.hostile.is_empty()) {
         return String::new();
     }
@@ -2116,6 +2116,13 @@ fn patrol_line(world: &World, c: &Character, day: bool) -> String {
         let burnt: Vec<String> = world.places.iter().filter(|(_, p)| p.scorched > world.tick && p.occupier.as_ref().or(p.owner.as_ref()) == Some(&c.faction)).map(|(_, p)| format!("{} (until {})", p.name, clock(p.scorched))).collect();
         if !burnt.is_empty() {
             let _ = writeln!(s, "Your people's lands the enemy scorched, nothing growing back there: {}.", burnt.join(", "));
+        }
+        // What its barracks can field, and how: the council musters them from the treasury and stores.
+        let home = world.factions.get(&c.faction).map_or("", |f| f.home.as_str());
+        let lvl = world.station_level(home, "barracks", content);
+        if lvl > 0 {
+            let troops: Vec<String> = content.recipes.values().filter(|r| r.station.as_deref() == Some("barracks") && r.station_level.max(1) <= lvl).filter_map(|r| r.creature.as_ref().map(|k| format!("{k} ({})", content.bag_text(&r.inputs)))).collect();
+            let _ = writeln!(s, "Your barracks (level {lvl}) musters {}: a guards motion with rule the troop (and \"patrol\" to send them out: they burn the enemy's unguarded buildings and fall on its weaker folk) musters them from the treasury and stores, as many as its rooms lodge.", troops.join(", "));
         }
     }
     s
@@ -2229,7 +2236,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     }
     s.push_str(&secret_line(c));
     s.push_str(&whisper_line(world, content, c, true));
-    s.push_str(&patrol_line(world, c, true));
+    s.push_str(&patrol_line(world, content, c, true));
     if !c.mind.lessons.is_empty() || !c.mind.memories.is_empty() {
         let _ = writeln!(s, "\n== YOU REMEMBER ==");
         for l in c.mind.lessons.iter().take(2) {
@@ -2833,7 +2840,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     }
     s.push_str(&secret_line(c));
     s.push_str(&whisper_line(world, content, c, false));
-    s.push_str(&patrol_line(world, c, false));
+    s.push_str(&patrol_line(world, content, c, false));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, true));
     s.push_str(&crate::wyrm::line(world, content, c, false));
     // Gear that does more than speed a trade, said once at night: an eel trap, lure and spyglass
@@ -3178,7 +3185,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
     // The Pact's aim held every raid until "a fresh firsthand report", its last spy report was 220
     // days old and no one spied in 20 sessions (w1, session 1205): a watch post at an enemy home or
     // a road from it sees its defense every night, and the night says where one would stand.
-    let watched = world.watched(&c.faction);
+    let watched = world.sees(&c.faction);
     for (fid, o) in world.factions.iter().filter(|(k, o)| **k != c.faction && world.is_hostile(k, &c.faction) && world.places.contains_key(&o.home)) {
         let road = world.route(&c.place, &o.home, &c.id).map_or(String::new(), |r| format!(", {}h away", r.0));
         let mut near: Vec<(u32, String)> = world.roads_from(&o.home).into_iter().filter(|p| world.places.contains_key(p) && world.free_plots(p, content) > 0).map(|p| (world.route(&c.place, &p, &c.id).map_or(999, |r| r.0 as u32), world.place_name(&p))).collect();

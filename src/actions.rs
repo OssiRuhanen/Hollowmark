@@ -744,8 +744,8 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
         Motion::Tithe { rate } => format!("tithe {rate} coins in a hundred of every sale our people make away from home (packs and stalls elsewhere), for the treasury"),
         Motion::Duty { rate } => format!("set the duty on every sale to the caravan at home to {rate} coins in a hundred, for the treasury"),
         Motion::Toll { coins } => format!("set the toll each outsider pays the treasury on coming into our home or past our watch posts to {coins} coins"),
-        Motion::Guards { count } => match guard_hire(content) {
-            Some((kind, r)) => format!("hire {count} {kind}(s) from the treasury to guard home ({} each, and their keep each dawn)", bag_text_coins(content, &r.inputs)),
+        Motion::Guards { count, kind, patrol } => match troop_recipe(content, kind) {
+            Some((k, r)) => format!("{} {count} {}(s) from the treasury and stores to {} ({} each, and their keep each dawn)", if kind.is_empty() { "hire" } else { "muster" }, k.replace('_', " "), if *patrol { "patrol at war" } else { "guard home" }, bag_text_coins(content, &r.inputs)),
             None => format!("hire {count} guards"),
         },
     }
@@ -939,7 +939,7 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
             Motion::Tithe { rate } => world.factions.get_mut(fid).unwrap().tithe = *rate,
             Motion::Duty { rate } => world.factions.get_mut(fid).unwrap().duty = Some(*rate),
             Motion::Toll { coins } => world.factions.get_mut(fid).unwrap().toll = *coins,
-            Motion::Guards { count } => done += &hire_guards(world, content, fid, *count),
+            Motion::Guards { count, kind, patrol } => done += &hire_guards(world, content, fid, *count, kind, *patrol),
             Motion::Pay { to, coins } => {
                 // Into a construction's purse, if it is one: Tilda put the palisade's planks to a
                 // vote five times as pay to "100" or "300" (session 483).
@@ -8032,12 +8032,21 @@ fn hire_price(world: &World, content: &Content, fid: &str, r: &RecipeDef) -> u32
     }).sum()
 }
 
-/// A people hires guards for its home from its treasury and stores, as many as it can pay and keep.
-fn hire_guards(world: &mut World, content: &Content, fid: &str, count: u32) -> String {
-    let Some((kind, r)) = guard_hire(content) else { return " But there is no one to hire.".into() };
+/// The recipe that hires or musters a kind of troop: the sellsword's (the dearest hire) for none named.
+pub fn troop_recipe<'a>(content: &'a Content, kind: &str) -> Option<(&'a str, &'a RecipeDef)> {
+    if kind.is_empty() {
+        return guard_hire(content);
+    }
+    content.recipes.values().find_map(|r| r.creature.as_deref().filter(|k| *k == kind).map(|k| (k, r)))
+}
+
+/// A people hires guards for its home, or musters troops at its barracks, from its treasury and
+/// stores, as many as it can pay and keep; mustered ones patrol if the motion says so.
+fn hire_guards(world: &mut World, content: &Content, fid: &str, count: u32, want: &str, patrol: bool) -> String {
+    let Some((kind, r)) = troop_recipe(content, want) else { return " But there is no one to hire.".into() };
     let home = world.factions[fid].home.clone();
-    if let Some(st) = r.station.as_ref().filter(|st| world.station_level(&home, st, content) == 0) {
-        return format!(" But there is no {st} at home to hire them at.");
+    if let Some(st) = r.station.as_ref().filter(|st| world.station_level(&home, st, content) < r.station_level.max(1)) {
+        return format!(" But there is no {st} of level {} at home to muster them at.", r.station_level.max(1));
     }
     let goods: Bag = r.inputs.iter().filter(|(k, _)| *k != COINS).map(|(k, v)| (k.clone(), *v)).collect();
     let mut hired = 0;
@@ -8051,13 +8060,14 @@ fn hire_guards(world: &mut World, content: &Content, fid: &str, count: u32) -> S
             bag_take(&mut f.stockpile, k, (*v).min(has));
         }
         let id = world.new_id();
-        world.creatures.push(Creature { order: Order::Guard, ..Creature::new(id, kind, Some(fid), &home) });
+        world.creatures.push(Creature { order: if patrol { Order::Patrol } else { Order::Guard }, ..Creature::new(id, kind, Some(fid), &home) });
         hired += 1;
     }
     match hired {
         0 => format!(" But none is hired: {}.", hire_blocker(world, content, fid, kind, r).unwrap_or_default()),
         n if n < count => format!(" Only {n} {kind}(s) could be hired and kept ({}); they stand guard at {}.", hire_blocker(world, content, fid, kind, r).unwrap_or_default(), world.place_name(&home)),
-        n => format!(" {n} {kind}(s) stand guard at {}.", world.place_name(&home)),
+        n if patrol => format!(" {n} {}(s) set out on patrol from {}.", kind.replace('_', " "), world.place_name(&home)),
+        n => format!(" {n} {}(s) stand guard at {}.", kind.replace('_', " "), world.place_name(&home)),
     }
 }
 
@@ -8470,7 +8480,17 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             Motion::Toll { coins }
         }
         "guards" => {
-            let (kind, r) = guard_hire(content).ok_or("there is no one to hire")?;
+            // rule names a troop the barracks musters ("man_at_arms"), and "patrol" sends them on patrol.
+            let patrol = rule.contains("patrol");
+            let want = rule.replace("patrol", "").replace("guard", "").trim_matches(|x: char| x == '_' || x == ',').to_string();
+            let want = if want.is_empty() || troop_recipe(content, &want).is_some() { want } else { want.trim_end_matches('s').to_string() };
+            let (kind, r) = troop_recipe(content, &want).ok_or_else(|| {
+                let troops: Vec<&str> = content.recipes.values().filter(|r| r.station.as_deref() == Some("barracks")).filter_map(|r| r.creature.as_deref()).collect();
+                format!("'{want}' is no troop to muster; a barracks musters {} (rule), or name none for sellswords", troops.join(", "))
+            })?;
+            if r.station_level > 1 && r.station.as_ref().is_some_and(|st| world.station_level(&f.home, st, content) < r.station_level) {
+                return Err(format!("{kind} are mustered at a barracks of level {} at home; raise yours first", r.station_level));
+            }
             // The Brotherhood passed a guards motion 5-0 with no inn at the Stair, and it hired nobody (chat note 16.1).
             if let Some(st) = r.station.as_ref().filter(|st| world.station_level(&f.home, st, content) == 0) {
                 let at = content.buildings.iter().find(|(_, d)| d.station.as_deref() == Some(st.as_str())).map_or(st.clone(), |(_, d)| d.name.clone());
@@ -8482,7 +8502,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             if let Some(why) = hire_blocker(world, content, &c.faction, kind, r) {
                 return Err(why);
             }
-            Motion::Guards { count: coins }
+            Motion::Guards { count: coins, kind: if want.is_empty() { String::new() } else { kind.to_string() }, patrol }
         }
         "sell" => {
             common(building).ok_or_else(|| not_common(building))?;
@@ -11851,7 +11871,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             out.push(Choice {
                 // What each motion does is the night's to tell: told here it ran to 1,350 characters
                 // for one pick in a hundred (w1 sessions 740-746).
-                label: format!("propose a council motion ({when}; treasury {} coins, tax {}{}, tithe {}, toll {}, laws {} of {LAWS}, aims {} of {AIMS}{})", f.treasury, f.tax, duty_text(content, f), f.tithe, f.toll, f.laws.len(), f.aims.len(), if hire(f) { "; guards may be hired" } else { "" }),
+                label: format!("propose a council motion ({when}; treasury {} coins, tax {}{}, tithe {}, toll {}, laws {} of {LAWS}, aims {} of {AIMS}{})", f.treasury, f.tax, duty_text(content, f), f.tithe, f.toll, f.laws.len(), f.aims.len(), if !hire(f) { "" } else if world.station_level(&f.home, "barracks", content) > 0 { "; guards may be hired, troops mustered" } else { "; guards may be hired" }),
                 template: json!({"verb":"propose","motion":"","why":""}),
                 args: "motion (demolish|pay|bounty|guards|tax|tithe|duty|toll|terms|sell|law|repeal|aim|creed|war|peace|ally|pact|treaty|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); duty: coins (0-80); toll: coins (each outsider pays on coming here, 0-50); terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell (a common building to one of us): building, to, coins; law: law (its words; begin with #N to rewrite law N); repeal: law (its number); aim: law (its words; begin with #N to rewrite aim N); creed: law (the creed's words, up to 500 characters); peace, ally, pact (an alliance no other people hears of): faction, coins (paid them from the treasury), ask (coins asked of theirs); treaty, peace, ally: clauses {daily (coins a day paid them), tribute (a day asked of them), days, trade (true), cede, claim (place ids given, asked), goods, wants ({\"<item>\": n} from our store, asked of theirs), terms (promises, words), seal (a notary people), union (true: the two become one people, the smaller folding into the larger)}",
             });
@@ -15752,6 +15772,28 @@ mod tests {
         assert!(!w.places[&place].buildings.iter().any(|b| b.id == id));
     }
 
+    // Rule (the user, Nov 8 2026): a council musters troops at its barracks from its store's arms, to
+    // patrol if the motion says so, and its people see where its troops stand.
+    #[test]
+    fn a_council_musters_troops_to_patrol_and_sees_through_them() {
+        let (mut w, c) = world();
+        let home = w.factions["ashford"].home.clone();
+        let bid = w.new_id();
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: bid, kind: "barracks".into(), faction: Some("ashford".into()), condition: 100.0, level: 1, ..Default::default() });
+        let f = w.factions.get_mut("ashford").unwrap();
+        f.treasury = 10_000;
+        f.stockpile = Bag::from([("hardened_spear".into(), 2), ("gambeson".into(), 2), ("bread".into(), 20)]);
+        let said = hire_guards(&mut w, &c, "ashford", 2, "militia", true);
+        assert!(said.contains("patrol"), "{said}");
+        let troops: Vec<&Creature> = w.creatures.iter().filter(|m| m.kind == "militia").collect();
+        assert_eq!(troops.len(), 2);
+        assert!(troops.iter().all(|m| m.order == Order::Patrol));
+        assert_eq!(w.factions["ashford"].stockpile.get("hardened_spear").copied().unwrap_or(0), 0);
+        let away = w.routes.iter().find(|(a, _)| *a == home).map(|(_, b)| b.clone()).unwrap();
+        w.creatures.iter_mut().find(|m| m.kind == "militia").unwrap().place = away.clone();
+        assert!(w.sees("ashford").contains(&away));
+    }
+
     // Rule (the user, Nov 8 2026): troops on patrol set an enemy building alight and it burns down only
     // after 4 hours with none of its people come; better troops want a barracks raised higher.
     #[test]
@@ -17772,7 +17814,7 @@ mod tests {
         let e = begin(&mut w, &c, "edda", guards, "", &mut log).err().unwrap_or_default();
         assert!(!e.contains(&c.item_name(item)), "{e}");
         let treasury = w.factions["ashford"].treasury;
-        let said = hire_guards(&mut w, &c, "ashford", 1);
+        let said = hire_guards(&mut w, &c, "ashford", 1, "", false);
         assert!(said.contains("stand guard"), "{said}");
         assert_eq!(w.factions["ashford"].treasury, treasury - price);
     }
@@ -17862,7 +17904,7 @@ mod tests {
         for (k, v) in r.inputs.iter().filter(|(k, _)| *k != COINS) {
             bag_add(&mut f.stockpile, k, v * 2);
         }
-        let text = hire_guards(&mut w, &c, "ashford", 1);
+        let text = hire_guards(&mut w, &c, "ashford", 1, "", false);
         let guards: Vec<&Creature> = w.creatures.iter().filter(|m| m.kind == kind && m.faction.as_deref() == Some("ashford") && m.order == Order::Guard && m.place == home).collect();
         assert_eq!(guards.len(), 1, "{text}");
         assert_eq!(w.factions["ashford"].treasury, 1000 - r.inputs[COINS]);
