@@ -222,5 +222,12 @@
   "honey_cake": "custard_tart",
   "bake_honey_cake": "bake_custard_tart",
   "acorn_meal": "acorns",
-  "leach_acorns": "bake_acorn_cakes"
+  "leach_acorns": "bake_acorn_cakes",
+  "bark_flour": "flour",
+  "grind_bark_flour": "grind_flour",
+  "malt": "wheat",
+  "malt_wheat": "mill_flour",
+  "stamped_ore": "iron_ore",
+  "stamp_ore": "smelt_iron",
+  "smelt_stamped_ore": "smelt_iron"
 }
