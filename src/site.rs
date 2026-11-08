@@ -296,6 +296,12 @@ impl Site {
                         }
                     }
                 }
+                // On patrol at war ("on" or "off"): the engine has them fight and burn by themselves.
+                Some("patrol") => {
+                    if let Some(c) = world.characters.get_mut(to) {
+                        c.patrol = text.trim() == "on";
+                    }
+                }
                 // How one takes a bidding, by id in natures.json, as their player sees them.
                 Some("nature") => {
                     if let Some(c) = world.characters.get_mut(to).filter(|_| content.natures.contains_key(text.trim())) {

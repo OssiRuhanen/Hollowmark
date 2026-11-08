@@ -237,6 +237,9 @@ pub struct Place {
     /// away (docs/factions.md, the user, Oct 31 2026: the real game of lands begins).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occupier: Option<String>,
+    /// Scorched by an enemy who burnt its holder's building here: nothing grows back until this tick.
+    #[serde(default, skip_serializing_if = "is_zero64")]
+    pub scorched: u64,
     /// Who is taking it (or taking it back), and for how many days they have held it alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taking: Option<(String, u32)>,
@@ -1050,6 +1053,10 @@ pub struct Character {
     /// Nov 7 2026: a thief who performs for tips all day should be told to stop).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub marks: BTreeMap<String, String>,
+    /// On patrol at war: the engine has them fall on an enemy here they would beat, burn what of
+    /// the enemy's stands unguarded here, or set off for the nearest such, without asking.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub patrol: bool,
     /// A weakness by id in `flaws.json`, held to by the engine.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub flaw: String,
@@ -1342,6 +1349,7 @@ impl Character {
             secret: String::new(),
             nature: String::new(),
             marks: BTreeMap::new(),
+            patrol: false,
             flaw: String::new(),
             craving: 0,
             drunk: 0,
@@ -1732,6 +1740,7 @@ fn new_place(p: &crate::content::PlaceDef, owner: Option<String>, content: &crat
         known: vec![],
         owner: None,
         occupier: None,
+        scorched: 0,
         taking: None,
         lawless: p.lawless,
     };
@@ -2045,7 +2054,7 @@ impl World {
             id
         };
         let blank = |name: String, x: f32, y: f32, kind: &str, description: String, plots: u32, hidden: bool| Place {
-            name, x, y, kind: kind.into(), description, resources: vec![], buildings: vec![], sites: vec![], notices: vec![], rumors: vec![], ground: Bag::new(), plots, hidden, finds: None, vigil: None, found_road: false, hallowed: 0, lamplit: 0, thawed: 0, cleansed: 0, known: vec![], owner: None, occupier: None, taking: None, lawless: false,
+            name, x, y, kind: kind.into(), description, resources: vec![], buildings: vec![], sites: vec![], notices: vec![], rumors: vec![], ground: Bag::new(), plots, hidden, finds: None, vigil: None, found_road: false, hallowed: 0, lamplit: 0, thawed: 0, cleansed: 0, known: vec![], owner: None, occupier: None, scorched: 0, taking: None, lawless: false,
         };
         // The hidden road: four wild places named from a word list.
         const FIRST: [&str; 10] = ["Mist", "Briar", "Raven", "Hollow", "Ash", "Fern", "Wolf", "Cinder", "Thorn", "Grey"];

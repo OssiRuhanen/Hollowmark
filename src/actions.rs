@@ -2572,6 +2572,37 @@ pub fn razable<'a>(world: &'a World, c: &Character) -> Vec<&'a Building> {
     }).collect()
 }
 
+/// Odds a patrol needs to fall on an enemy by itself.
+pub const PATROL_ODDS: f32 = 0.6;
+/// Days a land stays scorched once its holder's building there is burnt.
+pub const SCORCH_DAYS: u64 = 7;
+
+/// The enemy here a patrol would beat with its own side here (folk and guards) against theirs:
+/// the one with the best odds, at `PATROL_ODDS` or better.
+pub fn patrol_foe(world: &World, content: &Content, c: &Character) -> Option<String> {
+    let others = present(world, &c.id);
+    let able = |f: &str, not: &str| -> Vec<&Character> { others.iter().filter(|x| x.faction == f && x.id != not && !x.asleep && !senseless(x) && !travelling(x)).copied().collect() };
+    let side = |fid: &str, first: &Character, s: usize, also: &[&Character]| -> Vec<crate::combat::Fighter> {
+        std::iter::once(first).chain(also.iter().copied()).map(|x| crate::combat::person(x, content, s, "steady", "")).chain(crate::combat::guards(world, content, fid, &c.place, s)).collect()
+    };
+    let mine = able(&c.faction, &c.id);
+    others.iter()
+        .filter(|o| !senseless(o) && !in_sanctuary(o) && world.is_hostile(world.masked(c, o).map_or(&o.faction, |g| &g.faction), &c.faction))
+        .map(|o| (crate::combat::chance(&[side(&c.faction, c, 0, &mine), side(&o.faction, o, 1, &able(&o.faction, &o.id))].concat()), o.id.clone()))
+        .filter(|(p, _)| *p >= PATROL_ODDS)
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, id)| id)
+}
+
+/// The nearest place within 12 hours where an enemy's building stands away from their home with
+/// no minions of theirs holding it, and the hours there.
+pub fn patrol_goal(world: &World, c: &Character) -> Option<(String, u64)> {
+    world.places.iter()
+        .filter(|(pid, p)| *pid != &c.place && p.buildings.iter().any(|b| b.condition > 0.0 && b.faction.as_deref().is_some_and(|f| world.is_hostile(f, &c.faction) && world.factions.get(f).is_some_and(|x| &x.home != *pid) && crate::creatures::holders(world, f, pid).is_empty())))
+        .filter_map(|(pid, _)| world.route(&c.place, pid, &c.id).filter(|r| r.0 <= 12).map(|r| (pid.clone(), r.0)))
+        .min_by_key(|(_, h)| *h)
+}
+
 /// Peoples' names for their ids ("the Brotherhood of Thieves").
 fn peoples(world: &World, ids: &[String]) -> String {
     ids.iter().map(|f| world.factions.get(f).map_or(f.clone(), |x| x.name.clone())).collect::<Vec<_>>().join(", ")
@@ -6475,6 +6506,17 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             char_give(world.characters.get_mut(cid).unwrap(), &took);
             for o in world.characters.values_mut().filter(|o| o.faction == fid) {
                 o.mind.relations.entry(cid.to_string()).or_default().shift(-2);
+            }
+            // Burnt on its holder's land, the land is scorched: half of what grows there is spoilt
+            // and nothing grows back for a week (players, Nov 8 2026: war should eat resources).
+            let p = world.places.get_mut(&here).unwrap();
+            if p.occupier.as_ref().or(p.owner.as_ref()) == Some(&fid) {
+                if p.scorched <= tick {
+                    for r in p.resources.iter_mut().filter(|r| !content.items.get(&r.def.item).is_some_and(|d| d.drawn)) {
+                        r.def.stock = (r.def.stock / 2.0).floor();
+                    }
+                }
+                p.scorched = tick + SCORCH_DAYS * 24;
             }
             let owners = world.factions[&fid].name.clone();
             log.push_data(tick, "raze", Some(&here), &[cid], format!("{me} burns down {owners}' {} at {}{}!", def.name, world.place_name(&here), if took.is_empty() { String::new() } else { format!(" and carries off {}", content.bag_text(&took)) }), json!({"news_for": fid}));
@@ -15700,6 +15742,32 @@ mod tests {
         w.creatures.retain(|m| m.id != guard);
         begin(&mut w, &c, "edda", Action::Raze { building: "crypt".into() }, "", &mut log).unwrap();
         assert!(!w.places[&place].buildings.iter().any(|b| b.id == id));
+    }
+
+    // Rule (players, Nov 8 2026): a patrol finds the nearest unguarded enemy building to burn, and
+    // burnt on its holder's land it scorches the land: half of what grows there is spoilt.
+    #[test]
+    fn a_patrol_finds_enemy_buildings_and_burning_scorches_their_land() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.factions.get_mut("vel").unwrap().hostile = vec!["ashford".into()];
+        w.factions.get_mut("ashford").unwrap().hostile = vec!["vel".into()];
+        for o in w.characters.values_mut().filter(|o| o.faction == "vel") {
+            o.place = "necropolis".into();
+        }
+        let here = w.characters["edda"].place.clone();
+        let grows = |p: &Place| p.resources.iter().filter(|r| !c.items.get(&r.def.item).is_some_and(|d| d.drawn)).map(|r| r.def.stock).sum::<f32>();
+        let there = w.routes.iter().find(|(a, b)| *a == here && b != "necropolis" && grows(&w.places[b]) > 0.0).map(|(_, b)| b.clone()).unwrap();
+        let id = w.new_id();
+        let p = w.places.get_mut(&there).unwrap();
+        p.buildings.push(Building { id, kind: "crypt".into(), faction: Some("vel".into()), condition: 100.0, ..Default::default() });
+        p.owner = Some("vel".into());
+        let stock = grows(p);
+        assert_eq!(patrol_goal(&w, &w.characters["edda"]).map(|g| g.0), Some(there.clone()));
+        w.characters.get_mut("edda").unwrap().place = there.clone();
+        begin(&mut w, &c, "edda", Action::Raze { building: "crypt".into() }, "", &mut log).unwrap();
+        assert!(w.places[&there].scorched > w.tick);
+        assert!(grows(&w.places[&there]) <= stock / 2.0 + 1.0);
     }
 
     // Rule: a blade drawn on a sleeper with no one awake to see lands from hiding; a creed's brothers are spared.

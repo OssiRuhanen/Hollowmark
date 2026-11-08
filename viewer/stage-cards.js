@@ -154,9 +154,12 @@ function nowTab(c) {
   const path = p ? `<div class="whisper-now">🧭 <b>Their path</b> <span class="muted">since ${clock(p.tick)}</span>${mine ? ` <button class="x" title="set it down" onclick="sendMessage({ kind: 'path', to: '${esc(c.id)}', text: '' }, '#card-whisper-out')">✕</button>` : ""}<div class="why">“${esc(p.text)}”</div></div>` : "";
   // Whisper takes the place of what they carry; Then adds a step in line after it; Path sets their long way.
   const whisperForm = BASE && c.alive && myIds.includes(c.id) ? `<form class="card-whisper" onsubmit="cardWhisper(event, '${esc(c.id)}')"><textarea maxlength="400" rows="2" placeholder="Whisper to ${esc(c.name.split(" ")[0])} (a concrete deed works best)" required></textarea><button value="now">🤫 Whisper</button> <button value="then" title="after the one they carry, up to four in line">➕ Then</button> <button value="path" title="their long way (become, win, rise to...), held until their night says it is walked or let go">🧭 Path</button> <span id="card-whisper-out" class="muted">${esc(stage.cardNote || "")}</span></form>` : "";
+  // At war a character of one's own may patrol: they fight and burn by themselves.
+  const atWar = state.factions[c.faction]?.hostile?.length > 0;
+  const patrol = c.alive && (c.patrol || (mine && atWar)) ? `<div class="whisper-now">⚔️ <b>${c.patrol ? "On patrol" : "Not on patrol"}</b> <span class="muted">${c.patrol ? "falls on enemies here they would beat, burns the enemy's unguarded buildings near by" : "at war: send them to fight and burn by themselves"}</span>${mine ? ` <button onclick="sendMessage({ kind: 'patrol', to: '${esc(c.id)}', text: '${c.patrol ? "off" : "on"}' }, '#card-whisper-out')">${c.patrol ? "Call off" : "⚔️ Send on patrol"}</button>` : ""}</div>` : "";
   if (!c.alive) return `<h3>Dead</h3><div>☠️ ${deathOf(c)}</div>
     ${memory ? `<h3>Their last night's memory</h3><div class="why">${esc(memory.text)}</div>` : ""}`;
-  return `${path}${carried}${whisperForm}${needBars(c)}
+  return `${patrol}${path}${carried}${whisperForm}${needBars(c)}
     <h3>Now</h3><div>${esc(c.asleep ? "asleep" : a?.label || "idle")}</div>${a?.why ? `<div class="why">“${esc(a.why)}”</div>` : ""}
     ${c.mind?.plan ? `<h3>Plan</h3><div>${esc(c.mind.plan)}</div>` : ""}
     ${c.mind?.goals?.length ? `<h3>Wants</h3><div>${esc(c.mind.goals[0].text)}</div>` : ""}

@@ -2107,6 +2107,21 @@ fn whisper_line(world: &World, content: &Content, c: &Character, day: bool) -> S
     format!("A whisper from beyond you, the voice that guides your fate (heard {}{long}): \"{}\" {follow}{own}{new}{step}{word}{next}{nature}\n", clock(w.tick), w.text)
 }
 
+/// On patrol at war, and by night the people's lands the enemy scorched.
+fn patrol_line(world: &World, c: &Character, day: bool) -> String {
+    if world.factions.get(&c.faction).is_none_or(|f| f.hostile.is_empty()) {
+        return String::new();
+    }
+    let mut s = if c.patrol { "You are on patrol: by yourself you fall on an enemy here you would beat, burn their unguarded buildings here and set off for the nearest within 12h; when none is near, or you are hungry, hurt or tired, you choose.\n".to_string() } else { String::new() };
+    if !day {
+        let burnt: Vec<String> = world.places.iter().filter(|(_, p)| p.scorched > world.tick && p.occupier.as_ref().or(p.owner.as_ref()) == Some(&c.faction)).map(|(_, p)| format!("{} (until {})", p.name, clock(p.scorched))).collect();
+        if !burnt.is_empty() {
+            let _ = writeln!(s, "Your people's lands the enemy scorched, nothing growing back there: {}.", burnt.join(", "));
+        }
+    }
+    s
+}
+
 /// The character's secret aim, for their own prompts only.
 pub fn secret_line(c: &Character) -> String {
     if c.secret.is_empty() { String::new() } else { format!("Your secret (nobody knows it; you want it more than your public goals): {} Act on it with real deeds (stealing, lying, sabotage, dealing in the dark) when the chance comes, and keep it hidden.\n", c.secret) }
@@ -2215,6 +2230,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     }
     s.push_str(&secret_line(c));
     s.push_str(&whisper_line(world, content, c, true));
+    s.push_str(&patrol_line(world, c, true));
     if !c.mind.lessons.is_empty() || !c.mind.memories.is_empty() {
         let _ = writeln!(s, "\n== YOU REMEMBER ==");
         for l in c.mind.lessons.iter().take(2) {
@@ -2818,6 +2834,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     }
     s.push_str(&secret_line(c));
     s.push_str(&whisper_line(world, content, c, false));
+    s.push_str(&patrol_line(world, c, false));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, true));
     s.push_str(&crate::wyrm::line(world, content, c, false));
     // Gear that does more than speed a trade, said once at night: an eel trap, lure and spyglass
@@ -3070,7 +3087,13 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     let nature = if content.natures.contains_key(&c.nature) || content.natures.is_empty() { String::new() } else {
         format!(",\n  \"nature\": \"the one of these that is most truly you by your persona and secret, faults before virtues (it stays with you): {}\"", content.natures.iter().map(|(k, n)| format!("{k}: {}", n.line)).collect::<Vec<_>>().join(" | "))
     };
-    let extra = [secret, whisper, path, &votes, stances, vow, &nature].concat();
+    // War was talk: bands raised and broken, no raid in 20 sessions (Nov 8 2026); a patrol fights by itself.
+    let patrol = if world.factions.get(&c.faction).is_none_or(|f| f.hostile.is_empty()) { "" } else if c.patrol {
+        ",\n  \"patrol\": \"false only to come off patrol (you are on it); else leave this out\""
+    } else {
+        ",\n  \"patrol\": \"true to go on patrol at war: by yourself you fall on enemies you would beat (60 in 100 or better) wherever you are, burn their unguarded buildings off their home, and go for the nearest within 12h, without being asked; else leave this out\""
+    };
+    let extra = [secret, whisper, path, &votes, stances, vow, &nature, patrol].concat();
     let fields = if extra.is_empty() { " Reply with only JSON in the form told at the top.".to_string() } else { format!(" Reply with only JSON in the form told at the top, with these fields as well:\n{{{}\n}}", extra.trim_start_matches(',')) };
     let _ = writeln!(
         s,

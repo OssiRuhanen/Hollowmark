@@ -762,7 +762,7 @@ impl<'a> Sim<'a> {
                 let worn = r.building.is_some_and(|id| p.buildings.iter().any(|b| b.id == id && b.worn()));
                 let racked = r.def.skill == "beekeeping" && racked.contains(pid);
                 let cold = winter && !racked && p.thawed <= now && slow.skills.contains(&r.def.skill) && !content.items.get(&r.def.item).is_some_and(|d| d.drawn);
-                let grow = r.def.regen_per_day * if worn { 0.5 } else { 1.0 } * if cold { slow.growth } else { 1.0 };
+                let grow = if p.scorched > now { 0.0 } else { r.def.regen_per_day * if worn { 0.5 } else { 1.0 } * if cold { slow.growth } else { 1.0 } };
                 r.def.stock = r.def.stock.max((r.def.stock + grow).min(r.def.max));
             }
             p.resources.retain(|r| !r.found || r.def.stock >= 1.0);
@@ -1296,6 +1296,46 @@ impl<'a> Sim<'a> {
         false
     }
 
+    /// A patrol at war goes on without asking: it falls on an enemy here it would beat, burns what of
+    /// theirs stands unguarded here, else sets off for the nearest such within 12 hours; with none,
+    /// or hungry, thirsty, hurt or tired, its model chooses (players, Nov 8 2026: war was all talk,
+    /// bands raised and broken, no raid in 20 days).
+    fn patrol(&mut self, id: &str) -> bool {
+        let (world, content, tick) = (&self.world, self.content, self.world.tick);
+        let c = &world.characters[id];
+        if !c.patrol || world.factions.get(&c.faction).is_none_or(|f| f.hostile.is_empty()) {
+            return false;
+        }
+        if (world.has_needs(c) && (c.hunger >= 60.0 || c.thirst >= 60.0)) || c.health < 50.0 || c.tired >= 18.0 {
+            return false;
+        }
+        let (action, label) = if let Some(t) = actions::patrol_foe(world, content, c) {
+            let name = world.char_name(&t);
+            (Action::Attack { target: t, stance: "steady".into(), mercy: "rob".into(), spell: String::new() }, format!("on patrol, falls on {name}"))
+        } else if let Some(b) = actions::razable(world, c).first() {
+            (Action::Raze { building: b.id.to_string() }, format!("on patrol, burns the {}", content.building_name(&b.kind)))
+        } else if let Some((to, h)) = actions::patrol_goal(world, c) {
+            if actions::want_in(world, content, c, h as f32 + 2.0).is_some() {
+                return false;
+            }
+            let name = world.place_name(&to);
+            (Action::Move { to }, format!("on patrol, sets off for {name}"))
+        } else {
+            return false;
+        };
+        let why = "(on patrol)";
+        if begin(&mut self.world, self.content, id, action.clone(), why, &mut self.log).is_err() {
+            return false;
+        }
+        let c = self.world.characters.get_mut(id).unwrap();
+        c.thoughts.push_back(Thought { tick, action: label, why: why.into(), failed: None });
+        while c.thoughts.len() > 40 {
+            c.thoughts.pop_front();
+        }
+        self.trace.push(json!({"tick": tick, "who": id, "verb": "patrol", "kept": serde_json::to_value(&action).unwrap_or_default()}));
+        true
+    }
+
     /// Who is asked this hour: the free, once steady work that goes on without asking has gone on.
     pub fn askers(&mut self) -> Vec<String> {
         let mut idle: Vec<String> = self
@@ -1305,7 +1345,7 @@ impl<'a> Sim<'a> {
             .filter(|c| free_to_act(c, self.world.tick))
             .map(|c| c.id.clone())
             .collect();
-        idle.retain(|id| !self.keep_steady(id));
+        idle.retain(|id| !self.keep_steady(id) && !self.patrol(id));
         idle.shuffle(&mut rand::thread_rng());
         idle
     }
@@ -2778,6 +2818,9 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     }
     if let Some(p) = v.get("plan").and_then(|p| p.as_str()) {
         c.mind.plan = p.chars().take(800).collect();
+    }
+    if let Some(p) = v.get("patrol").and_then(|p| p.as_bool()) {
+        c.patrol = p;
     }
     if let Some(n) = v.get("nature").and_then(|n| n.as_str()).map(|n| n.split(':').next().unwrap_or("").trim().to_lowercase().replace([' ', '-'], "_")).filter(|n| content.natures.contains_key(n) && !content.natures.contains_key(&c.nature)) {
         c.nature = n;
