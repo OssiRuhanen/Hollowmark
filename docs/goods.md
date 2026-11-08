@@ -140,5 +140,13 @@ Replay session 1296 tilasta, 12 kotona olevaa hahmoa, Luna 2× kumpikin: logisti
 204 155 → 204 127 merkkiä. Yöt (Sol, 4): kolme valitsi jaon (2 own, 1 people).
 Skriptattu 48 h × 3: craft 79–105 → 87–91, epäonnistumiset +5, jano −11, nälkä +4.
 
-Vaihe 3 (deposit/withdraw sosiaalisiksi) ja vaihe 4 (stash-verbin tavarapuoli, `Mind.stashed`,
-estosäännöt pois) odottavat live-mittausta.
+Mittaus 10 session jälkeen (1297–1306 vs. 1286–1295): logistiikka 14,6 % → 10,8 % päiväkutsuista,
+kaikki epäonnistumiset 10,0 % → 8,3 %, stash-kutsut vain kolikoita (60/60). Withdraw ennallaan:
+5,4 % kutsuista, 29 % epäonnistuu (varastossa ei ole pyydettyä), ja joka kuudennen onnistuneen
+jälkeen tuli suoraan craft, joka ottaa varastosta muutenkin.
+
+Vaiheet 3–4 rakennettu 8.11.: lähtiessä `carry` ja määränpään tilaukset otetaan omien jälkeen kansan
+varastosta (withdraw, näkyy tapahtumana); withdraw-optio on "as your own"; `stash` vain kolikoille
+(tavarat hylätään, kolikoiden estosäännöt ja `Mind.stashed` jäävät, koska ne osuivat yhä: Jaquki,
+Will, Nick). Replay 50 tallennetusta withdraw→craft-promptista Lunalla: uusi teksti 7/50 vs. 9/50
+withdraw (kohinaa); hyöty tulee mekaniikasta. Seuraavaksi mitataan withdraw-osuus ja varaston virta.

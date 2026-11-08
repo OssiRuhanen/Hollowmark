@@ -4972,13 +4972,21 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let keep = depart_keep(world, &c, &to, &carry);
             unpack(world, content, cid, &keep, log);
             let me_c = &world.characters[cid];
-            let more: Bag = carry.iter().filter(|(k, _)| *k != COINS).map(|(k, n)| (k.clone(), n.saturating_sub(me_c.inventory.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
+            let more: Bag = keep.iter().filter(|(k, _)| *k != COINS).map(|(k, n)| (k.clone(), n.saturating_sub(me_c.inventory.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
             let mut want: Bag = content.cut(content.room(&me_c.inventory), &more).into_iter().map(|(k, n)| (k.clone(), n + me_c.inventory.get(&k).copied().unwrap_or(0))).collect();
             for (k, n) in provisions(world, content, me_c) {
                 let e = want.entry(k).or_insert(0);
                 *e = (*e).max(n);
             }
             bring_out(world, cid, &want);
+            // What one names to carry, or is ordered of one there, and has not of one's own comes out of
+            // one's people's store as a withdrawal: 5.4% of day decisions were withdrawals, a sixth of them
+            // followed by a craft that draws on the store anyway (sessions 1297-1306).
+            let me_c = &world.characters[cid];
+            let short: Bag = keep.iter().filter(|(k, _)| *k != COINS).map(|(k, n)| (k.clone(), n.saturating_sub(me_c.inventory.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
+            if !short.is_empty() && world.factions.get(&me_c.faction).is_some_and(|f| f.home == here) {
+                let _ = withdraw(world, content, cid, short, log);
+            }
             for o in &company {
                 let keep = depart_keep(world, &world.characters[o], &to, &Bag::new());
                 unpack(world, content, o, &keep, log);
@@ -8399,140 +8407,71 @@ fn rent(world: &mut World, content: &Content, place: &str, seller: &str, left: u
     }
 }
 
-/// Put away in one's home, or one's chest at one's people's home, or take out of it: only its owner opens it.
+/// Put coins away in one's home, or one's chest at one's people's home, or take them out: only its owner
+/// opens it. Goods need no stash: at home the pack, home and chest are one pile the engine packs and
+/// unpacks (docs/goods.md), and every stash in sessions 1297-1306 was of coins.
 fn stash(world: &mut World, content: &Content, cid: &str, put: Bag, take: Bag, log: &mut Log) -> Result<(), String> {
-    for bag in [&put, &take].into_iter().filter(|b| !b.is_empty()) {
-        bag_parse_check(content, bag)?;
+    if put.keys().chain(take.keys()).any(|k| k != COINS) {
+        return Err("only coins are put away or taken out: at home your pack, home and chest are one, every deed takes from them as if carried, and leaving you take what you name to carry (travel, carry)".into());
     }
+    let (put, take) = (put.get(COINS).copied().unwrap_or(0), take.get(COINS).copied().unwrap_or(0));
     let c = world.characters[cid].clone();
-    let home = home_of(world, content, cid).map(|(p, h)| (p.to_string(), h.clone()));
+    let home = home_of(world, content, cid).map(|(p, h)| (p.to_string(), h.id, h.stash.get(COINS).copied().unwrap_or(0)));
     // Session 705: a chest kept from before one's home there could never be opened again (Will's
-    // thatch, Mikey's 20 wheat): Will carried 8 wheat between home and stockpile 25 times seeking it.
-    let fold = home.as_ref().is_some_and(|(pid, _)| *pid == c.place) && world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
-    let (at, stored, room, word) = match home {
-        Some((pid, h)) if pid == c.place => {
-            let mut stored = h.stash.clone();
-            for (k, v) in c.chest.iter().filter(|_| fold) {
-                bag_add(&mut stored, k, *v);
-            }
-            // Session 744: Malachias's chest (weight 99) folded into his home (184 of 200) made it
-            // 283, and every take and put failed "that would make it 281": what is folded in stays.
-            let room = (content.buildings[&h.kind].stash * h.level).max(content.weight(&stored));
-            (Some((pid, h.id)), stored, room, "home")
-        }
-        _ if has_chest(world, content, &c) => (None, c.chest.clone(), CHEST, "chest"),
-        Some((pid, _)) => return Err(format!("your home is at {}", world.place_name(&pid))),
+    // thatch, Mikey's 20 wheat): at one's people's home the chest folds into the home.
+    let fold = home.as_ref().is_some_and(|(pid, ..)| *pid == c.place) && world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
+    let chest_coins = c.chest.get(COINS).copied().unwrap_or(0);
+    let (at, stored, word) = match home {
+        Some((pid, id, n)) if pid == c.place => (Some((pid, id)), n + if fold { chest_coins } else { 0 }, "home"),
+        _ if has_chest(world, content, &c) => (None, chest_coins, "chest"),
+        Some((pid, ..)) => return Err(format!("your home is at {}", world.place_name(&pid))),
         None => return Err("you have no home of your own: take an empty house of your people's, or build one for yourself".into()),
     };
-    let put: Bag = put.into_iter().filter(|(_, v)| *v > 0).collect();
-    let put = carried_of(&c, put);
-    // Nella put her coins away, then tried twice more (lab): say they are home already.
-    if !char_has(&c, &put) {
-        // Will put his wheat away and put it again 30 times in sessions 1004-1026, each time read the
-        // whole of his home (40 goods) back, his plan unchanged: what he put away lately is done.
-        let lately: Bag = put.keys().filter_map(|k| stored.get(k).filter(|_| c.mind.stashed.get(k).is_some_and(|&(t, p)| p && world.tick < t + 12)).map(|n| (k.clone(), *n))).collect();
-        if !put.is_empty() && lately.len() == put.len() {
-            stored_done(world, content, cid, &lately);
-            return Err(format!("you carry none of it and put it away lately: your {word} holds {}; storing is done, do the next thing", bag_text_coins(content, &lately)));
+    if put == 0 && take == 0 {
+        return Err(format!("name the coins: put {{\"coins\": n}} or take {{\"coins\": n}} (you carry {}, {stored} in your {word})", c.coins));
+    }
+    let lately = |putting: bool, hours: u64| c.mind.stashed.get(COINS).is_some_and(|&(t, p)| p == putting && world.tick < t + hours);
+    if put > c.coins {
+        // Will put his wheat away and put it again 30 times in sessions 1004-1026, his plan unchanged; Jaquki
+        // his 11,020 coins (session 1299): what was put away lately is done.
+        if lately(true, 12) && put <= stored {
+            stored_done(world, content, cid, &Bag::new());
+            return Err(format!("you carry none of it and put it away lately: your {word} holds {stored} coins; storing is done, do the next thing"));
         }
-        let held = if stored.is_empty() { "nothing".to_string() } else { bag_text_coins(content, &stored) };
-        let stored = put.iter().all(|(k, n)| stored.get(k).is_some_and(|s| s >= n));
-        // Grist and Mordekai "put" 100 coins thrice to take them out for the caravan (session 534).
-        let json = serde_json::to_string(&put).unwrap_or_default();
-        // Nagash "put" his chest's bones 6 times and Beard his ingots 3 (session 801) to move them into
-        // the stores, told to leave them there: only one's own deeds reach a chest, no minion's keep.
-        let done = match world.factions.get(&c.faction) {
-            Some(f) if stored && f.home == c.place => format!(", so they are put away already, for your own deeds alone: your people's crafts and minions' keep do not reach them; to move them into {}' stockpile, take {json} here, then store them there", f.name),
-            _ if stored => format!(", so they are put away already: leave them there, or to carry them away say take {json} (not put)"),
-            _ => gone_from_pack(world, content, &c, &put),
-        };
-        let e = format!("you do not carry {}; your {word} already holds {held}{done}", bag_text_coins(content, &put));
-        return Err(left_pack(world, content, cid, &put, e));
+        return Err(format!("you carry {} coins; your {word} holds {stored}", c.coins));
     }
-    // Will, his home full, said take for wheat he carried 6 times in session 1233 ("I'll put it straight
-    // into my household"): each take brought his stored seed out and the put after it failed.
-    let left = room.saturating_sub(content.weight(&stored));
-    let mine: Bag = take.keys().filter(|k| *k != COINS && content.items.get(*k).map_or(1, |d| d.weight) > left).filter_map(|k| c.inventory.get(k).map(|n| (k.clone(), *n))).collect();
-    if put.is_empty() && !mine.is_empty() && mine.len() == take.len() {
-        let mut most: Vec<_> = stored.iter().filter(|(k, _)| *k != COINS).collect();
-        most.sort_by_key(|(k, n)| std::cmp::Reverse(content.items.get(*k).map_or(1, |d| d.weight) * **n));
-        let most: Bag = most.into_iter().take(3).map(|(k, n)| (k.clone(), *n)).collect();
-        return Err(format!("you carry {} already, and your {word} is full (weight {} of {room}): no more goes in, and take would only bring out what it holds; keep it in your pack, or make room by selling or using what fills it ({})", bag_text_coins(content, &mine), content.weight(&stored), bag_text_coins(content, &most)));
+    // Session 378: Enna carried 444 coins out and back 14 times: what went in or out within six hours stays put.
+    if (put > 0 && lately(false, 6)) || (take > 0 && lately(true, 6)) {
+        return Err(format!("you moved {} coins the other way within the last few hours: leave them where they are and do the next thing; coins at home are spent as if carried while you stand here: give, buy or pay straight from it", put.max(take)));
     }
-    let asked = take.clone();
-    let take: Bag = take.iter().map(|(k, v)| (k.clone(), (*v).min(stored.get(k).copied().unwrap_or(0)))).filter(|(_, v)| *v > 0).collect();
-    // Session 378: Elspeth carried 30 hive frames out and back in 14 times, Enna 444 coins:
-    // what went in or out within six hours stays put. Food and drink may always come out, but
-    // not straight back in: Gareth carried bread out and back ten hours running (session 408).
-    let back = |k: &String, putting: bool| {
-        (putting || content.items.get(k).is_none_or(|d| d.hunger == 0 && d.thirst == 0)) && c.mind.stashed.get(k).is_some_and(|&(t, p)| p != putting && world.tick < t + 6)
-    };
-    let undone: Bag = put.iter().filter(|(k, _)| back(k, true)).chain(take.iter().filter(|(k, _)| back(k, false))).map(|(k, v)| (k.clone(), *v)).collect();
-    let put: Bag = put.into_iter().filter(|(k, _)| !undone.contains_key(k)).collect();
-    let take: Bag = take.into_iter().filter(|(k, _)| !undone.contains_key(k)).collect();
-    if put.is_empty() && take.is_empty() && !undone.is_empty() {
-        // Viihdyttäjä took out coins to pay a fee 4 times in session 580: here they pay from home anyway.
-        let coins = if undone.contains_key(COINS) { "; coins at home are spent as if carried while you stand here: give, buy or pay straight from it" } else { "" };
-        return Err(format!("you moved {} the other way within the last few hours: leave it where it is and do the next thing{coins}", bag_text_coins(content, &undone)));
+    let take = take.min(stored + put);
+    if put == 0 && take == 0 {
+        return Err(format!("your {word} holds no coins"));
     }
-    // Session 306: Lady Severine, pack and home both nearly full, failed 9 times: a put
-    // over the home's room failed whole, a take into a full pack said "say what to take".
-    let putting = !put.is_empty();
-    let mut after = stored.clone();
-    for (k, v) in &content.cut(content.room(&c.inventory) + content.weight(&put), &take) {
-        bag_take(&mut after, k, *v);
-    }
-    let put = content.cut(room.saturating_sub(content.weight(&after)), &put);
-    let full = !take.is_empty();
-    let take = content.cut(content.room(&c.inventory) + content.weight(&put), &take);
-    if put.is_empty() && take.is_empty() {
-        let held = if stored.is_empty() { "nothing".to_string() } else { bag_text_coins(content, &stored) };
-        if full {
-            return Err(format!("your pack is full (weight {} of {}); your {word} holds {held} (weight {} of {room}): use, sell or give goods first", content.weight(&c.inventory), content.pack(&c.inventory), content.weight(&stored)));
-        }
-        // Tobias Reed put 35 stone three times into his home at weight 200 of 200 (session 339).
-        if putting {
-            let more = match &at {
-                Some((_, id)) => format!("or upgrade #{id} for more room"),
-                None => "or have a home of your own for more room; what you put in your people's store is theirs to use".into(),
-            };
-            return Err(format!("your {word} is full (weight {} of {room}; coins weigh nothing): sell, use or give what it holds ({held}), {more}", content.weight(&stored)));
-        }
-        // Elspeth asked her home for 23 stone five times while it lay on her own stall (session 411).
-        // Session 580: Cerys "took" a tally she carried twice, meaning to take it home.
-        let carried: Bag = asked.iter().filter(|(k, _)| c.inventory.contains_key(*k)).map(|(k, v)| (k.clone(), *v)).collect();
-        let carried = if carried.is_empty() { String::new() } else { format!("; you carry {} already: to put it in say put {} (take brings things out)", bag_text_coins(content, &carried), serde_json::to_string(&carried).unwrap_or_default()) };
-        let elsewhere: String = asked.keys().filter(|k| *k != COINS && !stored.contains_key(*k) && !c.inventory.contains_key(*k)).map(|k| where_to_get(world, content, &c, k, true)).collect();
-        return Err(format!("your {word} holds none of that; it holds {held} (weight {} of {room}){carried}{elsewhere}", content.weight(&stored)));
-    }
-    let mut after = stored.clone();
-    for (k, v) in &take {
-        bag_take(&mut after, k, *v);
-    }
-    for (k, v) in &put {
-        bag_add(&mut after, k, *v);
-    }
-    if content.weight(&after) > room {
-        return Err(format!("your {word} holds weight {room}, and that would make it {}", content.weight(&after)));
-    }
-    let me = world.characters.get_mut(cid).unwrap();
-    char_take(me, &put);
-    char_give(me, &take);
     let tick = world.tick;
+    let me = world.characters.get_mut(cid).unwrap();
+    me.coins = me.coins - put + take;
     me.mind.stashed.retain(|_, (t, _)| tick < *t + 6);
-    me.mind.stashed.extend(put.keys().map(|k| (k.clone(), (tick, true))).chain(take.keys().map(|k| (k.clone(), (tick, false)))));
+    me.mind.stashed.insert(COINS.into(), (tick, put > 0));
+    let after = stored + put - take;
     match &at {
         Some((pid, id)) => {
-            if fold {
-                me.chest.clear();
+            let chest = if fold { std::mem::take(&mut me.chest) } else { Bag::new() };
+            let h = world.places.get_mut(pid).unwrap().buildings.iter_mut().find(|b| b.id == *id).unwrap();
+            for (k, v) in chest.iter().filter(|(k, _)| *k != COINS) {
+                bag_add(&mut h.stash, k, *v);
             }
-            world.places.get_mut(pid).unwrap().buildings.iter_mut().find(|b| b.id == *id).unwrap().stash = after
+            h.stash.insert(COINS.into(), after);
+            h.stash.retain(|_, n| *n > 0);
         }
-        None => me.chest = after,
+        None => {
+            me.chest.insert(COINS.into(), after);
+            me.chest.retain(|_, n| *n > 0);
+        }
     }
-    let what = [(&put, "puts away"), (&take, "takes out")].iter().filter(|(b, _)| !b.is_empty()).map(|(b, v)| format!("{v} {}", bag_text_coins(content, b))).collect::<Vec<_>>().join(" and ");
+    let what = [(put, "puts away"), (take, "takes out")].iter().filter(|(n, _)| *n > 0).map(|(n, v)| format!("{v} {n} coins")).collect::<Vec<_>>().join(" and ");
     let place = if at.is_some() { "at home" } else { "in their chest" };
-    log.push(world.tick, "stash", None, &[cid], format!("{} {what} {place}.", c.name));
+    log.push(tick, "stash", None, &[cid], format!("{} {what} {place}.", c.name));
     Ok(())
 }
 
@@ -12399,7 +12338,7 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             let purse = if world.rules(c) && f.treasury > 0 { format!("; you alone may take coins from its treasury of {}", f.treasury) } else { String::new() };
             if (!f.stockpile.is_empty() || !purse.is_empty()) && pack > 0 && world.tick >= c.barred {
                 out.push(Choice {
-                    label: format!("take items from {the}{} stockpile (pack room {pack}{purse})", f.name),
+                    label: format!("take items from {the}{} stockpile as your own (pack room {pack}{purse})", f.name),
                     template: json!({"verb":"withdraw","items":{}}),
                     args: "items {\"<item>\": n}",
                 });
@@ -13086,8 +13025,13 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
             String::new()
         };
         // Leaving home the engine packs gear, food, coins and what is ordered there; the rest stays.
-        let stored = own_goods(world, c).len() > c.inventory.keys().filter(|k| *k != COINS).count();
-        let carry = if stored { " (carry {good: n} takes more from home)" } else { "" };
+        let store = world.factions.get(&c.faction).is_some_and(|f| f.home == c.place && !f.stockpile.is_empty() && world.tick >= c.barred);
+        let stored = store || own_goods(world, c).len() > c.inventory.keys().filter(|k| *k != COINS).count();
+        let carry = match (store, stored) {
+            (true, _) => " (carry {good: n} takes more from home and your people's store)",
+            (_, true) => " (carry {good: n} takes more from home)",
+            _ => "",
+        };
         out.push(Choice {
             label: format!("travel to {}{far}{warn}{carry}", list.join(", ")),
             template: json!({"verb":"move","to":""}),
@@ -17884,15 +17828,18 @@ mod tests {
             w.places.get_mut(&home).unwrap().buildings.push(Building { id, kind: "house".into(), faction: Some("ashford".into()), ..Default::default() });
         }
         let e = w.characters.get_mut("edda").unwrap();
-        (e.place, e.inventory) = (home.clone(), Bag::from([("bread".to_string(), 5)]));
+        (e.place, e.inventory, e.coins) = (home.clone(), Bag::new(), 50);
         begin(&mut w, &c, "edda", Action::Acquire { building: 995 }, "", &mut log).unwrap();
         assert!(begin(&mut w, &c, "edda", Action::Acquire { building: 996 }, "", &mut log).unwrap_err().contains("one each"));
-        begin(&mut w, &c, "edda", Action::Stash { put: Bag::from([("bread".to_string(), 5)]), take: Bag::new() }, "", &mut log).unwrap();
-        assert_eq!(home_of(&w, &c, "edda").unwrap().1.stash["bread"], 5);
-        // Sessions 1004-1026: Will put away his wheat and put it again some 30 times, his plan unchanged.
-        w.characters.get_mut("edda").unwrap().mind.plan = "put the bread away".into();
-        let err = begin(&mut w, &c, "edda", Action::Stash { put: Bag::from([("bread".to_string(), 5)]), take: Bag::new() }, "", &mut log).unwrap_err();
+        let coins = |n: u32| Bag::from([(COINS.to_string(), n)]);
+        begin(&mut w, &c, "edda", Action::Stash { put: coins(40), take: Bag::new() }, "", &mut log).unwrap();
+        assert_eq!(home_of(&w, &c, "edda").unwrap().1.stash[COINS], 40);
+        // Sessions 1004-1026: Will put away his wheat and put it again some 30 times, his plan unchanged
+        // (Jaquki his 11,020 coins, session 1299).
+        w.characters.get_mut("edda").unwrap().mind.plan = "put the coins away".into();
+        let err = begin(&mut w, &c, "edda", Action::Stash { put: coins(40), take: Bag::new() }, "", &mut log).unwrap_err();
         assert!(err.contains("storing is done") && w.characters["edda"].mind.plan.is_empty(), "{err}");
+        w.places.get_mut(&home).unwrap().buildings.iter_mut().find(|b| b.id == 995).unwrap().stash.insert("bread".into(), 5);
         let before = w.factions["ashford"].stockpile.get("bread").copied().unwrap_or(0);
         release(&mut w, "edda");
         assert_eq!(w.factions["ashford"].stockpile["bread"], before + 5);
@@ -17917,19 +17864,37 @@ mod tests {
         assert!(log.events.iter().any(|e| e.kind == "deposit" && e.text.contains("from their home")), "the deposit says it came from home");
     }
 
-    // Bug (session 1233): Will, his home full, said take for the wheat he carried, meaning put; it
-    // brought his stored seed out and his put after it failed.
+    // Rule: only coins are stashed; goods at home are one pile with the pack, which the engine packs
+    // and unpacks (every stash in sessions 1297-1306 was of coins).
     #[test]
-    fn take_of_carried_goods_from_a_full_home_is_refused() {
+    fn goods_are_not_stashed() {
         let (mut w, c) = world();
         let mut log = Log::default();
         let home = w.factions["ashford"].home.clone();
-        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 995, kind: "house".into(), level: 1, faction: Some("ashford".into()), owner: Some("edda".into()), stash: Bag::from([("stone".to_string(), 999), ("plank".to_string(), 4)]), ..Default::default() });
+        w.places.get_mut(&home).unwrap().buildings.push(Building { id: 995, kind: "house".into(), level: 1, faction: Some("ashford".into()), owner: Some("edda".into()), ..Default::default() });
         let edda = w.characters.get_mut("edda").unwrap();
         edda.place = home;
         bag_add(&mut edda.inventory, "plank", 2);
-        let err = begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("plank".to_string(), 2)]) }, "", &mut log).unwrap_err();
-        assert!(err.contains("is full") && err.contains("stone"), "{err}");
+        let err = begin(&mut w, &c, "edda", Action::Stash { put: Bag::from([("plank".to_string(), 2)]), take: Bag::new() }, "", &mut log).unwrap_err();
+        assert!(err.contains("only coins"), "{err}");
+    }
+
+    // Rule: leaving home, what one names to carry comes from one's people's store when it is not one's own:
+    // a sixth of w1's withdrawals were followed by a craft that draws on the store anyway (sessions 1297-1306),
+    // and carrying common goods away took a withdrawal first.
+    #[test]
+    fn leaving_carries_from_the_store() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.inventory, e.activity) = (home.clone(), Bag::new(), None);
+        bag_add(&mut w.factions.get_mut("ashford").unwrap().stockpile, "plank", 9);
+        let to = w.places.keys().find(|p| **p != home && w.route(&home, p, "edda").is_some()).unwrap().clone();
+        begin(&mut w, &c, "edda", Action::Move { to, carry: Bag::from([("plank".to_string(), 6)]) }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory.get("plank"), Some(&6));
+        assert_eq!(w.factions["ashford"].stockpile["plank"], 3);
+        assert!(log.events.iter().any(|e| e.kind == "withdraw"), "the store's goods leave as a withdrawal");
     }
 
     // Session 972: an empty record let Alban "store" the decoy strongbox already in all day.
@@ -17987,25 +17952,20 @@ mod tests {
 
     #[test]
     fn what_went_home_stays_a_while() {
+        // Session 378: Enna carried 444 coins out and back 14 times.
         let (mut w, c) = world();
         let mut log = Log::default();
         let home = w.factions["ashford"].home.clone();
         w.places.get_mut(&home).unwrap().buildings.push(Building { id: 995, kind: "house".into(), faction: Some("ashford".into()), ..Default::default() });
         let e = w.characters.get_mut("edda").unwrap();
-        (e.place, e.inventory) = (home.clone(), Bag::from([("bread".to_string(), 5), ("plank".to_string(), 3)]));
+        (e.place, e.coins) = (home.clone(), 50);
         begin(&mut w, &c, "edda", Action::Acquire { building: 995 }, "", &mut log).unwrap();
-        let both = Bag::from([("bread".to_string(), 5), ("plank".to_string(), 3)]);
-        begin(&mut w, &c, "edda", Action::Stash { put: both.clone(), take: Bag::new() }, "", &mut log).unwrap();
-        assert!(begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("plank".to_string(), 3)]) }, "", &mut log).unwrap_err().contains("the other way"));
-        begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("bread".to_string(), 5)]) }, "", &mut log).unwrap();
-        // Session 408: Gareth carried bread out and back ten hours running.
-        assert!(begin(&mut w, &c, "edda", Action::Stash { put: Bag::from([("bread".to_string(), 5)]), take: Bag::new() }, "", &mut log).unwrap_err().contains("the other way"));
+        let coins = |n: u32| Bag::from([(COINS.to_string(), n)]);
+        begin(&mut w, &c, "edda", Action::Stash { put: coins(30), take: Bag::new() }, "", &mut log).unwrap();
+        assert!(begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: coins(30) }, "", &mut log).unwrap_err().contains("the other way"));
         w.tick += 6;
-        begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("plank".to_string(), 3)]) }, "", &mut log).unwrap();
-        // Session 411: Elspeth asked her home five times for the stone on her own stall.
-        w.stalls.insert("edda".into(), Stall { place: home.clone(), name: "Edda's".into(), goods: Bag::from([("stone".to_string(), 23)]), prices: Bag::from([("stone".to_string(), 3)]), till: 0 });
-        let e = begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: Bag::from([("stone".to_string(), 23)]) }, "", &mut log).unwrap_err();
-        assert!(e.contains("stone: take it back from your own stall"), "{e}");
+        begin(&mut w, &c, "edda", Action::Stash { put: Bag::new(), take: coins(30) }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].coins, 50);
     }
 
     // Session 933: Seraphine Vex tried 5 times to store calling birds that stood on her stall, told storing was done;
@@ -18424,10 +18384,11 @@ mod tests {
         let home = w.factions["ashford"].home.clone();
         w.places.get_mut(&home).unwrap().buildings.push(Building { id: 995, kind: "house".into(), owner: Some("edda".into()), ..Default::default() });
         let e = w.characters.get_mut("edda").unwrap();
-        (e.place, e.inventory, e.chest) = (home.clone(), Bag::new(), Bag::from([("thatch".to_string(), 4)]));
-        stash(&mut w, &c, "edda", Bag::new(), Bag::from([("thatch".to_string(), 3)]), &mut Log::default()).unwrap();
-        assert_eq!((w.characters["edda"].inventory["thatch"], w.characters["edda"].chest.len()), (3, 0));
-        assert_eq!(w.places[&home].buildings.last().unwrap().stash["thatch"], 1);
+        (e.place, e.coins, e.chest) = (home.clone(), 0, Bag::from([("thatch".to_string(), 4), (COINS.to_string(), 4)]));
+        stash(&mut w, &c, "edda", Bag::new(), Bag::from([(COINS.to_string(), 3)]), &mut Log::default()).unwrap();
+        assert_eq!((w.characters["edda"].coins, w.characters["edda"].chest.len()), (3, 0));
+        let h = w.places[&home].buildings.last().unwrap();
+        assert_eq!((h.stash["thatch"], h.stash[COINS]), (4, 1));
     }
 
     // Session 266: Brother Malachias stored his food and coin and went begging; a deposit keeps coins
