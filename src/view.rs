@@ -1252,10 +1252,18 @@ fn rich_purse(world: &World, content: &Content, c: &Character) -> String {
 /// The sleeping wyrm's hoard, for thieves at night: a hidden way runs to it, and its gold lies heaped.
 fn wyrm_hoard(world: &World, c: &Character) -> String {
     let thief = actions::top_skills(c).iter().any(|s| *s == "stealing" || *s == "stealth");
-    let Some((fid, f)) = world.factions.iter().find(|(fid, _)| crate::wyrm::of_people(world, fid).is_some()).filter(|_| thief && world.wyrm.sleeps_until > 0) else { return String::new() };
+    let Some((fid, f)) = world.factions.iter().find(|(fid, _)| crate::wyrm::of_people(world, fid).is_some()).filter(|_| thief) else { return String::new() };
     let door = if crate::wyrm::sealed(world, &c.id, &f.home) { format!(", but {}", crate::wyrm::DOOR) } else { String::new() };
     let way = if world.knows_way(&c.id, &f.home) { format!("you know the way [{}]{door}", f.home) } else { format!("a hidden way runs to it from the Kings' Barrow [kingsbarrow], found by exploring there (a survey lantern by night shows it at once){door}") };
-    format!("The Old Wyrm sleeps on {} coins in its lair until {}; {way}. Stolen from there, a lift carries off ten times a purse ({fid}), and may wake it: a poppy-fume pot lit keeps it under.\n", f.treasury, clock(world.wyrm.sleeps_until))
+    if world.wyrm.sleeps_until > 0 {
+        return format!("The Old Wyrm sleeps on {} coins in its lair until {}; {way}. Stolen from there, a lift carries off ten times a purse ({fid}), and may wake it: a poppy-fume pot lit keeps it under.\n", f.treasury, clock(world.wyrm.sleeps_until));
+    }
+    // Awake and away, its heap is the safest it will ever be (session 1280).
+    let abroad = world.characters.values().find(|o| crate::wyrm::is(o) && o.alive).is_some_and(|w| w.place != f.home || actions::travelling(w));
+    if !abroad {
+        return String::new();
+    }
+    format!("The Old Wyrm is awake and abroad, its {} coins left unwatched in its lair; {way}. Stolen from there now, a lift carries off ten times a purse ({fid}) and wakes nothing, till it flies home.\n", f.treasury)
 }
 
 /// The richest people's vaults are the envy of the valley: their rarest goods are talked of
