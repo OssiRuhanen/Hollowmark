@@ -1035,6 +1035,23 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
         let loaded: u32 = m.carrying.values().sum();
         // Anyone carrying goods brings them home first.
         if loaded > 0 && (loaded >= carry || matches!(m.order, Order::Raid { .. } | Order::Idle | Order::Guard | Order::Hold { .. } | Order::Mend | Order::Patrol)) {
+            // Where its people's wagons call, a labourer leaves its load in the work's store and
+            // goes back to work: the wagon brings it home (regions, Nov 8 2026).
+            let fid = m.faction.clone().unwrap_or_default();
+            let wagons = world.factions.get(&fid).is_some_and(|f| !f.wagons.is_empty());
+            if wagons && matches!(m.order, Order::Gather { .. }) && home.as_ref() != Some(&m.place) {
+                let place = m.place.clone();
+                if let Some(b) = world.places.get_mut(&place).and_then(|p| {
+                    let works: Vec<u64> = p.resources.iter().filter_map(|r| r.building).collect();
+                    p.buildings.iter_mut().find(|b| b.faction.as_deref() == Some(fid.as_str()) && works.contains(&b.id))
+                }) {
+                    for (k, v) in std::mem::take(&mut m.carrying) {
+                        bag_add(&mut b.stash, &k, v);
+                    }
+                    world.creatures[idx] = m;
+                    continue;
+                }
+            }
             if let Some(home) = &home {
                 if &m.place == home {
                     let f = world.factions.get_mut(m.faction.as_ref().unwrap()).unwrap();

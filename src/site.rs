@@ -754,6 +754,15 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
                 }
             }
         }
+        // Wagons and trade: "trade" (iron_ore=buy 40, wood=sell 100, wood=off), "route" (1=mirelake,smugglers),
+        // "wagon" (1=capacity|speed|guards, from the store at home).
+        Some(k @ ("trade" | "route" | "wagon")) => {
+            if let Some(fid) = world.characters.get(to).map(|c| c.faction.clone()) {
+                if let Err(e) = crate::economy::lever(world, content, &fid, k, &text, log) {
+                    eprintln!("mailbox {k} for {to}: {e}");
+                }
+            }
+        }
         // What the voice would have its people's works make more or less of ("iron_ore=more",
         // "wood=less", "wheat=normal"): the engine sets its labourers to work by it.
         Some("produce") => {

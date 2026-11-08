@@ -49,6 +49,8 @@ pub enum Action {
     Buy { items: Bag, #[serde(default)] from: String },
     /// Cry prices on goods one carries: anyone where one stands may buy them at once (0 takes a price off).
     Hawk { prices: Bag },
+    /// Sell and buy at the market of a people's home, in one deed (regions).
+    Market { #[serde(default)] sell: Bag, #[serde(default)] buy: Bag },
     /// Set goods out on one's own stall here, price them, or take them back.
     Stall { #[serde(default)] put: Bag, #[serde(default)] prices: Bag, #[serde(default)] take: Bag, #[serde(default)] name: String },
     /// Win a wild beast here over with bait: a creature target ("creature:<id>").
@@ -4609,6 +4611,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         // A 0 here takes a ware off, so it is kept: Alban's {"golden elixir": 0, "wheat spirit": 14}
         // lost the 0 and failed as "cried already", 13 times (session 501).
         Action::Hawk { prices } => Action::Hawk { prices: prices.iter().map(|(k, p)| (find_item(content, k), *p)).collect() },
+        Action::Market { sell, buy } => Action::Market { sell: norm_bag(content, &sell), buy: norm_bag(content, &buy) },
         Action::Stall { put, prices, take, name } => Action::Stall { put: norm_bag(content, &put), prices: norm_bag(content, &prices), take: norm_bag(content, &take), name },
         Action::Stash { put, take } => Action::Stash { put: norm_bag(content, &put), take: norm_bag(content, &take) },
         Action::Tame { target } => Action::Tame { target: find_char(world, &target) },
@@ -5923,6 +5926,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let shown: Bag = items.iter().map(|(k, n)| (content.sold_as(k).to_string(), *n)).collect();
             log.push_data(tick, "market", Some(&here), &[cid, &from], format!("{me} buys {} at {name} for {cost} coins{short}{}.", content.bag_text(&shown), tax.1), json!({"coins": cost, "tax": tax.0}));
             start(world, cid, action, "buying at a stall".into(), 1, why, Bag::new());
+        }
+        Action::Market { sell, buy } => {
+            crate::economy::trade(world, content, cid, &sell, &buy, log)?;
+            start(world, cid, action, "trading at the market".into(), 1, why, Bag::new());
         }
         Action::Hawk { prices } => {
             // A price of 0 takes a ware off, so 0 is no empty amount here.
@@ -8441,6 +8448,11 @@ fn duty_text(content: &Content, f: &Faction) -> String {
 /// with coins its people stored and could not get back, Oct 25).
 /// A seller away from their own home also pays their people's tithe on what is left.
 /// A sale to the caravan pays their duty in place of the tax, once they set one.
+/// The tax a sale at a people's home market brings its treasury.
+pub fn market_levy(world: &mut World, place: &str, seller: &str, price: u32) -> u32 {
+    levy(world, place, seller, price, false).0
+}
+
 fn levy(world: &mut World, place: &str, seller: &str, price: u32, caravan: bool) -> (u32, String) {
     let (mut taken, mut text) = (0, String::new());
     let fid = world.characters.get(seller).map(|c| c.faction.clone()).unwrap_or_default();
@@ -12439,6 +12451,9 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             }
         }
     }
+    if let Some(label) = crate::economy::market_label(world, content, c).filter(|_| !c.lich) {
+        out.push(Choice { label, template: json!({"verb":"market","sell":{},"buy":{}}), args: "sell {\"<item>\": n}, buy {\"<item>\": n}" });
+    }
     if caravan_here(world, content, &c.place) && !c.lich {
         let pays = caravan_offers(world, content, c);
         if !pays.is_empty() && world.caravan.purse >= CARAVAN_SPENT && content.caravan.buys_at(&c.place, world.tick) {
@@ -13603,7 +13618,11 @@ mod tests {
 
     fn world() -> (World, Content) {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
-        let content = Content::load(&dir).unwrap();
+        let mut content = Content::load(&dir).unwrap();
+        // The caravan's rules are tested on its old round, though the regions world sends it no more.
+        if content.caravan.route.is_empty() {
+            content.caravan.route = ["ashford", "crossroads", "necropolis", "smugglers", "the_obsidian_athenaeum", "bloodbriar"].map(String::from).to_vec();
+        }
         let def = crate::content::load_world_def(&dir, &content).unwrap();
         (World::from_def(&def, &content), content)
     }
@@ -14275,6 +14294,71 @@ mod tests {
         w.tick += 1;
         crate::creatures::step(&mut w, &c, &mut log);
         assert!(matches!(w.creatures.iter().find(|m| m.id == 9102).unwrap().order, Order::Idle));
+    }
+
+    // Rule (regions, Nov 8 2026): a market makes no coin: what it pays comes from its purse, what it
+    // takes in goes to it; each sold lowers its price, and it sells back dearer than it buys.
+    #[test]
+    fn a_market_passes_coin_on_and_its_price_falls_with_its_stock() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        w.caravan.purse = 10_000;
+        crate::economy::open_markets(&mut w, &mut log);
+        let home = w.characters["edda"].place.clone();
+        assert!(w.markets.contains_key(&home));
+        for f in w.factions.values_mut() {
+            f.tax = 0;
+        }
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.coins, edda.activity) = (0, None);
+        edda.inventory.insert("bread".into(), 30);
+        let before = crate::economy::pays(&w, &c, &home, "bread");
+        let total = w.markets[&home].purse + w.characters["edda"].coins;
+        begin(&mut w, &c, "edda", Action::Market { sell: Bag::from([("bread".into(), 30)]), buy: Bag::new() }, "", &mut log).unwrap();
+        assert_eq!(w.markets[&home].purse + w.characters["edda"].coins, total);
+        assert!(crate::economy::pays(&w, &c, &home, "bread") < before);
+        assert!(crate::economy::asks(&w, &c, &home, "bread") > crate::economy::pays(&w, &c, &home, "bread"));
+    }
+
+    // Rule (regions): a labourer at a remote work leaves its load there when its people has a wagon,
+    // the wagon brings it home, and an enemy hold at war where it calls takes the load.
+    #[test]
+    fn wagons_bring_the_works_home_and_can_be_waylaid() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let f = w.characters["edda"].faction.clone();
+        let home = w.factions[&f].home.clone();
+        let near = w.roads_from(&home)[0].clone();
+        let mut def = c.buildings["stone_pit"].resource.clone().unwrap();
+        def.stock = 40.0;
+        let p = w.places.get_mut(&near).unwrap();
+        p.buildings.push(Building { id: 995, kind: "stone_pit".into(), faction: Some(f.clone()), level: 1, ..Default::default() });
+        p.resources.push(Resource { def, building: Some(995), found: false, used: 0, sown: 0 });
+        w.factions.get_mut(&f).unwrap().wagons.push(crate::state::Wagon { id: 1, place: home.clone(), ..Default::default() });
+        let mut m = Creature::new(9101, "quarryman", Some(&f), &near);
+        m.order = Order::Gather { place: near.clone(), item: "stone".into() };
+        m.carrying.insert("stone".into(), 12);
+        w.creatures.push(m);
+        crate::creatures::step(&mut w, &c, &mut log);
+        assert_eq!(w.places[&near].buildings.iter().find(|b| b.id == 995).unwrap().stash.get("stone"), Some(&12));
+        let before = w.factions[&f].stockpile.get("stone").copied().unwrap_or(0);
+        for _ in 0..40 {
+            w.tick += 1;
+            crate::economy::step(&mut w, &c, &mut log);
+        }
+        assert!(w.factions[&f].stockpile.get("stone").copied().unwrap_or(0) >= before + 12, "the wagon brought the stone home");
+        // An enemy at war holding the work's place takes what the wagon carries there.
+        let foe = w.factions.keys().find(|k| **k != f && w.factions[*k].home != home).unwrap().clone();
+        w.war(&f, &foe);
+        w.places.get_mut(&near).unwrap().buildings.iter_mut().find(|b| b.id == 995).unwrap().stash.insert("stone".into(), 50);
+        for i in 0..4 {
+            w.creatures.push(Creature { order: Order::Hold { place: near.clone() }, ..Creature::new(9200 + i, "sellsword", Some(&foe), &near) });
+        }
+        for _ in 0..40 {
+            w.tick += 1;
+            crate::economy::step(&mut w, &c, &mut log);
+        }
+        assert!(log.events.iter().any(|e| e.kind == "wagon_robbed"));
     }
 
     // Rule: a planted thought reaches the target as their own, burns the reagents, and a hallowed thing turns it.

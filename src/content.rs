@@ -1494,6 +1494,10 @@ impl CaravanDef {
     pub fn place_at(&self, tick: u64) -> &str {
         let first = 24 * (self.day - 1) + self.arrive_hour;
         let visit = tick.saturating_sub(first) / (24 * self.every_days);
+        // No route: the wagons no longer come (regions: each people trades by its own), the boats still do.
+        if self.route.is_empty() {
+            return "";
+        }
         &self.route[visit as usize % self.route.len()]
     }
 

@@ -1,0 +1,547 @@
+//! Peoples' trade (regions, Nov 8 2026): a market at each people's home with stock and purse of its
+//! own, its prices from what it holds, and each people's wagons that bring its works' goods home and
+//! carry its surplus to markets and back what it lacks. No coin is made: markets only pass it on.
+
+use crate::actions;
+use crate::content::{Bag, Content};
+use crate::events::Log;
+use crate::state::*;
+
+/// What a wagon carries before any carts are added, and what each added cart carries.
+pub const WAGON_LOAD: u32 = 200;
+pub const CART_LOAD: u32 = 100;
+/// Wagons a people keeps at most; more wagon-bodies wait in the store.
+pub const WAGONS_MAX: usize = 3;
+/// A share of each good a market's townsfolk use up each dawn: what keeps its prices alive.
+const MARKET_EATS: f32 = 0.05;
+/// Strength each guard upgrade gives a wagon, and its drivers' own.
+pub const GUARD: i32 = 12;
+const DRIVERS: i32 = 6;
+/// With no trade set, a people's wagons sell what its store holds past this.
+pub const SURPLUS: u32 = 300;
+/// Coins a wagon takes from the treasury to buy with, at most.
+const WAGON_PURSE: u32 = 600;
+/// The item a wagon is made from, and what each upgrade costs from the store.
+pub const WAGON_ITEM: &str = "tilt_wagon";
+pub const UPGRADES: [(&str, &[(&str, u32)]); 3] = [("capacity", &[("cart", 1)]), ("speed", &[("horse", 1)]), ("guards", &[("sword", 1), ("leather_armor", 1)])];
+const UPGRADE_MAX: u32 = 3;
+
+/// Whose knowledge of hidden ways a people's wagons go by: a living member's, the leader's first.
+fn guide(world: &World, fid: &str) -> String {
+    let mut folk: Vec<&Character> = world.characters.values().filter(|c| c.alive && c.faction == fid).collect();
+    folk.sort_by_key(|c| !c.leader);
+    folk.first().map_or(fid.to_string(), |c| c.id.clone())
+}
+
+fn is_market_home(world: &World, place: &str) -> bool {
+    world.places.get(place).is_some_and(|p| p.plots > 0) && world.factions.values().any(|f| f.home == place)
+}
+
+/// Once: a market opens at each people's home, its purse and stock a share of the roaming caravan's,
+/// which keeps to the overseas landing from now on.
+pub fn open_markets(world: &mut World, log: &mut Log) {
+    if world.markets_opened {
+        return;
+    }
+    world.markets_opened = true;
+    let homes: Vec<String> = world.factions.values().map(|f| f.home.clone()).filter(|h| is_market_home(world, h)).collect();
+    if homes.is_empty() {
+        return;
+    }
+    let n = homes.len() as u32;
+    let purse = world.caravan.purse / 2 / n;
+    world.caravan.purse -= purse * n;
+    let stock: Bag = world.caravan.stock.iter().map(|(k, v)| (k.clone(), v / 2 / n)).filter(|(_, v)| *v > 0).collect();
+    for (k, v) in &stock {
+        bag_take(&mut world.caravan.stock, k, v * n);
+    }
+    for h in homes {
+        world.markets.insert(h.clone(), Market { stock: stock.clone(), purse });
+        log.push(world.tick, "market_open", Some(&h), &[], format!("A market opens at {}, with {purse} coins to buy with: its townsfolk buy and sell there, and wagons come to trade.", world.place_name(&h)));
+    }
+}
+
+fn price_at(content: &Content, held: u32, item: &str) -> u32 {
+    let Some(def) = content.items.get(item) else { return 0 };
+    if actions::unique(content, item) || def.value == 0 {
+        return 0;
+    }
+    let d = &content.caravan;
+    if d.bulk > 0.0 && def.value > 1 && def.kind == "material" {
+        return (def.value as f32 * 0.5f32.powf((held as f32 - d.bulk).max(0.0) / d.bulk)).round() as u32;
+    }
+    ((def.value.saturating_sub(1)) as f32 * 0.5f32.powf(held as f32 / d.depth)).round() as u32
+}
+
+/// What a wagon would get selling up to `n` of an item at a market, never below half its worth:
+/// the Brotherhood's wagons sold 400 hide at a coin each (scripted copy of w1).
+fn sale_value(world: &World, content: &Content, place: &str, item: &str, n: u32) -> u32 {
+    let Some(m) = world.markets.get(place) else { return 0 };
+    let floor = content.items.get(item).map_or(1, |d| d.value.div_ceil(2)).max(1);
+    let (mut held, mut purse, mut got) = (m.stock.get(item).copied().unwrap_or(0), m.purse, 0);
+    for _ in 0..n {
+        let p = price_at(content, held, item);
+        if p < floor || p > purse {
+            break;
+        }
+        (held, purse, got) = (held + 1, purse - p, got + p);
+    }
+    got
+}
+
+/// What a market pays for one more of an item now (0: it will not buy).
+pub fn pays(world: &World, content: &Content, place: &str, item: &str) -> u32 {
+    let Some(m) = world.markets.get(place) else { return 0 };
+    let p = price_at(content, m.stock.get(item).copied().unwrap_or(0), item);
+    if p > m.purse { 0 } else { p }
+}
+
+/// What a market asks for one of an item it holds.
+pub fn asks(world: &World, content: &Content, place: &str, item: &str) -> u32 {
+    let Some(m) = world.markets.get(place) else { return 0 };
+    let held = m.stock.get(item).copied().unwrap_or(0);
+    if held == 0 {
+        return 0;
+    }
+    ((price_at(content, held - 1, item) as f32 * 1.5).ceil() as u32).max(1)
+}
+
+/// Whether one of `fid` may trade at the market at `place`: not with a people at war with theirs,
+/// nor one its owners shun.
+pub fn open_to(world: &World, fid: &str, place: &str) -> bool {
+    let Some(owner) = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone()) else { return false };
+    owner == fid || !(world.is_hostile(fid, &owner) || world.factions[&owner].toward.get(fid).is_some_and(|t| t.trade == "shun") || world.factions.get(fid).is_some_and(|f| f.besieged && f.home == place))
+}
+
+/// The day option's words for the market here: what it pays for what one has, what it sells.
+pub fn market_label(world: &World, content: &Content, c: &Character) -> Option<String> {
+    let m = world.markets.get(&c.place)?;
+    if !open_to(world, &c.faction, &c.place) {
+        return None;
+    }
+    let own = actions::own_goods(world, c);
+    let mut pays_v: Vec<(u32, String)> = own.keys().filter_map(|k| Some((pays(world, content, &c.place, k), k.clone()))).filter(|(p, _)| *p > 0).collect();
+    pays_v.sort_by_key(|(p, _)| std::cmp::Reverse(*p));
+    let pays_t: Vec<String> = pays_v.iter().take(6).map(|(p, k)| format!("{} {p}c", content.item_name(k))).collect();
+    let mut sells: Vec<(u32, String)> = m.stock.iter().filter(|(_, n)| **n > 0).map(|(k, n)| (*n, k.clone())).collect();
+    sells.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
+    let sells_t: Vec<String> = sells.iter().take(8).map(|(n, k)| format!("{} {}c ({n})", content.item_name(k), asks(world, content, &c.place, k))).collect();
+    if pays_t.is_empty() && sells_t.is_empty() {
+        return None;
+    }
+    let pays_t = if pays_t.is_empty() { "nothing you have".into() } else { pays_t.join(", ") };
+    let sells_t = if sells_t.is_empty() { "nothing now".into() } else { sells_t.join(", ") };
+    Some(format!("trade at the market here (its purse {}c; pays for yours: {pays_t}; sells: {sells_t}; each sold lowers its price)", m.purse))
+}
+
+/// A character sells and buys at the market where they stand, in one deed.
+pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &Bag, log: &mut Log) -> Result<(), String> {
+    let c = world.characters[cid].clone();
+    let here = c.place.clone();
+    if !world.markets.contains_key(&here) {
+        return Err("there is no market here: each people's home has one".into());
+    }
+    if !open_to(world, &c.faction, &here) {
+        return Err(format!("the market at {} will not deal with your people (war, a siege or their shunning)", world.place_name(&here)));
+    }
+    if sell.is_empty() && buy.is_empty() {
+        return Err("name what to sell (sell) or buy (buy)".into());
+    }
+    let own = actions::own_goods(world, &c);
+    if let Some((k, _)) = sell.iter().find(|(k, n)| own.get(*k).copied().unwrap_or(0) < **n) {
+        return Err(format!("you have no {} here to sell", content.item_name(k)));
+    }
+    actions::bring_out(world, cid, sell);
+    let (mut sold, mut got) = (Bag::new(), 0u32);
+    for (k, n) in sell {
+        for _ in 0..*n {
+            let p = pays(world, content, &here, k);
+            if p == 0 {
+                break;
+            }
+            let m = world.markets.get_mut(&here).unwrap();
+            m.purse -= p;
+            bag_add(&mut m.stock, k, 1);
+            bag_add(&mut sold, k, 1);
+            got += p;
+        }
+    }
+    let (mut bought, mut paid) = (Bag::new(), 0u32);
+    let mut purse = c.coins;
+    for (k, n) in buy {
+        for _ in 0..*n {
+            let p = asks(world, content, &here, k);
+            if p == 0 || purse + got < paid + p {
+                break;
+            }
+            let m = world.markets.get_mut(&here).unwrap();
+            bag_take(&mut m.stock, k, 1);
+            m.purse += p;
+            bag_add(&mut bought, k, 1);
+            paid += p;
+        }
+    }
+    if sold.is_empty() && bought.is_empty() {
+        let why = if !sell.is_empty() { "it will pay nothing for that now (its purse or its glut)" } else { "it holds none of that, or you lack the coins" };
+        return Err(format!("the market at {} trades nothing of that: {why}", world.place_name(&here)));
+    }
+    let tax = actions::market_levy(world, &here, cid, got);
+    let me = world.characters.get_mut(cid).unwrap();
+    actions::char_take(me, &sold);
+    purse = me.coins + got - tax;
+    me.coins = purse - paid;
+    actions::char_give(me, &bought);
+    let what = [(!sold.is_empty()).then(|| format!("sells {} for {got} coins", content.bag_text(&sold))), (!bought.is_empty()).then(|| format!("buys {} for {paid}", content.bag_text(&bought)))].into_iter().flatten().collect::<Vec<_>>().join(" and ");
+    let tax = if tax > 0 { format!(" ({tax} to the treasury here)") } else { String::new() };
+    log.push(world.tick, "market", Some(&here), &[cid], format!("{} {what} at the market{tax}.", c.name));
+    Ok(())
+}
+
+/// At dawn the townsfolk use up a share of each market's goods, and wagon-bodies in a people's store
+/// become its wagons.
+pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
+    for m in world.markets.values_mut() {
+        for v in m.stock.values_mut() {
+            *v -= ((*v as f32) * MARKET_EATS).ceil() as u32;
+        }
+        m.stock.retain(|_, v| *v > 0);
+    }
+    let tick = world.tick;
+    for (fid, f) in world.factions.iter_mut() {
+        while f.wagons.len() < WAGONS_MAX && f.stockpile.get(WAGON_ITEM).copied().unwrap_or(0) > 0 {
+            bag_take(&mut f.stockpile, WAGON_ITEM, 1);
+            let id = f.wagons.iter().map(|w| w.id).max().unwrap_or(0) + 1;
+            f.wagons.push(Wagon { id, place: f.home.clone(), ..Default::default() });
+            log.push_data(tick, "wagon", Some(&f.home.clone()), &[], format!("{} puts a wagon on the roads (wagon {id}).", f.name), serde_json::json!({"news_for": fid}));
+        }
+    }
+    let _ = content;
+}
+
+/// Load a wagon may carry.
+pub fn load_of(w: &Wagon) -> u32 {
+    WAGON_LOAD + CART_LOAD * w.capacity
+}
+
+fn held(w: &Wagon) -> u32 {
+    w.cargo.values().sum::<u32>() + w.wares.values().sum::<u32>()
+}
+
+/// What a people would sell (item, keep at home) and buy (item, want at home), by its voice's trade
+/// or, with none set, its surplus past SURPLUS.
+fn rules(world: &World, content: &Content, fid: &str) -> (Vec<(String, u32)>, Vec<(String, u32)>) {
+    let f = &world.factions[fid];
+    let mut sell: Vec<(String, u32)> = f.trade.iter().filter(|(_, n)| **n < 0).map(|(k, n)| (k.clone(), n.unsigned_abs())).collect();
+    let buy: Vec<(String, u32)> = f.trade.iter().filter(|(_, n)| **n > 0).map(|(k, n)| (k.clone(), *n as u32)).collect();
+    let mut buy = buy;
+    if f.trade.is_empty() {
+        sell = f.stockpile.iter().filter(|(k, n)| **n > SURPLUS && content.items.get(*k).is_some_and(|d| d.value > 0) && !actions::unique(content, k)).map(|(k, _)| (k.clone(), SURPLUS)).collect();
+        // What its works under way at home still want, up to what they want.
+        let mut need = Bag::new();
+        for s in world.places.get(&f.home).map(|p| p.sites.as_slice()).unwrap_or_default().iter().filter(|s| s.faction.as_deref() == Some(fid)) {
+            for (k, n) in &s.needed {
+                bag_add(&mut need, k, *n);
+            }
+        }
+        buy = need.into_iter().filter(|(k, _)| k != COINS).collect();
+    }
+    (sell, buy)
+}
+
+/// Where a wagon goes next: its set route in turn, else its people's works away from home with goods
+/// waiting, then a market for what it carries to sell, then home.
+fn next_stop(world: &World, content: &Content, fid: &str, w: &Wagon) -> String {
+    let f = &world.factions[fid];
+    if !w.route.is_empty() {
+        return w.route[w.next % w.route.len()].clone();
+    }
+    let far = world.distances(&w.place, &guide(world, fid));
+    let near = |pids: Vec<String>| pids.into_iter().filter(|p| far.contains_key(p) || *p == w.place).min_by_key(|p| far.get(p).copied().unwrap_or(0));
+    if held(w) < load_of(w) {
+        let works: Vec<String> = world.places.iter().filter(|(pid, p)| **pid != f.home && **pid != w.place && p.buildings.iter().any(|b| b.faction.as_deref() == Some(fid) && b.stash.values().sum::<u32>() >= 10)).map(|(k, _)| k.clone()).collect();
+        if let Some(p) = near(works) {
+            return p;
+        }
+    }
+    // The market that would give most for its wares and has most of what home wants, a little less
+    // for each hour away; one where it would sell and buy nothing is no stop.
+    let buy = rules(world, content, fid).1;
+    let worth = |p: &str| -> i64 {
+        let sells: u32 = w.wares.iter().map(|(k, n)| sale_value(world, content, p, k, *n)).sum();
+        let buys: u32 = if w.purse == 0 { 0 } else { buy.iter().map(|(k, _)| world.markets[p].stock.get(k).copied().unwrap_or(0).min(20) * content.items.get(k).map_or(0, |d| d.value)).sum() };
+        (sells + buys) as i64
+    };
+    let best = world.markets.keys().filter(|p| **p != f.home && **p != w.place && open_to(world, fid, p) && far.contains_key(*p))
+        .map(|p| (worth(p) - 5 * far[p] as i64, p.clone())).filter(|(v, _)| *v > 0).max_by_key(|(v, _)| *v);
+    match best {
+        Some((_, p)) => p,
+        None => f.home.clone(),
+    }
+}
+
+/// Each hour the wagons move: at their works they load what waits, at home they unload and take on
+/// wares and coins, at a market they sell and buy; on the road enemies at war may fall on them.
+pub fn step(world: &mut World, content: &Content, log: &mut Log) {
+    open_markets(world, log);
+    let tick = world.tick;
+    let fids: Vec<String> = world.factions.iter().filter(|(_, f)| !f.wagons.is_empty()).map(|(k, _)| k.clone()).collect();
+    for fid in fids {
+        for i in 0..world.factions[&fid].wagons.len() {
+            let mut w = world.factions[&fid].wagons[i].clone();
+            if w.busy_until > tick {
+                continue;
+            }
+            let arrived = w.heading.take();
+            if let Some(h) = &arrived {
+                w.place = h.clone();
+            }
+            at_stop(world, content, &fid, &mut w, log);
+            // Waylaid where it calls, with what it took on there.
+            if arrived.is_some() && waylaid(world, content, &fid, &mut w, log) {
+                world.factions.get_mut(&fid).unwrap().wagons[i] = w;
+                continue;
+            }
+            let to = next_stop(world, content, &fid, &w);
+            if to != w.place {
+                if let Some((h, _)) = world.route(&w.place, &to, &guide(world, &fid)) {
+                    w.busy_until = tick + ((h as f32) * 3.0 / (3.0 + w.speed as f32)).ceil().max(1.0) as u64;
+                    w.heading = Some(to);
+                    if !w.route.is_empty() {
+                        w.next = (w.next + 1) % w.route.len();
+                    }
+                }
+            } else if !w.route.is_empty() {
+                w.next = (w.next + 1) % w.route.len();
+            }
+            world.factions.get_mut(&fid).unwrap().wagons[i] = w;
+        }
+    }
+}
+
+fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: &mut Log) {
+    let tick = world.tick;
+    let home = world.factions[fid].home.clone();
+    let here = w.place.clone();
+    // The people's works here hand over what their labourers left.
+    let room = load_of(w).saturating_sub(held(w));
+    if here != home && room > 0 {
+        let mut left = room;
+        let mut took = Bag::new();
+        for b in world.places.get_mut(&here).unwrap().buildings.iter_mut().filter(|b| b.faction.as_deref() == Some(fid)) {
+            for (k, n) in b.stash.clone() {
+                if k == COINS || left == 0 {
+                    continue;
+                }
+                let m = n.min(left);
+                bag_take(&mut b.stash, &k, m);
+                bag_add(&mut took, &k, m);
+                left -= m;
+            }
+        }
+        for (k, n) in &took {
+            bag_add(&mut w.cargo, k, *n);
+        }
+    }
+    if here == home {
+        let f = world.factions.get_mut(fid).unwrap();
+        let brought = std::mem::take(&mut w.cargo);
+        for (k, n) in brought.iter().chain(w.wares.iter()) {
+            bag_add(&mut f.stockpile, k, *n);
+        }
+        w.wares.clear();
+        f.treasury += std::mem::take(&mut w.purse);
+        if !brought.is_empty() {
+            let name = f.name.clone();
+            log.push_data(tick, "wagon", Some(&here), &[], format!("{name}'s wagon {} brings home {}.", w.id, content.bag_text(&brought)), serde_json::json!({"news_for": fid}));
+        }
+        // Wares to sell, and coins to buy with, when some market is open to them.
+        if world.markets.keys().any(|p| *p != home && open_to(world, fid, p)) {
+            let (sell, buy) = rules(world, content, fid);
+            let f = world.factions.get_mut(fid).unwrap();
+            let mut room = load_of(w);
+            for (k, keep) in sell {
+                let n = f.stockpile.get(&k).copied().unwrap_or(0).saturating_sub(keep).min(room);
+                if n > 0 {
+                    bag_take(&mut f.stockpile, &k, n);
+                    bag_add(&mut w.wares, &k, n);
+                    room -= n;
+                }
+            }
+            if !buy.is_empty() {
+                let n = f.treasury.min(WAGON_PURSE);
+                f.treasury -= n;
+                w.purse += n;
+            }
+        }
+        return;
+    }
+    if !world.markets.contains_key(&here) || !open_to(world, fid, &here) {
+        return;
+    }
+    // At a market: sell its wares, then buy what home lacks.
+    let (mut sold, mut got) = (Bag::new(), 0u32);
+    for (k, n) in w.wares.clone() {
+        let floor = content.items.get(&k).map_or(1, |d| d.value.div_ceil(2)).max(1);
+        for _ in 0..n {
+            let p = pays(world, content, &here, &k);
+            if p == 0 || p < floor {
+                break;
+            }
+            let m = world.markets.get_mut(&here).unwrap();
+            m.purse -= p;
+            bag_add(&mut m.stock, &k, 1);
+            bag_take(&mut w.wares, &k, 1);
+            bag_add(&mut sold, &k, 1);
+            got += p;
+        }
+    }
+    w.purse += got;
+    let (_, buy) = rules(world, content, fid);
+    let (mut bought, mut paid) = (Bag::new(), 0u32);
+    for (k, want) in buy {
+        let have = world.factions[fid].stockpile.get(&k).copied().unwrap_or(0) + w.cargo.get(&k).copied().unwrap_or(0);
+        for _ in have..want {
+            let p = asks(world, content, &here, &k);
+            if p == 0 || p > w.purse || held(w) >= load_of(w) {
+                break;
+            }
+            let m = world.markets.get_mut(&here).unwrap();
+            bag_take(&mut m.stock, &k, 1);
+            m.purse += p;
+            w.purse -= p;
+            bag_add(&mut w.cargo, &k, 1);
+            bag_add(&mut bought, &k, 1);
+            paid += p;
+        }
+    }
+    if !sold.is_empty() || !bought.is_empty() {
+        let what = [(!sold.is_empty()).then(|| format!("sells {} for {got} coins", content.bag_text(&sold))), (!bought.is_empty()).then(|| format!("buys {} for {paid}", content.bag_text(&bought)))].into_iter().flatten().collect::<Vec<_>>().join(" and ");
+        log.push_data(tick, "wagon", Some(&here), &[], format!("{}'s wagon {} {what} at the market of {}.", world.factions[fid].name, w.id, world.place_name(&here)), serde_json::json!({"news_for": fid}));
+    }
+}
+
+/// Enemies at war where a wagon comes (minions holding or patrolling there, folk on patrol) fall on
+/// it when they are the stronger: its load falls to them, or to the ground for those who come.
+fn waylaid(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: &mut Log) -> bool {
+    if held(w) == 0 && w.purse == 0 {
+        return false;
+    }
+    let here = w.place.clone();
+    let foes: Vec<u64> = world.creatures.iter().filter(|m| m.place == here && m.busy_until <= world.tick && m.faction.as_deref().is_some_and(|f| world.is_hostile(f, fid)) && matches!(m.order, Order::Hold { .. } | Order::Patrol)).map(|m| m.id).collect();
+    let folk: Vec<String> = world.characters.values().filter(|c| c.alive && !c.asleep && c.place == here && c.patrol && !actions::travelling(c) && world.is_hostile(&c.faction, fid)).map(|c| c.id.clone()).collect();
+    if foes.is_empty() && folk.is_empty() {
+        return false;
+    }
+    let attack: i32 = foes.iter().filter_map(|id| world.creatures.iter().find(|m| m.id == *id)).map(|m| world.minion_strength(m)).sum::<i32>() + folk.iter().map(|id| actions::strength(&world.characters[id], content)).sum::<i32>();
+    let defend = DRIVERS + GUARD * w.guards as i32;
+    let roll: f32 = rand::random::<f32>() * 0.5 + 0.75;
+    let (them, tick) = (world.factions[fid].name.clone(), world.tick);
+    let who = foes.first().and_then(|id| world.creatures.iter().find(|m| m.id == *id)).and_then(|m| m.faction.clone()).or_else(|| folk.first().map(|c| world.characters[c].faction.clone())).unwrap_or_default();
+    let by = world.factions.get(&who).map_or("enemies".to_string(), |f| f.name.clone());
+    if (attack as f32) * roll <= defend as f32 {
+        log.push(tick, "wagon", Some(&here), &[], format!("{by} fall on {them}'s wagon {} at {} and are beaten off by its guards.", w.id, world.place_name(&here)));
+        return false;
+    }
+    let mut loot = std::mem::take(&mut w.cargo);
+    for (k, n) in std::mem::take(&mut w.wares) {
+        bag_add(&mut loot, &k, n);
+    }
+    let coins = std::mem::take(&mut w.purse);
+    let text = content.bag_text(&loot);
+    if let Some(m) = foes.first().and_then(|id| world.creatures.iter_mut().find(|m| m.id == *id)) {
+        for (k, n) in &loot {
+            bag_add(&mut m.carrying, k, *n);
+        }
+        bag_add(&mut m.carrying, COINS, coins);
+    } else {
+        let g = &mut world.places.get_mut(&here).unwrap().ground;
+        for (k, n) in &loot {
+            bag_add(g, k, *n);
+        }
+        bag_add(g, COINS, coins);
+    }
+    let names: Vec<&str> = folk.iter().map(|id| world.characters[id].name.as_str()).collect();
+    let by = if names.is_empty() { by } else { names.join(", ") };
+    log.push_data(tick, "wagon_robbed", Some(&here), &folk.iter().map(String::as_str).collect::<Vec<_>>(), format!("{by} fall on {them}'s wagon {} at {} and take {text}{}.", w.id, world.place_name(&here), if coins > 0 { format!(" and {coins} coins") } else { String::new() }), serde_json::json!({"news_for": fid}));
+    w.heading = Some(world.factions[fid].home.clone());
+    w.busy_until = tick + world.route(&here, &world.factions[fid].home, &guide(world, fid)).map_or(1, |(h, _)| h.max(1));
+    true
+}
+
+/// A people's wagons and trade, one line for its folk at night.
+pub fn wagons_line(world: &World, content: &Content, fid: &str) -> Option<String> {
+    let f = world.factions.get(fid)?;
+    let (sell, buy) = rules(world, content, fid);
+    let ws: Vec<String> = f.wagons.iter().map(|w| {
+        let at = match &w.heading { Some(h) => format!("on the road to {}", world.place_name(h)), None => format!("at {}", world.place_name(&w.place)) };
+        let load = [(!w.cargo.is_empty()).then(|| content.bag_text(&w.cargo)), (!w.wares.is_empty()).then(|| format!("{} to sell", content.bag_text(&w.wares)))].into_iter().flatten().collect::<Vec<_>>().join(", ");
+        let load = if load.is_empty() { String::new() } else { format!(", carrying {load}") };
+        format!("wagon {} {at}{load} (load {}, speed {}, guards {})", w.id, load_of(w), w.speed, w.guards)
+    }).collect();
+    if ws.is_empty() {
+        if f.stockpile.get(WAGON_ITEM).is_some() {
+            return None;
+        }
+        return Some(format!("Your people have no wagon: a tilt wagon (made at a cart shed) laid in the store at home goes on the roads at dawn, bringing your works' goods home and trading your surplus at other peoples' markets."));
+    }
+    let trade = [(!sell.is_empty()).then(|| format!("sell past {}", sell.iter().take(5).map(|(k, n)| format!("{n} {}", content.item_name(k))).collect::<Vec<_>>().join(", "))), (!buy.is_empty()).then(|| format!("buy up to {}", buy.iter().take(5).map(|(k, n)| format!("{n} {}", content.item_name(k))).collect::<Vec<_>>().join(", ")))].into_iter().flatten().collect::<Vec<_>>().join("; ");
+    let trade = if trade.is_empty() { String::new() } else { format!(" They {trade}.") };
+    Some(format!("Your people's wagons (the engine drives them): {}.{trade}", ws.join("; ")))
+}
+
+/// The voice's levers on wagons and trade, from the mailbox: "trade" ("iron_ore=buy 40", "wood=sell 100",
+/// "wood=off"), "route" ("1=mirelake,smugglers", "1=" for the engine's own), "wagon" ("1=capacity").
+pub fn lever(world: &mut World, content: &Content, fid: &str, kind: &str, text: &str, log: &mut Log) -> Result<String, String> {
+    let (a, b) = text.split_once('=').ok_or("write it as what=how")?;
+    let (a, b) = (a.trim(), b.trim().to_lowercase());
+    let name = world.factions.get(fid).ok_or("no such people")?.name.clone();
+    let said = match kind {
+        "trade" => {
+            let item = actions::find_item(content, a);
+            if !content.items.contains_key(&item) {
+                return Err(format!("no good called {a}"));
+            }
+            let (how, n) = b.split_once(' ').map_or((b.as_str(), 0), |(h, n)| (h, n.trim().parse::<i32>().unwrap_or(0)));
+            let f = world.factions.get_mut(fid).unwrap();
+            match how {
+                "buy" if n > 0 => { f.trade.insert(item.clone(), n); format!("buy {} up to {n}", content.item_name(&item)) }
+                "sell" => { f.trade.insert(item.clone(), -n.max(0)); format!("sell {} past {}", content.item_name(&item), n.max(0)) }
+                "off" => { f.trade.remove(&item); format!("leave {} be", content.item_name(&item)) }
+                _ => return Err("how is buy N, sell N or off".into()),
+            }
+        }
+        "route" => {
+            let id: u64 = a.parse().map_err(|_| "name the wagon by its number")?;
+            let stops: Vec<String> = b.split(',').map(str::trim).filter(|s| !s.is_empty()).map(|s| actions::find_place(world, s)).collect();
+            if let Some(bad) = stops.iter().find(|s| !world.places.contains_key(*s)) {
+                return Err(format!("no place called {bad}"));
+            }
+            let w = world.factions.get_mut(fid).unwrap().wagons.iter_mut().find(|w| w.id == id).ok_or("no such wagon")?;
+            w.route = stops.clone();
+            w.next = 0;
+            if stops.is_empty() { format!("let wagon {id} go its own way") } else { format!("send wagon {id} round {}", stops.iter().map(|s| world.place_name(s)).collect::<Vec<_>>().join(", ")) }
+        }
+        "wagon" => {
+            let id: u64 = a.parse().map_err(|_| "name the wagon by its number")?;
+            let (_, cost) = UPGRADES.iter().find(|(k, _)| *k == b).ok_or("upgrade capacity, speed or guards")?;
+            let f = world.factions.get_mut(fid).unwrap();
+            let need: Bag = cost.iter().map(|(k, n)| (k.to_string(), *n)).collect();
+            if !bag_has(&f.stockpile, &need) {
+                return Err(format!("the store at home lacks {}", content.bag_text(&need)));
+            }
+            let w = f.wagons.iter_mut().find(|w| w.id == id).ok_or("no such wagon")?;
+            let lvl = match b.as_str() { "capacity" => &mut w.capacity, "speed" => &mut w.speed, _ => &mut w.guards };
+            if *lvl >= UPGRADE_MAX {
+                return Err(format!("wagon {id}'s {b} is at its most"));
+            }
+            *lvl += 1;
+            for (k, n) in &need {
+                bag_take(&mut f.stockpile, k, *n);
+            }
+            format!("give wagon {id} more {b} ({})", content.bag_text(&need))
+        }
+        _ => return Err("no such lever".into()),
+    };
+    log.push_data(world.tick, "council", None, &[], format!("A voice from beyond has {name} {said}."), serde_json::json!({"news_for": fid}));
+    Ok(said)
+}

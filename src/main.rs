@@ -4,6 +4,7 @@ mod codex;
 mod combat;
 mod content;
 mod creatures;
+mod economy;
 mod events;
 mod fog;
 mod health;

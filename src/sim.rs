@@ -394,6 +394,7 @@ impl<'a> Sim<'a> {
             self.unburden();
         }
         crate::creatures::step(&mut self.world, self.content, &mut self.log);
+        crate::economy::step(&mut self.world, self.content, &mut self.log);
         // The Old Wyrm, woken from its long sleep, thinks over the valley before it flies.
         if let Some(id) = crate::wyrm::step(&mut self.world, self.content, &mut self.log) {
             self.reflect(&[id], true)?;
@@ -421,6 +422,7 @@ impl<'a> Sim<'a> {
         if hour_of(tick) == DAWN_HOUR {
             self.log.push(tick, "dawn", None, &[], format!("Dawn of day {}.", day_of(tick)));
             crate::creatures::upkeep(&mut self.world, self.content, &mut self.log);
+            crate::economy::dawn(&mut self.world, self.content, &mut self.log);
             actions::armoury(&mut self.world, self.content, &mut self.log);
             actions::treaty_dawn(&mut self.world, self.content, &mut self.log);
             actions::reopen_ground(&mut self.world, self.content, &mut self.log);
@@ -912,13 +914,15 @@ impl<'a> Sim<'a> {
             let wares = actions::caravan_wares(self.content, &actions::top_wares(self.content, &c.stock, 8));
             let more = c.stock.len().saturating_sub(8);
             let more = if more > 0 { format!(" and {more} other wares") } else { String::new() };
-            self.log.push(tick, "caravan", Some(&place), &[], format!("A caravan rolls into {at} until {}, with {} coins to buy goods and {wares}{more} for sale.", clock(arrived + d.stays_hours), self.world.caravan.purse));
+            if !place.is_empty() {
+                self.log.push(tick, "caravan", Some(&place), &[], format!("A caravan rolls into {at} until {}, with {} coins to buy goods and {wares}{more} for sale.", clock(arrived + d.stays_hours), self.world.caravan.purse));
+            }
             if !d.port.is_empty() && !port {
                 let wares = actions::caravan_wares(self.content, &d.port_sells);
                 let buys = if d.port_buys { "buying from the same purse" } else { "buying nothing at a thieves' landing" };
                 self.log.push(tick, "caravan", Some(&d.port), &[], format!("Its boats put in at {} until {}, {buys}, with {wares} from overseas for sale.", self.world.place_name(&d.port), clock(arrived + d.stays_hours)));
             }
-        } else if d.since(tick) == d.stays_hours {
+        } else if d.since(tick) == d.stays_hours && !place.is_empty() {
             let bought = &self.world.caravan.bought;
             let bought = if bought.is_empty() { "nothing".into() } else { self.content.bag_text(bought) };
             let next = self.world.place_name(d.place_at(d.next(tick)));

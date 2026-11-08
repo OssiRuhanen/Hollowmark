@@ -3323,6 +3323,9 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
     if let Some(line) = works_line(world, content, &c.faction) {
         let _ = writeln!(s, "{line}");
     }
+    if let Some(line) = crate::economy::wagons_line(world, content, &c.faction) {
+        let _ = writeln!(s, "{line}");
+    }
     if f.aims.is_empty() {
         let tonight = if actions::may_aim(world, c) { " Put one forward tonight (people_aim)." } else { "" };
         let _ = writeln!(s, "Your people have set no aims: up to {AIMS} ends you work toward together, in defence, war or wealth; {who}.{tonight}");

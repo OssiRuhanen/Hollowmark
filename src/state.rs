@@ -162,6 +162,11 @@ pub struct World {
     /// Land was set back to homes, outposts and works when outposts came to claim it (regions).
     #[serde(default)]
     pub lands_reset: bool,
+    /// Each people's home market (regions), opened once.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub markets: BTreeMap<String, Market>,
+    #[serde(default)]
+    pub markets_opened: bool,
     /// Building kinds whose people see other councils' motions (the mirror reads it with no content).
     #[serde(skip)]
     pub watching: BTreeSet<String>,
@@ -468,6 +473,12 @@ pub struct Faction {
     /// sets its labourers to work by it (regions, Nov 8 2026).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub produce: BTreeMap<String, i8>,
+    /// Its wagons, and what the voice would have them sell (negative: keep that many at home, sell
+    /// the rest) or buy (positive: up to that many at home).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wagons: Vec<Wagon>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub trade: BTreeMap<String, i32>,
     /// Treaties it broke: every people sees its word by them (diplomacy went unused after peace
     /// was made in Oct 2026, nothing it agreed to running on or able to be broken).
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -636,6 +647,44 @@ pub struct Toward {
 pub const TRADE_WISHES: [(&str, &str); 3] = [("shun", "trade nothing with them"), ("wary", "trade with them only at a good price, and nothing that arms them"), ("seek", "seek their trade and markets")];
 
 /// What a treaty binds two peoples to beside peace or an alliance, as its offerer put it.
+/// A people's home market: goods and coins of its own, its prices from what it holds (regions).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Market {
+    #[serde(default)]
+    pub stock: Bag,
+    #[serde(default)]
+    pub purse: u32,
+}
+
+/// A people's wagon: driven by the engine round its people's works, home and markets (regions).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Wagon {
+    pub id: u64,
+    pub place: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading: Option<String>,
+    #[serde(default)]
+    pub busy_until: u64,
+    /// Stops the voice set, in turn; empty, the engine's own way.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub route: Vec<String>,
+    #[serde(default)]
+    pub next: usize,
+    /// Goods bound home, and wares to sell.
+    #[serde(default, skip_serializing_if = "Bag::is_empty")]
+    pub cargo: Bag,
+    #[serde(default, skip_serializing_if = "Bag::is_empty")]
+    pub wares: Bag,
+    #[serde(default)]
+    pub purse: u32,
+    #[serde(default)]
+    pub capacity: u32,
+    #[serde(default)]
+    pub speed: u32,
+    #[serde(default)]
+    pub guards: u32,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Clauses {
     /// Coins a day the offerer pays from its treasury into theirs, and (`tribute`) asks of theirs.
@@ -1824,6 +1873,8 @@ impl World {
                         wish: BTreeMap::new(),
                         toward: BTreeMap::new(),
                     produce: BTreeMap::new(),
+                    wagons: vec![],
+                    trade: BTreeMap::new(),
                         broken: 0,
                         truces: BTreeMap::new(),
                         besieged: false,
@@ -1917,6 +1968,8 @@ impl World {
             hiding: content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect(),
             watching: content.buildings.iter().filter(|(_, d)| d.councils).map(|(k, _)| k.clone()).collect(),
             lands_reset: true,
+            markets: BTreeMap::new(),
+            markets_opened: false,
             sights: content.buildings.iter().filter(|(_, d)| d.sight).map(|(k, _)| k.clone()).collect(),
         }
     }
@@ -3106,6 +3159,8 @@ impl World {
                     wish: BTreeMap::new(),
                     toward: BTreeMap::new(),
                     produce: BTreeMap::new(),
+                    wagons: vec![],
+                    trade: BTreeMap::new(),
                     broken: 0,
                     truces: BTreeMap::new(),
                     besieged: false,

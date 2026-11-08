@@ -1,5 +1,5 @@
 {
-  "route": ["ashford", "crossroads", "necropolis", "smugglers", "the_obsidian_athenaeum", "bloodbriar"],
+  "route": [],
   "day": 3,
   "every_days": 2,
   "arrive_hour": 8,
