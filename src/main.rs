@@ -81,6 +81,9 @@ enum Cmd {
         character: String,
         #[arg(long)]
         night: bool,
+        /// The day prompt as this variant (content/variants.json) has it, its system words first.
+        #[arg(long)]
+        variant: Option<String>,
     },
     /// Print the world as a people knows it, as its players see it on the site (no people: a visitor's).
     Fog {
@@ -294,7 +297,7 @@ fn main() -> anyhow::Result<()> {
                 }
             }
         }
-        Cmd::Prompt { world, character, night } => {
+        Cmd::Prompt { world, character, night, variant } => {
             let mut w = state::World::load(&world)?;
             w.read_hiding(&content);
             let c = w.characters.get(&character).ok_or_else(|| anyhow::anyhow!("no character '{character}'"))?;
@@ -302,7 +305,15 @@ fn main() -> anyhow::Result<()> {
                 println!("{}", view::night_prompt(&w, &content, c, false));
             } else {
                 let ch = actions::choices(&w, &content, &character);
-                println!("{}", view::day_prompt(&w, &content, c, &ch));
+                let prompt = view::day_prompt(&w, &content, c, &ch);
+                match variant {
+                    Some(id) => {
+                        let v = content.variants.iter().find(|v| v.id == id).ok_or_else(|| anyhow::anyhow!("no variant '{id}' in variants.json"))?;
+                        let (system, prompt) = view::with_variant(Some(v), prompt);
+                        println!("[system] {}\n\n{prompt}", &system[view::DAY_SYSTEM.len()..]);
+                    }
+                    None => println!("{prompt}"),
+                }
             }
         }
         Cmd::Fog { world, people } => {

@@ -1381,17 +1381,18 @@ impl<'a> Sim<'a> {
         let world = &self.world;
         let content = self.content;
         let brain = self.brain;
-        let asks: Vec<(String, Vec<actions::Choice>, String)> = ids
+        let asks: Vec<(String, Vec<actions::Choice>, String, String, Option<String>)> = ids
             .iter()
             .map(|id| {
                 let choices = actions::choices(world, content, id);
-                let prompt = view::day_prompt(world, content, &world.characters[id], &choices);
-                (id.clone(), choices, prompt)
+                let v = view::variant(world, content, id);
+                let (system, prompt) = view::with_variant(v, view::day_prompt(world, content, &world.characters[id], &choices));
+                (id.clone(), choices, prompt, system, v.map(|v| v.id.clone()))
             })
             .collect();
-        let replies: Vec<anyhow::Result<(Decision, String)>> = par_map(&asks, self.parallel, |(id, choices, prompt)| {
+        let replies: Vec<anyhow::Result<(Decision, String)>> = par_map(&asks, self.parallel, |(id, choices, prompt, system, _)| {
             let t0 = std::time::Instant::now();
-            let r = brain.decide(world, &world.characters[id], choices, view::DAY_SYSTEM, prompt);
+            let r = brain.decide(world, &world.characters[id], choices, system, prompt);
             if t0.elapsed().as_secs() > 60 {
                 eprintln!("slow decision for {id}: {:.0}s", t0.elapsed().as_secs_f32());
             }
@@ -1399,7 +1400,7 @@ impl<'a> Sim<'a> {
         });
         self.check_brain(&replies)?;
         let mut talks: Vec<(String, String, String)> = vec![];
-        for ((id, choices, prompt), reply) in asks.into_iter().zip(replies) {
+        for ((id, choices, prompt, _, variant), reply) in asks.into_iter().zip(replies) {
             let tick = self.world.tick;
             // All decide at once, then act in turn: Brann, arrested by Edda, still walked off on
             // the move he chose before (review of Oct 23).
@@ -1492,7 +1493,7 @@ impl<'a> Sim<'a> {
                 }
                 None => c.last_failure = None,
             }
-            self.trace.push(json!({"tick": tick, "who": id, "verb": verb, "prompt_chars": prompt.len(), "prompt": prompt, "reply": raw, "why": why, "failed": failed_reason}));
+            self.trace.push(json!({"tick": tick, "who": id, "verb": verb, "variant": variant, "prompt_chars": prompt.len(), "prompt": prompt, "reply": raw, "why": why, "failed": failed_reason}));
         }
         // Conversations run in parallel; each is a short exchange of lines.
         let world = &self.world;

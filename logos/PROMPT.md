@@ -120,6 +120,30 @@ and write the JSON to {OUT}/event.json (no commit needed):
    "harm": 0-40}
 Only text is required; resource and harm need a place.
 
+## Prompt variants
+
+The world tries day prompts on itself: content/variants.json holds
+variants, and each game day the folk are dealt anew, evenly among the plain
+prompt and each variant. The report's "Prompt variants" compares them over
+the last 20 sessions (failed, idle, deeds, with others, prompt length).
+Tend them every wake; this is not your one change:
+- An arm past 3,000 decisions that plays worse than plain (2 points more
+  failed or idle, or 2 fewer deeds or with others, and nothing better)
+  goes. One that plays no better past 6,000 goes too, unless it is shorter.
+- One past 3,000 that plays better (2 points more deeds or with others, no
+  more failed) is the next fix wake's change: write it into the plain
+  prompt (src/view.rs, DAY_SYSTEM, option labels in src/actions.rs) for all,
+  and remove the variant. Say in the commit what it scored.
+- Keep 3 variants running: when fewer, add one. A variant tries one idea,
+  its why in `note`: sections left out (`drop`, by heading), lines cut
+  (`cut`, by how they begin), words reworded (`replace`: [from, to]), a line
+  above the options (`add`), words in the day's system text (`system`). Try
+  what the report shows failing, idle or unused, a shorter prompt, a bolder
+  wording, an old view rule turned off. See it with
+  `./target/release/hollowmark prompt {WORLD} <character id> --variant <id>`.
+- Judge by what characters do, not what they say. Never a variant that
+  tells them to be good, honest or careful: that makes a duller world.
+
 ## Regions players asked for
 
 Groups can ask for a land of their own, described in their words:

@@ -45,7 +45,7 @@ are LLM characters. Treat it like a game engine, not like a bank.
   lab with labels cut to that failed less, 9% vs 13%, and traded more, Oct 25,
   2026). The gate warns when the day prompt's median passes 15,000
   characters (median 9.2k on Oct 25, 2026). If you add something to
-  it, remove something less useful. If the menu keeps growing, nested choices
+  it, remove something less useful. Day prompt variants in `content/variants.json` are tried on random folk beside the plain prompt and compared in health; Logos keeps the winners. If the menu keeps growing, nested choices
   (a category opened by one more call) are the next step, not longer lists.
 
 ## Layout

@@ -1107,6 +1107,34 @@ pub struct Content {
     /// Goods taken out of the game, each to the kept kind it becomes in any world that holds it.
     #[serde(default)]
     pub retired: BTreeMap<String, String>,
+    /// Day prompt variants on trial, each played by a random share of the folk (view::variant).
+    #[serde(default)]
+    pub variants: Vec<VariantDef>,
+}
+
+/// A change to the day prompt, tried on some of the folk beside the plain one: the world tests
+/// several at once and Logos keeps what plays better (the user, Nov 8 2026).
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct VariantDef {
+    pub id: String,
+    /// What it tries, and why.
+    #[serde(default)]
+    pub note: String,
+    /// Sections left out, by heading ("YOU REMEMBER" for "== YOU REMEMBER ==").
+    #[serde(default)]
+    pub drop: Vec<String>,
+    /// Lines left out, by how they begin.
+    #[serde(default)]
+    pub cut: Vec<String>,
+    /// Text replaced: [from, to].
+    #[serde(default)]
+    pub replace: Vec<(String, String)>,
+    /// A line set just above the options.
+    #[serde(default)]
+    pub add: String,
+    /// Words added to the day's system text.
+    #[serde(default)]
+    pub system: String,
 }
 
 /// A spell: cast at someone anywhere in the valley (read, plant, forget), or in a fight (terror,
@@ -1661,6 +1689,7 @@ impl Content {
             spells: read(&dir.join("spells.json"))?,
             virtues: read(&dir.join("virtues.json"))?,
             retired: read(&dir.join("retired.json"))?,
+            variants: if dir.join("variants.json").exists() { read(&dir.join("variants.json"))? } else { vec![] },
         };
         // Gear: any field set beyond what plain goods have.
         let plain = ["name", "kind", "value", "weight", "treasure", "spoils", "found", "renown", "stands_for", "teaches", "skills", "note", "drawn"];

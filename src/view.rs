@@ -2351,7 +2351,37 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     s
 }
 
-pub const DAY_SYSTEM: &str = "You play one inhabitant of a living fantasy world. Stay in character, pursue your goals with practical, concrete actions, cooperate or compete as your character would. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. What you carry, stores, positions, orders and buildings are shown accurately: act on them instead of checking, counting or verifying. What people say, write or spread as rumour, and who a masked stranger claims to be, may be lies. A standing building is finished: only a site under construction takes building work, and only one the view calls worn wants repair. Item and character ids are the lowercase words used in the lists (e.g. stone, iron_ore, edda). Write all text in English. Answer with JSON only.";
+/// The prompt variant a character plays today, if any: each game day the folk are dealt anew,
+/// evenly among the plain prompt and each variant, so the arms compare prompts, not people.
+pub fn variant<'a>(world: &World, content: &'a Content, id: &str) -> Option<&'a crate::content::VariantDef> {
+    let n = content.variants.len() as u64;
+    let h = format!("{id}/{}", world.tick / 24).bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
+    (n > 0).then(|| h % (n + 1)).filter(|k| *k > 0).map(|k| &content.variants[k as usize - 1])
+}
+
+/// The day's system text and prompt as a variant has them.
+pub fn with_variant(v: Option<&crate::content::VariantDef>, prompt: String) -> (String, String) {
+    let Some(v) = v else { return (DAY_SYSTEM.into(), prompt) };
+    let (mut out, mut skip) = (String::new(), false);
+    for line in prompt.lines() {
+        if let Some(h) = line.strip_prefix("== ").and_then(|h| h.strip_suffix(" ==")) {
+            // The options always stay.
+            skip = h != "WHAT YOU CAN DO NOW" && v.drop.iter().any(|d| d == h);
+            if h == "WHAT YOU CAN DO NOW" && !v.add.is_empty() {
+                let _ = writeln!(out, "{}", v.add);
+            }
+        }
+        if !skip && !v.cut.iter().any(|c| line.starts_with(c.as_str())) {
+            let _ = writeln!(out, "{line}");
+        }
+    }
+    for (from, to) in &v.replace {
+        out = out.replace(from.as_str(), to);
+    }
+    (if v.system.is_empty() { DAY_SYSTEM.into() } else { format!("{DAY_SYSTEM} {}", v.system) }, out)
+}
+
+pub const DAY_SYSTEM: &str ="You play one inhabitant of a living fantasy world. Stay in character, pursue your goals with practical, concrete actions, cooperate or compete as your character would. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. What you carry, stores, positions, orders and buildings are shown accurately: act on them instead of checking, counting or verifying. What people say, write or spread as rumour, and who a masked stranger claims to be, may be lies. A standing building is finished: only a site under construction takes building work, and only one the view calls worn wants repair. Item and character ids are the lowercase words used in the lists (e.g. stone, iron_ore, edda). Write all text in English. Answer with JSON only.";
 
 /// Rules and the places this character can reach (other regions are unknown).
 pub fn catalog(world: &World, content: &Content, c: &Character) -> String {
@@ -3450,6 +3480,14 @@ pub fn clip(text: &str, n: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Rule: a prompt variant (written by Logos) drops what it names but never the options.
+    #[test]
+    fn variant_drops_sections_but_never_the_options() {
+        let v = crate::content::VariantDef { id: "x".into(), drop: vec!["YOU REMEMBER".into(), "WHAT YOU CAN DO NOW".into()], add: "Think twice.".into(), ..Default::default() };
+        let (_, p) = with_variant(Some(&v), "== YOU REMEMBER ==\n- a lesson\n== NOW ==\nplan\n\n== WHAT YOU CAN DO NOW ==\n1. rest\n".into());
+        assert_eq!(p, "== NOW ==\nplan\n\nThink twice.\n== WHAT YOU CAN DO NOW ==\n1. rest\n");
+    }
 
     // Bug: the store line said "It holds no fish" beside 15 cooked fish it held but did not name,
     // and Seraphine stored fish she no longer carried six times to fill an "empty" larder (session 981).
