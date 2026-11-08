@@ -275,5 +275,10 @@
   "theriac": "hartshorn",
   "compound_theriac": "distil_hartshorn",
   "roll_smudge": "bind_hedge_smudge",
-  "steep_dreamcap": "steep_belladonna_draught"
+  "steep_dreamcap": "steep_belladonna_draught",
+  "sanctity_incense": "temple_incense",
+  "bake_sanctity_incense": "blend_temple_incense",
+  "paternoster": "plain_altar",
+  "string_paternoster": "join_plain_altar",
+  "sing_requiem": "toll_knell"
 }

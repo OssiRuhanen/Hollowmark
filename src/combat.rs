@@ -824,7 +824,7 @@ pub fn settle(world: &mut World, content: &Content, fight: &Fight, place: &str, 
     if dead_won && fight.fighters.iter().any(|f| f.person && !f.undead && !f.hallowed && Some(f.side) != win) {
         let wards = easiest(content, |d| (d.hallows || d.blesses) && !["weapon", "ammo"].contains(&d.kind.as_str()));
         if !wards.is_empty() {
-            fates.push(format!("{wards} would have kept the dead off, and a priest's requiem sung here lays such dead for a week"));
+            fates.push(format!("{wards} would have kept the dead off, and a priest's knell tolled here (toll_knell) lays such dead for 30 days"));
         }
     }
     // Five fell to the Rat King at the fields in session 424, none knowing what turns a beast.

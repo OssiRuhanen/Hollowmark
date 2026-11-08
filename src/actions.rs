@@ -14062,7 +14062,7 @@ mod tests {
         assert_eq!(w.creatures.iter().filter(|x| x.place == "necropolis").map(|x| w.minion_strength(x)).sum::<i32>(), before);
     }
 
-    // Rule: a requiem lays other peoples' dead, weakest first, never one's own, and leaves their bones (session 373).
+    // Rule: a knell (the requiem folded into it) lays other peoples' dead, weakest first, never one's own, and leaves their bones (session 373).
     #[test]
     fn a_requiem_lays_only_other_peoples_dead() {
         let (mut w, c) = world();
@@ -14070,33 +14070,33 @@ mod tests {
         let e = w.characters.get_mut("edda").unwrap();
         (e.place, e.activity, e.asleep) = ("necropolis".into(), None, false);
         e.skills.insert("devotion".into(), 1000.0);
-        e.inventory = Bag::from([("holy_water".into(), 2), ("tapers".into(), 2), ("candle".into(), 6)]);
+        e.inventory = Bag::from([("holy_water".into(), 2), ("candle".into(), 2), ("knell_bell".into(), 1)]);
         let fid = e.faction.clone();
         w.creatures.retain(|m| m.place != "necropolis");
-        for (i, (kind, f)) in [("colossus", "vel"), ("skeleton", "vel"), ("bone_knight", "vel"), ("skeleton", "vel"), ("skeleton", fid.as_str())].iter().enumerate() {
+        for (i, (kind, f)) in [("colossus", "vel"), ("skeleton", "vel"), ("bone_knight", "vel"), ("skeleton", "vel"), ("skeleton", "vel"), ("skeleton", fid.as_str())].iter().enumerate() {
             w.creatures.push(Creature::new(9000 + i as u64, kind, Some(f), "necropolis"));
         }
-        begin(&mut w, &c, "edda", Action::Craft { recipe: "sing_requiem".into(), times: 1 }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "toll_knell".into(), times: 1 }, "", &mut log).unwrap();
         w.tick += 2;
         complete(&mut w, &c, "edda", &mut log);
         let left: Vec<(&str, &str)> = w.creatures.iter().filter(|m| m.place == "necropolis").map(|m| (m.kind.as_str(), m.faction.as_deref().unwrap())).collect();
         assert_eq!(left, [("colossus", "vel"), ("skeleton", fid.as_str())]);
-        assert_eq!(w.places["necropolis"].ground.get("bones"), Some(&7));
+        assert_eq!(w.places["necropolis"].ground.get("bones"), Some(&9));
     }
 
-    // Rule: a requiem lays the wild dead no stronger than the singer's devotion, and none rise there for a week (session 865).
+    // Rule: a knell lays the wild dead no stronger than the ringer's devotion, and none rise there after (session 865).
     #[test]
     fn a_requiem_lays_wild_dead_up_to_devotion() {
         let (mut w, c) = world();
         let mut log = Log::default();
         let e = w.characters.get_mut("edda").unwrap();
         (e.place, e.activity, e.asleep) = ("necropolis".into(), None, false);
-        e.skills.insert("devotion".into(), 225.0);
-        e.inventory = Bag::from([("holy_water".into(), 2), ("tapers".into(), 2), ("candle".into(), 6)]);
+        e.skills.insert("devotion".into(), 400.0);
+        e.inventory = Bag::from([("holy_water".into(), 2), ("candle".into(), 2), ("knell_bell".into(), 1)]);
         w.creatures.retain(|m| m.place != "necropolis");
         w.creatures.push(Creature::new(9000, "silted_dead", None, "necropolis"));
         w.creatures.push(Creature::new(9001, "ashen", None, "necropolis"));
-        begin(&mut w, &c, "edda", Action::Craft { recipe: "sing_requiem".into(), times: 1 }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Craft { recipe: "toll_knell".into(), times: 1 }, "", &mut log).unwrap();
         w.tick += 2;
         complete(&mut w, &c, "edda", &mut log);
         let left: Vec<&str> = w.creatures.iter().filter(|m| m.place == "necropolis").map(|m| m.kind.as_str()).collect();

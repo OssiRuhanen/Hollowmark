@@ -717,7 +717,7 @@ pub fn daily(world: &mut World, content: &Content, log: &mut Log) {
             format!("Black water wells up in the wells of {home_name} at dawn and the {name}'s drowned climb out, but they drag only a {what} down to {lair_name}.")
         } else {
             if let Some(m) = world.creatures.iter_mut().find(|m| m.id == mid) { bag_add(&mut m.carrying, &k, 1) }
-            format!("Black water wells up in the wells of {home_name} at dawn: the {name}'s drowned climb out of it and drag the {what} from the store down to {lair_name}, where it lies with all it has taken for whoever slays the {name}, or a thief who lifts it from its keep unseen. They will come again until a band slays it; a decoy strongbox in the store draws their grab, and dead laid at a home (a knell tolled, toll_knell, or a requiem that lays some) keep them off.")
+            format!("Black water wells up in the wells of {home_name} at dawn: the {name}'s drowned climb out of it and drag the {what} from the store down to {lair_name}, where it lies with all it has taken for whoever slays the {name}, or a thief who lifts it from its keep unseen. They will come again until a band slays it; a decoy strongbox in the store draws their grab, and dead laid at a home (a knell tolled, toll_knell, or a dirge or paschal fire that lays some) keep them off.")
         };
         log.push_data(world.tick, "world_event", Some(&home), &[], text, serde_json::json!({"news_for": fid}));
     }
