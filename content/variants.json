@@ -2,16 +2,21 @@
   {
     "id": "no_memory",
     "note": "Leaves out YOU REMEMBER (two lessons, two memories, ~480 chars): does the day need them, or do goals and plan carry it?",
-    "drop": ["YOU REMEMBER"]
+    "drop": [
+      "YOU REMEMBER"
+    ],
+    "born": 1302
   },
   {
     "id": "deed_first",
     "note": "Asks for deeds that change something: idle hours were 13% of choices and raids none in 20 sessions (Nov 8 2026).",
-    "system": "An hour spent waiting, walking or talking with no deed to follow makes nothing: prefer what changes the valley (make, build, trade, take, sway, strike)."
+    "system": "An hour spent waiting, walking or talking with no deed to follow makes nothing: prefer what changes the valley (make, build, trade, take, sway, strike).",
+    "born": 1302
   },
   {
     "id": "scheme",
     "note": "Asks each to want what others hold: intrigue is what the world is for, and betrayals were 6 in a day of ~40 sessions (Nov 8 2026).",
-    "system": "Each day ask what you want that someone else holds, and how you will get it: a deal, a promise, a lie, a theft or a blade."
+    "system": "Each day ask what you want that someone else holds, and how you will get it: a deal, a promise, a lie, a theft or a blade.",
+    "born": 1302
   }
 ]

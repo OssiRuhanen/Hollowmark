@@ -1107,7 +1107,7 @@ pub struct Content {
     /// Goods taken out of the game, each to the kept kind it becomes in any world that holds it.
     #[serde(default)]
     pub retired: BTreeMap<String, String>,
-    /// Day prompt variants on trial, each played by a random share of the folk (view::variant).
+    /// Day prompt variants, those on trial played by a random share of the folk (view::variant).
     #[serde(default)]
     pub variants: Vec<VariantDef>,
 }
@@ -1135,6 +1135,13 @@ pub struct VariantDef {
     /// Words added to the day's system text.
     #[serde(default)]
     pub system: String,
+    /// The session it began in.
+    #[serde(default)]
+    pub born: u64,
+    /// Its verdict once its trial ended ("won: ...", "lost: ..."), with its numbers; an ended one
+    /// stays in the file, so the file is the family tree of what was tried.
+    #[serde(default)]
+    pub ended: String,
 }
 
 /// A spell: cast at someone anywhere in the valley (read, plant, forget), or in a fight (terror,

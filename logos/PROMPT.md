@@ -127,15 +127,21 @@ variants, and each game day the folk are dealt anew, evenly among the plain
 prompt and each variant. The report's "Prompt variants" compares them over
 the last 20 sessions (failed, idle, deeds, with others, prompt length).
 Tend them every wake; this is not your one change:
+- Never delete a variant: end it. `ended` holds the verdict and its
+  numbers ("lost: deeds 31.2% vs plain 33.0%, failed 7.9% vs 6.1%, 3,400
+  decisions"), and an ended one stays in the file, which is the family tree
+  of what the world has tried. Read the ended ones before adding: do not
+  try a lost idea again; build on what won.
 - An arm past 3,000 decisions that plays worse than plain (2 points more
   failed or idle, or 2 fewer deeds or with others, and nothing better)
-  goes. One that plays no better past 6,000 goes too, unless it is shorter.
+  ends lost. One that plays no better past 6,000 ends too ("even"), unless
+  it is shorter.
 - One past 3,000 that plays better (2 points more deeds or with others, no
   more failed) is the next fix wake's change: write it into the plain
   prompt (src/view.rs, DAY_SYSTEM, option labels in src/actions.rs) for all,
-  and remove the variant. Say in the commit what it scored.
-- Keep 3 variants running: when fewer, add one. A variant tries one idea,
-  its why in `note`: sections left out (`drop`, by heading), lines cut
+  and end it won. Say in the commit what it scored.
+- Keep 3 variants running: when fewer, add one with `born`: {N}. A variant
+  tries one idea, its why in `note`: sections left out (`drop`, by heading), lines cut
   (`cut`, by how they begin), words reworded (`replace`: [from, to]), a line
   above the options (`add`), words in the day's system text (`system`). Try
   what the report shows failing, idle or unused, a shorter prompt, a bolder

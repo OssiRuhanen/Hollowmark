@@ -121,7 +121,8 @@ fn arms(decisions: &[Value], physical: &[&str]) -> Value {
 /// The prompt variants on trial (content/variants.json) beside the plain prompt, over the last 20
 /// sessions: the world tries several at once on random folk, and Logos keeps what plays better.
 fn variants(dir: &Path, content: &Content, session: u64, now: &Value) -> String {
-    if content.variants.is_empty() {
+    let on: Vec<&crate::content::VariantDef> = content.variants.iter().filter(|v| v.ended.is_empty()).collect();
+    if on.is_empty() {
         return String::new();
     }
     let mut sum: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
@@ -134,7 +135,7 @@ fn variants(dir: &Path, content: &Content, session: u64, now: &Value) -> String 
         }
     }
     let mut s = String::from("\n## Prompt variants (last 20 sessions; folk dealt anew each day)\n\n");
-    for (arm, note) in [("plain", "the plain prompt")].into_iter().chain(content.variants.iter().map(|v| (v.id.as_str(), v.note.as_str()))) {
+    for (arm, note) in [("plain", "the plain prompt")].into_iter().chain(on.iter().map(|v| (v.id.as_str(), v.note.as_str()))) {
         let m = sum.remove(arm).unwrap_or_default();
         let n = m.get("n").copied().unwrap_or(0).max(1);
         let pct = |k: &str| 100.0 * m.get(k).copied().unwrap_or(0) as f32 / n as f32;

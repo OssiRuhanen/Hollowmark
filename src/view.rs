@@ -2354,9 +2354,9 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
 /// The prompt variant a character plays today, if any: each game day the folk are dealt anew,
 /// evenly among the plain prompt and each variant, so the arms compare prompts, not people.
 pub fn variant<'a>(world: &World, content: &'a Content, id: &str) -> Option<&'a crate::content::VariantDef> {
-    let n = content.variants.len() as u64;
+    let on: Vec<&crate::content::VariantDef> = content.variants.iter().filter(|v| v.ended.is_empty()).collect();
     let h = format!("{id}/{}", world.tick / 24).bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
-    (n > 0).then(|| h % (n + 1)).filter(|k| *k > 0).map(|k| &content.variants[k as usize - 1])
+    (!on.is_empty()).then(|| h % (on.len() as u64 + 1)).filter(|k| *k > 0).map(|k| on[k as usize - 1])
 }
 
 /// The day's system text and prompt as a variant has them.
