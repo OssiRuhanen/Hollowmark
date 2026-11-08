@@ -1248,7 +1248,10 @@ impl<'a> Sim<'a> {
             let marching = tick < b.march;
             for m in &b.members {
                 let x = &world.characters[m];
-                let free = x.alive && !x.asleep && x.gaoled <= tick && !actions::senseless(x) && actions::fettered_by(world, x).is_none();
+                // Roadman George, hunger 100, went for food from the Howe three times and was called back
+                // each time to Nick's rally there, Nick 7h off at Bloodbriar, and starved (session 1311).
+                let starving = world.has_needs(x) && (x.hunger >= 60.0 || x.thirst >= 60.0);
+                let free = x.alive && !x.asleep && !starving && x.gaoled <= tick && !actions::senseless(x) && actions::fettered_by(world, x).is_none();
                 if x.place == lead.place && !actions::travelling(x) && (marching || b.rally) {
                     world.characters.get_mut(m).unwrap().follows = b.leader.clone();
                 } else if !marching && !b.rally && x.follows == b.leader {
@@ -3772,6 +3775,11 @@ mod tests {
         begin(&mut w, &content, &mate, Action::Band { target: String::new(), join: id, rally: false, leave: false }, "", &mut log).unwrap();
         begin(&mut w, &content, "edda", Action::Band { target: String::new(), join: 0, rally: true, leave: false }, "", &mut log).unwrap();
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        // Session 1311: the rally called a starving Roadman back from his food until he died.
+        sim.world.characters.get_mut(&mate).unwrap().hunger = 100.0;
+        sim.bands();
+        assert!(sim.world.characters[&mate].activity.is_none());
+        sim.world.characters.get_mut(&mate).unwrap().hunger = 0.0;
         sim.bands();
         let ends = sim.world.characters[&mate].activity.as_ref().unwrap().ends;
         let c = sim.world.characters.get_mut(&mate).unwrap();
