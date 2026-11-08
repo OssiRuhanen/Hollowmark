@@ -12748,12 +12748,14 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         let hunts: Vec<&String> = dests.iter().map(|(_, p)| p).filter(|p| !beasts(p).is_empty()).take(3).collect();
         // Eight nearest ran the line to 420 characters (Nov 2 2026): five, and the way home.
         let home = world.factions.get(&c.faction).map_or(String::new(), |f| f.home.clone());
+        // Nick's band against the Stair, 14h off, found it among "62 places farther" (session 1295).
+        let foe = world.band_of(&c.id).filter(|b| b.leader == c.id).map(|b| world.foe_place(&b.target));
         // Hester at Ashford saw all 27 places to 12h away every hour. The nearest,
         // those her plan or goals name, or the nearest beasts to fight are listed. What lies on the
         // ground is known by going there (every pile in the valley stood here, 900 characters, after
         // the ruins of session 484); the need lines name the piles one saw.
         let (near, far): (Vec<_>, Vec<_>) = dests.iter().enumerate().partition(|(i, (_, p))| {
-            *i < 5 || **p == home || hunts.contains(&p) || world.creatures.iter().any(|m| m.place == **p && hoarder(m)) || aims.contains(p.as_str()) || aims.contains(&world.place_name(p).to_lowercase())
+            *i < 5 || **p == home || foe.as_ref() == Some(p) || hunts.contains(&p) || world.creatures.iter().any(|m| m.place == **p && hoarder(m)) || aims.contains(p.as_str()) || aims.contains(&world.place_name(p).to_lowercase())
         });
         let held = |p: &str| crate::creatures::held_against(world, c, p).map_or(String::new(), |(n, f)| format!(" ({n} of {f} hold it against you)"));
         let list: Vec<String> = near.iter().map(|(_, (h, p))| format!("{} {h}h{}{}", world.place_name(p), fight(p), held(p))).collect();

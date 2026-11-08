@@ -2696,7 +2696,16 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             let with: Vec<&str> = b.members.iter().filter(|m| world.characters[*m].place == c.place && !actions::travelling(&world.characters[*m])).map(|m| m.as_str()).collect();
             let road = world.route(&c.place, &home, &c.id).map_or(String::new(), |r| format!(", {}h from here", r.0));
             let state = if world.tick < b.march { format!("gathered, they go where you set off until {}", clock(b.march)) } else if b.rally { "rallied, coming to you".to_string() } else { "rally to call them to you".to_string() };
-            let _ = writeln!(s, "You lead band #{} against {} at {}{road}: with you {}; {} members in all, {state}. Raid it with them beside you: your people there raid as one. You alone decide.", b.id, world.foe_name(&b.target), world.place_name(&home), if with.is_empty() { "none yet".to_string() } else { with.join(", ") }, b.members.len());
+            // Nick led a gathered band of four against the Stair, told only "raid it", and his day kept
+            // to a Barrow walk while the night's raid line counted others (w1, session 1295): the band's
+            // own odds, as last spied by one of it, and what a won raid pays each.
+            let band: Vec<&Character> = std::iter::once(c).chain(b.members.iter().map(|m| &world.characters[m])).collect();
+            let all: i32 = band.iter().map(|x| actions::strength(x, content)).sum();
+            let spied = band.iter().flat_map(|x| &x.intel).filter(|i| i.about == b.target).filter_map(|i| Some((i.tick, i.guard.as_ref()?.defense))).max_by_key(|x| x.0);
+            let odds = spied.map_or(" Its defense none of you has spied.".to_string(), |(t, d)| format!(" As spied Day {} (defense {d}), the {} of you ({all}) win it {} times in 100.", day_of(t), band.len(), actions::raid_chance(all, d)));
+            let prize = world.factions[&b.target].treasury / 20;
+            let prize = if prize < 50 { String::new() } else { format!(" A won raid puts about {prize} coins in each raider's purse.") };
+            let _ = writeln!(s, "You lead band #{} against {} at {}{road}: with you {}; {} members in all, {state}.{odds}{prize} Raid it with them beside you: your people there raid as one. You alone decide.", b.id, world.foe_name(&b.target), world.place_name(&home), if with.is_empty() { "none yet".to_string() } else { with.join(", ") }, b.members.len());
         }
         Some(b) if b.leader == c.id => {
             let foe = &world.characters[&b.target];
