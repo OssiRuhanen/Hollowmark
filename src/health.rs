@@ -99,47 +99,62 @@ fn new_things(dir: &Path, world: &World, content: &Content, session: u64) -> Str
     )
 }
 
-/// Each prompt arm's day decisions this session ("plain" for the plain prompt): how many, failed,
-/// idle (move, sleep, rest), successful deeds that change the world, and deeds with or against
-/// others, and the prompt's characters.
-fn arms(decisions: &[Value], physical: &[&str]) -> Value {
+/// Each prompt arm's day decisions this session, by the day's variant or the night's that made the
+/// plan (`key`; "plain" for the plain prompt): how many, failed, idle (move, sleep, rest), successful
+/// deeds that change the world, deeds with or against others, and the prompt's characters.
+fn arms(decisions: &[Value], physical: &[&str], key: &str) -> BTreeMap<String, BTreeMap<String, u64>> {
     let others = ["talk", "offer", "propose", "give", "sell", "buy", "hawk", "stall", "order", "deliver", "perform", "preach", "rumor", "pry", "spy", "steal", "attack", "raid", "lend", "persuade", "meet", "command", "backstab", "poison"];
-    let mut arms: BTreeMap<String, [u64; 6]> = BTreeMap::new();
+    let mut arms: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
     // Asked ones only: a "then" or patrol carried on is no prompt's.
     for d in decisions.iter().filter(|d| d["prompt_chars"].is_u64()) {
         let verb = d["verb"].as_str().unwrap_or("?");
         let ok = d["failed"].is_null();
-        let a = arms.entry(d["variant"].as_str().unwrap_or("plain").to_string()).or_default();
-        for (i, on) in [true, !ok, ["move", "sleep", "rest"].contains(&verb), ok && physical.contains(&verb), ok && others.contains(&verb)].into_iter().enumerate() {
-            a[i] += on as u64;
+        let a = arms.entry(d[key].as_str().unwrap_or("plain").to_string()).or_default();
+        for (k, on) in [("n", true), ("failed", !ok), ("idle", ["move", "sleep", "rest"].contains(&verb)), ("deeds", ok && physical.contains(&verb)), ("others", ok && others.contains(&verb))] {
+            *a.entry(k.into()).or_default() += on as u64;
         }
-        a[5] += d["prompt_chars"].as_u64().unwrap_or(0);
+        *a.entry("chars".into()).or_default() += d["prompt_chars"].as_u64().unwrap_or(0);
     }
-    json!(arms.into_iter().map(|(k, a)| (k, json!({"n": a[0], "failed": a[1], "idle": a[2], "deeds": a[3], "others": a[4], "chars": a[5]}))).collect::<serde_json::Map<_, _>>())
+    arms
+}
+
+/// The night arms: the days their nights planned, and the nights themselves (how many, their prompts' characters).
+fn night_arms(decisions: &[Value], nights: &[Value], physical: &[&str]) -> BTreeMap<String, BTreeMap<String, u64>> {
+    let mut arms = arms(decisions, physical, "night_variant");
+    for n in nights.iter().filter_map(|n| Some((n["variant"].as_str().unwrap_or("plain"), n["prompt"].as_str()?.len() as u64))) {
+        let a = arms.entry(n.0.to_string()).or_default();
+        *a.entry("nights".into()).or_default() += 1;
+        *a.entry("night_chars".into()).or_default() += n.1;
+    }
+    arms
 }
 
 /// The prompt variants on trial (content/variants.json) beside the plain prompt, over the last 20
 /// sessions: the world tries several at once on random folk, and Logos keeps what plays better.
 fn variants(dir: &Path, content: &Content, session: u64, now: &Value) -> String {
-    let on: Vec<&crate::content::VariantDef> = content.variants.iter().filter(|v| v.ended.is_empty()).collect();
-    if on.is_empty() {
-        return String::new();
-    }
-    let mut sum: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
-    let past = (session.saturating_sub(19)..session).filter_map(|n| std::fs::read(dir.join(format!("reports/session-{n}.json"))).ok()).filter_map(|b| serde_json::from_slice::<Value>(&b).ok());
-    for v in past.map(|v| v["variants"].clone()).chain([now.clone()]) {
-        for (arm, m) in v.as_object().into_iter().flatten() {
-            for (k, n) in m.as_object().into_iter().flatten() {
-                *sum.entry(arm.clone()).or_default().entry(k.clone()).or_default() += n.as_u64().unwrap_or(0);
+    let mut s = String::new();
+    for (night, field) in [(false, "variants"), (true, "night_variants")] {
+        let on: Vec<&crate::content::VariantDef> = content.variants.iter().filter(|v| v.ended.is_empty() && v.night == night).collect();
+        if on.is_empty() {
+            continue;
+        }
+        let mut sum: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
+        let past = (session.saturating_sub(19)..session).filter_map(|n| std::fs::read(dir.join(format!("reports/session-{n}.json"))).ok()).filter_map(|b| serde_json::from_slice::<Value>(&b).ok());
+        for v in past.map(|v| v[field].clone()).chain([now[field].clone()]) {
+            for (arm, m) in v.as_object().into_iter().flatten() {
+                for (k, n) in m.as_object().into_iter().flatten() {
+                    *sum.entry(arm.clone()).or_default().entry(k.clone()).or_default() += n.as_u64().unwrap_or(0);
+                }
             }
         }
-    }
-    let mut s = String::from("\n## Prompt variants (last 20 sessions; folk dealt anew each day)\n\n");
-    for (arm, note) in [("plain", "the plain prompt")].into_iter().chain(on.iter().map(|v| (v.id.as_str(), v.note.as_str()))) {
-        let m = sum.remove(arm).unwrap_or_default();
-        let n = m.get("n").copied().unwrap_or(0).max(1);
-        let pct = |k: &str| 100.0 * m.get(k).copied().unwrap_or(0) as f32 / n as f32;
-        let _ = writeln!(s, "- {arm}: {} decisions, failed {:.1}%, idle {:.1}%, deeds {:.1}%, with others {:.1}%, prompt {} chars. {note}", m.get("n").copied().unwrap_or(0), pct("failed"), pct("idle"), pct("deeds"), pct("others"), m.get("chars").copied().unwrap_or(0) / n);
+        let _ = writeln!(s, "\n## {} prompt variants (last 20 sessions; folk dealt anew each day{})\n", if night { "Night" } else { "Day" }, if night { "; judged by the day decisions their nights planned" } else { "" });
+        for (arm, note) in [("plain", "the plain prompt")].into_iter().chain(on.iter().map(|v| (v.id.as_str(), v.note.as_str()))) {
+            let m = sum.remove(arm).unwrap_or_default();
+            let get = |k: &str| m.get(k).copied().unwrap_or(0);
+            let pct = |k: &str| 100.0 * get(k) as f32 / get("n").max(1) as f32;
+            let nights = if night { format!("{} nights of {} chars, ", get("nights"), get("night_chars") / get("nights").max(1)) } else { String::new() };
+            let _ = writeln!(s, "- {arm}: {nights}{} decisions, failed {:.1}%, idle {:.1}%, deeds {:.1}%, with others {:.1}%, day prompt {} chars. {note}", get("n"), pct("failed"), pct("idle"), pct("deeds"), pct("others"), get("chars") / get("n").max(1));
+        }
     }
     s
 }
@@ -503,12 +518,12 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let _ = write!(s, "{}", uptake(dir, &world, content, session, &by_verb, &by_kind));
     std::fs::create_dir_all(dir.join("reports"))?;
     let _ = write!(s, "{}", new_things(dir, &world, content, session));
-    let arms = arms(&decisions, &physical);
+    let arms = json!({"variants": arms(&decisions, &physical, "variant"), "night_variants": night_arms(&decisions, &nights, &physical)});
     let _ = write!(s, "{}", variants(dir, content, session, &arms));
 
     let summary = json!({
         "session": session, "decisions": total, "failed": failed, "productive": productive, "world_changing": world_changing,
-        "by_verb": by_verb, "events": by_kind, "stuck_goals": stuck_goals.len(), "bounces": bounces, "course_deeds": course_deeds, "interest": interest, "variants": arms, "rust_lines": src, "viewer_lines": viewer,
+        "by_verb": by_verb, "events": by_kind, "stuck_goals": stuck_goals.len(), "bounces": bounces, "course_deeds": course_deeds, "interest": interest, "variants": arms["variants"], "night_variants": arms["night_variants"], "rust_lines": src, "viewer_lines": viewer,
     });
     std::fs::create_dir_all(dir.join("reports"))?;
     std::fs::write(dir.join(format!("reports/session-{session}.md")), &s)?;

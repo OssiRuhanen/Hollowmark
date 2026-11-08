@@ -1129,12 +1129,15 @@ pub struct VariantDef {
     /// Text replaced: [from, to].
     #[serde(default)]
     pub replace: Vec<(String, String)>,
-    /// A line set just above the options.
+    /// A line set just above the options (at night, at the end).
     #[serde(default)]
     pub add: String,
     /// Words added to the day's system text.
     #[serde(default)]
     pub system: String,
+    /// A variant of the night's prompt, judged by the day after it, not of the day's.
+    #[serde(default)]
+    pub night: bool,
     /// The session it began in.
     #[serde(default)]
     pub born: u64,

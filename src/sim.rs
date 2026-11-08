@@ -32,7 +32,7 @@ pub struct Sim<'a> {
     trace: Vec<Value>,
     /// Sleepers' reflections out to the night model while play goes on (run only): a Sol
     /// reflection took 25-42 s and held a third of every tick it fell in (lab, Oct 24).
-    dreams_out: Option<std::sync::mpsc::Sender<(String, Character, String)>>,
+    dreams_out: Option<std::sync::mpsc::Sender<(String, Character, String, String)>>,
     dreams_in: Option<std::sync::mpsc::Receiver<(String, String, anyhow::Result<Value>)>>,
     /// Who is dreaming: since when, and the last of the day's lines the dream was told.
     dreaming: std::collections::BTreeMap<String, (u64, Option<String>)>,
@@ -149,9 +149,9 @@ pub fn is_night(tick: u64) -> bool {
 /// not hold up a whole batch.
 /// A night's reflection; what it asks to look up (lore.rs) it reads the next night. A second
 /// call with the whole view again was 15% of night tokens (12 of 81 nights, session 1296).
-fn dream(brain: &dyn Brain, c: &Character, prompt: String) -> (String, anyhow::Result<Value>) {
+fn dream(brain: &dyn Brain, c: &Character, system: &str, prompt: String) -> (String, anyhow::Result<Value>) {
     let (head, own) = prompt.split_once(view::HEAD_END).unwrap_or(("", &prompt));
-    let system = format!("{}\n\n{head}", view::NIGHT_SYSTEM);
+    let system = format!("{system}\n\n{head}");
     let r = brain.reflect(c, &system, own);
     (prompt, r)
 }
@@ -207,7 +207,7 @@ impl<'a> Sim<'a> {
             self.flush_trace()?;
             self.world.save(&self.dir)?;
         }
-        let (out, jobs) = std::sync::mpsc::channel::<(String, Character, String)>();
+        let (out, jobs) = std::sync::mpsc::channel::<(String, Character, String, String)>();
         let (done, back) = std::sync::mpsc::channel();
         let jobs = std::sync::Mutex::new(jobs);
         let brain = self.brain;
@@ -215,8 +215,8 @@ impl<'a> Sim<'a> {
             for _ in 0..self.parallel.max(1) {
                 let (jobs, done) = (&jobs, done.clone());
                 s.spawn(move || {
-                    while let Ok((id, c, prompt)) = { let job = jobs.lock().unwrap().recv(); job } {
-                        let (prompt, reply) = dream(brain, &c, prompt);
+                    while let Ok((id, c, system, prompt)) = { let job = jobs.lock().unwrap().recv(); job } {
+                        let (prompt, reply) = dream(brain, &c, &system, prompt);
                         if done.send((id, prompt, reply)).is_err() {
                             break;
                         }
@@ -1385,8 +1385,8 @@ impl<'a> Sim<'a> {
             .iter()
             .map(|id| {
                 let choices = actions::choices(world, content, id);
-                let v = view::variant(world, content, id);
-                let (system, prompt) = view::with_variant(v, view::day_prompt(world, content, &world.characters[id], &choices));
+                let v = view::variant(world, content, id, false);
+                let (system, prompt) = view::with_variant(v, view::DAY_SYSTEM, view::day_prompt(world, content, &world.characters[id], &choices));
                 (id.clone(), choices, prompt, system, v.map(|v| v.id.clone()))
             })
             .collect();
@@ -1493,7 +1493,7 @@ impl<'a> Sim<'a> {
                 }
                 None => c.last_failure = None,
             }
-            self.trace.push(json!({"tick": tick, "who": id, "verb": verb, "variant": variant, "prompt_chars": prompt.len(), "prompt": prompt, "reply": raw, "why": why, "failed": failed_reason}));
+            self.trace.push(json!({"tick": tick, "who": id, "verb": verb, "variant": variant, "night_variant": self.world.characters.get(&id).map(|c| &c.mind.night_variant).filter(|v| !v.is_empty()), "prompt_chars": prompt.len(), "prompt": prompt, "reply": raw, "why": why, "failed": failed_reason}));
         }
         // Conversations run in parallel; each is a short exchange of lines.
         let world = &self.world;
@@ -1826,10 +1826,13 @@ impl<'a> Sim<'a> {
             return Ok(first);
         };
         for id in ids {
-            let prompt = view::night_prompt(&self.world, self.content, &self.world.characters[&id], false);
+            let v = view::variant(&self.world, self.content, &id, true);
+            let (system, prompt) = view::with_variant(v, view::NIGHT_SYSTEM, view::night_prompt(&self.world, self.content, &self.world.characters[&id], false));
+            // The day after is judged by the night that planned it.
+            self.world.characters.get_mut(&id).unwrap().mind.night_variant = v.map_or(String::new(), |v| v.id.clone());
             let c = &self.world.characters[&id];
             self.dreaming.insert(id.clone(), (tick, c.mind.today.back().cloned()));
-            out.send((id, c.clone(), prompt))?;
+            out.send((id, c.clone(), system, prompt))?;
         }
         Ok(first)
     }
@@ -1853,6 +1856,7 @@ impl<'a> Sim<'a> {
             }
             let Some(c) = self.world.characters.get_mut(&id) else { continue };
             c.reflected = since;
+            let variant = Some(c.mind.night_variant.clone()).filter(|v| !v.is_empty());
             match reply {
                 Ok(mut v) => {
                     aside(&self.dir, tick, &id, &mut v);
@@ -1866,7 +1870,7 @@ impl<'a> Sim<'a> {
                         actions::night_aim(&mut self.world, self.content, &id, &v, &mut self.log);
                     actions::forgive(&mut self.world, &id, &v, &mut self.log);
                     }
-                    self.trace.push(json!({"tick": tick, "night": id, "prompt": prompt, "reply": v}));
+                    self.trace.push(json!({"tick": tick, "night": id, "variant": variant, "prompt": prompt, "reply": v}));
                 }
                 Err(e) => {
                     // A failed reflection keeps the day for the next night instead of losing it.
@@ -1893,12 +1897,18 @@ impl<'a> Sim<'a> {
         let world = &self.world;
         let content = self.content;
         let brain = self.brain;
-        let prompts: Vec<(String, String)> = ids.iter().map(|id| (id.clone(), view::night_prompt(world, content, &world.characters[id], morning))).collect();
-        let replies = par_map(&prompts, self.parallel, |(id, p)| dream(brain, &world.characters[id], p.clone()));
-        let (prompts, replies): (Vec<(String, String)>, Vec<_>) = ids.iter().cloned().zip(replies).map(|(id, (p, r))| ((id, p), r)).unzip();
+        let prompts: Vec<(String, String, String, String)> = ids.iter().map(|id| {
+            let v = view::variant(world, content, id, true);
+            let (system, prompt) = view::with_variant(v, view::NIGHT_SYSTEM, view::night_prompt(world, content, &world.characters[id], morning));
+            (id.clone(), prompt, system, v.map_or(String::new(), |v| v.id.clone()))
+        }).collect();
+        let replies = par_map(&prompts, self.parallel, |(id, p, system, _)| dream(brain, &world.characters[id], system, p.clone()));
+        let (prompts, replies): (Vec<(String, String, String)>, Vec<_>) = prompts.into_iter().zip(replies).map(|((id, _, _, v), (p, r))| ((id, p, v), r)).unzip();
         self.check_brain(&replies)?;
-        for ((id, prompt), reply) in prompts.into_iter().zip(replies) {
+        for ((id, prompt, variant), reply) in prompts.into_iter().zip(replies) {
             let ok = reply.is_ok();
+            // The day after is judged by the night that planned it.
+            self.world.characters.get_mut(&id).unwrap().mind.night_variant = variant.clone();
             match reply {
                 Ok(mut v) => {
                     aside(&self.dir, tick, &id, &mut v);
@@ -1913,7 +1923,7 @@ impl<'a> Sim<'a> {
                         let place = c.place.clone();
                         self.log.push(tick, "flaw", Some(&place), &[&id], text);
                     }
-                    self.trace.push(json!({"tick": tick, "night": id, "prompt": prompt, "reply": v}));
+                    self.trace.push(json!({"tick": tick, "night": id, "variant": (!variant.is_empty()).then_some(&variant), "prompt": prompt, "reply": v}));
                 }
                 Err(e) => {
                     eprintln!("reflection failed for {id}: {e}");

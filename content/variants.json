@@ -18,5 +18,19 @@
     "note": "Asks each to want what others hold: intrigue is what the world is for, and betrayals were 6 in a day of ~40 sessions (Nov 8 2026).",
     "system": "Each day ask what you want that someone else holds, and how you will get it: a deal, a promise, a lie, a theft or a blade.",
     "born": 1302
+  },
+  {
+    "id": "one_aim",
+    "night": true,
+    "born": 1302,
+    "note": "Asks the night to plan the day around one deed that changes their standing: plans spread over many small chores, and courses rarely became deeds (Nov 2026).",
+    "system": "Plan tomorrow around one deed that would change your standing (something won, made, taken or sworn) and the steps that lead to it."
+  },
+  {
+    "id": "rival",
+    "night": true,
+    "born": 1302,
+    "note": "Asks the night to name who stands in the way: conflict was rare and unilateral, betrayals 6 a day (Nov 8 2026).",
+    "system": "Before you plan, name to yourself who stands in your way or holds what you want, and plan what you will do about them tomorrow."
   }
 ]

@@ -917,6 +917,9 @@ pub struct Mind {
     /// One's own story: what still matters from memories older than a few days.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub story: String,
+    /// The night prompt variant that made today's plan ("" for the plain one), for health.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub night_variant: String,
     /// A skill whose recipes the night shows in full, as for one's trades.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub study: String,

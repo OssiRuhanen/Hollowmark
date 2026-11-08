@@ -81,7 +81,7 @@ enum Cmd {
         character: String,
         #[arg(long)]
         night: bool,
-        /// The day prompt as this variant (content/variants.json) has it, its system words first.
+        /// The prompt as this variant (content/variants.json) has it, its system words first.
         #[arg(long)]
         variant: Option<String>,
     },
@@ -301,19 +301,18 @@ fn main() -> anyhow::Result<()> {
             let mut w = state::World::load(&world)?;
             w.read_hiding(&content);
             let c = w.characters.get(&character).ok_or_else(|| anyhow::anyhow!("no character '{character}'"))?;
-            if night {
-                println!("{}", view::night_prompt(&w, &content, c, false));
+            let (system, prompt) = if night {
+                (view::NIGHT_SYSTEM, view::night_prompt(&w, &content, c, false))
             } else {
-                let ch = actions::choices(&w, &content, &character);
-                let prompt = view::day_prompt(&w, &content, c, &ch);
-                match variant {
-                    Some(id) => {
-                        let v = content.variants.iter().find(|v| v.id == id).ok_or_else(|| anyhow::anyhow!("no variant '{id}' in variants.json"))?;
-                        let (system, prompt) = view::with_variant(Some(v), prompt);
-                        println!("[system] {}\n\n{prompt}", &system[view::DAY_SYSTEM.len()..]);
-                    }
-                    None => println!("{prompt}"),
+                (view::DAY_SYSTEM, view::day_prompt(&w, &content, c, &actions::choices(&w, &content, &character)))
+            };
+            match variant {
+                Some(id) => {
+                    let v = content.variants.iter().find(|v| v.id == id).ok_or_else(|| anyhow::anyhow!("no variant '{id}' in variants.json"))?;
+                    let (sys, prompt) = view::with_variant(Some(v), system, prompt);
+                    println!("[system] {}\n\n{prompt}", &sys[system.len()..]);
                 }
+                None => println!("{prompt}"),
             }
         }
         Cmd::Fog { world, people } => {

@@ -2351,34 +2351,41 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     s
 }
 
-/// The prompt variant a character plays today, if any: each game day the folk are dealt anew,
-/// evenly among the plain prompt and each variant, so the arms compare prompts, not people.
-pub fn variant<'a>(world: &World, content: &'a Content, id: &str) -> Option<&'a crate::content::VariantDef> {
-    let on: Vec<&crate::content::VariantDef> = content.variants.iter().filter(|v| v.ended.is_empty()).collect();
-    let h = format!("{id}/{}", world.tick / 24).bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
+/// The prompt variant a character plays today (or tonight), if any: each game day the folk are
+/// dealt anew, evenly among the plain prompt and each running variant, so the arms compare
+/// prompts, not people; nights are dealt apart from days.
+pub fn variant<'a>(world: &World, content: &'a Content, id: &str, night: bool) -> Option<&'a crate::content::VariantDef> {
+    let on: Vec<&crate::content::VariantDef> = content.variants.iter().filter(|v| v.ended.is_empty() && v.night == night).collect();
+    let day = world.tick.saturating_sub(crate::sim::DAWN_HOUR) / 24;
+    let h = format!("{id}/{}{day}", if night { "n" } else { "" }).bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
     (!on.is_empty()).then(|| h % (on.len() as u64 + 1)).filter(|k| *k > 0).map(|k| on[k as usize - 1])
 }
 
-/// The day's system text and prompt as a variant has them.
-pub fn with_variant(v: Option<&crate::content::VariantDef>, prompt: String) -> (String, String) {
-    let Some(v) = v else { return (DAY_SYSTEM.into(), prompt) };
-    let (mut out, mut skip) = (String::new(), false);
+/// The system text and prompt as a variant has them.
+pub fn with_variant(v: Option<&crate::content::VariantDef>, system: &str, prompt: String) -> (String, String) {
+    let Some(v) = v else { return (system.into(), prompt) };
+    // The options, the answer's form and the night's head mark always stay.
+    const KEEP: [&str; 3] = ["WHAT YOU CAN DO NOW", "YOUR ANSWER", "YOUR NIGHT"];
+    let (mut out, mut skip, mut added) = (String::new(), false, v.add.is_empty());
     for line in prompt.lines() {
         if let Some(h) = line.strip_prefix("== ").and_then(|h| h.strip_suffix(" ==")) {
-            // The options always stay.
-            skip = h != "WHAT YOU CAN DO NOW" && v.drop.iter().any(|d| d == h);
-            if h == "WHAT YOU CAN DO NOW" && !v.add.is_empty() {
+            skip = !KEEP.contains(&h) && v.drop.iter().any(|d| d == h);
+            if h == KEEP[0] && !added {
                 let _ = writeln!(out, "{}", v.add);
+                added = true;
             }
         }
         if !skip && !v.cut.iter().any(|c| line.starts_with(c.as_str())) {
             let _ = writeln!(out, "{line}");
         }
     }
+    if !added {
+        let _ = writeln!(out, "{}", v.add);
+    }
     for (from, to) in &v.replace {
         out = out.replace(from.as_str(), to);
     }
-    (if v.system.is_empty() { DAY_SYSTEM.into() } else { format!("{DAY_SYSTEM} {}", v.system) }, out)
+    (if v.system.is_empty() { system.into() } else { format!("{system} {}", v.system) }, out)
 }
 
 pub const DAY_SYSTEM: &str ="You play one inhabitant of a living fantasy world. Stay in character, pursue your goals with practical, concrete actions, cooperate or compete as your character would. This is a game of intrigue: people cooperate, but they also lie, steal, scheme and betray; play your character's ambitions and flaws fully, not as a model citizen. What you carry, stores, positions, orders and buildings are shown accurately: act on them instead of checking, counting or verifying. What people say, write or spread as rumour, and who a masked stranger claims to be, may be lies. A standing building is finished: only a site under construction takes building work, and only one the view calls worn wants repair. Item and character ids are the lowercase words used in the lists (e.g. stone, iron_ore, edda). Write all text in English. Answer with JSON only.";
@@ -3485,7 +3492,7 @@ mod tests {
     #[test]
     fn variant_drops_sections_but_never_the_options() {
         let v = crate::content::VariantDef { id: "x".into(), drop: vec!["YOU REMEMBER".into(), "WHAT YOU CAN DO NOW".into()], add: "Think twice.".into(), ..Default::default() };
-        let (_, p) = with_variant(Some(&v), "== YOU REMEMBER ==\n- a lesson\n== NOW ==\nplan\n\n== WHAT YOU CAN DO NOW ==\n1. rest\n".into());
+        let (_, p) = with_variant(Some(&v), "", "== YOU REMEMBER ==\n- a lesson\n== NOW ==\nplan\n\n== WHAT YOU CAN DO NOW ==\n1. rest\n".into());
         assert_eq!(p, "== NOW ==\nplan\n\nThink twice.\n== WHAT YOU CAN DO NOW ==\n1. rest\n");
     }
 

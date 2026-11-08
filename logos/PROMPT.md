@@ -122,11 +122,16 @@ Only text is required; resource and harm need a place.
 
 ## Prompt variants
 
-The world tries day prompts on itself: content/variants.json holds
-variants, and each game day the folk are dealt anew, evenly among the plain
-prompt and each variant. The report's "Prompt variants" compares them over
-the last 20 sessions (failed, idle, deeds, with others, prompt length).
-Tend them every wake; this is not your one change:
+The world tries its prompts on itself: content/variants.json holds
+variants of the day prompt and (`night`: true) of the night's, and each
+game day the folk are dealt anew, evenly among the plain prompt and each
+running variant, days and nights apart. The report's "Day prompt variants"
+and "Night prompt variants" compare them over the last 20 sessions (failed,
+idle, deeds, with others, prompt length); a night variant is judged by the
+day decisions its nights planned, so it needs 600 nights where a day one
+needs 3,000 decisions, and it is written into the night prompt
+(src/view.rs night_prompt, NIGHT_SYSTEM) when it wins. Tend them every
+wake; this is not your one change:
 - Never delete a variant: end it. `ended` holds the verdict and its
   numbers ("lost: deeds 31.2% vs plain 33.0%, failed 7.9% vs 6.1%, 3,400
   decisions"), and an ended one stays in the file, which is the family tree
@@ -140,13 +145,14 @@ Tend them every wake; this is not your one change:
   more failed) is the next fix wake's change: write it into the plain
   prompt (src/view.rs, DAY_SYSTEM, option labels in src/actions.rs) for all,
   and end it won. Say in the commit what it scored.
-- Keep 3 variants running: when fewer, add one with `born`: {N}. A variant
+- Keep 3 day and 2 night variants running: when fewer, add one with
+  `born`: {N}. A variant
   tries one idea, its why in `note`: sections left out (`drop`, by heading), lines cut
   (`cut`, by how they begin), words reworded (`replace`: [from, to]), a line
   above the options (`add`), words in the day's system text (`system`). Try
   what the report shows failing, idle or unused, a shorter prompt, a bolder
   wording, an old view rule turned off. See it with
-  `./target/release/hollowmark prompt {WORLD} <character id> --variant <id>`.
+  `./target/release/hollowmark prompt {WORLD} <character id> [--night] --variant <id>`.
 - Judge by what characters do, not what they say. Never a variant that
   tells them to be good, honest or careful: that makes a duller world.
 
