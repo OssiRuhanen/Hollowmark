@@ -162,3 +162,23 @@ Jos palkka jää maksamatta, työ loppuu ja hahmolle tulee palaute. Rahaa ei syn
 3. Markkinan kukkaron koko ja kulutus: nämä ovat kalibrointia scripted-ajoissa.
 4. Kärryn rakentamisen hinta ja päivitysten tasot.
 5. Saako kansa ilman pelaajaa automaattisen reitin, vai vain oletuksen "tuo kotiin"? Aloitetaan oletuksella.
+
+## Tila (8.11.2026 ilta, haara regions)
+
+- **Vaihe 0 tehty.**
+  - Esiintymät ovat käsin ×4 hitaampia.
+  - Louhosten ja kaivosten kivi on ×4 hitaampaa (Quarry, Gullcliff, Delving, Deepstair, Redscar, Garnetthroat, Leadgill). Rauniot, kivikasat ja tienvarsikivi jäävät villeiksi.
+  - Metsien puu on ×2 hitaampaa.
+  - Villin vehnän määrä ja kasvu on puolitettu (Fields, Saltgrass, Sunkmeadow, Reevesluice). Sinetöidyt aitat ennallaan.
+  - Harvinaiset ovat kahdessa paikassa.
+- **Vaihe 1, ensimmäinen osa tehty.**
+  - Uudet tuotantorakennukset esiintymille: iron_mine, clay_pit, lead_mine, star_shaft, garnet_cut.
+  - Moottori laittaa kansan joutilaat työläisminionit (ne, joilla on `gathers`-lista: louhija, renki, luuranko) töihin lähimpään oman kansan tuotantorakennukseen. Ehdot: rakennuksessa on tuotettavaa, kansan varasto tarvitsee tavaraa, ja paikkoja on kaksi tasoa kohden (`JOBS`). Sotilaat eivät mene töihin.
+  - Paikalla minion käyttää oman kansan rakennusta ennen paljasta maata.
+  - Testi `idle_labourers_go_to_work_their_peoples_mine`.
+- **Scripted 96 h w1:n kopiolla:** tick 0,1–0,3 s. Pactin renki meni farmille ja lopetti, kun varastossa oli tarpeeksi. Ashfordin neljä louhijaa jäivät joutilaiksi, koska Ashfordilla ei ole louhosta tai metsää (vain mehiläistarhat ja ossuaryt). Tämä on oikein. Raja "tarpeeksi" (`STOCK_ENOUGH` = 30) on matala, ja markkinat muuttavat sen myöhemmin.
+- **Vaiheesta 1 puuttuu:**
+  - palkat hahmoille
+  - tuotannon painotus (`Faction.produce`: council-motio, sivu, MCP)
+  - councilin yörivi tuotannosta
+  - hahmon työvaihtoehto, joka nyt on tavallinen keräys rakennuksen resurssista

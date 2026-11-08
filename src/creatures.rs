@@ -23,6 +23,35 @@ pub fn stock_plenty(world: &World, content: &Content, fid: &str, item: &str) -> 
     })
 }
 
+/// Hands a production building takes a level.
+pub const JOBS: usize = 2;
+
+/// Where an idle labourer of a people goes to work: the nearest of its people's production
+/// buildings (an iron mine, a coppice, a farm) whose yield it can work, that has some to give,
+/// whose goods the store still wants and that has a free hand's place. The engine sets its
+/// people's labourers to work (the user, Nov 8 2026: no agent should keep ordering them; in w1
+/// five of nine quarrymen and hired hands stood idle at home).
+fn find_work(world: &World, content: &Content, m: &Creature, kind: Option<&crate::content::CreatureDef>) -> Option<(String, String)> {
+    let f = m.faction.as_deref()?;
+    let k = kind.filter(|k| k.gathers.is_some() && k.gather_rate > 0.0)?;
+    let far = world.distances(&m.place, guide(m));
+    let mut best: Option<(u64, String, String)> = None;
+    for (pid, p) in &world.places {
+        let Some(h) = far.get(pid).copied().or((pid == &m.place).then_some(0)) else { continue };
+        for r in &p.resources {
+            let Some(b) = r.building.and_then(|id| p.buildings.iter().find(|b| b.id == id)) else { continue };
+            if b.faction.as_deref() != Some(f) || r.def.stock < 1.0 || !k.can_gather(&r.def.skill) || stock_plenty(world, content, f, &r.def.item) {
+                continue;
+            }
+            let hands = world.creatures.iter().filter(|o| o.id != m.id && o.faction.as_deref() == Some(f) && matches!(&o.order, Order::Gather { place, item } if place == pid && item == &r.def.item)).count();
+            if hands < JOBS * b.level.max(1) as usize && best.as_ref().is_none_or(|(bh, ..)| h < *bh) {
+                best = Some((h, pid.clone(), r.def.item.clone()));
+            }
+        }
+    }
+    best.map(|(_, p, i)| (p, i))
+}
+
 /// Whose knowledge of hidden ways a creature goes by: its master's, else its people's; a beast knows none.
 fn guide(m: &Creature) -> &str {
     m.owner.as_deref().or(m.faction.as_deref()).unwrap_or("")
@@ -1021,7 +1050,14 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
             continue;
         }
         match m.order.clone() {
-            Order::Idle => {}
+            Order::Idle => {
+                if let Some((place, item)) = find_work(world, content, &m, kind.as_ref()) {
+                    let what = world.places[&place].buildings.iter().find(|b| world.places[&place].resources.iter().any(|r| r.building == Some(b.id) && r.def.item == item)).map_or(String::new(), |b| content.building_name(&b.kind));
+                    log.push(tick, "minion_work", Some(&m.place), &[], format!("A {} of {} goes to work the {what} at {}.", m.kind, world.factions[m.faction.as_ref().unwrap()].name, world.places[&place].name));
+                    m.order = Order::Gather { place: place.clone(), item };
+                    travel(world, &mut m, &place);
+                }
+            }
             Order::Guard => {
                 if let Some(home) = &home {
                     if &m.place != home {
@@ -1062,7 +1098,13 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                     travel(world, &mut m, &next);
                 // The richest source: the Verge's bare roadside stone held 1 while its two pits held 100,
                 // and the sellswords dug the bare one (w1, session 162).
-                } else if let Some(r) = world.places.get_mut(&place).and_then(|p| p.resources.iter_mut().filter(|r| r.def.item == item && kind.as_ref().is_none_or(|k| k.can_gather(&r.def.skill))).max_by(|a, b| a.def.stock.total_cmp(&b.def.stock))) {
+                // Its own people's works before the bare land: a mine's ore face before the
+                // seam by hand, four times slower (regions, Nov 8 2026).
+                } else if let Some(r) = world.places.get_mut(&place).and_then(|p| {
+                    let own: Vec<u64> = p.buildings.iter().filter(|b| b.faction.is_some() && b.faction == m.faction).map(|b| b.id).collect();
+                    let works = |r: &Resource| r.building.is_some_and(|b| own.contains(&b)) && r.def.stock >= 1.0;
+                    p.resources.iter_mut().filter(|r| r.def.item == item && kind.as_ref().is_none_or(|k| k.can_gather(&r.def.skill))).max_by(|a, b| works(a).cmp(&works(b)).then(a.def.stock.total_cmp(&b.def.stock)))
+                }) {
                     let rate = kind.as_ref().map_or(0.5, |k| k.gather_rate) / r.def.hours_per_unit;
                     let got = if rng.gen_bool((rate.fract() as f64).clamp(0.0, 1.0)) { rate.ceil() } else { rate.floor() } as u32;
                     let got = got.min(r.def.stock.floor() as u32);

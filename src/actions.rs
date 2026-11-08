@@ -14208,6 +14208,36 @@ mod tests {
         assert!(matches!(&m.order, Order::Gather { place, .. } if place != "quarry" && w.places[place].resources.iter().any(|r| r.def.item == "stone" && r.def.stock >= 10.0)));
     }
 
+    // Rule (regions, Nov 8 2026): the engine sets a people's idle labourers to work its production
+    // buildings, a mine before the bare seam, two hands a level; soldiers stay idle. In w1 five of
+    // nine quarrymen and hired hands stood idle at home.
+    #[test]
+    fn idle_labourers_go_to_work_their_peoples_mine() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let f = w.characters["edda"].faction.clone();
+        let home = w.factions[&f].home.clone();
+        let mut def = c.buildings["iron_mine"].resource.clone().unwrap();
+        def.stock = 30.0;
+        let q = w.places.get_mut("quarry").unwrap();
+        q.buildings.push(Building { id: 995, kind: "iron_mine".into(), faction: Some(f.clone()), level: 1, ..Default::default() });
+        q.resources.push(Resource { def, building: Some(995), found: false, used: 0, sown: 0 });
+        for id in [9101, 9102, 9103] {
+            w.creatures.push(Creature::new(id, "quarryman", Some(&f), &home));
+        }
+        w.creatures.push(Creature::new(9104, "sellsword", Some(&f), &home));
+        crate::creatures::step(&mut w, &c, &mut log);
+        let at_mine = |w: &World, id| matches!(&w.creatures.iter().find(|m| m.id == id).unwrap().order, Order::Gather { place, item } if place == "quarry" && item == "iron_ore");
+        assert_eq!([9101, 9102, 9103].iter().filter(|id| at_mine(&w, **id)).count(), crate::creatures::JOBS);
+        assert!(matches!(w.creatures.iter().find(|m| m.id == 9104).unwrap().order, Order::Idle));
+        // At the mine they dig the mine's face, not the seam by hand.
+        let m = w.creatures.iter_mut().find(|m| m.id == 9101).unwrap();
+        (m.place, m.heading, m.busy_until) = ("quarry".into(), None, 0);
+        w.tick += 1;
+        crate::creatures::step(&mut w, &c, &mut log);
+        assert!(w.places["quarry"].resources.iter().find(|r| r.building == Some(995)).unwrap().def.stock < 30.0);
+    }
+
     // Rule: a planted thought reaches the target as their own, burns the reagents, and a hallowed thing turns it.
     #[test]
     fn a_grave_whisper_plants_a_thought_unless_hallowed() {
