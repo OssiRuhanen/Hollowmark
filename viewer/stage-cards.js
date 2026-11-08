@@ -197,15 +197,30 @@ function bagTab(c) {
     ${mine.length ? `<h3>Minions · ${mine.length}${upkeepText(mine)}</h3><ul class="plain">${troopLines(mine, false).join("")}</ul>` : ""}`;
 }
 
+// A skill marked as in Ultima Online: ▲ grows (no mark), ▼ fades a level a day and is not offered by
+// day, 🔒 neither grows nor fades. A click turns it to the next (players, Nov 7 2026).
+const MARKS = { "": ["▲", "grows; click: let it fade"], down: ["▼", "fades a level a day and is not offered by day; click: hold it"], lock: ["🔒", "neither grows nor fades; click: let it grow"] };
+const NEXT_MARK = { "": "down", down: "lock", lock: "up" };
+function markSkill(ev, id, k) {
+  ev.stopPropagation();
+  const m = state.characters[id]?.marks?.[k] || "";
+  sendMessage({ kind: "mark", to: id, text: `${k}=${NEXT_MARK[m]}` }, "#card-skill-out");
+}
+
 // Each skill with how far to the next level; their trades marked.
 function skillsTab(c) {
   const trade = new Set(c.profession_skills || []);
+  const mine = BASE && c.alive && myIds.includes(c.id), marks = c.marks || {};
+  const mark = (k) => { const [icon, tip] = MARKS[marks[k] || ""]; return mine ? `<button class="x" title="${tip}" onclick="markSkill(event, '${esc(c.id)}', '${esc(k)}')">${icon}</button>` : marks[k] ? icon : ""; };
+  const nature = wiki?.natures?.[c.nature];
+  const natures = mine && wiki?.natures ? `<select onchange="sendMessage({ kind: 'nature', to: '${esc(c.id)}', text: this.value }, '#card-skill-out')">${c.nature ? "" : "<option value=''>— their night will pick —</option>"}${Object.entries(wiki.natures).map(([k, n]) => `<option value="${esc(k)}"${k === c.nature ? " selected" : ""} title="${esc(n.line)}">${esc(n.name)}</option>`).join("")}</select>` : esc(nature?.name || "");
+  const natureLine = mine || nature ? `<div>🎭 <b>Nature</b> ${natures}${nature ? `<div class="why">${esc(nature.line)}</div>` : ""}</div>` : "";
   const rows = Object.entries(c.skills).filter(([, x]) => x > 0).sort(([ka, a], [kb, b]) => trade.has(kb) - trade.has(ka) || b - a).map(([k, x]) => {
     const l = level(x), f = Math.min(100, (100 * (x - l * l)) / (2 * l + 1)), open = stage.cardSkill === k;
-    return `<tr class="skill${open ? " open" : ""}" onclick="cardSkill('${esc(k)}')"><td>${SKILL_ICONS[k] || "·"} ${esc(k)}${trade.has(k) ? " ★" : ""}</td><td class="n">${l}</td><td><div class="bar"><i style="width:${f}%;background:var(--gold)"></i></div></td></tr>
+    return `<tr class="skill${open ? " open" : ""}" onclick="cardSkill('${esc(k)}')"><td>${mark(k)} ${SKILL_ICONS[k] || "·"} ${esc(k)}${trade.has(k) ? " ★" : ""}</td><td class="n">${l}</td><td><div class="bar"><i style="width:${f}%;background:var(--gold)"></i></div></td></tr>
       ${open ? `<tr class="skill-info"><td colspan="3">${skillInfo(k, l)}</td></tr>` : ""}`;
   }).join("");
-  return `<div class="muted">${skillTotal(c)} of ${SKILL_CAP} levels a mind holds${c.professions?.length ? ` · trades: ${c.professions.map(esc).join(", ")} (★)` : ""}</div>
+  return `${natureLine}<div class="muted">${skillTotal(c)} of ${SKILL_CAP} levels a mind holds${c.professions?.length ? ` · trades: ${c.professions.map(esc).join(", ")} (★)` : ""}${mine ? " · ▲ grows, ▼ fades and is not done by day, 🔒 held" : ""} <span id="card-skill-out"></span></div>
     ${c.mind?.study ? `<div>Studying <b>${esc(c.mind.study)}</b></div>` : ""}
     <table class="mini"><tbody>${rows || "<tr><td class='muted'>none yet</td></tr>"}</tbody></table>`;
 }

@@ -425,6 +425,7 @@ impl<'a> Sim<'a> {
         self.sightings();
         if hour_of(tick) == 0 {
             self.daily();
+            actions::let_fade(&mut self.world);
         }
         self.contracts();
         actions::settle_orders(&mut self.world, self.content, &mut self.log);

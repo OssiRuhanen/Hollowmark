@@ -284,6 +284,24 @@ impl Site {
                         log.push(tick, "whisper", Some(&c.place), &[to], format!("The voice that guides {} falls silent: they set its whispers down.", c.name));
                     }
                 }
+                // A skill marked as in Ultima Online ("performing=down", "=lock", "=up" clears it).
+                Some("mark") => {
+                    let (skill, m) = text.split_once('=').unwrap_or(("", ""));
+                    let (skill, m) = (skill.trim().to_lowercase(), m.trim().to_lowercase());
+                    if let Some(c) = world.characters.get_mut(to).filter(|c| c.skills.contains_key(&skill)) {
+                        match m.as_str() {
+                            "down" | "lock" => { c.marks.insert(skill, m); }
+                            "up" => { c.marks.remove(&skill); }
+                            _ => {}
+                        }
+                    }
+                }
+                // How one takes a bidding, by id in natures.json, as their player sees them.
+                Some("nature") => {
+                    if let Some(c) = world.characters.get_mut(to).filter(|_| content.natures.contains_key(text.trim())) {
+                        c.nature = text.trim().to_string();
+                    }
+                }
                 // A character's path: the voice's long way for one of its own (empty sets it down).
                 Some("path") => {
                     if let Some(c) = world.characters.get_mut(to) {

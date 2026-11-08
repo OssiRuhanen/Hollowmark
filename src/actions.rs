@@ -1554,6 +1554,14 @@ pub const SKILL_CAP: u32 = 700;
 /// It once slowed from the first level (a third as much at 50): masters rose a level a month.
 /// Past the cap, the skill longest unused fades a level at a time.
 pub fn practice(tick: u64, c: &mut Character, skill: &str, hours: f32) {
+    match c.marks.get(skill).map(String::as_str) {
+        Some("down") => return,
+        Some("lock") => {
+            c.skill_used.insert(skill.to_string(), tick);
+            return;
+        }
+        _ => {}
+    }
     c.skill_used.insert(skill.to_string(), tick);
     let slow = 1.0 + skill_level(c, skill).saturating_sub(80) as f32 / 4.0;
     *c.skills.entry(skill.to_string()).or_insert(0.0) += hours / slow;
@@ -1662,9 +1670,34 @@ pub fn skill_total(c: &Character) -> u32 {
     c.skills.values().map(|x| level(*x)).sum()
 }
 
-/// The skill that fades first once the cap is reached: the one used longest ago.
+/// The skill that fades first once the cap is reached: one marked down, else the one used longest
+/// ago; never one locked.
 pub fn fading_skill(c: &Character) -> Option<String> {
-    c.skills.iter().filter(|(_, x)| level(**x) > 0).min_by_key(|(k, _)| c.skill_used.get(*k).copied().unwrap_or(0)).map(|(k, _)| k.clone())
+    let mark = |k: &str| c.marks.get(k).map_or("", String::as_str);
+    c.skills.iter().filter(|(k, x)| level(**x) > 0 && mark(k) != "lock").min_by_key(|(k, _)| (mark(k) != "down", c.skill_used.get(*k).copied().unwrap_or(0))).map(|(k, _)| k.clone())
+}
+
+/// Whether one's player marked `skill` down: it is not offered by day.
+pub fn marked_down(c: &Character, skill: &str) -> bool {
+    c.marks.get(skill).is_some_and(|m| m == "down")
+}
+
+/// Each midnight a skill marked down loses a level; at none the mark goes with it.
+pub fn let_fade(world: &mut World) {
+    for c in world.characters.values_mut() {
+        let down: Vec<String> = c.marks.iter().filter(|(_, m)| *m == "down").map(|(k, _)| k.clone()).collect();
+        for k in down {
+            match skill_level(c, &k) {
+                0 | 1 => {
+                    c.skills.remove(&k);
+                    c.marks.remove(&k);
+                }
+                l => {
+                    c.skills.insert(k, ((l - 1) * (l - 1)) as f32);
+                }
+            }
+        }
+    }
 }
 
 /// Expected units from gathering `hours` at a resource.
@@ -3761,6 +3794,15 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
         }
     }
     out.retain(|ch| ch.template["owner"] == c.id.as_str() || set_aside(content, c, ch.template["verb"].as_str().unwrap_or("")).is_none());
+    // A skill its player marked down is not offered (gathering and crafts are left out where listed).
+    out.retain(|ch| match ch.template["verb"].as_str().unwrap_or("") {
+        "perform" => !marked_down(c, "performing"),
+        "preach" => !marked_down(c, "devotion"),
+        "steal" => !marked_down(c, "stealing"),
+        "poison" => !marked_down(c, "poisoning"),
+        "investigate" | "pry" => !marked_down(c, "investigation"),
+        _ => true,
+    });
     // What one's trade, skills, plan and goals never touch is not offered: in sessions 464-466 a
     // council motion was picked 0 times in 1,453 offers, pulling down an idle building 0 in 1,219,
     // razing 0 in 895, setting terms 8 in 2,577, repairs 5 in 1,506 and upgrades 5 in 1,492, and
@@ -11341,7 +11383,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
     fullest.sort_by(|a, b| b.def.stock.total_cmp(&a.def.stock));
     for r in fullest {
         let keeper = r.building.and_then(|id| place.buildings.iter().find(|b| b.id == id));
-        if listed.contains(&&r.def.item) || keeper.is_some_and(|b| !b.open_to(c) || b.fee_for(c) > c.coins) || held_from(world, c, &c.place, r).is_some() {
+        if listed.contains(&&r.def.item) || marked_down(c, &r.def.skill) || keeper.is_some_and(|b| !b.open_to(c) || b.fee_for(c) > c.coins) || held_from(world, c, &c.place, r).is_some() {
             continue;
         }
         // Bennet, undead at the Athenaeum, drew its well's water 5 times in session 921 though the well feeds
@@ -11397,7 +11439,7 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
     let site_wants = |k: &str| home.is_some_and(|f| world.places.get(&f.home).is_some_and(|p| p.sites.iter().any(|s| s.needed.contains_key(k))));
     let short = |k: &str| lacks.contains_key(k) || site_wants(k) || home.is_some_and(|f| f.stockpile.get(k).copied().unwrap_or(0) == 0);
     for (rid, r) in &content.recipes {
-        if craft_blocker(world, content, c, rid).is_some() || struck(world, c, &format!("craft {rid}")) {
+        if marked_down(c, &r.skill) || craft_blocker(world, content, c, rid).is_some() || struck(world, c, &format!("craft {rid}")) {
             continue;
         }
         let max = r.inputs.iter().map(|(k, v)| usable.get(k).copied().unwrap_or(0) / v).min().unwrap_or(5);
@@ -13133,6 +13175,28 @@ mod tests {
         let content = Content::load(&dir).unwrap();
         let def = crate::content::load_world_def(&dir, &content).unwrap();
         (World::from_def(&def, &content), content)
+    }
+
+    // Rule (players, Nov 7 2026): a skill marked down learns nothing, is not offered by day and fades
+    // a level each midnight; a locked one neither grows nor fades.
+    #[test]
+    fn a_skill_marked_down_is_not_offered_and_fades() {
+        let (mut w, c) = world();
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.skills.insert("performing".into(), 400.0);
+        assert!(choices(&w, &c, "edda").iter().any(|x| x.template["verb"] == "perform"));
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.marks.insert("performing".into(), "down".into());
+        practice(1, edda, "performing", 50.0);
+        assert_eq!(skill_level(edda, "performing"), 20);
+        assert!(!choices(&w, &c, "edda").iter().any(|x| x.template["verb"] == "perform"));
+        let_fade(&mut w);
+        assert_eq!(skill_level(&w.characters["edda"], "performing"), 19);
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.marks.insert("performing".into(), "lock".into());
+        practice(2, edda, "performing", 50.0);
+        let_fade(&mut w);
+        assert_eq!(skill_level(&w.characters["edda"], "performing"), 19);
     }
 
     // Bug: Velora's peace motion to "Pact" was "not another faction" twice (session 1287).

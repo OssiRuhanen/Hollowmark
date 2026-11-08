@@ -1087,14 +1087,17 @@ pub fn status_block(world: &World, content: &Content, c: &Character, all_skills:
     };
     let skills: Vec<String> = known.iter().map(|(k, x)| {
         let top = if best.get(k.as_str()).is_some_and(|b| b.0.id == c.id) { " (best in the valley)" } else { "" };
-        format!("{k} {}{top}", level(**x))
+        // A mark is the player's word: the night plans around a skill let go, and one held stays.
+        let mark = match c.marks.get(k.as_str()).map(String::as_str) { Some("down") => " (your voice lets it fade: you leave it be)", Some("lock") => " (held where it is)", _ => "" };
+        format!("{k} {}{top}{mark}", level(**x))
     }).collect();
     let lesser = if lesser > 0 { format!(", and {lesser} lesser") } else { String::new() };
     let _ = writeln!(s, "Skills: {}{lesser}.", if skills.is_empty() { "none yet".into() } else { skills.join(", ") });
     let total = actions::skill_total(c);
     if total + 50 > actions::SKILL_CAP {
         let fading = actions::fading_skill(c).unwrap_or_default();
-        let _ = writeln!(s, "Your skills total {total} levels of the {} a mind can hold; past it, {fading}, the one you have used least lately, fades as you learn.", actions::SKILL_CAP);
+        let why = if actions::marked_down(c, &fading) { "the one your voice lets fade" } else { "the one you have used least lately" };
+        let _ = writeln!(s, "Your skills total {total} levels of the {} a mind can hold; past it, {fading}, {why}, fades as you learn.", actions::SKILL_CAP);
     }
     if c.reputation != 0 {
         let _ = writeln!(s, "Reputation: {}.", c.reputation);
