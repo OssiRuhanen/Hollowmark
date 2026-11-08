@@ -1043,9 +1043,9 @@ pub struct Character {
     /// friends. Shown only in their own prompts.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub secret: String,
-    /// How they take a bidding, in a blunt line (for themselves or their people, alone or with
-    /// others, straight or with a twist), written once by their night from persona, secret and flaw:
-    /// told only "as who you are", a murderous thief bid help gave it like anyone (Nov 7 2026).
+    /// How they take a bidding, by id in natures.json: picked once by their night (or set by their
+    /// player) and told beside every whisper; told only "as who you are", a murderous thief bid
+    /// help gave it like anyone (Nov 7 2026).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub nature: String,
     /// Skills their player marked, as in Ultima Online: "down" learns nothing, fades a level a day

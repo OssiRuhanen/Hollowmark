@@ -3085,7 +3085,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     };
     // The form of the answer is in the head (night_head); only these fields are one's own.
     let nature = if content.natures.contains_key(&c.nature) || content.natures.is_empty() { String::new() } else {
-        format!(",\n  \"nature\": \"the one of these that is most truly you by your persona and secret, faults before virtues (it stays with you): {}\"", content.natures.iter().map(|(k, n)| format!("{k}: {}", n.line)).collect::<Vec<_>>().join(" | "))
+        format!(",\n  \"nature\": \"the one of these that is most truly you by your persona, what you are and do in the open, not your secret aim, faults before virtues (it stays with you): {}\"", content.natures.iter().map(|(k, n)| format!("{k}: {}", n.line)).collect::<Vec<_>>().join(" | "))
     };
     // War was talk: bands raised and broken, no raid in 20 sessions (Nov 8 2026); a patrol fights by itself.
     let patrol = if world.factions.get(&c.faction).is_none_or(|f| f.hostile.is_empty()) { "" } else if c.patrol {

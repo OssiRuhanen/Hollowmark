@@ -1345,7 +1345,8 @@ impl<'a> Sim<'a> {
             .filter(|c| free_to_act(c, self.world.tick))
             .map(|c| c.id.clone())
             .collect();
-        idle.retain(|id| !self.keep_steady(id) && !self.patrol(id));
+        // A patrol first: an enemy come or a building to burn goes before the work one kept at.
+        idle.retain(|id| !self.patrol(id) && !self.keep_steady(id));
         idle.shuffle(&mut rand::thread_rng());
         idle
     }

@@ -2595,10 +2595,12 @@ pub fn patrol_foe(world: &World, content: &Content, c: &Character) -> Option<Str
 }
 
 /// The nearest place within 12 hours where an enemy's building stands away from their home with
-/// no minions of theirs holding it, and the hours there.
+/// none of theirs holding it (minions, or folk awake, who would bar its burning and send a patrol
+/// back and forth), and the hours there.
 pub fn patrol_goal(world: &World, c: &Character) -> Option<(String, u64)> {
+    let by = |f: &str, pid: &str| world.characters.values().any(|o| o.alive && !o.asleep && o.faction == f && o.place == pid);
     world.places.iter()
-        .filter(|(pid, p)| *pid != &c.place && p.buildings.iter().any(|b| b.condition > 0.0 && b.faction.as_deref().is_some_and(|f| world.is_hostile(f, &c.faction) && world.factions.get(f).is_some_and(|x| &x.home != *pid) && crate::creatures::holders(world, f, pid).is_empty())))
+        .filter(|(pid, p)| *pid != &c.place && p.buildings.iter().any(|b| b.condition > 0.0 && b.faction.as_deref().is_some_and(|f| world.is_hostile(f, &c.faction) && world.factions.get(f).is_some_and(|x| &x.home != *pid) && crate::creatures::holders(world, f, pid).is_empty() && !by(f, pid))))
         .filter_map(|(pid, _)| world.route(&c.place, pid, &c.id).filter(|r| r.0 <= 12).map(|r| (pid.clone(), r.0)))
         .min_by_key(|(_, h)| *h)
 }
