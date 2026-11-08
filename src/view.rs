@@ -818,17 +818,23 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
         let (b, need, _) = &worn[0];
         let _ = writeln!(out, "  - repairing: nothing worn here can be mended from what you and your store hold; an hour on the {} #{} takes {}:", content.building_name(&b.kind), b.id, content.bag_text(need));
         missing_lines(world, content, c, &bag_missing(&actions::mend_stores(world, c, b), need), false, &mut out);
-    } else if mending && worn.is_empty() {
+    } else if mending {
         // Handyman Pete walked Bloodbriar-Ashford Fields four times (56h) in session 1032 to mend the Pact's
         // war shrine, told what an hour takes only once there, never at home where the store was.
+        // Ted reached the Hollow Altar some 60 times in sessions 1240-1293 and mended there 4: at Bloodbriar,
+        // where 43 Pact buildings stood below 80%, the line never showed, so he set off carrying no plank.
+        let named = |p: &str| plans.iter().any(|t| t.contains(&world.place_name(p).to_lowercase()));
         let dist = world.distances(&c.place, &c.id);
-        // The place the plan names first, else the nearest.
-        let far = dist.iter().filter(|(p, _)| world.places.contains_key(*p) && !actions::worn_at(world, content, c, p).is_empty())
-            .min_by_key(|(p, h)| (!plans.iter().any(|t| t.contains(&world.place_name(p).to_lowercase())), **h, (*p).clone()));
+        // The place the plan names first, else the nearest; with work here, only a named place.
+        let far = dist.iter().filter(|(p, _)| **p != c.place && world.places.contains_key(*p) && (worn.is_empty() || named(p)) && !actions::worn_at(world, content, c, p).is_empty())
+            .min_by_key(|(p, h)| (!named(p), **h, (*p).clone()));
         if let Some((p, h)) = far {
             let (b, need, _) = &actions::worn_at(world, content, c, p)[0];
-            let _ = writeln!(out, "  - repairing: the {} #{} at {} ({h}h away) is worn; an hour there takes {}: carry it from here", content.building_name(&b.kind), b.id, world.place_name(p), content.bag_text(need));
-            missing_lines(world, content, c, &bag_missing(&c.inventory, need), false, &mut out);
+            let missing = bag_missing(&c.inventory, need);
+            if worn.is_empty() || !missing.is_empty() {
+                let _ = writeln!(out, "  - repairing: the {} #{} at {} ({h}h away) is worn; an hour there takes {}: carry it from here", content.building_name(&b.kind), b.id, world.place_name(p), content.bag_text(need));
+                missing_lines(world, content, c, &missing, false, &mut out);
+            }
         }
     }
     if let Some((who, fid)) = actions::peace_foe(world, c) {
@@ -3438,6 +3444,14 @@ mod tests {
         }
         w.places.get_mut(&far).unwrap().buildings.push(Building { id: 998, kind: "inn".into(), faction: Some(c.faction.clone()), condition: 0.0, ..Default::default() });
         c.mind.plan = "go and repair the inn".into();
+        let hints = goal_hints(&w, &content, &c);
+        assert!(hints.contains("#998") && hints.contains("carry it from here"), "{hints}");
+        // Bug: Ted set off from Bloodbriar for the Hollow Altar some 60 times with no plank: work at home hid the line.
+        w.places.get_mut(&c.place).unwrap().buildings.push(Building { id: 997, kind: "inn".into(), faction: Some(c.faction.clone()), condition: 50.0, ..Default::default() });
+        let store = &mut w.factions.get_mut(&c.faction).unwrap().stockpile;
+        store.insert("plank".into(), 500);
+        store.insert("stone".into(), 500);
+        c.mind.plan = format!("repair the inn at {}", w.place_name(&far));
         let hints = goal_hints(&w, &content, &c);
         assert!(hints.contains("#998") && hints.contains("carry it from here"), "{hints}");
     }
