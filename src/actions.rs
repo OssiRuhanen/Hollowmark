@@ -8517,6 +8517,13 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
     // people at all; each was told the council does not vote on war, four times. A people named under to counts.
     let diplomacy = matches!(motion.as_str(), "war" | "peace" | "ally" | "treaty" | "break");
     let faction = if faction.is_empty() && diplomacy { find_faction(world, &to) } else { faction };
+    // Adanneon put peace with no people twice, the Pact only in his why, and learnt from the list
+    // of ids that a motion "must name the faction by its recognized id" (session 1300): peace with
+    // no people named is peace with the one people at war with ours.
+    let faction = match world.factions.keys().filter(|k| **k != c.faction && world.is_hostile(k, &c.faction)).collect::<Vec<_>>()[..] {
+        [foe] if faction.is_empty() && motion == "peace" => foe.clone(),
+        _ => faction,
+    };
     // Edric promised Sherlock for two days to withdraw his motion #28596 and had no way to (session 588).
     if motion == "withdraw" {
         let id = f.proposals.iter().find(|p| p.by == cid).ok_or("you have no motion waiting")?.id;
@@ -8636,8 +8643,8 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
         "pay" if coins == 0 && !world.characters.contains_key(&to) && !to.contains(|ch: char| ch.is_ascii_digit()) => return Err(no_vote.into()),
         "war" | "peace" | "ally" | "treaty" | "break" if faction == c.faction => return Err(no_vote.into()),
         "war" | "peace" | "ally" | "treaty" | "break" if faction.is_empty() => {
-            let others: Vec<String> = world.factions.iter().filter(|(id, _)| **id != c.faction).map(|(id, g)| format!("{id} ({})", g.name)).collect();
-            return Err(format!("name the other people (faction): {}", others.join(", ")));
+            let others: Vec<String> = world.factions.iter().filter(|(id, _)| **id != c.faction).map(|(_, g)| g.name.clone()).collect();
+            return Err(format!("name the other people (faction, its name will do): {}", others.join(", ")));
         }
         "demolish" => {
             world.places[&here].buildings.iter().find(|b| b.id == building && b.faction.as_deref() == Some(&c.faction) && b.owner.is_none()).ok_or(format!("your faction holds no building #{building} here in common"))?;
@@ -18046,10 +18053,19 @@ mod tests {
         let (foe, name) = w.factions.iter().find(|(k, _)| *k != "ashford").map(|(k, f)| (k.clone(), f.name.clone())).unwrap();
         let motion = |m: &str, to: &str| Action::Propose { motion: m.into(), building: 0, to: to.into(), coins: 0, faction: String::new(), why: "x".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0, clauses: Clauses::default() };
         let e = begin(&mut w, &c, "edda", motion("break", ""), "", &mut log).unwrap_err();
-        assert!(e.contains("name the other people") && e.contains(&foe), "{e}");
+        assert!(e.contains("name the other people") && e.contains(&name), "{e}");
         // Named under to, the people is found: the motion goes on to their standing (here, a war already on).
         let e = begin(&mut w, &c, "edda", motion("war", &name), "", &mut log).err().unwrap_or_default();
         assert!(!e.contains("votes only on"), "{e}");
+        // Bug: Adanneon's peace named no people and taught him motions need ids (session 1300):
+        // peace with no people named goes to the one people at war with ours.
+        for f in w.factions.values_mut() {
+            f.hostile.clear();
+        }
+        let ours = w.factions.get_mut("ashford").unwrap();
+        (ours.hostile, ours.proposals) = (vec![foe.clone()], vec![]);
+        begin(&mut w, &c, "edda", motion("peace", ""), "", &mut log).unwrap();
+        assert!(w.factions["ashford"].proposals.iter().any(|p| matches!(&p.motion, Motion::Peace { faction, .. } if *faction == foe)));
     }
 
     // Rule: a guards motion hires the dearest coin hire; the hired hand (hire_hand) sorts first by name.
