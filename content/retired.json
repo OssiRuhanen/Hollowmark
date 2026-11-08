@@ -280,5 +280,8 @@
   "bake_sanctity_incense": "blend_temple_incense",
   "paternoster": "plain_altar",
   "string_paternoster": "join_plain_altar",
-  "sing_requiem": "toll_knell"
+  "sing_requiem": "toll_knell",
+  "scarf_heartwood": "frame_hammerbeam",
+  "built_beam": "oak_bole",
+  "pin_built_beam": "season_oak"
 }
