@@ -4239,6 +4239,10 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
         }
         let mut m = serde_json::Map::new();
         lift(&mut m, a);
+        // Guards are counted: Mikey's {"coins":500,"count":2} was refused as 500 sellswords (session 1308).
+        if let Some(n) = m.remove("count") {
+            m.insert("coins".into(), n);
+        }
         Value::Object(m)
     })).flatten();
     let args = flat.as_ref().unwrap_or(args);
@@ -8698,7 +8702,9 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
         "guards" => {
             // rule names a troop the barracks musters ("man_at_arms"), and "patrol" sends them on patrol.
             let patrol = rule.contains("patrol");
-            let want = rule.replace("patrol", "").replace("guard", "").trim_matches(|x: char| x == '_' || x == ',').to_string();
+            let want = rule.replace("patrol", "").replace("guard", "").trim_matches(|x: char| x == '_' || x == ',' || x == ' ').to_string();
+            // "none", as the failure below says, and "open" were refused as troops (Mikey, session 1308).
+            let want = if ["none", "open", "home", "sellsword", "sellswords"].contains(&want.as_str()) { String::new() } else { want };
             let want = if want.is_empty() || troop_recipe(content, &want).is_some() { want } else { want.trim_end_matches('s').to_string() };
             let (kind, r) = troop_recipe(content, &want).ok_or_else(|| {
                 let troops: Vec<&str> = content.recipes.values().filter(|r| r.station.as_deref() == Some("barracks")).filter_map(|r| r.creature.as_deref()).collect();
@@ -8713,7 +8719,7 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 return Err(format!("{kind}s are hired at an {at}, and your people have none at {}: build one there first", world.place_name(&f.home)));
             }
             if coins == 0 || coins > 10 {
-                return Err(format!("name how many {kind}s to hire (coins), 1-10; each costs {} from the treasury ({} coins) and stores", bag_text_coins(content, &r.inputs), f.treasury));
+                return Err(format!("name how many {kind}s to hire (coins: a count, 1-10, not a sum: coins 4 hires four); each costs {} from the treasury ({} coins) and stores", bag_text_coins(content, &r.inputs), f.treasury));
             }
             if let Some(why) = hire_blocker(world, content, &c.faction, kind, r) {
                 return Err(why);
@@ -12115,7 +12121,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             out.push(Choice {
                 // What each motion does is the night's to tell: told here it ran to 1,350 characters
                 // for one pick in a hundred (w1 sessions 740-746).
-                label: format!("propose a council motion ({when}; treasury {} coins, tax {}{}, tithe {}, toll {}, laws {} of {LAWS}, aims {} of {AIMS}{})", f.treasury, f.tax, duty_text(content, f), f.tithe, f.toll, f.laws.len(), f.aims.len(), if !hire(f) { "" } else if world.station_level(&f.home, "barracks", content) > 0 { "; guards may be hired, troops mustered" } else { "; guards may be hired" }),
+                label: format!("propose a council motion ({when}; treasury {} coins, tax {}{}, tithe {}, toll {}, laws {} of {LAWS}, aims {} of {AIMS}{})", f.treasury, f.tax, duty_text(content, f), f.tithe, f.toll, f.laws.len(), f.aims.len(), if !hire(f) { "" } else if world.station_level(&f.home, "barracks", content) > 0 { "; guards may be hired, troops mustered (coins: how many)" } else { "; guards may be hired (coins: how many)" }),
                 template: json!({"verb":"propose","motion":"","why":""}),
                 // Each motion's own fields were spelt out here, 1,300 characters for 2 picks in 1,620 days
                 // (w1 sessions 1295-1296); a missing field's failure names it.
@@ -18130,6 +18136,30 @@ mod tests {
         let guards = Action::Propose { motion: "guards".into(), building: 0, to: String::new(), coins: 2, faction: String::new(), why: "thieves".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0, clauses: Clauses::default() };
         let e = begin(&mut w, &c, "edda", guards, "", &mut log).unwrap_err();
         assert!(e.contains("inn"), "{e}");
+    }
+
+    // Bug: Mikey's guards motion failed four times in session 1308: rule "none" (as the failure told
+    // him) and "open" were no troop, and {"count":2} beside "coins":500 was read as 500 sellswords.
+    #[test]
+    fn a_guards_motion_takes_count_and_none_for_sellswords() {
+        let choice = Choice { label: String::new(), template: json!({"verb":"propose","motion":"","why":""}), args: "motion, why, coins, rule" };
+        let a = resolve(&choice, &json!({"motion":"guards","why":"x","its_own_fields":{"coins":500,"count":2,"rule":"none"}})).unwrap();
+        let Action::Propose { coins, .. } = &a else { panic!("{a:?}") };
+        assert_eq!(*coins, 2);
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.place, edda.faction) = (home, "ashford".into());
+        w.factions.get_mut("ashford").unwrap().treasury = 10_000;
+        for rule in ["none", "open", "sellswords"] {
+            let Action::Propose { motion, coins, why, .. } = a.clone() else { unreachable!() };
+            let guards = Action::Propose { motion, building: 0, to: String::new(), coins, faction: String::new(), why, rule: rule.into(), wage: 0, law: String::new(), ask: 0, clauses: Clauses::default() };
+            let e = begin(&mut w, &c, "edda", guards, "", &mut log).err().unwrap_or_default();
+            assert!(!e.contains("no troop") && !e.contains("how many"), "{rule}: {e}");
+            w.factions.get_mut("ashford").unwrap().proposals.clear();
+            w.characters.get_mut("edda").unwrap().activity = None;
+        }
     }
 
     // Bug: Nick put war on "Ashford Folk" under to, and Jack "break" with no people; each was told the
