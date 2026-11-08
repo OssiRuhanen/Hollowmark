@@ -283,5 +283,8 @@
   "sing_requiem": "toll_knell",
   "scarf_heartwood": "frame_hammerbeam",
   "built_beam": "oak_bole",
-  "pin_built_beam": "season_oak"
+  "pin_built_beam": "season_oak",
+  "spin_honey": "press_honey",
+  "queen_hive": "reed_smoker",
+  "rear_queen_hive": "weave_reed_smoker"
 }
