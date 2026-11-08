@@ -2769,7 +2769,15 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             let odds = spied.map_or(" Its defense none of you has spied.".to_string(), |(t, g)| {
                 let carried = if actions::ladder(c, content).is_some() { 2 } else { 0 } + if actions::firepot(c, content).is_some() { 1 } else { 0 };
                 let (now, geared) = (actions::raid_chance(all, g.defense - carried * g.walls), actions::raid_chance(all, g.defense - 3 * g.walls));
-                let gear = if geared > now { format!(" ({geared} with a ladder and a firepot in your own pack: only the leader's count)") } else { String::new() };
+                // Nick's band of three read "11 with a ladder and a firepot in your own pack" at Bloodbriar,
+                // its store holding 20 ladders and 70 firepots, and he cancelled the rally (session 1310):
+                // name what the store at hand holds, by id, to carry.
+                let store = world.factions.get(&c.faction).filter(|f| f.home == c.place).map_or(vec![], |f| {
+                    let first = |need: bool, pred: fn(&crate::content::ItemDef) -> bool| f.stockpile.iter().filter(|(k, n)| need && **n > 0 && content.items.get(*k).is_some_and(pred)).map(|(k, _)| k.clone()).next();
+                    [first(actions::ladder(c, content).is_none(), |d| d.scales), first(actions::firepot(c, content).is_none(), |d| d.burns)].into_iter().flatten().collect()
+                });
+                let take = if store.is_empty() { String::new() } else { format!("; your store here holds {}: take one each", store.join(", ")) };
+                let gear = if geared > now { format!(" ({geared} with a ladder and a firepot in your own pack: only the leader's count{take})") } else { String::new() };
                 let mut more: Vec<(i32, &Character)> = kin.iter().map(|x| (actions::strength(x, content), *x)).collect();
                 more.sort_by_key(|k| std::cmp::Reverse(k.0));
                 let more: Vec<(i32, &Character)> = more.into_iter().take(4usize.saturating_sub(band.len())).collect();
