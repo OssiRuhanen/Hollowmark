@@ -56,6 +56,49 @@ fn uptake(dir: &Path, world: &World, content: &Content, session: u64, verbs: &BT
     )
 }
 
+/// What came into the world in the last 150 sessions, and whether anyone took it up: of 15
+/// grand-master recipes Logos added Oct 31-Nov 5, 11 were never once chosen, and only a review
+/// by hand found it (Nov 5 2026). The session each id was first seen in is kept in
+/// reports/content-seen.json; ids there at its making count as old (0).
+fn new_things(dir: &Path, world: &World, content: &Content, session: u64) -> String {
+    let path = dir.join("reports/content-seen.json");
+    let ids = content.recipes.keys().map(|k| format!("recipe:{k}")).chain(content.buildings.keys().map(|k| format!("building:{k}"))).chain(content.items.keys().map(|k| format!("item:{k}")));
+    let mut seen: BTreeMap<String, u64> = match std::fs::read(&path) {
+        Ok(b) => serde_json::from_slice(&b).unwrap_or_default(),
+        Err(_) => ids.clone().map(|k| (k, 0)).collect(),
+    };
+    for k in ids {
+        seen.entry(k).or_insert(session);
+    }
+    let _ = std::fs::write(&path, serde_json::to_vec_pretty(&seen).unwrap_or_default());
+    let mut held = crate::content::Bag::new();
+    for f in world.factions.keys() {
+        for (k, n) in world.holdings(f) {
+            bag_add(&mut held, &k, n);
+        }
+    }
+    let (mut unused, mut used, mut young) = (vec![], vec![], vec![]);
+    for (key, at) in seen.iter().filter(|(_, at)| **at > 0 && **at + 150 > session) {
+        let (kind, id) = key.split_once(':').unwrap_or(("", key));
+        let use_ = match kind {
+            "recipe" if content.recipes.contains_key(id) => world.made.get(id).map(|t| format!("made {}h ago", world.tick.saturating_sub(*t))),
+            "building" if content.buildings.contains_key(id) => Some(world.places.values().flat_map(|p| &p.buildings).filter(|b| b.kind == id).count()).filter(|n| *n > 0).map(|n| format!("{n} standing")),
+            "item" if content.items.contains_key(id) => held.get(id).filter(|n| **n > 0).map(|n| format!("{n} held")),
+            _ => continue, // folded away or removed since
+        };
+        let line = |u: &str| format!("{kind} {id} (session {at}{u})");
+        match use_ {
+            Some(u) => used.push(line(&format!(", {u}"))),
+            None if at + 10 <= session => unused.push(line("")),
+            None => young.push(line("")),
+        }
+    }
+    format!(
+        "\n## New in the world (last 150 sessions; unused ones are fixed or folded before adding more)\n\n- Unused after 10+ sessions: {}\n- Taken up: {}\n- Too new to tell: {}\n",
+        unused.join(", "), used.join(", "), young.join(", ")
+    )
+}
+
 /// What each people's course and its members' paths ask, beside the deeds of that kind its members
 /// did this session: the Pact's course asked raids for 20 sessions and saw none, the Brotherhood's
 /// to take everything of value and saw 20 thefts to 784 performances (sessions 1207-1228).
@@ -413,6 +456,8 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let viewer = count_lines(Path::new("viewer"), &["js", "html", "css"]);
     let _ = writeln!(s, "\n## Codebase size\n\n- Rust {src} lines, viewer {viewer} lines.");
     let _ = write!(s, "{}", uptake(dir, &world, content, session, &by_verb, &by_kind));
+    std::fs::create_dir_all(dir.join("reports"))?;
+    let _ = write!(s, "{}", new_things(dir, &world, content, session));
 
     let summary = json!({
         "session": session, "decisions": total, "failed": failed, "productive": productive, "world_changing": world_changing,

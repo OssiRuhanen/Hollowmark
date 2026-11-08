@@ -75,10 +75,10 @@ loop applies once your turn is over.
   people wrote it (a gaol's terms, a toll, a ban on their land).
 - Your earlier reports, so you neither repeat nor undo yourself:
   the last few {WORLD}/reports/logos-*.md
-  Before adding anything, see whether your last five additions were taken
-  up: of 15 grand-master recipes you added Oct 31-Nov 5, 11 were never once
-  chosen (Nov 5 2026 review). An addition nobody uses is fixed (why do they
-  not see or want it?) or folded away before anything new is added.
+  Before adding anything, read the report's "New in the world": of 15
+  grand-master recipes you added Oct 31-Nov 5, 11 were never once chosen
+  (Nov 5 2026 review). One listed unused after 10+ sessions is fixed (why
+  do they not see or want it?) or folded away before anything new is added.
 - What a character sees: `./target/release/hollowmark prompt {WORLD} <character id>`
 
 ## You are also the game master
