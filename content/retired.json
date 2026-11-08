@@ -128,7 +128,7 @@
   "hide_tent": "bedroll",
   "stitch_hide_tent": "roll_bedroll",
   "cuirass": "riveted_coat",
-  "wax_cuirass": "rivet_leather_coat",
+  "wax_cuirass": "mould_jerkin",
   "dub_leather": "bark_tan_hides",
   "grease_road_boots": "cobble_boots",
   "great_drum": "harp",
@@ -244,5 +244,11 @@
   "orren_gauge": "fine_tools",
   "fit_book_case": "hang_creaking_door",
   "silver_watch_glass": "hang_creaking_door",
-  "fit_bell_clasp": "hang_creaking_door"
+  "fit_bell_clasp": "hang_creaking_door",
+  "currier_knife": "tools",
+  "saddlebags": "pack_frame",
+  "salt_hides": "bark_tan_hides",
+  "haft_currier_knife": "forge_tools",
+  "sew_saddlebags": "sew_pack_frame",
+  "rivet_leather_coat": "mould_jerkin"
 }

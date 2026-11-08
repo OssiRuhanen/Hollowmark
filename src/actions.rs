@@ -16937,7 +16937,7 @@ mod tests {
         f.stockpile.remove("leather");
         cure_vats(&mut w, &c, &mut log);
         let f = &w.factions["ashford"];
-        assert_eq!((f.stockpile["hide"], f.stockpile.get("tanbark").copied().unwrap_or(0), f.stockpile["leather"]), (24, 1, 4));
+        assert_eq!((f.stockpile["hide"], f.stockpile.get("tanbark").copied().unwrap_or(0), f.stockpile["leather"]), (24, 1, 6));
     }
 
     // Rule: livestock in the store lays into its pens at dawn and breeds only into room; unfed, one
