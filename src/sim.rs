@@ -3605,6 +3605,10 @@ mod tests {
         sim.bands();
         assert!(!sim.world.bands[0].rally);
         assert_eq!(sim.world.characters[&mate].follows, "edda");
+        // Session 1296: gathered, the rally left Nick's list and he disbanded by its number; the march stands in.
+        let foe_at = sim.world.foe_place(&foe);
+        let march = actions::choices(&sim.world, &content, "edda").into_iter().find(|o| o.label.starts_with("march your band"));
+        assert!(foe_at == place || march.is_some_and(|o| o.template["to"] == foe_at.as_str()));
         begin(&mut sim.world, &content, "edda", Action::Move { to: far.clone(), carry: Bag::new() }, "", &mut log).unwrap();
         assert!(matches!(&sim.world.characters[&mate].activity.as_ref().unwrap().action, Action::Move { to, .. } if *to == far));
     }

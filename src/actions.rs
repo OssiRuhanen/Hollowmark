@@ -12542,6 +12542,14 @@ fn band_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             if !b.members.is_empty() && !b.rally && world.tick >= b.march {
                 out.push(Choice { label: format!("rally your band: {away} of its {} away come to you here; gathered, they go where you set off for a day", b.members.len()), template: json!({"verb":"band","rally":true}), args: "" });
             }
+            // Nick's band gathered at Bloodbriar for the Stair; the rally left his list, "disband" took
+            // its number, and the next step of his plan "rally band and raid" disbanded it (session 1296).
+            let foe = world.foe_place(&b.target);
+            if world.tick < b.march && foe != c.place {
+                if let Some(h) = world.distances(&c.place, &c.id).get(&foe) {
+                    out.push(Choice { label: format!("march your band on {} at {} ({h}h): they go with you", world.foe_name(&b.target), world.place_name(&foe)), template: json!({"verb":"move","to":foe}), args: "" });
+                }
+            }
             out.push(Choice { label: "disband your band".into(), template: json!({"verb":"band","leave":true}), args: "" });
         }
         Some(b) => out.push(Choice { label: format!("leave {}'s band", world.char_name(&b.leader)), template: json!({"verb":"band","leave":true}), args: "" }),
