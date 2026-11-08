@@ -3266,6 +3266,26 @@ pub fn works_line(world: &World, content: &Content, fid: &str) -> Option<String>
     let mut s = format!("Your people's works (the engine sets your labourers to them): {}.", parts.join("; "));
     if idle > 0 {
         let _ = write!(s, " {idle} labourers stand idle, with no work they can do that the store wants.");
+        // Name the works they could do and where, nearest first: in a lab of w1 no one built a mine
+        // in two days while the night named it only as one id among 70 (regions, Nov 8 2026).
+        let skills: Vec<&String> = world.creatures.iter().filter(|m| labourer(m) && matches!(m.order, Order::Idle)).filter_map(|m| world.creature_kinds.get(&m.kind)?.gathers.as_ref()).flatten().collect();
+        let far = world.distances(&f.home, fid);
+        let mut could: Vec<(u64, String)> = vec![];
+        for (kind, d) in &content.buildings {
+            let (Some(r), Some(land)) = (&d.resource, &d.needs_land) else { continue };
+            if !skills.contains(&&r.skill) || f.stockpile.get(&r.item).copied().unwrap_or(0) >= crate::creatures::STOCK_ENOUGH {
+                continue;
+            }
+            let at = world.places.iter().filter(|(pid, p)| p.owner.as_deref().is_none_or(|o| o == fid || !world.is_hostile(fid, o)) && p.resources.iter().any(|r| r.building.is_none() && !r.found && &r.def.item == land) && !p.buildings.iter().any(|b| &b.kind == kind && b.faction.as_deref() == Some(fid)) && (far.contains_key(*pid) || **pid == f.home)).min_by_key(|(pid, _)| far.get(*pid).copied().unwrap_or(0));
+            if let Some((pid, p)) = at {
+                let a = if d.name.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+                could.push((far.get(pid).copied().unwrap_or(0), format!("{a} {} at {} ({}; {})", d.name, p.name, content.item_name(&r.item), content.bag_text(&d.cost))));
+            }
+        }
+        could.sort();
+        if !could.is_empty() {
+            let _ = write!(s, " They could work {}.", could.into_iter().take(3).map(|(_, t)| t).collect::<Vec<_>>().join(", or "));
+        }
     }
     let wish: Vec<String> = f.produce.iter().map(|(i, w)| format!("{} {}", if *w > 0 { "more" } else { "less" }, content.item_name(i))).collect();
     if !wish.is_empty() {

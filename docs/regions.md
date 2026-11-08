@@ -187,3 +187,15 @@ Jos palkka jää maksamatta, työ loppuu ja hahmolle tulee palaute. Rahaa ei syn
   - council-motio kansoille ilman pelaajaa
   - palkat hahmoille
   - hahmon työvaihtoehto, joka nyt on tavallinen keräys rakennuksen resurssista
+
+### Labi regions1 (8.11. ilta)
+
+48 tickiä w1:n kopiolla (tick 123 008), Luna päivä, Sol yö, 596 päätöstä.
+- **Tulos:** 0 rakennusta, kukaan ei suunnitellut kaivosta. W1:ssäkin valmistuu vain noin 1 rakennus sessiossa.
+- **Kerätty:** rautaa ja tähtirautaa ei lainkaan. Kiveä 9, puuta 23, vehnää 71, vettä 66.
+- **Mihin aika meni:** crafteja 18 / 100 päätöstä (w1 1309–1310 noin 13–16), keräyksiä 9,6 / 100 (w1 noin 11–14).
+- **Epäonnistumiset:** 7 % (w1 4–5 %, mutta labissa oli pelkkä Luna).
+- **Päiväpromptin mediaani:** 13,9 k.
+- **Syy:** yö mainitsi kaivokset vain tunnisteina 70 rakennuksen listassa (`iron_mine`). Tiivistetty yörivi oli pudottanut vihjeen siitä, mitä joutilaat työläiset voisivat tehdä.
+- **Korjaus:** yörivi nimeää joutilaille työläisille enintään kolme rakennettavaa työtä, lähin ensin, paikan ja hinnan kanssa. Esimerkki (Ashford): "They could work a coppice at Greenwood (wood; 80 plank, 10 iron tools), or an iron mine at Mirelake (…), or a star shaft at The Starfall Hollow (…)."
+- **Seuraavaksi:** pidempi labi (vähintään 96 tickiä), koska rakentaminen vie päiviä.
