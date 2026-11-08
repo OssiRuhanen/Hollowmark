@@ -12052,9 +12052,12 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     // Raivo, purse empty and worn out, took 100 coins from a home holding none in a replay of session 1296.
     let home_here = home_of(world, content, cid).filter(|(pid, _)| *pid == c.place).map(|(_, h)| (format!("home #{}", h.id), h.stash.get(COINS).copied().unwrap_or(0)));
     let keep = home_here.or_else(|| has_chest(world, content, c).then(|| ("chest".to_string(), c.chest.get(COINS).copied().unwrap_or(0))));
-    if let Some((word, stored)) = keep.filter(|(_, n)| *n > 0 || c.coins > KEEP_COINS) {
+    // `c.coins` here counts the home's coins too (see `choices`): Beard, purse empty, read "you carry
+    // 33155 coins, 33155 in it" and tried to put all 33155 away (session 1299, as Jaquki and Garrick).
+    let purse = world.characters[cid].coins;
+    if let Some((word, stored)) = keep.filter(|(_, n)| *n > 0 || purse > KEEP_COINS) {
         out.push(Choice {
-            label: format!("put coins away in your {word} or take them out (you carry {} coins, {stored} in it; at home they are spent as if carried)", c.coins),
+            label: format!("put coins away in your {word} or take them out (you carry {purse} coins, {stored} in it; at home they are spent as if carried)"),
             template: json!({"verb":"stash","put":{},"take":{}}),
             args: "put {\"coins\": n}, take {\"coins\": n}",
         });
@@ -12294,7 +12297,8 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         out.push(Choice {
             label: format!("lend coins to someone here, owed back with interest: {}", whom(&borrowers, others.len())),
             template: json!({"verb":"lend","to":"","coins":0,"back":0}),
-            args: "to, coins, back (all they owe), hours 24-336",
+            // "back (all they owe)" came back as the string "all they owe" in all 4 unreadable lends of sessions 1295-1299.
+            args: "to, coins, back (coins owed in all), hours 24-336",
         });
     }
     if let Some(f) = world.factions.get(&c.faction) {
