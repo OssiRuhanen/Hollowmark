@@ -198,7 +198,7 @@ const PREP: &[&str] = &["pry", "disguise", "poison", "rumor", "spell", "investig
 const STRIKE: &[&str] = &["steal", "raid", "raze", "fetter", "capture", "arrest", "band", "combat"];
 const DECEIT: &[&str] = &["rumor", "disguise", "spell", "pry"];
 const POLITICS: &[&str] = &["council", "oath", "defect", "wed", "blood", "avenge", "avenged", "forgive", "band", "proposal", "debt_broken"];
-const COOP: &[&str] = &["trade", "market", "offer", "meeting", "company", "oath", "persuade", "letter", "teach", "wed"];
+const COOP: &[&str] = &["trade", "market", "offer", "deal", "meeting", "company", "oath", "persuade", "letter", "teach", "wed"];
 // Too common to be news: a pair of peoples trading or meeting is no surprise.
 const ROUTINE: &[&str] = &["say", "crafted", "gathered", "arrive", "depart", "failed", "talk", "deposit", "perform", "market", "withdraw", "stall", "give", "upkeep", "stash", "order", "work", "supply", "whisper", "notice", "decline", "repair", "caravan", "minion_move", "night", "dawn", "mend", "virtue", "armoury", "pour", "minion_idle", "drink", "tend", "logos_wake", "logos", "herd", "collapse", "fever", "broke", "command", "deliver", "preach", "teach", "rite", "offer", "trade"];
 

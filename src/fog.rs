@@ -13,7 +13,7 @@ const PUBLIC: &[&str] = &["night", "dawn", "world_event", "logos", "logos_wake",
 /// a whisper, a stash or a shadow.
 const PRIVATE: &[&str] = &[
     "whisper", "stash", "steal", "pry", "investigate", "spell", "invent", "failed", "council", "command", "minion_idle", "upkeep", "armoury", "poison",
-    "meeting", "oath", "band", "secret", "flaw", "virtue", "letter", "disguise", "say", "theft", "debt_paid", "debt_broken", "manage", "discovered",
+    "meeting", "deal", "oath", "band", "secret", "flaw", "virtue", "letter", "disguise", "say", "theft", "debt_paid", "debt_broken", "manage", "discovered",
 ];
 /// A character's whispers: only the people whose players send them read them.
 const WHISPERS: &[&str] = &["whisper", "queued", "whispers", "heed", "path", "paths"];
