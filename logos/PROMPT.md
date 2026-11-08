@@ -137,9 +137,11 @@ wake; this is not your one change:
   decisions"), and an ended one stays in the file, which is the family tree
   of what the world has tried. Read the ended ones before adding: do not
   try a lost idea again; build on what won.
-- Smaller plays better, and the prompts only grow if left alone (the day's
-  median passed 16,000 characters, Nov 8 2026): size counts in every
-  verdict. The report gives each arm's length against plain.
+- Nobody knows yet whether a longer or a shorter prompt plays better: the
+  live world is how we find out (the user, Nov 8 2026). Try both ways. Size
+  still counts in every verdict, as prompts grow if left alone (the day's
+  median passed 16,000 characters, Nov 8 2026); the report gives each
+  arm's length against plain.
 - An arm past 3,000 decisions (600 nights) that plays worse than plain (2
   points more failed or idle, or 2 fewer deeds or with others, and nothing
   better) ends lost. One that plays as well and is 5% shorter or more ends
@@ -148,9 +150,9 @@ wake; this is not your one change:
   failed) ends won; if it is longer than plain, it must play 3 points
   better. A won one is the next fix wake's change: write it into the plain
   prompt for all (src/view.rs, DAY_SYSTEM, NIGHT_SYSTEM, option labels in
-  src/actions.rs), and if it adds text, cut as much elsewhere in the same
-  change, so plain never grows. Say in the commit what it scored.
-- Keep 3 day and 2 night variants running, one of each always a cut: a
+  src/actions.rs). Say in the commit what it scored.
+- Keep 3 day and 2 night variants running, one of each always a cut and
+  the others free to add: a
   section or lines left out, a wording made shorter, an old explanation
   dropped (options stay, so no deed is lost: only how much is said about
   it). When fewer run, add one with `born`: {N}. A variant tries one idea,
