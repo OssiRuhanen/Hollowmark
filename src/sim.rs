@@ -1418,6 +1418,47 @@ impl<'a> Sim<'a> {
         Ok(())
     }
 
+    /// The words of a talk take effect, line by line: deals put and taken, goods handed over, places and findings told.
+    fn hear(&mut self, lines: &[Line], about: &str) {
+        let tick = self.world.tick;
+        let mut put: Option<(&String, &Vow)> = None;
+        // What each handed the other in this talk, before any deal was struck.
+        let mut given: Vec<(String, String, Bag)> = vec![];
+        for (who, other, line, give, oath, tell) in lines {
+            let text = format!("{} to {}: \"{line}\"", self.world.char_name(who), self.world.char_name(other));
+            self.log.push(tick, "say", None, &[who, other], text);
+            // A deal taken first, so what is handed over in the same line pays what it owes.
+            let first = self.world.next_id;
+            take_vow(&mut self.world, self.content, &mut self.log, &mut put, who, other, about, oath.as_ref());
+            // Archeon handed Will 24 coins with the deal he put forward, Will took it, and the debt
+            // broke unpaid an hour later; Archeon paid again (session 1304). What was handed over
+            // earlier in the talk pays the deal struck now.
+            if self.world.next_id != first {
+                for (from, to, bag) in given.drain(..) {
+                    actions::settle_debts(&mut self.world, self.content, &from, &to, &bag, first, &mut self.log);
+                }
+            }
+            // In session 32 Jory said "here's a loaf" four times and Sabine starved; a gift in talk now changes hands.
+            // A hand-over that fails (not carried) is told the giver, who saw nothing go wrong before.
+            match give.as_ref().map(|g| actions::hand_over(&mut self.world, self.content, who, other, g, &mut self.log)) {
+                Some(Err(e)) => self.world.characters.get_mut(who).unwrap().last_failure = Some(format!("handing over {} in talk -> {e}", actions::bag_text_coins(self.content, give.as_ref().unwrap()))),
+                Some(Ok(_)) => given.push((who.clone(), other.clone(), actions::norm_bag(self.content, give.as_ref().unwrap()))),
+                None => {}
+            }
+            if let Some(s) = tell.as_ref().and_then(|p| Some((p, self.world.characters[who].seen.get(p)?.clone()))) {
+                self.world.learn(other, s.0, &s.1);
+            }
+            // What one found out passes on as it was, told by them: a secret sold is a secret shared.
+            if let Some(i) = tell.as_ref().and_then(|t| told_intel(&self.world, who, t)).cloned() {
+                self.world.note(other, Intel { from: Some(who.clone()), ..i }, false, self.content);
+            }
+            // The way to a hidden place passes to the one told, and to no one else.
+            if let Some(p) = tell.as_ref().filter(|p| self.world.secret_ways(who).contains(p) && !self.world.knows_way(other, p)) {
+                self.world.places.get_mut(p).unwrap().known.push(other.clone());
+            }
+        }
+    }
+
     /// Ask every character in `ids` in parallel, then apply in order.
     fn decide_batch(&mut self, ids: &[String], failed: &mut Vec<String>) -> anyhow::Result<()> {
         let world = &self.world;
@@ -1561,29 +1602,7 @@ impl<'a> Sim<'a> {
                 let c = self.world.characters.get_mut(who).unwrap();
                 c.blurt &= l.is_empty() || c.drunk == 0 || c.secret.is_empty();
             }
-            let mut put: Option<(&String, &Vow)> = None;
-            for (who, other, line, give, oath, tell) in &lines {
-                let text = format!("{} to {}: \"{line}\"", self.world.char_name(who), self.world.char_name(other));
-                self.log.push(tick, "say", None, &[who, other], text);
-                // A deal taken first, so what is handed over in the same line pays what it owes.
-                take_vow(&mut self.world, self.content, &mut self.log, &mut put, who, other, about, oath.as_ref());
-                // In session 32 Jory said "here's a loaf" four times and Sabine starved; a gift in talk now changes hands.
-                // A hand-over that fails (not carried) is told the giver, who saw nothing go wrong before.
-                if let Some(Err(e)) = give.as_ref().map(|g| actions::hand_over(&mut self.world, self.content, who, other, g, &mut self.log)) {
-                    self.world.characters.get_mut(who).unwrap().last_failure = Some(format!("handing over {} in talk -> {e}", actions::bag_text_coins(self.content, give.as_ref().unwrap())));
-                }
-                if let Some(s) = tell.as_ref().and_then(|p| Some((p, self.world.characters[who].seen.get(p)?.clone()))) {
-                    self.world.learn(other, s.0, &s.1);
-                }
-                // What one found out passes on as it was, told by them: a secret sold is a secret shared.
-                if let Some(i) = tell.as_ref().and_then(|t| told_intel(&self.world, who, t)).cloned() {
-                    self.world.note(other, Intel { from: Some(who.clone()), ..i }, false, self.content);
-                }
-                // The way to a hidden place passes to the one told, and to no one else.
-                if let Some(p) = tell.as_ref().filter(|p| self.world.secret_ways(who).contains(p) && !self.world.knows_way(other, p)) {
-                    self.world.places.get_mut(p).unwrap().known.push(other.clone());
-                }
-            }
+            self.hear(&lines, about);
             // What was told shows in the trace: a lab could not see whether anyone told anything.
             let transcript: Vec<String> = lines.iter().map(|(w, _, l, _, _, t)| format!("{}: {l}{}", self.world.char_name(w), t.as_ref().map_or(String::new(), |p| format!(" [tells of {}]", if p.starts_with('#') { p.clone() } else { self.world.place_name(p) })))).collect();
             self.trace.push(json!({"tick": tick, "talk": [a, b], "about": about, "transcript": transcript, "turns": turns}));
@@ -2103,7 +2122,9 @@ fn vow(v: &Value) -> Option<Vow> {
     let oath = d.get("oath").map(|o| (text(o.get("name"), 40), text(o.get("terms").or(Some(o)), 300))).filter(|(_, t)| !t.is_empty())
         .map(|(n, t)| (if n.is_empty() { "an oath".to_string() } else { n }, t));
     let (give, get) = (bag("i_give"), bag("you_give"));
-    let within = d.get("within").and_then(|w| w.as_u64()).unwrap_or(24).clamp(1, 14 * 24);
+    // "Paid now" was written within 0 or 1, and nine debts broke the hour after (sessions 1304-1307):
+    // one's next turns may be elsewhere, so a deal gives at least 6 hours.
+    let within = d.get("within").and_then(|w| w.as_u64()).unwrap_or(24).clamp(6, 14 * 24);
     (!give.is_empty() || !get.is_empty() || meet.is_some() || oath.is_some()).then_some(Vow::Deal { give, get, within, meet, oath })
 }
 
@@ -3939,6 +3960,30 @@ mod tests {
         assert_eq!(sim.world.characters["edda"].inventory.get("wood").copied().unwrap_or(0), wood + 4);
         assert!(sim.log.events.iter().any(|e| e.kind == "debt_broken" && e.actors[0] == "wren" && e.text.contains("2 wood")));
         assert!(sim.world.contracts.is_empty() && sim.log.events.iter().any(|e| e.kind == "debt_paid" && e.actors[0] == "wren"));
+    }
+
+    // Bug: Archeon handed Will 24 coins with the deal he put forward, Will took it, and the debt
+    // broke unpaid an hour later (session 1304): what was handed over earlier in the talk pays it.
+    #[test]
+    fn coins_handed_with_a_deal_put_forward_pay_it_once_taken() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let place = w.characters["edda"].place.clone();
+        for id in ["edda", "wren"] {
+            let c = w.characters.get_mut(id).unwrap();
+            (c.place, c.asleep, c.activity) = (place.clone(), false, None);
+        }
+        w.characters.get_mut("edda").unwrap().coins = 100;
+        let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
+        let ask = vow(&json!({"deal": {"i_give": {"coins": 90}, "you_give": {"wood": 6}}}));
+        let lines: Vec<Line> = vec![
+            ("edda".into(), "wren".into(), "Ninety for six wood, here.".into(), Some(Bag::from([(COINS.to_string(), 90)])), ask, None),
+            ("wren".into(), "edda".into(), "Done.".into(), None, Some(Vow::Accept), None),
+        ];
+        sim.hear(&lines, "wood");
+        let open = |d: &str| sim.world.contracts.iter().any(|k| k.debtor == d && k.status == Deal::Open);
+        assert!(!open("edda") && open("wren"), "Edda's coins paid; Wren still owes the wood");
     }
 
     /// Answers every offer with a counter, and every counter with yes.

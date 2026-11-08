@@ -1258,7 +1258,7 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
         }
         live(world, content, from, "give", log);
     }
-    settle_debts(world, content, from, to, &items, log);
+    settle_debts(world, content, from, to, &items, 0, log);
     if items.get(COINS).copied().unwrap_or(0) >= BLOOD_PRICE {
         if let Some(v) = owes_blood(world, to, from).map(|g| g.victim.clone()) {
             let why = format!("{} pays {} a blood price for {}", world.char_name(from), world.char_name(to), world.char_name(&v));
@@ -9001,12 +9001,12 @@ pub fn bag_text_coins(content: &Content, bag: &Bag) -> String {
         .join(", ")
 }
 
-/// Gifts from a debtor to a creditor pay down open contracts.
-fn settle_debts(world: &mut World, content: &Content, from: &str, to: &str, items: &Bag, log: &mut Log) {
+/// Gifts from a debtor to a creditor pay down open contracts (those from id `since` on).
+pub fn settle_debts(world: &mut World, content: &Content, from: &str, to: &str, items: &Bag, since: u64, log: &mut Log) {
     let tick = world.tick;
     let mut left = items.clone();
     let mut done = vec![];
-    for k in world.contracts.iter_mut().filter(|k| k.status == Deal::Open && k.debtor == from && k.creditor == to) {
+    for k in world.contracts.iter_mut().filter(|k| k.status == Deal::Open && k.debtor == from && k.creditor == to && k.id >= since) {
         for (item, owed) in k.owed.iter_mut() {
             let pay = left.get(item).copied().unwrap_or(0).min(*owed);
             *owed -= pay;
