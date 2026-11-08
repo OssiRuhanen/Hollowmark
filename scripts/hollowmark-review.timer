@@ -1,0 +1,10 @@
+# Sunday evenings; a run missed while the machine was off runs at the next boot.
+[Unit]
+Description=Hollowmark weekly review
+
+[Timer]
+OnCalendar=Sun 18:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

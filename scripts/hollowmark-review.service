@@ -1,0 +1,9 @@
+# The weekly review (scripts/review.sh), started by hollowmark-review.timer.
+# Install: cp scripts/hollowmark-review.* ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now hollowmark-review.timer
+[Unit]
+Description=Hollowmark weekly review (scripts/review.sh)
+
+[Service]
+Type=oneshot
+ExecStart=%h/projects/hollowmark/scripts/review.sh %h/projects/hollowmark/worlds/w1
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
