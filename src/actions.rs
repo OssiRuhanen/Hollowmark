@@ -4162,6 +4162,39 @@ fn one_bag(val: &Value) -> Value {
     Value::Object(bag)
 }
 
+/// A treaty's clauses as the engine reads them: what fits a clause is kept, anything else (words, a
+/// list, a key it has no clause for) goes into `terms` as words. Alban's peace motion failed 3 times
+/// in session 1305 ("clauses" as a sentence or a list) and twice stood with his terms dropped unseen.
+fn clause_words(val: &Value) -> Value {
+    fn walk(val: &Value, key: &str, out: &mut serde_json::Map<String, Value>, words: &mut Vec<String>) {
+        let fits = match key {
+            "daily" | "tribute" | "days" => val.is_u64(),
+            "trade" | "union" => val.is_boolean(),
+            "cede" | "claim" => val.as_array().is_some_and(|a| a.iter().all(Value::is_string)),
+            "goods" | "wants" => val.as_object().is_some_and(|o| o.values().all(Value::is_u64)),
+            "seal" => val.is_string(),
+            _ => false,
+        };
+        match val {
+            _ if fits => { out.insert(key.into(), val.clone()); }
+            Value::String(s) if matches!(key, "cede" | "claim") => { out.insert(key.into(), json!([s])); }
+            Value::Object(o) => o.iter().for_each(|(k, v)| walk(v, k, out, words)),
+            Value::Array(a) => a.iter().for_each(|v| walk(v, key, out, words)),
+            Value::Null => {}
+            _ => {
+                let v = val.as_str().map_or_else(|| val.to_string(), str::to_string);
+                words.push(if key.is_empty() || key == "terms" { v } else { format!("{}: {v}", key.replace('_', " ")) });
+            }
+        }
+    }
+    let (mut out, mut words) = (serde_json::Map::new(), vec![]);
+    walk(val, "", &mut out, &mut words);
+    if !words.is_empty() {
+        out.insert("terms".into(), Value::String(words.join("; ")));
+    }
+    Value::Object(out)
+}
+
 /// Merge model args into a choice template and parse the action.
 /// The one "#id" an option's label lists beside `name`, when only one is.
 fn named_in_label(label: &str, name: &str) -> Option<u64> {
@@ -4186,6 +4219,7 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
             for (k, val) in from {
                 match val.as_object() {
                     Some(inner) if k != "clauses" => lift(into, inner),
+                    _ if k == "clauses" => { into.entry("clauses").or_insert_with(|| clause_words(val)); }
                     _ => { into.entry(if k == "target" { "to" } else { k.as_str() }).or_insert_with(|| val.clone()); }
                 }
             }
@@ -14002,6 +14036,14 @@ mod tests {
         assert_eq!((to.as_str(), coins), ("rufus_", 1000));
         let Ok(Action::Propose { to, .. }) = resolve(&choice, &json!({"motion": "bounty", "and": {"coins": 1000, "target": "rufus_"}})) else { panic!() };
         assert_eq!(to, "rufus_");
+        // Bug: a peace motion's clauses sent as a sentence, a list or keys no clause has failed or
+        // stood with its terms dropped (Alban, session 1305); they are its words now.
+        for clauses in [json!("Crossroads goes back."), json!([{"type": "return", "land": "Crossroads"}, {"tribute": 0}]), json!({"return": "Crossroads goes back.", "tribute": 5})] {
+            let Ok(Action::Propose { clauses: cl, .. }) = resolve(&choice, &json!({"motion": "peace", "faction": "x", "clauses": clauses})) else { panic!() };
+            assert!(cl.terms.contains("Crossroads"), "{cl:?}");
+        }
+        let Ok(Action::Propose { clauses: cl, .. }) = resolve(&choice, &json!({"motion": "peace", "clauses": {"return": "Crossroads", "tribute": 5}})) else { panic!() };
+        assert_eq!((cl.tribute, cl.terms.as_str()), (5, "return: Crossroads"));
         // Bug: a purse given with no coins in hand wrapped the giver's to four billion (review of Oct 23).
         w.characters.get_mut(last).unwrap().activity = None;
         w.characters.get_mut(last).unwrap().coins = 0;
