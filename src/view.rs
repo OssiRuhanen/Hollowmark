@@ -3251,16 +3251,24 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         let with = if kin.is_empty() { String::new() } else { format!(", with {} about {all}", kin.iter().map(|k| k.1.name.as_str()).collect::<Vec<_>>().join(", ")) };
         let odds = |d: i32| actions::raid_chance(all, d);
         let who = if kin.is_empty() { "you alone".to_string() } else { format!("the {} of you", kin.len() + 1) };
+        // The Stair stood 949 against the Pact's best four (773, 0 in 100) for 20 sessions of no raid,
+        // and the siege that answers such a wall was told only once one's minions held a road (session 1298).
+        let siege = if odds(best) >= 50 { String::new() } else {
+            let (cut, roads) = actions::siege_cut(world, fid);
+            let need = (roads * actions::SIEGE_SHARE.0).div_ceil(actions::SIEGE_SHARE.1).saturating_sub(cut.len());
+            let open: Vec<String> = world.roads_from(&o.home).into_iter().filter(|p| world.places.contains_key(p) && !cut.contains(p)).map(|p| world.place_name(&p)).collect();
+            if need == 0 { String::new() } else { format!(" Too strong to storm, it can be besieged: hold {need} of its {roads} roads ({}) with minions told to guard a place there (a guards motion hires sellswords from your treasury), and no caravan trades there, its tax brings half and its minions' keep is doubled.", open.join(", ")) }
+        };
         let odds = match (odds(g.defense), odds(best)) {
             (_, 0) => "beyond your people as you know them".to_string(),
             (100, _) => format!("{who} win it on any roll of the dice, with no ladder or firepot{}", if odds(g.defense * 5 / 4) == 100 { ", and would were it a quarter stronger since" } else { "" }),
             (p, pg) => format!("{who} win {p} times in 100 ({pg} with ladder and firepot)"),
         };
         if seen.is_some() {
-            let _ = writeln!(s, "A raid on {}'s store at {}{road}: your watch post sees it tonight, firsthand: its defense is about {} with {} of them at home ({gear}); you alone {me}{with}: {odds}.{prize}", o.name, world.place_name(&o.home), g.defense, world.characters.values().filter(|x| x.alive && x.faction == *fid && x.place == o.home && !actions::travelling(x)).count());
+            let _ = writeln!(s, "A raid on {}'s store at {}{road}: your watch post sees it tonight, firsthand: its defense is about {} with {} of them at home ({gear}); you alone {me}{with}: {odds}.{siege}{prize}", o.name, world.place_name(&o.home), g.defense, world.characters.values().filter(|x| x.alive && x.faction == *fid && x.place == o.home && !actions::travelling(x)).count());
             continue;
         }
-        let _ = writeln!(s, "A raid on {}'s store at {}{road}: as spied on Day {}{by}, its defense was about {} ({gear}); you alone {me}{with}: {odds}. What they have added since, you cannot see.{post}", o.name, world.place_name(&o.home), day_of(t), g.defense);
+        let _ = writeln!(s, "A raid on {}'s store at {}{road}: as spied on Day {}{by}, its defense was about {} ({gear}); you alone {me}{with}: {odds}. What they have added since, you cannot see.{siege}{post}", o.name, world.place_name(&o.home), day_of(t), g.defense);
     }
     // Trades no one of one's own keeps are what to buy, hire or win from others.
     let ours: BTreeSet<&String> = members.iter().flat_map(|o| &o.professions).collect();
