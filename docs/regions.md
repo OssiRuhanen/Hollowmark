@@ -6,18 +6,20 @@ Suunta ja päätökset ovat dokumentissa docs/grand-strategy.md (kohdat 9–17).
 
 - **Moottori tekee työn, malli päättää suunnan.** Minion-työntekijät, tuotanto, kuljetus ja hinnat pyörivät ilman mallikutsuja. Council, pelaaja ja MCP säätävät painotuksia ja reittejä.
 - **Simulaatio, ei bonuksia.** Tavara syntyy työstä, kulkee kärryissä ja maksaa sen, mitä markkina maksaa. Uutta rahaa ei luoda.
-- **W1 ei muutu.** Kaikki uusi kytketään contentiin: rakennus tuottaa vain, jos sen määrittelyssä on `works`, ja kansan karavaanit ja markkinat ovat olemassa vain maailmassa, jonka content niin sanoo. Koodi menee mainiin normaalisti gaten kautta, mutta w1:n content ei käytä sitä.
+- **Tämä maailma, ei uusi (käyttäjä 8.11.).** Muutetaan w1:n olemassa olevaa karttaa, contentia ja tilaa. Mitään ei viedä liveen pitkään aikaan: työ tehdään omassa haarassa `regions` (worktree `../hollowmark-regions`), jota ei pushata mainiin ennen kuin käyttäjä niin päättää. Haaraan rebasetaan main säännöllisesti, koska Logos muuttaa contentia lähes päivittäin. Kokeilut ajetaan `scripts/lab.sh`:lla w1:n kopioilla (`worlds/lab/regions-*`), ei julkaista.
+- **Pienet kosketuspinnat.** Koska haara elää pitkään, uusi koodi pidetään omissa funktioissaan ja mahdollisuuksien mukaan uudessa moduulissa (`src/economy.rs`), jotta rebaset eivät törmää jatkuvasti.
 - **Kevyt moottori.** Tuotanto lasketaan kerran tunnissa rakennusta kohti, kuljetus ja markkina kerran tunnissa kärryä ja markkinaa kohti. Historiaa ei lueta.
 
-## Vaihe 0: oma maailma ja kartta
+## Vaihe 0: w1:n kartta esiintymiksi
 
-- Uusi content-hakemisto, esim. `content/realm/`. Siinä on oma `world.json` (kartta, kansat, esiintymät) ja omat `buildings.json` ja `caravan.json`. Muut tiedostot (items, recipes, creatures…) linkitetään yhteisestä contentista symlinkeillä, jotta 611 reseptiä ei kopioida. Ajetaan `hollowmark --content content/realm new worlds/realm`.
-- **Kartta suunnitellaan tätä varten:**
-  - Villit luonnonvarat (marjat, yrtit, kala, risut, vähän kiveä ja vettä) ovat laajalti, ja niitä kerätään käsin.
-  - Esiintymät (`"deposit": true` ResourceDefissä): malmit, louhittava kivi, tukkipuu, savi ja harvinaiset. Käsin niistä saa vähän (esim. hours_per_unit ×4). Kunnon tuotanto tulee rakennuksesta.
-  - Harvinaiset (tähtirauta, granaatti, helmet, hautakulta…) ovat kukin vain yhdessä tai kahdessa paikassa ja piilossa (`found: false`, joka on jo olemassa), kunnes joku käy paikalla.
-  - Kansoja on 4–5. Kotien välissä on vapaata maata, ja harvinaisimmat esiintymät ovat kahden kansan välissä.
-- Mittari: `--brain scripted --ticks 48` toimii uudella kartalla, ja prompt-komento näyttää järkevän näkymän.
+- **Luokittelu** w1:n 65 paikan resursseille (content/world.json):
+  - **Villit luonnonvarat** jäävät käsin kerättäviksi: marjat, yrtit, kala, vesi, tammenterhot, sienet, raaka liha.
+  - **Esiintymät** saavat `"deposit": true`: rautamalmi, kivi louhoksissa ja kaivoksissa, tukkipuu, savi, galena, tähtirauta, granaatti, helmet, hautakulta ja wyrm_scale. Käsin niistä saa vähän (hours_per_unit ×4).
+  - Mikä on kumpaakin (puu metsässä: risut käsin, tukit rakennuksella), päätetään yksi kerrallaan.
+- **Harvinaiset:** w1:ssä ne ovat jo harvoissa paikoissa (Starfall, Garnetthroat, Pearlshoals, Leadgill…). Tarkistetaan, onko jokin liian yleinen, ja piilotetaan löytämättömät (`found: false` on jo olemassa).
+- **Tila:** paikan resurssit synkataan contentista ladattaessa (`sync_rules`), joten `deposit`-lippu tulee w1:n kopioon ilman käsityötä. Jos ei tule, käytetään jq-filtteriä labin alussa.
+- **W1:n nykyiset tuotantorakennukset** (stone pit, coppice, weir… 17 lajia) saavat `works`-määrittelyn vaiheessa 1. Ne ovat valmiina työpaikkoina heti.
+- **Mittari:** lab-kopio, scripted 48 tickiä, ja kuinka paljon keräyksiä jää jäljelle.
 
 ## Vaihe 1: tuotantorakennus ja työntekijät
 
@@ -66,7 +68,7 @@ Jos palkka jää maksamatta, työ loppuu ja hahmolle tulee palaute. Rahaa ei syn
 
 ## Vaihe 3: kansan karavaanit
 
-- **Kiertävä karavaani pois:** realm-maailman `caravan.json` on tyhjä.
+- **Kiertävä karavaani pois:** w1:n `caravan.json`-reitti tyhjennetään haarassa. Sen kukkaro (~30 000) jaetaan markkinoiden alkukassoiksi (vaihe 4), joten rahaa ei synny eikä katoa.
 - **Tila.** `Faction.wagons: Vec<Wagon>`. Wagon sisältää kentät `id`, `place`, `route: Vec<String>`, `cargo: Bag`, `capacity`, `speed`, `guards` ja `busy_until`.
 - **Karavaanin rakentaminen.** Kärry tehdään reseptillä tai rakennuksella kotona, ja päivitykset nostavat kantokykyä, nopeutta ja vartijoita. Kolmio on tasapainossa niin, että isompi kantokyky tekee kärrystä hitaamman.
 - **Reitti.** Pelaaja tai MCP asettaa sen Trade-näkymästä, council motiolla `route`. Oletus on, että kärry kiertää kansan tuotantorakennukset ja tuo niiden varastot kotiin.
@@ -83,7 +85,7 @@ Jos palkka jää maksamatta, työ loppuu ja hahmolle tulee palaute. Rahaa ei syn
 ## Vaihe 4: markkinat
 
 - **Tila.** Jokaisella kansan kodilla on markkina (`Place.market: Option<Market>`), jossa on `stock: Bag` ja `purse: u32`.
-- **Raha.** Purse alustetaan maailmaa luotaessa contentista, eikä se täyty itsestään. Raha liikkuu vain ostajilta myyjille.
+- **Raha.** Purse alustetaan kerran kiertävän karavaanin kukkarosta, eikä se täyty itsestään. Raha liikkuu vain ostajilta myyjille.
 - **Hinta.** Hinta tulee tavaran arvosta ja markkinan varastosta. Sama muoto kuin karavaanin nykyinen `caravan_pays`: hinta puolittuu `depth`:n välein, kun varastoa on enemmän. Myyntihinta on ostohinta × 1,5. Kysyntä näkyy siinä, että ostetut tavarat vähentävät varastoa ja nostavat hintaa.
 - **Kulutus.** Markkina kuluttaa joka päivä vähän ruokaa ja perustavaraa kaupungin "väen" tarpeisiin. Tämä on nielu, joka pitää hinnat elossa (ks. grand-strategy, nielut).
 - **Kuka käy kauppaa:**
@@ -95,13 +97,13 @@ Jos palkka jää maksamatta, työ loppuu ja hahmolle tulee palaute. Rahaa ei syn
 ## Testaus
 
 - Jokaiselle vaiheelle testi vain säännöstä, joka hajoaa helposti hiljaa: palkka ilman kassaa pysäyttää työn, minion ei jätä Guard-käskyä töihin, kärry ei kanna yli kapasiteetin, markkina ei maksa yli kukkaronsa.
-- Scripted 48–200 tickiä realm-maailmassa:
+- Scripted 48–200 tickiä w1:n lab-kopiossa:
   - tuotanto per päivä
   - joutilaat minionit
   - kassan kulku
   - hinnat
   - simulaatioaskel millisekunneissa
-- Sitten malliajo realm-maailmassa (lab tai oma loop) ja health:
+- Sitten malliajo `scripts/lab.sh`:lla w1:n kopiossa ja health:
   - mitä hahmot tekevät, kun keräys vähenee
   - työn osuus
   - kärryjen ryöstöt

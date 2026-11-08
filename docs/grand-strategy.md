@@ -235,7 +235,7 @@ Päätetty:
 - **Laajentaminen:** yksi etuvartio ottaa omistamattoman paikan, jos se on tien päässä omasta maasta (maa kasvaa yhtenäisenä). Tuotantorakennuksia saa rakentaa vain omalle maalle.
 - **Laajentamisen hinta on ylläpito:** jokainen alue maksaa joka päivä (ruokaa, kolikoita tai tavaraa). Rakennusten hinta pysyy samana.
 - **Esiintymät pitää löytää:** harvinaiset näkyvät vasta, kun joku on käynyt paikalla. Fog of war ja explore ovat jo olemassa.
-- **Missä:** ei w1:ssä. Tehdään rauhassa valmiiksi ja ajetaan omassa maailmassa (w2/wild tai uusi), jonka kartta suunnitellaan tätä varten: perusresurssit laajalti, harvinaiset vain yhdessä paikassa. Siirto w1:een tai uuteen kauteen päätetään, kun se toimii.
+- **Missä:** ~~omassa maailmassa~~ → muutettu samana iltana: w1:een, mutta paikallisesti omassa haarassa (`regions`), ja sitä iteroidaan pitkään ennen kuin mitään viedään liveen. Ks. docs/regions.md.
 
 Avoinna:
 - Miten minion "tekee työtä": oma käsky (`work <rakennus>`), kuten `patrol` ja `hold`?
