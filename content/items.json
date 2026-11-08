@@ -191,7 +191,6 @@
   "warrant": {"name": "forged bailiff's warrant", "kind": "material", "value": 30, "excuses": true},
   "bill_of_exchange": {"name": "forged bill of exchange", "kind": "material", "value": 12, "weight": 0, "false_coin": true, "face": 50},
   "fever_ward": {"name": "fever ward", "kind": "material", "value": 18, "wards_fever": true},
-  "theriac": {"name": "theriac", "kind": "material", "value": 30, "wards_poison": true},
   "hartshorn": {"name": "hartshorn salts", "kind": "material", "value": 12, "wards_poison": true, "rouses": true},
   "ear_stoppers": {"name": "wax ear-stoppers", "kind": "material", "value": 3, "weight": 0, "stops_ears": true},
   "fever_draught": {"name": "marsh-fever draught", "kind": "poison", "value": 25, "fever": true},

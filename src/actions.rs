@@ -18342,9 +18342,9 @@ mod tests {
         assert!(w.characters[&v].fever.is_some());
     }
 
-    // Rule: a theriac turns one sleeping draught and is used up; the next dose takes.
+    // Rule: hartshorn (theriac folded into it) turns one sleeping draught and is used up; the next dose takes.
     #[test]
-    fn theriac_turns_a_dose() {
+    fn hartshorn_turns_a_dose() {
         let (mut w, c) = world();
         let mut log = Log::default();
         for o in w.characters.values_mut() {
@@ -18353,12 +18353,12 @@ mod tests {
         let place = w.characters["edda"].place.clone();
         let v = w.characters.keys().find(|k| *k != "edda").unwrap().clone();
         let victim = w.characters.get_mut(&v).unwrap();
-        (victim.place, victim.asleep, victim.activity, victim.inventory) = (place, false, None, Bag::from([("theriac".to_string(), 1)]));
+        (victim.place, victim.asleep, victim.activity, victim.inventory) = (place, false, None, Bag::from([("hartshorn".to_string(), 1)]));
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.asleep, edda.inventory) = (false, Bag::from([("draught".to_string(), 2)]));
         let dose = || Action::Poison { target: v.clone(), item: "draught".into() };
         begin(&mut w, &c, "edda", dose(), "", &mut log).unwrap();
-        assert_eq!((w.characters[&v].asleep, w.characters[&v].inventory.get("theriac")), (false, None));
+        assert_eq!((w.characters[&v].asleep, w.characters[&v].inventory.get("hartshorn")), (false, None));
         begin(&mut w, &c, "edda", dose(), "", &mut log).unwrap();
         assert!(w.characters[&v].asleep);
     }

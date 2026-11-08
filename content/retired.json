@@ -271,5 +271,9 @@
   "cyclopean_course": "great_quoin",
   "lay_cyclopean_course": "hew_great_quoin",
   "weights": "ashlar",
-  "dress_weights": "dress_ashlar"
+  "dress_weights": "dress_ashlar",
+  "theriac": "hartshorn",
+  "compound_theriac": "distil_hartshorn",
+  "roll_smudge": "bind_hedge_smudge",
+  "steep_dreamcap": "steep_belladonna_draught"
 }
