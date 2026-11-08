@@ -177,8 +177,13 @@ Jos palkka jää maksamatta, työ loppuu ja hahmolle tulee palaute. Rahaa ei syn
   - Paikalla minion käyttää oman kansan rakennusta ennen paljasta maata.
   - Testi `idle_labourers_go_to_work_their_peoples_mine`.
 - **Scripted 96 h w1:n kopiolla:** tick 0,1–0,3 s. Pactin renki meni farmille ja lopetti, kun varastossa oli tarpeeksi. Ashfordin neljä louhijaa jäivät joutilaiksi, koska Ashfordilla ei ole louhosta tai metsää (vain mehiläistarhat ja ossuaryt). Tämä on oikein. Raja "tarpeeksi" (`STOCK_ENOUGH` = 30) on matala, ja markkinat muuttavat sen myöhemmin.
+- **Painotus ja yörivi tehty (3238597).**
+  - `Faction.produce` (more/less tavaroittain). Postilaatikossa uusi laji `produce`: `iron_ore=more|less|normal`.
+  - "More" lähettää työläiset ensin sinne ja jatkaa työtä yli varaston "tarpeeksi"-rajan, kunnes varasto on täynnä. "Less" pitää työläiset poissa.
+  - Kansan jäsenet näkevät yöllä yhden rivin: mitkä rakennukset ovat töissä ja montako työläistä niissä on, mitkä kaipaavat käsiä, mitkä seisovat koska varastossa on tarpeeksi, montako työläistä on joutilaana ja mitä ääni toivoo.
+  - Wiki päivitetty.
 - **Vaiheesta 1 puuttuu:**
+  - Factions-välilehden painotusnapit (viewer) ja MCP-työkalu `set_production` (sivuston ja MCP:n pariteetti)
+  - council-motio kansoille ilman pelaajaa
   - palkat hahmoille
-  - tuotannon painotus (`Faction.produce`: council-motio, sivu, MCP)
-  - councilin yörivi tuotannosta
   - hahmon työvaihtoehto, joka nyt on tavallinen keräys rakennuksen resurssista
