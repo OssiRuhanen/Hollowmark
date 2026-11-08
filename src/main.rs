@@ -157,6 +157,10 @@ enum Cmd {
     Join { world: PathBuf, group: PathBuf },
     /// Send a character away for good, as the valley does to make room (between sessions).
     Depart { world: PathBuf, character: String },
+    /// Put a mailbox message into a world between sessions, as a player's would come from the site
+    /// (for a world that is not published: a lab copy). Kinds as the site's: whisper, path, course,
+    /// share, patrol, produce ("iron_ore=more"), stance, toward, levy, motion (JSON) and the rest.
+    Mail { world: PathBuf, character: String, kind: String, text: String },
     /// Copy a world to try something without touching the original.
     Branch { from: PathBuf, to: PathBuf },
     /// Summarise a session (or the latest) into reports/.
@@ -373,6 +377,17 @@ fn main() -> anyhow::Result<()> {
             log.flush(&world)?;
             w.save(&world)?;
             println!("{name} has left the valley");
+        }
+        Cmd::Mail { world, character, kind, text } => {
+            let mut w = state::World::load(&world)?;
+            if !w.characters.get(&character).is_some_and(|c| c.alive) {
+                anyhow::bail!("no living character '{character}'");
+            }
+            let mut log = events::Log::default();
+            site::apply_message(&mut w, &content, &mut log, &kind, &character, text, "A player");
+            log.flush(&world)?;
+            w.save(&world)?;
+            println!("{kind} put to {character}");
         }
         Cmd::Event { world, event, check } => {
             let mut w = state::World::load(&world)?;

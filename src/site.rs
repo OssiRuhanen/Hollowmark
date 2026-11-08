@@ -267,149 +267,11 @@ impl Site {
     /// The last id is saved with the world, so a crash neither loses nor repeats one.
     pub fn messages(&self, world: &mut World, content: &crate::content::Content, log: &mut Log) -> anyhow::Result<()> {
         let msgs: Vec<Value> = self.req("GET", &format!("/admin/messages?after={}", world.mailbox_seen)).call()?.into_json()?;
-        let tick = world.tick;
         for m in msgs {
             world.mailbox_seen = world.mailbox_seen.max(m["id"].as_u64().unwrap_or(0));
             let text: String = m["text"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(1000).collect();
             let to = m["to"].as_str().unwrap_or("");
-            match m["kind"].as_str() {
-                Some("whisper") => {
-                    if let Some(c) = world.characters.get_mut(to) {
-                        let wait = if c.whisper.is_some() { ", to follow the one they carry" } else { "" };
-                        c.hear_whisper(tick, text.clone());
-                        log.push(tick, "whisper", Some(&c.place), &[to], format!("A whisper reaches {}{wait}: \"{text}\"", c.name));
-                    }
-                }
-                Some("drop") => {
-                    if let Some(c) = world.characters.get_mut(to) {
-                        c.drop_whisper(tick, &text);
-                    }
-                }
-                // Pushed out unfinished, whispers show so, to them and their player, not as if they had vanished.
-                Some("hush") => {
-                    if let Some(c) = world.characters.get_mut(to).filter(|c| c.whisper.is_some()) {
-                        c.hush(tick);
-                        log.push(tick, "whisper", Some(&c.place), &[to], format!("The voice that guides {} falls silent: they set its whispers down.", c.name));
-                    }
-                }
-                // A skill marked as in Ultima Online ("performing=down", "=lock", "=up" clears it).
-                Some("mark") => {
-                    let (skill, m) = text.split_once('=').unwrap_or(("", ""));
-                    let (skill, m) = (skill.trim().to_lowercase(), m.trim().to_lowercase());
-                    if let Some(c) = world.characters.get_mut(to).filter(|c| c.skills.contains_key(&skill)) {
-                        match m.as_str() {
-                            "down" | "lock" => { c.marks.insert(skill, m); }
-                            "up" => { c.marks.remove(&skill); }
-                            _ => {}
-                        }
-                    }
-                }
-                // Where what they bring home goes when it is unpacked: own, people or half.
-                Some("share") => {
-                    if let Some(c) = world.characters.get_mut(to) {
-                        c.share = match text.trim() { "people" => "people".into(), "half" => "half".into(), _ => String::new() };
-                    }
-                }
-                // On patrol at war ("on" or "off"): the engine has them fight and burn by themselves.
-                Some("patrol") => {
-                    if let Some(c) = world.characters.get_mut(to) {
-                        c.patrol = text.trim() == "on";
-                    }
-                }
-                // How one takes a bidding: an id in natures.json, or the player's own words (the mailbox
-                // lets a character's be changed once a week); empty lets their night pick again.
-                Some("nature") => {
-                    if let Some(c) = world.characters.get_mut(to) {
-                        c.nature = text.trim().chars().take(300).collect();
-                    }
-                }
-                // A character's path: the voice's long way for one of its own (empty sets it down).
-                Some("path") => {
-                    if let Some(c) = world.characters.get_mut(to) {
-                        c.set_path(tick, text.clone(), "replaced");
-                        if !text.is_empty() {
-                            log.push(tick, "whisper", Some(&c.place.clone()), &[to], format!("A voice from beyond sets {} a path: \"{text}\"", c.name));
-                        }
-                    }
-                }
-                // The mailbox lets only a people's own players set its course, through one of their characters there.
-                Some("course") => {
-                    if let Some(f) = world.characters.get(to).and_then(|c| world.factions.get_mut(&c.faction)) {
-                        f.course = Some(Law { text: text.clone(), since: tick });
-                        log.push(tick, "whisper", Some(&f.home.clone()), &[to], format!("A voice from beyond sets {} a course: \"{text}\"", f.name));
-                    }
-                }
-                // The voice wishes how its people hold another ("vel=rival"); its leader weighs it at night.
-                // Levers are directions, not commands: a stance or rate set at once overrode everyone
-                // who swayed the people's own minds (the user, Oct 29 2026).
-                Some("stance") => {
-                    let (other, st) = text.split_once('=').unwrap_or(("", ""));
-                    let st = st.trim().to_lowercase();
-                    if let Some(fid) = world.characters.get(to).map(|c| c.faction.clone()).filter(|_| crate::state::STANCES.contains(&st.as_str())) {
-                        let other = crate::actions::find_faction(world, other);
-                        if let Some(name) = world.factions.get(&other).map(|o| o.name.clone()).filter(|_| other != fid) {
-                            let f = world.factions.get_mut(&fid).unwrap();
-                            f.wish.insert(other, st.clone());
-                            log.push_data(tick, "council", None, &[to], format!("A voice from beyond would have {} hold {name} as {st}.", f.name), serde_json::json!({"news_for": fid}));
-                        }
-                    }
-                }
-                // How the voice would have its people deal with another ("vel=shun: they poisoned George"):
-                // a word every member reads at night; open with no note takes it back.
-                Some("toward") => {
-                    let (other, rest) = text.split_once('=').unwrap_or(("", ""));
-                    let (trade, note) = rest.split_once(':').unwrap_or((rest, ""));
-                    let (trade, note) = (trade.trim().to_lowercase(), note.trim().chars().take(150).collect::<String>());
-                    if let Some(fid) = world.characters.get(to).map(|c| c.faction.clone()).filter(|_| trade == "open" || crate::state::TRADE_WISHES.iter().any(|(t, _)| *t == trade)) {
-                        let other = crate::actions::find_faction(world, other);
-                        if let Some(name) = world.factions.get(&other).map(|o| o.name.clone()).filter(|_| other != fid) {
-                            let f = world.factions.get_mut(&fid).unwrap();
-                            let t = crate::state::Toward { trade: if trade == "open" { String::new() } else { trade.clone() }, note: note.clone() };
-                            if t == Default::default() { f.toward.remove(&other); } else { f.toward.insert(other, t); }
-                            let said = if note.is_empty() { String::new() } else { format!(": \"{note}\"") };
-                            log.push_data(tick, "council", None, &[to], format!("A voice from beyond would have {} {trade} trade with {name}{said}.", f.name), serde_json::json!({"news_for": fid}));
-                        }
-                    }
-                }
-                // What the voice would have its people's works make more or less of ("iron_ore=more",
-                // "wood=less", "wheat=normal"): the engine sets its labourers to work by it.
-                Some("produce") => {
-                    let (item, how) = text.split_once('=').unwrap_or(("", ""));
-                    let (item, how) = (item.trim().to_lowercase().replace(' ', "_"), how.trim().to_lowercase());
-                    let want = match how.as_str() { "more" => Some(1), "less" => Some(-1), "normal" => Some(0), _ => None };
-                    if let (Some(fid), Some(want)) = (world.characters.get(to).map(|c| c.faction.clone()).filter(|_| content.items.contains_key(&item)), want) {
-                        let f = world.factions.get_mut(&fid).unwrap();
-                        if want == 0 { f.produce.remove(&item); } else { f.produce.insert(item.clone(), want); }
-                        log.push_data(tick, "council", None, &[to], format!("A voice from beyond would have {}'s works make {how} {}.", f.name, content.item_name(&item)), serde_json::json!({"news_for": fid}));
-                    }
-                }
-                // A rate ("toll=5") goes to the council as a motion in a member's name, as any other.
-                Some("levy") => {
-                    let (what, n) = text.split_once('=').unwrap_or(("", ""));
-                    let n: u32 = n.trim().parse().unwrap_or(u32::MAX);
-                    crate::actions::voice_motion(world, content, to, &serde_json::json!({"motion": what, "coins": n, "why": format!("set the {what} to {n}")}), log);
-                }
-                Some("motion") => {
-                    if let Ok(v) = serde_json::from_str::<Value>(&text) {
-                        crate::actions::voice_motion(world, content, to, &v, log);
-                    }
-                }
-                // The voice gathers its own characters: {"with": [ids], "place", "then", "for", "hours"}.
-                Some("gather") => {
-                    if let Ok(v) = serde_json::from_str::<Value>(&text) {
-                        let with: Vec<String> = v["with"].as_array().map_or(vec![], |a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect());
-                        let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
-                        crate::sim::gather(world, to, &with, &s("place"), &s("then"), &s("for"), v["hours"].as_u64().unwrap_or(crate::state::GATHER_HOURS), log);
-                    }
-                }
-                Some("leave") => {
-                    if world.characters.get(to).is_some_and(|c| c.player) && !world.leaving.iter().any(|l| l == to) {
-                        world.leaving.push(to.to_string());
-                    }
-                }
-                Some("proposal") => log.push(tick, "proposal", None, &[], format!("{} propose: {text}", m["group"].as_str().unwrap_or("A player"))),
-                _ => {}
-            }
+            apply_message(world, content, log, m["kind"].as_str().unwrap_or(""), to, text, m["group"].as_str().unwrap_or("A player"));
         }
         Ok(())
     }
@@ -786,5 +648,149 @@ mod tests {
 
         assert!(line.contains("stranger7") && !line.contains(&format!("\"{who}\"")) && !line.contains("masked"), "{line}");
         assert!(line.contains(&world.characters[&who].faction), "the wearer's people still see it: {line}");
+    }
+}
+
+/// One mailbox message as it lands: a whisper, a share, a lever. The site's mailbox brings them in
+/// play; `hollowmark mail` puts one into a world that is not published (a lab copy, regions, Nov 8 2026).
+pub fn apply_message(world: &mut World, content: &crate::content::Content, log: &mut Log, kind: &str, to: &str, text: String, group: &str) {
+    let tick = world.tick;
+    match Some(kind) {
+        Some("whisper") => {
+            if let Some(c) = world.characters.get_mut(to) {
+                let wait = if c.whisper.is_some() { ", to follow the one they carry" } else { "" };
+                c.hear_whisper(tick, text.clone());
+                log.push(tick, "whisper", Some(&c.place), &[to], format!("A whisper reaches {}{wait}: \"{text}\"", c.name));
+            }
+        }
+        Some("drop") => {
+            if let Some(c) = world.characters.get_mut(to) {
+                c.drop_whisper(tick, &text);
+            }
+        }
+        // Pushed out unfinished, whispers show so, to them and their player, not as if they had vanished.
+        Some("hush") => {
+            if let Some(c) = world.characters.get_mut(to).filter(|c| c.whisper.is_some()) {
+                c.hush(tick);
+                log.push(tick, "whisper", Some(&c.place), &[to], format!("The voice that guides {} falls silent: they set its whispers down.", c.name));
+            }
+        }
+        // A skill marked as in Ultima Online ("performing=down", "=lock", "=up" clears it).
+        Some("mark") => {
+            let (skill, m) = text.split_once('=').unwrap_or(("", ""));
+            let (skill, m) = (skill.trim().to_lowercase(), m.trim().to_lowercase());
+            if let Some(c) = world.characters.get_mut(to).filter(|c| c.skills.contains_key(&skill)) {
+                match m.as_str() {
+                    "down" | "lock" => { c.marks.insert(skill, m); }
+                    "up" => { c.marks.remove(&skill); }
+                    _ => {}
+                }
+            }
+        }
+        // Where what they bring home goes when it is unpacked: own, people or half.
+        Some("share") => {
+            if let Some(c) = world.characters.get_mut(to) {
+                c.share = match text.trim() { "people" => "people".into(), "half" => "half".into(), _ => String::new() };
+            }
+        }
+        // On patrol at war ("on" or "off"): the engine has them fight and burn by themselves.
+        Some("patrol") => {
+            if let Some(c) = world.characters.get_mut(to) {
+                c.patrol = text.trim() == "on";
+            }
+        }
+        // How one takes a bidding: an id in natures.json, or the player's own words (the mailbox
+        // lets a character's be changed once a week); empty lets their night pick again.
+        Some("nature") => {
+            if let Some(c) = world.characters.get_mut(to) {
+                c.nature = text.trim().chars().take(300).collect();
+            }
+        }
+        // A character's path: the voice's long way for one of its own (empty sets it down).
+        Some("path") => {
+            if let Some(c) = world.characters.get_mut(to) {
+                c.set_path(tick, text.clone(), "replaced");
+                if !text.is_empty() {
+                    log.push(tick, "whisper", Some(&c.place.clone()), &[to], format!("A voice from beyond sets {} a path: \"{text}\"", c.name));
+                }
+            }
+        }
+        // The mailbox lets only a people's own players set its course, through one of their characters there.
+        Some("course") => {
+            if let Some(f) = world.characters.get(to).and_then(|c| world.factions.get_mut(&c.faction)) {
+                f.course = Some(Law { text: text.clone(), since: tick });
+                log.push(tick, "whisper", Some(&f.home.clone()), &[to], format!("A voice from beyond sets {} a course: \"{text}\"", f.name));
+            }
+        }
+        // The voice wishes how its people hold another ("vel=rival"); its leader weighs it at night.
+        // Levers are directions, not commands: a stance or rate set at once overrode everyone
+        // who swayed the people's own minds (the user, Oct 29 2026).
+        Some("stance") => {
+            let (other, st) = text.split_once('=').unwrap_or(("", ""));
+            let st = st.trim().to_lowercase();
+            if let Some(fid) = world.characters.get(to).map(|c| c.faction.clone()).filter(|_| crate::state::STANCES.contains(&st.as_str())) {
+                let other = crate::actions::find_faction(world, other);
+                if let Some(name) = world.factions.get(&other).map(|o| o.name.clone()).filter(|_| other != fid) {
+                    let f = world.factions.get_mut(&fid).unwrap();
+                    f.wish.insert(other, st.clone());
+                    log.push_data(tick, "council", None, &[to], format!("A voice from beyond would have {} hold {name} as {st}.", f.name), serde_json::json!({"news_for": fid}));
+                }
+            }
+        }
+        // How the voice would have its people deal with another ("vel=shun: they poisoned George"):
+        // a word every member reads at night; open with no note takes it back.
+        Some("toward") => {
+            let (other, rest) = text.split_once('=').unwrap_or(("", ""));
+            let (trade, note) = rest.split_once(':').unwrap_or((rest, ""));
+            let (trade, note) = (trade.trim().to_lowercase(), note.trim().chars().take(150).collect::<String>());
+            if let Some(fid) = world.characters.get(to).map(|c| c.faction.clone()).filter(|_| trade == "open" || crate::state::TRADE_WISHES.iter().any(|(t, _)| *t == trade)) {
+                let other = crate::actions::find_faction(world, other);
+                if let Some(name) = world.factions.get(&other).map(|o| o.name.clone()).filter(|_| other != fid) {
+                    let f = world.factions.get_mut(&fid).unwrap();
+                    let t = crate::state::Toward { trade: if trade == "open" { String::new() } else { trade.clone() }, note: note.clone() };
+                    if t == Default::default() { f.toward.remove(&other); } else { f.toward.insert(other, t); }
+                    let said = if note.is_empty() { String::new() } else { format!(": \"{note}\"") };
+                    log.push_data(tick, "council", None, &[to], format!("A voice from beyond would have {} {trade} trade with {name}{said}.", f.name), serde_json::json!({"news_for": fid}));
+                }
+            }
+        }
+        // What the voice would have its people's works make more or less of ("iron_ore=more",
+        // "wood=less", "wheat=normal"): the engine sets its labourers to work by it.
+        Some("produce") => {
+            let (item, how) = text.split_once('=').unwrap_or(("", ""));
+            let (item, how) = (item.trim().to_lowercase().replace(' ', "_"), how.trim().to_lowercase());
+            let want = match how.as_str() { "more" => Some(1), "less" => Some(-1), "normal" => Some(0), _ => None };
+            if let (Some(fid), Some(want)) = (world.characters.get(to).map(|c| c.faction.clone()).filter(|_| content.items.contains_key(&item)), want) {
+                let f = world.factions.get_mut(&fid).unwrap();
+                if want == 0 { f.produce.remove(&item); } else { f.produce.insert(item.clone(), want); }
+                log.push_data(tick, "council", None, &[to], format!("A voice from beyond would have {}'s works make {how} {}.", f.name, content.item_name(&item)), serde_json::json!({"news_for": fid}));
+            }
+        }
+        // A rate ("toll=5") goes to the council as a motion in a member's name, as any other.
+        Some("levy") => {
+            let (what, n) = text.split_once('=').unwrap_or(("", ""));
+            let n: u32 = n.trim().parse().unwrap_or(u32::MAX);
+            crate::actions::voice_motion(world, content, to, &serde_json::json!({"motion": what, "coins": n, "why": format!("set the {what} to {n}")}), log);
+        }
+        Some("motion") => {
+            if let Ok(v) = serde_json::from_str::<Value>(&text) {
+                crate::actions::voice_motion(world, content, to, &v, log);
+            }
+        }
+        // The voice gathers its own characters: {"with": [ids], "place", "then", "for", "hours"}.
+        Some("gather") => {
+            if let Ok(v) = serde_json::from_str::<Value>(&text) {
+                let with: Vec<String> = v["with"].as_array().map_or(vec![], |a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect());
+                let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
+                crate::sim::gather(world, to, &with, &s("place"), &s("then"), &s("for"), v["hours"].as_u64().unwrap_or(crate::state::GATHER_HOURS), log);
+            }
+        }
+        Some("leave") => {
+            if world.characters.get(to).is_some_and(|c| c.player) && !world.leaving.iter().any(|l| l == to) {
+                world.leaving.push(to.to_string());
+            }
+        }
+        Some("proposal") => log.push(tick, "proposal", None, &[], format!("{} propose: {text}", group)),
+        _ => {}
     }
 }

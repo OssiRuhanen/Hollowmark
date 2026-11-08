@@ -199,3 +199,25 @@ Jos palkka jää maksamatta, työ loppuu ja hahmolle tulee palaute. Rahaa ei syn
 - **Syy:** yö mainitsi kaivokset vain tunnisteina 70 rakennuksen listassa (`iron_mine`). Tiivistetty yörivi oli pudottanut vihjeen siitä, mitä joutilaat työläiset voisivat tehdä.
 - **Korjaus:** yörivi nimeää joutilaille työläisille enintään kolme rakennettavaa työtä, lähin ensin, paikan ja hinnan kanssa. Esimerkki (Ashford): "They could work a coppice at Greenwood (wood; 80 plank, 10 iron tools), or an iron mine at Mirelake (…), or a star shaft at The Starfall Hollow (…)."
 - **Seuraavaksi:** pidempi labi (vähintään 96 tickiä), koska rakentaminen vie päiviä.
+
+## Testaus käsin (valmis 8.11.)
+
+Paikalliseen, julkaisemattomaan maailmaan voi nyt kuiskata ja säätää vipuja ilman sivustoa. `hollowmark mail` käyttää samaa koodia kuin sivuston postilaatikko (`site::apply_message`).
+
+```sh
+cd ../hollowmark-regions
+scripts/lab.sh regions2 24            # w1:n kopio worlds/lab/regions2, 24 tickiä tällä koodilla
+# kun ajo on päättynyt (tail -f ../hollowmark/worlds/lab/regions2/run.err):
+L=../hollowmark/worlds/lab/regions2
+./target/release/hollowmark mail $L raivo whisper "Lay an iron mine at Mirelake and set our quarrymen to it."
+./target/release/hollowmark mail $L raivo produce "iron_ore=more"     # more | less | normal
+./target/release/hollowmark prompt $L raivo --night | grep -o "Your people's works.*"
+scripts/lab.sh regions2 48            # sama labi jatkuu
+./target/release/hollowmark health $L
+```
+
+- Postia ei saa laittaa, kun labi on käynnissä, koska ajo tallentaa tilan päälle.
+- Lajit ovat samat kuin sivustolla: whisper, path, course, share, patrol, produce, stance, toward, levy, motion (JSON) ja muut.
+- Seurattavaa:
+  - `grep minion_work $L/events.jsonl`: työläiset menevät töihin.
+  - Laskeeko joku kaivoksen perustukset, ja mitä yörivi sanoo ennen ja jälkeen.
