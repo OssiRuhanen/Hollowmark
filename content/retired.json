@@ -237,5 +237,12 @@
   "attested_copy": "chronicle_copy",
   "copy_bond_roll": "copy_starwatch_chronicle",
   "copy_wage_roll": "copy_starwatch_chronicle",
-  "couch_rag_paper": "seethe_flax_paper"
+  "couch_rag_paper": "seethe_flax_paper",
+  "book_case": "creaking_door",
+  "watch_glass": "creaking_door",
+  "bell_clasp_chest": "creaking_door",
+  "orren_gauge": "fine_tools",
+  "fit_book_case": "hang_creaking_door",
+  "silver_watch_glass": "hang_creaking_door",
+  "fit_bell_clasp": "hang_creaking_door"
 }
