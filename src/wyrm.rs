@@ -804,7 +804,7 @@ pub fn chart_item(n: u8) -> String {
 }
 
 /// What one finds at the lair's door without the whole chart.
-pub const DOOR: &str = "the wardens' sealed door bars the way into the Old Wyrm's lair: it opens only to one who carries all seven pieces of the Wardens' Chart, won by breaking the seals";
+pub const DOOR: &str = "the wardens' sealed door bars the way into the Old Wyrm's lair: it opens only to one who carries all seven pieces of the Wardens' Chart, won by breaking the seals, and to the company that sets off with them";
 
 /// The lair's door: its way may be found, but only the wyrm's own and one who carries all seven
 /// pieces of the chart pass it (the user's rule: the lair is won by the seals, not by exploring).
@@ -1327,8 +1327,20 @@ fn seals_line(world: &World, c: &Character) -> String {
     if !kin.is_empty() {
         let _ = writeln!(s, "Your pieces feel their kin, and you know where they lie now: {}. Only one carrying all seven passes the lair's door; a piece is had by trade, gift, theft or raid (name it in what you take).", kin.join("; "));
     }
-    if let Some(lair) = lair_of(world).filter(|_| whole_chart(world, &c.id)) {
-        let _ = writeln!(s, "You carry the whole Wardens' Chart: the way into the Old Wyrm's lair, {} [{lair}], is open to you, and its door to you alone.", world.place_name(&lair));
+    // The Brotherhood held all seven in its store 48 days and talked of "entrants" and "consent"
+    // every night, as no line said what the whole chart opens, and the bearer's read "its door to you
+    // alone" though a company passes with its guide (no band or raid in 20 sessions, session 1274).
+    if let Some(lair) = lair_of(world) {
+        let place = world.place_name(&lair);
+        let wyrm = world.characters.values().find(|o| is(o) && o.alive);
+        let hoard = wyrm.and_then(|w| world.factions.get(&w.faction)).map_or(0, |f| f.treasury);
+        let sleep = wyrm.map_or(String::new(), |w| if w.place != lair || actions::travelling(w) { " The wyrm is abroad now.".into() } else if world.wyrm.sleeps_until > world.tick { format!(" The wyrm sleeps there until {}.", clock(world.wyrm.sleeps_until)) } else { " The wyrm is awake there now.".into() });
+        let within = format!("its door opens to the bearer and the company that sets off with them (who follows them goes in too). Within lie the wyrm's hoard ({hoard} coins, heaped: a thief lifts {HEAP} purses at once while it sleeps, and may wake it) and the wardens' last carving, which names what wounds it, so a band bearing that may fall on it there.{sleep}");
+        if whole_chart(world, &c.id) {
+            let _ = writeln!(s, "You carry the whole Wardens' Chart: the way into the Old Wyrm's lair, {place} [{lair}], is open to you; {within}");
+        } else if (1..=7).all(|n| ours.get(&chart_item(n)).is_some_and(|k| *k > 0)) {
+            let _ = writeln!(s, "Your people hold all seven pieces: whoever takes them all into one pack knows the way into the Old Wyrm's lair, {place} [{lair}]; {within}");
+        }
     }
     if let Some(i) = c.intel.iter().find(|i| i.about == BANE_KEY) {
         let alive = world.characters.values().any(|o| is(o) && o.alive);
@@ -1595,9 +1607,14 @@ mod tests {
         let id = w.characters.values().find(|c| is(c)).unwrap().id.clone();
         let lair = lair_of(&w).unwrap();
         assert!(!w.knows_way("edda", &lair));
+        // The whole chart in a people's store said nothing of what it opens (session 1274).
+        w.factions.get_mut(&mine).unwrap().stockpile = (1..=7).map(|n| (chart_item(n), 1)).collect();
+        assert!(seals_line(&w, &w.characters["edda"]).contains("Your people hold all seven pieces"));
+        w.factions.get_mut(&mine).unwrap().stockpile.clear();
         for n in 1..=7 {
             w.characters.get_mut("edda").unwrap().inventory.insert(chart_item(n), 1);
         }
+        assert!(seals_line(&w, &w.characters["edda"]).contains("the company that sets off with them"));
         assert!(w.knows_way("edda", &lair) && !sealed(&w, "edda", &lair));
         w.characters.get_mut("edda").unwrap().place = lair.clone();
         w.characters.get_mut(&id).unwrap().place = lair.clone();
