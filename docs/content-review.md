@@ -99,7 +99,7 @@ Aarre antaa nyt renownia, kun se on tallessa, ja luottamusta lahjana. Renown-kis
 | charter | Perustaa markkinan tai oikeuden paikkaan (vapaakauppa, tulli) |
 | portrait, effigy | Kuolleen muisto: suhteet häneen säilyvät ja suku muistaa |
 | rood, rose_window, book_of_hours | Kirkon saarnat käännyttävät enemmän |
-| high_seat, silk_tapestry | Great hallin sway kasvaa |
+| high_seat, arras | Great hallin sway kasvaa |
 | goblet, urn, garnet_ring | Sopimuslahja: treaty-pykälä "gift", luottamus kasvaa enemmän kuin kolikoilla |
 | trophy, searking_horn | Metsästäjän maine: pedot väistävät tai kansa rohkaistuu |
 

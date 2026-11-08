@@ -150,6 +150,8 @@
   "steep_madder": "boil_bone_black",
   "scarlet": "arras",
   "full_scarlet": "weave_arras",
+  "silk_tapestry": "arras",
+  "weave_silk_tapestry": "weave_arras",
   "dye_vat": "shuttle",
   "rivet_dye_vat": "cut_shuttle",
   "rope_ladder": "grapnel",
