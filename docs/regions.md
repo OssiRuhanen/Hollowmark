@@ -21,6 +21,50 @@ Suunta ja päätökset ovat dokumentissa docs/grand-strategy.md (kohdat 9–17).
 - **W1:n nykyiset tuotantorakennukset** (stone pit, coppice, weir… 17 lajia) saavat `works`-määrittelyn vaiheessa 1. Ne ovat valmiina työpaikkoina heti.
 - **Mittari:** lab-kopio, scripted 48 tickiä, ja kuinka paljon keräyksiä jää jäljelle.
 
+### Luokittelu (8.11. ilta)
+
+W1:n 65 paikassa on 47 resurssia. Viimeisten noin 400 000 tapahtuman aikana kerättiin noin 25 000 kertaa: eniten vettä (34 700), vehnää (24 500), puuta (26 500), kalaa (21 300), kiveä (15 800) ja hunajaa (11 000). Malmia, savea ja muita esiintymiä kerättiin vähän.
+
+- **A. Villit, kerätään käsin kuten nyt:** vesi, marjat, yrtit, kala, riista, tammenterhot, sienet, kärpässieni, suola, luut (Vel'in talouden pohja).
+- **B. Esiintymät** (`deposit`, käsin ×4 hitaammin, kunnolla rakennuksella): rautamalmi, louhoskivi, savi, galena, tähtirauta, granaatti, tukkipuu, sydänpuu, hiili. Rauta on tarkoituksella pullonkaula (17.10.), joten kaivosten tuotanto kalibroidaan niin, että rautaa saa enemmän vain se, joka pitää kaivoksia.
+- **C. Viljely ja karja, olemassa olevat rakennukset muuttuvat työpaikoiksi:** farm, flax_field, apiary, coop, byre, fold, nightshade_bed, physic_garden, weir, trapline, coppice, stone_pit, charcoal_kiln.
+- **D. Aarre- ja ryöstöpaikat, ei kosketa:** kruunu, peruskirjat, kätköt, Red Handin miekat ja harkot, proomun tavarat, salakuljettajien tavarat, valaan ambra, hylyt, wyrmin suomut, hautakulta.
+
+**Harvinaiset kahteen paikkaan** (käyttäjä: "ei jää ihan lukkoon"), kartan eri laidoille:
+
+| Tavara | Paikat | Muutos |
+|---|---|---|
+| tähtirauta | Starfall, Starwatch | pois Downsista |
+| granaatti | Garnetthroat, Splitcrag | pois Sunderscarpista |
+| galena | Leadgill, Sunderscarp | uusi paikka Sunderscarp |
+| helmet | Pearlshoals, Mirelake (makean veden helmet) | uusi paikka Mirelake |
+| sydänpuu | Elderholt, Oakmoss | uusi paikka Oakmoss |
+| tukkipuu | Oakmoss, Elderholt (hylyt jäävät ryöstöksi) | |
+
+**Ehdotuksina, käyttäjä ei vielä päättänyt:**
+- **Puu:** metsässä käsin ×2 hitaammin, coppice antaa kunnon määrän.
+- **Kivi:** louhokset ja kaivokset (Quarry, Gullcliff, Delving, Redscar, Deepstair…) ovat esiintymiä, tienvarsikivi (Eastroad, Downs, Barrow) jää villiksi pieninä määrinä.
+- **Vehnä:** peltojen villi sato pienenee ja farm ruokkii. Tämä on riskein muutos, koska kyse on ruoasta.
+
+### W1:n maa nyt: yksi kansa omistaa melkein kaiken
+
+Tilanne tickillä 122 503, omistetut paikat ja elävät jäsenet:
+
+| Kansa | Paikkoja | Eläviä jäseniä |
+|---|---|---|
+| Brotherhood of Thieves | 49 | 5 |
+| The Black Library | 8 | 8 |
+| The Crimson Pact | 7 | 11 |
+| Ashford | 5 | 2 |
+| ei kenenkään | 4 | |
+| wyrm | 1 | |
+
+Brotherhood omistaa lähes kaikki harvinaiset ja kaikki kaivokset Redscaria lukuun ottamatta. Jos maa määrää, kuka saa rakentaa tuotantoa, Brotherhoodilla on monopoli heti alussa. Ratkaistava ennen vaihetta 2. Vaihtoehdot:
+
+- **a)** Siirtymässä maa jää vain sinne, missä kansalla on claims- tai tuotantorakennus. Loput vapautuvat.
+- **b)** Maa pysyy, mutta palkat ja ylläpito tekevät 49 paikan pitämisestä viidelle mahdotonta. Tuotantoa ei synny ilman työntekijöitä, joten maa on arvotonta, kunnes joku miehittää sen.
+- **c)** Maa pysyy, ja sota ratkaisee.
+
 ## Vaihe 1: tuotantorakennus ja työntekijät
 
 **Content.** Rakennus saa kentän `works`:
