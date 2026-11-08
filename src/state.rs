@@ -11,12 +11,18 @@ use std::path::Path;
 /// A broken good whose kept kind never lies broken is gone, as that kind is when it breaks: the
 /// swarm pot folded into the wax firepot (made two at a time) left "broken_firepot" in the stores,
 /// an item no content knows, and every session after panicked (Nov 6, 2026).
+/// So is any broken good whose kind is kept but no longer made: only made gear lies broken, and
+/// folding the riveted coat's one recipe into the jerkin left 61 "broken_riveted_coat" in stores
+/// and the caravan's wagons, and the caravan panicked on arriving (Nov 8, 2026).
 fn retire(v: &mut serde_json::Value, to: &BTreeMap<String, String>, known: &dyn Fn(&str) -> bool) {
     let new = |s: &str| to.get(s).cloned().or_else(|| s.strip_prefix("broken_").and_then(|b| to.get(b)).map(|n| {
         let b = format!("broken_{n}");
         if known(&b) { b } else { n.clone() }
     }));
-    let gone = |s: &str| s.strip_prefix("broken_").is_some_and(|b| to.get(b).is_some_and(|n| !known(&format!("broken_{n}"))));
+    let gone = |s: &str| s.strip_prefix("broken_").is_some_and(|b| match to.get(b) {
+        Some(n) => !known(&format!("broken_{n}")),
+        None => known(b) && !known(s),
+    });
     match v {
         serde_json::Value::Object(m) => {
             for (k, mut x) in std::mem::take(m) {
@@ -3262,6 +3268,16 @@ mod tests {
         let mut v = serde_json::json!({"store": {"broken_swarm_pot": 3, "swarm_pot": 1, "broken_old_sword": 2}});
         retire(&mut v, &to, &|i| i == "broken_sword");
         assert_eq!(v, serde_json::json!({"store": {"firepot": 1, "broken_sword": 2}}));
+    }
+
+    // Bug: the riveted coat's one recipe folded into the jerkin, so no broken coat is known any more;
+    // 61 "broken_riveted_coat" were left in stores and the caravan, which panicked on arriving (Nov 8, 2026).
+    #[test]
+    fn a_broken_good_no_longer_made_is_gone() {
+        let to = BTreeMap::from([("rivet_leather_coat".to_string(), "mould_jerkin".to_string())]);
+        let mut v = serde_json::json!({"stock": {"broken_riveted_coat": 1, "riveted_coat": 14, "broken_sword": 2}});
+        retire(&mut v, &to, &|i| ["riveted_coat", "sword", "broken_sword"].contains(&i));
+        assert_eq!(v, serde_json::json!({"stock": {"riveted_coat": 14, "broken_sword": 2}}));
     }
 
     // Bug: House of Vel's 54,695 coins and the Troll-Mother's Ember vanished when its last two left (session 627).
