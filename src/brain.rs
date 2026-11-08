@@ -364,7 +364,7 @@ impl Local {
 }
 
 impl Call for Local {
-    fn call(&self, model: &str, reasoning: &str, _key: &str, system: &str, prompt: &str) -> anyhow::Result<String> {
+    fn call(&self, model: &str, reasoning: &str, key: &str, system: &str, prompt: &str) -> anyhow::Result<String> {
         let think = reasoning != "low";
         let mut body = json!({
             "model": model.trim_start_matches("local:").trim_start_matches("or:"),
@@ -380,6 +380,24 @@ impl Call for Local {
         if let Ok(Value::Object(extra)) = std::env::var("HOLLOWMARK_LOCAL_PARAMS").map(|p| serde_json::from_str(&p).unwrap_or(Value::Null)) {
             body.as_object_mut().unwrap().extend(extra);
         }
+        let reply = self.post(model, &body)?;
+        // The local model at times answered in prose alone, its intent sound but no JSON ("I'll
+        // gather 2 hours of wood from the coppice."): 5% of its day decisions and 5 talks in
+        // session 1294, half its failures. Its own words go back with a bid for the JSON.
+        if reply.contains('{') || key == "readiness" {
+            return Ok(reply);
+        }
+        body["messages"].as_array_mut().unwrap().extend([json!({"role": "assistant", "content": reply}), json!({"role": "user", "content": "Now give that as the JSON object asked for, nothing else."})]);
+        self.post(model, &body)
+    }
+    fn usage(&self) -> Value {
+        let usage = self.usage.lock().unwrap();
+        usage.iter().map(|(m, t)| (m.clone(), json!({"input": t[0], "cached": t[1], "output": t[2], "reasoning": t[3]}))).collect()
+    }
+}
+
+impl Local {
+    fn post(&self, model: &str, body: &Value) -> anyhow::Result<String> {
         // The server restarts itself in about three minutes after a crash (an illegal memory
         // access in vLLM, Oct 24): it is waited for, not taken for the service gone.
         let mut wait = 5;
@@ -388,7 +406,7 @@ impl Call for Local {
             if let Some(k) = &self.key {
                 req = req.set("Authorization", &format!("Bearer {k}"));
             }
-            match req.send_json(&body) {
+            match req.send_json(body) {
                 Ok(r) => break r.into_json()?,
                 Err(ureq::Error::Status(code, r)) if code < 500 && code != 429 => anyhow::bail!("local model {code}: {}", r.into_string().unwrap_or_default().chars().take(300).collect::<String>()),
                 Err(e) if wait > 160 => return Err(ServiceDown(format!("local model failed: {e}")).into()),
@@ -405,10 +423,6 @@ impl Call for Local {
         t[2] += n(&u["completion_tokens"]);
         t[3] += n(&u["completion_tokens_details"]["reasoning_tokens"]);
         Ok(v["choices"][0]["message"]["content"].as_str().unwrap_or("").to_string())
-    }
-    fn usage(&self) -> Value {
-        let usage = self.usage.lock().unwrap();
-        usage.iter().map(|(m, t)| (m.clone(), json!({"input": t[0], "cached": t[1], "output": t[2], "reasoning": t[3]}))).collect()
     }
 }
 
