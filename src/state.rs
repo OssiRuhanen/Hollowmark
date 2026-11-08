@@ -2660,6 +2660,14 @@ impl World {
         self.works(fid, content).map(|d| d.notary).max().unwrap_or(0)
     }
 
+    /// Does a counting house collect what is owed to `cid`: their own, or their people's in common?
+    pub fn collects(&self, cid: &str, content: &crate::content::Content) -> bool {
+        let f = self.characters.get(cid).map(|c| c.faction.as_str());
+        self.places.values().flat_map(|p| &p.buildings).any(|b| {
+            content.buildings.get(&b.kind).is_some_and(|d| d.collects) && (b.owner.as_deref() == Some(cid) || (b.owner.is_none() && b.faction.as_deref() == f))
+        })
+    }
+
     /// `a` comes to hold `b` so; false for a stance that is none of the four.
     pub fn set_stance(&mut self, a: &str, b: &str, stance: &str) -> bool {
         let stance = stance.trim().to_lowercase();

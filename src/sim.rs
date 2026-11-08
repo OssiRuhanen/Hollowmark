@@ -981,7 +981,49 @@ impl<'a> Sim<'a> {
         }
         // Settled debts live on in the archive only.
         self.world.contracts.retain(|k| k.status == Deal::Open);
-        for k in broken {
+        for mut k in broken {
+            // A creditor's counting house takes what is owed from the debtor's purse, pack and chest
+            // (Seraphine's Nightjar's Bank: 6 debts broke in session 1304 and loans bound no one).
+            let mut taken = Bag::new();
+            if self.world.collects(&k.creditor, self.content) {
+                if let Some(d) = self.world.characters.get_mut(&k.debtor) {
+                    for (item, n) in k.owed.iter_mut() {
+                        let got = if item == COINS {
+                            let purse = (*n).min(d.coins);
+                            d.coins -= purse;
+                            let chest = (*n - purse).min(d.chest.get(COINS).copied().unwrap_or(0));
+                            crate::state::bag_take(&mut d.chest, COINS, chest);
+                            purse + chest
+                        } else {
+                            let got = (*n).min(d.inventory.get(item).copied().unwrap_or(0));
+                            crate::state::bag_take(&mut d.inventory, item, got);
+                            got
+                        };
+                        *n -= got;
+                        crate::state::bag_add(&mut taken, item, got);
+                    }
+                }
+                k.owed.retain(|_, n| *n > 0);
+                if let Some(c) = self.world.characters.get_mut(&k.creditor) {
+                    for (item, n) in &taken {
+                        if item == COINS {
+                            c.coins += n;
+                        } else {
+                            crate::state::bag_add(&mut c.inventory, item, *n);
+                        }
+                    }
+                }
+            }
+            if !taken.is_empty() {
+                let text = format!("{}'s counting house takes from {} what was owed: {}.", self.world.char_name(&k.creditor), self.world.char_name(&k.debtor), actions::bag_text_coins(self.content, &taken));
+                self.log.push(tick, "debt_paid", None, &[&k.debtor, &k.creditor], text);
+                if let Some(d) = self.world.characters.get_mut(&k.debtor) {
+                    d.mind.relations.entry(k.creditor.clone()).or_default().shift(-1);
+                }
+            }
+            if k.owed.is_empty() {
+                continue;
+            }
             if let Some(d) = self.world.characters.get_mut(&k.debtor) {
                 d.reputation -= 3;
             }
@@ -3887,10 +3929,16 @@ mod tests {
         assert_eq!(owes(&w, "wren").and_then(|o| o.get("wood").copied()), Some(6));
         actions::hand_over(&mut w, &content, "edda", "wren", &[(COINS.to_string(), 90)].into(), &mut log).unwrap();
         assert!(owes(&w, "edda").is_none(), "paid by giving");
+        // Rule: a creditor's counting house takes what the debtor holds; only the rest breaks.
+        w.characters.get_mut("wren").unwrap().inventory = Bag::from([("wood".to_string(), 4)]);
+        w.places.get_mut(&place).unwrap().buildings.push(Building { id: 997, kind: "counting_house".into(), owner: Some("edda".into()), ..Default::default() });
+        let wood = w.characters["edda"].inventory.get("wood").copied().unwrap_or(0);
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         sim.world.tick += 12;
         sim.contracts();
-        assert!(sim.world.contracts.is_empty() && sim.log.events.iter().any(|e| e.kind == "debt_broken" && e.actors[0] == "wren"));
+        assert_eq!(sim.world.characters["edda"].inventory.get("wood").copied().unwrap_or(0), wood + 4);
+        assert!(sim.log.events.iter().any(|e| e.kind == "debt_broken" && e.actors[0] == "wren" && e.text.contains("2 wood")));
+        assert!(sim.world.contracts.is_empty() && sim.log.events.iter().any(|e| e.kind == "debt_paid" && e.actors[0] == "wren"));
     }
 
     /// Answers every offer with a counter, and every counter with yes.

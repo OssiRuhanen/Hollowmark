@@ -894,6 +894,10 @@ pub struct BuildingDef {
     /// a sealed treaty forfeits ten times it to them and has it counted twice against their word.
     #[serde(default)]
     pub notary: u32,
+    /// A counting house: debts owed its owner (all its people, held in common) that fall due
+    /// unpaid are taken from the debtor's purse, pack and chest, as much as they hold.
+    #[serde(default)]
+    pub collects: bool,
     /// At its people's home, quivers of crossbow bolts from their store it shoots a round, a level,
     /// at the Old Wyrm when it swoops (wyrm::volleys).
     #[serde(default)]

@@ -1807,10 +1807,13 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
         let _ = writeln!(s, "WANTED AT {}{at}: the {} #{} wants {} {}, and its purse pays {pay}c each to whoever works on it with them in their pack; you and your trade's stores hold {}.",world.place_name(p), content.building_name(&x.kind), x.id, x.needed[k], content.item_name(k), held(k));
     }
     for k in world.contracts.iter().filter(|k| k.status == Deal::Open) {
+        let house = world.collects(&k.creditor, content);
         if k.debtor == c.id {
-            let _ = writeln!(s, "You OWE {} {} by {} (give it to them to repay).", world.true_name(&k.creditor), bag_text_coins(content, &k.owed), clock(k.due));
+            let seized = if house { "; unpaid then, their counting house takes it from your purse, pack and chest" } else { "" };
+            let _ = writeln!(s, "You OWE {} {} by {} (give it to them to repay{seized}).", world.true_name(&k.creditor), bag_text_coins(content, &k.owed), clock(k.due));
         } else if k.creditor == c.id {
-            let _ = writeln!(s, "{} owes you {} by {}.", world.true_name(&k.debtor), bag_text_coins(content, &k.owed), clock(k.due));
+            let seized = if house { " (unpaid then, your counting house takes it from them)" } else { "" };
+            let _ = writeln!(s, "{} owes you {} by {}{seized}.", world.true_name(&k.debtor), bag_text_coins(content, &k.owed), clock(k.due));
         }
     }
     // Others' hideouts one knows the way to: a secret to keep, sell or betray.
