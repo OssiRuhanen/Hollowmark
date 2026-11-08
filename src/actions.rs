@@ -3868,8 +3868,8 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     // What one's trade, skills, plan and goals never touch is not offered: in sessions 464-466 a
     // council motion was picked 0 times in 1,453 offers, pulling down an idle building 0 in 1,219,
     // razing 0 in 895, setting terms 8 in 2,577, repairs 5 in 1,506 and upgrades 5 in 1,492, and
-    // only the sleuth investigated. The night's plan names the rest. Thieves and carpenters who play
-    // keep the stage (eyes off purses), and teaching stays, which a lab without it lost (13 to 0).
+    // only the sleuth investigated. The night's plan names the rest. Teaching stays, which a lab
+    // without it lost (13 to 0).
     let aims = aims(c);
     let means = |words: &[&str]| words.iter().any(|w| aims.contains(w));
     // The hard deeds open also to what the voice asks (path, course, whispers); the rest stays the plan's.
@@ -3879,7 +3879,12 @@ pub fn choices(world: &World, content: &Content, cid: &str) -> Vec<Choice> {
     let council_day = day_of(world.tick) % COUNCIL_EVERY == 0;
     let mender = trade_does(content, c, "repair");
     out.retain(|ch| match ch.template["verb"].as_str().unwrap_or("") {
-        "perform" => skilled("performing") || skill_level(c, "performing") >= 10 || means(&["perform", "song", "sing", "music", "tale", "audience", "tips"]),
+        // The stage is the minstrel's, or theirs whom the plan or the voice sends to it: the Brotherhood's
+        // players asked that only Velora and Seraphine perform, "they are thieves, not stage performers",
+        // while all six stood at performing 73-91 and four played at the Stair with no plan saying so
+        // (session 1303).
+        // Whole words: "sing" hid in "promising" and kept Adanneon on the stage.
+        "perform" => skilled("performing") || wills(&["perform", "song", " sing ", " sing,", "singing", "music", "ballad", "audience", " tips", "minstrel", " stage"]),
         // In w1's last 20 sessions nobody investigated: the robbed, who alone knew of an unseen
         // theft, never saw the option unless investigation was among their best skills.
         "investigate" => skilled("investigation") || means(&["investigat", "culprit", "who stole", "thief who"]) || robbed_here(world, c) || audits(c, content),
@@ -13523,6 +13528,10 @@ mod tests {
         let (mut w, c) = world();
         let edda = w.characters.get_mut("edda").unwrap();
         edda.skills.insert("performing".into(), 400.0);
+        edda.profession_skills = vec!["baking".into(), "cooking".into()];
+        // Rule (Brotherhood proposal, session 1303): skill alone does not open the stage to one not of the trade.
+        assert!(!choices(&w, &c, "edda").iter().any(|x| x.template["verb"] == "perform"));
+        w.characters.get_mut("edda").unwrap().mind.plan = "Sing for tips at the square.".into();
         assert!(choices(&w, &c, "edda").iter().any(|x| x.template["verb"] == "perform"));
         let edda = w.characters.get_mut("edda").unwrap();
         edda.marks.insert("performing".into(), "down".into());
