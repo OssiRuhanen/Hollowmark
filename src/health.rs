@@ -180,6 +180,36 @@ fn interest(dir: &Path, world: &World, session: u64, events: &[Event]) -> (Strin
     (s, v)
 }
 
+/// The nights' lessons are where characters keep stumbling: on Nov 8, 2026 a third of w1's said
+/// "a promise is not payment" in some form, and seven had each found by failing that their own
+/// people tip no show. Grouped by the first theme a lesson names, with one example each.
+fn lessons(world: &World) -> String {
+    const THEMES: [(&str, &[&str]); 8] = [
+        ("peoples: council, peace", &["council", "motion", "treaty", "peace", "war", "notice", "vote", "authoriz"]),
+        ("truth: rumour, proof", &["rumour", "rumor", "proof", "prove", "evidence", "accus", "lie", "invent", "witness", "testimony", "bluff", "hatred"]),
+        ("danger and theft", &["guard", "attack", "raid", "theft", "steal", "thief", "enemy", "hostile", "skeleton", "beast", "wounded"]),
+        ("deals: promise, pay, deliver", &["promis", "pay", "paid", "deliver", "offer", "agree", "bargain", "consent", "handover", "transfer", "commission", "settle", "refus"]),
+        ("selling and buying", &["sell", "sale", "buy", "bought", "price", "stall", "profit", "customer", "tip", "applause", "purse", "earn"]),
+        ("food, rest, wounds", &["food", "hunger", "starv", "eat", "water", "drink", "thirst", "sleep", "exhaust", "tired", "fever", "meal", "supper"]),
+        ("making and building", &["recipe", "craft", "batch", "material", "construct", "build", "station", "forge", "smelt", "bake"]),
+        ("goods: pack, store, carry", &["pack", "stock", "store", "withdraw", "deposit", "chest", "carry", "stash", "inventory", "unload"]),
+    ];
+    let mut groups: BTreeMap<usize, Vec<&str>> = BTreeMap::new();
+    let all: Vec<&str> = world.characters.values().filter(|c| c.alive).flat_map(|c| c.mind.lessons.iter().map(String::as_str)).collect();
+    for l in &all {
+        let low = l.to_lowercase();
+        let words: Vec<&str> = low.split(|ch: char| !ch.is_alphanumeric()).collect();
+        let i = THEMES.iter().position(|(_, keys)| keys.iter().any(|k| words.iter().any(|w| w.starts_with(k)))).unwrap_or(THEMES.len());
+        groups.entry(i).or_default().push(l);
+    }
+    let mut rows: Vec<(usize, Vec<&str>)> = groups.into_iter().collect();
+    rows.sort_by_key(|(_, v)| std::cmp::Reverse(v.len()));
+    rows.iter()
+        .map(|(i, v)| format!("- {} {} ({}%): \"{}\"", THEMES.get(*i).map_or("other", |t| t.0), v.len(), 100 * v.len() / all.len().max(1), v[0]))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn count_lines(dir: &Path, exts: &[&str]) -> usize {
     let mut n = 0;
     if let Ok(rd) = std::fs::read_dir(dir) {
@@ -325,6 +355,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     if !course_text.is_empty() {
         let _ = writeln!(s, "\n## Courses and deeds (successful day choices by its living members)\n\n{course_text}");
     }
+    let _ = writeln!(s, "\n## Lessons the living hold, by theme (fix why they fail there)\n\n{}", lessons(&world));
     let _ = writeln!(s, "\n## Characters\n");
     // The long dead (16 of 46 in session 480) only hid the living.
     for c in world.characters.values().filter(|c| c.alive || c.died > start) {
