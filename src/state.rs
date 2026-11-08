@@ -159,6 +159,9 @@ pub struct World {
     /// Building kinds that watch their place and the roads out of it, and count twice in taking land.
     #[serde(skip)]
     pub sights: BTreeSet<String>,
+    /// Land was set back to homes, outposts and works when outposts came to claim it (regions).
+    #[serde(default)]
+    pub lands_reset: bool,
     /// Building kinds whose people see other councils' motions (the mirror reads it with no content).
     #[serde(skip)]
     pub watching: BTreeSet<String>,
@@ -1913,6 +1916,7 @@ impl World {
             treaties: vec![],
             hiding: content.buildings.iter().filter(|(_, d)| d.hides).map(|(k, _)| k.clone()).collect(),
             watching: content.buildings.iter().filter(|(_, d)| d.councils).map(|(k, _)| k.clone()).collect(),
+            lands_reset: true,
             sights: content.buildings.iter().filter(|(_, d)| d.sight).map(|(k, _)| k.clone()).collect(),
         }
     }
@@ -1966,6 +1970,10 @@ impl World {
         let wars: Vec<(String, String)> = self.factions.iter().flat_map(|(a, f)| f.hostile.iter().map(move |b| (a.clone(), b.clone()))).collect();
         for (a, b) in wars {
             self.war(&a, &b);
+        }
+        if !self.lands_reset {
+            self.reset_lands(content);
+            self.lands_reset = true;
         }
         self.claim_lands();
         for r in self.places.values_mut().flat_map(|p| p.resources.iter_mut()).filter(|r| r.used == 0) {
@@ -2258,34 +2266,56 @@ impl World {
     /// with 2 or more buildings there and more than any other, a watch post counting as two (the
     /// user, Oct 29 2026: a tower marks the land as its people's). Returns the places newly taken.
     pub fn claim_lands(&mut self) -> Vec<(String, String)> {
-        let mut taken = vec![];
-        for (pid, p) in self.places.iter_mut() {
+        // Land grows by outposts, a road at a time (regions, Nov 8 2026): an unowned place becomes a
+        // people's when a watch post of theirs stands there and a road joins it to their land or home.
+        let land: BTreeMap<String, String> = self.places.iter().filter_map(|(k, p)| Some((k.clone(), p.owner.clone()?))).collect();
+        let next_to = |pid: &str, f: &str| self.factions.get(f).is_some_and(|x| x.home == pid) || self.routes.iter().any(|(a, b)| (a == pid && land.get(b).map(String::as_str) == Some(f)) || (b == pid && land.get(a).map(String::as_str) == Some(f)) || (a == pid && self.factions.get(f).is_some_and(|x| &x.home == b)) || (b == pid && self.factions.get(f).is_some_and(|x| &x.home == a)));
+        let mut new: Vec<(String, String)> = vec![];
+        for (pid, p) in &self.places {
             let home = self.factions.iter().find(|(_, f)| &f.home == pid).map(|(k, _)| k.clone());
-            let built = || {
-                let mut n: BTreeMap<&String, u32> = BTreeMap::new();
-                for b in &p.buildings {
-                    if let Some(f) = b.faction.as_ref().filter(|f| self.factions.contains_key(*f)) {
-                        *n.entry(f).or_default() += if self.sights.contains(&b.kind) { 2 } else { 1 };
+            let claim = match (&home, &p.owner) {
+                (Some(h), o) if o.as_ref() != Some(h) => Some(h.clone()),
+                (None, None) => {
+                    let mut n: BTreeMap<&String, u32> = BTreeMap::new();
+                    for b in p.buildings.iter().filter(|b| b.condition > 0.0 && self.sights.contains(&b.kind)) {
+                        if let Some(f) = b.faction.as_ref().filter(|f| self.factions.contains_key(*f) && next_to(pid, f)) {
+                            *n.entry(f).or_default() += 1;
+                        }
+                    }
+                    let mut v: Vec<(&String, u32)> = n.into_iter().collect();
+                    v.sort_by_key(|(_, k)| std::cmp::Reverse(*k));
+                    match v.as_slice() {
+                        [(f, a), rest @ ..] if rest.first().is_none_or(|(_, b)| b < a) => Some(f.to_string()),
+                        _ => None,
                     }
                 }
-                let mut v: Vec<(&String, u32)> = n.into_iter().collect();
-                v.sort_by_key(|(_, k)| std::cmp::Reverse(*k));
-                match v.as_slice() {
-                    [(f, a), rest @ ..] if *a >= 2 && rest.first().is_none_or(|(_, b)| b < a) => Some(f.to_string()),
-                    _ => None,
-                }
-            };
-            let new = match (&home, &p.owner) {
-                (Some(h), o) if o.as_ref() != Some(h) => Some(h.clone()),
-                (None, None) => built(),
                 _ => None,
             };
-            if let Some(f) = new {
-                p.owner = Some(f.clone());
-                taken.push((pid.clone(), f));
+            if let Some(f) = claim {
+                new.push((pid.clone(), f));
             }
         }
-        taken
+        for (pid, f) in &new {
+            self.places.get_mut(pid).unwrap().owner = Some(f.clone());
+        }
+        new
+    }
+
+    /// Once, when outposts came to claim land (regions, Nov 8 2026, the user's choice a): a people
+    /// keeps its home and the places where it has a watch post or a work; the rest is free again.
+    /// The Brotherhood held 49 of w1's 74 places with five folk.
+    pub fn reset_lands(&mut self, content: &crate::content::Content) -> Vec<(String, String)> {
+        let mut freed = vec![];
+        for (pid, p) in self.places.iter_mut() {
+            let Some(f) = p.owner.clone() else { continue };
+            let home = self.factions.get(&f).is_some_and(|x| &x.home == pid);
+            let holds = p.buildings.iter().any(|b| b.faction.as_deref() == Some(f.as_str()) && (self.sights.contains(&b.kind) || content.buildings.get(&b.kind).is_some_and(|d| d.resource.is_some())));
+            if !home && !holds {
+                p.owner = None;
+                freed.push((pid.clone(), f));
+            }
+        }
+        freed
     }
 
     /// Each dawn, a people at war takes an enemy's land (not a home while one of them lives) by holding it OCCUPY_DAYS

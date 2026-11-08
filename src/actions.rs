@@ -2832,6 +2832,14 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Chara
     if let Some(item) = b.needs_land.as_ref().filter(|i| !place.resources.iter().any(|r| r.building.is_none() && &r.def.item == *i)) {
         return Some(format!("a {} goes only where the land itself yields {item}, not at {}", b.name, place.name));
     }
+    // A work on a deposit goes only on one's people's own land (regions, Nov 8 2026): a watch post
+    // claims free land a road from theirs.
+    if b.needs_land.is_some() && b.resource.is_some() && place.owner.as_deref() != Some(fid) {
+        return Some(match &place.owner {
+            Some(o) => format!("a {} goes only on your people's land, and {} is {}'s", b.name, place.name, world.factions.get(o).map_or(o.as_str(), |f| f.name.as_str())),
+            None => format!("a {} goes only on your people's land: lay a watch post at {} first; it claims free land a road from yours", b.name, place.name),
+        });
+    }
     if let Some(r) = b.requires.iter().find(|r| !world.has_required(at, r, content)) {
         // Wenna planned a hen coop at full Ashford four nights, told only it "needs a wheat farm
         // at Ashford first", while no plot was free for the farm either (session 903).
@@ -15237,33 +15245,46 @@ mod tests {
         assert!(w.route("quarry", "cairnridge", "grist").is_none());
     }
 
-    // Rule: a watch post alone makes unowned land its people's and sees a road away (the user, Oct 29 2026).
+    // Rule: a watch post makes unowned land its people's when a road joins it to their land or home,
+    // and sees a road away (the user, Oct 29 2026; a road at a time since regions, Nov 8 2026).
     #[test]
-    fn a_watch_post_takes_the_land_and_sees_the_roads() {
+    fn a_watch_post_takes_the_land_next_to_its_peoples_and_sees_the_roads() {
         let (mut w, _) = world();
         w.claim_lands();
-        let place = w.places.iter().find(|(pid, p)| p.owner.is_none() && !w.factions.values().any(|f| &f.home == *pid) && p.buildings.is_empty() && !w.roads_from(pid).is_empty()).map(|(k, _)| k.clone()).unwrap();
-        w.places.get_mut(&place).unwrap().buildings.push(Building { id: 0, kind: "watch_post".into(), faction: Some("ashford".into()), ..Default::default() });
+        let near = |w: &World, pid: &str| w.roads_from(pid).iter().any(|r| w.places[r].owner.as_deref() == Some("ashford"));
+        let free = |w: &World, by: bool| w.places.iter().find(|(pid, p)| p.owner.is_none() && !w.factions.values().any(|f| &f.home == *pid) && p.buildings.is_empty() && near(w, pid) == by).map(|(k, _)| k.clone());
+        let post = Building { id: 0, kind: "watch_post".into(), faction: Some("ashford".into()), ..Default::default() };
+        if let Some(far) = free(&w, false) {
+            w.places.get_mut(&far).unwrap().buildings.push(post.clone());
+            assert!(w.claim_lands().is_empty(), "a post with no road to its people's land claims nothing");
+        }
+        let place = free(&w, true).unwrap();
+        w.places.get_mut(&place).unwrap().buildings.push(post);
         assert_eq!(w.claim_lands(), vec![(place.clone(), "ashford".to_string())]);
         let road = w.roads_from(&place)[0].clone();
         assert!(w.watched("ashford").contains(&road) && !w.watched("vel").contains(&road));
     }
 
-    // Rule: land is taken by building only while no people owns it; after that building changes nothing
-    // (the user's wish, Oct 23: the map must not flip with every shed).
+    // Rule: land once owned is not built away (the user's wish, Oct 23: the map must not flip with
+    // every shed); and when outposts came, a people kept only its home, posts and works (choice a).
     #[test]
-    fn land_once_owned_is_not_built_away() {
-        let (mut w, _) = world();
+    fn land_once_owned_is_not_built_away_and_the_reset_keeps_posts_and_works() {
+        let (mut w, c) = world();
         w.claim_lands();
         let place = w.places.iter().find(|(pid, p)| p.owner.is_none() && !w.factions.values().any(|f| &f.home == *pid) && p.buildings.is_empty()).map(|(k, _)| k.clone()).unwrap();
-        let shed = |f: &str| Building { id: 0, kind: "well".into(), faction: Some(f.into()), ..Default::default() };
-        w.places.get_mut(&place).unwrap().buildings.push(shed("ashford"));
-        assert!(w.claim_lands().is_empty());
-        w.places.get_mut(&place).unwrap().buildings.push(shed("ashford"));
-        assert_eq!(w.claim_lands(), vec![(place.clone(), "ashford".to_string())]);
-        w.places.get_mut(&place).unwrap().buildings.extend([shed("vel"), shed("vel"), shed("vel")]);
+        w.places.get_mut(&place).unwrap().owner = Some("ashford".into());
+        w.places.get_mut(&place).unwrap().buildings.extend((0..3).map(|i| Building { id: 900 + i, kind: "watch_post".into(), faction: Some("vel".into()), ..Default::default() }));
         w.claim_lands();
         assert_eq!(w.places[&place].owner.as_deref(), Some("ashford"));
+        w.places.get_mut(&place).unwrap().buildings.clear();
+        let other = w.places.iter().find(|(pid, p)| p.owner.is_none() && **pid != place && !w.factions.values().any(|f| &f.home == *pid)).map(|(k, _)| k.clone()).unwrap();
+        w.places.get_mut(&other).unwrap().owner = Some("ashford".into());
+        w.places.get_mut(&other).unwrap().buildings.push(Building { id: 910, kind: "watch_post".into(), faction: Some("ashford".into()), ..Default::default() });
+        w.reset_lands(&c);
+        assert_eq!(w.places[&place].owner, None);
+        assert_eq!(w.places[&other].owner.as_deref(), Some("ashford"));
+        let home = w.factions["ashford"].home.clone();
+        assert_eq!(w.places[&home].owner.as_deref(), Some("ashford"));
     }
 
     // Rule: at war a watch post holds an enemy's land for its people, its masters' coming starts the

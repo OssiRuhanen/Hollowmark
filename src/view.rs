@@ -3276,10 +3276,11 @@ pub fn works_line(world: &World, content: &Content, fid: &str) -> Option<String>
             if !skills.contains(&&r.skill) || f.stockpile.get(&r.item).copied().unwrap_or(0) >= crate::creatures::STOCK_ENOUGH {
                 continue;
             }
-            let at = world.places.iter().filter(|(pid, p)| p.owner.as_deref().is_none_or(|o| o == fid || !world.is_hostile(fid, o)) && p.resources.iter().any(|r| r.building.is_none() && !r.found && &r.def.item == land) && !p.buildings.iter().any(|b| &b.kind == kind && b.faction.as_deref() == Some(fid)) && (far.contains_key(*pid) || **pid == f.home)).min_by_key(|(pid, _)| far.get(*pid).copied().unwrap_or(0));
+            let at = world.places.iter().filter(|(pid, p)| p.owner.as_deref().is_none_or(|o| o == fid) && p.resources.iter().any(|r| r.building.is_none() && !r.found && &r.def.item == land) && !p.buildings.iter().any(|b| &b.kind == kind && b.faction.as_deref() == Some(fid)) && (far.contains_key(*pid) || **pid == f.home)).min_by_key(|(pid, _)| far.get(*pid).copied().unwrap_or(0));
             if let Some((pid, p)) = at {
                 let a = if d.name.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
-                could.push((far.get(pid).copied().unwrap_or(0), format!("{a} {} at {} ({}; {})", d.name, p.name, content.item_name(&r.item), content.bag_text(&d.cost))));
+                let claim = if p.owner.as_deref() == Some(fid) { "" } else { ", on land a watch post there first makes yours" };
+                could.push((far.get(pid).copied().unwrap_or(0), format!("{a} {} at {} ({}; {}{claim})", d.name, p.name, content.item_name(&r.item), content.bag_text(&d.cost))));
             }
         }
         could.sort();
