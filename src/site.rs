@@ -177,6 +177,14 @@ impl Site {
                 out.push(format!("{name} left the valley, sent away by their player"));
             }
         }
+        // A region Logos has not shaped in a week is turned away, so its player may send the group
+        // again: a group left "building" could never be changed or sent anew.
+        let (stale, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut world.region_requests).into_iter().partition(|r| world.tick >= r.tick + REGION_WAIT);
+        world.region_requests = keep;
+        for r in stale {
+            world.verdicts.insert(r.code, verdict(&Err(anyhow::anyhow!("your region could not be shaped from its description; send the group again, with another description or a home in the valley"))));
+            out.push(format!("{}'s region was not shaped in time and is turned away", r.group["name"].as_str().unwrap_or("?")));
+        }
         for p in pending {
             let code = p["code"].as_str().unwrap_or("").to_string();
             if world.verdicts.contains_key(&code) {
@@ -416,6 +424,9 @@ impl Site {
         Ok(self.req("GET", "/admin/tools").call()?.into_json()?)
     }
 }
+
+/// How long a region request waits for Logos to shape it: two wakes and more.
+const REGION_WAIT: u64 = 7 * 24;
 
 pub fn verdict(result: &anyhow::Result<Vec<String>>) -> Value {
     match result {

@@ -1436,7 +1436,8 @@ pub struct Whisper {
     #[serde(default, skip_serializing_if = "is_zero64")]
     pub done: u64,
     /// How they set it down: "done", "mine" (made their own, in their goals and story), "let go",
-    /// or "idle" (it kept them waiting, whole, and the engine set it down).
+    /// "idle" (it kept them waiting, whole, and the engine set it down), or "replaced" (the voice
+    /// sent another in its place).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub how: String,
 }

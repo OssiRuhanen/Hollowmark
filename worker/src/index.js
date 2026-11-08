@@ -525,8 +525,17 @@ async function ask(env, req) {
   return no ? json({ error: no }, 429) : json({ ok: true });
 }
 
+// A question waiting past CHAT_WAIT seconds has failed: the answerer is down (chat.sh gives one 15 min), and a
+// question left pending barred its code from asking again and kept its page polling every 5 s.
+const CHAT_WAIT = 1800;
+async function unstick(env, code) {
+  await env.DB.prepare("UPDATE chats SET status = 'failed', answer = 'Logos could not get to this; ask again.', answered = ? WHERE code = ? AND status = 'pending' AND created < ?")
+    .bind(now(), code, now() - CHAT_WAIT).run();
+}
+
 // Logos is asked when the limits allow; null when it is, else why not.
 async function askLogos(env, code, text, room) {
+  await unstick(env, code);
   if (await env.DB.prepare("SELECT 1 FROM chats WHERE code = ? AND status = 'pending'").bind(code).first()) return "Logos is still answering your last question";
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM chats WHERE code = ? AND created > ?").bind(code, now() - 86400).first();
   if (n.n >= ASKS_A_DAY) return `${ASKS_A_DAY} questions a day per group`;
@@ -1189,6 +1198,7 @@ export default {
       // A code's own questions to Logos and the answers, oldest first.
       if (req.method === "GET" && path.startsWith("/api/chat/")) {
         const code = decodeURIComponent(path.slice("/api/chat/".length)).trim().toLowerCase();
+        await unstick(env, code);
         const { results } = await env.DB.prepare("SELECT id, question, answer, status, created, notes FROM chats WHERE code = ? AND room IS NULL ORDER BY id DESC LIMIT 30").bind(code).all();
         return json(results.reverse().map((r) => ({ ...r, notes: r.notes ? JSON.parse(r.notes) : [] })));
       }

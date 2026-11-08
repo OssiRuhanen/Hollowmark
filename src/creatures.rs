@@ -68,8 +68,7 @@ pub fn band(world: &World, faction: &str, place: &str) -> Vec<String> {
     // Not the asleep, the senseless, the gaoled or the bound: Mordekai, lying senseless, was robbed
     // again in every fight his people had beside him, and sleeping brothers were dragged into raids.
     world.characters.values()
-        .filter(|c| c.alive && c.place == place && c.faction == faction && !actions::travelling(c) && !crate::wyrm::is(c))
-        .filter(|c| !c.asleep && !actions::senseless(c) && c.gaoled <= world.tick && actions::fettered_by(world, c).is_none())
+        .filter(|c| c.place == place && c.faction == faction && !actions::travelling(c) && !crate::wyrm::is(c) && actions::able(world, c))
         .map(|c| c.id.clone()).collect()
 }
 
@@ -993,8 +992,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                 } else if def.aggressive && rng.gen_bool(AMBUSH) {
                     // A beast leaves the senseless lie: a troll felled Mordekai six times in a day at the
                     // Deep Stair, each fall keeping him down for the next, so he never woke to flee (w1, session 261).
-                    let down = |c: &Character| c.activity.as_ref().is_some_and(|a| a.label == combat::SENSELESS_LABEL);
-                    let near: Vec<String> = world.characters.values().filter(|c| c.alive && c.place == place && !actions::travelling(c) && !kin(c) && !down(c) && !crate::wyrm::is(c)).map(|c| c.id.clone()).collect();
+                    let near: Vec<String> = world.characters.values().filter(|c| c.alive && c.place == place && !actions::travelling(c) && !kin(c) && !actions::senseless(c) && !crate::wyrm::is(c)).map(|c| c.id.clone()).collect();
                     if let Some(v) = near.choose(&mut rng) {
                         fight_wild(world, content, id, v, true, log);
                     }

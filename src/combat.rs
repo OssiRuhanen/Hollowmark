@@ -174,7 +174,7 @@ pub fn person(c: &Character, content: &Content, side: usize, stance: &str, mercy
         dice: m.dice,
         bonus: m.bonus,
         crit: m.crit,
-        out: if c.activity.as_ref().is_some_and(|a| a.label == SENSELESS_LABEL) { Out::Down } else { Out::Standing },
+        out: if actions::senseless(c) { Out::Down } else { Out::Standing },
         person: true,
         say: false,
         turned: false,

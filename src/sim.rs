@@ -1080,7 +1080,7 @@ impl<'a> Sim<'a> {
             let m = world.meetings[i].clone();
             for id in &m.members {
                 let Some(c) = world.characters.get(id).filter(|c| c.alive) else { continue };
-                let (here, free) = (c.place == m.place, c.activity.is_none() && !c.asleep && !actions::senseless(c));
+                let (here, free) = (c.place == m.place, c.activity.is_none() && actions::able(world, c));
                 if here && !m.came.contains(id) {
                     world.meetings[i].came.push(id.clone());
                 }
@@ -1105,7 +1105,7 @@ impl<'a> Sim<'a> {
                 actions::interrupt(world, self.content, &m.members[0], &mut self.log);
                 world.characters.get_mut(&m.members[0]).unwrap().mind.today.push_back("You are woken: those you were to meet are here to set off.".into());
             }
-            let ready = |c: &Character| c.alive && c.place == m.place && !c.asleep && !actions::travelling(c) && !actions::senseless(c) && c.gaoled <= tick && actions::fettered_by(world, c).is_none();
+            let ready = |c: &Character| c.place == m.place && !actions::travelling(c) && actions::able(world, c);
             let here: Vec<String> = m.members.iter().filter(|x| world.characters.get(*x).is_some_and(|c| ready(c))).cloned().collect();
             let all = m.members.iter().all(|x| here.contains(x) || world.characters.get(x).is_none_or(|c| !c.alive));
             if here.len() < 2 || !(all || tick + 1 == m.at + GATHER_HOURS) {
@@ -1626,7 +1626,7 @@ impl<'a> Sim<'a> {
         let world = &self.world;
         let ids: Vec<String> = fighters.iter().map(|f| f.id.clone()).collect();
         // Not those the gaol holds: a prisoner joined a fight at the gaol and fled out of it (Oct 29 2026).
-        let awake = |c: &Character| c.alive && c.place == a.place && !c.asleep && c.gaoled <= world.tick && !actions::travelling(c) && c.activity.as_ref().is_none_or(|x| x.label != combat::SENSELESS_LABEL);
+        let awake = |c: &Character| c.alive && c.place == a.place && !c.asleep && c.gaoled <= world.tick && !actions::travelling(c) && !actions::senseless(c);
         let victim = fighters.iter().position(|f| f.id == a.victim && f.person && awake(&world.characters[&f.id]));
         // A company stands with the one it goes with, unasked.
         let company: Vec<(String, usize, String)> = world.characters.values().filter(|c| awake(c) && !ids.contains(&c.id)).filter_map(|c| fighters.iter().find(|f| f.person && f.id == c.follows).map(|f| (c.id.clone(), f.side, f.mercy.clone()))).collect();

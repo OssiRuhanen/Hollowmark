@@ -202,6 +202,13 @@ pub fn senseless(c: &Character) -> bool {
     c.activity.as_ref().is_some_and(|a| a.label == crate::combat::SENSELESS_LABEL)
 }
 
+/// Alive, awake, in their senses and loose: neither in gaol nor in fetters. The one test of being
+/// able to act or answer now; filters each written by hand took part of it, and a meeting set a
+/// gaoled member walking out to it (Nov 8 2026).
+pub fn able(world: &World, c: &Character) -> bool {
+    c.alive && !c.asleep && !senseless(c) && c.gaoled <= world.tick && fettered_by(world, c).is_none()
+}
+
 /// Hours a stay in sanctuary lasts before one chooses again.
 const SANCTUARY_HOURS: u64 = 4;
 
@@ -1060,6 +1067,10 @@ pub fn settle_motions(world: &mut World, content: &Content, fid: &str, votes: &B
             Motion::JoinWar { ally, against } => match diplomacy_bar(world, fid, against, "war") {
                 Some(why) => done += &format!(" But {why}."),
                 None => {
+                    // Marching breaks a treaty with the foe as declaring war does: it once ran on, tribute and all, between enemies.
+                    if let Some(t) = world.break_treaty(fid, against, content) {
+                        tell_broken(world, &t, fid, against, "march to war and break", log);
+                    }
                     break_truce(world, fid, against, log);
                     world.war(fid, against);
                     // A secret ally who marches comes to light.
@@ -2415,6 +2426,8 @@ pub fn rise(world: &mut World, who: &str, here: &str) {
     (r.alive, r.spirit, r.offered, r.health, r.place, r.activity, r.asleep) = (true, false, 0, 40.0, here.to_string(), None, false);
     // Death ends a gaol term: one raised mid-sentence sat held at the altar (review of Oct 23).
     (r.hunger, r.thirst, r.gaoled, r.bail) = (0.0, 0.0, 0, 0);
+    // Nor do the work, company or fetters of the life before go on.
+    (r.steady, r.follows, r.held, r.fettered) = (None, String::new(), 0, None);
     let days = (tick - r.died) / 24;
     let text = format!("I {}, and lay dead {days} days; on Day {} the gods raised me at {at}. My goods lay where I fell, and the world has moved on without me.", crate::view::death(r), day_of(tick));
     r.mind.today.clear();
@@ -4902,6 +4915,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if to == here {
                 // Orren set off 10 times for "The Crossroads shed" while at the Crossroads (sessions 475-479).
                 return Err(format!("you are already at {}: its buildings, stores and people are here, so act on them now", world.place_name(&here)));
+            }
+            if c.gaoled > tick {
+                return Err(format!("you are held in gaol until {}: bail, a file or friends with picks free you sooner", crate::state::clock(c.gaoled)));
             }
             if let Some(by) = fettered_by(world, &c) {
                 return Err(format!("you are in fetters {} put on you, until {}: they can strike them off, someone with picks can free you, or bargain for it", world.char_name(by), crate::state::clock(c.fettered.as_ref().unwrap().0)));
@@ -11039,8 +11055,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
         let mut rng = rand::thread_rng();
         let (mut fled, mut veiled) = (vec![], vec![]);
         let hit: Vec<(String, bool)> = present(world, cid).iter()
-            .filter(|o| !o.asleep && o.faction != c.faction && o.species != "undead" && o.gaoled <= tick && o.fettered.as_ref().is_none_or(|f| f.0 <= tick))
-            .filter(|o| !o.activity.as_ref().is_some_and(|a| a.label == crate::combat::SENSELESS_LABEL))
+            .filter(|o| able(world, o) && o.faction != c.faction && o.species != "undead")
             .map(|o| (o.id.clone(), o.inventory.iter().any(|(k, n)| *n > 0 && content.items.get(k).is_some_and(|d| d.veils))))
             .collect();
         for (o, veil) in hit {
@@ -15232,6 +15247,33 @@ mod tests {
         assert!(!w.factions[&a].allies.contains(&x) && !w.is_hostile(&x, &b));
     }
 
+    // Rule: an ally who answers the call to war breaks its own treaty with the foe, as a declared
+    // war does (the call path left it running: tribute and free trade between enemies, Nov 8 2026).
+    #[test]
+    fn answering_a_call_to_war_breaks_a_treaty_with_the_foe() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let (a, b, x) = ("ashford".to_string(), "vel".to_string(), "wardens".to_string());
+        let mut third = w.factions[&a].clone();
+        (third.hostile, third.proposals, third.allies) = (vec![], vec![], vec![]);
+        w.factions.insert(x.clone(), third);
+        for f in [&a, &b] {
+            w.factions.get_mut(f).unwrap().hostile.clear();
+        }
+        w.ally(&a, &x, true, false);
+        let id = w.new_id();
+        w.treaties.push(Treaty { id, a: x.clone(), b: b.clone(), clauses: Clauses { tribute: 10, trade: true, ..Clauses::default() }, since: 0, until: None });
+        let by = w.characters.values().find(|o| o.faction == b).unwrap().id.clone();
+        let id = w.new_id();
+        w.factions.get_mut(&b).unwrap().proposals.push(Proposal { id, by, motion: Motion::War { faction: a.clone() }, why: String::new(), tick: 0, ballots: BTreeMap::new() });
+        settle_motions(&mut w, &c, &b, &BTreeMap::from([(id, (9, 0))]), &mut log);
+        let call = w.factions[&x].proposals.iter().find(|p| matches!(p.motion, Motion::JoinWar { .. })).unwrap().id;
+        settle_motions(&mut w, &c, &x, &BTreeMap::from([(call, (9, 0))]), &mut log);
+        assert!(w.is_hostile(&x, &b));
+        assert!(w.treaty(&x, &b).is_none() && !w.free_trade(&x, &b));
+        assert_eq!(w.factions[&x].broken, 1);
+    }
+
     // Rule: a treaty's clauses do what they say: land and its common buildings change hands, free
     // trade lifts the toll, tribute is paid at dawn, and a treasury that cannot pay breaks it and
     // stains the payer's word (diplomacy went unused once nothing agreed ran on, Oct 29 2026).
@@ -15338,6 +15380,22 @@ mod tests {
         w.characters.get_mut("grist").unwrap().follows = "edda".into();
         begin(&mut w, &c, "edda", Action::Move { to: "rustwater".into(), carry: Bag::new() }, "", &mut log).unwrap();
         assert!(w.knows_way("grist", "rustwater"));
+    }
+
+    // Rule: one in gaol does not walk out, whatever sets them going: a meeting set off a gaoled
+    // member whose held rest had been cut short (Nov 8 2026).
+    #[test]
+    fn the_gaoled_do_not_walk_out() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let to = w.places.keys().find(|p| **p != w.characters["edda"].place).unwrap().clone();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.asleep, e.activity, e.gaoled) = (false, None, 10);
+        let err = begin(&mut w, &c, "edda", Action::Move { to: to.clone(), carry: Bag::new() }, "", &mut log).unwrap_err();
+        assert!(err.contains("gaol"), "{err}");
+        assert!(!able(&w, &w.characters["edda"]));
+        w.characters.get_mut("edda").unwrap().gaoled = 0;
+        assert!(able(&w, &w.characters["edda"]));
     }
 
     // Rule: the country around a place holds a few finds and no more: at most

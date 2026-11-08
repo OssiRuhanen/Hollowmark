@@ -128,13 +128,15 @@ async function wholeNow() {
 // The lean state and the new log lines in one request (the worker counts each), once the log's
 // start is known; a worker from before /api/now answers 404 and the two are asked apart.
 let nowServed = true;
-let pushedAt = 0;
+// When the mirror was last pushed, and when we last heard it: a page that fetches the whole state
+// does not ask /api/now, and its old pushedAt once showed "World stopped" on a running world.
+let pushedAt = 0, pushedHeard = 0;
 async function fetchNow() {
   if (!BASE || !leanServed || !nowServed || eventStart < 0 || wantWhole()) return null;
   const r = await fetch(coded(`${BASE}api/now?since=${eventTotal}`), { cache: "no-store" });
   if (r.status === 404) nowServed = false;
   const v = r.ok ? await r.json() : null;
-  if (v?.at) pushedAt = v.at;
+  if (v?.at) [pushedAt, pushedHeard] = [v.at, Date.now()];
   return v?.state ? { s: fogFill(v.state), e: v.log } : null;
 }
 async function poll() {
@@ -171,8 +173,10 @@ async function poll() {
     const last = events[events.length - 1]?.kind;
     $("#logos-light").hidden = last !== "logos_wake";
     $("#rest-light").hidden = last !== "world_rest";
-    // No push for an hour (a session pushes every tick, Logos within the hour): the loop has stopped.
-    const stopped = pushedAt && Date.now() / 1000 - pushedAt > 3600;
+    // No push for an hour (a session pushes every tick): the loop has stopped. Logos may work up to
+    // 2 h and a rest lasts until the fault is mended, so their lights hold longer before giving way.
+    const quiet = last === "logos_wake" ? 3 * 3600 : last === "world_rest" ? 24 * 3600 : 3600;
+    const stopped = pushedAt && Date.now() - pushedHeard < 60000 && Date.now() / 1000 - pushedAt > quiet;
     $("#stop-light").hidden = !stopped;
     if (stopped) {
       $("#logos-light").hidden = $("#rest-light").hidden = true;
@@ -1341,7 +1345,8 @@ $("#ask-form").addEventListener("submit", async (ev) => {
     }
   }
   if (sent) f.text.value = "";
-  if (kind === "logos") chats.push({ question: text, status: "pending", created: Date.now() / 1000 });
+  // Only a question taken waits for an answer: a refused one stood as "looking into it" for good.
+  if (sent && kind === "logos") chats.push({ question: text, status: "pending", created: Date.now() / 1000 });
   chatPoll();
 });
 // The 💬 in the header brings one to the chat on the map.

@@ -37,7 +37,8 @@ leashed() { git diff --name-only "$1" HEAD | grep -qE '^(scripts|logos|worker|\.
 # each failure on each commit. It mends the code and, on a copy, the state; the loop pushes the
 # code and puts the copy in place (backed up) only when the gate passes on both.
 repair() {
-  local failure=$1 sig before ts=$(date +%Y%m%d-%H%M) rep
+  # Its own folder: mending once wiped what the last wake had handed back and not yet applied.
+  local failure=$1 sig before ts=$(date +%Y%m%d-%H%M) rep out=$tree.mend
   sig="$(git rev-parse HEAD) $({ grep -m1 'panicked at' "$failure" || grep -m1 -E '^error|FAILED|failed' "$failure"; })"
   [ "$sig" = "$(cat "$tree.repaired" 2>/dev/null)" ] && return 1
   echo "$sig" > "$tree.repaired"
@@ -50,7 +51,7 @@ repair() {
   mkdir "$out/try"; cp "$world/state.json" "$out/try/"; touch "$out/try/events.jsonl"
   leash > "$out.settings.json"
   sed "s|{WORLD}|$world|g; s|{OUT}|$out|g" logos/REPAIR.md |
-    claude -p --model claude-opus-5-5 --add-dir "$world" --add-dir "$out" \
+    timeout 2h claude -p --model claude-opus-5-5 --add-dir "$world" --add-dir "$out" \
       --settings "$out.settings.json" --permission-mode dontAsk --disallowedTools "WebFetch WebSearch" \
       --allowedTools "$tools Bash(./target/release/hollowmark run $out/try:*)" > "$world/repair-$ts.log" 2>&1
   if [ -s "$out/report.md" ]; then cp "$out/report.md" "$rep"; else printf '# Logos mending\n\nNo report written.\n' > "$rep"; fi
@@ -107,7 +108,7 @@ while [ ! -e "$world/STOP" ]; do
     rm -rf "$out"; mkdir -p "$out"
     leash > "$out.settings.json"
     sed "s|{WORLD}|$world|g; s|{OUT}|$out|g; s|{N}|$n|g; s|{START}|$start|g" logos/PROMPT.md |
-      claude -p --model claude-opus-5-5 --add-dir "$world" --add-dir "$out" \
+      timeout 2h claude -p --model claude-opus-5-5 --add-dir "$world" --add-dir "$out" \
         --settings "$out.settings.json" --permission-mode dontAsk --disallowedTools "WebFetch WebSearch" \
         --allowedTools "$tools" \
         > "$world/logos-$n.log" 2>&1
@@ -131,9 +132,14 @@ while [ ! -e "$world/STOP" ]; do
         printf '\n**Not applied:** the change failed the gate or could not be pushed.\n' >> "$report"
       fi
     fi
+    # What Logos handed back waits in $out/applying until the code now live is sound (a hung run, at
+    # most 2h, lit "Logos coding" for good; a gate failing here once lost the event and the closing note).
+    printf '%s\n%s\n' "$report" "$done_note" > "$out/applying"
     reset_main
     sound || { rest; continue; }
-    # The event and regions Logos handed back, applied with the code now live.
+  fi
+  if [ -e "$out/applying" ]; then
+    report=$(sed -n 1p "$out/applying"); done_note=$(sed -n 2p "$out/applying")
     if [ -s "$out/event.json" ]; then
       if r=$(./target/release/hollowmark event "$world" "$(cat "$out/event.json")" 2>&1); then printf '\n**Event set off:** %s\n' "$r" >> "$report"
       else printf '\n**Event failed:** %s\n' "$r" >> "$report"; fi
@@ -146,6 +152,7 @@ while [ ! -e "$world/STOP" ]; do
       else printf '\n**A region request failed:** %s\n' "${r//$code/<code>}" >> "$report"; fi
     done
     note logos "$done_note"
+    rm -f "$out/applying"
   fi
   [ -e "$world/STOP" ] && break
 
@@ -164,10 +171,15 @@ while [ ! -e "$world/STOP" ]; do
   rc=$?
   if [ $rc -ne 0 ]; then
     # A panic (101, or an abort past 128) is a bug: Logos mends it; else the models are out of reach.
-    if [ $rc -eq 101 ] || [ $rc -gt 128 ]; then repair "$tree.run.err" && continue; fi
+    why="The world rests: the minds of its folk are out of reach. It plays on when they return."
+    if [ $rc -eq 101 ] || [ $rc -gt 128 ]; then
+      repair "$tree.run.err" && continue
+      # Mending already tried on this commit: said as the models being away, it hid a fault for hours.
+      why="The world rests on a fault Logos could not mend; it plays on when someone does."
+    fi
     echo "[$(date +%H:%M)] session failed; trying again in 15 min"
     # Once, not every 15 min: the site shows the world resting until play goes on.
-    [ "$(tail -1 "$world/events.jsonl" | jq -r .kind)" = world_rest ] || note world_rest "The world rests: the minds of its folk are out of reach. It plays on when they return."
+    [ "$(tail -1 "$world/events.jsonl" | jq -r .kind)" = world_rest ] || note world_rest "$why"
     sleep 900
     continue
   fi
