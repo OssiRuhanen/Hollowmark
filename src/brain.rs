@@ -548,6 +548,99 @@ impl Call for Api {
     }
 }
 
+/// A model on OpenAI's platform API as oai:<model>, paid from the user's prepaid API credits (the
+/// user, Nov 8 2026: spend them before the Codex plan). The key is read from
+/// ~/.config/hollowmark/openai-key. When the credits run out (429 insufficient_quota) the service is
+/// down for the rest of the session and the plan's model takes the calls. Spend so far, by list
+/// price, is kept in ~/.config/hollowmark/openai-spend.json.
+pub struct OpenAi {
+    key: String,
+    agent: ureq::Agent,
+    usage: Mutex<BTreeMap<String, [u64; 4]>>,
+    spent: Mutex<f64>,
+    spend_file: std::path::PathBuf,
+    out: AtomicBool,
+}
+
+/// Dollars per million tokens: input, cached input, output (gpt-6.1-sol's list price, Nov 2026).
+fn oai_price(_model: &str) -> (f64, f64, f64) {
+    (2.0, 0.10, 10.0)
+}
+
+impl OpenAi {
+    fn new() -> anyhow::Result<Self> {
+        let dir = std::path::Path::new(&std::env::var("HOME")?).join(".config/hollowmark");
+        let file = dir.join("openai-key");
+        let key = std::fs::read_to_string(&file).map_err(|_| anyhow::anyhow!("no OpenAI API key: write it to {}", file.display()))?;
+        let spend_file = dir.join("openai-spend.json");
+        let v: Value = std::fs::read(&spend_file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+        let agent = ureq::AgentBuilder::new().timeout_connect(std::time::Duration::from_secs(10)).timeout(std::time::Duration::from_secs(300)).build();
+        Ok(OpenAi { key: key.trim().into(), agent, usage: Mutex::default(), spent: Mutex::new(v["usd"].as_f64().unwrap_or(0.0)), spend_file, out: AtomicBool::new(false) })
+    }
+}
+
+impl Call for OpenAi {
+    fn call(&self, model: &str, reasoning: &str, key: &str, system: &str, prompt: &str) -> anyhow::Result<String> {
+        if self.out.load(Ordering::Relaxed) {
+            return Err(ServiceDown("OpenAI API credits spent".into()).into());
+        }
+        let model = model.trim_start_matches("oai:");
+        let body = json!({
+            "model": model, "instructions": system, "store": false,
+            "prompt_cache_key": format!("hollowmark-{key}"),
+            "input": prompt, "reasoning": {"effort": reasoning}, "max_output_tokens": 16000,
+        });
+        let mut wait = 5;
+        let v: Value = loop {
+            match self.agent.post("https://api.openai.com/v1/responses").set("Authorization", &format!("Bearer {}", self.key)).send_json(&body) {
+                Ok(r) => break r.into_json()?,
+                Err(ureq::Error::Status(code, r)) => {
+                    let why: String = r.into_string().unwrap_or_default().chars().take(300).collect();
+                    if why.contains("insufficient_quota") || code == 401 || code == 403 {
+                        self.out.store(true, Ordering::Relaxed);
+                        return Err(ServiceDown(format!("OpenAI API {code}: {why}")).into());
+                    }
+                    if code < 500 && code != 429 {
+                        anyhow::bail!("OpenAI API {code}: {why}");
+                    }
+                    if wait > 80 {
+                        return Err(ServiceDown(format!("OpenAI API {code}: {why}")).into());
+                    }
+                }
+                Err(e) if wait > 80 => return Err(ServiceDown(format!("OpenAI API failed: {e}")).into()),
+                Err(_) => {}
+            }
+            std::thread::sleep(std::time::Duration::from_secs(wait));
+            wait *= 2;
+        };
+        let u = &v["usage"];
+        let n = |v: &Value| v.as_u64().unwrap_or(0);
+        let got = [&u["input_tokens"], &u["input_tokens_details"]["cached_tokens"], &u["output_tokens"], &u["output_tokens_details"]["reasoning_tokens"]].map(n);
+        let (pin, pcached, pout) = oai_price(model);
+        let usd = ((got[0] - got[1]) as f64 * pin + got[1] as f64 * pcached + got[2] as f64 * pout) / 1e6;
+        for (t, g) in self.usage.lock().unwrap().entry(format!("oai:{model}")).or_default().iter_mut().zip(got) {
+            *t += g;
+        }
+        {
+            let mut s = self.spent.lock().unwrap();
+            *s += usd;
+            let _ = std::fs::write(&self.spend_file, json!({"usd": *s}).to_string());
+        }
+        if v["status"] == "incomplete" {
+            anyhow::bail!("OpenAI API incomplete: {}", v["incomplete_details"]);
+        }
+        let text: String = v["output"].as_array().into_iter().flatten().filter(|o| o["type"] == "message")
+            .flat_map(|o| o["content"].as_array().into_iter().flatten()).filter(|c| c["type"] == "output_text")
+            .filter_map(|c| c["text"].as_str()).collect();
+        Ok(text)
+    }
+    fn usage(&self) -> Value {
+        let usage = self.usage.lock().unwrap();
+        let usd = *self.spent.lock().unwrap();
+        usage.iter().map(|(m, t)| (m.clone(), json!({"input": t[0], "cached": t[1], "output": t[2], "reasoning": t[3], "usd_so_far": (usd * 100.0).round() / 100.0}))).collect()
+    }
+}
+
 /// The Claude plan's use now, as Claude Code's /usage reads it (Logos and the Claude CLI share it):
 /// {"five_hour": %, "seven_day": %, "ahead": the week spent faster than it passes}. None when unknown.
 pub fn claude_plan() -> Option<Value> {
@@ -576,7 +669,7 @@ fn unix_of(t: &str) -> Option<u64> {
 
 /// Build the named brain: codex (direct API), hermes, or scripted. A claude-*
 /// night model goes through the Claude CLI and a local:* model, day or night,
-/// to the local server, an or:* one to OpenRouter, whatever the brain.
+/// to the local server, an or:* one to OpenRouter, an oai:* one to OpenAI's API, whatever the brain.
 pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_day: &str, reasoning_night: &str, tier: Option<String>, b: Option<(&str, f32)>, pace: &str, night_b: Option<(&str, f32)>) -> anyhow::Result<Box<dyn Brain>> {
     let transport = |name: &str| -> anyhow::Result<Box<dyn Call>> {
         Ok(match name {
@@ -588,10 +681,12 @@ pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_day: &str,
     if name == "scripted" {
         return Ok(Box::new(Scripted));
     }
-    let own = |model: &str| ["claude-", "local:", "or:", "api:"].iter().any(|p| model.starts_with(p));
+    let own = |model: &str| ["claude-", "local:", "or:", "api:", "oai:"].iter().any(|p| model.starts_with(p));
     let pick = |model: &str| -> anyhow::Result<Box<dyn Call>> {
         if model.starts_with("api:") {
             Ok(Box::new(Api::new()?))
+        } else if model.starts_with("oai:") {
+            Ok(Box::new(OpenAi::new()?))
         } else if model.starts_with("claude-") {
             Ok(Box::new(Claude::default()))
         } else if model.starts_with("local:") {
