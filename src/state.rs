@@ -928,6 +928,9 @@ pub struct Mind {
     pub threads: Vec<Thread>,
     pub goals: Vec<Goal>,
     pub plan: String,
+    /// What last night asked to look up (lore.rs), answered in tonight's view.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub look: Vec<String>,
     /// What happened to or around the character since the last night.
     pub today: VecDeque<String>,
     /// When the character last talked with each person.

@@ -147,31 +147,13 @@ pub fn is_night(tick: u64) -> bool {
 /// Run closures on a pool of up to `n` threads and keep their order. A new
 /// call starts as soon as any worker is free, so one slow model reply does
 /// not hold up a whole batch.
-/// A night's reflection, which may first look up up to two things it does not know how to do
-/// (lore.rs) and then answer again knowing them; the prompt it last answered is returned for the trace.
-fn dream(brain: &dyn Brain, content: &Content, c: &Character, prompt: String) -> (String, anyhow::Result<Value>) {
+/// A night's reflection; what it asks to look up (lore.rs) it reads the next night. A second
+/// call with the whole view again was 15% of night tokens (12 of 81 nights, session 1296).
+fn dream(brain: &dyn Brain, c: &Character, prompt: String) -> (String, anyhow::Result<Value>) {
     let (head, own) = prompt.split_once(view::HEAD_END).unwrap_or(("", &prompt));
     let system = format!("{}\n\n{head}", view::NIGHT_SYSTEM);
-    let first = match brain.reflect(c, &system, own) {
-        Ok(v) => v,
-        e => return (prompt, e),
-    };
-    let asked: Vec<String> = first.get("look").and_then(|l| l.as_array()).into_iter().flatten().filter_map(|q| q.as_str()).map(|q| q.trim().chars().take(80).collect::<String>()).filter(|q| !q.is_empty()).take(2).collect();
-    if asked.is_empty() {
-        return (prompt, Ok(first));
-    }
-    let more = format!("\n\nYour first answer:\n{first}\n\n{}\nNow give your whole answer again as one JSON object, using what you learnt (in your plan and whisper_step, in the valley's own terms), with no look.", crate::lore::look(content, &asked));
-    match brain.reflect(c, &system, &format!("{own}{more}")) {
-        Ok(mut v) => {
-            if let Some(o) = v.as_object_mut() {
-                o.remove("look");
-                o.insert("looked".into(), json!(asked));
-            }
-            (format!("{prompt}{more}"), Ok(v))
-        }
-        // The first answer stands if the second fails.
-        Err(_) => (prompt, Ok(first)),
-    }
+    let r = brain.reflect(c, &system, own);
+    (prompt, r)
 }
 
 fn par_map<T: Sync, R: Send>(items: &[T], n: usize, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
@@ -228,13 +210,13 @@ impl<'a> Sim<'a> {
         let (out, jobs) = std::sync::mpsc::channel::<(String, Character, String)>();
         let (done, back) = std::sync::mpsc::channel();
         let jobs = std::sync::Mutex::new(jobs);
-        let (brain, content) = (self.brain, self.content);
+        let brain = self.brain;
         std::thread::scope(|s| {
             for _ in 0..self.parallel.max(1) {
                 let (jobs, done) = (&jobs, done.clone());
                 s.spawn(move || {
                     while let Ok((id, c, prompt)) = { let job = jobs.lock().unwrap().recv(); job } {
-                        let (prompt, reply) = dream(brain, content, &c, prompt);
+                        let (prompt, reply) = dream(brain, &c, prompt);
                         if done.send((id, prompt, reply)).is_err() {
                             break;
                         }
@@ -1906,7 +1888,7 @@ impl<'a> Sim<'a> {
         let content = self.content;
         let brain = self.brain;
         let prompts: Vec<(String, String)> = ids.iter().map(|id| (id.clone(), view::night_prompt(world, content, &world.characters[id], morning))).collect();
-        let replies = par_map(&prompts, self.parallel, |(id, p)| dream(brain, content, &world.characters[id], p.clone()));
+        let replies = par_map(&prompts, self.parallel, |(id, p)| dream(brain, &world.characters[id], p.clone()));
         let (prompts, replies): (Vec<(String, String)>, Vec<_>) = ids.iter().cloned().zip(replies).map(|(id, (p, r))| ((id, p), r)).unzip();
         self.check_brain(&replies)?;
         for ((id, prompt), reply) in prompts.into_iter().zip(replies) {
@@ -2762,9 +2744,13 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
             }
         }
     }
-    if let Some(k) = str_list(v, "knowledge", 8) {
-        c.mind.knowledge = k;
-    }
+    // Facts are added and unlearnt by number: rewriting a full list of eight to add one, nights
+    // left it out (replayed on session 1296: 6 of 16 nights learnt a fact, 0 when rewriting was optional).
+    let gone: Vec<usize> = v.get("unlearn").and_then(|u| u.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().or_else(|| x.as_str()?.trim().parse().ok())).map(|n| n as usize).collect()).unwrap_or_default();
+    let mut known: Vec<String> = c.mind.knowledge.iter().enumerate().filter(|(i, _)| !gone.contains(&(i + 1))).map(|(_, k)| k.clone()).collect();
+    known.extend(str_list(v, "knowledge", 8).unwrap_or_default().into_iter().filter(|k| !k.trim().is_empty()));
+    let n = known.len();
+    c.mind.knowledge = known.split_off(n.saturating_sub(8));
     // Votes on the motions before one's council, for a meeting one may miss.
     let fid = c.faction.clone();
     if let (Some(vs), Some(f)) = (v.get("votes").and_then(|x| x.as_object()), world.factions.get_mut(&fid)) {
@@ -2803,6 +2789,7 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     if let Some(l) = str_list(v, "lessons", 4) {
         c.mind.lessons = l;
     }
+    c.mind.look = str_list(v, "look", 2).unwrap_or_default().into_iter().map(|q| q.trim().chars().take(80).collect::<String>()).filter(|q| !q.is_empty()).collect();
     // A vow against one's flaw, held by the engine (actions::indulge).
     if !c.flaw.is_empty() && v.get("vow").is_some_and(|x| x.as_bool() == Some(true) || x.as_str() == Some("true")) {
         (c.vowed, c.kept) = (true, 0);
@@ -3089,6 +3076,25 @@ mod tests {
         apply_reflection(&mut world, &content, "edda", &json!({"whisper": "Two beds stand.", "whisper_done": "done"}));
         let c = &world.characters["edda"];
         assert!(c.whisper.as_ref().is_some_and(|w| w.text == "Hire a guard." && w.tick == world.tick) && c.queued.len() == 2);
+    }
+
+    // Rule: what a night asks to look up it reads the next night (no second call), and what a night
+    // leaves out of its mind stands as it was; knowledge is added to and unlearnt by number.
+    #[test]
+    fn a_look_is_read_the_next_night() {
+        let content_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&content_dir).unwrap();
+        let def = crate::content::load_world_def(&content_dir, &content).unwrap();
+        let mut world = World::from_def(&def, &content);
+        apply_reflection(&mut world, &content, "edda", &json!({"story": "I bake.", "lessons": ["Bread sells."], "look": ["room for more guards"]}));
+        apply_reflection(&mut world, &content, "edda", &json!({"plan": "Bake.", "knowledge": ["Ted owes me.", "Mara sells rye."]}));
+        apply_reflection(&mut world, &content, "edda", &json!({"knowledge": ["Ted paid."], "unlearn": [1]}));
+        let c = &world.characters["edda"];
+        assert!(c.mind.story == "I bake." && c.mind.lessons == ["Bread sells."] && c.mind.look.is_empty());
+        assert_eq!(c.mind.knowledge, ["Mara sells rye.", "Ted paid."]);
+        apply_reflection(&mut world, &content, "edda", &json!({"look": ["room for more guards"]}));
+        let night = view::night_prompt(&world, &content, &world.characters["edda"], false);
+        assert!(night.contains("You looked up \"room for more guards\""));
     }
 
     // Rule: once a character has a story, the night shows only the last three days' memories and

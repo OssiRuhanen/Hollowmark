@@ -2824,21 +2824,22 @@ fn blood_lines(world: &World, c: &Character) -> String {
 const NIGHT_REPLY: &str = "Reply each night with only JSON in this form:
 {
   \"memories\": [\"1-4 short first-person memories worth keeping from today\"],
-  \"relations\": {\"<character id>\": {\"trust\": -5..5, \"feeling\": \"one or two words\", \"note\": \"why\"}},
+  \"relations\": {\"<character id>\": {\"trust\": -5..5, \"feeling\": \"one or two words\", \"note\": \"why\"}} (only those today changed; the rest stay as they are),
   \"story\": \"your story so far, under 700 characters: who you are becoming and what still matters from your past (promises, debts, grudges, secrets, what the whispers asked of you, turning points); fold in what is worth keeping from the fading memories; debts, orders and oaths are shown true each night, so keep no sums here (replaces the old story)\",
-  \"threads\": [{\"with\": [\"<character id>\"], \"aim\": \"a scheme, alliance, rivalry or promise you carry over many days, and how it should end\", \"next\": \"the next step and when\"}] (up to 3; replaces the old list; keep one going until it ends),
+  \"threads\": [{\"with\": [\"<character id>\"], \"aim\": \"a scheme, alliance, rivalry or promise you carry over many days, and how it should end\", \"next\": \"the next step and when\"}] (up to 3; replaces the old list; keep one going until it ends; leave out to keep them as they are),
   \"forsake\": [<oath id fulfilled, or that you break or leave>] (optional; you keep at most 3),
-  \"knowledge\": [\"up to 8 facts you believe that this view does not show (stores, packs, sites, orders, debts and the caravan are shown true each night; do not keep them here) (replaces the old list)\"],
-  \"lessons\": [\"up to 4 lessons from experience, e.g. what failed and why (replaces the old list)\"],
+  \"knowledge\": [\"facts learnt today that you believe and this view does not show (stores, packs, sites, orders, debts and the caravan are shown true each night; do not keep them here); added to what you know, which keeps the newest 8\"],
+  \"unlearn\": [<number of a Known fact that is no longer true or no longer matters>] (optional),
+  \"lessons\": [\"up to 4 lessons from experience, e.g. what failed and why (replaces the old list; leave out to keep it)\"],
   \"goals\": [{\"text\": \"a goal in your own words\", \"targets\": [{\"build\": \"<building id>\"}, {\"craft\": \"<recipe id>\"}, {\"have\": {\"<item id>\": <n>}}]}],
   \"professions\": [\"your two trades\"],
   \"study\": \"optional: one skill whose recipes you want to see in full from tomorrow night, to learn a new line of work (empty to stop)\",
   \"plan\": \"your concrete steps after you wake, in order, under 400 characters; you wake rested, so begin with the first deed, not sleep or rest\",
   \"invent\": \"optional: something the valley lacks that you wish existed (a tool, good, craft, building, beast, rite or way of doing things), in a sentence or two: what it does, for you and for others, and what it would take; a master's work is welcome (not a message, order or plan: those go in talk, notices and deeds); the makers may add it\",
-  \"look\": [\"optional: up to two things you do not know how to do or come by (a building, a craft, a rule, e.g. room for more guards), looked up in the valley's lore before you answer again; leave out when you know\"],
+  \"look\": [\"optional: up to two things you do not know how to do or come by (a building, a craft, a rule, e.g. room for more guards), looked up in the valley's lore and shown to you tomorrow night; leave out when you know\"],
   \"aside\": \"optional, out of character: anything you, the model playing this role, want to say to the people who run the game, e.g. if something here feels wrong to play; read by them alone, never by anyone in the world\"
 }
-Keep 1-3 goals; long-term goals may last many days. Targets must use ids from the lists in your view.
+Keep 1-3 goals; long-term goals may last many days. Targets must use ids from the lists in your view. Write threads and lessons only when today changed them: what you leave out is kept.
 ";
 
 /// Ends the night's head: what all of one people see alike, sent with the system prompt (see `rules`).
@@ -2948,8 +2949,8 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     s.push_str(&blood_lines(world, c));
     s.push_str(&bonds(world, c, None));
     s.push_str(&meetings(world, c));
-    for k in &c.mind.knowledge {
-        let _ = writeln!(s, "Known: {k}");
+    for (i, k) in c.mind.knowledge.iter().enumerate() {
+        let _ = writeln!(s, "Known {}: {k}", i + 1);
     }
     if !c.intel.is_empty() {
         // An archive keeps 24 a head, 6k characters a night (Nov 2 2026): the newest 8 in full.
@@ -2959,6 +2960,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     }
     for l in &c.mind.lessons {
         let _ = writeln!(s, "Lesson: {l}");
+    }
+    if !c.mind.look.is_empty() {
+        s.push_str(&crate::lore::look(content, &c.mind.look));
     }
     s.push_str(&gone_line(world, c));
     let _ = writeln!(s, "\n== YOUR PEOPLE AND DEALS ==\n{}", social_block(world, content, c, false));
