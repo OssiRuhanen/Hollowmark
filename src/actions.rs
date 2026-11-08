@@ -9953,6 +9953,32 @@ fn pilfer(world: &mut World, content: &Content, cid: &str, from: &str, items: &B
         world.news.retain(|n| tick < n.tick + 24);
         world.news.push(News { tick, place: Some(here.clone()), text });
     }
+    // The Brotherhood kept all seven chart pieces 48 days at the Stair, six claimants haggling every
+    // night over each one's share of the hoard (sessions 1274-1277): a lift in the lair is shared
+    // as a raid's take is, a fifth to the lifter's people, the rest alike to the lifter and each of
+    // their folk or company awake beside them.
+    let items = &match lair.as_ref().filter(|_| coins > 0) {
+        Some(_) => {
+            let me_c = &world.characters[cid];
+            let kin: Vec<String> = present(world, cid).iter().filter(|o| !o.asleep && (o.faction == me_c.faction || o.follows == cid || me_c.follows == o.id)).map(|o| o.id.clone()).collect();
+            let fifth = coins / 5;
+            let each = (coins - fifth) / (kin.len() as u32 + 1);
+            let fid = me_c.faction.clone();
+            if let Some(f) = world.factions.get_mut(&fid) {
+                f.treasury += fifth;
+            }
+            for k in &kin {
+                world.characters.get_mut(k).unwrap().coins += each;
+            }
+            let names: Vec<String> = kin.iter().map(|k| world.char_name(k)).collect();
+            let with = if names.is_empty() { String::new() } else { format!(", {each} each to {} and the rest to {me}", names.join(", ")) };
+            log.push(tick, "notice", Some(&here), &[cid], format!("The hoard's lift is shared: {fifth} coins to {}{with}.", world.people_name(&fid)));
+            let mut kept = items.clone();
+            kept.insert(COINS.to_string(), coins - fifth - each * kin.len() as u32);
+            kept
+        }
+        None => items.clone(),
+    };
     char_give(world.characters.get_mut(cid).unwrap(), items);
     // Old Hesk named every Brotherhood thief at the Wardens' store and nothing came of it
     // (session 328): a dye-snare there bursts on whoever lifts from it, unless they spot it.
@@ -15372,8 +15398,13 @@ mod tests {
         let purse = haul(&w.characters["edda"], &c, 1).1;
         w.characters.get_mut("edda").unwrap().place = lair.clone();
         w.characters.get_mut(&id).unwrap().place = lair;
+        let (mine, had, held) = (w.characters["edda"].faction.clone(), w.characters["edda"].coins, w.factions[&w.characters["edda"].faction].treasury);
         begin(&mut w, &c, "edda", Action::Steal { from: fid.clone(), items: Bag::from([(COINS.to_string(), purse * 10)]) }, "", &mut log).unwrap();
         assert_eq!(w.factions[&fid].treasury, 50_000 - purse * 10);
+        // The lift is shared by itself, a fifth to the lifter's people: the Brotherhood haggled
+        // over shares 48 days with the whole chart in its store (sessions 1274-1277).
+        assert_eq!(w.factions[&mine].treasury, held + purse * 2);
+        assert_eq!(w.characters["edda"].coins, had + purse * 8);
         w.wyrm.sleeps_until = w.tick + 500;
         for _ in 0..40 {
             w.characters.get_mut("edda").unwrap().stole = 0;

@@ -1335,7 +1335,7 @@ fn seals_line(world: &World, c: &Character) -> String {
         let wyrm = world.characters.values().find(|o| is(o) && o.alive);
         let hoard = wyrm.and_then(|w| world.factions.get(&w.faction)).map_or(0, |f| f.treasury);
         let sleep = wyrm.map_or(String::new(), |w| if w.place != lair || actions::travelling(w) { " The wyrm is abroad now.".into() } else if world.wyrm.sleeps_until > world.tick { format!(" The wyrm sleeps there until {}.", clock(world.wyrm.sleeps_until)) } else { " The wyrm is awake there now.".into() });
-        let within = format!("its door opens to the bearer and the company that sets off with them (who follows them goes in too). Within lie the wyrm's hoard ({hoard} coins, heaped: a thief lifts {HEAP} purses at once while it sleeps, and may wake it) and the wardens' last carving, which names what wounds it, so a band bearing that may fall on it there.{sleep}");
+        let within = format!("its door opens to the bearer and the company that sets off with them (who follows them goes in too). Within lie the wyrm's hoard ({hoard} coins, heaped: a thief lifts {HEAP} purses at once while it sleeps, and may wake it; each lift is shared by itself, a fifth to the lifter's people and the rest alike to the lifter and each of their folk and company awake beside them, so no share wants settling first) and the wardens' last carving, which names what wounds it, so a band bearing that may fall on it there.{sleep}");
         if whole_chart(world, &c.id) {
             let _ = writeln!(s, "You carry the whole Wardens' Chart: the way into the Old Wyrm's lair, {place} [{lair}], is open to you; {within}");
         } else if (1..=7).all(|n| ours.get(&chart_item(n)).is_some_and(|k| *k > 0)) {
