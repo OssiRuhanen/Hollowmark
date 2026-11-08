@@ -261,6 +261,12 @@ fn main() -> anyhow::Result<()> {
             let mut s = sim::Sim::new(w, &content, &world, b.as_ref(), parallel);
             s.site = site;
             s.world.session += 1;
+            // Those at home unpack as on coming home (docs/goods.md): the first session after the change
+            // sets every pack right, and later ones find nothing to do.
+            let home: Vec<String> = s.world.characters.values().filter(|c| c.alive && !actions::travelling(c)).map(|c| c.id.clone()).collect();
+            for id in home {
+                actions::unpack(&mut s.world, &content, &id, &Default::default(), &mut s.log);
+            }
             let session = s.world.session;
             let start_tick = s.world.tick;
             health::mark_session(&world, session, start_tick)?;

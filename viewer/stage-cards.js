@@ -157,9 +157,12 @@ function nowTab(c) {
   // At war a character of one's own may patrol: they fight and burn by themselves.
   const atWar = state.factions[c.faction]?.hostile?.length > 0;
   const patrol = c.alive && (c.patrol || (mine && atWar)) ? `<div class="whisper-now">⚔️ <b>${c.patrol ? "On patrol" : "Not on patrol"}</b> <span class="muted">${c.patrol ? "falls on enemies here they would beat, burns the enemy's unguarded buildings near by" : "at war: send them to fight and burn by themselves"}</span>${mine ? ` <button onclick="sendMessage({ kind: 'patrol', to: '${esc(c.id)}', text: '${c.patrol ? "off" : "on"}' }, '#card-whisper-out')">${c.patrol ? "Call off" : "⚔️ Send on patrol"}</button>` : ""}</div>` : "";
+  // What they bring home is unpacked by the engine: to their home, their people's store, or half each.
+  const shares = { "": "their own home", people: "their people's store", half: "half to each" };
+  const share = c.alive && mine && state.factions[c.faction] ? `<div class="whisper-now">📦 <b>Brings home to ${shares[c.share || ""]}</b> ${["", "people", "half"].filter((k) => k !== (c.share || "")).map((k) => `<button onclick="sendMessage({ kind: 'share', to: '${esc(c.id)}', text: '${k || "own"}' }, '#card-whisper-out')">${k === "" ? "own home" : k === "people" ? "people's store" : "half"}</button>`).join(" ")}</div>` : "";
   if (!c.alive) return `<h3>Dead</h3><div>☠️ ${deathOf(c)}</div>
     ${memory ? `<h3>Their last night's memory</h3><div class="why">${esc(memory.text)}</div>` : ""}`;
-  return `${patrol}${path}${carried}${whisperForm}${needBars(c)}
+  return `${patrol}${share}${path}${carried}${whisperForm}${needBars(c)}
     <h3>Now</h3><div>${esc(c.asleep ? "asleep" : a?.label || "idle")}</div>${a?.why ? `<div class="why">“${esc(a.why)}”</div>` : ""}
     ${c.mind?.plan ? `<h3>Plan</h3><div>${esc(c.mind.plan)}</div>` : ""}
     ${c.mind?.goals?.length ? `<h3>Wants</h3><div>${esc(c.mind.goals[0].text)}</div>` : ""}

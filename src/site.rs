@@ -296,6 +296,12 @@ impl Site {
                         }
                     }
                 }
+                // Where what they bring home goes when it is unpacked: own, people or half.
+                Some("share") => {
+                    if let Some(c) = world.characters.get_mut(to) {
+                        c.share = match text.trim() { "people" => "people".into(), "half" => "half".into(), _ => String::new() };
+                    }
+                }
                 // On patrol at war ("on" or "off"): the engine has them fight and burn by themselves.
                 Some("patrol") => {
                     if let Some(c) = world.characters.get_mut(to) {

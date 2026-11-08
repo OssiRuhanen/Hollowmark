@@ -48,6 +48,10 @@ pub struct Find {
 pub struct ItemDef {
     pub name: String,
     pub kind: String,
+    /// Has a use beyond being goods (a lamp, a litter, a bird, picks): kept in the pack when the
+    /// engine unpacks it at home. Worked out on load.
+    #[serde(skip)]
+    pub gear: bool,
     #[serde(default)]
     pub hunger: i32,
     #[serde(default)]
@@ -1658,6 +1662,14 @@ impl Content {
             virtues: read(&dir.join("virtues.json"))?,
             retired: read(&dir.join("retired.json"))?,
         };
+        // Gear: any field set beyond what plain goods have.
+        let plain = ["name", "kind", "value", "weight", "treasure", "spoils", "found", "renown", "stands_for", "teaches", "skills", "note", "drawn"];
+        let raw: BTreeMap<String, serde_json::Map<String, serde_json::Value>> = read(&dir.join("items.json"))?;
+        for (k, fields) in raw {
+            if let Some(d) = content.items.get_mut(&k) {
+                d.gear = fields.keys().any(|f| !plain.contains(&f.as_str()));
+            }
+        }
         content.add_broken();
         content.check()?;
         Ok(content)

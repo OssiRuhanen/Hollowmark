@@ -1069,6 +1069,10 @@ pub struct Character {
     /// the enemy's stands unguarded here, or set off for the nearest such, without asking.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub patrol: bool,
+    /// Where what one brings home goes when the engine unpacks one's pack there: "" one's own home
+    /// or chest, "people" one's people's store, "half" half of each. The night's choice, or a player's.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub share: String,
     /// A weakness by id in `flaws.json`, held to by the engine.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub flaw: String,
@@ -1362,6 +1366,7 @@ impl Character {
             nature: String::new(),
             marks: BTreeMap::new(),
             patrol: false,
+            share: String::new(),
             flaw: String::new(),
             craving: 0,
             drunk: 0,

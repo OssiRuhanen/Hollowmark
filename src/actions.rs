@@ -24,7 +24,7 @@ fn is_zero(n: &u32) -> bool {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "verb", rename_all = "snake_case")]
 pub enum Action {
-    Move { to: String },
+    Move { to: String, #[serde(default, skip_serializing_if = "Bag::is_empty")] carry: Bag },
     /// `at` is the building a resource comes from (a farm, a coppice); none for the land's own.
     Gather { item: String, #[serde(default = "two")] hours: u32, #[serde(default, skip_serializing_if = "Option::is_none")] at: Option<u64> },
     Craft { recipe: String, #[serde(default = "one")] times: u32 },
@@ -164,7 +164,9 @@ pub struct Choice {
 /// Hours awake before hunger or thirst reach 100 for one who carries nothing for it, if fewer
 /// than `within`, and what they lack ("food or water"); None if they carry it or have no needs.
 pub fn want_in(world: &World, content: &Content, c: &Character, within: f32) -> Option<(f32, String)> {
-    let carries = |f: fn(&crate::content::ItemDef) -> bool| c.inventory.keys().any(|k| content.items.get(k).is_some_and(f));
+    // At home what lies in one's home or chest counts: leaving, one packs food and drink from it.
+    let own = own_goods(world, c);
+    let carries = |f: fn(&crate::content::ItemDef) -> bool| own.keys().any(|k| content.items.get(k).is_some_and(f));
     let short: Vec<(&str, f32)> = [("food", (100.0 - c.hunger) / 2.5, carries(|d| d.hunger > 0)), ("water", (100.0 - c.thirst) / 3.0, carries(|d| d.thirst > 0))]
         .into_iter().filter(|x| !x.2 && x.1 < within).map(|x| (x.0, x.1)).collect();
     if !world.has_needs(c) || short.is_empty() {
@@ -1159,6 +1161,13 @@ fn is_present(world: &World, cid: &str, other: &str) -> bool {
 /// Carry out an agreed offer: `to` gets `give` (or a debt for it), `from`
 /// gets `want`, if both still stand together and hold their side.
 pub fn settle(world: &mut World, content: &Content, o: &Offer, log: &mut Log) -> Result<(), String> {
+    // At home each side pays from home or chest as from the pack.
+    if !o.loan {
+        bring_out(world, &o.to, &o.want);
+    }
+    if o.loan || o.pay_later_hours == 0 {
+        bring_out(world, &o.from, &o.give);
+    }
     let (from, to) = (&world.characters[&o.from], &world.characters[&o.to]);
     let (from_name, to_name, here) = (from.name.clone(), to.name.clone(), from.place.clone());
     if (to.place != here && !o.bird) || !to.alive || !from.alive {
@@ -2192,8 +2201,9 @@ fn bring(world: &mut World, content: &Content, cid: &str, here: &str, site: u64,
         usable = usable.into_iter().filter_map(|(k, v)| only.get(&k).map(|n| (k, v.min(*n)))).collect();
     }
     let (got, covered) = cover(content, &usable, &s.needed);
-    // The purse pays for what comes out of one's own pack, not the common store.
-    let worth: u32 = got.iter().map(|(k, v)| (*v).min(world.characters[cid].inventory.get(k).copied().unwrap_or(0)) * site_pays(world, content, s, k)).sum();
+    // The purse pays for what comes out of one's own pack or home, not the common store.
+    let own = own_goods(world, &world.characters[cid]);
+    let worth: u32 = got.iter().map(|(k, v)| (*v).min(own.get(k).copied().unwrap_or(0)) * site_pays(world, content, s, k)).sum();
     consume(world, cid, &got);
     let s = world.places.get_mut(here).unwrap().sites.iter_mut().find(|s| s.id == site).unwrap();
     for (k, v) in &covered {
@@ -2239,7 +2249,7 @@ pub fn site_whose(world: &World, c: &Character, s: &crate::state::Site) -> Strin
 
 /// One's own home if it stands here (only homes have a stash).
 fn home_here<'a>(world: &'a World, c: &Character) -> Option<&'a Building> {
-    world.places[&c.place].buildings.iter().find(|b| b.owner.as_deref() == Some(c.id.as_str()) && !b.stash.is_empty())
+    world.places.get(&c.place)?.buildings.iter().find(|b| b.owner.as_deref() == Some(c.id.as_str()) && !b.stash.is_empty())
 }
 
 /// One's own goods here: the pack, and the home or chest when standing at it. Elspeth carried 60 hive
@@ -4228,7 +4238,7 @@ fn whither(world: &World, content: &Content, cid: &str, to: &str) -> Option<(Str
     })?;
     let (p, what) = match (home_of(world, content, &o.id), o.activity.as_ref().map(|a| &a.action)) {
         (Some((p, _)), _) if homeward || o.place == p => (p.to_string(), format!("{}'s home stands", o.name)),
-        (_, Some(Action::Move { to })) => (to.clone(), format!("{} is bound", o.name)),
+        (_, Some(Action::Move { to, .. })) => (to.clone(), format!("{} is bound", o.name)),
         _ => (o.place.clone(), format!("{} is", o.name)),
     };
     (!world.hideout(&o.faction, &p) && !world.hideout(&o.faction, &o.place)).then_some((p, what))
@@ -4441,7 +4451,7 @@ fn fit(world: &World, c: &Character, a: Action) -> Action {
 /// Models often use names instead of ids; map them before validation.
 pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
     match a {
-        Action::Move { to } => Action::Move { to: find_place(world, &to) },
+        Action::Move { to, carry } => Action::Move { to: find_place(world, &to), carry: norm_bag(content, &carry) },
         Action::Gather { item, hours, at } => Action::Gather { item: find_item(content, &item), hours, at },
         Action::Craft { recipe, times } => Action::Craft { recipe: find_recipe(content, &recipe), times },
         Action::Mend { item } => Action::Mend { item: find_item(content, &item).trim_start_matches("broken_").to_string() },
@@ -4575,6 +4585,165 @@ fn road_food(world: &mut World, content: &Content, cid: &str) -> String {
     format!(", taking {n} {} from the store for the road", content.item_name(&k))
 }
 
+/// What stays in the pack when the engine unpacks it: a piece of each weapon, armor, shield, tool,
+/// ward and other gear, a cart, all ammunition, medicine and poison, 3 food and 3 drink, cried wares,
+/// treasures and one-of-a-kind things, and `keep`.
+fn kept_in_pack(content: &Content, c: &Character, keep: &Bag) -> Bag {
+    let (mut food, mut drink) = (0, 0);
+    c.inventory.iter().filter(|(k, n)| *k != COINS && **n > 0).filter_map(|(k, n)| {
+        let d = content.items.get(k)?;
+        let m = match d.kind.as_str() {
+            // Relics, charts, eggs and treasures stay carried: the wyrm's door asks the chart in hand,
+            // and a people's renown counts packs, chests and its store, not homes.
+            _ if c.wares.contains_key(k) || d.treasure || unique(content, k) => *n,
+            _ if d.carry > 0 || d.gear && d.kind == "material" => 1,
+            "ammo" | "medicine" | "poison" => *n,
+            "weapon" | "armor" | "shield" | "tool" | "ward" => 1,
+            "food" | "raw_food" => { let m = (*n).min(3u32.saturating_sub(food)); food += m; m }
+            "drink" => { let m = (*n).min(3u32.saturating_sub(drink)); drink += m; m }
+            _ => 0,
+        };
+        Some((k.clone(), m.max(keep.get(k).copied().unwrap_or(0).min(*n))))
+    }).filter(|(_, n)| *n > 0).collect()
+}
+
+/// At home the engine unpacks: what one carries beyond `kept_in_pack` goes where one's share says
+/// (one's own home or chest, one's people's store, or half to each; a people holding goods in common
+/// takes it all). Will put his wheat away and took it out 30 times in sessions 1004-1026, and 14.5%
+/// of w1's day decisions moved goods between pack, home, chest and store, a third of them failing
+/// (sessions 1286-1295): at home they are one, and the pack matters only on the road.
+pub fn unpack(world: &mut World, content: &Content, cid: &str, keep: &Bag, log: &mut Log) {
+    let c = &world.characters[cid];
+    let at_store = world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
+    let common = at_store && content.creeds.get(&c.faction).is_some_and(|d| d.shared_goods);
+    let home = home_room(world, content, c);
+    let chest = has_chest(world, content, c).then(|| CHEST.saturating_sub(content.weight(&c.chest)));
+    if !at_store && home.is_none() {
+        return;
+    }
+    let kept = kept_in_pack(content, c, keep);
+    let goods: Bag = c.inventory.iter().filter(|(k, _)| *k != COINS).map(|(k, n)| (k.clone(), n - kept.get(k).copied().unwrap_or(0))).filter(|(_, n)| *n > 0).collect();
+    if goods.is_empty() {
+        return;
+    }
+    let to_people: Bag = match c.share.as_str() {
+        _ if common => goods.clone(),
+        _ if !at_store => Bag::new(),
+        // Greed keeps back half of what one would give one's people (a fixed lean, no ban).
+        "people" if c.flaw != "greed" => goods.clone(),
+        "people" | "half" => goods.iter().map(|(k, n)| (k.clone(), n.div_ceil(2))).collect(),
+        _ => Bag::new(),
+    };
+    let fid = c.faction.clone();
+    let mut room = world.stock_capacity(&fid, content).saturating_sub(world.stock_held(&fid, content));
+    let to_people: Bag = to_people.into_iter().map(|(k, n)| { let m = n.min(room); room -= m; (k, m) }).filter(|(_, n)| *n > 0).collect();
+    let rest: Bag = goods.iter().map(|(k, n)| (k.clone(), n - to_people.get(k).copied().unwrap_or(0))).filter(|(_, n)| *n > 0).collect();
+    let to_own = match (home, chest) {
+        (Some((_, r)), _) | (None, Some(r)) => content.cut(r, &rest),
+        _ => Bag::new(),
+    };
+    let me = world.characters.get_mut(cid).unwrap();
+    char_take(me, &to_people);
+    char_take(me, &to_own);
+    let mut said = Vec::new();
+    if !to_people.is_empty() {
+        let f = world.factions.get_mut(&fid).unwrap();
+        for (k, v) in &to_people {
+            bag_add(&mut f.stockpile, k, *v);
+        }
+        said.push(format!("puts {} in {}'s store", content.bag_text(&to_people), f.name));
+    }
+    if !to_own.is_empty() {
+        match home {
+            Some((id, _)) => {
+                let here = world.characters[cid].place.clone();
+                let h = world.places.get_mut(&here).unwrap().buildings.iter_mut().find(|b| b.id == id).unwrap();
+                for (k, v) in &to_own {
+                    bag_add(&mut h.stash, k, *v);
+                }
+                said.push(format!("puts {} away at home", content.bag_text(&to_own)));
+            }
+            None => {
+                let me = world.characters.get_mut(cid).unwrap();
+                for (k, v) in &to_own {
+                    bag_add(&mut me.chest, k, *v);
+                }
+                said.push(format!("puts {} in their chest", content.bag_text(&to_own)));
+            }
+        }
+    }
+    if !said.is_empty() {
+        let (tick, here, name) = (world.tick, world.characters[cid].place.clone(), world.char_name(cid));
+        log.push(tick, "stash", Some(&here), &[cid], format!("{name} unpacks: {}.", said.join(" and ")));
+    }
+}
+
+/// Food and drink from one's home or chest here to fill the pack to 3 of each for the road,
+/// the most plentiful first, beside what one carries.
+fn provisions(world: &World, content: &Content, c: &Character) -> Bag {
+    if !world.has_needs(c) {
+        return Bag::new();
+    }
+    let own = own_goods(world, c);
+    let mut out = Bag::new();
+    for is in [|d: &crate::content::ItemDef| d.hunger > 0 && d.kind != "raw_food", |d: &crate::content::ItemDef| d.thirst > 0 && d.hunger <= 0] {
+        let have: u32 = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(is)).map(|(_, n)| n).sum();
+        let mut need = 3u32.saturating_sub(have);
+        let mut stored: Vec<(&String, u32)> = own.iter().filter(|(k, _)| content.items.get(*k).is_some_and(is)).map(|(k, n)| (k, n - c.inventory.get(k).copied().unwrap_or(0))).filter(|(_, n)| *n > 0).collect();
+        stored.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+        for (k, n) in stored {
+            let m = n.min(need);
+            if m > 0 {
+                out.insert(k.clone(), c.inventory.get(k).copied().unwrap_or(0) + m);
+                need -= m;
+            }
+        }
+    }
+    out
+}
+
+/// What one leaving for `to` keeps in the pack besides gear and food: what one names to carry, and
+/// what is ordered of one there (one's own orders, or one's people's).
+fn depart_keep(world: &World, c: &Character, to: &str, carry: &Bag) -> Bag {
+    let mut keep = carry.clone();
+    for o in world.orders.iter().filter(|o| !o.ready && (o.maker == c.id || o.maker == c.faction) && (o.place == to || world.characters.get(&o.by).is_some_and(|b| b.place == to))) {
+        bag_add(&mut keep, &o.item, o.count);
+    }
+    keep
+}
+
+/// Goods a deed spends that one does not carry come out of one's home or chest here, as if carried
+/// (coins too): at home the pack and home are one. Beard cried coffers from his chest (session 1122),
+/// Garrick took planks out to sell to the caravan, and an offer paid now asked for the pack alone.
+pub fn bring_out(world: &mut World, cid: &str, want: &Bag) {
+    if !world.places.contains_key(&world.characters[cid].place) {
+        return;
+    }
+    for (k, n) in want {
+        let c = &world.characters[cid];
+        let have = if k == COINS { c.coins } else { c.inventory.get(k).copied().unwrap_or(0) };
+        if have >= *n {
+            continue;
+        }
+        let short = n - have;
+        let got = short - draw_stored(world, cid, k, short);
+        if got > 0 {
+            let c = world.characters.get_mut(cid).unwrap();
+            if k == COINS { c.coins += got } else { bag_add(&mut c.inventory, k, got) }
+        }
+    }
+}
+
+/// Whether one holds `bag` among one's own goods here, coins in one's home or chest counted.
+fn has_own(world: &World, c: &Character, bag: &Bag) -> bool {
+    let mut own = own_goods(world, c);
+    let at_store = world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
+    let stored_coins = home_here(world, c).map_or(0, |h| h.stash.get(COINS).copied().unwrap_or(0))
+        + if at_store { c.chest.get(COINS).copied().unwrap_or(0) } else { 0 };
+    bag_add(&mut own, COINS, c.coins + stored_coins);
+    bag_has(&own, bag)
+}
+
 /// Put goods into a faction's stockpile, coins into its treasury, if it has room for them.
 fn store(world: &mut World, content: &Content, cid: &str, fid: &str, items: &Bag) -> Result<(), String> {
     stock_room(world, content, cid, fid, items).map_err(|e| left_pack(world, content, cid, items, e))?;
@@ -4617,6 +4786,14 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
     let action = normalize(world, content, action);
     let tick = world.tick;
     pour_out(world, content, cid, &action, log);
+    let spends = match &action {
+        Action::Give { items, .. } | Action::Sell { items } | Action::Tribute { items, .. } => items.clone(),
+        Action::Offer { give, pay_later_hours: 0, .. } => give.clone(),
+        Action::Lend { coins, .. } | Action::Pray { coins, .. } | Action::Bounty { coins, .. } => Bag::from([(COINS.to_string(), *coins)]),
+        Action::Deliver { order } => world.orders.iter().find(|o| o.id == *order).map(|o| Bag::from([(o.item.clone(), o.count)])).unwrap_or_default(),
+        _ => Bag::new(),
+    };
+    bring_out(world, cid, &spends);
     let c = world.characters[cid].clone();
     let action = fit(world, &c, action);
     // One's own building is anyone's to raise: 69 times in w1 someone gave up baking, farming or
@@ -4653,7 +4830,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             crate::wyrm::pay(world, content, cid, coins, items, log)?;
             start(world, cid, action, "paying the Old Wyrm's tribute".into(), 1, why, Bag::new());
         }
-        Action::Move { mut to } => {
+        Action::Move { mut to, carry } => {
             if !world.places.contains_key(&to) {
                 // Merrin set off 9 times for a "care_house" by Ashford's east well while at Ashford (session 216).
                 // Tamsin set off 9 times for "Rufus Slyshread's home" (sessions 475-479).
@@ -4714,18 +4891,34 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let litters: u32 = c.inventory.iter().filter(|(k, _)| content.items.get(*k).is_some_and(|d| d.mends > 0.0)).map(|(_, n)| *n).sum();
             let borne: Vec<String> = world.characters.values().filter(|o| o.id != cid && o.alive && o.place == here && senseless(o) && !world.is_hostile(&o.faction, &c.faction) && fettered_by(world, o).is_none() && o.gaoled <= tick).take(litters as usize).map(|o| o.id.clone()).collect();
             let bearing = if borne.is_empty() { String::new() } else { format!(", bearing {} on a litter", borne.iter().map(|o| world.char_name(o)).collect::<Vec<_>>().join(", ")) };
+            // Leaving home the engine packs: gear, food, coins, cried wares, what is ordered of one there
+            // and what one names to carry go; the rest stays at home (or goes to the store, by one's share).
+            let keep = depart_keep(world, &c, &to, &carry);
+            unpack(world, content, cid, &keep, log);
+            let me_c = &world.characters[cid];
+            let more: Bag = carry.iter().filter(|(k, _)| *k != COINS).map(|(k, n)| (k.clone(), n.saturating_sub(me_c.inventory.get(k).copied().unwrap_or(0)))).filter(|(_, n)| *n > 0).collect();
+            let mut want: Bag = content.cut(content.room(&me_c.inventory), &more).into_iter().map(|(k, n)| (k.clone(), n + me_c.inventory.get(&k).copied().unwrap_or(0))).collect();
+            for (k, n) in provisions(world, content, me_c) {
+                let e = want.entry(k).or_insert(0);
+                *e = (*e).max(n);
+            }
+            bring_out(world, cid, &want);
+            for o in &company {
+                let keep = depart_keep(world, &world.characters[o], &to, &Bag::new());
+                unpack(world, content, o, &keep, log);
+            }
             let packed = road_food(world, content, cid);
             log.push(tick, "depart", Some(&here), &[cid], format!("{me} sets off for {} ({hours}h){riding}{with}{bearing}{along}{packed}.", world.place_name(&to)));
             for o in &borne {
                 let label = format!("borne on {me}'s litter to {}", world.place_name(&to));
-                start(world, o, Action::Move { to: to.clone() }, label, hours, "", Bag::new());
+                start(world, o, Action::Move { to: to.clone(), carry: Bag::new() }, label, hours, "", Bag::new());
             }
             world.characters.get_mut(cid).unwrap().follows.clear();
-            start(world, cid, Action::Move { to: to.clone() }, format!("travelling to {}", world.place_name(&to)), hours, why, Bag::new());
+            start(world, cid, Action::Move { to: to.clone(), carry: Bag::new() }, format!("travelling to {}", world.place_name(&to)), hours, why, Bag::new());
             for o in &company {
                 interrupt(world, content, o, log);
                 let label = format!("travelling to {} with {me}", world.place_name(&to));
-                start(world, o, Action::Move { to: to.clone() }, label, hours, "", Bag::new());
+                start(world, o, Action::Move { to: to.clone(), carry: Bag::new() }, label, hours, "", Bag::new());
                 world.characters.get_mut(o).unwrap().steady = None;
                 // Who walks a hidden road beside its guide knows it after.
                 for p in path.iter().filter(|p| !world.knows_way(o, p)).cloned().collect::<Vec<_>>() {
@@ -4737,7 +4930,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 let (by, place) = (world.char_name(cid), world.place_name(&to));
                 let t = world.characters.get_mut(o).unwrap();
                 t.asleep = false;
-                t.activity = Some(Activity { action: Action::Move { to: to.clone() }, label: format!("led in fetters by {by} to {place}"), started: tick, ends: tick + hours.max(1), why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, crew_size: 0, mentor: false });
+                t.activity = Some(Activity { action: Action::Move { to: to.clone(), carry: Bag::new() }, label: format!("led in fetters by {by} to {place}"), started: tick, ends: tick + hours.max(1), why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, crew_size: 0, mentor: false });
             }
         }
         Action::Gather { item, hours, at } => {
@@ -5201,7 +5394,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let t = &world.characters[&to];
             // Session 363: "Nella doesn't carry 3 iron hoops, 3 plank; they carry 2 iron hoops, 9 plank",
             // and sellers asked buyers for more coins than their purse 9 times: name only what falls short.
-            if !char_has(t, &want) {
+            if !has_own(world, t, &want) {
                 let held = |k: &String| if k == COINS { t.coins } else { t.inventory.get(k).copied().unwrap_or(0) };
                 let short: Bag = want.iter().filter(|(k, n)| held(k) < **n).map(|(k, n)| (k.clone(), *n)).collect();
                 let have: Bag = short.keys().map(|k| (k.clone(), held(k))).collect();
@@ -11179,13 +11372,13 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
     let name = world.characters[cid].name.clone();
     let here = world.characters[cid].place.clone();
     match &act.action {
-        Action::Move { to } => {
+        Action::Move { to, .. } => {
             world.characters.get_mut(cid).unwrap().place = to.clone();
             let toll = pay_toll(world, content, cid, to);
             // A road litter carried by the hurt one or one who walked the same road mends them on the way.
             let hours = act.ends.min(tick) - act.started;
             let c = &world.characters[cid];
-            let walked = |o: &Character| o.id == cid || (o.alive && (o.place == *to && !travelling(o) || o.activity.as_ref().is_some_and(|a| a.ends == act.ends && matches!(&a.action, Action::Move { to: t } if t == to))));
+            let walked = |o: &Character| o.id == cid || (o.alive && (o.place == *to && !travelling(o) || o.activity.as_ref().is_some_and(|a| a.ends == act.ends && matches!(&a.action, Action::Move { to: t, .. } if t == to))));
             let borne = (c.health < 100.0 && c.fever.is_none() && hours > 0).then(|| {
                 std::iter::once(c).chain(world.characters.values().filter(|o| o.id != cid && walked(o)))
                     .flat_map(|o| o.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(k, _)| content.items.get(k).filter(|d| d.bears > 0.0).map(|d| (o.id.clone(), k.clone(), d.bears))))
@@ -11201,6 +11394,7 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                 wear(world, content, &holder, Some(&item), log);
             }
             log.push(tick, "arrive", Some(to), &[cid], format!("{name} arrives at {}{toll}{mended}.", world.place_name(to)));
+            unpack(world, content, cid, &Bag::new(), log);
         }
         Action::Gather { item, at, .. } => {
             // Gathering cut short yields a share; the rest stays in the ground.
@@ -11851,38 +12045,19 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "building, rule (open|people|owner), fee, wage, price",
         });
     }
-    if has_chest(world, content, c) {
-        let held = if c.chest.is_empty() { "nothing".to_string() } else { bag_text_coins(content, &c.chest) };
+    // At home goods are one pile with the pack, unpacked and packed by the engine (docs/goods.md): what
+    // is left to choose is where one's coins lie (the user, Nov 8 2026: the home's coin stash stays).
+    // Raivo, purse empty and worn out, took 100 coins from a home holding none in a replay of session 1296.
+    let home_here = home_of(world, content, cid).filter(|(pid, _)| *pid == c.place).map(|(_, h)| (format!("home #{}", h.id), h.stash.get(COINS).copied().unwrap_or(0)));
+    let keep = home_here.or_else(|| has_chest(world, content, c).then(|| ("chest".to_string(), c.chest.get(COINS).copied().unwrap_or(0))));
+    if let Some((word, stored)) = keep.filter(|(_, n)| *n > 0 || c.coins > KEEP_COINS) {
         out.push(Choice {
-            label: format!("put goods or coins in your own chest here, or take them out (used here as if carried; holds {held}, weight {} of {CHEST}; you carry {} coins)", content.weight(&c.chest), world.characters[&c.id].coins),
+            label: format!("put coins away in your {word} or take them out (you carry {} coins, {stored} in it; at home they are spent as if carried)", c.coins),
             template: json!({"verb":"stash","put":{},"take":{}}),
-            args: "put {\"<item>\": n, \"coins\": n}, take {\"<item>\": n, \"coins\": n}",
+            args: "put {\"coins\": n}, take {\"coins\": n}",
         });
     }
-    // A home of one's own: Liora put her own wheat into the common store seven times "to keep
-    // it from Edda" (session 111), having nowhere else to keep it.
     match home_of(world, content, cid) {
-        Some((pid, h)) if pid == c.place => {
-            let room = content.buildings[&h.kind].stash * h.level;
-            // A full home is offered for taking out: Tobias, Lyra and others put goods into a
-            // full one again and again (7 times in sessions 405-410).
-            // Corvin Slate put stone into his home at 399 of 400 three times (session 534): full
-            // is when nothing one carries fits.
-            let left = room.saturating_sub(content.weight(&h.stash));
-            let full = left == 0 || !c.inventory.is_empty() && c.inventory.keys().all(|k| content.items.get(k).map_or(1, |d| d.weight) > left);
-            let (what, args) = if full {
-                (format!("take goods or coins out of your home #{} (it is full, weight {} of {room}: no more goods fit, only coins)", h.id, content.weight(&h.stash)), "take {\"<item>\": n, \"coins\": n}, put {\"coins\": n}")
-            } else {
-                (format!("put goods or coins away in your home #{}, or take them out", h.id), "put {\"<item>\": n, \"coins\": n}, take {\"<item>\": n, \"coins\": n}")
-            };
-            out.push(Choice {
-                // Jaquki, purse empty, tried to put away coins already home 8 times in session 357: say what one carries.
-                // She and Will still put away 176-1240 coins already home 4 times (session 1014): say what it holds.
-                label: format!("{what} (used here as if carried; you carry {} coins, {} more already in it; weight {}{})", world.characters[cid].coins, h.stash.get("coins").copied().unwrap_or(0), content.weight(&h.stash), if full { String::new() } else { format!(" of {room}") }),
-                template: json!({"verb":"stash","put":{},"take":{}}),
-                args,
-            });
-        }
         Some(_) => {}
         None if home_blocker(world, content, c).is_ok() => {
             let empty: Vec<String> = place.buildings.iter().filter(|b| b.owner.is_none() && b.price.is_none() && b.faction.as_deref() == Some(c.faction.as_str()) && content.buildings.get(&b.kind).is_some_and(|d| d.stash > 0)).take(3).map(|b| format!("{} #{}", content.building_name(&b.kind), b.id)).collect();
@@ -12814,10 +12989,13 @@ fn travel_choices(world: &World, content: &Content, c: &Character, out: &mut Vec
         } else {
             String::new()
         };
+        // Leaving home the engine packs gear, food, coins and what is ordered there; the rest stays.
+        let stored = own_goods(world, c).len() > c.inventory.keys().filter(|k| *k != COINS).count();
+        let carry = if stored { " (carry {good: n} takes more from home)" } else { "" };
         out.push(Choice {
-            label: format!("travel to {}{far}{warn}", list.join(", ")),
+            label: format!("travel to {}{far}{warn}{carry}", list.join(", ")),
             template: json!({"verb":"move","to":""}),
-            args: "to",
+            args: if stored { "to, carry" } else { "to" },
         });
     }
     // Raivo tried to explore Old Barrow three times with no food for the road (lab).
@@ -15056,10 +15234,10 @@ mod tests {
             let x = w.characters.get_mut(id).unwrap();
             (x.place, x.asleep, x.activity) = ("quarry".into(), false, None);
         }
-        let e = begin(&mut w, &c, "grist", Action::Move { to: "rustwater".into() }, "", &mut log).unwrap_err();
+        let e = begin(&mut w, &c, "grist", Action::Move { to: "rustwater".into(), carry: Bag::new() }, "", &mut log).unwrap_err();
         assert!(e.contains("hidden"), "{e}");
         w.characters.get_mut("grist").unwrap().follows = "edda".into();
-        begin(&mut w, &c, "edda", Action::Move { to: "rustwater".into() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Move { to: "rustwater".into(), carry: Bag::new() }, "", &mut log).unwrap();
         assert!(w.knows_way("grist", "rustwater"));
     }
 
@@ -15237,7 +15415,7 @@ mod tests {
         let back = choices(&w, &c, "edda").into_iter().find(|ch| ch.template["verb"] == "stall").unwrap();
         let Ok(take) = resolve(&back, &json!({"take":{"bread":4}})) else { panic!() };
         begin(&mut w, &c, "edda", take, "", &mut log).unwrap();
-        assert_eq!(w.characters["edda"].inventory["bread"], 4);
+        assert_eq!(w.characters["edda"].inventory["bread"], 4, "{:?} {:?} {:?}", w.characters["edda"].chest, w.characters["edda"].inventory, log.events.iter().rev().take(4).map(|e| &e.text).collect::<Vec<_>>());
     }
 
     // Bug seen in w1 session 447: Tobias's bread sold out beside unsold ale, and after three keepings he could not restock it.
@@ -18046,6 +18224,33 @@ mod tests {
         assert_eq!((w.characters["brann"].inventory["plank"], w.factions["ashford"].stockpile.get("plank").copied().unwrap_or(0)), (before + 3, 1));
     }
 
+    // Rule: at home the pack, home and chest are one; coming home the engine unpacks by one's share,
+    // gear and 3 food kept; a gift at home comes out of the chest; leaving takes what one names to carry
+    // (14.5% of w1's day decisions moved goods between them, a third failing, sessions 1286-1295).
+    #[test]
+    fn home_goods_are_one_pile_unpacked_by_share() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        let far = w.places.keys().find(|p| **p != home && w.route(&home, p, "edda").is_some()).unwrap().clone();
+        w.characters.get_mut("brann").unwrap().place = home.clone();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.activity, e.asleep, e.fettered, e.chest, e.share) = (far, None, false, None, Bag::new(), "half".into());
+        e.inventory = Bag::from([("plank".to_string(), 4), ("bread".to_string(), 5), ("dagger".to_string(), 1)]);
+        let stock = |w: &World| w.factions["ashford"].stockpile.get("plank").copied().unwrap_or(0);
+        let before = stock(&w);
+        begin(&mut w, &c, "edda", Action::Move { to: home.clone(), carry: Bag::new() }, "", &mut log).unwrap();
+        w.tick = w.characters["edda"].activity.as_ref().unwrap().ends;
+        complete(&mut w, &c, "edda", &mut log);
+        let e = &w.characters["edda"];
+        assert_eq!((e.inventory.get("plank"), e.inventory["bread"], e.inventory["dagger"], e.chest["plank"], stock(&w) - before), (None, 3, 1, 2, 2));
+        begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([("plank".to_string(), 2)]) }, "", &mut log).unwrap();
+        assert!(!w.characters["edda"].chest.contains_key("plank"));
+        let to = w.places.keys().find(|p| **p != home && w.route(&home, p, "edda").is_some()).unwrap().clone();
+        begin(&mut w, &c, "edda", Action::Move { to, carry: Bag::from([("bread".to_string(), 4)]) }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory["bread"], 4, "{:?} {:?} {:?}", w.characters["edda"].chest, w.characters["edda"].inventory, log.events.iter().rev().take(4).map(|e| &e.text).collect::<Vec<_>>());
+    }
+
     // Session 705: Will's chest from before his crypt at Bloodbriar could never be opened again.
     #[test]
     fn a_home_takes_in_the_old_chest_there() {
@@ -18074,7 +18279,7 @@ mod tests {
         assert_eq!((w.characters["edda"].inventory.get("bread"), w.characters["edda"].coins), (None, KEEP_COINS));
         w.characters.get_mut("edda").unwrap().activity = None;
         let to = w.places.keys().find(|p| **p != home && !w.places[*p].hidden && w.route(&home, p, "edda").is_some()).unwrap().clone();
-        begin(&mut w, &c, "edda", Action::Move { to }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Move { to, carry: Bag::new() }, "", &mut log).unwrap();
         assert_eq!(w.characters["edda"].inventory.get("bread"), Some(&KEEP_FOOD));
     }
 
@@ -18282,7 +18487,7 @@ mod tests {
         assert!(begin(&mut w, &c, "edda", steal, "", &mut log).unwrap_err().contains("hideout"));
         // One who has set off from it is on the road, not hidden (session 1008: Voss "nowhere to be seen").
         assert!(not_here(&w, "edda", &vels[0]).contains("nowhere"));
-        w.characters.get_mut(&vels[0]).unwrap().activity = Some(Activity { action: Action::Move { to: "ashford".into() }, label: "travelling to Ashford".into(), started: 0, ends: 5, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, crew_size: 0, mentor: false });
+        w.characters.get_mut(&vels[0]).unwrap().activity = Some(Activity { action: Action::Move { to: "ashford".into(), carry: Bag::new() }, label: "travelling to Ashford".into(), started: 0, ends: 5, why: String::new(), pending: Bag::new(), spent: Bag::new(), practice: None, crew: false, crew_size: 0, mentor: false });
         assert!(not_here(&w, "edda", &vels[0]).contains("travelling to Ashford"));
         // Yet one of them who trusts a visitor takes them in there (session 1035: none could join the Brotherhood).
         let v = w.characters.get_mut(&vels[1]).unwrap();
@@ -18386,9 +18591,9 @@ mod tests {
         let to = w.places.keys().find(|p| **p != w.characters[&v].place && w.route(&w.characters[&v].place, p, &v).is_some()).unwrap().clone();
         let victim = w.characters.get_mut(&v).unwrap();
         victim.asleep = false;
-        assert!(begin(&mut w, &c, &v, Action::Move { to: to.clone() }, "", &mut log).is_err());
+        assert!(begin(&mut w, &c, &v, Action::Move { to: to.clone(), carry: Bag::new() }, "", &mut log).is_err());
         w.characters.get_mut(&v).unwrap().thirst = 90.0;
-        assert!(begin(&mut w, &c, &v, Action::Move { to }, "", &mut log).is_ok());
+        assert!(begin(&mut w, &c, &v, Action::Move { to, carry: Bag::new() }, "", &mut log).is_ok());
     }
 
     // Rule: a company sets off with the one it goes with, the same road and hours, and one who sets
@@ -18408,14 +18613,14 @@ mod tests {
         begin(&mut w, &c, &v, Action::Follow { target: "edda".into() }, "", &mut log).unwrap();
         assert!(begin(&mut w, &c, "edda", Action::Follow { target: v.clone() }, "", &mut log).is_err());
         let to = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some()).unwrap().clone();
-        begin(&mut w, &c, "edda", Action::Move { to: to.clone() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Move { to: to.clone(), carry: Bag::new() }, "", &mut log).unwrap();
         let (a, b) = (w.characters["edda"].activity.clone().unwrap(), w.characters[&v].activity.clone().unwrap());
-        assert!(matches!(&b.action, Action::Move { to: t } if *t == to) && a.ends == b.ends);
+        assert!(matches!(&b.action, Action::Move { to: t, .. } if *t == to) && a.ends == b.ends);
         assert_eq!(w.characters[&v].follows, "edda");
         w.characters.get_mut(&v).unwrap().activity = None;
         let back = place.clone();
         w.characters.get_mut(&v).unwrap().place = to.clone();
-        begin(&mut w, &c, &v, Action::Move { to: back }, "", &mut log).unwrap();
+        begin(&mut w, &c, &v, Action::Move { to: back, carry: Bag::new() }, "", &mut log).unwrap();
         assert!(w.characters[&v].follows.is_empty());
     }
 
@@ -18436,7 +18641,7 @@ mod tests {
         bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "road_litter", 1);
         begin(&mut w, &c, &v, Action::Follow { target: "edda".into() }, "", &mut log).unwrap();
         let to = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some()).unwrap().clone();
-        begin(&mut w, &c, "edda", Action::Move { to }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Move { to, carry: Bag::new() }, "", &mut log).unwrap();
         let a = w.characters[&v].activity.clone().unwrap();
         w.tick = a.ends;
         complete(&mut w, &c, "edda", &mut log);
@@ -18461,7 +18666,7 @@ mod tests {
         start(&mut w, &v, Action::Rest { hours: 4 }, crate::combat::SENSELESS_LABEL.into(), 4, "", Bag::new());
         bag_add(&mut w.characters.get_mut("edda").unwrap().inventory, "litter", 1);
         let to = w.places.keys().find(|p| **p != place && w.route(&place, p, "edda").is_some()).unwrap().clone();
-        begin(&mut w, &c, "edda", Action::Move { to: to.clone() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Move { to: to.clone(), carry: Bag::new() }, "", &mut log).unwrap();
         w.tick = w.characters[&v].activity.as_ref().unwrap().ends;
         complete(&mut w, &c, &v, &mut log);
         assert_eq!(w.characters[&v].place, to);
@@ -18499,8 +18704,8 @@ mod tests {
         (victim.place, victim.activity, victim.faction) = (to.clone(), None, "nobody".into());
         let name = w.characters[&v].name.clone();
         w.characters.get_mut("edda").unwrap().activity = None;
-        begin(&mut w, &c, "edda", Action::Move { to: name }, "", &mut log).unwrap();
-        assert!(matches!(&w.characters["edda"].activity.as_ref().unwrap().action, Action::Move { to: t } if *t == to));
+        begin(&mut w, &c, "edda", Action::Move { to: name, carry: Bag::new() }, "", &mut log).unwrap();
+        assert!(matches!(&w.characters["edda"].activity.as_ref().unwrap().action, Action::Move { to: t, .. } if *t == to));
     }
 
     // Bug: Velora and Corvin "robbed" Orren as he lay senseless six times in session 494, taking
@@ -18738,7 +18943,7 @@ mod tests {
         w.characters.get_mut("edda").unwrap().inventory.insert("saddle".into(), 1);
         assert_eq!(ride_hours(&w, &c, &w.characters["edda"], 8), 4);
         let to = w.distances(&here, "edda").into_keys().find(|p| *p != here).unwrap();
-        begin(&mut w, &c, "edda", Action::Move { to: to.clone() }, "", &mut log).unwrap();
+        begin(&mut w, &c, "edda", Action::Move { to: to.clone(), carry: Bag::new() }, "", &mut log).unwrap();
         assert_eq!(w.creatures.iter().find(|m| m.id == id).unwrap().heading.as_deref(), Some(to.as_str()));
     }
 

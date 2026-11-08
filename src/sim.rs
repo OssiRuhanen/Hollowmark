@@ -488,6 +488,21 @@ impl<'a> Sim<'a> {
                 c.hunger = (c.hunger + h).clamp(0.0, 100.0);
                 c.thirst = (c.thirst + t).clamp(0.0, 100.0);
                 auto_consume(c, self.content);
+                // Then from one's own home or chest here, where the engine unpacked the pack (docs/goods.md).
+                let c = self.world.characters.get_mut(&id).unwrap();
+                if (c.hunger >= 50.0 || c.thirst >= 50.0) && !actions::travelling(c) {
+                    let at_store = self.world.factions.get(&c.faction).is_some_and(|f| f.home == c.place);
+                    if let Some(h) = self.world.places.get_mut(&c.place).and_then(|p| p.buildings.iter_mut().find(|b| b.owner.as_deref() == Some(id.as_str()) && !b.stash.is_empty())) {
+                        std::mem::swap(&mut c.inventory, &mut h.stash);
+                        auto_consume(c, self.content);
+                        std::mem::swap(&mut c.inventory, &mut h.stash);
+                    }
+                    if at_store && (c.hunger >= 50.0 || c.thirst >= 50.0) && !c.chest.is_empty() {
+                        std::mem::swap(&mut c.inventory, &mut c.chest);
+                        auto_consume(c, self.content);
+                        std::mem::swap(&mut c.inventory, &mut c.chest);
+                    }
+                }
                 // At home, people eat from the shared stockpile when their own pack is empty.
                 let c = self.world.characters.get_mut(&id).unwrap();
                 if (c.hunger >= 50.0 || c.thirst >= 50.0) && !actions::travelling(c) {
@@ -1049,7 +1064,7 @@ impl<'a> Sim<'a> {
                     world.characters.get_mut(id).unwrap().held = m.at + GATHER_HOURS;
                 } else if free {
                     world.characters.get_mut(id).unwrap().steady = None;
-                    let _ = begin(world, self.content, id, Action::Move { to: m.place.clone() }, &m.what, &mut self.log);
+                    let _ = begin(world, self.content, id, Action::Move { to: m.place.clone(), carry: Bag::new() }, &m.what, &mut self.log);
                 }
             }
         }
@@ -1104,7 +1119,7 @@ impl<'a> Sim<'a> {
             }
             actions::interrupt(world, self.content, &lead, &mut self.log);
             world.characters.get_mut(&lead).unwrap().activity = None;
-            let _ = begin(world, self.content, &lead, Action::Move { to: m.then.clone() }, &m.what, &mut self.log);
+            let _ = begin(world, self.content, &lead, Action::Move { to: m.then.clone(), carry: Bag::new() }, &m.what, &mut self.log);
             world.characters.get_mut(&lead).unwrap().steady = None;
         }
         // The company runs out: one goes one's own way again.
@@ -1213,7 +1228,7 @@ impl<'a> Sim<'a> {
                 } else if b.rally && free && !actions::travelling(x) && x.place != at {
                     actions::interrupt(world, self.content, m, &mut self.log);
                     world.characters.get_mut(m).unwrap().activity = None;
-                    if begin(world, self.content, m, Action::Move { to: at.clone() }, "my band's leader calls", &mut self.log).is_ok() {
+                    if begin(world, self.content, m, Action::Move { to: at.clone(), carry: Bag::new() }, "my band's leader calls", &mut self.log).is_ok() {
                         world.characters.get_mut(m).unwrap().steady = None;
                     }
                 }
@@ -1258,7 +1273,7 @@ impl<'a> Sim<'a> {
         // Vaelith, robbed of food and water at 19 health, slept and then set off 22h to the Athenaeum as
         // queued, and died of thirst an hour short (session 914): a road one's want outlasts asks again.
         let road = match &st.action {
-            Action::Move { to } => world.route(&c.place, to, &c.id).map_or(0, |r| r.0),
+            Action::Move { to, .. } => world.route(&c.place, to, &c.id).map_or(0, |r| r.0),
             _ => 0,
         };
         let go = go && actions::want_in(world, content, c, road as f32 + 2.0).is_none();
@@ -1320,7 +1335,7 @@ impl<'a> Sim<'a> {
                 return false;
             }
             let name = world.place_name(&to);
-            (Action::Move { to }, format!("on patrol, sets off for {name}"))
+            (Action::Move { to, carry: Bag::new() }, format!("on patrol, sets off for {name}"))
         } else {
             return false;
         };
@@ -2824,6 +2839,9 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     if let Some(p) = v.get("patrol").and_then(|p| p.as_bool()) {
         c.patrol = p;
     }
+    if let Some(sh) = v.get("share").and_then(|s| s.as_str()).map(|s| s.trim().to_lowercase()) {
+        c.share = match sh.as_str() { "people" | "half" => sh, _ => String::new() };
+    }
     if let Some(n) = v.get("nature").and_then(|n| n.as_str()).map(|n| n.split(':').next().unwrap_or("").trim().to_lowercase().replace([' ', '-'], "_")).filter(|n| content.natures.contains_key(n) && c.nature.is_empty()) {
         c.nature = n;
     }
@@ -3150,7 +3168,7 @@ mod tests {
         c.inventory.retain(|k, _| !content.items.get(k).is_some_and(|d| d.hunger > 0 || d.thirst > 0));
         c.thirst = 100.0 - 3.0 * (hours as f32 - 1.0);
         assert!(c.thirst < 80.0, "a road too short to test past the thirst-80 check");
-        c.steady = Some(Steady { action: Action::Move { to }, label: "travel".into(), why: String::new(), since: 8, health: c.health, met: 0, once: true });
+        c.steady = Some(Steady { action: Action::Move { to, carry: Bag::new() }, label: "travel".into(), why: String::new(), since: 8, health: c.health, met: 0, once: true });
         let mut sim = Sim::new(world, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         assert!(!sim.keep_steady("edda"));
     }
@@ -3377,7 +3395,7 @@ mod tests {
         sim.gaol_after(&combat::Fight::new(vec![w, l]), &a);
         assert_eq!(actions::captives(&sim.world, "edda"), vec!["brann".to_string()]);
         let mut log = Log::default();
-        actions::begin(&mut sim.world, &content, "edda", Action::Move { to: home.clone() }, "", &mut log).unwrap();
+        actions::begin(&mut sim.world, &content, "edda", Action::Move { to: home.clone(), carry: Bag::new() }, "", &mut log).unwrap();
         let ends = sim.world.characters["edda"].activity.as_ref().unwrap().ends;
         assert_eq!(sim.world.characters["brann"].activity.as_ref().map(|x| x.ends), Some(ends));
         sim.world.tick = ends;
@@ -3587,8 +3605,8 @@ mod tests {
         sim.bands();
         assert!(!sim.world.bands[0].rally);
         assert_eq!(sim.world.characters[&mate].follows, "edda");
-        begin(&mut sim.world, &content, "edda", Action::Move { to: far.clone() }, "", &mut log).unwrap();
-        assert!(matches!(&sim.world.characters[&mate].activity.as_ref().unwrap().action, Action::Move { to } if *to == far));
+        begin(&mut sim.world, &content, "edda", Action::Move { to: far.clone(), carry: Bag::new() }, "", &mut log).unwrap();
+        assert!(matches!(&sim.world.characters[&mate].activity.as_ref().unwrap().action, Action::Move { to, .. } if *to == far));
     }
 
     // Rule: a band may be raised against an enemy people's store, and its leader's view and the
@@ -3631,7 +3649,7 @@ mod tests {
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         sim.meetings();
         let go = |id: &str| sim.world.characters[id].activity.as_ref().map(|a| (a.action.clone(), a.ends));
-        assert!(matches!(go("edda"), Some((Action::Move { to: t }, _)) if t == to));
+        assert!(matches!(go("edda"), Some((Action::Move { to: t, .. }, _)) if t == to));
         assert_eq!(go("edda"), go("wren"));
         assert_eq!(sim.world.characters["wren"].follows, "edda");
     }
@@ -3653,9 +3671,9 @@ mod tests {
         gather(&mut w, "edda", &["wren".into()], "", "", "raid the stair", 6, &mut log);
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         sim.meetings();
-        assert!(matches!(&sim.world.characters["wren"].activity.as_ref().unwrap().action, Action::Move { to } if *to == place));
+        assert!(matches!(&sim.world.characters["wren"].activity.as_ref().unwrap().action, Action::Move { to, .. } if *to == place));
         let c = sim.world.characters["edda"].clone();
-        assert!(begin(&mut sim.world, &content, "edda", Action::Move { to: far.clone() }, "", &mut sim.log).is_err());
+        assert!(begin(&mut sim.world, &content, "edda", Action::Move { to: far.clone(), carry: Bag::new() }, "", &mut sim.log).is_err());
         assert!(!actions::choices(&sim.world, &content, "edda").iter().any(|o| o.template["verb"] == "move") && c.held > 0);
         let wren = sim.world.characters.get_mut("wren").unwrap();
         (wren.place, wren.activity) = (place.clone(), None);
@@ -3664,9 +3682,9 @@ mod tests {
         let (e, r) = (&sim.world.characters["edda"], &sim.world.characters["wren"]);
         assert!(e.held == 0 && r.follows == "edda" && r.held == sim.world.tick + 6);
         assert!([e, r].iter().all(|c| c.whisper.as_ref().is_some_and(|w| w.text == "raid the stair")), "the purpose outlasts the gathering");
-        assert!(begin(&mut sim.world, &content, "wren", Action::Move { to: far.clone() }, "", &mut sim.log).is_err());
-        assert!(begin(&mut sim.world, &content, "edda", Action::Move { to: far.clone() }, "", &mut sim.log).is_ok());
-        assert!(matches!(&sim.world.characters["wren"].activity.as_ref().unwrap().action, Action::Move { to } if *to == far));
+        assert!(begin(&mut sim.world, &content, "wren", Action::Move { to: far.clone(), carry: Bag::new() }, "", &mut sim.log).is_err());
+        assert!(begin(&mut sim.world, &content, "edda", Action::Move { to: far.clone(), carry: Bag::new() }, "", &mut sim.log).is_ok());
+        assert!(matches!(&sim.world.characters["wren"].activity.as_ref().unwrap().action, Action::Move { to, .. } if *to == far));
     }
 
     // Bug: Jack slept through his gathering's last hour and the rest set off without him (lab, Nov 2 2026).
@@ -3687,7 +3705,7 @@ mod tests {
         let mut sim = Sim::new(w, &content, &std::env::temp_dir(), &crate::brain::Scripted, 1);
         sim.meetings();
         let e = &sim.world.characters["edda"];
-        assert!(!e.asleep && matches!(&e.activity.as_ref().unwrap().action, Action::Move { to } if *to == far));
+        assert!(!e.asleep && matches!(&e.activity.as_ref().unwrap().action, Action::Move { to, .. } if *to == far));
     }
 
     // Bug: Ilyra answered Seraphine's "wed" with "wed" four times and they were never wed (session 907).

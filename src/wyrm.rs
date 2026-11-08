@@ -482,7 +482,7 @@ pub fn begin(world: &mut World, _content: &Content, cid: &str, action: Action, l
             }
             log.push(tick, "wyrm", Some(&here), &[cid], format!("{} takes wing from {}, flying {}.", c.name, world.place_name(&here), heading(world, &here, &to)));
             let label = format!("on the wing to {}", world.place_name(&to));
-            actions::start(world, cid, Action::Move { to }, label, FLIGHT, "", Bag::new());
+            actions::start(world, cid, Action::Move { to, carry: Bag::new() }, label, FLIGHT, "", Bag::new());
         }
         Action::Circle { people } => {
             let n = actions::norm(&people);
@@ -498,7 +498,7 @@ pub fn begin(world: &mut World, _content: &Content, cid: &str, action: Action, l
             if home != here {
                 log.push(tick, "wyrm", Some(&here), &[cid], format!("{} takes wing from {}, flying {}.", c.name, world.place_name(&here), heading(world, &here, &home)));
                 let label = format!("on the wing to circle over {}", world.place_name(&home));
-                actions::start(world, cid, Action::Move { to: home.clone() }, label, FLIGHT, "", Bag::new());
+                actions::start(world, cid, Action::Move { to: home.clone(), carry: Bag::new() }, label, FLIGHT, "", Bag::new());
             }
             world.wyrm.strike = Some(Strike { people: fid.clone(), at: tick + WARNING, paid: 0 });
             let text = format!("A great shadow circles over {}: {} has smelt {}'s treasury and will fall on it at {}. All who stand there then may strike at it; the more harm, the less it carries off.", world.place_name(&home), c.name, world.factions[&fid].name, clock(tick + WARNING));
