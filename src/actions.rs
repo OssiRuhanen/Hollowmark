@@ -506,7 +506,18 @@ pub fn find_faction(world: &World, s: &str) -> String {
     // "crimson_pact", "the_grey_wardens", "ashfordfolk" all name a faction (wild session 87).
     let key = |x: &str| norm(x).trim_start_matches("the_").replace('_', "");
     let n = key(s);
-    world.factions.iter().find(|(k, f)| key(k) == n || key(&f.name) == n).map(|(k, _)| k.clone()).unwrap_or_else(|| norm(s))
+    if let Some((k, _)) = world.factions.iter().find(|(k, f)| key(k) == n || key(&f.name) == n) {
+        return k.clone();
+    }
+    // Velora's peace motion "to": "Pact" failed twice as "not another faction" (session 1287):
+    // one word of a single people's name names it, unless it is someone's id.
+    let s = norm(s);
+    let word = |f: &crate::state::Faction| f.name.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).any(|w| w != "the" && w == s);
+    let mut hits = world.factions.iter().filter(|(_, f)| word(f));
+    match (hits.next(), hits.next()) {
+        (Some((k, _)), None) if !world.characters.contains_key(&s) => k.clone(),
+        _ => s,
+    }
 }
 
 /// The construction a pay motion's "#id" names.
@@ -13104,6 +13115,16 @@ mod tests {
         let content = Content::load(&dir).unwrap();
         let def = crate::content::load_world_def(&dir, &content).unwrap();
         (World::from_def(&def, &content), content)
+    }
+
+    // Bug: Velora's peace motion to "Pact" was "not another faction" twice (session 1287).
+    #[test]
+    fn one_word_of_a_peoples_name_names_it() {
+        let (mut w, _) = world();
+        w.factions.values_mut().next().unwrap().name = "The Crimson Pact".into();
+        let k = w.factions.iter().find(|(_, f)| f.name == "The Crimson Pact").unwrap().0.clone();
+        assert_eq!(find_faction(&w, "Pact"), k);
+        assert_eq!(find_faction(&w, "the"), "the");
     }
 
     // Bug: Brother Malachias, his pack over full, starved beside berries he was not offered to gather (session 468).
