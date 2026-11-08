@@ -4048,6 +4048,7 @@ fn named_in_label(label: &str, name: &str) -> Option<u64> {
 
 pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
     let mut v = choice.template.clone();
+    let mut no_building = None;
     if let (Some(obj), Some(a)) = (v.as_object_mut(), args.as_object()) {
         for (k, val) in a {
             // An option with no args is whole: Liora's {"target":"hare"} replaced "hunt the hare #7928"'s creature twice (session 177).
@@ -4059,6 +4060,12 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                 // A building named by its kind, "watch post" or "bread_oven", is the one the option lists by that name
                 // (session 894: Garrick's repair; some 40 such failures since session 640).
                 let num = num.or_else(|| val.as_str().filter(|_| matches!(k.as_str(), "building" | "site")).and_then(|s| named_in_label(&choice.label, s)));
+                // A good named where a building goes: Beard's sell motion {"building":"spring_trap"} for two traps
+                // failed thrice as "expected u64" (session 1269); goods for the treasury's coins are a pay motion.
+                if let Some(s) = val.as_str().filter(|s| num.is_none() && !s.trim().is_empty() && matches!(k.as_str(), "building" | "site")) {
+                    let pay = if obj["verb"] == "propose" { "; sell gives away a common building: to pay one of your people for goods, propose pay with to and coins" } else { "" };
+                    no_building = Some(format!("\"{s}\" is no building: name one by its #number{pay}"));
+                }
                 let val = if matches!(k.as_str(), "items" | "give" | "want" | "prices" | "put" | "take") { one_bag(val) } else { val.clone() };
                 // A flag sent as a word, {"mock": "true"}: 6 ballads failed in sessions 885-897.
                 let val = match val.as_str() { Some("true") => Value::Bool(true), Some("false") => Value::Bool(false), _ => val };
@@ -4084,7 +4091,7 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
             items.insert(COINS.into(), Value::from(had + n));
         }
     }
-    serde_json::from_value(v.clone()).map_err(|e| format!("could not understand the arguments: {e}"))
+    serde_json::from_value(v.clone()).map_err(|e| no_building.unwrap_or_else(|| format!("could not understand the arguments: {e}")))
 }
 
 pub fn start(world: &mut World, cid: &str, action: Action, label: String, hours: u64, why: &str, pending: Bag) {
@@ -11670,7 +11677,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 // for one pick in a hundred (w1 sessions 740-746).
                 label: format!("propose a council motion ({when}; treasury {} coins, tax {}{}, tithe {}, toll {}, laws {} of {LAWS}, aims {} of {AIMS}{})", f.treasury, f.tax, duty_text(content, f), f.tithe, f.toll, f.laws.len(), f.aims.len(), if hire(f) { "; guards may be hired" } else { "" }),
                 template: json!({"verb":"propose","motion":"","why":""}),
-                args: "motion (demolish|pay|bounty|guards|tax|tithe|duty|toll|terms|sell|law|repeal|aim|creed|war|peace|ally|pact|treaty|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); duty: coins (0-80); toll: coins (each outsider pays on coming here, 0-50); terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell: building, to, coins; law: law (its words; begin with #N to rewrite law N); repeal: law (its number); aim: law (its words; begin with #N to rewrite aim N); creed: law (the creed's words, up to 500 characters); peace, ally, pact (an alliance no other people hears of): faction, coins (paid them from the treasury), ask (coins asked of theirs); treaty, peace, ally: clauses {daily (coins a day paid them), tribute (a day asked of them), days, trade (true), cede, claim (place ids given, asked), goods, wants ({\"<item>\": n} from our store, asked of theirs), terms (promises, words), seal (a notary people), union (true: the two become one people, the smaller folding into the larger)}",
+                args: "motion (demolish|pay|bounty|guards|tax|tithe|duty|toll|terms|sell|law|repeal|aim|creed|war|peace|ally|pact|treaty|break), building (#id) or to (a person, or a construction's #id to fill its purse) + coins or faction, why; guards: coins (how many, 1-10); tax, tithe: coins (in a hundred, 0-50); duty: coins (0-80); toll: coins (each outsider pays on coming here, 0-50); terms: building, rule (open|people), coins (fee a use), wage (repair pay an hour); sell (a common building to one of us): building, to, coins; law: law (its words; begin with #N to rewrite law N); repeal: law (its number); aim: law (its words; begin with #N to rewrite aim N); creed: law (the creed's words, up to 500 characters); peace, ally, pact (an alliance no other people hears of): faction, coins (paid them from the treasury), ask (coins asked of theirs); treaty, peace, ally: clauses {daily (coins a day paid them), tribute (a day asked of them), days, trade (true), cede, claim (place ids given, asked), goods, wants ({\"<item>\": n} from our store, asked of theirs), terms (promises, words), seal (a notary people), union (true: the two become one people, the smaller folding into the larger)}",
             });
         }
     }
@@ -13482,6 +13489,9 @@ mod tests {
         let pay = normalize(&w, &c, resolve(&choice, &json!({"building": "#901", "coins": 50})).unwrap());
         begin(&mut w, &c, last, pay, "", &mut log).unwrap();
         assert_eq!(w.places[&home].sites.iter().find(|s| s.id == 901).unwrap().purse, 100);
+        // Bug: Beard's sell motion for two traps, {"building":"spring_trap"}, failed thrice as "expected u64" (session 1269).
+        let Err(e) = resolve(&choice, &json!({"motion": "sell", "building": "spring_trap", "to": "beard", "coins": 40})) else { panic!() };
+        assert!(e.contains("propose pay"), "{e}");
         // Bug: a purse given with no coins in hand wrapped the giver's to four billion (review of Oct 23).
         w.characters.get_mut(last).unwrap().activity = None;
         w.characters.get_mut(last).unwrap().coins = 0;
