@@ -5274,7 +5274,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             }
             // Brenna, carrying two of three wares asked, was told she carried none (session 580).
             let short: Bag = items.iter().filter(|(k, n)| c.inventory.get(*k).copied().unwrap_or(0) < **n).map(|(k, n)| (k.clone(), *n)).collect();
-            if !short.is_empty() {
+            // Aki offered the caravan 40 and 10 beeswax off her stall six times (session 1281), each
+            // time sent to take it off the stall, though it pays nothing for beeswax: say that first.
+            if !short.is_empty() && items.keys().any(|k| caravan_pays(world, content, k) > 0) {
                 let home: String = short.keys().filter_map(|k| home_holds(world, content, &c, k)).map(|h| format!("; {h}")).collect();
                 return Err(format!("you do not carry {}{home}{}", content.bag_text(&short), stall_holds(world, content, cid, short.keys())));
             }
