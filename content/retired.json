@@ -258,5 +258,10 @@
   "frame_ledger_lens": "grind_tracing_glass",
   "ledger_lens": "tracing_glass",
   "fit_eavesdroppers_horn": "wax_listening_cup",
-  "eavesdroppers_horn": "listening_cup"
+  "eavesdroppers_horn": "listening_cup",
+  "songbook": "harp",
+  "illuminate_songbook": "string_harp",
+  "slumber_drum": "lulling_tabor",
+  "stretch_slumber_drum": "tune_lulling_tabor",
+  "hold_velvet_night": "open_the_lantern"
 }

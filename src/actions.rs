@@ -14055,19 +14055,20 @@ mod tests {
         assert_eq!(w.characters["grist"].inventory.get("ear_stoppers"), Some(&1));
     }
 
-    // Rule: a slumber drum rests all asleep beside its bearer, not its bearer alone (session 898).
+    // Rule: a lulling drum rests all asleep beside its bearer, not its bearer alone (session 898;
+    // the slumber drum folded into the lulling tabor, session 1285).
     #[test]
-    fn a_slumber_drum_beds_the_whole_company() {
+    fn a_lulling_tabor_beds_the_whole_company() {
         let (mut w, c) = world();
         for id in ["edda", "grist"] {
             let o = w.characters.get_mut(id).unwrap();
             (o.place, o.activity, o.inventory) = ("necropolis".into(), None, Bag::new());
         }
-        assert!(bed(&w, &c, &w.characters["grist"]).0 < 3.0);
-        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("slumber_drum".into(), 1)]);
+        assert!(bed(&w, &c, &w.characters["grist"]).0 < 2.5);
+        w.characters.get_mut("edda").unwrap().inventory = Bag::from([("lulling_tabor".into(), 1)]);
         let (rate, at, _) = bed(&w, &c, &w.characters["grist"]);
-        assert_eq!(rate, 3.0);
-        assert!(at.contains("slumber drum"), "{at}");
+        assert_eq!(rate, 2.5);
+        assert!(at.contains("lulling tabor"), "{at}");
     }
 
     // Rule: a hand of glory is a light, not a song: wax in the ears does not keep one awake (session 568).

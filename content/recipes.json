@@ -402,10 +402,8 @@
   "compose_contrition_lay":{"inputs": {"parchment": 3, "beeswax": 2, "dye": 2, "candle": 2}, "outputs": {"contrition_lay": 1}, "hours": 3, "skill": "performing", "min_skill": 80},
   "string_harp": {"inputs": {"plank": 3, "hoops": 2, "glue": 1}, "outputs": {"harp": 1}, "hours": 4, "skill": "performing", "min_skill": 20},
   "gild_masquers_visor": {"inputs": {"mummers_mask": 2, "grave_gold": 1, "glue": 1, "candle": 2}, "outputs": {"masquers_visor": 1}, "hours": 3, "skill": "performing", "min_skill": 25},
-  "illuminate_songbook": {"inputs": {"linen": 2, "dye": 2, "candle": 4, "grave_gold": 1}, "outputs": {"songbook": 1}, "hours": 4, "skill": "performing", "min_skill": 30},
   "sing_battle_hymn": {"inputs": {"tabor": 1, "honey": 2}, "outputs": {}, "rite": {"hearten": 3, "hours": 12}, "hours": 1, "skill": "performing", "min_skill": 40},
   "open_the_lantern": {"inputs": {"candle": 6, "mead": 4, "sweet_water": 1}, "outputs": {}, "hours": 4, "skill": "performing", "station": "red_lantern", "min_skill": 5, "feast": true, "boons": {"vigour": 8}, "loosens": 8, "admission": 12},
-  "hold_velvet_night": {"inputs": {"candle": 10, "bramble_wine": 6, "honey": 2, "night_musk": 1}, "outputs": {}, "hours": 4, "skill": "performing", "station": "red_lantern", "min_skill": 25, "feast": true, "drunk": 6, "loosens": 12, "admission": 25},
   "fire_the_sauna": {"inputs": {"wood": 10, "water": 10, "herbs": 2, "honey": 2}, "outputs": {}, "hours": 3, "skill": "cooking", "station": "bathhouse", "min_skill": 30, "feast": true, "boons": {"mend": 12, "vigour": 12}, "admission": 10},
   "hold_open_reading": {"inputs": {"candle": 4, "parchment": 2, "bread": 3}, "outputs": {}, "hours": 3, "skill": "investigation", "station": "whispering_gallery", "min_skill": 3, "feast": true, "loosens": 8, "admission": 8},
   "hold_masque": {"inputs": {"doctored_arrack": 6, "mummers_mask": 4, "spice": 2, "honey": 2, "candle": 10}, "outputs": {}, "hours": 4, "skill": "performing", "station": "inn", "min_skill": 50, "feast": true, "drunk": 6, "loosens": 12, "admission": 20},
@@ -588,7 +586,6 @@
   "hew_the_risen": {"inputs": {"holy_water": 2, "edge_wax": 2}, "outputs": {}, "rite": {"lay": 6, "by": "axes", "season": 14, "with": "silver_headsman", "hearten": 3, "hours": 12}, "hours": 2, "skill": "axes", "min_skill": 65},
   "steep_bitters": {"inputs": {"mirewort": 2, "spice": 1, "water": 1}, "outputs": {"bitters": 3}, "hours": 2, "skill": "herbalism", "min_skill": 10},
   "tune_lulling_tabor": {"inputs": {"tabor": 1, "leather": 1, "beeswax": 2}, "outputs": {"lulling_tabor": 1}, "hours": 2, "skill": "performing", "min_skill": 30},
-  "stretch_slumber_drum": {"inputs": {"leather": 3, "plank": 3, "hoops": 2, "beeswax": 3, "glue": 1}, "outputs": {"slumber_drum": 1}, "hours": 5, "skill": "performing", "min_skill": 85},
   "string_silk_harp": {"inputs": {"harp": 1, "silk": 2, "gold_wire": 2}, "outputs": {"silk_harp": 1}, "hours": 4, "skill": "performing", "min_skill": 45},
   "string_dirge_harp": {"inputs": {"silk_harp": 1, "cerecloth": 4, "bones": 4, "gold_wire": 1}, "outputs": {"dirge_harp": 1}, "hours": 4, "skill": "performing", "min_skill": 48},
   "sew_moon_cloak": {"inputs": {"silk": 3, "felt_soles": 1, "gold_wire": 1}, "outputs": {"moon_cloak": 1}, "hours": 4, "skill": "performing", "min_skill": 40},
@@ -620,5 +617,5 @@
   "blend_temple_incense": {"inputs": {"spice": 1, "pine_incense": 2, "propolis": 1}, "outputs": {"temple_incense": 2}, "hours": 2, "skill": "devotion", "min_skill": 15},
   "bake_sanctity_incense": {"inputs": {"temple_incense": 2, "consecrated_earth": 2, "tapers": 1}, "outputs": {"sanctity_incense": 2}, "hours": 3, "skill": "devotion", "min_skill": 30, "station": "chapel"},
   "steep_fast_ink": {"inputs": {"dye": 3, "glue": 1, "linseed_oil": 1, "bottle": 1}, "outputs": {"fast_ink": 2}, "hours": 2, "skill": "herbalism", "min_skill": 30},
-  "ink_unfading_songbook": {"inputs": {"songbook": 1, "fast_ink": 2, "shell_gold": 2}, "outputs": {"unfading_songbook": 1}, "hours": 5, "skill": "performing", "min_skill": 45}
+  "ink_unfading_songbook": {"inputs": {"blank_codex": 1, "ballad_sheet": 2, "fast_ink": 2, "shell_gold": 2}, "outputs": {"unfading_songbook": 1}, "hours": 5, "skill": "performing", "min_skill": 45}
 }
