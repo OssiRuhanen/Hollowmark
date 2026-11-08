@@ -4174,6 +4174,22 @@ fn named_in_label(label: &str, name: &str) -> Option<u64> {
 pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
     let mut v = choice.template.clone();
     let mut no_building = None;
+    // A motion's fields nested under the label's words, {"and":{"what":{"coins":1000,"to":"rufus_"}}},
+    // or its target as "target": 6 bounty motions failed as "name whom" (session 1302).
+    let flat = (v["verb"] == "propose").then(|| args.as_object().map(|a| {
+        fn lift(into: &mut serde_json::Map<String, Value>, from: &serde_json::Map<String, Value>) {
+            for (k, val) in from {
+                match val.as_object() {
+                    Some(inner) if k != "clauses" => lift(into, inner),
+                    _ => { into.entry(if k == "target" { "to" } else { k.as_str() }).or_insert_with(|| val.clone()); }
+                }
+            }
+        }
+        let mut m = serde_json::Map::new();
+        lift(&mut m, a);
+        Value::Object(m)
+    })).flatten();
+    let args = flat.as_ref().unwrap_or(args);
     if let (Some(obj), Some(a)) = (v.as_object_mut(), args.as_object()) {
         for (k, val) in a {
             // An option with no args is whole: Liora's {"target":"hare"} replaced "hunt the hare #7928"'s creature twice (session 177).
@@ -12110,7 +12126,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
                 template: json!({"verb":"propose","motion":"","why":""}),
                 // Each motion's own fields were spelt out here, 1,300 characters for 2 picks in 1,620 days
                 // (w1 sessions 1295-1296); a missing field's failure names it.
-                args: "motion (demolish|pay|bounty|guards|tax|tithe|duty|toll|terms|sell|law|repeal|aim|creed|war|peace|ally|pact|treaty|break), why, and what it takes: building (#id), to (whom), coins, faction (another people), rule, law (the words of a law, aim or creed; #N first rewrites number N), clauses (of a treaty, peace or alliance)",
+                args: "motion (demolish|pay|bounty|guards|tax|tithe|duty|toll|terms|sell|law|repeal|aim|creed|war|peace|ally|pact|treaty|break), why, its own fields beside them: building (#id), to (whom), coins, faction (another people), rule, law (the words of a law, aim or creed; #N first rewrites number N), clauses (of a treaty, peace or alliance)",
             });
         }
     }
@@ -13971,6 +13987,12 @@ mod tests {
         // Bug: Beard's sell motion for two traps, {"building":"spring_trap"}, failed thrice as "expected u64" (session 1269).
         let Err(e) = resolve(&choice, &json!({"motion": "sell", "building": "spring_trap", "to": "beard", "coins": 40})) else { panic!() };
         assert!(e.contains("propose pay"), "{e}");
+        // Bug: bounty motions nested under the label's "and what it takes", or named "target", failed as
+        // "name whom" 6 times (session 1302).
+        let Ok(Action::Propose { to, coins, .. }) = resolve(&choice, &json!({"motion": "bounty", "and": {"what": {"coins": 1000, "to": "rufus_"}}})) else { panic!() };
+        assert_eq!((to.as_str(), coins), ("rufus_", 1000));
+        let Ok(Action::Propose { to, .. }) = resolve(&choice, &json!({"motion": "bounty", "and": {"coins": 1000, "target": "rufus_"}})) else { panic!() };
+        assert_eq!(to, "rufus_");
         // Bug: a purse given with no coins in hand wrapped the giver's to four billion (review of Oct 23).
         w.characters.get_mut(last).unwrap().activity = None;
         w.characters.get_mut(last).unwrap().coins = 0;
