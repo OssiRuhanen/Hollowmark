@@ -1346,7 +1346,7 @@ pub fn ride_hours(world: &World, content: &Content, c: &Character, hours: u64) -
     mount(world, c).map_or(walked, |(_, r)| walked.min(((hours as f32 / r).round() as u64).max(1)))
 }
 
-/// The best thing carried to pry with (a listening cup, an eavesdropper's horn).
+/// The best thing carried to pry with (a listening cup, a whisper-cord).
 fn ear<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
     c.inventory
         .iter()
@@ -12972,7 +12972,7 @@ fn assays(c: &Character, content: &Content) -> bool {
     c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.assays))
 }
 
-/// Carries a ledger-lens: traces thefts from oneself or one's people from afar.
+/// Carries a tracing glass: traces thefts from oneself or one's people from afar.
 fn audits(c: &Character, content: &Content) -> bool {
     c.inventory.iter().any(|(i, n)| *n > 0 && content.items.get(i).is_some_and(|d| d.audits))
 }
@@ -15526,10 +15526,10 @@ mod tests {
         assert!(!offered(&w));
         w.clues[0].victim = name;
         assert!(offered(&w));
-        // Rule: away from the theft only a ledger-lens bearer traces it (Mara's idea, session 1006).
+        // Rule: away from the theft only a tracing-glass bearer traces it (Mara's ledger-lens, session 1006).
         w.clues[0].place = "nowhere".into();
         assert!(!offered(&w));
-        w.characters.get_mut(&victim).unwrap().inventory.insert("ledger_lens".into(), 1);
+        w.characters.get_mut(&victim).unwrap().inventory.insert("tracing_glass".into(), 1);
         assert!(offered(&w));
     }
 
