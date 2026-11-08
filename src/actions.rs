@@ -7559,7 +7559,8 @@ fn repair(world: &mut World, content: &Content, cid: &str, building: u64, hours:
     if b.faction.as_deref() != Some(c.faction.as_str()) {
         return Err(format!("the {} #{building} is not your people's", def.name));
     }
-    if b.condition >= 100.0 {
+    // Ted mended his house to 100%, it wore to 99.x by the next day, and asking again was told "mending the house 0 points takes 1 plank, 1 stone" twice (session 1278): under a point to mend is sound.
+    if b.condition > 99.0 {
         return Err(format!("the {} #{building} is sound", def.name));
     }
     let speed = skill_mult(&c, "building") * tool_mult(&c, content, "building");
