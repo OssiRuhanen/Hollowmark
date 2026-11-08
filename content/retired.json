@@ -263,5 +263,13 @@
   "illuminate_songbook": "string_harp",
   "slumber_drum": "lulling_tabor",
   "stretch_slumber_drum": "tune_lulling_tabor",
-  "hold_velvet_night": "open_the_lantern"
+  "hold_velvet_night": "open_the_lantern",
+  "iron_course": "cramped_course",
+  "bond_iron_course": "set_cramped_course",
+  "charnel_course": "rubble_core",
+  "rack_charnel_course": "pour_rubble_core",
+  "cyclopean_course": "great_quoin",
+  "lay_cyclopean_course": "hew_great_quoin",
+  "weights": "ashlar",
+  "dress_weights": "dress_ashlar"
 }
