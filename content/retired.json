@@ -211,5 +211,10 @@
   "boil_fish_frames": "hang_stockfish",
   "tan_fish_skins": "lime_hides",
   "trim_train_oil_lamp": "trim_oil_lamp",
-  "shuck_pearls": "knot_pearl_net"
+  "shuck_pearls": "knot_pearl_net",
+  "twist_silk_cord": "twist_rope",
+  "fever_veil": "fever_ward",
+  "sew_fever_veil": "distil_fever_ward",
+  "yarn": "fleece",
+  "card_wool": "weave_wool_blanket"
 }
