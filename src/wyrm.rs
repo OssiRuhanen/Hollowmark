@@ -1316,6 +1316,20 @@ pub fn scribe(world: &mut World, content: &Content, brain: &dyn crate::brain::Br
     }
 }
 
+/// The lair's name, id, and what lies within it and how the wyrm keeps it now.
+fn lair_within(world: &World) -> Option<(String, String, String)> {
+    let lair = lair_of(world)?;
+    let place = world.place_name(&lair);
+    let wyrm = world.characters.values().find(|o| is(o) && o.alive);
+    let hoard = wyrm.and_then(|w| world.factions.get(&w.faction)).map_or(0, |f| f.treasury);
+    // The Brotherhood bore the whole chart as the wyrm woke and swore to set out "only if the Wyrm
+    // sleeps" (session 1280), as this line said a lift works while it sleeps; none wakes what is awake.
+    let sleep = wyrm.map_or(String::new(), |w| if w.place != lair || actions::travelling(w) { " The wyrm is abroad now: its heap lies unwatched, and no lift wakes it till it flies home.".into() } else if world.wyrm.sleeps_until > world.tick { format!(" The wyrm sleeps there until {}.", clock(world.wyrm.sleeps_until)) } else { " The wyrm is awake there now: no lift wakes it, but it sees who comes and may bargain or threaten.".into() });
+    // What the fall brings: the Brotherhood lifted 810 coins beside the carving and left it unread (session 1263).
+    let within = format!("its door opens to the bearer and the company that sets off with them (who follows them goes in too). Within lie the wyrm's hoard ({hoard} coins, heaped: a thief lifts {HEAP} purses at once, and while it sleeps there a lift may wake it; each lift is shared by itself, a fifth to the lifter's people and the rest alike to the lifter and each of their folk and company awake beside them, so no share wants settling first) and the wardens' last carving, which names what wounds it, so a band bearing that may fall on it there: slain, its whole hoard goes to the peoples of those who stood at the end, each winning {SLAYER_GLORY} renown for good.{sleep}");
+    Some((place, lair, within))
+}
+
 /// The night's lines of the seals: what one knows of them, the rites one worked, the chart pieces
 /// one's people hold. One line for others while a carving's place is known to all and unread.
 fn seals_line(world: &World, c: &Character) -> String {
@@ -1337,6 +1351,17 @@ fn seals_line(world: &World, c: &Character) -> String {
         seals.iter().filter(|x| !held.iter().any(|(h, _)| h.n == x.n)).filter_map(|x| chart_lies(world, &chart_item(x.n)).map(|w| format!("the {} {w}", ord(x.n)))).collect()
     };
     if known.is_empty() && held.is_empty() && !knows_bane(c) {
+        // The whole chart lay in the Brotherhood's store, and the Pact's raid line named its seven
+        // pieces among the Stair's treasures but never what they open: the Pact, at war and winning
+        // on any roll, made no raid in 20 sessions (w1, session 1316).
+        if broken == seals.len() {
+            if let (Some((place, lair, within)), Some(at)) = (lair_within(world), chart_lies(world, &chart_item(7))) {
+                let one = (1..=7).all(|n| chart_lies(world, &chart_item(n)).as_deref() == Some(at.as_str()));
+                let at = if one { format!("all seven lie {at}") } else { format!("they lie apart, the seventh {at}") };
+                let _ = writeln!(s, "All seven seals are broken, and the Wardens' Chart is whole in the valley: {at}. Who carries all seven knows the way into the Old Wyrm's lair, {place} [{lair}]; {within} A piece is had by trade, gift, theft or raid (name it in what you take).");
+            }
+            return s;
+        }
         if let Some(x) = seals.iter().find(|x| x.opened.is_none() && x.read.is_none() && !x.riddle.is_empty() && (x.n == 1 || x.rumoured)) {
             let _ = writeln!(s, "The Old Wyrm's lair lies behind seven seals of the old kings' wardens ({broken} broken): the riddle of the {} is carved at {}, and none has read it yet.", ord(x.n), world.place_name(&x.source));
         }
@@ -1361,15 +1386,7 @@ fn seals_line(world: &World, c: &Character) -> String {
     // The Brotherhood held all seven in its store 48 days and talked of "entrants" and "consent"
     // every night, as no line said what the whole chart opens, and the bearer's read "its door to you
     // alone" though a company passes with its guide (no band or raid in 20 sessions, session 1274).
-    if let Some(lair) = lair_of(world) {
-        let place = world.place_name(&lair);
-        let wyrm = world.characters.values().find(|o| is(o) && o.alive);
-        let hoard = wyrm.and_then(|w| world.factions.get(&w.faction)).map_or(0, |f| f.treasury);
-        // The Brotherhood bore the whole chart as the wyrm woke and swore to set out "only if the Wyrm
-        // sleeps" (session 1280), as this line said a lift works while it sleeps; none wakes what is awake.
-        let sleep = wyrm.map_or(String::new(), |w| if w.place != lair || actions::travelling(w) { " The wyrm is abroad now: its heap lies unwatched, and no lift wakes it till it flies home.".into() } else if world.wyrm.sleeps_until > world.tick { format!(" The wyrm sleeps there until {}.", clock(world.wyrm.sleeps_until)) } else { " The wyrm is awake there now: no lift wakes it, but it sees who comes and may bargain or threaten.".into() });
-        // What the fall brings: the Brotherhood lifted 810 coins beside the carving and left it unread (session 1263).
-        let within = format!("its door opens to the bearer and the company that sets off with them (who follows them goes in too). Within lie the wyrm's hoard ({hoard} coins, heaped: a thief lifts {HEAP} purses at once, and while it sleeps there a lift may wake it; each lift is shared by itself, a fifth to the lifter's people and the rest alike to the lifter and each of their folk and company awake beside them, so no share wants settling first) and the wardens' last carving, which names what wounds it, so a band bearing that may fall on it there: slain, its whole hoard goes to the peoples of those who stood at the end, each winning {SLAYER_GLORY} renown for good.{sleep}");
+    if let Some((place, lair, within)) = lair_within(world) {
         if whole_chart(world, &c.id) {
             let _ = writeln!(s, "You carry the whole Wardens' Chart: the way into the Old Wyrm's lair, {place} [{lair}], is open to you; {within}");
         } else if (1..=7).all(|n| ours.get(&chart_item(n)).is_some_and(|k| *k > 0)) {
@@ -1644,6 +1661,9 @@ mod tests {
         // The whole chart in a people's store said nothing of what it opens (session 1274).
         w.factions.get_mut(&mine).unwrap().stockpile = (1..=7).map(|n| (chart_item(n), 1)).collect();
         assert!(seals_line(&w, &w.characters["edda"]).contains("Your people hold all seven pieces"));
+        // Another people's night never said what the pieces in that store open (session 1316).
+        w.characters.get_mut("edda").unwrap().inventory.remove(&chart_item(7));
+        assert!(seals_line(&w, &w.characters[&other]).contains("all seven lie in the store of"));
         // The Brotherhood held the whole chart in its store while its player bid it rob the wyrm
         // (sessions 1297-1299): setting off for the lair from home takes the chart up.
         let home = w.factions[&mine].home.clone();
