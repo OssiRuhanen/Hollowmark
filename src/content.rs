@@ -1883,7 +1883,7 @@ impl Content {
         } else if i.blesses {
             format!(" (+{} strength; carried, you and all who fight beside you hit the dead harder and are hit less, as if hallowed, spending nothing; a fight may wear it out)", i.power)
         } else if i.delves > 0 {
-            format!(" (carried when exploring a ruin, barrow, crypt, abbey or strongroom searched out, finds galleries below no one charted: {} finds there again; reads old writing as a ruin-reader's lens; x{} at {}; exploring burns it down fast)", i.delves, i.work, i.skills.join("/"))
+            format!(" (carried when exploring a ruin, barrow, crypt, abbey or strongroom searched out, finds galleries below no one charted: {} finds there again; reads old writing as a ruin-reader's lens; {}x{} at {}; exploring burns it down fast)", i.delves, if i.trails { "by night shows faint trails, a hidden way found at up to 95%; " } else { "" }, i.work, i.skills.join("/"))
         } else if i.lamp > 0.0 {
             format!(" (carried, you gather by night at x{} pace, not half; a night's gathering may burn it out)", i.lamp)
         } else if i.deft > 0 {

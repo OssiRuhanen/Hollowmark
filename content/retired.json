@@ -295,5 +295,10 @@
   "fit_gall_casket": "rig_lid_casket",
   "saw": "tools",
   "forge_saw": "forge_tools",
-  "strike_coins": "gild_reliquary"
+  "strike_coins": "gild_reliquary",
+  "wayfinders_kit": "survey_chart",
+  "pack_wayfinders_kit": "draw_chart",
+  "survey_lantern": "surveyors_lamp",
+  "trim_survey_lantern": "ring_surveyors_lamp",
+  "cure_briar_jerky": "pack_rations"
 }
