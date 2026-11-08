@@ -468,6 +468,10 @@ pub struct Faction {
     /// Peoples it made peace with, and the tick until which neither may declare war on the other.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub truces: BTreeMap<String, u64>,
+    /// Its home is besieged: an enemy holds most roads to it (set at dawn). The caravan does not
+    /// trade there, its tax brings half and every minion's keep is doubled (the user, Nov 8 2026).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub besieged: bool,
     pub treasury: u32,
     /// The share in a hundred of every sale at their home that goes to the treasury; their council sets it.
     #[serde(default = "default_tax")]
@@ -1802,6 +1806,7 @@ impl World {
                         toward: BTreeMap::new(),
                         broken: 0,
                         truces: BTreeMap::new(),
+                        besieged: false,
                         tax: default_tax(),
                         tithe: 0,
                         duty: None,
@@ -2480,14 +2485,21 @@ impl World {
     /// of the kind its people keep (`keep_each`).
     pub fn upkeep_of(&self, faction: &str, kind: &str) -> Bag {
         let n = self.creatures.iter().filter(|m| m.faction.as_deref() == Some(faction) && m.kind == kind).count().max(1) as u32;
-        self.creature_kinds.get(kind).map_or(Bag::new(), |d| d.upkeep.iter().map(|(k, v)| (k.clone(), keep_each(*v, n))).collect())
+        let x = self.siege_keep(faction);
+        self.creature_kinds.get(kind).map_or(Bag::new(), |d| d.upkeep.iter().map(|(k, v)| (k.clone(), keep_each(*v, n) * x)).collect())
+    }
+
+    /// A besieged people's minions eat twice: what they need is carried in past the enemy.
+    fn siege_keep(&self, faction: &str) -> u32 {
+        if self.factions.get(faction).is_some_and(|f| f.besieged) { 2 } else { 1 }
     }
 
     /// Every keep a minion of a kind takes, its own first: a tamed wolf eats raw meat, or jerky.
     /// The keeps it takes before its own (`upkeep_first`) come last.
     pub fn upkeeps_of(&self, faction: &str, kind: &str) -> Vec<Bag> {
         let n = self.creatures.iter().filter(|m| m.faction.as_deref() == Some(faction) && m.kind == kind).count().max(1) as u32;
-        let alts = self.creature_kinds.get(kind).map_or(vec![], |d| d.upkeep_or.iter().chain(&d.upkeep_first).map(|b| b.iter().map(|(k, v)| (k.clone(), keep_each(*v, n))).collect()).collect());
+        let x = self.siege_keep(faction);
+        let alts = self.creature_kinds.get(kind).map_or(vec![], |d| d.upkeep_or.iter().chain(&d.upkeep_first).map(|b| b.iter().map(|(k, v)| (k.clone(), keep_each(*v, n) * x)).collect()).collect());
         [vec![self.upkeep_of(faction, kind)], alts].concat()
     }
 
@@ -3038,6 +3050,7 @@ impl World {
                     toward: BTreeMap::new(),
                     broken: 0,
                     truces: BTreeMap::new(),
+                    besieged: false,
                     tax: default_tax(),
                     tithe: 0,
                     duty: None,

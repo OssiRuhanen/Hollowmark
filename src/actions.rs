@@ -8092,7 +8092,8 @@ fn levy(world: &mut World, place: &str, seller: &str, price: u32, caravan: bool)
     let free: Vec<String> = world.factions.keys().filter(|h| world.free_trade(&fid, h)).cloned().collect();
     if let Some(f) = world.factions.iter_mut().find(|(h, f)| f.home == place && !free.contains(h)).map(|(_, f)| f) {
         let rate = if caravan { f.duty.unwrap_or(f.tax) } else { f.tax };
-        taken = price * rate.min(100) / 100;
+        // Besieged, half the trade's share reaches the treasury.
+        taken = price * rate.min(100) / if f.besieged { 200 } else { 100 };
         f.treasury += taken;
         if taken > 0 {
             text = format!(", {taken} of them to the {} treasury", f.name);
@@ -9481,7 +9482,51 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
 /// Whether the caravan is at this place now.
 pub fn caravan_here(world: &World, content: &Content, place: &str) -> bool {
     let d = &content.caravan;
-    d.stay(world.tick).is_some() && (d.boats_at(place, world.tick) || d.place_at(world.tick) == place)
+    d.stay(world.tick).is_some() && (d.boats_at(place, world.tick) || d.place_at(world.tick) == place) && !besieged_home(world, place)
+}
+
+/// Whether `place` is the home of a besieged people.
+pub fn besieged_home(world: &World, place: &str) -> bool {
+    world.factions.values().any(|f| f.besieged && f.home == place)
+}
+
+/// Roads from a people's home in two in three held by an enemy at war, at least one: then it is besieged.
+pub const SIEGE_SHARE: (usize, usize) = (2, 3);
+
+/// The places one road from a people's home that an enemy at war holds (its minions holding or
+/// patrolling there, or the land its by occupation) with none of the home people's minions or folk
+/// awake there, and how many roads there are.
+pub fn siege_cut(world: &World, fid: &str) -> (Vec<String>, usize) {
+    let Some(f) = world.factions.get(fid).filter(|f| world.places.contains_key(&f.home)) else { return (vec![], 0) };
+    let roads: Vec<String> = world.roads_from(&f.home).into_iter().filter(|p| world.places.contains_key(p)).collect();
+    let foes: Vec<&String> = world.factions.keys().filter(|e| world.is_hostile(e, fid)).collect();
+    let cut = roads.iter().filter(|p| {
+        let theirs = foes.iter().any(|e| !crate::creatures::holders(world, e, p).is_empty() || world.places[*p].occupier.as_deref() == Some(e.as_str()));
+        let ours = !crate::creatures::holders(world, fid, p).is_empty() || world.characters.values().any(|c| c.alive && !c.asleep && c.faction == fid && &c.place == *p && !travelling(c));
+        theirs && !ours
+    }).cloned().collect();
+    (cut, roads.len())
+}
+
+/// At dawn each people's home is found besieged or free, and the valley hears when it changes.
+pub fn sieges(world: &mut World, log: &mut Log) {
+    let tick = world.tick;
+    for fid in world.factions.keys().cloned().collect::<Vec<_>>() {
+        let (cut, roads) = siege_cut(world, &fid);
+        let now = !cut.is_empty() && cut.len() * SIEGE_SHARE.1 >= roads * SIEGE_SHARE.0;
+        let f = world.factions.get_mut(&fid).unwrap();
+        if f.besieged == now {
+            continue;
+        }
+        f.besieged = now;
+        let (name, home) = (f.name.clone(), f.home.clone());
+        let text = if now {
+            format!("{name}'s home at {} is besieged: the enemy holds {} of its {roads} roads ({}). No caravan trades there, its tax brings half, and its minions' keep is doubled until the roads are won back.", world.place_name(&home), cut.len(), cut.iter().map(|p| world.place_name(p)).collect::<Vec<_>>().join(", "))
+        } else {
+            format!("The siege of {name}'s home at {} is broken: its roads are open again.", world.place_name(&home))
+        };
+        log.push(tick, "siege", Some(&home), &[], text);
+    }
 }
 
 /// The sailors ashore at this place: the boats' crew at the port, while they are in and have
@@ -15772,6 +15817,34 @@ mod tests {
         w.creatures.retain(|m| m.id != guard);
         begin(&mut w, &c, "edda", Action::Raze { building: "crypt".into() }, "", &mut log).unwrap();
         assert!(!w.places[&place].buildings.iter().any(|b| b.id == id));
+    }
+
+    // Rule (the user, Nov 8 2026): a home whose roads an enemy holds, two in three, is besieged at dawn:
+    // its minions' keep doubles; won back, the siege is broken.
+    #[test]
+    fn holding_a_homes_roads_besieges_it() {
+        let (mut w, _) = world();
+        let mut log = Log::default();
+        w.factions.get_mut("vel").unwrap().hostile = vec!["ashford".into()];
+        w.factions.get_mut("ashford").unwrap().hostile = vec!["vel".into()];
+        let home = w.factions["ashford"].home.clone();
+        for o in w.characters.values_mut() {
+            o.place = if o.faction == "ashford" { home.clone() } else { "necropolis".into() };
+        }
+        let roads: Vec<String> = w.roads_from(&home).into_iter().filter(|p| w.places.contains_key(p)).collect();
+        for p in &roads {
+            let id = w.new_id();
+            w.creatures.push(Creature { order: Order::Hold { place: p.clone() }, health: 100.0, ..Creature::new(id, "skeleton", Some("vel"), p) });
+        }
+        let id = w.new_id();
+        w.creatures.push(Creature { order: Order::Guard, health: 100.0, ..Creature::new(id, "sellsword", Some("ashford"), &home) });
+        let keep = w.upkeep_of("ashford", "sellsword").get(COINS).copied().unwrap_or(0);
+        sieges(&mut w, &mut log);
+        assert!(w.factions["ashford"].besieged);
+        assert_eq!(w.upkeep_of("ashford", "sellsword").get(COINS).copied().unwrap_or(0), keep * 2);
+        w.creatures.retain(|m| m.faction.as_deref() != Some("vel"));
+        sieges(&mut w, &mut log);
+        assert!(!w.factions["ashford"].besieged);
     }
 
     // Rule (the user, Nov 8 2026): a council musters troops at its barracks from its store's arms, to

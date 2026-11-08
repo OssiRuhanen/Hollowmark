@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Lines everyone sees, a visitor too: the valley's clock and what the whole valley hears of.
-const PUBLIC: &[&str] = &["night", "dawn", "world_event", "logos", "logos_wake", "world_rest", "caravan", "arrival", "leave", "death", "region", "proposal", "idea_built", "wed"];
+const PUBLIC: &[&str] = &["night", "dawn", "world_event", "logos", "logos_wake", "world_rest", "caravan", "arrival", "leave", "death", "region", "proposal", "idea_built", "wed", "siege"];
 /// Lines only the doers' peoples see, though others stand there: what goes on in a mind, a council,
 /// a whisper, a stash or a shadow.
 const PRIVATE: &[&str] = &[

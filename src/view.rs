@@ -2117,6 +2117,24 @@ fn patrol_line(world: &World, content: &Content, c: &Character, day: bool) -> St
         if !burnt.is_empty() {
             let _ = writeln!(s, "Your people's lands the enemy scorched, nothing growing back there: {}.", burnt.join(", "));
         }
+        // A siege: a home whose roads an enemy holds, two in three, trades with no caravan, takes half
+        // its tax and pays its minions double; the night tells both sides how near it stands.
+        let names = |ps: &[String]| ps.iter().map(|p| world.place_name(p)).collect::<Vec<_>>().join(", ");
+        let (cut, roads) = actions::siege_cut(world, &c.faction);
+        if !cut.is_empty() {
+            let besieged = world.factions.get(&c.faction).is_some_and(|f| f.besieged);
+            let _ = writeln!(s, "{} the enemy holds {} of the {roads} roads to your home ({}){}: stand there yourselves or drive them off to free them.", if besieged { "Your home is besieged:" } else { "Beware:" }, cut.len(), names(&cut), if besieged { "; no caravan trades there, your tax brings half and your minions' keep is doubled" } else { "; at two in three your home is besieged, no caravan trading there, half your tax, your minions' keep doubled" });
+        }
+        for (fid, f) in world.factions.iter().filter(|(k, _)| world.is_hostile(k, &c.faction)) {
+            let (cut, roads) = actions::siege_cut(world, fid);
+            let ours: Vec<String> = cut.iter().filter(|p| !crate::creatures::holders(world, &c.faction, p).is_empty()).cloned().collect();
+            if ours.is_empty() {
+                continue;
+            }
+            let need = (roads * actions::SIEGE_SHARE.0).div_ceil(actions::SIEGE_SHARE.1).saturating_sub(cut.len());
+            let open: Vec<String> = world.roads_from(&f.home).into_iter().filter(|p| world.places.contains_key(p) && !cut.contains(p)).collect();
+            let _ = writeln!(s, "Your minions hold {} of the {roads} roads to {}'s home ({}){}.", ours.len(), f.name, names(&ours), if f.besieged { ": it is besieged, no caravan trading there, half its tax, its minions' keep doubled".to_string() } else { format!("; hold {need} more ({} open) with minions told to guard a place there, and it is besieged: no caravan trades there, its tax brings half, its minions' keep is doubled", names(&open)) });
+        }
         // What its barracks can field, and how: the council musters them from the treasury and stores.
         let home = world.factions.get(&c.faction).map_or("", |f| f.home.as_str());
         let lvl = world.station_level(home, "barracks", content);
