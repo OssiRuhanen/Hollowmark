@@ -9541,6 +9541,11 @@ pub fn hurt(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str,
     }
 }
 
+/// The health a lost raid costs each raider, and nothing more: the Pact held every raid for "a
+/// safe return", Bob told of one "two-thirds cut down", and no raid was made in 20 sessions (w1,
+/// session 1313), while the night never said what losing costs.
+pub const RAID_LOSS: u32 = 15;
+
 /// Whether the best roll of the attack beats the worst roll of the defense.
 pub fn raid_winnable(atk: i32, def: i32) -> bool {
     atk + 20 > def + 1
@@ -9691,7 +9696,7 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
     } else {
         log.push_data(tick, "raid", Some(&here), &[cid], format!("{} tries to raid {} but is driven off.", me.name, fname), json!({"success": false, "attack": atk, "defense": def}));
         for r in &raiders {
-            hurt(world, content, r, 15.0, &format!("the defenders of {fname}"), log);
+            hurt(world, content, r, RAID_LOSS as f32, &format!("the defenders of {fname}"), log);
         }
     }
     for c in world.characters.values_mut().filter(|c| c.faction == fid && c.alive) {
@@ -12928,7 +12933,7 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             over += &format!(" (your {} batters their strongest wall a level down, win or lose, and splits)", content.item_name(&r));
         }
         out.push(Choice {
-            label: format!("raid this settlement's stockpile with your people here: your side {atk} vs their defense {def}{over}: you win {} times in 100, taking 8 goods a raider{treasures}, a twentieth of their treasury into each raider's own purse, and one of their people's secrets; a loss costs each raider 15 health; then no theft for a while", raid_chance(atk, def)),
+            label: format!("raid this settlement's stockpile with your people here: your side {atk} vs their defense {def}{over}: you win {} times in 100, taking 8 goods a raider{treasures}, a twentieth of their treasury into each raider's own purse, and one of their people's secrets; a loss costs each raider {RAID_LOSS} health; then no theft for a while", raid_chance(atk, def)),
             template: json!({"verb":"raid","want":{}}),
             args: "want {\"<item>\": n} (optional)",
         });

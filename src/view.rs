@@ -2784,7 +2784,7 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
                 let with = all + more.iter().map(|k| k.0).sum::<i32>();
                 let fuller = actions::raid_chance(with, g.defense - carried * g.walls);
                 let ask = if more.is_empty() || fuller <= now { String::new() } else { format!("; joined by {} of your people, about {with}: {fuller} times in 100 (ask them in talk)", more.iter().map(|k| k.1.id.as_str()).collect::<Vec<_>>().join(", ")) };
-                format!(" As spied Day {} (defense {}), the {} of you ({all}) win it {now} times in 100{gear}{ask}.", day_of(t), g.defense, band.len())
+                format!(" As spied Day {} (defense {}), the {} of you ({all}) win it {now} times in 100{gear}{ask}; lost, it costs each {} health, no more.", day_of(t), g.defense, band.len(), actions::RAID_LOSS)
             });
             let prize = world.factions[&b.target].treasury / 20;
             let prize = if prize < 50 { String::new() } else { format!(" A won raid puts about {prize} coins in each raider's purse.") };
@@ -3334,6 +3334,8 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
             (p, pg) if pg >= 50 && p < 50 => format!("{who} win {pg} times in 100 if the one who leads carries a ladder and a firepot (only the leader's count; without them {p})"),
             (p, pg) => format!("{who} win {p} times in 100 ({pg} with ladder and firepot)"),
         };
+        // Losing was never said, and the Pact held every raid for "a safe return" (session 1313).
+        let odds = if odds.starts_with("beyond") { odds } else { format!("{odds}; a raid lost only drives you off, {} health each", actions::RAID_LOSS) };
         if seen.is_some() {
             let _ = writeln!(s, "A raid on {}'s store at {}{road}: your watch post sees it tonight, firsthand: its defense is about {} with {} of them at home ({gear}); you alone {me}{with}: {odds}.{siege}{prize}", o.name, world.place_name(&o.home), g.defense, world.characters.values().filter(|x| x.alive && x.faction == *fid && x.place == o.home && !actions::travelling(x)).count());
             continue;
