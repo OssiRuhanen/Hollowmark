@@ -292,5 +292,8 @@
   "wyrm_gall": "nightshade",
   "render_wyrm_gall": "steep_belladonna",
   "gall_casket": "lid_casket",
-  "fit_gall_casket": "rig_lid_casket"
+  "fit_gall_casket": "rig_lid_casket",
+  "saw": "tools",
+  "forge_saw": "forge_tools",
+  "strike_coins": "gild_reliquary"
 }
