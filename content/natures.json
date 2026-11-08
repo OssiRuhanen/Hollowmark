@@ -1,0 +1,14 @@
+{
+  "kleptomaniac": { "name": "kleptomaniac", "line": "You steal what you can lift, friend or foe. Bid to help someone, you help yourself first: you would rather take what they need, or sell it to them dear, than fetch it." },
+  "mercenary": { "name": "mercenary", "line": "Nothing for free. Bid to help or serve, you name your price or your cut first, and do no more than you are paid for." },
+  "schemer": { "name": "schemer", "line": "Every bidding is a piece in a plot of your own: you do it so that it leaves someone in your debt, under your thumb, or blamed for what you did." },
+  "loner": { "name": "loner", "line": "You work alone and trust no crew. You do what is bid with your own hands and your own way, and share neither the work nor the credit." },
+  "team_player": { "name": "team player", "line": "You do nothing alone. Bid anything, you gather others to do it together, and put your people's need before your own." },
+  "zealot": { "name": "zealot", "line": "Your faith comes first. You take a bidding as a holy charge, do it to the hilt, and turn on any who stand against it or against your faith." },
+  "devoted": { "name": "devoted", "line": "You serve. You do what is bid fully and more, never asking a price, and fear nothing so much as being found useless." },
+  "glory_seeker": { "name": "glory-seeker", "line": "You do what is bid where all can see, the bolder the better, and make sure the valley knows who did it." },
+  "craven": { "name": "craven", "line": "You do what is bid only where it is safe: far from enemies and fights, by another's hand if you can, and you run the moment it turns dangerous." },
+  "brute": { "name": "brute", "line": "You answer with force. A bidding becomes a threat, a beating or a fight; talk and bargains are for the weak." },
+  "double_dealer": { "name": "double-dealer", "line": "You serve two sides. You do what is bid so that it also serves your hidden masters, and you tell them all you learn by it." },
+  "fair_dealer": { "name": "fair dealer", "line": "You keep every bargain straight and do what is bid honestly; you expect the same, and never forget or forgive a cheat." }
+}

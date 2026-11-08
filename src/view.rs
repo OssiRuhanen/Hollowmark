@@ -2069,28 +2069,33 @@ fn people_creed(world: &World, content: &Content, c: &Character, day: bool) -> S
 /// The player's whisper, beside one's goals. Told "heed it or not, as you would" in the middle of
 /// the place's news, 48 of 65 whispers in w1 were still carried after up to 85 days and 7 of 342
 /// decisions on the day one came named it (Oct 26): it guides, and the night sets its next step.
-fn whisper_line(world: &World, c: &Character, day: bool) -> String {
+fn whisper_line(world: &World, content: &Content, c: &Character, day: bool) -> String {
     let Some(w) = &c.whisper else { return String::new() };
     // Alban, Rufus and Velora carried ambitions 224 days, never "done" (Oct 25): the night sees how long.
     let long = if day { String::new() } else { format!(", {} days ago", (world.tick.saturating_sub(w.tick)) / 24) };
     let step = if w.step.is_empty() { String::new() } else { format!(" Its next step, by your own plan: {}", w.step) };
-    let word = if w.answer.is_empty() || day { String::new() } else { format!(" Your own last word on it: \"{}\"", w.answer) };
+    // A friend (Nov 7 2026): "help Ali" got help from a murderous thief as from anyone; the day
+    // now acts on the night's own take on it (who one is), not on the bare words.
+    let word = if w.answer.is_empty() { String::new() } else if day { format!(" You took it your way: \"{}\"", w.answer) } else { format!(" Your own last word on it: \"{}\"", w.answer) };
     // Trust is earned: a voice that has led one well is followed readily, one let go is doubted.
     let follow = match c.heed.unwrap_or(0) {
-        h if h >= 6 => "It has led you well many times and you trust it: follow it, and set it aside only if it truly cannot be done.",
-        h if h >= 2 => "It has led you well before: follow it unless it cannot be done or would betray who you are, and then have a good reason.",
-        h if h >= 0 => "Follow it unless it cannot be done or would betray who you are, and then have a good reason.",
+        h if h >= 6 => "It has led you well many times and you trust it: follow it your way, as who you are, and set it aside only if it truly cannot be done.",
+        h if h >= 2 => "It has led you well before: follow it your way, as who you are (your nature, trade, flaw and secret), unless it cannot be done.",
+        h if h >= 0 => "Follow it your way, as who you are (your nature, trade, flaw and secret): what it asks is done, but how is yours.",
         _ => "You have come to doubt it: weigh what it asks, and follow it where you see good in it.",
     };
     // Heard since one last slept, it is in no plan yet: players saw no answer for most of a day (Oct 27).
-    let new = if day && w.answer.is_empty() { " It came after you made today's plan: take a first step toward it today, unless something presses harder." } else { "" };
+    let new = if day && w.answer.is_empty() { " It came after you made today's plan: take a first step toward it today, the way one like you would, unless something presses harder." } else { "" };
     // The Pact's agents whispered "only", "privately", "voluntary" and "without" into every deed, and
     // their characters' goals took the hedges word for word: Ted's became a "genuine qualification
     // through freely chosen, limited service; accept no invented office" (Oct 30 2026).
     let own = if day { "" } else { " Make its deed your goal in your own words; its cautions bind that deed only, not who you are or what else you dare." };
     // The night plans the steps the voice laid out after it; the day keeps to the one carried.
     let next = if day || c.queued.is_empty() { String::new() } else { format!(" After it the voice asks, in turn, each taken up once you set the last down: {}.", c.queued.iter().map(|q| format!("\"{}\"", q.text)).collect::<Vec<_>>().join("; then ")) };
-    format!("A whisper from beyond you, the voice that guides your fate (heard {}{long}): \"{}\" {follow}{own}{new}{step}{word}{next}\n", clock(w.tick), w.text)
+    // A blunt line of one's own bent it where "as who you are" did not: Adanneon sold Beard the
+    // ore an enemy asked for, Archeon asked a favour back (replayed on session 1254, Nov 8 2026).
+    let nature = content.natures.get(&c.nature).map_or(String::new(), |n| format!("\nYour nature ({}), in how you take a bidding: {}", n.name, n.line));
+    format!("A whisper from beyond you, the voice that guides your fate (heard {}{long}): \"{}\" {follow}{own}{new}{step}{word}{next}{nature}\n", clock(w.tick), w.text)
 }
 
 /// The character's secret aim, for their own prompts only.
@@ -2200,7 +2205,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
         let _ = writeln!(s, "- {}", g.text);
     }
     s.push_str(&secret_line(c));
-    s.push_str(&whisper_line(world, c, true));
+    s.push_str(&whisper_line(world, content, c, true));
     if !c.mind.lessons.is_empty() || !c.mind.memories.is_empty() {
         let _ = writeln!(s, "\n== YOU REMEMBER ==");
         for l in c.mind.lessons.iter().take(2) {
@@ -2803,7 +2808,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         let _ = writeln!(s, "Best hands in the valley (ask them for their work, or trade for it): {}.", best.join(", "));
     }
     s.push_str(&secret_line(c));
-    s.push_str(&whisper_line(world, c, false));
+    s.push_str(&whisper_line(world, content, c, false));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, true));
     s.push_str(&crate::wyrm::line(world, content, c, false));
     // Gear that does more than speed a trade, said once at night: an eel trap, lure and spyglass
@@ -3033,7 +3038,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     };
     // The player hears back: their word on the whisper is shown beside it.
     let whisper = match &c.whisper {
-        Some(w) if w.answer.is_empty() => ",\n  \"whisper\": \"one or two sentences, first person: what you made of the whisper and what you did or will do about it; if you will not do all it asks, what you will do instead\",\n  \"whisper_step\": \"the next concrete deed toward it that you can do tomorrow (what, where, with whom); break a great work into such steps\"",
+        Some(w) if w.answer.is_empty() => ",\n  \"whisper\": \"one or two sentences, first person: how one like you takes the whisper (your nature, trade, flaw and secret shape how you do it: a loner for their own gain, a thief may steal what it bids you help with) and what you did or will do; if you will not do all it asks, what you will do instead\",\n  \"whisper_step\": \"the next concrete deed toward it that you can do tomorrow (what, where, with whom); break a great work into such steps\"",
         Some(_) => ",\n  \"whisper\": \"one or two sentences, first person: how you stand now on the whisper you carry, what you did about it or mean to; if you will not do all it asks, what you will do instead (replaces your last word)\",\n  \"whisper_step\": \"the next concrete deed toward it that you can do tomorrow (what, where, with whom); break a great work into such steps\",\n  \"whisper_done\": \"only to set the whisper down and carry it no more: done (what it asked is done), mine (you made it your own: it lives on in your goals and story, as an ambition or a way of being), or let go (only if it cannot be done, or doing it would betray who you are: your whisper word tonight must give the reason); else leave this out\"",
         None => "",
     };
@@ -3053,7 +3058,10 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         ",\n  \"vow\": \"optional, true to vow to master your flaw: a week kept without giving in weakens it, a second week ends it; giving in breaks the vow\""
     };
     // The form of the answer is in the head (night_head); only these fields are one's own.
-    let extra = [secret, whisper, path, &votes, stances, vow].concat();
+    let nature = if content.natures.contains_key(&c.nature) || content.natures.is_empty() { String::new() } else {
+        format!(",\n  \"nature\": \"the one of these that is most truly you by your persona and secret, faults before virtues (it stays with you): {}\"", content.natures.iter().map(|(k, n)| format!("{k}: {}", n.line)).collect::<Vec<_>>().join(" | "))
+    };
+    let extra = [secret, whisper, path, &votes, stances, vow, &nature].concat();
     let fields = if extra.is_empty() { " Reply with only JSON in the form told at the top.".to_string() } else { format!(" Reply with only JSON in the form told at the top, with these fields as well:\n{{{}\n}}", extra.trim_start_matches(',')) };
     let _ = writeln!(
         s,

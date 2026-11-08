@@ -1089,6 +1089,9 @@ pub struct Content {
     pub titles: BTreeMap<String, String>,
     /// Weaknesses some characters carry: the engine holds them to it.
     pub flaws: BTreeMap<String, FlawDef>,
+    /// How one takes a bidding: each character's night picks one once, a player may change it.
+    #[serde(default)]
+    pub natures: BTreeMap<String, NatureDef>,
     pub spells: BTreeMap<String, SpellDef>,
     /// Strengths some characters earn: the engine holds them to them too.
     pub virtues: BTreeMap<String, VirtueDef>,
@@ -1128,6 +1131,15 @@ impl SpellDef {
 
 fn necromancy() -> String {
     "necromancy".into()
+}
+
+/// How a character takes a bidding (`natures.json`).
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct NatureDef {
+    pub name: String,
+    /// What its bearer is told beside a whisper, blunt: a night that wrote its own softened it
+    /// ("loyal to your own" for a murderous thief) and the deeds stayed the same (Nov 8 2026).
+    pub line: String,
 }
 
 /// A weakness the engine enforces, so a model cannot reason it away.
@@ -1638,6 +1650,7 @@ impl Content {
             professions: read(&dir.join("professions.json"))?,
             titles: read(&dir.join("titles.json"))?,
             flaws: read(&dir.join("flaws.json"))?,
+            natures: read(&dir.join("natures.json"))?,
             spells: read(&dir.join("spells.json"))?,
             virtues: read(&dir.join("virtues.json"))?,
             retired: read(&dir.join("retired.json"))?,

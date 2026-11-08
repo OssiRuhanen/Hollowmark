@@ -1040,6 +1040,11 @@ pub struct Character {
     /// friends. Shown only in their own prompts.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub secret: String,
+    /// How they take a bidding, in a blunt line (for themselves or their people, alone or with
+    /// others, straight or with a twist), written once by their night from persona, secret and flaw:
+    /// told only "as who you are", a murderous thief bid help gave it like anyone (Nov 7 2026).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub nature: String,
     /// A weakness by id in `flaws.json`, held to by the engine.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub flaw: String,
@@ -1330,6 +1335,7 @@ impl Character {
             whispers: vec![],
             heed: Some(0),
             secret: String::new(),
+            nature: String::new(),
             flaw: String::new(),
             craving: 0,
             drunk: 0,
