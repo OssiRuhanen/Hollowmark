@@ -1043,8 +1043,8 @@ pub struct Character {
     /// friends. Shown only in their own prompts.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub secret: String,
-    /// How they take a bidding, by id in natures.json: picked once by their night (or set by their
-    /// player) and told beside every whisper; told only "as who you are", a murderous thief bid
+    /// How they take a bidding, by id in natures.json or in their player's own words: picked once
+    /// by their night while empty (or set by their player, once a week) and told beside every whisper; told only "as who you are", a murderous thief bid
     /// help gave it like anyone (Nov 7 2026).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub nature: String,

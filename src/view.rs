@@ -2103,7 +2103,11 @@ fn whisper_line(world: &World, content: &Content, c: &Character, day: bool) -> S
     let next = if day || c.queued.is_empty() { String::new() } else { format!(" After it the voice asks, in turn, each taken up once you set the last down: {}.", c.queued.iter().map(|q| format!("\"{}\"", q.text)).collect::<Vec<_>>().join("; then ")) };
     // A blunt line of one's own bent it where "as who you are" did not: Adanneon sold Beard the
     // ore an enemy asked for, Archeon asked a favour back (replayed on session 1254, Nov 8 2026).
-    let nature = content.natures.get(&c.nature).map_or(String::new(), |n| format!("\nYour nature ({}), in how you take a bidding: {}", n.name, n.line));
+    let nature = match content.natures.get(&c.nature) {
+        Some(n) => format!("\nYour nature ({}), in how you take a bidding: {}", n.name, n.line),
+        None if !c.nature.is_empty() => format!("\nYour nature, in how you take a bidding: {}", c.nature),
+        None => String::new(),
+    };
     format!("A whisper from beyond you, the voice that guides your fate (heard {}{long}): \"{}\" {follow}{own}{new}{step}{word}{next}{nature}\n", clock(w.tick), w.text)
 }
 
@@ -3084,7 +3088,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         ",\n  \"vow\": \"optional, true to vow to master your flaw: a week kept without giving in weakens it, a second week ends it; giving in breaks the vow\""
     };
     // The form of the answer is in the head (night_head); only these fields are one's own.
-    let nature = if content.natures.contains_key(&c.nature) || content.natures.is_empty() { String::new() } else {
+    let nature = if !c.nature.is_empty() || content.natures.is_empty() { String::new() } else {
         format!(",\n  \"nature\": \"the one of these that is most truly you by your persona, what you are and do in the open, not your secret aim, faults before virtues (it stays with you): {}\"", content.natures.iter().map(|(k, n)| format!("{k}: {}", n.line)).collect::<Vec<_>>().join(" | "))
     };
     // War was talk: bands raised and broken, no raid in 20 sessions (Nov 8 2026); a patrol fights by itself.

@@ -302,10 +302,11 @@ impl Site {
                         c.patrol = text.trim() == "on";
                     }
                 }
-                // How one takes a bidding, by id in natures.json, as their player sees them.
+                // How one takes a bidding: an id in natures.json, or the player's own words (the mailbox
+                // lets a character's be changed once a week); empty lets their night pick again.
                 Some("nature") => {
-                    if let Some(c) = world.characters.get_mut(to).filter(|_| content.natures.contains_key(text.trim())) {
-                        c.nature = text.trim().to_string();
+                    if let Some(c) = world.characters.get_mut(to) {
+                        c.nature = text.trim().chars().take(300).collect();
                     }
                 }
                 // A character's path: the voice's long way for one of its own (empty sets it down).

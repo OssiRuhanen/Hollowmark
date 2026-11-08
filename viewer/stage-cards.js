@@ -210,14 +210,21 @@ function markSkill(ev, id, k) {
   sendMessage({ kind: "mark", to: id, text: `${k}=${NEXT_MARK[m]}` }, "#card-skill-out");
 }
 
+// A nature from the list, or the player's own words; the mailbox takes one a week a character.
+function natureSet(sel, id) {
+  const text = sel.value === "*" ? prompt("How do they take what they are bidden? In the second person, 10-300 characters (\"You help only where it pays you...\"). Once a week.") : sel.value;
+  if (text) sendMessage({ kind: "nature", to: id, text: text.trim() }, "#card-skill-out");
+}
+
 // Each skill with how far to the next level; their trades marked.
 function skillsTab(c) {
   const trade = new Set(c.profession_skills || []);
   const mine = BASE && c.alive && myIds.includes(c.id), marks = c.marks || {};
   const mark = (k) => { const [icon, tip] = MARKS[marks[k] || ""]; return mine ? `<button class="x" title="${tip}" onclick="markSkill(event, '${esc(c.id)}', '${esc(k)}')">${icon}</button>` : marks[k] ? icon : ""; };
   const nature = wiki?.natures?.[c.nature];
-  const natures = mine && wiki?.natures ? `<select onchange="sendMessage({ kind: 'nature', to: '${esc(c.id)}', text: this.value }, '#card-skill-out')">${c.nature ? "" : "<option value=''>— their night will pick —</option>"}${Object.entries(wiki.natures).map(([k, n]) => `<option value="${esc(k)}"${k === c.nature ? " selected" : ""} title="${esc(n.line)}">${esc(n.name)}</option>`).join("")}</select>` : esc(nature?.name || "");
-  const natureLine = mine || nature ? `<div>🎭 <b>Nature</b> ${natures}${nature ? `<div class="why">${esc(nature.line)}</div>` : ""}</div>` : "";
+  const own = c.nature && !nature ? c.nature : "";
+  const natures = mine && wiki?.natures ? `<select onchange="natureSet(this, '${esc(c.id)}')">${c.nature ? "" : "<option value=''>— their night will pick —</option>"}${Object.entries(wiki.natures).map(([k, n]) => `<option value="${esc(k)}"${k === c.nature ? " selected" : ""} title="${esc(n.line)}">${esc(n.name)}</option>`).join("")}<option value="*"${own ? " selected" : ""}>✍️ in your own words…</option></select> <span class="muted">once a week</span>` : esc(nature?.name || "");
+  const natureLine = mine || c.nature ? `<div>🎭 <b>Nature</b> ${natures}${nature || own ? `<div class="why">${esc(nature?.line || own)}</div>` : ""}</div>` : "";
   const rows = Object.entries(c.skills).filter(([, x]) => x > 0).sort(([ka, a], [kb, b]) => trade.has(kb) - trade.has(ka) || b - a).map(([k, x]) => {
     const l = level(x), f = Math.min(100, (100 * (x - l * l)) / (2 * l + 1)), open = stage.cardSkill === k;
     return `<tr class="skill${open ? " open" : ""}" onclick="cardSkill('${esc(k)}')"><td>${mark(k)} ${SKILL_ICONS[k] || "·"} ${esc(k)}${trade.has(k) ? " ★" : ""}</td><td class="n">${l}</td><td><div class="bar"><i style="width:${f}%;background:var(--gold)"></i></div></td></tr>

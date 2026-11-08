@@ -2823,7 +2823,7 @@ pub fn apply_reflection(world: &mut World, content: &Content, id: &str, v: &Valu
     if let Some(p) = v.get("patrol").and_then(|p| p.as_bool()) {
         c.patrol = p;
     }
-    if let Some(n) = v.get("nature").and_then(|n| n.as_str()).map(|n| n.split(':').next().unwrap_or("").trim().to_lowercase().replace([' ', '-'], "_")).filter(|n| content.natures.contains_key(n) && !content.natures.contains_key(&c.nature)) {
+    if let Some(n) = v.get("nature").and_then(|n| n.as_str()).map(|n| n.split(':').next().unwrap_or("").trim().to_lowercase().replace([' ', '-'], "_")).filter(|n| content.natures.contains_key(n) && c.nature.is_empty()) {
         c.nature = n;
     }
     if let Some(s) = v.get("secret").and_then(|s| s.as_str()).map(str::trim).filter(|s| !s.is_empty() && !c.secret.is_empty()) {
