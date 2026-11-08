@@ -49,8 +49,10 @@ fn need_word(v: f32) -> &'static str {
     }
 }
 
-/// Enemy minions holding a place, in a few words: "; held by 3 skeletons of House of Vel, strength 12".
-fn enemy_hold(world: &World, c: &Character, place: &str) -> String {
+/// Enemy minions holding a place, in a few words: "; held by 3 skeletons of House of Vel, strength 12 (you
+/// alone win about 95%)". The Pact turned from the Split Crag's stone 'held by 3 sellswords, strength 56',
+/// none of them under 160, and fought no hold in 20 sessions (w1, session 1289): the odds are theirs to see.
+fn enemy_hold(world: &World, content: &Content, c: &Character, place: &str) -> String {
     let held: Vec<String> = world
         .factions
         .iter()
@@ -60,7 +62,10 @@ fn enemy_hold(world: &World, c: &Character, place: &str) -> String {
             let kind = world.creatures.iter().find(|m| Some(&m.id) == ids.first())?.kind.clone();
             let loot: u32 = world.creatures.iter().filter(|m| ids.contains(&m.id)).flat_map(|m| m.carrying.values()).sum();
             let loot = if loot > 0 { format!(", carrying {loot} goods taken from travellers") } else { String::new() };
-            Some(format!("{} {kind}{} of {}, strength {}{loot}", ids.len(), if ids.len() > 1 { "s" } else { "" }, f.name, crate::creatures::holders_strength(world, &ids)))
+            let mut fs = crate::combat::guards(world, content, fid, place, 1);
+            fs.push(crate::combat::person(c, content, 0, "steady", ""));
+            let odds = crate::combat::percent(crate::combat::chance(&fs));
+            Some(format!("{} {kind}{} of {}, strength {} (you alone win {odds}){loot}", ids.len(), if ids.len() > 1 { "s" } else { "" }, f.name, crate::creatures::holders_strength(world, &ids)))
         })
         .collect();
     if held.is_empty() { String::new() } else { format!("; held by {}", held.join(" and ")) }
@@ -178,7 +183,7 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         // Elsewhere only what one saw is counted; a place never looked at is named as unknown.
         if *pid == c.place && left >= 1.0 {
             let full = if actions::gather_room(world, content, c, item) == 0 { "; your pack is full: store or sell first" } else { "" };
-            gather.push((dist, format!("gather at {} (here, {left} left{}{full})", p.name, enemy_hold(world, c, pid))));
+            gather.push((dist, format!("gather at {} (here, {left} left{}{full})", p.name, enemy_hold(world, content, c, pid))));
         } else if *pid == c.place && grows && p.resources.iter().filter(open).any(|r| r.def.item == item && (r.building.is_some() || r.def.regen_per_day > 0.0)) {
             // Jack, the Pact's hens' nests at Bloodbriar gathered bare, was sent to explore four wild
             // countries for eggs 30 times and stored the same eggs again and again (sessions 1097-1098).
@@ -187,8 +192,8 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         } else if *pid != c.place && grows {
             match known_left(world, c, pid, item) {
                 Some((0, _)) => {}
-                Some((n, t)) => gather.push((dist, format!("gather at {} ({dist}h away; {}{})", p.name, left_text(world, n, t), enemy_hold(world, c, pid)))),
-                None => gather.push((dist, format!("gather at {} ({dist}h away; amount unseen{})", p.name, enemy_hold(world, c, pid)))),
+                Some((n, t)) => gather.push((dist, format!("gather at {} ({dist}h away; {}{})", p.name, left_text(world, n, t), enemy_hold(world, content, c, pid)))),
+                None => gather.push((dist, format!("gather at {} ({dist}h away; amount unseen{})", p.name, enemy_hold(world, content, c, pid)))),
             }
         }
         // Nobody thought of a stone pit while the quarry sat empty: name it where it could go.
@@ -1502,7 +1507,7 @@ fn place_block(world: &World, content: &Content, c: &Character) -> String {
         let whose = if f == c.faction { "your people's bone shrine and guards hold it" } else { &format!("{}'s bone shrine and guards hold it until the guards are broken", world.factions[&f].name) };
         let _ = writeln!(s, "The dead's land: {whose}; {rate}.");
     }
-    let held = enemy_hold(world, c, &c.place);
+    let held = enemy_hold(world, content, c, &c.place);
     if !held.is_empty() {
         let side: Vec<String> = world.characters.values().filter(|o| o.alive && o.place == c.place && !crate::actions::travelling(o) && world.factions.keys().any(|f| crate::creatures::holders(world, f, &c.place).len() > 0 && world.is_hostile(f, &c.faction) && world.is_hostile(f, &o.faction))).map(|o| o.id.clone()).collect();
         let _ = writeln!(s, "ENEMY HOLD: this place is{}; they fall on one of you a day, who may fight, flee or yield, and anyone here may join in. A band wins far more often than one alone ({} here against them). Bring others and break them, carry a scribe's forged safe-conduct or a toll-token of their own necromancers' mark (either lets its bearer pass once), or go.", held.trim_start_matches(';'), side.len());
@@ -2967,7 +2972,7 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     if !holds.is_empty() {
         let mut pids: Vec<&String> = holds.iter().map(|(_, pid)| pid).collect();
         pids.dedup();
-        let lines: Vec<String> = pids.into_iter().map(|pid| format!("{}{}", world.place_name(pid), enemy_hold(world, c, pid).replacen(';', ":", 1).replacen(": held by", " held by", 1))).collect();
+        let lines: Vec<String> = pids.into_iter().map(|pid| format!("{}{}", world.place_name(pid), enemy_hold(world, content, c, pid).replacen(';', ":", 1).replacen(": held by", " held by", 1))).collect();
         let mut fighters: Vec<(i32, String)> = world.characters.values().filter(|o| o.alive && holds.iter().any(|(f, _)| world.is_hostile(f, &o.faction))).map(|o| (crate::actions::strength(o, content), if o.id == c.id { "you".to_string() } else { o.name.clone() })).collect();
         fighters.sort_by(|a, b| b.0.cmp(&a.0));
         let top: Vec<String> = fighters.iter().take(6).map(|(n, w)| format!("{w} {n}")).collect();
