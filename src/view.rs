@@ -2651,10 +2651,19 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             let foe = &world.characters[&b.target];
             let (here, away): (Vec<&String>, Vec<&String>) = b.members.iter().partition(|m| world.characters[*m].place == c.place && !actions::travelling(&world.characters[*m]));
             let coming: Vec<String> = away.iter().map(|m| { let x = &world.characters[*m]; if actions::travelling(x) { format!("{m} on the road") } else if x.asleep { format!("{m} asleep at {}", world.place_name(&x.place)) } else { format!("{m} at {}", world.place_name(&x.place)) } }).collect();
-            let mut fs: Vec<crate::combat::Fighter> = std::iter::once(c).chain(b.members.iter().map(|m| &world.characters[m])).map(|x| crate::combat::person(x, content, 0, "steady", "")).collect();
-            fs.push(crate::combat::person(foe, content, 1, "steady", ""));
-            fs.extend(crate::combat::guards(world, content, &foe.faction, &foe.place, 1));
-            let p = crate::combat::percent(crate::combat::chance(&fs));
+            let odds = |more: &[&Character]| {
+                let mut fs: Vec<crate::combat::Fighter> = std::iter::once(c).chain(b.members.iter().map(|m| &world.characters[m])).chain(more.iter().copied()).map(|x| crate::combat::person(x, content, 0, "steady", "")).collect();
+                fs.push(crate::combat::person(foe, content, 1, "steady", ""));
+                fs.extend(world.characters.values().filter(|x| x.alive && x.id != foe.id && x.faction == foe.faction && x.place == foe.place && !actions::travelling(x)).map(|x| crate::combat::person(x, content, 1, "steady", "")));
+                fs.extend(crate::combat::guards(world, content, &foe.faction, &foe.place, 1));
+                crate::combat::percent(crate::combat::chance(&fs))
+            };
+            let p = odds(&[]);
+            // Jaquki raised a band against Rufus, saw only "win about 35%" with no one in it, and
+            // remembered "nobody joined me, not a reason to march alone" (session 1283), though
+            // eleven of the Pact stood beside him: say what they would make of it.
+            let idle: Vec<&Character> = world.characters.values().filter(|x| x.alive && x.id != c.id && x.place == c.place && x.gaoled <= world.tick && !actions::travelling(x) && !b.members.contains(&x.id) && world.is_hostile(&x.faction, &foe.faction) && !world.is_hostile(&x.faction, &c.faction)).collect();
+            let p = if idle.is_empty() { p } else { format!("{p}; with the {} here at war with them who are not in it yet, {} (ask them to join)", idle.len(), odds(&idle)) };
             let with = if here.is_empty() { "none of them with you yet".to_string() } else { format!("with you {}", here.iter().map(|m| m.as_str()).collect::<Vec<_>>().join(", ")) };
             let rest = if coming.is_empty() { String::new() } else { format!("; {}{}", coming.join(", "), if b.rally { " (rallied, coming)" } else { " (rally to call them)" }) };
             let rest = if b.rally && !b.at.is_empty() && b.at != c.place { format!("{rest}; you rallied them to {}: they gather when you are there too", world.place_name(&b.at)) } else { rest };
