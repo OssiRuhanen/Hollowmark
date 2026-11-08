@@ -9547,6 +9547,14 @@ fn vigil<'a>(world: &'a World, place: &str) -> Option<&'a str> {
     world.places.get(place).and_then(|p| p.vigil.as_ref()).filter(|v| v.1 > world.tick).map(|v| v.0.as_str())
 }
 
+/// Who a lullaby or sleeping smoke here would put to sleep, named in its option: from tick 110000
+/// the Stair and Bloodbriar sang or fumed their own folk asleep some 50 times, and Rufus blew the
+/// poppy smoke over four brothers taking it for escape smoke he could carry (session 1290).
+fn lulled<'a>(world: &'a World, cid: &str) -> Vec<&'a Character> {
+    let kept = vigil(world, &world.characters[cid].place);
+    present(world, cid).into_iter().filter(|o| !o.asleep && o.gaoled <= world.tick && kept != Some(o.faction.as_str())).collect()
+}
+
 /// Bells are sprung by every try; a watchdog only now and then falls to a thief
 /// (the Wardens' store was bled unseen every session, 422-427).
 fn spend_alarm(bag: &mut Bag, k: &str, content: &Content) {
@@ -10513,8 +10521,7 @@ fn rite_done(world: &mut World, content: &Content, cid: &str, rite: &crate::cont
     // A minstrel's lullaby, the singer's own carouse: a thief's partner sings while the thief works.
     if rite.lull > 0 {
         let (mut heard, mut deaf) = (vec![], vec![]);
-        let kept = vigil(world, &c.place);
-        for o in present(world, cid).iter().filter(|o| !o.asleep && o.gaoled <= world.tick && kept != Some(o.faction.as_str())) {
+        for o in lulled(world, cid) {
             match o.inventory.iter().find(|(k, n)| !rite.unheard && **n > 0 && content.items.get(*k).is_some_and(|d| d.stops_ears)) {
                 Some((k, _)) => deaf.push((o.id.clone(), k.clone())),
                 None => heard.push(o.id.clone()),
@@ -11425,6 +11432,17 @@ fn work_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<C
             },
             None if r.feast && r.drunk > 0 => format!("a carouse for the {} others here: they {}eat and drink their fill, trust you and each other more, and sleep it off {}h while you stay sober{}", present(world, &c.id).len(), if r.admission > 0 { format!("pay you {} coins each at the door, ", (r.admission as f64 * sway(world, content, &c.place)).round()) } else { String::new() }, r.drunk, if r.loosens > 0 { format!("; for {}h after, prying into them hardly fails", r.loosens) } else { String::new() }),
             None if r.feast => format!("a feast for the {} others here: they {}eat and drink their fill and trust you more{}", present(world, &c.id).len(), if r.admission > 0 { format!("pay you {} coins each at the door, ", (r.admission as f64 * sway(world, content, &c.place)).round()) } else { String::new() }, if r.boons.is_empty() { String::new() } else { format!(", then: {}", crate::content::boons_text(&r.boons)) }) + &r.rite.as_ref().map_or(String::new(), |x| format!("; and {}", x.text())),
+            None if r.rite.as_ref().is_some_and(|x| x.lull > 0) => {
+                let (own, others): (Vec<&Character>, Vec<&Character>) = lulled(world, &c.id).into_iter().partition(|o| o.faction == c.faction);
+                let names = |v: &[&Character]| v.iter().map(|o| world.char_name(&o.id)).collect::<Vec<_>>().join(", ");
+                let who = match (own.is_empty(), others.is_empty()) {
+                    (true, true) => "no one awake here now".to_string(),
+                    (true, false) => format!("now: {}", names(&others)),
+                    (false, true) => format!("now only your own people: {}", names(&own)),
+                    (false, false) => format!("now: {}, and your own {}", names(&others), names(&own)),
+                };
+                format!("{} ({who})", r.rite.as_ref().unwrap().text())
+            }
             None if r.rite.is_some() => r.rite.as_ref().unwrap().text(),
             None if r.sows => format!("{} standing in the field here to gather", content.bag_text(&r.outputs)),
             None => content.bag_text(&r.outputs),
@@ -14085,6 +14103,9 @@ mod tests {
         m.inventory = Bag::from([("candle".into(), 2), ("honey".into(), 1)]);
         // Wax in the ears keeps one awake and is spent.
         w.characters.get_mut("grist").unwrap().inventory = Bag::from([("ear_stoppers".into(), 2)]);
+        // Its option names who would sleep: the Stair fumed its own folk asleep taking the smoke for an item (session 1290).
+        let sleeper = w.char_name("mordekai");
+        assert!(choices(&w, &c, "edda").iter().any(|x| x.label.contains("falls asleep") && x.label.contains(&sleeper)));
         begin(&mut w, &c, "edda", Action::Craft { recipe: "sing_lullaby".into(), times: 1 }, "", &mut log).unwrap();
         w.tick += 1;
         complete(&mut w, &c, "edda", &mut log);
