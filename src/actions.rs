@@ -14647,7 +14647,7 @@ mod tests {
         let e = w.characters.get_mut("edda").unwrap();
         e.skills.insert("beekeeping".into(), 100000.0);
         e.inventory = Bag::from([("hive_frame".into(), 3), ("honey".into(), 3), ("linen".into(), 1)]);
-        w.characters.get_mut("grist").unwrap().inventory = Bag::from([("bee_veil".into(), 1)]);
+        w.characters.get_mut("grist").unwrap().inventory = Bag::from([("reed_smoker".into(), 1)]);
         begin(&mut w, &c, "edda", Action::Craft { recipe: "loose_war_swarm".into(), times: 1 }, "", &mut log).unwrap();
         w.tick += 1;
         complete(&mut w, &c, "edda", &mut log);
@@ -18575,12 +18575,12 @@ mod tests {
         let (mut w, c) = world();
         let mut log = Log::default();
         let here = w.characters["edda"].place.clone();
-        w.places.get_mut(&here).unwrap().ground = Bag::from([("mara_frame".into(), 3)]);
-        begin(&mut w, &c, "edda", Action::Pickup { items: Bag::from([("hive_frame".into(), 2)]) }, "", &mut log).unwrap();
-        assert_eq!(w.characters["edda"].inventory.get("mara_frame"), Some(&2));
+        w.places.get_mut(&here).unwrap().ground = Bag::from([("masters_sword".into(), 3)]);
+        begin(&mut w, &c, "edda", Action::Pickup { items: Bag::from([("sword".into(), 2)]) }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory.get("masters_sword"), Some(&2));
         // Session 513: "Rowena's tally board" came as "rowenas_tally_board", and the apostrophe kept it apart.
-        begin(&mut w, &c, "edda", Action::Pickup { items: Bag::from([(find_item(&c, "Mara's branded"), 1)]) }, "", &mut log).unwrap();
-        assert_eq!(w.characters["edda"].inventory.get("mara_frame"), Some(&3));
+        begin(&mut w, &c, "edda", Action::Pickup { items: Bag::from([(find_item(&c, "garnet-hilted master's"), 1)]) }, "", &mut log).unwrap();
+        assert_eq!(w.characters["edda"].inventory.get("masters_sword"), Some(&3));
     }
 
     // Seraphine Voss failed three crafts under 52 water no store would take (session 930):

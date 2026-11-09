@@ -330,5 +330,9 @@
   "brew_loose_ale": "doctor_arrack",
   "bramble_wine": "mead",
   "brew_bramble_wine": "brew_mead",
-  "tap_cask": "fill_cask"
+  "tap_cask": "fill_cask",
+  "bee_veil": "reed_smoker",
+  "sew_bee_veil": "weave_reed_smoker",
+  "mara_frame": "hive_frame",
+  "hive_maras_frames": "hive_fresh_frames"
 }
