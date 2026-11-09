@@ -2269,15 +2269,9 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     s.push_str(&secret_line(c));
     s.push_str(&whisper_line(world, content, c, true));
     s.push_str(&patrol_line(world, content, c, true));
-    if !c.mind.lessons.is_empty() || !c.mind.memories.is_empty() {
-        let _ = writeln!(s, "\n== YOU REMEMBER ==");
-        for l in c.mind.lessons.iter().take(2) {
-            let _ = writeln!(s, "- (lesson) {l}");
-        }
-        for m in c.mind.memories.iter().rev().take(2) {
-            let _ = writeln!(s, "- ({}) {}", clock(m.tick), m.text);
-        }
-    }
+    // No lessons, memories or the hour's earlier lines by day: the night plans
+    // with them and the plan carries them (variant no_past won, deeds 57.8% vs
+    // 53.3%, idle 11.9% vs 13.9%, failed even, 7% shorter, session 1353).
     s.push_str(&gone_line(world, c));
     let _ = writeln!(s, "\n== {} ==", clock(world.tick));
     // By day only while it is here or due within a day; plans are made at night.
@@ -2295,31 +2289,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     if !social.is_empty() {
         let _ = writeln!(s, "== DEALS AND YOUR PEOPLE ==\n{social}");
     }
-    if !c.mind.today.is_empty() {
-        let _ = writeln!(s, "\n== EARLIER TODAY ==");
-        // The five latest lines about others, the six latest of your deeds and
-        // the two latest of your words. A cap on both hid "Cerys catches Edda
-        // stealing" from Edda (lab, Day 98); one talk's quoted lines hid Liora's
-        // own deposit, and she tried it again and again (session 96). Your own
-        // failures stand below with their reasons; here, clipped before the
-        // reason, they pushed Grist's deposit of 80 stone out and he tried 17
-        // times to deposit stone he no longer had (session 120).
-        let tried = format!("{} tried: ", c.name);
-        let mut seen = [0, 0, 0];
-        let mut keep: Vec<&String> = c.mind.today.iter().rev().filter(|line| !line.contains(&tried)).filter(|line| {
-            let kind = match (line.contains(&c.name), line.contains(": \"") || line.ends_with("talk quietly.")) {
-                (false, _) => 0,
-                (true, false) => 1,
-                (true, true) => 2,
-            };
-            seen[kind] += 1;
-            seen[kind] <= [3, 4, 1][kind]
-        }).collect();
-        keep.reverse();
-        for line in keep {
-            let _ = writeln!(s, "{}", clip(line, 120));
-        }
-    }
+    // Goods moved today stay: one line, and withdraw is the most failed store verb.
     s.push_str(&moved_today(world, c));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, false));
     // What decides the next step sits right above the options: models weigh
