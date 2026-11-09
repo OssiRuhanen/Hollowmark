@@ -39,7 +39,8 @@ serve() {  # serve these adapters (names under worlds/lab/ft) unless already ser
   local need=0; for m in "$@"; do serving | grep -qx "$m" || need=1; done
   [ $need = 0 ] || scripts/ft/serve.sh $(for m in "$@"; do echo "$m=$m/final"; done) >> "$res/loop.log" 2>&1
 }
-rollout() { [ -e "$res/rollouts/$1-$tag/per-start.json" ] && [ "$(jq '[.[] | select(.failed)] | length' "$res/rollouts/$1-$tag/per-start.json")" -ge 17 ] || python3 scripts/ft/rollout.py "$1" --tag "$tag" >> "$res/loop.log" 2>&1; }
+# Rollouts play 24 hours (rollout.py's default; starving takes a day to show): names end in -h24.
+rollout() { [ -e "$res/rollouts/$1-$tag-h24/per-start.json" ] && [ "$(jq '[.[] | select(.failed)] | length' "$res/rollouts/$1-$tag-h24/per-start.json")" -ge 17 ] || python3 scripts/ft/rollout.py "$1" --tag "$tag" >> "$res/loop.log" 2>&1; }
 evaluate() { [ -e "$res/evals/$1-$tag.jsonl" ] && [ "$(wc -l < "$res/evals/$1-$tag.jsonl")" -ge 2967 ] || python3 scripts/ft/eval.py "$1" --samples 3 --tag "$tag" >> "$res/loop.log" 2>&1; }
 
 # vLLM froze on Nov 5 at 11:48 (40 requests running, no token for 9 hours, the API still up, so
@@ -110,9 +111,9 @@ run() {  # one experiment spec
     local r
     for _ in 1 2 3; do
       rollout "$champ"; rollout "$name"
-      r=$(python3 scripts/ft/verdict.py --rollout "$champ-$tag" "$name-$tag"); [ "$(jq .starts <<< "$r")" -ge 17 ] && break
+      r=$(python3 scripts/ft/verdict.py --rollout "$champ-$tag-h24" "$name-$tag-h24"); [ "$(jq .starts <<< "$r")" -ge 17 ] && break
       log "$name: rollouts finished only $(jq .starts <<< "$r") worlds; again"
-      rm -f "$res/rollouts/$champ-$tag/per-start.json" "$res/rollouts/$name-$tag/per-start.json"
+      rm -f "$res/rollouts/$champ-$tag-h24/per-start.json" "$res/rollouts/$name-$tag-h24/per-start.json"
     done
     echo "$r" > "$dir/rollout.json"
     if jq -e .passes <<< "$r" > /dev/null; then echo "$name" > "$res/champion"; log "$name: WINS over $champ ($v; rollouts $r); new champion"

@@ -11,7 +11,10 @@ hence 3 samples.
 Usage: verdict.py <champion eval> <challenger eval> --anchor <eval>  (names under research/evals/)
        verdict.py --rollout <champion> <challenger>  (names under research/rollouts/): the challenger
        passes when, playing the 19 held-out worlds itself (rollout.py), it is not clearly worse: the
-       95% interval of its refusal gain, bootstrapped over the starting worlds, reaches above -1.
+       95% interval of its refusal gain, bootstrapped over the starting worlds, reaches above -1, and
+       it keeps its folk fed as well: the interval of its gain in starving decisions (hunger or thirst
+       85+) reaches 0 or above (the user, Nov 9 2026: how a model fares in the world is the measure; r19
+       starved three of w1's folk in a day).
 Prints one JSON line; exit 0 if the challenger wins (passes)."""
 import json, os, random, sys
 from collections import Counter
@@ -21,11 +24,17 @@ if sys.argv[1] == "--rollout":
     per = lambda n: {p["start"]: p for p in json.load(open(f"{RES}/rollouts/{n}/per-start.json"))}
     A, B = per(sys.argv[2]), per(sys.argv[3])
     ks = sorted(A.keys() & B.keys())
-    gain = lambda ix: 100 * (sum(A[k]["failed"] for k in ix) / sum(A[k]["n"] for k in ix) - sum(B[k]["failed"] for k in ix) / sum(B[k]["n"] for k in ix))
+    gain = lambda ix, f="failed": 100 * (sum(A[k][f] for k in ix) / sum(A[k]["n"] for k in ix) - sum(B[k][f] for k in ix) / sum(B[k]["n"] for k in ix))
     rnd = random.Random(0)
-    boot = sorted(gain([rnd.choice(ks) for _ in ks]) for _ in range(2000))
-    v = {"champion": sys.argv[2], "challenger": sys.argv[3], "starts": len(ks), "gain": round(gain(ks), 2), "ci95": [round(boot[50], 2), round(boot[1950], 2)]}
-    v["passes"] = len(ks) >= 17 and v["ci95"][1] > -1  # r01 was once refused on 1 world of 19 (vLLM had frozen)
+    draws = [[rnd.choice(ks) for _ in ks] for _ in range(2000)]
+    ci = lambda f: (lambda b: [round(b[50], 2), round(b[1950], 2)])(sorted(gain(ix, f) for ix in draws))
+    v = {"champion": sys.argv[2], "challenger": sys.argv[3], "starts": len(ks), "gain": round(gain(ks), 2), "ci95": ci("failed")}
+    fed = all("starving" in A[k] and "starving" in B[k] for k in ks)
+    if fed:
+        v["starving_gain"], v["starving_ci95"] = round(gain(ks, "starving"), 2), ci("starving")
+        v["starved"] = [sum(A[k].get("starved", 0) for k in ks), sum(B[k].get("starved", 0) for k in ks)]
+    # r01 was once refused on 1 world of 19 (vLLM had frozen)
+    v["passes"] = len(ks) >= 17 and v["ci95"][1] > -1 and fed and v["starving_ci95"][1] >= 0
     print(json.dumps(v))
     sys.exit(0 if v["passes"] else 1)
 RES += "/evals"

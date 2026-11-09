@@ -10,7 +10,13 @@ empty. Read, think, queue 1-3 experiments, update your notes, and stop. A runner
 The day model (Qwen3.6-35B-A3B + a LoRA adapter, served by vLLM on this machine) chooses each
 character's next move from a numbered menu in a long prompt (~10-15k characters), thinking briefly
 first. The world's rules engine refuses moves that cannot work (goods not there, talked too lately,
-bad arguments, not enough coins...). Your one target is **fewer refused moves**. What a character
+bad arguments, not enough coins...). Your targets are how the model fares in the world itself:
+**fewer refused moves**, and **folk kept alive**: fed and watered, not starving beside food (the
+user, Nov 9 2026: the game itself is the measure). r19, the first local model on w1 (half its folk,
+Nov 8-9), starved three of them to death in a day while Luna starved none: Nick rested four hours
+unfed deep in enemy land, then fought a sellsword beside free fish; Corvin Thorne gathered bones at
+hunger 100 and health 4. r19's folk decided at hunger or thirst 85+ in 1.06% of day decisions,
+Luna's in 0.64% (sessions 1307-1345). What a character
 should choose to do is NOT known and not yours to steer: no verb is better than another, and a wait
 can be the right move (for a partner, a meeting, goods on the way). Training must leave the
 characters' behaviour (their mix of verbs) as it was, and only make them better at doing it.
@@ -32,10 +38,15 @@ before w1 can switch to it.
   only; they are not judged.
 - Noise: the same model differs from itself on ~19% of single asks; with 3 samples the interval is
   about +-1.6 points. Do not read meaning into gains inside the interval.
-- A winner must then hold up in play: `rollout.py` lets it play the 19 held-out worlds itself for 8
+- A winner must then hold up in play: `rollout.py` lets it play the 19 held-out worlds itself for 24
   hours each (its own plans and earlier failures in view, which single asks on Luna's history lack),
-  and `verdict.py --rollout` refuses it if it is clearly worse there. Rollout rows:
-  `{RES}/rollouts/<model>-{TAG}/s<N>/decisions-*.jsonl`.
+  and `verdict.py --rollout` refuses it if it is clearly worse there: in refusals, or in starving
+  (its share of day decisions taken at hunger or thirst 85+, its interval of gain against the
+  champion must reach 0; deaths by hunger and thirst are reported as `starved`). Single asks cannot
+  see starving (a lone ask has no hours after it), so mining pairs from starving moments in the pool
+  (a desperate character's own sample that ate, fetched or bought food against one that did not) is
+  yours to try. Rollout rows:
+  `{RES}/rollouts/<model>-{TAG}-h24/s<N>/decisions-*.jsonl`.
 - Rows of every eval: `{RES}/evals/<model>-{TAG}.jsonl` (key, who, verb, wait, failed, tokens,
   reply). Use them to see *what* a model gets wrong (group the `failed` texts) and aim the next
   experiment there.
@@ -69,7 +80,7 @@ One experiment = one JSON file in `{RES}/queue/`, named `<3-digit order>-<name>.
 Training is DPO with LoRA from the parent adapter (the parent is also the reference), loss = DPO +
 alpha x NLL on chosen. `scripts/ft/mine.py`, `scripts/ft/dpo.py` and `scripts/ft/dpo_data.py` show
 exactly what each knob does; read them when in doubt. An experiment costs ~3-4 hours (mining 1-2 h,
-training ~1 h, eval ~1 h; +2 h of rollouts for a winner) and a few dollars of teacher calls when `chosen` uses the teacher.
+training ~1 h, eval ~1 h; +6 h of 24-hour rollouts for a winner) and a few dollars of teacher calls when `chosen` uses the teacher.
 
 If you believe a change the knobs cannot express would help (another method, a new data filter, a
 prompt change, a different base), write it under "Ideas for the human" in your notes with your
