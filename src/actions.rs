@@ -4298,7 +4298,16 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                     let pay = if obj["verb"] == "propose" { "; sell gives away a common building: to pay one of your people for goods, propose pay with to and coins" } else { "" };
                     no_building = Some(format!("\"{s}\" is no building: name one by its #number{pay}"));
                 }
-                let val = if matches!(k.as_str(), "items" | "give" | "want" | "prices" | "put" | "take") { one_bag(val) } else { val.clone() };
+                // Numbers and bags crossed: a minion order's {"kind": 0} meant every kind (6 failed, sessions 1347-1349),
+                // Beard's {"put": 2743} his coins and his loan's {"back": {"coins": 1}} a number (session 1350).
+                if val.as_u64() == Some(0) && matches!(k.as_str(), "kind" | "item" | "place") {
+                    continue;
+                }
+                let val = match val.as_u64() {
+                    Some(n) if matches!(k.as_str(), "put" | "take") => json!({ COINS: n }),
+                    _ => val.as_object().filter(|o| o.len() == 1 && matches!(k.as_str(), "coins" | "back" | "count" | "pay")).and_then(|o| o.get(COINS)).filter(|n| n.is_u64()).cloned().unwrap_or_else(|| val.clone()),
+                };
+                let val = if matches!(k.as_str(), "items" | "give" | "want" | "prices" | "put" | "take") { one_bag(&val) } else { val };
                 // A flag sent as a word, {"mock": "true"}: 6 ballads failed in sessions 885-897.
                 let val = match val.as_str() { Some("true") => Value::Bool(true), Some("false") => Value::Bool(false), _ => val };
                 // Any other word in a flag: "", "no" is no; a line of jeering ("they tread the wet stones
@@ -18712,6 +18721,16 @@ mod tests {
         assert_eq!(join, 66831);
         let Ok(Action::Band { join, .. }) = resolve(&ch, &json!({"band":66831})) else { panic!() };
         assert_eq!(join, 66831);
+        // Sessions 1347-1350: {"kind": 0} failed 6 minion orders; {"put": 2743} and {"back": {"coins": 1}} failed Beard.
+        let ch = Choice { label: String::new(), template: json!({"verb":"command","order":"","place":"","item":"","count":0}), args: "order" };
+        let Ok(Action::Command { kind, .. }) = resolve(&ch, &json!({"order":"gather","item":"stone","count":0,"kind":0})) else { panic!() };
+        assert_eq!(kind, "");
+        let ch = Choice { label: String::new(), template: json!({"verb":"stash","put":{},"take":{}}), args: "put" };
+        let Ok(Action::Stash { put, .. }) = resolve(&ch, &json!({"put":2743})) else { panic!() };
+        assert_eq!(put.get(COINS), Some(&2743));
+        let ch = Choice { label: String::new(), template: json!({"verb":"lend","to":"","coins":0,"back":0}), args: "to" };
+        let Ok(Action::Lend { back, .. }) = resolve(&ch, &json!({"to":"handyman","coins":1,"back":{"coins":1}})) else { panic!() };
+        assert_eq!(back, 1);
         // Session 894: Garrick named the building to repair by its kind, "watch post".
         let label = "repair a building here: bread oven #38881 45% (an hour takes 3 stone, 1 wood); watch post #41583 62% (an hour takes 1 plank)".to_string();
         let ch = Choice { label, template: json!({"verb":"repair","building":0,"hours":1}), args: "building, hours" };
