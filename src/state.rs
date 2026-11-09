@@ -604,6 +604,10 @@ pub fn keep_each(base: u32, n: u32) -> u32 {
 pub const LAWS: usize = 6;
 /// How many aims a people keeps; a new one past them drops the oldest.
 pub const AIMS: usize = 3;
+/// How many days an aim stands before it is set down. Aims never went: the night puts one only into
+/// a free slot, and w1's were up to 980 days old in session 1349, the Pact's three barring the raids
+/// its course asks for ("stop the chart raid now", 58 days after it), raids 1 in 20 sessions.
+pub const AIM_DAYS: u64 = 10;
 
 fn default_tax() -> u32 {
     10

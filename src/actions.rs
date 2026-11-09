@@ -763,7 +763,7 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
 /// Whether one's night may put an aim forward: their people has none and none waits. Three Pact
 /// members put three near-alike aims of winter food the same night, and all passed (lab, Oct 26).
 pub fn may_aim(world: &World, c: &Character) -> bool {
-    world.factions.get(&c.faction).is_some_and(|f| f.aims.is_empty() && (f.governance != "despot" || c.leader)
+    world.factions.get(&c.faction).is_some_and(|f| f.aims.len() < AIMS && (f.governance != "despot" || c.leader)
         && !f.proposals.iter().any(|p| p.by == c.id || matches!(p.motion, Motion::Aim { .. })))
 }
 
@@ -805,6 +805,19 @@ pub fn night_aim(world: &mut World, content: &Content, cid: &str, v: &Value, log
     let text = format!("{me} puts a motion #{id} to {}: {what}. The council votes at {}.", council_of(&world.factions[&fid].name), next_council(world));
     world.factions.get_mut(&fid).unwrap().proposals.push(Proposal { id, by: cid.into(), motion: m, why: String::new(), tick, ballots: BTreeMap::new() });
     log.push_data(tick, "council", Some(&home), &[cid], text, json!({"news_for": fid}));
+}
+
+/// At dawn an aim older than AIM_DAYS is set down, and the night may put a fresh one in its place.
+pub fn aims_fade(world: &mut World, log: &mut Log) {
+    let tick = world.tick;
+    for (fid, f) in world.factions.iter_mut() {
+        let (old, kept): (Vec<Law>, Vec<Law>) = f.aims.drain(..).partition(|a| tick.saturating_sub(a.since) > AIM_DAYS * 24);
+        f.aims = kept;
+        for a in old {
+            let text = format!("{}'s aim is set down, its {AIM_DAYS} days past: {}", f.name, a.text);
+            log.push_data(tick, "council", Some(&f.home), &[], text, json!({"news_for": fid}));
+        }
+    }
 }
 
 /// Write a law into a people's book, or strike one off; false when it cannot be done.
@@ -13797,6 +13810,10 @@ mod tests {
             begin(&mut w, &c, &ruler, law("aim", t), "", &mut log).unwrap();
         }
         assert_eq!(w.factions[&despot].aims.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["E", "C", "D"]);
+        // Bug: aims never went, w1's up to 980 days old (session 1349): past AIM_DAYS they are set down.
+        w.tick += AIM_DAYS * 24 + 1;
+        aims_fade(&mut w, &mut log);
+        assert!(w.factions[&despot].aims.is_empty());
         if let Some(sub) = subject {
             w.characters.get_mut(&sub).unwrap().place = home;
             assert!(begin(&mut w, &c, &sub, law("law", "Free bread."), "", &mut log).is_err());

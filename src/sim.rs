@@ -423,6 +423,7 @@ impl<'a> Sim<'a> {
             crate::creatures::upkeep(&mut self.world, self.content, &mut self.log);
             actions::armoury(&mut self.world, self.content, &mut self.log);
             actions::treaty_dawn(&mut self.world, self.content, &mut self.log);
+            actions::aims_fade(&mut self.world, &mut self.log);
             actions::reopen_ground(&mut self.world, self.content, &mut self.log);
             actions::sieges(&mut self.world, &mut self.log);
             self.newcomers()?;

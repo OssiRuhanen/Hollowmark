@@ -3185,9 +3185,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         ",\n  \"path_done\": \"only when your path is at its end: done: what you achieved; or let go: why it can no longer be walked (its end gone, or it would betray who you are); else leave this out\""
     };
     let votes = format!("{}{}", if motions.is_empty() { "" } else { ",\n  \"votes\": {\"<motion id>\": \"yes or no\"}" }, if !actions::may_aim(world, c) { "" } else if world.rules(c) {
-        ",\n  \"people_aim\": \"your people have no aims: one end, in a sentence, you will have them work toward together (defence, war or wealth); it stands as your decree\""
+        ",\n  \"people_aim\": \"your people have room for an aim: one end, in a sentence, you will have them work toward together (defence, war or wealth); it stands as your decree\""
     } else {
-        ",\n  \"people_aim\": \"your people have no aims: one end, in a sentence, you would have them work toward together (defence, war or wealth); it goes to your council as your motion\""
+        ",\n  \"people_aim\": \"your people have room for an aim: one end, in a sentence, you would have them work toward together (defence, war or wealth); it goes to your council as your motion\""
     });
     let stances = if actions::chancellor(world, c) && world.factions.len() > 1 {
         ",\n  \"stances\": {\"<people id>\": \"friend, neutral, rival or enemy: how your people hold them from now; only those you would change\"}"
@@ -3251,12 +3251,12 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
     if !toward.is_empty() {
         let _ = writeln!(s, "The voice that guides your fate, of other peoples: {}. Heed it as you judge.", toward.join(". "));
     }
+    let tonight = if actions::may_aim(world, c) { " Put one forward tonight (people_aim)." } else { "" };
     if f.aims.is_empty() {
-        let tonight = if actions::may_aim(world, c) { " Put one forward tonight (people_aim)." } else { "" };
         let _ = writeln!(s, "Your people have set no aims: up to {AIMS} ends you work toward together, in defence, war or wealth; {who}.{tonight}");
     } else {
         let aims = law_list(&f.aims, false);
-        let _ = writeln!(s, "Your people's aims ({who}): {aims}{} Take your own part in them into your goals; going against them is yours to choose, and your people will see it.", if aims.ends_with('.') { "" } else { "." });
+        let _ = writeln!(s, "Your people's aims ({who}; each set down after {AIM_DAYS} days): {aims}{} Take your own part in them into your goals; going against them is yours to choose, and your people will see it.{tonight}", if aims.ends_with('.') { "" } else { "." });
     }
     let members: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.faction == c.faction).collect();
     // The Brotherhood is told where its brothers are already.
