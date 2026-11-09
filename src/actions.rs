@@ -6485,6 +6485,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 bag_add(&mut world.characters.get_mut(&oid).unwrap().inventory, l, 1);
             }
             let cap = if token.is_some() { TOKEN_TRUST } else { AMENDS_TRUST };
+            let counts = fresh_counts(world, &c);
+            let carried = if counts.is_empty() { String::new() } else { format!(", and {me}'s count of {}'s home", counts.iter().map(|i| world.people_name(&i.about)).collect::<Vec<_>>().join(" and ")) };
             let inv = &mut world.characters.get_mut(cid).unwrap().inventory;
             let bird = content.item_name(&bird);
             if let Some(l) = &letter {
@@ -6495,6 +6497,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 bag_take(inv, s, 1);
             }
             let tied = if sealed.is_some() { format!("{tied} under a tell-tale seal") } else { tied };
+            let tied = format!("{tied}{carried}");
             let shown = forged.as_ref().map(|(_, v)| v.clone());
             // No place: only the two of them hear of it.
             if let Some((seal, vid)) = forged {
@@ -6520,6 +6523,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 if sealed.is_some() {
                     log.push(tick, "letter", None, &[&oid], format!("The tell-tale seal on {shown}'s message was broken and pressed again: someone read it on the road, by {at}."));
                 }
+            }
+            for i in counts {
+                world.note(&oid, Intel { from: Some(cid.to_string()), ..i }, false, content);
             }
             start(world, cid, Action::Send { to: oid, text, under: String::new() }, "sending a bird".into(), 1, why, Bag::new());
         }
@@ -12613,6 +12619,8 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if let Some((bird, n, stored)) = bird_at_hand(world, content, c) {
         let have = if stored { format!("your people's stockpile here has {n}") } else { format!("you have {n}") };
         let tied = amends_carried(content, c).map_or(String::new(), |l| format!("; your {} goes tied with it", content.item_name(&l)));
+        let counts = fresh_counts(world, c);
+        let tied = if counts.is_empty() { tied } else { format!("{tied}; it carries your count of {}'s home", counts.iter().map(|i| world.people_name(&i.about)).collect::<Vec<_>>().join(" and ")) };
         out.push(Choice {
             label: format!("send a message by {} to anyone in the valley, wherever they are; only they read it, and an offer to one away goes sealed by it ({have}){forge}{tied}", content.item_name(&bird)),
             template: if seals > 0 { json!({"verb":"send","to":"","text":"","as":""}) } else { json!({"verb":"send","to":"","text":""}) },
@@ -12629,6 +12637,20 @@ fn bird_at_hand(world: &World, content: &Content, c: &Character) -> Option<(Stri
         return Some((k, n, false));
     }
     world.factions.get(&c.faction).filter(|f| f.home == c.place).and_then(|f| bird(&f.stockpile)).map(|(k, n)| (k, n, true))
+}
+
+/// The counts of an enemy people's home one made oneself in the last two days, newest per people:
+/// a bird carries them. The Pact's voice held its band at Bloodbriar for "Ted's firsthand Stair
+/// report" while Ted and Roadman George stood by the Stair with counts a day old, 14h from home
+/// (w1, sessions 1350-1352: a band gathered, 0 raids in 20 sessions).
+fn fresh_counts(world: &World, c: &Character) -> Vec<Intel> {
+    let mut out: Vec<Intel> = Vec::new();
+    for i in c.intel.iter().rev().filter(|i| i.guard.is_some() && i.from.is_none() && i.tick + 48 >= world.tick && world.is_hostile(&i.about, &c.faction)) {
+        if !out.iter().any(|o| o.about == i.about) {
+            out.push(i.clone());
+        }
+    }
+    out
 }
 
 /// Enemies one's goals, plan or people's aims name, or the strongest of an enemy people they name
@@ -15802,6 +15824,17 @@ mod tests {
         bag_add(&mut w.factions.get_mut("ashford").unwrap().stockpile, "pigeon", 3);
         begin(&mut w, &c, "edda", Action::Send { to: "brann".into(), text: "again".into(), under: String::new() }, "", &mut log).unwrap();
         assert_eq!(w.factions["ashford"].stockpile["pigeon"], 2);
+        // Sessions 1350-1352: the Pact's band waited at home on a scout's count a day old, 14h off.
+        // The bird carries a fresh count of an enemy home one made oneself; an old one stays behind.
+        let foe = w.factions.keys().find(|k| *k != "ashford").unwrap().clone();
+        w.factions.get_mut("ashford").unwrap().hostile.push(foe.clone());
+        let guard = Some(crate::state::Guard { minions: 2, walls: 10, defense: 300 });
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.activity = None;
+        edda.intel.push(Intel { tick: w.tick, about: foe.clone(), text: "their store would stand 300".into(), pacts: vec![], from: None, guard });
+        begin(&mut w, &c, "edda", Action::Send { to: "brann".into(), text: "come".into(), under: String::new() }, "", &mut log).unwrap();
+        let got = w.characters["brann"].intel.iter().find(|i| i.about == foe).unwrap();
+        assert!(got.guard.is_some() && got.from.as_deref() == Some("edda"));
     }
 
     // Rule: another people's falconer where a bird lands reads it, and a tell-tale seal tells its reader so (session 1051).

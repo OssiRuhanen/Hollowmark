@@ -71,7 +71,14 @@
     "id": "no_holds",
     "note": "A cut: leaves out the two lines under a people's minions on how holding minions fall on enemies and how far each hold falls short (~400 chars to every member of a people with holds, Brotherhood 3 holds, session 1336): the minion line and the command option stay. Do they act on it, or only read it?",
     "cut": ["Your guarding and holding minions fall on", "  Holds by strength:"],
-    "born": 1336
+    "born": 1336,
+    "ended": "even: failed 8.1% vs plain 7.8%, idle 13.6% vs 14.3%, deeds 53.8% vs 52.9%, with others 38.3% vs 38.0%, 2% shorter (not 5%), 3,084 decisions (session 1352)"
+  },
+  {
+    "id": "no_caravan_line",
+    "note": "A cut: leaves out the caravan's line under the clock (its first wares, 'and 400 other wares', what it buys of yours, its boats at the Stair; ~400 chars to everyone while it is anywhere near): the buy-from-caravan option and its prices stay. 84 caravan buys to 31 between people in session 1352: does the line draw folk to the caravan over each other?",
+    "cut": ["Caravan at "],
+    "born": 1352
   },
   {
     "id": "rival",
