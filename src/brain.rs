@@ -137,6 +137,10 @@ pub struct Llm {
     /// whether it is out of reach this session.
     pub pace: Option<(Box<dyn Call>, String)>,
     pub pace_down: AtomicBool,
+    /// The B day model failed this session: its folk go to the day model with no more waits. vLLM
+    /// froze in session 1323 (Nov 9 2026, connections taken, no reply) and each of its folk's calls
+    /// waited out its retries, some 4 hours in one tick.
+    pub b_down: AtomicBool,
     /// A second night model for a share of the characters (the Claude plan's spare room), falling back to the night model.
     pub night_b: Option<(Box<dyn Call>, String, f32)>,
 }
@@ -163,9 +167,13 @@ impl Llm {
     /// A day call: on the B model for its characters, on the pace model while the week runs ahead,
     /// each falling back to the day model when its service fails.
     fn day(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<String> {
-        if let Some((t, model, _)) = self.b.as_ref().filter(|b| on_b(&c.id, b.2)) {
+        if let Some((t, model, _)) = self.b.as_ref().filter(|b| on_b(&c.id, b.2) && !self.b_down.load(Ordering::Relaxed)) {
             match t.call(model, &self.reasoning_day, &c.id, system, prompt) {
-                Err(e) if service_down(&e) && !self.fallen.load(Ordering::Relaxed) => eprintln!("{model} for {}: {e:#}; {} takes the call", c.id, self.day_model),
+                Err(e) if service_down(&e) && !self.fallen.load(Ordering::Relaxed) => {
+                    if !self.b_down.swap(true, Ordering::Relaxed) {
+                        eprintln!("{model} for {}: {e:#}; {} takes its folk's calls this session", c.id, self.day_model);
+                    }
+                }
                 r => return r,
             }
         }
@@ -709,7 +717,7 @@ pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_day: &str,
     };
     Ok(Box::new(Llm {
         transport: pick(day_model)?, b, night, day_model: day_model.into(), night_model: night_model.into(), reasoning_day: reasoning_day.into(),
-        reasoning_night: reasoning_night.into(), fallen: AtomicBool::new(false), pace, pace_down: AtomicBool::new(false), night_b,
+        reasoning_night: reasoning_night.into(), fallen: AtomicBool::new(false), pace, pace_down: AtomicBool::new(false), b_down: AtomicBool::new(false), night_b,
     }))
 }
 
@@ -846,7 +854,7 @@ mod tests {
             transport: Box::new(ProbeCall { calls: calls.clone(), transport: "day", reply: Some("Ready, no JSON needed.") }),
             night: Some(Box::new(ProbeCall { calls: calls.clone(), transport: "night", reply })),
             day_model: day.into(), night_model: night.into(), reasoning_day: "low".into(), reasoning_night: "high".into(),
-            fallen: AtomicBool::new(false), pace: None, pace_down: AtomicBool::new(false), night_b: None,
+            fallen: AtomicBool::new(false), pace: None, pace_down: AtomicBool::new(false), b_down: AtomicBool::new(false), night_b: None,
         };
         (brain, calls)
     }
