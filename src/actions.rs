@@ -7521,6 +7521,9 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     let me = world.char_name(&c.id);
     bag_parse_check(content, &items)?;
     let alone = world.rules(&c);
+    // Will stored his seed wheat, then took it out again five times to keep it "at home" in his
+    // house, which takes only coins (session 1323): the store here is where home goods lie.
+    let house = home_of(world, content, cid).filter(|(p, _)| *p == here).map_or(String::new(), |(_, h)| format!("; goods kept at home lie here in your people's store (your house #{} takes only coins), so they are at home already", h.id));
     let f = world.factions.get_mut(&c.faction).ok_or("you have no faction")?;
     if f.home != here {
         return Err("the stockpile is at your home settlement".into());
@@ -7543,7 +7546,7 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     let mut items = items;
     let undone = stock_back(world, content, &c, &mut items);
     if items.is_empty() {
-        return Err(format!("you stored {} in the stockpile within the last few hours: leave it there; a craft here draws on the stockpile without taking it out", content.bag_text(&undone)));
+        return Err(format!("you stored {} in the stockpile within the last few hours: leave it there; a craft here draws on the stockpile without taking it out{house}", content.bag_text(&undone)));
     }
     // Jaquki took 1 bread an hour eight times and put the 7 back, Jack the same with cooked fish,
     // Pete his kit five times (session 783): what was taken and is still carried is not taken again.
