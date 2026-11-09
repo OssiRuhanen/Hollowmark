@@ -1590,7 +1590,7 @@ fn herd_line(world: &World, content: &Content, c: &Character) -> String {
         (!at.is_empty()).then(|| format!("{} ({}; {} as bait, about {:.0}% for you; becomes {into})", d.name, at.join(", "), t.bait_text(content), 100.0 * actions::tame_odds(c, content, t.skill)))
     }).collect();
     if !beasts.is_empty() {
-        let _ = writeln!(s, "Beasts to tame, where one is now, nearest first (bait in your pack; each try teaches husbandry, the more the harder the beast, and so does feeding one you tamed; a failed one mauls you; tamer's gear carried makes it likelier: a rope halter anyone braids of rope and hide, +10%; a muzzle and lead, +20%; a beast-ward's chain and goad, +30%): {}.", beasts.join("; "));
+        let _ = writeln!(s, "Beasts to tame, where one is now, nearest first (bait in your pack; each try teaches husbandry, the more the harder the beast, and so does feeding one you tamed; a failed one mauls you; tamer's gear carried makes it likelier: a rope halter anyone braids of rope and hide, +15%; a beast-ward's chain and goad, +30%): {}.", beasts.join("; "));
     }
     s
 }

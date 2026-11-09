@@ -10633,7 +10633,7 @@ fn opened(world: &mut World, content: &Content, cid: &str, k: &str, harm: f32, f
     }
 }
 
-/// The best tamer's gear carried (a rope halter, a muzzle and lead).
+/// The best tamer's gear carried (a rope halter, a beast-ward's chain).
 fn halter<'a>(c: &Character, content: &'a Content) -> Option<(&'a str, f32)> {
     c.inventory.iter().filter(|(_, n)| **n > 0).filter_map(|(id, _)| content.items.get_key_value(id.as_str()))
         .filter(|(_, i)| i.tames > 0.0).map(|(id, i)| (id.as_str(), i.tames)).max_by(|a, b| a.1.total_cmp(&b.1))
