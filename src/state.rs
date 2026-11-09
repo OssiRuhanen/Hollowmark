@@ -743,8 +743,8 @@ pub struct Band {
     pub members: Vec<String>,
     #[serde(default)]
     pub rally: bool,
-    /// Where a rally calls its members: the place the leader called it from, though they leave it
-    /// (Raivo rallied at the Stair and went on alone to the Necropolis, where Aki came to him fallen).
+    /// Where a rally calls its members: the place the leader called it from (Raivo rallied at the
+    /// Stair and went on alone to the Necropolis, where Aki came to him fallen); leaving it calls it off.
     #[serde(default)]
     pub at: String,
     pub since: u64,

@@ -1248,6 +1248,16 @@ impl<'a> Sim<'a> {
             }
             let lead = world.characters[&b.leader].clone();
             let settled = !actions::travelling(&lead);
+            // Father Cain rallied at the Stair and went home to Bloodbriar; Roadman, just home, was sent
+            // back down the 14h road to an empty rally (session 1335). A leader who leaves calls it off.
+            if b.rally && !b.at.is_empty() && (!settled || lead.place != b.at) {
+                world.bands[i].rally = false;
+                let text = format!("You left {} where you rallied your band, so the rally is called off; rally it again where you stand.", world.place_name(&b.at));
+                let c = world.characters.get_mut(&b.leader).unwrap();
+                c.mind.today.push_back(text);
+                i += 1;
+                continue;
+            }
             let at = if b.rally && !b.at.is_empty() { b.at.clone() } else { lead.place.clone() };
             // Gareth went with Raivo to deliver grindstones, fetch honey and hunt in Greenwood for two
             // days after one rally (lab band): a gathered band marches with its leader for a day.
@@ -3800,6 +3810,10 @@ mod tests {
         assert!(foe_at == place || march.is_some_and(|o| o.template["to"] == foe_at.as_str()));
         begin(&mut sim.world, &content, "edda", Action::Move { to: far.clone(), carry: Bag::new() }, "", &mut log).unwrap();
         assert!(matches!(&sim.world.characters[&mate].activity.as_ref().unwrap().action, Action::Move { to, .. } if *to == far));
+        // Session 1335: Father Cain left his rally at the Stair for home, and Roadman was sent back down to it.
+        (sim.world.bands[0].rally, sim.world.bands[0].at) = (true, place.clone());
+        sim.bands();
+        assert!(!sim.world.bands[0].rally);
     }
 
     // Rule: a band may be raised against an enemy people's store, and its leader's view and the
