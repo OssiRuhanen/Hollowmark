@@ -362,5 +362,11 @@
   "seal_crock_loaves": "griddle_bread",
   "suet_pudding": "acorn_cake",
   "boil_suet_pudding": "bake_acorn_cakes",
-  "bake_harvest_home": "bake_festival_cake"
+  "bake_harvest_home": "bake_festival_cake",
+  "ham": "salt_meat",
+  "smoke_ham": "cure_meat",
+  "brawn": "salt_meat",
+  "press_brawn": "cure_meat",
+  "boars_head": "roast",
+  "dress_boars_head": "glaze_roast"
 }
