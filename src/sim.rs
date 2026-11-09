@@ -2335,9 +2335,33 @@ fn strike(world: &mut World, content: &Content, log: &mut Log, by: &str, to: &st
         Vow::Accept => {}
         Vow::Deal { give, get, within, meet, oath } => {
             let known = |b: &Bag| actions::norm_bag(content, b).into_iter().filter(|(_, n)| *n > 0).partition::<Bag, _>(|(k, _)| k == COINS || content.items.contains_key(k));
-            let ((give, bad), (get, bad2)) = (known(give), known(get));
+            let ((mut give, bad), (mut get, bad2)) = (known(give), known(get));
             if let Some(k) = bad.keys().chain(bad2.keys()).next() {
                 return tell(world, format!("No deal: the valley knows no \"{k}\"; name goods as they are called."));
+            }
+            // The same goods owed both ways cancel: Bob and Nick each owed the other 2 valley steel
+            // and both debts broke (session 1346).
+            for (k, n) in give.clone() {
+                let m = n.min(get.get(&k).copied().unwrap_or(0));
+                bag_take(&mut give, &k, m);
+                bag_take(&mut get, &k, m);
+            }
+            // A swap both sides hold in hand changes hands as they shake on it, instead of two debts
+            // that each wait on the other (6 of 27 two-sided talk deals were kept both ways, Days 5247-5273).
+            let (cb, ct) = (&world.characters[by], &world.characters[to]);
+            if !give.is_empty() && !get.is_empty() && cb.place == ct.place && actions::char_has(ct, &give) && actions::char_has(cb, &get) {
+                actions::char_take(world.characters.get_mut(to).unwrap(), &give);
+                actions::char_take(world.characters.get_mut(by).unwrap(), &get);
+                crate::wyrm::received(world, by, &give);
+                actions::char_give(world.characters.get_mut(by).unwrap(), &give);
+                crate::wyrm::received(world, to, &get);
+                actions::char_give(world.characters.get_mut(to).unwrap(), &get);
+                let place = world.characters[by].place.clone();
+                let (gt, gg) = (actions::bag_text_coins(content, &give), actions::bag_text_coins(content, &get));
+                let text = format!("{names} shake on it; {} got {gt}, {} got {gg}.", world.char_name(by), world.char_name(to));
+                log.push(tick, "trade", Some(&place), &[to, by], text);
+                give.clear();
+                get.clear();
             }
             // Each part stands on its own: models put a meeting and an oath on single trades (talk
             // replay, Nov 8 2026), and a meeting already waiting must not void the goods.
@@ -3993,6 +4017,27 @@ mod tests {
         assert_eq!(sim.world.characters["edda"].inventory.get("wood").copied().unwrap_or(0), wood + 4);
         assert!(sim.log.events.iter().any(|e| e.kind == "debt_broken" && e.actors[0] == "wren" && e.text.contains("2 wood")));
         assert!(sim.world.contracts.is_empty() && sim.log.events.iter().any(|e| e.kind == "debt_paid" && e.actors[0] == "wren"));
+    }
+
+    // Bug: two-sided talk deals broke both ways while each side held its part (6 of 27 kept, Days
+    // 5247-5273), and Bob and Nick owed each other the same 2 valley steel.
+    #[test]
+    fn a_swap_both_hold_changes_hands_at_once() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        for (id, bag) in [("edda", Bag::from([("iron_ingot".to_string(), 2)])), ("wren", Bag::from([("wood".to_string(), 6), ("iron_ingot".to_string(), 2)]))] {
+            let c = w.characters.get_mut(id).unwrap();
+            (c.place, c.inventory, c.coins) = (place.clone(), bag, 100);
+        }
+        let deal = vow(&json!({"deal": {"i_give": {"coins": 90, "iron_ingot": 2}, "you_give": {"wood": 6, "iron_ingot": 2}}})).unwrap();
+        strike(&mut w, &content, &mut log, "wren", "edda", &deal);
+        assert!(w.contracts.is_empty());
+        assert_eq!((w.characters["edda"].coins, w.characters["wren"].coins), (10, 190));
+        assert_eq!(w.characters["edda"].inventory.get("wood"), Some(&6));
+        assert_eq!(w.characters["wren"].inventory.get("iron_ingot"), Some(&2));
     }
 
     // Bug: Archeon handed Will 24 coins with the deal he put forward, Will took it, and the debt
