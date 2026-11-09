@@ -8732,13 +8732,14 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
                 let at = content.buildings.iter().find(|(_, d)| d.station.as_deref() == Some(st.as_str())).map_or(st.clone(), |(_, d)| d.name.clone());
                 return Err(format!("{kind}s are hired at an {at}, and your people have none at {}: build one there first", world.place_name(&f.home)));
             }
-            if coins == 0 || coins > 10 {
-                return Err(format!("name how many {kind}s to hire (coins: a count, 1-10, not a sum: coins 4 hires four); each costs {} from the treasury ({} coins) and stores", bag_text_coins(content, &r.inputs), f.treasury));
-            }
+            // A sum (coins 100, 1000) hires what it buys and none named hires one: the Pact's guards
+            // motion failed 5 times so in session 1317, though the council's vote still decides.
+            let each = r.inputs.get(COINS).copied().unwrap_or(0).max(1);
+            let count = match coins { 0 => 1, 1..=10 => coins, _ => (coins / each).clamp(1, 10) };
             if let Some(why) = hire_blocker(world, content, &c.faction, kind, r) {
                 return Err(why);
             }
-            Motion::Guards { count: coins, kind: if want.is_empty() { String::new() } else { kind.to_string() }, patrol }
+            Motion::Guards { count, kind: if want.is_empty() { String::new() } else { kind.to_string() }, patrol }
         }
         "sell" => {
             common(building).ok_or_else(|| not_common(building))?;
@@ -18177,6 +18178,31 @@ mod tests {
             let e = begin(&mut w, &c, "edda", guards, "", &mut log).err().unwrap_or_default();
             assert!(!e.contains("no troop") && !e.contains("how many"), "{rule}: {e}");
             w.factions.get_mut("ashford").unwrap().proposals.clear();
+            w.characters.get_mut("edda").unwrap().activity = None;
+        }
+    }
+
+    // Bug: the Pact's guards motion failed 5 times in session 1317, given coins 1000, 100 or none
+    // (a sum, not a count); a sum now hires what it buys, up to 10, and none hires one.
+    #[test]
+    fn a_guards_motion_reads_a_sum_as_hires() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.place, edda.faction) = (home.clone(), "ashford".into());
+        let (_, r) = guard_hire(&c).unwrap();
+        if let Some(st) = r.station.as_ref().filter(|st| w.station_level(&home, st, &c) == 0) {
+            let b = c.buildings.iter().find(|(_, d)| d.station.as_deref() == Some(st.as_str())).unwrap().0.clone();
+            w.places.get_mut(&home).unwrap().buildings.push(Building { id: 996, kind: b, faction: Some("ashford".into()), level: 1, ..Default::default() });
+        }
+        w.factions.get_mut("ashford").unwrap().treasury = 100_000;
+        for (coins, want) in [(1000, 10), (100, 1), (0, 1), (3, 3)] {
+            let guards = Action::Propose { motion: "guards".into(), building: 0, to: String::new(), coins, faction: String::new(), why: "x".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0, clauses: Clauses::default() };
+            begin(&mut w, &c, "edda", guards, "", &mut log).unwrap();
+            let f = w.factions.get_mut("ashford").unwrap();
+            assert!(matches!(f.proposals[0].motion, Motion::Guards { count, .. } if count == want), "{coins}: {:?}", f.proposals[0].motion);
+            f.proposals.clear();
             w.characters.get_mut("edda").unwrap().activity = None;
         }
     }

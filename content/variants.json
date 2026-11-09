@@ -5,7 +5,16 @@
     "drop": [
       "YOU REMEMBER"
     ],
-    "born": 1302
+    "born": 1302,
+    "ended": "even: failed 7.4% vs plain 6.5%, idle 15.8% vs 17.3%, deeds 49.9% vs 51.1%, with others 36.8% vs 36.3%, 3% shorter (not 5%), 3,023 decisions (session 1317)"
+  },
+  {
+    "id": "no_earlier",
+    "note": "A cut: leaves out EARLIER TODAY (the hour's news here and goods moved today, ~610 chars, 4% of the day): do HERE, the plan and the talk lines carry it, or do gives repeat? Build on no_memory, which played even without memories.",
+    "drop": [
+      "EARLIER TODAY"
+    ],
+    "born": 1317
   },
   {
     "id": "deed_first",
