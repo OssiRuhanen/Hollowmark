@@ -2590,7 +2590,8 @@ pub fn razable<'a>(world: &'a World, c: &Character) -> Vec<&'a Building> {
         let Some(fid) = b.faction.as_deref() else { return false };
         b.condition > 0.0 && world.is_hostile(fid, &c.faction)
             && world.factions.get(fid).is_some_and(|f| f.home != c.place)
-            && !present(world, &c.id).iter().any(|o| o.faction == fid && !o.asleep)
+            // Its folk hidden in a hideout here guard it too: present() leaves them out (chat note 180.1).
+            && !world.characters.values().any(|o| o.alive && !o.asleep && o.faction == fid && o.place == c.place && !travelling(o))
             && crate::creatures::holders(world, fid, &c.place).is_empty()
     }).collect()
 }
