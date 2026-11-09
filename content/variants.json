@@ -14,7 +14,8 @@
     "drop": [
       "EARLIER TODAY"
     ],
-    "born": 1317
+    "born": 1317,
+    "ended": "even (mixed): deeds 52.7% vs plain 48.3%, idle 15.5% vs 17.0%, but failed 8.8% vs 7.9%, with others 35.9% vs 38.4%, 4% shorter (not 5%), 3,720 decisions (session 1337)"
   },
   {
     "id": "deed_first",
@@ -34,7 +35,23 @@
     "id": "deed_at_hand",
     "note": "Builds on deed_first (deeds +3.9, idle -2.9, but failed +2.0): the same ask for deeds, held to what can be done from what is at hand here, to keep its deeds and lose its failures.",
     "system": "An hour spent waiting, walking or talking with no deed to follow makes nothing: prefer what changes the valley (make, build, trade, take, sway, strike), with goods you hold or can take where you stand.",
-    "born": 1319
+    "born": 1319,
+    "ended": "won: deeds 52.8% vs plain 48.3%, idle 15.4% vs 17.0%, failed 7.6% vs 7.9%, with others 35.9% vs 38.4%, +1% longer (needs 3 points: deeds +4.5), 3,170 decisions (session 1337); the next fix wake writes it into DAY_SYSTEM"
+  },
+  {
+    "id": "deed_beside",
+    "note": "Builds on deed_at_hand (won: deeds +4.5, failed -0.3, but with others -2.5, as no_earlier and deed_first also lost): the same ask, with those beside you named as part of the deed, to keep the deeds and win back the dealings.",
+    "system": "An hour spent waiting, walking or talking with no deed to follow makes nothing: prefer what changes the valley (make, build, trade, take, sway, strike), with goods you hold or can take where you stand, and with or against whoever stands beside you.",
+    "born": 1337
+  },
+  {
+    "id": "no_past",
+    "note": "A cut that builds on two evens: no_memory (YOU REMEMBER, 3% shorter) and no_earlier (EARLIER TODAY, 4% shorter, deeds +4.4) each played even alone; both left out (~920 chars, ~6% of the day) may be even and short enough to win.",
+    "drop": [
+      "EARLIER TODAY",
+      "YOU REMEMBER"
+    ],
+    "born": 1337
   },
   {
     "id": "no_bounce",
