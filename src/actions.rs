@@ -5953,6 +5953,13 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 log.push(tick, "stash", Some(&here), &[cid], format!("{me} takes out {} to cry.", content.bag_text(&drawn)));
                 return begin(world, content, cid, Action::Hawk { prices }, why, log);
             }
+            // Alban cried the Brotherhood's wyrm scale from an empty pack 4 times while the store beside
+            // him held 64 (session 1344): what one's people's store here holds is taken up too, as a withdrawal.
+            let stocked: Bag = world.factions.get(&c.faction).filter(|f| f.home == here).map(|f| prices.iter().filter(|(k, p)| **p > 0 && !c.inventory.contains_key(*k))
+                .map(|(k, _)| (k.clone(), f.stockpile.get(k).copied().unwrap_or(0).min(pack_room_for(content, &c, k)))).filter(|(_, n)| *n > 0).collect()).unwrap_or_default();
+            if !stocked.is_empty() && withdraw(world, content, cid, stocked.clone(), log).is_ok() && stocked.keys().any(|k| world.characters[cid].inventory.contains_key(k)) {
+                return begin(world, content, cid, Action::Hawk { prices }, why, log);
+            }
             let stalled = stall_holds(world, content, cid, prices.keys());
             let unheld: Vec<&String> = prices.iter().filter(|(k, p)| **p > 0 && !c.inventory.contains_key(*k)).map(|(k, _)| k).collect();
             if !unheld.is_empty() {
@@ -16993,6 +17000,22 @@ mod tests {
         w.stalls.insert("brann".into(), Stall { place, name: "Brann's".into(), goods: Bag::from([("bread".into(), 5)]), prices: Bag::from([("bread".into(), 9)]), till: 0 });
         begin(&mut w, &c, "brann", Action::Hawk { prices: Bag::from([("bread".into(), 4)]) }, "", &mut log).unwrap();
         assert_eq!(w.stalls["brann"].prices["bread"], 4);
+    }
+
+    // Bug: Alban cried the wyrm scale in his people's store from an empty pack 4 times (session 1344).
+    #[test]
+    fn a_cry_at_home_takes_up_the_stores_goods() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.place, e.activity, e.asleep) = (home, None, false);
+        e.inventory.remove("plank");
+        e.chest.remove("plank");
+        bag_add(&mut w.factions.get_mut("ashford").unwrap().stockpile, "plank", 5);
+        begin(&mut w, &c, "edda", Action::Hawk { prices: Bag::from([("plank".into(), 4)]) }, "", &mut log).unwrap();
+        assert!(w.characters["edda"].inventory.get("plank").is_some_and(|n| *n > 0));
+        assert!(log.events.iter().any(|e| e.kind == "withdraw"));
     }
 
     // Bug: Adanneon asked Velora for a harp off her stall and a songbook from her pack, both listed
