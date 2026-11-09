@@ -3114,7 +3114,10 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     // A builder hears when their people's home is full, and how it grows: the Brotherhood sat at
     // Smugglers' Stair 9 of 9, told so only when a foundation failed there.
     if let Some(home) = world.factions.get(&c.faction).map(|f| f.home.clone()).filter(|h| crate::actions::trade_does(content, c, "build") && world.places.contains_key(h) && world.free_plots(h, content) < 1) {
-        let _ = writeln!(s, "Your people's home {} is full, no plot free: {}.", world.place_name(&home), crate::actions::enlarge(world, content, c, &home));
+        // A barracks rises over a watch post: unbuilt 24 sessions while the Pact's full home kept 17 (session 1319).
+        let over: Vec<String> = content.buildings.iter().filter(|(_, d)| d.plots == 0 && d.replaces.as_ref().is_some_and(|o| world.places[&home].buildings.iter().any(|x| &x.kind == o && x.faction.as_deref() == Some(c.faction.as_str())))).map(|(id, d)| format!("a {id} over a {}", content.building_name(d.replaces.as_deref().unwrap_or_default()))).collect();
+        let over = if over.is_empty() { String::new() } else { format!("; or raise {} on its plot", over.join(", ")) };
+        let _ = writeln!(s, "Your people's home {} is full, no plot free: {}{over}.", world.place_name(&home), crate::actions::enlarge(world, content, c, &home));
     }
     // A builder hears where their people's buildings are worn to half: nobody mended unasked.
     if crate::actions::trade_does(content, c, "repair") {

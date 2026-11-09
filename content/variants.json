@@ -20,13 +20,27 @@
     "id": "deed_first",
     "note": "Asks for deeds that change something: idle hours were 13% of choices and raids none in 20 sessions (Nov 8 2026).",
     "system": "An hour spent waiting, walking or talking with no deed to follow makes nothing: prefer what changes the valley (make, build, trade, take, sway, strike).",
-    "born": 1302
+    "born": 1302,
+    "ended": "even (mixed): deeds 55.3% vs plain 51.4%, idle 14.5% vs 17.4%, but failed 8.3% vs 6.3%, with others 35.4% vs 36.4%, no shorter, 3,301 decisions (session 1319); the deeds it wins are worth building on, the failures are not"
   },
   {
     "id": "scheme",
     "note": "Asks each to want what others hold: intrigue is what the world is for, and betrayals were 6 in a day of ~40 sessions (Nov 8 2026).",
     "system": "Each day ask what you want that someone else holds, and how you will get it: a deal, a promise, a lie, a theft or a blade.",
-    "born": 1302
+    "born": 1302,
+    "ended": "even: failed 7.3% vs plain 6.3%, idle 16.1% vs 17.4%, deeds 50.6% vs 51.4%, with others 37.5% vs 36.4%, no shorter, 3,080 decisions (session 1319)"
+  },
+  {
+    "id": "deed_at_hand",
+    "note": "Builds on deed_first (deeds +3.9, idle -2.9, but failed +2.0): the same ask for deeds, held to what can be done from what is at hand here, to keep its deeds and lose its failures.",
+    "system": "An hour spent waiting, walking or talking with no deed to follow makes nothing: prefer what changes the valley (make, build, trade, take, sway, strike), with goods you hold or can take where you stand.",
+    "born": 1319
+  },
+  {
+    "id": "no_bounce",
+    "note": "A line above the options: 67 journeys in session 1319 went somewhere and straight back (A->B->A), hours on the road that made nothing.",
+    "add": "A journey there and straight back makes nothing: go where you will act, and act there.",
+    "born": 1319
   },
   {
     "id": "rival",

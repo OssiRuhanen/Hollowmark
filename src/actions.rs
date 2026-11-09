@@ -2837,7 +2837,10 @@ fn site_blocker(world: &World, content: &Content, at: &str, bid: &str, c: &Chara
         let then = site_blocker(world, content, at, r, c, None).map_or(String::new(), |why| format!(", and that cannot go up yet: {why}"));
         return Some(format!("a {} needs a {} at {} first{then}", b.name, content.buildings[r].name, place.name));
     }
-    if b.plots == 0 && world.free_plots(at, content) < 1 {
+    // A building that replaces one of one's own rises on its plot: the Pact's barracks stood unbuilt
+    // 24 sessions at full Bloodbriar, beside 17 watch posts of its own (w1, session 1319).
+    let over = b.replaces.as_ref().is_some_and(|old| place.buildings.iter().any(|x| &x.kind == old && x.faction.as_deref() == Some(c.faction.as_str())));
+    if b.plots == 0 && !over && world.free_plots(at, content) < 1 {
         let grow = enlarge(world, content, c, at);
         // Not "tear something down": Vel razed 13 of its own buildings over
         // two sessions hunting for one plot. Point at room next door instead,
@@ -11678,7 +11681,13 @@ pub fn complete(world: &mut World, content: &Content, cid: &str, log: &mut Log) 
                     }
                     // It replaces one's own people's old one, not a neighbour's palisade.
                     if let Some(old) = &def.replaces {
-                        place.buildings.retain(|b| &b.kind != old || b.faction != s.faction);
+                        // A wall replaces every old wall; a barracks only the one watch post it rose over,
+                        // not the Pact's other sixteen (w1, session 1319).
+                        if def.plots > 0 {
+                            place.buildings.retain(|b| &b.kind != old || b.faction != s.faction);
+                        } else if let Some(i) = place.buildings.iter().enumerate().filter(|(_, b)| &b.kind == old && b.faction == s.faction).min_by_key(|(_, b)| b.level).map(|(i, _)| i) {
+                            place.buildings.remove(i);
+                        }
                     }
                     place.buildings.push(Building { id: s.id, kind: s.kind.clone(), faction: s.faction.clone(), owner: s.owner.clone().filter(|_| !def.common()), ..Default::default() });
                     if let Some(r) = &def.resource {
@@ -11948,7 +11957,7 @@ fn build_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         if !short.is_empty() && !waiting {
             // Ted laid a well, a cart shed and a stone pit at full Bloodbriar six times, the option
             // saying only "free now" (sessions 915-954): with no plot free, name what may still go up.
-            let full = if world.free_plots(&c.place, content) < 1 { format!("; no plot is free here, only what adds plots: {}", short.join(", ")) } else { String::new() };
+            let full = if world.free_plots(&c.place, content) < 1 { format!("; no plot is free here, only what adds plots or rises over one of yours: {}", short.join(", ")) } else { String::new() };
             // On the dead's own ground the examples are theirs.
             let ground = world.species_grounds.iter().find(|(_, g)| g.contains(&place.kind)).map_or(String::new(), |(s, _)| {
                 format!("; only the {s}'s own rise here: {}", content.buildings.iter().filter(|(_, b)| b.species == [s.to_string()]).map(|(id, _)| id.as_str()).collect::<Vec<_>>().join(", "))
@@ -17087,6 +17096,33 @@ mod tests {
         w.places.get_mut("ashford").unwrap().sites[0].work_done = 999.0;
         complete(&mut w, &c, "edda", &mut log);
         assert_eq!(w.stock_capacity("ashford", &c), room + 2000);
+    }
+
+    // Bug (w1, session 1319): the barracks stood unbuilt 24 sessions, Bloodbriar full beside 17 Pact
+    // watch posts; it rises over one of them on its plot, and takes only that one.
+    #[test]
+    fn a_barracks_rises_over_one_watch_post_at_a_full_home() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let p = w.places.get_mut("ashford").unwrap();
+        for (id, kind) in [(997, "well"), (998, "watch_post"), (999, "watch_post")] {
+            p.buildings.push(Building { id, kind: kind.into(), faction: Some("ashford".into()), condition: 100.0, level: 1, ..Default::default() });
+        }
+        let free = w.free_plots("ashford", &c);
+        w.places.get_mut("ashford").unwrap().plots -= free as u32;
+        assert_eq!(w.free_plots("ashford", &c), 0);
+        w.characters.get_mut("edda").unwrap().skills.insert("building".into(), 100.0);
+        begin(&mut w, &c, "edda", Action::Build { building: "barracks".into(), owner: String::new() }, "", &mut log).unwrap();
+        let site = w.places["ashford"].sites.iter().position(|s| s.kind == "barracks").unwrap();
+        let s = &mut w.places.get_mut("ashford").unwrap().sites[site];
+        (s.work_done, s.needed) = (999.0, Default::default());
+        let id = s.id;
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", Action::Work { site: id, hours: 1 }, "", &mut log).unwrap();
+        complete(&mut w, &c, "edda", &mut log);
+        let kinds = |k: &str| w.places["ashford"].buildings.iter().filter(|b| b.kind == k).count();
+        assert_eq!((kinds("barracks"), kinds("watch_post")), (1, 1));
+        assert_eq!(w.free_plots("ashford", &c), 0);
     }
 
     // Bug (session 918): Alban's watchtower upgrade, waiting on plank and stone, counted as his one
