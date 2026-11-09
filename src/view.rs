@@ -2758,6 +2758,7 @@ fn foe_odds(world: &World, content: &Content, c: &Character) -> String {
 /// they stand would go with all of them; for a member whom they follow. At night, the bands one may join.
 fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> String {
     let mut s = String::new();
+    let fed = if world.factions.get(&c.faction).is_some_and(|f| f.home == c.place) { " Setting off from home, each of you takes food and drink for the road from home and store by themselves." } else { "" };
     match world.band_of(&c.id) {
         Some(b) if b.leader == c.id && world.factions.contains_key(&b.target) => {
             // A store does not walk: say who is with one and how far it is; the raid line tells its defense.
@@ -2799,7 +2800,7 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             });
             let prize = world.factions[&b.target].treasury / 20;
             let prize = if prize < 50 { String::new() } else { format!(" A won raid puts about {prize} coins in each raider's purse.") };
-            let _ = writeln!(s, "You lead band #{} against {} at {}{road}: with you {}; {} members in all, {state}.{odds}{prize} Raid it with them beside you: your people there raid as one. You alone decide.", b.id, world.foe_name(&b.target), world.place_name(&home), if with.is_empty() { "none yet".to_string() } else { with.join(", ") }, b.members.len());
+            let _ = writeln!(s, "You lead band #{} against {} at {}{road}: with you {}; {} members in all, {state}.{odds}{prize} Raid it with them beside you: your people there raid as one. You alone decide.{fed}", b.id, world.foe_name(&b.target), world.place_name(&home), if with.is_empty() { "none yet".to_string() } else { with.join(", ") }, b.members.len());
         }
         Some(b) if b.leader == c.id => {
             let foe = &world.characters[&b.target];
@@ -2829,7 +2830,7 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             } else {
                 " Rallied and gathered, they go where you set off for a day.".to_string()
             };
-            let _ = writeln!(s, "You lead band #{} against {} [{}], now at {}: {with}{rest}. All of you against them there win {p}. You alone decide.{march}", b.id, foe.name, foe.id, world.place_name(&foe.place));
+            let _ = writeln!(s, "You lead band #{} against {} [{}], now at {}: {with}{rest}. All of you against them there win {p}. You alone decide.{march}{fed}", b.id, foe.name, foe.id, world.place_name(&foe.place));
         }
         Some(b) => {
             let _ = writeln!(s, "You are in {}'s band #{} against {}: when they rally it you go where they called it, and gathered you go where they go for a day and stand with them in a fight.", world.char_name(&b.leader), b.id, world.foe_name(&b.target));

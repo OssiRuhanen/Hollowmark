@@ -5053,9 +5053,15 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if !short.is_empty() && world.factions.get(&me_c.faction).is_some_and(|f| f.home == here) {
                 let _ = withdraw(world, content, cid, short, log);
             }
+            // Jack held his gathered band at Bloodbriar until "provisions and a retreat are secured"
+            // (session 1355), and rightly: only the leader took food for the road. Who goes along is
+            // supplied from home and store as the leader is.
             for o in &company {
                 let keep = depart_keep(world, &world.characters[o], &to, &Bag::new());
                 unpack(world, content, o, &keep, log);
+                let fill = provisions(world, content, &world.characters[o]);
+                bring_out(world, o, &fill);
+                road_food(world, content, o);
             }
             let packed = road_food(world, content, cid);
             log.push(tick, "depart", Some(&here), &[cid], format!("{me} sets off for {} ({hours}h){riding}{with}{bearing}{along}{packed}.", world.place_name(&to)));
@@ -15469,6 +15475,27 @@ mod tests {
         w.characters.get_mut("grist").unwrap().follows = "edda".into();
         begin(&mut w, &c, "edda", Action::Move { to: "rustwater".into(), carry: Bag::new() }, "", &mut log).unwrap();
         assert!(w.knows_way("grist", "rustwater"));
+    }
+
+    // Bug: only the leader took food for the road; Jack's band waited at home for "provisions"
+    // (session 1355). One who sets off in company from home is supplied from the store too.
+    #[test]
+    fn company_leaving_home_takes_road_food() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let fid = w.characters["grist"].faction.clone();
+        let home = w.factions[&fid].home.clone();
+        w.factions.get_mut(&fid).unwrap().stockpile.insert("bread".into(), 20);
+        for id in ["edda", "grist"] {
+            let x = w.characters.get_mut(id).unwrap();
+            (x.place, x.asleep, x.activity, x.faction) = (home.clone(), false, None, fid.clone());
+            x.inventory.clear();
+            x.species = "human".into();
+        }
+        w.characters.get_mut("grist").unwrap().follows = "edda".into();
+        let to = w.places.keys().find(|p| **p != home && w.route(&home, p, "edda").is_some()).unwrap().clone();
+        begin(&mut w, &c, "edda", Action::Move { to, carry: Bag::new() }, "", &mut log).unwrap();
+        assert!(w.characters["grist"].inventory.get("bread").copied().unwrap_or(0) >= KEEP_FOOD);
     }
 
     // Rule: one in gaol does not walk out, whatever sets them going: a meeting set off a gaoled
