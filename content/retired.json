@@ -368,5 +368,12 @@
   "brawn": "salt_meat",
   "press_brawn": "cure_meat",
   "boars_head": "roast",
-  "dress_boars_head": "glaze_roast"
+  "dress_boars_head": "glaze_roast",
+  "ironstone": "ashlar",
+  "lay_ironstone": "dress_ashlar",
+  "ironstone_maul": "star_pick",
+  "hew_ironstone_maul": "set_star_pick",
+  "fire_set_face": "blast_face",
+  "dig_pit_coal": "stack_clamp",
+  "cupel_silver": "cupel_galena"
 }

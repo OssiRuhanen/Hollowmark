@@ -49,7 +49,14 @@
     "id": "beside_you",
     "note": "deed_beside on the new plain (which holds deed_at_hand's ask since 1338): only the added clause, those beside you as part of the deed, to win back the dealings deed_at_hand lost (with others 35.9% vs 38.4%).",
     "system": "Make the deed with or against whoever stands beside you, where anyone does.",
-    "born": 1338
+    "born": 1338,
+    "ended": "even (mixed): with others 40.6% vs plain 37.8%, deeds 54.2% vs 52.9%, idle 12.6% vs 14.0%, but failed 8.4% vs 7.8%, 1% shorter, 3,060 decisions (session 1354); twice now (deed_beside too) with others +2-3 at failed +0.6-1"
+  },
+  {
+    "id": "deal_here",
+    "note": "Builds on beside_you (with others +2.8, failed +0.6): its pull toward others, held to one plain deed, a deal for what you need with someone here before the caravan or a store: 91 caravan buys to 34 between people in session 1354.",
+    "system": "When someone here holds what you need, get it from them (buy, offer, order, hire, or take it) before you go to the caravan or a store.",
+    "born": 1354
   },
   {
     "id": "no_past",
