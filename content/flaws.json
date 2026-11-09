@@ -3,7 +3,7 @@
     "name": "drunkenness",
     "effect": "Drinks any strong drink they carry when the thirst comes. Drunk: words slur, they blurt their secret aim, and they see the risen dead in living faces of other peoples. A day dry: work and fights at 60%.",
     "text": "You are a drunkard. Whenever you carry ale, mead, stout, wine or spirit and the thirst for it comes, you drink it, whatever else you meant to do. Drunk, your tongue slurs, you blurt what you hide, and heaven shows you the risen dead hiding in living faces. A day without drink and your hands shake.",
-    "craves": ["ale", "mead", "wassail", "bramble_wine", "metheglin", "spirit", "kilju"],
+    "craves": ["ale", "mead", "wassail", "berserker_mead", "spirit", "kilju"],
     "drunk_hours": 5,
     "slur": true,
     "blurts": true,
@@ -15,7 +15,7 @@
     "text": "You have become a drunkard. Whenever you carry ale, mead, stout, wine, spirit, kilju or sailor's dream and the thirst for it comes, you drink it, whatever else you meant to do. Drunk, your tongue slurs and you blurt what you hide. A day without drink and your hands shake.",
     "gained_by": "habit",
     "onset": "has drunk too deep too often: the cup now calls them whether they will or no.",
-    "craves": ["ale", "mead", "wassail", "bramble_wine", "metheglin", "spirit", "sailors_dream", "kilju"],
+    "craves": ["ale", "mead", "wassail", "berserker_mead", "spirit", "sailors_dream", "kilju"],
     "drunk_hours": 4,
     "slur": true,
     "blurts": true
