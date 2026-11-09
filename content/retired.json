@@ -300,5 +300,9 @@
   "pack_wayfinders_kit": "draw_chart",
   "survey_lantern": "surveyors_lamp",
   "trim_survey_lantern": "ring_surveyors_lamp",
-  "cure_briar_jerky": "pack_rations"
+  "cure_briar_jerky": "pack_rations",
+  "estoc": "longsword",
+  "forge_estoc": "temper_longsword",
+  "seax": "bone_knife",
+  "hone_seax": "carve_bone_knife"
 }
