@@ -17689,20 +17689,6 @@ mod tests {
         assert!(!w.places[&home].buildings.iter().any(|b| b.id == 995 && b.stash.contains_key("jerky")));
     }
 
-    // Rule: the dead eat grave-balm before bones, so it spares Vel's bones.
-    #[test]
-    fn the_dead_eat_grave_balm_before_bones() {
-        let (mut w, c) = world();
-        let mut log = Log::default();
-        assert!(w.creatures.iter().any(|m| m.faction.as_deref() == Some("vel") && m.kind == "skeleton"));
-        let f = w.factions.get_mut("vel").unwrap();
-        f.stockpile.insert("bones".into(), 50);
-        f.stockpile.insert("grave_balm".into(), 50);
-        crate::creatures::upkeep(&mut w, &c, &mut log);
-        assert_eq!(w.factions["vel"].stockpile["bones"], 50);
-        assert!(w.factions["vel"].stockpile["grave_balm"] < 50);
-    }
-
     // Rule: bark-tanning vats tan from their people's store at dawn, 3 batches a level, never more
     // than the store holds (nobody was a tanner while 276 hides lay in one store, session 943).
     #[test]

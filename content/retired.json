@@ -338,5 +338,12 @@
   "warded_lock": "tumbler_lock",
   "forge_warded_lock": "set_tumbler_lock",
   "star_blade": "longsword",
-  "forge_star_blade": "temper_longsword"
+  "forge_star_blade": "temper_longsword",
+  "grave_balm": "bones",
+  "steep_grave_balm": "unhallow_grave_earth",
+  "foxfire_jar": "tallow_lamp",
+  "jar_foxfire": "pour_tallow_lamp",
+  "carrion_crow": "pigeon",
+  "bind_carrion_crow": "rear_pigeons",
+  "carve_toll_token": "raise_skeleton"
 }

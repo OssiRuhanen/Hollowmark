@@ -175,10 +175,8 @@ pub fn upkeep(world: &mut World, content: &Content, log: &mut Log) {
             continue;
         }
         let owner = m.owner.clone().filter(|o| world.characters.get(o).is_some_and(|c| c.alive));
-        // The keep paid: the first the master carries, else the first the stores hold; those it
-        // takes before its own (last in `options`) tried first.
-        let firsts = world.creature_kinds.get(&m.kind).map_or(0, |d| d.upkeep_first.len());
-        let order: Vec<&Bag> = options[options.len() - firsts..].iter().chain(&options[..options.len() - firsts]).collect();
+        // The keep paid: the first the master carries, else the first the stores hold.
+        let order: Vec<&Bag> = options.iter().collect();
         let carried = owner.as_ref().and_then(|o| order.iter().copied().find(|b| actions::char_has(&world.characters[o], b)));
         let stored = world.factions.get(&fid).and_then(|f| order.iter().copied().find(|b| {
             let goods: Bag = b.iter().filter(|(k, _)| *k != COINS).map(|(k, v)| (k.clone(), *v)).collect();
