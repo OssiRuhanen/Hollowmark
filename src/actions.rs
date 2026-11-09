@@ -4288,6 +4288,13 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                 obj.insert(k.clone(), num.filter(|_| numeric).map(Value::from).or(word).unwrap_or(val));
             }
         }
+        // A band's number sent as "band" or "id" is the one to join: {"id":"#66831"} failed 3 joins in session 1331.
+        if obj["verb"] == "band" && obj.get("join").and_then(Value::as_u64).unwrap_or(0) == 0 {
+            let n = ["band", "id"].iter().filter_map(|k| obj.get(*k)).find_map(|v| v.as_u64().or_else(|| v.as_str()?.trim().trim_start_matches('#').parse().ok()));
+            if let Some(n) = n {
+                obj.insert("join".into(), Value::from(n));
+            }
+        }
         // Coins sent beside items ({"items":{},"coins":41}) go into the bag, for every verb.
         if let Some(n) = obj.get("coins").and_then(Value::as_u64).filter(|_| obj.get("items").is_some_and(Value::is_object)) {
             obj.remove("coins");
@@ -4584,6 +4591,10 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Stash { put, take } => Action::Stash { put: norm_bag(content, &put), take: norm_bag(content, &take) },
         Action::Tame { target } => Action::Tame { target: find_char(world, &target) },
         Action::Follow { target } => Action::Follow { target: if target.is_empty() || target == "none" { String::new() } else { find_char(world, &target) } },
+        // A band named by its number as the target, {"target":"#66831"}, is joined (session 1331: Ted and Archeon).
+        Action::Band { target, join: 0, rally, leave } if world.bands.iter().any(|b| target.trim().trim_start_matches('#').parse() == Ok(b.id)) => {
+            Action::Band { target: String::new(), join: target.trim().trim_start_matches('#').parse().unwrap(), rally, leave }
+        }
         Action::Band { target, join, rally, leave } => Action::Band { target: if target.is_empty() || world.factions.contains_key(&target) { target } else { find_char(world, &target) }, join, rally, leave },
         // A masked prisoner is offered as "stranger999": freeing that name found nobody (review of Oct 23).
         Action::Free { who, bail } => Action::Free { who: find_char(world, &who), bail },
@@ -18652,6 +18663,11 @@ mod tests {
         let ch = Choice { label: String::new(), template: json!({"verb":"band","join":0}), args: "join" };
         let Ok(Action::Band { join, .. }) = resolve(&ch, &json!({"join":"#43106 nick's against ilyra"})) else { panic!() };
         assert_eq!(join, 43106);
+        // Session 1331: Archeon, Roadman George and Mikey named the band as "id" or "band", not "join".
+        let Ok(Action::Band { join, .. }) = resolve(&ch, &json!({"id":"#66831"})) else { panic!() };
+        assert_eq!(join, 66831);
+        let Ok(Action::Band { join, .. }) = resolve(&ch, &json!({"band":66831})) else { panic!() };
+        assert_eq!(join, 66831);
         // Session 894: Garrick named the building to repair by its kind, "watch post".
         let label = "repair a building here: bread oven #38881 45% (an hour takes 3 stone, 1 wood); watch post #41583 62% (an hour takes 1 plank)".to_string();
         let ch = Choice { label, template: json!({"verb":"repair","building":0,"hours":1}), args: "building, hours" };
