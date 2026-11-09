@@ -1083,7 +1083,10 @@ impl<'a> Sim<'a> {
             let m = world.meetings[i].clone();
             for id in &m.members {
                 let Some(c) = world.characters.get(id).filter(|c| c.alive) else { continue };
-                let (here, free) = (c.place == m.place, c.activity.is_none() && actions::able(world, c));
+                // Roadman George set off from Bloodbriar 4h before his voice gathered the raid there: on
+                // the road he counted as come and was held, and at the Necropolis he could neither travel
+                // nor be sent back until the gathering broke, 22h later (session 1331).
+                let (here, free) = (c.place == m.place && !actions::travelling(c), c.activity.is_none() && actions::able(world, c));
                 if here && !m.came.contains(id) {
                     world.meetings[i].came.push(id.clone());
                 }
@@ -3874,6 +3877,11 @@ mod tests {
         assert!([e, r].iter().all(|c| c.whisper.as_ref().is_some_and(|w| w.text == "raid the stair")), "the purpose outlasts the gathering");
         assert!(begin(&mut sim.world, &content, "wren", Action::Move { to: far.clone(), carry: Bag::new() }, "", &mut sim.log).is_err());
         assert!(begin(&mut sim.world, &content, "edda", Action::Move { to: far.clone(), carry: Bag::new() }, "", &mut sim.log).is_ok());
+        // Rule: one on the road away from the gathering's place has not come and is not held there.
+        gather(&mut sim.world, "wren", &["edda".into()], "", "", "raid the stair", 6, &mut sim.log);
+        sim.meetings();
+        let e = &sim.world.characters["edda"];
+        assert!(e.held <= sim.world.tick && !sim.world.meetings.iter().any(|m| m.came.contains(&"edda".to_string())));
         assert!(matches!(&sim.world.characters["wren"].activity.as_ref().unwrap().action, Action::Move { to, .. } if *to == far));
     }
 
