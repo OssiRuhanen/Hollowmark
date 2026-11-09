@@ -1032,8 +1032,11 @@ impl<'a> Sim<'a> {
                 r.shift(-3);
                 r.note = format!("broke their promise to pay {}", actions::bag_text_coins(self.content, &k.owed));
             }
+            // No counting house was ever laid (session 1305-1328), while 5 debts broke in session 1328
+            // and deals were 28% of the lessons: the creditor learns of it when the loss comes.
+            let house = if taken.is_empty() { " No counting house of theirs stood to take it from the debtor's purse, pack and chest (a builder at 30 lays one)." } else { "" };
             let text = format!(
-                "{} failed to repay {} what was owed ({}). The debt is broken.",
+                "{} failed to repay {} what was owed ({}). The debt is broken.{house}",
                 self.world.char_name(&k.debtor), self.world.char_name(&k.creditor), actions::bag_text_coins(self.content, &k.owed)
             );
             self.log.push(tick, "debt_broken", None, &[&k.debtor, &k.creditor], text);
