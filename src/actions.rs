@@ -8744,7 +8744,9 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             // A sum (coins 100, 1000) hires what it buys and none named hires one: the Pact's guards
             // motion failed 5 times so in session 1317, though the council's vote still decides.
             let each = r.inputs.get(COINS).copied().unwrap_or(0).max(1);
-            let count = match coins { 0 => 1, 1..=10 => coins, _ => (coins / each).clamp(1, 10) };
+            // A number under one hire's price is a head count, ten at most: the Pact's voice asked
+            // 16 sellswords and got 1 (motion #66516, session 1325, chat note 181.1).
+            let count = match coins { 0 => 1, 1..=10 => coins, c if c < each => 10, _ => (coins / each).clamp(1, 10) };
             if let Some(why) = hire_blocker(world, content, &c.faction, kind, r) {
                 return Err(why);
             }
@@ -18239,7 +18241,7 @@ mod tests {
             w.places.get_mut(&home).unwrap().buildings.push(Building { id: 996, kind: b, faction: Some("ashford".into()), level: 1, ..Default::default() });
         }
         w.factions.get_mut("ashford").unwrap().treasury = 100_000;
-        for (coins, want) in [(1000, 10), (100, 1), (0, 1), (3, 3)] {
+        for (coins, want) in [(1000, 10), (100, 1), (0, 1), (3, 3), (16, 10)] {
             let guards = Action::Propose { motion: "guards".into(), building: 0, to: String::new(), coins, faction: String::new(), why: "x".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0, clauses: Clauses::default() };
             begin(&mut w, &c, "edda", guards, "", &mut log).unwrap();
             let f = w.factions.get_mut("ashford").unwrap();
