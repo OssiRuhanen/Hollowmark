@@ -312,5 +312,9 @@
   "buckler": "shield",
   "pin_buckler": "boss_shield",
   "ash_pike": "awl_pike",
-  "shape_ash_pike": "forge_awl_pike"
+  "shape_ash_pike": "forge_awl_pike",
+  "silk_harp": "harp",
+  "string_silk_harp": "string_harp",
+  "fair_ballad_roll": "ballad_sheet",
+  "fair_copy_ballad_roll": "copy_ballad_sheets"
 }
