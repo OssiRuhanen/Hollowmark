@@ -334,5 +334,9 @@
   "bee_veil": "reed_smoker",
   "sew_bee_veil": "weave_reed_smoker",
   "mara_frame": "hive_frame",
-  "hive_maras_frames": "hive_fresh_frames"
+  "hive_maras_frames": "hive_fresh_frames",
+  "warded_lock": "tumbler_lock",
+  "forge_warded_lock": "set_tumbler_lock",
+  "star_blade": "longsword",
+  "forge_star_blade": "temper_longsword"
 }

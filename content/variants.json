@@ -40,7 +40,14 @@
     "id": "no_bounce",
     "note": "A line above the options: 67 journeys in session 1319 went somewhere and straight back (A->B->A), hours on the road that made nothing.",
     "add": "A journey there and straight back makes nothing: go where you will act, and act there.",
-    "born": 1319
+    "born": 1319,
+    "ended": "even: failed 7.5% vs plain 7.7%, idle 17.9% vs 17.1%, deeds 49.0% vs 48.4%, with others 38.1% vs 38.8%, +1% longer, 3,021 decisions (session 1336); bounces 20 this session either way"
+  },
+  {
+    "id": "no_holds",
+    "note": "A cut: leaves out the two lines under a people's minions on how holding minions fall on enemies and how far each hold falls short (~400 chars to every member of a people with holds, Brotherhood 3 holds, session 1336): the minion line and the command option stay. Do they act on it, or only read it?",
+    "cut": ["Your guarding and holding minions fall on", "  Holds by strength:"],
+    "born": 1336
   },
   {
     "id": "rival",
