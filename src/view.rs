@@ -3119,9 +3119,13 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
     // Smugglers' Stair 9 of 9, told so only when a foundation failed there.
     if let Some(home) = world.factions.get(&c.faction).map(|f| f.home.clone()).filter(|h| crate::actions::trade_does(content, c, "build") && world.places.contains_key(h) && world.free_plots(h, content) < 1) {
         // A barracks rises over a watch post: unbuilt 24 sessions while the Pact's full home kept 17 (session 1319).
-        let over: Vec<String> = content.buildings.iter().filter(|(_, d)| d.plots == 0 && d.replaces.as_ref().is_some_and(|o| world.places[&home].buildings.iter().any(|x| &x.kind == o && x.faction.as_deref() == Some(c.faction.as_str())))).map(|(id, d)| format!("a {id} over a {}", content.building_name(d.replaces.as_deref().unwrap_or_default()))).collect();
+        let over: Vec<String> = content.buildings.iter().filter(|(id, d)| d.plots == 0 && d.replaces.as_ref().is_some_and(|o| world.places[&home].buildings.iter().any(|x| &x.kind == o && x.faction.as_deref() == Some(c.faction.as_str()))) && crate::actions::no_need(world, content, c, &home, id, None, None).is_none()).map(|(id, d)| format!("a {id} over a {}", content.building_name(d.replaces.as_deref().unwrap_or_default()))).collect();
         let over = if over.is_empty() { String::new() } else { format!("; or raise {} on its plot", over.join(", ")) };
-        let _ = writeln!(s, "Your people's home {} is full, no plot free: {}{over}.", world.place_name(&home), crate::actions::enlarge(world, content, c, &home));
+        // Nine barracks at level 1, none raised, so no archer was ever mustered (session 1341).
+        let ups = world.places[&home].buildings.iter().filter(|x| x.faction.as_deref() == Some(c.faction.as_str()) && x.owner.is_none()).min_by_key(|x| (crate::actions::level_opens(content, x).is_empty(), x.level))
+            .map(|x| (x, crate::actions::level_opens(content, x))).filter(|(_, o)| !o.is_empty())
+            .map_or(String::new(), |(x, o)| format!("; or upgrade the {} #{} to level {} for {}", content.building_name(&x.kind), x.id, x.level + 1, o.join(", ")));
+        let _ = writeln!(s, "Your people's home {} is full, no plot free: {}{over}{ups}.", world.place_name(&home), crate::actions::enlarge(world, content, c, &home));
     }
     // A builder hears where their people's buildings are worn to half: nobody mended unasked.
     if crate::actions::trade_does(content, c, "repair") {

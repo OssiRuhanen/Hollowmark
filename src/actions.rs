@@ -2891,10 +2891,24 @@ pub fn no_need(world: &World, content: &Content, c: &Character, at: &str, bid: &
             }
         }
     }
+    // The Pact laid nine barracks at Bloodbriar, every one left at level 1, while archers, men-at-arms
+    // and riders wait on levels 2-4 (w1, session 1341): one a level would open more to is raised, not doubled.
+    if let Some(x) = up.is_none().then(|| world.places[at].buildings.iter().filter(|x| x.kind == bid && x.faction.as_deref() == Some(fid) && x.owner.as_deref().is_none_or(|o| own == Some(o))).min_by_key(|x| x.level)).flatten() {
+        let opens = level_opens(content, x);
+        if !opens.is_empty() {
+            return Some(format!("your people's {} #{} stands here at level {}: upgrade it instead (a builder's work, no plot), and level {} opens {}", b.name, x.id, x.level, x.level + 1, opens.join(", ")));
+        }
+    }
     if let Some(r) = up.and_then(|x| world.places[at].resources.iter().find(|r| r.building == Some(x.id))).filter(|r| r.def.stock * 4.0 >= r.def.max) {
         return Some(format!("it still holds {} of {} {}: draw from it; a higher level helps only one drawn low", r.def.stock as u32, r.def.max as u32, content.item_name(&r.def.item)));
     }
     None
+}
+
+/// The recipes a building's next level opens at its station (a barracks of level 2 musters archers).
+pub fn level_opens(content: &Content, x: &Building) -> Vec<String> {
+    let Some(st) = content.buildings.get(&x.kind).and_then(|d| d.station.as_ref()).filter(|_| x.level < MAX_LEVEL) else { return vec![] };
+    content.recipes.iter().filter(|(_, r)| r.station.as_ref() == Some(st) && r.station_level == x.level + 1).map(|(id, _)| id.clone()).collect()
 }
 
 /// Where a missing station stands, or what raising one takes. Petra tried
@@ -17157,6 +17171,10 @@ mod tests {
         let kinds = |k: &str| w.places["ashford"].buildings.iter().filter(|b| b.kind == k).count();
         assert_eq!((kinds("barracks"), kinds("watch_post")), (1, 1));
         assert_eq!(w.free_plots("ashford", &c), 0);
+        // Bug (w1, session 1341): nine barracks at level 1 and no archer ever mustered; a second
+        // is refused while the first's next level opens a muster.
+        let e = begin(&mut w, &c, "edda", Action::Build { building: "barracks".into(), owner: String::new() }, "", &mut log).unwrap_err();
+        assert!(e.contains("upgrade it instead") && e.contains("muster_archer"), "{e}");
     }
 
     // Bug (session 918): Alban's watchtower upgrade, waiting on plank and stone, counted as his one
