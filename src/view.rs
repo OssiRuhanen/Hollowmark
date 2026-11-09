@@ -2143,7 +2143,11 @@ fn patrol_line(world: &World, content: &Content, c: &Character, day: bool) -> St
         let lvl = world.station_level(home, "barracks", content);
         if lvl > 0 {
             let troops: Vec<String> = content.recipes.values().filter(|r| r.station.as_deref() == Some("barracks") && r.station_level.max(1) <= lvl).filter_map(|r| r.creature.as_ref().map(|k| format!("{k} ({})", content.bag_text(&r.inputs)))).collect();
-            let _ = writeln!(s, "Your barracks (level {lvl}) musters {}: a guards motion with rule the troop (and \"patrol\" to send them out: they burn the enemy's unguarded buildings and fall on its weaker folk) musters them from the treasury and stores, as many as its rooms lodge.", troops.join(", "));
+            // Sessions 1295-1334: four level-1 barracks at Bloodbriar, never an archer, man-at-arms or
+            // rider mustered: the line named only what level 1 fields.
+            let next: Vec<String> = content.recipes.values().filter(|r| r.station.as_deref() == Some("barracks") && r.station_level == lvl + 1).filter_map(|r| r.creature.as_ref().map(|k| format!("{k} ({})", content.bag_text(&r.inputs)))).collect();
+            let up = content.buildings.get("barracks").filter(|_| !next.is_empty()).map_or(String::new(), |d| format!(" A builder who upgrades it to level {} ({}) lets it muster {} too.", lvl + 1, content.bag_text(&World::upgrade_cost(d, lvl)), next.join(", ")));
+            let _ = writeln!(s, "Your barracks (level {lvl}) musters {}: a guards motion with rule the troop (and \"patrol\" to send them out: they burn the enemy's unguarded buildings and fall on its weaker folk) musters them from the treasury and stores, as many as its rooms lodge.{up}", troops.join(", "));
         }
     }
     s
