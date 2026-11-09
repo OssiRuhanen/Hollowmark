@@ -36,13 +36,20 @@
     "note": "Builds on deed_first (deeds +3.9, idle -2.9, but failed +2.0): the same ask for deeds, held to what can be done from what is at hand here, to keep its deeds and lose its failures.",
     "system": "An hour spent waiting, walking or talking with no deed to follow makes nothing: prefer what changes the valley (make, build, trade, take, sway, strike), with goods you hold or can take where you stand.",
     "born": 1319,
-    "ended": "won: deeds 52.8% vs plain 48.3%, idle 15.4% vs 17.0%, failed 7.6% vs 7.9%, with others 35.9% vs 38.4%, +1% longer (needs 3 points: deeds +4.5), 3,170 decisions (session 1337); the next fix wake writes it into DAY_SYSTEM"
+    "ended": "won: deeds 52.8% vs plain 48.3%, idle 15.4% vs 17.0%, failed 7.6% vs 7.9%, with others 35.9% vs 38.4%, +1% longer (needs 3 points: deeds +4.5), 3,170 decisions (session 1337); written into DAY_SYSTEM at session 1338"
   },
   {
     "id": "deed_beside",
     "note": "Builds on deed_at_hand (won: deeds +4.5, failed -0.3, but with others -2.5, as no_earlier and deed_first also lost): the same ask, with those beside you named as part of the deed, to keep the deeds and win back the dealings.",
     "system": "An hour spent waiting, walking or talking with no deed to follow makes nothing: prefer what changes the valley (make, build, trade, take, sway, strike), with goods you hold or can take where you stand, and with or against whoever stands beside you.",
-    "born": 1337
+    "born": 1337,
+    "ended": "superseded: failed 9.0% vs plain 8.0%, deeds 52.2% vs 48.1%, with others 40.3% vs 38.3%, 201 decisions (session 1338); plain took deed_at_hand's sentence at 1338, so this one would say it twice; goes on as beside_you"
+  },
+  {
+    "id": "beside_you",
+    "note": "deed_beside on the new plain (which holds deed_at_hand's ask since 1338): only the added clause, those beside you as part of the deed, to win back the dealings deed_at_hand lost (with others 35.9% vs 38.4%).",
+    "system": "Make the deed with or against whoever stands beside you, where anyone does.",
+    "born": 1338
   },
   {
     "id": "no_past",
