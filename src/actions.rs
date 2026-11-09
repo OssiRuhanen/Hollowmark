@@ -3470,8 +3470,12 @@ fn beyond_leash(world: &World, content: &Content, c: &Character, to: &str) -> Re
 }
 
 /// What `c`'s minions could gather that their people's stockpile lacks, nearest first, within their leash.
-fn minion_wants(world: &World, content: &Content, c: &Character) -> Vec<String> {
-    let mine: Vec<&Creature> = world.creatures.iter().filter(|m| commands(world, c, m)).collect();
+/// What the store lacks that `c`'s minions (of `kind`, when one is named) could gather within reach.
+/// Aki's quarrymen were told the store lacked flax, honeycomb and fish, which only his sellswords
+/// could gather, and he sent the quarrymen for honeycomb next (session 1329).
+fn minion_wants(world: &World, content: &Content, c: &Character, kind: &str) -> Vec<String> {
+    let all = |kind: &str| world.creatures.iter().filter(|m| commands(world, c, m) && (kind.is_empty() || m.kind == kind)).collect::<Vec<&Creature>>();
+    let mine = Some(all(kind)).filter(|v| !v.is_empty()).unwrap_or_else(|| all(""));
     let hours = world.distances(&c.place, &c.id);
     let mut found: BTreeSet<(u64, String)> = BTreeSet::new();
     for (pid, p) in &world.places {
@@ -4348,6 +4352,12 @@ pub fn find_place(world: &World, s: &str) -> String {
                 (Some((id, _)), None) => Some(id.clone()),
                 _ => None,
             }
+        })
+        // A building by its number means where it stands: Aki and Father Cain sent minions to
+        // "apiary #6512" and "coppice #35911" (session 1329).
+        .or_else(|| {
+            let id: u64 = s.rsplit('#').next().filter(|_| s.contains('#'))?.trim().parse().ok()?;
+            world.places.iter().find(|(_, p)| p.buildings.iter().any(|b| b.id == id)).map(|(pid, _)| pid.clone())
         })
         .unwrap_or(n)
 }
@@ -7647,7 +7657,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 if held >= crate::creatures::STOCK_ENOUGH {
                     s += &format!("; your people's stockpile holds {held} {name} already: draw on it");
                 } else {
-                    let lacks = minion_wants(world, content, &c);
+                    let lacks = minion_wants(world, content, &c, &kind);
                     if !lacks.is_empty() {
                         s += &format!("; your people's stockpile lacks {}", lacks.join(", "));
                     }
@@ -7660,7 +7670,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 let held = world.factions.get(&c.faction).and_then(|f| f.stockpile.get(&item)).copied().unwrap_or(0);
                 // Then Severine tried stone, bones, iron ore and wood at Grey Quarry, 6 times, with the stores
                 // full of all but wood, which grows elsewhere (session 618): name what they could gather.
-                let lacks = minion_wants(world, content, &c);
+                let lacks = minion_wants(world, content, &c, &kind);
                 let lacks = if lacks.is_empty() { "nothing it lacks grows within their reach".to_string() } else { format!("it lacks {}", lacks.join(", ")) };
                 return Err(format!("your people's stockpile already holds {held} {item} (minions stop gathering at {}, or when it is full), so they would quit within the hour; {lacks}; or hold a road or raid", crate::creatures::STOCK_ENOUGH));
             }
@@ -14794,6 +14804,10 @@ mod tests {
         assert_eq!(find_place(&w, "East Road"), "eastroad");
         assert_eq!(find_place(&w, "Wolf's Queen Cairn"), "wolfcairn");
         assert_eq!(find_place(&w, "Hartsfell"), "hartsfell");
+        // Session 1329: minions sent to "apiary #6512", a building by its number.
+        if let Some((pid, b)) = w.places.iter().find_map(|(pid, p)| p.buildings.first().map(|b| (pid.clone(), b))) {
+            assert_eq!(find_place(&w, &format!("{} #{}", b.kind, b.id)), pid);
+        }
         assert_eq!(find_char(&w, "Mordekai"), "mordekai");
         assert_eq!(find_char(&w, "Sister Ysolde"), "ysolde");
         // Session 819: a titled name's first words, and the whole name off by a letter or two.
