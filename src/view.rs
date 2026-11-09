@@ -3327,7 +3327,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         let kin: Vec<(i32, &Character)> = kin.into_iter().take(3).collect();
         let all = me + kin.iter().map(|k| k.0).sum::<i32>();
         let best = g.defense - 3 * g.walls;
-        let gear = format!("{} with a scaling ladder or grappling line carried, {best} with a firepot or torch as well; your store holds {ladders} of the one and {pots} of the other{}", g.defense - 2 * g.walls, if g.minions > 1 { "; a siege tower rolled up counts its guards half" } else { "" });
+        let gear = format!("{} with a scaling ladder carried, {best} with a firepot or torch as well; your store holds {ladders} of the one and {pots} of the other{}", g.defense - 2 * g.walls, if g.minions > 1 { "; a siege tower rolled up counts its guards half" } else { "" });
         let with = if kin.is_empty() { String::new() } else { format!(", with {} about {all}", kin.iter().map(|k| k.1.name.as_str()).collect::<Vec<_>>().join(", ")) };
         let odds = |d: i32| actions::raid_chance(all, d);
         let who = if kin.is_empty() { "you alone".to_string() } else { format!("the {} of you", kin.len() + 1) };

@@ -156,8 +156,8 @@
   "weave_silk_tapestry": "weave_arras",
   "dye_vat": "shuttle",
   "rivet_dye_vat": "cut_shuttle",
-  "rope_ladder": "grapnel",
-  "knot_rope_ladder": "tie_grapnel",
+  "rope_ladder": "ladder",
+  "knot_rope_ladder": "lash_ladder",
   "harbour_punch": "berserker_mead",
   "mix_harbour_punch": "brew_berserker_mead",
   "truth_cordial": "doctored_arrack",
@@ -353,5 +353,9 @@
   "war_standard": "knell_bell",
   "paint_war_standard": "cast_knell_bell",
   "oil_lamp": "tallow_lamp",
-  "trim_oil_lamp": "pour_tallow_lamp"
+  "trim_oil_lamp": "pour_tallow_lamp",
+  "grapnel": "ladder",
+  "tie_grapnel": "lash_ladder",
+  "false_chest": "false_wall",
+  "join_false_chest": "paint_false_wall"
 }
