@@ -43,7 +43,7 @@
   "barleywine": "berserker_mead",
   "biscuit": "waybread",
   "bark_bread": "bread",
-  "gingerbread": "suet_pudding",
+  "gingerbread": "acorn_cake",
   "limed_eggs": "cheese",
   "manchet": "festival_cake",
   "raised_pie": "festival_cake",
@@ -60,7 +60,7 @@
   "fit_surgeons_kit": "sew_physic_satchel",
   "bake_biscuit": "bake_waybread",
   "raise_pie": "bake_festival_cake",
-  "bake_gingerbread": "boil_suet_pudding",
+  "bake_gingerbread": "bake_acorn_cakes",
   "weave_cope": "cast_vigil_lamp",
   "brew_stout": "mull_wassail",
   "brew_barleywine": "brew_berserker_mead",
@@ -357,5 +357,10 @@
   "grapnel": "ladder",
   "tie_grapnel": "lash_ladder",
   "false_chest": "false_wall",
-  "join_false_chest": "paint_false_wall"
+  "join_false_chest": "paint_false_wall",
+  "bake_bannock": "bake_bread",
+  "seal_crock_loaves": "griddle_bread",
+  "suet_pudding": "acorn_cake",
+  "boil_suet_pudding": "bake_acorn_cakes",
+  "bake_harvest_home": "bake_festival_cake"
 }
