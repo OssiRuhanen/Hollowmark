@@ -304,5 +304,11 @@
   "estoc": "longsword",
   "forge_estoc": "temper_longsword",
   "seax": "bone_knife",
-  "hone_seax": "carve_bone_knife"
+  "hone_seax": "carve_bone_knife",
+  "bow": "longbow",
+  "carve_bow": "carve_longbow",
+  "buckler": "shield",
+  "pin_buckler": "boss_shield",
+  "ash_pike": "awl_pike",
+  "shape_ash_pike": "forge_awl_pike"
 }
