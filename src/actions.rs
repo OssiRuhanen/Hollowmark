@@ -5425,7 +5425,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             let given = c.thoughts.iter().rev().filter(|t| t.tick >= since && t.failed.is_none() && t.action.starts_with("give"))
                 .find(|t| t.action.find("{\"items\"").and_then(|i| serde_json::from_str::<Value>(&t.action[i..]).ok())
                     .is_some_and(|v| v["to"].as_str() == Some(to.as_str()) && serde_json::from_value::<Bag>(v["items"].clone()).is_ok_and(|b| norm_bag(content, &b) == asked)));
-            if let Some(t) = given {
+            // Jack gave Nick a casualty litter, took a second from the store for him and was told three
+            // times he had given it already (session 1320): what was fetched from the store since is a new gift.
+            let fetched = |at: u64| asked.keys().all(|k| c.mind.stocked.get(k).is_some_and(|m| !m.1 && m.0 > at));
+            if let Some(t) = given.filter(|t| !fetched(t.tick)) {
                 stored_done(world, content, cid, &asked);
                 // Bob gave Father Cain a bandage six more times on a two-day-old whisper that Cain was hurt,
                 // Cain long whole (session 1053): a healing gift's refusal says how the one it was for stands.
@@ -19389,6 +19392,34 @@ mod tests {
         // Sessions 716-720: the plan still said "give", so 39 more tries; it goes with the refusal.
         assert!(w.characters["edda"].mind.plan.is_empty());
         begin(&mut w, &c, "edda", Action::Give { to: "brann".into(), items: Bag::from([(COINS.to_string(), 7)]) }, "", &mut log).unwrap();
+    }
+
+    // Bug (session 1320): Jack took a second casualty litter from the store for Nick and was told
+    // three times he had given it already.
+    #[test]
+    fn a_gift_fetched_anew_from_the_store_is_a_new_gift() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        for id in ["edda", "brann"] {
+            w.characters.get_mut(id).unwrap().place = home.clone();
+        }
+        w.factions.get_mut("ashford").unwrap().stockpile.insert("plank".into(), 5);
+        let plank = || Bag::from([("plank".to_string(), 1)]);
+        let give = || Action::Give { to: "brann".into(), items: plank() };
+        w.characters.get_mut("edda").unwrap().inventory = plank();
+        begin(&mut w, &c, "edda", give(), "", &mut log).unwrap();
+        let tick = w.tick;
+        let e = w.characters.get_mut("edda").unwrap();
+        e.activity = None;
+        e.thoughts.push_back(Thought { tick, action: "give items or coins to someone here {\"items\":{\"plank\":1},\"to\":\"brann\"}".into(), why: String::new(), failed: None });
+        e.inventory = plank();
+        assert!(begin(&mut w, &c, "edda", give(), "", &mut log).is_err());
+        w.tick += 1;
+        w.characters.get_mut("edda").unwrap().inventory.clear();
+        begin(&mut w, &c, "edda", Action::Withdraw { items: plank() }, "", &mut log).unwrap();
+        w.characters.get_mut("edda").unwrap().activity = None;
+        begin(&mut w, &c, "edda", give(), "", &mut log).unwrap();
     }
 
     // Rule: a feast is served at once, filling the guests and winning their trust.
