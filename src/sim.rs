@@ -980,8 +980,10 @@ impl<'a> Sim<'a> {
             k.status = Deal::Broken;
             broken.push(k.clone());
         }
-        // Settled debts live on in the archive only.
-        self.world.contracts.retain(|k| k.status == Deal::Open);
+        // Settled debts live on in the archive only; a broken one stays three days to be made good
+        // late (Will gave Archeon the missing loaf and Mikey Jaquki 18 plank after theirs broke,
+        // session 1353, and nothing counted it).
+        self.world.contracts.retain(|k| k.status == Deal::Open || (k.status == Deal::Broken && tick < k.due + LATE_HOURS));
         for mut k in broken {
             // A creditor's counting house takes what is owed from the debtor's purse, pack and chest
             // (Seraphine's Nightjar's Bank: 6 debts broke in session 1304 and loans bound no one).
@@ -1022,7 +1024,11 @@ impl<'a> Sim<'a> {
                     d.mind.relations.entry(k.creditor.clone()).or_default().shift(-1);
                 }
             }
+            if let Some(open) = self.world.contracts.iter_mut().find(|o| o.id == k.id) {
+                open.owed = k.owed.clone();
+            }
             if k.owed.is_empty() {
+                self.world.contracts.retain(|o| o.id != k.id);
                 continue;
             }
             if let Some(d) = self.world.characters.get_mut(&k.debtor) {
@@ -1037,8 +1043,8 @@ impl<'a> Sim<'a> {
             // and deals were 28% of the lessons: the creditor learns of it when the loss comes.
             let house = if taken.is_empty() { " No counting house of theirs stood to take it from the debtor's purse, pack and chest (a builder at 30 lays one, over a storehouse even at a full home)." } else { "" };
             let text = format!(
-                "{} failed to repay {} what was owed ({}). The debt is broken.{house}",
-                self.world.char_name(&k.debtor), self.world.char_name(&k.creditor), actions::bag_text_coins(self.content, &k.owed)
+                "{} failed to repay {} what was owed ({}). The debt is broken; given by {}, it is made good.{house}",
+                self.world.char_name(&k.debtor), self.world.char_name(&k.creditor), actions::bag_text_coins(self.content, &k.owed), clock(k.due + LATE_HOURS)
             );
             self.log.push(tick, "debt_broken", None, &[&k.debtor, &k.creditor], text);
             actions::betray(&mut self.world, self.content, &k.debtor, "break_word", &mut self.log);
@@ -2787,11 +2793,12 @@ fn who_prompt(world: &World, content: &Content, c: &Character, other: &str) -> S
     let g = world.masked(c, o);
     let mut rel = c.mind.relations.get(other).filter(|_| g.is_none()).map(|r| format!("You feel {} about them (trust {}): {}", r.feeling, r.trust, r.note)).unwrap_or_else(|| "You don't know them well.".into());
     // What is owed and what already changed hands today, so a debt is not paid twice.
-    for k in world.contracts.iter().filter(|k| k.status == Deal::Open) {
+    for k in world.contracts.iter().filter(|k| k.status != Deal::Fulfilled) {
+        let by = if k.status == Deal::Broken { format!("since {}, broken; paid by {} it is made good", clock(k.due), clock(k.due + LATE_HOURS)) } else { format!("by {}", clock(k.due)) };
         if k.debtor == c.id && k.creditor == other {
-            rel += &format!("\nYou owe them {} by {}.", actions::bag_text_coins(content, &k.owed), clock(k.due));
+            rel += &format!("\nYou owe them {} {by}.", actions::bag_text_coins(content, &k.owed));
         } else if k.debtor == other && k.creditor == c.id {
-            rel += &format!("\nThey owe you {} by {}.", actions::bag_text_coins(content, &k.owed), clock(k.due));
+            rel += &format!("\nThey owe you {} {by}.", actions::bag_text_coins(content, &k.owed));
         }
     }
     // What binds the two over days: their marriage, their oaths and one's own threads with them.
@@ -4017,7 +4024,14 @@ mod tests {
         sim.contracts();
         assert_eq!(sim.world.characters["edda"].inventory.get("wood").copied().unwrap_or(0), wood + 4);
         assert!(sim.log.events.iter().any(|e| e.kind == "debt_broken" && e.actors[0] == "wren" && e.text.contains("2 wood")));
-        assert!(sim.world.contracts.is_empty() && sim.log.events.iter().any(|e| e.kind == "debt_paid" && e.actors[0] == "wren"));
+        assert!(sim.log.events.iter().any(|e| e.kind == "debt_paid" && e.actors[0] == "wren"));
+        // Bug: Will paid Archeon the missing loaf after the debt broke, and nothing counted it
+        // (session 1353): paid within three days, a broken debt is made good.
+        let rep = sim.world.characters["wren"].reputation;
+        sim.world.characters.get_mut("wren").unwrap().inventory = Bag::from([("wood".to_string(), 2)]);
+        actions::hand_over(&mut sim.world, &content, "wren", "edda", &[("wood".to_string(), 2)].into(), &mut sim.log).unwrap();
+        assert_eq!(sim.world.characters["wren"].reputation, rep + 4);
+        assert!(sim.world.contracts.iter().all(|k| k.status == Deal::Fulfilled));
     }
 
     // Bug: two-sided talk deals broke both ways while each side held its part (6 of 27 kept, Days

@@ -1271,7 +1271,7 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
         make_amends(world, from, to, by, cap);
     }
     // A gift, not a debt paid: it keeps generosity, and the generous win the one given to.
-    if !world.contracts.iter().any(|k| k.status == Deal::Open && k.debtor == from && k.creditor == to) {
+    if !world.contracts.iter().any(|k| k.status != Deal::Fulfilled && k.debtor == from && k.creditor == to) {
         // A treasure given wins the one given it, by its worth: the masterworks were made by no one.
         let worth: u32 = items.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.treasure).map(|d| d.value * n)).sum();
         let won = if worth > 0 { (worth / crate::state::TREASURE_TRUST).max(1) as i32 } else { 0 };
@@ -9064,7 +9064,7 @@ pub fn settle_debts(world: &mut World, content: &Content, from: &str, to: &str, 
     let tick = world.tick;
     let mut left = items.clone();
     let mut done = vec![];
-    for k in world.contracts.iter_mut().filter(|k| k.status == Deal::Open && k.debtor == from && k.creditor == to && k.id >= since) {
+    for k in world.contracts.iter_mut().filter(|k| k.status != Deal::Fulfilled && k.debtor == from && k.creditor == to && k.id >= since) {
         for (item, owed) in k.owed.iter_mut() {
             let pay = left.get(item).copied().unwrap_or(0).min(*owed);
             *owed -= pay;
@@ -9074,16 +9074,23 @@ pub fn settle_debts(world: &mut World, content: &Content, from: &str, to: &str, 
         }
         k.owed.retain(|_, v| *v > 0);
         if k.owed.is_empty() {
+            done.push((k.id, k.status == Deal::Broken));
             k.status = Deal::Fulfilled;
-            done.push(k.id);
         }
     }
-    for id in done {
+    for (id, late) in done {
+        // Paid late, the broken word is mended: the name it cost comes back, and part of the trust.
         if let Some(c) = world.characters.get_mut(from) {
-            c.reputation += 1;
+            c.reputation += if late { 4 } else { 1 };
+        }
+        if late {
+            let r = world.characters.get_mut(to).unwrap().mind.relations.entry(from.to_string()).or_default();
+            r.shift(2);
+            r.note = "broke their word on a debt, then paid it late".into();
         }
         let place = world.characters[from].place.clone();
-        log.push(tick, "debt_paid", Some(&place), &[from, to], format!("{} has repaid their debt to {} (contract #{id}).", world.char_name(from), world.char_name(to)));
+        let how = if late { "late, and made good the broken" } else { "their" };
+        log.push(tick, "debt_paid", Some(&place), &[from, to], format!("{} has repaid {how} debt to {} (contract #{id}).", world.char_name(from), world.char_name(to)));
         live(world, content, from, "keep_word", log);
     }
 }

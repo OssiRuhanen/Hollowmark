@@ -58,7 +58,8 @@
       "EARLIER TODAY",
       "YOU REMEMBER"
     ],
-    "born": 1337
+    "born": 1337,
+    "ended": "won: deeds 57.8% vs plain 53.3%, idle 11.9% vs 13.9%, failed 7.9% vs 7.9%, with others 38.3% vs 37.9%, 7% shorter, 3,113 decisions (session 1353); for the plain prompt at the next fix wake"
   },
   {
     "id": "no_bounce",
@@ -79,6 +80,12 @@
     "note": "A cut: leaves out the caravan's line under the clock (its first wares, 'and 400 other wares', what it buys of yours, its boats at the Stair; ~400 chars to everyone while it is anywhere near): the buy-from-caravan option and its prices stay. 84 caravan buys to 31 between people in session 1352: does the line draw folk to the caravan over each other?",
     "cut": ["Caravan at "],
     "born": 1352
+  },
+  {
+    "id": "no_schemes",
+    "note": "A cut: leaves out the 'Your scheme with ...' lines under HERE (each ~250 chars with its next step; Will held three, ~750 chars, session 1353): the night still plans with them and the day's plan carries their next step. Does the day need them twice?",
+    "cut": ["Your scheme with "],
+    "born": 1353
   },
   {
     "id": "rival",

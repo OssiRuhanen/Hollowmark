@@ -1684,6 +1684,9 @@ pub struct Offer {
     pub loan: bool,
 }
 
+/// Hours after its due hour a broken debt may still be made good by paying it.
+pub const LATE_HOURS: u64 = 72;
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Deal {

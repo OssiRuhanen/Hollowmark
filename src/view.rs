@@ -1806,6 +1806,13 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
         let at = world.distances(&c.place, &c.id).get(p).map_or(String::new(), |h| format!(" ({h}h away)"));
         let _ = writeln!(s, "WANTED AT {}{at}: the {} #{} wants {} {}, and its purse pays {pay}c each to whoever works on it with them in their pack; you and your trade's stores hold {}.",world.place_name(p), content.building_name(&x.kind), x.id, x.needed[k], content.item_name(k), held(k));
     }
+    for k in world.contracts.iter().filter(|k| k.status == Deal::Broken) {
+        if k.debtor == c.id {
+            let _ = writeln!(s, "You BROKE your debt to {} ({} was due {}): give it to them by {} to make it good and win back your name.", world.true_name(&k.creditor), bag_text_coins(content, &k.owed), clock(k.due), clock(k.due + LATE_HOURS));
+        } else if k.creditor == c.id {
+            let _ = writeln!(s, "{} broke their debt to you ({}); paid by {}, it is made good.", world.true_name(&k.debtor), bag_text_coins(content, &k.owed), clock(k.due + LATE_HOURS));
+        }
+    }
     for k in world.contracts.iter().filter(|k| k.status == Deal::Open) {
         let house = world.collects(&k.creditor, content);
         if k.debtor == c.id {
