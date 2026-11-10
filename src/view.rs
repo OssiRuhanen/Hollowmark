@@ -1995,7 +1995,10 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
         if world.caravan.purse < actions::CARAVAN_SPENT {
             return format!("A caravan is here until {}, its purse spent ({}c): it buys nothing more; sell to people here or on a stall.\n", clock(world.tick + d.stays_hours - h), world.caravan.purse);
         }
-        return format!("A caravan is here until {} with {} coins to buy: trade with it below.\n", clock(world.tick + d.stays_hours - h), world.caravan.purse);
+        // Session 1371: nights planned 13 caravan sales of far-port spice and arrack it held 1234
+        // and 87 of and paid nothing for; only the day's sell option said so.
+        let glut = if day { String::new() } else { actions::caravan_glut(world, content, c.inventory.keys()) };
+        return format!("A caravan is here until {} with {} coins to buy: trade with it below{glut}.\n", clock(world.tick + d.stays_hours - h), world.caravan.purse);
     }
     let mut pays: Vec<(u32, String)> = c.inventory.keys()
         .map(|k| (actions::caravan_pays(world, content, k), content.item_name(k)))
@@ -2041,7 +2044,8 @@ pub fn caravan_line(world: &World, content: &Content, c: &Character, day: bool) 
         let wares = if day { "goods from overseas".to_string() } else { actions::caravan_wares(content, stock) };
         format!(" Its boats at {} meanwhile sell {wares}{tars}.", world.place_name(&d.port))
     };
-    format!("{when}: {sells}{pays}.{boats}\n")
+    let glut = if day { String::new() } else { actions::caravan_glut(world, content, c.inventory.keys()) };
+    format!("{when}: {sells}{pays}{glut}.{boats}\n")
 }
 
 /// Their people's creed: the Brotherhood of Thieves robbed each other and their

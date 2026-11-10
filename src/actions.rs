@@ -4131,7 +4131,10 @@ pub fn peace_foe(world: &World, c: &Character) -> Option<(String, String)> {
 pub fn going_price(world: &World, content: &Content, item: &str) -> u32 {
     let mut asked: Vec<u32> = world.stalls.values().filter_map(|s| s.prices.get(item).copied()).filter(|p| *p > 0).collect();
     asked.sort();
-    asked.get(asked.len() / 2).copied().unwrap_or_else(|| content.items.get(item).map_or(0, |d| d.value))
+    let mid = asked.get(asked.len() / 2).copied().unwrap_or_else(|| content.items.get(item).map_or(0, |d| d.value));
+    // Session 1371: Raivo cried far-port spice at its 35c "going price" six times and sold none,
+    // while the caravan's wagons, holding 1234 of it, sold it at 27c: none pays above the caravan.
+    if world.caravan.stock.get(item).is_some_and(|n| *n > 0) && content.items.contains_key(item) { mid.min(caravan_asks(content, item)) } else { mid }
 }
 
 /// What one's goals' crafts, buildings and holdings still lack beyond what one can reach.
@@ -10018,7 +10021,7 @@ pub fn haggle(content: &Content, c: &Character) -> u32 {
 /// What of `keys` the caravan holds too many of to pay for: "; it is glutted with sword (holds 84), ...".
 /// Will and Nick offered it spare swords 9 times in session 1086, told the "going price" was 38c
 /// while it sold 84 of them and paid nothing more for one.
-fn caravan_glut<'a>(world: &World, content: &Content, keys: impl Iterator<Item = &'a String>) -> String {
+pub fn caravan_glut<'a>(world: &World, content: &Content, keys: impl Iterator<Item = &'a String>) -> String {
     let full: Vec<String> = keys
         .filter(|k| !unique(content, k) && content.items.get(*k).is_some_and(|d| d.value >= 5) && caravan_pays(world, content, k) == 0)
         .take(3)
