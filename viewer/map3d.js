@@ -289,7 +289,7 @@ const VERT = `varying vec2 vUv; varying vec3 vPos;
   void main() { vUv = uv; vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
 const LAND_FRAG = `precision highp float;
   uniform sampler2D albedo, normalTex, idTex, distTex, pal;
-  uniform vec2 grid; uniform float mode, time, season, lines; uniform vec3 sun;
+  uniform vec2 grid; uniform float mode, time, season, lines, wash; uniform vec3 sun;
   varying vec2 vUv;
   ${COMMON}
   vec4 palAt(vec2 uv, float row) { return texture2D(pal, vec2((texture2D(idTex, uv).r * 255. + .5) / 256., (row + .5) / 4.)); }
@@ -309,12 +309,12 @@ const LAND_FRAG = `precision highp float;
     float land = smoothstep(-.4, .3, vPos.y), lum = dot(col, vec3(.3, .59, .11));
     float dProv = d.r * 255. / 12. + (1. - lines) * 99., dOwn = d.g * 255. / 12. + (1. - lines) * 99.;
     // A people's land is washed in its colour, deeper along its border.
-    col = mix(col, own.rgb * (.4 + .95 * lum), own.a * mix(.14, .58, mode) * land);
-    col = mix(col, occ.rgb * (.4 + .95 * lum), occ.a * step(.5, fract((vPos.x + vPos.z) / 9.)) * .7 * land);
+    col = mix(col, own.rgb * (.4 + .95 * lum), own.a * mix(.14, .58, mode) * land * wash);
+    col = mix(col, occ.rgb * (.4 + .95 * lum), occ.a * step(.5, fract((vPos.x + vPos.z) / 9.)) * .7 * land * wash);
     float band = (1. - smoothstep(1.5, mix(7., 13., mode), dOwn)) * own.a;
-    col = mix(col, own.rgb * (.55 + .6 * lum), band * .6 * land);
+    col = mix(col, own.rgb * (.55 + .6 * lum), band * .6 * land * wash);
     col *= 1. - (1. - smoothstep(.7, 1.7, dProv)) * .28 * land;
-    col = mix(col, mix(vec3(.13, .09, .06), own.rgb * .42, own.a), (1. - smoothstep(1.1, 2.3, dOwn)) * .92 * land);
+    col = mix(col, mix(vec3(.13, .09, .06), own.rgb * .42, own.a), (1. - smoothstep(1.1, 2.3, dOwn)) * .92 * land * wash);
     // Scorched land lies black with embers in it.
     col = mix(col, vec3(.06, .05, .04) + vec3(.55, .2, .03) * smoothstep(.7, .9, noise(vPos.xz * .4)), flags.g * .6 * land);
     col += flags.r * (.11 + .03 * sin(time * 3.)) * land;
@@ -392,7 +392,7 @@ function buildScene() {
   palTex = dataTexture(pal, 256, 4, THREE.NearestFilter);
   const uniforms = {
     albedo: { value: albedo }, normalTex: { value: dataTexture(f.nrm, GW, GH, THREE.LinearFilter) }, idTex: { value: dataTexture(idData, GW, GH, THREE.NearestFilter) },
-    distTex: { value: distTex }, pal: { value: palTex }, grid: { value: new THREE.Vector2(GW, GH) }, mode: { value: mode }, time: { value: 0 }, season: { value: 0 }, lines: { value: 1 }, sun: { value: sun }, haze: { value: haze },
+    distTex: { value: distTex }, pal: { value: palTex }, grid: { value: new THREE.Vector2(GW, GH) }, mode: { value: mode }, time: { value: 0 }, season: { value: 0 }, lines: { value: 1 }, wash: { value: 1 }, sun: { value: sun }, haze: { value: haze },
   };
   terrain = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: LAND_FRAG }));
   terrain.frustumCulled = false;
@@ -726,6 +726,8 @@ function buildLabels() {
   // other place read "bones" in the lab, Nov 10 2026).
   const common = {};
   for (const pl of field.places) for (const g of worksOf(pl.p)) common[g] = (common[g] || 0) + 1;
+  const rare = {};
+  for (const pl of field.places) for (const g of new Set((pl.p.resources || []).map((r) => words(r.item)))) rare[g] = (rare[g] || 0) + 1;
   labels = field.places.map((pl, k) => {
     const home = Object.entries(state.factions).find(([, f]) => f.home === pl.pid)?.[1];
     const el = document.createElement("div");
@@ -742,13 +744,18 @@ function buildLabels() {
       const marks = [troops && `🛡 ${troops}`, p.occupier && `held by ${of(p.occupier)}`, p.taking && `⚔ ${of(p.taking[0])} taking it, day ${p.taking[1]}`, p.scorched > state.tick && "🔥 scorched", home?.besieged && "⛓ besieged"].filter(Boolean);
       el.textContent = `${home?.sigil || placeIcon(p.kind)} ${p.name}${marks.length ? " · " + marks.join(" · ") : ""}`;
       if (!marks.length) el.style.opacity = 0.45;
+    } else if (mode === 0) {
+      // The land view names what each place yields, its rarest goods first.
+      const yields = [...new Set((pl.p.resources || []).map((r) => words(r.item)))].sort((a, b) => (rare[a] || 0) - (rare[b] || 0));
+      el.textContent = `${placeIcon(pl.p.kind)} ${pl.p.name}${yields.length ? " · " + yields.slice(0, 3).join(", ") + (yields.length > 3 ? " …" : "") : ""}`;
+      if (yields.length) el.dataset.marked = 1;
     } else el.textContent = `${home?.sigil || placeIcon(pl.p.kind)} ${pl.p.name}${folk ? " · " + folk : ""}`;
     box.append(el);
     // From afar only the homes are named; the larger places come as one nears, the rest nearer still.
-    const marked = (mode === 2 || mode === 3) && !el.style.opacity;
+    const marked = (mode === 2 || mode === 3) && !el.style.opacity, yielding = !!el.dataset.marked;
     if (home) el.style.borderColor = factionColor[Object.keys(state.factions).find((f) => state.factions[f] === home)] || "";
-    else if (pl.p.buildings.length < 6 && !marked) el.classList.add("minor");
-    return { el, k, min: home ? 0 : marked ? 0 : pl.p.buildings.length >= 6 ? 1.35 : 2.1, rank: home ? 1e6 : mode === 2 ? works.length * 100 : mode === 3 ? (el.style.opacity ? 0 : 1000) + pl.p.buildings.length : pl.p.buildings.length, at: new THREE.Vector3(pl.x, field.heightAt(pl.x, pl.y) + (home ? 15 : 6), pl.y), w: 0 };
+    else if (pl.p.buildings.length < 6 && !marked && !yielding) el.classList.add("minor");
+    return { el, k, min: home ? 0 : marked ? 0 : yielding || pl.p.buildings.length >= 6 ? 1.35 : 2.1, rank: home ? 1e6 : mode === 2 ? works.length * 100 : mode === 3 ? (el.style.opacity ? 0 : 1000) + pl.p.buildings.length : pl.p.buildings.length, at: new THREE.Vector3(pl.x, field.heightAt(pl.x, pl.y) + (home ? 15 : 6), pl.y), w: 0 };
   }).sort((a, b) => b.rank - a.rank);
 }
 
@@ -966,6 +973,8 @@ function render(now) {
   u.time.value = now / 1000;
   u.mode.value += ([0, 1, 0.3, 0.85, 1][mode] - u.mode.value) * Math.min(1, dt / 150);
   u.lines.value = show.borders ? 1 : 0;
+  // The land view is the land alone: no people's colour or border on it.
+  u.wash.value += ((mode === 0 ? 0 : 1) - u.wash.value) * Math.min(1, dt / 150);
   field.woods.visible = show.woods; things.visible = show.houses;
   drawTokens(now, dt);
   renderer.render(scene, camera);
@@ -1055,7 +1064,7 @@ function size(r) {
 function start() {
   // The map's own things: its canvas under the stage's, names over it, and a column of the views, the peoples and the card.
   const make = (tag, id, html = "") => { const el = document.createElement(tag); el.id = id; el.innerHTML = html; return el; };
-  const canvas = make("canvas", "map3d"), side = make("div", "m3-side", `<div id="m3-modes" class="m3-panel"><button data-mode="1" class="on">Peoples</button><button data-mode="0">Land</button><button data-mode="2">Trade</button><button data-mode="3">War</button><button data-mode="4" title="How each people stands with yours">Diplomacy</button><button id="m3-show-open" title="What the map shows">Show ▾</button>${host ? '<button id="m3-flat" title="The old flat map, or this one">2D</button>' : ""}</div><div id="m3-show" class="m3-panel" hidden>${Object.entries(SHOWS).map(([k, text]) => `<label><input type="checkbox" data-show="${k}"> ${text}</label>`).join("")}</div><div id="m3-list"><div id="m3-peoples" class="m3-panel"></div><div id="m3-card" class="m3-panel" hidden></div></div>`);
+  const canvas = make("canvas", "map3d"), side = make("div", "m3-side", `<div id="m3-modes" class="m3-panel"><button data-mode="1" class="on">Peoples</button><button data-mode="0" title="The land alone, and what each place yields">Land</button><button data-mode="2">Trade</button><button data-mode="3">War</button><button data-mode="4" title="How each people stands with yours">Diplomacy</button><button id="m3-show-open" title="What the map shows">Show ▾</button>${host ? '<button id="m3-flat" title="The old flat map, or this one">2D</button>' : ""}</div><div id="m3-show" class="m3-panel" hidden>${Object.entries(SHOWS).map(([k, text]) => `<label><input type="checkbox" data-show="${k}"> ${text}</label>`).join("")}</div><div id="m3-list"><div id="m3-peoples" class="m3-panel"></div><div id="m3-card" class="m3-panel" hidden></div></div>`);
   wrap.prepend(canvas);
   // Names lie under the stage's canvas, so its folk, plaques and words are over them.
   canvas.after(make("div", "m3-labels"));
