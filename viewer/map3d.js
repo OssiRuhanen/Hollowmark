@@ -1,0 +1,558 @@
+// The valley as a relief map: a height field guessed from place kinds, each place's province around
+// it, and the peoples' lands and borders drawn by the shader from a small palette, so a change of
+// owner repaints nothing but a few pixels. A page of its own (map3d.html) until it replaces the Map tab.
+// makeNoise and distance come from terrain.js.
+import * as THREE from "./vendor/three.module.min.js";
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const query = new URLSearchParams(location.search);
+
+// As app.js has them.
+const FACTION_COLORS = ["#d9a441", "#9b7fd6", "#5b9bd5", "#7fae5b", "#c9573f", "#d27fb0"];
+const FIXED_COLORS = { old_wyrm: "#8f3a3a" };
+const PLACE_ICONS = { village: "🏘️", town: "🏘️", fields: "🌾", forest: "🌲", quarry: "⛏️", lake: "🌊", crossroads: "✦", barrow: "⚱️", necropolis: "💀", coast: "⚓", wilds: "🌫️", abbey: "⛪", crater: "☄️", altar: "🕯️", deepwood: "🌳", mine: "⚒️", ruin: "🏚️", warcamp: "⛺",
+  grove: "🌳", weir: "🐟", strongroom: "🔐", strand: "🐚", reef: "🪸", pasture: "🐑", mint: "🪙", grave: "✝️", ford: "💧", burn: "🔥", bog: "🐸", battlefield: "⚔️", archive: "📜", pipe: "💎", marsh: "🐸", lair: "🐉", wreck: "⚓", sawmill: "🪚", crag: "⛰️" };
+const placeIcon = (kind) => PLACE_ICONS[kind] || Object.entries(PLACE_ICONS).find(([k]) => kind.includes(k))?.[1] || "◆";
+const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+
+// The land a kind of place stands in: [height, ruggedness, r, g, b, trees 0..1].
+const LANDS = {
+  mountain: [40, 34, 126, 118, 104, 0.12],
+  hill: [20, 16, 132, 128, 92, 0.2],
+  forest: [9, 7, 82, 108, 58, 0.85],
+  deepwood: [11, 9, 58, 86, 50, 1],
+  fields: [4, 2, 176, 160, 86, 0.04],
+  plain: [5, 3, 148, 150, 88, 0.1],
+  heath: [11, 7, 122, 126, 82, 0.28],
+  marsh: [1.2, 1, 98, 112, 78, 0.12],
+  dead: [7, 6, 118, 108, 104, 0.05],
+  burn: [8, 7, 84, 74, 64, 0.03],
+  shore: [2, 1.5, 186, 174, 132, 0.03],
+};
+const WILD = [17, 13, 100, 112, 72, 0.5];
+const KIND_LAND = {
+  mine: "mountain", quarry: "mountain", crag: "mountain", pipe: "mountain", lair: "mountain", crater: "hill",
+  forest: "forest", grove: "forest", sawmill: "forest", deepwood: "deepwood",
+  fields: "fields", pasture: "fields",
+  wilds: "heath", bog: "marsh", marsh: "marsh", lowwater: "marsh", weir: "marsh", ford: "plain",
+  barrow: "dead", necropolis: "dead", grave: "dead", battlefield: "dead", ruin: "dead", archive: "dead", altar: "dead",
+  burn: "burn", lake: "shore", coast: "shore", strand: "shore", reef: "shore", wreck: "shore",
+};
+const landOf = (kind) => LANDS[KIND_LAND[kind] || Object.entries(KIND_LAND).find(([k]) => kind.includes(k))?.[1] || "plain"];
+const SEASIDE = new Set(["coast", "strand", "reef", "wreck"]), ISLETS = new Set(["reef", "wreck"]);
+
+// The map is 1000x640 as the old one; the land runs on past its edges into haze.
+const DOM = { x0: -300, y0: -250, w: 1600, h: 1140 }, C = 2, GW = DOM.w / C, GH = DOM.h / C;
+const HAZE = [0.725, 0.72, 0.66];
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+let state = null, field = null, scene, camera, renderer, terrain, water, things = new THREE.Group();
+let pal, palTex, distTex, labels = [], picked = null, hovered = -1, mode = 1;
+const factionColor = {};
+
+// ---- The land: heights, provinces and colours, computed once per set of places.
+
+function projector(ps) {
+  const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const sx = 820 / Math.max(1, x1 - x0), sy = 460 / Math.max(1, y1 - y0);
+  return (x, y) => [90 + (x - x0) * sx, 550 - (y - y0) * sy];
+}
+
+function buildField(places, roads, seedText) {
+  let seed = 7;
+  for (const ch of seedText) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
+  const { fbm, hash } = makeNoise(seed);
+  const n = places.length, N = GW * GH;
+  const land = places.map((p) => landOf(p.kind));
+
+  const coast = places.filter((p) => SEASIDE.has(p.kind)), inland = places.filter((p) => !SEASIDE.has(p.kind));
+  const mean = (ps) => [ps.reduce((s, p) => s + p.x, 0) / ps.length, ps.reduce((s, p) => s + p.y, 0) / ps.length];
+  let sea = null;
+  if (coast.length) {
+    const [cx, cy] = mean(coast), [ox, oy] = inland.length ? mean(inland) : [500, 320];
+    const len = Math.hypot(cx - ox, cy - oy) || 1, dx = (cx - ox) / len, dy = (cy - oy) / len;
+    sea = { dx, dy, edge: Math.min(...coast.filter((p) => !ISLETS.has(p.kind)).map((p) => p.x * dx + p.y * dy)) + 30 };
+  }
+
+  const id = new Uint8Array(N).fill(255), wet = new Uint8Array(N), height = new Float32Array(N), trees = new Float32Array(N), col = new Float32Array(N * 3), rawNear = new Float32Array(N);
+  for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) {
+    const i = gy * GW + gx, x = DOM.x0 + gx * C + 1, y = DOM.y0 + gy * C + 1;
+    const wx = x + (fbm(x / 90, y / 90) - 0.5) * 110, wy = y + (fbm(x / 90 + 40, y / 90 + 40) - 0.5) * 110;
+    let best = 1e12, bi = 0, raw = 1e12, ri = 0, sw = 0, sh = 0, sr = 0, st = 0, cr = 0, cg = 0, cb = 0, guard = 0, lake = false;
+    for (let k = 0; k < n; k++) {
+      const p = places[k], dx = wx - p.x, dy = wy - p.y, d2 = dx * dx + dy * dy;
+      if (d2 < best) { best = d2; bi = k; }
+      const rx = x - p.x, ry = y - p.y, r2 = rx * rx + ry * ry;
+      if (r2 < raw) { raw = r2; ri = k; }
+      const w = 1 / (d2 * d2 + 4e5), L = land[k];
+      sw += w; sh += w * L[0]; sr += w * L[1]; cr += w * L[2]; cg += w * L[3]; cb += w * L[4]; st += w * L[5];
+      if (p.kind === "lake") lake ||= Math.hypot(rx + 14, ry - 8) < 44 + (fbm(x / 25, y / 25) - 0.5) * 34;
+      else if (r2 < 12100) { const r = Math.sqrt(r2); guard += ISLETS.has(p.kind) ? Math.max(0, 14 - r) * 8 : SEASIDE.has(p.kind) ? Math.max(0, 34 - r) * 4 : (110 - r) * 1.6; }
+    }
+    const near = Math.sqrt(best), far = smooth(120, 260, near);
+    const mix = (a, b) => a + (b - a) * far;
+    let h = mix(sh / sw, WILD[0]), rug = mix(sr / sw, WILD[1]);
+    col.set([mix(cr / sw, WILD[2]), mix(cg / sw, WILD[3]), mix(cb / sw, WILD[4])], i * 3);
+    trees[i] = mix(st / sw, WILD[5]);
+    const a = fbm(x / 80, y / 80), b = fbm(x / 28 + 7, y / 28 + 3), ridge = 1 - Math.abs(2 * b - 1);
+    // Only rough land has ridges: the heath all in wrinkles read as crumpled paper.
+    h = h * (0.55 + 0.9 * a) + rug * (a - 0.5) * 0.8 + Math.max(0, rug - 8) * ridge * ridge * 1.3;
+    // A place stands on level ground.
+    const flat = smooth(8, 38, Math.sqrt(raw));
+    h = Math.max(0.6, land[ri][0] * 0.7 + 1 + (h - land[ri][0] * 0.7 - 1) * flat);
+    height[i] = h; rawNear[i] = Math.sqrt(raw);
+    if (near < 135 + (fbm(x / 40 + 3, y / 40) - 0.5) * 50) id[i] = bi;
+    let w = lake && guard < 100;
+    if (sea) {
+      let s = -guard + x * sea.dx + y * sea.dy - sea.edge + (fbm(x / 70, y / 70) - 0.5) * 90;
+      for (const c of coast) if (!ISLETS.has(c.kind)) s += 75 * Math.exp(-((x - c.x - sea.dx * 30) ** 2 + (y - c.y - sea.dy * 30) ** 2) / 2500);
+      w ||= s > 0;
+    }
+    wet[i] = w ? 1 : 0;
+  }
+  const toLand = distance(wet.map((w) => 1 - w), GW, GH), toWater = distance(wet, GW, GH);
+  for (let i = 0; i < N; i++) height[i] = wet[i] ? -0.3 - Math.min(10, toLand[i] * 0.9) : 0.4 + height[i] * smooth(0, 10, toWater[i]);
+  for (let pass = 0; pass < 2; pass++) {
+    const src = height.slice();
+    for (let gy = 1; gy < GH - 1; gy++) for (let gx = 1; gx < GW - 1; gx++) {
+      const i = gy * GW + gx;
+      height[i] = (src[i] * 4 + src[i - 1] + src[i + 1] + src[i - GW] + src[i + GW]) / 8;
+    }
+  }
+
+  // Colours and normals from the finished heights.
+  const alb = new ImageData(GW, GH), nrm = new Uint8Array(N * 4);
+  for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) {
+    const i = gy * GW + gx, x = DOM.x0 + gx * C, y = DOM.y0 + gy * C;
+    const hx = (height[Math.min(N - 1, i + 1)] - height[Math.max(0, i - 1)]) / (2 * C), hy = (height[Math.min(N - 1, i + GW)] - height[Math.max(0, i - GW)]) / (2 * C);
+    const len = Math.hypot(hx, 1, hy);
+    nrm.set([(-hx / len * 0.5 + 0.5) * 255, (1 / len * 0.5 + 0.5) * 255, (-hy / len * 0.5 + 0.5) * 255, 255], i * 4);
+    let [r, g, b] = col.subarray(i * 3, i * 3 + 3);
+    const mottle = 0.86 + 0.28 * fbm(x / 18 + 9, y / 18 + 3), slope = Math.hypot(hx, hy);
+    const rock = smooth(0.5, 1.05, slope), snow = smooth(50, 62, height[i] + 8 * fbm(x / 30, y / 30));
+    const sand = wet[i] ? 1 : 1 - smooth(1, 3.5, toWater[i]);
+    const to = (k, R, G, B) => { r += (R - r) * k; g += (G - g) * k; b += (B - b) * k; };
+    to(rock, 122, 114, 102); to(snow, 236, 238, 240); to(sand * 0.75, 198, 184, 142);
+    if (wet[i]) to(Math.min(1, toLand[i] / 14), 92, 110, 104);
+    alb.data.set([r * mottle, g * mottle, b * mottle, 255], i * 4);
+  }
+  // Roads are drawn into the land's colours, so they lie on the relief.
+  const small = document.createElement("canvas"), paint = document.createElement("canvas");
+  small.width = GW; small.height = GH; small.getContext("2d").putImageData(alb, 0, 0);
+  paint.width = DOM.w; paint.height = DOM.h;
+  const ctx = paint.getContext("2d");
+  ctx.drawImage(small, 0, 0, DOM.w, DOM.h);
+  ctx.translate(-DOM.x0, -DOM.y0);
+  ctx.lineCap = "round";
+  const busy = new Uint8Array(N);
+  for (const [a, b] of roads) {
+    const A = places[a], B = places[b], len = Math.hypot(B.x - A.x, B.y - A.y);
+    const bend = (hash(a * 31 + b, b * 17 + a) - 0.5) * 0.3 * len;
+    const mx = (A.x + B.x) / 2 - ((B.y - A.y) / len) * bend, my = (A.y + B.y) / 2 + ((B.x - A.x) / len) * bend;
+    ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.quadraticCurveTo(mx, my, B.x, B.y);
+    ctx.strokeStyle = "rgba(70,50,30,.3)"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.strokeStyle = "rgba(226,206,160,.7)"; ctx.lineWidth = 0.9; ctx.stroke();
+    for (let t = 0; t <= 1; t += 3 / len) {
+      const u = 1 - t, x = u * u * A.x + 2 * u * t * mx + t * t * B.x, y = u * u * A.y + 2 * u * t * my + t * t * B.y;
+      const gx = Math.round((x - DOM.x0) / C), gy = Math.round((y - DOM.y0) / C);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) busy[(gy + dy) * GW + gx + dx] = 1;
+    }
+  }
+
+  // Borders between provinces, as a distance the shader turns into a line.
+  const edge = new Uint8Array(N);
+  for (let gy = 1; gy < GH; gy++) for (let gx = 1; gx < GW; gx++) {
+    const i = gy * GW + gx;
+    if (wet[i]) continue;
+    if ((!wet[i - 1] && id[i - 1] !== id[i]) || (!wet[i - GW] && id[i - GW] !== id[i])) edge[i] = 1;
+  }
+  const toEdge = softDistance(edge);
+  const heightAt = (x, y) => {
+    const fx = Math.min(GW - 1.001, Math.max(0, (x - DOM.x0 - 1) / C)), fy = Math.min(GH - 1.001, Math.max(0, (y - DOM.y0 - 1) / C));
+    const gx = Math.floor(fx), gy = Math.floor(fy), i = gy * GW + gx, u = fx - gx, v = fy - gy;
+    return height[i] * (1 - u) * (1 - v) + height[i + 1] * u * (1 - v) + height[i + GW] * (1 - u) * v + height[i + GW + 1] * u * v;
+  };
+  const cell = (x, y) => Math.min(GH - 1, Math.max(0, Math.floor((y - DOM.y0) / C))) * GW + Math.min(GW - 1, Math.max(0, Math.floor((x - DOM.x0) / C)));
+  return { places, id, wet, height, trees, busy, rawNear, toLand, toEdge, paint, nrm, heightAt, cell, hash };
+}
+
+// The distance to the nearest marked cell, in map units, softened so a line drawn from it does not step with the cells.
+function softDistance(edge) {
+  const d = distance(edge, GW, GH);
+  for (let pass = 0; pass < 2; pass++) {
+    const src = d.slice();
+    for (let i = GW + 1; i < GW * GH - GW - 1; i++) d[i] = (src[i] * 4 + src[i - 1] + src[i + 1] + src[i - GW] + src[i + GW]) / 8;
+  }
+  return d;
+}
+
+// ---- Shaders.
+
+const COMMON = `
+  uniform vec3 haze; varying vec3 vPos;
+  vec3 mist(vec3 col) {
+    float m = max(max(-vPos.x, vPos.x - 1000.), max(-vPos.z, vPos.z - 640.));
+    float d = length(cameraPosition - vPos);
+    return mix(col, haze, max(smoothstep(40., 270., m), smoothstep(900., 2800., d) * .7));
+  }`;
+const VERT = `varying vec2 vUv; varying vec3 vPos;
+  void main() { vUv = uv; vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
+const LAND_FRAG = `precision highp float;
+  uniform sampler2D albedo, normalTex, idTex, distTex, pal;
+  uniform vec2 grid; uniform float mode, time; uniform vec3 sun;
+  varying vec2 vUv;
+  ${COMMON}
+  vec4 palAt(vec2 uv, float row) { return texture2D(pal, vec2((texture2D(idTex, uv).r * 255. + .5) / 256., (row + .5) / 4.)); }
+  // The palette blended between cells, so a province's edge is smooth though its ids are not.
+  vec4 palBlend(float row) {
+    vec2 p = vUv * grid - .5, f = fract(p), b = (floor(p) + .5) / grid, e = 1. / grid;
+    return mix(mix(palAt(b, row), palAt(b + vec2(e.x, 0.), row), f.x), mix(palAt(b + vec2(0., e.y), row), palAt(b + e, row), f.x), f.y);
+  }
+  void main() {
+    vec3 n = normalize(texture2D(normalTex, vUv).xyz * 2. - 1.);
+    vec3 col = texture2D(albedo, vUv).rgb * (.5 + .68 * max(dot(n, sun), 0.));
+    vec4 own = palBlend(0.), flags = palBlend(1.), occ = palBlend(2.), d = texture2D(distTex, vUv);
+    float land = smoothstep(-.4, .3, vPos.y), lum = dot(col, vec3(.3, .59, .11));
+    float dProv = d.r * 255. / 12., dOwn = d.g * 255. / 12.;
+    // A people's land is washed in its colour, deeper along its border.
+    col = mix(col, own.rgb * (.4 + .95 * lum), own.a * mix(.14, .58, mode) * land);
+    col = mix(col, occ.rgb * (.4 + .95 * lum), occ.a * step(.5, fract((vPos.x + vPos.z) / 9.)) * .7 * land);
+    float band = (1. - smoothstep(1.5, mix(7., 13., mode), dOwn)) * own.a;
+    col = mix(col, own.rgb * (.55 + .6 * lum), band * .6 * land);
+    col *= 1. - (1. - smoothstep(.7, 1.7, dProv)) * .28 * land;
+    col = mix(col, mix(vec3(.13, .09, .06), own.rgb * .42, own.a), (1. - smoothstep(1.1, 2.3, dOwn)) * .92 * land);
+    col += flags.r * (.11 + .03 * sin(time * 3.)) * land;
+    gl_FragColor = vec4(mist(col), 1.);
+  }`;
+const WATER_FRAG = `precision highp float;
+  uniform sampler2D distTex; uniform float time; uniform vec3 sun;
+  varying vec2 vUv;
+  ${COMMON}
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+    return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
+  void main() {
+    float depth = texture2D(distTex, vUv).b * 255. / 8.;
+    if (depth <= 0.02) discard;
+    vec2 p = vPos.xz;
+    float w = noise(p * .09 + vec2(time * .12, time * .07)) + .5 * noise(p * .23 - vec2(time * .1, 0.));
+    vec3 col = mix(vec3(.36, .56, .56), vec3(.13, .27, .38), smoothstep(0., 24., depth));
+    col += smoothstep(1.02, 1.3, w) * .1;
+    float foam = smoothstep(.55, 1., sin(depth * 1.1 - time * 1.2 + w * 2.)) * (1. - smoothstep(0., 7., depth));
+    col = mix(col, vec3(.93, .95, .92), foam * .55);
+    gl_FragColor = vec4(mist(col), smoothstep(0., 2.2, depth) * .88);
+  }`;
+
+// ---- The scene.
+
+function dataTexture(data, w, h, filter) {
+  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  t.minFilter = t.magFilter = filter; t.needsUpdate = true;
+  return t;
+}
+
+function buildScene() {
+  const f = field, sun = new THREE.Vector3(-0.5, 0.72, -0.48).normalize(), haze = new THREE.Vector3(...HAZE);
+  for (const o of [terrain, water]) if (o) { scene.remove(o); o.geometry.dispose(); }
+
+  // One vertex every other cell.
+  const MW = GW / 2, MH = Math.floor(GH / 2), pos = new Float32Array((MW + 1) * (MH + 1) * 3), uv = new Float32Array((MW + 1) * (MH + 1) * 2), index = new Uint32Array(MW * MH * 6);
+  for (let j = 0; j <= MH; j++) for (let i = 0; i <= MW; i++) {
+    const k = j * (MW + 1) + i, x = DOM.x0 + i * 2 * C + 1, y = DOM.y0 + j * 2 * C + 1;
+    pos.set([x, f.heightAt(x, y), y], k * 3);
+    uv.set([(x - DOM.x0) / DOM.w, (y - DOM.y0) / DOM.h], k * 2);
+  }
+  for (let j = 0, q = 0; j < MH; j++) for (let i = 0; i < MW; i++) {
+    const a = j * (MW + 1) + i, b = a + 1, c = a + MW + 1, d = c + 1;
+    index.set([a, c, b, b, c, d], q); q += 6;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(new THREE.BufferAttribute(index, 1));
+
+  const albedo = new THREE.CanvasTexture(f.paint);
+  albedo.flipY = false; albedo.anisotropy = 8;
+  const idData = new Uint8Array(GW * GH * 4);
+  for (let i = 0; i < GW * GH; i++) idData[i * 4] = f.id[i];
+  f.dist = new Uint8Array(GW * GH * 4);
+  for (let i = 0; i < GW * GH; i++) { f.dist[i * 4] = Math.min(255, f.toEdge[i] * C * 12); f.dist[i * 4 + 2] = f.wet[i] ? Math.min(255, Math.max(1, f.toLand[i] * C * 8)) : 0; }
+  distTex = dataTexture(f.dist, GW, GH, THREE.LinearFilter);
+  pal = new Uint8Array(256 * 4 * 4);
+  palTex = dataTexture(pal, 256, 4, THREE.NearestFilter);
+  const uniforms = {
+    albedo: { value: albedo }, normalTex: { value: dataTexture(f.nrm, GW, GH, THREE.LinearFilter) }, idTex: { value: dataTexture(idData, GW, GH, THREE.NearestFilter) },
+    distTex: { value: distTex }, pal: { value: palTex }, grid: { value: new THREE.Vector2(GW, GH) }, mode: { value: mode }, time: { value: 0 }, sun: { value: sun }, haze: { value: haze },
+  };
+  terrain = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: LAND_FRAG }));
+  terrain.frustumCulled = false;
+  scene.add(terrain);
+
+  const sea = new THREE.PlaneGeometry(DOM.w, DOM.h).rotateX(-Math.PI / 2).translate(DOM.x0 + DOM.w / 2, 0, DOM.y0 + DOM.h / 2);
+  const suv = sea.attributes.uv;
+  for (let i = 0; i < suv.count; i++) suv.setY(i, 1 - suv.getY(i));
+  water = new THREE.Mesh(sea, new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: WATER_FRAG, transparent: true, depthWrite: false }));
+  scene.add(water);
+
+  // Woods: a tree where the land is wooded, off the roads and out of the villages.
+  const spots = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), tint = new THREE.Color();
+  for (let y = -60; y < 700; y += 5.5) for (let x = -60; x < 1060; x += 5.5) {
+    const jx = x + (f.hash(x * 7 | 0, y * 13 | 0) - 0.5) * 5.5, jy = y + (f.hash(x * 11 | 0, y * 5 | 0) - 0.5) * 5.5, i = f.cell(jx, jy);
+    if (f.wet[i] || f.busy[i] || f.rawNear[i] < 20 || f.height[i] > 46) continue;
+    if (f.hash(i, 77) < Math.pow(f.trees[i], 1.6)) spots.push([jx, jy, f.hash(i, 5)]);
+  }
+  const cone = new THREE.ConeGeometry(1.8, 4.4, 5).translate(0, 2.2, 0);
+  const woods = new THREE.InstancedMesh(cone, new THREE.MeshLambertMaterial(), spots.length);
+  spots.forEach(([x, y, h], k) => {
+    const s = 0.7 + h * 0.7;
+    woods.setMatrixAt(k, m.compose(new THREE.Vector3(x, f.heightAt(x, y) - 0.2, y), q, new THREE.Vector3(s, s * (0.9 + h * 0.5), s)));
+    woods.setColorAt(k, tint.setRGB(0.13 + h * 0.07, 0.25 + h * 0.1, 0.11 + h * 0.04));
+  });
+  woods.frustumCulled = false;
+  if (f.woods) scene.remove(f.woods);
+  scene.add((f.woods = woods));
+}
+
+// Houses stand for a place's buildings; a people's home has its keep.
+function buildSettlements() {
+  things.clear();
+  const walls = [], roofs = [];
+  field.places.forEach((pl) => {
+    const p = pl.p, home = Object.entries(state.factions).find(([, f]) => f.home === pl.pid)?.[0];
+    const count = Math.min(16, Math.ceil(Math.sqrt(p.buildings.length) * 1.7));
+    if (home) {
+      const y = field.heightAt(pl.x, pl.y);
+      walls.push([pl.x, y, pl.y, 4.4, 8, 4.4, 0.3, [0.72, 0.68, 0.6]]);
+      roofs.push([pl.x, y + 8, pl.y, 4, 4.5, 0.3, new THREE.Color(factionColor[home]).toArray()]);
+    }
+    for (let k = 0; k < count; k++) {
+      const b = p.buildings[Math.floor((k * p.buildings.length) / count)], r = (home ? 7 : 2.5) + 3.3 * Math.sqrt(k), a = k * 2.4 + field.hash(pl.x | 0, k) * 0.6;
+      const x = pl.x + Math.cos(a) * r, z = pl.y + Math.sin(a) * r * 0.85;
+      if (field.wet[field.cell(x, z)]) continue;
+      const y = field.heightAt(x, z), s = 0.8 + field.hash(k, pl.y | 0) * 0.5, turn = field.hash(k, 9) * 3;
+      const owner = b.faction || p.owner;
+      walls.push([x, y, z, 3 * s, 2 * s, 2.3 * s, turn, [0.8, 0.73, 0.6]]);
+      roofs.push([x, y + 2 * s, z, 2.4 * s, 1.7 * s, turn, owner ? new THREE.Color(factionColor[owner]).multiplyScalar(0.75).toArray() : [0.36, 0.25, 0.16]]);
+    }
+  });
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
+  const box = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial(), walls.length);
+  walls.forEach(([x, y, z, w, h, d, turn, col], k) => { box.setMatrixAt(k, m.compose(new THREE.Vector3(x, y - 0.3, z), q.setFromAxisAngle(up, turn), new THREE.Vector3(w, h + 0.3, d))); box.setColorAt(k, c.setRGB(...col)); });
+  const top = new THREE.InstancedMesh(new THREE.ConeGeometry(0.75, 1, 4).rotateY(Math.PI / 4).translate(0, 0.5, 0), new THREE.MeshLambertMaterial(), roofs.length);
+  roofs.forEach(([x, y, z, w, h, turn, col], k) => { top.setMatrixAt(k, m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, turn), new THREE.Vector3(w, h, w * 0.8))); top.setColorAt(k, c.setRGB(...col)); });
+  box.frustumCulled = top.frustumCulled = false;
+  things.add(box, top);
+}
+
+// Whose land each province is: the palette's rows are owner, marks (r: pointed at or chosen), occupier.
+function paintPeoples() {
+  const f = field, owners = f.places.map((pl) => pl.p.owner || "");
+  pal.fill(0);
+  f.places.forEach((pl, k) => {
+    const o = pl.p.owner && hexRgb(factionColor[pl.p.owner]), occ = pl.p.occupier && hexRgb(factionColor[pl.p.occupier]);
+    if (o) pal.set([...o, 255], k * 4);
+    pal[(256 + k) * 4] = k === picked ? 255 : k === hovered ? 150 : 0;
+    if (occ) pal.set([...occ, 255], (512 + k) * 4);
+  });
+  palTex.needsUpdate = true;
+  const key = owners.join();
+  if (key === f.ownersKey) return;
+  f.ownersKey = key;
+  // The sea is everyone's, so a coast is not lined.
+  const of = (i) => (f.id[i] === 255 ? "" : owners[f.id[i]]), edge = new Uint8Array(GW * GH);
+  for (let gy = 1; gy < GH; gy++) for (let gx = 1; gx < GW; gx++) {
+    const i = gy * GW + gx;
+    if (f.wet[i]) continue;
+    if ((!f.wet[i - 1] && of(i - 1) !== of(i)) || (!f.wet[i - GW] && of(i - GW) !== of(i))) edge[i] = 1;
+  }
+  const d = softDistance(edge);
+  for (let i = 0; i < GW * GH; i++) f.dist[i * 4 + 1] = Math.min(255, d[i] * C * 12);
+  distTex.needsUpdate = true;
+}
+
+function buildLabels() {
+  const box = $("#labels");
+  box.innerHTML = "";
+  labels = field.places.map((pl, k) => {
+    const home = Object.entries(state.factions).find(([, f]) => f.home === pl.pid)?.[1];
+    const el = document.createElement("div");
+    el.className = "lbl" + (home ? " home" : "");
+    el.textContent = `${home?.sigil || placeIcon(pl.p.kind)} ${pl.p.name}`;
+    box.append(el);
+    return { el, k, rank: home ? 1e6 : pl.p.buildings.length, at: new THREE.Vector3(pl.x, field.heightAt(pl.x, pl.y) + (home ? 15 : 6), pl.y), w: 0 };
+  }).sort((a, b) => b.rank - a.rank);
+}
+
+function placeLabels() {
+  const W = innerWidth, H = innerHeight, taken = [], v = new THREE.Vector3();
+  for (const l of labels) {
+    v.copy(l.at).project(camera);
+    l.w ||= l.el.offsetWidth;
+    const x = (v.x * 0.5 + 0.5) * W, y = (-v.y * 0.5 + 0.5) * H, w = l.w, box = [x - w / 2 - 4, y - 10, x + w / 2 + 4, y + 10];
+    const show = v.z < 1 && x > -50 && x < W + 50 && y > -20 && y < H + 20 && !taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1]);
+    l.el.style.display = show ? "" : "none";
+    if (!show) continue;
+    taken.push(box);
+    l.el.style.transform = `translate(${Math.round(x - w / 2)}px,${Math.round(y - 8)}px)`;
+  }
+}
+
+function drawPeoples() {
+  const lands = {};
+  for (const pl of field.places) if (pl.p.owner) lands[pl.p.owner] = (lands[pl.p.owner] || 0) + 1;
+  $("#peoples").innerHTML = Object.entries(state.factions).map(([fid, f]) => `<div><i style="background:${factionColor[fid]}"></i>${esc(f.sigil || "")} ${esc(f.name)} <span class="muted">· ${lands[fid] || 0}</span></div>`).join("");
+}
+
+function drawCard() {
+  const card = $("#card"), pl = field.places[picked];
+  card.hidden = !pl;
+  if (!pl) return;
+  const p = pl.p, name = (fid) => `<b style="color:${factionColor[fid]};text-shadow:0 0 1px #2a1c0f">${esc(state.factions[fid]?.sigil || "")} ${esc(state.factions[fid]?.name || fid)}</b>`;
+  const kinds = {};
+  for (const b of p.buildings) kinds[b.kind] = (kinds[b.kind] || 0) + 1;
+  const here = Object.values(state.characters).filter((c) => c.alive && c.place === pl.pid);
+  card.innerHTML = `<h3>${placeIcon(p.kind)} ${esc(p.name)}</h3>
+    <div class="muted">${esc(p.kind)} · ${p.owner ? "land of " + name(p.owner) : "no one's land"}${p.occupier ? " · held by " + name(p.occupier) : ""}</div>
+    <p>${esc((p.description || "").split(/(?<=[.;]) /)[0])}</p>
+    ${p.resources?.length ? `<p><span class="muted">Yields</span> ${p.resources.map((r) => esc(r.item.replace(/_/g, " "))).join(", ")}</p>` : ""}
+    ${p.buildings.length ? `<p><span class="muted">Buildings (${p.buildings.length})</span> ${Object.entries(kinds).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, n]) => esc(k.replace(/_/g, " ")) + (n > 1 ? " ×" + n : "")).join(", ")}</p>` : ""}
+    ${here.length ? `<p><span class="muted">Here (${here.length})</span> ${here.slice(0, 14).map((c) => `<span style="color:${factionColor[c.faction] || "#444"};text-shadow:0 0 1px #2a1c0f">${esc(c.name)}</span>`).join(", ")}${here.length > 14 ? " …" : ""}</p>` : ""}`;
+}
+
+// ---- The camera: drag to move, wheel or pinch to come closer, right drag (or shift) to turn.
+
+const cam = { x: 500, z: 330, dist: 760, yaw: 0 }, goal = { ...cam };
+const FOV = 34;
+function placeCamera(dt) {
+  const k = 1 - Math.exp(-dt / 90);
+  for (const key in cam) cam[key] += (goal[key] - cam[key]) * k;
+  const el = (36 + 30 * smooth(140, 1300, cam.dist)) * Math.PI / 180, y = field ? Math.max(0, field.heightAt(cam.x, cam.z)) : 0;
+  camera.position.set(cam.x + Math.sin(cam.yaw) * Math.cos(el) * cam.dist, y + Math.sin(el) * cam.dist, cam.z + Math.cos(cam.yaw) * Math.cos(el) * cam.dist);
+  camera.lookAt(cam.x, y, cam.z);
+}
+
+// Where a point of the screen meets the land.
+function groundAt(sx, sy) {
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2((sx / innerWidth) * 2 - 1, -(sy / innerHeight) * 2 + 1), camera);
+  const o = ray.ray.origin, d = ray.ray.direction;
+  if (d.y >= -1e-4) return null;
+  let t = Math.max(0, (o.y - 80) / -d.y);
+  const end = (o.y + 12) / -d.y;
+  for (; t < end; t += 2) {
+    const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
+    if (y <= Math.max(0, field.heightAt(x, z))) return { x, z };
+  }
+  return null;
+}
+
+function controls(canvas) {
+  const pointers = new Map();
+  let moved = 0, pinch = 0;
+  const clamp = () => { goal.x = Math.min(1040, Math.max(-40, goal.x)); goal.z = Math.min(680, Math.max(-40, goal.z)); goal.dist = Math.min(1500, Math.max(170, goal.dist)); };
+  const pan = (dx, dy) => {
+    const per = (2 * cam.dist * Math.tan((FOV * Math.PI) / 360)) / innerHeight, el = (36 + 30 * smooth(140, 1300, cam.dist)) * Math.PI / 180;
+    const rx = -dx * per, rz = (-dy * per) / Math.sin(el), c = Math.cos(cam.yaw), s = Math.sin(cam.yaw);
+    goal.x += rx * c + rz * s; goal.z += -rx * s + rz * c;
+  };
+  const zoom = (factor, sx, sy) => {
+    const g = groundAt(sx, sy), before = goal.dist;
+    goal.dist *= factor; clamp();
+    if (g) { const k = 1 - goal.dist / before; goal.x += (g.x - goal.x) * k; goal.z += (g.z - goal.z) * k; }
+    clamp();
+  };
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, e); moved = 0; pinch = 0; });
+  canvas.addEventListener("pointermove", (e) => {
+    const was = pointers.get(e.pointerId);
+    if (!was) return hover(e.clientX, e.clientY);
+    const dx = e.clientX - was.clientX, dy = e.clientY - was.clientY;
+    pointers.set(e.pointerId, e);
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()], gap = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      if (pinch) zoom(pinch / gap, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+      pinch = gap; pan(dx / 2, dy / 2);
+    } else if (e.buttons & 2 || e.shiftKey) goal.yaw -= dx * 0.005;
+    else pan(dx, dy);
+    clamp();
+  });
+  const up = (e) => {
+    if (pointers.delete(e.pointerId) && moved < 6 && e.type === "pointerup") { const g = groundAt(e.clientX, e.clientY), k = g ? field.id[field.cell(g.x, g.z)] : 255; pick(k === 255 || k === picked ? null : k); }
+    pinch = 0;
+  };
+  canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("wheel", (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012), e.clientX, e.clientY); }, { passive: false });
+}
+
+function hover(sx, sy) {
+  const g = groundAt(sx, sy), k = g ? field.id[field.cell(g.x, g.z)] : 255, tip = $("#tip");
+  tip.hidden = k === 255;
+  if (k !== 255) { tip.textContent = field.places[k].p.name; tip.style.left = sx + 14 + "px"; tip.style.top = sy + 12 + "px"; }
+  if (k === hovered) return;
+  hovered = k; paintPeoples();
+}
+
+function pick(k) { picked = k; paintPeoples(); drawCard(); }
+
+// ---- The world, read every few seconds.
+
+async function poll() {
+  try {
+    const code = query.get("code");
+    state = await (await fetch(`${globalThis.API_BASE || ""}/api/state${code ? "?code=" + encodeURIComponent(code) : ""}`)).json();
+  } catch { return; }
+  Object.keys(state.factions).filter((f) => !FIXED_COLORS[f]).forEach((f, i) => (factionColor[f] = FACTION_COLORS[i % FACTION_COLORS.length]));
+  Object.assign(factionColor, FIXED_COLORS);
+  const known = Object.entries(state.places).filter(([, p]) => !p.hidden), proj = projector(known.map(([, p]) => p));
+  const places = known.map(([pid, p]) => { const [x, y] = proj(p.x, p.y); return { pid, p, x, y, kind: p.kind }; });
+  const index = Object.fromEntries(places.map((pl, k) => [pl.pid, k]));
+  const key = places.map((pl) => pl.pid + pl.kind + pl.x.toFixed(0) + pl.y.toFixed(0)).join();
+  if (key !== field?.key) {
+    const roads = (state.routes || []).filter(([a, b]) => a in index && b in index).map(([a, b]) => [index[a], index[b]]);
+    const t0 = performance.now();
+    field = buildField(places, roads, state.name || "valley");
+    field.key = key;
+    buildScene();
+    console.log(`land built in ${Math.round(performance.now() - t0)} ms`);
+    picked = null; hovered = -1;
+  } else field.places = places;
+  const houses = places.map((pl) => pl.p.buildings.length + (pl.p.owner || "")).join();
+  if (houses !== field.houses) { field.houses = houses; buildSettlements(); buildLabels(); }
+  paintPeoples(); drawPeoples(); drawCard();
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!field) return;
+  const dt = Math.min(100, now - (frame.last || now)); frame.last = now;
+  placeCamera(dt);
+  terrain.material.uniforms.time.value = now / 1000;
+  terrain.material.uniforms.mode.value += (mode - terrain.material.uniforms.mode.value) * Math.min(1, dt / 150);
+  renderer.render(scene, camera);
+  placeLabels();
+}
+
+function start() {
+  const canvas = $("#map");
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(...HAZE);
+  scene.fog = new THREE.Fog(scene.background, 900, 3600);
+  scene.add(things, new THREE.HemisphereLight(0xfff4e0, 0x54503c, 1.5));
+  const sun = new THREE.DirectionalLight(0xfff0d8, 2.2);
+  sun.position.set(-0.5, 0.72, -0.48);
+  scene.add(sun);
+  camera = new THREE.PerspectiveCamera(FOV, 1, 5, 6000);
+  const size = () => { renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); for (const l of labels) l.w = 0; };
+  addEventListener("resize", size); size();
+  const at = query.get("cam")?.split(",").map(Number);
+  if (at) { [goal.x, goal.z, goal.dist, goal.yaw = 0] = at; Object.assign(cam, goal); }
+  controls(canvas);
+  for (const b of document.querySelectorAll("#modes button")) b.onclick = () => { mode = +b.dataset.mode; document.querySelectorAll("#modes button").forEach((o) => o.classList.toggle("on", o === b)); };
+  poll().then(() => requestAnimationFrame(frame));
+  setInterval(poll, 5000);
+}
+start();
