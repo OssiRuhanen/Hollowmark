@@ -40,7 +40,7 @@ function realmEconomy(fid, f) {
   const keep = Object.values(state.places).flatMap((p) => p.buildings).filter((b) => b.faction === fid && !b.owner).reduce((t, b) => t + (b.level || 1), 0), purse = state.markets?.[f.home]?.purse;
   const keepLine = keep && purse != null ? `<p>🏚 Keep of your buildings <b>${keep}</b> coins a day, paid to your market's townsfolk (their purse ${purse})${f.treasury < keep * 30 ? ` · <span class="bad">${Math.floor((f.treasury || 0) / keep)} days of it in the treasury; what is not kept wears</span>` : ""}</p>` : "";
   // The day's book: yesterday's coin by cause and the store's change, largest first.
-  const L = f.ledger || {}, CAUSES = { tax: "tax on sales at home", toll: "tolls", keep: "keep of buildings", wagons: "wagons' trade", troops: "troops' keep", spies: "spies", other: "other (deposits, deals, fines, tribute)" };
+  const L = f.ledger || {}, CAUSES = { tax: "tax on sales at home", toll: "tolls", keep: "keep of buildings", market: "coin put to your market's purse", wagons: "wagons' trade", troops: "troops' keep", spies: "spies", other: "other (deposits, deals, fines, tribute)" };
   const flows = Object.entries(L.day || {}).sort((a, b) => b[1] - a[1]), net = flows.reduce((t, [, n]) => t + n, 0), signed = (n) => `<span class="${n > 0 ? "good" : "bad"}">${n > 0 ? "+" : ""}${n}</span>`;
   const stock = Object.entries(L.stock || {}), ins = stock.filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]), outs = stock.filter(([, n]) => n < 0).sort((a, b) => a[1] - b[1]);
   const few = (xs) => xs.slice(0, 8).map(([k, n]) => `${esc(gname(k))} ${signed(n)}`).join(", ") + (xs.length > 8 ? ` <span class="muted">and ${xs.length - 8} more</span>` : "");

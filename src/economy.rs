@@ -241,6 +241,7 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         f.close_day();
     }
     keep(world, log);
+    float(world);
     let tick = world.tick;
     // Each people with a market is given one wagon, once: in the first days only the two peoples that
     // had built one traded at all (a copy of w1, Nov 10 2026: Ashford and the Pact had none).
@@ -261,6 +262,30 @@ pub fn dawn(world: &mut World, content: &Content, log: &mut Log) {
         }
     }
     let _ = content;
+}
+
+/// The share of its treasury (one in so many) a people keeps at its market to trade with: each dawn
+/// the treasury fills the market's purse up to it.
+pub const FLOAT_SHARE: u32 = 100;
+
+/// At dawn each people stands behind its market: its treasury fills the market's purse up to a
+/// hundredth of itself (the user, Nov 10 2026: why are the two apart, when it is the people that
+/// trades? move coin from the treasury to the market's purse). After the first market fixes folk
+/// sold some 2,100 coins of goods a session and bought 700 in the w2 copy, the purses stood at
+/// 2-118 coins beside treasuries of 189,000 and 70,000, and the keep alone brought 100-170 a day.
+/// The two stay apart so that no sale reaches into a treasury past the day's float. No coin is made.
+fn float(world: &mut World) {
+    for fid in world.factions.keys().cloned().collect::<Vec<_>>() {
+        let home = world.factions[&fid].home.clone();
+        let Some(m) = world.markets.get_mut(&home) else { continue };
+        let f = world.factions.get_mut(&fid).unwrap();
+        let add = (f.treasury / FLOAT_SHARE).saturating_sub(m.purse);
+        if add > 0 {
+            f.treasury -= add;
+            f.flow("market", -(add as i64));
+            m.purse += add;
+        }
+    }
 }
 
 /// Coins a day a people's treasury pays its townsfolk to keep one building it holds in common, for each level.

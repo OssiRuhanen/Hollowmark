@@ -14711,6 +14711,24 @@ mod tests {
         assert!(log.events.iter().any(|e| e.kind == "wagon_robbed"));
     }
 
+    // Rule: each dawn a treasury fills its market's purse up to a hundredth of itself, and no coin is made
+    // (the purses stood at 2-118 coins beside treasuries of 189,000 in the w2 copy).
+    #[test]
+    fn a_treasury_stands_behind_its_market() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let f = w.factions.keys().find(|k| w.markets.contains_key(&w.factions[*k].home)).unwrap().clone();
+        let home = w.factions[&f].home.clone();
+        w.places.values_mut().for_each(|p| p.buildings.retain(|b| b.faction.as_deref() != Some(f.as_str())));
+        w.factions.get_mut(&f).unwrap().treasury = 50_000;
+        w.markets.get_mut(&home).unwrap().purse = 20;
+        crate::economy::dawn(&mut w, &c, &mut log);
+        assert_eq!((w.markets[&home].purse, w.factions[&f].treasury), (500, 49_520));
+        crate::economy::dawn(&mut w, &c, &mut log);
+        assert_eq!(w.markets[&home].purse, 500, "a purse at its share is left be");
+    }
+
     // Rule: with no trade set, a people's wagons buy at other markets what its folk asked their store
     // for in vain, with coin from its treasury: in a copy of w1 wagons only sold and the markets ran dry.
     #[test]
