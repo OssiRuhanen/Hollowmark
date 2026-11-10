@@ -374,7 +374,8 @@ function drawValley(ctx, W, H, now, dt, season) {
     if (s.shake && now - s.shake < 3200) { x += Math.sin(now / 45 + s.step) * 4; y -= Math.abs(Math.cos(now / 60 + s.step)) * 3; }
     s.sx = x; s.sy = y;
     if (!s.m) { people.push(s); continue; }
-    if (cam.s < 1.5 || !show.beasts) { s.sx = -999; continue; }
+    // A people's minions show from the middle distance; wild things only near, where they matter.
+    if (cam.s < (s.m.faction ? 1.5 : 2.6) || !show.beasts) { s.sx = -999; continue; }
     if (cam.s > 2.2) creature(ctx, s, x, y + 6, near ? 1.1 : 0.8, now);
     else { ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 7); ctx.fillStyle = s.m.faction ? (factionColor[s.m.faction] || "#ddd") : "#5a4632"; ctx.fill(); }
   }
@@ -410,7 +411,7 @@ function drawValley(ctx, W, H, now, dt, season) {
   people.sort((a, b) => a.c.player - b.c.player || a.sy - b.sy);
   // Seen from afar, a crowd at a place is one pill with a few faces and how many; a click steps in.
   const crowds = {};
-  if (cam.s < 1.6) for (const s of people) if (s.c.activity?.action?.verb !== "move" && s.c.species !== "dragon" && s.c.id !== stage.follow && s.c.id !== stage.card?.person) (crowds[s.c.place] ||= []).push(s);
+  if (cam.s < (relief ? 2.3 : 1.6)) for (const s of people) if (s.c.activity?.action?.verb !== "move" && s.c.species !== "dragon" && s.c.id !== stage.follow && s.c.id !== stage.card?.person) (crowds[s.c.place] ||= []).push(s);
   stage.crowdBoxes = [];
   for (const [pid, cs] of Object.entries(crowds)) {
     if (cs.length < 5) continue;
@@ -510,14 +511,16 @@ function drawValley(ctx, W, H, now, dt, season) {
 function altarPlaque(ctx, { pid, p, x, y }, spirits, now) {
   const price = state.resurrect_cost?.coins || 0;
   if (!price) return;
-  if (stage.folded.altar) {
+  // From afar on the relief map it stands folded, off the names of the homes beside it.
+  const far = relief() && stage.cam.s < 2.2 && !stage.folded.altar;
+  if (stage.folded.altar || far) {
     const t = `🕯️ ${spirits.length}`;
     ctx.font = "bold 12px Georgia, serif"; ctx.textAlign = "left";
     const w = ctx.measureText(t).width + 34, bx = x - w - 18, by = y - 40;
     ctx.fillStyle = "rgba(24,22,34,.85)"; ctx.beginPath(); ctx.roundRect(bx, by, w, 22, 8); ctx.fill();
     ctx.fillStyle = "#cfe0ff"; ctx.fillText(t, bx + 8, by + 12);
-    ctx.fillStyle = "#f0e2be"; ctx.font = "bold 14px Georgia, serif"; ctx.textAlign = "center"; ctx.fillText("+", bx + w - 13, by + 11);
-    stage.panelBtns.push([bx, by, w, 22, "altar"]);
+    ctx.textAlign = "center";
+    if (!far) { ctx.fillStyle = "#f0e2be"; ctx.font = "bold 14px Georgia, serif"; ctx.fillText("+", bx + w - 13, by + 11); stage.panelBtns.push([bx, by, w, 22, "altar"]); }
     return;
   }
   const title = `🕯️ ${p.name}`, sub = `Raises the fallen for ${num(price)} coins`;
@@ -1620,7 +1623,17 @@ function leavePlace() {
   const signAt = (x, y) => stage.scene && stage.signsOnScreen?.find(([, sx, sy, sw, sh]) => x >= sx && x <= sx + sw && y >= sy && y <= sy + sh)?.[0];
   // A pin of the last day's deeds opens its place's card, with what happened there.
   const markAt = (x, y) => !stage.scene && stage.markBoxes?.find(([bx, by, bw, bh]) => x >= bx && x <= bx + bw && y >= by && y <= by + bh)?.[4];
-  const placeAt = (x, y) => !stage.scene && stage.places?.find((p) => Math.hypot(p.x - x, p.y - y) < 28);
+  // A people's home is easy to hit, the more so the nearer one is; a small place between homes takes a truer aim
+  // (the user, Nov 10 2026), and the nearest of them wins.
+  const placeAt = (x, y) => {
+    if (stage.scene) return null;
+    let best = null, near = 1e9;
+    for (const p of stage.places || []) {
+      const d = Math.hypot(p.x - x, p.y - y), r = homeOf(p.pid) ? 30 + 9 * stage.cam.s : p.p.buildings.length ? 15 : 10;
+      if (d < r && d / r < near) { near = d / r; best = p; }
+    }
+    return best;
+  };
   // A place's name opens it even when people crowd its middle.
   const nameAt = (x, y) => !stage.scene && (window.map3d?.on ? map3d.nameAt(x, y) : stage.placeNames?.find(([, bx, by, bw, bh]) => x > bx && x < bx + bw && y > by && y < by + bh)?.[0]);
   // A building and its plaque; those working or sleeping there stand below it.

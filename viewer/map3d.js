@@ -409,7 +409,7 @@ function buildScene() {
   for (let y = -60; y < 700; y += 5.5) for (let x = -60; x < 1060; x += 5.5) {
     const jx = x + (f.hash(x * 7 | 0, y * 13 | 0) - 0.5) * 5.5, jy = y + (f.hash(x * 11 | 0, y * 5 | 0) - 0.5) * 5.5, i = f.cell(jx, jy);
     if (f.wet[i] || f.busy[i] || f.rawNear[i] < 20 || f.height[i] > 46 || (fogged && f.id[i] === 255)) continue;
-    if (f.hash(i, 77) < Math.pow(f.trees[i], 1.6)) spots.push([jx, jy, f.hash(i, 5), f.height[i] > 16 || f.hash(i, 31) < 0.55]);
+    if (f.trees[i] > 0.22 && f.hash(i, 77) < Math.pow(f.trees[i], 1.3)) spots.push([jx, jy, f.hash(i, 5), f.height[i] > 16 || f.hash(i, 31) < 0.55]);
   }
   // A fir is a trunk under three skirts of boughs, a broadleaf a trunk under a rough crown; each kind is one mesh.
   const season = +(query.get("season") ?? Math.floor(((Math.floor(state.tick / 24) % 365) * 4) / 365));
@@ -431,7 +431,7 @@ function buildScene() {
   // Broadleaves turn in autumn and stand bare and grey in winter; firs keep their green under the snow.
   const woods = new THREE.Group();
   woods.add(wood(fir, firs, (h) => season === 3 ? [0.42 + h * 0.1, 0.52 + h * 0.1, 0.5 + h * 0.08] : [0.13 + h * 0.07, 0.27 + h * 0.1, 0.13 + h * 0.04]),
-    wood(leaf, leaves, (h, v) => season === 2 ? [0.5 + v * 0.3, 0.26 + h * 0.16, 0.08] : season === 3 ? [0.36 + h * 0.06, 0.33 + h * 0.05, 0.31] : season === 0 ? [0.3 + h * 0.1, 0.46 + v * 0.1, 0.16] : [0.2 + h * 0.08, 0.38 + v * 0.1, 0.12]));
+    wood(leaf, leaves, (h, v) => season === 2 ? [0.42 + v * 0.2, 0.3 + h * 0.12, 0.1] : season === 3 ? [0.36 + h * 0.06, 0.33 + h * 0.05, 0.31] : season === 0 ? [0.3 + h * 0.1, 0.46 + v * 0.1, 0.16] : [0.2 + h * 0.08, 0.38 + v * 0.1, 0.12]));
   if (f.woods) scene.remove(f.woods);
   scene.add((f.woods = woods));
 
@@ -744,7 +744,11 @@ function buildLabels() {
       if (!marks.length) el.style.opacity = 0.45;
     } else el.textContent = `${home?.sigil || placeIcon(pl.p.kind)} ${pl.p.name}${folk ? " · " + folk : ""}`;
     box.append(el);
-    return { el, k, rank: home ? 1e6 : mode === 2 ? works.length * 100 : mode === 3 ? (el.style.opacity ? 0 : 1000) + pl.p.buildings.length : pl.p.buildings.length, at: new THREE.Vector3(pl.x, field.heightAt(pl.x, pl.y) + (home ? 15 : 6), pl.y), w: 0 };
+    // From afar only the homes are named; the larger places come as one nears, the rest nearer still.
+    const marked = (mode === 2 || mode === 3) && !el.style.opacity;
+    if (home) el.style.borderColor = factionColor[Object.keys(state.factions).find((f) => state.factions[f] === home)] || "";
+    else if (pl.p.buildings.length < 6 && !marked) el.classList.add("minor");
+    return { el, k, min: home ? 0 : marked ? 0 : pl.p.buildings.length >= 6 ? 1.35 : 2.1, rank: home ? 1e6 : mode === 2 ? works.length * 100 : mode === 3 ? (el.style.opacity ? 0 : 1000) + pl.p.buildings.length : pl.p.buildings.length, at: new THREE.Vector3(pl.x, field.heightAt(pl.x, pl.y) + (home ? 15 : 6), pl.y), w: 0 };
   }).sort((a, b) => b.rank - a.rank);
 }
 
@@ -754,7 +758,7 @@ function placeLabels() {
     v.copy(l.at).project(camera);
     l.w ||= l.el.offsetWidth;
     const x = (v.x * 0.5 + 0.5) * W, y = (-v.y * 0.5 + 0.5) * H, w = l.w, box = [x - w / 2 - 4, y - 10, x + w / 2 + 4, y + 10];
-    const seen = show.places && v.z < 1 && x > -50 && x < W + 50 && y > -20 && y < H + 20 && !taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1]);
+    const seen = show.places && 760 / cam.dist >= l.min && v.z < 1 && x > -50 && x < W + 50 && y > -20 && y < H + 20 && !taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1]);
     l.el.style.display = seen ? "" : "none";
     l.box = seen && box;
     if (!seen) continue;
