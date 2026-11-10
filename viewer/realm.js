@@ -223,19 +223,34 @@ function flyTo(pid) {
   Object.assign(stage.aim, { x, y, s: Math.max(stage.aim.s, 2.6) });
 }
 
+// The map's panels fold away to a small button each (the user, Nov 10 2026: every one of them should
+// minimise): a button with data-fold names its panel, the choice is kept in the browser, and a phone begins
+// with the peoples' list folded.
+const folded = (() => { try { return new Set(JSON.parse(localStorage.getItem("hollowmark-folded") || (innerWidth < 700 ? '["peoples"]' : "[]"))); } catch { return new Set(); } })();
+const foldShow = () => { const w = document.querySelector(".stage-wrap"); for (const k of ["modes", "rail", "peoples", "alerts"]) w?.classList.toggle(`fold-${k}`, folded.has(k)); };
+foldShow();
+document.addEventListener("click", (e) => {
+  const k = e.target.closest?.("[data-fold]")?.dataset.fold;
+  if (!k) return;
+  folded.has(k) ? folded.delete(k) : folded.add(k);
+  try { localStorage.setItem("hollowmark-folded", JSON.stringify([...folded])); } catch {}
+  foldShow();
+});
+
 function alertsSync(fid, f) {
   const wrap = document.querySelector(".stage-wrap");
   if (!$("#alerts")) {
     wrap.insertAdjacentHTML("beforeend", `<div id="alerts"></div>`);
     $("#alerts").addEventListener("click", (e) => {
       const b = e.target.closest("button");
-      if (!b) return;
+      if (!b || b.dataset.fold) return;
       if (b.dataset.place) flyTo(b.dataset.place);
       if (document.querySelector(".tab.open")) document.querySelector('#tabs button[data-tab="map"]').click();
       realm.tab = b.dataset.tab; realmSync(true);
     });
   }
-  const html = f ? realmAlerts(fid, f).map((a) => `<button class="${a.bad ? "bad" : ""}" data-tab="${a.tab}" data-place="${esc(a.place || "")}" title="${esc(a.text)}"><span>${a.icon}</span> ${esc(a.text)}</button>`).join("") : "";
+  const alerts = f ? realmAlerts(fid, f) : [];
+  const html = (alerts.length ? `<button data-fold="alerts" data-label="🔔 ${alerts.length}" title="Fold away, or open"></button>` : "") + alerts.map((a) => `<button class="${a.bad ? "bad" : ""}" data-tab="${a.tab}" data-place="${esc(a.place || "")}" title="${esc(a.text)}"><span>${a.icon}</span> ${esc(a.text)}</button>`).join("");
   if ($("#alerts").dataset.html !== html) $("#alerts").innerHTML = $("#alerts").dataset.html = html;
 }
 
@@ -243,10 +258,10 @@ function railSync(f) {
   const wrap = document.querySelector(".stage-wrap");
   if (!$("#rail")) {
     const btn = (attr, [t, label]) => { const [icon, ...name] = label.split(" "); return `<button data-${attr}="${t}" title="${name.join(" ")}"><span>${icon}</span><small>${name.join(" ")}</small></button>`; };
-    wrap.insertAdjacentHTML("beforeend", `<div id="rail" class="m3-panel"><div class="rail-realm">${REALM_TABS.map((t) => btn("realm", t)).join("")}<hr></div>${WORLD_TABS.map((t) => btn("win", t)).join("")}</div>`);
+    wrap.insertAdjacentHTML("beforeend", `<div id="rail" class="m3-panel"><button data-fold="rail" data-label="☰" title="Fold the menu away, or open it"></button><div class="rail-realm">${REALM_TABS.map((t) => btn("realm", t)).join("")}<hr></div>${WORLD_TABS.map((t) => btn("win", t)).join("")}</div>`);
     $("#rail").addEventListener("click", (e) => {
       const b = e.target.closest("button");
-      if (!b) return;
+      if (!b || b.dataset.fold) return;
       if (b.dataset.win) return document.querySelector(`#tabs button[data-tab="${b.classList.contains("on") ? "map" : b.dataset.win}"]`).click();
       realm.tab = realm.tab === b.dataset.realm ? "" : b.dataset.realm; realm.pick = null;
       // A realm panel and a window do not lie over each other.

@@ -23,7 +23,7 @@
 #m3-card table.market th { color: #a89878; font-weight: normal; }
 #m3-card table.market th[colspan] { text-align: left; padding-top: 5px; font-style: italic; }
 #m3-tip { position: absolute; pointer-events: none; padding: 2px 7px; font: 12px Georgia, serif; background: rgba(28, 18, 8, .88); color: #f4e8cc; border-radius: 3px; white-space: nowrap; }
-@media (max-width: 700px) { #m3-side.on-stage #m3-peoples { display: none; } #m3-peoples { font-size: 11px; } #m3-card { max-height: 40vh; } }
+@media (max-width: 700px) { #m3-peoples { font-size: 11px; } #m3-card { max-height: 40vh; } }
 #m3-side.on-stage { top: 46px; max-height: calc(100% - 240px); }
 #m3-side.realm-open #m3-peoples { display: none; }
 #m3-card button[data-close] { float: right; padding: 0 7px; }
@@ -99,3 +99,18 @@ header #tabs { display: none; }
 @media (max-width: 700px) { #alerts { top: auto; bottom: 152px; right: 8px; max-width: 80%; } #alerts button { font-size: 11px; } .stage-hint { top: 38%; width: calc(100% - 40px); } }
 #realm .book { margin: 6px 0 8px; padding: 6px 8px; border: 1px solid #4a3d2c; border-radius: 6px; background: rgba(0, 0, 0, .18); line-height: 1.5; }
 #realm .bad { color: #e07a5f; }
+
+/* On the stage the views stand in one row at the very top, the Legend first (the user, Nov 10 2026). */
+#m3-side.on-stage #m3-modes { position: absolute; top: -34px; left: -64px; width: max-content; max-width: calc(100vw - 60px); }
+#m3-modes .legend-open { position: static; }
+@media (max-width: 700px) { #m3-side.on-stage #m3-modes { top: -100px; left: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; } }
+/* Folding (realm.js): a panel's fold button shows – while open and the panel's name while folded, alone. */
+[data-fold]::before { content: "–"; } [data-fold] { flex: none; }
+.fold-modes #m3-modes [data-fold="modes"]::before, .fold-rail #rail [data-fold="rail"]::before, .fold-peoples #m3-peoples [data-fold="peoples"]::before, .fold-alerts #alerts [data-fold="alerts"]::before { content: attr(data-label); }
+.fold-modes #m3-modes > :not([data-fold]):not(.legend-open), .fold-rail #rail > :not([data-fold]), .fold-peoples #m3-peoples > :not(.m3-head), .fold-peoples #m3-peoples .m3-head > span, .fold-alerts #alerts > :not([data-fold]) { display: none !important; }
+.m3-head { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
+.m3-head button, #rail [data-fold] { font: inherit; font-size: 12px; padding: 0 7px; border: 1px solid #5a4a36; border-radius: 6px; background: #2c251d; color: inherit; cursor: pointer; white-space: nowrap; }
+#rail [data-fold] { align-self: stretch; padding: 1px 0; }
+#alerts [data-fold] { border-left-width: 1px; padding: 1px 8px; }
+@media (max-width: 700px) { #rail [data-fold] { align-self: center; padding: 8px 12px; } #m3-modes .legend-open { order: -2; } #m3-modes [data-fold] { order: -1; } }
+@media (max-width: 700px) { .fold-rail #rail { right: auto; } }
