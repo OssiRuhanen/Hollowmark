@@ -21,6 +21,11 @@ const DRIVERS: i32 = 6;
 pub const SURPLUS: u32 = 300;
 /// Coins a wagon takes from the treasury to buy with, at most.
 const WAGON_PURSE: u32 = 600;
+/// Days of its buildings' keep a treasury holds back from its wagons' buying.
+pub const KEEP_DAYS: u32 = 30;
+/// Coins of a market's purse wagons leave for folk: a wagon sells only while more than this is left.
+/// The day's keep (some 100 coins) went to the first wagon that called, and folk were paid nothing.
+pub const FOLK_PURSE: u32 = 300;
 /// The item a wagon is made from, and what each upgrade costs from the store.
 pub const WAGON_ITEM: &str = "tilt_wagon";
 pub const UPGRADES: [(&str, &[(&str, u32)]); 3] = [("capacity", &[("cart", 1)]), ("speed", &[("horse", 1)]), ("guards", &[("sword", 1), ("leather_armor", 1)])];
@@ -81,7 +86,7 @@ fn sale_value(world: &World, content: &Content, place: &str, item: &str, n: u32)
     let (mut held, mut purse, mut got) = (m.stock.get(item).copied().unwrap_or(0), m.purse, 0);
     for _ in 0..n {
         let p = price_at(content, held, item);
-        if p < floor || p > purse {
+        if p < floor || p + FOLK_PURSE > purse {
             break;
         }
         (held, purse, got) = (held + 1, purse - p, got + p);
@@ -450,6 +455,7 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
         // Wares to sell, and coins to buy with, when some market is open to them.
         if world.markets.keys().any(|p| *p != home && open_to(world, fid, p)) {
             let (sell, buy) = rules(world, content, fid);
+            let reserve = keep_cost(world, fid) * KEEP_DAYS;
             let f = world.factions.get_mut(fid).unwrap();
             let mut room = load_of(w);
             for (k, keep) in sell {
@@ -461,7 +467,8 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
                 }
             }
             if !buy.is_empty() {
-                let n = f.treasury.min(WAGON_PURSE);
+                // What the treasury holds past 30 days of its buildings' keep: the keep comes first.
+                let n = f.treasury.saturating_sub(reserve).min(WAGON_PURSE);
                 f.treasury -= n;
                 f.flow("wagons", -(n as i64));
                 w.purse += n;
@@ -482,7 +489,7 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
         let floor = content.items.get(&k).map_or(1, |d| d.value.div_ceil(2)).max(1);
         for _ in 0..n {
             let p = pays(world, content, &here, &k);
-            if p == 0 || p < floor {
+            if p == 0 || p < floor || p + FOLK_PURSE > world.markets[&here].purse {
                 break;
             }
             let m = world.markets.get_mut(&here).unwrap();
