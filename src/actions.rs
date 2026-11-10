@@ -3156,7 +3156,8 @@ fn blocker(world: &World, content: &Content, c: &Character, rid: &str, notes: bo
         return Some(format!("you made {} from {} by {q} within the last 12 hours, and {rid} would only turn it back at a loss: sell, stall or use it", names(&r.inputs), names(&r.outputs)));
     }
     if let Some(k) = r.rite.as_ref().and_then(|x| x.with.as_ref()).filter(|k| c.inventory.get(*k).copied().unwrap_or(0) == 0) {
-        return Some(format!("{rid} is played on a {} carried in your pack (not spent)", content.item_name(k)));
+        // Father Cain rang the dusk bell 5 times in session 1365, no sanctus bell in the valley, told only to carry one.
+        return Some(format!("{rid} is played on a {} carried in your pack (not spent){}", content.item_name(k), if notes { where_to_get(world, content, c, k, true) } else { String::new() }));
     }
     if r.rite.as_ref().is_some_and(|x| x.blight > 0.0) && !world.places[&c.place].resources.iter().any(|x| x.def.skill == "farming" && x.def.stock >= 2.0) {
         return Some(format!("no crop stands in the fields here for {rid} to blight: wheat and flax grow at farms, flax fields and open fields"));

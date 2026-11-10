@@ -788,8 +788,15 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 if let Some((k, n)) = r.outputs.iter().find(|(k, o)| held(k) >= **o).map(|(k, _)| (k, held(k))) {
                     let _ = write!(line, "; you hold {n} {} already: if that is what the goal wanted, it is done", content.item_name(k));
                 }
+                // Father Cain's goal named ring_dusk_bell as "3 wax candle, 1 holy water -> nothing", never the
+                // sanctus bell it is played on, and no one in the valley held one (session 1365).
+                let mut need = r.inputs.clone();
+                if let Some(k) = r.rite.as_ref().and_then(|x| x.with.as_ref()).filter(|k| c.inventory.get(*k).copied().unwrap_or(0) == 0) {
+                    let _ = write!(line, "; played on a {} carried in your pack", content.item_name(k));
+                    need.insert(k.clone(), 1);
+                }
                 let _ = writeln!(out, "{line}");
-                missing_lines(world, content, c, &bag_missing(&usable, &r.inputs), false, &mut out);
+                missing_lines(world, content, c, &bag_missing(&usable, &need), false, &mut out);
             }
             if let Some(have) = &t.have {
                 let missing = bag_missing(&usable, have);
