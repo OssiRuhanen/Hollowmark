@@ -11,6 +11,8 @@ if [ $# -gt 0 ]; then
   mods=(); for a in "$@"; do mods+=("${a%%=*}=/adapters/${a#*=}"); done
   lora=(--enable-lora --max-lora-rank 32 --max-loras 2 --lora-modules "${mods[@]}")
 fi
+# A stuck server is restarted by the watcher (one at a time, it outlives this script).
+setsid "$root/scripts/ft/watch.sh" > /dev/null 2>&1 < /dev/null &
 docker rm -f hollowmark-day >/dev/null 2>&1 || true
 docker run -d --restart unless-stopped --name hollowmark-day --gpus all --ipc=host --shm-size=32g \
   --ulimit memlock=-1 --ulimit stack=67108864 -p 127.0.0.1:8001:8001 \

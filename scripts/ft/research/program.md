@@ -26,6 +26,15 @@ before w1 can switch to it.
 
 ## The measure (fixed; you cannot change it)
 
+**The world moved on (Nov 10 2026).** The held-out sessions are now those named in `research/held`
+(first and last session) and the anchor the adapter named in `research/anchor`; the numbers below
+(989 asks, sessions 1136-1154, 19 worlds, ft1031b) describe the first held-out set, and results
+before the move are not comparable with those after it. Why: the map, markets and one pile of goods
+changed play (verb mix 19.8 from the pool's, market 4% of decisions, talk halved). The pool now
+holds only sessions after the held-out ones; mine from the newest. In w1 the local model plays its
+folk's plain hours only: a character in need (hunger or thirst 60+, health under 50) or just
+refused is asked of the cloud model, so refusals in plain work matter most.
+
 - `eval.py` asks a model all 989 held-out prompts (frozen w1 worlds from sessions 1136-1154, at six
   hours of the day) 3 times each, as play asks them, and the engine judges every reply on the world
   it was asked in. **bad = refused.**

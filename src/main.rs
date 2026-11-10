@@ -333,7 +333,7 @@ fn main() -> anyhow::Result<()> {
             let prompt = view::day_prompt(&w, &content, c, &ch);
             let b = brain::make(&brain, &model, &model, "low", "low", None, None, "", None)?;
             let runs: Vec<_> = std::thread::scope(|s| {
-                let hs: Vec<_> = (0..n).map(|_| s.spawn(|| b.decide(&w, c, &ch, view::DAY_SYSTEM, &prompt))).collect();
+                let hs: Vec<_> = (0..n).map(|_| s.spawn(|| b.decide(&w, c, &ch, view::DAY_SYSTEM, &prompt, false))).collect();
                 hs.into_iter().map(|h| h.join().unwrap()).collect()
             });
             println!("{} options, prompt {} chars\n", ch.len(), prompt.len());

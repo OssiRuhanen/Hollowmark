@@ -5,7 +5,7 @@ use crate::content::Content;
 use crate::events::Event;
 use crate::state::*;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::io::Write;
 use std::path::Path;
@@ -127,6 +127,39 @@ fn night_arms(decisions: &[Value], nights: &[Value], physical: &[&str]) -> BTree
         *a.entry("night_chars".into()).or_default() += n.1;
     }
     arms
+}
+
+/// Two day models in one world (brain::Llm::b): the folk whose plain hours the second model takes
+/// beside the folk on the day model alone, and which model answered the first group's asks. "In
+/// need" is hunger or thirst pressing or health low when asked (sim::care): folk kept worse show more.
+fn models(decisions: &[Value], physical: &[&str]) -> String {
+    let asked: Vec<&Value> = decisions.iter().filter(|d| d["prompt_chars"].is_u64() && d["model"].is_string()).collect();
+    let mut by_who: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for d in &asked {
+        by_who.entry(d["who"].as_str().unwrap_or("")).or_default().insert(d["model"].as_str().unwrap_or(""));
+    }
+    let all: BTreeSet<&str> = by_who.values().flatten().copied().collect();
+    let mut s = String::new();
+    if all.len() < 2 {
+        return s;
+    }
+    let _ = writeln!(s, "\n## Day models\n");
+    let line = |name: String, ds: Vec<&&Value>| {
+        let n = ds.len().max(1) as f32;
+        let pct = |f: &dyn Fn(&Value) -> bool| 100.0 * ds.iter().filter(|d| f(d)).count() as f32 / n;
+        let verb = |d: &Value| d["verb"].as_str().unwrap_or("?").to_string();
+        format!("- {name}: {} asked, failed {:.1}%, idle {:.1}%, deeds {:.1}%, in need {:.1}%\n", ds.len(), pct(&|d| !d["failed"].is_null()), pct(&|d| ["move", "sleep", "rest", "wait"].contains(&verb(d).as_str())),
+            pct(&|d| d["failed"].is_null() && physical.contains(&verb(d).as_str())), pct(&|d| d["care"] == "need"))
+    };
+    // The day model is the one asked in need; the other's folk are those it ever answered for.
+    let day = all.iter().max_by_key(|m| asked.iter().filter(|d| d["model"] == **m && !d["care"].is_null()).count()).copied().unwrap_or("");
+    let two = |d: &&&Value| by_who[d["who"].as_str().unwrap_or("")].iter().any(|m| *m != day);
+    s += &line("folk on two models".into(), asked.iter().filter(two).collect());
+    for m in &all {
+        s += &line(format!("  of those, {m}"), asked.iter().filter(two).filter(|d| d["model"] == *m).collect());
+    }
+    s += &line(format!("folk on {day} alone"), asked.iter().filter(|d| !two(d)).collect());
+    s
 }
 
 /// The prompt variants on trial (content/variants.json) beside the plain prompt, over the last 20
@@ -529,6 +562,7 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
     let _ = write!(s, "{}", new_things(dir, &world, content, session));
     let arms = json!({"variants": arms(&decisions, &physical, "variant"), "night_variants": night_arms(&decisions, &nights, &physical)});
     let _ = write!(s, "{}", variants(dir, content, session, &arms));
+    let _ = write!(s, "{}", models(&decisions, &physical));
 
     let summary = json!({
         "session": session, "decisions": total, "failed": failed, "productive": productive, "world_changing": world_changing,

@@ -13,25 +13,35 @@
 set -uo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd); cd "$root"
 res=$root/worlds/lab/ft/research; w1=$root/worlds/w1
-mkdir -p "$res"/{queue,done,runs,pool,evals}
+mkdir -p "$res"/{queue,done,runs,pool,heldout,evals}
 [ -e "$res/champion" ] || { echo "no $res/champion (an adapter under worlds/lab/ft)" >&2; exit 1; }
 # Evals are keyed by the engine that judged them (src/ and content/), not by the scripts' commit.
 tag=e$(git rev-parse HEAD:src HEAD:content | sha1sum | cut -c1-7)
-anchor=ft1031b
+# The held-out sessions and the anchor move on with the world (research/held: "first last";
+# research/anchor: an adapter). They began as 1136-1154 and ft1031b; by Nov 10 2026 the verb mix
+# of play had moved 19.8 from the pool's (markets 4% of decisions, talk halved), past the guard's 10.
+read -r held_from held_to < "$res/held" 2> /dev/null || { held_from=1136; held_to=1154; }
+anchor=$(cat "$res/anchor" 2> /dev/null || echo ft1031b)
 log() { echo "[$(date +%F' '%H:%M)] $*" | tee -a "$res/loop.log"; }
 export PATH=$HOME/.cargo/bin:$PATH
 cargo build --release -q || exit 1
 
 freeze_pool() {
-  # Session N's trace is whole once session N+1 has begun. Held out: up to 1154 (heldout/).
+  # Session N's trace is whole once session N+1 has begun. The held-out sessions go to heldout/,
+  # later ones to the pool; mining draws on the newest of them, so the pool follows the world.
   local last; last=$(tail -1 "$w1/sessions.jsonl" | jq .session)
   for f in "$w1"/backups/state-*.json; do
     local n; n=$(basename "$f" .json); n=${n#state-}
-    [[ $n =~ ^[0-9]+$ ]] && [ "$n" -gt 1154 ] && [ "$n" -lt "$last" ] && [ ! -e "$res/pool/s$n/prompts.jsonl" ] && [ -e "$w1/decisions-$n.jsonl" ] || continue
-    mkdir -p "$res/pool/s$n" && cp "$f" "$res/pool/s$n/state.json"
-    ./target/release/hollowmark judge "$res/pool/s$n" --prompts --trace "$w1/decisions-$n.jsonl" --hours 0,3,6,9,12,15 > /dev/null 2>> "$res/loop.log" \
-      && log "pool: s$n frozen ($(wc -l < "$res/pool/s$n/prompts.jsonl") prompts)" || { log "pool: s$n failed"; rm -rf "$res/pool/s$n"; }
+    [[ $n =~ ^[0-9]+$ ]] && [ "$n" -ge "$held_from" ] && [ "$n" -lt "$last" ] && [ -e "$w1/decisions-$n.jsonl" ] || continue
+    local to=pool; [ "$n" -le "$held_to" ] && to=heldout
+    [ ! -e "$res/$to/s$n/prompts.jsonl" ] || continue
+    mkdir -p "$res/$to/s$n" && cp "$f" "$res/$to/s$n/state.json"
+    ./target/release/hollowmark judge "$res/$to/s$n" --prompts --trace "$w1/decisions-$n.jsonl" --hours 0,3,6,9,12,15 > /dev/null 2>> "$res/loop.log" \
+      && log "$to: s$n frozen ($(wc -l < "$res/$to/s$n/prompts.jsonl") prompts)" || { log "$to: s$n failed"; rm -rf "$res/$to/s$n"; }
   done
+  asks=$(cat "$res"/heldout/s*/prompts.jsonl 2> /dev/null | wc -l)
+  starts=$(( $(ls "$res"/heldout/s*/state.json 2> /dev/null | wc -l) - 2 ))  # a rollout verdict stands on all worlds but two
+  [ "$last" -gt "$held_to" ] && [ "$asks" -gt 0 ]  # the held-out sessions are all played
 }
 
 serving() { curl -s 127.0.0.1:8001/v1/models | jq -r '.data[].id' 2>/dev/null; }
@@ -40,26 +50,8 @@ serve() {  # serve these adapters (names under worlds/lab/ft) unless already ser
   [ $need = 0 ] || scripts/ft/serve.sh $(for m in "$@"; do echo "$m=$m/final"; done) >> "$res/loop.log" 2>&1
 }
 # Rollouts play 24 hours (rollout.py's default; starving takes a day to show): names end in -h24.
-rollout() { [ -e "$res/rollouts/$1-$tag-h24/per-start.json" ] && [ "$(jq '[.[] | select(.failed)] | length' "$res/rollouts/$1-$tag-h24/per-start.json")" -ge 17 ] || python3 scripts/ft/rollout.py "$1" --tag "$tag" >> "$res/loop.log" 2>&1; }
-evaluate() { [ -e "$res/evals/$1-$tag.jsonl" ] && [ "$(wc -l < "$res/evals/$1-$tag.jsonl")" -ge 2967 ] || python3 scripts/ft/eval.py "$1" --samples 3 --tag "$tag" >> "$res/loop.log" 2>&1; }
-
-# vLLM froze on Nov 5 at 11:48 (40 requests running, no token for 9 hours, the API still up, so
-# Docker never restarted it): r01's rollouts timed out and r02 mined nothing. A server with
-# requests running and no new generated token for 3 minutes is restarted; one stopped (training)
-# or up for under 10 minutes is left alone.
-watchdog() {
-  local last="" same=0
-  while sleep 60; do
-    [ "$(docker inspect -f '{{.State.Running}}' hollowmark-day 2>/dev/null)" = true ] || { same=0; continue; }
-    local up; up=$(( $(date +%s) - $(date -d "$(docker inspect -f '{{.State.StartedAt}}' hollowmark-day)" +%s) ))
-    [ "$up" -gt 600 ] || { same=0; continue; }
-    local m; m=$(curl -s -m 20 127.0.0.1:8001/metrics)
-    local run tok; run=$(awk '/^vllm:num_requests_running/ {s+=$2} END {print s+0}' <<< "$m"); tok=$(awk '/^vllm:generation_tokens_total/ {s+=$2} END {print s+0}' <<< "$m")
-    if [ "${run%.*}" -gt 0 ] && [ "$tok" = "$last" ]; then same=$((same + 1)); else same=0; fi
-    last=$tok
-    if [ $same -ge 3 ]; then log "watchdog: vLLM stuck ($run running, no token for 3 min); restarting it"; docker restart hollowmark-day > /dev/null; same=0; fi
-  done
-}
+rollout() { [ -e "$res/rollouts/$1-$tag-h24/per-start.json" ] && [ "$(jq '[.[] | select(.failed)] | length' "$res/rollouts/$1-$tag-h24/per-start.json")" -ge "$starts" ] || python3 scripts/ft/rollout.py "$1" --tag "$tag" >> "$res/loop.log" 2>&1; }
+evaluate() { [ -e "$res/evals/$1-$tag.jsonl" ] && [ "$(wc -l < "$res/evals/$1-$tag.jsonl")" -ge $((3 * asks)) ] || python3 scripts/ft/eval.py "$1" --samples 3 --tag "$tag" >> "$res/loop.log" 2>&1; }
 
 research() {
   # The researcher works in research/ inside Logos's sandbox (no keys, no network); it may read the
@@ -111,7 +103,7 @@ run() {  # one experiment spec
     local r
     for _ in 1 2 3; do
       rollout "$champ"; rollout "$name"
-      r=$(python3 scripts/ft/verdict.py --rollout "$champ-$tag-h24" "$name-$tag-h24"); [ "$(jq .starts <<< "$r")" -ge 17 ] && break
+      r=$(python3 scripts/ft/verdict.py --rollout "$champ-$tag-h24" "$name-$tag-h24"); [ "$(jq .starts <<< "$r")" -ge "$starts" ] && break
       log "$name: rollouts finished only $(jq .starts <<< "$r") worlds; again"
       rm -f "$res/rollouts/$champ-$tag-h24/per-start.json" "$res/rollouts/$name-$tag-h24/per-start.json"
     done
@@ -123,9 +115,9 @@ run() {  # one experiment spec
 
 [ -e "$res/results.tsv" ] || printf 'date\tname\tfrom\tpairs\tchampion\trefused [champ, chal]\tgain [ci95]\tbehaviour [champ, chal, anchor]\tverdict\n' > "$res/results.tsv"
 log "loop starts at $tag, champion $(cat "$res/champion")"
-watchdog & trap 'kill $! 2>/dev/null' EXIT
+setsid scripts/ft/watch.sh > /dev/null 2>&1 < /dev/null &
 while [ ! -e "$res/STOP" ]; do
-  freeze_pool
+  freeze_pool || { log "held-out sessions $held_from-$held_to not all played yet; sleeping an hour"; sleep 3600; continue; }
   next=$(ls "$res"/queue/*.json 2>/dev/null | sort -V | head -1)
   if [ -z "$next" ]; then
     research

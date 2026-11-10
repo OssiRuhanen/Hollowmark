@@ -166,6 +166,7 @@ while [ ! -e "$world/STOP" ]; do
   # Extra run flags from the world, read each session (e.g. a second day model for some
   # characters: --day-model-b api:claude-haiku-5-5 --b-share 0.08).
   extra=$(cat "$world/run-args" 2>/dev/null || true)
+  case "$extra" in *local:*) setsid scripts/ft/watch.sh > /dev/null 2>&1 < /dev/null & ;; esac
   # shellcheck disable=SC2086
   ./target/release/hollowmark run "$world" --ticks "$ticks" --publish $extra 2> >(tee "$tree.run.err" >&2)
   rc=$?

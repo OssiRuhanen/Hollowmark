@@ -93,6 +93,12 @@ fn moved(text: String, action: &Action, before: &Bag, after: &Bag) -> String {
     format!("{head} {}", Value::Object(args))
 }
 
+/// A moment that wants the better of two day models: hunger or thirst pressing, or health low.
+/// The plain hours are the bulk model's (brain::Llm::b).
+pub fn care(c: &Character) -> bool {
+    c.hunger >= 60.0 || c.thirst >= 60.0 || c.health < 50.0
+}
+
 /// Mara, Beard, Corvin, Adanneon and Bennet named a deed of 0 of a thing as a stand-in and their
 /// real deed as "then", and lost both 7 times (session 885): the deed named next is done now.
 fn placeholder_then(d: Decision, choices: &[actions::Choice]) -> Decision {
@@ -1431,11 +1437,11 @@ impl<'a> Sim<'a> {
 
     fn decide_all(&mut self, idle: Vec<String>) -> anyhow::Result<()> {
         let mut retry = vec![];
-        self.decide_batch(&idle, &mut retry)?;
+        self.decide_batch(&idle, &mut retry, false)?;
         if !retry.is_empty() {
             let mut again = vec![];
             // The first batch answered: a retry of only lost calls that is lost again is no outage.
-            if let Err(e) = self.decide_batch(&retry, &mut again) {
+            if let Err(e) = self.decide_batch(&retry, &mut again, true) {
                 if !crate::brain::service_down(&e) {
                     return Err(e);
                 }
@@ -1493,23 +1499,24 @@ impl<'a> Sim<'a> {
         }
     }
 
-    /// Ask every character in `ids` in parallel, then apply in order.
-    fn decide_batch(&mut self, ids: &[String], failed: &mut Vec<String>) -> anyhow::Result<()> {
+    /// Ask every character in `ids` in parallel, then apply in order. `again`: they were just
+    /// refused and are asked anew, of the better model.
+    fn decide_batch(&mut self, ids: &[String], failed: &mut Vec<String>, again: bool) -> anyhow::Result<()> {
         let world = &self.world;
         let content = self.content;
         let brain = self.brain;
-        let asks: Vec<(String, Vec<actions::Choice>, String, String, Option<String>)> = ids
+        let asks: Vec<(String, Vec<actions::Choice>, String, String, Option<String>, Option<&str>)> = ids
             .iter()
             .map(|id| {
                 let choices = actions::choices(world, content, id);
                 let v = view::variant(world, content, id, false);
                 let (system, prompt) = view::with_variant(v, view::DAY_SYSTEM, view::day_prompt(world, content, &world.characters[id], &choices));
-                (id.clone(), choices, prompt, system, v.map(|v| v.id.clone()))
+                (id.clone(), choices, prompt, system, v.map(|v| v.id.clone()), if again { Some("refused") } else { care(&world.characters[id]).then_some("need") })
             })
             .collect();
-        let replies: Vec<anyhow::Result<(Decision, String)>> = par_map(&asks, self.parallel, |(id, choices, prompt, system, _)| {
+        let replies: Vec<anyhow::Result<(Decision, String)>> = par_map(&asks, self.parallel, |(id, choices, prompt, system, _, care)| {
             let t0 = std::time::Instant::now();
-            let r = brain.decide(world, &world.characters[id], choices, system, prompt);
+            let r = brain.decide(world, &world.characters[id], choices, system, prompt, care.is_some());
             if t0.elapsed().as_secs() > 60 {
                 eprintln!("slow decision for {id}: {:.0}s", t0.elapsed().as_secs_f32());
             }
@@ -1517,8 +1524,9 @@ impl<'a> Sim<'a> {
         });
         self.check_brain(&replies)?;
         let mut talks: Vec<(String, String, String)> = vec![];
-        for ((id, choices, prompt, _, variant), reply) in asks.into_iter().zip(replies) {
+        for ((id, choices, prompt, _, variant, care), reply) in asks.into_iter().zip(replies) {
             let tick = self.world.tick;
+            let model = Some(brain.day_model(&self.world.characters[&id], care.is_some())).filter(|m| !m.is_empty());
             // All decide at once, then act in turn: Brann, arrested by Edda, still walked off on
             // the move he chose before (review of Oct 23).
             if !free_to_act(&self.world.characters[&id], tick) {
@@ -1610,7 +1618,7 @@ impl<'a> Sim<'a> {
                 }
                 None => c.last_failure = None,
             }
-            self.trace.push(json!({"tick": tick, "who": id, "verb": verb, "variant": variant, "night_variant": self.world.characters.get(&id).map(|c| &c.mind.night_variant).filter(|v| !v.is_empty()), "prompt_chars": prompt.len(), "prompt": prompt, "reply": raw, "why": why, "failed": failed_reason}));
+            self.trace.push(json!({"tick": tick, "who": id, "verb": verb, "model": model, "care": care, "variant": variant, "night_variant": self.world.characters.get(&id).map(|c| &c.mind.night_variant).filter(|v| !v.is_empty()), "prompt_chars": prompt.len(), "prompt": prompt, "reply": raw, "why": why, "failed": failed_reason}));
         }
         // Conversations run in parallel; each is a short exchange of lines.
         let world = &self.world;
@@ -3131,7 +3139,7 @@ mod tests {
 
     struct Unavailable;
     impl Brain for Unavailable {
-        fn decide(&self, _: &World, _: &Character, _: &[actions::Choice], _: &str, _: &str) -> anyhow::Result<(Decision, String)> {
+        fn decide(&self, _: &World, _: &Character, _: &[actions::Choice], _: &str, _: &str, _: bool) -> anyhow::Result<(Decision, String)> {
             Err(crate::brain::ServiceDown("token quota exhausted".into()).into())
         }
         fn reflect(&self, _: &Character, _: &str, _: &str) -> anyhow::Result<Value> {
@@ -3154,7 +3162,7 @@ mod tests {
     fn unusable_model_replies_do_not_stop_the_world() {
         struct Malformed;
         impl Brain for Malformed {
-            fn decide(&self, _: &World, _: &Character, _: &[actions::Choice], _: &str, _: &str) -> anyhow::Result<(Decision, String)> {
+            fn decide(&self, _: &World, _: &Character, _: &[actions::Choice], _: &str, _: &str, _: bool) -> anyhow::Result<(Decision, String)> {
                 Err(anyhow::anyhow!("no JSON object in reply"))
             }
             fn reflect(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
@@ -3188,9 +3196,9 @@ mod tests {
     fn one_lost_call_does_not_stop_the_session() {
         struct OneDown(std::sync::Mutex<Option<String>>);
         impl Brain for OneDown {
-            fn decide(&self, w: &World, c: &Character, ch: &[actions::Choice], s: &str, p: &str) -> anyhow::Result<(Decision, String)> {
+            fn decide(&self, w: &World, c: &Character, ch: &[actions::Choice], s: &str, p: &str, _: bool) -> anyhow::Result<(Decision, String)> {
                 if self.0.lock().unwrap().get_or_insert_with(|| c.id.clone()) == &c.id { return Err(crate::brain::ServiceDown("codex failed: stream: timed out reading response".into()).into()) }
-                crate::brain::Scripted.decide(w, c, ch, s, p)
+                crate::brain::Scripted.decide(w, c, ch, s, p, false)
             }
             fn reflect(&self, c: &Character, s: &str, p: &str) -> anyhow::Result<Value> { crate::brain::Scripted.reflect(c, s, p) }
             fn say(&self, c: &Character, s: &str, p: &str) -> anyhow::Result<Value> { crate::brain::Scripted.say(c, s, p) }
@@ -4090,7 +4098,7 @@ mod tests {
     /// Answers every offer with a counter, and every counter with yes.
     struct Haggler;
     impl Brain for Haggler {
-        fn decide(&self, _: &World, _: &Character, _: &[actions::Choice], _: &str, _: &str) -> anyhow::Result<(Decision, String)> {
+        fn decide(&self, _: &World, _: &Character, _: &[actions::Choice], _: &str, _: &str, _: bool) -> anyhow::Result<(Decision, String)> {
             anyhow::bail!("unused")
         }
         fn reflect(&self, _: &Character, _: &str, _: &str) -> anyhow::Result<Value> {

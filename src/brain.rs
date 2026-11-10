@@ -31,8 +31,13 @@ pub trait Brain: Sync {
     fn check_ready(&self) -> anyhow::Result<()> {
         Ok(())
     }
-    /// Day decision. Returns the decision and the raw model reply.
-    fn decide(&self, world: &World, c: &Character, choices: &[Choice], system: &str, prompt: &str) -> anyhow::Result<(Decision, String)>;
+    /// Day decision. Returns the decision and the raw model reply. `care`: the moment wants the
+    /// better model (sim::care), where the brain has two.
+    fn decide(&self, world: &World, c: &Character, choices: &[Choice], system: &str, prompt: &str, care: bool) -> anyhow::Result<(Decision, String)>;
+    /// The model that answers this character's day decision now, for the trace ("" when there is none to name).
+    fn day_model(&self, _c: &Character, _care: bool) -> String {
+        String::new()
+    }
     /// Night reflection: free JSON (see view::night_prompt).
     fn reflect(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value>;
     /// One line of conversation: {"say": "...", "end": bool}.
@@ -120,8 +125,10 @@ pub trait Call: Sync {
 /// for reflection, each over its own transport.
 pub struct Llm {
     pub transport: Box<dyn Call>,
-    /// A second day model for some characters, to compare models in one world: (transport,
-    /// model, share of characters). Its service failing (or its budget spent) falls back to the day model.
+    /// A second day model for some characters: (transport, model, share of characters). It takes
+    /// their plain hours; one in need or just refused is asked of the day model (sim::care), as r19
+    /// starved three of its folk beside food in sessions 1310-1330 while failing no more than Luna
+    /// at crafting, gathering and storing. Its service failing falls back to the day model.
     pub b: Option<(Box<dyn Call>, String, f32)>,
     /// None: the night calls go through the day's transport. Two Codex transports each logged their
     /// part of one rise in the weekly limit, so tokens per % read wrong (Oct 29 2026).
@@ -151,7 +158,9 @@ impl Llm {
     }
     /// A call on the given transport; when its service is down, the B model takes it and the rest of the session.
     fn call(&self, t: &dyn Call, model: &str, reasoning: &str, key: &str, system: &str, prompt: &str) -> anyhow::Result<String> {
-        let Some((b, b_model, _)) = self.b.as_ref() else { return t.call(model, reasoning, key, system, prompt) };
+        // Not a B model that is down itself: w1 stood still on Nov 10 2026 when the day service
+        // failed and every call went to a frozen vLLM.
+        let Some((b, b_model, _)) = self.b.as_ref().filter(|_| !self.b_down.load(Ordering::Relaxed)) else { return t.call(model, reasoning, key, system, prompt) };
         if !self.fallen.load(Ordering::Relaxed) {
             match t.call(model, reasoning, key, system, prompt) {
                 Err(e) if service_down(&e) => {
@@ -164,10 +173,14 @@ impl Llm {
         }
         b.call(b_model, reasoning, key, system, prompt)
     }
+    /// Whether the B model answers this character now: its folk's plain hours, and every hour once the day service is down.
+    fn on_b(&self, c: &Character, care: bool) -> bool {
+        self.b.as_ref().is_some_and(|b| on_b(&c.id, b.2) && (!care || self.fallen.load(Ordering::Relaxed))) && !self.b_down.load(Ordering::Relaxed)
+    }
     /// A day call: on the B model for its characters, on the pace model while the week runs ahead,
     /// each falling back to the day model when its service fails.
-    fn day(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<String> {
-        if let Some((t, model, _)) = self.b.as_ref().filter(|b| on_b(&c.id, b.2) && !self.b_down.load(Ordering::Relaxed)) {
+    fn day(&self, c: &Character, care: bool, system: &str, prompt: &str) -> anyhow::Result<String> {
+        if let Some((t, model, _)) = self.b.as_ref().filter(|_| self.on_b(c, care)) {
             match t.call(model, &self.reasoning_day, &c.id, system, prompt) {
                 Err(e) if service_down(&e) && !self.fallen.load(Ordering::Relaxed) => {
                     if !self.b_down.swap(true, Ordering::Relaxed) {
@@ -241,8 +254,11 @@ impl Brain for Llm {
         }
         Ok(())
     }
-    fn decide(&self, _w: &World, c: &Character, choices: &[Choice], system: &str, prompt: &str) -> anyhow::Result<(Decision, String)> {
-        let raw = self.day(c, system, prompt)?;
+    fn day_model(&self, c: &Character, care: bool) -> String {
+        if self.on_b(c, care) { self.b.as_ref().unwrap().1.clone() } else { self.day_model.clone() }
+    }
+    fn decide(&self, _w: &World, c: &Character, choices: &[Choice], system: &str, prompt: &str, care: bool) -> anyhow::Result<(Decision, String)> {
+        let raw = self.day(c, care, system, prompt)?;
         let d = parse_decision(&raw, choices.len()).map_err(|e| anyhow::anyhow!("{e}; reply was ({} chars): {}", raw.chars().count(), raw.chars().take(2000).collect::<String>()))?;
         Ok((d, raw))
     }
@@ -258,7 +274,7 @@ impl Brain for Llm {
         extract_json(&self.call(self.night(), &self.night_model, &self.reasoning_night, key, system, prompt)?)
     }
     fn say(&self, c: &Character, system: &str, prompt: &str) -> anyhow::Result<Value> {
-        extract_json(&self.day(c, system, prompt)?)
+        extract_json(&self.day(c, false, system, prompt)?)
     }
     fn usage(&self) -> Value {
         let mut u = self.transport.usage();
@@ -408,16 +424,23 @@ impl Local {
     fn post(&self, model: &str, body: &Value) -> anyhow::Result<String> {
         // The server restarts itself in about three minutes after a crash (an illegal memory
         // access in vLLM, Oct 24): it is waited for, not taken for the service gone.
+        // A frozen vLLM takes the call and never answers (Nov 5, 9 and 10 2026; watch.sh restarts
+        // it): an unthinking reply takes seconds, so two minutes' silence is the server stuck, and
+        // it is not asked again. Each call waited 600 s seven times over before.
+        let quick = self.key.is_none() && body["chat_template_kwargs"]["enable_thinking"] == false;
         let mut wait = 5;
         let v: Value = loop {
             let mut req = self.agent.post(&format!("{}/chat/completions", self.url));
+            if quick {
+                req = req.timeout(std::time::Duration::from_secs(120));
+            }
             if let Some(k) = &self.key {
                 req = req.set("Authorization", &format!("Bearer {k}"));
             }
             match req.send_json(body) {
                 Ok(r) => break r.into_json()?,
                 Err(ureq::Error::Status(code, r)) if code < 500 && code != 429 => anyhow::bail!("local model {code}: {}", r.into_string().unwrap_or_default().chars().take(300).collect::<String>()),
-                Err(e) if wait > 160 => return Err(ServiceDown(format!("local model failed: {e}")).into()),
+                Err(e) if wait > 160 || quick && e.to_string().contains("timed out") => return Err(ServiceDown(format!("local model failed: {e}")).into()),
                 Err(_) => std::thread::sleep(std::time::Duration::from_secs(wait)),
             }
             wait *= 2;
@@ -725,7 +748,7 @@ pub fn make(name: &str, day_model: &str, night_model: &str, reasoning_day: &str,
 pub struct Scripted;
 
 impl Brain for Scripted {
-    fn decide(&self, w: &World, c: &Character, choices: &[Choice], _s: &str, _p: &str) -> anyhow::Result<(Decision, String)> {
+    fn decide(&self, w: &World, c: &Character, choices: &[Choice], _s: &str, _p: &str, _care: bool) -> anyhow::Result<(Decision, String)> {
         let mut rng = rand::thread_rng();
         let pick = |verb: &str| choices.iter().position(|c| c.template["verb"] == verb);
         let order = ["work", "build", "craft", "gather"];
@@ -791,11 +814,11 @@ impl Replay {
 }
 
 impl Brain for Replay {
-    fn decide(&self, w: &World, c: &Character, choices: &[Choice], s: &str, p: &str) -> anyhow::Result<(Decision, String)> {
+    fn decide(&self, w: &World, c: &Character, choices: &[Choice], s: &str, p: &str, care: bool) -> anyhow::Result<(Decision, String)> {
         let raw = self.day.lock().unwrap().get_mut(&(w.tick, c.id.clone())).and_then(|q| q.pop_front());
         match raw.and_then(|raw| parse_decision(&raw, choices.len()).ok().map(|d| (d, raw))) {
             Some(r) => Ok(r),
-            None => Scripted.decide(w, c, choices, s, p),
+            None => Scripted.decide(w, c, choices, s, p, care),
         }
     }
     fn reflect(&self, c: &Character, s: &str, p: &str) -> anyhow::Result<Value> {
@@ -857,6 +880,23 @@ mod tests {
             fallen: AtomicBool::new(false), pace: None, pace_down: AtomicBool::new(false), b_down: AtomicBool::new(false), night_b: None,
         };
         (brain, calls)
+    }
+
+    // Rule: the B model takes its folk's plain hours only; one in need or just refused is asked of
+    // the day model (r19 starved three beside food, sessions 1310-1330). Bug: with the day service
+    // down every call went to a B model that was down itself, and w1 stood still (Nov 10 2026).
+    #[test]
+    fn the_b_model_takes_plain_hours_and_never_calls_once_down() {
+        let (mut brain, calls) = probe_brain("luna", "sol", Some("x"));
+        brain.b = Some((Box::new(ProbeCall { calls: calls.clone(), transport: "b", reply: Some("{}") }), "local".into(), 1.0));
+        let c = Character::new("edda", "Edda", "", "human", "", "", "");
+        brain.day(&c, false, "", "").unwrap();
+        brain.day(&c, true, "", "").unwrap();
+        assert_eq!(calls.lock().unwrap().iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["b", "day"]);
+        brain.b_down.store(true, Ordering::Relaxed);
+        brain.transport = Box::new(ProbeCall { calls: calls.clone(), transport: "day", reply: None });
+        assert!(service_down(&brain.day(&c, false, "", "").unwrap_err()));
+        assert_eq!(calls.lock().unwrap().last().unwrap().0, "day");
     }
 
     #[test]
