@@ -366,7 +366,9 @@ pub fn report(dir: &Path, content: &Content, session: Option<u64>) -> anyhow::Re
             let key: String = f.split(['(', ':']).next().unwrap_or(f).chars().take(50).collect();
             *failures.entry(key).or_default() += 1;
         }
-        prompt_sizes.push(d["prompt_chars"].as_u64().unwrap_or(0));
+        // Only decisions a model was asked: a kept deed (`then`, steady work) has no prompt, and counted as 0
+        // it pulled the median down (session 1375 of the w2 copy read 13,531 where the asked ones' was 15,404).
+        prompt_sizes.extend(d["prompt_chars"].as_u64().filter(|n| *n > 0));
     }
     let total = decisions.len() as u32;
     let failed: u32 = decisions.iter().filter(|d| d["failed"].is_string()).count() as u32;
