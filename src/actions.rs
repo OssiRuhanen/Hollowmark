@@ -7679,6 +7679,11 @@ fn withdraw(world: &mut World, content: &Content, cid: &str, items: Bag, log: &m
     let held = |k: &String| f.stockpile.get(k).copied().unwrap_or(0);
     let goods: Bag = items.iter().filter(|(k, _)| *k != COINS && held(k) > 0).map(|(k, v)| (k.clone(), (*v).min(held(k)))).collect();
     let none: Vec<String> = items.iter().filter(|(k, v)| *k != COINS && held(k) < **v).map(|(k, _)| content.item_name(k)).collect();
+    // Its wagons buy what was asked in vain (economy::rules).
+    for (k, v) in items.iter().filter(|(k, v)| *k != COINS && held(k) < **v && content.items.get(*k).is_some_and(|d| d.value > 0) && !unique(content, k)) {
+        let e = f.asked.entry(k.clone()).or_insert(0);
+        *e = (*e).max(*v).min(ASKED_MOST);
+    }
     if goods.is_empty() && coins == 0 {
         // Merrin asked an empty store for iron tools four times while Vel held 23 (session 402).
         let c = &world.characters[cid];
@@ -7912,6 +7917,8 @@ pub const REPAIR_SHARE: f32 = 0.05;
 /// 1 a day wore the whole valley to nothing (Oct 26 2026: 146 of 166 buildings at 0, every station
 /// at half): keeping 166 buildings sound took 33 builder-hours a day that nobody gave.
 pub const WEAR_PER_DAY: f32 = 0.25;
+/// Of one good, the most a people's wagons go to buy because its folk asked the store in vain.
+const ASKED_MOST: u32 = 40;
 
 /// What a building holds at least this many of is its bulk, which wears; fewer are fitted parts, which do not.
 /// Each mending took one of every part, rounded up: a gaol's fetters, a stone pit's tools, a weir's rope
@@ -12573,8 +12580,8 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             }
         }
     }
-    if let Some(label) = crate::economy::market_label(world, content, c).filter(|_| !c.lich) {
-        out.push(Choice { label, template: json!({"verb":"market","sell":{},"buy":{}}), args: "sell {\"<item>\": n}, buy {\"<item>\": n}" });
+    if let Some((label, sells)) = crate::economy::market_label(world, content, c).filter(|_| !c.lich) {
+        out.push(if sells { Choice { label, template: json!({"verb":"market","sell":{},"buy":{}}), args: "sell {\"<item>\": n}, buy {\"<item>\": n}" } } else { Choice { label, template: json!({"verb":"market","buy":{}}), args: "buy {\"<item>\": n}" } });
     }
     if caravan_here(world, content, &c.place) && !c.lich {
         let pays = caravan_offers(world, content, c);
@@ -14670,6 +14677,36 @@ mod tests {
             crate::economy::step(&mut w, &c, &mut log);
         }
         assert!(log.events.iter().any(|e| e.kind == "wagon_robbed"));
+    }
+
+    // Rule: with no trade set, a people's wagons buy at other markets what its folk asked their store
+    // for in vain, with coin from its treasury: in a copy of w1 wagons only sold and the markets ran dry.
+    #[test]
+    fn wagons_buy_what_folk_asked_the_store_for_in_vain() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        crate::economy::open_markets(&mut w, &mut log);
+        let f = w.characters["edda"].faction.clone();
+        let home = w.factions[&f].home.clone();
+        let other = w.markets.keys().find(|p| **p != home).unwrap().clone();
+        w.markets.get_mut(&other).unwrap().stock.insert("plank".into(), 30);
+        for o in w.factions.values_mut() {
+            o.hostile.clear();
+        }
+        let purse = w.markets[&other].purse;
+        w.characters.get_mut("edda").unwrap().place = home.clone();
+        w.factions.get_mut(&f).unwrap().stockpile.remove("plank");
+        w.factions.get_mut(&f).unwrap().treasury = 500;
+        assert!(begin(&mut w, &c, "edda", Action::Withdraw { items: Bag::from([("plank".to_string(), 6)]) }, "", &mut log).is_err());
+        assert_eq!(w.factions[&f].asked.get("plank"), Some(&6));
+        w.factions.get_mut(&f).unwrap().wagons.push(crate::state::Wagon { id: 1, place: home.clone(), ..Default::default() });
+        for _ in 0..80 {
+            w.tick += 1;
+            crate::economy::step(&mut w, &c, &mut log);
+        }
+        assert_eq!(w.factions[&f].stockpile.get("plank"), Some(&6), "the wagon brought the planks home");
+        assert!(w.markets[&other].purse > purse, "the treasury's coin came to the market");
+        assert!(w.factions[&f].asked.is_empty());
     }
 
     // Rule: a people's treasury pays its townsfolk to keep its common buildings: the coins go to its home

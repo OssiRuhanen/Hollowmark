@@ -259,6 +259,14 @@ pub fn sources(world: &World, content: &Content, c: &Character, item: &str) -> V
         ways.peek().is_some() && ways.all(|q| q.inputs.contains_key(item))
             && !world.places.values().any(|p| p.resources.iter().any(|x| &x.def.item == k))
     };
+    // The markets one knows: the one here, and one's own people's. No way to a thing named a market, so
+    // folk short of plank or stone asked their empty store again (withdraw failed 33% in a copy of w1).
+    for (pid, m) in world.markets.iter().filter(|(pid, _)| **pid == c.place || world.factions.get(&c.faction).is_some_and(|f| f.home == **pid)) {
+        if let (Some(n), Some(&h), true) = (m.stock.get(item).filter(|n| **n > 0), hours.get(pid), !c.lich && crate::economy::open_to(world, &c.faction, pid)) {
+            let at = if h == 0 { "here".to_string() } else { format!("{h}h away") };
+            out.push(format!("buy at the market at {} ({at}; {n} at {}c)", world.place_name(pid), crate::economy::asks(world, content, pid, item)));
+        }
+    }
     // A craft with an input none can reach goes last: Father Cain, short of beeswax for candles, was told
     // to melt 4 wax candles he lacked, while press_honey from the 14 comb in his people's apiary was cut (session 1084).
     let mut stuck = vec![];

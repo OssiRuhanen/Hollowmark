@@ -496,6 +496,10 @@ pub struct Faction {
     pub wagons: Vec<Wagon>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub trade: BTreeMap<String, i32>,
+    /// What its folk asked its store for and it had none of: its wagons buy that at markets when its
+    /// voice has set them no trade.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub asked: Bag,
     /// Its first wagon has been given it (each people with a market begins with one).
     #[serde(default)]
     pub wagon_given: bool,
@@ -1975,6 +1979,7 @@ impl World {
                     wagons: vec![],
                     trade: BTreeMap::new(),
                     wagon_given: false,
+                    asked: Bag::new(),
                     ledger: Default::default(),
                         broken: 0,
                         truces: BTreeMap::new(),
@@ -3310,6 +3315,7 @@ impl World {
                     wagons: vec![],
                     trade: BTreeMap::new(),
                     wagon_given: false,
+                    asked: Bag::new(),
                     ledger: Default::default(),
                     broken: 0,
                     truces: BTreeMap::new(),

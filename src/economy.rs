@@ -113,8 +113,9 @@ pub fn open_to(world: &World, fid: &str, place: &str) -> bool {
     owner == fid || !(world.is_hostile(fid, &owner) || world.relation(fid, &owner) < crate::state::SHUT || world.factions[&owner].toward.get(fid).is_some_and(|t| t.trade == "shun") || world.factions.get(fid).is_some_and(|f| f.besieged && f.home == place))
 }
 
-/// The day option's words for the market here: what it pays for what one has, what it sells.
-pub fn market_label(world: &World, content: &Content, c: &Character) -> Option<String> {
+/// The day option's words for the market here: what it pays for what one has, what it sells; and
+/// whether there is anything to sell it.
+pub fn market_label(world: &World, content: &Content, c: &Character) -> Option<(String, bool)> {
     let m = world.markets.get(&c.place)?;
     if !open_to(world, &c.faction, &c.place) {
         return None;
@@ -123,15 +124,21 @@ pub fn market_label(world: &World, content: &Content, c: &Character) -> Option<S
     let mut pays_v: Vec<(u32, String)> = own.keys().filter_map(|k| Some((pays(world, content, &c.place, k), k.clone()))).filter(|(p, _)| *p > 0).collect();
     pays_v.sort_by_key(|(p, _)| std::cmp::Reverse(*p));
     let pays_t: Vec<String> = pays_v.iter().take(6).map(|(p, k)| format!("{} {p}c", content.item_name(k))).collect();
-    let mut sells: Vec<(u32, String)> = m.stock.iter().filter(|(_, n)| **n > 0).map(|(k, n)| (*n, k.clone())).collect();
-    sells.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
-    let sells_t: Vec<String> = sells.iter().take(8).map(|(n, k)| format!("{} {}c ({n})", content.item_name(k), asks(world, content, &c.place, k))).collect();
-    if pays_t.is_empty() && sells_t.is_empty() {
-        return None;
+    // What one's goals lack is named first, then what it holds most of: the list was its glut alone
+    // (belladonna, hide), and in 20 days of a copy of w1 folk sold to the markets 243 times and
+    // bought 17 (Nov 10 2026).
+    let lacks = actions::goal_short(world, content, c);
+    let mut sells: Vec<(bool, u32, String)> = m.stock.iter().filter(|(_, n)| **n > 0).map(|(k, n)| (!lacks.contains_key(k), *n, k.clone())).collect();
+    sells.sort_by_key(|(other, n, _)| (*other, std::cmp::Reverse(*n)));
+    let sells_t: Vec<String> = sells.iter().take(8).map(|(_, n, k)| format!("{} {}c ({n})", content.item_name(k), asks(world, content, &c.place, k))).collect();
+    // With nothing it would pay for, selling is not offered: 66 of 131 failed sales came under
+    // "its purse 0c; pays for yours: nothing you have", and 22 named what the market itself sold.
+    match (pays_t.is_empty(), sells_t.is_empty()) {
+        (true, true) => None,
+        (true, false) => Some((format!("buy at the market here (it sells you: {}; it buys nothing you have now)", sells_t.join(", ")), false)),
+        (false, true) => Some((format!("sell at the market here (it pays you: {}; each sold lowers its price; its purse {}c)", pays_t.join(", "), m.purse), true)),
+        (false, false) => Some((format!("trade at the market here (it pays you: {}; each sold lowers its price; its purse {}c; it sells you: {})", pays_t.join(", "), m.purse, sells_t.join(", ")), true)),
     }
-    let pays_t = if pays_t.is_empty() { "nothing you have".into() } else { pays_t.join(", ") };
-    let sells_t = if sells_t.is_empty() { "nothing now".into() } else { sells_t.join(", ") };
-    Some(format!("trade at the market here (its purse {}c; pays for yours: {pays_t}; sells: {sells_t}; each sold lowers its price)", m.purse))
 }
 
 /// A character sells and buys at the market where they stand, in one deed.
@@ -182,7 +189,18 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
         }
     }
     if sold.is_empty() && bought.is_empty() {
-        let why = if !sell.is_empty() { "it will pay nothing for that now (its purse or its glut)" } else { "it holds none of that, or you lack the coins" };
+        // The cause by name: "its purse or its glut" was read 79 times in 20 days and tried again.
+        let m = &world.markets[&here];
+        let why = match (sell.keys().next(), buy.keys().next()) {
+            (Some(k), _) => {
+                let p = price_at(content, m.stock.get(k).copied().unwrap_or(0), k);
+                let name = content.item_name(k);
+                if p == 0 { format!("it holds {} {name} and pays nothing for more until its townsfolk use them up: sell {name} to folk or another market", m.stock.get(k).copied().unwrap_or(0)) } else { format!("its purse holds {} coins and one {name} is {p}: it buys again when coin comes in (what folk and wagons buy there, the keep of its people's buildings at dawn)", m.purse) }
+            }
+            (_, Some(k)) if m.stock.get(k).copied().unwrap_or(0) == 0 => format!("it holds no {}", content.item_name(k)),
+            (_, Some(k)) => format!("one {} is {} coins there and you have {}", content.item_name(k), asks(world, content, &here, k), c.coins),
+            _ => String::new(),
+        };
         return Err(format!("the market at {} trades nothing of that: {why}", world.place_name(&here)));
     }
     let tax = actions::market_levy(world, &here, cid, got);
@@ -307,6 +325,12 @@ fn rules(world: &World, content: &Content, fid: &str) -> (Vec<(String, u32)>, Ve
                 bag_add(&mut need, k, *n);
             }
         }
+        // And what its folk asked the store for in vain: "the stockpile holds no plank" 204 times in 30
+        // sessions of w1, while wagons with no rule set only sold (39 sales, 0 buys in 20 days of its copy).
+        for (k, n) in &f.asked {
+            let e = need.entry(k.clone()).or_insert(0);
+            *e = (*e).max(*n);
+        }
         buy = need.into_iter().filter(|(k, _)| k != COINS).collect();
     }
     (sell, buy)
@@ -332,11 +356,13 @@ fn next_stop(world: &World, content: &Content, fid: &str, w: &Wagon) -> String {
     let buy = rules(world, content, fid).1;
     let worth = |p: &str| -> i64 {
         let sells: u32 = w.wares.iter().map(|(k, n)| sale_value(world, content, p, k, *n)).sum();
-        let buys: u32 = if w.purse == 0 { 0 } else { buy.iter().map(|(k, _)| world.markets[p].stock.get(k).copied().unwrap_or(0).min(20) * content.items.get(k).map_or(0, |d| d.value)).sum() };
+        let lacks = |k: &String, want: u32| want.saturating_sub(f.stockpile.get(k).copied().unwrap_or(0) + w.cargo.get(k).copied().unwrap_or(0));
+        let buys: u32 = if w.purse == 0 { 0 } else { buy.iter().map(|(k, n)| world.markets[p].stock.get(k).copied().unwrap_or(0).min(lacks(k, *n)) * content.items.get(k).map_or(0, |d| d.value)).sum() };
         (sells + buys) as i64
     };
+    // A few planks its folk wait for are worth the road, however far: the hours only choose between markets.
     let best = world.markets.keys().filter(|p| **p != f.home && **p != w.place && open_to(world, fid, p) && far.contains_key(*p))
-        .map(|p| (worth(p) - 5 * far[p] as i64, p.clone())).filter(|(v, _)| *v > 0).max_by_key(|(v, _)| *v);
+        .map(|p| (worth(p), p.clone())).filter(|(v, _)| *v > 0).map(|(v, p)| (v - 5 * far[&p] as i64, p)).max_by_key(|(v, _)| *v);
     match best {
         Some((_, p)) => p,
         None => f.home.clone(),
@@ -414,6 +440,7 @@ fn at_stop(world: &mut World, content: &Content, fid: &str, w: &mut Wagon, log: 
             bag_add(&mut f.stockpile, k, *n);
         }
         w.wares.clear();
+        f.asked.retain(|k, n| f.stockpile.get(k).copied().unwrap_or(0) < *n);
         f.flow("wagons", w.purse as i64);
         f.treasury += std::mem::take(&mut w.purse);
         if !brought.is_empty() {
