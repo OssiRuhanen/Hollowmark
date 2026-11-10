@@ -83,3 +83,4 @@ header #tabs { display: none; }
   #rail button { min-width: 50px; } #rail hr { border-top: 0; border-left: 1px solid #5a4a36; margin: 4px 2px; }
   #m3-side.on-stage { top: 106px; left: 6px; width: calc(100% - 12px); max-height: calc(100% - 300px); }
 }
+#m3-card button.m3-enter { display: block; width: 100%; margin: 6px 0; padding: 6px 10px; font-size: 14px; background: #c9a24a; color: #1c1711; border-color: #e0bf6a; font-weight: 600; }

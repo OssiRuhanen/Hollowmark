@@ -1706,7 +1706,7 @@ function leavePlace() {
     // On the relief map a click on open land chooses it (its card, with its market), or a wagon.
     else if (window.map3d?.on && !stage.scene) map3d.pick(x, y);
   });
-  cv.addEventListener("dblclick", () => { if (stage.scene) leavePlace(); else Object.assign(stage.aim, homeView(cv.clientWidth, cv.clientHeight)); });
+  cv.addEventListener("dblclick", (e) => { const land = !stage.scene && window.map3d?.on && map3d.land(...at(e)); if (land) enterPlace(land); else if (stage.scene) leavePlace(); else Object.assign(stage.aim, homeView(cv.clientWidth, cv.clientHeight)); });
   document.addEventListener("keydown", (e) => {
     if (document.querySelector(".tab.open") || e.target.matches("input, textarea, select")) return;
     const mine = myIds.filter((id) => state?.characters[id]?.alive);

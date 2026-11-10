@@ -716,12 +716,12 @@ function drawCard() {
   for (const b of p.buildings) kinds[b.kind] = (kinds[b.kind] || 0) + 1;
   const here = Object.values(state.characters).filter((c) => c.alive && c.place === pl.pid);
   card.innerHTML = `<button data-close="1" title="Close">×</button><h3>${placeIcon(p.kind)} ${esc(p.name)}</h3>
+    ${host ? `<button class="m3-enter" data-enter="${esc(pl.pid)}" title="Or click the place twice">Step in ›</button>` : ""}
     <div class="muted">${esc(p.kind)} · ${p.owner ? "land of " + name(p.owner) : "no one's land"}${p.occupier ? " · held by " + name(p.occupier) : ""}</div>
     <p>${esc((p.description || "").split(/(?<=[.;]) /)[0])}</p>
     ${p.resources?.length ? `<p><span class="muted">Yields</span> ${p.resources.map((r) => esc(r.item.replace(/_/g, " "))).join(", ")}</p>` : ""}
     ${p.buildings.length ? `<p><span class="muted">Buildings (${p.buildings.length})</span> ${Object.entries(kinds).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, n]) => esc(k.replace(/_/g, " ")) + (n > 1 ? " ×" + n : "")).join(", ")}</p>` : ""}
     ${marketHtml(pl.pid)}${worksOf(p).length ? `<p><span class="muted">Works yield</span> ${esc(worksOf(p).join(", "))}</p>` : ""}
-    ${host ? `<p><button data-enter="${esc(pl.pid)}">Step in ›</button></p>` : ""}
     ${here.length ? `<p><span class="muted">Here (${here.length})</span> ${here.slice(0, 14).map((c) => `<span style="color:${factionColor[c.faction] || "#ccc"}">${esc(c.name)}</span>`).join(", ")}${here.length > 14 ? " …" : ""}</p>` : ""}`;
 }
 
@@ -936,6 +936,8 @@ const forStage = {
   scale() { const fx = view.h / (2 * cam.dist * Math.tan((FOV * Math.PI) / 360)); return [fx, fx * Math.sin(tilt())]; },
   nameAt: (x, y) => { const l = labels.find((l) => l.box && x > l.box[0] && x < l.box[2] && y > l.box[1] && y < l.box[3]); return l && field.places[l.k].pid; },
   hover, 
+  // The place whose land lies there, and the card put away (a second click steps in).
+  land(sx, sy) { const g = groundAt(sx, sy), k = g ? field.id[field.cell(g.x, g.z)] : 255; pick(null); return k === 255 ? null : field.places[k].pid; },
   pick(sx, sy) { const s = tokenAt(sx, sy), g = groundAt(sx, sy), k = g ? field.id[field.cell(g.x, g.z)] : 255; pick(k === 255 || k === picked ? null : k, s); },
   // Its lists stand back while a place is stepped into; the old flat valley has no use for the canvas.
   shown(out) { $("#map3d").style.display = on ? "" : "none"; $("#m3-labels").style.display = $("#m3-list").style.display = on && out ? "" : "none"; $("#m3-modes").style.display = out ? "" : "none"; if (!out) $("#m3-show").hidden = true; },
