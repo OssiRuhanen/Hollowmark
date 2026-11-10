@@ -462,7 +462,7 @@ fn clash(world: &mut World, content: &Content, faction: &str, place: &str, log: 
     let mut side = |f: &str| {
         let ids = holders(world, f, place);
         let kind = world.creatures.iter().find(|m| m.id == ids[0]).map_or("minion".into(), |m| m.kind.clone());
-        let roll = holders_strength(world, &ids) + band_strength(world, content, &band(world, f, place)) + rng.gen_range(1..=20);
+        let roll = actions::raid_roll(holders_strength(world, &ids) + band_strength(world, content, &band(world, f, place)), rng.gen_range(1..=20));
         (f.to_string(), format!("{} {kind}{} of {}", ids.len(), if ids.len() > 1 { "s" } else { "" }, world.factions[f].name), roll, ids[0], kind)
     };
     let (a, b) = (side(faction), side(&foe));
@@ -544,8 +544,8 @@ fn beasts_attack(world: &mut World, content: &Content, fid: &str, place: &str, l
         battered += &format!("The {name} gets over the walls and carries off {}{from}{lure}. ", actions::bag_text_coins(content, &[(k, n)].into()));
     }
     let defenders = band(world, fid, place);
-    let def = actions::settlement_defense(world, content, fid, place) + rng.gen_range(1..=20);
-    let atk = pack.iter().map(|x| content.wild[&x.kind].strength).sum::<i32>() + rng.gen_range(1..=20);
+    let def = actions::raid_roll(actions::settlement_defense(world, content, fid, place), rng.gen_range(1..=20));
+    let atk = actions::raid_roll(pack.iter().map(|x| content.wild[&x.kind].strength).sum::<i32>(), rng.gen_range(1..=20));
     let names = pack.iter().map(|x| content.wild[&x.kind].name.clone()).collect::<Vec<_>>().join(", ");
     let fname = world.factions[fid].name.clone();
     let actors: Vec<&str> = defenders.iter().map(|b| b.as_str()).collect();
@@ -1262,8 +1262,8 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                         let strength = world.minion_strength(&m)
                             + world.creatures.iter().filter(|x| x.id != m.id && x.place == place && x.heading.is_none() && x.faction == m.faction && x.order == m.order).map(kin).sum::<i32>();
                         let defenders = actions::minion_raid_defense(world, content, &fid, &place);
-                        let atk = strength + rng.gen_range(1..=20);
-                        let def = defenders + rng.gen_range(1..=20);
+                        let atk = actions::raid_roll(strength, rng.gen_range(1..=20));
+                        let def = actions::raid_roll(defenders, rng.gen_range(1..=20));
                         let fname = world.factions[&fid].name.clone();
                         if atk > def {
                             let stolen = actions::steal(world, &fid, &Default::default(), carry);

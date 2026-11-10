@@ -9692,16 +9692,24 @@ pub fn hurt(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str,
 /// session 1313), while the night never said what losing costs.
 pub const RAID_LOSS: u32 = 15;
 
+/// A side's strength in a raid on a roll of 1-20: from three quarters of it to near five, and the roll.
+/// The dice were 1-20 beside sides of 500 to 2,000, so a raid was lost or won before it began: Nick's
+/// band of three read "507 against 712: win 0 times in 100", a fourth made it 100, and it gathered
+/// at home three times and never marched; no raid in 30 sessions of w1 (to session 1371, Nov 2026).
+pub fn raid_roll(strength: i32, roll: i32) -> i32 {
+    strength * (29 + roll) / 40 + roll
+}
+
 /// Whether the best roll of the attack beats the worst roll of the defense.
 pub fn raid_winnable(atk: i32, def: i32) -> bool {
-    atk + 20 > def + 1
+    raid_roll(atk, 20) > raid_roll(def, 1)
 }
 
 /// In how many of 100 raids the attack wins, both sides rolling 1-20.
 /// The Pact's best four stood 746 against the Stair's counted 520, a win on any roll, and the night
 /// said only "could win": Jack held off "while the numbers swing too wildly" (w1, session 1247).
 pub fn raid_chance(atk: i32, def: i32) -> u32 {
-    (1..=20).flat_map(|a| (1..=20).map(move |d| (a, d))).filter(|(a, d)| atk + a > def + d).count() as u32 / 4
+    (1..=20).flat_map(|a| (1..=20).map(move |d| (a, d))).filter(|(a, d)| raid_roll(atk, *a) > raid_roll(def, *d)).count() as u32 / 4
 }
 
 /// A people's minions at `place` and not on their way elsewhere: they join a raid or a robbery.
@@ -9837,8 +9845,8 @@ fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut L
         world.characters.get_mut(r).unwrap().stole = tick;
     }
     let mut rng = rand::thread_rng();
-    let atk = atk + rng.gen_range(1..=20);
-    let def = def + rng.gen_range(1..=20);
+    let atk = raid_roll(atk, rng.gen_range(1..=20));
+    let def = raid_roll(def, rng.gen_range(1..=20));
     let fname = world.factions[&fid].name.clone();
     if let Some(l) = ladder(&me, content) {
         bag_take(&mut world.characters.get_mut(cid).unwrap().inventory, &l, 1);
