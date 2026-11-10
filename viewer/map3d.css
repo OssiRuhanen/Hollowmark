@@ -85,3 +85,8 @@ header #tabs { display: none; }
   #m3-side.on-stage { top: 106px; left: 6px; width: calc(100% - 12px); max-height: calc(100% - 300px); }
 }
 #m3-card button.m3-enter { display: block; width: 100%; margin: 6px 0; padding: 6px 10px; font-size: 14px; background: #c9a24a; color: #1c1711; border-color: #e0bf6a; font-weight: 600; }
+#m3-peoples .goods { display: flex; flex-wrap: wrap; gap: 3px 4px; max-width: 330px; max-height: 46vh; overflow: auto; margin-top: 4px; }
+#m3-peoples .goods > span { padding: 0 7px; border: 1px solid #5a4a36; border-radius: 10px; background: #2c251d; cursor: pointer; white-space: nowrap; font-size: 12px; }
+#m3-peoples .goods > span.on { background: #c9a24a; color: #1c1711; border-color: #e0bf6a; }
+#m3-peoples .goods > span.on .muted { color: #4a3a20; }
+#m3-labels .lbl.found { font-size: 13px; font-weight: bold; padding: 0 6px 1px; margin-left: -6px; background: rgba(28,22,14,.72); border-radius: 5px; }

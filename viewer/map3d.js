@@ -317,7 +317,9 @@ const LAND_FRAG = `precision highp float;
     col = mix(col, mix(vec3(.13, .09, .06), own.rgb * .42, own.a), (1. - smoothstep(1.1, 2.3, dOwn)) * .92 * land * wash);
     // Scorched land lies black with embers in it.
     col = mix(col, vec3(.06, .05, .04) + vec3(.55, .2, .03) * smoothstep(.7, .9, noise(vPos.xz * .4)), flags.g * .6 * land);
-    col += flags.r * (.11 + .03 * sin(time * 3.)) * land;
+    col += flags.r * (.11 + .03 * sin(time * 3.)) * land * wash;
+    // In the land view the lands where the chosen good is found lie gilded.
+    col = mix(col, vec3(.95, .78, .3) * (.45 + .8 * lum), flags.r * .5 * (1. - wash) * land);
     // Under fog of war: land the people is not in now is remembered, pale; land it knows nothing of lies under cloud.
     col = mix(col, vec3(lum * .9 + .12) * vec3(1.03, 1., .93), flags.b * .7);
     float drift = noise(vPos.xz * .011 + time * .012) * .6 + noise(vPos.xz * .045 - time * .02) * .4;
@@ -457,6 +459,7 @@ const UPRIGHT = new Set(["skeleton", "bone_knight", "wight", "unburied", "drowne
 const hashOf = (s) => { let h = 7; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return ((h >>> 0) % 1000) / 1000; };
 const clock = { at: 0, tick: 0, rate: 0 }, spots = {};
 let tokens = [], pawns = null, chosen = null;
+let landGood = null;
 
 function tokenTargets(now) {
   const t = state.tick + Math.min(2, clock.rate * (now - clock.at)), index = field.index, out = [], stand = {};
@@ -693,7 +696,7 @@ function paintPeoples() {
   f.places.forEach((pl, k) => {
     const o = pl.p.owner && hexRgb(landColor(pl.p.owner)), occ = pl.p.occupier && hexRgb(landColor(pl.p.occupier));
     if (o) pal.set([...o, 255], k * 4);
-    pal[(256 + k) * 4] = k === picked ? 255 : k === hovered ? 150 : 0;
+    pal[(256 + k) * 4] = k === picked || (mode === 0 && landGood && (pl.p.resources || []).some((r) => r.item === landGood)) ? 255 : k === hovered ? 150 : 0;
     pal[(256 + k) * 4 + 1] = pl.p.scorched > state.tick ? 255 : 0;
     // The fogged state marks a place its people is away from with when they last saw it.
     pal[(256 + k) * 4 + 2] = "seen" in pl.p ? (pl.p.seen == null ? 255 : 150) : 0;
@@ -726,8 +729,7 @@ function buildLabels() {
   // other place read "bones" in the lab, Nov 10 2026).
   const common = {};
   for (const pl of field.places) for (const g of worksOf(pl.p)) common[g] = (common[g] || 0) + 1;
-  const rare = {};
-  for (const pl of field.places) for (const g of new Set((pl.p.resources || []).map((r) => words(r.item)))) rare[g] = (rare[g] || 0) + 1;
+
   labels = field.places.map((pl, k) => {
     const home = Object.entries(state.factions).find(([, f]) => f.home === pl.pid)?.[1];
     const el = document.createElement("div");
@@ -745,17 +747,18 @@ function buildLabels() {
       el.textContent = `${home?.sigil || placeIcon(p.kind)} ${p.name}${marks.length ? " · " + marks.join(" · ") : ""}`;
       if (!marks.length) el.style.opacity = 0.45;
     } else if (mode === 0) {
-      // The land view names what each place yields, its rarest goods first.
-      const yields = [...new Set((pl.p.resources || []).map((r) => words(r.item)))].sort((a, b) => (rare[a] || 0) - (rare[b] || 0));
-      el.textContent = `${placeIcon(pl.p.kind)} ${pl.p.name}${yields.length ? " · " + yields.slice(0, 3).join(", ") + (yields.length > 3 ? " …" : "") : ""}`;
-      if (yields.length) el.dataset.marked = 1;
+      // The land view names places plainly; with a good chosen in its list, only where it is found, and how much lies there.
+      const r = landGood && (pl.p.resources || []).filter((r) => r.item === landGood);
+      el.textContent = `${placeIcon(pl.p.kind)} ${pl.p.name}${r?.length ? ` · ${Math.floor(r.reduce((t, x) => t + x.stock, 0))} of ${Math.floor(r.reduce((t, x) => t + x.max, 0))}` : ""}`;
+      if (r?.length) el.dataset.marked = 1; else if (landGood) el.dataset.out = 1;
     } else el.textContent = `${home?.sigil || placeIcon(pl.p.kind)} ${pl.p.name}${folk ? " · " + folk : ""}`;
     box.append(el);
     // From afar only the homes are named; the larger places come as one nears, the rest nearer still.
     const marked = (mode === 2 || mode === 3) && !el.style.opacity, yielding = !!el.dataset.marked;
+    if (yielding) el.classList.add("found");
     if (home) el.style.borderColor = factionColor[Object.keys(state.factions).find((f) => state.factions[f] === home)] || "";
     else if (pl.p.buildings.length < 6 && !marked && !yielding) el.classList.add("minor");
-    return { el, k, min: home ? 0 : marked ? 0 : yielding || pl.p.buildings.length >= 6 ? 1.35 : 2.1, rank: home ? 1e6 : mode === 2 ? works.length * 100 : mode === 3 ? (el.style.opacity ? 0 : 1000) + pl.p.buildings.length : pl.p.buildings.length, at: new THREE.Vector3(pl.x, field.heightAt(pl.x, pl.y) + (home ? 15 : 6), pl.y), w: 0 };
+    return { el, k, min: el.dataset.out ? 99 : yielding ? 0 : home ? 0 : marked ? 0 : pl.p.buildings.length >= 6 ? 1.35 : 2.1, rank: home ? 1e6 : mode === 2 ? works.length * 100 : mode === 3 ? (el.style.opacity ? 0 : 1000) + pl.p.buildings.length : pl.p.buildings.length, at: new THREE.Vector3(pl.x, field.heightAt(pl.x, pl.y) + (home ? 15 : 6), pl.y), w: 0 };
   }).sort((a, b) => b.rank - a.rank);
 }
 
@@ -787,6 +790,16 @@ function drawPeoples() {
     if (mode === 4 && me) return fid === me ? "your people" : `${(state.factions[me].hostile || []).includes(fid) ? "at war · " : (state.factions[me].allies || []).includes(fid) ? "allies · " : ""}stands ${standWith(me, fid) > 0 ? "+" : ""}${standWith(me, fid)}`;
     return lands[fid] || 0;
   };
+  if (mode === 0) {
+    // The land view's list is what the land yields: a good chosen shows where it is found.
+    const found = {};
+    for (const pl of field.places) for (const g of new Set((pl.p.resources || []).map((r) => r.item))) found[g] = (found[g] || 0) + 1;
+    if (landGood && !found[landGood]) landGood = null;
+    const html = `<div class="muted">What the land yields · pick one to see where</div><div class="goods">${Object.keys(found).sort((a, b) => words(a).localeCompare(words(b))).map((g) => `<span data-good="${esc(g)}" class="${g === landGood ? "on" : ""}">${esc(words(g))} <span class="muted">${found[g]}</span></span>`).join("")}</div>`;
+    if ($("#m3-peoples").dataset.html !== html) $("#m3-peoples").innerHTML = $("#m3-peoples").dataset.html = html;
+    return;
+  }
+  $("#m3-peoples").dataset.html = "";
   $("#m3-peoples").innerHTML = Object.entries(state.factions).map(([fid, f]) => `<div data-home="${esc(f.home || "")}" style="cursor:pointer"><i style="background:${landColor(fid)}"></i>${esc(f.sigil || "")} ${esc(f.name)} <span class="muted">· ${says(fid, f)}</span></div>`).join("") + (mode === 4 && !me ? '<div class="muted">Enter your code (Players) to see how each people stands with yours.</div>' : "");
 }
 
@@ -1073,6 +1086,8 @@ function start() {
   $("#m3-tip").hidden = true;
   $("#m3-peoples").onclick = (e) => {
     // A people's name in the list flies to its home.
+    const good = e.target.closest("[data-good]")?.dataset.good;
+    if (good) { landGood = landGood === good ? null : good; paintPeoples(); buildLabels(); drawPeoples(); return; }
     const pl = field.places.find((p) => p.pid === e.target.closest("[data-home]")?.dataset.home);
     if (pl) Object.assign(goal, { x: pl.x, z: pl.y, dist: 420 });
   };
