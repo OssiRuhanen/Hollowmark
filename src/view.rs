@@ -3325,7 +3325,13 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
             let d = g.defense - g.folk;
             format!(" Who sleeps does not stand: with all of them asleep it stands about {d}, and {who} win {} times in 100 ({} with ladder and firepot).", odds(d), odds(d - 3 * g.walls))
         };
-        let siege = format!("{asleep}{siege}");
+        // Minions sent to raid strike by night, past its sleepers, and no member walks the road (w1, session 1364).
+        let ours: i32 = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(c.faction.as_str())).map(|m| world.minion_strength(m)).sum();
+        let raid_by = if ours <= 0 { String::new() } else {
+            let d = g.defense - g.folk;
+            format!(" Your people's minions (strength {ours}) told to raid it lie up till dark and strike past its sleepers: about {d} against them, they win {} times in 100 (a sellsword hired adds {}).", actions::raid_chance(ours, d), world.creature_kinds.get("sellsword").map_or(12, |k| k.strength))
+        };
+        let siege = format!("{asleep}{raid_by}{siege}");
         let odds = match (odds(g.defense), odds(best)) {
             (_, 0) => "beyond your people as you know them".to_string(),
             (100, _) => format!("{who} win it on any roll of the dice, with no ladder or firepot{}", if odds(g.defense * 5 / 4) == 100 { ", and would were it a quarter stronger since" } else { "" }),

@@ -7855,9 +7855,10 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
     if let Order::Raid { place } = &new {
         let fid = world.factions.iter().find(|(_, f)| &f.home == place).map(|(k, _)| k.clone()).unwrap_or_default();
         let atk: i32 = world.creatures.iter().filter(|m| chosen.contains(&m.id) || m.order == new).map(|m| world.minion_strength(m)).sum();
-        let def = settlement_defense(world, content, &fid, place);
+        // They strike by night, so they are weighed against the store with its folk asleep.
+        let def = settlement_defense(world, content, &fid, place) - home_folk(world, content, &fid, place);
         if !raid_winnable(atk, def) {
-            return Err(format!("{} minions (strength {atk}) cannot beat {}'s defense {def} even at their best; hold a place outside it instead", chosen.len(), world.place_name(place)));
+            return Err(format!("{} minions (strength {atk}) cannot beat {}'s defense {def} even by night with its folk asleep; send more (a guards motion hires sellswords), or hold a place outside it instead", chosen.len(), world.place_name(place)));
         }
     }
     for m in world.creatures.iter_mut().filter(|m| chosen.contains(&m.id)) {
@@ -9711,6 +9712,13 @@ pub fn settlement_defense(world: &World, content: &Content, fid: &str, place: &s
         + world.creatures.iter().filter(|m| m.place == place && m.heading.is_none() && m.faction.as_deref() == Some(fid)).map(kin).sum::<i32>()
         + world.defense_at(place, content) * 3
         + world.banner(fid, place, content)
+}
+
+/// What minions raiding the settlement of `fid` at `place` must beat now: its folk asleep do not
+/// stand, as against a person's raid. Minions are 10-26 strong and counted every folk, so the Stair
+/// stood some 640 against the Pact's ten (about 120) and no minion raid was made (w1, session 1364).
+pub fn minion_raid_defense(world: &World, content: &Content, fid: &str, place: &str) -> i32 {
+    settlement_defense(world, content, fid, place) - home_folk(world, content, fid, place) + crate::creatures::band_strength(world, content, &crate::creatures::band(world, fid, place))
 }
 
 /// What a people's folk at `place` stand in its defense, awake or asleep.
@@ -16606,6 +16614,8 @@ mod tests {
             m.asleep = true;
         }
         assert_eq!(raid_sides(&w, &c, &w.characters["grist"], "ashford").unwrap().2, g.defense - g.folk);
+        // Session 1364: minions raiding counted every folk, asleep or not, and none ever raided.
+        assert_eq!(minion_raid_defense(&w, &c, &fid, "ashford"), g.defense - g.folk);
     }
 
     // Rule: a won raid tells only the raiders one secret of the raided people.

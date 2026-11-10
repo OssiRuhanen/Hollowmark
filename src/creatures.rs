@@ -1186,6 +1186,8 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
             Order::Raid { place } => {
                 if m.place != place {
                     travel(world, &mut m, &place);
+                } else if !crate::sim::is_night(tick) && world.factions.values().any(|f| f.home == place) {
+                    // Come by day, they lie up outside and strike after dark, when its sleepers do not stand.
                 } else {
                     let target = world.factions.iter().find(|(_, f)| f.home == place).map(|(k, _)| k.clone());
                     if let Some(fid) = target {
@@ -1193,7 +1195,7 @@ pub fn step(world: &mut World, content: &Content, log: &mut Log) {
                         let kin = |x: &Creature| world.minion_strength(x);
                         let strength = world.minion_strength(&m)
                             + world.creatures.iter().filter(|x| x.id != m.id && x.place == place && x.heading.is_none() && x.faction == m.faction && x.order == m.order).map(kin).sum::<i32>();
-                        let defenders = actions::settlement_defense(world, content, &fid, &place);
+                        let defenders = actions::minion_raid_defense(world, content, &fid, &place);
                         let atk = strength + rng.gen_range(1..=20);
                         let def = defenders + rng.gen_range(1..=20);
                         let fname = world.factions[&fid].name.clone();
