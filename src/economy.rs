@@ -195,7 +195,7 @@ pub fn trade(world: &mut World, content: &Content, cid: &str, sell: &Bag, buy: &
             (Some(k), _) => {
                 let p = price_at(content, m.stock.get(k).copied().unwrap_or(0), k);
                 let name = content.item_name(k);
-                if p == 0 { format!("it holds {} {name} and pays nothing for more until its townsfolk use them up: sell {name} to folk or another market", m.stock.get(k).copied().unwrap_or(0)) } else { format!("its purse holds {} coins and one {name} is {p}: it buys again when coin comes in (what folk and wagons buy there, the keep of its people's buildings at dawn)", m.purse) }
+                if p == 0 && m.stock.get(k).copied().unwrap_or(0) == 0 { format!("it does not deal in {name} (worth too little, or one of a kind): sell it to folk") } else if p == 0 { format!("it holds {} {name} and pays nothing for more until its townsfolk use them up: sell {name} to folk or another market", m.stock.get(k).copied().unwrap_or(0)) } else { format!("its purse holds {} coins and one {name} is {p}: it buys again when coin comes in (what folk and wagons buy there, the keep of its people's buildings at dawn)", m.purse) }
             }
             (_, Some(k)) if m.stock.get(k).copied().unwrap_or(0) == 0 => format!("it holds no {}", content.item_name(k)),
             (_, Some(k)) => format!("one {} is {} coins there and you have {}", content.item_name(k), asks(world, content, &here, k), c.coins),
