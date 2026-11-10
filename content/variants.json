@@ -56,7 +56,8 @@
     "id": "deal_here",
     "note": "Builds on beside_you (with others +2.8, failed +0.6): its pull toward others, held to one plain deed, a deal for what you need with someone here before the caravan or a store: 91 caravan buys to 34 between people in session 1354.",
     "system": "When someone here holds what you need, get it from them (buy, offer, order, hire, or take it) before you go to the caravan or a store.",
-    "born": 1354
+    "born": 1354,
+    "ended": "lost: deeds 53.8% vs plain 57.3%, failed 10.5% vs 8.8%, with others 39.7% vs 36.0%, idle 9.6% vs 10.2%, 1% shorter, 3,214 decisions (session 1369); the fourth arm to pull folk toward each other, and the dearest: it bought its with others with 3.5 fewer deeds"
   },
   {
     "id": "no_past",
@@ -107,6 +108,12 @@
     "note": "A wording: the minions' option says '(now: 2 sellsword guard home; orders stand)', and Ted restated a standing guard order 36 times in session 1367 (2.4% of all decisions, 'keep that shift in place'), as Mordekai, Severine and Nagash did before: does saying the orders keep without one's word stop the restating?",
     "replace": [["; orders stand)", "; they keep these orders without your word, so give one only to change them)"]],
     "born": 1367
+  },
+  {
+    "id": "no_sites",
+    "note": "A cut: leaves out the 'Under construction: ...' lines under HERE (Alban saw four at the Stair, ~900 chars, session 1369), each said again in the work-on, take-for and purse options below; 1 building finished that session, two inns planned night after night. Does the day need them twice?",
+    "cut": ["Under construction: "],
+    "born": 1369
   },
   {
     "id": "rival",
