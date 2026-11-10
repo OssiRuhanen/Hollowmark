@@ -41,6 +41,8 @@ const KIND_LAND = {
 };
 const landOf = (kind) => LANDS[KIND_LAND[kind] || Object.entries(KIND_LAND).find(([k]) => kind.includes(k))?.[1] || "plain"];
 const SEASIDE = new Set(["coast", "strand", "reef", "wreck"]), ISLETS = new Set(["reef", "wreck"]);
+// Running water joins these, each to the nearest one further toward the sea, and the last runs out to it.
+const WATERS = new Set(["lake", "weir", "ford"]), BOGS = new Set(["bog", "marsh"]);
 
 // The map is 1000x640 as the old one; the land runs on past its edges into haze.
 const DOM = { x0: -300, y0: -250, w: 1600, h: 1140 }, C = 2, GW = DOM.w / C, GH = DOM.h / C;
@@ -76,11 +78,15 @@ function buildField(places, roads, seedText) {
     sea = { dx, dy, edge: Math.min(...coast.filter((p) => !ISLETS.has(p.kind)).map((p) => p.x * dx + p.y * dy)) + 30 };
   }
 
+  // A lake beside another is its bay: Mirelake and the barge sunk in its shallows are one water.
+  const lakes = places.filter((p) => p.kind === "lake");
+  const lakeR = places.map((p) => (p.kind !== "lake" ? 0 : lakes.some((o) => o !== p && lakes.indexOf(o) > lakes.indexOf(p) && Math.hypot(o.x - p.x, o.y - p.y) < 70) ? 20 : 38));
+
   const id = new Uint8Array(N).fill(255), wet = new Uint8Array(N), height = new Float32Array(N), trees = new Float32Array(N), col = new Float32Array(N * 3), rawNear = new Float32Array(N);
   for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) {
     const i = gy * GW + gx, x = DOM.x0 + gx * C + 1, y = DOM.y0 + gy * C + 1;
     const wx = x + (fbm(x / 90, y / 90) - 0.5) * 110, wy = y + (fbm(x / 90 + 40, y / 90 + 40) - 0.5) * 110;
-    let best = 1e12, bi = 0, raw = 1e12, ri = 0, sw = 0, sh = 0, sr = 0, st = 0, cr = 0, cg = 0, cb = 0, guard = 0, lake = false;
+    let best = 1e12, bi = 0, raw = 1e12, ri = 0, dry = 1e12, pool = false, sw = 0, sh = 0, sr = 0, st = 0, cr = 0, cg = 0, cb = 0, guard = 0, lake = false;
     for (let k = 0; k < n; k++) {
       const p = places[k], dx = wx - p.x, dy = wy - p.y, d2 = dx * dx + dy * dy;
       if (d2 < best) { best = d2; bi = k; }
@@ -88,7 +94,10 @@ function buildField(places, roads, seedText) {
       if (r2 < raw) { raw = r2; ri = k; }
       const w = 1 / (d2 * d2 + 4e5), L = land[k];
       sw += w; sh += w * L[0]; sr += w * L[1]; cr += w * L[2]; cg += w * L[3]; cb += w * L[4]; st += w * L[5];
-      if (p.kind === "lake") lake ||= Math.hypot(rx + 14, ry - 8) < 44 + (fbm(x / 25, y / 25) - 0.5) * 34;
+      if (lakeR[k]) lake ||= Math.hypot(rx + lakeR[k] * 0.4, ry + lakeR[k] * 0.55) < lakeR[k] * (1 + (fbm(x / 25, y / 25) - 0.5) * 0.8);
+      else if (r2 < dry) dry = r2;
+      if (BOGS.has(p.kind) && r2 > 144 && r2 < 2000) pool ||= fbm(x / 6 + k, y / 6) > 0.68;
+      if (lakeR[k]) continue;
       else if (r2 < 12100) { const r = Math.sqrt(r2); guard += ISLETS.has(p.kind) ? Math.max(0, 14 - r) * 8 : SEASIDE.has(p.kind) ? Math.max(0, 34 - r) * 4 : (110 - r) * 1.6; }
     }
     const near = Math.sqrt(best), far = smooth(120, 260, near);
@@ -104,13 +113,52 @@ function buildField(places, roads, seedText) {
     h = Math.max(0.6, land[ri][0] * 0.7 + 1 + (h - land[ri][0] * 0.7 - 1) * flat);
     height[i] = h; rawNear[i] = Math.sqrt(raw);
     if (near < 135 + (fbm(x / 40 + 3, y / 40) - 0.5) * 50) id[i] = bi;
-    let w = lake && guard < 100;
+    // Lakes and bog pools lie among the places, but not under one.
+    let w = (lake || pool) && dry > 200;
     if (sea) {
       let s = -guard + x * sea.dx + y * sea.dy - sea.edge + (fbm(x / 70, y / 70) - 0.5) * 90;
       for (const c of coast) if (!ISLETS.has(c.kind)) s += 75 * Math.exp(-((x - c.x - sea.dx * 30) ** 2 + (y - c.y - sea.dy * 30) ** 2) / 2500);
       w ||= s > 0;
     }
     wet[i] = w ? 1 : 0;
+  }
+  // Rivers: drawn as lines on a small canvas and read back as water.
+  if (sea) {
+    const toSea = (p) => p.x * sea.dx + p.y * sea.dy, waters = places.filter((p) => WATERS.has(p.kind));
+    const bank = (p) => [p.x - (lakeR[places.indexOf(p)] ? 0 : 9), p.y - (lakeR[places.indexOf(p)] ? 0 : 6)];
+    const rc = document.createElement("canvas");
+    rc.width = GW; rc.height = GH;
+    const r = rc.getContext("2d", { willReadFrequently: true });
+    r.setTransform(1 / C, 0, 0, 1 / C, -DOM.x0 / C, -DOM.y0 / C);
+    r.lineCap = r.lineJoin = "round"; r.strokeStyle = "#fff";
+    const run = (pts, width) => {
+      r.lineWidth = width; r.beginPath(); r.moveTo(...pts[0]);
+      for (let k = 1; k < pts.length - 1; k++) r.quadraticCurveTo(...pts[k], (pts[k][0] + pts[k + 1][0]) / 2, (pts[k][1] + pts[k + 1][1]) / 2);
+      r.lineTo(...pts[pts.length - 1]); r.stroke();
+    };
+    for (const p of waters) {
+      const next = waters.filter((o) => toSea(o) > toSea(p) + 5 && Math.hypot(o.x - p.x, o.y - p.y) < 150).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+      const [ax, ay] = bank(p), fed = waters.some((o) => o !== p && toSea(o) < toSea(p) - 5);
+      if (next) {
+        const [bx, by] = bank(next), len = Math.hypot(bx - ax, by - ay), bend = (hash(ax | 0, by | 0) - 0.5) * 0.35 * len;
+        run([[ax, ay], [(ax + bx) / 2 - ((by - ay) / len) * bend, (ay + by) / 2 + ((bx - ax) / len) * bend], [bx, by]], fed ? 8 : 6);
+        continue;
+      }
+      // The last of them runs out to the sea, winding, and aside from the places in its way (pushed back from them it stood still).
+      const pts = [[ax, ay]];
+      let x = ax, y = ay;
+      for (let k = 0; k < 90 && x > DOM.x0 && x < DOM.x0 + DOM.w && y > DOM.y0 && y < DOM.y0 + DOM.h; k++) {
+        const wind = (fbm(k / 3 + 5, 1.5) - 0.5) * 2.2;
+        let vx = sea.dx - sea.dy * wind, vy = sea.dy + sea.dx * wind;
+        for (const o of places) { const d = Math.hypot(x - o.x, y - o.y); if (o === p || d > 45) continue; const side = (sea.dx * (y - o.y) - sea.dy * (x - o.x) < 0 ? -1 : 1) * (45 - d) * 0.07; vx -= sea.dy * side; vy += sea.dx * side; }
+        const v = Math.hypot(vx, vy);
+        x += (vx / v) * 10; y += (vy / v) * 10;
+        pts.push([x, y]);
+      }
+      run(pts, 9);
+    }
+    const drawn = r.getImageData(0, 0, GW, GH).data;
+    for (let i = 0; i < N; i++) if (drawn[i * 4] > 110) wet[i] = 1;
   }
   const toLand = distance(wet.map((w) => 1 - w), GW, GH), toWater = distance(wet, GW, GH);
   for (let i = 0; i < N; i++) height[i] = wet[i] ? -0.3 - Math.min(10, toLand[i] * 0.9) : 0.4 + height[i] * smooth(0, 10, toWater[i]);
@@ -121,6 +169,8 @@ function buildField(places, roads, seedText) {
       height[i] = (src[i] * 4 + src[i - 1] + src[i + 1] + src[i - GW] + src[i + GW]) / 8;
     }
   }
+  // A narrow stream stays under the water after the smoothing.
+  for (let i = 0; i < N; i++) if (wet[i]) height[i] = Math.min(height[i], -0.7);
 
   // Colours and normals from the finished heights.
   const alb = new ImageData(GW, GH), nrm = new Uint8Array(N * 4);
@@ -379,7 +429,8 @@ function buildLabels() {
     const home = Object.entries(state.factions).find(([, f]) => f.home === pl.pid)?.[1];
     const el = document.createElement("div");
     el.className = "lbl" + (home ? " home" : "");
-    el.textContent = `${home?.sigil || placeIcon(pl.p.kind)} ${pl.p.name}`;
+    const folk = Object.values(state.characters).filter((c) => c.alive && c.place === pl.pid).length;
+    el.textContent = `${home?.sigil || placeIcon(pl.p.kind)} ${pl.p.name}${folk ? " · " + folk : ""}`;
     box.append(el);
     return { el, k, rank: home ? 1e6 : pl.p.buildings.length, at: new THREE.Vector3(pl.x, field.heightAt(pl.x, pl.y) + (home ? 15 : 6), pl.y), w: 0 };
   }).sort((a, b) => b.rank - a.rank);
@@ -402,8 +453,14 @@ function placeLabels() {
 function drawPeoples() {
   const lands = {};
   for (const pl of field.places) if (pl.p.owner) lands[pl.p.owner] = (lands[pl.p.owner] || 0) + 1;
-  $("#peoples").innerHTML = Object.entries(state.factions).map(([fid, f]) => `<div><i style="background:${factionColor[fid]}"></i>${esc(f.sigil || "")} ${esc(f.name)} <span class="muted">· ${lands[fid] || 0}</span></div>`).join("");
+  $("#peoples").innerHTML = Object.entries(state.factions).map(([fid, f]) => `<div data-home="${esc(f.home || "")}" style="cursor:pointer"><i style="background:${factionColor[fid]}"></i>${esc(f.sigil || "")} ${esc(f.name)} <span class="muted">· ${lands[fid] || 0}</span></div>`).join("");
 }
+
+// A people's name in the list flies to its home.
+$("#peoples").onclick = (e) => {
+  const pl = field.places.find((p) => p.pid === e.target.closest("[data-home]")?.dataset.home);
+  if (pl) Object.assign(goal, { x: pl.x, z: pl.y, dist: 420 });
+};
 
 function drawCard() {
   const card = $("#card"), pl = field.places[picked];
@@ -519,7 +576,9 @@ async function poll() {
     console.log(`land built in ${Math.round(performance.now() - t0)} ms`);
     picked = null; hovered = -1;
   } else field.places = places;
-  const houses = places.map((pl) => pl.p.buildings.length + (pl.p.owner || "")).join();
+  const at = {};
+  for (const c of Object.values(state.characters)) if (c.alive) at[c.place] = (at[c.place] || 0) + 1;
+  const houses = places.map((pl) => pl.p.buildings.length + (pl.p.owner || "") + (at[pl.pid] || 0)).join();
   if (houses !== field.houses) { field.houses = houses; buildSettlements(); buildLabels(); }
   paintPeoples(); drawPeoples(); drawCard();
 }
