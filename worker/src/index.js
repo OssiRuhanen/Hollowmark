@@ -482,6 +482,18 @@ async function message(env, req) {
     const each = kind === "motion" ? "" : text.split("=")[0];
     const recent = await env.DB.prepare("SELECT 1 FROM messages WHERE kind = ? AND target = ? AND created > ? AND (? = '' OR text LIKE ?)").bind(kind, body.to, now() - 60, each, `${each}=%`).first();
     if (recent) return json({ error: `one ${kind} a minute` }, 429);
+  } else if (["produce", "trade", "route", "wagon", "spy", "war_aim"].includes(kind)) {
+    // The realm's levers on the map (regions and grand strategy): what the works make, what the wagons
+    // buy and sell and where they go, spies among another people, what one would have at a war's end.
+    if (!(await founders(env, code, g)).includes(body.to)) return json({ error: "only for a people you founded or your group joined" }, 403);
+    const shape = {
+      produce: /^[a-z0-9_ ]+=(more|less|normal)$/, trade: /^[a-z0-9_ ]+=(buy \d{1,5}|sell \d{1,5}|off)$/, route: /^\d=[a-z0-9_,]{0,300}$/, wagon: /^\d=(capacity|speed|guards)$/,
+      spy: /^[a-z0-9_]+=(on|off|unrest|claim [^\n]{1,60})$/, war_aim: /^[a-z0-9_]+=(any|land|tribute)$/,
+    }[kind];
+    if (!shape.test(text)) return json({ error: `not a ${kind} the valley understands` }, 400);
+    const each = text.split("=")[0];
+    const recent = await env.DB.prepare("SELECT 1 FROM messages WHERE kind = ? AND target = ? AND created > ? AND text LIKE ?").bind(kind, body.to, now() - 20, `${each}=%`).first();
+    if (recent) return json({ error: `one ${kind} for each every 20 seconds` }, 429);
   } else if (kind === "proposal") {
     if (!text || text.length > 1000) return json({ error: "a proposal is 1-1000 characters" }, 400);
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE kind = 'proposal' AND code = ? AND created > ?").bind(code, now() - 86400).first();
@@ -500,7 +512,7 @@ async function message(env, req) {
     if (!JSON.parse(g.ids || "[]").includes(body.to)) return json({ error: "you can send away only your own characters" }, 403);
     if (await env.DB.prepare("SELECT 1 FROM messages WHERE kind = 'leave' AND target = ?").bind(body.to).first()) return json({ error: "already sent away" }, 409);
     if (!text || text.length > 80) return json({ error: "type their name to send them away" }, 400);
-  } else return json({ error: "kind is whisper, hush, drop, path, mark, nature, patrol, share, gather, course, stance, toward, levy, motion, proposal or leave" }, 400);
+  } else return json({ error: "kind is whisper, hush, drop, path, mark, nature, patrol, share, gather, course, stance, toward, levy, motion, produce, trade, route, wagon, spy, war_aim, proposal or leave" }, 400);
   const put = (k, t) => env.DB.prepare("INSERT INTO messages (kind, code, target, text, created) VALUES (?, ?, ?, ?, ?)").bind(k, code, kind === "proposal" ? null : body.to, t, now());
   // A whisper in place of what they carry hushes them first, in one batch once it passed: sent apart,
   // a refused whisper (a minute too soon) left them hushed with nothing (Oct 29 2026).
