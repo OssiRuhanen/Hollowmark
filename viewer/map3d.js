@@ -802,7 +802,7 @@ function drawPeoples() {
     return;
   }
   $("#m3-peoples").dataset.html = "";
-  $("#m3-peoples").innerHTML = head(mode === 3 ? "Peoples · their troops and wars" : mode === 4 ? "Peoples · how each stands with yours" : "Peoples · places each holds as land · click one to go to its home", "Peoples") + Object.entries(state.factions).map(([fid, f]) => `<div data-home="${esc(f.home || "")}" style="cursor:pointer"><i style="background:${landColor(fid)}"></i>${esc(f.sigil || "")} ${esc(f.name)} <span class="muted">· ${says(fid, f)}</span></div>`).join("") + (mode === 4 && !me ? '<div class="muted">Enter your code (Players) to see how each people stands with yours.</div>' : "");
+  $("#m3-peoples").innerHTML = head(mode === 3 ? "Peoples · their troops and wars" : mode === 4 ? "Peoples · how each stands with yours" : "Peoples · places each holds as land · click one to go to its home", "Peoples") + peopleEntries().map(([fid, f]) => `<div data-home="${esc(f.home || "")}" style="cursor:pointer"><i style="background:${landColor(fid)}"></i>${esc(f.sigil || "")} ${esc(f.name)} <span class="muted">· ${says(fid, f)}</span></div>`).join("") + (mode === 4 && !me ? '<div class="muted">Enter your code (Players) to see how each people stands with yours.</div>' : "");
 }
 
 // A home's market: its purse, what it pays most for and what it holds most of.

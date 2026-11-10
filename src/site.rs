@@ -753,7 +753,7 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
             let st = st.trim().to_lowercase();
             if let Some(fid) = world.characters.get(to).map(|c| c.faction.clone()).filter(|_| crate::state::STANCES.contains(&st.as_str())) {
                 let other = crate::actions::find_faction(world, other);
-                if let Some(name) = world.factions.get(&other).map(|o| o.name.clone()).filter(|_| other != fid) {
+                if let Some(name) = world.factions.get(&other).map(|o| o.name.clone()).filter(|_| other != fid && crate::wyrm::of_people(world, &other).is_none()) {
                     let f = world.factions.get_mut(&fid).unwrap();
                     f.wish.insert(other, st.clone());
                     log.push_data(tick, "council", None, &[to], format!("A voice from beyond would have {} hold {name} as {st}.", f.name), serde_json::json!({"news_for": fid}));
@@ -768,7 +768,7 @@ pub fn apply_message(world: &mut World, content: &crate::content::Content, log: 
             let (trade, note) = (trade.trim().to_lowercase(), note.trim().chars().take(150).collect::<String>());
             if let Some(fid) = world.characters.get(to).map(|c| c.faction.clone()).filter(|_| trade == "open" || crate::state::TRADE_WISHES.iter().any(|(t, _)| *t == trade)) {
                 let other = crate::actions::find_faction(world, other);
-                if let Some(name) = world.factions.get(&other).map(|o| o.name.clone()).filter(|_| other != fid) {
+                if let Some(name) = world.factions.get(&other).map(|o| o.name.clone()).filter(|_| other != fid && crate::wyrm::of_people(world, &other).is_none()) {
                     let f = world.factions.get_mut(&fid).unwrap();
                     let t = crate::state::Toward { trade: if trade == "open" { String::new() } else { trade.clone() }, note: note.clone() };
                     if t == Default::default() { f.toward.remove(&other); } else { f.toward.insert(other, t); }

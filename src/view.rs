@@ -1349,7 +1349,7 @@ fn watch_line(world: &World, c: &Character) -> String {
 /// master (0 of 214 crafts past skill 20, w1 sessions 740-749); kept or given, treasures now count.
 fn renown_line(world: &World, content: &Content, c: &Character) -> String {
     use crate::state::{LICH_GLORY, RENOWN_BANNER, RENOWN_TRADE_MAX, TREASURE_TRUST};
-    let mut known: Vec<(u32, &str)> = world.factions.iter().map(|(fid, f)| (world.renown(fid, content), f.name.as_str())).filter(|(r, _)| *r > 0).collect();
+    let mut known: Vec<(u32, &str)> = world.factions.iter().filter(|(fid, _)| crate::wyrm::of_people(world, fid).is_none()).map(|(fid, f)| (world.renown(fid, content), f.name.as_str())).filter(|(r, _)| *r > 0).collect();
     known.sort_by(|a, b| b.cmp(a));
     let standing = if known.is_empty() { "no people keeps any yet".to_string() } else { known.iter().map(|(r, n)| format!("{n} {r}")).collect::<Vec<_>>().join(", ") };
     // Where each relic is, so a people knows whom to take one from: a lord of the wild keeps
@@ -3399,7 +3399,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
     // it, while every other Pact night weighed the raid by one from Day 4419 (w1, session 1208).
     let told: Vec<&Character> = members.iter().copied().filter(|o| o.id == c.id || (o.place == f.home && !actions::travelling(o))).collect();
     let spied = |fid: &str| told.iter().flat_map(|o| o.intel.iter().map(move |i| (*o, i))).filter(|(_, i)| i.about == fid).filter_map(|(o, i)| Some((i.tick, i.guard.as_ref()?, o))).max_by_key(|x| x.0);
-    let others: Vec<String> = world.factions.iter().filter(|(k, _)| **k != c.faction).filter_map(|(k, o)| {
+    let others: Vec<String> = world.factions.iter().filter(|(k, _)| **k != c.faction && crate::wyrm::of_people(world, k).is_none()).filter_map(|(k, o)| {
         let n = world.characters.values().filter(|x| x.alive && x.faction == *k).count();
         let guards = spied(k).map_or(String::new(), |(t, g, _)| format!(" and {} minions as spied Day {}", g.minions, day_of(t)));
         (n > 0).then(|| format!("{} {n}{guards}{}", o.name, if world.is_hostile(k, &c.faction) { " (at war with you)" } else { "" }))

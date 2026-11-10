@@ -631,9 +631,14 @@ function clausesText(c) {
   return parts.length ? `: ${parts.join(", ")}` : "";
 }
 
+// The peoples one deals with: the Old Wyrm keeps a hoard as a people's store, but it is a beast, not a
+// people to treat with, and stands in no list of them (the user, Nov 10 2026).
+const peopleIds = () => { const beasts = new Set(Object.values(state.characters).filter((c) => c.species === "dragon").map((c) => c.faction)); return Object.keys(state.factions).filter((f) => !beasts.has(f)); };
+const peopleEntries = () => peopleIds().map((f) => [f, state.factions[f]]);
+
 // Who stands how with whom: a cell per pair (war, truce, alliance, treaty), then the treaties in force.
 function diplomacyBoard() {
-  const ids = Object.keys(state.factions);
+  const ids = peopleIds();
   const cell = (a, b) => {
     if (a === b) return `<td class="muted">·</td>`;
     const f = state.factions[a];
@@ -657,7 +662,7 @@ const TRADE_STEPS = ["shun", "wary", "open", "seek"];
 function councilForm(fid, f) {
   const to = myPeoples.get(fid);
   if (!to) return "";
-  const others = Object.keys(state.factions).filter((x) => x !== fid);
+  const others = peopleIds().filter((x) => x !== fid);
   const home = state.places[f.home];
   const buildings = (home?.buildings || []).filter((b) => b.faction === fid && !b.owner).map((b) => `<option value="${b.id}">${esc(wiki?.buildings?.[b.kind]?.name || b.kind)} #${b.id}</option>`).join("");
   const people = Object.values(state.characters || {}).filter((c) => c.alive).map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
@@ -800,7 +805,7 @@ function drawRealms() {
   // A refresh must not wipe a motion being written.
   if (document.activeElement?.closest?.("#realms select")) return;
   // Renown is public: the worth of each people's treasures and treasury, most famed first.
-  const famed = Object.entries(state.factions).sort((a, b) => (b[1].renown || 0) - (a[1].renown || 0));
+  const famed = peopleEntries().sort((a, b) => (b[1].renown || 0) - (a[1].renown || 0));
   const board = `<div class="realm renown-board"><h2>🏆 Renown</h2><div class="muted">The worth of the treasures in each people's store (each more of a kind counts half the one before), the relics its folk carry or keep, its great works, the square root of its treasury, and glory: a lich or a lord of the wild slain wins renown for every people that fought it. It stiffens their home's defense (an ally's counts half), fetches more from the caravan and lends their words weight. Click a people to see what theirs is made of.</div><ol class="laws">${famed.map(([fid, f]) => `<li><details class="fold"><summary>${sig(fid)}${esc(f.name)} <b>${(f.renown || 0).toLocaleString("en")}</b></summary>${renownParts(f)}</details></li>`).join("")}</ol></div>`;
   // One's own peoples' levers first; a keeper picks whose eyes to see through here as well.
   const keeper = isKeeper ? `<div class="realm diplo-board"><label>👁 Keeper: see the valley as <select onchange="setViewAs(this.value)"><option value="">the whole valley</option>${Object.entries(state.factions).map(([id, x]) => `<option value="${esc(id)}"${id === viewAs ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label> <span class="muted">${viewAs ? "its players' levers show below; the mailbox takes them only from its own players" : "pick a people to see its levers as its players do"}</span></div>` : "";
@@ -957,11 +962,11 @@ function fillJoin() {
   }
   const join = $("#join-form select[name=join]");
   if (join.options.length === 1) {
-    join.innerHTML += Object.entries(state.factions).map(([id, f]) => `<option value="${esc(id)}">Join ${sig(id)}${esc(f.name)}</option>`).join("");
+    join.innerHTML += peopleEntries().map(([id, f]) => `<option value="${esc(id)}">Join ${sig(id)}${esc(f.name)}</option>`).join("");
     // A disabled fieldset is neither shown nor required.
     join.addEventListener("change", () => ($("#join-new").disabled = $("#join-new").hidden = !!join.value));
   }
-  $("#join-hostile").innerHTML = Object.entries(state.factions).map(([id, f]) => `<label class="inline"><input type="checkbox" value="${esc(id)}"> ${esc(f.name)}</label>`).join("");
+  $("#join-hostile").innerHTML = peopleEntries().map(([id, f]) => `<label class="inline"><input type="checkbox" value="${esc(id)}"> ${esc(f.name)}</label>`).join("");
 }
 fillJoin();
 
@@ -1120,7 +1125,7 @@ function chatTargets() {
   for (const f of new Set(myIds.map((id) => state?.characters[id]?.faction))) if (state?.factions[f]) t.push([`h:${f}`, `🛡 ${state.factions[f].name}'s hall`]);
   // Letters between one's people and another, read by the players of both.
   const own = [...new Set(myIds.map((id) => state?.characters[id]?.faction))].filter((f) => state?.factions[f]);
-  for (const f of own) for (const o of Object.keys(state.factions)) if (!own.includes(o)) t.push([`d:${[f, o].sort().join("+")}`, `✉ ${state.factions[o].name}${own.length > 1 ? ` (as ${state.factions[f].name})` : ""}`]);
+  for (const f of own) for (const o of peopleIds()) if (!own.includes(o)) t.push([`d:${[f, o].sort().join("+")}`, `✉ ${state.factions[o].name}${own.length > 1 ? ` (as ${state.factions[f].name})` : ""}`]);
   t.push(["logos", "✦ Ask Logos"], ["proposal", "📨 Propose to Logos"]);
   for (const id of myIds) if (state?.characters[id]?.alive) t.push([`c:${id}`, `🤫 ${state.characters[id].name}`]);
   for (const f of myPeoples.keys()) t.push([`p:${f}`, `🧭 ${state.factions[f].name}'s course`]);

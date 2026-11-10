@@ -8903,6 +8903,11 @@ fn propose(world: &mut World, content: &Content, cid: &str, motion: String, buil
             if !world.factions.contains_key(&faction) || faction == c.faction {
                 return Err(format!("'{faction}' is not another faction"));
             }
+            // The Old Wyrm is a beast on a hoard, not a people to treat with (the user, Nov 10 2026):
+            // the Brotherhood kept a note to "pursue fair treaties" with it.
+            if crate::wyrm::of_people(world, &faction).is_some() {
+                return Err(format!("{} is a beast, not a people: no council makes war, peace or treaty with it; a band hunts it in its lair", world.people_name(&faction)));
+            }
             if motion == "break" && !f.allies.contains(&faction) && world.treaty(&c.faction, &faction).is_none() {
                 // The Pact broke its treaty 12-2 to renew war and put "break" again next session: the truce outlives it.
                 let truce = world.truce(&c.faction, &faction).map_or(String::new(), |t| format!("; the truce of your peace holds until Day {}; only a war motion breaks it, before the valley (it counts as two broken treaties)", day_of(t)));
@@ -19027,6 +19032,25 @@ mod tests {
         }
     }
 
+    // Rule: the Old Wyrm is a beast, not a people: no council moves war, peace or treaty with the
+    // people its hoard is kept as (the user, Nov 10 2026).
+    #[test]
+    fn no_council_treats_with_the_wyrm() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let home = w.factions["ashford"].home.clone();
+        let edda = w.characters.get_mut("edda").unwrap();
+        (edda.place, edda.faction) = (home, "ashford".into());
+        let (foe, name) = w.factions.iter().find(|(k, _)| *k != "ashford").map(|(k, f)| (k.clone(), f.name.clone())).unwrap();
+        let beast = w.characters.values().find(|x| x.faction == foe && x.alive).unwrap().id.clone();
+        w.characters.get_mut(&beast).unwrap().species = "dragon".into();
+        let motion = |m: &str, to: &str| Action::Propose { motion: m.into(), building: 0, to: to.into(), coins: 0, faction: String::new(), why: "x".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0, clauses: Clauses::default() };
+        for m in ["war", "peace", "ally", "treaty"] {
+            let e = begin(&mut w, &c, "edda", motion(m, &name), "", &mut log).unwrap_err();
+            assert!(e.contains("a beast, not a people"), "{m}: {e}");
+        }
+    }
+
     // Bug: Nick put war on "Ashford Folk" under to, and Jack "break" with no people; each was told the
     // council does not vote on war (w1, session 1013).
     #[test]
@@ -19036,7 +19060,7 @@ mod tests {
         let home = w.factions["ashford"].home.clone();
         let edda = w.characters.get_mut("edda").unwrap();
         (edda.place, edda.faction) = (home, "ashford".into());
-        let (foe, name) = w.factions.iter().find(|(k, _)| *k != "ashford").map(|(k, f)| (k.clone(), f.name.clone())).unwrap();
+        let (foe, name) = w.factions.iter().find(|(k, _)| *k != "ashford" && crate::wyrm::of_people(&w, k).is_none()).map(|(k, f)| (k.clone(), f.name.clone())).unwrap();
         let motion = |m: &str, to: &str| Action::Propose { motion: m.into(), building: 0, to: to.into(), coins: 0, faction: String::new(), why: "x".into(), rule: String::new(), wage: 0, law: String::new(), ask: 0, clauses: Clauses::default() };
         let e = begin(&mut w, &c, "edda", motion("break", ""), "", &mut log).unwrap_err();
         assert!(e.contains("name the other people") && e.contains(&name), "{e}");
