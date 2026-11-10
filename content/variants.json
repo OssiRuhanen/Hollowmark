@@ -101,7 +101,14 @@
     "id": "no_wanted",
     "note": "A cut that builds on no_schemes (won: with others +5.1 at 6% shorter without lines the night already plans with): the 'WANTED AT ...' lines under DEALS (~200 chars each; Will saw two, both 14h away, session 1368, with 18 travel bounces and 1 delivery): the night still sees orders and the deliver option stays. Do they pull folk onto the road from those beside them?",
     "cut": ["WANTED AT "],
-    "born": 1368
+    "born": 1368,
+    "ended": "even: failed 11.7% vs plain 11.1%, idle 9.9% vs 10.5%, deeds 52.2% vs 53.3%, with others 37.2% vs 36.2%, 1% shorter (not 5%), 3,049 decisions (session 1382)"
+  },
+  {
+    "id": "spend",
+    "note": "A wording: in session 1382 nine of the 26 living kept a goal of 'hold N private coins' (500 to 12,000, 'no speculative purchases'), 225 buys went to the caravan and 42 to one another, and the Brotherhood's treasury sits idle. Does saying a purse does nothing until spent turn coin into deeds (hiring, buying from neighbours, bounties, gifts)?",
+    "system": "Coins lying in a purse change nothing: spend them on what moves the valley (hire a hand, buy from a neighbour, set a price on a head, win a friend).",
+    "born": 1382
   },
   {
     "id": "orders_keep",

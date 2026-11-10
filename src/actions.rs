@@ -9651,6 +9651,14 @@ pub fn hurt(world: &mut World, content: &Content, cid: &str, dmg: f32, by: &str,
                     bag_add(ground, &k, v);
                 }
                 bag_add(ground, COINS, coins);
+                // The fallen and their people know where they fell: Roadman George starved at High Fold
+                // with 4,503 coins, 22 star iron and his sword (session 1381), and risen at Ashford he
+                // sought a sword while he and his people still knew the pasture as 20 stone.
+                let left = ground.clone();
+                for o in world.characters.values_mut().filter(|o| o.id == cid || (o.alive && o.faction == faction)) {
+                    let s = o.seen.entry(place.clone()).or_default();
+                    (s.tick, s.ground) = (tick, left.clone());
+                }
                 format!("Their belongings lie on the ground at {}", world.places[&place].name)
             }
         };
@@ -14878,6 +14886,21 @@ mod tests {
         hurt(&mut w, &c, "edda", 1000.0, "a hero", &mut log);
         assert!(!w.characters["edda"].alive && !w.characters["edda"].spirit);
         assert_eq!(w.creatures.iter().map(|m| m.id).filter(|id| *id >= 9001).collect::<Vec<_>>(), vec![9002]);
+    }
+
+    // Bug: Roadman George's 4,503 coins and sword lay at High Fold where he starved, known to nobody (session 1381).
+    #[test]
+    fn the_fallen_and_their_people_know_where_their_belongings_lie() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let e = w.characters.get_mut("edda").unwrap();
+        (e.coins, e.spouse) = (4503, String::new());
+        let (f, at) = (e.faction.clone(), e.place.clone());
+        hurt(&mut w, &c, "edda", 1000.0, "hunger", &mut log);
+        let kin = w.characters.values().find(|o| o.alive && o.faction == f).unwrap();
+        for o in [&w.characters["edda"], kin] {
+            assert_eq!(o.seen[&at].ground.get(COINS), Some(&4503), "{}", o.id);
+        }
     }
 
     // Rule: a repair mends a worn building and its keeper (here the treasury) pays the repairer by the hour.
