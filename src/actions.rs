@@ -13675,6 +13675,15 @@ mod tests {
         (World::from_def(&def, &content), content)
     }
 
+    // Rule: goods are listed "a, b, c", so a name with a comma reads as two goods: Seraphine Voss sold
+    // "a lens over a linen-slung frame" three times, half of her copying cradle's old name (session 1359).
+    #[test]
+    fn no_item_name_holds_a_comma() {
+        let (_, c) = world();
+        let bad: Vec<_> = c.items.iter().filter(|(_, d)| d.name.contains(',')).map(|(id, _)| id).collect();
+        assert!(bad.is_empty(), "{bad:?}");
+    }
+
     // Rule (players, Nov 7 2026): a skill marked down learns nothing, is not offered by day and fades
     // a level each midnight; a locked one neither grows nor fades.
     #[test]
