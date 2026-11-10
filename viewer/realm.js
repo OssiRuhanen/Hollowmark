@@ -65,14 +65,19 @@ function realmTrade(fid, f) {
   for (const bag of [f.stockpile, ...Object.values(state.markets || {}).map((m) => m.stock)]) for (const [k, n] of Object.entries(bag || {})) held[k] = Math.max(held[k] || 0, n);
   const raw = (k) => ["material", "raw_food"].includes(wiki?.items?.[k]?.kind);
   const goods = Object.keys(held).filter((k) => !k.startsWith("broken_") && (raw(k) || held[k] > 5 || k in (f.trade || {}))).sort((a, b) => gname(a).localeCompare(gname(b)));
+  // Typed letters narrow both lists of goods.
+  const find = (realm.find || "").trim().toLowerCase(), all = goods.length;
+  if (find) goods.splice(0, all, ...goods.filter((k) => gname(k).toLowerCase().includes(find)));
   const opts = goods.map((k) => `<option value="${esc(k)}"${k === realm.good ? " selected" : ""}>${esc(gname(k))}</option>`).join("");
-  const good = realm.good || goods[0];
+  const good = goods.includes(realm.good) ? realm.good : goods[0];
+  const finder = `<div class="row"><input name="find" data-input="find" placeholder="Find a good…" value="${esc(realm.find || "")}" autocomplete="off"> <span class="muted">${find ? `${goods.length} of ${all}` : `${all} goods`}</span></div>`;
   const markets = Object.entries(state.markets || {}).map(([pid, m]) => {
     const owner = Object.keys(state.factions).find((o) => state.factions[o].home === pid), shut = owner !== fid && (f.hostile?.includes(owner) || standing(fid, owner) < -40);
     return `<tr><td>${esc(pname(pid))}${shut ? ' <span class="bad">shut to you</span>' : ""}</td><td>${m.purse}</td><td>${m.stock?.[good] || 0}</td><td>${m.prices?.[good]?.[0] || "–"}</td><td>${m.prices?.[good]?.[1] || "–"}</td></tr>`;
   }).join("");
   return `<h4>Wagons <span class="muted">a tilt wagon laid in your store becomes one (three at most); the engine drives them</span></h4>
     ${wagons || `<p class="muted">Your people has no wagon yet.</p>`}
+    ${finder}
     <h4>What they buy and sell</h4>
     ${rules ? `<ul class="plain">${rules}</ul>` : `<p class="muted">No rules set: they sell what the store holds past 300 of a good and buy what your building sites lack.</p>`}
     <div class="row"><select name="item">${opts}</select> <select name="how"><option value="buy">buy up to</option><option value="sell">sell past</option></select> <input type="number" name="n" min="0" value="40"> <button data-act="trade-add">Add rule</button></div>
@@ -186,6 +191,12 @@ function realmSync(force) {
     $("#realm-bar").addEventListener("change", (e) => { realm.want = e.target.value; realm.tab = ""; realmSync(true); });
     $("#realm").addEventListener("click", realmClick);
     $("#realm").addEventListener("change", realmChange);
+    // The finder narrows as one types: the panel is drawn again and the caret put back.
+    $("#realm").addEventListener("input", (e) => {
+      if (e.target.dataset.input !== "find") return;
+      realm.find = e.target.value; realmSync(true);
+      const el = $("#realm [name=find]"); el.focus(); el.setSelectionRange(el.value.length, el.value.length);
+    });
   }
   const mine = [...myPeoples.keys()].filter((id) => state.factions[id]);
   const fid = (realm.fid = mine.includes(realm.want) ? realm.want : mine[0] || ""), f = state.factions[fid], bar = $("#realm-bar"), panel = $("#realm");
