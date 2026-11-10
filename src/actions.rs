@@ -6455,7 +6455,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 log.push(tick, "disguise", Some(&here), &[cid], format!("{} takes off a mask: it was {} all along.", me, c.name));
                 return Ok(());
             }
-            let mask = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.disguises)).ok_or("going masked wants a mask: a mummer's mask (sew_mummers_masks) or a masquer's visor")?;
+            let mask = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.disguises)).ok_or("going masked wants a mask: a mummer's mask (sew_mummers_masks)")?;
             if !people.is_empty() && !world.factions.contains_key(&people) {
                 return Err(format!("'{people}' is no people of the valley; name one, or none to go as a stranger"));
             }

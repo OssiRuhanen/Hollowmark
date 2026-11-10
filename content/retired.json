@@ -389,5 +389,11 @@
   "cipher_case": "cipher_wheel",
   "seal_cipher_case": "cut_cipher_wheel",
   "ash_folio_press": "copying_cradle",
-  "screw_ash_folio_press": "rig_copying_cradle"
+  "screw_ash_folio_press": "rig_copying_cradle",
+  "contrition_lay": "amends_letter",
+  "compose_contrition_lay": "pen_amends",
+  "masquers_visor": "mummers_mask",
+  "gild_masquers_visor": "sew_mummers_masks",
+  "dirge_harp": "harp",
+  "string_dirge_harp": "string_harp"
 }
