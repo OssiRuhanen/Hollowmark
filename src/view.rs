@@ -3329,7 +3329,7 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         // A raid passes the asleep by, and the night counted them in (w1, session 1358).
         let asleep = if g.folk <= 0 || odds(g.defense) == 100 { String::new() } else {
             let d = g.defense - g.folk;
-            format!(" Who sleeps does not stand: with all of them asleep it stands about {d}, and {who} win {} times in 100 ({} with ladder and firepot). Your company may set out from home or anywhere up to {}h off, at the hour that brings it there by dark, and strike as it comes, past its guards' toll.", crate::actions::STEAL_IN_ROAD,odds(d), odds(d - 3 * g.walls))
+            format!(" Who sleeps does not stand: with all of them asleep it stands about {d}, and {who} win {} times in 100 ({} with ladder and firepot). Your company may set out from home or anywhere up to {}h off, at the hour that brings it there by dark, and strike as it comes, past its guards' toll; your minions stay on guard at home.", crate::actions::STEAL_IN_ROAD,odds(d), odds(d - 3 * g.walls))
         };
         // Minions sent to raid strike by night, past its sleepers, and no member walks the road (w1, session 1364).
         let ours: i32 = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(c.faction.as_str())).map(|m| world.minion_strength(m)).sum();
@@ -3350,7 +3350,9 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
             let _ = writeln!(s, "A raid on {}'s store at {}{road}: your watch post sees it tonight, firsthand: its defense is about {} with {} of them at home ({gear}); you alone {me}{with}: {odds}.{siege}{prize}", o.name, world.place_name(&o.home), g.defense, world.characters.values().filter(|x| x.alive && x.faction == *fid && x.place == o.home && !actions::travelling(x)).count());
             continue;
         }
-        let _ = writeln!(s, "A raid on {}'s store at {}{road}: as spied on Day {}{by}, its defense was about {} ({gear}); you alone {me}{with}: {odds}. What they have added since, you cannot see.{siege}{post}", o.name, world.place_name(&o.home), day_of(t), g.defense);
+        // Jack held the march "on stale numbers" with Cain's count a day old (w1, session 1373).
+        let since = if world.tick.saturating_sub(t) < 72 { "Fresh: little can have changed since" } else { "What they have added since, you cannot see" };
+        let _ = writeln!(s, "A raid on {}'s store at {}{road}: as spied on Day {}{by}, its defense was about {} ({gear}); you alone {me}{with}: {odds}. {since}.{siege}{post}", o.name, world.place_name(&o.home), day_of(t), g.defense);
     }
     // Trades no one of one's own keeps are what to buy, hire or win from others.
     let ours: BTreeSet<&String> = members.iter().flat_map(|o| &o.professions).collect();

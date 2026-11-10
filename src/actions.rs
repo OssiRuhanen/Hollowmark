@@ -13174,8 +13174,10 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
         if !raid_winnable(atk, asleep) {
             continue;
         }
+        // The Pact saw this at 100 and 100 in 100 for days and kept "every guard home", none told the
+        // march leaves its minions on guard nor that each raider pockets ~3,100 coins (w1, session 1373).
         out.push(Choice {
-            label: format!("set out now with your people here to steal in on {} by dark ({road}h, past its guards' toll) and raid its store as you come: your side {atk} vs {asleep} if its folk sleep then, {def} if those awake now stand: you win {} or {} times in 100; a loss costs each raider {RAID_LOSS} health", world.factions[&fid].name, raid_chance(atk, asleep), raid_chance(atk, def)),
+            label: format!("set out now with your people here to steal in on {} by dark ({road}h, past its guards' toll; your minions stay on guard at home) and raid its store as you come: your side {atk} vs {asleep} if its folk sleep then, {def} if those awake now stand: you win {} or {} times in 100, a twentieth of their {} coins into each raider's own purse; a loss costs each raider {RAID_LOSS} health", world.factions[&fid].name, raid_chance(atk, asleep), raid_chance(atk, def), world.factions[&fid].treasury),
             template: json!({"verb":"raid","on":home,"want":{}}),
             args: "want {\"<item>\": n} (optional)",
         });
