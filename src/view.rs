@@ -788,8 +788,15 @@ pub fn goal_hints(world: &World, content: &Content, c: &Character) -> String {
                 if let Some((k, n)) = r.outputs.iter().find(|(k, o)| held(k) >= **o).map(|(k, _)| (k, held(k))) {
                     let _ = write!(line, "; you hold {n} {} already: if that is what the goal wanted, it is done", content.item_name(k));
                 }
+                // Father Cain's goal named ring_dusk_bell as "3 wax candle, 1 holy water -> nothing", never the
+                // sanctus bell it is played on, and no one in the valley held one (session 1365).
+                let mut need = r.inputs.clone();
+                if let Some(k) = r.rite.as_ref().and_then(|x| x.with.as_ref()).filter(|k| c.inventory.get(*k).copied().unwrap_or(0) == 0) {
+                    let _ = write!(line, "; played on a {} carried in your pack", content.item_name(k));
+                    need.insert(k.clone(), 1);
+                }
                 let _ = writeln!(out, "{line}");
-                missing_lines(world, content, c, &bag_missing(&usable, &r.inputs), false, &mut out);
+                missing_lines(world, content, c, &bag_missing(&usable, &need), false, &mut out);
             }
             if let Some(have) = &t.have {
                 let missing = bag_missing(&usable, have);
@@ -1633,7 +1640,9 @@ fn store_line(world: &World, content: &Content, c: &Character, fid: &str) -> Str
 /// skulls, counted thrice, and no raid was offered nor its reason said; no raid in 20 sessions
 /// (session 873), with 3 scaling ladders in their own store.
 fn walls_line(world: &World, content: &Content, c: &Character) -> String {
-    let Some((fid, atk, def, _, _)) = actions::raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| !actions::raid_winnable(*a, *d)) else { return String::new() };
+    let Some((fid, atk, def, _, awake)) = actions::raid_sides(world, content, c, &c.place).filter(|(_, a, d, _, _)| !actions::raid_winnable(*a, *d)) else { return String::new() };
+    // Who sleeps does not stand, and no thief at a gate was told so (w1, session 1358).
+    let folk: i32 = awake.iter().map(|d| actions::strength(&world.characters[d], content)).sum();
     let wall = world.defense_at(&c.place, content);
     let times = 3 - if actions::ladder(c, content).is_some() { 2 } else { 0 } - if actions::firepot(c, content).is_some() { 1 } else { 0 };
     let guards: i32 = world.creatures.iter().filter(|m| m.place == c.place && m.faction.as_deref() == Some(fid.as_str())).map(|m| world.minion_strength(m)).sum();
@@ -1641,6 +1650,7 @@ fn walls_line(world: &World, content: &Content, c: &Character) -> String {
         Some(d) if guards > 1 && actions::tower(c, content).is_none() => format!(" A {} rolled up counts their guards ({guards}) half; used up.", d.name),
         _ => String::new(),
     };
+    let tower = if folk > 0 { format!("{tower} Of it, {folk} is {} awake; who sleeps does not stand.", awake.len()) } else { tower };
     if wall == 0 || times == 0 {
         return if tower.is_empty() { String::new() } else { format!("A raid on {}'s store fails as things stand: you and your people here {atk} vs their defense {def}.{tower}\n", world.factions[&fid].name) };
     }
@@ -1805,6 +1815,13 @@ fn social_block(world: &World, content: &Content, c: &Character, day: bool) -> S
     if let Some((p, x, k, pay)) = fat {
         let at = world.distances(&c.place, &c.id).get(p).map_or(String::new(), |h| format!(" ({h}h away)"));
         let _ = writeln!(s, "WANTED AT {}{at}: the {} #{} wants {} {}, and its purse pays {pay}c each to whoever works on it with them in their pack; you and your trade's stores hold {}.",world.place_name(p), content.building_name(&x.kind), x.id, x.needed[k], content.item_name(k), held(k));
+    }
+    for k in world.contracts.iter().filter(|k| k.status == Deal::Broken) {
+        if k.debtor == c.id {
+            let _ = writeln!(s, "You BROKE your debt to {} ({} was due {}): give it to them by {} to make it good and win back your name.", world.true_name(&k.creditor), bag_text_coins(content, &k.owed), clock(k.due), clock(k.due + LATE_HOURS));
+        } else if k.creditor == c.id {
+            let _ = writeln!(s, "{} broke their debt to you ({}); paid by {}, it is made good.", world.true_name(&k.debtor), bag_text_coins(content, &k.owed), clock(k.due + LATE_HOURS));
+        }
     }
     for k in world.contracts.iter().filter(|k| k.status == Deal::Open) {
         let house = world.collects(&k.creditor, content);
@@ -2295,15 +2312,9 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     s.push_str(&secret_line(c));
     s.push_str(&whisper_line(world, content, c, true));
     s.push_str(&patrol_line(world, content, c, true));
-    if !c.mind.lessons.is_empty() || !c.mind.memories.is_empty() {
-        let _ = writeln!(s, "\n== YOU REMEMBER ==");
-        for l in c.mind.lessons.iter().take(2) {
-            let _ = writeln!(s, "- (lesson) {l}");
-        }
-        for m in c.mind.memories.iter().rev().take(2) {
-            let _ = writeln!(s, "- ({}) {}", clock(m.tick), m.text);
-        }
-    }
+    // No lessons, memories or the hour's earlier lines by day: the night plans
+    // with them and the plan carries them (variant no_past won, deeds 57.8% vs
+    // 53.3%, idle 11.9% vs 13.9%, failed even, 7% shorter, session 1353).
     s.push_str(&gone_line(world, c));
     let _ = writeln!(s, "\n== {} ==", clock(world.tick));
     // By day only while it is here or due within a day; plans are made at night.
@@ -2321,31 +2332,7 @@ pub fn day_prompt(world: &World, content: &Content, c: &Character, choices: &[Ch
     if !social.is_empty() {
         let _ = writeln!(s, "== DEALS AND YOUR PEOPLE ==\n{social}");
     }
-    if !c.mind.today.is_empty() {
-        let _ = writeln!(s, "\n== EARLIER TODAY ==");
-        // The five latest lines about others, the six latest of your deeds and
-        // the two latest of your words. A cap on both hid "Cerys catches Edda
-        // stealing" from Edda (lab, Day 98); one talk's quoted lines hid Liora's
-        // own deposit, and she tried it again and again (session 96). Your own
-        // failures stand below with their reasons; here, clipped before the
-        // reason, they pushed Grist's deposit of 80 stone out and he tried 17
-        // times to deposit stone he no longer had (session 120).
-        let tried = format!("{} tried: ", c.name);
-        let mut seen = [0, 0, 0];
-        let mut keep: Vec<&String> = c.mind.today.iter().rev().filter(|line| !line.contains(&tried)).filter(|line| {
-            let kind = match (line.contains(&c.name), line.contains(": \"") || line.ends_with("talk quietly.")) {
-                (false, _) => 0,
-                (true, false) => 1,
-                (true, true) => 2,
-            };
-            seen[kind] += 1;
-            seen[kind] <= [3, 4, 1][kind]
-        }).collect();
-        keep.reverse();
-        for line in keep {
-            let _ = writeln!(s, "{}", clip(line, 120));
-        }
-    }
+    // Goods moved today stay: one line, and withdraw is the most failed store verb.
     s.push_str(&moved_today(world, c));
     let _ = writeln!(s, "\n== YOU ==\n{}", status_block(world, content, c, false));
     // What decides the next step sits right above the options: models weigh
@@ -2587,7 +2574,7 @@ pub fn rules(content: &Content) -> String {
     // then passed it by (rumours, seals and masks, unused until the night told of them).
     let _ = writeln!(s, "Deeds (the day offers each where it can be done): cry prices on goods you carry so anyone you meet buys them at once, buy from others' packs and stalls, offer one beside you a trade (your goods or coins for what they carry, settled at once if they agree), give, order goods from a maker or on a board, keep a stall that sells while you are away, keep goods and coins in a home (one each: pull your own down to make one elsewhere), or a chest at your people's home, that only you open, put coins in a construction's purse to pay whoever builds it; talk (who opens a talk rolls their charisma, performing, against the other's wits, investigation, and trust: one won over leans toward granting the ask), strike deals in talk, which the valley holds you to: goods and coins each owes the other by an hour (debts, shown daily, paid by giving them, broken before all past it), a meeting at a place or going together now (to work, drill, explore, trade or raid side by side; kept, trust grows, missed, it falls), and oaths (lasting bargains, alliances, secret circles; only members know them), wed in talk, openly or in secret (one spouse each: a spouse beside you when you fall takes up your pack, and while none of your people lives speaks for it, even to fold it into theirs), go with someone as their company (you set off when they do and stand with them in a fight, till you set off alone), raise a band against an enemy or an enemy people's store, or join one wherever you are (its leader alone decides; a rally calls all to them; gathered at the store, your people there raid it as one), teach a skill you lead in, perform or throw dice for tips (your own people tip no show; one cheers visitors of other peoples it moves: they tire at half pace some hours, a reason to come and stay), or at performing 30 sing a ballad of someone that raises their name across the valley or, mocking, ruins it; post a notice (read only by those who come to its board), send a bird's message (read by its one reader, wherever they are; each spends a messenger pigeon, sold by the caravan or reared at a farm, carried or in your people's store where you stand); steal from a pack, home or store (a people living by theft once a day, others once a week; the more awake there, the likelier caught; locks, bells, traps and watchers guard them), drug or poison food, backstab from hiding with a small blade, fetter the senseless, raid an enemy store (best together, as a heist), buy rare goods any hour at the black market in the Smugglers' Stair cove (prices change daily, 2-6 times their worth; one deal in five is short-changed and one in ten ends in a knife and no goods), burn an enemy building, investigate a theft, pry into someone's affairs (here, at their home, or the dead's) for what they themselves hold of a matter; spy at another people's home on their plans, guards, aims and home purses (their awake may catch you); fight enemies, beasts and holds (a people with a forge at home arms its own there at dawn from its store); set a bounty from your purse on anyone's head (at least {} coins: whoever kills them in a fight takes it, and it comes back to you if they die otherwise); command your minions; tame a beast with bait (a fighter, or livestock for your pens); keep livestock in pens at home and butcher it for meat; explore beyond the known roads; propose motions at your council (pay from the treasury, set a bounty from it on an outsider's head, hire guards for home from it, set the tax its treasury takes of every sale at home, a duty in its place on sales to the caravan there, the tithe of its people's sales elsewhere, and a toll outsiders pay on coming there), make your people's own laws for their land, its crimes and their punishments, set up to 3 aims they work toward together, and write or rewrite their creed (a lone ruler decrees them; the laws bind by what people do about them); tend the sick and hurt; mend broken gear where it is made, or break it down there (scrap, from your pack or your store) for what mending one takes; change sides at another people's home; try to invent what the world lacks.", actions::BOUNTY_MIN);
     // Rumours, seals and masks went unused for a lab session while only the day offered them.
-    let _ = writeln!(s, "Deceit: at an inn or a crossroads you may spread a rumour, true or false, about anyone, heard there for two days without its teller. A counterfeit seal (cut_false_seal, forgery 0) puts one notice or bird's message under another living person's name. A mummer's mask or masquer's visor lets you go 8h under any name and people, your deeds told under it (a master weaver's turncoat's livery, weave_turncoat_livery, also passes the guards and holds of that people and its friends); caught stealing or poisoning, it is torn off. A thief carrying sea-silk calling birds (fold_calling_birds, stealing 10) leaves one after each unseen theft, and word goes round of it under their mask's name, or as the thief of the bird. A smith's branding iron (forge_brand_iron, smithing 10) pressed on someone asleep or senseless marks them a caught thief for a week, guilty or not. Counterfeit crowns (gild_false_crowns at a thieves' den) pay as coins in a buy before real ones; the seller is left holding them. A sharp eye (investigation) sees through each. Others may do the same to you: weigh what you hear.");
+    let _ = writeln!(s, "Deceit: at an inn or a crossroads you may spread a rumour, true or false, about anyone, heard there for two days without its teller. A counterfeit seal (cut_false_seal, forgery 0) puts one notice or bird's message under another living person's name. A mummer's mask lets you go 8h under any name and people, your deeds told under it (a master weaver's turncoat's livery, weave_turncoat_livery, also passes the guards and holds of that people and its friends); caught stealing or poisoning, it is torn off. A thief carrying sea-silk calling birds (fold_calling_birds, stealing 10) leaves one after each unseen theft, and word goes round of it under their mask's name, or as the thief of the bird. A smith's branding iron (forge_brand_iron, smithing 10) pressed on someone asleep or senseless marks them a caught thief for a week, guilty or not. Counterfeit crowns (gild_false_crowns at a thieves' den) pay as coins in a buy before real ones; the seller is left holding them. A sharp eye (investigation) sees through each. Others may do the same to you: weigh what you hear.");
     let _ = writeln!(s, "Faith: anyone may found a faith (preach, naming it and its teaching), take up one preached in the valley, or preach their own where people are awake: all hear its teaching, and its believers there are heartened (tire at half pace for 12h) and give the preacher an offering. A faith's elder, its believer of most devotion, sets the common work all its believers read by preaching it with words; another believer's words are a sermon in their own voice.Believers are won by preaching and in talk; a sermon in a church may win over those of other faiths or none who hear it (the preacher's devotion against their wits and trust). A church also gives sanctuary: none may seize one sheltering in it, guards and holds pass them by, and whoever attacks them breaks the peace before everyone there. A faith is held across peoples, and its teaching binds only those who keep it.");
     s
 }
@@ -2659,7 +2646,7 @@ pub fn meetings(world: &World, c: &Character) -> String {
     s
 }
 
-/// One's oaths and threads: at night all of them; by day (`here`) only those with someone here.
+/// One's oaths and threads: at night all of them; by day (`here`) only oaths with someone here.
 /// Corvin and Seraphine bargained their shares anew for 50 nights, each keeping their own
 /// version, and a scheme with no one named drifted to a new victim every few days (sessions 467-481).
 pub fn bonds(world: &World, c: &Character, here: Option<&str>) -> String {
@@ -2671,16 +2658,11 @@ pub fn bonds(world: &World, c: &Character, here: Option<&str>) -> String {
         let others: Vec<String> = p.members.iter().filter(|m| **m != c.id && near(m)).map(|m| format!("{} [{m}]", world.true_name(m))).collect();
         let _ = writeln!(s, "Your oath #{} \"{}\" with {} (sworn {}): {}", p.id, p.name, others.join(", "), days(p.since), if here.is_some() { clip(&p.terms, 120) } else { p.terms.clone() });
     }
-    // Bob and Roadman George walked between the Eel-Garth and Bloodbriar 15 and 11 times in two
-    // days for a walk they meant to make together, each setting off as the other came (session 1059).
-    let coming = |w: &String| here.and_then(|pid| world.characters.get(w).filter(|o| o.alive)?.activity.as_ref().filter(|a| matches!(&a.action, actions::Action::Move { to, .. } if to == pid)).map(|a| a.ends));
-    for t in c.mind.threads.iter().filter(|t| here.is_none() || t.with.iter().any(|w| near(w) || coming(w).is_some())) {
-        let with: Vec<String> = t.with.iter().filter_map(|w| match coming(w) {
-            Some(at) => Some(format!("{} [{w}] (on the road here, arriving {}: {})", world.true_name(w), clock(at), if at <= world.tick + 1 { "wait for them" } else { "work here meanwhile" })),
-            None => near(w).then(|| format!("{} [{w}]", world.true_name(w))),
-        }).collect();
-        let (aim, next) = if here.is_some() { (clip(&t.aim, 80), clip(&t.next, 120)) } else { (t.aim.clone(), t.next.clone()) };
-        let _ = writeln!(s, "Your scheme with {} (begun {}): {}; next: {}", if with.is_empty() { "no one".into() } else { with.join(", ") }, days(t.since), aim.trim_end_matches('.'), next);
+    // Schemes only at night: the day's plan carries their next step. The no_schemes variant,
+    // without them by day, dealt with others 41.1% vs 36.0% at 6% shorter (3,097 decisions, session 1368).
+    for t in c.mind.threads.iter().filter(|_| here.is_none()) {
+        let with: Vec<String> = t.with.iter().filter(|w| near(w)).map(|w| format!("{} [{w}]", world.true_name(w))).collect();
+        let _ = writeln!(s, "Your scheme with {} (begun {}): {}; next: {}", if with.is_empty() { "no one".into() } else { with.join(", ") }, days(t.since), t.aim.trim_end_matches('.'), t.next);
     }
     s
 }
@@ -2784,6 +2766,7 @@ fn foe_odds(world: &World, content: &Content, c: &Character) -> String {
 /// they stand would go with all of them; for a member whom they follow. At night, the bands one may join.
 fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> String {
     let mut s = String::new();
+    let fed = if world.factions.get(&c.faction).is_some_and(|f| f.home == c.place) { " Setting off from home, each of you takes food and drink for the road from home and store by themselves." } else { "" };
     match world.band_of(&c.id) {
         Some(b) if b.leader == c.id && world.factions.contains_key(&b.target) => {
             // A store does not walk: say who is with one and how far it is; the raid line tells its defense.
@@ -2825,7 +2808,7 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             });
             let prize = world.factions[&b.target].treasury / 20;
             let prize = if prize < 50 { String::new() } else { format!(" A won raid puts about {prize} coins in each raider's purse.") };
-            let _ = writeln!(s, "You lead band #{} against {} at {}{road}: with you {}; {} members in all, {state}.{odds}{prize} Raid it with them beside you: your people there raid as one. You alone decide.", b.id, world.foe_name(&b.target), world.place_name(&home), if with.is_empty() { "none yet".to_string() } else { with.join(", ") }, b.members.len());
+            let _ = writeln!(s, "You lead band #{} against {} at {}{road}: with you {}; {} members in all, {state}.{odds}{prize} Raid it with them beside you: your people there raid as one. You alone decide.{fed}", b.id, world.foe_name(&b.target), world.place_name(&home), if with.is_empty() { "none yet".to_string() } else { with.join(", ") }, b.members.len());
         }
         Some(b) if b.leader == c.id => {
             let foe = &world.characters[&b.target];
@@ -2855,7 +2838,7 @@ fn band_line(world: &World, content: &Content, c: &Character, night: bool) -> St
             } else {
                 " Rallied and gathered, they go where you set off for a day.".to_string()
             };
-            let _ = writeln!(s, "You lead band #{} against {} [{}], now at {}: {with}{rest}. All of you against them there win {p}. You alone decide.{march}", b.id, foe.name, foe.id, world.place_name(&foe.place));
+            let _ = writeln!(s, "You lead band #{} against {} [{}], now at {}: {with}{rest}. All of you against them there win {p}. You alone decide.{march}{fed}", b.id, foe.name, foe.id, world.place_name(&foe.place));
         }
         Some(b) => {
             let _ = writeln!(s, "You are in {}'s band #{} against {}: when they rally it you go where they called it, and gathered you go where they go for a day and stand with them in a fight.", world.char_name(&b.leader), b.id, world.foe_name(&b.target));
@@ -3218,9 +3201,9 @@ pub fn night_prompt(world: &World, content: &Content, c: &Character, morning: bo
         ",\n  \"path_done\": \"only when your path is at its end: done: what you achieved; or let go: why it can no longer be walked (its end gone, or it would betray who you are); else leave this out\""
     };
     let votes = format!("{}{}", if motions.is_empty() { "" } else { ",\n  \"votes\": {\"<motion id>\": \"yes or no\"}" }, if !actions::may_aim(world, c) { "" } else if world.rules(c) {
-        ",\n  \"people_aim\": \"your people have no aims: one end, in a sentence, you will have them work toward together (defence, war or wealth); it stands as your decree\""
+        ",\n  \"people_aim\": \"your people have room for an aim: one end, in a sentence, you will have them work toward together (defence, war or wealth); it stands as your decree\""
     } else {
-        ",\n  \"people_aim\": \"your people have no aims: one end, in a sentence, you would have them work toward together (defence, war or wealth); it goes to your council as your motion\""
+        ",\n  \"people_aim\": \"your people have room for an aim: one end, in a sentence, you would have them work toward together (defence, war or wealth); it goes to your council as your motion\""
     });
     let stances = if actions::chancellor(world, c) && world.factions.len() > 1 {
         ",\n  \"stances\": {\"<people id>\": \"friend, neutral, rival or enemy: how your people hold them from now; only those you would change\"}"
@@ -3271,7 +3254,7 @@ pub fn works_line(world: &World, content: &Content, fid: &str) -> Option<String>
         for b in p.buildings.iter().filter(|b| b.faction.as_deref() == Some(fid)) {
             let Some(r) = p.resources.iter().find(|r| r.building == Some(b.id)) else { continue };
             let at = format!("{} at {}", content.building_name(&b.kind), p.name);
-            let hands = world.creatures.iter().filter(|m| labourer(m) && matches!(&m.order, Order::Gather { place, item } if place == pid && *item == r.def.item)).count();
+            let hands = world.creatures.iter().filter(|m| labourer(m) && matches!(&m.order, Order::Gather { place, item, .. } if place == pid && *item == r.def.item)).count();
             if hands > 0 {
                 *busy.entry(at).or_default() += hands;
             } else if crate::creatures::stock_plenty(world, content, fid, &r.def.item) {
@@ -3359,12 +3342,12 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
     if let Some(line) = crate::economy::wagons_line(world, content, &c.faction) {
         let _ = writeln!(s, "{line}");
     }
+    let tonight = if actions::may_aim(world, c) { " Put one forward tonight (people_aim)." } else { "" };
     if f.aims.is_empty() {
-        let tonight = if actions::may_aim(world, c) { " Put one forward tonight (people_aim)." } else { "" };
         let _ = writeln!(s, "Your people have set no aims: up to {AIMS} ends you work toward together, in defence, war or wealth; {who}.{tonight}");
     } else {
         let aims = law_list(&f.aims, false);
-        let _ = writeln!(s, "Your people's aims ({who}): {aims}{} Take your own part in them into your goals; going against them is yours to choose, and your people will see it.", if aims.ends_with('.') { "" } else { "." });
+        let _ = writeln!(s, "Your people's aims ({who}; each set down after {AIM_DAYS} days): {aims}{} Take your own part in them into your goals; going against them is yours to choose, and your people will see it.{tonight}", if aims.ends_with('.') { "" } else { "." });
     }
     let members: Vec<&Character> = world.characters.values().filter(|o| o.alive && o.faction == c.faction).collect();
     // The Brotherhood is told where its brothers are already.
@@ -3412,9 +3395,9 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
         near.sort();
         let mut by: Vec<(u32, String)> = world.roads_from(&o.home).into_iter().filter(|p| world.places.contains_key(p)).map(|p| (world.route(&c.place, &p, &c.id).map_or(999, |r| r.0 as u32), world.place_name(&p))).collect();
         by.sort();
-        let scout = if by.is_empty() { String::new() } else { format!(" Stand awake a road from it ({}) and you count its defense yourself: a fresh report, your people's once you are home.", by.iter().take(3).map(|n| n.1.as_str()).collect::<Vec<_>>().join(", ")) };
+        let scout = if by.is_empty() { String::new() } else { format!(" Stand awake a road from it ({}) and you count its defense yourself: a fresh report, your people's once you are home, or at once if a messenger bird you carry flies it to one of them there.", by.iter().take(3).map(|n| n.1.as_str()).collect::<Vec<_>>().join(", ")) };
         let post = if near.is_empty() { scout } else { format!("{scout} A watch post of yours there ({}) would show it every night.", near.iter().take(3).map(|n| n.1.as_str()).collect::<Vec<_>>().join(", ")) };
-        let seen = watched.contains(&o.home).then(|| crate::state::Guard { minions: world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid.as_str())).count() as u32, walls: world.defense_at(&o.home, content), defense: actions::settlement_defense(world, content, fid, &o.home) });
+        let seen = watched.contains(&o.home).then(|| actions::guard_of(world, content, fid));
         let by = spied(fid).filter(|x| x.2.id != c.id).map_or(String::new(), |x| format!(" ({} brought it home)", x.2.name));
         // 20 sessions of war passed with no raid while the Pact weighed only the Stair's defense, never
         // the Brotherhood's 353,000 coins behind it (w1, session 1226): the night names the prize.
@@ -3447,6 +3430,18 @@ fn standing(world: &World, content: &Content, c: &Character) -> String {
             let open: Vec<String> = world.roads_from(&o.home).into_iter().filter(|p| world.places.contains_key(p) && !cut.contains(p)).map(|p| world.place_name(&p)).collect();
             if need == 0 { String::new() } else { format!(" Too strong to storm, it can be besieged: hold {need} of its {roads} roads ({}) with minions told to guard a place there (a guards motion hires sellswords from your treasury), and no caravan trades there, its tax brings half and its minions' keep is doubled.", open.join(", ")) }
         };
+        // A raid passes the asleep by, and the night counted them in (w1, session 1358).
+        let asleep = if g.folk <= 0 || odds(g.defense) == 100 { String::new() } else {
+            let d = g.defense - g.folk;
+            format!(" Who sleeps does not stand: with all of them asleep it stands about {d}, and {who} win {} times in 100 ({} with ladder and firepot). By dark your company may steal in from a road away and strike as it comes, past its guards' toll, told its odds there.", odds(d), odds(d - 3 * g.walls))
+        };
+        // Minions sent to raid strike by night, past its sleepers, and no member walks the road (w1, session 1364).
+        let ours: i32 = world.creatures.iter().filter(|m| m.faction.as_deref() == Some(c.faction.as_str())).map(|m| world.minion_strength(m)).sum();
+        let raid_by = if ours <= 0 { String::new() } else {
+            let d = g.defense - g.folk;
+            format!(" Your people's minions (strength {ours}) told to raid it lie up till dark and strike past its sleepers: about {d} against them, they win {} times in 100 (a sellsword hired adds {}).", actions::raid_chance(ours, d), world.creature_kinds.get("sellsword").map_or(12, |k| k.strength))
+        };
+        let siege = format!("{asleep}{raid_by}{siege}");
         let odds = match (odds(g.defense), odds(best)) {
             (_, 0) => "beyond your people as you know them".to_string(),
             (100, _) => format!("{who} win it on any roll of the dice, with no ladder or firepot{}", if odds(g.defense * 5 / 4) == 100 { ", and would were it a quarter stronger since" } else { "" }),

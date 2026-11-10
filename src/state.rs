@@ -641,6 +641,10 @@ pub fn keep_each(base: u32, n: u32) -> u32 {
 pub const LAWS: usize = 6;
 /// How many aims a people keeps; a new one past them drops the oldest.
 pub const AIMS: usize = 3;
+/// How many days an aim stands before it is set down. Aims never went: the night puts one only into
+/// a free slot, and w1's were up to 980 days old in session 1349, the Pact's three barring the raids
+/// its course asks for ("stop the chart raid now", 58 days after it), raids 1 in 20 sessions.
+pub const AIM_DAYS: u64 = 10;
 
 fn default_tax() -> u32 {
     10
@@ -1363,6 +1367,9 @@ pub struct Guard {
     pub minions: u32,
     pub walls: i32,
     pub defense: i32,
+    /// Of `defense`, what its folk at home stood, awake or asleep: who sleeps does not stand.
+    #[serde(default)]
+    pub folk: i32,
 }
 
 /// A secret marriage, as intel names it.
@@ -1694,7 +1701,13 @@ pub struct Steady {
 pub enum Order {
     Idle,
     Guard,
-    Gather { place: String, item: String },
+    /// `mend`: sent by mending for what it lacked, they go back to mending once the store has it.
+    Gather {
+        place: String,
+        item: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        mend: bool,
+    },
     Raid { place: String },
     /// Stand at a place away from home and fall on enemies who come there.
     Hold { place: String },
@@ -1775,6 +1788,9 @@ pub struct Offer {
     /// A loan: `from` hands `give` now and `to` owes `want` within `pay_later_hours`.
     pub loan: bool,
 }
+
+/// Hours after its due hour a broken debt may still be made good by paying it.
+pub const LATE_HOURS: u64 = 72;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -88,7 +88,8 @@ pub enum Action {
     Backstab { target: String, #[serde(default)] mercy: String },
     /// Smear a poison on one's weapon: the next blows that land carry it.
     Coat { #[serde(default)] item: String },
-    Raid { #[serde(default)] want: Bag },
+    /// Raid the enemy store here, or, by dark from a road away, the one `on` names.
+    Raid { #[serde(default)] want: Bag, #[serde(default, skip_serializing_if = "String::is_empty")] on: String },
     /// Take a handful from someone or a stockpile here, hoping nobody sees.
     Steal { from: String, items: Bag },
     /// Slip a dose of poison (or a sleeping draught) into the food of someone here.
@@ -438,7 +439,7 @@ fn not_here(world: &World, cid: &str, id: &str) -> String {
             let kind = world.creature_kinds.get(&m.kind).map_or(m.kind.clone(), |k| k.name.clone());
             match world.characters.get(cid).filter(|c| commands(world, c, m)) {
                 Some(_) => format!("the {kind} #{} is a minion, not a person: give it orders with command", m.id),
-                None => format!("the {kind} #{} is a minion, not a person: it heeds command from whoever hired or raised it, else from its people's own beside it, a leader or a necromancer", m.id),
+                None => format!("the {kind} #{} is a minion, not a person: it heeds command from whoever hired or raised it, else from its people's own beside it, a leader or a necromancer, or any of its people if they have no leader", m.id),
             }
         }
         None => match world.factions.iter().find(|(k, _)| k.starts_with(id)) {
@@ -766,7 +767,7 @@ pub fn motion_text(world: &World, content: &Content, m: &Motion) -> String {
 /// Whether one's night may put an aim forward: their people has none and none waits. Three Pact
 /// members put three near-alike aims of winter food the same night, and all passed (lab, Oct 26).
 pub fn may_aim(world: &World, c: &Character) -> bool {
-    world.factions.get(&c.faction).is_some_and(|f| f.aims.is_empty() && (f.governance != "despot" || c.leader)
+    world.factions.get(&c.faction).is_some_and(|f| f.aims.len() < AIMS && (f.governance != "despot" || c.leader)
         && !f.proposals.iter().any(|p| p.by == c.id || matches!(p.motion, Motion::Aim { .. })))
 }
 
@@ -808,6 +809,19 @@ pub fn night_aim(world: &mut World, content: &Content, cid: &str, v: &Value, log
     let text = format!("{me} puts a motion #{id} to {}: {what}. The council votes at {}.", council_of(&world.factions[&fid].name), next_council(world));
     world.factions.get_mut(&fid).unwrap().proposals.push(Proposal { id, by: cid.into(), motion: m, why: String::new(), tick, ballots: BTreeMap::new() });
     log.push_data(tick, "council", Some(&home), &[cid], text, json!({"news_for": fid}));
+}
+
+/// At dawn an aim older than AIM_DAYS is set down, and the night may put a fresh one in its place.
+pub fn aims_fade(world: &mut World, log: &mut Log) {
+    let tick = world.tick;
+    for (fid, f) in world.factions.iter_mut() {
+        let (old, kept): (Vec<Law>, Vec<Law>) = f.aims.drain(..).partition(|a| tick.saturating_sub(a.since) > AIM_DAYS * 24);
+        f.aims = kept;
+        for a in old {
+            let text = format!("{}'s aim is set down, its {AIM_DAYS} days past: {}", f.name, a.text);
+            log.push_data(tick, "council", Some(&f.home), &[], text, json!({"news_for": fid}));
+        }
+    }
 }
 
 /// Write a law into a people's book, or strike one off; false when it cannot be done.
@@ -1269,7 +1283,7 @@ pub fn hand_over(world: &mut World, content: &Content, from: &str, to: &str, ite
         make_amends(world, from, to, by, cap);
     }
     // A gift, not a debt paid: it keeps generosity, and the generous win the one given to.
-    if !world.contracts.iter().any(|k| k.status == Deal::Open && k.debtor == from && k.creditor == to) {
+    if !world.contracts.iter().any(|k| k.status != Deal::Fulfilled && k.debtor == from && k.creditor == to) {
         // A treasure given wins the one given it, by its worth: the masterworks were made by no one.
         let worth: u32 = items.iter().filter_map(|(k, n)| content.items.get(k).filter(|d| d.treasure).map(|d| d.value * n)).sum();
         let won = if worth > 0 { (worth / crate::state::TREASURE_TRUST).max(1) as i32 } else { 0 };
@@ -3162,7 +3176,8 @@ fn blocker(world: &World, content: &Content, c: &Character, rid: &str, notes: bo
         return Some(format!("you made {} from {} by {q} within the last 12 hours, and {rid} would only turn it back at a loss: sell, stall or use it", names(&r.inputs), names(&r.outputs)));
     }
     if let Some(k) = r.rite.as_ref().and_then(|x| x.with.as_ref()).filter(|k| c.inventory.get(*k).copied().unwrap_or(0) == 0) {
-        return Some(format!("{rid} is played on a {} carried in your pack (not spent)", content.item_name(k)));
+        // Father Cain rang the dusk bell 5 times in session 1365, no sanctus bell in the valley, told only to carry one.
+        return Some(format!("{rid} is played on a {} carried in your pack (not spent){}", content.item_name(k), if notes { where_to_get(world, content, c, k, true) } else { String::new() }));
     }
     if r.rite.as_ref().is_some_and(|x| x.blight > 0.0) && !world.places[&c.place].resources.iter().any(|x| x.def.skill == "farming" && x.def.stock >= 2.0) {
         return Some(format!("no crop stands in the fields here for {rid} to blight: wheat and flax grow at farms, flax fields and open fields"));
@@ -3530,7 +3545,11 @@ fn commands(world: &World, c: &Character, m: &Creature) -> bool {
         Some(o) => o == c.id,
         // The Pact's council-hired sellswords were set idle by Corvin, its one necromancer, from
         // afar before he fell on Jaquki; Ted and Mikey beside them could not put them back (session 1002).
-        None => c.leader || skill_level(c, "necromancy") >= 1 || m.place == c.place,
+        // The Brotherhood's council voted to hold Bloodbriar's roads with its four sellswords at
+        // the Swarm-Elm, but no brother led or raised the dead, and the Swarm-Elm is 14h from the
+        // Stair: no one could send them (0 raids in 20 sessions, session 1361). A people with no
+        // leader is answered by any of its folk.
+        None => c.leader || skill_level(c, "necromancy") >= 1 || m.place == c.place || !world.characters.values().any(|x| x.alive && x.leader && x.faction == c.faction),
     }
 }
 
@@ -4304,7 +4323,16 @@ pub fn resolve(choice: &Choice, args: &Value) -> Result<Action, String> {
                     let pay = if obj["verb"] == "propose" { "; sell gives away a common building: to pay one of your people for goods, propose pay with to and coins" } else { "" };
                     no_building = Some(format!("\"{s}\" is no building: name one by its #number{pay}"));
                 }
-                let val = if matches!(k.as_str(), "items" | "give" | "want" | "prices" | "put" | "take") { one_bag(val) } else { val.clone() };
+                // Numbers and bags crossed: a minion order's {"kind": 0} meant every kind (6 failed, sessions 1347-1349),
+                // Beard's {"put": 2743} his coins and his loan's {"back": {"coins": 1}} a number (session 1350).
+                if val.as_u64() == Some(0) && matches!(k.as_str(), "kind" | "item" | "place") {
+                    continue;
+                }
+                let val = match val.as_u64() {
+                    Some(n) if matches!(k.as_str(), "put" | "take") => json!({ COINS: n }),
+                    _ => val.as_object().filter(|o| o.len() == 1 && matches!(k.as_str(), "coins" | "back" | "count" | "pay")).and_then(|o| o.get(COINS)).filter(|n| n.is_u64()).cloned().unwrap_or_else(|| val.clone()),
+                };
+                let val = if matches!(k.as_str(), "items" | "give" | "want" | "prices" | "put" | "take") { one_bag(&val) } else { val };
                 // A flag sent as a word, {"mock": "true"}: 6 ballads failed in sessions 885-897.
                 let val = match val.as_str() { Some("true") => Value::Bool(true), Some("false") => Value::Bool(false), _ => val };
                 // Any other word in a flag: "", "no" is no; a line of jeering ("they tread the wet stones
@@ -4643,7 +4671,7 @@ pub fn normalize(world: &World, content: &Content, a: Action) -> Action {
         Action::Cast { spell, target, text, about } => Action::Cast { spell: norm(&spell), target: find_char(world, &target), text, about: if about.is_empty() { about } else { find_char(world, &about) } },
         Action::Backstab { target, mercy } => Action::Backstab { target: find_char(world, &target), mercy: norm(&mercy) },
         Action::Coat { item } => Action::Coat { item: find_item(content, &item) },
-        Action::Raid { want } => Action::Raid { want: norm_bag(content, &want).into_iter().filter(|(_, v)| *v > 0).collect() },
+        Action::Raid { want, on } => Action::Raid { want: norm_bag(content, &want).into_iter().filter(|(_, v)| *v > 0).collect(), on: if on.is_empty() { on } else { find_place(world, &on) } },
         Action::Steal { from, items } => {
             let f = find_faction(world, &from);
             let from = if world.factions.contains_key(&f) { f } else if keeper(content, &norm(&from)) { norm(&from) } else { find_char(world, &from) };
@@ -5051,9 +5079,15 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             if !short.is_empty() && world.factions.get(&me_c.faction).is_some_and(|f| f.home == here) {
                 let _ = withdraw(world, content, cid, short, log);
             }
+            // Jack held his gathered band at Bloodbriar until "provisions and a retreat are secured"
+            // (session 1355), and rightly: only the leader took food for the road. Who goes along is
+            // supplied from home and store as the leader is.
             for o in &company {
                 let keep = depart_keep(world, &world.characters[o], &to, &Bag::new());
                 unpack(world, content, o, &keep, log);
+                let fill = provisions(world, content, &world.characters[o]);
+                bring_out(world, o, &fill);
+                road_food(world, content, o);
             }
             let packed = road_food(world, content, cid);
             log.push(tick, "depart", Some(&here), &[cid], format!("{me} sets off for {} ({hours}h){riding}{with}{bearing}{along}{packed}.", world.place_name(&to)));
@@ -6446,7 +6480,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 log.push(tick, "disguise", Some(&here), &[cid], format!("{} takes off a mask: it was {} all along.", me, c.name));
                 return Ok(());
             }
-            let mask = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.disguises)).ok_or("going masked wants a mask: a mummer's mask (sew_mummers_masks) or a masquer's visor")?;
+            let mask = c.inventory.keys().find(|k| content.items.get(*k).is_some_and(|d| d.disguises)).ok_or("going masked wants a mask: a mummer's mask (sew_mummers_masks)")?;
             if !people.is_empty() && !world.factions.contains_key(&people) {
                 return Err(format!("'{people}' is no people of the valley; name one, or none to go as a stranger"));
             }
@@ -6487,6 +6521,8 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 bag_add(&mut world.characters.get_mut(&oid).unwrap().inventory, l, 1);
             }
             let cap = if token.is_some() { TOKEN_TRUST } else { AMENDS_TRUST };
+            let counts = fresh_counts(world, &c);
+            let carried = if counts.is_empty() { String::new() } else { format!(", and {me}'s count of {}'s home", counts.iter().map(|i| world.people_name(&i.about)).collect::<Vec<_>>().join(" and ")) };
             let inv = &mut world.characters.get_mut(cid).unwrap().inventory;
             let bird = content.item_name(&bird);
             if let Some(l) = &letter {
@@ -6497,6 +6533,7 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 bag_take(inv, s, 1);
             }
             let tied = if sealed.is_some() { format!("{tied} under a tell-tale seal") } else { tied };
+            let tied = format!("{tied}{carried}");
             let shown = forged.as_ref().map(|(_, v)| v.clone());
             // No place: only the two of them hear of it.
             if let Some((seal, vid)) = forged {
@@ -6522,6 +6559,9 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
                 if sealed.is_some() {
                     log.push(tick, "letter", None, &[&oid], format!("The tell-tale seal on {shown}'s message was broken and pressed again: someone read it on the road, by {at}."));
                 }
+            }
+            for i in counts {
+                world.note(&oid, Intel { from: Some(cid.to_string()), ..i }, false, content);
             }
             start(world, cid, Action::Send { to: oid, text, under: String::new() }, "sending a bird".into(), 1, why, Bag::new());
         }
@@ -6569,9 +6609,10 @@ pub fn begin(world: &mut World, content: &Content, cid: &str, action: Action, wh
             log.push(tick, "poison", None, &[cid], format!("{me} smears {} on their blade: the next {hits} blows that land carry it.", content.item_name(&dose)));
             start(world, cid, action, "coating a blade".into(), 1, why, Bag::new());
         }
-        Action::Raid { want } => {
+        Action::Raid { want, on } => {
+            let road = if on.is_empty() || on == here { 0 } else { steal_in(world, content, cid, &on)? };
             raid(world, content, cid, &want, log)?;
-            start(world, cid, action, "raiding".into(), 1, why, Bag::new());
+            start(world, cid, action, "raiding".into(), 1 + road, why, Bag::new());
         }
         Action::Steal { from, items } => {
             // A home is named by its #id, so its owner's people are looked up too.
@@ -7754,7 +7795,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
                 let can: Vec<String> = world.creatures.iter().filter(|m| commands(world, &c, m)).filter_map(|m| world.creature_kinds.get(&m.kind)).map(|k| format!("a {} {}", k.name, k.gathers.as_ref().map_or("gathers anything".into(), |g| if g.is_empty() { "gathers nothing".into() } else { format!("gathers only by {}", g.join(", ")) }))).collect::<BTreeSet<_>>().into_iter().collect();
                 return Err(format!("none of your minions has the wits to gather {item} ({skill}): {}", can.join("; ")));
             }
-            Order::Gather { place: place.clone(), item: item.clone() }
+            Order::Gather { place: place.clone(), item: item.clone(), mend: false }
         }
         // The option says "guard (home, ...)", and Nella sent the place "home" (session 160).
         "guard" if place.is_empty() || place == "home" || world.factions.get(&c.faction).is_some_and(|f| f.home == place) => Order::Guard,
@@ -7788,15 +7829,18 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
     // stone" assigns two different skeletons (bug seen in session 1). Then the largest
     // group gives: "8 to hold Grey Quarry" emptied Old Barrow, not the 18 on the East Road
     // Verge, and Severine swapped the two holds 7 times (session 459).
+    // Minions fetching for the mending are mending: Handyman's mend order called them home from the
+    // Barrow's bones each hour, five times in a day (w1, session 1362).
+    let on = |o: &Order| *o == new || (new == Order::Mend && matches!(o, Order::Gather { mend: true, .. }));
     let group = |o: &Order| world.creatures.iter().filter(|x| commands(world, &c, x) && &x.order == o).count();
     let mut ids: Vec<(bool, std::cmp::Reverse<usize>, u64)> = world
         .creatures
         .iter()
         // Minions already on this order are not taken again: "1 to hold Old Barrow"
         // took the quarry's guard, and Severine moved one skeleton back and forth 22 times (lab).
-        .filter(|m| commands(world, &c, m) && m.order != new && (kind.is_empty() || m.kind == kind))
+        .filter(|m| commands(world, &c, m) && !on(&m.order) && (kind.is_empty() || m.kind == kind))
         .filter(|m| match &new {
-            Order::Gather { place, item } => world.creature_kinds.get(&m.kind).is_none_or(|k| world.places[place].resources.iter().any(|r| &r.def.item == item && k.can_gather(&r.def.skill))),
+            Order::Gather { place, item, .. } => world.creature_kinds.get(&m.kind).is_none_or(|k| world.places[place].resources.iter().any(|r| &r.def.item == item && k.can_gather(&r.def.skill))),
             _ => true,
         })
         .map(|m| (m.order != Order::Idle, std::cmp::Reverse(group(&m.order)), m.id))
@@ -7806,7 +7850,7 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
     }
     // A count is how many in all should have the order: Severine's "7 to hold Old Barrow", with 7
     // there already, pulled the 7 off Ashford Fields, and she swapped the two holds 9 times (session 435).
-    let have = world.creatures.iter().filter(|m| commands(world, &c, m) && m.order == new && (kind.is_empty() || m.kind == kind)).count();
+    let have = world.creatures.iter().filter(|m| commands(world, &c, m) && on(&m.order) && (kind.is_empty() || m.kind == kind)).count();
     // Mordekai and Severine restated standing orders 30 times in sessions 470-473, and Nagash 55 times in
     // sessions 801-810, each refused, which dropped the deed planned next: a restated order stands, and says how to add.
     if have > 0 && if count == 0 { ids.is_empty() } else { have >= count as usize } {
@@ -7840,9 +7884,10 @@ fn command(world: &mut World, content: &Content, cid: &str, order: String, place
     if let Order::Raid { place } = &new {
         let fid = world.factions.iter().find(|(_, f)| &f.home == place).map(|(k, _)| k.clone()).unwrap_or_default();
         let atk: i32 = world.creatures.iter().filter(|m| chosen.contains(&m.id) || m.order == new).map(|m| world.minion_strength(m)).sum();
-        let def = settlement_defense(world, content, &fid, place);
+        // They strike by night, so they are weighed against the store with its folk asleep.
+        let def = settlement_defense(world, content, &fid, place) - home_folk(world, content, &fid, place);
         if !raid_winnable(atk, def) {
-            return Err(format!("{} minions (strength {atk}) cannot beat {}'s defense {def} even at their best; hold a place outside it instead", chosen.len(), world.place_name(place)));
+            return Err(format!("{} minions (strength {atk}) cannot beat {}'s defense {def} even by night with its folk asleep; send more (a guards motion hires sellswords), or hold a place outside it instead", chosen.len(), world.place_name(place)));
         }
     }
     for m in world.creatures.iter_mut().filter(|m| chosen.contains(&m.id)) {
@@ -9047,9 +9092,10 @@ pub fn order_text(world: &World, content: &Content, o: &Order) -> String {
     match o {
         Order::Idle => "idle".into(),
         Order::Guard => "guard home".into(),
-        Order::Gather { place, item } => {
+        Order::Gather { place, item, mend } => {
             let spent = world.places.get(place).is_some_and(|p| p.resources.iter().filter(|r| &r.def.item == item).all(|r| r.def.stock < 1.0));
-            format!("gather {} at {}{}", content.item_name(item), world.place_name(place), if spent { " (spent: they wait on its regrowth)" } else { "" })
+            let why = if *mend { " for the mending" } else { "" };
+            format!("gather {} at {}{why}{}", content.item_name(item), world.place_name(place), if spent { " (spent: they wait on its regrowth)" } else { "" })
         }
         Order::Raid { place } => format!("raid {}", world.place_name(place)),
         Order::Hold { place } => format!("hold {}", world.place_name(place)),
@@ -9073,7 +9119,7 @@ pub fn settle_debts(world: &mut World, content: &Content, from: &str, to: &str, 
     let tick = world.tick;
     let mut left = items.clone();
     let mut done = vec![];
-    for k in world.contracts.iter_mut().filter(|k| k.status == Deal::Open && k.debtor == from && k.creditor == to && k.id >= since) {
+    for k in world.contracts.iter_mut().filter(|k| k.status != Deal::Fulfilled && k.debtor == from && k.creditor == to && k.id >= since) {
         for (item, owed) in k.owed.iter_mut() {
             let pay = left.get(item).copied().unwrap_or(0).min(*owed);
             *owed -= pay;
@@ -9083,16 +9129,23 @@ pub fn settle_debts(world: &mut World, content: &Content, from: &str, to: &str, 
         }
         k.owed.retain(|_, v| *v > 0);
         if k.owed.is_empty() {
+            done.push((k.id, k.status == Deal::Broken));
             k.status = Deal::Fulfilled;
-            done.push(k.id);
         }
     }
-    for id in done {
+    for (id, late) in done {
+        // Paid late, the broken word is mended: the name it cost comes back, and part of the trust.
         if let Some(c) = world.characters.get_mut(from) {
-            c.reputation += 1;
+            c.reputation += if late { 4 } else { 1 };
+        }
+        if late {
+            let r = world.characters.get_mut(to).unwrap().mind.relations.entry(from.to_string()).or_default();
+            r.shift(2);
+            r.note = "broke their word on a debt, then paid it late".into();
         }
         let place = world.characters[from].place.clone();
-        log.push(tick, "debt_paid", Some(&place), &[from, to], format!("{} has repaid their debt to {} (contract #{id}).", world.char_name(from), world.char_name(to)));
+        let how = if late { "late, and made good the broken" } else { "their" };
+        log.push(tick, "debt_paid", Some(&place), &[from, to], format!("{} has repaid {how} debt to {} (contract #{id}).", world.char_name(from), world.char_name(to)));
         live(world, content, from, "keep_word", log);
     }
 }
@@ -9701,10 +9754,35 @@ pub fn raid_sides(world: &World, content: &Content, me: &Character, here: &str) 
 /// What minions raiding the settlement of `fid` at `place` must beat, before the dice.
 pub fn settlement_defense(world: &World, content: &Content, fid: &str, place: &str) -> i32 {
     let kin = |m: &Creature| world.minion_strength(m);
-    world.characters.values().filter(|c| c.alive && c.place == place && c.faction == fid && !travelling(c)).map(|c| strength(c, content)).sum::<i32>()
+    home_folk(world, content, fid, place)
         + world.creatures.iter().filter(|m| m.place == place && m.heading.is_none() && m.faction.as_deref() == Some(fid)).map(kin).sum::<i32>()
         + world.defense_at(place, content) * 3
         + world.banner(fid, place, content)
+}
+
+/// What minions raiding the settlement of `fid` at `place` must beat now: its folk asleep do not
+/// stand, as against a person's raid. Minions are 10-26 strong and counted every folk, so the Stair
+/// stood some 640 against the Pact's ten (about 120) and no minion raid was made (w1, session 1364).
+pub fn minion_raid_defense(world: &World, content: &Content, fid: &str, place: &str) -> i32 {
+    settlement_defense(world, content, fid, place) - home_folk(world, content, fid, place) + crate::creatures::band_strength(world, content, &crate::creatures::band(world, fid, place))
+}
+
+/// What a people's folk at `place` stand in its defense, awake or asleep.
+fn home_folk(world: &World, content: &Content, fid: &str, place: &str) -> i32 {
+    world.characters.values().filter(|c| c.alive && c.place == place && c.faction == fid && !travelling(c)).map(|c| strength(c, content)).sum()
+}
+
+/// A people's home as counted now. A raid passes the asleep by (creatures::band), but every count
+/// told them in: the Pact's store stood 2146 in the Brotherhood's night and 1520 at its gate with
+/// four asleep, and no raid was made in 20 sessions (w1, session 1358).
+pub fn guard_of(world: &World, content: &Content, fid: &str) -> crate::state::Guard {
+    let home = &world.factions[fid].home;
+    crate::state::Guard {
+        minions: world.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid)).count() as u32,
+        walls: world.defense_at(home, content),
+        defense: settlement_defense(world, content, fid, home),
+        folk: home_folk(world, content, fid, home),
+    }
 }
 
 /// The strength of the minions `c` commands, all of them.
@@ -9730,6 +9808,38 @@ pub fn tower(c: &Character, content: &Content) -> Option<String> {
 /// A wax firepot (or the like) the raider carries.
 pub fn firepot(c: &Character, content: &Content) -> Option<String> {
     c.inventory.iter().find(|(k, n)| **n > 0 && content.items.get(*k).is_some_and(|d| d.burns)).map(|(k, _)| k.clone())
+}
+
+/// The enemy homes `c` could steal in on from where they stand: dark now, one road away.
+/// The Brotherhood readied a "sleeping-store job" on Bloodbriar for days, eight smoke pots stored,
+/// and never went: walking in, its guards fall on one first and who would be awake when they came
+/// no night could tell (w1, session 1367). From a road away by dark a company strikes as it comes.
+pub fn steal_in_targets(world: &World, c: &Character) -> Vec<(String, u64)> {
+    if !crate::sim::is_night(world.tick) {
+        return vec![];
+    }
+    world.factions.iter()
+        .filter(|(fid, f)| f.home != c.place && world.is_hostile(fid, &c.faction) && crate::wyrm::of_people(world, fid).is_none() && world.roads_from(&f.home).contains(&c.place))
+        .filter_map(|(_, f)| world.route(&c.place, &f.home, &c.id).map(|r| (f.home.clone(), r.0)))
+        .collect()
+}
+
+/// Steal in on the enemy home `on` with one's people here: all go to its gate at once, past its
+/// guards' toll, and the raid is struck as they come. Returns the road's hours.
+fn steal_in(world: &mut World, content: &Content, cid: &str, on: &str) -> Result<u64, String> {
+    let c = &world.characters[cid];
+    let Some((_, road)) = steal_in_targets(world, c).into_iter().find(|t| t.0 == on) else {
+        return Err(format!("you can steal in on an enemy home only by dark (22:00-6:00) from a place one road from it; {} is not one from here now", world.place_name(on)));
+    };
+    if world.tick < steal_again(content, c) {
+        return Err("you stole or raided too lately; your nerve has not come back".into());
+    }
+    let mut company = crew(world, c, &c.place);
+    company.push(cid.to_string());
+    for r in company {
+        world.characters.get_mut(&r).unwrap().place = on.to_string();
+    }
+    Ok(road)
 }
 
 fn raid(world: &mut World, content: &Content, cid: &str, want: &Bag, log: &mut Log) -> Result<(), String> {
@@ -12651,6 +12761,8 @@ fn trade_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
     if let Some((bird, n, stored)) = bird_at_hand(world, content, c) {
         let have = if stored { format!("your people's stockpile here has {n}") } else { format!("you have {n}") };
         let tied = amends_carried(content, c).map_or(String::new(), |l| format!("; your {} goes tied with it", content.item_name(&l)));
+        let counts = fresh_counts(world, c);
+        let tied = if counts.is_empty() { tied } else { format!("{tied}; it carries your count of {}'s home", counts.iter().map(|i| world.people_name(&i.about)).collect::<Vec<_>>().join(" and ")) };
         out.push(Choice {
             label: format!("send a message by {} to anyone in the valley, wherever they are; only they read it, and an offer to one away goes sealed by it ({have}){forge}{tied}", content.item_name(&bird)),
             template: if seals > 0 { json!({"verb":"send","to":"","text":"","as":""}) } else { json!({"verb":"send","to":"","text":""}) },
@@ -12667,6 +12779,20 @@ fn bird_at_hand(world: &World, content: &Content, c: &Character) -> Option<(Stri
         return Some((k, n, false));
     }
     world.factions.get(&c.faction).filter(|f| f.home == c.place).and_then(|f| bird(&f.stockpile)).map(|(k, n)| (k, n, true))
+}
+
+/// The counts of an enemy people's home one made oneself in the last two days, newest per people:
+/// a bird carries them. The Pact's voice held its band at Bloodbriar for "Ted's firsthand Stair
+/// report" while Ted and Roadman George stood by the Stair with counts a day old, 14h from home
+/// (w1, sessions 1350-1352: a band gathered, 0 raids in 20 sessions).
+fn fresh_counts(world: &World, c: &Character) -> Vec<Intel> {
+    let mut out: Vec<Intel> = Vec::new();
+    for i in c.intel.iter().rev().filter(|i| i.guard.is_some() && i.from.is_none() && i.tick + 48 >= world.tick && world.is_hostile(&i.about, &c.faction)) {
+        if !out.iter().any(|o| o.about == i.about) {
+            out.push(i.clone());
+        }
+    }
+    out
 }
 
 /// Enemies one's goals, plan or people's aims name, or the strongest of an enemy people they name
@@ -13073,6 +13199,21 @@ fn crime_choices(world: &World, content: &Content, c: &Character, out: &mut Vec<
             args: "want {\"<item>\": n} (optional)",
         });
     }
+    if world.tick < steal_again(content, c) {
+        return;
+    }
+    for (home, road) in steal_in_targets(world, c) {
+        let Some((fid, me, def, _, _)) = raid_sides(world, content, c, &home) else { continue };
+        let atk = me + crate::creatures::band_strength(world, content, &crew(world, c, &c.place));
+        if !raid_winnable(atk, def) {
+            continue;
+        }
+        out.push(Choice {
+            label: format!("steal in on {} by dark with your people here ({road}h, past its guards' toll) and raid its store as you come: your side {atk} vs its defense now, its sleepers left out, {def}: you win {} times in 100; a loss costs each raider {RAID_LOSS} health", world.factions[&fid].name, raid_chance(atk, def)),
+            template: json!({"verb":"raid","on":home,"want":{}}),
+            args: "want {\"<item>\": n} (optional)",
+        });
+    }
 }
 
 /// Orders for the minions one commands.
@@ -13450,8 +13591,8 @@ fn pry(world: &mut World, content: &Content, cid: &str, whom: &str, about: &str,
     Ok(format!("{me} pries into {them}'s affairs and learns what they hold: \"{}\"", found.join(" ... ")))
 }
 
-/// A people's secret alliances and weddings are in cipher while a sealed cipher case lies in their
-/// store, unless the one reading carries a cipher wheel: Corvin Thorne of the Library wanted a cipher
+/// A people's secret alliances and weddings are in cipher while a cipher wheel (once the sealed
+/// cipher case, folded in at craft wake 1363) lies in their store, unless the one reading carries a cipher wheel: Corvin Thorne of the Library wanted a cipher
 /// case for a spymaster (session 889), while Ashford and the Brotherhood kept a secret pact any pry could find.
 /// So are one's own while they carry a reply-sealed letter case (`own`, their pack): Seraphine Voss wanted
 /// marriages and bargains kept in the hand of those who made them, not in any archive's (session 910).
@@ -13506,7 +13647,7 @@ fn spy(world: &mut World, content: &Content, cid: &str, log: &mut Log) -> Result
     let shut = sealed(world, content, &fid, &Bag::new(), &c);
     let sworn: Vec<&str> = f.secret.iter().filter(|_| !shut).map(|x| people_name(world, x)).collect();
     let offers: Vec<String> = f.proposals.iter().filter(|p| matches!(p.motion, Motion::Accept { .. } | Motion::JoinWar { .. })).map(|p| motion_text(world, content, &p.motion)).collect();
-    let guard = crate::state::Guard { minions: guards as u32, walls: world.defense_at(&f.home, content), defense: settlement_defense(world, content, &fid, &f.home) };
+    let guard = guard_of(world, content, &fid);
     let text = format!("{}, spied on {}: {}{}{guards} guards and minions, {home} at home; their store's defense about {} (walls {}, counted three times in a raid); coins in homes: {}; aims: {}; their plans: {}.",
         f.name, clock(world.tick),
         if sworn.is_empty() { String::new() } else { format!("secretly sworn allies of {}; ", sworn.join(", ")) },
@@ -13662,6 +13803,15 @@ mod tests {
         }
         let def = crate::content::load_world_def(&dir, &content).unwrap();
         (World::from_def(&def, &content), content)
+    }
+
+    // Rule: goods are listed "a, b, c", so a name with a comma reads as two goods: Seraphine Voss sold
+    // "a lens over a linen-slung frame" three times, half of her copying cradle's old name (session 1359).
+    #[test]
+    fn no_item_name_holds_a_comma() {
+        let (_, c) = world();
+        let bad: Vec<_> = c.items.iter().filter(|(_, d)| d.name.contains(',')).map(|(id, _)| id).collect();
+        assert!(bad.is_empty(), "{bad:?}");
     }
 
     // Rule (players, Nov 7 2026): a skill marked down learns nothing, is not offered by day and fades
@@ -13861,6 +14011,10 @@ mod tests {
             begin(&mut w, &c, &ruler, law("aim", t), "", &mut log).unwrap();
         }
         assert_eq!(w.factions[&despot].aims.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["E", "C", "D"]);
+        // Bug: aims never went, w1's up to 980 days old (session 1349): past AIM_DAYS they are set down.
+        w.tick += AIM_DAYS * 24 + 1;
+        aims_fade(&mut w, &mut log);
+        assert!(w.factions[&despot].aims.is_empty());
         if let Some(sub) = subject {
             w.characters.get_mut(&sub).unwrap().place = home;
             assert!(begin(&mut w, &c, &sub, law("law", "Free bread."), "", &mut log).is_err());
@@ -14251,11 +14405,21 @@ mod tests {
         // Bug: Nagash's knights idled for want of 2 stone, 30 mend orders in a day (session 780).
         // Rule: minions short of mending stuff go and gather it.
         w.places.get_mut(&home).unwrap().buildings.iter_mut().find(|b| b.id == 998).unwrap().condition = 0.0;
-        w.factions.get_mut(&f).unwrap().stockpile = Bag::from([("plank".to_string(), 500)]);
+        w.factions.get_mut(&f).unwrap().stockpile = Bag::from([("plank".to_string(), 50)]);
         w.creatures.iter_mut().find(|m| m.id == 9001).unwrap().order = Order::Mend;
         w.tick += 1;
         crate::creatures::step(&mut w, &c, &mut log);
         assert!(matches!(&w.creatures.iter().find(|m| m.id == 9001).unwrap().order, Order::Gather { item, .. } if item == "stone"));
+        // Bug: the Pact's minions fetched bones for the mending, then idled, and Handyman's mend orders
+        // called them home each hour (session 1362). Rule: a mend order stands for them, and once
+        // the store has it they mend.
+        let before = w.creatures.iter().find(|m| m.id == 9001).unwrap().order.clone();
+        let _ = command(&mut w, &c, "edda", "mend".into(), String::new(), String::new(), 0, String::new(), &mut log);
+        assert_eq!(w.creatures.iter().find(|m| m.id == 9001).unwrap().order, before);
+        w.factions.get_mut(&f).unwrap().stockpile.insert("stone".into(), 500);
+        w.tick += 1;
+        crate::creatures::step(&mut w, &c, &mut log);
+        assert_eq!(w.creatures.iter().find(|m| m.id == 9001).unwrap().order, Order::Mend);
     }
 
     // Bug: Nagash's skeletons dug Grey Quarry's spent stone for days (session 682). Rule: minions
@@ -14266,7 +14430,7 @@ mod tests {
         let mut log = Log::default();
         let f = w.characters["edda"].faction.clone();
         w.places.get_mut("quarry").unwrap().resources.iter_mut().filter(|r| r.def.item == "stone").for_each(|r| r.def.stock = 0.0);
-        w.creatures.push(Creature { order: Order::Gather { place: "quarry".into(), item: "stone".into() }, ..Creature::new(9002, "skeleton", Some(&f), "quarry") });
+        w.creatures.push(Creature { order: Order::Gather { place: "quarry".into(), item: "stone".into(), mend: false }, ..Creature::new(9002, "skeleton", Some(&f), "quarry") });
         crate::creatures::step(&mut w, &c, &mut log);
         let m = w.creatures.iter().find(|m| m.id == 9002).unwrap();
         assert!(matches!(&m.order, Order::Gather { place, .. } if place != "quarry" && w.places[place].resources.iter().any(|r| r.def.item == "stone" && r.def.stock >= 10.0)));
@@ -14291,7 +14455,7 @@ mod tests {
         }
         w.creatures.push(Creature::new(9104, "sellsword", Some(&f), &home));
         crate::creatures::step(&mut w, &c, &mut log);
-        let at_mine = |w: &World, id| matches!(&w.creatures.iter().find(|m| m.id == id).unwrap().order, Order::Gather { place, item } if place == "quarry" && item == "iron_ore");
+        let at_mine = |w: &World, id| matches!(&w.creatures.iter().find(|m| m.id == id).unwrap().order, Order::Gather { place, item, .. } if place == "quarry" && item == "iron_ore");
         assert_eq!([9101, 9102, 9103].iter().filter(|id| at_mine(&w, **id)).count(), crate::creatures::JOBS);
         assert!(matches!(w.creatures.iter().find(|m| m.id == 9104).unwrap().order, Order::Idle));
         // At the mine they dig the mine's face, not the seam by hand.
@@ -14504,7 +14668,7 @@ mod tests {
         p.resources.push(Resource { def, building: Some(995), found: false, used: 0, sown: 0 });
         w.factions.get_mut(&f).unwrap().wagons.push(crate::state::Wagon { id: 1, place: home.clone(), ..Default::default() });
         let mut m = Creature::new(9101, "quarryman", Some(&f), &near);
-        m.order = Order::Gather { place: near.clone(), item: "stone".into() };
+        m.order = Order::Gather { place: near.clone(), item: "stone".into(), mend: false };
         m.carrying.insert("stone".into(), 12);
         w.creatures.push(m);
         crate::creatures::step(&mut w, &c, &mut log);
@@ -15750,6 +15914,27 @@ mod tests {
         assert!(w.knows_way("grist", "rustwater"));
     }
 
+    // Bug: only the leader took food for the road; Jack's band waited at home for "provisions"
+    // (session 1355). One who sets off in company from home is supplied from the store too.
+    #[test]
+    fn company_leaving_home_takes_road_food() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let fid = w.characters["grist"].faction.clone();
+        let home = w.factions[&fid].home.clone();
+        w.factions.get_mut(&fid).unwrap().stockpile.insert("bread".into(), 20);
+        for id in ["edda", "grist"] {
+            let x = w.characters.get_mut(id).unwrap();
+            (x.place, x.asleep, x.activity, x.faction) = (home.clone(), false, None, fid.clone());
+            x.inventory.clear();
+            x.species = "human".into();
+        }
+        w.characters.get_mut("grist").unwrap().follows = "edda".into();
+        let to = w.places.keys().find(|p| **p != home && w.route(&home, p, "edda").is_some()).unwrap().clone();
+        begin(&mut w, &c, "edda", Action::Move { to, carry: Bag::new() }, "", &mut log).unwrap();
+        assert!(w.characters["grist"].inventory.get("bread").copied().unwrap_or(0) >= KEEP_FOOD);
+    }
+
     // Rule: one in gaol does not walk out, whatever sets them going: a meeting set off a gaoled
     // member whose held rest had been cut short (Nov 8 2026).
     #[test]
@@ -16003,6 +16188,11 @@ mod tests {
         w.characters.get_mut("edda").unwrap().leader = false;
         assert!(can_command(&w, &w.characters["edda"]));
         w.creatures.last_mut().unwrap().place = "elsewhere".into();
+        // Rule: with no leader, any of the people commands them from afar: the Brotherhood's
+        // council voted its Swarm-Elm sellswords onto Bloodbriar's roads, 14h off, and none could send them (session 1361).
+        assert!(can_command(&w, &w.characters["edda"]));
+        let other = w.characters.iter().find(|(k, x)| *k != "edda" && x.faction == f && x.alive).map(|(k, _)| k.clone()).expect("a second of edda's people");
+        w.characters.get_mut(&other).unwrap().leader = true;
         assert!(!can_command(&w, &w.characters["edda"]));
     }
 
@@ -16110,6 +16300,17 @@ mod tests {
         bag_add(&mut w.factions.get_mut("ashford").unwrap().stockpile, "pigeon", 3);
         begin(&mut w, &c, "edda", Action::Send { to: "brann".into(), text: "again".into(), under: String::new() }, "", &mut log).unwrap();
         assert_eq!(w.factions["ashford"].stockpile["pigeon"], 2);
+        // Sessions 1350-1352: the Pact's band waited at home on a scout's count a day old, 14h off.
+        // The bird carries a fresh count of an enemy home one made oneself; an old one stays behind.
+        let foe = w.factions.keys().find(|k| *k != "ashford").unwrap().clone();
+        w.factions.get_mut("ashford").unwrap().hostile.push(foe.clone());
+        let guard = Some(crate::state::Guard { minions: 2, walls: 10, defense: 300, folk: 0 });
+        let edda = w.characters.get_mut("edda").unwrap();
+        edda.activity = None;
+        edda.intel.push(Intel { tick: w.tick, about: foe.clone(), text: "their store would stand 300".into(), pacts: vec![], from: None, guard });
+        begin(&mut w, &c, "edda", Action::Send { to: "brann".into(), text: "come".into(), under: String::new() }, "", &mut log).unwrap();
+        let got = w.characters["brann"].intel.iter().find(|i| i.about == foe).unwrap();
+        assert!(got.guard.is_some() && got.from.as_deref() == Some("edda"));
     }
 
     // Rule: another people's falconer where a bird lands reads it, and a tell-tale seal tells its reader so (session 1051).
@@ -16775,9 +16976,48 @@ mod tests {
         assert_eq!(def(&w), without - 2 * w.defense_at("ashford", &c));
         w.characters.get_mut("grist").unwrap().inventory.insert("firepot".into(), 1);
         assert_eq!(def(&w), without - 3 * w.defense_at("ashford", &c));
-        let _ = begin(&mut w, &c, "grist", Action::Raid { want: Bag::new() }, "", &mut log);
+        let _ = begin(&mut w, &c, "grist", Action::Raid { want: Bag::new(), on: String::new() }, "", &mut log);
         assert!(!w.characters["grist"].inventory.contains_key("ladder"));
         assert!(!w.characters["grist"].inventory.contains_key("firepot"));
+    }
+
+    // Session 1367: the Brotherhood readied a sleeping-store raid on Bloodbriar for days and never
+    // went; by dark a company steals in from a road away and strikes as it comes, never by day.
+    #[test]
+    fn a_company_steals_in_by_dark_from_a_road_away() {
+        let (mut w, c) = world();
+        let mut log = Log::default();
+        let road = w.roads_from("ashford")[0].clone();
+        let g = w.characters.get_mut("grist").unwrap();
+        (g.place, g.activity, g.stole) = (road.clone(), None, 0);
+        w.tick = w.tick / 24 * 24 + 12;
+        let raid = Action::Raid { want: Bag::new(), on: "ashford".into() };
+        assert!(begin(&mut w, &c, "grist", raid.clone(), "", &mut log).is_err());
+        w.tick += 11;
+        assert_eq!(steal_in_targets(&w, &w.characters["grist"]).first().map(|t| t.0.as_str()), Some("ashford"));
+        begin(&mut w, &c, "grist", raid, "", &mut log).unwrap();
+        assert_eq!(w.characters["grist"].place, "ashford");
+    }
+
+    // Session 1358: a raid passes the asleep by, but every count told them in, so the Brotherhood's
+    // night weighed the Pact's store at 2146 while it stood 1520 at its gate; a count keeps their share.
+    #[test]
+    fn a_count_tells_what_the_store_stands_with_all_asleep() {
+        let (mut w, c) = world();
+        w.creatures.clear();
+        w.characters.get_mut("grist").unwrap().place = "ashford".into();
+        let fid = w.factions.iter().find(|(_, f)| f.home == "ashford").map(|(k, _)| k.clone()).unwrap();
+        for m in w.characters.values_mut().filter(|m| m.faction == fid) {
+            (m.place, m.alive, m.activity) = ("ashford".into(), true, None);
+        }
+        let g = guard_of(&w, &c, &fid);
+        assert!(g.folk > 0 && g.defense == raid_sides(&w, &c, &w.characters["grist"], "ashford").unwrap().2);
+        for m in w.characters.values_mut().filter(|m| m.faction == fid) {
+            m.asleep = true;
+        }
+        assert_eq!(raid_sides(&w, &c, &w.characters["grist"], "ashford").unwrap().2, g.defense - g.folk);
+        // Session 1364: minions raiding counted every folk, asleep or not, and none ever raided.
+        assert_eq!(minion_raid_defense(&w, &c, &fid, "ashford"), g.defense - g.folk);
     }
 
     // Rule: a won raid tells only the raiders one secret of the raided people.
@@ -19049,6 +19289,16 @@ mod tests {
         assert_eq!(join, 66831);
         let Ok(Action::Band { join, .. }) = resolve(&ch, &json!({"band":66831})) else { panic!() };
         assert_eq!(join, 66831);
+        // Sessions 1347-1350: {"kind": 0} failed 6 minion orders; {"put": 2743} and {"back": {"coins": 1}} failed Beard.
+        let ch = Choice { label: String::new(), template: json!({"verb":"command","order":"","place":"","item":"","count":0}), args: "order" };
+        let Ok(Action::Command { kind, .. }) = resolve(&ch, &json!({"order":"gather","item":"stone","count":0,"kind":0})) else { panic!() };
+        assert_eq!(kind, "");
+        let ch = Choice { label: String::new(), template: json!({"verb":"stash","put":{},"take":{}}), args: "put" };
+        let Ok(Action::Stash { put, .. }) = resolve(&ch, &json!({"put":2743})) else { panic!() };
+        assert_eq!(put.get(COINS), Some(&2743));
+        let ch = Choice { label: String::new(), template: json!({"verb":"lend","to":"","coins":0,"back":0}), args: "to" };
+        let Ok(Action::Lend { back, .. }) = resolve(&ch, &json!({"to":"handyman","coins":1,"back":{"coins":1}})) else { panic!() };
+        assert_eq!(back, 1);
         // Session 894: Garrick named the building to repair by its kind, "watch post".
         let label = "repair a building here: bread oven #38881 45% (an hour takes 3 stone, 1 wood); watch post #41583 62% (an hour takes 1 plank)".to_string();
         let ch = Choice { label, template: json!({"verb":"repair","building":0,"hours":1}), args: "building, hours" };

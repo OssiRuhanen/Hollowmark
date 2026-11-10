@@ -427,6 +427,7 @@ impl<'a> Sim<'a> {
             crate::economy::dawn(&mut self.world, self.content, &mut self.log);
             actions::armoury(&mut self.world, self.content, &mut self.log);
             actions::treaty_dawn(&mut self.world, self.content, &mut self.log);
+            actions::aims_fade(&mut self.world, &mut self.log);
             actions::reopen_ground(&mut self.world, self.content, &mut self.log);
             actions::sieges(&mut self.world, &mut self.log);
             self.newcomers()?;
@@ -956,9 +957,9 @@ impl<'a> Sim<'a> {
         for (cid, fid) in scouts {
             let w = &self.world;
             let f = &w.factions[&fid];
-            let guard = crate::state::Guard { minions: w.creatures.iter().filter(|m| m.faction.as_deref() == Some(fid.as_str())).count() as u32, walls: w.defense_at(&f.home, self.content), defense: actions::settlement_defense(w, self.content, &fid, &f.home) };
+            let guard = actions::guard_of(w, self.content, &fid);
             let at_home = w.characters.values().filter(|x| x.alive && x.faction == fid && x.place == f.home && !actions::travelling(x)).count();
-            let text = format!("{}, scouted from {} on {}: its store at {} would stand about {} against a raid (walls {}, counted three times), {at_home} of them at home.", f.name, w.place_name(&w.characters[&cid].place), clock(tick), w.place_name(&f.home), guard.defense, guard.walls);
+            let text = format!("{}, scouted from {} on {}: its store at {} would stand about {} against a raid (walls {}, counted three times), {at_home} of them at home, {} with all of them asleep.", f.name, w.place_name(&w.characters[&cid].place), clock(tick), w.place_name(&f.home), guard.defense, guard.walls, guard.defense - guard.folk);
             let c = self.world.characters.get_mut(&cid).unwrap();
             c.intel.retain(|i| !(i.about == fid && i.from.is_none() && i.text.contains(" scouted from ")));
             c.mind.today.push_back(format!("You count it yourself: {text}"));
@@ -987,8 +988,10 @@ impl<'a> Sim<'a> {
             k.status = Deal::Broken;
             broken.push(k.clone());
         }
-        // Settled debts live on in the archive only.
-        self.world.contracts.retain(|k| k.status == Deal::Open);
+        // Settled debts live on in the archive only; a broken one stays three days to be made good
+        // late (Will gave Archeon the missing loaf and Mikey Jaquki 18 plank after theirs broke,
+        // session 1353, and nothing counted it).
+        self.world.contracts.retain(|k| k.status == Deal::Open || (k.status == Deal::Broken && tick < k.due + LATE_HOURS));
         for mut k in broken {
             // A creditor's counting house takes what is owed from the debtor's purse, pack and chest
             // (Seraphine's Nightjar's Bank: 6 debts broke in session 1304 and loans bound no one).
@@ -1029,7 +1032,11 @@ impl<'a> Sim<'a> {
                     d.mind.relations.entry(k.creditor.clone()).or_default().shift(-1);
                 }
             }
+            if let Some(open) = self.world.contracts.iter_mut().find(|o| o.id == k.id) {
+                open.owed = k.owed.clone();
+            }
             if k.owed.is_empty() {
+                self.world.contracts.retain(|o| o.id != k.id);
                 continue;
             }
             if let Some(d) = self.world.characters.get_mut(&k.debtor) {
@@ -1044,8 +1051,8 @@ impl<'a> Sim<'a> {
             // and deals were 28% of the lessons: the creditor learns of it when the loss comes.
             let house = if taken.is_empty() { " No counting house of theirs stood to take it from the debtor's purse, pack and chest (a builder at 30 lays one, over a storehouse even at a full home)." } else { "" };
             let text = format!(
-                "{} failed to repay {} what was owed ({}). The debt is broken.{house}",
-                self.world.char_name(&k.debtor), self.world.char_name(&k.creditor), actions::bag_text_coins(self.content, &k.owed)
+                "{} failed to repay {} what was owed ({}). The debt is broken; given by {}, it is made good.{house}",
+                self.world.char_name(&k.debtor), self.world.char_name(&k.creditor), actions::bag_text_coins(self.content, &k.owed), clock(k.due + LATE_HOURS)
             );
             self.log.push(tick, "debt_broken", None, &[&k.debtor, &k.creditor], text);
             actions::betray(&mut self.world, self.content, &k.debtor, "break_word", &mut self.log);
@@ -2343,9 +2350,33 @@ fn strike(world: &mut World, content: &Content, log: &mut Log, by: &str, to: &st
         Vow::Accept => {}
         Vow::Deal { give, get, within, meet, oath } => {
             let known = |b: &Bag| actions::norm_bag(content, b).into_iter().filter(|(_, n)| *n > 0).partition::<Bag, _>(|(k, _)| k == COINS || content.items.contains_key(k));
-            let ((give, bad), (get, bad2)) = (known(give), known(get));
+            let ((mut give, bad), (mut get, bad2)) = (known(give), known(get));
             if let Some(k) = bad.keys().chain(bad2.keys()).next() {
                 return tell(world, format!("No deal: the valley knows no \"{k}\"; name goods as they are called."));
+            }
+            // The same goods owed both ways cancel: Bob and Nick each owed the other 2 valley steel
+            // and both debts broke (session 1346).
+            for (k, n) in give.clone() {
+                let m = n.min(get.get(&k).copied().unwrap_or(0));
+                bag_take(&mut give, &k, m);
+                bag_take(&mut get, &k, m);
+            }
+            // A swap both sides hold in hand changes hands as they shake on it, instead of two debts
+            // that each wait on the other (6 of 27 two-sided talk deals were kept both ways, Days 5247-5273).
+            let (cb, ct) = (&world.characters[by], &world.characters[to]);
+            if !give.is_empty() && !get.is_empty() && cb.place == ct.place && actions::char_has(ct, &give) && actions::char_has(cb, &get) {
+                actions::char_take(world.characters.get_mut(to).unwrap(), &give);
+                actions::char_take(world.characters.get_mut(by).unwrap(), &get);
+                crate::wyrm::received(world, by, &give);
+                actions::char_give(world.characters.get_mut(by).unwrap(), &give);
+                crate::wyrm::received(world, to, &get);
+                actions::char_give(world.characters.get_mut(to).unwrap(), &get);
+                let place = world.characters[by].place.clone();
+                let (gt, gg) = (actions::bag_text_coins(content, &give), actions::bag_text_coins(content, &get));
+                let text = format!("{names} shake on it; {} got {gt}, {} got {gg}.", world.char_name(by), world.char_name(to));
+                log.push(tick, "trade", Some(&place), &[to, by], text);
+                give.clear();
+                get.clear();
             }
             // Each part stands on its own: models put a meeting and an oath on single trades (talk
             // replay, Nov 8 2026), and a meeting already waiting must not void the goods.
@@ -2770,11 +2801,12 @@ fn who_prompt(world: &World, content: &Content, c: &Character, other: &str) -> S
     let g = world.masked(c, o);
     let mut rel = c.mind.relations.get(other).filter(|_| g.is_none()).map(|r| format!("You feel {} about them (trust {}): {}", r.feeling, r.trust, r.note)).unwrap_or_else(|| "You don't know them well.".into());
     // What is owed and what already changed hands today, so a debt is not paid twice.
-    for k in world.contracts.iter().filter(|k| k.status == Deal::Open) {
+    for k in world.contracts.iter().filter(|k| k.status != Deal::Fulfilled) {
+        let by = if k.status == Deal::Broken { format!("since {}, broken; paid by {} it is made good", clock(k.due), clock(k.due + LATE_HOURS)) } else { format!("by {}", clock(k.due)) };
         if k.debtor == c.id && k.creditor == other {
-            rel += &format!("\nYou owe them {} by {}.", actions::bag_text_coins(content, &k.owed), clock(k.due));
+            rel += &format!("\nYou owe them {} {by}.", actions::bag_text_coins(content, &k.owed));
         } else if k.debtor == other && k.creditor == c.id {
-            rel += &format!("\nThey owe you {} by {}.", actions::bag_text_coins(content, &k.owed), clock(k.due));
+            rel += &format!("\nThey owe you {} {by}.", actions::bag_text_coins(content, &k.owed));
         }
     }
     // What binds the two over days: their marriage, their oaths and one's own threads with them.
@@ -4000,7 +4032,35 @@ mod tests {
         sim.contracts();
         assert_eq!(sim.world.characters["edda"].inventory.get("wood").copied().unwrap_or(0), wood + 4);
         assert!(sim.log.events.iter().any(|e| e.kind == "debt_broken" && e.actors[0] == "wren" && e.text.contains("2 wood")));
-        assert!(sim.world.contracts.is_empty() && sim.log.events.iter().any(|e| e.kind == "debt_paid" && e.actors[0] == "wren"));
+        assert!(sim.log.events.iter().any(|e| e.kind == "debt_paid" && e.actors[0] == "wren"));
+        // Bug: Will paid Archeon the missing loaf after the debt broke, and nothing counted it
+        // (session 1353): paid within three days, a broken debt is made good.
+        let rep = sim.world.characters["wren"].reputation;
+        sim.world.characters.get_mut("wren").unwrap().inventory = Bag::from([("wood".to_string(), 2)]);
+        actions::hand_over(&mut sim.world, &content, "wren", "edda", &[("wood".to_string(), 2)].into(), &mut sim.log).unwrap();
+        assert_eq!(sim.world.characters["wren"].reputation, rep + 4);
+        assert!(sim.world.contracts.iter().all(|k| k.status == Deal::Fulfilled));
+    }
+
+    // Bug: two-sided talk deals broke both ways while each side held its part (6 of 27 kept, Days
+    // 5247-5273), and Bob and Nick owed each other the same 2 valley steel.
+    #[test]
+    fn a_swap_both_hold_changes_hands_at_once() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
+        let content = Content::load(&dir).unwrap();
+        let mut w = World::from_def(&crate::content::load_world_def(&dir, &content).unwrap(), &content);
+        let mut log = Log::default();
+        let place = w.characters["edda"].place.clone();
+        for (id, bag) in [("edda", Bag::from([("iron_ingot".to_string(), 2)])), ("wren", Bag::from([("wood".to_string(), 6), ("iron_ingot".to_string(), 2)]))] {
+            let c = w.characters.get_mut(id).unwrap();
+            (c.place, c.inventory, c.coins) = (place.clone(), bag, 100);
+        }
+        let deal = vow(&json!({"deal": {"i_give": {"coins": 90, "iron_ingot": 2}, "you_give": {"wood": 6, "iron_ingot": 2}}})).unwrap();
+        strike(&mut w, &content, &mut log, "wren", "edda", &deal);
+        assert!(w.contracts.is_empty());
+        assert_eq!((w.characters["edda"].coins, w.characters["wren"].coins), (10, 190));
+        assert_eq!(w.characters["edda"].inventory.get("wood"), Some(&6));
+        assert_eq!(w.characters["wren"].inventory.get("iron_ingot"), Some(&2));
     }
 
     // Bug: Archeon handed Will 24 coins with the deal he put forward, Will took it, and the debt
